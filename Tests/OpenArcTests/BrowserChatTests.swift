@@ -51,6 +51,25 @@ struct BrowserChatGPTAuthorizationTests {
         #expect(BrowserChatGPTAuthorization.request(deviceID: device).state != request.state, "Every sign-in is new")
     }
 
+    @Test func anExistingRegistrationUsesANewHostAndRejectsAnotherClient() throws {
+        let device = UUID()
+        let request = BrowserChatGPTAuthorization.request(deviceID: device, registeredClient: "existing")
+        let items = try #require(URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems)
+        #expect(items.first { $0.name == "client_id" }?.value == "existing")
+        #expect(!items.contains { $0.name == "agent_name_hint" })
+        #expect(items.first { $0.name == "ext_agent_host_id" }?.value == "urn:uuid:" + device.uuidString.lowercased())
+        let url = try #require(URL(string: "http://127.0.0.1:1455/auth/callback?code=test&state=valid"))
+        #expect(try BrowserChatGPTAuthorization.callback(from: url, state: "valid", registeredClient: "existing")
+            .clientID == "existing")
+        #expect(throws: BrowserChatGPTAuthorization.Failure.self) {
+            try BrowserChatGPTAuthorization.callback(
+                from: url.appending(queryItems: [.init(name: "client_id", value: "other")]),
+                state: "valid",
+                registeredClient: "existing",
+            )
+        }
+    }
+
     @Test func theCallbackNamesTheCodeAndTheIssuedClient() throws {
         let url = try #require(URL(string: "http://127.0.0.1:1455/auth/callback?code=abc&state=s1&client_id=app_9"))
         #expect(try BrowserChatGPTAuthorization.callback(from: url, state: "s1") == .init(

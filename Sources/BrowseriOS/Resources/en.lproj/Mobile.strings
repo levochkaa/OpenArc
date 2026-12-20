@@ -433,3 +433,5 @@
 "Websites" = "Websites";
 "You excluded this language in Translation settings." = "You excluded this language in Translation settings.";
 "Apple Intelligence processes text on your device. Choosing ChatGPT sends page text to OpenAI only when you tap Summarize. Private tabs always use Apple Intelligence." = "Apple Intelligence processes text on your device. Choosing ChatGPT sends page text to OpenAI only when you tap Summarize. Private tabs always use Apple Intelligence.";
+"Use Another Account" = "Use Another Account";
+"iCloud Keychain shares the ChatGPT registration. Confirm sign-in on each device." = "iCloud Keychain shares the ChatGPT registration. Confirm sign-in on each device.";

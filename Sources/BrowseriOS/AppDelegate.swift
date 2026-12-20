@@ -8,6 +8,7 @@ import UIKit
     ) -> Bool {
         BrowserMobileContentBlocking.start()
         BrowserMobileExtensions.shared.start()
+        Task { BrowserMobileSummaries.shareRegistrationIfNeeded() }
         return true
     }
 

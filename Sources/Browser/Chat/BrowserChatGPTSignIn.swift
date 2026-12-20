@@ -71,13 +71,12 @@ enum BrowserChatGPTAuthorization {
     static let expiryMargin: TimeInterval = 180
 
     /// The page to send the person to. `deviceID` names this installation to OpenAI.
-    static func request(deviceID: UUID) -> Request {
+    static func request(deviceID: UUID, registeredClient: String? = nil) -> Request {
         let verifier = randomValue()
         let state = randomValue()
         var components = URLComponents(url: authorizeURL, resolvingAgainstBaseURL: false)!
         components.queryItems = [
-            URLQueryItem(name: "client_id", value: dynamicClientID),
-            URLQueryItem(name: "agent_name_hint", value: agentName),
+            URLQueryItem(name: "client_id", value: registeredClient ?? dynamicClientID),
             URLQueryItem(name: "ext_agent_host_id", value: "urn:uuid:\(deviceID.uuidString.lowercased())"),
             URLQueryItem(name: "response_type", value: "code"),
             URLQueryItem(name: "redirect_uri", value: redirectURI),
@@ -88,6 +87,9 @@ enum BrowserChatGPTAuthorization {
             URLQueryItem(name: "code_challenge_method", value: "S256"),
             URLQueryItem(name: "nonce", value: randomValue()),
         ]
+        if registeredClient == nil {
+            components.queryItems?.append(URLQueryItem(name: "agent_name_hint", value: agentName))
+        }
         // `+` in a query value reads as a space on the other end.
         components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         return Request(url: components.url!, state: state, verifier: verifier)
@@ -98,7 +100,7 @@ enum BrowserChatGPTAuthorization {
     }
 
     /// The code and issued client in the address OpenAI sent the browser back to.
-    static func callback(from url: URL, state: String) throws(Failure) -> Callback {
+    static func callback(from url: URL, state: String, registeredClient: String? = nil) throws(Failure) -> Callback {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let value = { (name: String) in items.first { $0.name == name }?.value }
         if let error = value("error") {
@@ -106,7 +108,9 @@ enum BrowserChatGPTAuthorization {
         }
         guard let code = value("code"), !code.isEmpty else { throw .invalidCallback("No authorization code") }
         guard value("state") == state else { throw .invalidCallback("The sign-in does not match this request") }
-        guard let clientID = value("client_id")?.trimmingCharacters(in: .whitespaces), !clientID.isEmpty else {
+        guard let clientID = value("client_id")?.trimmingCharacters(in: .whitespaces) ?? registeredClient,
+              !clientID.isEmpty, registeredClient == nil || registeredClient == clientID
+        else {
             throw .invalidCallback("OpenAI did not name the client it registered")
         }
         return Callback(code: code, clientID: clientID)

@@ -1627,13 +1627,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
         pagePanel.onSummarize = { [weak self] in
             self?.closePanel { [weak self] in
                 guard let self, let tab = workspace.selectedTab else { return }
-                let summary = BrowserMobileSummaryViewController()
-                summary.isPrivate = tab.isPrivate
-                let controller = UINavigationController(rootViewController: summary)
-                controller.modalPresentationStyle = .formSheet
-                controller.sheetPresentationController?.detents = [.medium(), .large()]
-                controller.sheetPresentationController?.prefersGrabberVisible = true
-                present(controller, animated: true)
+                let summary = BrowserMobileSummaryViewController(tab: tab, source: pageContainer)
+                present(summary, animated: false)
                 workspace.pageText { [weak self, weak summary] text in
                     guard let summary else { return }
                     let current = self?.workspace.selectedTab

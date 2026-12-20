@@ -595,3 +595,16 @@ private func scratchDefaults() throws -> UserDefaults {
     #expect(inside.frame(at: 2).maxX == 927)
     #expect(inside.frame(at: 2).minY == inside.frame(at: 0).minY)
 }
+
+@MainActor @Test func summaryCacheIsolatedByPageContentAndProviderAndSkipsPrivateTabs() throws {
+    typealias Service = BrowserMobileSummaries
+    let url = "https://example.com/\(UUID())"
+    let key = try #require(Service.cacheKey(url: url, text: "page", cloud: false, isPrivate: false))
+    Service.remember("Lead\n## Topic\nDetail", for: key)
+    let summary = try #require(Service.cached(key))
+    let output = BrowserMobileSummaryViewController.formatted(summary)
+    #expect(output.string == "Lead\nTopic\nDetail")
+    #expect(Service.cached(Service.cacheKey(url: url, text: "new", cloud: false, isPrivate: false)) == nil)
+    #expect(Service.cached(Service.cacheKey(url: url, text: "page", cloud: true, isPrivate: false)) == nil)
+    #expect(Service.cacheKey(url: url, text: "page", cloud: false, isPrivate: true) == nil)
+}

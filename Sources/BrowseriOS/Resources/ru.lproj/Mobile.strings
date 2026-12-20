@@ -424,3 +424,5 @@
 "Websites" = "Сайты";
 "You excluded this language in Translation settings." = "Этот язык исключён в настройках перевода.";
 "Apple Intelligence processes text on your device. Choosing ChatGPT sends page text to OpenAI only when you tap Summarize. Private tabs always use Apple Intelligence." = "Apple Intelligence обрабатывает текст на устройстве. Если выбран ChatGPT, текст страницы отправляется в OpenAI при нажатии «Пересказать». В частных вкладках используется только Apple Intelligence.";
+"Use Another Account" = "Использовать другой аккаунт";
+"iCloud Keychain shares the ChatGPT registration. Confirm sign-in on each device." = "Связка ключей iCloud синхронизирует регистрацию ChatGPT. Подтвердите вход на каждом устройстве.";
