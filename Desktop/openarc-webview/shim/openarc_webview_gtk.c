@@ -345,7 +345,7 @@ typedef struct {
   // The page finished loading (favicon, source pages).
   void (*load_finished)(void*, oa_page_id);
   // A key kept for the window: its id, or -1 to let the page have it.
-  int (*reserved_key)(void*, oa_page_id, int key_code, unsigned modifiers);
+  int (*reserved_key)(void*, oa_page_id, int key_code, unsigned modifiers, bool after);
   // The page's download folder and a unique file name in it for `suggested`, through `add`.
   void (*download_folder)(void*, oa_page_id, oa_add_text, void*, void*);
   void (*download_path)(void*, const char* folder, const char* suggested, oa_add_text, void*);
@@ -1452,9 +1452,11 @@ static int VirtualKey(guint keyval) {
   }
 }
 
-// The window's shortcuts reach the shell before the page (`oa_wv_callbacks.reserved_key`).
-static gboolean OnKeyPress(GtkWidget* widget, GdkEventKey* event, gpointer data) {
-  (void)widget;
+static gboolean DispatchKey(GdkEventKey* event, gpointer data, bool after) {
+  // Do not turn an AltGr or alternate-layout key into a browser shortcut.
+  if (event->state & (GDK_MOD3_MASK | GDK_MOD5_MASK | GDK_HYPER_MASK | GDK_META_MASK)) {
+    return FALSE;
+  }
   Page* page = FindPage((oa_page_id)(uintptr_t)data);
   if (!page || !g_callbacks.reserved_key) {
     return FALSE;
@@ -1467,8 +1469,20 @@ static gboolean OnKeyPress(GtkWidget* widget, GdkEventKey* event, gpointer data)
   if (event->state & GDK_SHIFT_MASK) modifiers |= 1;
   if (event->state & GDK_CONTROL_MASK) modifiers |= 2;
   if (event->state & GDK_MOD1_MASK) modifiers |= 4;
-  if (event->state & GDK_SUPER_MASK) modifiers |= 8;
-  return g_callbacks.reserved_key(g_callbacks.context, page->id, code, modifiers) >= 0;
+  if (event->state & (GDK_SUPER_MASK | GDK_MOD4_MASK)) modifiers |= 8;
+  return g_callbacks.reserved_key(g_callbacks.context, page->id, code, modifiers, after) >= 0;
+}
+
+static gboolean OnKeyPress(GtkWidget* widget, GdkEventKey* event, gpointer data) {
+  (void)widget;
+  return DispatchKey(event, data, false);
+}
+
+// GtkWindow propagates the key to the focused WebKit view in its default handler.
+// An after-handler runs only when the page left the key unhandled.
+static gboolean OnUnhandledKey(GtkWidget* widget, GdkEventKey* event, gpointer data) {
+  (void)widget;
+  return DispatchKey(event, data, true);
 }
 
 static gboolean OnButtonPress(GtkWidget* widget, GdkEvent* event, gpointer data) {
@@ -1533,6 +1547,7 @@ static void SetUp(Page* page) {
   F(webkit_user_content_manager_register_script_message_handler)(page->content, "openArc");
   page->window = F(gtk_window_new)(GTK_WINDOW_POPUP);
   ConnectSignal(page->window, "key-press-event", G_CALLBACK(OnKeyPress), data);
+  F(g_signal_connect_data)(page->window, "key-press-event", G_CALLBACK(OnUnhandledKey), data, NULL, G_CONNECT_AFTER);
   F(gtk_container_add)((GtkContainer*)page->window, (GtkWidget*)view);
   F(gtk_window_resize)((GtkWindow*)page->window, 800, 600);
   F(gtk_widget_realize)(page->window);

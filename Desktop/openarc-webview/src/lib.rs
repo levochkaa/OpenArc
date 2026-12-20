@@ -19,6 +19,11 @@ pub use common::{clear_reserved_keys, reserve_key};
 pub(crate) use common::{permissions, *};
 pub use downloads::set_download_directory_resolver;
 
+/// GTK's second shortcut pass, only for keys the page and input method did not consume.
+/// Use a separate flag in the existing map so replacing shortcuts clears both passes.
+#[cfg(target_os = "linux")]
+pub const KEY_UNHANDLED: u32 = 1 << 4;
+
 #[cfg(openarc_webview_gtk)]
 mod gtk;
 #[cfg(openarc_webview_gtk)]

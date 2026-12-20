@@ -49,7 +49,7 @@ struct Callbacks {
     internal_page: extern "C" fn(*mut c_void, *const c_char, AddText, *mut c_void) -> c_int,
     app_link: extern "C" fn(PageId, *const c_char) -> bool,
     load_finished: extern "C" fn(*mut c_void, PageId),
-    reserved_key: extern "C" fn(*mut c_void, PageId, c_int, u32) -> c_int,
+    reserved_key: extern "C" fn(*mut c_void, PageId, c_int, u32, bool) -> c_int,
     download_folder: extern "C" fn(*mut c_void, PageId, AddText, *mut c_void, *mut c_void),
     download_path: extern "C" fn(*mut c_void, *const c_char, *const c_char, AddText, *mut c_void),
     frame_navigation: extern "C" fn(*mut c_void, PageId, *const c_char),
@@ -354,8 +354,9 @@ extern "C" fn load_finished(_: *mut c_void, page: PageId) {
     );
 }
 
-extern "C" fn reserved_key(_: *mut c_void, page: PageId, code: c_int, modifiers: u32) -> c_int {
-    match crate::reserved_key(code, modifiers) {
+extern "C" fn reserved_key(_: *mut c_void, page: PageId, code: c_int, modifiers: u32, after: bool) -> c_int {
+    let flags = if after { modifiers | crate::KEY_UNHANDLED } else { modifiers };
+    match crate::reserved_key(code, flags) {
         Some(id) => {
             emit(PageEvent::ReservedKey(page, id));
             0
@@ -1122,4 +1123,27 @@ fn add_cookies_in_folder(folder: Option<String>, ephemeral: bool, cookies_json: 
     }
     // SAFETY: the batch made above, ended once.
     unsafe { oa_wv_cookies_end(batch) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gtk_shortcuts_observe_page_priority_and_exact_modifiers_until_rebound() {
+        let dispatch = |flags, after| reserved_key(std::ptr::null_mut(), 7, 0xbc, flags, after);
+        crate::clear_reserved_keys();
+        crate::reserve_key(0xbc, 2 | crate::KEY_UNHANDLED, 5);
+        assert_eq!(dispatch(2, false), -1);
+        assert_eq!(dispatch(2, true), 0);
+        for flags in [0, 3, 6, 10] {
+            assert_eq!(dispatch(flags, true), -1);
+        }
+        crate::clear_reserved_keys();
+        assert_eq!(dispatch(2, true), -1);
+        crate::reserve_key(0xbc, 2, 6);
+        assert_eq!(dispatch(2, false), 0);
+        assert_eq!(dispatch(2, true), -1);
+        crate::clear_reserved_keys();
+    }
 }

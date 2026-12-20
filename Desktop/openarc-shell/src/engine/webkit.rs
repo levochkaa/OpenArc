@@ -533,6 +533,13 @@ impl PageEngine for WebKitEngine {
         }
     }
 
+    #[cfg(target_os = "linux")]
+    fn reserve_unhandled_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
+        let Some((code, flags)) = super::reserved_key(keystroke) else { return false };
+        openarc_webkit::reserve_key(code, flags | openarc_webkit::KEY_UNHANDLED, id);
+        true
+    }
+
     fn close(&self, page: PageId) {
         openarc_webkit::close(page);
     }
