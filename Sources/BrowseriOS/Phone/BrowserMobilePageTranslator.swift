@@ -10,7 +10,7 @@ import UIKit
 /// Translates the open page in place with the system's on-device
 /// translation, into the app's language. The system asks to download a
 /// language the first time it is needed.
-@MainActor final class BrowserMobilePageTranslator {
+@available(iOS 18,*) @MainActor final class BrowserMobilePageTranslator {
     // MARK: Internal
 
     enum Failure: Error, Equatable {
@@ -57,6 +57,8 @@ import UIKit
     static let targetKey = "BrowserMobileSettings.translationTarget"
     static let excludedKey = "BrowserMobileSettings.excludedLanguages"
 
+    static let allowedKey = "BrowserMobileSettings.allowedLanguages"
+
     private let model = Model()
     private lazy var host = UIHostingController(rootView: HostView(model: model))
 
@@ -67,7 +69,26 @@ import UIKit
     }
 
     static func excluded(_ defaults: UserDefaults = .standard) -> Set<String> {
-        Set(defaults.stringArray(forKey: excludedKey) ?? [])
+        excluded(defaults, preferred: Locale.preferredLanguages)
+    }
+
+    static func excluded(_ defaults: UserDefaults, preferred: [String]) -> Set<String> {
+        let automatic = Set(preferred.compactMap { Locale.Language(identifier: $0).languageCode?.identifier })
+        let manual = Set(defaults.stringArray(forKey: excludedKey) ?? [])
+        let allowed = Set(defaults.stringArray(forKey: allowedKey) ?? [])
+        return manual.union(automatic.subtracting(allowed))
+    }
+
+    static func setExcluded(_ code: String, _ excluded: Bool, in defaults: UserDefaults) {
+        var manual = Set(defaults.stringArray(forKey: excludedKey) ?? [])
+        var allowed = Set(defaults.stringArray(forKey: allowedKey) ?? [])
+        if excluded { manual.insert(code)
+            allowed.remove(code)
+        } else { manual.remove(code)
+            allowed.insert(code)
+        }
+        defaults.set(Array(manual), forKey: excludedKey)
+        defaults.set(Array(allowed), forKey: allowedKey)
     }
 
     /// The page's language: its text's, else what the document declares.

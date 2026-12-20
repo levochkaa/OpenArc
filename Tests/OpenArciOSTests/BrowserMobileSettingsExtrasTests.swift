@@ -625,6 +625,17 @@ private func scratchDefaults() throws -> UserDefaults {
     #expect(view.convert(card.bounds, from: card) == position)
 }
 
+@MainActor @Test func preferredLanguagesFollowSystemChangesWithoutOverwritingManualChoices() throws {
+    let defaults = try scratchDefaults()
+    typealias Translator = BrowserMobilePageTranslator
+    Translator.setExcluded("de", true, in: defaults)
+    #expect(Translator.excluded(defaults, preferred: ["ru-RU", "en-GB", "en-US"]) == ["ru", "en", "de"])
+    Translator.setExcluded("en", false, in: defaults)
+    #expect(Translator.excluded(defaults, preferred: ["en-US"]) == ["de"])
+    Translator.setExcluded("en", true, in: defaults)
+    #expect(Translator.excluded(defaults, preferred: []) == ["en", "de"])
+}
+
 @MainActor @Test func chatChoosesAvailableLightTextModels() {
     let list = Data(
         #"{"models":[{"slug":"gpt-6-image"},{"slug":"gpt-6-mini"},{"slug":"gpt-6-luna"},{"slug":"gpt-6-nano","visibility":"hide"}]}"#

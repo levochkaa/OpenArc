@@ -3,24 +3,26 @@
 import Translation
 import UIKit
 
-final class BrowserMobileTranslationSettings: UITableViewController {
+// MARK: - BrowserMobileTranslationSettings
+
+@available(iOS 18,*) final class BrowserMobileTranslationSettings: UITableViewController {
     typealias Translator = BrowserMobilePageTranslator
 
     var defaults = UserDefaults.standard
 
-    private var languages = [Locale.Language]()
+    private let languages = Task { await BrowserMobileTranslationSettings.supported() }
 
     private var excluded: [String] { Translator.excluded(defaults).sorted { name($0) < name($1) } }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         title = String(mobile: "Translation")
-        Task { [weak self] in
-            let all = await Self.supported()
-            guard let self else { return }
-            languages = all.sorted { name($0.minimalIdentifier) < name($1.minimalIdentifier) }
-            tableView.reloadData()
-        }
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(reload),
+            name: UIApplication.didBecomeActiveNotification,
+            object: nil,
+        )
     }
 
     override func numberOfSections(in _: UITableView) -> Int { 2 }
@@ -40,56 +42,42 @@ final class BrowserMobileTranslationSettings: UITableViewController {
             return cell
         }
         let target = path.section == 0
-        let button = UIButton(type: .system)
         let current = Translator.target(defaults).minimalIdentifier
-        button.setTitle(target ? name(current) : String(mobile: "Add Language"), for: .normal)
-        button.showsMenuAsPrimaryAction = true
-        let omitted = Translator.excluded(defaults)
-        var seen = Set<String>()
-        var actions = [UIAction]()
-        if target {
-            actions.append(UIAction(
-                title: String(mobile: "App Language"),
-                state: defaults.string(forKey: Translator.targetKey) == nil
-                    ? .on
-                    : .off,
-            ) { [weak self] _ in
-                self?.defaults.removeObject(forKey: Translator.targetKey)
-                self?.tableView.reloadData()
-            })
-        }
-        for language in languages {
-            guard let base = language.languageCode?.identifier else { continue }
-            let id = target ? language.minimalIdentifier : base
-            guard target || !omitted.contains(id), seen.insert(id).inserted else { continue }
-            actions.append(UIAction(
-                title: name(id),
-                state: target && defaults.string(forKey: Translator.targetKey) == id
-                    ? .on
-                    : .off,
-            ) { [weak self] _ in
-                guard let self else { return }
-                if target { defaults.set(id, forKey: Translator.targetKey) }
-                else { defaults.set(excluded + [id], forKey: Translator.excludedKey) }
-                tableView.reloadData()
-            })
-        }
-        button.menu = UIMenu(children: actions)
-        button.isEnabled = !languages.isEmpty && !actions.isEmpty
-        button.sizeToFit()
-        cell.selectionStyle = .none
-        if target {
-            cell.textLabel?.text = String(mobile: "Translate Into")
-            cell.accessoryView = button
-        } else {
-            button.translatesAutoresizingMaskIntoConstraints = false
-            cell.contentView.addSubview(button)
-            NSLayoutConstraint.activate([
-                button.leadingAnchor.constraint(equalTo: cell.contentView.layoutMarginsGuide.leadingAnchor),
-                button.centerYAnchor.constraint(equalTo: cell.contentView.centerYAnchor),
-            ])
-        }
+        cell.textLabel?.text = target ? String(mobile: "Translate Into") : String(mobile: "Add Language")
+        cell.detailTextLabel?.text = target ? name(current) : nil
+        cell.accessoryType = .disclosureIndicator
         return cell
+    }
+
+    override func tableView(_ tableView: UITableView, didSelectRowAt path: IndexPath) {
+        tableView.deselectRow(at: path, animated: true)
+        let target = path.section == 0
+        guard target || path.row == excluded.count else { return }
+        let picker = LanguageList(style: .insetGrouped)
+        picker.title = target ? String(mobile: "Translate Into") : String(mobile: "Add Language")
+        picker.selected = target ? defaults.string(forKey: Translator.targetKey) ?? "" : nil
+        Task { [weak self, weak picker, languages] in
+            let all = await languages.value
+            guard let self, let picker else { return }
+            let omitted = Translator.excluded(defaults)
+            var seen = Set<String>()
+            var choices: [LanguageList.Choice] = all.compactMap { language in
+                guard let base = language.languageCode?.identifier else { return nil }
+                let id = target ? language.minimalIdentifier : base
+                guard target || !omitted.contains(id), seen.insert(id).inserted else { return nil }
+                return (id, name(id), Locale(identifier: id).localizedString(forIdentifier: id) ?? "")
+            }
+            .sorted { $0.1.localizedStandardCompare($1.1) == .orderedAscending }
+            if target { choices.insert(("", String(mobile: "App Language"), ""), at: 0) }
+            picker.setChoices(choices)
+        }
+        picker.onSelect = { [weak self] code in
+            guard let self else { return }
+            if target { defaults.set(code.isEmpty ? nil : code, forKey: Translator.targetKey) }
+            else { Translator.setExcluded(code, true, in: defaults) }
+            reload()
+        }
+        navigationController?.pushViewController(picker, animated: true)
     }
 
     override func tableView(_: UITableView, canEditRowAt path: IndexPath) -> Bool {
@@ -102,9 +90,7 @@ final class BrowserMobileTranslationSettings: UITableViewController {
         forRowAt path: IndexPath,
     ) {
         guard style == .delete else { return }
-        var codes = excluded
-        codes.remove(at: path.row)
-        defaults.set(codes, forKey: Translator.excludedKey)
+        Translator.setExcluded(excluded[path.row], false, in: defaults)
         tableView.reloadData()
     }
 
@@ -112,7 +98,68 @@ final class BrowserMobileTranslationSettings: UITableViewController {
         .supportedLanguages
     }
 
+    @objc private func reload() { tableView.reloadData() }
+
     private func name(_ code: String) -> String {
         Locale.current.localizedString(forIdentifier: code) ?? code
+    }
+}
+
+// MARK: - LanguageList
+
+private final class LanguageList: UITableViewController, UISearchResultsUpdating {
+    typealias Choice = (code: String, name: String, native: String)
+
+    var selected: String?
+    var onSelect: ((String) -> Void)?
+
+    private var choices = [Choice]()
+
+    private var shown = [Choice]()
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let search = UISearchController(searchResultsController: nil)
+        search.obscuresBackgroundDuringPresentation = false
+        search.searchResultsUpdater = self
+        navigationItem.searchController = search
+        navigationItem.hidesSearchBarWhenScrolling = false
+        definesPresentationContext = true
+        tableView.keyboardDismissMode = .onDrag
+        shown = choices
+    }
+
+    override func tableView(_: UITableView, numberOfRowsInSection _: Int) -> Int { shown.count }
+    override func tableView(_ tableView: UITableView, cellForRowAt path: IndexPath) -> UITableViewCell {
+        let cell = tableView.dequeueReusableCell(withIdentifier: "Language") ?? UITableViewCell(
+            style: .subtitle,
+            reuseIdentifier: "Language",
+        )
+        let row = shown[path.row]
+        cell.textLabel?.text = row.name
+        cell.detailTextLabel?.text = row.native.isEmpty || row.name == row.native ? nil : row.native
+        cell.detailTextLabel?.textColor = .secondaryLabel
+        cell.accessoryType = row.code == selected ? .checkmark : .none
+        return cell
+    }
+
+    override func tableView(_: UITableView, didSelectRowAt path: IndexPath) {
+        onSelect?(shown[path.row].code)
+        navigationController?.popViewController(animated: true)
+    }
+
+    func setChoices(_ list: [Choice]) {
+        choices = list
+        if let search = navigationItem.searchController { updateSearchResults(for: search) }
+    }
+
+    func updateSearchResults(for searchController: UISearchController) {
+        let query = (searchController.searchBar.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        shown = query.isEmpty
+            ? choices
+            : choices.filter {
+                [$0.code, $0.name, $0.native].contains { $0.localizedStandardContains(query) }
+            }
+        tableView.reloadData()
     }
 }
