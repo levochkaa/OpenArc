@@ -224,6 +224,38 @@ export function registerSignInTests(context: Context) {
       assert.match(emails.at(-1)!.text, /renderer-exited/);
     });
 
+    it("mails the complete 10 MiB session file and rejects malformed or extra parts", async () => {
+      const count = emails.length;
+      const send = (body: FormData) => call("/v1/issues", { method: "POST", body });
+      const form = (file: Blob) => {
+        const body = new FormData();
+        body.set("message", "Session upload");
+        body.set("diagnostics", file, "untrusted.html");
+        return body;
+      };
+      const log = new Blob(["OpenArc 1.0 (1)\n", "W2  +1.234s  LoadStarted chrome\n".repeat(600)]);
+      const extra = form(log);
+      extra.append("recipient", "other@example.test");
+      const duplicate = form(log);
+      duplicate.append("diagnostics", log, "extra.log");
+      for (const invalid of [extra, duplicate, form(new Blob()), form(new Blob([new Uint8Array([255])]))]) {
+        assert.equal((await send(invalid)).status, 400);
+      }
+      const limit = 10 * 1024 * 1024;
+      const full = new Blob([log, "x".repeat(limit - log.size - 5), "end!\n"]);
+      assert.equal((await send(form(new Blob([full, "x"])))).status, 413);
+      assert.equal(emails.length, count);
+      assert.equal((await send(form(full))).status, 202);
+      assert.equal(emails.length, count + 1);
+      const mail = emails.at(-1)!;
+      assert.deepEqual(mail.to, ["support@openarcbrowser.app"]);
+      assert.doesNotMatch(mail.text, /untrusted.html/);
+      const attachment = mail.text.split("OpenArc-session.log").at(1)!;
+      assert.ok(attachment);
+      const data = attachment.split("\n\n")[1]!.split("\n--")[0]!;
+      assert.ok(Buffer.from(data, "base64").equals(Buffer.from(await full.arrayBuffer())), attachment.slice(0, 115));
+    });
+
     async function emailedCode(address: string): Promise<string> {
       const sent = emails.at(-1);
       assert.equal(sent?.from, "login@openarc.test");

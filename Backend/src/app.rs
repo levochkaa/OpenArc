@@ -22,7 +22,7 @@ use crate::updates::{
 use axum::Router;
 use axum::body::Body;
 use axum::extract::rejection::PathRejection;
-use axum::extract::{Path, Request, State};
+use axum::extract::{DefaultBodyLimit, FromRequest, Multipart, Path, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -65,7 +65,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/auth/google/callback", get(google_callback))
         .route("/v1/auth/github/callback", get(github_callback))
         .route("/v1/auth/web/exchange", post(exchange_web_sign_in))
-        .route("/v1/issues", post(report_issue))
+        .route("/v1/issues", post(report_issue).layer(DefaultBodyLimit::max(LOG_LIMIT + 64 * 1024)))
         .route("/v1/auth/email/start", post(start_email_sign_in))
         .route("/v1/auth/email/verify", post(verify_email_sign_in))
         .route("/v1/auth/refresh", post(refresh_session))
@@ -170,9 +170,54 @@ async fn exchange_web_sign_in(State(state): State<AppState>, JsonBody(body): Jso
     Ok(no_store(created(&state.sign_in.exchange_web(&request).await?)))
 }
 
-async fn report_issue(State(state): State<AppState>, JsonBody(body): JsonBody) -> ApiResult<Response> {
-    let request = parse(&ISSUE_REPORT, body)?;
-    state.sign_in.report_issue(&request).await?;
+const LOG_LIMIT: usize = 10 * 1024 * 1024;
+
+// Keep the JSON body limit for existing clients and other routes. Only this
+// multipart endpoint accepts a session file. Never use its supplied filename.
+async fn read_report(request: Request) -> ApiResult<(Value, Option<Vec<u8>>)> {
+    if !request
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.split(';').next().unwrap_or_default().trim().eq_ignore_ascii_case("multipart/form-data"))
+    {
+        let JsonBody(body) = JsonBody::from_request(request, &()).await?;
+        return Ok((parse(&ISSUE_REPORT, body)?, None));
+    }
+    let invalid = || ApiError::BadRequest("Invalid issue report".into());
+    let field_error =
+        |e: axum::extract::multipart::MultipartError| ApiError::Status(e.status(), "Invalid issue report".into());
+    let mut form = Multipart::from_request(request, &()).await.map_err(|_| invalid())?;
+    let mut message = None;
+    let mut log = None;
+    while let Some(field) = form.next_field().await.map_err(field_error)? {
+        match field.name() {
+            Some("message") if message.is_none() && field.file_name().is_none() => {
+                let bytes = field.bytes().await.map_err(field_error)?;
+                if bytes.len() > 32000 {
+                    return Err(invalid());
+                }
+                message = Some(std::str::from_utf8(&bytes).map_err(|_| invalid())?.to_owned());
+            }
+            Some("diagnostics") if log.is_none() && field.file_name().is_some() => {
+                let bytes = field.bytes().await.map_err(field_error)?;
+                if bytes.len() > LOG_LIMIT {
+                    return Err(ApiError::status(413, "Session log exceeds 10 MiB"));
+                }
+                if bytes.is_empty() || bytes.contains(&0) || std::str::from_utf8(&bytes).is_err() {
+                    return Err(invalid());
+                }
+                log = Some(bytes.to_vec());
+            }
+            _ => return Err(invalid()),
+        }
+    }
+    Ok((parse(&ISSUE_REPORT, Some(json!({"message":message})))?, log))
+}
+
+async fn report_issue(State(state): State<AppState>, request: Request) -> ApiResult<Response> {
+    let (body, log) = read_report(request).await?;
+    state.sign_in.report_issue(&body, log).await?;
     Ok(no_store(json_response(StatusCode::ACCEPTED, &json!({"accepted": true}))))
 }
 

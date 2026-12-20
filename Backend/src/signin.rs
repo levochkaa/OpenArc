@@ -18,7 +18,10 @@ use anyhow::Context;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use deadpool_postgres::{Pool, Transaction};
-use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart, header::ContentType};
+use lettre::message::{
+    Attachment, Body, Mailbox, MultiPart, SinglePart,
+    header::{ContentTransferEncoding, ContentType},
+};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 use serde_json::{Value, json};
@@ -419,7 +422,7 @@ impl SignInService {
 
     /// The client controls only plain text. Destination, subject, sender,
     /// attachment name and type all belong to the server.
-    pub async fn report_issue(&self, body: &Value) -> ApiResult<()> {
+    pub async fn report_issue(&self, body: &Value, session: Option<Vec<u8>>) -> ApiResult<()> {
         let message = text(body, "message").trim();
         if message.is_empty() || message.contains('\0') {
             return Err(ApiError::BadRequest("Describe the problem".into()));
@@ -430,12 +433,20 @@ impl SignInService {
                 .from(mail.from.clone())
                 .to(crate::config::SUPPORT_ADDRESS.parse()?)
                 .subject("OpenArc issue report");
-            let email = match body["diagnostics"].as_str() {
-                Some(log) => builder.multipart(
-                    MultiPart::mixed().singlepart(SinglePart::plain(message.to_owned())).singlepart(
-                        Attachment::new("OpenArc-diagnostics.txt".into()).body(log.to_owned(), ContentType::TEXT_PLAIN),
-                    ),
-                )?,
+            let attachment = match session {
+                Some(bytes) => {
+                    // Preserve file bytes and bound mail size even for long runs of non-ASCII text.
+                    let body = Body::new_with_encoding(bytes, ContentTransferEncoding::Base64)
+                        .map_err(|_| anyhow::anyhow!("could not encode session log"))?;
+                    Some(Attachment::new("OpenArc-session.log".into()).body(body, ContentType::TEXT_PLAIN))
+                }
+                None => body["diagnostics"].as_str().map(|text| {
+                    Attachment::new("OpenArc-diagnostics.txt".into()).body(text.to_owned(), ContentType::TEXT_PLAIN)
+                }),
+            };
+            let email = match attachment {
+                Some(file) => builder
+                    .multipart(MultiPart::mixed().singlepart(SinglePart::plain(message.to_owned())).singlepart(file))?,
                 None => builder.header(ContentType::TEXT_PLAIN).body(message.to_owned())?,
             };
             mail.transport.send(email).await?;

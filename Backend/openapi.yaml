@@ -118,6 +118,14 @@ paths:
       requestBody:
         required: true
         content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [message]
+              properties:
+                message: { type: string, minLength: 1, maxLength: 8000 }
+                diagnostics: { type: string, format: binary, description: UTF-8 session log up to 10 MiB }
           application/json:
             schema:
               type: object
