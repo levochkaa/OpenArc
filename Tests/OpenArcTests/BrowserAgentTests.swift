@@ -18,9 +18,12 @@ private final class OneLoginStore: BrowserPasswordStoring {
     #expect(BrowserScreenShareSource.window(id: 9, title: "Doc", app: "Pages").mediaID == "window:9:0")
 }
 
-@Test(arguments: [1, 2], [true, false]) func aQueuedClickWaitsForTheLastRelease(count: Int, capture: Bool) throws {
+@Test(arguments: [1, 2], ["native", "capture", "opener"])
+func aQueuedClickWaitsForTheLastRelease(count: Int, mode: String) throws {
+    let capture = mode == "capture"
+    let opener = mode == "opener"
     let context = try #require(JSContext())
-    let watch = coreAgentQuietWatchScript(key: "watch", captureLinks: capture)
+    let watch = coreAgentQuietWatchScript(key: "watch", captureLinks: capture || opener)
     let poll = coreAgentQuietSettleScript(key: "watch", quietMs: 30, idleMs: 15)
     context.evaluateScript("""
     var window = this, parent = window, now = 0, performance = {now: () => now};
@@ -32,7 +35,7 @@ private final class OneLoginStore: BrowserPasswordStoring {
     class MutationObserver { observe() {} disconnect() {} }
     class HTMLAnchorElement {
         hasAttribute() { return false }
-        relList = {contains: () => false}
+        relList = {contains: name => name === "opener" && \(opener)}
         target = "_blank"
         protocol = "https:"
         href = "https://example.test/"

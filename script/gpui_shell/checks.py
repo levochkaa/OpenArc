@@ -1940,9 +1940,10 @@ def agent_steps(driver: Driver) -> list[Step]:
         driver.agent_cli(f"navigate http://{site}/agent-click.html")
         driver.agent_cli("dblclick button")
         asked["releases"] = driver.agent_cli("read h1").strip()
-        for method in ("click", "dblclick"):
+        for label, command in (("click", "click"), ("dblclick", "dblclick"), ("opener", "dblclick")):
             before = tabs()
-            driver.agent_cli(f"{method} a --no-changes")
+            selector = "explicit" if label == "opener" else "child"
+            driver.agent_cli(f"{command} 'a[id={selector}]' --no-changes")
             added = {}
 
             def collect():
@@ -1950,22 +1951,25 @@ def agent_steps(driver: Driver) -> list[Step]:
                 return len(added) > 1
 
             wait(collect, 4)
-            asked[method] = list(added.values())
+            asked[label] = list(added.values())
             for tab in added.values():
                 if tab.get("yours"):
                     driver.agent_cli(f"close {tab['id']}")
-        evidence = {key: asked[key] for key in ("releases", "click", "dblclick")}
+        evidence = {key: asked[key] for key in ("releases", "click", "dblclick", "opener")}
         (driver.report / "agent-clicks.json").write_text(json.dumps(evidence, indent=2))
 
     def one_child(state: dict) -> list[str]:
         problems = []
         if asked.get("releases") != "Releases 2":
             problems.append(f"after double click: {asked.get('releases')!r}")
-        for method in ("click", "dblclick"):
+        for method in ("click", "dblclick", "opener"):
             children = asked.get(method, [])
+            target = "agent-opener.html" if method == "opener" else "violet.html?child=1"
             if (len(children) != 1 or not children[0].get("yours") or children[0].get("selected")
-                    or children[0].get("current") or "violet.html?child=1" not in children[0].get("url", "")):
+                    or children[0].get("current") or target not in children[0].get("url", "")):
                 problems.append(f"{method}: expected one background child of this agent, got {children!r}")
+            elif method == "opener" and children[0].get("title") != "Opener kept":
+                problems.append(f"explicit opener: {children[0].get('title')!r}")
         return problems
 
     def page_title() -> str:

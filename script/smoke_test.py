@@ -1868,11 +1868,21 @@ class SmokeTest:
                 <a id="explicit" href="read.html" rel="opener" target="_blank">With opener</a>`);
                 document.querySelector('#async').onclick = () =>
                   setTimeout(() => window.open('read.html','_blank','noopener'), 50); true""", opened["tab"])
-            for selector, heading, opener in (("#async", "Results", False), ("#post", "Submitted", False),
-                                               ("#explicit", "Results", True), ("#child", "Results", False)):
+            for selector, heading, opener, method in (("#async", "Results", False, "click"),
+                                                       ("#post", "Submitted", False, "click"),
+                                                       ("#explicit", "Results", True, "click"),
+                                                       ("#child", "Results", False, "click"),
+                                                       ("#explicit", "Results", True, "dblclick")):
                 ids = {t["id"] for t in agent("tabs")}
-                agent("click", selector)
-                created = wait_until(lambda: [t for t in agent("tabs") if t["id"] not in ids], 3, 0.1)
+                agent(method, selector)
+                if method == "dblclick":
+                    observed.clear()
+                    before_ids = ids
+                    wait_until(duplicate, 4, 0.25)
+                    created = list(observed.values())
+                    steps["double-click-opener"] = created
+                else:
+                    created = wait_until(lambda: [t for t in agent("tabs") if t["id"] not in ids], 3, 0.1)
                 if not created or len(created) != 1:
                     wrong[selector] = created
                     continue

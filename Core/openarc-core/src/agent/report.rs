@@ -410,10 +410,12 @@ pub fn quiet_watch_script(key: String, capture_links: bool) -> String {
   const follow = (event) => {{
     if (event.defaultPrevented || !event.cancelable || event.button !== 0) return;
     const a = event.composedPath().find(e => e instanceof HTMLAnchorElement);
-    if (!a || a.hasAttribute('download') || a.relList.contains('opener') ||
+    if (!a || a.hasAttribute('download') ||
         (a.target || document.querySelector('base[target]')?.target || '').toLowerCase() !== '_blank' ||
         !['https:', 'http:'].includes(a.protocol)) return;
-    if (!{capture_links}) {{
+    // Explicit opener relationships must be established by the engine, including
+    // when other links are handed to the shell.
+    if (!{capture_links} || a.relList.contains('opener')) {{
       if (nativeAnchor === a && nativeHref === a.href) event.preventDefault();
       nativeAnchor = a;
       nativeHref = a.href;
