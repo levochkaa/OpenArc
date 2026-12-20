@@ -24,6 +24,7 @@ unsafe extern "C" {
     );
     fn oa_native_x11_holder_frame(holder: u64, frame: *mut i32) -> i32;
     fn oa_native_x11_holder_release(holder: u64);
+    fn oa_native_x11_holder_pass_input(holder: u64, pass: i32);
     fn oa_native_x11_holder_yield_focus(holder: u64);
     fn oa_native_x11_holder_destroy(holder: u64);
     fn oa_native_x11_control_down() -> i32;
@@ -363,6 +364,14 @@ impl PageHolder {
         // SAFETY: the holder lives while `self` does; `frame` takes four ints.
         let mapped = unsafe { oa_native_x11_holder_frame(self.0, frame.as_mut_ptr()) } == 1;
         mapped.then_some((frame[0], frame[1], frame[2], frame[3]))
+    }
+
+    /// Lets the parent handle input over this page while a field in the same window has focus.
+    pub fn pass_input(&self, pass: bool) {
+        if !self.1.get() {
+            // SAFETY: the holder lives while `self` does.
+            unsafe { oa_native_x11_holder_pass_input(self.0, i32::from(pass)) }
+        }
     }
 
     /// Gives keyboard focus held by the page inside to the GPUI window, before the page closes and takes it

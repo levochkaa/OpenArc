@@ -1695,6 +1695,13 @@ impl Render for SmallWindow {
         let pill = self.render_pill(&theme, &layout, window, cx);
         let open_in = self.render_open_in(&theme, &layout, cx);
         let picker = self.render_picker(cx);
+        #[cfg(target_os = "linux")]
+        if let Some((_, surface)) = &self.page {
+            surface.pass_input(
+                self.picker.is_some()
+                    || self.find_bar.as_ref().is_some_and(|(bar, _)| bar.focus_handle(cx).is_focused(window)),
+            );
+        }
         let page = self.page.as_ref().map(|(_, surface)| surface.element());
         if self.zoom_note.is_some_and(|note| note.fading()) {
             window.request_animation_frame();

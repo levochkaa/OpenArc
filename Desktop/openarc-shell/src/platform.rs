@@ -238,6 +238,7 @@ impl Focusable for PageSurface {
 #[cfg(target_os = "linux")]
 pub struct PageSurface {
     holder: openarc_native::PageHolder,
+    passing_input: std::cell::Cell<bool>,
     focus_handle: FocusHandle,
     page: Rc<std::cell::RefCell<Option<(PageId, Rc<dyn PageEngine>)>>>,
     placed: Rc<std::cell::Cell<Option<(i32, i32, i32, i32)>>>,
@@ -263,6 +264,7 @@ impl PageSurface {
             .ok_or_else(|| anyhow::anyhow!("no X11 display for the page holder"))?;
         Ok(Self {
             holder,
+            passing_input: std::cell::Cell::new(false),
             focus_handle: cx.focus_handle(),
             page: Rc::default(),
             placed: Rc::default(),
@@ -319,6 +321,14 @@ impl PageSurface {
         }
     }
 
+    /// A field drawn directly over this page needs the keys even when the pointer stays on the page.
+    /// A click outside the field returns focus to this surface and restores the page's input region.
+    pub fn pass_input(&self, pass: bool) {
+        if self.passing_input.replace(pass) != pass {
+            self.holder.pass_input(pass);
+        }
+    }
+
     /// An element that moves the page's holder to where it is laid out, in device pixels, and fits the
     /// page's own window to it, leaving out what the window draws over it ([`over_pages`]). It carries the
     /// surface's focus, so actions dispatched while the page is focused reach the window.
@@ -365,7 +375,12 @@ impl PageSurface {
             },
         )
         .size_full();
-        gpui::div().track_focus(&self.focus_handle).size_full().child(canvas).into_any_element()
+        let mut surface = gpui::div().track_focus(&self.focus_handle).size_full().child(canvas);
+        if self.passing_input.get() {
+            let focus = self.focus_handle.clone();
+            surface = surface.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| window.focus(&focus, cx));
+        }
+        surface.into_any_element()
     }
 
     /// Where the page was laid out last, in the window's points.

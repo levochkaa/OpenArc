@@ -108,6 +108,21 @@ void oa_native_x11_holder_place(uint64_t holder, int x, int y, int width, int he
   XFlush(display);
 }
 
+/// X11 starts key dispatch at the pointer's child when the top-level window has focus. While a
+/// field in that window owns the keyboard, let input pass through the page without changing its shape.
+void oa_native_x11_holder_pass_input(uint64_t holder, int pass) {
+  Display* display = HolderDisplay();
+  if (!display || !holder) {
+    return;
+  }
+  if (pass) {
+    XShapeCombineRectangles(display, (Window)holder, ShapeInput, 0, 0, NULL, 0, ShapeSet, Unsorted);
+  } else {
+    XShapeCombineMask(display, (Window)holder, ShapeInput, 0, 0, None, ShapeSet);
+  }
+  XFlush(display);
+}
+
 /// Moves the holder out of its parent, to the root window and off the screen, so destroying the parent
 /// leaves the page's window inside it alive for its engine to close.
 void oa_native_x11_holder_release(uint64_t holder) {

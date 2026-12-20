@@ -930,6 +930,10 @@ impl Render for WebApp {
         let top = if shows_toolbar { EDGE + TOOLBAR_HEIGHT + EDGE } else { inset };
         let toolbar = shows_toolbar.then(|| self.render_toolbar(&theme, window, cx));
         let background = theme.solid_background;
+        #[cfg(target_os = "linux")]
+        if let Some(page) = self.shown() {
+            page.surface.pass_input(self.find_bar.as_ref().is_some_and(|(bar, _)| bar.focus_handle(cx).is_focused(window)));
+        }
         let page = self.shown().map(|page| page.surface.element());
         let has_page = page.is_some();
         div()

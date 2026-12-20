@@ -948,6 +948,8 @@ impl Render for PeekPanel {
                 img(picture.clone()).size_full().rounded_b(shown_radius).into_any_element()
             }
             (Some((_, surface)), _) => {
+                #[cfg(target_os = "linux")]
+                surface.pass_input(self.find_bar.as_ref().is_some_and(|(bar, _)| bar.focus_handle(cx).is_focused(window)));
                 surface.set_scale(scale, cx);
                 surface.set_corner_radii(corners, cx);
                 div()
