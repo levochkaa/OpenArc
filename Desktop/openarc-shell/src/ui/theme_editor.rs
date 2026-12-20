@@ -1088,8 +1088,9 @@ impl Render for ThemeEditor {
         root.child(
             canvas(
                 |_, _, _| {},
-                move |_, _, window, _| {
-                    let position = |at: Point<Pixels>| (f32::from(at.x), f32::from(at.y));
+                move |bounds, _, window, _| {
+                    let position =
+                        move |at: Point<Pixels>| (f32::from(at.x - bounds.origin.x), f32::from(at.y - bounds.origin.y));
                     let scroll = editor.clone();
                     window.on_mouse_event(move |event: &gpui::ScrollEvent, phase, _, cx| {
                         if phase.bubble() && inside(position(event.position), DIAL) {
@@ -1098,7 +1099,7 @@ impl Render for ThemeEditor {
                     });
                     let down = editor.clone();
                     window.on_mouse_event(move |event: &MouseDownEvent, phase, _, cx| {
-                        if phase.bubble() && event.button == MouseButton::Left {
+                        if phase.bubble() && event.button == MouseButton::Left && bounds.contains(&event.position) {
                             down.update(cx, |this, cx| this.mouse_down(position(event.position), cx)).ok();
                         }
                     });

@@ -208,6 +208,7 @@ pub(crate) struct Windows {
     engine: Rc<dyn PageEngine>,
     storage: Option<Rc<dyn SessionStorage>>,
     activate: bool,
+    waiting_for_welcome: bool,
     entries: Vec<Entry>,
     small: Vec<SmallEntry>,
     panel_owners: HashMap<PageId, PanelOwner>,
@@ -237,9 +238,12 @@ pub(crate) fn open_first(
     engine: Rc<dyn PageEngine>,
     events: async_channel::Receiver<PageEvent>,
     activate: bool,
+    welcome: bool,
     cx: &mut App,
 ) -> anyhow::Result<()> {
     start(engine, storage.clone(), events, activate, cx);
+    // Imports, Space edits and incoming sync need a real owner even before the first window appears.
+    cx.global_mut::<Windows>().waiting_for_welcome = welcome;
     open_profile_first(session, cx)?;
     restore_additional(cx);
     // Pages can hand off links even without a sync server or an account.
@@ -538,6 +542,7 @@ fn start(
         engine,
         storage,
         activate,
+        waiting_for_welcome: false,
         entries: Vec::new(),
         small: Vec::new(),
         panel_owners: HashMap::new(),
@@ -720,7 +725,8 @@ fn open(
     let (sender, receiver) = async_channel::unbounded();
     // On the display of the app's window in front, as AppKit opens one on the key window's screen, unless it says.
     let display_id = opening.display.or_else(|| crate::ui::front_display(cx).map(|display| display.id()));
-    let options = WindowOptions { display_id, ..window_options(bounds) };
+    let show = !cx.global::<Windows>().waiting_for_welcome;
+    let options = WindowOptions { display_id, show, focus: show, ..window_options(bounds) };
     let handle = cx.open_window_sync(options, |window, cx| {
         cx.new(|cx| BrowserWindow::new(session, storage, engine, receiver, opening, window, cx))
     })?;
@@ -749,7 +755,7 @@ fn open(
         // The window draws its own controls in the sidebar, its Full Screen button too.
         crate::platform::hide_system_window_buttons(window);
         crate::platform::allow_full_screen(window);
-        if !activate {
+        if show && !activate {
             crate::platform::send_to_back(window);
         }
     })?;
@@ -2093,6 +2099,29 @@ pub(crate) fn profile_in_use(directory: &str, cx: &App) -> bool {
                     || view.session.spaces().iter().any(|space| space.profile_directory.as_deref() == Some(directory))
             })
         })
+}
+
+/// Reveal the windows staged for first run exactly once. Help and Import never hide existing windows.
+pub(crate) fn reveal_after_welcome(cx: &mut App) {
+    let windows = cx.global_mut::<Windows>();
+    if !std::mem::take(&mut windows.waiting_for_welcome) {
+        return;
+    }
+    let activate = windows.activate;
+    for handle in browser_windows(cx) {
+        handle
+            .update(cx, |_, window, cx| {
+                #[cfg(any(windows, target_os = "linux"))]
+                openarc_native::overlay::set_visible(crate::platform::native_window(window) as usize as u64, true);
+                if activate {
+                    window.activate_window();
+                } else {
+                    crate::platform::send_to_back(window);
+                }
+                cx.notify();
+            })
+            .ok();
+    }
 }
 
 /// Only a normal profile window can receive imported sites or a Space theme.

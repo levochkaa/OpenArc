@@ -232,6 +232,48 @@ pub fn sidebar_theme(theme: &CoreSpaceTheme, window_dark: bool) -> Theme {
     chrome
 }
 
+/// Shared by browser windows and the live first-run preview.
+pub fn background_layer(
+    space_theme: &CoreSpaceTheme,
+    size: gpui::Size<gpui::Pixels>,
+    window_dark: bool,
+    opacity: f32,
+    radius: gpui::Pixels,
+) -> Option<gpui::Div> {
+    use gpui::{div, prelude::*, px};
+    let aspect = f32::from(size.width) / f32::from(size.height).max(1.);
+    let dark = draws_dark(space_theme, window_dark);
+    let (gradient, width, height) = gradient(space_theme, aspect, dark)?;
+    // The image's border lies past the edges, as `gradient` asks.
+    let border = GRADIENT_BORDER as f32;
+    let mut layer = div().absolute().inset_0().opacity(opacity).child(
+        gpui::img(gradient)
+            .rounded(radius)
+            .absolute()
+            .left(gpui::relative(-border / width as f32))
+            .top(gpui::relative(-border / height as f32))
+            .w(gpui::relative(1. + 2. * border / width as f32))
+            .h(gpui::relative(1. + 2. * border / height as f32))
+            .object_fit(gpui::ObjectFit::Fill),
+    );
+    if let Some((tile, strength)) = texture(space_theme) {
+        // The tile repeats over the window, 100 pt a side.
+        let side = px(TEXTURE_TILE);
+        let columns = (f32::from(size.width) / TEXTURE_TILE).ceil() as usize;
+        let rows = (f32::from(size.height) / TEXTURE_TILE).ceil() as usize;
+        let mut tiles = div().absolute().inset_0().opacity(strength);
+        for row in 0..rows {
+            for column in 0..columns {
+                tiles = tiles.child(
+                    gpui::img(tile.clone()).absolute().left(side * column as f32).top(side * row as f32).size(side),
+                );
+            }
+        }
+        layer = layer.child(tiles);
+    }
+    Some(layer)
+}
+
 /// A page reads the committed Space of its own window at document start, even when
 /// another window is active. A draft or a private window never publishes colors.
 #[cfg(target_os = "macos")]

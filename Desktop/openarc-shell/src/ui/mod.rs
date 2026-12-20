@@ -300,14 +300,16 @@ pub fn open_window(
     // After an update the sidebar offers the new version's notes; asked before the welcome marks a new profile done.
     whats_new::record_launch();
     // The welcome, for someone new: a session of a tab at most.
-    let is_new = session.tabs().len() <= 1;
+    let welcome = onboarding::should_open_at_launch(session.tabs().len() <= 1);
     if let Some(keys) = cx.try_global::<page_shortcuts::PageShortcuts>() {
         keys.install(engine.as_ref());
     }
-    window::windows::open_first(session, storage, engine, events, activate, cx)?;
+    window::windows::open_first(session, storage, engine, events, activate, welcome, cx)?;
     // The plugins that are on start with the browser's windows.
     crate::plugins::start(cx);
-    onboarding::open_at_launch(is_new, cx);
+    if welcome {
+        onboarding::open_welcome(cx);
+    }
     if activate && crate::launch::may_change_system_handlers() {
         default_browser_prompt::start(cx);
     }

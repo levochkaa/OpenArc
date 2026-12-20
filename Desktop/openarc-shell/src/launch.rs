@@ -343,6 +343,7 @@ fn run_on_chrome(options: LaunchOptions, executable: &str, arguments: &[String])
                 || arg.starts_with("--openarc-engine=")
                 || arg.starts_with("--ladybird-")
                 || *arg == "--no-activate"
+                || *arg == "--show-onboarding"
                 || arg.starts_with("--runtime-suffix=")
                 || arg.starts_with("--web-app-bundle=")
                 || arg.starts_with("--load-extension=")

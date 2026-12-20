@@ -8661,8 +8661,8 @@
         {"do": "key", "target": "welcome window", "detail": "Return on `Choose what to block` (presses `Continue`)"},
         {
           "do": "click",
-          "target": "the third color swatch on `Pick a color for your Space` (`browser.onboarding.theme`)",
-          "detail": "then Return"
+          "target": "the third color swatch on `Pick a color for your Space` (`browser.space-theme.swatch.0.2`)",
+          "detail": "drag a color on the pad, verify the preview follows, then Continue"
         },
         {"do": "click", "target": "`Sidebar on the Right` on `Make it yours`", "detail": "then Return"},
         {"do": "click", "target": "`Not Now` on `Open links here?`", "detail": ""},
@@ -8671,7 +8671,7 @@
       "expect": [
         "The steps come in this order with these titles: `The browser you loved, still open.`, `Bring your browser with you`, `Choose what to block`, `Pick a color for your Space`, `Make it yours`, `Open links here?`, `You're all set`",
         "Each step has exactly one primary button and Return presses it; the counter reads `Step N of M` and N grows by one",
-        "Each step's ground is one flat color: no gradient fill anywhere in the captures",
+        "Each step has a flat background. Only the theme editor and its live preview show gradients.",
         "On every step the frames of all buttons, switches and text lie inside the window and none overlap",
         "After `Start Browsing` the browser window has its sidebar on the right and the Space carries the chosen color (state `theme`)"
       ],

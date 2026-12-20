@@ -94,21 +94,22 @@ pub(super) fn is_open(cx: &App) -> bool {
     cx.try_global::<OpenWindow>().is_some_and(|open| open.0.is_some())
 }
 
-/// Opens the welcome when this launch should show it: forced with `--show-onboarding`, or not done yet and the
+/// Decide before creating any visible browser windows: forced with `--show-onboarding`, or not done yet and the
 /// session new (`is_new`: a tab at most). An existing session marks it done without showing it.
-pub fn open_at_launch(is_new: bool, cx: &mut App) {
+pub fn should_open_at_launch(is_new: bool) -> bool {
     // Nobody reads a welcome on a display nobody sees; a later launch in a window still shows it.
     if crate::headless::enabled() {
-        return;
+        return false;
     }
     let forced = crate::launch::args().into_iter().any(|argument| argument == "--show-onboarding");
     if !forced && prefs::flag(prefs::key::ONBOARDING_COMPLETED, false) {
-        return;
+        return false;
     }
     if is_new || forced {
-        open_welcome(cx);
+        true
     } else {
         prefs::set_flag(prefs::key::ONBOARDING_COMPLETED, true);
+        false
     }
 }
 
@@ -195,11 +196,7 @@ fn open(
     };
     match cx.open_window_sync(options, |window, cx| {
         window.on_window_should_close(cx, move |_, cx| {
-            cx.set_global(OpenWindow(None));
-            prefs::set_flag(prefs::key::ONBOARDING_COMPLETED, true);
-            if !import_only {
-                crate::ui::default_browser_prompt::welcome_finished();
-            }
+            finish(import_only, cx);
             true
         });
         cx.new(|cx| Onboarding::new(import_only, source, profiles, target, window, cx))
@@ -208,7 +205,19 @@ fn open(
             cx.set_global(OpenWindow(Some(handle)));
             handle.update(cx, |_, window, _| openarc_native::settings::light_window(window_view(window))).ok();
         }
-        Err(error) => log::error!("cannot open the welcome: {error:#}"),
+        Err(error) => {
+            log::error!("cannot open the welcome: {error:#}");
+            windows::reveal_after_welcome(cx);
+        }
+    }
+}
+
+fn finish(import_only: bool, cx: &mut App) {
+    cx.set_global(OpenWindow(None));
+    prefs::set_flag(prefs::key::ONBOARDING_COMPLETED, true);
+    if !import_only {
+        windows::reveal_after_welcome(cx);
+        crate::ui::default_browser_prompt::welcome_finished();
     }
 }
 
@@ -268,7 +277,7 @@ struct Onboarding {
     declined_sites: Vec<String>,
     import_target: Option<WindowHandle<BrowserWindow>>,
     site_target: Option<WindowHandle<BrowserWindow>>,
-    pending_theme: Option<openarc_core::space_theme::CoreSpaceTheme>,
+    theme_editor: Option<gpui::Entity<super::theme_editor::ThemeEditor>>,
     pictures: std::collections::HashMap<String, Option<Arc<gpui::Image>>>,
     /// The step left for the one shown, fading out under it (0.25 s) as AppKit's step views cross-fade.
     leaving: Option<usize>,
@@ -328,7 +337,7 @@ impl Onboarding {
             declined_sites: Vec::new(),
             import_target,
             site_target: None,
-            pending_theme: None,
+            theme_editor: None,
             pictures: Default::default(),
             leaving: None,
             fade: crate::ui::motion::Animated::new(1.),
@@ -369,12 +378,7 @@ impl Onboarding {
             self.fit(window);
             cx.notify();
         } else {
-            prefs::set_flag(prefs::key::ONBOARDING_COMPLETED, true);
-            if self.steps.contains(&Step::DefaultBrowser) {
-                crate::ui::default_browser_prompt::welcome_finished();
-            }
-            cx.set_global(OpenWindow(None));
-            window.remove_window();
+            self.close(window, cx);
         }
     }
 
@@ -624,11 +628,7 @@ impl Onboarding {
 
     /// Closes the window as its title bar's button does on the Mac: the welcome counts as done.
     fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        prefs::set_flag(prefs::key::ONBOARDING_COMPLETED, true);
-        if self.steps.contains(&Step::DefaultBrowser) {
-            crate::ui::default_browser_prompt::welcome_finished();
-        }
-        cx.set_global(OpenWindow(None));
+        finish(self.steps == [Step::Import], cx);
         window.remove_window();
     }
 }
@@ -708,8 +708,7 @@ impl Onboarding {
         )
     }
 
-    /// A working step on paper: the step counter, the blue title, the subtitle, the step's body, and a bar with an
-    /// optional note at the left and the actions at the right.
+    /// A working step on paper with the step counter, title, subtitle, body and actions.
     fn paper_step(
         &mut self,
         title: String,
@@ -718,20 +717,7 @@ impl Onboarding {
         note: Option<String>,
         actions: Vec<AnyElement>,
     ) -> AnyElement {
-        let counted: Vec<Step> =
-            self.steps.iter().copied().filter(|step| !matches!(step, Step::Welcome | Step::Done)).collect();
-        let mut header = div().flex().flex_col();
-        if counted.len() > 1
-            && let Some(index) = counted.iter().position(|step| *step == self.step())
-        {
-            header = header.child(label(
-                tf("browser.onboarding.step_counter", &[&(index + 1).to_string(), &counted.len().to_string()]),
-                12.,
-                FontWeight::MEDIUM,
-                palette::MUTED,
-            ));
-            header = header.child(div().h(px(6.)));
-        }
+        let mut header = self.step_counter();
         header = header.child(self.headline(title, 30., palette::BRAND_BLUE, 640., false));
         if let Some(subtitle) = subtitle {
             header = header.child(div().mt(px(8.)).max_w(px(560.)).child(label(
@@ -1321,50 +1307,98 @@ impl Onboarding {
         )
     }
 
-    /// The theme editor's first swatches, applied to the selected Space only on Continue.
-    fn theme_step(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let swatches = openarc_core::space_theme::presets().into_iter().next().unwrap_or_default();
-        let chosen = self.pending_theme.as_ref();
-        let mut row = div().flex().flex_row().gap(px(14.));
-        for (index, swatch) in swatches.into_iter().enumerate() {
-            let theme = openarc_core::space_theme::preset(swatch.key.clone(), swatch.color_count as i64, swatch.wheel);
-            let selected = chosen.is_some_and(|chosen| chosen.colors.first() == theme.colors.first());
-            let color = swatch.key.clone();
-            let fill = Rgba { r: color.red as f32, g: color.green as f32, b: color.blue as f32, a: 1. };
-            let title = crate::ui::theme_editor::spoken_name(&color);
-            row = row.child(
+    fn step_counter(&self) -> gpui::Div {
+        let counted: Vec<Step> =
+            self.steps.iter().copied().filter(|step| !matches!(step, Step::Welcome | Step::Done)).collect();
+        let mut header = div().flex().flex_col();
+        if counted.len() > 1
+            && let Some(index) = counted.iter().position(|step| *step == self.step())
+        {
+            header = header.child(label(
+                tf("browser.onboarding.step_counter", &[&(index + 1).to_string(), &counted.len().to_string()]),
+                12.,
+                FontWeight::MEDIUM,
+                palette::MUTED,
+            ));
+            header = header.child(div().h(px(6.)));
+        }
+        header
+    }
+
+    fn theme_step(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        use super::{
+            space_theme,
+            theme_editor::{ThemeEditor, ThemeEditorEvent},
+        };
+        if self.theme_editor.is_none() {
+            let initial =
+                self.import_target.and_then(|target| target.read(cx).ok()?.shown_space_theme()).or_else(|| {
+                    let swatch =
+                        openarc_core::space_theme::presets().into_iter().flatten().find(|s| s.color_count > 1)?;
+                    Some(openarc_core::space_theme::preset(swatch.key, swatch.color_count as i64, swatch.wheel))
+                });
+            let editor = cx.new(|cx| ThemeEditor::new(initial, cx));
+            cx.subscribe(&editor, |_, _, event, cx| {
+                if matches!(event, ThemeEditorEvent::Changed { .. }) {
+                    cx.notify();
+                }
+            })
+            .detach();
+            self.theme_editor = Some(editor);
+        }
+        let editor = self.theme_editor.clone().unwrap();
+        let draft = editor.read(cx).theme().clone();
+        let dark = theme::Theme::for_window(window).dark;
+        let chrome = space_theme::sidebar_theme(&draft, dark);
+        let preview_size = size(px(336.), px(200.));
+        let mut sidebar = div().relative().w(px(116.)).flex_none().flex().flex_col().gap(px(6.)).pt(px(6.));
+        let mut lights = div().flex().gap(px(4.)).pl(px(6.)).mb(px(10.));
+        for color in [0xff605c, 0xffbd44, 0x00ca4e] {
+            lights = lights.child(div().size(px(7.)).rounded_full().bg(rgb(color)));
+        }
+        sidebar = sidebar.child(lights);
+        for (index, title) in [t("browser.sidebar.new_tab"), "OpenArc".into()].into_iter().enumerate() {
+            sidebar = sidebar.child(
                 div()
-                    .id(("browser.onboarding.theme", index))
-                    .role(Role::RadioButton)
-                    .accessibility_id(SharedString::from(format!("browser.onboarding.theme.{index}")))
-                    .aria_label(SharedString::from(title))
-                    .aria_toggled(if selected { gpui::Toggled::True } else { gpui::Toggled::False })
-                    .relative()
-                    .size(px(44.))
-                    .rounded_full()
-                    .bg(fill)
-                    .border_1()
-                    .border_color(with_alpha(rgb(palette::INK), 0.12))
-                    .cursor_pointer()
-                    // The choice's 2 pt blue ring, 3 pt off the swatch, as a selected tile's.
-                    .when(selected, |swatch| {
-                        swatch.child(
-                            div()
-                                .absolute()
-                                .left(px(-5.))
-                                .top(px(-5.))
-                                .size(px(54.))
-                                .rounded_full()
-                                .border_2()
-                                .border_color(rgb(palette::BRAND_BLUE)),
-                        )
-                    })
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.pending_theme = Some(theme.clone());
-                        cx.notify();
-                    })),
+                    .flex()
+                    .items_center()
+                    .gap(px(5.))
+                    .px(px(6.))
+                    .h(px(24.))
+                    .rounded(px(6.))
+                    .when(index == 1, |row| row.bg(chrome.row_selected))
+                    .text_color(chrome.sidebar_row_text)
+                    .text_size(px(11.))
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .child(if index == 0 { "+" } else { "●" })
+                    .child(title),
             );
         }
+        let preview = div()
+            .relative()
+            .w(preview_size.width)
+            .h(preview_size.height)
+            .flex_none()
+            .rounded(px(14.))
+            .bg(chrome.solid_background)
+            .overflow_hidden()
+            .flex()
+            .gap(px(6.))
+            .p(px(7.))
+            .children(space_theme::background_layer(&draft, preview_size, dark, 1., px(14.)))
+            .child(sidebar)
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .rounded(px(8.))
+                    .bg(rgb(palette::BRAND_BLUE))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(self.mark(49., 28.)),
+            );
         let skip = button(
             t("browser.onboarding.skip"),
             ButtonStyle::Quiet,
@@ -1374,23 +1408,40 @@ impl Onboarding {
         let next = button(
             t("browser.onboarding.continue"),
             ButtonStyle::Primary,
-            chosen.is_some(),
+            true,
             cx.listener(|this, _, window, cx| {
-                if let Some(theme) = &this.pending_theme {
-                    if let Some(target) = this.import_target {
-                        windows::set_selected_space_theme(target, theme, cx);
-                    }
-                    this.advance(window, cx);
+                if let (Some(target), Some(editor)) = (this.import_target, &this.theme_editor) {
+                    let theme = editor.read(cx).theme().clone();
+                    windows::set_selected_space_theme(target, &theme, cx);
                 }
+                this.advance(window, cx);
             }),
         );
-        self.paper_step(
-            t("browser.onboarding.theme_title"),
-            Some(t("browser.onboarding.theme_subtitle")),
-            Some(div().pt(px(5.)).pl(px(5.)).child(row).into_any_element()),
-            None,
-            vec![skip.into_any_element(), next.into_any_element()],
-        )
+        div()
+            .relative()
+            .size_full()
+            .bg(rgb(palette::PAPER))
+            .child(
+                div()
+                    .absolute()
+                    .left(px(44.))
+                    .top(px(54.))
+                    .w(px(336.))
+                    .flex()
+                    .flex_col()
+                    .child(self.step_counter())
+                    .child(self.headline(t("browser.onboarding.theme_title"), 26., palette::BRAND_BLUE, 336., false))
+                    .child(div().mt(px(10.)).child(label(
+                        t("browser.onboarding.theme_subtitle"),
+                        14.,
+                        FontWeight::NORMAL,
+                        palette::MUTED,
+                    )))
+                    .child(div().mt(px(28.)).child(preview)),
+            )
+            .child(div().absolute().left(px(44.)).bottom(px(36.)).flex().gap(px(10.)).child(next).child(skip))
+            .child(div().absolute().right(px(46.)).top(px(26.)).child(editor))
+            .into_any_element()
     }
 
     fn look(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {

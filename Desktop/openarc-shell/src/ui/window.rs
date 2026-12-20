@@ -4365,46 +4365,12 @@ impl BrowserWindow {
     /// The selected Space's theme behind the window, cross-fading from the Space selected before.
     fn render_theme_background(&self, theme: &Theme, window: &mut Window) -> AnyElement {
         let size = window.viewport_size();
-        let aspect = f32::from(size.width) / f32::from(size.height).max(1.);
         let fade = self.theme_fade.value();
         if self.theme_fade.is_running() {
             window.request_animation_frame();
         }
         let layer = |space_theme: Option<openarc_core::space_theme::CoreSpaceTheme>, opacity: f32| {
-            let space_theme = space_theme?;
-            let dark = space_theme::draws_dark(&space_theme, theme.dark);
-            let (gradient, width, height) = space_theme::gradient(&space_theme, aspect, dark)?;
-            // The image's border lies past the edges, as `space_theme::gradient` asks.
-            let border = space_theme::GRADIENT_BORDER as f32;
-            let mut layer = div().absolute().inset_0().opacity(opacity).child(
-                gpui::img(gradient)
-                    .absolute()
-                    .left(gpui::relative(-border / width as f32))
-                    .top(gpui::relative(-border / height as f32))
-                    .w(gpui::relative(1. + 2. * border / width as f32))
-                    .h(gpui::relative(1. + 2. * border / height as f32))
-                    .object_fit(gpui::ObjectFit::Fill),
-            );
-            if let Some((tile, strength)) = space_theme::texture(&space_theme) {
-                // The tile repeats over the window, 100 pt a side.
-                let side = px(space_theme::TEXTURE_TILE);
-                let columns = (f32::from(size.width) / space_theme::TEXTURE_TILE).ceil() as usize;
-                let rows = (f32::from(size.height) / space_theme::TEXTURE_TILE).ceil() as usize;
-                let mut tiles = div().absolute().inset_0().opacity(strength);
-                for row in 0..rows {
-                    for column in 0..columns {
-                        tiles = tiles.child(
-                            gpui::img(tile.clone())
-                                .absolute()
-                                .left(side * column as f32)
-                                .top(side * row as f32)
-                                .size(side),
-                        );
-                    }
-                }
-                layer = layer.child(tiles);
-            }
-            Some(layer)
+            space_theme::background_layer(space_theme.as_ref()?, size, theme.dark, opacity, px(0.))
         };
         let previous = self.theme_from.clone().filter(|_| fade < 1.);
         let fading = previous.is_some();
