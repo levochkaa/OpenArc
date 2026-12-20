@@ -216,10 +216,40 @@ pub fn word_starts(query: &str, suggestion: &CoreCommandSuggestion) -> bool {
     every_term_starts_a_word(query, &page_words)
 }
 
-/// Every word of the text starts a word of the command's title.
+/// Use the same vocabulary when offering the command and when ranking it
+/// against remote search suggestions. The translated title need not contain "bug".
+pub fn matches_report_issue(query: &str, title: &str) -> bool {
+    if every_term_starts_a_word(query, &words(title)) {
+        return true;
+    }
+    let needle = normalized(query.trim());
+    f::character_count(&needle) >= 3
+        && [
+            "report a bug",
+            "report bug",
+            "bug report",
+            "report an issue",
+            "report issue",
+            "send bug report",
+            "send feedback",
+            "support",
+            "сообщить о баге",
+            "сообщить об ошибке",
+            "отправить баг разработчикам",
+            "отправить отчёт об ошибке",
+            "поддержка",
+        ]
+        .iter()
+        .any(|alias| alias.split_whitespace().any(|word| word.starts_with(&needle)) || alias.starts_with(&needle))
+}
+
 fn command_answers(suggestion: &CoreCommandSuggestion, query: &str) -> bool {
     suggestion.kind == CoreCommandSuggestionKind::Command
-        && every_term_starts_a_word(query, &words(&suggestion.display_text))
+        && if command_identifier(suggestion) == Some("reportIssue") {
+            matches_report_issue(query, &suggestion.display_text)
+        } else {
+            every_term_starts_a_word(query, &words(&suggestion.display_text))
+        }
 }
 
 /// Four commands fit below the search before the list scrolls.
@@ -1025,6 +1055,30 @@ mod tests {
 
     /// The typed text stays first and selected; commands it names by a later word follow it, ahead of the engine's
     /// suggestions; a command whose title starts with the text takes the top.
+    #[test]
+    fn issue_aliases_stay_above_remote_search_results() {
+        for query in ["bug report", "баг", "отправить баг", "ошибке", "feedback"] {
+            let mut input = typed(query);
+            input.local.push(CoreCommandSuggestion {
+                command_id: None,
+                resolved_url: "openarc-command:reportIssue".into(),
+                ..command("Report an Issue")
+            });
+            input.remote.push(CoreCommandSuggestion {
+                kind: CoreCommandSuggestionKind::GoogleSuggestion,
+                ..command("remote search result")
+            });
+            assert!(
+                assemble(&input)
+                    .iter()
+                    .take(2)
+                    .any(|r| matches!(r.source, CoreCommandSuggestionSource::Local { index: 0 })),
+                "{query}"
+            );
+        }
+        assert!(!matches_report_issue("new tab", "Report an Issue"));
+    }
+
     #[test]
     fn the_search_comes_first_and_matching_commands_right_after() {
         let search = |text: &str| CoreCommandSuggestion {

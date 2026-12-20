@@ -385,6 +385,7 @@ mod folder_preview;
 mod gesture_check;
 mod header;
 mod import;
+mod issue;
 mod library;
 mod library_icon;
 mod library_tray;
@@ -895,6 +896,8 @@ pub struct BrowserWindow {
     /// The tab `show_current_tab` last gave the keyboard: shown again, it leaves the keyboard where it is.
     keyboard_tab: Option<String>,
     save_task: Option<Task<()>>,
+    /// In-memory diagnostics a person can preview and include in an issue report.
+    journal: issue::Journal,
     /// Whether the last save of the session failed; it is tried again, and sync waits for it.
     save_watch: crate::sync::SaveWatch,
     renders: u64,
@@ -1127,6 +1130,7 @@ impl BrowserWindow {
             focus_handle: cx.focus_handle(),
             keyboard_tab: None,
             save_task: None,
+            journal: Default::default(),
             save_watch: Default::default(),
             renders: 0,
             windows: Default::default(),
@@ -1231,6 +1235,13 @@ impl BrowserWindow {
                 Err(error) => log::error!("saving the session failed: {error:#}"),
             }
             // Sync sends what was saved, and stops while the window's session is not the stored one.
+            if !self.is_incognito() && self.save_watch.failed() != saved.is_err() {
+                self.journal.push(
+                    std::time::Instant::now(),
+                    if saved.is_err() { issue::Event::SaveFailed } else { issue::Event::SaveRecovered },
+                    None,
+                );
+            }
             let commands = self.save_watch.note(saved.is_ok());
             if self.session.window_profile() == crate::profiles::WINDOW_PROFILE {
                 commands.into_iter().for_each(crate::sync::send);
@@ -2163,6 +2174,13 @@ impl BrowserWindow {
                     {
                         self.focus_page(window, cx);
                     }
+                    // The engine also reports back/forward changes while the same page loads.
+                    if self.session.tab(&tab).is_some_and(|current| current.loading != loading) {
+                        self.note_event(
+                            if loading { issue::Event::LoadStarted } else { issue::Event::LoadFinished },
+                            Some(page),
+                        );
+                    }
                     self.session.set_loading(&tab, loading, can_go_back, can_go_forward);
                     self.note_loading(&tab, loading, cx);
                     #[cfg(target_os = "macos")]
@@ -2411,6 +2429,9 @@ impl BrowserWindow {
                 }
             }
             PageEvent::RenderProcessGone { page, status } => {
+                if self.tabs_by_page.contains_key(&page) {
+                    self.note_event(issue::Event::RendererExited, Some(page));
+                }
                 self.permissions.event(&event, &self.engine);
                 self.sync_permission_prompt(window, cx);
                 self.page_gone(page, status, window, cx)
@@ -2447,6 +2468,7 @@ impl BrowserWindow {
     // MARK: Actions
 
     fn select_tab(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.note_event(issue::Event::TabSelected, None);
         self.session.select_tab(tab);
         self.show_current_tab(window, cx);
         self.schedule_save(cx);
@@ -2522,6 +2544,7 @@ impl BrowserWindow {
             self.close_tab_quietly(tab, window, cx);
             return false;
         }
+        self.note_event(issue::Event::TabClosed, None);
         let archived = self
             .session
             .tab_record(tab)

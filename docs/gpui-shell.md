@@ -322,6 +322,28 @@ Windows and Linux:
   `data:` address itself. A page without an icon shows the sidebar's plain rounded square, as on the Mac.
 - A shared Space's or folder's symbol picture (`share.rs`) is the stand-in, drawn in the Space's ink.
 
+## Reporting a problem
+
+Help ▸ Report an Issue and the command bar (try `bug report` or `отправить баг`) open the same form. Each
+browser window has its own draft. The form previews the diagnostic attachment and lets you leave it out.
+Describe the steps to reproduce the problem and what happened. Include a contact address if you want a reply.
+
+A regular window keeps up to 64 recent events in memory. The preview covers the last 15 minutes at the time
+the form opened. It shows the app and OS versions, architecture, relative times, page loads, renderer exits,
+tab selections and closes, session save failures and recoveries. Page events include the engine. The journal
+has no fields for addresses, titles, user input, browsing history or account identifiers. Private windows
+keep no journal. The form sends only what you enter and the preview if enabled.
+
+Send posts to `https://api.openarcbrowser.app/v1/issues` without account credentials. The server mails
+`support@openarcbrowser.app` and acknowledges the report after SMTP accepts it. After a failure the draft
+remains open for retry. For an isolated check, set a runtime suffix and `OPENARC_SYNC_BASE_URL` to a test
+server at `http://127.0.0.1:<port>`. Return 503 once and then 202 with `{"accepted":true}`. Verify identical
+requests on retry, then check that both a report with diagnostics off and one from a private window contain
+only `message`. Never send a test ticket to the live mailbox.
+
+On macOS, Help ▸ Troubleshooting ▸ Record Trace… saves Chromium performance events locally. Reports never
+include trace files or the panic log.
+
 ## Building and checking on a Mac
 
 ```sh
@@ -658,8 +680,8 @@ slot.
 - Linux: native Wayland, and fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).
 - What of the earlier AppKit interface the shell still lacks or draws differently is listed feature by feature in
   [gpui-parity.md](gpui-parity.md) (its inventory, and **Where it stands** for the measured differences).
-- On the Mac, what only the AppKit interface had: Help ▸ Troubleshooting ▸ Record Trace…, and the telemetry a
-  build with a Sentry DSN sends (`BrowserTelemetry`; no build sets one by default).
+- Custom builds that set a Sentry DSN used to send telemetry through `BrowserTelemetry`. The shell does not
+  send usage analytics. Production builds leave the DSN empty.
 - The agent's `repl` ([agent-access.md](agent-access.md)) runs on the Mac alone (`agent/service/repl.rs`): the core
   has a sandboxed launch of the interpreter only there (`core_agent_repl_launch_command`). Linux needs the same for
   its confined plugin host, and Windows starts no plugin host yet.

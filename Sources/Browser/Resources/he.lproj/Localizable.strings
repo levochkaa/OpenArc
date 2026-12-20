@@ -1022,6 +1022,9 @@
 "browser.whats_new.card_label" = "OpenArc עודכן ל-%@. ראה מה חדש.";
 "browser.whats_new.card_close" = "סגור";
 "browser.menu.report_issue" = "דווח על בעיה";
+"browser.report.attach" = "צירוף יומן אבחון";
+"browser.report.sent" = "הדיווח נשלח";
+"browser.report.failed" = "השליחה נכשלה. אפשר לנסות שוב או לפנות בדוא״ל.";
 "browser.menu.reveal_data" = "הצג את נתוני OpenArc";
 "browser.menu.copy_info" = "העתק את פרטי OpenArc";
 "browser.menu.go_back" = "אחורה";

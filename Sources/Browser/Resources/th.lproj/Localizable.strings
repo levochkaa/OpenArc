@@ -1022,6 +1022,9 @@
 "browser.whats_new.card_label" = "OpenArc อัปเดตเป็น %@ ดูว่ามีอะไรใหม่";
 "browser.whats_new.card_close" = "ปิด";
 "browser.menu.report_issue" = "รายงานปัญหา";
+"browser.report.attach" = "แนบบันทึกการวินิจฉัย";
+"browser.report.sent" = "ส่งรายงานแล้ว";
+"browser.report.failed" = "ส่งไม่ได้ โปรดลองอีกครั้งหรือส่งอีเมลถึงฝ่ายสนับสนุน";
 "browser.menu.reveal_data" = "แสดงโฟลเดอร์ข้อมูล OpenArc";
 "browser.menu.copy_info" = "คัดลอกข้อมูล OpenArc";
 "browser.menu.go_back" = "กลับไป";

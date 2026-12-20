@@ -1022,6 +1022,9 @@
 "browser.whats_new.card_label" = "OpenArc bijgewerkt naar %@. Kijk wat er nieuw is.";
 "browser.whats_new.card_close" = "Sluiten";
 "browser.menu.report_issue" = "Rapporteer een probleem";
+"browser.report.attach" = "Diagnoselogboek bijvoegen";
+"browser.report.sent" = "Rapport verzonden";
+"browser.report.failed" = "Verzenden mislukt. Probeer het opnieuw of mail de supportafdeling.";
 "browser.menu.reveal_data" = "Toon OpenArc-gegevens";
 "browser.menu.copy_info" = "Kopieer OpenArc-info";
 "browser.menu.go_back" = "Ga terug";

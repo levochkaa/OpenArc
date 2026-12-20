@@ -1022,6 +1022,9 @@
 "browser.whats_new.card_label" = "OpenArc diperbarui ke %@. Lihat apa yang baru.";
 "browser.whats_new.card_close" = "Tutup";
 "browser.menu.report_issue" = "Laporkan Masalah";
+"browser.report.attach" = "Lampirkan log diagnostik";
+"browser.report.sent" = "Laporan terkirim";
+"browser.report.failed" = "Gagal mengirim. Coba lagi atau kirim email ke dukungan.";
 "browser.menu.reveal_data" = "Tampilkan Data OpenArc";
 "browser.menu.copy_info" = "Salin Info OpenArc";
 "browser.menu.go_back" = "Kembali";

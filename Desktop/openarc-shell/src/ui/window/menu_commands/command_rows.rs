@@ -58,7 +58,7 @@ impl BrowserWindow {
                     .collect()
             })
             .collect();
-        openarc_core::command_bar::matching_commands(query, &words, MAXIMUM)
+        let mut rows: Vec<_> = openarc_core::command_bar::matching_commands(query, &words, MAXIMUM)
             .into_iter()
             .filter_map(|found| candidates.get(found))
             .map(|(index, id)| {
@@ -71,8 +71,24 @@ impl BrowserWindow {
                     shortcut: shortcut_label(&key, modifiers),
                 }
             })
-            .collect()
+            .collect();
+        if let Some(row) = report_row(query) {
+            rows.insert(0, row);
+            rows.truncate(MAXIMUM);
+        }
+        rows
     }
+}
+
+// Also searchable when there is no page and no shortcuts are assigned.
+fn report_row(query: &str) -> Option<CommandRow> {
+    let title = t("browser.menu.report_issue");
+    openarc_core::command_bar::matches_report_issue(query, &title).then_some(CommandRow {
+        id: "reportIssue".into(),
+        title,
+        symbol: "envelope.fill".into(),
+        shortcut: None,
+    })
 }
 
 fn command_shortcut(index: usize, overrides: &[(String, CoreShortcut, CoreShortcut)]) -> (String, u64) {
@@ -367,6 +383,18 @@ mod tests {
             }
             assert_eq!(available("viewDownloads", &state, &facts), !incognito);
         }
+    }
+
+    #[test]
+    fn bug_reports_have_a_searchable_menu_action() {
+        for text in ["баг", "ошибке", "report a bug", "feedback", "bug report"] {
+            let row = report_row(text).unwrap();
+            assert!(shortcut_overrides::action(&row.id).is_some());
+        }
+        assert!(report_row("new tab").is_none());
+        assert!(report_row("").is_none());
+        assert!(report_row("a").is_none());
+        assert!(report_row("отправить баг").is_some());
     }
 
     #[test]

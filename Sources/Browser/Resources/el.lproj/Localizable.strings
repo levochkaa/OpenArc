@@ -1022,6 +1022,9 @@
 "browser.whats_new.card_label" = "Το OpenArc ενημερώθηκε σε %@. Δείτε τι νέο υπάρχει.";
 "browser.whats_new.card_close" = "Κλείσιμο";
 "browser.menu.report_issue" = "Αναφορά προβλήματος";
+"browser.report.attach" = "Επισύναψη αρχείου διαγνωστικών";
+"browser.report.sent" = "Η αναφορά στάλθηκε";
+"browser.report.failed" = "Η αποστολή απέτυχε. Δοκιμάστε ξανά ή στείλτε email.";
 "browser.menu.reveal_data" = "Εμφάνιση δεδομένων OpenArc";
 "browser.menu.copy_info" = "Αντιγραφή πληροφοριών OpenArc";
 "browser.menu.go_back" = "Μετάβαση πίσω";

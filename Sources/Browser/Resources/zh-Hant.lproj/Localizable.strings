@@ -1022,6 +1022,9 @@
 "browser.whats_new.card_label" = "OpenArc 更新至 %@。看看有什麼新內容。";
 "browser.whats_new.card_close" = "關閉";
 "browser.menu.report_issue" = "報告問題";
+"browser.report.attach" = "附加診斷記錄";
+"browser.report.sent" = "已傳送報告";
+"browser.report.failed" = "傳送失敗。請再試一次或寄電子郵件給支援團隊。";
 "browser.menu.reveal_data" = "顯示 OpenArc 資料";
 "browser.menu.copy_info" = "複製 OpenArc 資訊";
 "browser.menu.go_back" = "返回";

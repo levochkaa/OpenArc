@@ -86,8 +86,7 @@ pub(super) const JAVASCRIPT_FROM_APPLE_EVENTS: &str = "browser.settings.allowsJa
 const HISTORY_URL: &str = "openarc://history/";
 const EXTENSIONS_URL: &str = "openarc://extensions/";
 const WEB_STORE_URL: &str = "https://chromewebstore.google.com/";
-const CONTACT_URL: &str = "mailto:support@openarc.su";
-const ISSUES_URL: &str = "https://github.com/levochkaa/OpenArc/issues";
+const CONTACT_URL: &str = "mailto:support@openarcbrowser.app";
 const PRIVACY_URL: &str = "https://openarcbrowser.app/privacy/";
 const TERMS_URL: &str = "https://openarcbrowser.app/terms/";
 /// How long Use Selection to Find waits for the page to write its selection to the find pasteboard, which Chromium
@@ -186,7 +185,7 @@ pub fn install(cx: &mut App) {
     });
     cx.on_action(|_: &ShowWelcome, cx| cx.defer(crate::ui::onboarding::open_welcome));
     cx.on_action(|_: &ContactTeam, cx| cx.open_url(CONTACT_URL));
-    cx.on_action(|_: &ReportIssue, cx| cx.open_url(ISSUES_URL));
+    cx.on_action(|_: &ReportIssue, cx| cx.defer(super::issue::open));
     cx.on_action(|_: &RevealData, _| {
         if let Some(path) = crate::profiles::root() {
             openarc_native::settings::reveal(&path.to_string_lossy());
@@ -207,7 +206,7 @@ pub fn install(cx: &mut App) {
 }
 
 /// What Copy OpenArc Info puts on the clipboard: the app's version and build, and the system's.
-fn application_info() -> String {
+pub(super) fn application_info() -> String {
     let version = openarc_native::settings::info_string("CFBundleShortVersionString").unwrap_or_else(|| "?".into());
     let build = openarc_native::settings::info_string("CFBundleVersion").unwrap_or_else(|| "?".into());
     let system = openarc_native::commands::system_name();

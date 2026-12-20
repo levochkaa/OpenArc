@@ -1022,6 +1022,9 @@
 "browser.whats_new.card_label" = "OpenArc %@ olarak güncellendi. Yenilikleri görün.";
 "browser.whats_new.card_close" = "Kapat";
 "browser.menu.report_issue" = "Sorun Bildir";
+"browser.report.attach" = "Tanılama günlüğünü ekle";
+"browser.report.sent" = "Rapor gönderildi";
+"browser.report.failed" = "Gönderilemedi. Tekrar deneyin veya destek ekibine e-posta gönderin.";
 "browser.menu.reveal_data" = "OpenArc Verilerini Göster";
 "browser.menu.copy_info" = "OpenArc Bilgilerini Kopyala";
 "browser.menu.go_back" = "Geri Dön";

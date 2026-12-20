@@ -1022,6 +1022,9 @@
 "browser.whats_new.card_label" = "OpenArc uppdaterad till %@. Se vad som är nytt.";
 "browser.whats_new.card_close" = "Stäng";
 "browser.menu.report_issue" = "Rapportera ett problem";
+"browser.report.attach" = "Bifoga diagnostiklogg";
+"browser.report.sent" = "Rapport skickad";
+"browser.report.failed" = "Kunde inte skicka. Försök igen eller mejla supporten.";
 "browser.menu.reveal_data" = "Visa OpenArc-data";
 "browser.menu.copy_info" = "Kopiera OpenArc-info";
 "browser.menu.go_back" = "Gå tillbaka";

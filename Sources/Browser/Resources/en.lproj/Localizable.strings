@@ -1027,6 +1027,9 @@
 "browser.whats_new.card_label" = "OpenArc updated to %@. See what's new.";
 "browser.whats_new.card_close" = "Close";
 "browser.menu.report_issue" = "Report an Issue";
+"browser.report.attach" = "Attach diagnostic log";
+"browser.report.sent" = "Report sent";
+"browser.report.failed" = "Couldn’t send the report. Try again or email support.";
 "browser.menu.reveal_data" = "Reveal OpenArc Data";
 "browser.menu.copy_info" = "Copy OpenArc Info";
 "browser.menu.go_back" = "Go Back";

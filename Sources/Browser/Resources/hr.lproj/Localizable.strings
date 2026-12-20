@@ -1022,6 +1022,9 @@
 "browser.whats_new.card_label" = "OpenArc ažuriran na %@. Vidi što ima novo.";
 "browser.whats_new.card_close" = "Zatvori";
 "browser.menu.report_issue" = "Prijavite problem";
+"browser.report.attach" = "Priloži dijagnostički zapis";
+"browser.report.sent" = "Prijava je poslana";
+"browser.report.failed" = "Slanje nije uspjelo. Pokušajte ponovno ili pošaljite e-poruku.";
 "browser.menu.reveal_data" = "Prikaži OpenArc podatke";
 "browser.menu.copy_info" = "Kopiraj OpenArc informacije";
 "browser.menu.go_back" = "Idi natrag";

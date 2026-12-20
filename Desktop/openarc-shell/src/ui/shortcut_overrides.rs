@@ -20,6 +20,7 @@ pub(crate) fn action(command: &str) -> Option<Box<dyn Action>> {
         return Some(Box::new(action));
     }
     Some(match command {
+        "reportIssue" => Box::new(menu_commands::ReportIssue),
         "openSettings" => Box::new(settings::OpenSettings),
         "newTab" => Box::new(NewTab),
         "openLocation" => Box::new(OpenLocation),

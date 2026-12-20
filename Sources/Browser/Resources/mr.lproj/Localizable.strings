@@ -1022,6 +1022,9 @@
 "browser.whats_new.card_label" = "OpenArc %@ वर अपडेट केले. नवीन काय आहे ते पहा.";
 "browser.whats_new.card_close" = "बंद करा";
 "browser.menu.report_issue" = "समस्या नोंदवा";
+"browser.report.attach" = "निदान लॉग जोडा";
+"browser.report.sent" = "अहवाल पाठवला";
+"browser.report.failed" = "पाठवता आले नाही. पुन्हा प्रयत्न करा किंवा ईमेल करा.";
 "browser.menu.reveal_data" = "OpenArc डेटा दाखवा";
 "browser.menu.copy_info" = "OpenArc माहिती कॉपी करा";
 "browser.menu.go_back" = "परत जा";

@@ -1022,6 +1022,9 @@
 "browser.whats_new.card_label" = "OpenArc zaktualizowano do %@. Zobacz, co nowego.";
 "browser.whats_new.card_close" = "Zamknij";
 "browser.menu.report_issue" = "Zgłoś problem";
+"browser.report.attach" = "Dołącz dziennik diagnostyczny";
+"browser.report.sent" = "Zgłoszenie wysłane";
+"browser.report.failed" = "Nie udało się wysłać. Spróbuj ponownie lub napisz do pomocy.";
 "browser.menu.reveal_data" = "Pokaż folder danych OpenArc";
 "browser.menu.copy_info" = "Skopiuj informacje o OpenArc";
 "browser.menu.go_back" = "Wróć";

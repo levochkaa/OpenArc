@@ -1022,6 +1022,9 @@
 "browser.whats_new.card_label" = "Az OpenArc frissítve a következőre: %@. Nézze meg az újdonságokat.";
 "browser.whats_new.card_close" = "Bezárás";
 "browser.menu.report_issue" = "Probléma bejelentése";
+"browser.report.attach" = "Diagnosztikai napló csatolása";
+"browser.report.sent" = "Jelentés elküldve";
+"browser.report.failed" = "Sikertelen küldés. Próbálja újra, vagy írjon e-mailt.";
 "browser.menu.reveal_data" = "OpenArc-adatok megjelenítése";
 "browser.menu.copy_info" = "OpenArc-információk másolása";
 "browser.menu.go_back" = "Vissza";

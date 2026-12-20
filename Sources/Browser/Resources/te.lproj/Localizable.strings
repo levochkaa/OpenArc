@@ -1022,6 +1022,9 @@
 "browser.whats_new.card_label" = "OpenArc %@కి నవీకరించబడింది. కొత్తవి ఏమిటో చూడండి.";
 "browser.whats_new.card_close" = "మూసివేయి";
 "browser.menu.report_issue" = "ఒక సమస్యను నివేదించండి";
+"browser.report.attach" = "విశ్లేషణ లాగ్‌ను జోడించు";
+"browser.report.sent" = "నివేదిక పంపబడింది";
+"browser.report.failed" = "పంపడం విఫలమైంది. మళ్లీ ప్రయత్నించండి లేదా ఇమెయిల్ పంపండి.";
 "browser.menu.reveal_data" = "OpenArc డేటాను చూపించు";
 "browser.menu.copy_info" = "OpenArc సమాచారాన్ని కాపీ చేయండి";
 "browser.menu.go_back" = "వెనక్కి వెళ్ళు";

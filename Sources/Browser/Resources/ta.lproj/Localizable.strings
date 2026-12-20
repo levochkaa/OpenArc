@@ -1022,6 +1022,9 @@
 "browser.whats_new.card_label" = "OpenArc %@ க்கு புதுப்பிக்கப்பட்டது. புதிதாக என்ன இருக்கிறது என்று பாருங்கள்.";
 "browser.whats_new.card_close" = "மூடு";
 "browser.menu.report_issue" = "ஒரு சிக்கலைப் புகாரளிக்கவும்";
+"browser.report.attach" = "கண்டறிதல் பதிவை இணை";
+"browser.report.sent" = "அறிக்கை அனுப்பப்பட்டது";
+"browser.report.failed" = "அனுப்ப முடியவில்லை. மீண்டும் முயலவும் அல்லது மின்னஞ்சல் அனுப்பவும்.";
 "browser.menu.reveal_data" = "OpenArc தரவைக் காட்டு";
 "browser.menu.copy_info" = "OpenArc தகவலை நகலெடுக்கவும்";
 "browser.menu.go_back" = "பின்னோக்கி செல்";
