@@ -2095,9 +2095,6 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
             raise SystemExit("run `script/gpui_shell/parity.py prepare APP` first")
         copy.stop()
         copy.reset_defaults()
-        if any(step.get("agent") == "consent" for step in steps):
-            # The person is asked before an agent's first request (`agent-consent`).
-            run(["/usr/bin/defaults", "write", copy.bundle_id, "browser.settings.agentAutoApprove", "-bool", "NO"])
         # A userscript in the copy's own config folder (`~/.config/openarc-<suffix>/scripts`), for the steps that
         # name one; the file goes otherwise.
         userscript = Path.home() / ".config" / f"openarc-{copy.suffix}" / "scripts" / "parity.user.js"
@@ -7310,6 +7307,8 @@ def account_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             copy.window = wait_until(copy.find_window, 30, 0.5)
 
         signed_out_first(copies, result, restart, out, name)
+        for copy in copies:
+            enter_email(copy)
 
         def press(copy: Copy, identifier: str) -> None:
             if not wait_until(lambda: copy.press(identifier), 8, 0.5):
@@ -7614,6 +7613,12 @@ def agent_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
     if step["agent"] == "consent":
+        # Earlier steps (notably sync) also use the isolated copy's CLI. Ask only when the check is
+        # ready to answer the question. The following requests use the approval granted here.
+        for copy in copies:
+            answer = copy.control("pref-flag browser.settings.agentAutoApprove 0")
+            if answer != "ok":
+                raise RuntimeError(f"could not turn off automatic approval in {copy.kind}: {answer}")
         commands = {copy.kind: agent_command(copy, "tabs") for copy in copies}
         alerts = {}
         for copy in copies:

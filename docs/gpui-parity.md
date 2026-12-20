@@ -30,6 +30,9 @@ measurements below (**Where it stands**, the inventory) are from those runs. Now
   the blurred one shows whatever lies behind the window (`window-blurred` starts it again with it on). Lev's OpenArc
   is never touched. A second copy, the peer (`OpenArcParityPeer.app`, `parity-peer`), starts only for the steps two
   clients of one account take (`sync`): it makes what the run's copy then pulls.
+  The account steps open Sign In with Email before entering the test address. The isolated copy allows its CLI
+  to set up the fixture and check the synced tabs. At `agent-consent` the runner turns off automatic approval
+  in that copy, checks for the prompt and chooses Allow. The later agent steps use that approval.
 - **One profile fixture.** `prepare` writes it with the copy's agent interface (`openarc open`, `pin`,
   `space new`) and the shell's control file (Tabs ▸ New Folder…'s action): two Spaces, two pinned and four temporary
   tabs on local pages (`script/gpui_shell/parity/pages`, served on `openarc-parity.localhost:47731`: `localhost` and
