@@ -125,7 +125,11 @@ impl BrowserWindow {
 
     /// The crash page in place of `tab`'s page, if its renderer went away.
     pub(super) fn sad_tab_element(&self, tab: &str, theme: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let code = self.crashes.code(tab)?;
+        // Page creation is synchronous. A visible tab without a page after
+        // load_page needs another attempt, even if no renderer ever existed.
+        // Split placeholders and the built-in editors intentionally have no page.
+        let missing = !self.pages.contains_key(tab) && self.session.tab(tab).is_some() && !self.shows_editor(tab);
+        let code = if missing { 0 } else { self.crashes.code(tab)? };
         let icon = symbol("exclamationmark.triangle", 28., Weight::Regular);
         // The Mac app replaced on disk under this process: no page process starts until the relaunch the update
         // toast offers, so the page says an update is ready in place of the crash and its code.
@@ -137,6 +141,11 @@ impl BrowserWindow {
                 crate::ui::settings::t("browser.updates.ready_detail"),
             );
             (format!("{title}\n{detail}"), String::new())
+        } else if missing {
+            use crate::ui::settings::t;
+            let title = t("browser.tab.creation_failed.title");
+            let message = t("browser.tab.creation_failed.message");
+            (format!("{title}\n{message} %@"), t("browser.tab.creation_failed.retry"))
         } else {
             (crate::ui::settings::t("browser.sad_tab.message"), crate::ui::settings::t("browser.sad_tab.reload"))
         };
@@ -153,7 +162,18 @@ impl BrowserWindow {
         let reload_tab = tab.to_owned();
         let message = InteractiveText::new(SharedString::from(format!("browser.sad-tab.message.{tab}")), text)
             .on_click(link_range.into_iter().collect(), move |_, window, cx| {
-                this.update(cx, |this, cx| this.reload_crashed_tab(&reload_tab, window, cx)).ok();
+                this.update(cx, |this, cx| {
+                    if missing {
+                        if this.session.shown_tab().is_some_and(|shown| shown.id() == reload_tab) {
+                            this.show_current_tab(window, cx);
+                        } else if this.session.tab(&reload_tab).is_some() {
+                            this.select_tab(&reload_tab, window, cx);
+                        }
+                    } else {
+                        this.reload_crashed_tab(&reload_tab, window, cx);
+                    }
+                })
+                .ok();
             });
         Some(
             div()
