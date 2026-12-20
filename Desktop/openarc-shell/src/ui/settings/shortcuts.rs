@@ -699,7 +699,8 @@ mod tests {
         for (key, command) in [
             ("ctrl-j", "viewDownloads"),
             ("ctrl-alt-j", "joinMeeting"),
-            ("ctrl-s", "savePage"),
+            ("ctrl-s", "toggleSidebar"),
+            ("ctrl-shift-s", "savePage"),
             ("ctrl-2", "goToSidebarItem2"),
         ] {
             let index = rows.iter().position(|row| row.command == command).unwrap();
