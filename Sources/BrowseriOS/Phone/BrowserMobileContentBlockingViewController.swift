@@ -132,6 +132,7 @@ final class BrowserMobileContentBlockingViewController: UITableViewController {
         guard indexPath.section == 1 else { return }
         let updater = BrowserFilterListUpdater.shared
         guard !updater.isUpdating, BrowserMobileContentBlocking.settings(defaults).isEnabled else { return }
+        BrowserMobilePrivacy.shared.start(defaults, force: true)
         Task { await updater.checkForUpdates(force: true) }
     }
 

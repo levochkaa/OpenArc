@@ -188,6 +188,8 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
 
     private let workspace: BrowserMobileWorkspace
     private var rows = [[Row]]()
+    private let movingRecent = UISwitch()
+    private let aiFirst = UISwitch()
 
     private var archivalLifetime: BrowserTemporaryTabLifetime? {
         workspace.automaticTabArchivalEnabled ? workspace.temporaryTabLifetime : nil
@@ -218,7 +220,10 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     override func tableView(_: UITableView, numberOfRowsInSection section: Int) -> Int { rows[section].count }
 
     override func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
-        rows[indexPath.section][indexPath.row].subtitle == nil ? tableView.rowHeight : UITableView.automaticDimension
+        let row = rows[indexPath.section][indexPath.row]
+        return row.subtitle != nil || row.toggle != nil || row.picker != nil
+            ? UITableView.automaticDimension
+            : tableView.rowHeight
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -227,6 +232,11 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         // A plain cell draws a subtitle under the title and keeps the rows' icon and text columns.
         var content: UIListContentConfiguration = row.subtitle != nil || row.value == nil ? .cell() : .valueCell()
         content.text = row.title
+        if row.toggle != nil || row.picker != nil {
+            content.textProperties.numberOfLines = 0
+            content.directionalLayoutMargins.top = 11
+            content.directionalLayoutMargins.bottom = 11
+        }
         content.secondaryText = row.subtitle ?? row.value
         if row.subtitle != nil {
             content.secondaryTextProperties.color = .secondaryLabel
@@ -301,6 +311,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         refreshDefaultBrowser()
         // Archive's own page sets the same timing.
         refreshArchival()
+        updateSwitches()
         for choice in BrowserMobileChoiceList.Setting.allCases {
             updateValue(choice.selection(in: defaults).title, ofRow: "browser.settings." + choice.rawValue)
         }
@@ -345,7 +356,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
 
     private static func archivalTitle(_ lifetime: BrowserTemporaryTabLifetime?) -> String {
         switch lifetime {
-        case nil: String(mobile: "Off")
+        case nil: BrowserStrings.settingsAutomaticArchivalNever
         case .twelveHours: String(mobile: "After 12 Hours")
         case .twentyFourHours: String(mobile: "After 1 Day")
         case .threeDays: String(mobile: "After 3 Days")
@@ -365,6 +376,56 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         navigationController?.pushViewController(controller, animated: animated)
     }
 
+    private func updateSwitches() {
+        movingRecent.isOn = BrowserMobileTabLayout.movesRecent(defaults)
+        aiFirst.isEnabled = BrowserMobileAISearch.current(defaults) != .off
+        aiFirst.isOn = aiFirst.isEnabled && defaults.bool(forKey: BrowserMobileAISearch.firstKey)
+    }
+
+    private func toggleRow(
+        _ title: String,
+        symbol: String,
+        color: UIColor,
+        key: String,
+        toggle: UISwitch = UISwitch(),
+    ) -> Row {
+        toggle.isOn = defaults.bool(forKey: key)
+        toggle.accessibilityIdentifier = key
+        toggle.addAction(UIAction(identifier: .init(key)) { [weak toggle, defaults] _ in
+            defaults.set(toggle?.isOn == true, forKey: key)
+            if key != BrowserMobileAISearch.firstKey {
+                NotificationCenter.default.post(name: BrowserMobileTabLayout.didChange, object: defaults)
+            }
+        }, for: .valueChanged)
+        return .init(
+            title: title,
+            symbol: symbol,
+            color: color,
+            id: key,
+            isEnabled: true,
+            opensPage: false,
+            toggle: toggle,
+        ) {}
+    }
+
+    private func duoRows() -> [Row] {
+        guard BrowserMobileTabLayout.isDuo else { return [] }
+        return [
+            toggleRow(
+                String(mobile: "Desktop Sites When Unfolded"),
+                symbol: "desktopcomputer",
+                color: .systemBlue,
+                key: BrowserMobileTabLayout.desktopKey,
+            ),
+            toggleRow(
+                String(mobile: "Full Width"),
+                symbol: "arrow.left.and.right",
+                color: .systemTeal,
+                key: BrowserMobileTabLayout.fullWidthKey,
+            ),
+        ]
+    }
+
     @objc private func reloadLanguage() {
         title = String(mobile: "Settings")
         navigationItem.rightBarButtonItem = UIBarButtonItem(
@@ -376,14 +437,15 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         rows = [
             [
                 .init(
-                    title: String(mobile: "Global Site Settings"),
+                    title: String(mobile: "Privacy & Security"),
                     symbol: "hand.raised.fill",
                     color: .systemRed,
                     id: "browser.settings.globalSiteSettings",
                     isEnabled: true,
                 ) { [weak self] in
                     guard let self else { return }
-                    let controller = BrowserMobileContentBlockingViewController()
+                    let controller = BrowserMobilePrivacySettings(style: .insetGrouped)
+                    controller.store = websiteDataStore
                     controller.defaults = defaults
                     navigationController?.pushViewController(controller, animated: true)
                 },
@@ -420,8 +482,54 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                 },
             ],
             [
+                .init(
+                    title: String(mobile: "Translation"),
+                    symbol: "translate",
+                    color: .systemBlue,
+                    id: "browser.settings.translation",
+                    isEnabled: true,
+                ) { [weak self] in
+                    guard let self else { return }
+                    let vc = BrowserMobileTranslationSettings(style: .insetGrouped)
+                    vc.defaults = defaults
+                    navigationController?.pushViewController(vc, animated: true)
+                },
                 choiceRow(.searchEngine, symbol: "magnifyingglass", color: .systemBlue),
+                .init(
+                    title: String(mobile: "Page Summaries"),
+                    symbol: "text.quote",
+                    color: .systemPurple,
+                    id: "browser.settings.summaries",
+                    isEnabled: true,
+                ) { [weak self] in
+                    self?.navigationController?.pushViewController(
+                        BrowserMobileSummarySettings(style: .insetGrouped),
+                        animated: true,
+                    )
+                },
                 choiceRow(.aiSearch, symbol: "text.bubble.fill", color: .systemIndigo),
+                toggleRow(
+                    String(mobile: "Ask AI First"),
+                    symbol: "sparkles",
+                    color: .systemIndigo,
+                    key: BrowserMobileAISearch.firstKey,
+                    toggle: aiFirst,
+                ),
+                .init(
+                    title: BrowserStrings.settingsSiteSearchTitle,
+                    symbol: "text.magnifyingglass",
+                    color: .systemBlue,
+                    id: "browser.settings.siteSearch",
+                    isEnabled: true,
+                ) { [weak self] in
+                    guard let self else { return }
+                    navigationController?.pushViewController(
+                        BrowserMobileSiteSearchViewController(defaults: defaults),
+                        animated: true,
+                    )
+                },
+            ],
+            [
                 .init(
                     title: String(mobile: "Tab Layout"),
                     symbol: "square.grid.2x2.fill",
@@ -437,11 +545,21 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                                 UIAction(title: layout.title, state: layout == current ? .on : .off) { _ in
                                     layout.save(in: defaults)
                                     self?.refreshPicker(Self.layoutRowID)
+                                    self?.updateSwitches()
                                 }
                             },
                         )
                     },
                 ) {},
+                toggleRow(
+                    String(mobile: "Move Recent Tabs to End"),
+                    symbol: "arrow.right.to.line",
+                    color: .systemOrange,
+                    key: BrowserMobileTabLayout.recentKey,
+                    toggle: movingRecent,
+                ),
+            ] + duoRows() + archivalRows(),
+            [
                 .init(
                     title: BrowserAppLanguage.title,
                     symbol: "globe",
@@ -499,7 +617,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                     toggle: adaptiveDarkModeSwitch(),
                 ) {},
                 whisperRow(),
-            ] + archivalRows() + [
+            ] + [
                 appLinksRow(),
                 .init(
                     title: String(mobile: "Clear Website Data"),
@@ -539,6 +657,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                 name: UIApplication.didBecomeActiveNotification, object: nil,
             )
         }
+        updateSwitches()
         if let session = workspace.syncSession {
             rows.append([
                 .init(
@@ -555,6 +674,11 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
             ])
         }
         rows.append([
+            .init(
+                title: String(mobile: "Release Notes"), symbol: "newspaper.fill", color: .systemGray,
+                id: "browser.settings.releaseNotes",
+                isEnabled: true, opensPage: false,
+            ) { [weak self] in self?.openInNewTab(URL(string: "https://openarcbrowser.app/releases/")!) },
             .init(
                 title: String(mobile: "Rate OpenArc"),
                 symbol: "star.fill",

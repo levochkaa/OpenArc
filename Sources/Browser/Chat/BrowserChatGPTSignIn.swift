@@ -168,6 +168,15 @@ enum BrowserChatGPTAuthorization {
         return claims["email"] as? String
     }
 
+    static func refreshBody(_ credential: BrowserChatGPTCredential) -> Data {
+        form([
+            ("grant_type", "refresh_token"),
+            ("client_id", credential.clientId),
+            ("refresh_token", credential.refresh),
+            ("resource", resource),
+        ])
+    }
+
     private static func randomValue() -> String {
         var bytes = [UInt8](repeating: 0, count: 32)
         _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)

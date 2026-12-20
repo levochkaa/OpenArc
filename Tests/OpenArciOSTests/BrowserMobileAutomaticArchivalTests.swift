@@ -30,7 +30,7 @@ import UIKit
             #expect(button.showsMenuAsPrimaryAction)
             let choices = button.menu?.children.compactMap { $0 as? UIAction } ?? []
             #expect(choices.map(\.title) == [
-                "Off", "After 12 Hours", "After 1 Day", "After 3 Days", "After 7 Days", "After 30 Days",
+                "Never", "After 12 Hours", "After 1 Day", "After 3 Days", "After 7 Days", "After 30 Days",
             ])
             #expect(choices.filter { $0.state == .on }.map(\.title) == ["After 7 Days"])
         }

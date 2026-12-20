@@ -23,6 +23,7 @@ struct BrowserMobileSearchSuggestions: Equatable {
         let subtitle: String?
         /// The page whose icon the row shows.
         let iconPage: String?
+        var isScoped = false
     }
 
     struct Candidate: Equatable {
@@ -46,8 +47,27 @@ struct BrowserMobileSearchSuggestions: Equatable {
         candidates: [Candidate],
         searches: [String] = [],
         ai: BrowserMobileAISearch = .off,
+        offer: CoreSiteSearch? = nil,
+        scope: CoreSiteSearch? = nil,
         limit: Int = 8,
     ) {
+        if let scope {
+            let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.completion = nil
+            self.assistant = nil
+            self.items =
+                if !text.isEmpty, let url = coreSiteSearchUrl(urlTemplate: scope.urlTemplate, query: text) {
+                    [Item(
+                        kind: .address(url),
+                        title: text,
+                        subtitle: BrowserStrings.commandBarSiteSearchOffer(scope.name),
+                        iconPage: url, isScoped: true,
+                    )]
+                } else {
+                    []
+                }
+            return
+        }
         let panel = coreMobileSearchPanel(
             query: query,
             tabs: candidates.map {
@@ -57,7 +77,7 @@ struct BrowserMobileSearchSuggestions: Equatable {
             limit: UInt32(clamping: max(limit, 0)),
         )
         self.completion = panel.completion
-        self.items = panel.rows.map { row in
+        var items = panel.rows.map { row in
             let kind: Item.Kind =
                 switch row.kind {
                 case .address(let urlString): .address(urlString)
@@ -72,6 +92,18 @@ struct BrowserMobileSearchSuggestions: Equatable {
             } else {
                 nil
             }
+        if let offer {
+            items.insert(
+                Item(
+                    kind: .search(query),
+                    title: BrowserStrings.commandBarSiteSearchOffer(offer.name),
+                    subtitle: String(mobile: "Tap or press space twice"),
+                    iconPage: nil,
+                ),
+                at: 0,
+            )
+        }
+        self.items = items
     }
 
     static func host(_ urlString: String) -> String? {

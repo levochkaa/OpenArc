@@ -123,21 +123,7 @@ struct BrowserMobileTab: Identifiable, Equatable {
     /// The tabs a phone's switcher lists, the oldest first: the ones this
     /// window showed by last selection, after them the rest by activity.
     var switcherTabs: [BrowserMobileTab] {
-        let activity = Dictionary(
-            (profileDocument?.mobileTabs ?? []).map { entry in
-                (entry.id, entry.record.lastActivityAt?.timeIntervalSince1970 ?? 0)
-            },
-        ) { first, _ in first }
-        // The Rust core (`mobile_workspace`) orders them.
-        return coreMobileSwitcherOrder(
-            tabs: tabs.map { tab in
-                CoreSwitcherTab(
-                    id: tab.id, temporary: tab.placement == .temporary,
-                    unloaded: unloadedPersistentIDs.contains(tab.id), activity: activity[tab.id] ?? 0,
-                )
-            },
-            recent: recentTabIDs,
-        ).map { tabs[Int($0)] }
+        switcherTabs(movingRecent: BrowserMobileTabLayout.movesRecent(scenePreferences ?? .standard))
     }
 
     var supportsArchive: Bool { profileDocument?.supportsArchive == true }
@@ -194,6 +180,8 @@ struct BrowserMobileTab: Identifiable, Equatable {
         self.engine = engine
         self.store = store
         self.navigationResolver = navigationResolver
+        (engine as? BrowserWebKitEngine)?
+            .onPrivateNavigation = { [weak self] in self?.submitInNewPrivateTab($0.absoluteString) }
         engine.onEvent = { [weak self] event in self?.receive(event) }
         engine.onPopupCreated = { [weak self] runtimeID, url in self?.adoptPopup(runtimeID: runtimeID, url: url) }
     }
@@ -210,8 +198,29 @@ struct BrowserMobileTab: Identifiable, Equatable {
         self.profileLoader = profileLoader
         self.sceneID = sceneID
         self.scenePreferences = preferences
+        (engine as? BrowserWebKitEngine)?
+            .onPrivateNavigation = { [weak self] in self?.submitInNewPrivateTab($0.absoluteString) }
         engine.onEvent = { [weak self] event in self?.receive(event) }
         engine.onPopupCreated = { [weak self] runtimeID, url in self?.adoptPopup(runtimeID: runtimeID, url: url) }
+    }
+
+    func switcherTabs(movingRecent: Bool) -> [BrowserMobileTab] {
+        let activity = Dictionary(
+            (profileDocument?.mobileTabs ?? []).map { entry in
+                (entry.id, entry.record.lastActivityAt?.timeIntervalSince1970 ?? 0)
+            },
+        ) { first, _ in first }
+        // The Rust core (`mobile_workspace`) orders them.
+        let order = coreMobileSwitcherOrder(
+            tabs: tabs.map { tab in
+                CoreSwitcherTab(
+                    id: tab.id, temporary: tab.placement == .temporary,
+                    unloaded: unloadedPersistentIDs.contains(tab.id), activity: activity[tab.id] ?? 0,
+                )
+            },
+            recent: recentTabIDs,
+        )
+        return (movingRecent ? order : order.sorted()).map { tabs[Int($0)] }
     }
 
     /// A Favorite or pinned Space tab with this address, which Pin added or a computer holds.
@@ -278,7 +287,7 @@ struct BrowserMobileTab: Identifiable, Equatable {
         guard canEdit, let url = BrowserMobileSession.allowedURL(url.absoluteString) else { return }
         if inBackground { onTabOpensInBackground?() }
         // A link from a private page stays private.
-        if selectedTab?.isPrivate == true {
+        if selectedTab?.isPrivate == true || BrowserMobilePrivacy.shared.shouldOpenPrivately(url) {
             insertPrivateTab(url: url, selects: !inBackground)
             notify()
             return
@@ -542,6 +551,11 @@ struct BrowserMobileTab: Identifiable, Equatable {
             return
         }
         navigationError = nil
+        if selectedTab?.isPrivate != true, BrowserMobilePrivacy.shared.shouldOpenPrivately(url) {
+            insertPrivateTab(url: url, selects: true)
+            notify()
+            return
+        }
         if let index = tabs.firstIndex(where: { $0.id == selectedTabID }), tabs[index].isPrivate {
             if tabs[index].urlString != url.absoluteString {
                 tabs[index].title = ""
@@ -1010,6 +1024,10 @@ struct BrowserMobileTab: Identifiable, Equatable {
     }
 
     private func insertNewTab(url: URL) {
+        if BrowserMobilePrivacy.shared.shouldOpenPrivately(url) {
+            insertPrivateTab(url: url, selects: true)
+            return
+        }
         if let profileDocument {
             guard let id = profileDocument.createMobileTab(urlString: url.absoluteString) else {
                 navigationError = profileDocument.mobileTabError

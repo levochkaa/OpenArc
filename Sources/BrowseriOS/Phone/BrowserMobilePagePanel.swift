@@ -57,6 +57,7 @@ final class BrowserMobilePagePanel: UIView {
     var onZoomOut: (() -> Void)?
     var onZoomIn: (() -> Void)?
     var onToggleDesktop: (() -> Void)?
+    var onSummarize: (() -> Void)?
     var onTranslate: (() -> Void)?
     var onReader: (() -> Void)?
     var onSiteSettings: (() -> Void)?
@@ -105,13 +106,15 @@ final class BrowserMobilePagePanel: UIView {
     private let optionSeparators = [UIView(), UIView(), UIView(), UIView()]
     /// Site Settings and Extensions, one card like Display Options.
     private let siteGroup = UIView()
+    private let summaryRow = BrowserMobilePagePanelRow()
+    private let summarySeparator = UIView()
     private let siteSettingsRow = BrowserMobilePagePanelRow()
     private let extensionsRow = BrowserMobilePagePanelRow()
     private let siteSeparator = UIView()
 
     /// Height of the panel's content above the home indicator.
     var contentHeight: CGFloat {
-        siteSettingsTop + Self.rowHeight * 2
+        siteSettingsTop + Self.rowHeight * 3
     }
 
     /// Where the host shows in the address row, in this view's coordinates.
@@ -169,6 +172,9 @@ final class BrowserMobilePagePanel: UIView {
         addressText.addSubview(hostClip)
         addressContent.addSubview(addressText)
         configureDisplayOptions()
+        summaryRow.configure(title: String(mobile: "Summarize"), symbol: "sparkles", identifier: "browser.summarize")
+        summaryRow.addAction(UIAction { [weak self] _ in self?.onSummarize?() }, for: .touchUpInside)
+        summarySeparator.isUserInteractionEnabled = false
         siteSettingsRow.configure(
             title: String(mobile: "Site Settings"), symbol: "gear",
             identifier: "browser.siteSettings",
@@ -185,7 +191,7 @@ final class BrowserMobilePagePanel: UIView {
         // A pressed row lights up inside the card's rounded corners.
         siteGroup.clipsToBounds = true
         siteSeparator.isUserInteractionEnabled = false
-        for view in [siteSettingsRow, extensionsRow, siteSeparator] as [UIView] {
+        for view in [summaryRow, summarySeparator, siteSettingsRow, extensionsRow, siteSeparator] as [UIView] {
             siteGroup.addSubview(view)
         }
         body.addSubview(siteGroup)
@@ -238,10 +244,12 @@ final class BrowserMobilePagePanel: UIView {
         zoomOutButton.frame = CGRect(x: 0, y: 0, width: 44, height: 32)
         zoomInButton.frame = CGRect(x: 44, y: 0, width: 44, height: 32)
         zoomDivider.frame = CGRect(x: 44 - hairline / 2, y: 7, width: hairline, height: 18)
-        siteGroup.frame = CGRect(x: inset, y: siteSettingsTop, width: width, height: Self.rowHeight * 2)
-        siteSettingsRow.frame = CGRect(x: 0, y: 0, width: width, height: Self.rowHeight)
-        extensionsRow.frame = CGRect(x: 0, y: Self.rowHeight, width: width, height: Self.rowHeight)
-        siteSeparator.frame = CGRect(x: 0, y: Self.rowHeight, width: width, height: hairline)
+        siteGroup.frame = CGRect(x: inset, y: siteSettingsTop, width: width, height: Self.rowHeight * 3)
+        summaryRow.frame = CGRect(x: 0, y: 0, width: width, height: Self.rowHeight)
+        summarySeparator.frame = CGRect(x: 0, y: Self.rowHeight, width: width, height: hairline)
+        siteSettingsRow.frame = CGRect(x: 0, y: Self.rowHeight, width: width, height: Self.rowHeight)
+        extensionsRow.frame = CGRect(x: 0, y: 2 * Self.rowHeight, width: width, height: Self.rowHeight)
+        siteSeparator.frame = CGRect(x: 0, y: 2 * Self.rowHeight, width: width, height: hairline)
     }
 
     /// The tile a sheet it opens grows out of.
@@ -364,7 +372,8 @@ final class BrowserMobilePagePanel: UIView {
             view.layer.borderColor = border
         }
         siteSeparator.backgroundColor = glyph.withAlphaComponent(0.15)
-        for row in [displayHeader, siteSettingsRow, extensionsRow] + optionRows {
+        summarySeparator.backgroundColor = siteSeparator.backgroundColor
+        for row in [displayHeader, summaryRow, siteSettingsRow, extensionsRow] + optionRows {
             row.tintColor = glyph
         }
         displayChevron.tintColor = glyph.withAlphaComponent(0.7)
@@ -405,6 +414,8 @@ final class BrowserMobilePagePanel: UIView {
             readerRow.isEnabled = display.canRead || display.isReading
             readerRow.alpha = readerRow.isEnabled ? 1 : 0.45
         }
+        summaryRow.isEnabled = display != nil
+        summaryRow.alpha = summaryRow.isEnabled ? 1 : 0.45
         siteSettingsRow.isEnabled = hasSiteSettings
         siteSettingsRow.alpha = hasSiteSettings ? 1 : 0.45
     }

@@ -56,6 +56,8 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         private let ask = UIButton(type: .system)
         private var item: BrowserMobileSearchSuggestions.Item?
 
+        private var showsAI = false
+
         // MARK: Internal
 
         override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
@@ -112,6 +114,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
             isAccessibilityElement = ask.isHidden
             title.isAccessibilityElement = !ask.isHidden
             self.item = item
+            showsAI = false
             if case .search = item.kind, !typed.isEmpty, item.title.count > typed.count,
                item.title.lowercased().hasPrefix(typed.lowercased())
             {
@@ -132,10 +135,16 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
             setNeedsLayout()
         }
 
+        func showWebAlternative() {
+            showsAI = true
+            ask.setTitle(BrowserMobileSearchEngineSetting.current().title, for: .normal)
+            icon.image = UIImage(systemName: "sparkles")
+        }
+
         func reloadIcon() {
             guard let item else { return }
             if case .search = item.kind {
-                icon.image = UIImage(systemName: "magnifyingglass")
+                icon.image = UIImage(systemName: showsAI ? "sparkles" : "magnifyingglass")
                 icon.layer.cornerRadius = 0
             } else if let image = BrowserMobileFavicons.shared.iconOnDark(forPage: item.iconPage) {
                 icon.image = image
@@ -166,6 +175,13 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     static let accessorySpacing: CGFloat = 44
 
     private static let caretColor = UIColor(red: 114 / 255, green: 135 / 255, blue: 242 / 255, alpha: 1)
+
+    override var keyCommands: [UIKeyCommand]? {
+        guard offered != nil else { return nil }
+        let tab = UIKeyCommand(input: "\t", modifierFlags: [], action: #selector(acceptSite))
+        tab.wantsPriorityOverSystemBehavior = true
+        return [tab]
+    }
 
     let field = BrowserMobileCompletingField()
     var candidates = [BrowserMobileSearchSuggestions.Candidate]() {
@@ -221,6 +237,10 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     private let holdGesture = UILongPressGestureRecognizer()
     private var suggestions = BrowserMobileSearchSuggestions(query: "", candidates: [])
     /// The microphone and the eyes, which fade in with the field.
+    private let scope = UIButton(type: .system)
+    private var selectedSite: CoreSiteSearch?
+    private var sites = [CoreSiteSearch]()
+    private var offered: CoreSiteSearch?
     private let accessories = PassThroughView()
     private let micButton = UIButton(type: .system)
     private let eyesButton = UIButton(type: .system)
@@ -238,7 +258,6 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     private let dictation = BrowserMobileDictation()
     /// The text before dictation started; what is heard goes after it.
     private var dictationPrefix = ""
-
     /// The suggestions scroll up through the field like a picker's wheel:
     /// slot 0 is the typed text, slot n the n-th suggestion, whose row sits
     /// behind the field. The field holds the text of the slot it rests on.
@@ -268,6 +287,10 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     /// let it go: the keyboard leaves a moment after the release.
     var isPullingKeyboard: Bool {
         table.isTracking || CACurrentMediaTime() - suggestionsReleaseTime < 0.5
+    }
+
+    private var aiFirst: Bool {
+        suggestions.assistant != nil && UserDefaults.standard.bool(forKey: BrowserMobileAISearch.firstKey)
     }
 
     /// The text the suggestions are for.
@@ -414,7 +437,10 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         let fieldEnd = hasText
             ? clearButton.frame.minX + 4
             : isIncognito ? labelShownX - 6 : micButton.frame.minX + 4
-        field.frame = CGRect(x: 24, y: 0, width: max(fieldEnd - 24, 0), height: frame.height)
+        let chip = min(max(0, fieldEnd * 0.46), scope.intrinsicContentSize.width + 20)
+        scope.frame = CGRect(x: 10, y: (frame.height - 30) / 2, width: chip, height: 30)
+        let start: CGFloat = selectedSite == nil ? 24 : chip + 18
+        field.frame = CGRect(x: start, y: 0, width: max(fieldEnd - start, 0), height: frame.height)
         let glyphSide = BrowserMobilePhoneBarView.controlHeight
         plusGlyph.frame = CGRect(
             x: isFieldExpanded ? 4 : (frame.width - glyphSide) / 2, y: (frame.height - glyphSide) / 2,
@@ -460,6 +486,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     /// What a suggestion puts in the field: its search or address, or a
     /// tab's page address.
     static func slotText(_ item: BrowserMobileSearchSuggestions.Item) -> String {
+        if item.isScoped { return item.title }
         switch item.kind {
         case .address(let text), .search(let text): return text
         case .tab:
@@ -512,6 +539,9 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
 
     /// Fills the field and the suggestions without focusing it.
     func prepare(text: String) {
+        sites = BrowserMobileSiteSearch.enabled()
+        selectedSite = nil
+        scope.alpha = 0
         resetSlots()
         field.replaceText(text)
         refresh(complete: false)
@@ -548,10 +578,19 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         if slot > 0, suggestions.items.indices.contains(slot - 1),
            textField.text == Self.slotText(suggestions.items[slot - 1])
         {
-            onSelect?(suggestions.items[slot - 1])
+            choose(slot - 1)
             return true
         }
-        onSubmit?(text)
+        if let site = selectedSite {
+            guard let url = coreSiteSearchUrl(urlTemplate: site.urlTemplate, query: text) else { return false }
+            onSubmit?(url)
+        } else if aiFirst, BrowserNavigationResolver().resolve(text)?.kind == .search,
+                  let url = suggestions.assistant?.address(for: text)
+        {
+            onSubmit?(url)
+        } else {
+            onSubmit?(text)
+        }
         return true
     }
 
@@ -612,13 +651,20 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "Suggestion", for: indexPath) as! Cell
-        let assistant = indexPath.row == 0 ? suggestions.assistant : nil
+        let assistant = indexPath.row == (offered == nil ? 0 : 1) ? suggestions.assistant : nil
         cell.show(
             suggestions.items[indexPath.row],
             typed: query.trimmingCharacters(in: .whitespacesAndNewlines),
             assistant: assistant,
         )
+        if assistant != nil, aiFirst { cell.showWebAlternative() }
         cell.onAsk = { [weak self] query in
+            if self?
+                .aiFirst ==
+                true
+            { self?.onSubmit?(BrowserMobileSearchEngineSetting.current().searchURLString(for: query))
+                return
+            }
             guard let self, !isIncognito, let address = assistant?.address(for: query) else { return }
             onSubmit?(address)
         }
@@ -627,7 +673,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: false)
-        onSelect?(suggestions.items[indexPath.row])
+        choose(indexPath.row)
     }
 
     func tableView(
@@ -666,6 +712,18 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     private func configureAccessories() {
         accessories.alpha = 0
         fieldBackground.addSubview(accessories)
+        scope.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
+        scope.titleLabel?.lineBreakMode = .byTruncatingTail
+        scope.tintColor = .white
+        scope.layer.cornerRadius = 15
+        scope.layer.cornerCurve = .continuous
+        scope.accessibilityIdentifier = "browser.search.site"
+        scope.alpha = 0
+        scope.addAction(UIAction { [weak self] _ in self?.changeSite(nil) }, for: .touchUpInside)
+        accessories.addSubview(scope)
+        field.onDeleteEmpty = { [weak self] in
+            if self?.selectedSite != nil { self?.changeSite(nil) }
+        }
         for button in [micButton, eyesButton] {
             button.tintColor = UIColor(white: 1, alpha: 0.55)
             accessories.addSubview(button)
@@ -905,6 +963,52 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         updateAccessories(animated: true)
     }
 
+    private func choose(_ index: Int) {
+        if index == 0, let offered { changeSite(offered)
+            return
+        }
+        let item = suggestions.items[index]
+        if aiFirst, case .search(let query) = item.kind, let address = suggestions.assistant?.address(for: query) {
+            onSubmit?(address)
+        } else {
+            onSelect?(item)
+        }
+    }
+
+    @objc private func acceptSite() {
+        if let offered { changeSite(offered) }
+    }
+
+    private func changeSite(_ site: CoreSiteSearch?) {
+        resetSlots()
+        selectedSite = site
+        if let site {
+            field.replaceText("")
+            scope.setTitle(site.name + "  ×", for: .normal)
+            scope.accessibilityLabel = BrowserStrings.commandBarSiteSearchScope(site.name)
+            let rgb = UInt32(site.colorHex ?? "", radix: 16) ?? 0x395EBA
+            scope.backgroundColor = UIColor(
+                displayP3Red: CGFloat(rgb >> 16) / 255,
+                green: CGFloat(rgb >> 8 & 255) / 255,
+                blue: CGFloat(rgb & 255) / 255,
+                alpha: 1,
+            )
+            scope.setTitleColor((rgb >> 8 & 255) > 165 ? .black : .white, for: .normal)
+        }
+        refresh(complete: false)
+        updateAccessories(animated: false)
+        scope.transform = .identity
+        if site != nil, !UIAccessibility.isReduceMotionEnabled {
+            scope.transform = CGAffineTransform(translationX: 0, y: 22).scaledBy(x: 0.86, y: 0.86)
+        }
+        UIView.animate(springDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.32, bounce: 0.15) {
+            self.scope.alpha = site == nil ? 0 : 1
+            self.scope.transform = .identity
+            self.layoutIfNeeded()
+        }
+        field.becomeFirstResponder()
+    }
+
     private func clearText() {
         dictation.stop()
         resetSlots()
@@ -940,6 +1044,13 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
             scrollToFirstSlot()
         }
         field.noteEdit()
+        if field.markedTextRange == nil, field.isTypingAtEnd, let offered,
+           query.hasSuffix("  ") || query.hasSuffix(". "),
+           BrowserMobileSiteSearch.match(String(query.dropLast(2)), sites: sites)?.id == offered.id
+        {
+            changeSite(offered)
+            return
+        }
         refresh(complete: !field.lastEditDeleted)
         updateAccessories(animated: true)
     }
@@ -950,14 +1061,17 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     private func refresh(complete: Bool, asks: Bool = true) {
         let typed = query
         // Private browsing and other search engines send nothing out.
-        let asksWeb = !isIncognito && BrowserMobileSearchEngineSetting.current() == .google
+        offered = !isIncognito && selectedSite == nil ? BrowserMobileSiteSearch.match(typed, sites: sites) : nil
+        let ai: BrowserMobileAISearch = isIncognito || selectedSite != nil ? .off : .current()
+        let asksWeb = !isIncognito && selectedSite == nil && BrowserMobileSearchEngineSetting.current() == .google
+            && !(ai != .off && UserDefaults.standard.bool(forKey: BrowserMobileAISearch.firstKey))
         if asks { webSuggestions.request(asksWeb ? typed : nil) }
         suggestions = BrowserMobileSearchSuggestions(
             query: typed, candidates: candidates,
             searches: asksWeb
                 ? webSuggestions.suggestions(for: typed.trimmingCharacters(in: .whitespacesAndNewlines))
                 : [],
-            ai: isIncognito ? .off : .current(),
+            ai: ai, offer: offered, scope: selectedSite,
         )
         table.reloadData()
         rebuildSlotLabels()

@@ -1023,3 +1023,84 @@ private func barHidden(
     #expect(view.cardFrame(for: "2") == target)
     #expect(view.entries.map(\.id) == ["0", "2", "3", "4"])
 }
+
+@Test func siteSearchKeepsQueriesInTheSelectedSite() throws {
+    let sites = BrowserMobileSiteSearch.catalog
+    let github = try #require(BrowserMobileSiteSearch.match("GITHUB  ", sites: sites))
+    #expect(github.keyword == "github.com")
+    #expect(Set(sites.map(\.keyword)).count == sites.count)
+    #expect(sites.allSatisfy { coreSiteSearchIsUsable(keyword: $0.keyword, urlTemplate: $0.urlTemplate) })
+    let panel = BrowserMobileSearchSuggestions(
+        query: "a & b",
+        candidates: [],
+        searches: ["unrelated"],
+        ai: .chatGPT,
+        scope: github,
+    )
+    #expect(panel.items.map(\.kind) == [.address("https://github.com/search?q=a+%26+b")])
+    #expect(panel.completion == nil && panel.assistant == nil)
+    #expect(BrowserMobileSearchSuggestions(query: "", candidates: [], scope: github).items.isEmpty)
+    let url = BrowserMobileSearchSuggestions(query: "https://example.org", candidates: [], ai: .chatGPT)
+    #expect(url.assistant == nil)
+}
+
+@Test(.enabled(if: keychainIsAvailable())) func customSiteSearchSurvivesEditsInKeychain() throws {
+    let id = UUID().uuidString
+    var entry = CoreSiteSearch(
+        id: id,
+        name: "Example",
+        keyword: "ex",
+        urlTemplate: "https://example.com/?q=%s",
+        colorHex: nil,
+    )
+    defer { _ = BrowserMobileSiteSearch.remove(entry) }
+    try #require(BrowserMobileSiteSearch.save(entry))
+    #expect(BrowserMobileSiteSearch.custom().first { $0.id == id }?.keyword == "ex")
+    entry.keyword = "ex2"
+    #expect(BrowserMobileSiteSearch.save(entry))
+    #expect(BrowserMobileSiteSearch.custom().filter { $0.id == id }.map(\.keyword) == ["ex2"])
+    #expect(BrowserMobileSiteSearch.remove(entry))
+    #expect(!BrowserMobileSiteSearch.custom().contains { $0.id == id })
+}
+
+@MainActor @Test func mobilePrivacyAndLayoutDefaults() throws {
+    let suite = "PrivacyTests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    #expect(BrowserMobilePrivacy.enabled(BrowserMobilePrivacy.https, defaults: defaults))
+    #expect(BrowserMobilePrivacy.enabled(BrowserMobilePrivacy.popups, defaults: defaults))
+    #expect(!BrowserMobileFilter.adult.enabled(defaults))
+    #expect(!BrowserWebKitEngine.defaultsToDesktopSite(idiom: .phone, traits: nil, unfolded: true, defaults: defaults))
+    defaults.set(true, forKey: BrowserMobileTabLayout.desktopKey)
+    #expect(BrowserWebKitEngine.defaultsToDesktopSite(idiom: .phone, traits: nil, unfolded: true, defaults: defaults))
+    #expect(!BrowserWebKitEngine.defaultsToDesktopSite(idiom: .phone, traits: nil, unfolded: false, defaults: defaults))
+    BrowserMobileTabLayout.grid.save(in: defaults)
+    #expect(!BrowserMobileTabLayout.movesRecent(defaults))
+    BrowserMobileTabLayout.cards.save(in: defaults)
+    #expect(BrowserMobileTabLayout.movesRecent(defaults))
+    defaults.set(false, forKey: BrowserMobileTabLayout.recentKey)
+    #expect(!BrowserMobileTabLayout.movesRecent(defaults))
+    defaults.set("es", forKey: BrowserMobilePageTranslator.targetKey)
+    #expect(BrowserMobilePageTranslator.target(defaults).languageCode?.identifier == "es")
+    defaults.set(["ru"], forKey: BrowserMobilePageTranslator.excludedKey)
+    #expect(BrowserMobilePageTranslator.excluded(defaults) == ["ru"])
+}
+
+@Test func mobilePrivacyUsesWholeDomainLabels() {
+    let domains = BrowserMobilePrivacy.hosts("# notice\n0.0.0.0 example.org\n127.0.0.1 localhost\n0.0.0.0 0.0.0.0")
+    #expect(domains == ["example.org"])
+    #expect(BrowserMobilePrivacy.matches("news.EXAMPLE.org.", domains: domains))
+    #expect(!BrowserMobilePrivacy.matches("myexample.org", domains: domains))
+    #expect(!BrowserMobilePrivacy.matches("example.org.invalid", domains: domains))
+}
+
+@Test func largeListsPreserveExceptionsInEachPart() {
+    let parts = BrowserMobilePrivacy.parts(
+        "! list\n||one.com^\r\n@@||allowed.com^\n||two.com^\nexample.org#@#.ad",
+        limit: 1,
+    )
+    #expect(parts == [
+        "||one.com^\n@@||allowed.com^\nexample.org#@#.ad",
+        "||two.com^\n@@||allowed.com^\nexample.org#@#.ad",
+    ])
+}

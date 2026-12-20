@@ -5,6 +5,8 @@ import UIKit
 enum BrowserMobileAISearch: String, CaseIterable {
     case off, googleAI, chatGPT, claude, perplexity, gemini, deepSeek, duckAI, brave, kagi
 
+    static let firstKey = "BrowserMobileSettings.askAIFirst"
+
     private static let key = "BrowserMobileSettings.aiSearch"
 
     var title: String {

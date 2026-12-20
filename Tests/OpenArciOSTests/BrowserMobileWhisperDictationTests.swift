@@ -70,7 +70,7 @@ import Testing
     }
 }
 
-private func keychainIsAvailable() -> Bool {
+func keychainIsAvailable() -> Bool {
     let query: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
         kSecAttrService as String: "OpenArc Tests",

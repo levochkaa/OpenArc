@@ -466,6 +466,21 @@ final class BrowserMobileOnboardingViewController: UIViewController {
             }
             card.addArrangedSubview(row)
         }
+        let extra = UIButton(type: .system)
+        extra.setTitle(String(mobile: "More Block Lists"), for: .normal)
+        extra.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        extra.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            let settings = BrowserMobilePrivacySettings(style: .insetGrouped)
+            settings.defaults = defaults
+            settings.more = true
+            settings.navigationItem.leftBarButtonItem = UIBarButtonItem(
+                systemItem: .done,
+                primaryAction: UIAction { [weak settings] _ in settings?.dismiss(animated: true) },
+            )
+            present(UINavigationController(rootViewController: settings), animated: true)
+        }, for: .touchUpInside)
+        card.addArrangedSubview(extra)
         return card
     }
 

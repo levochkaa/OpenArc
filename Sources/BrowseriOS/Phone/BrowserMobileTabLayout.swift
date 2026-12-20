@@ -23,6 +23,10 @@ enum BrowserMobileTabLayout: String, CaseIterable {
         #endif
     }()
 
+    static let recentKey = "BrowserMobileSettings.moveRecentToEnd"
+    static let fullWidthKey = "BrowserMobileSettings.fullWidth"
+    static let desktopKey = "BrowserMobileSettings.desktopUnfolded"
+
     private static let key = "BrowserMobileSettings.tabLayout"
 
     var title: String {
@@ -30,6 +34,10 @@ enum BrowserMobileTabLayout: String, CaseIterable {
         case .cards: String(mobile: "Tab Cards")
         case .grid: String(mobile: "Grid")
         }
+    }
+
+    @MainActor static func movesRecent(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: recentKey) as? Bool ?? (current(defaults) == .cards)
     }
 
     @MainActor static func current(_ defaults: UserDefaults = .standard) -> Self {

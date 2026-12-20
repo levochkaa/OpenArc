@@ -96,6 +96,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     /// During a page pinch, the page and its immediate neighbors travel above
     /// the stationary selector. Only three previews ever need a second view.
     private let zoomLayer = UIView()
+    private var buttonZoom = false
     private let zoomBlur = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterialDark))
     private var zoomCards = [Int: (source: Card, copy: Card)]()
     private var zoomIndex = 0
@@ -265,10 +266,13 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     }
 
     func beginPageZoom(at index: Int, neighbors: Bool) {
+        buttonZoom = isGrid && !neighbors
         zoomIndex = index
         zoomLayer.frame = bounds
         zoomLayer.isUserInteractionEnabled = false
-        if neighbors {
+        if neighbors || isGrid && !UIAccessibility.isReduceMotionEnabled && !UIAccessibility
+            .isReduceTransparencyEnabled
+        {
             zoomBlur.frame = bounds
             zoomLayer.addSubview(zoomBlur)
         }
@@ -331,7 +335,14 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         // A deep pinch uncovers the grid, but the page stays under the fingers.
         let depth = min(1, max(0, (progress - 0.66) / 0.34))
         let blur = 1 - depth * depth * (3 - 2 * depth)
-        zoomBlur.alpha = blur
+        if buttonZoom, !UIAccessibility.isReduceMotionEnabled {
+            let distance = 1 - progress
+            zoomBlur.alpha = 0.72 * distance
+            let backgroundScale = 1 + 0.085 * distance
+            cardsLayer.transform = CGAffineTransform(scaleX: backgroundScale, y: backgroundScale)
+        } else {
+            zoomBlur.alpha = blur
+        }
         let scale = 1 - 0.68 * progress
         let stride = BrowserMobileTabPinch.pageStride(scale: scale, width: bounds.width)
         let fullStride = BrowserMobileTabPinch.pageStride(scale: 1, width: bounds.width)
@@ -363,8 +374,10 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     }
 
     func endPageZoom() {
+        buttonZoom = false
         zoomLayer.removeFromSuperview()
         zoomBlur.removeFromSuperview()
+        cardsLayer.transform = .identity
         zoomCards[zoomIndex]?.source.isHidden = false
         for (source, copy) in zoomCards.values {
             if let live = copy.livePicture {

@@ -262,6 +262,9 @@ struct BrowserFilterListMetadata: Codable, Equatable {
     func apply(to controller: WKUserContentController, urlString: String?) {
         let settings = BrowserContentBlocker.shared.settings
         controller.removeAllContentRuleLists()
+        #if os(iOS)
+        BrowserMobilePrivacy.shared.apply(to: controller, settings: settings, url: urlString)
+        #endif
         for kind in urlString.map(settings.enabledKinds(forURLString:)) ?? settings.enabledKinds {
             if let list = lists[kind] {
                 controller.add(list)

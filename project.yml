@@ -399,6 +399,7 @@ targets:
       - path: Sources/Browser/Resources/OpenArcAdaptiveDarkMode.js
       # Whisper dictation and its key, shared with the Mac's chat.
       - path: Sources/Browser/Chat/BrowserDictation.swift
+      - path: Sources/Browser/Chat/BrowserChatGPTSignIn.swift
       - path: Sources/Browser/Chat/BrowserStrings+Chat.swift
       - path: Sources/Browser/BrowserSearchEngine.swift
       - path: Sources/Browser/BrowserStrings.swift
@@ -494,6 +495,7 @@ targets:
       - path: Sources/Browser/BrowserSiteDarkMode.swift
       - path: Sources/Browser/Resources/OpenArcAdaptiveDarkMode.js
       - path: Sources/Browser/Chat/BrowserDictation.swift
+      - path: Sources/Browser/Chat/BrowserChatGPTSignIn.swift
       - path: Sources/Browser/Chat/BrowserStrings+Chat.swift
       - path: Sources/Browser/BrowserSearchEngine.swift
       - path: Sources/Browser/BrowserStrings.swift

@@ -74,7 +74,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// Where the status corner is its own block (iPhone Duo), search and the
     /// switcher hide the status bar: their cards pass under the block.
     override var prefersStatusBarHidden: Bool {
-        statusCorner != nil && Self.hidesStatusCorner(mode)
+        (fullWidth && mode == .browsing) || (statusCorner != nil && Self.hidesStatusCorner(mode))
     }
 
     /// Where the status bar is a column at the side (iPhone Duo), it lies
@@ -122,7 +122,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
                     self.downloadToasts.alpha = visible ? 1 : 0
                 }
             }
-            if statusCorner != nil, Self.hidesStatusCorner(mode) != Self.hidesStatusCorner(oldValue) {
+            if fullWidth || (statusCorner != nil && Self.hidesStatusCorner(mode) != Self.hidesStatusCorner(oldValue)) {
                 setNeedsStatusBarAppearanceUpdate()
             }
         }
@@ -371,6 +371,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private var usesTabGrid: Bool {
         BrowserMobileTabLayout.current() == .grid
     }
+
+    private var fullWidth: Bool {
+        BrowserMobileTabLayout.isDuo && UserDefaults.standard.bool(forKey: BrowserMobileTabLayout.fullWidthKey)
+    }
+
+    private var pageSafeArea: UIEdgeInsets { fullWidth ? .zero : view.safeAreaInsets }
 
     private var usesInnerDisplay: Bool {
         BrowserMobileTabLayout.isDuo && min(view.bounds.width, view.bounds.height) >= 600
@@ -715,7 +721,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// collapsed bar. Beside a status corner block (iPhone Duo) the page keeps
     /// the system's side inset, which WebKit fills with the page's background.
     private func updateObscuredInsets() {
-        let safe = view.safeAreaInsets
+        let safe = pageSafeArea
         let collapsed = BrowserMobilePhoneBarView.height(safeBottom: safeBottom, collapsed: true)
         let bottom = (expandedBarHeight - (expandedBarHeight - collapsed) * barHidden).rounded()
         let insets = UIEdgeInsets(top: 0, left: safe.left, bottom: bottom, right: safe.right)
@@ -764,11 +770,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         // Pages start below the status bar, which the band covers, so the
         // viewport units of a page leave it out.
-        let top = view.safeAreaInsets.top
+        let top = pageSafeArea.top
         contentView.frame = pageContainer.bounds.inset(by: UIEdgeInsets(top: top, left: 0, bottom: 0, right: 0))
         thumbnails.statusBarShare = top / max(view.bounds.width, 1)
-        statusBand.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: view.safeAreaInsets.top)
-        let safe = view.safeAreaInsets
+        statusBand.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: top)
+        let safe = pageSafeArea
         sideBands[0].frame = CGRect(x: 0, y: 0, width: safe.left, height: pageContainer.bounds.height)
         sideBands[1].frame = CGRect(
             x: pageContainer.bounds.width - safe.right, y: 0, width: safe.right, height: pageContainer.bounds.height,
@@ -982,8 +988,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let front = ordered.last
         let back = ordered.dropLast().last
         let width = max(view.bounds.width, 1)
-        bar.tabStack.sideCrop = (view.safeAreaInsets.left / width, view.safeAreaInsets.right / width)
-        bar.tabStack.topCrop = view.safeAreaInsets.top / width
+        bar.tabStack.sideCrop = (pageSafeArea.left / width, pageSafeArea.right / width)
+        bar.tabStack.topCrop = pageSafeArea.top / width
         bar.tabStack.setImages(
             front: front.flatMap { thumbnails.image(for: $0.id) },
             back: back.flatMap { thumbnails.image(for: $0.id) },
@@ -1617,6 +1623,23 @@ final class BrowserMobilePhoneViewController: UIViewController {
             guard let self else { return }
             workspace.prefersDesktopSite.toggle()
             closePanel()
+        }
+        pagePanel.onSummarize = { [weak self] in
+            self?.closePanel { [weak self] in
+                guard let self, let tab = workspace.selectedTab else { return }
+                let summary = BrowserMobileSummaryViewController()
+                summary.isPrivate = tab.isPrivate
+                let controller = UINavigationController(rootViewController: summary)
+                controller.modalPresentationStyle = .formSheet
+                controller.sheetPresentationController?.detents = [.medium(), .large()]
+                controller.sheetPresentationController?.prefersGrabberVisible = true
+                present(controller, animated: true)
+                workspace.pageText { [weak self, weak summary] text in
+                    guard let summary else { return }
+                    let current = self?.workspace.selectedTab
+                    summary.show(current?.id == tab.id && current?.urlString == tab.urlString ? text : nil)
+                }
+            }
         }
         pagePanel.onTranslate = { [weak self] in
             self?.closePanel { self?.toggleTranslation() }
@@ -2409,7 +2432,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
     // MARK: Switcher
 
     @objc private func tabLayoutChanged() {
+        setNeedsStatusBarAppearanceUpdate()
+        view.setNeedsLayout()
+        updateTabStack()
         guard let switcher, !isAnimatingSwitcher else { return }
+        refreshSwitcherEntries()
         switcher.setGrid(usesTabGrid, animated: true)
         bar.setShowsSwitcherControls(true, showsMaterial: usesTabGrid)
     }
@@ -2506,7 +2533,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
         guard let switcher else { return }
         let entries = switcherEntries()
         guard entries != switcher.entries else { return }
-        switcher.setEntries(entries, focus: switcher.position)
+        let index = Int(switcher.position.rounded())
+        let id = switcher.entries.indices.contains(index) ? switcher.entries[index].id : nil
+        let focus = entries.firstIndex { $0.id == id }.map { CGFloat($0) + switcher.position - CGFloat(index) }
+        switcher.setEntries(entries, focus: focus ?? switcher.position)
         for entry in entries where switcher.card(for: entry.id)?.livePicture == nil {
             switcher.setPicture(thumbnails.image(for: entry.id), for: entry.id)
         }
@@ -3352,6 +3382,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private func showTranslationFailure(_ error: Error) {
         let message: String =
             switch error as? BrowserMobilePageTranslator.Failure {
+            case .excluded:
+                String(mobile: "You excluded this language in Translation settings.")
             case .sameLanguage(let language):
                 String(mobile: "This page is already in \(language).")
             case .unsupported:

@@ -432,10 +432,14 @@ func mobileCorruptOrUnknownVersionRemainsIntactUntilSuccessfulRestoreRetry(unkno
     workspace.submitInNewTab("https://three.example/")
     let third = try #require(workspace.selectedTabID)
     #expect(Set([first, second, third]).count == 3, "A loaded tab opens new pages in new tabs")
-    #expect(workspace.switcherTabs.map(\.id) == [first, second, third])
+    #expect(workspace.switcherTabs(movingRecent: true).map(\.id) == [first, second, third])
 
     workspace.selectTab(id: first)
-    #expect(workspace.switcherTabs.map(\.id) == [second, third, first], "The selected tab moves to the newest end")
+    #expect(
+        workspace.switcherTabs(movingRecent: true).map(\.id) == [second, third, first],
+        "The selected tab moves to the newest end",
+    )
+    #expect(workspace.switcherTabs(movingRecent: false).map(\.id) == [first, second, third])
     #expect(workspace.recentTabIDs.prefix(3) == [first, third, second])
 }
 

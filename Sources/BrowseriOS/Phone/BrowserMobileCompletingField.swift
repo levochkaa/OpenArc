@@ -25,6 +25,8 @@ final class BrowserMobileCompletingField: UITextField {
     /// Whether the last edit removed text, so the next refresh fills nothing in.
     private(set) var lastEditDeleted = false
 
+    var onDeleteEmpty: (() -> Void)?
+
     private let completionPlate = UIView()
     /// The field is putting the filled-in part in, so the selection it sets
     /// is not the person's.
@@ -94,6 +96,7 @@ final class BrowserMobileCompletingField: UITextField {
     }
 
     override func deleteBackward() {
+        if !hasText { onDeleteEmpty?() }
         lastEditDeleted = true
         pressedDelete = true
         guard completion != nil else {

@@ -16,6 +16,7 @@ import UIKit
     enum Failure: Error, Equatable {
         /// The page is already in the language it would be translated into.
         case sameLanguage(String)
+        case excluded
         case unsupported
     }
 
@@ -53,11 +54,21 @@ import UIKit
         }
     }
 
+    static let targetKey = "BrowserMobileSettings.translationTarget"
+    static let excludedKey = "BrowserMobileSettings.excludedLanguages"
+
     private let model = Model()
     private lazy var host = UIHostingController(rootView: HostView(model: model))
 
-    /// The language pages translate into: the app's own.
-    var targetLanguage: Locale.Language { Locale.current.language }
+    var targetLanguage: Locale.Language { Self.target() }
+
+    static func target(_ defaults: UserDefaults = .standard) -> Locale.Language {
+        defaults.string(forKey: targetKey).map { Locale.Language(identifier: $0) } ?? Locale.current.language
+    }
+
+    static func excluded(_ defaults: UserDefaults = .standard) -> Set<String> {
+        Set(defaults.stringArray(forKey: excludedKey) ?? [])
+    }
 
     /// The page's language: its text's, else what the document declares.
     static func sourceLanguage(of text: BrowserMobilePageText) -> Locale.Language? {
@@ -116,6 +127,10 @@ import UIKit
     ) {
         let target = targetLanguage
         let source = Self.sourceLanguage(of: text)
+        if let code = source?.languageCode?.identifier, Self.excluded().contains(code) {
+            finish(Failure.excluded)
+            return
+        }
         if let source, source.languageCode == target.languageCode {
             let name = Locale.current.localizedString(forLanguageCode: target.languageCode?.identifier ?? "") ?? ""
             finish(Failure.sameLanguage(name))

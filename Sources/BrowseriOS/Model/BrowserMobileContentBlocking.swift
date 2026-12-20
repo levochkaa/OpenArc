@@ -16,6 +16,7 @@ import Foundation
     /// Loads the lists the settings turn on and keeps them current.
     static func start(_ defaults: UserDefaults = .standard) {
         BrowserFilterListUpdater.shared.start(settings: settings(defaults))
+        BrowserMobilePrivacy.shared.start(defaults)
     }
 
     static func update(

@@ -215,6 +215,7 @@ import WebKit
     /// A page in sight whose process ends again this soon after loading
     /// again by itself shows the error instead of looping.
     var terminationRetryInterval = Duration.seconds(15)
+    var onPrivateNavigation: ((URL) -> Void)?
     var onPopupCreated: ((String, URL?) -> Void)?
 
     var onEvent: ((BrowserMobileEngineEvent) -> Void)? {
@@ -314,6 +315,8 @@ import WebKit
             guard let self else { return }
             for record in records.values {
                 guard let webView = record.webView else { continue }
+                webView.configuration.preferences.javaScriptCanOpenWindowsAutomatically = !BrowserMobilePrivacy
+                    .enabled(BrowserMobilePrivacy.popups)
                 BrowserWebKitContentRules.shared.apply(
                     to: webView.configuration.userContentController, urlString: webView.url?.absoluteString,
                 )
@@ -1257,6 +1260,9 @@ import WebKit
             )
             installUserScripts(in: configuration.userContentController)
         }
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = !BrowserMobilePrivacy
+            .enabled(BrowserMobilePrivacy.popups)
+        configuration.showsSystemScreenTimeBlockingView = true
         BrowserWebKitContentRules.shared.apply(to: configuration.userContentController, urlString: nil)
         let webView = takeLinkPreview(for: record, configuration: configuration)
             ?? WKWebView(frame: .zero, configuration: configuration)
@@ -1265,6 +1271,9 @@ import WebKit
             webView.isInspectable = true
         #endif
         webView.isFindInteractionEnabled = false
+        // The browser supplies both viewport and obscured insets, including
+        // the explicit zero side insets of the full-width Duo layout.
+        if BrowserMobileTabLayout.isDuo { webView.scrollView.contentInsetAdjustmentBehavior = .never }
         webView.obscuredContentInsets = obscuredInsets
         webView.configuration.preferences.isElementFullscreenEnabled = allowsElementFullscreen
         record.webView = webView
@@ -1562,10 +1571,14 @@ extension BrowserWebKitEngine {
         return "\(version.majorVersion).\(version.minorVersion)"
     }
 
-    /// Only wide iPad windows default to desktop sites. An unfolded iPhone
-    /// Duo can be regular in both directions and still uses mobile sites.
-    static func defaultsToDesktopSite(idiom: UIUserInterfaceIdiom, traits: UITraitCollection?) -> Bool {
-        idiom == .pad && traits?.horizontalSizeClass != .compact && traits?.verticalSizeClass != .compact
+    static func defaultsToDesktopSite(
+        idiom: UIUserInterfaceIdiom,
+        traits: UITraitCollection?,
+        unfolded: Bool = false,
+        defaults: UserDefaults = .standard,
+    ) -> Bool {
+        if idiom == .phone { return unfolded && defaults.bool(forKey: BrowserMobileTabLayout.desktopKey) }
+        return idiom == .pad && traits?.horizontalSizeClass != .compact && traits?.verticalSizeClass != .compact
     }
 
     private func prefersDesktopSite(_ record: Record) -> Bool {
@@ -1574,14 +1587,18 @@ extension BrowserWebKitEngine {
         }
         // A page out of any window, such as a tab loading in the background,
         // takes the traits of the app's frontmost window.
-        let traits = record.webView?.window?.traitCollection
+        let scene = record.webView?.window?.windowScene
             ?? UIApplication.shared
             .connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .filter { $0.activationState != .unattached }
-            .min { $0.activationState.rawValue < $1.activationState.rawValue }?
-            .traitCollection
-        return Self.defaultsToDesktopSite(idiom: UIDevice.current.userInterfaceIdiom, traits: traits)
+            .min { $0.activationState.rawValue < $1.activationState.rawValue }
+        let size = scene?.screen.bounds.size ?? .zero
+        return Self.defaultsToDesktopSite(
+            idiom: UIDevice.current.userInterfaceIdiom,
+            traits: scene?.traitCollection,
+            unfolded: BrowserMobileTabLayout.isDuo && min(size.width, size.height) >= 600,
+        )
     }
 }
 
@@ -1606,6 +1623,13 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
             || Self.wantsDesktopSite(navigationAction.request.url)
         self.webView(webView, decidePolicyFor: navigationAction) { policy in
             if navigationAction.targetFrame?.isMainFrame != false {
+                // Loopback servers run on this device, including local development sites.
+                let loopback = ["localhost", "127.0.0.1", "[::1]"]
+                    .contains(navigationAction.request.url?.host?.lowercased() ?? "")
+                preferences.preferredHTTPSNavigationPolicy = !loopback && BrowserMobilePrivacy
+                    .enabled(BrowserMobilePrivacy.https)
+                    ? .errorOnFailure
+                    : .keepAsRequested
                 preferences.preferredContentMode = prefersDesktop ? .desktop : .mobile
                 let userAgent = prefersDesktop ? Self.desktopUserAgent : nil
                 if webView.customUserAgent != userAgent {
@@ -1662,6 +1686,14 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
                 emit(record)
             }
             decisionHandler(.cancel)
+            return
+        }
+        if !record.isPrivate, navigationAction.targetFrame?.isMainFrame != false,
+           navigationAction.request.httpMethod == "GET", let url = navigationAction.request.url,
+           BrowserMobilePrivacy.shared.shouldOpenPrivately(url), let onPrivateNavigation
+        {
+            decisionHandler(.cancel)
+            onPrivateNavigation(url)
             return
         }
         if let frame = navigationAction.targetFrame, frame.isMainFrame {

@@ -1,0 +1,231 @@
+// BrowserMobilePrivacy.swift
+
+import WebKit
+
+// MARK: - BrowserMobileFilter
+
+enum BrowserMobileFilter: String, CaseIterable {
+    case annoyances, mobileAds, tracking, banners, dns, badware, scams, gambling, extra, adult
+
+    var key: String { "BrowserMobileSettings.filter." + rawValue }
+    var title: String {
+        switch self {
+        case .annoyances: String(mobile: "Annoyances")
+        case .mobileAds: String(mobile: "Mobile Ads")
+        case .tracking: String(mobile: "Extra Tracking Protection")
+        case .banners: String(mobile: "App Banners")
+        case .dns: String(mobile: "DNS Ad Blocking")
+        case .badware: String(mobile: "Malware")
+        case .scams: String(mobile: "Scam and Fake Sites")
+        case .gambling: String(mobile: "Gambling")
+        case .extra: "uBlock Origin"
+        case .adult: String(mobile: "Open Adult Sites Privately")
+        }
+    }
+
+    var source: URL {
+        let adguard = "https://filters.adtidy.org/extension/ublock/filters/"
+        let raw = "https://raw.githubusercontent.com/"
+        let url =
+            switch self {
+            case .annoyances: adguard + "14_optimized.txt"
+            case .mobileAds: adguard + "11.txt"
+            case .tracking: raw + "uBlockOrigin/uAssets/master/filters/privacy.txt"
+            case .banners: adguard + "20.txt"
+            case .dns: adguard + "15_optimized.txt"
+            case .extra: raw + "uBlockOrigin/uAssets/master/filters/filters.txt"
+            case .badware: raw + "uBlockOrigin/uAssets/master/filters/badware.txt"
+            case .scams: raw + "hagezi/dns-blocklists/main/adblock/fake.txt"
+            case .gambling: raw + "StevenBlack/hosts/master/alternates/gambling-only/hosts"
+            case .adult: raw + "StevenBlack/hosts/master/alternates/porn-only/hosts"
+            }
+        return URL(string: url)!
+    }
+
+    func enabled(_ defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: key) }
+}
+
+// MARK: - BrowserMobilePrivacy
+
+@MainActor final class BrowserMobilePrivacy {
+    typealias Filter = BrowserMobileFilter
+
+    static let shared = BrowserMobilePrivacy()
+    static let popups = "BrowserMobileSettings.blockPopups"
+    static let https = "BrowserMobileSettings.httpsOnly"
+    static let changed = Notification.Name("BrowserMobilePrivacy.changed")
+
+    private(set) var failed = Set<Filter>()
+
+    private var tasks = [Filter: Task<Void, Never>]()
+    private var lists = [Filter: [WKContentRuleList]]()
+    private var adultHosts = Set<String>()
+    private let session = URLSession(configuration: .ephemeral)
+
+    private var hostFile: URL { URL.cachesDirectory.appendingPathComponent("openarc-private-domains.txt") }
+
+    static func enabled(
+        _ key: String,
+        defaults: UserDefaults = .standard,
+    ) -> Bool { defaults.object(forKey: key) as? Bool ?? true }
+
+    nonisolated static func matches(_ host: String, domains: Set<String>) -> Bool {
+        var name = host.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()[...]
+        while let dot = name.firstIndex(of: ".") {
+            if domains.contains(String(name)) { return true }
+            name = name[name.index(after: dot)...]
+        }
+        return false
+    }
+
+    nonisolated static func hosts(_ source: String) -> Set<String> {
+        Set(source.split(whereSeparator: \.isNewline).compactMap { line in
+            let parts = line.split(maxSplits: 2, whereSeparator: \.isWhitespace)
+            guard parts.count >= 2, parts[0] == "0.0.0.0", parts[1].contains("."),
+                  parts[1] != "0.0.0.0" else { return nil }
+            return parts[1].lowercased()
+        })
+    }
+
+    /// A single filter can emit several WebKit rules. Keep each compiled
+    /// list below WebKit's limit and repeat exceptions in every partition.
+    nonisolated static func parts(_ source: String, limit: Int = 40000) -> [String] {
+        let lines = source.split(whereSeparator: \.isNewline)
+        guard lines.count > limit else { return [source] }
+        var exemptions = [Substring]()
+        var filters = [Substring]()
+        for line in lines {
+            if line.hasPrefix("@@") || line.contains("#@#") {
+                exemptions.append(line)
+            } else if !line.hasPrefix("!") {
+                filters.append(line)
+            }
+        }
+        return stride(from: 0, to: filters.count, by: limit).map { start in
+            (filters[start..<min(start + limit, filters.count)] + exemptions).joined(separator: "\n")
+        }
+    }
+
+    func loading(_ filter: Filter) -> Bool { tasks[filter] != nil }
+
+    func apply(to controller: WKUserContentController, settings: BrowserContentBlockingSettings, url: String?) {
+        let active = url.map(settings.enabledKinds(forURLString:)) ?? settings.enabledKinds
+        for (filter, list) in lists {
+            let group: BrowserFilterListKind = filter == .tracking ? .trackers : .ads
+            if settings.blocks(group), !active.contains(group) { continue }
+            for part in list {
+                controller.add(part)
+            }
+        }
+    }
+
+    func shouldOpenPrivately(_ url: URL) -> Bool {
+        guard !adultHosts.isEmpty, let host = url.host?.lowercased() else { return false }
+        return Self.matches(host, domains: adultHosts)
+    }
+
+    func start(_ defaults: UserDefaults, force: Bool = false) {
+        for filter in Filter.allCases where filter.enabled(defaults) {
+            load(filter, defaults: defaults, force: force)
+        }
+    }
+
+    func set(_ filter: Filter, on: Bool, defaults: UserDefaults) {
+        defaults.set(on, forKey: filter.key)
+        failed.remove(filter)
+        if on { load(filter, defaults: defaults)
+            return
+        }
+        tasks.removeValue(forKey: filter)?.cancel()
+        lists[filter] = nil
+        if filter == .adult { adultHosts = [] }
+        notify()
+    }
+
+    private func notify() {
+        BrowserWebKitContentRules.shared.changes.send()
+        NotificationCenter.default.post(name: Self.changed, object: nil)
+    }
+
+    private func load(_ filter: Filter, defaults: UserDefaults, force: Bool = false) {
+        guard tasks[filter] == nil else { return }
+        let id = "openarc.mobile.2." + filter.rawValue
+        tasks[filter] = Task {
+            defer {
+                if !Task.isCancelled {
+                    tasks[filter] = nil
+                    notify()
+                }
+            }
+            guard let store = WKContentRuleListStore.default() else { failed.insert(filter)
+                return
+            }
+            if filter == .adult {
+                let file = hostFile
+                let cached = await Task
+                    .detached(priority: .utility) { (try? String(contentsOf: file, encoding: .utf8)).map(Self.hosts) }
+                    .value
+                if !Task.isCancelled, let cached { adultHosts = cached }
+            } else {
+                let count = defaults.integer(forKey: id + ".count")
+                if (1...32).contains(count) {
+                    var cached = [WKContentRuleList]()
+                    for index in 0..<count {
+                        guard !Task.isCancelled,
+                              let part = try? await store.contentRuleList(forIdentifier: id + ".\(index)")
+                        else { break }
+                        cached.append(part)
+                    }
+                    if !Task.isCancelled, cached.count == count { lists[filter] = cached }
+                }
+            }
+            guard !Task.isCancelled else { return }
+            if !force, filter == .adult ? !adultHosts.isEmpty : lists[filter] != nil,
+               let last = defaults.object(forKey: id) as? Date, Date().timeIntervalSince(last) < 86400 { return }
+            do {
+                var request = URLRequest(url: filter.source)
+                request.timeoutInterval = 40
+                let (data, response) = try await session.data(for: request)
+                try Task.checkCancellation()
+                guard (response as? HTTPURLResponse)?.statusCode == 200, response.url?.scheme == "https",
+                      (1024...16_000_000).contains(data.count),
+                      let raw = String(data: data, encoding: .utf8) else { throw URLError(.badServerResponse) }
+                if filter == .adult {
+                    let hosts = await Task.detached(priority: .utility) { Self.hosts(raw) }.value
+                    try Task.checkCancellation()
+                    guard !hosts.isEmpty else { throw URLError(.cannotParseResponse) }
+                    adultHosts = hosts
+                    try data.write(to: hostFile, options: .atomic)
+                } else {
+                    let parts = await Task.detached(priority: .utility) {
+                        let text = filter == .gambling
+                            ? Self.hosts(raw).map { "||" + $0 + "^" }.joined(separator: "\n")
+                            : raw
+                        return Self.parts(text)
+                    }.value
+                    var compiled = [WKContentRuleList]()
+                    for (index, part) in parts.enumerated() {
+                        try Task.checkCancellation()
+                        let json = await Task.detached(priority: .utility) {
+                            BrowserContentRuleListCompiler.encodedJSON(forListText: part)
+                        }.value
+                        try Task.checkCancellation()
+                        guard json != "[]", let list = try await store.compileContentRuleList(
+                            forIdentifier: id + ".\(index)", encodedContentRuleList: json,
+                        ) else { throw URLError(.cannotParseResponse) }
+                        compiled.append(list)
+                    }
+                    try Task.checkCancellation()
+                    guard !compiled.isEmpty else { throw URLError(.cannotParseResponse) }
+                    lists[filter] = compiled
+                    defaults.set(compiled.count, forKey: id + ".count")
+                }
+                defaults.set(Date(), forKey: id)
+                failed.remove(filter)
+            } catch {
+                if !Task.isCancelled { failed.insert(filter) }
+            }
+        }
+        NotificationCenter.default.post(name: Self.changed, object: nil)
+    }
+}
