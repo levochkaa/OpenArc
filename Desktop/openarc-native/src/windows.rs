@@ -417,6 +417,39 @@ pub unsafe fn place_owned_popup(popup: *mut c_void, owner: *mut c_void, x: f32, 
     unsafe { SetTimer(std::ptr::null_mut(), 0, 0, Some(place_pending_popups)) };
 }
 
+/// The queued deactivation message may already be stale when GPUI processes it.
+pub fn is_active_popup(window: usize) -> bool {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
+    // SAFETY: only compare this thread's active window with the given handle.
+    window != 0 && unsafe { GetActiveWindow() as usize == window }
+}
+
+/// Showing a Chromium child can synchronously move the keyboard out of its owner's
+/// popup. Undo only that transition, while still on the UI thread and before any
+/// subsequent click or key. Never bring an unrelated window or application forward.
+pub fn show_page_preserving_popup(show: impl FnOnce()) {
+    use windows_sys::Win32::UI::{
+        Input::KeyboardAndMouse::{GetActiveWindow, GetFocus},
+        WindowsAndMessaging::{GW_OWNER, IsChild, IsWindowVisible},
+    };
+    // SAFETY: the thread's active window and focus are read on its message loop.
+    // Showing a page can close a popup, so check its ownership and visibility again.
+    unsafe {
+        let popup = GetActiveWindow();
+        let owner = if popup.is_null() { std::ptr::null_mut() } else { GetWindow(popup, GW_OWNER) };
+        let keep = !owner.is_null() && GetFocus() == popup;
+        show();
+        if keep
+            && GetActiveWindow() == owner
+            && IsChild(owner, GetFocus()) != 0
+            && GetWindow(popup, GW_OWNER) == owner
+            && IsWindowVisible(popup) != 0
+        {
+            SetFocus(popup);
+        }
+    }
+}
+
 /// Gives the keyboard to `window`, a window of this thread, as a click in it would: a shell dialog shown while the
 /// app is not in front.
 ///

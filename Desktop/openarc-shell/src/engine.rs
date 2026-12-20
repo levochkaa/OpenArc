@@ -1494,7 +1494,13 @@ impl PageEngine for EmbeddedChromeEngine {
         // On Windows showing a page's widget activates and focuses windows, whose messages reach the shell's window
         // at once: from the message loop, outside the GPUI update that asked.
         #[cfg(windows)]
-        openarc_native::on_message_loop(move || openarc_chrome::embed::set_hidden(page, hidden));
+        openarc_native::on_message_loop(move || {
+            if hidden {
+                openarc_chrome::embed::set_hidden(page, true);
+            } else {
+                openarc_native::show_page_preserving_popup(|| openarc_chrome::embed::set_hidden(page, false));
+            }
+        });
         #[cfg(not(windows))]
         openarc_chrome::embed::set_hidden(page, hidden);
     }

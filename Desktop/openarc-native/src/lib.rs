@@ -89,7 +89,7 @@ pub fn control_down() -> Option<bool> {
 mod http;
 pub use http::{download, stream_request};
 #[cfg(windows)]
-pub use windows::{reclaim_activation, take_keyboard};
+pub use windows::{is_active_popup, reclaim_activation, show_page_preserving_popup, take_keyboard};
 
 /// Windows and Linux: a window of the shell kept over another of the process's (Picture in Picture's controls over
 /// the engine's video window), by their handles (HWND, X11 window).

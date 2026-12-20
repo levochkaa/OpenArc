@@ -270,6 +270,12 @@ struct LivePage {
     _focus: Option<Subscription>,
 }
 
+/// A visible Chromium widget on Windows takes activation inside its constructor.
+/// Show it on the message loop instead, where the popup's focus can be preserved.
+fn defer_page_show(windows: bool, engine: &str, command_popup: bool) -> bool {
+    windows && command_popup && engine == "chrome"
+}
+
 /// Diff all visible pages, including the focused pane. Hide pages that left the window,
 /// then show newly visible ones with the selected page last. Showing a visible Chromium
 /// widget again can activate it and send a focus event back from the other pane.
@@ -1460,7 +1466,9 @@ impl BrowserWindow {
         for pane in self.session.shown_split_panes(&tab_id).into_iter().chain([tab_id.clone()]) {
             self.wake_tab(&pane);
         }
-        self.load_page(&tab_id, false, window, cx);
+        let command_popup = self.command_bar.as_ref().is_some_and(|open| open.popup.is_some());
+        let defer_show = defer_page_show(cfg!(windows), self.engine.name(), command_popup);
+        self.load_page(&tab_id, defer_show, window, cx);
         let page = self.pages.get(&tab_id).map(|live| live.page);
         if self.shown_page.is_none() || page.is_none() {
             self.dismiss_find_bar(cx);
@@ -1478,7 +1486,7 @@ impl BrowserWindow {
         };
         let mut pane_pages = Vec::new();
         for pane in &panes {
-            self.load_page(pane, false, window, cx);
+            self.load_page(pane, defer_show, window, cx);
             if let Some(live) = self.pages.get(pane) {
                 pane_pages.push(live.page);
             }
@@ -3876,6 +3884,10 @@ impl BrowserWindow {
                         if popup.is_window_active() {
                             was_active.set(true);
                         } else if was_active.get() {
+                            #[cfg(windows)]
+                            if openarc_native::is_active_popup(crate::platform::native_window(popup) as usize) {
+                                return;
+                            }
                             cx.emit(CommandBarEvent::Dismissed);
                         }
                     })
@@ -6000,7 +6012,17 @@ pub(crate) fn rounded_corners(backgrounds: [gpui::Rgba; 4]) -> impl IntoElement 
 
 #[cfg(test)]
 mod split_visibility_tests {
-    use super::page_visibility_changes;
+    use super::{defer_page_show, page_visibility_changes};
+
+    #[test]
+    fn a_windows_command_popup_keeps_focus_while_new_chromium_panes_are_attached() {
+        assert!(defer_page_show(true, "chrome", true));
+        assert!(!defer_page_show(true, "chrome", false));
+        assert!(!defer_page_show(true, "webkit", true));
+        assert!(!defer_page_show(false, "chrome", true));
+        // Neither pane is stranded hidden. The focused page is revealed last.
+        assert_eq!(page_visibility_changes(None, &[], Some(1), &[2]).collect::<Vec<_>>(), [(2, false), (1, false)]);
+    }
 
     #[test]
     fn moving_focus_inside_a_split_does_not_hide_or_reactivate_either_page() {
