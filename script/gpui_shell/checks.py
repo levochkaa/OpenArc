@@ -3018,6 +3018,13 @@ def webview_scenario(driver: Driver) -> list[Step]:
             driver.type_text(text)
         return run
 
+    # Titles can change on reload (for example, the page that answered a dialog). Preserve
+    # the selected address and Space, and the number of entries in each sidebar section.
+    switching_from = None
+
+    def session(state):
+        return (state["space"], state["url"], *(len(state[key]) for key in ("favorites", "pinned", "tabs")))
+
     def engines(wanted: str):
         """Every tab with a page is on `wanted`, which is the engine new pages open on."""
         def check(state: dict) -> list[str]:
@@ -3025,6 +3032,10 @@ def webview_scenario(driver: Driver) -> list[Step]:
             parts = [part.strip() for part in answer.split(";") if part.strip()]
             problems = [] if parts and parts[0] == f"active={wanted}" else [f"engines: {answer}"]
             problems += [f"{part} is not on {wanted}" for part in parts[1:] if not part.endswith(f"={wanted}")]
+            if len(parts) < 2:
+                problems.append("no live page on the selected engine")
+            if switching_from is not None and session(state) != switching_from:
+                problems.append(f"session changed across engine switch: {switching_from} -> {session(state)}")
             return problems
         return check
 
@@ -3089,6 +3100,8 @@ def webview_scenario(driver: Driver) -> list[Step]:
         driver.page_shortcut(0.6, 0.5, "ctrl+t")
 
     def to_chromium():
+        nonlocal switching_from
+        switching_from = session(driver.state())
         answer = driver.command("engine chrome")
         if answer == "relaunch chrome":
             driver.restart_with_preferences()
