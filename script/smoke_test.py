@@ -2937,10 +2937,27 @@ class SmokeTest:
                             f"main screen only); Cancel rejected getDisplayMedia with NotAllowedError. Picking a "
                             f"source needs Screen Recording allowed for {COPY_BUNDLE_ID}", **details}
 
+    def focus_extension_fixture(self, window: dict) -> None:
+        # The engine needs a focused page for the toolbar action. A CLI selection alone
+        # can leave the command bar up. Both start fixtures are blank below the heading.
+        target = {"pid": self.instance.pid, "window_id": window["window_id"]}
+        state = json.loads(self.instance.control("state"))
+        if state.get("command_bar"):
+            self.cua.call("press_key", {**target, "key": "escape"})
+            if not wait_until(lambda: json.loads(self.instance.control("state")).get("command_bar") is False, 3, 0.2):
+                raise CheckFailed("the command bar still covers the extension fixture")
+        image = self.cua.call("get_window_state", {
+            **target, "include_accessibility_tree": False,
+            "screenshot_out_file": str(self.out_dir / "extension-page.png"),
+        })
+        self.cua.call("click", {**target, "x": image["screenshot_width"] * 0.7,
+                                "y": image["screenshot_height"] * 0.75, "button": "left"})
+
     def check_extension_popup(self) -> dict:
         window = self.require_window()
         tab = self.start_tab()
         self.select(tab)
+        self.focus_extension_fixture(window)
         title = self.instance.eval("document.title", tab)
         before = set(self.copy_windows())
         extension_name = json.loads((FIXTURES / "extension" / "manifest.json").read_text())["name"]
@@ -2956,11 +2973,7 @@ class SmokeTest:
             raise CheckFailed(f"the shell lists no extension named {extension_name}", details)
         details["action"] = self.instance.control(f"open-extension {extension}")
         if details["action"].startswith("error: no popup"):
-            # The engine answers an action for the page the person was last in (`LastPageContents`), which a page
-            # becomes as it takes the keyboard in the active app. This copy never is that app.
-            raise CheckSkipped("the engine opens an extension's popup only for the page the person was last in, "
-                               "and a copy that never becomes the active app has none; Extensions > "
-                               f"{extension_name} opened it while the copy could come forward")
+            raise CheckFailed("no extension popup after clicking the selected fixture page", details)
         popup = self.wait_new_window(before, 10)
         if not popup:
             details["screenshots"] = [self.shot("extension-popup-missing", window["window_id"])]
@@ -2974,22 +2987,29 @@ class SmokeTest:
         report = json.loads(raw) if raw else None
         details["popup_report"] = report
         owner_id, popup_id = window["window_id"], popup["window_id"]
-        def panel_open():
+
+        def panel_state():
             try:
-                return json.loads(self.instance.control("state")).get("extension_popup")
+                state = json.loads(self.instance.control("state"))
+                return state.get("extension_popup"), state.get("extension_popup_escaped")
             except (ValueError, AttributeError):
-                return None
+                return None, None
 
         live = self.copy_windows()
-        if owner_id not in live or popup_id not in live or panel_open() is not True:
+        if owner_id not in live or popup_id not in live or panel_state() != (True, False):
             raise CheckFailed("owner and extension popup must both be open before Escape", details)
-        self.cua.call("press_key", {"pid": self.instance.pid, "window_id": popup_id, "key": "escape"})
+        # The surrounding window keeps keyboard focus in a background copy. Targeting
+        # the panel instead would try to activate it and can trigger dismissal on blur.
+        details["escape_target"] = "owner"
+        self.cua.call("press_key", {"pid": self.instance.pid, "window_id": owner_id, "key": "escape"})
 
         def dismissed():
             live = self.copy_windows()
+            opened, escaped = panel_state()
             details["windows_after_escape"] = sorted(live)
-            details["shell_popup_after_escape"] = panel_open()
-            return owner_id in live and popup_id not in live and details["shell_popup_after_escape"] is False
+            details["shell_popup_after_escape"] = opened
+            details["shell_received_escape"] = escaped
+            return owner_id in live and popup_id not in live and opened is False and escaped is True
 
         closed = wait_until(dismissed, 5, 0.5)
         details["closed_on_escape"] = bool(closed)
@@ -3001,6 +3021,10 @@ class SmokeTest:
         if report.get("title") != title:
             raise CheckFailed(f"the popup saw the active tab {report.get('title')!r}, expected {title!r}", details)
         if not closed:
+            if (details.get("shell_received_escape") is False
+                    and details.get("shell_popup_after_escape") is False
+                    and popup_id not in details.get("windows_after_escape", [])):
+                raise CheckFailed("the popup disappeared without receiving Escape", details)
             raise CheckFailed("Escape did not close the extension popup", details)
         return {"evidence": f"a {popup['bounds']['width']:.0f}x{popup['bounds']['height']:.0f} popup opened; its "
                             f"chrome.tabs.query saw the active tab {title!r}; Escape closed it", **details}

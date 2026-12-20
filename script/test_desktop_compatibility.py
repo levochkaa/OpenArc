@@ -44,7 +44,10 @@ class DesktopCompatibilityTests(unittest.TestCase):
 
     def test_legacy_extension_results_require_escape_to_close_the_popup(self):
         for details, expected in (({"closed_on_escape": False}, "fail"),
-                                  ({"closed_on_escape": True}, "pass"), ({}, "review")):
+                                  ({"closed_on_escape": True}, "review"),
+                                  ({"closed_on_escape": True, "shell_received_escape": False}, "fail"),
+                                  ({"closed_on_escape": True, "shell_received_escape": True}, "pass"),
+                                  ({}, "review")):
             run = self.report(smoke(dict(name="extension-popup", status="pass", details=details)), "smoke")
             result = self.cells(run)["run", "chrome", "extension-popup"]
             self.assertEqual(result["status"], expected)
