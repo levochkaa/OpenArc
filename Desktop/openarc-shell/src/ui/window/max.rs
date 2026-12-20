@@ -439,6 +439,7 @@ impl BrowserWindow {
                         .map(|(name, tabs)| (name, tabs.into_iter().filter_map(|tab| ids.get(tab).cloned()).collect()))
                         .collect(),
                     Err(error) => {
+                        openarc_native::commands::beep();
                         log::info!("Tidy Tabs: no groups: {error:?}");
                         Vec::new()
                     }

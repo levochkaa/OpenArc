@@ -2213,10 +2213,9 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   changes and selections back into the note, one undo step each; it gives no previews, so Writing Tools animates
   nothing over the text. The context menu's Show Writing Tools, Proofread and Rewrite run the app menus' own items.
   Not checked live: Writing Tools needs the copy in front (its items act on the key window's first responder), which
-  the parity run may not take while the Mac is in use. Not done: Data Detectors stays ticked only. An `NSTextView`
-  with them on adds nothing to its text for a date, an address or a phone number (checked with a text view off
-  screen: only links get an attribute); DataDetectors' own hover highlight and action menu draw them, and those are
-  private, while the public `NSDataDetector` gives the ranges without the actions. A secondary click shows the text view's own context menu, item for item
+  the test cannot take while the Mac is in use. With Data Detectors enabled, a secondary click on a phone number,
+  address or date asks `NSDataDetector` about that paragraph. The menu offers a copy of the full value and
+  an action when an application handles the matching URL. The private hover menu is unavailable. A secondary click shows the text view's own context menu, item for item
   as `NSTextView.menu(for:)` builds it with the note editor's settings (`note_editor/context_menu.rs`): the checker's
   guesses for a misspelled word with Ignore and Learn Spelling, Look Up (the system's definition panel), Search With
   Google (in a new tab), the clipboard's items, and the Spelling and Grammar, Substitutions, Transformations, Speech

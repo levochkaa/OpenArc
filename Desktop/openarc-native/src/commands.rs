@@ -27,6 +27,13 @@ mod ffi {
         pub fn oa_native_is_speaking() -> bool;
         pub fn oa_native_spell_document_tag() -> std::ffi::c_long;
         pub fn oa_native_spell_close_document(tag: std::ffi::c_long);
+        pub fn oa_native_beep();
+        pub fn oa_native_detect_at(
+            text: *const c_char,
+            index: usize,
+            app_name: *mut *mut c_char,
+            action: *mut *mut c_char,
+        ) -> *mut c_char;
         pub fn oa_native_check_text(
             text: *const c_char,
             types: u64,
@@ -250,6 +257,42 @@ pub fn spell_close_document(tag: i64) {
     };
     #[cfg(not(target_os = "macos"))]
     let _ = tag;
+}
+
+pub fn beep() {
+    #[cfg(target_os = "macos")]
+    // SAFETY: called from the UI event loop.
+    unsafe {
+        ffi::oa_native_beep()
+    }
+}
+
+/// Display value, application name (if available) and the system action URL at a UTF-16 offset.
+pub fn detect_at(text: &str, index: usize) -> Option<[String; 3]> {
+    #[cfg(target_os = "macos")]
+    {
+        let mut name = std::ptr::null_mut();
+        let mut url = std::ptr::null_mut();
+        // SAFETY: both output slots and the paragraph live through the call. All three strings are owned.
+        let result = unsafe { ffi::oa_native_detect_at(c(text).as_ptr(), index, &mut name, &mut url) };
+        let [value, app, action] = [result, name, url].map(take_string);
+        Some([value?, app?, action?])
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (text, index);
+        None
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn detects_only_the_clicked_phone_number() {
+    let text = "📞 Call +1 415 555 0135";
+    assert!(detect_at(text, 3).is_none());
+    let [label, _, url] = detect_at(text, 12).unwrap();
+    assert!(label.contains("415"));
+    assert_eq!(url, "tel:+14155550135");
 }
 
 /// What a check looks for, as `NSTextCheckingTypes`.

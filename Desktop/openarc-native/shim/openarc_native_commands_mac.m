@@ -157,6 +157,52 @@ void oa_native_spell_close_document(long tag) {
   [NSSpellChecker.sharedSpellChecker closeSpellDocumentWithTag:tag];
 }
 
+void oa_native_beep(void) {
+  NSBeep();
+}
+
+// Resolve only the item at the click. Leave the note and its stored attributes unchanged.
+char* oa_native_detect_at(const char* text, size_t index, char** appName, char** action) {
+  @autoreleasepool {
+    NSString* paragraph = [NSString stringWithUTF8String:text];
+    static NSDataDetector* detector;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+      detector = [NSDataDetector dataDetectorWithTypes:NSTextCheckingTypeDate | NSTextCheckingTypePhoneNumber |
+                                                      NSTextCheckingTypeAddress error:nil];
+    });
+    for (NSTextCheckingResult* match in [detector matchesInString:paragraph options:0
+                                                           range:NSMakeRange(0, paragraph.length)]) {
+      if (!NSLocationInRange(index, match.range)) continue;
+      NSString* label = [paragraph substringWithRange:match.range];
+      NSURL* url = nil;
+      if (match.resultType == NSTextCheckingTypeDate) {
+        label = [NSDateFormatter localizedStringFromDate:match.date dateStyle:NSDateFormatterLongStyle
+                                               timeStyle:NSDateFormatterShortStyle];
+        url = [NSURL URLWithString:[NSString stringWithFormat:@"calshow:%.0f", match.date.timeIntervalSinceReferenceDate]];
+      } else if (match.resultType == NSTextCheckingTypePhoneNumber) {
+        NSString* digits = [[match.phoneNumber componentsSeparatedByCharactersInSet:
+            NSCharacterSet.decimalDigitCharacterSet.invertedSet] componentsJoinedByString:@""];
+        if (digits.length) {
+          url = [NSURL URLWithString:[NSString stringWithFormat:@"tel:%@%@",
+              [match.phoneNumber hasPrefix:@"+"] ? @"+" : @"", digits]];
+        }
+      } else if (match.resultType == NSTextCheckingTypeAddress) {
+        NSURLComponents* map = [NSURLComponents componentsWithString:@"maps://"];
+        map.queryItems = @[[NSURLQueryItem queryItemWithName:@"q" value:label]];
+        url = map.URL;
+      }
+      NSURL* app = url ? [NSWorkspace.sharedWorkspace URLForApplicationToOpenURL:url] : nil;
+      NSString* name = app ? [NSFileManager.defaultManager displayNameAtPath:app.path] : nil;
+      *appName = OpenArcCommandsCopyString([name.pathExtension.lowercaseString isEqualToString:@"app"]
+          ? name.stringByDeletingPathExtension : name);
+      *action = OpenArcCommandsCopyString(url.absoluteString);
+      return OpenArcCommandsCopyString(label);
+    }
+    return NULL;
+  }
+}
+
 /// What the checker finds in `text`: a line for each finding, "kind start length replacement" with UTF-16 offsets,
 /// kind "s" for a misspelling, "g" for grammar, "c" for an automatic correction, "q" a smart quote, "d" a smart dash,
 /// "r" a text replacement, "l" a link. `types` is NSTextCheckingTypes; `caret` is where the person is typing

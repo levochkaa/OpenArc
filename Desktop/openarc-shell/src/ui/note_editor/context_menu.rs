@@ -29,6 +29,8 @@ enum Choice {
     Search(String),
     Cut,
     Copy,
+    CopyDetected(String),
+    OpenDetected(String),
     Paste,
     PasteAndMatchStyle,
     Translate(String),
@@ -67,7 +69,22 @@ impl NoteEditor {
         cx.notify();
         let area = self.area(field);
         let selected = area.document.text()[area.selection.clone()].replace(super::IMAGE_CHARACTER, "");
-        let items = self.context_menu_items(&selected);
+        let mut items = self.context_menu_items(&selected);
+        if self.checks.data_detectors {
+            let text = area.document.text();
+            let before = text[..index].rsplit('\n').next().unwrap_or_default();
+            let after = text[index..].split('\n').next().unwrap_or_default();
+            let paragraph = &text[index - before.len()..index + after.len()];
+            if let Some([value, app, url]) = native::detect_at(paragraph, before.encode_utf16().count()) {
+                items.insert(0, (MenuItem::separator(), Choice::None));
+                let label = format!("{} “{}”", ts("browser.menu.copy"), value);
+                items.insert(0, (MenuItem::new(label, true), Choice::CopyDetected(value)));
+                if !app.is_empty() && !url.is_empty() {
+                    let title = crate::ui::settings::tf("browser.downloads.open_in_app", &[&app]);
+                    items.insert(1, (MenuItem::new(title, true), Choice::OpenDetected(url)));
+                }
+            }
+        }
         let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
         let point = event.position;
         cx.spawn_in(window, async move |this, cx| {
@@ -127,10 +144,9 @@ impl NoteEditor {
         items.push((MenuItem::new(ts("browser.menu.copy"), has_selection), Choice::Copy));
         items.push((MenuItem::new(ts("browser.menu.paste"), true), Choice::Paste));
         items.push((MenuItem::new(ts("browser.menu.paste_and_match_style"), true), Choice::PasteAndMatchStyle));
-        items.push(separator());
         if has_selection {
-            items.push((MenuItem::new(ts("browser.menu.share_tab"), true), Choice::Share(selected.to_owned())));
             items.push(separator());
+            items.push((MenuItem::new(ts("browser.menu.share_tab"), true), Choice::Share(selected.to_owned())));
         }
         items.push(separator());
         // The system takes the action by its English name; the menu shows the person's words.
@@ -308,6 +324,8 @@ impl NoteEditor {
             }
             Choice::Cut => self.cut(window, cx),
             Choice::Copy => self.copy(window, cx),
+            Choice::CopyDetected(value) => cx.write_to_clipboard(gpui::ClipboardItem::new_string(value)),
+            Choice::OpenDetected(url) => cx.open_url(&url),
             Choice::Paste => self.paste(false, window, cx),
             Choice::PasteAndMatchStyle => self.paste(true, window, cx),
             Choice::Translate(text) => {
