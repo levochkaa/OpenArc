@@ -19,9 +19,99 @@ const NOTIFICATIONS_URL: &str = "openarc://settings/content/notifications";
 const SITE_SEARCH_NAME_WIDTH: f32 = 140.;
 const SITE_SEARCH_KEYWORD_WIDTH: f32 = 120.;
 
+fn system_store(directory: &str) -> Option<String> {
+    if crate::engine::engines()?.active() != crate::engine::EngineKind::WebKit {
+        return None;
+    }
+    if directory != crate::profiles::WINDOW_PROFILE && !crate::profiles::registered(directory) {
+        return None;
+    }
+    crate::profiles::directory(directory)
+}
+
+fn approved_store<Id: Eq>(
+    owner: Id,
+    current: Option<Id>,
+    reply: Option<usize>,
+    prompted: &str,
+    registered: Option<&str>,
+) -> bool {
+    profile_reply(owner, current, reply) == Some(1) && !prompted.is_empty() && registered == Some(prompted)
+}
+
+/// WebKit, WebView2 and WebKitGTK have no Chromium settings page. Only the named regular
+/// profile's site storage and caches are in scope. Passwords and history stay untouched.
+fn confirm_clear_site_data(directory: String, cx: &mut App) {
+    let Some(key) = system_store(&directory) else { return };
+    let Some(handle) = cx.try_global::<super::OpenWindow>().and_then(|open| open.0) else { return };
+    let Some(profile) = crate::profiles::profiles().into_iter().find(|p| p.directory_name == directory) else { return };
+    handle
+        .update(cx, |_, window, cx| {
+            if !crate::ui::dialogs::can_prompt(window) {
+                return;
+            }
+            let title = t("browser.settings.profiles.clear_browsing_data");
+            let message = format!(
+                "{} · {}\n{}\n{}",
+                crate::profiles::name(&profile),
+                crate::engine::webkit::display_name(),
+                t("browser.site_setting.cookies"),
+                t("browser.site_control.clear_cache"),
+            );
+            let buttons = [
+                gpui::PromptButton::cancel(t("browser.action.cancel")),
+                gpui::PromptButton::destructive(t("browser.settings.profiles.delete")),
+            ];
+            let answer = window.prompt(gpui::PromptLevel::Warning, &title, Some(&message), &buttons, cx);
+            window
+                .spawn(cx, async move |cx| {
+                    let reply = answer.await.ok();
+                    let (sender, receiver) = async_channel::bounded(1);
+                    let started = cx
+                        .update(|_, cx| {
+                            if !approved_store(
+                                handle.window_id(),
+                                current_settings(cx),
+                                reply,
+                                &key,
+                                system_store(&directory).as_deref(),
+                            ) {
+                                return false;
+                            }
+                            crate::engine::webkit::clear_site_data(&key, move |ok| {
+                                sender.try_send(ok).ok();
+                            });
+                            true
+                        })
+                        .unwrap_or(false);
+                    if started && receiver.recv().await != Ok(true) {
+                        cx.update(|window, cx| {
+                            if current_settings(cx) == Some(handle.window_id()) {
+                                let _ = window.prompt(
+                                    gpui::PromptLevel::Warning,
+                                    &title,
+                                    Some(&t("browser.settings.profiles.open_failed")),
+                                    &[gpui::PromptButton::ok(t("browser.js_dialog.ok"))],
+                                    cx,
+                                );
+                            }
+                        })
+                        .ok();
+                    }
+                })
+                .detach();
+        })
+        .ok();
+}
+
 /// Keep the selected directory across the deferred open, including after the Settings window closes.
 pub(super) fn open_data_page(profile: String, url: &'static str, cx: &mut App) {
     cx.defer(move |cx| {
+        if url == CLEAR_DATA_URL
+            && crate::engine::engines().is_some_and(|engines| engines.active() == crate::engine::EngineKind::WebKit)
+        {
+            return confirm_clear_site_data(profile, cx);
+        }
         if let Err(error) = crate::ui::window::windows::open_profile_settings(&profile, url, cx) {
             log::error!("cannot open profile settings: {error:#}");
             crate::ui::dialogs::alert_then(
@@ -1224,8 +1314,22 @@ fn card_rows(owner: &str, colors: &Colors) -> Vec<AnyElement> {
 
 #[cfg(test)]
 mod tests {
-    use super::{archival_reply, available_profiles, profile_reply};
+    use super::{approved_store, archival_reply, available_profiles, profile_reply};
     use openarc_core::profiles::{CoreProfile, CoreProfileStore};
+
+    #[test]
+    fn clearing_requires_explicit_consent_to_the_same_store_and_window() {
+        let key = "/test/Profile 1";
+        for reply in [None, Some(0), Some(1), Some(2)] {
+            let allowed = |owner, current| approved_store(7, owner, reply, key, current);
+            assert_eq!(allowed(Some(7), Some(key)), reply == Some(1));
+            assert!(!allowed(Some(8), Some(key)));
+            assert!(!allowed(None, Some(key)));
+            assert!(!allowed(Some(7), None));
+            assert!(!allowed(Some(7), Some("/test/Default")));
+        }
+        assert!(!approved_store(7, Some(7), Some(1), "", Some("")));
+    }
 
     #[test]
     fn the_download_folder_reply_cannot_cross_settings_windows() {

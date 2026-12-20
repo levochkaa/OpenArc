@@ -404,6 +404,25 @@ pub fn set_content_rule_lists(provider: impl Fn(PageId, &str) -> Vec<String> + '
     RULE_LISTS.with(|slot| *slot.borrow_mut() = Some(Box::new(provider)));
 }
 
+/// Clear the named regular profile's cookies, website storage and caches.
+pub fn clear_site_data(profile_key: &str, done: impl FnOnce(bool) + 'static) {
+    if profile_key.is_empty() || profile_key.contains('\0') {
+        done(false);
+        return;
+    }
+    platform::clear_site_data(profile_key, Box::new(done));
+}
+
+#[test]
+fn clearing_never_falls_back_to_a_default_or_truncated_profile() {
+    for invalid in ["", "Profile 1\0other"] {
+        let result = std::rc::Rc::new(std::cell::Cell::new(None));
+        let observed = result.clone();
+        clear_site_data(invalid, move |ok| observed.set(Some(ok)));
+        assert_eq!(result.get(), Some(false));
+    }
+}
+
 /// Adds Chromium's cookies (`cookies_json`: DevTools' `Network.Cookie`s) to the store of the profile kept at
 /// `profile_key` (`None`: the window's own), or to private pages' store, keeping the ones it has; `done` runs once
 /// they are in.

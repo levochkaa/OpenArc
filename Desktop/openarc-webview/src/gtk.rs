@@ -97,6 +97,7 @@ unsafe extern "C" {
     fn oa_wv_page_set_filters(page: PageId, names: *const *const c_char, count: usize);
     fn oa_wv_page_add_frame_scripts(page: PageId, sources: *const *const c_char, count: usize);
     fn oa_wv_set_content_rules(name: *const c_char, identifier: *const c_char, json: *const c_char);
+    fn oa_wv_clear_site_data(folder: *const c_char, done: extern "C" fn(*mut c_void, bool), context: *mut c_void);
     fn oa_wv_has_content_rules(identifier: *const c_char, done: extern "C" fn(*mut c_void, bool), context: *mut c_void);
     fn oa_wv_page_find(page: PageId, text: *const c_char, forward: bool);
     fn oa_wv_page_stop_finding(page: PageId);
@@ -837,6 +838,21 @@ pub fn has_content_rules(identifier: &str, done: Callback<bool>) {
 
 /// WebKitGTK blocks with content rules; nothing filters requests one by one.
 pub fn set_request_filter(_filter: crate::RequestFilter) {}
+
+pub fn clear_site_data(profile_key: &str, done: Callback<bool>) {
+    extern "C" fn finish(context: *mut c_void, ok: bool) {
+        // SAFETY: the owned callback below returns once on the GTK thread.
+        let done = unsafe { Box::from_raw(context.cast::<Callback<bool>>()) };
+        done(ok);
+    }
+    let Some(folder) = profile_folder(Some(profile_key)).filter(|_| start()) else {
+        done(false);
+        return;
+    };
+    let folder = c_string(&folder);
+    // SAFETY: the shim copies the folder synchronously and calls finish once.
+    unsafe { oa_wv_clear_site_data(folder.as_ptr(), finish, Box::into_raw(Box::new(done)).cast()) }
+}
 
 pub fn add_cookies(profile_key: Option<&str>, ephemeral: bool, cookies_json: &str, done: Box<dyn FnOnce()>) {
     if !start() {

@@ -20,6 +20,7 @@ use openarc_core::{
 use openarc_webview as openarc_webkit;
 
 use openarc_webkit::InternalPage;
+pub(crate) use openarc_webkit::clear_site_data;
 
 use super::{Download, DownloadState, MediaAction, PageCommand, PageEngine, PageEvent, PageId};
 

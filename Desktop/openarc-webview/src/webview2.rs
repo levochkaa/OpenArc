@@ -87,7 +87,7 @@ impl Page {
 struct State {
     environment: Option<ICoreWebView2Environment>,
     generation: u64,
-    waiting: Vec<PageId>,
+    waiting: Vec<Callback<Option<ICoreWebView2Environment>>>,
     pages: HashMap<PageId, Page>,
     next_page: PageId,
     next_prompt: u64,
@@ -463,22 +463,31 @@ fn environment_ready(environment: Option<ICoreWebView2Environment>) {
         state.environment = environment.clone();
         std::mem::take(&mut state.waiting)
     });
-    for id in waiting {
-        if let Some(environment) = &environment {
-            make_controller(id, environment, None);
-        } else {
-            creation_failed(id, None);
-        }
+    for ready in waiting {
+        ready(environment.clone());
     }
 }
 
 fn request_controller(id: PageId, folder: &std::path::Path) {
+    request_environment(
+        folder,
+        Box::new(move |environment| {
+            if let Some(environment) = environment {
+                make_controller(id, &environment, None);
+            } else {
+                creation_failed(id, None);
+            }
+        }),
+    );
+}
+
+fn request_environment(folder: &std::path::Path, ready: Callback<Option<ICoreWebView2Environment>>) {
     if let Some(environment) = with_state(|state| state.environment.clone()) {
-        make_controller(id, &environment, None);
+        ready(Some(environment));
         return;
     }
     if with_state(|state| {
-        state.waiting.push(id);
+        state.waiting.push(ready);
         state.waiting.len() > 1
     }) {
         return;
@@ -2587,6 +2596,116 @@ fn set_cookies(webview: &ICoreWebView2, cookies: &[serde_json::Value]) {
             };
             let _ = made.SetSameSite(same_site);
             let _ = manager.AddOrUpdateCookie(&made);
+        }
+    }
+}
+
+/// The profile is reached only through a regular WebView2 controller with exactly this name.
+pub fn clear_site_data(profile_key: &str, done: Callback<bool>) {
+    let name = profile_name(Some(profile_key));
+    let webview = with_state(|state| {
+        state.pages.values().filter(|page| !page.private && page.profile == name).find_map(|page| page.webview.clone())
+    });
+    let key = name.clone();
+    let done: Callback<bool> = Box::new(move |ok| {
+        if ok {
+            with_state(|state| state.cookies.remove(&key));
+        }
+        done(ok);
+    });
+    if let Some(webview) = webview {
+        return clear_regular_store(&webview, done);
+    }
+    // No page is open. A controller on the hidden parking window never navigates or
+    // joins the shell's page list. Never use a legacy controller or retry with Default.
+    let parking = PARKING.with(Cell::get);
+    let Some(folder) = crate::data_directory().and_then(|root| user_data_folder(&root).ok()) else {
+        done(false);
+        return;
+    };
+    if parking.0.is_null() {
+        done(false);
+        return;
+    }
+    let generation = with_state(|state| state.generation);
+    request_environment(
+        &folder,
+        Box::new(move |environment| {
+            let Some(environment) = environment else {
+                done(false);
+                return;
+            };
+            let completion = Rc::new(Cell::new(Some(done)));
+            let callback = completion.clone();
+            let handler = CreateCoreWebView2ControllerCompletedHandler::create(Box::new(move |result, controller| {
+                let Some(done) = callback.take() else { return Ok(()) };
+                let Some(controller) = controller else {
+                    done(false);
+                    return Ok(());
+                };
+                // SAFETY: this temporary controller and its view are both owned by this UI thread.
+                unsafe {
+                    let webview = controller
+                        .CoreWebView2()
+                        .ok()
+                        .filter(|_| result.is_ok() && with_state(|state| state.generation == generation));
+                    if let Some(webview) = webview {
+                        clear_regular_store(
+                            &webview,
+                            Box::new(move |ok| {
+                                let _ = controller.Close();
+                                done(ok);
+                            }),
+                        );
+                    } else {
+                        let _ = controller.Close();
+                        done(false);
+                    }
+                }
+                Ok(())
+            }));
+            // SAFETY: the parking window is the hidden host owned by WebView2's message loop.
+            let made = unsafe {
+                environment.cast::<ICoreWebView2Environment10>().and_then(|environment| {
+                    let options = environment.CreateCoreWebView2ControllerOptions()?;
+                    options.SetProfileName(&HSTRING::from(name.as_str()))?;
+                    options.SetIsInPrivateModeEnabled(false)?;
+                    environment.CreateCoreWebView2ControllerWithOptions(parking, &options, &handler)
+                })
+            };
+            if made.is_err()
+                && let Some(done) = completion.take()
+            {
+                done(false);
+            }
+        }),
+    );
+}
+
+fn clear_regular_store(webview: &ICoreWebView2, done: Callback<bool>) {
+    // SAFETY: the web view and the profile belong to this UI thread.
+    unsafe {
+        let Ok(profile) = webview
+            .cast::<ICoreWebView2_13>()
+            .and_then(|view| view.Profile())
+            .and_then(|profile| profile.cast::<ICoreWebView2Profile2>())
+        else {
+            done(false);
+            return;
+        };
+        let completion = Rc::new(Cell::new(Some(done)));
+        let callback = completion.clone();
+        let handler = ClearBrowsingDataCompletedHandler::create(Box::new(move |result| {
+            if let Some(done) = callback.take() {
+                done(result.is_ok());
+            }
+            Ok(())
+        }));
+        let kinds = COREWEBVIEW2_BROWSING_DATA_KINDS_ALL_SITE | COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE;
+        if profile.ClearBrowsingData(kinds, &handler).is_err()
+            && let Some(done) = completion.take()
+        {
+            done(false);
         }
     }
 }

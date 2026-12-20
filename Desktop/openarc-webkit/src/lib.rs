@@ -210,6 +210,11 @@ unsafe extern "C" {
         context: *mut c_void,
     );
     fn oa_webkit_set_content_rules(name: *const c_char, identifier: *const c_char, json: *const c_char);
+    fn oa_webkit_clear_site_data(
+        profile_key: *const c_char,
+        done: extern "C" fn(*mut c_void, bool),
+        context: *mut c_void,
+    );
     fn oa_webkit_store_add_cookies(
         profile_key: *const c_char,
         ephemeral: bool,
@@ -501,6 +506,33 @@ pub fn set_document_scripts(provider: impl Fn(PageId, &str, &str, bool) -> Vec<S
 /// navigates.
 pub fn set_content_rule_lists(provider: impl Fn(PageId, &str) -> Vec<String> + 'static) {
     RULE_LISTS.with(|slot| *slot.borrow_mut() = Some(Box::new(provider)));
+}
+
+/// Clear only cookies, website storage and caches in a named persistent profile.
+pub fn clear_site_data(profile_key: &str, done: impl FnOnce(bool) + 'static) {
+    extern "C" fn finish(context: *mut c_void, ok: bool) {
+        // SAFETY: the owned callback below returns once on the main thread.
+        let done = unsafe { Box::from_raw(context.cast::<Box<dyn FnOnce(bool)>>()) };
+        done(ok);
+    }
+    if profile_key.is_empty() || profile_key.contains('\0') {
+        done(false);
+        return;
+    }
+    let key = c_string(profile_key);
+    let done: Box<Box<dyn FnOnce(bool)>> = Box::new(Box::new(done));
+    // SAFETY: WebKit copies the key before returning and owns the callback until completion.
+    unsafe { oa_webkit_clear_site_data(key.as_ptr(), finish, Box::into_raw(done).cast()) }
+}
+
+#[test]
+fn clearing_never_falls_back_to_a_default_or_truncated_profile() {
+    for invalid in ["", "Profile 1\0other"] {
+        let result = std::rc::Rc::new(std::cell::Cell::new(None));
+        let observed = result.clone();
+        clear_site_data(invalid, move |ok| observed.set(Some(ok)));
+        assert_eq!(result.get(), Some(false));
+    }
 }
 
 /// Adds Chromium's cookies (`cookies_json`: DevTools' `Network.Cookie`s) to the WebKit store of the profile kept at

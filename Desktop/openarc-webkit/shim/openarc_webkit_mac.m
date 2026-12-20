@@ -2590,6 +2590,25 @@ static void SetCookies(WKHTTPCookieStore* store, NSArray* incoming, BOOL keep, v
   }];
 }
 
+/// Only the explicitly named profile. Never fall back to the app's default or private store.
+void oa_webkit_clear_site_data(const char* profile_key, void (*done)(void*, bool), void* context) {
+  NSString* key = String(profile_key);
+  WKWebsiteDataStore* store = key.length ? DataStore(key) : nil;
+  if (!store) {
+    done(context, false);
+    return;
+  }
+  NSSet* types = [NSSet setWithArray:@[
+    WKWebsiteDataTypeCookies, WKWebsiteDataTypeSessionStorage, WKWebsiteDataTypeLocalStorage,
+    WKWebsiteDataTypeIndexedDBDatabases, WKWebsiteDataTypeWebSQLDatabases, WKWebsiteDataTypeFileSystem,
+    WKWebsiteDataTypeServiceWorkerRegistrations, WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache,
+    WKWebsiteDataTypeFetchCache
+  ]];
+  [store removeDataOfTypes:types modifiedSince:NSDate.distantPast completionHandler:^{
+    done(context, true);
+  }];
+}
+
 /// Adds Chromium's cookies (DevTools' `Network.Cookie`s as JSON) to the WebKit store of the profile at `profile_key`,
 /// or to private pages' store, keeping the ones the store has, as the Mac app's tabs carry a site's sign-in to WebKit
 /// when they move there. `done` runs on the main thread once they are in.

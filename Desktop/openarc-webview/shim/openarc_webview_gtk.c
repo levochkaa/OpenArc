@@ -203,6 +203,9 @@ GtkPageSetup* gtk_print_unix_dialog_get_page_setup(GtkPrintUnixDialog* dialog);
   X(webkit_user_script_new)                            \
   X(webkit_user_script_new_for_world)                  \
   X(webkit_user_script_unref)                          \
+  X(webkit_web_context_get_website_data_manager)       \
+  X(webkit_website_data_manager_clear)                 \
+  X(webkit_website_data_manager_clear_finish)          \
   X(webkit_web_context_get_cookie_manager)             \
   X(webkit_web_context_get_security_manager)           \
   X(webkit_web_context_new_ephemeral)                  \
@@ -2164,6 +2167,33 @@ void oa_wv_has_content_rules(const char* identifier, void (*done)(void*, bool), 
   work->done = done;
   work->context = context;
   F(webkit_user_content_filter_store_load)(FilterStore(), identifier, NULL, OnHasLoaded, work);
+}
+
+static void OnSiteDataCleared(GObject* source, GAsyncResult* result, gpointer data) {
+  HasWork* work = data;
+  GError* error = NULL;
+  gboolean ok = F(webkit_website_data_manager_clear_finish)((WebKitWebsiteDataManager*)source, result, &error);
+  if (error) {
+    F(g_error_free)(error);
+  }
+  work->done(work->context, ok);
+  free(work);
+}
+
+void oa_wv_clear_site_data(const char* folder, void (*done)(void*, bool), void* context) {
+  if (!folder || !*folder || !Load()) {
+    done(context, false);
+    return;
+  }
+  WebKitWebsiteDataManager* manager = F(webkit_web_context_get_website_data_manager)(ContextFor(folder));
+  HasWork* work = calloc(1, sizeof *work);
+  work->done = done;
+  work->context = context;
+  WebKitWebsiteDataTypes types = WEBKIT_WEBSITE_DATA_MEMORY_CACHE | WEBKIT_WEBSITE_DATA_DISK_CACHE |
+      WEBKIT_WEBSITE_DATA_COOKIES | WEBKIT_WEBSITE_DATA_SESSION_STORAGE | WEBKIT_WEBSITE_DATA_LOCAL_STORAGE |
+      WEBKIT_WEBSITE_DATA_INDEXEDDB_DATABASES | WEBKIT_WEBSITE_DATA_SERVICE_WORKER_REGISTRATIONS |
+      WEBKIT_WEBSITE_DATA_DOM_CACHE;
+  F(webkit_website_data_manager_clear)(manager, types, 0, NULL, OnSiteDataCleared, work);
 }
 
 // MARK: Find
