@@ -68,7 +68,7 @@ upload_releases() {
   local ssh_args=(-o BatchMode=yes)
   [[ -n "$key" ]] && ssh_args+=(-i "$key")
   local files
-  files=(releases/index.html $(grep -o 'assets/[^"]*' "$WEBSITE_DIR/dist/releases/index.html" | sort -u))
+  files=(fonts releases/index.html $(grep -o 'assets/[^"]*' "$WEBSITE_DIR/dist/releases/index.html" | sort -u))
   (cd "$WEBSITE_DIR/dist" && COPYFILE_DISABLE=1 tar --no-xattrs -cf - "${files[@]}") |
     ssh "${ssh_args[@]}" "$host" 'tar -xf - --no-same-owner -C /var/www/openarc.su'
   printf 'Uploaded https://openarc.su/releases/ (%s files)\n' "${#files[@]}"
