@@ -8,6 +8,8 @@ folder and sign-ins (`--runtime-suffix`), which it takes out of the credential s
   script/gpui_shell/windows_check.py            run every step; the report is ~/Library/Caches/OpenArcParity/windows
   script/gpui_shell/windows_check.py STEP...    run those steps only, in the scenario's order
 
+  script/gpui_shell/windows_check.py --portrait  check the Portrait card over the page (requires Pillow)
+
 Needs `script/gpui_shell.sh windows-build` with the Chrome engine laid out, and `parity.py prepare` for the fixture.
 The pages are served from the Linux build host (`wsl`), which shares the laptop's loopback (mirrored networking),
 on the port the fixture's tabs name, as linux_check.py serves them: the two checks run one at a time.
@@ -621,6 +623,60 @@ class Windows(Driver):
         ssh(WSL, f"curl -s -o /dev/null --max-time 10 {shlex.quote('http://127.0.0.1:1455' + target)}", check=False)
 
 
+def portrait_steps(driver: Windows):
+    """Exercise the native page's keyboard handoff and the GPUI controls over it without using the clipboard."""
+    def card():
+        dpi, *regions = driver.command("over-pages").split("; ")
+        for region in regions:
+            x, y, width, height, radius = map(float, region.split())
+            # The marker covers the area inside the border. At 150% the 260×250 card reports
+            # 258.67×248.67 because GPUI aligns the border to device pixels.
+            if 257 <= width <= 260 and 247 <= height <= 250 and radius == 20:
+                return x, y, float(dpi)
+        return None
+
+    def open_card():
+        driver.take_keyboard()
+        driver.key("ctrl+t")
+        if not wait(lambda: driver.state().get("command_bar"), 4):
+            raise RuntimeError("Ctrl+T did not open the command bar")
+        if windows("text", wire_text("Capture in Portrait Mode")).strip() != "typed":
+            raise RuntimeError("could not type the command")
+        driver.key("Return")
+
+    def shown(state):
+        return [] if state.get("shown") == "Blue" and card() else ["no Portrait card on Blue"]
+
+    def choose_black():
+        if not (bounds := card()):
+            raise RuntimeError("no Portrait slider")
+        x, y, scale = bounds
+        driver.click_point(x + 238, y + 195, scale)
+
+    def black(state):
+        from PIL import Image
+
+        if not (bounds := card()):
+            return ["Portrait card closed"]
+        x, y, scale = bounds
+        left, top = driver.picture_origin()
+        # Inside the preview's top left, away from the page and the rounded edge.
+        point = left + round((x + 24) * scale), top + round((y + 64) * scale)
+        with Image.open(driver.capture("portrait-preview", "shot")) as frame:
+            pixel = frame.convert("RGB").getpixel(point)
+        return [] if max(pixel) < 32 else [f"black swatch left the backdrop at {pixel}"]
+
+    def closed(state):
+        return [] if state.get("shown") == "Blue" and not card() else ["Escape did not return to Blue"]
+
+    return [
+        ("portrait-page", lambda: driver.command("press-tab Blue"), dict(shown="Blue")),
+        ("portrait-open", open_card, shown),
+        ("portrait-black", choose_black, black),
+        ("portrait-escape", lambda: driver.key("Escape"), closed),
+    ]
+
+
 if __name__ == "__main__":
     Windows.side_panel = "side-panel" in sys.argv[1:]
     driver = Windows()
@@ -628,4 +684,5 @@ if __name__ == "__main__":
     arguments = sys.argv[1:]
     driver.engine = next((argument.split("=", 1)[1] for argument in arguments if argument.startswith("--engine=")),
                          "chrome")
-    run(driver, {argument for argument in arguments if not argument.startswith("--")})
+    run(driver, {argument for argument in arguments if not argument.startswith("--")},
+        steps=portrait_steps if "--portrait" in arguments else None)

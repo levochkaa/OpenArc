@@ -23,6 +23,24 @@ class WindowsCaptureTests(unittest.TestCase):
         self.frame = b"this run"
         self.receipt = "saved " + hashlib.sha256(self.frame).hexdigest().upper() + "\r\n"
 
+    def test_portrait_checks_the_inside_of_the_card_at_fractional_scale(self):
+        steps = {name: (action, wanted) for name, action, wanted in win.portrait_steps(self.driver)}
+        opened = steps["portrait-open"][1]
+        choose = steps["portrait-black"][0]
+        closed = steps["portrait-escape"][1]
+        state = {"shown": "Blue"}
+        with patch.object(self.driver, "command") as command, patch.object(self.driver, "click_point") as click:
+            command.return_value = "1.5; 659.3333 305.33334 258.66666 248.66667 20"
+            self.assertEqual(opened(state), [])
+            self.assertTrue(closed(state))
+            choose()
+            click.assert_called_once_with(659.3333 + 238, 305.33334 + 195, 1.5)
+            command.return_value = "1.5; 10 10 260 250 5"
+            self.assertTrue(opened(state))
+            self.assertEqual(closed(state), [])
+            with self.assertRaises(RuntimeError):
+                choose()
+
     def transfer(self, args, **kwargs):
         self.assertEqual(args[:3], ["scp", "-q", "win:C:/Users/lev/OpenArcGPUI/shot-test.png"])
         Path(args[-1]).write_bytes(self.frame)

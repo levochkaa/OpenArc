@@ -323,15 +323,27 @@ public static class ShellWindow {
     PostMessage(target, sideways ? 0x020Eu : 0x020Au, (IntPtr)(delta << 16), l);  // WM_MOUSEHWHEEL, WM_MOUSEWHEEL
   }
 
+  // A GPUI overlay leaves a hole in the page holder. Its host must receive queued mouse messages:
+  // route_native_view_message dispatches them to the overlay before the host's window procedure runs.
+  static void Mouse(IntPtr target, uint msg, IntPtr buttons, IntPtr point) {
+    var name = new System.Text.StringBuilder(64);
+    GetClassName(target, name, name.Capacity);
+    if (name.ToString() == "Zed::NativeViewHost") {
+      if (PostMessage(target, msg, buttons, point) == IntPtr.Zero)
+        throw new InvalidOperationException("could not queue native host mouse input");
+    } else {
+      SendMessage(target, msg, buttons, point);
+    }
+  }
+
   public static void Click(IntPtr hwnd, int x, int y) {
     POINT point = new POINT { X = x, Y = y };
     IntPtr target = Target(hwnd, ref point);
     IntPtr l = (IntPtr)((point.Y << 16) | (point.X & 0xffff));
-    // Sent, not posted: each press is handled before the next is made, as with a real mouse.
-    SendMessage(target, 0x0200, IntPtr.Zero, l);  // WM_MOUSEMOVE
-    SendMessage(target, 0x0201, (IntPtr)1, l);    // WM_LBUTTONDOWN
+    Mouse(target, 0x0200, IntPtr.Zero, l);  // WM_MOUSEMOVE
+    Mouse(target, 0x0201, (IntPtr)1, l);    // WM_LBUTTONDOWN
     System.Threading.Thread.Sleep(60);
-    SendMessage(target, 0x0202, IntPtr.Zero, l);  // WM_LBUTTONUP
+    Mouse(target, 0x0202, IntPtr.Zero, l);  // WM_LBUTTONUP
   }
 
   [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc proc, IntPtr data);
@@ -369,7 +381,7 @@ public static class ShellWindow {
   public static void Move(IntPtr hwnd, int x, int y) {
     POINT point = new POINT { X = x, Y = y };
     IntPtr target = Target(hwnd, ref point);
-    SendMessage(target, 0x0200, IntPtr.Zero, (IntPtr)((point.Y << 16) | (point.X & 0xffff)));  // WM_MOUSEMOVE
+    Mouse(target, 0x0200, IntPtr.Zero, (IntPtr)((point.Y << 16) | (point.X & 0xffff)));  // WM_MOUSEMOVE
   }
 
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
@@ -400,24 +412,24 @@ public static class ShellWindow {
     POINT top = new POINT { X = 0, Y = 0 }; ClientToScreen(hwnd, ref top);
     int dx = top.X - origin.X, dy = top.Y - origin.Y;
     Func<int, int, IntPtr> at = (x, y) => (IntPtr)(((y + dy) << 16) | ((x + dx) & 0xffff));
-    SendMessage(target, 0x0200, IntPtr.Zero, at(x1, y1));  // WM_MOUSEMOVE
-    SendMessage(target, 0x0201, (IntPtr)1, at(x1, y1));    // WM_LBUTTONDOWN
+    Mouse(target, 0x0200, IntPtr.Zero, at(x1, y1));  // WM_MOUSEMOVE
+    Mouse(target, 0x0201, (IntPtr)1, at(x1, y1));    // WM_LBUTTONDOWN
     for (int i = 1; i <= 8; i++) {
       System.Threading.Thread.Sleep(40);
-      SendMessage(target, 0x0200, (IntPtr)1, at(x1 + (x2 - x1) * i / 8, y1 + (y2 - y1) * i / 8));  // MK_LBUTTON
+      Mouse(target, 0x0200, (IntPtr)1, at(x1 + (x2 - x1) * i / 8, y1 + (y2 - y1) * i / 8));  // MK_LBUTTON
     }
     System.Threading.Thread.Sleep(100);
-    SendMessage(target, 0x0202, IntPtr.Zero, at(x2, y2));  // WM_LBUTTONUP
+    Mouse(target, 0x0202, IntPtr.Zero, at(x2, y2));  // WM_LBUTTONUP
   }
 
   public static void RightClick(IntPtr hwnd, int x, int y) {
     POINT point = new POINT { X = x, Y = y };
     IntPtr target = Target(hwnd, ref point);
     IntPtr l = (IntPtr)((point.Y << 16) | (point.X & 0xffff));
-    SendMessage(target, 0x0200, IntPtr.Zero, l);  // WM_MOUSEMOVE
-    SendMessage(target, 0x0204, (IntPtr)2, l);    // WM_RBUTTONDOWN
+    Mouse(target, 0x0200, IntPtr.Zero, l);  // WM_MOUSEMOVE
+    Mouse(target, 0x0204, (IntPtr)2, l);    // WM_RBUTTONDOWN
     System.Threading.Thread.Sleep(60);
-    SendMessage(target, 0x0205, IntPtr.Zero, l);  // WM_RBUTTONUP
+    Mouse(target, 0x0205, IntPtr.Zero, l);  // WM_RBUTTONUP
   }
 
   // The window with keyboard focus in the shell's thread.
