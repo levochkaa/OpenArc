@@ -30,7 +30,7 @@ import UIKit
         directory: URL? = FileManager.default
             .urls(for: .cachesDirectory, in: .userDomainMask)
             .first?
-            .appending(path: "Favicons", directoryHint: .isDirectory),
+            .appendingPathComponent("Favicons", isDirectory: true),
         session: URLSession = .shared,
     ) {
         self.directory = directory
@@ -205,6 +205,6 @@ import UIKit
     private func fileURL(host: String, directory: URL) -> URL {
         let name = host.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(.init(charactersIn: ".-")))
             ?? host
-        return directory.appending(path: name + ".png")
+        return directory.appendingPathComponent(name + ".png")
     }
 }

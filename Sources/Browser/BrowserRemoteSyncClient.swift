@@ -17,7 +17,7 @@ final class BrowserRemoteSyncClient: @unchecked Sendable {
     private let session: URLSession
     private let openAPITransport: URLSessionTransport
     /// Keeps the signed-in device's access token current; set once by its account store.
-    private let renewer = OSAllocatedUnfairLock<BrowserAuthSessionRenewer?>(initialState: nil)
+    private let renewer = BrowserMutex<BrowserAuthSessionRenewer?>(nil)
 
     // MARK: Internal
 
@@ -511,7 +511,7 @@ private struct BrowserOpenAPIRequestMiddleware: ClientMiddleware {
 final class BrowserAuthSessionStore {
     /// Sessions read from or written to the keychain, by service and account; a missing
     /// key has not been read yet, and `.some(nil)` is a known absent session.
-    private static let sessionCache = OSAllocatedUnfairLock(initialState: [String: BrowserAuthSession?]())
+    private static let sessionCache = BrowserMutex([String: BrowserAuthSession?]())
 
     // MARK: Private
 
@@ -871,9 +871,9 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
     private let localStore: BrowserSQLiteSessionStore
     private let remoteClient: any BrowserSyncRemoteServing
     private let authSessionStore: any BrowserSyncAuthSessionReading
-    private let pushDebounce: Duration
-    private let pollInterval: Duration?
-    private let retryDelay: Duration?
+    private let pushDebounce: BrowserDelay
+    private let pollInterval: BrowserDelay?
+    private let retryDelay: BrowserDelay?
     private let dateProvider: @MainActor () -> Date
     private weak var expiryScheduler: (any BrowserSyncExpiryScheduling)?
     private let errorReporter: BrowserSyncErrorReporter
@@ -900,9 +900,9 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
         localStore: BrowserSQLiteSessionStore,
         remoteClient: any BrowserSyncRemoteServing,
         authSessionStore: any BrowserSyncAuthSessionReading,
-        pushDebounce: Duration = .milliseconds(750),
-        pollInterval: Duration? = .seconds(15),
-        retryDelay: Duration? = .seconds(2),
+        pushDebounce: BrowserDelay = .milliseconds(750),
+        pollInterval: BrowserDelay? = .seconds(15),
+        retryDelay: BrowserDelay? = .seconds(2),
         runtimeActive: Bool = true,
         expirySweepInterval: TimeInterval = 60,
         expiryActivityRefreshInterval: TimeInterval = 300,
@@ -944,7 +944,7 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
             while CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput) < 0.3,
                   ContinuousClock.now < deadline
             {
-                try? await Task.sleep(for: .milliseconds(50))
+                try? await Task.browserSleep(for: .milliseconds(50))
             }
         #endif
     }
@@ -1054,7 +1054,7 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
         let debounce = pushDebounce
         pendingPushTask = Task { [weak self] in
             do {
-                try await Task.sleep(for: debounce)
+                try await Task.browserSleep(for: debounce)
                 try Task.checkCancellation()
             } catch {
                 return
@@ -1176,7 +1176,7 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 do {
-                    try await Task.sleep(for: interval)
+                    try await Task.browserSleep(for: interval)
                     try Task.checkCancellation()
                 } catch {
                     return
@@ -1194,7 +1194,7 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
         retryAttempt = min(retryAttempt + 1, 5)
         retryTask = Task { [weak self] in
             do {
-                try await Task.sleep(for: delay)
+                try await Task.browserSleep(for: delay)
                 try Task.checkCancellation()
             } catch {
                 return

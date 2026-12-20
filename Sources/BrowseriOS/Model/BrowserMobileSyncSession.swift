@@ -32,9 +32,9 @@ import WebKit
     private let identityProvider: any BrowserAppleIdentityProviding
     private let webSignInService: any BrowserWebSignInPresenting
     private let clientFactory: (BrowserSyncConfiguration) -> any BrowserMobileSyncRemoteServing
-    private let pushDebounce: Duration
-    private let pollInterval: Duration?
-    private let retryDelay: Duration?
+    private let pushDebounce: BrowserDelay
+    private let pollInterval: BrowserDelay?
+    private let retryDelay: BrowserDelay?
     private let expirySweepInterval: TimeInterval
     private let expiryActivityRefreshInterval: TimeInterval
     private let dateProvider: @MainActor () -> Date
@@ -60,8 +60,8 @@ import WebKit
         clientFactory: @escaping (BrowserSyncConfiguration) -> any BrowserMobileSyncRemoteServing = {
             BrowserRemoteSyncClient(configuration: $0)
         },
-        pushDebounce: Duration = .milliseconds(750), pollInterval: Duration? = .seconds(15),
-        retryDelay: Duration? = .seconds(2),
+        pushDebounce: BrowserDelay = .milliseconds(750), pollInterval: BrowserDelay? = .seconds(15),
+        retryDelay: BrowserDelay? = .seconds(2),
         expirySweepInterval: TimeInterval = 60, expiryActivityRefreshInterval: TimeInterval = 300,
         dateProvider: @escaping @MainActor () -> Date = Date.init,
         eraseWebsiteData: @escaping @MainActor () async -> Void = BrowserMobileSyncSession.eraseWebsiteData,

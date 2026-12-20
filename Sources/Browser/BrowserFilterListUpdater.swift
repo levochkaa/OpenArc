@@ -108,7 +108,7 @@ struct BrowserFilterListMetadata: Codable, Equatable {
             Task { @MainActor in await BrowserFilterListUpdater.shared.checkForUpdates(force: false) }
         }
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(60))
+            try? await Task.browserSleep(for: .seconds(60))
             await checkForUpdates(force: false)
         }
     }

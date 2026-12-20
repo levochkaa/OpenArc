@@ -71,7 +71,9 @@ run_cargo() {
     "MACOSX_DEPLOYMENT_TARGET=$mac_min"
     "CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS=-C link-arg=-mmacosx-version-min=$mac_min"
     "CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS=-C link-arg=-mmacosx-version-min=$mac_min"
-    "IPHONEOS_DEPLOYMENT_TARGET=${IPHONEOS_DEPLOYMENT_TARGET:-26.0}"
+    "IPHONEOS_DEPLOYMENT_TARGET=15.0"
+    "CARGO_TARGET_AARCH64_APPLE_IOS_RUSTFLAGS=-C link-arg=-miphoneos-version-min=15.0"
+    "CARGO_TARGET_AARCH64_APPLE_IOS_SIM_RUSTFLAGS=-C link-arg=-mios-simulator-version-min=15.0"
   )
   local name
   for name in DEVELOPER_DIR CARGO_BUILD_JOBS CARGO_HOME RUSTUP_HOME RUSTUP_TOOLCHAIN USER; do

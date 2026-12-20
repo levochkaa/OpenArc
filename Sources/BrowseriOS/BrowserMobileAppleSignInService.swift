@@ -155,7 +155,7 @@ enum BrowserMobileAppleSignInError: LocalizedError {
 
     func cancel() {
         completion = nil
-        controller?.cancel()
+        if #available(iOS 16,*) { controller?.cancel() }
         controller = nil
     }
 

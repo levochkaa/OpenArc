@@ -24,7 +24,7 @@ enum BrowserMobileAppLink: String, CaseIterable {
     }
 
     init?(url: URL) {
-        guard url.scheme?.lowercased() == Self.scheme, let host = url.host()?.lowercased() else { return nil }
+        guard url.scheme?.lowercased() == Self.scheme, let host = url.host?.lowercased() else { return nil }
         self.init(rawValue: host)
     }
 }

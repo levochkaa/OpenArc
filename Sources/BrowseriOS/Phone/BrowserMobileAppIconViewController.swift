@@ -147,7 +147,12 @@ final class BrowserMobileAppIconViewController: UIViewController {
         // Over Settings, it keeps Settings' look.
         navigation.overrideUserInterfaceStyle = presenter.traitCollection.userInterfaceStyle
         if let sheet = navigation.sheetPresentationController {
-            sheet.detents = [.custom(identifier: .init("appIcon")) { _ in 236 }]
+            sheet.detents =
+                if #available(iOS 16,*) {
+                    [.custom(identifier: .init("appIcon")) { _ in 236 }]
+                } else {
+                    [.medium()]
+                }
             sheet.prefersGrabberVisible = false
         }
         presenter.present(navigation, animated: true)

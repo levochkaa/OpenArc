@@ -7,7 +7,7 @@ import WebKit
 
 /// The permissions prompt before an extension installs: what it may do, and
 /// what it asks for that does not run here.
-final class BrowserMobileExtensionInstallViewController: UITableViewController {
+@available(iOS 18.4, *) final class BrowserMobileExtensionInstallViewController: UITableViewController {
     // MARK: Private
 
     private enum Section: Int, CaseIterable {
@@ -51,8 +51,14 @@ final class BrowserMobileExtensionInstallViewController: UITableViewController {
         navigationItem.leftBarButtonItem = UIBarButtonItem(
             systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.answer(false) },
         )
+        let style: UIBarButtonItem.Style =
+            if #available(iOS 26, *) {
+                .prominent
+            } else {
+                .done
+            }
         let add = UIBarButtonItem(
-            title: String(mobile: "Add"), style: .prominent, target: nil, action: nil,
+            title: String(mobile: "Add"), style: style, target: nil, action: nil,
         )
         add.primaryAction = UIAction(title: String(mobile: "Add")) { [weak self] _ in
             self?.answer(true)
@@ -210,6 +216,7 @@ final class BrowserMobileExtensionInstallViewController: UITableViewController {
 
 // MARK: UIAdaptivePresentationControllerDelegate
 
+@available(iOS 18.4, *)
 extension BrowserMobileExtensionInstallViewController: UIAdaptivePresentationControllerDelegate {
     func presentationControllerDidDismiss(_: UIPresentationController) {
         guard !hasAnswered else { return }
@@ -222,7 +229,7 @@ extension BrowserMobileExtensionInstallViewController: UIAdaptivePresentationCon
 // MARK: - BrowserMobileExtensionPageViewController
 
 /// An extension's own page, such as its options, with the extension's configuration.
-final class BrowserMobileExtensionPageViewController: UIViewController {
+@available(iOS 18.4, *) final class BrowserMobileExtensionPageViewController: UIViewController {
     private let url: URL
     private let configuration: WKWebViewConfiguration
 

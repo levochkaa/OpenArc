@@ -9,7 +9,7 @@ import Testing
 @Suite(.serialized)
 @MainActor struct BrowserMobileWhisperDictationTests {
     @Test func aPauseAfterSpeechEndsTheRecording() {
-        let start = ContinuousClock.now
+        let start = DispatchTime.now()
         var speech = WhisperSpeech()
         #expect(speech.hear(0.1, at: start) == .listening)
         #expect(speech.hear(0.7, at: start + .milliseconds(500)) == .listening)
@@ -22,7 +22,7 @@ import Testing
     }
 
     @Test func silenceOrAMonologueEndsTheRecording() {
-        let start = ContinuousClock.now
+        let start = DispatchTime.now()
         var quiet = WhisperSpeech()
         #expect(quiet.hear(0.1, at: start) == .listening)
         #expect(quiet.hear(0.2, at: start + .seconds(7)) == .listening)

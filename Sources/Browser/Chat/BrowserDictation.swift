@@ -21,7 +21,7 @@ enum BrowserDictationEngine: String, CaseIterable {
     }
 
     static var isSystemAvailable: Bool {
-        guard #available(macOS 26.0, *) else { return false }
+        guard #available(macOS 26.0, iOS 26, *) else { return false }
         #if os(macOS)
             return BrowserSystemVersion.isAtLeast(26)
         #else
@@ -51,7 +51,7 @@ struct BrowserDictationConfiguration: Equatable {
     /// The transcriber these settings ask for.
     /// Before macOS 26 there is no transcriber of macOS's own, and Whisper takes its place.
     func transcriber() throws -> any BrowserDictationTranscriber {
-        if engine == .system, #available(macOS 26.0, *), BrowserDictationEngine.isSystemAvailable {
+        if engine == .system, #available(macOS 26.0, iOS 26, *), BrowserDictationEngine.isSystemAvailable {
             return BrowserSystemDictationTranscriber(language: language)
         }
         guard let openAIKey, !openAIKey.isEmpty else { throw Failure.missingKey }
@@ -127,7 +127,7 @@ protocol BrowserDictationTranscriber: Sendable {
 // MARK: - BrowserSystemDictationTranscriber
 
 /// macOS's own dictation, on the Mac: the first time for a language, macOS downloads its model.
-@available(macOS 26.0, *) struct BrowserSystemDictationTranscriber: BrowserDictationTranscriber {
+@available(macOS 26.0, iOS 26, *) struct BrowserSystemDictationTranscriber: BrowserDictationTranscriber {
     enum Failure: LocalizedError {
         case unsupportedLanguage(String)
 
@@ -222,7 +222,8 @@ struct BrowserWhisperTranscriber: BrowserDictationTranscriber {
         field("model", Self.model)
         field("response_format", "json")
         // Whisper takes an ISO 639-1 code; without one it recognizes the language itself.
-        if let code = Locale(identifier: language).language.languageCode?.identifier, !language.isEmpty {
+        let code = (Locale(identifier: language) as NSLocale).languageCode
+        if !code.isEmpty, !language.isEmpty {
             field("language", code)
         }
         body.append(Data((
@@ -269,6 +270,13 @@ struct BrowserWhisperTranscriber: BrowserDictationTranscriber {
     private var writer: BrowserDictationFileWriter?
     private var url: URL?
 
+    nonisolated static func requestMicrophone() async -> Bool {
+        if #available(macOS 14.0, iOS 17, *) {
+            return await AVAudioApplication.requestRecordPermission()
+        }
+        return await AVCaptureDevice.requestAccess(for: .audio)
+    }
+
     /// The microphone's buffers arrive on an audio thread: the block must not belong to the main actor, which
     /// Swift checks when it runs.
     private nonisolated static func tap(writing writer: BrowserDictationFileWriter) -> AVAudioNodeTapBlock {
@@ -280,17 +288,6 @@ struct BrowserWhisperTranscriber: BrowserDictationTranscriber {
         { [weak recorder] level in
             Task { @MainActor in recorder?.onLevel(level) }
         }
-    }
-
-    private nonisolated static func requestMicrophone() async -> Bool {
-        if #available(macOS 14.0, *) {
-            return await AVAudioApplication.requestRecordPermission()
-        }
-        #if os(macOS)
-            return await AVCaptureDevice.requestAccess(for: .audio)
-        #else
-            return false
-        #endif
     }
 
     /// Asks for the microphone the first time, then starts recording.
@@ -396,7 +393,7 @@ private final class BrowserDictationFileWriter: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         // Before macOS 15 the file closes when it goes.
-        if #available(macOS 15.0, *) {
+        if #available(macOS 15.0, iOS 18, *) {
             file?.close()
         }
         file = nil

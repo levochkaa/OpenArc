@@ -164,7 +164,7 @@ import WebKit
         /// again the next time it shows, keeping its title and picture meanwhile.
         var needsReloadAfterTermination = false
         /// When the page last reloaded by itself after its process ended.
-        var lastTerminationReload: ContinuousClock.Instant?
+        var lastTerminationReload: DispatchTime?
         // Keep the accepted document URL independently of WKWebView.url and
         // WKFrameInfo, which can already report a fragment target before policy.
         var dialogDocumentURL: URL?
@@ -214,7 +214,7 @@ import WebKit
     let hostView: UIView = HostView(frame: .zero)
     /// A page in sight whose process ends again this soon after loading
     /// again by itself shows the error instead of looping.
-    var terminationRetryInterval = Duration.seconds(15)
+    var terminationRetryInterval = BrowserDelay.seconds(15)
     var onPrivateNavigation: ((URL) -> Void)?
     var onPopupCreated: ((String, URL?) -> Void)?
 
@@ -229,8 +229,7 @@ import WebKit
     }
 
     /// This engine as an extension window, while it runs extensions.
-    private(set) var extensionWindow: BrowserWebKitExtensionWindow?
-
+    private var windowAdapter: AnyObject?
     private let dataStore: WKWebsiteDataStore
     /// The in-memory store all private tabs share; it goes with the last of them.
     private var privateDataStore: WKWebsiteDataStore?
@@ -259,17 +258,23 @@ import WebKit
     private let responseDownloads = NSMapTable<WKNavigationResponse, DownloadHandoff>.weakToStrongObjects()
     private var contentRulesObservation: AnyCancellable?
     private var darkModeObservation: NSObjectProtocol?
-    private let extensions: BrowserMobileExtensions?
+    private let enableExtensions: Bool
     /// Pages in the order they opened, the window's tab order for extensions.
     private var recordOrder = [String]()
-    private var extensionTabsByID = [String: BrowserWebKitExtensionTab]()
+    private var extensionTabsByID = [String: AnyObject]()
     private let storeButton = UIButton(configuration: .filled())
     private var storeButtonBottom: NSLayoutConstraint?
     private var storeItem: BrowserWebExtensionStoreItem?
     private var extensionsObservation: AnyCancellable?
 
+    @available(iOS 18.4,*) private(set) var extensionWindow: BrowserWebKitExtensionWindow? {
+        get { windowAdapter as? BrowserWebKitExtensionWindow }
+        set { windowAdapter = newValue }
+    }
+
     var isFindInPageVisible: Bool {
-        mountedWebView?.findInteraction?.isFindNavigatorVisible == true
+        guard #available(iOS 16,*) else { return false }
+        return mountedWebView?.findInteraction?.isFindNavigatorVisible == true
     }
 
     // MARK: Extensions
@@ -278,18 +283,24 @@ import WebKit
     /// extensions allowed in private browsing.
     var isEphemeral: Bool { !dataStore.isPersistent }
 
-    var extensionTabs: [BrowserWebKitExtensionTab] { recordOrder.compactMap { extensionTabsByID[$0] } }
+    @available(iOS 18.4,*) var extensionTabs: [BrowserWebKitExtensionTab] {
+        recordOrder.compactMap { extensionTabsByID[$0] as? BrowserWebKitExtensionTab }
+    }
 
-    var selectedExtensionTab: BrowserWebKitExtensionTab? { selectedRuntimeID.flatMap { extensionTabsByID[$0] } }
+    @available(iOS 18.4,*) var selectedExtensionTab: BrowserWebKitExtensionTab? {
+        selectedRuntimeID.flatMap { extensionTabsByID[$0] as? BrowserWebKitExtensionTab }
+    }
+
+    @available(iOS 18.4,*) private var extensions: BrowserMobileExtensions? { enableExtensions ? .shared : nil }
 
     /// `extensions` runs the app's extensions in this engine's pages; a
     /// private store runs only those allowed in private browsing.
-    init(dataStore: WKWebsiteDataStore = .default(), extensions: BrowserMobileExtensions? = nil) {
+    init(dataStore: WKWebsiteDataStore = .default(), enableExtensions: Bool = false) {
         self.dataStore = dataStore
-        self.extensions = extensions
+        self.enableExtensions = enableExtensions
         super.init()
         (hostView as? HostView)?.onLayout = { [weak self] in self?.applyPendingViewportInsets() }
-        if let extensions {
+        if #available(iOS 18.4,*), let extensions {
             self.extensionWindow = BrowserWebKitExtensionWindow(engine: self)
             extensions.register(self)
             configureStoreButton()
@@ -457,11 +468,12 @@ import WebKit
         let record = id.flatMap { records[$0] }
         if selectedRuntimeID != record?.id {
             dismissFindInPage()
-            let previous = selectedExtensionTab
+            let previousID = selectedRuntimeID
             selectedRuntimeID = record?.id
             cancelJavaScriptDialog()
             cancelHTTPAuthentication(abort: false)
-            if let extensions, let tab = selectedExtensionTab {
+            if #available(iOS 18.4,*), let extensions, let tab = selectedExtensionTab {
+                let previous = previousID.flatMap { extensionTabsByID[$0] as? BrowserWebKitExtensionTab }
                 extensions.controller.didActivateTab(tab, previousActiveTab: previous)
                 extensions.controller.didSelectTabs([tab])
                 if let previous { extensions.controller.didDeselectTabs([previous]) }
@@ -534,7 +546,7 @@ import WebKit
         cancelJavaScriptDialog(runtimeID: id)
         cancelHTTPAuthentication(runtimeID: id)
         recordOrder.removeAll { $0 == id }
-        if let tab = extensionTabsByID.removeValue(forKey: id) {
+        if #available(iOS 18.4,*), let tab = extensionTabsByID.removeValue(forKey: id) as? BrowserWebKitExtensionTab {
             extensions?.controller.didCloseTab(tab, windowIsClosing: isShutDown)
         }
         if let webView = record.webView {
@@ -580,7 +592,7 @@ import WebKit
             NotificationCenter.default.removeObserver(darkModeObservation)
             self.darkModeObservation = nil
         }
-        if extensions != nil {
+        if #available(iOS 18.4,*), extensions != nil {
             extensions?.unregister(self)
             extensionWindow = nil
         }
@@ -608,7 +620,7 @@ import WebKit
         guard allowsElementFullscreen != allows else { return }
         allowsElementFullscreen = allows
         for record in records.values {
-            record.webView?.configuration.preferences.isElementFullscreenEnabled = allows
+            if #available(iOS 15.4,*) { record.webView?.configuration.preferences.isElementFullscreenEnabled = allows }
         }
     }
 
@@ -623,7 +635,7 @@ import WebKit
         obscuredInsets = insets
         storeButtonBottom?.constant = -(insets.bottom + 16)
         for record in records.values {
-            record.webView?.obscuredContentInsets = insets
+            if let webView = record.webView { applyObscuredInsets(to: webView) }
         }
     }
 
@@ -661,7 +673,7 @@ import WebKit
             emit(record)
         }
         if reading {
-            var host = webView.url?.host() ?? ""
+            var host = webView.url?.host ?? ""
             if host.hasPrefix("www.") {
                 host.removeFirst(4)
             }
@@ -762,9 +774,7 @@ import WebKit
 
     func setJavaScriptDialogPresentationActive(_ active: Bool) {
         isDialogPresentationActive = active && !isShutDown
-        if isDialogPresentationActive {
-            extensions?.focus(self)
-        }
+        if isDialogPresentationActive, #available(iOS 18.4,*) { extensions?.focus(self) }
         if !isDialogPresentationActive {
             dismissFindInPage()
             cancelJavaScriptDialog()
@@ -787,6 +797,22 @@ import WebKit
     /// private, as long as the app runs.
     @discardableResult func presentFindInPage(id: String) -> Bool {
         guard canFindInPage(id: id), let webView = records[id]?.webView else { return false }
+        guard #available(iOS 16, *) else {
+            guard let presenter = webView.window?.rootViewController,
+                  presenter.presentedViewController == nil else { return false }
+            let alert = UIAlertController(title: String(mobile: "Find on Page"), message: nil, preferredStyle: .alert)
+            alert.addTextField { $0.placeholder = String(mobile: "Search…") }
+            alert.addAction(UIAlertAction(title: String(mobile: "Cancel"), style: .cancel))
+            alert.addAction(UIAlertAction(title: String(mobile: "Find in Page"), style: .default) { [
+                weak alert,
+                weak webView,
+            ] _ in
+                guard let text = alert?.textFields?.first?.text, !text.isEmpty else { return }
+                webView?.find(text, configuration: WKFindConfiguration(), completionHandler: { _ in })
+            })
+            presenter.present(alert, animated: true)
+            return true
+        }
         rememberFindText(of: lastFindWebView)
         webView.isFindInteractionEnabled = true
         guard let interaction = webView.findInteraction else { return false }
@@ -802,10 +828,10 @@ import WebKit
     func dismissFindInPage() {
         guard let webView = mountedWebView else { return }
         rememberFindText(of: webView)
-        webView.findInteraction?.dismissFindNavigator()
+        if #available(iOS 16,*) { webView.findInteraction?.dismissFindNavigator() }
         // Disabled outside an admitted context so WebKit's own Cmd-F cannot
         // reopen a hidden, failed or competing page behind a modal.
-        webView.isFindInteractionEnabled = false
+        if #available(iOS 16,*) { webView.isFindInteractionEnabled = false }
     }
 
     func resolveJavaScriptDialog(id: UUID, response: BrowserMobileJavaScriptDialogResponse) {
@@ -923,10 +949,10 @@ import WebKit
 
     /// Opens a tab for an extension through the workspace and returns it,
     /// when the workspace made it at once.
-    func openExtensionTab(url: URL?, active: Bool) -> BrowserWebKitExtensionTab? {
+    @available(iOS 18.4,*) func openExtensionTab(url: URL?, active: Bool) -> BrowserWebKitExtensionTab? {
         let before = Set(records.keys)
         onEvent?(.openInNewTab(url ?? URL(string: "about:blank")!, inBackground: !active))
-        return recordOrder.last { !before.contains($0) }.flatMap { extensionTabsByID[$0] }
+        return recordOrder.last { !before.contains($0) }.flatMap { extensionTabsByID[$0] as? BrowserWebKitExtensionTab }
     }
 
     /// Opens the link from its menu: the page starts moving away and the
@@ -1016,6 +1042,18 @@ import WebKit
         emit(record)
     }
 
+    private func applyObscuredInsets(to webView: WKWebView) {
+        if #available(iOS 26,*) { webView.obscuredContentInsets = obscuredInsets }
+        else {
+            let scroll = webView.scrollView
+            scroll.contentInsetAdjustmentBehavior = .never
+            let atTop = scroll.contentOffset.y <= -scroll.adjustedContentInset.top
+            scroll.contentInset = obscuredInsets
+            scroll.scrollIndicatorInsets = obscuredInsets
+            if atTop { scroll.contentOffset.y = -obscuredInsets.top }
+        }
+    }
+
     /// WebKit throws when the bar's insets leave the page no room, which they
     /// do for a page not laid out yet, at size zero, whenever the screen gives
     /// it side insets (a status corner block on iPhone Duo, landscape). Such a
@@ -1025,7 +1063,7 @@ import WebKit
         let (minimum, maximum) = viewportInsets
         record.needsViewportInsets = !Self.viewportInsets(maximum, fit: webView.frame.size)
         guard !record.needsViewportInsets else { return }
-        webView.setMinimumViewportInset(minimum, maximumViewportInset: maximum)
+        if #available(iOS 15.5,*) { webView.setMinimumViewportInset(minimum, maximumViewportInset: maximum) }
     }
 
     private func applyPendingViewportInsets() {
@@ -1072,7 +1110,7 @@ import WebKit
     }
 
     private func remountAfterFullscreen(_ webView: WKWebView) {
-        guard webView.fullscreenState == .notInFullscreen, mountedWebView === webView,
+        guard #available(iOS 16,*), webView.fullscreenState == .notInFullscreen, mountedWebView === webView,
               webView.superview !== hostView || webView.frame != hostView.bounds
         else { return }
         mount(webView)
@@ -1080,7 +1118,7 @@ import WebKit
 
     /// What was looked for in a private tab is not kept.
     private func rememberFindText(of webView: WKWebView?) {
-        guard let webView, let text = webView.findInteraction?.searchText, !text.isEmpty,
+        guard #available(iOS 16,*), let webView, let text = webView.findInteraction?.searchText, !text.isEmpty,
               let id = idsByWebView[ObjectIdentifier(webView)], records[id]?.isPrivate == false else { return }
         lastFindText = text
     }
@@ -1246,7 +1284,10 @@ import WebKit
             configuration.allowsInlineMediaPlayback = true
             // A popup's configuration carries its opener's controller. Private
             // pages run no extensions.
-            configuration.webExtensionController = record.isPrivate ? nil : extensions?.controller
+            if #available(iOS 18.4,*) { configuration.webExtensionController = record.isPrivate
+                ? nil
+                : extensions?.controller
+            }
             // A popup shares its opener's controller, which has these already.
             if !Self.pageToolsSource.isEmpty {
                 configuration.userContentController.add(
@@ -1262,20 +1303,22 @@ import WebKit
         }
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = !BrowserMobilePrivacy
             .enabled(BrowserMobilePrivacy.popups)
-        configuration.showsSystemScreenTimeBlockingView = true
+        if #available(iOS 26,*) { configuration.showsSystemScreenTimeBlockingView = true }
         BrowserWebKitContentRules.shared.apply(to: configuration.userContentController, urlString: nil)
         let webView = takeLinkPreview(for: record, configuration: configuration)
             ?? WKWebView(frame: .zero, configuration: configuration)
         #if DEBUG
             // Web Inspector reaches pages and their extensions' scripts in development builds.
-            webView.isInspectable = true
+            if #available(iOS 16.4,*) { webView.isInspectable = true }
         #endif
-        webView.isFindInteractionEnabled = false
+        if #available(iOS 16,*) { webView.isFindInteractionEnabled = false }
         // The browser supplies both viewport and obscured insets, including
         // the explicit zero side insets of the full-width Duo layout.
         if BrowserMobileTabLayout.isDuo { webView.scrollView.contentInsetAdjustmentBehavior = .never }
-        webView.obscuredContentInsets = obscuredInsets
-        webView.configuration.preferences.isElementFullscreenEnabled = allowsElementFullscreen
+        applyObscuredInsets(to: webView)
+        if #available(iOS 15.4,*) {
+            webView.configuration.preferences.isElementFullscreenEnabled = allowsElementFullscreen
+        }
         record.webView = webView
         applyViewportInsets(to: record)
         let id = record.id
@@ -1295,13 +1338,15 @@ import WebKit
             observe(\.canGoForward, webView: webView, id: id),
             observe(\.themeColor, webView: webView, id: id),
             observe(\.underPageBackgroundColor, webView: webView, id: id),
-            webView.observe(\.fullscreenState, options: [.new]) { [weak self] webView, _ in
+        ]
+        if #available(iOS 16,*) {
+            record.observations.append(webView.observe(\.fullscreenState, options: [.new]) { [weak self] webView, _ in
                 Task { @MainActor [weak self, weak webView] in
                     guard let self, let webView else { return }
                     remountAfterFullscreen(webView)
                 }
-            },
-        ]
+            })
+        }
         return webView
     }
 
@@ -1310,9 +1355,9 @@ import WebKit
     /// still loads the address; the preview's page shows meanwhile.
     private func takeLinkPreview(for record: Record, configuration: WKWebViewConfiguration) -> WKWebView? {
         guard let handoff = linkPreviewHandoff, handoff.url == record.state.url,
-              handoff.webView.configuration.websiteDataStore === configuration.websiteDataStore,
-              handoff.webView.configuration.webExtensionController === configuration.webExtensionController
-        else { return nil }
+              handoff.webView.configuration.websiteDataStore === configuration.websiteDataStore else { return nil }
+        if #available(iOS 18.4,*),
+           handoff.webView.configuration.webExtensionController !== configuration.webExtensionController { return nil }
         linkPreviewHandoff = nil
         let webView = handoff.webView
         webView.removeFromSuperview()
@@ -1459,7 +1504,9 @@ import WebKit
         guard records[record.id] === record, record.lastEmitted != record.state else { return }
         let previous = record.lastEmitted
         record.lastEmitted = record.state
-        if let extensions, let tab = extensionTabsByID[record.id] {
+        if #available(iOS 18.4,*), let extensions,
+           let tab = extensionTabsByID[record.id] as? BrowserWebKitExtensionTab
+        {
             var changed = WKWebExtension.TabChangedProperties()
             if previous?.url != record.state.url { changed.insert(.URL) }
             if previous?.title != record.state.title { changed.insert(.title) }
@@ -1479,7 +1526,7 @@ import WebKit
         // Extensions never see private pages.
         guard !record.isPrivate else { return }
         recordOrder.append(record.id)
-        guard let extensions else { return }
+        guard #available(iOS 18.4,*), let extensions else { return }
         let tab = BrowserWebKitExtensionTab(engine: self, runtimeID: record.id)
         extensionTabsByID[record.id] = tab
         extensions.controller.didOpenTab(tab)
@@ -1509,7 +1556,7 @@ import WebKit
 
     /// Shows Add to OpenArc over a store page of an extension that is not installed.
     private func updateStoreButton() {
-        guard let extensions else { return }
+        guard #available(iOS 18.4,*), let extensions else { return }
         let url = selectedRuntimeID.flatMap { records[$0]?.state.url }
         storeItem = extensions.installableItem(for: url)
         storeButton.isHidden = storeItem == nil
@@ -1517,7 +1564,7 @@ import WebKit
     }
 
     private func installStoreItem() {
-        guard let extensions, let storeItem else { return }
+        guard #available(iOS 18.4,*), let extensions, let storeItem else { return }
         extensions.install(storeItem, from: storeButton) { [weak self] in self?.updateStoreButton() }
         updateStoreButton()
     }
@@ -1554,7 +1601,7 @@ extension BrowserWebKitEngine {
     /// computers; its desktop site lists them, and their pages get Add to
     /// OpenArc.
     static func wantsDesktopSite(_ url: URL?) -> Bool {
-        url?.host()?.lowercased() == "chromewebstore.google.com"
+        url?.host?.lowercased() == "chromewebstore.google.com"
     }
 
     /// Sites tell Safari by `Version/… Safari/…` in the user agent. WebKit
@@ -1626,10 +1673,12 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
                 // Loopback servers run on this device, including local development sites.
                 let loopback = ["localhost", "127.0.0.1", "[::1]"]
                     .contains(navigationAction.request.url?.host?.lowercased() ?? "")
-                preferences.preferredHTTPSNavigationPolicy = !loopback && BrowserMobilePrivacy
-                    .enabled(BrowserMobilePrivacy.https)
-                    ? .errorOnFailure
-                    : .keepAsRequested
+                if #available(iOS 18.2,*) {
+                    preferences.preferredHTTPSNavigationPolicy = !loopback && BrowserMobilePrivacy
+                        .enabled(BrowserMobilePrivacy.https)
+                        ? .errorOnFailure
+                        : .keepAsRequested
+                }
                 preferences.preferredContentMode = prefersDesktop ? .desktop : .mobile
                 let userAgent = prefersDesktop ? Self.desktopUserAgent : nil
                 if webView.customUserAgent != userAgent {
@@ -1862,8 +1911,9 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
         // iOS ends the processes of pages out of sight to free memory. Such a
         // page keeps its title and loads again when it shows; one in sight
         // loads again at once, unless it has just done so and failed again.
-        let now = ContinuousClock.now
-        let failedAgain = record.lastTerminationReload.map { $0.duration(to: now) < terminationRetryInterval } ?? false
+        let now = DispatchTime.now()
+        let failedAgain = record.lastTerminationReload
+            .map { $0.elapsed(until: now) < terminationRetryInterval } ?? false
         if failedAgain, isShown(record) {
             record.needsReloadAfterTermination = false
             record.state.error = BrowserAppLanguage.localized(
@@ -1891,7 +1941,7 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
               isShown(record), let webView = record.webView
         else { return }
         record.needsReloadAfterTermination = false
-        record.lastTerminationReload = .now
+        record.lastTerminationReload = .now()
         switch record.retryLoad {
         case .html(let html, let baseURL):
             loadHTMLString(html, baseURL: baseURL, id: id)

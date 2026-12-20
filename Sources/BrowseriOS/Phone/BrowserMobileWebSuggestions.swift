@@ -59,7 +59,7 @@ import Foundation
         }
         let session = session
         task = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(80))
+            try? await Task.browserSleep(for: .milliseconds(80))
             guard !Task.isCancelled, let (data, _) = try? await session.data(from: url), !Task.isCancelled else {
                 return
             }

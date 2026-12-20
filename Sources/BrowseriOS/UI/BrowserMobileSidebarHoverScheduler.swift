@@ -5,7 +5,7 @@ import Foundation
 // MARK: - BrowserMobileSidebarHoverScheduling
 
 @MainActor protocol BrowserMobileSidebarHoverScheduling: AnyObject {
-    func schedule(after delay: Duration, action: @escaping @MainActor () -> Void)
+    func schedule(after delay: BrowserDelay, action: @escaping @MainActor () -> Void)
     func cancel()
 }
 
@@ -18,11 +18,11 @@ import Foundation
 
     // MARK: Internal
 
-    func schedule(after delay: Duration, action: @escaping @MainActor () -> Void) {
+    func schedule(after delay: BrowserDelay, action: @escaping @MainActor () -> Void) {
         cancel()
         task = Task { @MainActor in
             do {
-                try await Task.sleep(for: delay)
+                try await Task.browserSleep(for: delay)
             } catch {
                 return
             }

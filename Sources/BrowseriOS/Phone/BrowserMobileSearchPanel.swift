@@ -824,9 +824,10 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
             // The microphone goes at once while the label slides out and the
             // panel darkens.
             UIView.animate(withDuration: 0.1, delay: 0, options: options.union(.curveLinear), animations: controls)
-            UIView.animate(springDuration: 0.35, bounce: 0, initialSpringVelocity: 0, delay: 0, options: options) {
-                self.layoutIfNeeded()
-            }
+            UIView
+                .browserSpring(springDuration: 0.35, bounce: 0, initialSpringVelocity: 0, delay: 0, options: options) {
+                    self.layoutIfNeeded()
+                }
             UIView.animate(withDuration: 0.2, delay: 0, options: options.union(.curveEaseOut), animations: mood)
         } else if incognitoChanged {
             // The label slides back under the eyes before the microphone returns.
@@ -963,13 +964,13 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         updateAccessories(animated: true)
     }
 
-    private func choose(_ index: Int) {
     private func askAssistant(_ assistant: BrowserMobileAISearch, query: String) {
         guard !isIncognito else { return }
         if assistant == .chatGPT, let onChat, BrowserMobileSummaries.signedIn { onChat(query) }
         else if let url = assistant.address(for: query) { onSubmit?(url) }
     }
 
+    private func choose(_ index: Int) {
         if index == 0, let offered { changeSite(offered)
             return
         }
@@ -1009,7 +1010,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         if site != nil, !UIAccessibility.isReduceMotionEnabled {
             scope.transform = CGAffineTransform(translationX: 0, y: 22).scaledBy(x: 0.86, y: 0.86)
         }
-        UIView.animate(springDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.32, bounce: 0.15) {
+        UIView.browserSpring(springDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.32, bounce: 0.15) {
             self.scope.alpha = site == nil ? 0 : 1
             self.scope.transform = .identity
             self.layoutIfNeeded()

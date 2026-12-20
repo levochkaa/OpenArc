@@ -121,7 +121,7 @@ import WebKit
         // which starts fast. The reload waits for it.
         let top = CGPoint(x: scrollView.contentOffset.x, y: -scrollView.adjustedContentInset.top)
         scrollView.setContentOffset(scrollView.contentOffset, animated: false)
-        UIView.animate(springDuration: 0.5, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
+        UIView.browserSpring(springDuration: 0.5, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
             .allowUserInteraction,
         ]) {
             scrollView.contentOffset = top

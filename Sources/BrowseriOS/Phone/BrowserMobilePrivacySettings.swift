@@ -31,6 +31,11 @@ final class BrowserMobilePrivacySettings: UITableViewController {
                 .contains { $0.enabled(defaults) })
     }
 
+    private var supportsHTTPSOnly: Bool {
+        if #available(iOS 18.2, *) { return true }
+        return false
+    }
+
     private var extras: [Filter] { Filter.allCases.filter { $0 != .adult && $0 != .annoyances } }
     private var core: [BrowserFilterListKind] { BrowserFilterListKind.mobileOrder }
 
@@ -71,7 +76,7 @@ final class BrowserMobilePrivacySettings: UITableViewController {
 
     override func numberOfSections(in _: UITableView) -> Int { more ? 1 : (exceptions.isEmpty ? 3 : 4) }
     override func tableView(_: UITableView, numberOfRowsInSection section: Int) -> Int {
-        more ? extras.count : [core.count + 4, 2, 1, exceptions.count][section]
+        more ? extras.count : [core.count + 4, supportsHTTPSOnly ? 2 : 1, 1, exceptions.count][section]
     }
 
     override func tableView(_: UITableView, titleForHeaderInSection section: Int) -> String? {
@@ -144,7 +149,7 @@ final class BrowserMobilePrivacySettings: UITableViewController {
             }
         } else if path.section == 0 && path.row == core.count {
             filter(.annoyances)
-        } else if path.section == 1 && path.row == 1 {
+        } else if path.section == 1 && (path.row == 1 || !supportsHTTPSOnly) {
             filter(.adult)
         } else if path.section == 0 && path.row == core.count + 1 || path.section == 1 {
             let popup = path.section == 0
@@ -303,7 +308,7 @@ final class BrowserMobileWebsiteData: UITableViewController, UISearchResultsUpda
                 case WKWebsiteDataTypeSessionStorage: String(mobile: "Session Storage")
                 case WKWebsiteDataTypeIndexedDBDatabases: "IndexedDB"
                 case WKWebsiteDataTypeServiceWorkerRegistrations: "Service Workers"
-                case WKWebsiteDataTypeScreenTime: "Screen Time"
+                case "WKWebsiteDataTypeScreenTime": "Screen Time"
                 default: type.replacingOccurrences(of: "WKWebsiteDataType", with: "")
                 }
             }

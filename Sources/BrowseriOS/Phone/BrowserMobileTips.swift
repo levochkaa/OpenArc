@@ -316,7 +316,7 @@ final class BrowserMobileTipView: UIView {
         barGlow.alpha = 0
         card.transform = CGAffineTransform(translationX: 0, y: 12)
         counterBackground.transform = card.transform
-        UIView.animate(springDuration: 0.35, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
+        UIView.browserSpring(springDuration: 0.35, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
             self.alpha = 1
             self.glow.alpha = 1
             self.barGlow.alpha = 1

@@ -79,6 +79,7 @@ import UIKit
 
     private let lensHost = UIView()
     private let group: UIVisualEffectView = {
+        guard #available(iOS 26,*) else { return UIVisualEffectView() }
         let effect = UIGlassContainerEffect()
         // The separate More button sits 12 points beyond the strip.
         effect.spacing = 30
@@ -86,7 +87,11 @@ import UIKit
     }()
 
     private let moreGlass = UIVisualEffectView()
-    private let glass = UIVisualEffectView(effect: UIGlassEffect())
+    private let glass: UIVisualEffectView = {
+        if #available(iOS 26,*) { return UIVisualEffectView(effect: UIGlassEffect()) }
+        return UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
+    }()
+
     private let normal = UIView()
     private let selected = UIView()
     private let fallback = UIView()
@@ -108,7 +113,7 @@ import UIKit
         lensHost.addSubview(group)
         group.contentView.addSubview(glass)
         glass.clipsToBounds = false
-        glass.cornerConfiguration = .capsule()
+        if #available(iOS 26,*) { glass.cornerConfiguration = .capsule() } else { glass.clipsToBounds = true }
         let strip = glass.contentView
         strip.addSubview(selected)
         selected.isUserInteractionEnabled = false
@@ -118,7 +123,7 @@ import UIKit
         if lens == nil {
             selected.isHidden = true
             fallback.backgroundColor = UIColor.white.withAlphaComponent(0.16)
-            fallback.cornerConfiguration = .capsule()
+            if #available(iOS 26,*) { fallback.cornerConfiguration = .capsule() }
             strip.insertSubview(fallback, belowSubview: normal)
         }
         let press = UILongPressGestureRecognizer(target: self, action: #selector(track(_:)))
@@ -126,7 +131,7 @@ import UIKit
         press.allowableMovement = .greatestFiniteMagnitude
         glass.addGestureRecognizer(press)
         group.contentView.addSubview(moreGlass)
-        moreGlass.cornerConfiguration = .capsule()
+        if #available(iOS 26,*) { moreGlass.cornerConfiguration = .capsule() } else { moreGlass.clipsToBounds = true }
         moreGlass.contentView.addSubview(more)
         more.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         more.frame = moreGlass.bounds
@@ -169,6 +174,10 @@ import UIKit
             width: 48,
             height: 48,
         )
+        if #unavailable(iOS 26) { glass.layer.cornerRadius = min(glass.bounds.width, glass.bounds.height) / 2
+            moreGlass.layer.cornerRadius = moreGlass.bounds.height / 2
+            fallback.layer.cornerRadius = moreGlass.bounds.height / 2
+        }
         normal.frame = glass.bounds
         selected.frame = glass.bounds
         // Keep the expanded slots fixed while the lens travels over them.
@@ -245,7 +254,7 @@ import UIKit
             animateLayout(duration: 0.25)
             if layout.vertical {
                 hold = Task { [weak self] in
-                    try? await Task.sleep(for: .milliseconds(200))
+                    try? await Task.browserSleep(for: .milliseconds(200))
                     guard !Task.isCancelled, let self, tracking != nil else { return }
                     expanded = true
                     animateLayout()
@@ -268,7 +277,7 @@ import UIKit
             animateLayout()
             let remaining = max(0, tracking.time + 0.22 - CACurrentMediaTime())
             hold = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(remaining))
+                try? await Task.browserSleep(for: .seconds(remaining))
                 guard !Task.isCancelled, let self else { return }
                 lifted = false
                 animateLayout(duration: 0.25)
@@ -285,10 +294,11 @@ import UIKit
         }
         let extra = spaces.dropFirst(layout.count)
         let current = extra.first { $0.id == selectedID }
-        let effect = UIGlassEffect()
-        effect.isInteractive = true
-        effect.tintColor = current == nil ? nil : .systemBlue
-        moreGlass.effect = effect
+        if #available(iOS 26,*) { let effect = UIGlassEffect()
+            effect.isInteractive = true
+            effect.tintColor = current == nil ? nil : .systemBlue
+            moreGlass.effect = effect
+        } else { moreGlass.effect = UIBlurEffect(style: .systemMaterial) }
         more.configuration?.image = UIImage(systemName: current?.systemImageName ?? "ellipsis")
         more.configuration?.baseForegroundColor = current == nil ? .label : .white
         more.accessibilityValue = current?.title
@@ -329,7 +339,7 @@ import UIKit
 
     private func animateLayout(duration: TimeInterval = 0.35) {
         setNeedsLayout()
-        UIView.animate(
+        UIView.browserSpring(
             springDuration: UIAccessibility.isReduceMotionEnabled ? 0 : duration,
             bounce: 0.14,
             initialSpringVelocity: 0,

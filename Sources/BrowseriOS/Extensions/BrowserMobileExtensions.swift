@@ -11,6 +11,7 @@ import WebKit
 ///
 /// Each scene's `BrowserWebKitEngine` is an extension window; its pages are
 /// the window's tabs.
+@available(iOS 18.4, *)
 @MainActor final class BrowserMobileExtensions: NSObject, WKWebExtensionControllerDelegate {
     // MARK: Private
 
@@ -297,7 +298,7 @@ import WebKit
         for context: WKWebExtensionContext,
         completionHandler: @escaping (Set<URL>, Date?) -> Void,
     ) {
-        let hosts = urls.compactMap { $0.host() }.sorted()
+        let hosts = urls.compactMap(\.host).sorted()
         let line = BrowserWebExtensionPermissionText.sitesLine(hosts.map { "*://\($0)/*" })
         ask(context: context, lines: line.map { [$0] } ?? hosts) { [weak self] in
             guard $0 else { return completionHandler([], nil) }

@@ -25,7 +25,7 @@ import UIKit
         directory: URL? = FileManager.default
             .urls(for: .cachesDirectory, in: .userDomainMask)
             .first?
-            .appending(path: "TabThumbnails", directoryHint: .isDirectory),
+            .appendingPathComponent("TabThumbnails", isDirectory: true),
     ) {
         self.directory = directory
         cache.totalCostLimit = 96 * 1024 * 1024
@@ -104,6 +104,6 @@ import UIKit
         guard let directory, let name = tabID.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else {
             return nil
         }
-        return directory.appending(path: name + ".jpg")
+        return directory.appendingPathComponent(name + ".jpg")
     }
 }

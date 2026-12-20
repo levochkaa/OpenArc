@@ -313,7 +313,7 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
         searchTask = Task { @MainActor [weak self] in
             do {
                 if debounce {
-                    try await Task.sleep(for: .milliseconds(200))
+                    try await Task.browserSleep(for: .milliseconds(200))
                 }
                 try Task.checkCancellation()
                 let page = try await loader(query, cursor, 50)
@@ -402,7 +402,7 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
         tableView.tableHeaderView = errorLabel.text == nil ? nil : statusStack
         sizeStatusHeader()
         if entries.isEmpty, errorLabel.text == nil {
-            var empty = UIContentUnavailableConfiguration.empty()
+            var empty = BrowserEmptyList()
             if isLoading || isCapturingBoundary {
                 empty.text = String(mobile: "Loading Archive…")
             } else if !query.isEmpty {
@@ -411,9 +411,9 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
                 empty.text = String(mobile: "No Archived Tabs")
                 empty.secondaryText = String(mobile: "Tabs you close appear here.")
             }
-            contentUnavailableConfiguration = empty
+            setBrowserEmptyList(empty)
         } else {
-            contentUnavailableConfiguration = nil
+            setBrowserEmptyList(nil)
         }
         for cell in tableView.visibleCells {
             cell.contentView.alpha = mayRestore ? 1 : 0.5

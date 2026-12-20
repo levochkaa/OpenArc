@@ -1083,7 +1083,7 @@ private func barHidden(
     defaults.set("es", forKey: BrowserMobilePageTranslator.targetKey)
     #expect(BrowserMobilePageTranslator.target(defaults).languageCode?.identifier == "es")
     defaults.set(["ru"], forKey: BrowserMobilePageTranslator.excludedKey)
-    #expect(BrowserMobilePageTranslator.excluded(defaults) == ["ru"])
+    #expect(BrowserMobilePageTranslator.excluded(defaults, preferred: []) == ["ru"])
 }
 
 @Test func mobilePrivacyUsesWholeDomainLabels() {

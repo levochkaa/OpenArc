@@ -7,6 +7,7 @@ import WebKit
 
 /// A scene's engine, as extensions see a window: its pages are the tabs, the
 /// selected page is the active tab.
+@available(iOS 18.4, *)
 @MainActor final class BrowserWebKitExtensionWindow: NSObject, WKWebExtensionWindow {
     weak var engine: BrowserWebKitEngine?
 
@@ -51,6 +52,7 @@ import WebKit
 // MARK: - BrowserWebKitExtensionTab
 
 /// One engine page, as extensions see a tab.
+@available(iOS 18.4, *)
 @MainActor final class BrowserWebKitExtensionTab: NSObject, WKWebExtensionTab {
     weak var engine: BrowserWebKitEngine?
     let runtimeID: String

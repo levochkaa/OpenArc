@@ -167,11 +167,20 @@ private final class BrowserMobileLoadErrorFace: UIView {
         shape?.lineWidth = Self.stroke
         shape?.lineCap = .round
         shape?.path = Self.path()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: Self, _) in view.applyColor() }
+        if #available(iOS 17,*) {
+            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: Self, _) in view.applyColor() }
+        }
         applyColor()
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    @available(iOS, deprecated: 17.0)
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if #available(iOS 17, *) { return }
+        applyColor()
+    }
 
     private static func path() -> CGPath {
         let path = CGMutablePath()

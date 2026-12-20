@@ -78,7 +78,7 @@ import UIKit
             return
         }
         // Let go, it is back within a couple of frames.
-        UIView.animate(
+        UIView.browserSpring(
             springDuration: pressed ? duration : 0.1, bounce: 0, initialSpringVelocity: 0, delay: 0,
             options: [.beginFromCurrentState, .allowUserInteraction],
         ) {

@@ -137,8 +137,10 @@ final class BrowserMobilePhoneBarView: UIView {
         background.overrideUserInterfaceStyle = .light
         background.showsTopHairline = true
         addSubview(background)
-        background.contentView.registerForTraitChanges([UITraitUserInterfaceStyle.self]) {
-            [weak self] (_: UIView, _: UITraitCollection) in self?.applyTheme()
+        if #available(iOS 17,*) {
+            background.contentView.registerForTraitChanges([UITraitUserInterfaceStyle.self]) {
+                [weak self] (_: UIView, _: UITraitCollection) in self?.applyTheme()
+            }
         }
         background.contentView.addSubview(tabStack)
         background.contentView.addSubview(plusButton)
@@ -184,6 +186,13 @@ final class BrowserMobilePhoneBarView: UIView {
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         // The tab stack's cards lean past the bar's top edge.
         super.point(inside: point, with: event) || tabStack.frame.contains(point)
+    }
+
+    @available(iOS, deprecated: 17.0)
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if #available(iOS 17, *) { return }
+        applyTheme()
     }
 
     /// Height for the bar above `safeBottom`: room for the controls and the
@@ -289,7 +298,9 @@ final class BrowserMobileTabStackButton: UIControl {
         addSubview(front)
         isAccessibilityElement = true
         accessibilityTraits = .button
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyCardColors() }
+        if #available(iOS 17,*) {
+            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyCardColors() }
+        }
         applyCardColors()
     }
 
@@ -307,6 +318,13 @@ final class BrowserMobileTabStackButton: UIControl {
             card.transform = CGAffineTransform(rotationAngle: angle)
         }
         updateBackMask()
+    }
+
+    @available(iOS, deprecated: 17.0)
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if #available(iOS 17, *) { return }
+        applyCardColors()
     }
 
     private static func card() -> UIImageView {
@@ -331,7 +349,7 @@ final class BrowserMobileTabStackButton: UIControl {
         back.layer.mask = nil
         // Starting at the spring's own pace (velocity = 2π / duration), the
         // card closes the gap at a steady 1 − e^(−22t) with no slow start.
-        UIView.animate(
+        UIView.browserSpring(
             springDuration: 0.285, bounce: 0, initialSpringVelocity: 22, delay: 1 / 60,
             options: [.allowUserInteraction, .beginFromCurrentState],
         ) {

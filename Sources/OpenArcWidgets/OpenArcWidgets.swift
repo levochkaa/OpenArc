@@ -6,8 +6,7 @@ import WidgetKit
 // MARK: - OpenArcWidgets
 
 /// The Home Screen widgets. WidgetKit draws widgets only from SwiftUI views.
-@main
-struct OpenArcWidgets: WidgetBundle {
+@main struct OpenArcWidgets: WidgetBundle {
     var body: some Widget {
         OpenArcSearchWidget()
     }
@@ -19,8 +18,12 @@ struct OpenArcWidgets: WidgetBundle {
 struct OpenArcSearchWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "browser.search", provider: Provider()) { _ in
-            OpenArcSearchWidgetView()
-                .containerBackground(for: .widget) { Color(uiColor: .secondarySystemBackground) }
+            if #available(iOS 17,*) {
+                OpenArcSearchWidgetView()
+                    .containerBackground(for: .widget) { Color(uiColor: .secondarySystemBackground) }
+            } else {
+                OpenArcSearchWidgetView().padding()
+            }
         }
         .configurationDisplayName(String(localized: "Search"))
         .description(String(localized: "Search, search by voice or open a new tab."))
@@ -52,6 +55,10 @@ struct SimpleEntry: TimelineEntry {
 // MARK: - OpenArcSearchWidgetView
 
 struct OpenArcSearchWidgetView: View {
+    // MARK: Private
+
+    @Environment(\.widgetFamily) private var family
+
     // MARK: Internal
 
     var body: some View {
@@ -60,10 +67,6 @@ struct OpenArcSearchWidgetView: View {
         default: small
         }
     }
-
-    // MARK: Private
-
-    @Environment(\.widgetFamily) private var family
 
     private var small: some View {
         VStack(spacing: 12) {
@@ -104,12 +107,16 @@ struct OpenArcSearchWidgetView: View {
     }
 
     private var mark: some View {
-        Image("AppMark")
-            .resizable()
-            .widgetAccentedRenderingMode(.desaturated)
-            .frame(width: 30, height: 30)
-            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .accessibilityHidden(true)
+        Group {
+            if #available(iOS 18,*) {
+                Image("AppMark").resizable().widgetAccentedRenderingMode(.desaturated)
+            } else {
+                Image("AppMark").resizable()
+            }
+        }
+        .frame(width: 30, height: 30)
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .accessibilityHidden(true)
     }
 
     private func field(showsMicrophone: Bool) -> some View {

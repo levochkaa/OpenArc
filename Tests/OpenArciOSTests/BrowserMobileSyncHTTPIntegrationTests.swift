@@ -788,10 +788,10 @@ struct MobileHTTPFixture: Decodable {
         directory: URL,
         initial: BrowserTabSessionSnapshot? = nil,
         dateProvider: @escaping @MainActor () -> Date = Date.init,
-        pollInterval: Duration? = nil,
+        pollInterval: BrowserDelay? = nil,
         expirySweepInterval: TimeInterval = 60,
         expiryActivityRefreshInterval: TimeInterval = 300,
-        automaticArchivalCheckInterval: Duration? = .seconds(60),
+        automaticArchivalCheckInterval: BrowserDelay? = .seconds(60),
     ) throws {
         self.databaseURL = directory.appendingPathComponent(device.deviceID + ".sqlite")
         let store = try BrowserSQLiteSessionStore(databaseURL: databaseURL)

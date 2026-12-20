@@ -21,7 +21,7 @@ import Foundation
     private var opening: Task<BrowserMobileProfileDocument, Error>?
 
     init(
-        directory: URL = .applicationSupportDirectory,
+        directory: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
         syncSessionFactory: @escaping (BrowserSQLiteSessionStore, BrowserMobileProfileDocument)
             -> BrowserMobileSyncSession? = {
                 BrowserHostedService.isEnabled ? BrowserMobileSyncSession(store: $0, document: $1) : nil

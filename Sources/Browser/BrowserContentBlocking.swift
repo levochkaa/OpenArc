@@ -24,7 +24,7 @@ enum BrowserFilterListKind: String, CaseIterable, Codable {
     func sources(forLanguages languages: [String]) -> [BrowserFilterListSource] {
         switch self {
         case .ads:
-            let codes = languages.compactMap { Locale.Language(identifier: $0).languageCode?.identifier }
+            let codes = languages.compactMap { (Locale(identifier: $0) as NSLocale).languageCode }
             return coreContentBlockingUsesRegionalAds(languages: codes) ? [.easyList, .ruAdList] : [.easyList]
         case .trackers:
             return [.easyPrivacy]

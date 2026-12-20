@@ -124,7 +124,7 @@ final class BrowserMobileVoiceAssistantView: UIView {
         let link = CADisplayLink(target: self, selector: #selector(step))
         link.add(to: .main, forMode: .common)
         self.link = link
-        UIView.animate(springDuration: 0.3, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
+        UIView.browserSpring(springDuration: 0.3, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
             self.dim.alpha = 1
             self.glow.alpha = 1
             self.glow.transform = .identity

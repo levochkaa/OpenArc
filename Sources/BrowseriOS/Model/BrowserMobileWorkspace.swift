@@ -892,7 +892,7 @@ struct BrowserMobileTab: Identifiable, Equatable {
             recentTabIDs = scenePreferences?.stringArray(forKey: selectionKey + ".recent") ?? []
             selectedTabID = scenePreferences?.string(forKey: selectionKey + ".tab")
             if selectedSpaceID == nil {
-                let filename = Data(sceneID.utf8).base64EncodedString().replacing("/", with: "_") + ".json"
+                let filename = Data(sceneID.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_") + ".json"
                 let importedID = BrowserMobileProfileRegistry.legacySpaceID(filename: filename)
                 if document.snapshot.spaces?.contains(where: { $0.id == importedID }) == true {
                     selectedSpaceID = importedID

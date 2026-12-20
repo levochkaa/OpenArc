@@ -84,7 +84,7 @@ import UIKit
     private var selectionLeases = [UUID: String]()
     private var expiryLeases = [UUID: ExpiryLease]()
     private var automaticArchivalSettingsLoaded = false
-    private let automaticArchivalCheckInterval: Duration?
+    private let automaticArchivalCheckInterval: BrowserDelay?
     private var localArchivalTask: Task<Void, Never>?
     private var lastLocalActivityRefresh: TimeInterval?
     private var isNotifying = false
@@ -94,7 +94,7 @@ import UIKit
     private let mobileTabDevice: CoreMobileTabDevice
     private var mobileTabsNeedSync = false
     private var mobileTabFlushTask: Task<Void, Never>?
-    private let mobileTabDebounce: Duration
+    private let mobileTabDebounce: BrowserDelay
 
     var persistenceFailure: BrowserSessionPersistenceFailure? { writeBuffer.failure }
     var hasUncommittedWrites: Bool { !writeBuffer.writes.isEmpty || writeBuffer.isTerminal }
@@ -122,8 +122,8 @@ import UIKit
         downloads: BrowserMobileDownloads? = nil,
         idProvider: @escaping () -> String = { UUID().uuidString },
         dateProvider: @escaping () -> Date = Date.init,
-        automaticArchivalCheckInterval: Duration? = .seconds(60),
-        mobileTabDebounce: Duration = .seconds(1),
+        automaticArchivalCheckInterval: BrowserDelay? = .seconds(60),
+        mobileTabDebounce: BrowserDelay = .seconds(1),
         mobileTabDevice: CoreMobileTabDevice? = nil,
         maximumBufferedWrites: Int = 32,
         maximumBufferedBytes: Int = 32 * 1024 * 1024,
@@ -767,7 +767,7 @@ import UIKit
         let debounce = mobileTabDebounce
         mobileTabFlushTask = Task { @MainActor [weak self] in
             do {
-                try await Task.sleep(for: debounce)
+                try await Task.browserSleep(for: debounce)
             } catch {
                 return
             }
@@ -795,7 +795,7 @@ import UIKit
                 guard self != nil else { return }
                 self?.performAutomaticTabArchivalCheck()
                 do {
-                    try await Task.sleep(for: interval)
+                    try await Task.browserSleep(for: interval)
                 } catch {
                     return
                 }

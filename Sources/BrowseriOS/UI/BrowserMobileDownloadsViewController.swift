@@ -367,12 +367,12 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
             : nil)
         // Nothing downloaded yet: the list's middle says so, as the archive does.
         if entries.isEmpty, statusLabel.text == nil, !downloads.isLoading {
-            var empty = UIContentUnavailableConfiguration.empty()
+            var empty = BrowserEmptyList()
             empty.text = Self.localized("No Downloads")
             empty.secondaryText = Self.localized("Files you download appear here.")
-            contentUnavailableConfiguration = empty
+            setBrowserEmptyList(empty)
         } else {
-            contentUnavailableConfiguration = nil
+            setBrowserEmptyList(nil)
         }
         retryButton.isHidden = !downloads.canRetryPersistence
         retryButton.isEnabled = !hasPendingAction && confirmation == nil && !downloads.isLoading

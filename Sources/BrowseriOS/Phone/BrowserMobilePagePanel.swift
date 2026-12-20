@@ -114,14 +114,25 @@ final class BrowserMobilePagePanel: UIView {
 
     /// Height of the panel's content above the home indicator.
     var contentHeight: CGFloat {
-        siteSettingsTop + Self.rowHeight * 3
+        siteSettingsTop + Self.rowHeight * siteRowCount
     }
 
     /// Where the host shows in the address row, in this view's coordinates.
     var hostFrame: CGRect { addressContent.convert(hostButton.frame, to: self) }
 
     /// The rows Display Options open, top to bottom.
-    private var optionRows: [BrowserMobilePagePanelRow] { [translateRow, readerRow, zoomRow, desktopRow] }
+    private var siteRowCount: CGFloat { if #available(iOS 18.4,*) { return 3 }
+        return 2
+    }
+
+    private var optionRows: [BrowserMobilePagePanelRow] { if #available(iOS 18,*) { return [
+        translateRow,
+        readerRow,
+        zoomRow,
+        desktopRow,
+    ] }
+    return [readerRow, zoomRow, desktopRow]
+    }
 
     private var tileTop: CGFloat { Self.topInset + Self.rowHeight + 16 }
     private var displayTop: CGFloat { tileTop + Self.tileSide + 38 }
@@ -180,6 +191,8 @@ final class BrowserMobilePagePanel: UIView {
             identifier: "browser.siteSettings",
         )
         siteSettingsRow.addAction(UIAction { [weak self] _ in self?.onSiteSettings?() }, for: .touchUpInside)
+        extensionsRow.isHidden = siteRowCount < 3
+        siteSeparator.isHidden = extensionsRow.isHidden
         extensionsRow.configure(
             title: String(mobile: "Extensions"), symbol: "puzzlepiece.extension",
             identifier: "browser.extensions",
@@ -245,7 +258,7 @@ final class BrowserMobilePagePanel: UIView {
         zoomOutButton.frame = CGRect(x: 0, y: 0, width: 44, height: 32)
         zoomInButton.frame = CGRect(x: 44, y: 0, width: 44, height: 32)
         zoomDivider.frame = CGRect(x: 44 - hairline / 2, y: 7, width: hairline, height: 18)
-        siteGroup.frame = CGRect(x: inset, y: siteSettingsTop, width: width, height: Self.rowHeight * 3)
+        siteGroup.frame = CGRect(x: inset, y: siteSettingsTop, width: width, height: Self.rowHeight * siteRowCount)
         summaryRow.frame = CGRect(x: 0, y: 0, width: width, height: Self.rowHeight)
         summarySeparator.frame = CGRect(x: 0, y: Self.rowHeight, width: width, height: hairline)
         siteSettingsRow.frame = CGRect(x: 0, y: Self.rowHeight, width: width, height: Self.rowHeight)
@@ -341,7 +354,7 @@ final class BrowserMobilePagePanel: UIView {
             button.menu = tile.menu
             button.showsMenuAsPrimaryAction = tile.menu != nil
             // Top to bottom as written, even when the menu opens upward.
-            button.preferredMenuElementOrder = .fixed
+            if #available(iOS 16,*) { button.preferredMenuElementOrder = .fixed }
             let label = tileLabels[index]
             let highlight = tileHighlights[index]
             // The tile and its title give together under the finger, and the

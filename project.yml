@@ -8,7 +8,7 @@ options:
   tabWidth: 4
   deploymentTarget:
     macOS: 13.0
-    iOS: 26.0
+    iOS: 15.0
   groupSortPosition: top
   generateEmptyDirectories: true
   defaultSourceDirectoryType: syncedFolder
@@ -485,6 +485,7 @@ targets:
       - BrowserWebExtensionsCore
     type: bundle.unit-test
     platform: iOS
+    deploymentTarget: "26.0"
     sources:
       - path: Sources/BrowseriOS
         excludes:

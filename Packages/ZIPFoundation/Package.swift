@@ -6,7 +6,7 @@ let package = Package(
     name: "ZIPFoundation",
     platforms: [
         .macOS(.v13),
-        .iOS(.v17),
+        .iOS(.v15),
     ],
     products: [
         .library(name: "ZIPFoundation", targets: ["ZIPFoundation"]),

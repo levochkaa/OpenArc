@@ -120,7 +120,7 @@ import Speech
         }
         Task {
             let speech = await Self.speechAuthorization()
-            let microphone = await AVAudioApplication.requestRecordPermission()
+            let microphone = await BrowserDictationRecorder.requestMicrophone()
             guard self.generation == generation, isListening else { return }
             guard speech == .authorized, microphone else {
                 stop()
@@ -197,7 +197,7 @@ import Speech
 
     private func startWhisper(key _: String, generation: Int) {
         Task { [weak self] in
-            let microphone = await AVAudioApplication.requestRecordPermission()
+            let microphone = await BrowserDictationRecorder.requestMicrophone()
             guard let self, self.generation == generation, isListening else { return }
             guard microphone else {
                 stop()
@@ -210,7 +210,7 @@ import Speech
             recorder.onLevel = { [weak self] level in
                 guard let self, self.generation == generation, isListening, self.recorder != nil else { return }
                 onLevel?(level)
-                switch whisperSpeech.hear(level, at: .now) {
+                switch whisperSpeech.hear(level, at: .now()) {
                 case .listening: break
                 case .done: finish()
                 case .nothingSaid: stop()
@@ -307,31 +307,31 @@ struct WhisperSpeech {
 
     static let speechLevel: Float = 0.45
     static let quietLevel: Float = 0.3
-    static let pause = Duration.milliseconds(1300)
-    static let waitForSpeech = Duration.seconds(8)
-    static let longest = Duration.seconds(60)
+    static let pause = BrowserDelay.milliseconds(1300)
+    static let waitForSpeech = BrowserDelay.seconds(8)
+    static let longest = BrowserDelay.seconds(60)
 
     private(set) var heard = false
 
-    private var started: ContinuousClock.Instant?
-    private var quietSince: ContinuousClock.Instant?
+    private var started: DispatchTime?
+    private var quietSince: DispatchTime?
 
-    mutating func hear(_ level: Float, at now: ContinuousClock.Instant) -> Verdict {
+    mutating func hear(_ level: Float, at now: DispatchTime) -> Verdict {
         let started = started ?? now
         self.started = started
-        if started.duration(to: now) >= Self.longest { return heard ? .done : .nothingSaid }
+        if started.elapsed(until: now) >= Self.longest { return heard ? .done : .nothingSaid }
         if level >= Self.speechLevel {
             heard = true
             quietSince = nil
             return .listening
         }
         guard heard else {
-            return started.duration(to: now) >= Self.waitForSpeech ? .nothingSaid : .listening
+            return started.elapsed(until: now) >= Self.waitForSpeech ? .nothingSaid : .listening
         }
         if level < Self.quietLevel {
             let quietSince = quietSince ?? now
             self.quietSince = quietSince
-            return quietSince.duration(to: now) >= Self.pause ? .done : .listening
+            return quietSince.elapsed(until: now) >= Self.pause ? .done : .listening
         }
         return .listening
     }

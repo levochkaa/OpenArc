@@ -680,7 +680,7 @@ enum BrowserAppleSignInError: Error {
         canResendEmailCode = resendIn <= 0
         guard resendIn > 0 else { return }
         resendTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(resendIn))
+            try? await Task.browserSleep(for: .seconds(resendIn))
             guard !Task.isCancelled else { return }
             self?.canResendEmailCode = true
         }

@@ -8,7 +8,7 @@ import WebKit
 
 /// Settings › Extensions: the installed extensions with their source and
 /// state, where to get more, and an update check.
-final class BrowserMobileExtensionsViewController: UITableViewController {
+@available(iOS 18.4, *) final class BrowserMobileExtensionsViewController: UITableViewController {
     // MARK: Internal
 
     /// Opens a store page in a tab.
@@ -176,7 +176,7 @@ final class BrowserMobileExtensionsViewController: UITableViewController {
 
 /// One extension: on or off, where it runs, private browsing, options,
 /// what it cannot do here, and Remove.
-final class BrowserMobileExtensionDetailViewController: UITableViewController {
+@available(iOS 18.4, *) final class BrowserMobileExtensionDetailViewController: UITableViewController {
     // MARK: Private
 
     private enum Row {
@@ -351,7 +351,7 @@ final class BrowserMobileExtensionDetailViewController: UITableViewController {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !trimmed.isEmpty else { return nil }
         let candidate = trimmed.contains("://") ? trimmed : "https://" + trimmed
-        guard var host = URL(string: candidate)?.host(), host.contains(".") else { return nil }
+        guard var host = URL(string: candidate)?.host, host.contains(".") else { return nil }
         if host.hasPrefix("www.") { host.removeFirst(4) }
         return host
     }

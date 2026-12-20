@@ -140,7 +140,7 @@ extension BrowserMobileAppleSignInService: BrowserMobileSignInWindowAnchoring {}
     func start(completion: @escaping @MainActor (Result<URL, Error>) -> Void) {
         let session = ASWebAuthenticationSession(
             url: url,
-            callback: .customScheme(callbackScheme),
+            callbackURLScheme: callbackScheme,
             // AuthenticationServices calls back on its own queue, never the main
             // one: the handler must not inherit the main actor, or Swift traps.
         ) { @Sendable callbackURL, error in

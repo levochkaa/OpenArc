@@ -9,7 +9,7 @@ import WebKit
 /// The running extensions' actions for the selected tab, with their icons
 /// and badges, as the page menu shows them. A tap closes the list and runs
 /// the action, which may open its popup.
-final class BrowserMobileExtensionActionsViewController: UITableViewController {
+@available(iOS 18.4, *) final class BrowserMobileExtensionActionsViewController: UITableViewController {
     // MARK: Internal
 
     var showSettings: (() -> Void)?

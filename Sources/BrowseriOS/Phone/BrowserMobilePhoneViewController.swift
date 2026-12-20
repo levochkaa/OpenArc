@@ -274,9 +274,16 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// The last picture of a tab that was switched to while its page still
     /// loads, so a cold tab does not flash blank.
     private var loadingCover: (view: UIView, tabID: String)?
-    private let translator = BrowserMobilePageTranslator()
+    private var translationService: AnyObject?
     /// The translation filling in a tab, if one is.
     private var translationRun: (id: UUID, tabID: String)?
+
+    @available(iOS 18,*) private var translator: BrowserMobilePageTranslator {
+        if let existing = translationService as? BrowserMobilePageTranslator { return existing }
+        let service = BrowserMobilePageTranslator()
+        translationService = service
+        return service
+    }
 
     /// The tab stack, the page menu button and the New Tab capsule's parts,
     /// all riding the open panel's top edge.
@@ -405,18 +412,22 @@ final class BrowserMobilePhoneViewController: UIViewController {
         pinch.delegate = self
         pinch.cancelsTouchesInView = false
         view.addGestureRecognizer(pinch)
-        translator.install(in: self)
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
-            if self.contentView.isHidden { self.setBackdropDark(self.traitCollection.userInterfaceStyle == .dark) }
-            // iOS turns a window in the background light and dark for its app switcher pictures; pages
-            // follow only a change seen in front, or the one found when the window comes back.
-            if self.view.window?.windowScene?.activationState != .background {
-                BrowserSiteDarkMode.shared.appearanceChanged()
+        if #available(iOS 18,*) { translator.install(in: self) }
+        if #available(iOS 17,*) {
+            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+                if self.contentView.isHidden { self.setBackdropDark(self.traitCollection.userInterfaceStyle == .dark) }
+                // iOS turns a window in the background light and dark for its app switcher pictures; pages
+                // follow only a change seen in front, or the one found when the window comes back.
+                if self.view.window?.windowScene?.activationState != .background {
+                    BrowserSiteDarkMode.shared.appearanceChanged()
+                }
             }
         }
         updateElementFullscreen()
-        registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (self: Self, _) in
-            self.updateElementFullscreen()
+        if #available(iOS 17,*) {
+            registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (self: Self, _) in
+                self.updateElementFullscreen()
+            }
         }
         NotificationCenter.default.addObserver(
             self, selector: #selector(updateElementFullscreen),
@@ -573,6 +584,18 @@ final class BrowserMobilePhoneViewController: UIViewController {
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
         updateObscuredInsets()
+    }
+
+    @available(iOS, deprecated: 17.0)
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if #available(iOS 17, *) { return }
+        if isViewLoaded {
+            updateElementFullscreen()
+            if contentView.isHidden { setBackdropDark(traitCollection.userInterfaceStyle == .dark) }
+            if view.window?.windowScene?
+                .activationState != .background { BrowserSiteDarkMode.shared.appearanceChanged() }
+        }
     }
 
     /// The address as the page menu shows it outside editing: the site's host
@@ -1200,7 +1223,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         guard surface == nil else { return }
         barHidden = 0
         updateObscuredInsets()
-        UIView.animate(springDuration: 0.18, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
+        UIView.browserSpring(springDuration: 0.18, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
             .beginFromCurrentState, .allowUserInteraction,
         ]) {
             self.bar.setCollapseProgress(0)
@@ -1508,7 +1531,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             fall.startAnimation()
         } else {
             // Settles into the bar without dipping below its height.
-            UIView.animate(
+            UIView.browserSpring(
                 springDuration: duration, bounce: 0, initialSpringVelocity: springVelocity, delay: 0,
                 options: [.allowUserInteraction, .beginFromCurrentState],
                 animations: shrink,
@@ -1620,7 +1643,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             }
         }
         pagePanel.onTranslate = { [weak self] in
-            self?.closePanel { self?.toggleTranslation() }
+            if #available(iOS 18,*) { self?.closePanel { self?.toggleTranslation() } }
         }
         pagePanel.onReader = { [weak self] in
             guard let self else { return }
@@ -1707,7 +1730,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     /// The extensions' actions for the page, over the page menu.
     private func showExtensions() {
-        guard let engine = workspace.extensionEngine, presentedViewController == nil else { return }
+        guard let engine = workspace.extensionEngine, presentedViewController == nil,
+              #available(iOS 18.4,*) else { return }
         BrowserMobileExtensionActionsViewController.present(engine: engine, from: self, anchor: nil) { [weak self] in
             self?.closePanel { self?.showSettings(opensExtensions: true) }
         }
@@ -1725,10 +1749,15 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let navigation = UINavigationController(rootViewController: controller)
         navigation.overrideUserInterfaceStyle = .dark
         // Enough room for the blocker, adaptive appearance, bottom bar and app settings.
-        navigation.sheetPresentationController?.detents = [
-            .custom { context in min(context.maximumDetentValue, max(540, context.maximumDetentValue * 0.5)) },
-            .large(),
-        ]
+        navigation.sheetPresentationController?.detents =
+            if #available(iOS 16,*) {
+                [
+                    .custom { context in min(context.maximumDetentValue, max(540, context.maximumDetentValue * 0.5)) },
+                    .large(),
+                ]
+            } else {
+                [.medium(), .large()]
+            }
         navigation.sheetPresentationController?.prefersGrabberVisible = true
         navigation.sheetPresentationController?.preferredCornerRadius = 36
         navigation.view.backgroundColor = BrowserMobileSiteSettingsViewController.sheetBackground
@@ -1743,7 +1772,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         let height = pageMenuHeight
         setNeedsStatusBarAppearanceUpdate()
-        UIView.animate(springDuration: 0.25, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
+        UIView.browserSpring(springDuration: 0.25, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
             .allowUserInteraction, .beginFromCurrentState,
         ]) {
             surface.frame = CGRect(
@@ -1870,6 +1899,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
         searchReplacesPage = replacesPage
         searchPanel.candidates = searchCandidates()
         searchPanel.onSubmit = { [weak self] text in self?.submitSearch(text) }
+        searchPanel.onChat = { [weak self] query in
+            self?.closePanel { [weak self] in
+                let chat = BrowserMobileChatViewController(question: query)
+                self?.present(UINavigationController(rootViewController: chat), animated: true)
+            }
+        }
         searchPanel.onSelect = { [weak self] item in self?.selectSuggestion(item) }
         searchPanel.onPanelPull = { [weak self] offset in self?.pullSearchPanel(by: offset) }
         searchPanel.onRemove = { [weak self] item in
@@ -1899,12 +1934,6 @@ final class BrowserMobilePhoneViewController: UIViewController {
         addSurfacePan(to: surface)
         pageContainer.layer.cornerRadius = 0
         setNeedsStatusBarAppearanceUpdate()
-        searchPanel.onChat = { [weak self] query in
-            self?.closePanel { [weak self] in
-                let chat = BrowserMobileChatViewController(question: query)
-                self?.present(UINavigationController(rootViewController: chat), animated: true)
-            }
-        }
         return true
     }
 
@@ -1915,7 +1944,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         searchPanel.focus()
         let bottom = searchKeyboardTop
         let card = searchCardFrame()
-        UIView.animate(springDuration: 0.3, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
+        UIView.browserSpring(springDuration: 0.3, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
             .allowUserInteraction, .beginFromCurrentState,
         ]) {
             self.layoutSearchPanel(keyboardTop: bottom)
@@ -1924,7 +1953,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             self.searchPanel.setFieldExpanded(true)
             self.surfaceGhosts.forEach { $0.alpha = 0 }
         }
-        UIView.animate(springDuration: 0.3, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
+        UIView.browserSpring(springDuration: 0.3, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
             .allowUserInteraction, .beginFromCurrentState,
         ]) {
             self.applyPageCard(card)
@@ -2043,7 +2072,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         guard !searchPanel.isPullingPanel else { return }
         let bottom = searchKeyboardTop
         let height = searchPanel.frame.height
-        UIView.animate(springDuration: 0.42, bounce: 0.1, initialSpringVelocity: 0, delay: 0, options: [
+        UIView.browserSpring(springDuration: 0.42, bounce: 0.1, initialSpringVelocity: 0, delay: 0, options: [
             .allowUserInteraction, .beginFromCurrentState,
         ]) {
             self.layoutSearchPanel(keyboardTop: bottom)
@@ -2118,7 +2147,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let keyboardTop = searchKeyboardTop
         guard surface.frame.minY != searchPanelTop(keyboardTop: keyboardTop) else { return }
         let height = searchPanel.frame.height
-        UIView.animate(springDuration: 0.32, bounce: 0.1, initialSpringVelocity: 0, delay: 0, options: [
+        UIView.browserSpring(springDuration: 0.32, bounce: 0.1, initialSpringVelocity: 0, delay: 0, options: [
             .allowUserInteraction, .beginFromCurrentState,
         ]) {
             self.layoutSearchPanel(keyboardTop: keyboardTop)
@@ -2242,7 +2271,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         pageDim.alpha = 1
         let target = bar.tabStack.convert(bar.tabStack.front.center, to: view)
         let scale = BrowserMobileTabStackButton.cardSize.width / bounds.width
-        UIView.animate(springDuration: 0.25, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
+        UIView.browserSpring(springDuration: 0.25, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
             mover.transform = CGAffineTransform(translationX: target.x - bounds.midX, y: 0)
             card.transform = CGAffineTransform(rotationAngle: BrowserMobileTabStackButton.frontAngle)
                 .scaledBy(x: scale, y: scale)
@@ -2251,7 +2280,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             mover.removeFromSuperview()
             self.bar.tabStack.front.isHidden = false
         }
-        UIView.animate(springDuration: 0.18, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
+        UIView.browserSpring(springDuration: 0.18, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
             card.center.y = target.y
         }
         // The new page clears out of the black, fast at first.
@@ -2271,7 +2300,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 self.pageContainer.transform = CGAffineTransform(scaleX: start, y: start)
                 self.pageContainer.layer.cornerRadius = 40 / start
             }
-            UIView.animate(springDuration: 0.42, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
+            UIView.browserSpring(springDuration: 0.42, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
                 .allowUserInteraction,
             ]) {
                 self.pageContainer.transform = .identity
@@ -2351,7 +2380,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             pageContainer.transform = CGAffineTransform(translationX: 0, y: 106)
             pageDim.alpha = 0.55
             // Critically damped, started at 1200 points a second toward its place.
-            UIView.animate(springDuration: 0.7, bounce: 0, initialSpringVelocity: 1200 / 106, delay: 0, options: [
+            UIView.browserSpring(springDuration: 0.7, bounce: 0, initialSpringVelocity: 1200 / 106, delay: 0, options: [
                 .allowUserInteraction,
             ]) {
                 self.pageContainer.transform = .identity
@@ -2654,7 +2683,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     ) {
         setBackdropDark(true, blendsColors: true)
         // The bar's material fades out as its controls crossfade.
-        UIView.animate(springDuration: 0.2, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
+        UIView.browserSpring(springDuration: 0.2, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
             .allowUserInteraction,
         ]) {
             self.bar.setShowsSwitcherControls(true)
@@ -2666,7 +2695,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         // The page drops into its card at once, slowing down as it lands;
         // the other cards take a little longer to grow out of the stack.
-        UIView.animate(springDuration: 0.18, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
+        UIView.browserSpring(springDuration: 0.18, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
             .allowUserInteraction,
         ]) {
             switcher.layoutCards { $0 == currentID }
@@ -2675,7 +2704,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 self.placeFlightHole(hole, in: under, around: page)
             }
         }
-        UIView.animate(springDuration: 0.26, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
+        UIView.browserSpring(springDuration: 0.26, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
             .allowUserInteraction,
         ]) {
             let others = entries.filter { $0.id != currentID }.compactMap { switcher.card(for: $0.id) }
@@ -2770,7 +2799,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
         })
         var groups = [UIMenuElement]()
         if !quick.isEmpty {
-            groups.append(UIMenu(options: .displayInline, preferredElementSize: .medium, children: quick))
+            if #available(iOS 16,*) { groups.append(UIMenu(
+                options: .displayInline,
+                preferredElementSize: .medium,
+                children: quick,
+            )) } else { groups.append(UIMenu(options: .displayInline, children: quick)) }
         }
         groups.append(UIMenu(options: .displayInline, children: actions))
         groups.append(UIMenu(options: .displayInline, children: closing))
@@ -2814,13 +2847,14 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// Wait for a pause between closing regular tabs. Never interrupt a page or a search.
     private func requestReviewAfterPause() {
         reviewTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.browserSleep(for: .seconds(2))
             guard !Task.isCancelled, let self, mode == .switcher, !isAnimatingSwitcher,
                   presentedViewController == nil, !workspace.isIncognito, workspace.selectedTab?.isPrivate == false,
                   let window = viewIfLoaded?.window, window.isKeyWindow,
                   let scene = window.windowScene, scene.activationState == .foregroundActive,
                   BrowserMobileReview().claimRequest() else { return }
-            AppStore.requestReview(in: scene)
+            if #available(iOS 16,*) { AppStore.requestReview(in: scene) }
+            else { SKStoreReviewController.requestReview(in: scene) }
         }
     }
 
@@ -2854,7 +2888,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         UIView.animate(withDuration: 0.1) {
             self.bar.setShowsSwitcherControls(false)
         }
-        UIView.animate(springDuration: 0.26, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
+        UIView.browserSpring(springDuration: 0.26, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
             card.bounds.size = self.view.bounds.size
             card.center = CGPoint(x: self.view.bounds.midX, y: self.view.bounds.midY)
             card.depthDim = 0
@@ -2881,7 +2915,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         UIView.animate(withDuration: 0.1) {
             self.bar.setShowsSwitcherControls(false)
         }
-        UIView.animate(springDuration: 0.26, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
+        UIView.browserSpring(springDuration: 0.26, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
             card.bounds.size = self.view.bounds.size
             card.center = to
             card.depthDim = 0
@@ -2924,7 +2958,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         // Lifting the cards and redrawing the stack make a heavy commit; the
         // flight starts on the next pass so it keeps its first frames.
         DispatchQueue.main.async { [self] in
-            UIView.animate(springDuration: 0.26, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
+            UIView.browserSpring(springDuration: 0.26, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
                 card.titleAlpha = 0
                 card.bounds.size = self.view.bounds.size
                 card.center = CGPoint(x: self.view.bounds.midX, y: self.view.bounds.midY)
@@ -3314,7 +3348,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     }
 
     /// Translates the page in place, or puts its own text back.
-    private func toggleTranslation() {
+    @available(iOS 18,*) private func toggleTranslation() {
         guard let tab = workspace.selectedTab else { return }
         if tab.state.isTranslated || translationRun?.tabID == tab.id {
             translationRun = nil
@@ -3354,7 +3388,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
     }
 
-    private func showTranslationFailure(_ error: Error) {
+    @available(iOS 18,*) private func showTranslationFailure(_ error: Error) {
         let message: String =
             switch error as? BrowserMobilePageTranslator.Failure {
             case .excluded:
@@ -3482,7 +3516,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         // gone; more stack above it at once.
         let toasts = downloadToasts
         toasts.transform = CGAffineTransform(translationX: 0, y: barFrame.maxY - toasts.frame.minY)
-        UIView.animate(springDuration: 0.16, bounce: 0, initialSpringVelocity: 0, delay: 0.1, options: [
+        UIView.browserSpring(springDuration: 0.16, bounce: 0, initialSpringVelocity: 0, delay: 0.1, options: [
             .allowUserInteraction, .beginFromCurrentState,
         ]) {
             toasts.transform = .identity
@@ -3500,7 +3534,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             title: String(
                 format: String(mobile: "downloads.confirm.title"), download.filename,
             ),
-            message: download.sourceURL?.host().map {
+            message: download.sourceURL?.host.map {
                 String(format: String(mobile: "downloads.confirm.source"), $0)
             },
             preferredStyle: .alert,
@@ -3574,9 +3608,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         let source = source ?? bar.moreButton
         if traitCollection.horizontalSizeClass == .compact {
-            controller.preferredTransition = .zoom { _ in source }
-        } else {
-            controller.popoverPresentationController?.sourceItem = source
+            if #available(iOS 18,*) { controller.preferredTransition = .zoom { _ in source } }
+        } else if #available(iOS 16,*) { controller.popoverPresentationController?.sourceItem = source }
+        else { controller.popoverPresentationController?.sourceView = source
+            controller.popoverPresentationController?.sourceRect = source.bounds
         }
         controller.completionWithItemsHandler = { _, _, _, _ in completion?() }
         present(controller, animated: true)
@@ -3954,7 +3989,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             }
             let top = surfaceDragStartTop
             let height = searchPanel.frame.height
-            UIView.animate(springDuration: 0.32, bounce: 0.1, initialSpringVelocity: 0, delay: 0, options: [
+            UIView.browserSpring(springDuration: 0.32, bounce: 0.1, initialSpringVelocity: 0, delay: 0, options: [
                 .allowUserInteraction, .beginFromCurrentState,
             ]) {
                 surface.frame = CGRect(
@@ -4109,7 +4144,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         UIView.animate(withDuration: 0.2) { self.setNeedsStatusBarAppearanceUpdate() }
         // A page with no tab behind it comes back a little faster and firmer.
         let backFromNothing = swipe.kind == .sideways && !swipe.hasDestination
-        UIView.animate(
+        UIView.browserSpring(
             springDuration: swipe.kind == .sideways ? (completes ? 0.2 : backFromNothing ? 0.28 : 0.32) : 0.3,
             bounce: completes ? 0 : backFromNothing ? 0.1 : 0.15,
             initialSpringVelocity: 0,
@@ -4359,7 +4394,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         rowSnapHaptic.impactOccurred()
         UIView.animate(withDuration: 0.2) { self.setNeedsStatusBarAppearanceUpdate() }
         swipe.incomingCard.alpha = 1
-        UIView.animate(
+        UIView.browserSpring(
             springDuration: fromEdge ? 0.25 : 0.3, bounce: 0, initialSpringVelocity: 0, delay: 0,
             options: [.allowUserInteraction, .beginFromCurrentState],
         ) {

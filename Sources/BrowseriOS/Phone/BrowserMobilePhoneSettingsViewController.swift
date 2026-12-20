@@ -80,8 +80,8 @@ enum BrowserMobileAppLinksSetting {
     /// typed addresses and redirects a page starts by itself stay in the tab.
     static func mayOpenInApp(_ url: URL?, from page: URL?, isUserAction: Bool, isMainFrame: Bool) -> Bool {
         guard isUserAction, isMainFrame, let url, url.scheme?.lowercased() == "https",
-              let host = url.host()?.lowercased() else { return false }
-        let pageHost = page?.host()?.lowercased()
+              let host = url.host?.lowercased() else { return false }
+        let pageHost = page?.host?.lowercased()
         return host != pageHost
     }
 }
@@ -102,13 +102,20 @@ enum BrowserMobileDefaultBrowser {
     /// Whether OpenArc opens the web links of other apps. The system limits how
     /// often an app may ask; a refused check reads as no.
     @MainActor static func isDefault() -> Bool {
-        (try? UIApplication.shared.isDefault(.webBrowser)) ?? false
+        guard #available(iOS 18.2,*) else { return false }
+        return (try? UIApplication.shared.isDefault(.webBrowser)) ?? false
     }
 
     /// Opens Settings ▸ Apps ▸ Default Apps, where the browser is picked; the
     /// app's own Settings page has no such row.
     @MainActor static func openSystemSettings() {
-        guard let url = URL(string: UIApplication.openDefaultApplicationsSettingsURLString) else { return }
+        let path: String =
+            if #available(iOS 18.3,*) {
+                UIApplication.openDefaultApplicationsSettingsURLString
+            } else {
+                UIApplication.openSettingsURLString
+            }
+        guard let url = URL(string: path) else { return }
         UIApplication.shared.open(url)
     }
 }
@@ -205,6 +212,14 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    @available(iOS, deprecated: 17.0)
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if #available(iOS 17, *) { return }
+        tiles.removeAll()
+        if isViewLoaded { tableView.reloadData() }
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         NotificationCenter.default.addObserver(
@@ -215,10 +230,12 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "MenuRow")
         tableView.rowHeight = 52
         tableView.estimatedRowHeight = 52
-        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) {
-            (controller: BrowserMobilePhoneSettingsViewController, _: UITraitCollection) in
-            controller.tiles.removeAll()
-            controller.tableView.reloadData()
+        if #available(iOS 17,*) {
+            registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) {
+                (controller: BrowserMobilePhoneSettingsViewController, _: UITraitCollection) in
+                controller.tiles.removeAll()
+                controller.tableView.reloadData()
+            }
         }
         reloadLanguage()
     }
@@ -262,7 +279,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         cell.accessoryType = row.opensPage ? .disclosureIndicator : .none
         if let picker = row.picker {
             var configuration = UIButton.Configuration.plain()
-            configuration.indicator = .popup
+            if #available(iOS 16,*) { configuration.indicator = .popup }
             configuration.titleLineBreakMode = .byTruncatingTail
             configuration.baseForegroundColor = .secondaryLabel
             configuration.contentInsets = .zero
@@ -313,7 +330,9 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         let row = rows[indexPath.section][indexPath.row]
         guard row.isEnabled else { return }
         if row.picker != nil {
-            (tableView.cellForRow(at: indexPath)?.accessoryView as? UIButton)?.performPrimaryAction()
+            if #available(iOS 17.4,*) {
+                (tableView.cellForRow(at: indexPath)?.accessoryView as? UIButton)?.performPrimaryAction()
+            }
         } else {
             row.action()
         }
@@ -384,6 +403,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
 
     /// Settings › Extensions; a store link closes Settings and opens in a new tab.
     func showExtensions(animated: Bool) {
+        guard #available(iOS 18.4,*) else { return }
         let controller = BrowserMobileExtensionsViewController()
         controller.openURL = { [weak self] url in self?.openInNewTab(url) }
         navigationController?.pushViewController(controller, animated: animated)
@@ -502,7 +522,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                     id: "browser.settings.translation",
                     isEnabled: true,
                 ) { [weak self] in
-                    guard let self else { return }
+                    guard let self, #available(iOS 18,*) else { return }
                     let vc = BrowserMobileTranslationSettings(style: .insetGrouped)
                     vc.defaults = defaults
                     navigationController?.pushViewController(vc, animated: true)
@@ -653,6 +673,8 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                     { [weak self] in self?.exportTabURLs() },
             ],
         ]
+        if #unavailable(iOS 18.4) { rows = rows.map { $0.filter { $0.id != "browser.settings.extensions" } } }
+        if #unavailable(iOS 18) { rows = rows.map { $0.filter { $0.id != "browser.settings.translation" } } }
         if BrowserMobileDefaultBrowser.isAvailable {
             rows[1].insert(
                 .init(

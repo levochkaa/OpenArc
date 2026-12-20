@@ -161,7 +161,7 @@ final class BrowserMobileHomeLogo: UIView, UIGestureRecognizerDelegate {
         guard holders.count == 1 else { return }
         liftHaptic.impactOccurred()
         landHaptic.prepare()
-        UIView.animate(springDuration: 0.16, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
+        UIView.browserSpring(springDuration: 0.16, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
             .allowUserInteraction, .beginFromCurrentState,
         ]) {
             self.apply()
@@ -180,7 +180,7 @@ final class BrowserMobileHomeLogo: UIView, UIGestureRecognizerDelegate {
         turn = 0
         landHaptic.impactOccurred()
         liftHaptic.prepare()
-        UIView.animate(springDuration: 0.55, bounce: 0.3, initialSpringVelocity: 0, delay: 0, options: [
+        UIView.browserSpring(springDuration: 0.55, bounce: 0.3, initialSpringVelocity: 0, delay: 0, options: [
             .allowUserInteraction, .beginFromCurrentState,
         ]) {
             self.apply()
@@ -412,6 +412,9 @@ final class BrowserMobileHomeLogoMark: UIView {
         for view in layers {
             view.frame = bounds
             addSubview(view)
+        }
+        guard #available(iOS 16,*) else { layer.shadowPath = Self.pieces
+            return
         }
         layer.shadowPath = Self.pieces.union(Self.pieces.copy(
             strokingWithWidth: 2 * Self.edge,

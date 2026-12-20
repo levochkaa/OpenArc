@@ -100,8 +100,8 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     private let zoomBlur = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterialDark))
     private var zoomCards = [Int: (source: Card, copy: Card)]()
     private var zoomIndex = 0
-    private var zoomStart: UIUpdateLink?
-    private var zoomTracking: UIUpdateLink?
+    private var zoomStart: BrowserFrameLink?
+    private var zoomTracking: BrowserFrameLink?
     private var zoomTarget: BrowserMobileTabPinch?
     private var zoomMotion = BrowserMobilePageZoom()
 
@@ -231,7 +231,10 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         // In the stack the exposed edge of a neighbor is not the focus.
         pinchFocus = isGrid ? nearestIndex(to: point) : Int(clampedPosition(position).rounded())
         pinchAnchor = point
-        scroller.stopScrollingAndZooming()
+        if #available(iOS 17.4,*) { scroller.stopScrollingAndZooming() } else { scroller.setContentOffset(
+            scroller.contentOffset,
+            animated: false,
+        ) }
         scroller.isScrollEnabled = false
     }
 
@@ -254,7 +257,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         if commit, isGrid {
             gridFocusY = cardFrame(index: focus, position: position).midY
         }
-        UIView.animate(
+        UIView.browserSpring(
             springDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.32,
             bounce: 0.13, initialSpringVelocity: 0, delay: 0,
             options: [.beginFromCurrentState, .allowUserInteraction],
@@ -294,14 +297,12 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     /// Commit the grid and full-size page before starting the animation
     /// clock. Decoding the tiles in that first commit can take several frames.
     func afterFirstGridFrame(_ start: @escaping @MainActor () -> Void) {
-        let link = UIUpdateLink(view: self)
-        link.addAction(to: .afterCATransactionCommit) { [weak self] link, _ in
+        let link = BrowserFrameLink(view: self, afterCommit: true) { [weak self] link in
             link.isEnabled = false
             self?.zoomStart = nil
             start()
         }
         zoomStart = link
-        link.requiresContinuousUpdates = true
         link.isEnabled = true
     }
 
@@ -312,7 +313,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         zoomMotion.follow(motion, at: CACurrentMediaTime())
         // A held pinch sends no more gesture events. Keep following its
         // position and timing the pause until the fingers lift.
-        let link = UIUpdateLink(view: self) { [weak self] _, _ in
+        let link = BrowserFrameLink(view: self) { [weak self] _ in
             guard let self, let zoomTarget else { return }
             zoomMotion.follow(zoomTarget, at: CACurrentMediaTime())
             updatePageZoom(
@@ -320,7 +321,6 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
                 verticalOffset: zoomMotion.verticalOffset,
             )
         }
-        link.requiresContinuousUpdates = true
         zoomTracking = link
         link.isEnabled = true
     }
@@ -694,7 +694,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         let duration = reduce ? 0.15 : 0.28
         card.isAccessibilityElement = false
         if !last {
-            UIView.animate(
+            UIView.browserSpring(
                 springDuration: reduce ? 0 : 0.34,
                 bounce: 0,
                 initialSpringVelocity: 0,
@@ -744,7 +744,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         if gesture.state == .ended, Self.commitsGridSwipe(translation: dx, velocity: velocity, width: frame.width) {
             closeGridTab(id, swipeVelocity: velocity)
         } else {
-            UIView.animate(
+            UIView.browserSpring(
                 springDuration: 0.42,
                 bounce: 0,
                 initialSpringVelocity: 0,
@@ -793,7 +793,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
                     ? velocity
                     : velocity * (1 - pow(tanh(translation / 175), 2))
                 let distance = frame.midY - card.center.y
-                UIView.animate(
+                UIView.browserSpring(
                     springDuration: 0.29, bounce: 0.1,
                     initialSpringVelocity: abs(distance) > 0.5 ? speed / distance : 0, delay: 0,
                     options: [.allowUserInteraction, .beginFromCurrentState],
@@ -813,7 +813,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         // again as it goes off the top.
         let target = -card.bounds.height / 2 - 90
         let distance = card.center.y - target
-        UIView.animate(
+        UIView.browserSpring(
             springDuration: Self.closeDuration, bounce: 0, initialSpringVelocity: distance > 0
                 ? -velocity / distance
                 : 0,
@@ -831,7 +831,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         // the newer one slides in instead.
         let newPosition = clampedPosition(position > CGFloat(index) - 0.5 ? position - 1 : position)
         let step = bounds.width * Self.scrollStep
-        UIView.animate(
+        UIView.browserSpring(
             springDuration: Self.closeDuration, bounce: 0, initialSpringVelocity: 0, delay: 0,
             options: [.allowUserInteraction, .beginFromCurrentState],
         ) {
@@ -1196,5 +1196,45 @@ extension BrowserMobileTabSwitcherView: UIContextMenuInteractionDelegate {
     ) {
         guard let id = configuration.identifier as? String else { return }
         animator.addCompletion { [weak self] in self?.onOpen?(id) }
+    }
+}
+
+// MARK: - BrowserFrameLink
+
+/// Use the frame following the first display tick on systems without commit callbacks.
+@MainActor private final class BrowserFrameLink: NSObject {
+    var isEnabled = false { didSet { setEnabled?(isEnabled) } }
+
+    private var setEnabled: ((Bool) -> Void)?
+    private var callback: ((BrowserFrameLink) -> Void)?
+    private var waitForCommit = false
+
+    init(view: UIView, afterCommit: Bool = false, action: @escaping (BrowserFrameLink) -> Void) {
+        super.init()
+        if #available(iOS 18,*) {
+            let link = UIUpdateLink(view: view)
+            link.addAction(to: afterCommit ? .afterCATransactionCommit : .afterUpdateScheduled) { [weak self] _, _ in
+                if let self { action(self) }
+            }
+            link.requiresContinuousUpdates = true
+            self.setEnabled = { link.isEnabled = $0 }
+        } else {
+            self.callback = action
+            self.waitForCommit = afterCommit
+            let link = CADisplayLink(target: self, selector: #selector(tick))
+            self.setEnabled = { [weak self] enabled in
+                if enabled { link.add(to: .main, forMode: .common) }
+                else { link.invalidate()
+                    self?.setEnabled = nil
+                }
+            }
+        }
+    }
+
+    @objc private func tick() {
+        if waitForCommit { waitForCommit = false
+            return
+        }
+        callback?(self)
     }
 }

@@ -62,7 +62,10 @@ enum BrowserMobileFilter: String, CaseIterable {
     private var adultHosts = Set<String>()
     private let session = URLSession(configuration: .ephemeral)
 
-    private var hostFile: URL { URL.cachesDirectory.appendingPathComponent("openarc-private-domains.txt") }
+    private var hostFile: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("openarc-private-domains.txt")
+    }
 
     static func enabled(
         _ key: String,

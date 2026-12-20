@@ -33,7 +33,7 @@ import Speech
 
     /// Whether the on-device model can answer now.
     static var canAnswer: Bool {
-        if case .available = SystemLanguageModel.default.availability { return true }
+        if #available(iOS 26,*), case .available = SystemLanguageModel.default.availability { return true }
         return false
     }
 
@@ -56,7 +56,7 @@ import Speech
 
     private let dictation = BrowserMobileDictation()
     private let synthesizer = AVSpeechSynthesizer()
-    private var session: LanguageModelSession?
+    private var session: AnyObject?
     private var page: Page?
     private var heard = ""
     private var silenceTimer: Timer?
@@ -162,11 +162,12 @@ import Speech
             onFinish?()
             return
         }
-        guard Self.canAnswer else {
+        guard #available(iOS 26,*), Self.canAnswer else {
             onSearch?(question)
             return
         }
-        let session = session ?? LanguageModelSession(instructions: Self.instructions(page: page))
+        let session = session as? LanguageModelSession ??
+            LanguageModelSession(instructions: Self.instructions(page: page))
         self.session = session
         answerTask = Task { [weak self] in
             let answer: String
@@ -187,7 +188,7 @@ import Speech
         try? audio.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
         try? audio.setActive(true)
         let utterance = AVSpeechUtterance(string: answer)
-        let spoken = language.flatMap { Locale(identifier: $0).language.languageCode?.identifier }
+        let spoken = language.flatMap { (Locale(identifier: $0) as NSLocale).languageCode }
         utterance.voice = AVSpeechSynthesisVoice(language: spoken ?? AVSpeechSynthesisVoice.currentLanguageCode())
         #if DEBUG
             if Self.checkQuestion != nil { utterance.volume = 0 }

@@ -193,10 +193,12 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
         contentView.insertSubview(shade, aboveSubview: wash)
         contentView.insertSubview(hairline, aboveSubview: shade)
         updateEffect()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) {
-            (view: BrowserMobileBarMaterial, _) in
-            view.updateEffect()
-            view.setNeedsLayout()
+        if #available(iOS 17,*) {
+            registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) {
+                (view: BrowserMobileBarMaterial, _) in
+                view.updateEffect()
+                view.setNeedsLayout()
+            }
         }
     }
 
@@ -215,6 +217,14 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
         super.willMove(toWindow: newWindow)
         // A paused animator must not outlive its run.
         if newWindow == nil { endGlassAnimator() }
+    }
+
+    @available(iOS, deprecated: 17.0)
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if #available(iOS 17, *) { return }
+        updateEffect()
+        setNeedsLayout()
     }
 
     /// Turns the material toward the panel glass. Inside an animation block

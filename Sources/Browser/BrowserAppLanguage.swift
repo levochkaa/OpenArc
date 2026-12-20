@@ -21,7 +21,7 @@ enum BrowserAppLanguage {
 
     /// Start with the localization Foundation resolved at launch. A switch replaces
     /// just the string resources, including for lookups outside the main actor.
-    private static let resources = OSAllocatedUnfairLock(initialState: Bundle.main)
+    private static let resources = BrowserMutex(Bundle.main)
 
     static var bundle: Bundle { resources.withLock { $0 } }
 

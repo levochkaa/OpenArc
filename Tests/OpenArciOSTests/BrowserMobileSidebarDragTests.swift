@@ -1755,7 +1755,7 @@ extension BrowserMobileUITests {
     // MARK: Internal
 
     struct Request {
-        let delay: Duration
+        let delay: BrowserDelay
         let action: @MainActor () -> Void
         var cancelled = false
     }
@@ -1766,7 +1766,7 @@ extension BrowserMobileUITests {
 
     private var activeIndex: Int?
 
-    func schedule(after delay: Duration, action: @escaping @MainActor () -> Void) {
+    func schedule(after delay: BrowserDelay, action: @escaping @MainActor () -> Void) {
         cancel()
         activeIndex = requests.count
         requests.append(.init(delay: delay, action: action))

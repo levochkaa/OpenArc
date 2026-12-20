@@ -522,7 +522,7 @@ enum BrowserMobileDownloadClearResult: Equatable {
         progressTask = Task { [weak self] in
             while !Task.isCancelled {
                 do {
-                    try await Task.sleep(for: .milliseconds(250))
+                    try await Task.browserSleep(for: .milliseconds(250))
                 } catch {
                     return
                 }

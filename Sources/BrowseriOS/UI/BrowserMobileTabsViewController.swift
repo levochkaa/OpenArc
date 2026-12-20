@@ -111,6 +111,11 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     /// An empty image as large as the row icons, where the folder icon goes.
     private static let folderIconRoom = UIGraphicsImageRenderer(size: CGSize(width: 22, height: 22)).image { _ in }
 
+    private static var dropBackground: UIBackgroundConfiguration {
+        if #available(iOS 18, *) { return .listCell() }
+        return .clear()
+    }
+
     // MARK: Internal
 
     override var canBecomeFirstResponder: Bool { true }
@@ -262,8 +267,10 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         NotificationCenter.default.addObserver(
             self, selector: #selector(refreshVisibleRows), name: BrowserMobileFavicons.didChange, object: nil,
         )
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
-            self.refreshVisibleRows()
+        if #available(iOS 17,*) {
+            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+                self.refreshVisibleRows()
+            }
         }
         configurePhoneSheet()
         render()
@@ -403,6 +410,13 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         }
     }
 
+    @available(iOS, deprecated: 17.0)
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if #available(iOS 17, *) { return }
+        if isViewLoaded { refreshVisibleRows() }
+    }
+
     private static func phonePagerRubberBand(_ overshoot: CGFloat) -> CGFloat {
         CGFloat(coreOverscrollOffset(distance: Double(overshoot), dimension: 120, resistance: 1))
     }
@@ -435,7 +449,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
                 snapshot: document.snapshot,
             )
             if hasNoSpaces {
-                var empty = UIContentUnavailableConfiguration.empty()
+                var empty = BrowserEmptyList()
                 empty.image = UIImage(systemName: "square.stack")
                 empty.text = String(mobile: "No Spaces Yet")
                 empty
@@ -443,9 +457,9 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
                     String(
                         mobile: "Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above.",
                     )
-                contentUnavailableConfiguration = empty
+                setBrowserEmptyList(empty)
             } else {
-                contentUnavailableConfiguration = nil
+                setBrowserEmptyList(nil)
             }
         } else {
             applyRows([workspace.tabs.map { .tab($0.id, depth: 0) }], snapshot: nil)
@@ -587,7 +601,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         }
         hover = target
         if let index = target.insideFolder, let cell = tableView.cellForRow(at: index) {
-            var background = UIBackgroundConfiguration.listCell()
+            var background = Self.dropBackground
             background.backgroundColor = view.tintColor.withAlphaComponent(0.16)
             cell.backgroundConfiguration = background
             highlightedFolder = index
@@ -859,7 +873,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         phoneTitleButton.contentHorizontalAlignment = .leading
         phoneTitleButton.titleLabel?.lineBreakMode = .byTruncatingTail
         let title = UIBarButtonItem(customView: phoneTitleButton)
-        title.hidesSharedBackground = true
+        if #available(iOS 26,*) { title.hidesSharedBackground = true }
         // New Tab, Archive and Account live in the switcher and Settings.
         navigationItem.leftBarButtonItems = [title]
         if BrowserMobileTabLayout.isDuo, let close = navigationItem.rightBarButtonItem {
@@ -1635,7 +1649,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     private func clearDropFeedback() {
         insertionLine.isHidden = true
         if let index = highlightedFolder, let cell = tableView.cellForRow(at: index) {
-            cell.backgroundConfiguration = .listCell()
+            cell.backgroundConfiguration = Self.dropBackground
         }
         highlightedFolder = nil
     }
@@ -1705,7 +1719,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         guard terminalRefreshTask == nil, viewIfLoaded?.window != nil else { return }
         terminalRefreshTask = Task { @MainActor [weak self] in
             do {
-                try await Task.sleep(for: .milliseconds(16))
+                try await Task.browserSleep(for: .milliseconds(16))
             } catch {
                 return
             }

@@ -24,14 +24,17 @@ final class BrowserMobileAppLanguageViewController: UITableViewController, UISea
         search.searchResultsUpdater = self
         search.obscuresBackgroundDuringPresentation = false
         navigationItem.searchController = search
-        navigationItem.preferredSearchBarPlacement = .stacked
+        if #available(iOS 16,*) { navigationItem.preferredSearchBarPlacement = .stacked }
         navigationItem.hidesSearchBarWhenScrolling = false
         tableView.keyboardDismissMode = .interactive
         tableView.accessibilityIdentifier = "browser.appLanguages"
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "Language")
     }
 
-    override func updateContentUnavailableConfiguration(using _: UIContentUnavailableConfigurationState) {
+    @available(
+        iOS 17,
+        *
+    ) override func updateContentUnavailableConfiguration(using _: UIContentUnavailableConfigurationState) {
         contentUnavailableConfiguration = shown.isEmpty ? UIContentUnavailableConfiguration.search() : nil
     }
 
@@ -59,7 +62,7 @@ final class BrowserMobileAppLanguageViewController: UITableViewController, UISea
     func updateSearchResults(for searchController: UISearchController) {
         shown = BrowserAppLanguage.filtered(searchController.searchBar.text ?? "")
         tableView.reloadData()
-        setNeedsUpdateContentUnavailableConfiguration()
+        if #available(iOS 17,*) { setNeedsUpdateContentUnavailableConfiguration() }
     }
 
     @objc private func languageChanged() {

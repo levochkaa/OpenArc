@@ -62,7 +62,7 @@ final class BrowserMobileToast: UIView {
         UIAccessibility.post(notification: .announcement, argument: text)
         toast.alpha = 0
         toast.transform = CGAffineTransform(translationX: 0, y: 18).scaledBy(x: 0.6, y: 0.6)
-        UIView.animate(springDuration: 0.3, bounce: 0.25, initialSpringVelocity: 0, delay: 0, options: []) {
+        UIView.browserSpring(springDuration: 0.3, bounce: 0.25, initialSpringVelocity: 0, delay: 0, options: []) {
             toast.alpha = 1
             toast.transform = .identity
         }
