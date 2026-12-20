@@ -438,6 +438,16 @@ pub(super) fn archive_group_detail(group: &openarc_core::sync::model::CoreTabArc
     format!("{kind} · {count}")
 }
 
+/// Imported screenshots can refer to non-web addresses. Never launch those from the Library.
+fn capture_url(url: Option<&str>) -> Option<&str> {
+    let url = url?;
+    let (scheme, _) = url.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return None;
+    }
+    openarc_core::web::display::url_host(url).map(|_| url)
+}
+
 /// The archived page's address without `https://` and `www.`, its path and query kept; other schemes stay whole.
 fn archive_detail(url: &str) -> String {
     let mut text = url.to_owned();
@@ -1112,24 +1122,82 @@ impl BrowserWindow {
                     .on_click(cx.listener(move |_, _, _, cx| cx.open_with_system(&open)))
                     .on_mouse_down(
                         MouseButton::Right,
-                        cx.listener(move |_, event: &gpui::MouseDownEvent, window, cx| {
+                        cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
                             cx.stop_propagation();
-                            let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
-                            let reveal = reveal.clone();
-                            let position = event.position;
-                            cx.spawn_in(window, async move |_, cx| {
-                                let label = ts("browser.downloads.reveal");
-                                let menu = [openarc_native::MenuItem::new(label, true)];
-                                if anchor.show(cx, position, &menu).await == Some(0) {
-                                    cx.update(|_, cx| cx.reveal_path(&reveal)).ok();
-                                }
-                            })
-                            .detach();
+                            this.show_media_menu(reveal.clone(), event.position, window, cx);
                         }),
                     ),
             );
         }
         row.into_any_element()
+    }
+
+    /// Only the capture store owns its pictures. Other folders offer Reveal alone.
+    fn show_media_menu(
+        &mut self,
+        path: std::path::PathBuf,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use openarc_native::MenuItem;
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        cx.spawn_in(window, async move |this, cx| {
+            let file = path.to_string_lossy();
+            let capture = super::media::captures_directory().and_then(|directory| {
+                let store = openarc_core::captures::CoreCaptureStore::new(directory.to_string_lossy().into_owned());
+                store.capture_for_file(file.to_string()).map(|capture| (store, capture))
+            });
+            let url = capture.as_ref().and_then(|(_, item)| capture_url(item.page_url.as_deref()));
+            let mut menu = vec![];
+            let mut delete_index = None;
+            if capture.is_some() {
+                menu.push(MenuItem::new(ts("browser.library.capture.copy_url"), url.is_some()));
+                menu.push(MenuItem::new(ts("browser.library.capture.open_url"), url.is_some()));
+                for (service, title) in openarc_native::file_share_services(&file).into_iter().rev() {
+                    menu.push(MenuItem { share_file: Some((file.to_string(), service)), ..MenuItem::new(title, true) });
+                }
+                delete_index = Some(menu.len());
+                menu.push(MenuItem::new(ts("browser.library.capture.delete"), true));
+                menu.push(MenuItem::separator());
+            }
+            let reveal_index = menu.len();
+            menu.push(MenuItem::new(ts("browser.downloads.reveal"), true));
+            let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
+            if chosen == reveal_index {
+                cx.update(|_, cx| cx.reveal_path(&path)).ok();
+            } else if Some(chosen) == delete_index {
+                let Some((store, item)) = capture else { return };
+                let question = openarc_native::Confirmation {
+                    title: ts("browser.library.capture.delete_title"),
+                    message: ts("browser.library.capture.delete_detail"),
+                    confirm: ts("browser.menu.delete"),
+                    cancel: ts("browser.action.cancel"),
+                    suppression: None,
+                };
+                if crate::ui::dialogs::confirm_removal(cx, &question, "trash").await.0
+                    && store.capture_for_file(file.to_string()).as_ref() == Some(&item)
+                {
+                    store.delete(item);
+                    this.update(cx, |this, cx| {
+                        this.library.thumbnails.remove(&path);
+                        this.library.media.forget();
+                        cx.notify();
+                    })
+                    .ok();
+                }
+            } else if let Some(url) = url {
+                this.update_in(cx, |this, window, cx| match chosen {
+                    0 => {
+                        this.copy_tab_link(url, None, cx);
+                    }
+                    1 => this.open_library_url(url, window, cx),
+                    _ => {}
+                })
+                .ok();
+            }
+        })
+        .detach();
     }
 
     /// A row of Easel cards: a framed panel with the Easel mark over its name; a click opens it, its menu opens or
@@ -1676,12 +1744,12 @@ impl BrowserWindow {
                     this.show_mobile_tab_menu(menu_url.clone(), event.position, window, cx);
                 }),
             )
-            .on_click(cx.listener(move |this, _, window, cx| this.open_mobile_tab(&open_url, window, cx)));
+            .on_click(cx.listener(move |this, _, window, cx| this.open_library_url(&open_url, window, cx)));
         div().flex_none().relative().w(px(width)).h(px(ROW_HEIGHT)).child(row).into_any_element()
     }
 
     /// Opens a phone's tab here as a new tab, shown, and closes the Library.
-    fn open_mobile_tab(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_library_url(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.session.open_tab(url);
         self.show_current_tab(window, cx);
         self.schedule_save(cx);
@@ -1706,7 +1774,7 @@ impl BrowserWindow {
             let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             this.update_in(cx, |this, window, cx| {
                 if chosen == 0 {
-                    this.open_mobile_tab(&url, window, cx);
+                    this.open_library_url(&url, window, cx);
                 } else {
                     this.copy_tab_link(&url, None, cx);
                 }
@@ -2638,6 +2706,16 @@ mod tests {
         entry.closed_by = Some(CoreTabArchiveCloseKind::Automatic);
         assert!(archive_entry_matches(&entry, ARCHIVE_CLOSE_FILTERS[1].1));
         assert!(!archive_entry_matches(&entry, ARCHIVE_CLOSE_FILTERS[2].1));
+    }
+
+    #[test]
+    fn capture_links_are_only_available_for_web_pages() {
+        for value in [None, Some(""), Some("file:///tmp/image"), Some("javascript:alert(1)"), Some("https://")] {
+            assert_eq!(super::capture_url(value), None);
+        }
+        for value in ["https://example.org/photo?id=5", "HTTP://example.org/path"] {
+            assert_eq!(super::capture_url(Some(value)), Some(value));
+        }
     }
 
     #[test]
