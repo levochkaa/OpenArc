@@ -21,6 +21,8 @@ pub struct Config {
     pub github_release_repository: Option<String>,
     pub github_release_token: String,
     pub public_base_url: Option<String>,
+    /// Providers can still require their registered callback origin during a domain migration.
+    pub oauth_base_url: Option<String>,
     /// Where the pages of shared links live, without a trailing slash.
     pub share_base_url: String,
     /// Roll back new publications and updates without hiding existing links.
@@ -233,7 +235,19 @@ impl Config {
         {
             issues.push("OPENARC_PUBLIC_BASE_URL: Invalid URL".to_string());
         }
-        let share_base_url = value("OPENARC_SHARE_BASE_URL").unwrap_or_else(|| "https://openarc.su".to_string());
+        let oauth_base_url = value("OPENARC_OAUTH_BASE_URL").or_else(|| public_base_url.clone());
+        if let Some(url) = &oauth_base_url
+            && !url::Url::parse(url).is_ok_and(|url| {
+                matches!(url.scheme(), "http" | "https")
+                    && url.has_host()
+                    && url.query().is_none()
+                    && url.fragment().is_none()
+            })
+        {
+            issues.push("OPENARC_OAUTH_BASE_URL: Invalid URL".to_string());
+        }
+        let share_base_url =
+            value("OPENARC_SHARE_BASE_URL").unwrap_or_else(|| "https://openarcbrowser.app".to_string());
         if !url::Url::parse(&share_base_url).is_ok_and(|url| matches!(url.scheme(), "http" | "https")) {
             issues.push("OPENARC_SHARE_BASE_URL: Invalid URL".to_string());
         }
@@ -268,6 +282,7 @@ impl Config {
             github_release_repository: value("GITHUB_RELEASE_REPOSITORY"),
             github_release_token: value("GITHUB_RELEASE_TOKEN").unwrap_or_default(),
             public_base_url,
+            oauth_base_url,
             share_base_url,
             share_publish_version,
             update_appcast_asset,
@@ -637,6 +652,19 @@ mod tests {
         assert_eq!(map["SINGLE"], "x\\ny");
         assert_eq!(map["EMPTY"], "");
         assert_eq!(map["URL"], "postgres://u:p@h/db?sslmode=require");
+    }
+
+    #[test]
+    fn registered_callbacks_can_keep_the_previous_api_origin() {
+        let mut env = with(&[("APPLE_CLIENT_ID", DESKTOP), ("OPENARC_PUBLIC_BASE_URL", "https://api.example.org")]);
+        let config = Config::parse(&env).unwrap();
+        assert_eq!(config.oauth_base_url, config.public_base_url);
+        env.insert("OPENARC_OAUTH_BASE_URL".into(), "https://old.example.org".into());
+        let config = Config::parse(&env).unwrap();
+        assert_eq!(config.oauth_base_url.as_deref(), Some("https://old.example.org"));
+        assert_eq!(config.public_base_url.as_deref(), Some("https://api.example.org"));
+        env.insert("OPENARC_OAUTH_BASE_URL".into(), "not a URL".into());
+        assert!(Config::parse(&env).is_err());
     }
 
     #[test]

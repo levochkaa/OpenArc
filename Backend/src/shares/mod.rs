@@ -79,7 +79,7 @@ pub struct ShareService {
 }
 
 impl ShareService {
-    /// `base_url` is where the public pages live, such as `https://openarc.su`.
+    /// `base_url` is where the public pages live, such as `https://openarcbrowser.app`.
     pub fn new(pool: Pool, base_url: &str, objects: Option<storage::ObjectStore>) -> Self {
         Self { pool, base_url: base_url.trim_end_matches('/').to_string(), objects, cleanup: Notify::new() }
     }

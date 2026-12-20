@@ -110,7 +110,7 @@ Every sign-in method ends in an identity: a provider (`apple`, `google`, `github
 
 `DELETE /v1/account` deletes the signed-in account and all its data and answers 204, also for an account already gone. With `OPENARC_APPLE_TEAM_ID`, `OPENARC_APPLE_KEY_ID` and `OPENARC_APPLE_PRIVATE_KEY` (a Sign in with Apple key), sign-in keeps Apple refresh tokens and deletion revokes them; see [account deletion](../docs/account-deletion.md).
 
-Configuration, each method enabled only when set: `OPENARC_PUBLIC_BASE_URL` (the base of the provider redirect URIs, required for web sign-in), `OPENARC_APPLE_SERVICES_ID` (whose return URL is `{base}/v1/auth/apple/callback`), `OPENARC_GOOGLE_CLIENT_ID` and `OPENARC_GOOGLE_CLIENT_SECRET`, `OPENARC_GITHUB_CLIENT_ID` and `OPENARC_GITHUB_CLIENT_SECRET`, `OPENARC_SMTP_HOST` with `OPENARC_SMTP_PORT`, `OPENARC_SMTP_SECURITY` (`tls` or `starttls`; by default TLS on port 465 and STARTTLS otherwise, with port 587), `OPENARC_SMTP_USERNAME` and `OPENARC_SMTP_PASSWORD`, and `OPENARC_EMAIL_FROM` (default `OpenArc <support@openarc.su>`). Any provider's SMTP works, for example Resend, Brevo, Postmark, Amazon SES or Mailgun. The `OPENARC_*_URL` endpoint overrides, including `OPENARC_APPLE_TOKEN_URL` and `OPENARC_APPLE_REVOKE_URL`, exist for the integration tests, which stand in for the providers.
+Configuration, each method enabled only when set: `OPENARC_PUBLIC_BASE_URL` (the public API, required for web sign-in), optional `OPENARC_OAUTH_BASE_URL` (overrides just the registered provider callback origin during a domain migration), `OPENARC_APPLE_SERVICES_ID` (whose return URL is `{base}/v1/auth/apple/callback`), `OPENARC_GOOGLE_CLIENT_ID` and `OPENARC_GOOGLE_CLIENT_SECRET`, `OPENARC_GITHUB_CLIENT_ID` and `OPENARC_GITHUB_CLIENT_SECRET`, `OPENARC_SMTP_HOST` with `OPENARC_SMTP_PORT`, `OPENARC_SMTP_SECURITY` (`tls` or `starttls`; by default TLS on port 465 and STARTTLS otherwise, with port 587), `OPENARC_SMTP_USERNAME` and `OPENARC_SMTP_PASSWORD`, and `OPENARC_EMAIL_FROM` (default `OpenArc <support@openarc.su>`). Any provider's SMTP works, for example Resend, Brevo, Postmark, Amazon SES or Mailgun. The `OPENARC_*_URL` endpoint overrides, including `OPENARC_APPLE_TOKEN_URL` and `OPENARC_APPLE_REVOKE_URL`, exist for the integration tests, which stand in for the providers.
 
 ## Request limits and releases
 
@@ -134,10 +134,10 @@ The server signs path-style requests with AWS Signature Version 4 and uploads on
 
 The server reserves fresh keys in `share_object_deletions` before upload. The publish transaction clears these reservations on commit. After a rollback, keys become eligible for cleanup after two minutes. Replacing pictures or deleting a link or account queues old keys in the same transaction and wakes the cleanup worker. It also checks every ten minutes and retries failed deletions independently. Integration tests use an in-memory bucket that checks signatures and the private ACL (`tests/s3-stub.ts`).
 
-The server renders Spaces, folders, Easels, Boosts and Split Views at `/s/{id}` and quotes at `/q/{id}`. The pages run no script, load no third-party content and carry `noindex`. The Add to OpenArc button opens `openarc://share/{id}` for importable content. Links use `OPENARC_SHARE_BASE_URL` (default `https://openarc.su`). The site's web server proxies both paths to the API.
+The server renders Spaces, folders, Easels, Boosts and Split Views at `/s/{id}` and quotes at `/q/{id}`. The pages run no script, load no third-party content and carry `noindex`. The Add to OpenArc button opens `openarc://share/{id}` for importable content. Links use `OPENARC_SHARE_BASE_URL` (default `https://openarcbrowser.app`). The site's web server proxies both paths to the API.
 
 ```caddyfile
-openarc.su {
+openarcbrowser.app {
   @shares path /s/* /q/*
   handle @shares {
     reverse_proxy 127.0.0.1:8080

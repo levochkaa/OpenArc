@@ -9,7 +9,7 @@ use openarc_sync_protocol::easel::page as easel;
 use serde_json::Value;
 use std::fmt::Write;
 
-const SITE: &str = "https://openarc.su";
+const SITE: &str = "https://openarcbrowser.app";
 const REPORT_ADDRESS: &str = "support@openarc.su";
 
 /// What the page headers allow: inline styles and images, nothing fetched.
@@ -678,7 +678,7 @@ pub fn missing() -> String {
     let body = format!(
         "<main>\n<section class=\"missing\" aria-labelledby=\"title\">\n<h1 id=\"title\">This link was removed</h1>\n\
          <p>Whoever shared it took it down, or the address has a typo.</p>\n\
-         <div class=\"actions\"><a class=\"action\" href=\"{SITE}\">Go to openarc.su</a></div>\n</section>\n</main>\n{}",
+         <div class=\"actions\"><a class=\"action\" href=\"{SITE}\">Go to openarcbrowser.app</a></div>\n</section>\n</main>\n{}",
         footer(None),
     );
     document(
@@ -713,7 +713,7 @@ mod tests {
                     ],
                 }),
             ),
-            "https://openarc.su/s/AbCdEfGh12",
+            "https://openarcbrowser.app/s/AbCdEfGh12",
         );
         assert!(page.contains("<h1 id=\"title\">Trip &lt;plans&gt;</h1>"));
         assert!(page.contains("<img src=\"/s/AbCdEfGh12/images/p.png\" alt=\"A red barn\""));
@@ -732,7 +732,7 @@ mod tests {
                 json!({"host": "example.com", "css": "a {}\n\nb {}", "javaScript": "alert(1)",
                        "zappedSelectors": ["#ad"], "style": {"fontFamily": "Georgia", "textZoom": 1.1}}),
             ),
-            "https://openarc.su/s/AbCdEfGh12",
+            "https://openarcbrowser.app/s/AbCdEfGh12",
         );
         assert!(page.contains("<h1 id=\"title\">Boost for example.com</h1>"));
         assert!(page.contains("href=\"openarc://share/AbCdEfGh12\""));
@@ -756,7 +756,7 @@ mod tests {
               "panes":[{"url":"https://one.example/?a=1&b=2","title":"First <script>"},{"url":"https://two.example/"}]
             }),
         );
-        let url = "https://openarc.su/s/AbCdEfGh12";
+        let url = "https://openarcbrowser.app/s/AbCdEfGh12";
         let html = split(&snapshot, url);
         assert!(html.contains("Pair &lt;title&gt;") && html.contains("First &lt;script&gt;"));
         assert!(html.contains("grid-template-columns: minmax(min-content, 0.7fr) minmax(min-content, 0.3fr)"));
@@ -797,7 +797,7 @@ mod tests {
                     ],
                 }),
             ),
-            "https://openarc.su/s/AbCdEfGh12",
+            "https://openarcbrowser.app/s/AbCdEfGh12",
         );
         assert!(page.contains("<h1 id=\"title\">Work &lt;b&gt;</h1>"));
         assert!(page.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
@@ -819,7 +819,7 @@ mod tests {
     fn a_folder_page_says_where_its_tabs_go() {
         let page = collection(
             &share(Kind::Folder, json!({"title": "Recipes", "items": [{"type": "tab", "url": "https://a.example/"}]})),
-            "https://openarc.su/s/AbCdEfGh12",
+            "https://openarcbrowser.app/s/AbCdEfGh12",
         );
         assert!(page.contains("Folder · 1 tab · Shared"));
         assert!(page.contains("as a folder in your current Space"));
@@ -834,14 +834,14 @@ mod tests {
                 json!({"text": "First <line>\n\nSecond", "title": "Post",
                                         "url": "https://example.com/post#:~:text=First"}),
             ),
-            "https://openarc.su/q/AbCdEfGh12",
+            "https://openarcbrowser.app/q/AbCdEfGh12",
         );
         assert!(page.contains("<p>First &lt;line&gt;</p>\n<p>Second</p>"));
         assert!(page.contains(
             "href=\"https://example.com/post#:~:text=First\" rel=\"nofollow noopener ugc\">Read it on example.com"
         ));
         assert!(page.contains("<title>“First &lt;line&gt; Second”</title>"));
-        assert!(page.contains("Report%20https%3A%2F%2Fopenarc.su%2Fq%2FAbCdEfGh12"));
+        assert!(page.contains("Report%20https%3A%2F%2Fopenarcbrowser.app%2Fq%2FAbCdEfGh12"));
     }
 
     #[test]

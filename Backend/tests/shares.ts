@@ -67,7 +67,7 @@ export function registerShareTests({ pool, baseURL, bucket, startServer, account
       const owner = (await account()).devices[0];
       const first = await publish(owner.token, space("space-1"));
       assert.match(first.id, /^[A-Za-z0-9]{10}$/);
-      assert.equal(first.url, `https://openarc.su/s/${first.id}`);
+      assert.equal(first.url, `https://openarcbrowser.app/s/${first.id}`);
       assert.deepEqual([first.kind, first.title, first.itemCount, first.sourceID], ["space", "Reading", 2, "space-1"]);
 
       const content = await request(`/v1/shares/${first.id}`);
@@ -149,7 +149,7 @@ export function registerShareTests({ pool, baseURL, bucket, startServer, account
         const other = await create(stranger.token, body);
         assert.notEqual(saved.id, folder.id);
         assert.notEqual(saved.id, other.id);
-        assert.equal(saved.url, `https://openarc.su/s/${saved.id}`);
+        assert.equal(saved.url, `https://openarcbrowser.app/s/${saved.id}`);
         assert.deepEqual([saved.kind, saved.sourceID, saved.itemCount], ["split", sourceID, 2]);
         for (const query of ["", "?shareVersion=1", "?shareVersion=2", "?shareVersion=4",
           "?shareVersion=3&shareVersion=3", "?shareVersion=2&shareVersion=3", "?includeSplits=true",
@@ -198,7 +198,7 @@ export function registerShareTests({ pool, baseURL, bucket, startServer, account
       const owner = (await account()).devices[0];
       const quote = { kind: "quote", text: "Words worth\nkeeping", title: "Essay", url: "https://example.com/essay#:~:text=Words", favicon: png };
       const first = await publish(owner.token, quote);
-      assert.equal(first.url, `https://openarc.su/q/${first.id}`);
+      assert.equal(first.url, `https://openarcbrowser.app/q/${first.id}`);
       assert.equal(first.excerpt, "Words worth keeping");
       assert.equal((await publish(owner.token, quote)).id, first.id);
       assert.notEqual((await publish(owner.token, { ...quote, text: "Other words" })).id, first.id);
@@ -219,7 +219,7 @@ export function registerShareTests({ pool, baseURL, bucket, startServer, account
         images: [{ name: "p.png", data: picture }]
       });
       const first = await publish(owner.token, easel(png));
-      assert.deepEqual([first.kind, first.itemCount, first.url], ["easel", 3, `https://openarc.su/s/${first.id}`]);
+      assert.deepEqual([first.kind, first.itemCount, first.url], ["easel", 3, `https://openarcbrowser.app/s/${first.id}`]);
       const page = await request(`/s/${first.id}`);
       assert.equal(page.status, 200);
       assert.match(page.headers.get("content-security-policy") ?? "", /img-src 'self' data:/);

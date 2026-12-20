@@ -179,7 +179,7 @@ impl SignInService {
     }
 
     fn redirect_uri(&self, provider: WebProvider) -> String {
-        let base = self.config.public_base_url.as_deref().unwrap_or_default().trim_end_matches('/');
+        let base = self.config.oauth_base_url.as_deref().unwrap_or_default().trim_end_matches('/');
         format!("{base}/v1/auth/{}/callback", provider.name())
     }
 
