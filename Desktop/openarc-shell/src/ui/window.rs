@@ -222,6 +222,13 @@ fn reserve_shortcuts(view: &NativeView) {
     view.reserve_action::<SelectSpace>();
     view.reserve_action::<GoToSidebarItem>();
     view.reserve_action::<FocusSplitPane>();
+    // Chromium can consume the shifted punctuation and digits before AppKit sees the menu shortcut.
+    #[cfg(target_os = "macos")]
+    {
+        view.reserve_action::<AddSplitView>();
+        view.reserve_action::<CloseSplitPane>();
+        view.reserve_action::<CaptureArea>();
+    }
     view.reserve_action::<crate::ui::tab_switcher::ShowNextTab>();
     view.reserve_action::<crate::ui::tab_switcher::ShowPreviousTab>();
     view.reserve_action::<crate::ui::tab_switcher::CancelTabSwitcher>();
@@ -5942,6 +5949,24 @@ mod security_tests {
 #[cfg(test)]
 mod copy_shortcut_tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn split_and_capture_actions_have_priority_in_the_browser_keymap() {
+        let mut bindings = key_bindings("cmd");
+        bindings.extend(crate::ui::app_menu::key_bindings("cmd"));
+        let map = gpui::Keymap::new(bindings);
+        let stack = [gpui::KeyContext::parse("BrowserWindow").unwrap()];
+        for (shortcut, action) in [
+            ("ctrl-shift-=", &AddSplitView as &dyn gpui::Action),
+            ("ctrl-shift--", &CloseSplitPane),
+            ("cmd-shift-2", &CaptureArea),
+            ("ctrl-shift-2", &FocusSplitPane::Index(1)),
+        ] {
+            let (matches, _) = map.bindings_for_input(&[gpui::Keystroke::parse(shortcut).unwrap()], &stack);
+            assert!(matches.first().is_some_and(|binding| binding.action().partial_eq(action)), "{shortcut}");
+        }
+    }
 
     #[test]
     fn engine_shortcuts_include_plain_and_markdown_links() {
