@@ -17,7 +17,9 @@ fn setting(name: &str, variable: &str, fallback: &str) -> String {
     {
         return value;
     }
-    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../project.yml");
+    // Cargo runs build scripts in the package folder. Keep its dependency relative so a
+    // build cache moved between checkouts cannot keep watching the previous project.
+    let project = Path::new("../../project.yml");
     println!("cargo:rerun-if-changed={}", project.display());
     std::fs::read_to_string(project)
         .unwrap_or_default()
@@ -27,7 +29,7 @@ fn setting(name: &str, variable: &str, fallback: &str) -> String {
 }
 
 fn windows_resources() {
-    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let manifest = std::env::current_dir().expect("package directory");
     let icon = manifest.join("windows/openarc.ico");
     println!("cargo:rerun-if-changed={}", icon.display());
     println!("cargo:rerun-if-env-changed=RC");

@@ -5,9 +5,11 @@
 use std::path::Path;
 
 fn main() {
-    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../project.yml");
+    // Cargo runs build scripts in the package folder. Keep its dependency relative so a
+    // build cache moved between checkouts cannot keep watching the previous project.
+    let project = Path::new("../../project.yml");
     println!("cargo:rerun-if-changed={}", project.display());
-    let text = std::fs::read_to_string(&project).unwrap_or_default();
+    let text = std::fs::read_to_string(project).unwrap_or_default();
     let setting = |name: &str| {
         text.lines().find_map(|line| {
             let value = line.trim().strip_prefix(name)?.strip_prefix(':')?;
