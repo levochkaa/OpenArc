@@ -25,7 +25,7 @@ use crate::{
         symbols::{Weight, symbol},
         text_input::{TextInput, TextInputEvent},
         theme::{self, Theme},
-        window::{BrowserWindow, CopyUrl, CopyUrlAsMarkdown, FindInPage, NewTab, OpenLocation, dispatch_reserved_key},
+        window::{BrowserWindow, CopyUrl, CopyUrlAsMarkdown, FindInPage, NewTab, OpenLocation},
         window_controls,
         zoom::{self, ZoomNote},
     },
@@ -110,15 +110,22 @@ fn unused_too_long(unused: std::time::Duration, lifetime: f64) -> bool {
     lifetime > 0. && unused.as_secs_f64() >= lifetime
 }
 
-pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
+pub(super) fn page_bindings(primary: &str) -> Vec<KeyBinding> {
     vec![
-        KeyBinding::new(crate::ui::keys(format!("{primary}-alt-n")), NewSmallWindow, None),
         KeyBinding::new(crate::ui::keys(format!("{primary}-o")), OpenSmallWindowInTab, Some(KEY_CONTEXT)),
         KeyBinding::new(crate::ui::keys(format!("{primary}-shift-o")), ShowSmallWindowSpaces, Some(KEY_CONTEXT)),
+    ]
+}
+
+pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
+    let mut keys = page_bindings(primary);
+    keys.extend([
+        KeyBinding::new(crate::ui::keys(format!("{primary}-alt-n")), NewSmallWindow, None),
         KeyBinding::new("escape", CancelSmallWindowAddress, Some(KEY_CONTEXT)),
         KeyBinding::new("up", SpacePickerUp, Some(SPACE_PICKER_CONTEXT)),
         KeyBinding::new("down", SpacePickerDown, Some(SPACE_PICKER_CONTEXT)),
-    ]
+    ]);
+    keys
 }
 
 /// Where a small window opens on a screen's visible area: its share of it, kept between 820 x 640 pt and the area
@@ -911,7 +918,9 @@ impl SmallWindow {
                 window.set_window_title(super::window_title(&title));
                 self.title = title;
             }
-            PageEvent::ReservedKey(page, id) if self.owns_page(page) => dispatch_reserved_key(id, window, cx),
+            PageEvent::ReservedKey(page, id) if self.owns_page(page) => {
+                super::page_shortcuts::Panel::Small.dispatch(id, window, cx)
+            }
             PageEvent::Created(page) => {
                 if let Some((own, surface)) = &self.page
                     && *own == page

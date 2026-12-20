@@ -280,10 +280,12 @@ pub(crate) fn bind_keys(cx: &mut App) {
     let overrides = shortcut_overrides::bindings(cx);
     // Explicit assignments also work in engines without callbacks for unhandled keys.
     page.extend(overrides.iter().cloned().map(|binding| (binding, Keep::Reserved)));
-    standard_keys::bind_shell_keys(cx, overrides);
     if cfg!(any(target_os = "windows", target_os = "linux")) {
-        cx.default_global::<page_shortcuts::PageShortcuts>().replace(page);
+        let keys = cx.default_global::<page_shortcuts::PageShortcuts>();
+        keys.replace(page);
+        keys.add_panels(primary, &overrides);
     }
+    standard_keys::bind_shell_keys(cx, overrides);
 }
 
 /// Opens the app's first browser window on `session`, and the windows besides it the last run left open; the app

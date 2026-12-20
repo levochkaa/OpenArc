@@ -24,7 +24,7 @@ use crate::{
         page_link,
         symbols::{Weight, symbol},
         theme::{self, Theme},
-        window::{CopyUrl, CopyUrlAsMarkdown, FindInPage, dispatch_reserved_key, menu_commands::RestoreLastClosedTab},
+        window::{CopyUrl, CopyUrlAsMarkdown, FindInPage, menu_commands::RestoreLastClosedTab},
         zoom::{self, ZoomNote},
     },
 };
@@ -445,7 +445,7 @@ impl PeekPanel {
             }
             PageEvent::ReservedKey(page, id) if self.owns_page(page) && !self.hidden => {
                 if !self.closing {
-                    dispatch_reserved_key(id, window, cx);
+                    super::page_shortcuts::Panel::Peek.dispatch(id, window, cx);
                 } else if let Some(keys) = cx.try_global::<super::page_shortcuts::PageShortcuts>()
                     && keys.is_bound_to::<RestoreLastClosedTab>(id)
                 {

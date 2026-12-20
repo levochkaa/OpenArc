@@ -3,16 +3,37 @@
 
 use std::collections::{HashMap, HashSet};
 
-use gpui::{Action, Global, KeyBinding, Keystroke, NoAction};
+use gpui::{Action, App, Global, KeyBinding, Keystroke, NoAction, Window};
 
 use super::standard_keys::Keep;
 use crate::engine::PageEngine;
+
+/// All native page windows share one engine key map. Only the owner of a shortcut event
+/// knows whether its page belongs to Peek, a little window or a regular browser tab.
+#[derive(Clone, Copy, Eq, PartialEq, Hash)]
+pub(super) enum Panel {
+    Peek,
+    Small,
+}
+
+impl Panel {
+    pub(super) fn dispatch(self, id: u32, window: &mut Window, cx: &mut App) {
+        if let Some(keys) = cx.try_global::<PageShortcuts>()
+            && let Some(action) = keys.panel_actions.get(&(self, id))
+        {
+            window.dispatch_action(action.boxed_clone(), cx);
+        } else {
+            super::window::dispatch_reserved_key(id, window, cx);
+        }
+    }
+}
 
 #[derive(Default)]
 pub(super) struct PageShortcuts {
     // Engines before version 14 keep the first id for a key. A queued key must never run a different key's action.
     ids: HashMap<Keystroke, u32>,
     actions: HashMap<u32, Box<dyn Action>>,
+    panel_actions: HashMap<(Panel, u32), Box<dyn Action>>,
     reserved: Vec<(Keystroke, u32)>,
     unhandled: Vec<(Keystroke, u32)>,
 }
@@ -23,6 +44,7 @@ impl PageShortcuts {
     /// Each binding and whether the page sees it first. Context-specific bindings stay in the shell.
     pub(super) fn replace(&mut self, bindings: Vec<(KeyBinding, Keep)>) {
         self.actions.clear();
+        self.panel_actions.clear();
         self.reserved.clear();
         self.unhandled.clear();
         let mut seen = HashSet::new();
@@ -41,6 +63,29 @@ impl PageShortcuts {
             self.actions.insert(id, binding.action().boxed_clone());
             let keys = if keep == Keep::Reserved { &mut self.reserved } else { &mut self.unhandled };
             keys.push((key.clone(), id));
+        }
+    }
+
+    /// Reuse the browser's shortcut id without replacing its action (e.g. Ctrl+Shift+O
+    /// starts a chat in regular tabs). A panel-only key reaches the page first.
+    pub(super) fn add_panels(&mut self, primary: &str, overrides: &[KeyBinding]) {
+        let mut taken: HashSet<_> = self.reserved.iter().chain(&self.unhandled).map(|(_, id)| *id).collect();
+        for (panel, bindings) in [
+            (Panel::Peek, super::peek::key_bindings(primary)),
+            (Panel::Small, super::small_window::page_bindings(primary)),
+        ] {
+            for binding in bindings {
+                let [stroke] = binding.keystrokes() else { continue };
+                if overrides.iter().any(|item| item.keystrokes() == binding.keystrokes()) {
+                    continue;
+                }
+                let next = self.ids.len() as u32;
+                let id = *self.ids.entry(stroke.inner().clone()).or_insert(next);
+                if taken.insert(id) {
+                    self.unhandled.push((stroke.inner().clone(), id));
+                }
+                self.panel_actions.insert((panel, id), binding.action().boxed_clone());
+            }
         }
     }
 
@@ -66,6 +111,33 @@ mod tests {
 
     use super::*;
     use crate::ui::window::{GoToSidebarItem, SelectSpace, ViewDownloads};
+
+    #[test]
+    fn native_panel_shortcuts_use_the_owner_and_keep_regular_tab_actions() {
+        use crate::ui::{peek, small_window};
+
+        let mut page = PageShortcuts::default();
+        let global = KeyBinding::new("ctrl-shift-o", ViewDownloads, None);
+        page.replace(vec![(global, Keep::Unhandled)]);
+        page.add_panels("ctrl", &[]);
+        let open = page.ids[&Keystroke::parse("ctrl-o").unwrap()];
+        assert!(page.action(open).is_none());
+        assert_eq!(page.unhandled.iter().filter(|(_, id)| *id == open).count(), 1);
+        assert!(page.panel_actions[&(Panel::Peek, open)].as_any().is::<peek::OpenPeekInTab>());
+        assert!(page.panel_actions[&(Panel::Small, open)].as_any().is::<small_window::OpenSmallWindowInTab>());
+        let picker = page.ids[&Keystroke::parse("ctrl-shift-o").unwrap()];
+        assert!(page.is_bound_to::<ViewDownloads>(picker));
+        assert!(page.panel_actions[&(Panel::Peek, picker)].as_any().is::<peek::ShowPeekSpaces>());
+        assert!(page.panel_actions[&(Panel::Small, picker)].as_any().is::<small_window::ShowSmallWindowSpaces>());
+        assert!(!page.ids.contains_key(&Keystroke::parse("down").unwrap()));
+
+        let custom = KeyBinding::new("ctrl-o", ViewDownloads, None);
+        page.replace(vec![(custom.clone(), Keep::Reserved)]);
+        page.add_panels("ctrl", &[custom]);
+        assert!(page.is_bound_to::<ViewDownloads>(open));
+        assert!(!page.panel_actions.contains_key(&(Panel::Small, open)));
+        assert!(!page.panel_actions.contains_key(&(Panel::Peek, open)));
+    }
 
     #[test]
     fn primary_two_selects_the_second_tab_in_either_space_with_either_focus() {
