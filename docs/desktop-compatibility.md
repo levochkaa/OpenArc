@@ -569,3 +569,25 @@ At the moving edge opposite the chat, some captures show the page one frame
 ahead of the toolbar. This also occurred before the fix. Waiting for GPU
 completion and explicitly flushing the layer transaction each failed to
 eliminate it. Neither experiment is in the build.
+
+### 2026-12-20 · First run, pinned tabs and X11 popups
+
+Shell through `541dede6a`, Chromium 160.0.8195.45. The isolated profiles used separate
+data directories. The interactive Linux preview used its own persistent profile.
+
+| Host | Mode | Evidence |
+| --- | --- | --- |
+| macOS arm64 | Native, isolated copy | Debug and signed Full builds, 747 tests passed, 18 skipped, 710 shell tests passed. One welcome window before setup, then one browser window. Verified the theme editor, the selected pin after collapse and a password field with iCloud Passwords 3.4.1 installed but suspended. |
+| Windows x64 | Cross-built on Linux, ran on Windows | 9/9 checks passed with the fixture. Opened and dismissed Command Bar, selected a pin, closed and reopened its folder and Space. The capture shows Blue alone in the collapsed pinned section. |
+| Ubuntu 22.04 x86_64 in WSL | Native Linux, Xvfb and Openbox | 718 shell and 42 native tests passed. On first run only setup was visible. Edited colors and moved a stop, checked the live preview and the applied theme. Confirmed the default handler starts the shell and that the title stays OpenArc. The active pin survived collapsing a Space with two tabs in one folder. Compared pressed and resting labels on New Tab and a page. |
+
+On composited X11, the toolbar and its open address field both started at x=719
+on a 1600 × 1000 display at scale 1. The popup had started at x=721. Checked
+the shortcut and toolbar versions of Command Bar and the shortcut tooltip.
+Also checked the shape fallback without a compositor during development.
+The interactive Linux profile completed email sign-in and sidebar sync. ChatGPT
+authorization reached the account prompt. The separate test server intentionally
+returned 503 to sync pulls after email verification.
+
+No physical Linux desktop, Wayland, other scaling factor, Windows ARM64,
+emulated run, live WebKit extension check or real password fill in this pass.
