@@ -36,9 +36,18 @@ struct BrowserChatModelChoice: Equatable, Hashable {
 /// person shows them from the panel's Models button.
 enum BrowserChatModelList {
     static let defaultShown: Set<String> = Set(
-        ["chat-latest", BrowserChatAgentFiles.defaultModelID, "gpt-6.3-astra", "gpt-6.1-terra"]
+        [BrowserChatAgentFiles.defaultModelID, "gpt-6.3-astra", "gpt-6.1-terra"]
             .map { "\(BrowserChatAgentFiles.openAIProvider)/\($0)" },
     )
+
+    /// Pi includes this alias in its catalog, but a ChatGPT account cannot use it.
+    static func supported(provider: String, id: String) -> Bool {
+        provider != BrowserChatAgentFiles.openAIProvider || id.lowercased() != "chat-latest"
+    }
+
+    static func listed(_ catalog: [[String: Any]]) -> [BrowserChatModelChoice] {
+        catalog.compactMap { BrowserChatModelChoice($0) }.filter { supported(provider: $0.provider, id: $0.id) }
+    }
 
     /// The models the menu lists, newest first. The model in use stays listed, and a plan that offers none of the
     /// shown ones lists all of its own.
@@ -51,7 +60,7 @@ enum BrowserChatModelList {
         return sorted(listed.contains(where: { $0 != current }) ? listed : models)
     }
 
-    /// Newest first: Chat Latest, then by the version in the model's ID (GPT-6.2 before GPT-6.1 before GPT-5), the
+    /// Newest first: by the version in the model's ID (GPT-6.2 before GPT-6.1 before GPT-5), the
     /// o-series between GPT-4.1 and GPT-5, and models without a version last. One version's models go by name.
     static func sorted(_ models: [BrowserChatModelChoice]) -> [BrowserChatModelChoice] {
         models.enumerated()
@@ -70,9 +79,6 @@ enum BrowserChatModelList {
     /// How new a model is, from its ID: higher is newer, and an ID without a version ranks below every version.
     private static func rank(_ model: BrowserChatModelChoice) -> Double {
         let id = model.id.lowercased()
-        if id == "chat-latest" {
-            return .greatestFiniteMagnitude
-        }
         if let match = id.firstMatch(of: /^gpt-(\d+)(?:\.(\d+))?/) {
             let major = Double(match.1) ?? 0
             let minor = match.2.flatMap { Double($0) } ?? 0
@@ -138,8 +144,9 @@ enum BrowserChatModelList {
             self.process = process
             let messages = try await process.send(["type": "get_messages"])["messages"] as? [[String: Any]] ?? []
             transcript = BrowserChatTranscript(messages: messages)
-            models = try await (process.send(["type": "get_available_models"])["models"] as? [[String: Any]] ?? [])
-                .compactMap { BrowserChatModelChoice($0) }
+            models = try await BrowserChatModelList.listed(
+                process.send(["type": "get_available_models"])["models"] as? [[String: Any]] ?? [],
+            )
             try await refreshModelState()
             state = .ready
             // pi first reports its cached catalog and refreshes it asynchronously.
@@ -161,7 +168,7 @@ enum BrowserChatModelList {
         guard let process,
               let reply = try? await process.send(["type": "get_available_models"]),
               self.process === process, let available = reply["models"] as? [[String: Any]] else { return }
-        let choices = available.compactMap { BrowserChatModelChoice($0) }
+        let choices = BrowserChatModelList.listed(available)
         if !choices.isEmpty, models != choices { models = choices }
     }
 
@@ -264,7 +271,17 @@ enum BrowserChatModelList {
     /// The model in use, its reasoning level and the levels it offers.
     private func refreshModelState() async throws {
         guard let process else { return }
-        let state = try await process.send(["type": "get_state"])
+        var state = try await process.send(["type": "get_state"])
+        // Pi restores a conversation’s previous model independently of the defaults.
+        if let kept = BrowserChatModelChoice(state["model"] as? [String: Any]),
+           !BrowserChatModelList.supported(provider: kept.provider, id: kept.id)
+        {
+            try await process.send([
+                "type": "set_model", "provider": BrowserChatAgentFiles.openAIProvider,
+                "modelId": BrowserChatAgentFiles.defaultModelID,
+            ])
+            state = try await process.send(["type": "get_state"])
+        }
         model = BrowserChatModelChoice(state["model"] as? [String: Any])
         thinkingLevel = state["thinkingLevel"] as? String
         thinkingLevels = try await process.send(["type": "get_available_thinking_levels"])["levels"] as? [String] ?? []

@@ -125,10 +125,14 @@ struct BrowserChatAgentFiles {
     func writeDefaultModel() throws {
         makeDirectories()
         var settings = readJSON(settingsFile)
-        guard settings["defaultModel"] == nil else { return }
+        if let kept = settings["defaultModel"] as? String {
+            let provider = settings["defaultProvider"] as? String ?? Self.openAIProvider
+            guard !BrowserChatModelList.supported(provider: provider, id: kept) else { return }
+        } else {
+            settings["defaultThinkingLevel"] = Self.defaultThinkingLevel
+        }
         settings["defaultProvider"] = Self.openAIProvider
         settings["defaultModel"] = Self.defaultModelID
-        settings["defaultThinkingLevel"] = Self.defaultThinkingLevel
         try writeJSON(settings, to: settingsFile)
     }
 

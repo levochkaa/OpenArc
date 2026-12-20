@@ -238,6 +238,16 @@ struct BrowserChatAgentFilesTests {
         #expect(settings?["defaultModel"] as? String == "gpt-6.2-astra")
         #expect(settings?["defaultThinkingLevel"] as? String == "high")
         #expect(settings?["deviceId"] as? String == id.uuidString.lowercased())
+
+        // A default the chat no longer lists gives way to the starting model; the reasoning level stays.
+        try files.saveDefaults(
+            model: BrowserChatModelChoice(provider: "openai", id: "chat-latest", name: "Chat Latest"),
+            thinkingLevel: nil,
+        )
+        try files.writeDefaultModel()
+        settings = try JSONSerialization.jsonObject(with: Data(contentsOf: files.settingsFile)) as? [String: Any]
+        #expect(settings?["defaultModel"] as? String == "gpt-6.2-sol")
+        #expect(settings?["defaultThinkingLevel"] as? String == "high")
     }
 }
 
@@ -440,6 +450,7 @@ struct BrowserChatURLTests {
         sys.stdout.flush()
     level = "medium"
     catalog_reads = 0
+    model = "chat-latest" if "restore" in sys.argv else "gpt-test"
     for line in sys.stdin:
         command = json.loads(line)
         kind, rid = command.get("type"), command.get("id")
@@ -448,7 +459,10 @@ struct BrowserChatURLTests {
         if kind == "get_messages":
             reply({"messages": [{"role": "user", "content": "Earlier"}]})
         elif kind == "get_state":
-            reply({"model": {"provider": "openai", "id": "gpt-test", "name": "GPT Test"}, "thinkingLevel": level})
+            reply({"model": {"provider": "openai", "id": model, "name": "GPT Test"}, "thinkingLevel": level})
+        elif kind == "set_model" and command["modelId"] == "gpt-6.2-sol":
+            model = command["modelId"]
+            reply()
         elif kind == "get_available_thinking_levels":
             reply({"levels": ["off", "low", "medium", "high"]})
         elif kind == "set_thinking_level":
@@ -457,6 +471,7 @@ struct BrowserChatURLTests {
         elif kind == "get_available_models":
             catalog_reads += 1
             choices = [{"provider": "openai", "id": "gpt-test", "name": "GPT Test"}]
+            choices.append({"provider": "openai", "id": "chat-latest", "name": "Chat Latest"})
             if catalog_reads > 1:
                 choices.append({"provider": "openai", "id": "gpt-6.3-astra", "name": "GPT-6.3 Astra"})
             reply({"models": choices})
@@ -486,6 +501,23 @@ struct BrowserChatURLTests {
             try await Task.sleep(for: .milliseconds(25))
         }
         throw CancellationError()
+    }
+
+    @Test func aRestoredChatSwitchesOffChatLatest() async {
+        let session = BrowserChatSession(id: "restore") {
+            .init(
+                executable: URL(fileURLWithPath: "/usr/bin/python3"),
+                arguments: ["-I", "-u", "-c", Self.fakeAgent, "restore"],
+                environment: ["PATH": "/usr/bin:/bin"],
+                directory: FileManager.default.temporaryDirectory,
+            )
+        }
+        await session.start()
+        defer { session.shutDown() }
+        #expect(session.state == .ready)
+        #expect(session.model?.id == BrowserChatAgentFiles.defaultModelID)
+        #expect(session.thinkingLevel == "medium")
+        #expect(session.models.map(\.id) == ["gpt-test"])
     }
 
     @Test func aMessageRunsToTheAnswerThroughTheAgentsQuestion() async throws {
@@ -807,13 +839,13 @@ struct BrowserChatPanelGeometryTests {}
             shown: BrowserChatModelList.defaultShown,
             current: Self.model("gpt-6.2-sol"),
         )
-        #expect(listed.map(\.id) == ["chat-latest", "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra"])
+        #expect(listed.map(\.id) == ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra"])
         let withOld = BrowserChatModelList.menu(
             models: models,
             shown: BrowserChatModelList.defaultShown,
             current: Self.model("o3"),
         )
-        #expect(withOld.map(\.id) == ["chat-latest", "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "o3"])
+        #expect(withOld.map(\.id) == ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "o3"])
         let otherPlan = [Self.model("a", provider: "other"), Self.model("b", provider: "other")]
         #expect(
             BrowserChatModelList.menu(models: otherPlan, shown: BrowserChatModelList.defaultShown, current: nil)
@@ -822,16 +854,27 @@ struct BrowserChatPanelGeometryTests {}
         )
     }
 
+    @Test func aModelAChatGPTSignInCannotUseIsNotListed() {
+        let catalog: [[String: Any]] = [
+            ["provider": "openai", "id": "chat-latest", "name": "Chat Latest"],
+            ["provider": "openai", "id": "gpt-6.2-sol", "name": "GPT-6.2 Sol"],
+            ["provider": "other", "id": "chat-latest", "name": "Chat Latest"],
+            ["provider": "openai", "id": "unknown"],
+        ]
+        #expect(BrowserChatModelList.listed(catalog).map(\.key) == ["openai/gpt-6.2-sol", "other/chat-latest"])
+        #expect(!BrowserChatModelList.defaultShown.contains("openai/chat-latest"))
+    }
+
     @Test func newerModelsComeFirst() {
         let names = [
-            ("chat-latest", "Chat Latest"), ("gpt-4.1", "GPT-4.1"), ("gpt-4o", "GPT-4o"), ("gpt-5", "GPT-5"),
+            ("gpt-4.1", "GPT-4.1"), ("gpt-4o", "GPT-4o"), ("gpt-5", "GPT-5"),
             ("gpt-5.4-mini", "GPT-5.4 mini"), ("gpt-5.4", "GPT-5.4"), ("gpt-6-sol", "GPT-6 Sol"),
             ("gpt-6.1-terra", "GPT-6.1 Terra"), ("gpt-6.2-astra", "GPT-6.2 Astra"), ("gpt-6.2-sol", "GPT-6.2 Sol"),
             ("gpt-daybreak-blue-latest", "Daybreak Blue"), ("o3", "o3"), ("o3-pro", "o3-pro"),
         ]
         let models = names.map { BrowserChatModelChoice(provider: "openai", id: $0.0, name: $0.1) }
         #expect(BrowserChatModelList.sorted(models.shuffled()).map(\.name) == [
-            "Chat Latest", "GPT-6.2 Astra", "GPT-6.2 Sol", "GPT-6.1 Terra", "GPT-6 Sol", "GPT-5.4", "GPT-5.4 mini",
+            "GPT-6.2 Astra", "GPT-6.2 Sol", "GPT-6.1 Terra", "GPT-6 Sol", "GPT-5.4", "GPT-5.4 mini",
             "GPT-5", "o3", "o3-pro", "GPT-4.1", "GPT-4o", "Daybreak Blue",
         ])
     }
