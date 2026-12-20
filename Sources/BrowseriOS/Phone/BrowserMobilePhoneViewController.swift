@@ -3808,6 +3808,9 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             return mode == .pageMenu
                 || searchPanel.dragMovesPanel(at: pan.location(in: searchPanel), downward: velocity.y > 0)
         }
+        if mode == .switcher {
+            return !isAnimatingSwitcher && swipe == nil && surface == nil && velocity.y < -abs(velocity.x)
+        }
         // The bar: sideways for tabs, up for search or the previous tab.
         guard mode == .browsing, swipe == nil, surface == nil else { return false }
         return abs(velocity.x) > abs(velocity.y) || velocity.y < 0
@@ -3900,10 +3903,10 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         switch gesture.state {
         case .began:
             let velocity = gesture.velocity(in: view)
-            if abs(velocity.x) > abs(velocity.y) {
+            if mode == .browsing, abs(velocity.x) > abs(velocity.y) {
                 rowSnapHaptic.prepare()
                 beginTabSwipe(.sideways, toPrevious: velocity.x > 0)
-            } else if bar.tabStack.frame.insetBy(dx: -8, dy: -8).contains(gesture.location(in: bar)),
+            } else if mode == .browsing, bar.tabStack.frame.insetBy(dx: -8, dy: -8).contains(gesture.location(in: bar)),
                       !bar.isCollapsed
             {
                 beginTabSwipe(.up, toPrevious: true)

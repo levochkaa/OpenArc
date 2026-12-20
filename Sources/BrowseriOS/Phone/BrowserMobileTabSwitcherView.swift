@@ -293,9 +293,11 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             let entry = entries[i]
             guard let source = cards[entry.id] else { continue }
             let copy = source.previewCopy(movingLivePicture: true)
-            // The moving page occupies its slot only once it lands.
-            // Leave every other tile in place behind the blur.
-            if i == index { source.isHidden = true }
+            // In the grid the caption belongs to the slot. Only the page travels.
+            if i == index {
+                if isGrid { source.setPreviewHidden(true) }
+                else { source.isHidden = true }
+            }
             zoomCards[i] = (source, copy)
             zoomLayer.addSubview(copy)
         }
@@ -334,6 +336,14 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
 
     func settleBackground(showingGrid: Bool) {
         settlingZoom = true
+        if showingGrid, isGrid, let source = zoomCards[zoomIndex]?.source,
+           let firstPage = zoomLayer.subviews.first(where: { $0 is Card })
+        {
+            // Keep the destination caption crisp even while the other tiles are blurred.
+            source.isDetached = true
+            zoomLayer.insertSubview(source, belowSubview: firstPage)
+            source.frame = cardFrame(index: zoomIndex, position: position)
+        }
         guard let blurAnimator else { return }
         blurAnimator.isReversed = showingGrid
         let timing = UICubicTimingParameters(animationCurve: showingGrid ? .easeOut : .easeIn)
@@ -371,6 +381,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
                 y: bounds.midY + verticalOffset * reveal,
             )
             copy.bounds.size = CGSize(width: bounds.width * pageScale, height: bounds.height * pageScale)
+            copy.closeIcon.alpha = 0
             copy.setZoomCorner(progress: progress, grid: isGrid)
             copy.layoutIfNeeded()
         }
@@ -380,6 +391,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     func placeZoomInSelector() {
         updatePageZoom(1)
         guard let copy = zoomCards[zoomIndex]?.copy else { return }
+        copy.closeIcon.alpha = isGrid ? 1 : 0
         copy.frame = cardFrame(index: zoomIndex, position: position)
         copy.layoutIfNeeded()
     }
@@ -392,7 +404,14 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         zoomLayer.removeFromSuperview()
         zoomBlur.removeFromSuperview()
         cardsLayer.transform = .identity
-        zoomCards[zoomIndex]?.source.isHidden = false
+        if let source = zoomCards[zoomIndex]?.source {
+            source.isHidden = false
+            if source.clip.isHidden { source.setPreviewHidden(false) }
+            if source.superview === zoomLayer {
+                source.isDetached = false
+                restoreLiftedCards()
+            }
+        }
         for (source, copy) in zoomCards.values {
             if let live = copy.livePicture {
                 copy.livePicture = nil
@@ -944,6 +963,8 @@ extension BrowserMobileTabSwitcherView {
 
         fileprivate let clip = UIView()
 
+        fileprivate let closeIcon = UIImageView(image: UIImage(systemName: "xmark.circle.fill"))
+
         /// White for a card without a picture. The clip itself stays clear: a
         /// white clip shows as a hairline along the picture's edge when it
         /// sits between pixels.
@@ -956,7 +977,6 @@ extension BrowserMobileTabSwitcherView {
         private let privateGlyph = UIImageView(image: UIImage(
             systemName: "eyes", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .medium),
         ))
-        private let closeIcon = UIImageView(image: UIImage(systemName: "xmark.circle.fill"))
 
         private let titleLabel = UILabel()
         private var entry: Entry?
@@ -1121,6 +1141,12 @@ extension BrowserMobileTabSwitcherView {
             icon.image = image
             icon.backgroundColor = image == nil ? UIColor(white: 1, alpha: 0.15) : .clear
             placeholderIcon.image = image ?? UIImage(systemName: "globe")
+        }
+
+        fileprivate func setPreviewHidden(_ hidden: Bool) {
+            clip.isHidden = hidden
+            closeIcon.isHidden = hidden
+            setShadowShown(!hidden)
         }
 
         private func updatePicture() {

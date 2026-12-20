@@ -87,10 +87,7 @@ import UIKit
     }()
 
     private let moreGlass = UIVisualEffectView()
-    private let glass: UIVisualEffectView = {
-        if #available(iOS 26,*) { return UIVisualEffectView(effect: UIGlassEffect()) }
-        return UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
-    }()
+    private let glass = UIVisualEffectView(effect: barEffect())
 
     private let normal = UIView()
     private let selected = UIView()
@@ -222,6 +219,14 @@ import UIKit
         glass.frame.contains(point) || (!more.isHidden && moreGlass.frame.contains(point))
     }
 
+    private static func barEffect(tint: UIColor? = nil) -> UIVisualEffect {
+        guard #available(iOS 26, *) else { return UIBlurEffect(style: .systemMaterial) }
+        let effect = UIGlassEffect()
+        effect.isInteractive = true
+        effect.tintColor = tint
+        return effect
+    }
+
     func update(_ spaces: [BrowserSpaceSessionSnapshot], selectedID: String?) {
         isHidden = spaces.count < 2
         if self.spaces != spaces {
@@ -293,11 +298,7 @@ import UIKit
         }
         let extra = spaces.dropFirst(layout.count)
         let current = extra.first { $0.id == selectedID }
-        if #available(iOS 26,*) { let effect = UIGlassEffect()
-            effect.isInteractive = true
-            effect.tintColor = current == nil ? nil : .systemBlue
-            moreGlass.effect = effect
-        } else { moreGlass.effect = UIBlurEffect(style: .systemMaterial) }
+        moreGlass.effect = Self.barEffect(tint: current == nil ? nil : .systemBlue)
         more.configuration?.image = UIImage(systemName: current?.systemImageName ?? "ellipsis")
         more.configuration?.baseForegroundColor = current == nil ? .label : .white
         more.accessibilityValue = current?.title

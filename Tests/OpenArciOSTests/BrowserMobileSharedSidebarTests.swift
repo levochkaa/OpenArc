@@ -355,6 +355,13 @@ extension BrowserMobileUITests {
     bar.onSelect = { choice = $0 }
     bar.update(spaces, selectedID: "8")
     bar.layoutIfNeeded()
+    if #available(iOS 26, *) {
+        for button in [bar.buttons[0] as UIView, bar.more] {
+            let ancestors = sequence(first: button, next: { $0.superview })
+            let glass = ancestors.compactMap { ($0 as? UIVisualEffectView)?.effect as? UIGlassEffect }.first
+            #expect(try #require(glass).isInteractive)
+        }
+    }
     #expect(bar.buttons.count == 7)
     #expect(!bar.more.isHidden)
     let menu = try #require(bar.more.menu).children.compactMap { $0 as? UIAction }
