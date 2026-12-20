@@ -1679,7 +1679,7 @@ class SmokeTest:
         # A navigation answers with the new address and the new page's controls.
         try:
             moved = self.instance.cli("click", "--tab", tab, refs["Next page"])
-        except RuntimeError as error:
+        except (RuntimeError, subprocess.TimeoutExpired) as error:
             # Record whether the document changed before the click. Preserve the first error even if
             # the page or the copy is no longer available for the diagnostic read or cleanup.
             try:

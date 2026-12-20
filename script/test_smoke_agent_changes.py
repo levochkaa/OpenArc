@@ -44,6 +44,8 @@ class AgentChangesTests(unittest.TestCase):
         ref = args[-1]
         if ref == "@e7" and self.error:
             self.instance.eval.side_effect = [self.after]
+            if isinstance(self.error, Exception):
+                raise self.error
             raise RuntimeError(self.error)
         if ref in ("@e8", "@e9", "@e1"):
             raise RuntimeError({"@e8": "covered by Cookies", "@e9": "Accept is gone from the page",
@@ -67,6 +69,13 @@ class AgentChangesTests(unittest.TestCase):
         self.assertEqual(calls.count(call("snapshot", "--tab", "tab", "-i")), 1)
         self.assertEqual(calls.count(call("click", "--tab", "tab", "@e7")), 1)
         self.assertEqual(calls[-1], call("close", "tab"))
+
+    def test_timed_out_navigation_preserves_the_original_steps_and_closes_the_tab(self):
+        self.error = smoke_test.subprocess.TimeoutExpired(["openarc", "click"], 10)
+        with self.assertRaisesRegex(smoke_test.CheckFailed, "timed out") as failure:
+            self.smoke.check_agent_changes()
+        self.assertEqual(failure.exception.details["steps"]["before_navigation"]["timeOrigin"], 12.5)
+        self.assertEqual(self.instance.cli.call_args_list[-1], call("close", "tab"))
 
     def test_unavailable_page_does_not_hide_the_click_error(self):
         self.error = "stale link"
