@@ -8,10 +8,18 @@ body { margin: 0; font: 16px -apple-system, sans-serif; color: #333; background:
 #panel { margin: 40px; width: 320px; height: 160px; background: #f5f5f5; border: 1px solid #ddd; padding: 16px; }
 #text { font-size: 28px; font-weight: 700; color: #111; }
 #header { height: 60px; background: #202124; }
+#summary {
+  --surface: #f6faff;
+  border-image: conic-gradient(var(--surface) 0 0) fill 0 / 0 / 0 0 10vh;
+  color: #222d41;
+  padding: 16px;
+}
+#glyph { width: 20px; height: 20px; background: currentColor; mask: linear-gradient(black, black); }
 </style>
 </head>
 <body>
 <div id="header"></div>
 <div id="panel"><div id="text">Dark text</div></div>
+<div id="summary">Order summary<div id="glyph"></div></div>
 </body>
 </html>

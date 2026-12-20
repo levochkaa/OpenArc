@@ -1025,6 +1025,13 @@
         const moved = transform(background, masked ? "text" : "background");
         if (moved !== background) changes.push(`background-color: ${serialize(moved)} !important`);
       }
+      // A filled border image can be the page background even with zero border widths.
+      // Read the computed gradient so custom properties in its stops have resolved.
+      const source = style.borderImageSource;
+      if (/^(?:repeating-)?(?:linear|radial|conic)-gradient\(/i.test(source) && /\bfill\b/.test(style.borderImageSlice)) {
+        const moved = transformValue(source, "background", null);
+        if (moved !== source) changes.push(`border-image-source: ${moved} !important`);
+      }
       for (const side of ["Top", "Right", "Bottom", "Left"]) {
         if (!(parseFloat(style[`border${side}Width`]) > 0)) continue;
         const border = parseColor(style[`border${side}Color`]);

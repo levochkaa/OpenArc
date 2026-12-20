@@ -1,0 +1,38 @@
+diff --git a/third_party/blink/renderer/core/paint/nine_piece_image_painter.cc b/third_party/blink/renderer/core/paint/nine_piece_image_painter.cc
+--- a/third_party/blink/renderer/core/paint/nine_piece_image_painter.cc
++++ b/third_party/blink/renderer/core/paint/nine_piece_image_painter.cc
+@@ -4,6 +4,7 @@
+
+ #include "third_party/blink/renderer/core/paint/nine_piece_image_painter.h"
+
++#include "third_party/blink/renderer/core/css/css_value.h"
+ #include "third_party/blink/renderer/core/dom/document.h"
+ #include "third_party/blink/renderer/core/inspector/inspector_trace_events.h"
+ #include "third_party/blink/renderer/core/layout/geometry/physical_rect.h"
+@@ -112,8 +113,14 @@
+       nine_piece_image, image_size, slice_scale, style.EffectiveZoom(),
+       ToPixelSnappedRect(border_image_rect), border_widths, sides_to_include);
+
+-  // TODO(penglin):  We need to make a single classification for the entire grid
+-  auto image_auto_dark_mode = ImageAutoDarkMode::Disabled();
++  // OpenArc: border-image with 'fill' paints behind the content. Give its
++  // gradient stops the same treatment as background-image. Leave the edges,
++  // masks and photographic images alone.
++  const StyleImage* source = nine_piece_image.GetImage();
++  const bool darken_fill =
++      style.ForceDark() && &nine_piece_image == &style.BorderImage() &&
++      nine_piece_image.Fill() && source->IsGeneratedImage() &&
++      source->CssValue()->IsGradientValue();
+
+   ScopedImageRenderingSettings image_rendering_settings_scope(
+       context, style.GetInterpolationQuality(), style.GetDynamicRangeLimit());
+@@ -123,6 +130,9 @@
+     if (!draw_info.is_drawable)
+       continue;
+
++    const ImageAutoDarkMode image_auto_dark_mode(
++        DarkModeFilter::ElementRole::kBackground,
++        darken_fill && piece == kMiddlePiece, DarkModeFilter::ImageType::kNone);
+     if (!ShouldTile(draw_info)) {
+       // When respecting image orientation, the drawing code expects the source
+       // rect to be in the unrotated image space, but we have computed it here

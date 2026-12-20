@@ -901,6 +901,17 @@ scoped_refptr<Image> GetBGColorPaintWorkletImage(const Document& document,
   return generator->Paint(image_size, node);
 }
 
+// OpenArc: a mask filled with currentColor draws a glyph in the text color.
+AutoDarkMode FillColorDarkMode(const ComputedStyle& style) {
+  if (style.ForceDark() && style.HasMask()) {
+    bool current_color = false;
+    style.VisitedDependentColor(GetCSSPropertyBackgroundColor(), &current_color);
+    if (current_color)
+      return PaintAutoDarkMode(style, DarkModeFilter::ElementRole::kForeground);
+  }
+  return PaintAutoDarkMode(style, DarkModeFilter::ElementRole::kBackground);
+}
+
 // Returns true if the background color was painted by the paint worklet.
 bool PaintBGColorWithPaintWorklet(const Document& document,
                                   const BoxPainterBase::FillLayerInfo& info,
@@ -1104,9 +1115,8 @@ inline bool PaintFastBottomLayer(const Document& document,
     // animated. Otherwise, paint it directly into the context.
     if (!PaintBGColorWithPaintWorklet(document, info, node, style, color_border,
                                       context)) {
-      context.FillRoundedRect(
-          color_border, info.color.ToPaintColor(),
-          PaintAutoDarkMode(style, DarkModeFilter::ElementRole::kBackground));
+      context.FillRoundedRect(color_border, info.color.ToPaintColor(),
+                              FillColorDarkMode(style));
     }
   }
 
@@ -1259,9 +1269,8 @@ void PaintFillLayerBackground(const Document& document,
     if (!PaintBGColorWithPaintWorklet(document, info, node, style,
                                       FloatRoundedRect(background_rect),
                                       context)) {
-      context.FillRect(
-          background_rect, info.color.ToPaintColor(),
-          PaintAutoDarkMode(style, DarkModeFilter::ElementRole::kBackground));
+      context.FillRect(background_rect, info.color.ToPaintColor(),
+                       FillColorDarkMode(style));
     }
   }
 

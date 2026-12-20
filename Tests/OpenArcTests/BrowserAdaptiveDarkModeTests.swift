@@ -97,6 +97,35 @@ import WebKit
         #expect(restored == #"["rgb(245, 245, 245)",0,0]"#)
     }
 
+    @Test func filledBorderGradientDarkensBehindText() async throws {
+        let webView = try await page(
+            #"<div id="summary">Order</div><div id="edge"></div>"#,
+            head: """
+            <style>
+            div { --surface: #f6faff; color: #222d41; border-image: conic-gradient(var(--surface) 0 0) fill 0 / 0 / 0 0 100vh; }
+            #edge { border-image-slice: 1; }
+            </style>
+            """,
+        )
+        let sources = ##"[style("#summary").borderImageSource, style("#edge").borderImageSource]"##
+        let original = try await read(sources, in: webView)
+        #expect(try await set(true, in: webView) == "on")
+        let values = try await numbers(
+            #"""
+            (() => {
+              const stop = id => style(id).borderImageSource.match(/rgb\([^)]+\)/)[0];
+              return [luminance(stop("#summary")), contrast(style("#summary").color, stop("#summary")), luminance(stop("#edge"))];
+            })()
+            """#,
+            in: webView,
+        )
+        #expect(values[0] < 0.05)
+        #expect(values[1] >= 4.5)
+        #expect(values[2] > 0.9)
+        try await set(false, in: webView)
+        #expect(try await read(sources, in: webView) == original)
+    }
+
     @Test func pagesThatDeclareTheirSchemeOrAreDarkStay() async throws {
         let ownTheme = try await page("<p>Text</p>", head: #"<meta name="color-scheme" content="light dark">"#)
         #expect(try await set(true, in: ownTheme) == "supports-dark")

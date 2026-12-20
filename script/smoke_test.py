@@ -2075,15 +2075,25 @@ class SmokeTest:
         wait_until(lambda: self.instance.eval("document.readyState", tab) == "complete", 15, 0.5)
         steps: dict = {}
         details = {"method": "dark-mode.html (a #f5f5f5 panel on white under a #202124 header) shown; the colour at "
-                             "the panel and the header in `openarc screenshot` before and after `openarc command "
-                             "toggleSiteDarkMode`, which turns Adaptive Dark Mode on; dark-mode-light-only.html "
-                             "(meta color-scheme light only) then; the command again turns the site off",
+                             "the panel, header, gradient fill and masked icon in `openarc screenshot` before and "
+                             "after `openarc command toggleSiteDarkMode`, then dark-mode-light-only.html "
+                             "(meta color-scheme light only). The same command turns the site off",
                    "steps": steps}
-        selectors = ["#panel", "#header"]
+        selectors = ["#panel", "#header", "#summary", "#glyph"]
         steps["before"] = self.page_pixels(tab, "dark-mode-before", selectors)
+
+        # The script-based engines adjust computed gradient stops after the page's style rules.
+        def settled_pixels(name: str, dark: bool):
+            pixels = self.page_pixels(tab, name, selectors)
+            values = pixels["luminance"]
+            if dark:
+                settled = values["#panel"] < 0.05 and values["#summary"] < 0.05 and values["#glyph"] > 0.5
+            else:
+                settled = values["#panel"] > 0.8 and values["#summary"] > 0.8 and values["#glyph"] < 0.1
+            return pixels if settled else None
+
         self.instance.cli("command", "toggleSiteDarkMode")
-        dark = wait_until(lambda: (lambda p: p if p["luminance"]["#panel"] < 0.05 else None)(
-            self.page_pixels(tab, "dark-mode-on", selectors)), 15, 1)
+        dark = wait_until(lambda: settled_pixels("dark-mode-on", True), 15, 1)
         steps["on"] = dark or self.page_pixels(tab, "dark-mode-on", selectors)
         light_only = self.open_tab("dark-mode-light-only", self.server.url("dark-mode-light-only.html"))
         self.select(light_only)
@@ -2093,8 +2103,7 @@ class SmokeTest:
         self.instance.cli("close", light_only)
         self.select(tab)
         self.instance.cli("command", "toggleSiteDarkMode")
-        restored = wait_until(lambda: (lambda p: p if p["luminance"]["#panel"] > 0.8 else None)(
-            self.page_pixels(tab, "dark-mode-off", selectors)), 15, 1)
+        restored = wait_until(lambda: settled_pixels("dark-mode-off", False), 15, 1)
         steps["off"] = restored or self.page_pixels(tab, "dark-mode-off", selectors)
         self.instance.cli("close", tab)
         details["screenshots"] = [steps[k]["screenshot"] for k in ("before", "on", "light_only", "off")]
@@ -2102,13 +2111,15 @@ class SmokeTest:
         if before["#panel"] < 0.8:
             raise CheckFailed(f"the panel was not light before: {before}", details)
         if not dark:
-            raise CheckFailed(f"Dark Mode for This Site left the panel light: {on}", details)
+            raise CheckFailed(f"expected a dark panel, dark gradient fill and light masked icon: {on}", details)
+        if before["#summary"] < 0.8 or before["#glyph"] > 0.1:
+            raise CheckFailed(f"expected a light gradient fill and dark masked icon: {before}", details)
         if abs(on["#header"] - before["#header"]) > 0.02:
             raise CheckFailed(f"the dark header changed: {before['#header']} → {on['#header']}", details)
         if steps["light_only"]["luminance"]["#panel"] < 0.8:
             raise CheckFailed(f"the light only page turned dark: {steps['light_only']['luminance']}", details)
         if not restored:
-            raise CheckFailed(f"turning the site off left it dark: {steps['off']['luminance']}", details)
+            raise CheckFailed(f"turning the site off did not restore the page: {steps['off']['luminance']}", details)
         return {"evidence": f"panel luminance {before['#panel']} → {on['#panel']} with the header at "
                             f"{on['#header']}; the light only page stayed at "
                             f"{steps['light_only']['luminance']['#panel']}; off brought "
