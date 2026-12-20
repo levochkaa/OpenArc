@@ -59,11 +59,12 @@ struct BrowserMobileTabGrid {
     private let start: CGPoint
     private let gap: CGFloat
 
-    init(size: CGSize, insets: UIEdgeInsets, count: Int) {
+    init(size: CGSize, insets: UIEdgeInsets, count: Int, isDuo: Bool = BrowserMobileTabLayout.isDuo) {
         let available = max(1, size.width - insets.left - insets.right)
         let gap: CGFloat = available >= 600 ? 24 : 12
         self.gap = gap
-        let columns = min(max(count, 1), min(5, max(2, Int(available / 290))))
+        let capacity = isDuo ? (min(size.width, size.height) >= 600 ? 3 : 2) : min(5, max(2, Int(available / 290)))
+        let columns = min(max(count, 1), capacity)
         self.columns = columns
         let cellWidth = max(1, (available - CGFloat(columns + 1) * gap) / CGFloat(columns))
         let width = columns == 1 ? min(cellWidth, available * 0.67) : cellWidth

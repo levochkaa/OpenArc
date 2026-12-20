@@ -372,6 +372,19 @@ final class BrowserMobilePhoneViewController: UIViewController {
         BrowserMobileTabLayout.current() == .grid
     }
 
+    private var usesInnerDisplay: Bool {
+        BrowserMobileTabLayout.isDuo && min(view.bounds.width, view.bounds.height) >= 600
+    }
+
+    private var switcherInsets: UIEdgeInsets {
+        var insets = view.safeAreaInsets
+        if usesInnerDisplay {
+            insets.left = 0
+            insets.right = 0
+        }
+        return insets
+    }
+
     init(workspace: BrowserMobileWorkspace, contentView: UIView) {
         self.workspace = workspace
         self.contentView = contentView
@@ -534,10 +547,18 @@ final class BrowserMobilePhoneViewController: UIViewController {
         if surface == nil {
             layoutBar()
         }
-        if let switcher, switcher.bounds.size != view.bounds.size {
-            switcher.frame = view.bounds
-            switcher.pageSideInsets = (view.safeAreaInsets.left, view.safeAreaInsets.right)
-            switcher.pageTopInset = view.safeAreaInsets.top
+        if let switcher {
+            let resized = switcher.bounds.size != view.bounds.size
+            if resized { switcher.frame = view.bounds }
+            // A fold can deliver the new safe area after the bounds have
+            // changed. Keep the camera strip while the status column hides.
+            var insets = switcherInsets
+            if !resized, !usesInnerDisplay {
+                insets.left = max(insets.left, switcher.pageInsets.left)
+                insets.right = max(insets.right, switcher.pageInsets.right)
+                insets.top = max(insets.top, switcher.pageInsets.top)
+            }
+            switcher.pageInsets = insets
         }
     }
 
@@ -2511,7 +2532,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             openSearch(text: "", replacesPage: false)
             return
         }
-        let pageInsets = view.safeAreaInsets
+        let pageInsets = switcherInsets
         setBarCollapsed(false, animated: false)
         mode = .switcher
         let currentID = workspace.selectedTabID
@@ -2520,8 +2541,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         let switcher = BrowserMobileTabSwitcherView(frame: view.bounds)
         wireSwitcher(switcher)
-        switcher.pageSideInsets = (pageInsets.left, pageInsets.right)
-        switcher.pageTopInset = pageInsets.top
+        switcher.pageInsets = pageInsets
         switcher.setGrid(usesTabGrid, animated: false)
         let currentIndex = entries.firstIndex { $0.id == currentID } ?? entries.count - 1
         let focus = CGFloat(usesTabGrid || pinchCenter != nil ? currentIndex : max(currentIndex - 1, 0))
@@ -3102,20 +3122,16 @@ final class BrowserMobilePhoneViewController: UIViewController {
             refreshSwitcherEntries()
             closeSwitcher(opening: id)
         }
-        // A small filled circle with the sheet's color showing through the cross.
-        let close = UIButton(type: .system)
-        close.setImage(
-            UIImage(systemName: "xmark.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 24)),
-            for: .normal,
-        )
-        close.tintColor = UIColor(white: 1, alpha: 0.25)
+        var configuration = UIButton.Configuration.glass()
+        configuration.image = UIImage(systemName: "xmark")
+        configuration.baseForegroundColor = .label
+        configuration.cornerStyle = .capsule
+        let close = UIButton(configuration: configuration)
         close.accessibilityLabel = String(mobile: "Close")
         close.accessibilityIdentifier = "browser.spaces.close"
-        // The circle sits at the button's leading edge, 31 points in from the sheet's.
-        close.contentHorizontalAlignment = .leading
         close.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            close.widthAnchor.constraint(equalToConstant: 40), close.heightAnchor.constraint(equalToConstant: 36),
+            close.widthAnchor.constraint(equalToConstant: 44), close.heightAnchor.constraint(equalToConstant: 44),
         ])
         close.addAction(
             UIAction { [weak controller] _ in controller?.dismiss(animated: true) },

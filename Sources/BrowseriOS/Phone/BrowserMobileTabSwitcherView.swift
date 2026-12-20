@@ -50,17 +50,12 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     private(set) var entries = [Entry]()
     /// Index of the card in the middle, fractional while scrolling.
     private(set) var position: CGFloat = 0
-    /// The page's side insets on screen, such as the strip beside the
-    /// camera on iPhone Duo; card pictures leave them out.
-    var pageSideInsets: (left: CGFloat, right: CGFloat) = (0, 0) {
-        didSet { setNeedsLayout() }
-    }
-
-    /// The status bar's strip above the page, which the tabs' pictures
-    /// include and their cards leave out at rest.
-    var pageTopInset: CGFloat = 0 {
+    /// The grid is laid out before it has a window. Use the page's complete
+    /// safe area for both the first layout and the landing, even while UIKit
+    /// hides the status column.
+    var pageInsets = UIEdgeInsets.zero {
         didSet {
-            cards.values.forEach(applyCrop)
+            guard oldValue != pageInsets else { return }
             setNeedsLayout()
         }
     }
@@ -114,18 +109,12 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         // its height. The width stays unrounded: a rounded one would leave the
         // page's picture a fraction of a point short of the card's bottom.
         let height = (bounds.height * Self.cardHeightShare).rounded()
-        let pageHeight = max(bounds.height - pageTopInset, 1)
+        let pageHeight = max(bounds.height - pageInsets.top, 1)
         return CGSize(width: height * bounds.width / pageHeight, height: height)
     }
 
     private var grid: BrowserMobileTabGrid {
-        // The status column can disappear for a frame when the switcher hides it.
-        // Reserve the page's camera strip even before UIKit attaches this view.
-        var insets = safeAreaInsets
-        insets.left = max(insets.left, pageSideInsets.left)
-        insets.right = max(insets.right, pageSideInsets.right)
-        insets.top = max(insets.top, pageTopInset)
-        return BrowserMobileTabGrid(size: bounds.size, insets: insets, count: entries.count)
+        BrowserMobileTabGrid(size: bounds.size, insets: pageInsets, count: entries.count)
     }
 
     override init(frame: CGRect) {
@@ -531,8 +520,8 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
 
     private func gridOffset(revealing index: Int) -> CGFloat {
         let tile = grid.frame(at: index)
-        let top = max(safeAreaInsets.top, pageTopInset) + 29
-        let bottom = bounds.height - 96 - safeAreaInsets.bottom
+        let top = pageInsets.top + 29
+        let bottom = bounds.height - 96 - pageInsets.bottom
         let center = min(bottom - tile.height / 2, max(top + tile.height / 2, gridFocusY ?? bottom))
         return min(max(0, tile.midY - center), grid.contentHeight - bounds.height)
     }
@@ -580,7 +569,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
 
     private func applyCrop(_ card: Card) {
         card.crop = Card.Crop(
-            left: pageSideInsets.left, right: pageSideInsets.right, top: pageTopInset,
+            left: pageInsets.left, right: pageInsets.right, top: pageInsets.top,
             screenWidth: bounds.width, restingWidth: isGrid ? grid.cardSize.width : cardSize.width,
         )
     }

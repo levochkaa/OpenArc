@@ -304,7 +304,7 @@ import UIKit
 
 @MainActor @Test func mobileSwitcherPagePictureReachesTheCardBottom() throws {
     let switcher = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-    switcher.pageTopInset = 62
+    switcher.pageInsets.top = 62
     let entries = (0..<3).map { BrowserMobileTabSwitcherView.Entry(id: "\($0)", title: "", urlString: "") }
     switcher.setEntries(entries, focus: 1.37)
     let format = UIGraphicsImageRendererFormat()
@@ -328,7 +328,7 @@ import UIKit
 @MainActor @Test func mobileSwitcherCardInTheStackShapeCoversALandscapePage() throws {
     // A landscape iPad: the tab stack's card is taller than the page.
     let switcher = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: 1180, height: 820))
-    switcher.pageTopInset = 24
+    switcher.pageInsets.top = 24
     let entry = BrowserMobileTabSwitcherView.Entry(id: "0", title: "", urlString: "")
     switcher.setEntries([entry], focus: 0)
     let format = UIGraphicsImageRendererFormat()
@@ -354,7 +354,7 @@ import UIKit
 
 @MainActor @Test func mobileSwitcherCardsBunchOlderTabsLeftAndSpaceTheNewestOut() {
     let switcher = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-    switcher.pageTopInset = 62
+    switcher.pageInsets.top = 62
     let entries = (0..<4).map { BrowserMobileTabSwitcherView.Entry(id: "\($0)", title: "", urlString: "") }
     switcher.setEntries(entries, focus: 2)
     let width: CGFloat = 402

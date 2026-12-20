@@ -299,12 +299,18 @@ private func scratchDefaults() throws -> UserDefaults {
 @Test @MainActor func gridReservesCameraSpaceBeforeEnteringTheWindow() throws {
     let size = CGSize(width: 466, height: 678)
     let switcher = BrowserMobileTabSwitcherView(frame: CGRect(origin: .zero, size: size))
-    switcher.pageSideInsets = (0, 84)
+    switcher.pageInsets = .init(top: 0, left: 0, bottom: 34, right: 84)
     switcher.setGrid(true, animated: false)
-    switcher.setEntries((0..<2).map { .init(id: String($0), title: "Page", urlString: "") }, focus: 1)
+    switcher.setEntries((0..<3).map { .init(id: String($0), title: "Page", urlString: "") }, focus: 2)
     switcher.layoutIfNeeded()
     let right = try #require(switcher.card(for: "1"))
     #expect(right.frame.maxX == size.width - 84 - 12)
+    #expect(right.frame.maxY == 267)
+    let before = right.frame
+    switcher.beginPageZoom(at: 2, neighbors: false)
+    switcher.placeZoomInSelector()
+    switcher.endPageZoom()
+    #expect(right.frame == before)
 }
 
 @Test func tabPinchTracksReversalAndAdjacentPages() {
@@ -573,4 +579,19 @@ private func scratchDefaults() throws -> UserDefaults {
     #expect(abs(held.x - far.x) < 1 && abs(held.y - far.y) < 1)
     switcher.endPageZoom()
     #expect(!tile.isHidden && !neighbor.isHidden)
+}
+
+@Test func duoChangesGridCapacityOnFold() {
+    let cover = BrowserMobileTabGrid(
+        size: CGSize(width: 466, height: 678),
+        insets: .init(top: 0, left: 0, bottom: 34, right: 84),
+        count: 5,
+        isDuo: true,
+    )
+    let inside = BrowserMobileTabGrid(size: CGSize(width: 951, height: 669), insets: .zero, count: 5, isDuo: true)
+    #expect(cover.columns == 2)
+    #expect(cover.frame(at: 1).maxX == 370)
+    #expect(inside.columns == 3)
+    #expect(inside.frame(at: 2).maxX == 927)
+    #expect(inside.frame(at: 2).minY == inside.frame(at: 0).minY)
 }

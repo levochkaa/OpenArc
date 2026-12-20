@@ -72,19 +72,20 @@ extension BrowserMobileUITests {
         defer { f.cleanup() }
         await f.workspace.restore()
         f.loadSidebar()
-        let items = f.sidebar.toolbarItems ?? []
-        let first = try #require(items.first { $0.accessibilityIdentifier == "browser.space.first" })
-        let second = try #require(items.first { $0.accessibilityIdentifier == "browser.space.second" })
+        let bar = f.sidebar.spaceBar
+        bar.frame = CGRect(x: 0, y: 0, width: 380, height: 52)
+        bar.layoutIfNeeded()
+        let first = try #require(bar.buttons.first { $0.accessibilityIdentifier == "browser.space.first" })
+        let second = try #require(bar.buttons.first { $0.accessibilityIdentifier == "browser.space.second" })
         #expect(first.accessibilityTraits.contains(.selected))
         #expect(!second.accessibilityTraits.contains(.selected))
-
-        let overflow = try #require(second.menuRepresentation as? UIAction)
-        #expect(overflow.title == "Second")
-        performSidebarAction(overflow)
+        #expect(bar.more.isHidden)
+        second.sendActions(for: .primaryActionTriggered)
         #expect(f.workspace.selectedSpaceID == "second")
-        let selected = (f.sidebar.toolbarItems ?? []).filter { $0.accessibilityTraits.contains(.selected) }
+        bar.layoutIfNeeded()
+        let selected = bar.buttons.filter { $0.accessibilityTraits.contains(.selected) }
         #expect(selected.map(\.accessibilityIdentifier) == ["browser.space.second"])
-        try performSidebarAction(#require(first.primaryAction))
+        first.sendActions(for: .primaryActionTriggered)
         #expect(f.workspace.selectedSpaceID == "first")
         #expect(await f.workspace.shutdown())
     }
@@ -341,4 +342,51 @@ extension BrowserMobileUITests {
     func shutdown() { onEvent = nil
         onPopupCreated = nil
     }
+}
+
+@MainActor @Test func mobileSpaceBarFitsSpacesBeforeOfferingMore() throws {
+    let spaces = (0..<10).map { BrowserSpaceSessionSnapshot(
+        id: String($0),
+        title: "Space \($0)",
+        systemImageName: "globe",
+    ) }
+    let bar = BrowserMobileSpaceBar(frame: CGRect(x: 0, y: 0, width: 80, height: 422))
+    var choice: String?
+    bar.onSelect = { choice = $0 }
+    bar.update(spaces, selectedID: "8")
+    bar.layoutIfNeeded()
+    #expect(bar.buttons.count == 7)
+    #expect(!bar.more.isHidden)
+    let menu = try #require(bar.more.menu).children.compactMap { $0 as? UIAction }
+    #expect(menu.map(\.title) == ["Space 7", "Space 8", "Space 9"])
+    #expect(menu[1].state == .on)
+    performSidebarAction(menu[2])
+    #expect(choice == "9")
+    bar.frame.size = CGSize(width: 552, height: 52)
+    bar.layoutIfNeeded()
+    #expect(bar.buttons.count == 10)
+    #expect(bar.buttons[8].accessibilityTraits.contains(.selected))
+    #expect(bar.more.isHidden)
+}
+
+@MainActor @Test func mobileSpaceLensTracksAndCancels() {
+    let bar = BrowserMobileSpaceBar(frame: CGRect(x: 0, y: 0, width: 80, height: 422))
+    let spaces = (0..<8)
+        .map { BrowserSpaceSessionSnapshot(id: String($0), title: "Page \($0)", systemImageName: "globe") }
+    bar.update(spaces, selectedID: "0")
+    bar.layoutIfNeeded()
+    var choice: String?
+    bar.onSelect = { choice = $0 }
+    if #available(iOS 27.2, *) { #expect(bar.usesSystemLens) }
+    let first = CGPoint(x: 40, y: 41)
+    let fourth = CGPoint(x: 40, y: 191)
+    bar.trackTouch(.began, at: first)
+    bar.trackTouch(.changed, at: fourth)
+    #expect(choice == nil)
+    bar.trackTouch(.cancelled, at: fourth)
+    #expect(choice == nil)
+    bar.trackTouch(.began, at: first)
+    bar.trackTouch(.changed, at: fourth)
+    bar.trackTouch(.ended, at: fourth)
+    #expect(choice == "3")
 }
