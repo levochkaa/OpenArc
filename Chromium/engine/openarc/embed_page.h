@@ -18,7 +18,8 @@ namespace openarc::embed {
 
 // The profile new pages open in, set once the browser has started.
 void SetProfile(Profile* profile);
-Profile* PagesProfile();
+// Load a requested profile even before its first page opens. Only an omitted path means the default profile.
+Profile* ProfileAt(const char* profile_path);
 // The page's number when `contents` is one of OpenArc's pages, else 0.
 oa_chrome_page_id PageIdOf(const content::WebContents* contents);
 // The contents of one of OpenArc's pages, or null.

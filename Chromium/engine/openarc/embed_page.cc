@@ -1917,8 +1917,19 @@ void SetProfile(Profile* profile) {
   Downloads().Watch(profile);
 }
 
-Profile* PagesProfile() {
-  return g_profile;
+Profile* ProfileAt(const char* profile_path) {
+  if (!profile_path || !*profile_path) {
+    return g_profile;
+  }
+  if (!g_browser_process || !g_browser_process->profile_manager()) {
+    return nullptr;
+  }
+  ProfileManager* profiles = g_browser_process->profile_manager();
+  const base::FilePath directory = base::FilePath::FromUTF8Unsafe(profile_path);
+  if (Profile* loaded = profiles->GetProfileByPath(directory)) {
+    return loaded;
+  }
+  return profiles->GetProfile(directory);
 }
 
 void ReportCapture(content::WebContents* contents) {
@@ -2322,19 +2333,6 @@ void ClearReservedKeys() {
 }
 
 namespace {
-
-// The profile in `profile_path`, loaded now if Chrome has not loaded it yet; the pages' own for none.
-Profile* ProfileAt(const char* profile_path) {
-  if (!profile_path || !*profile_path || !g_browser_process || !g_browser_process->profile_manager()) {
-    return g_profile;
-  }
-  ProfileManager* profiles = g_browser_process->profile_manager();
-  const base::FilePath directory = base::FilePath::FromUTF8Unsafe(profile_path);
-  if (Profile* loaded = profiles->GetProfileByPath(directory)) {
-    return loaded;
-  }
-  return profiles->GetProfile(directory);
-}
 
 // An off-the-record profile lives while a page of its does, as Chrome's incognito profile lives while one of its
 // windows does: once the last one goes, its hidden window closes, and Chrome destroys the profile with its cookies,

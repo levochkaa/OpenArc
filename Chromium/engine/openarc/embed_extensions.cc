@@ -11,10 +11,8 @@
 #include "base/files/file_path.h"
 #include "base/json/json_writer.h"
 #include "base/values.h"
-#include "chrome/browser/browser_process.h"
 #include "chrome/browser/extensions/extension_action_runner.h"
 #include "chrome/browser/profiles/profile.h"
-#include "chrome/browser/profiles/profile_manager.h"
 #include "components/sessions/content/session_tab_helper.h"
 #include "content/public/browser/web_contents.h"
 #include "extensions/browser/disable_reason.h"
@@ -42,17 +40,6 @@ char* CopyCString(const std::string& value) {
   }
   std::memcpy(result, value.c_str(), value.size() + 1);
   return result;
-}
-
-// The profile at the shell's path when one is loaded there, else the one pages open in.
-Profile* ProfileForPath(const char* profile_path) {
-  if (profile_path && *profile_path && g_browser_process && g_browser_process->profile_manager()) {
-    if (Profile* profile =
-            g_browser_process->profile_manager()->GetProfileByPath(base::FilePath::FromUTF8Unsafe(profile_path))) {
-      return profile;
-    }
-  }
-  return PagesProfile();
 }
 
 bool IsUserVisibleExtension(const extensions::Extension* extension) {
@@ -90,7 +77,7 @@ char* ActionResult(const std::string& kind, const GURL& url = GURL()) {
 }  // namespace
 
 char* InstalledExtensions(const char* profile_path) {
-  Profile* profile = ProfileForPath(profile_path);
+  Profile* profile = ProfileAt(profile_path);
   extensions::ExtensionRegistry* registry = profile ? extensions::ExtensionRegistry::Get(profile) : nullptr;
   if (!registry) {
     return nullptr;
@@ -126,7 +113,7 @@ char* RunExtensionAction(const char* profile_path, const char* extension_id) {
   if (!extension_id || !*extension_id) {
     return nullptr;
   }
-  Profile* profile = ProfileForPath(profile_path);
+  Profile* profile = ProfileAt(profile_path);
   auto* registry = profile ? extensions::ExtensionRegistry::Get(profile) : nullptr;
   if (!registry) {
     return nullptr;
@@ -170,7 +157,7 @@ bool RunExtensionCommand(const char* profile_path, const char* extension_id, con
   if (!extension_id || !*extension_id || !command || !*command) {
     return false;
   }
-  Profile* profile = ProfileForPath(profile_path);
+  Profile* profile = ProfileAt(profile_path);
   return profile && openarc::RunExtensionCommand(profile, PageInUse(profile), extension_id, command);
 }
 
@@ -178,7 +165,7 @@ bool SetExtensionEnabled(const char* profile_path, const char* extension_id, boo
   if (!extension_id || !*extension_id) {
     return false;
   }
-  Profile* profile = ProfileForPath(profile_path);
+  Profile* profile = ProfileAt(profile_path);
   if (!profile || (profile_path && *profile_path &&
                    profile->GetPath() != base::FilePath::FromUTF8Unsafe(profile_path))) {
     return false;
@@ -204,7 +191,7 @@ bool RemoveExtension(const char* profile_path, const char* extension_id) {
   if (!extension_id || !*extension_id) {
     return false;
   }
-  Profile* profile = ProfileForPath(profile_path);
+  Profile* profile = ProfileAt(profile_path);
   auto* registry = profile ? extensions::ExtensionRegistry::Get(profile) : nullptr;
   auto* registrar = profile ? extensions::ExtensionRegistrar::Get(profile) : nullptr;
   if (!registry || !registrar || !registrar->IsInitialized()) {
