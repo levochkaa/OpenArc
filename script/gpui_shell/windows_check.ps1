@@ -470,6 +470,7 @@ public static class ShellWindow {
 
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+  [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint mapType);
   [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 
   [DllImport("user32.dll")] static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
@@ -513,9 +514,11 @@ public static class ShellWindow {
     foreach (int[] key in held) { keybd_event((byte)key[1], 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); }
     // Arrows, Home, PageUp and PageDown are extended keys.
     uint extended = (vk >= 0x21 && vk <= 0x28) ? 1u : 0u;  // KEYEVENTF_EXTENDEDKEY
-    keybd_event((byte)vk, 0, extended, UIntPtr.Zero);
+    // Chromium derives KeyboardEvent.code from the scan code even when the layout changes the character.
+    byte scan = (byte)MapVirtualKey((uint)vk, 0);  // MAPVK_VK_TO_VSC
+    keybd_event((byte)vk, scan, extended, UIntPtr.Zero);
     System.Threading.Thread.Sleep(80);
-    keybd_event((byte)vk, 0, extended | 2, UIntPtr.Zero);  // KEYEVENTF_KEYUP
+    keybd_event((byte)vk, scan, extended | 2, UIntPtr.Zero);  // KEYEVENTF_KEYUP
     if (held.Length > 0) System.Threading.Thread.Sleep(300);
     foreach (int[] key in held) keybd_event((byte)key[1], 0, 2, UIntPtr.Zero);
     System.Threading.Thread.Sleep(500);

@@ -24,6 +24,14 @@ class CheckResultsTests(unittest.TestCase):
             rows = json.loads((driver.report / "results.json").read_text())
             return result.exception.code, rows
 
+    def test_refused_shortcut_cannot_pass_on_an_unchanged_sidebar(self):
+        from windows_check import Windows
+        driver = Windows()
+        with patch.object(driver, "window", return_value=(900, 650)), \
+                patch("windows_check.windows", return_value="the shell did not come to the front"):
+            with self.assertRaisesRegex(RuntimeError, "did not come to the front"):
+                driver.page_shortcut(0.6, 0.5, "ctrl+s")
+
     def test_an_unknown_step_is_not_a_pass(self):
         code, rows = self.run_steps({"fixture", "typo"}, Mock())
         self.assertEqual(code, 1)

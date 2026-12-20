@@ -207,7 +207,7 @@ fn reserve_shortcuts(view: &NativeView) {
     view.reserve_action::<CloseTab>();
     // After Peek closes, the underlying page gets the next key, including Restore.
     view.reserve_action::<menu_commands::RestoreLastClosedTab>();
-    super::panel_actions::reserve(view);
+    super::panel_actions::reserve_navigation(view);
     view.reserve_action::<NextSpace>();
     view.reserve_action::<PreviousSpace>();
     view.reserve_action::<ToggleSidebar>();

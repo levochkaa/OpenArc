@@ -11,11 +11,20 @@ use crate::engine::{PageCommand, PageEngine, PageId};
 use gpui::{Context, Div, Entity, Stateful, Window, prelude::*};
 use std::rc::Rc;
 
-/// Let the focused window handle these commands before the embedded page can consume the key.
-pub(super) fn reserve(view: &gpui::NativeView) {
+/// Navigation keys belong to the window, including in a regular tab.
+pub(super) fn reserve_navigation(view: &gpui::NativeView) {
     view.reserve_action::<GoBack>();
     view.reserve_action::<GoForward>();
     view.reserve_action::<Reload>();
+}
+
+/// The Mac panels use native key equivalents. Windows must offer print, save and find-next to the
+/// page first. The engine routes unhandled shortcuts back to the panel through PageShortcuts.
+pub(super) fn reserve(view: &gpui::NativeView) {
+    reserve_navigation(view);
+    if !cfg!(target_os = "macos") {
+        return;
+    }
     view.reserve_action::<StopLoading>();
     view.reserve_action::<ForceReload>();
     view.reserve_action::<PrintPage>();

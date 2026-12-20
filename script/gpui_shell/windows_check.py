@@ -473,7 +473,7 @@ class Windows(Driver):
                 break
             time.sleep(10)
         if answer != "pressed":
-            self.log(answer)
+            raise RuntimeError(answer or "the system did not deliver the shortcut")
 
     def release_front(self) -> None:
         answer = windows("front-restore").strip()

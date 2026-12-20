@@ -6,8 +6,9 @@ body{display:flex;align-items:center;justify-content:center}</style>
 <body>Keys</body>
 <script>
 // A web app's own Ctrl+P: the page takes it, so the browser prints nothing. Every other key stays the browser's.
+// The check sends VK_P. On a Russian layout its character is з, but its physical key is still KeyP.
 addEventListener("keydown", (event) => {
-  if (event.ctrlKey && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "p") {
+  if (event.ctrlKey && !event.shiftKey && !event.altKey && (event.code === "KeyP" || event.key.toLowerCase() === "p")) {
     event.preventDefault();
     document.title = "Keys kept ctrl+p";
   }
