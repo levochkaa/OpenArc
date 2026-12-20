@@ -684,7 +684,11 @@ import Testing
         if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             #expect(titleX() == start)
         }
-        try await Task.sleep(for: .milliseconds(250))
+        // A busy main run loop can resume the test before the animation's final frame.
+        let deadline = ContinuousClock.now + .seconds(2)
+        while titleX() != end, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(16))
+        }
         #expect(titleX() == end)
         row.setHovered(false)
         if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
