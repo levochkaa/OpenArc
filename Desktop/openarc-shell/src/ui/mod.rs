@@ -92,6 +92,11 @@ pub(crate) fn keys(text: String) -> &'static str {
 /// The windows' application id: their X11 class on Linux, which the desktop file's `StartupWMClass` names.
 pub(crate) const APP_ID: &str = "openarc";
 
+/// Some Linux window managers substitute "Unnamed Window" for an empty title.
+fn window_title(title: &str) -> &str {
+    if cfg!(target_os = "linux") && title.trim().is_empty() { "OpenArc" } else { title }
+}
+
 /// Binds the shell's keys and sets its menus.
 pub fn install(cx: &mut App) {
     // Windows: the process and its windows take OpenArc's AppUserModelID before any window opens, so the taskbar

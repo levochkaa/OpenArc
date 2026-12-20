@@ -182,7 +182,7 @@ fn open(
         display_id: display.map(|display| display.id()),
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, window_size))),
         titlebar: Some(TitlebarOptions {
-            title: Some("".into()),
+            title: Some(super::window_title("").into()),
             appears_transparent: true,
             traffic_light_position: None,
         }),

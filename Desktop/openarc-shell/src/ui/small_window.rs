@@ -387,7 +387,7 @@ pub(crate) fn open_from(
         display_id,
         window_bounds: Some(WindowBounds::Windowed(frame_in(visible))),
         titlebar: Some(TitlebarOptions {
-            title: Some("".into()),
+            title: Some(super::window_title("").into()),
             appears_transparent: cfg!(target_os = "macos"),
             traffic_light_position: Some(point(px(16.), px(16.))),
         }),
@@ -790,7 +790,7 @@ impl SmallWindow {
         self.close_extension_popup(cx);
         self.permissions.clear(cx);
         self.title.clear();
-        window.set_window_title("");
+        window.set_window_title(super::window_title(""));
         if let Some((page, surface)) = previous {
             crate::ui::window::windows::retire_small_window_page(cx.entity_id(), page, cx);
             surface.release();
@@ -904,7 +904,7 @@ impl SmallWindow {
                 self.url = url;
             }
             PageEvent::TitleChanged(page, title) if self.owns_page(page) => {
-                window.set_window_title(&title);
+                window.set_window_title(super::window_title(&title));
                 self.title = title;
             }
             PageEvent::ReservedKey(page, id) if self.owns_page(page) => dispatch_reserved_key(id, window, cx),
