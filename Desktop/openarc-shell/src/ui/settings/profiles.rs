@@ -10,6 +10,7 @@ use gpui::{
 use openarc_core::{profiles::CoreProfileStore, site_search::CoreSiteSearch};
 
 use super::{SettingsWindow, controls, controls::Colors, picker, prefs, prefs::key, refresh, t, tf, toggle};
+use crate::engine::EngineKind;
 use crate::ui::symbols::{self, Weight};
 
 const SEARCH_ENGINES_URL: &str = "openarc://settings/searchEngines";
@@ -19,8 +20,34 @@ const NOTIFICATIONS_URL: &str = "openarc://settings/content/notifications";
 const SITE_SEARCH_NAME_WIDTH: f32 = 140.;
 const SITE_SEARCH_KEYWORD_WIDTH: f32 = 120.;
 
+/// Settings follow the engine in use, including after a switch or a launch-time fallback.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum DataPages {
+    Chromium,
+    SystemView,
+    ShellOnly,
+}
+
+impl DataPages {
+    fn for_engine(engine: EngineKind) -> Self {
+        match engine {
+            EngineKind::Chrome => Self::Chromium,
+            EngineKind::WebKit => Self::SystemView,
+            EngineKind::Ladybird | EngineKind::None => Self::ShellOnly,
+        }
+    }
+
+    pub(super) fn current() -> Self {
+        Self::for_engine(crate::engine::engines().map_or(EngineKind::None, |engines| engines.active()))
+    }
+
+    pub(super) fn can_clear(self) -> bool {
+        matches!(self, Self::Chromium | Self::SystemView)
+    }
+}
+
 fn system_store(directory: &str) -> Option<String> {
-    if crate::engine::engines()?.active() != crate::engine::EngineKind::WebKit {
+    if DataPages::current() != DataPages::SystemView {
         return None;
     }
     if directory != crate::profiles::WINDOW_PROFILE && !crate::profiles::registered(directory) {
@@ -107,10 +134,10 @@ fn confirm_clear_site_data(directory: String, cx: &mut App) {
 /// Keep the selected directory across the deferred open, including after the Settings window closes.
 pub(super) fn open_data_page(profile: String, url: &'static str, cx: &mut App) {
     cx.defer(move |cx| {
-        if url == CLEAR_DATA_URL
-            && crate::engine::engines().is_some_and(|engines| engines.active() == crate::engine::EngineKind::WebKit)
-        {
-            return confirm_clear_site_data(profile, cx);
+        match DataPages::current() {
+            DataPages::Chromium => {}
+            DataPages::SystemView if url == CLEAR_DATA_URL => return confirm_clear_site_data(profile, cx),
+            _ => return,
         }
         if let Err(error) = crate::ui::window::windows::open_profile_settings(&profile, url, cx) {
             log::error!("cannot open profile settings: {error:#}");
@@ -185,11 +212,12 @@ pub(super) fn render(
     );
     sections.push(div().flex().flex_row().gap(px(12.)).child(new_profile).child(delete_unused).into_any_element());
     let profile = settings_profile(view);
+    let pages = DataPages::current();
     if let Some(picker) = settings_profile_picker(&profile, colors, window, cx) {
         sections.push(picker);
     }
     sections.extend([
-        controls::section(t("browser.settings.search"), search_rows(&profile, colors, window), colors)
+        controls::section(t("browser.settings.search"), search_rows(&profile, pages, colors, window), colors)
             .into_any_element(),
         controls::section(
             t("browser.settings.new_documents.title"),
@@ -217,9 +245,9 @@ pub(super) fn render(
                 .into_any_element(),
         ]);
     }
-    sections.extend([controls::section(
-        t("browser.settings.your_data"),
-        vec![
+    let mut data = Vec::new();
+    if pages == DataPages::Chromium {
+        data.extend([
             controls::link_row(
                 "browser.settings.privacy-and-security",
                 t("browser.settings.profiles.privacy_and_security"),
@@ -232,16 +260,30 @@ pub(super) fn render(
                 colors,
                 data_page(&profile, NOTIFICATIONS_URL),
             ),
-            controls::link_row(
-                "browser.settings.clear-browsing-data",
-                t("browser.settings.profiles.clear_browsing_data"),
+        ]);
+    } else {
+        // The shell remembers camera and microphone decisions for the selected profile.
+        // These engines do not expose Chromium's list of notification exceptions.
+        sections.push(
+            controls::section(
+                t("browser.settings.site_permissions"),
+                super::advanced::site_permissions(&profile, colors),
                 colors,
-                data_page(&profile, CLEAR_DATA_URL),
-            ),
-        ],
-        colors,
-    )
-    .into_any_element()]);
+            )
+            .into_any_element(),
+        );
+    }
+    if pages.can_clear() {
+        data.push(controls::link_row(
+            "browser.settings.clear-browsing-data",
+            t("browser.settings.profiles.clear_browsing_data"),
+            colors,
+            data_page(&profile, CLEAR_DATA_URL),
+        ));
+    }
+    if !data.is_empty() {
+        sections.push(controls::section(t("browser.settings.your_data"), data, colors).into_any_element());
+    }
     sections
 }
 
@@ -706,7 +748,7 @@ fn back_up(directory: &str, name: &str, cx: &mut App) {
     .detach();
 }
 
-fn search_rows(profile: &str, colors: &Colors, window: &Window) -> Vec<AnyElement> {
+fn search_rows(profile: &str, pages: DataPages, colors: &Colors, window: &Window) -> Vec<AnyElement> {
     let settings = prefs::profile_settings(profile);
     let suggestions = {
         let profile = profile.to_owned();
@@ -758,12 +800,15 @@ fn search_rows(profile: &str, colors: &Colors, window: &Window) -> Vec<AnyElemen
         window,
         |id, _| prefs::set_text(key::AI_SEARCH_PROVIDER, Some(id)),
     ));
-    rows.push(controls::link_row(
-        "browser.settings.manage-search",
-        t("browser.settings.manage_search"),
-        colors,
-        data_page(profile, SEARCH_ENGINES_URL),
-    ));
+    // Other engines use the search picker and editable site searches in this pane.
+    if pages == DataPages::Chromium {
+        rows.push(controls::link_row(
+            "browser.settings.manage-search",
+            t("browser.settings.manage_search"),
+            colors,
+            data_page(profile, SEARCH_ENGINES_URL),
+        ));
+    }
     rows
 }
 
@@ -1314,8 +1359,22 @@ fn card_rows(owner: &str, colors: &Colors) -> Vec<AnyElement> {
 
 #[cfg(test)]
 mod tests {
-    use super::{approved_store, archival_reply, available_profiles, profile_reply};
+    use super::{DataPages, EngineKind, approved_store, archival_reply, available_profiles, profile_reply};
     use openarc_core::profiles::{CoreProfile, CoreProfileStore};
+
+    #[test]
+    fn only_chromium_opens_settings_urls_and_only_supported_stores_can_be_cleared() {
+        let chromium = DataPages::for_engine(EngineKind::Chrome);
+        let system = DataPages::for_engine(EngineKind::WebKit);
+        assert_eq!(chromium, DataPages::Chromium);
+        assert_eq!(system, DataPages::SystemView);
+        assert!(chromium.can_clear() && system.can_clear());
+        for engine in [EngineKind::Ladybird, EngineKind::None] {
+            let pages = DataPages::for_engine(engine);
+            assert_eq!(pages, DataPages::ShellOnly);
+            assert!(!pages.can_clear());
+        }
+    }
 
     #[test]
     fn clearing_requires_explicit_consent_to_the_same_store_and_window() {

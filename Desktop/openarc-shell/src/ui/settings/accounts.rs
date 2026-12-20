@@ -1170,7 +1170,9 @@ fn confirm_deletion(window: &mut Window, cx: &mut App) {
                 message: ts("browser.sync.account.delete_message"),
                 confirm: ts("browser.sync.account.delete_confirm"),
                 cancel: ts("browser.sync.account.delete_cancel"),
-                suppression: Some(ts("browser.settings.profiles.clear_browsing_data")),
+                suppression: super::profiles::DataPages::current()
+                    .can_clear()
+                    .then(|| ts("browser.settings.profiles.clear_browsing_data")),
             };
             let style =
                 openarc_native::ConfirmationStyle { icon: Some("trash"), destructive: true, cancel_by_default: true };

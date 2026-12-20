@@ -469,8 +469,8 @@ fn civil_date(days: i64) -> (i64, i64, i64) {
     (year_of_era + era * 400 + i64::from(month <= 2), month, day)
 }
 
-/// The window profile's remembered camera and microphone answers, one row per site with Forget.
-fn site_permissions(profile: &str, colors: &Colors) -> Vec<AnyElement> {
+/// The selected profile's remembered camera and microphone answers, one row per site with Forget.
+pub(super) fn site_permissions(profile: &str, colors: &Colors) -> Vec<AnyElement> {
     use openarc_core::site_permissions::CoreSitePermissionKind;
     let decisions: Vec<_> = prefs::data(key::SITE_PERMISSIONS)
         .map(|data| openarc_core::preferences::site_permission_decisions_read(data.into()))
