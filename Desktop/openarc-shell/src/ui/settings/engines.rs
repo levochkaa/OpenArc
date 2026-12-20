@@ -2,14 +2,7 @@
 
 use gpui::{AnyElement, IntoElement, Window};
 
-use super::{
-    advanced::{RelaunchSetting, relaunch_with},
-    controls,
-    controls::Colors,
-    prefs,
-    prefs::key,
-    refresh, t,
-};
+use super::{controls, controls::Colors, prefs, prefs::key, refresh, t};
 
 use crate::engine::switching::{Availability, EnginePrefs, preferred_engine};
 
@@ -91,7 +84,6 @@ pub(super) fn engine_row(colors: &Colors, window: &Window) -> AnyElement {
                 offer_relaunch(
                     "browser.settings.engine.relaunch.title",
                     "browser.settings.engine.relaunch.message",
-                    RelaunchSetting::Engine,
                     window,
                     cx,
                 );
@@ -125,7 +117,7 @@ fn engine_title(value: &str, title: &str) -> String {
 }
 
 /// Relaunch Now or Later, in a sheet over Settings, as AppKit's `offerRelaunchForEngineChange` does.
-fn offer_relaunch(title: &str, message: &str, setting: RelaunchSetting, window: &mut Window, cx: &mut gpui::App) {
+fn offer_relaunch(title: &str, message: &str, window: &mut Window, cx: &mut gpui::App) {
     let answer = window.prompt(
         gpui::PromptLevel::Info,
         &t(title),
@@ -139,7 +131,10 @@ fn offer_relaunch(title: &str, message: &str, setting: RelaunchSetting, window: 
     );
     cx.spawn(async move |cx| {
         if answer.await == Ok(0) {
-            cx.update(|cx| relaunch_with(Some(setting), cx));
+            cx.update(|cx| {
+                use crate::ui::window::{QuitIntent, windows};
+                windows::request_quit(QuitIntent::ChangeEngine, cx);
+            });
         }
     })
     .detach();

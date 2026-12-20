@@ -599,6 +599,14 @@ impl ResizeHandle {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum QuitIntent {
+    Exit,
+    #[cfg(not(target_os = "macos"))]
+    InstallUpdate,
+    ChangeEngine,
+}
+
 pub struct BrowserWindow {
     #[cfg(target_os = "macos")]
     form_prompt: Option<crate::ui::forms::Prompt>,
@@ -3461,10 +3469,10 @@ impl BrowserWindow {
     }
 
     fn quit(&mut self, _: &Quit, window: &mut Window, cx: &mut Context<Self>) {
-        self.request_quit(false, window, cx);
+        self.request_quit(QuitIntent::Exit, window, cx);
     }
 
-    fn request_quit(&mut self, restart_after_update: bool, window: &mut Window, cx: &mut Context<Self>) {
+    fn request_quit(&mut self, intent: QuitIntent, window: &mut Window, cx: &mut Context<Self>) {
         use crate::ui::settings::{prefs, t};
         use openarc_core::quit_warning::{CoreQuitWarning, quit_warning};
         thread_local! {
@@ -3477,19 +3485,20 @@ impl BrowserWindow {
         // The Mac app quits to put an update in place, or to start the build now on disk: the toast's Restart was
         // the answer already, as in the AppKit interface.
         if openarc_native::updates::installing() {
-            self.quit_stored(restart_after_update, window, cx);
+            self.quit_stored(intent, window, cx);
             return;
         }
         // Downloads under way in any window would be cancelled, so Quit asks about them first; Settings' Warn Before
         // Quitting asks while tabs are open. One sheet on the window, as the Mac app's quit warning.
         let warning = quit_warning(
-            prefs::flag(prefs::key::WARN_BEFORE_QUITTING, true),
+            // The engine dialog already asked to restart. Downloads still need a separate warning.
+            intent != QuitIntent::ChangeEngine && prefs::flag(prefs::key::WARN_BEFORE_QUITTING, true),
             self.session.tabs().len() as u64,
             u64::from(self.download_history.read(cx).has_active_downloads() || windows::downloads_active(cx)),
         );
         let (title, message) = match warning {
             CoreQuitWarning::None => {
-                self.quit_stored(restart_after_update, window, cx);
+                self.quit_stored(intent, window, cx);
                 return;
             }
             CoreQuitWarning::Downloads => {
@@ -3508,7 +3517,7 @@ impl BrowserWindow {
             let quits = answer.await == Ok(0);
             ASKING.set(false);
             if quits {
-                this.update_in(cx, |this, window, cx| this.quit_stored(restart_after_update, window, cx)).ok();
+                this.update_in(cx, |this, window, cx| this.quit_stored(intent, window, cx)).ok();
             }
         })
         .detach();
@@ -3516,17 +3525,20 @@ impl BrowserWindow {
 
     /// Quits once every window's session is stored; while one cannot be saved, asks whether to save again or to
     /// quit without what is not stored.
-    fn quit_stored(&mut self, restart_after_update: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let again = move |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
-            this.quit_stored(restart_after_update, window, cx)
-        };
+    fn quit_stored(&mut self, intent: QuitIntent, window: &mut Window, cx: &mut Context<Self>) {
+        let again =
+            move |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| this.quit_stored(intent, window, cx);
         if self.stored_or_asks(true, again, window, cx) {
             // A cancelled warning or session recovery must not turn a later ordinary Quit into Restart.
-            #[cfg(not(target_os = "macos"))]
-            if restart_after_update {
-                crate::ui::updates::mark_relaunch(cx);
+            match intent {
+                QuitIntent::Exit => self.quit_now(cx),
+                #[cfg(not(target_os = "macos"))]
+                QuitIntent::InstallUpdate => {
+                    crate::ui::updates::mark_relaunch(cx);
+                    self.quit_now(cx);
+                }
+                QuitIntent::ChangeEngine => crate::ui::settings::advanced::relaunch_engine(cx),
             }
-            self.quit_now(cx);
         }
     }
 

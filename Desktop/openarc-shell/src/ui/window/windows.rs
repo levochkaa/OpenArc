@@ -2738,10 +2738,10 @@ fn quit(cx: &mut App) {
 /// in front quits as its Quit does, warning about open tabs and saving the session; without one, the app's front
 /// window takes the Quit action, and an app without windows quits at once.
 pub(crate) fn quit_on_request(cx: &mut App) {
-    request_quit(false, cx);
+    request_quit(super::QuitIntent::Exit, cx);
 }
 
-pub(crate) fn request_quit(restart_after_update: bool, cx: &mut App) {
+pub(crate) fn request_quit(intent: super::QuitIntent, cx: &mut App) {
     let entries: Vec<WindowHandle<BrowserWindow>> = cx
         .try_global::<Windows>()
         .map(|windows| windows.entries.iter().map(|entry| entry.handle).collect())
@@ -2752,7 +2752,17 @@ pub(crate) fn request_quit(restart_after_update: bool, cx: &mut App) {
         .find_map(|window| entries.iter().find(|entry| entry.window_id() == window.window_id()).copied())
         .or_else(|| entries.first().copied());
     if let Some(handle) = front {
-        handle.update(cx, |view, window, cx| view.request_quit(restart_after_update, window, cx)).ok();
+        handle
+            .update(cx, |view, window, cx| {
+                if intent == super::QuitIntent::ChangeEngine {
+                    // Settings may cover the browser that owns the download and recovery prompts.
+                    window.activate_window();
+                }
+                view.request_quit(intent, window, cx);
+            })
+            .ok();
+    } else if intent == super::QuitIntent::ChangeEngine {
+        crate::ui::settings::advanced::relaunch_engine(cx);
     } else if let Some(window) = stack.first() {
         window.update(cx, |_, window, cx| window.dispatch_action(Box::new(super::Quit), cx)).ok();
     } else {

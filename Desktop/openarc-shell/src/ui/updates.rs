@@ -379,7 +379,9 @@ mod desktop {
         match &desktop.state {
             State::Ready(_) => {
                 // Carry Restart through the quit prompts. Only the accepted request may set relaunch.
-                cx.defer(|cx| crate::ui::window::windows::request_quit(true, cx));
+                cx.defer(|cx| {
+                    crate::ui::window::windows::request_quit(crate::ui::window::QuitIntent::InstallUpdate, cx)
+                });
             }
             State::Notice(page) => {
                 let page = page.clone();

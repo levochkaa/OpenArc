@@ -48,29 +48,25 @@ impl Request {
 /// `--openarc-shell-open=` (how the Chrome engine's process receives them), `--new-window`, `--incognito`, and the
 /// jump list's and desktop file's `--new-tab`, `--show-small-windows`, `--close-small-windows`.
 pub(crate) fn requests(args: &[String], current_dir: Option<&std::path::Path>) -> Vec<Request> {
-    let mut requests = Vec::new();
-    for arg in args.iter().skip(1) {
-        if arg == "--new-window" {
-            requests.push(Request::NewWindow);
-        } else if arg == "--incognito" {
-            requests.push(Request::NewIncognitoWindow);
-        } else if let Some(task) = arg.strip_prefix("--openarc-shell-task=") {
-            if let Some(request) = Request::parse(task).filter(|request| !matches!(request, Request::Open(_))) {
-                requests.push(request);
+    args.iter().skip(1).filter_map(|arg| launch_request(arg, current_dir)).collect()
+}
+
+/// One-shot requests must not be replayed when an engine change relaunches the browser.
+pub(crate) fn launch_request(arg: &str, current_dir: Option<&std::path::Path>) -> Option<Request> {
+    match arg {
+        "--new-window" => Some(Request::NewWindow),
+        "--incognito" => Some(Request::NewIncognitoWindow),
+        "--new-tab" => Some(Request::NewTab),
+        "--show-small-windows" => Some(Request::ShowSmallWindows),
+        "--close-small-windows" => Some(Request::CloseSmallWindows),
+        _ if !arg.starts_with('-') && !arg.is_empty() => Some(Request::Open(address(arg, current_dir))),
+        _ => {
+            if let Some(task) = arg.strip_prefix("--openarc-shell-task=") {
+                return Request::parse(task).filter(|request| !matches!(request, Request::Open(_)));
             }
-        } else if arg == "--new-tab" {
-            requests.push(Request::NewTab);
-        } else if arg == "--show-small-windows" {
-            requests.push(Request::ShowSmallWindows);
-        } else if arg == "--close-small-windows" {
-            requests.push(Request::CloseSmallWindows);
-        } else if let Some(url) = arg.strip_prefix("--openarc-shell-open=") {
-            requests.push(Request::Open(url.into()));
-        } else if !arg.starts_with('-') && !arg.is_empty() {
-            requests.push(Request::Open(address(arg, current_dir)));
+            arg.strip_prefix("--openarc-shell-open=").map(|url| Request::Open(url.into()))
         }
     }
-    requests
 }
 
 /// A command line's argument as an address: an existing file's `file://` address, else the argument as it is.

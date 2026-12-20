@@ -282,15 +282,19 @@ pub(crate) fn relaunch(cx: &mut gpui::App) {
 
 /// The setting that prompted a relaunch. Restoring a session keeps the launch's engine override.
 #[derive(Clone, Copy)]
-pub(super) enum RelaunchSetting {
+enum RelaunchSetting {
     Engine,
 }
 
-pub(super) fn relaunch_with(setting: Option<RelaunchSetting>, cx: &mut gpui::App) {
+/// Called only once the browser has finished its download and session checks.
+pub(crate) fn relaunch_engine(cx: &mut gpui::App) {
+    relaunch_with(Some(RelaunchSetting::Engine), cx);
+}
+
+fn relaunch_with(setting: Option<RelaunchSetting>, cx: &mut gpui::App) {
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = setting;
-        match relaunch_program() {
+        match relaunch_program(setting) {
             Ok(()) => cx.quit(),
             Err(error) => log::error!("cannot relaunch: {error}"),
         }
@@ -304,7 +308,7 @@ pub(super) fn relaunch_with(setting: Option<RelaunchSetting>, cx: &mut gpui::App
 /// switches Chrome was given. The launch engine is the one Settings pick (`openarc-desktop`'s `main`), so a
 /// `--openarc-engine=` of this launch stays behind.
 #[cfg(not(target_os = "macos"))]
-fn relaunch_program() -> std::io::Result<()> {
+fn relaunch_program(setting: Option<RelaunchSetting>) -> std::io::Result<()> {
     let program = std::env::current_exe()?;
     let name = if cfg!(windows) { "openarc.exe" } else { "openarc" };
     let folder = program.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
@@ -314,12 +318,15 @@ fn relaunch_program() -> std::io::Result<()> {
         .into_iter()
         .skip(1)
         .filter(|argument| {
-            !argument.starts_with("--openarc-engine=")
-                && (!in_chrome
-                    || argument.starts_with("--openarc-shell-")
-                    || argument == "--no-activate"
-                    || argument.starts_with("--runtime-suffix=")
-                    || argument.starts_with("--load-extension="))
+            let keep = match setting {
+                Some(RelaunchSetting::Engine) => engine_restart_argument(argument),
+                None => !argument.starts_with("--openarc-engine="),
+            };
+            keep && (!in_chrome
+                || argument.starts_with("--openarc-shell-")
+                || argument == "--no-activate"
+                || argument.starts_with("--runtime-suffix=")
+                || argument.starts_with("--load-extension="))
         })
         .collect();
     let pid = std::process::id().to_string();
@@ -350,20 +357,20 @@ fn relaunch_program() -> std::io::Result<()> {
     Ok(())
 }
 
+/// Tabs are restored from storage. A launch URL or jump-list action has already been handled.
+fn engine_restart_argument(arg: &str) -> bool {
+    arg.starts_with('-')
+        && !arg.starts_with("--openarc-engine=")
+        && crate::instance::launch_request(arg, None).is_none()
+}
+
 #[cfg(target_os = "macos")]
 fn relaunch_arguments(
     command: &mut std::process::Command,
     arguments: impl Iterator<Item = std::ffi::OsString>,
     setting: Option<RelaunchSetting>,
 ) {
-    let prefix = match setting {
-        Some(RelaunchSetting::Engine) => "--openarc-engine=",
-        None => {
-            command.args(arguments);
-            return;
-        }
-    };
-    command.args(arguments.filter(|arg| !arg.as_encoded_bytes().starts_with(prefix.as_bytes())));
+    command.args(arguments.filter(|arg| setting.is_none() || arg.to_str().is_some_and(engine_restart_argument)));
 }
 
 #[cfg(target_os = "macos")]
@@ -914,14 +921,31 @@ fn performance_rows(view: &mut SettingsWindow, colors: &Colors, cx: &mut Context
 
 #[cfg(all(test, target_os = "macos"))]
 #[test]
-fn relaunch_only_drops_overrides_for_the_changed_setting() {
-    let engines = ["--openarc-engine=ladybird", "--openarc-engine=webkit"];
-    let other =
-        ["--runtime-suffix=copy", "--no-activate", "file:///a b/--openarc-engine=webkit", "--openarc-engine-log"];
+fn engine_restart_restores_tabs_without_opening_launch_links_twice() {
+    let engines = ["--openarc-engine=ladybird", "--openarc-engine=webkit", "file:///a b/--openarc-engine=webkit"];
+    let other = ["--runtime-suffix=copy", "--no-activate", "--openarc-engine-log"];
     let all = [engines.as_slice(), &other].concat();
     for (setting, expected) in [(Some(RelaunchSetting::Engine), other.to_vec()), (None, all.clone())] {
         let mut command = std::process::Command::new("/bin/sh");
         relaunch_arguments(&mut command, all.iter().map(std::ffi::OsString::from), setting);
         assert_eq!(command.get_args().collect::<Vec<_>>(), expected);
+    }
+}
+
+#[test]
+fn engine_restart_keeps_runtime_flags_but_does_not_repeat_window_requests() {
+    for arg in [
+        "--new-tab",
+        "--incognito",
+        "--openarc-shell-task=new-window",
+        "--openarc-shell-open=https://example.test/",
+        "file:///tmp/test",
+        "https://example.test",
+        "--openarc-engine=webkit",
+    ] {
+        assert!(!engine_restart_argument(arg), "{arg}");
+    }
+    for arg in ["--runtime-suffix=test", "--no-activate", "--openarc-shell-log=debug"] {
+        assert!(engine_restart_argument(arg), "{arg}");
     }
 }
