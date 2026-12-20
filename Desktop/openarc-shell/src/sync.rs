@@ -208,13 +208,18 @@ pub enum SyncCommand {
 #[derive(Default)]
 pub struct SaveWatch {
     failed: bool,
+    /// A save of this window ended before.
+    noted: bool,
 }
 
 impl SaveWatch {
     /// A save ended. Sync stops at the first failure; once a save takes again it goes on, and what was saved goes
-    /// up.
+    /// up. A window's first save that takes lets sync go on too: the window that saved before it may have closed
+    /// while its saves failed.
     pub fn note(&mut self, saved: bool) -> Vec<SyncCommand> {
+        let first = !std::mem::replace(&mut self.noted, true);
         match (std::mem::replace(&mut self.failed, !saved), saved) {
+            (false, true) if first => vec![SyncCommand::PersistenceBlocked(false), SyncCommand::LocalSaved],
             (false, true) => vec![SyncCommand::LocalSaved],
             (true, true) => vec![SyncCommand::PersistenceBlocked(false), SyncCommand::LocalSaved],
             (false, false) => vec![SyncCommand::PersistenceBlocked(true)],
@@ -452,6 +457,11 @@ mod tests {
     #[test]
     fn a_failed_save_stops_sync_once_and_the_next_good_one_lets_it_go_on() {
         let mut watch = SaveWatch::default();
+        // The window before this one may have closed while its saves failed.
+        assert!(matches!(
+            watch.note(true).as_slice(),
+            [SyncCommand::PersistenceBlocked(false), SyncCommand::LocalSaved]
+        ));
         assert!(matches!(watch.note(true).as_slice(), [SyncCommand::LocalSaved]));
         assert!(matches!(watch.note(false).as_slice(), [SyncCommand::PersistenceBlocked(true)]));
         assert!(watch.failed() && watch.note(false).is_empty());

@@ -139,6 +139,8 @@ pub struct ChangeSpaceProfile(pub String);
 const SAVE_DELAY: Duration = Duration::from_millis(800);
 /// How long after a failed save of the session the next try comes.
 const SAVE_RETRY_DELAY: Duration = Duration::from_secs(5);
+/// The control file's `save-failure on`: a session's saves fail as they do on a full disk, for the checks.
+pub(super) static SAVES_REFUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// How long a page made under a note or an Easel waits for its empty page before it goes on to the address asked for.
 const EDITOR_EXIT_TIMEOUT: Duration = Duration::from_secs(3);
 /// The Mac app's setting that asks before a Space or tabs change profile (`confirmsProfileMoves`).
@@ -1187,7 +1189,11 @@ impl BrowserWindow {
         self.session.prune_today_groups();
         // A window besides the first hands its session to that one, which saves it.
         if let Some(storage) = self.storage.as_ref().filter(|_| !self.windows.additional) {
-            let saved = storage.save_moved(self.session.snapshot(), self.session.sync_moves());
+            let saved = if SAVES_REFUSED.load(std::sync::atomic::Ordering::Relaxed) {
+                Err(anyhow::anyhow!("the control file refuses the save"))
+            } else {
+                storage.save_moved(self.session.snapshot(), self.session.sync_moves())
+            };
             match &saved {
                 Ok(()) => {
                     self.session.clear_sync_moves();
@@ -3276,7 +3282,7 @@ impl BrowserWindow {
         // The Mac app quits to put an update in place, or to start the build now on disk: the toast's Restart was
         // the answer already, as in the AppKit interface.
         if openarc_native::updates::installing() {
-            self.quit_now(cx);
+            self.quit_stored(window, cx);
             return;
         }
         // Downloads under way in any window would be cancelled, so Quit asks about them first; Settings' Warn Before
@@ -3288,7 +3294,7 @@ impl BrowserWindow {
         );
         let (title, message) = match warning {
             CoreQuitWarning::None => {
-                self.quit_now(cx);
+                self.quit_stored(window, cx);
                 return;
             }
             CoreQuitWarning::Downloads => {
@@ -3303,14 +3309,23 @@ impl BrowserWindow {
         let cancel = t("browser.settings.quit_warning.cancel");
         let answer =
             window.prompt(gpui::PromptLevel::Warning, &title, Some(&message), &[quit.as_str(), cancel.as_str()], cx);
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             let quits = answer.await == Ok(0);
             ASKING.set(false);
             if quits {
-                this.update(cx, |this, cx| this.quit_now(cx)).ok();
+                this.update_in(cx, |this, window, cx| this.quit_stored(window, cx)).ok();
             }
         })
         .detach();
+    }
+
+    /// Quits once every window's session is stored; while one cannot be saved, asks whether to save again or to
+    /// quit without what is not stored.
+    fn quit_stored(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let again = |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| this.quit_stored(window, cx);
+        if self.stored_or_asks(true, again, window, cx) {
+            self.quit_now(cx);
+        }
     }
 
     pub(super) fn quit_now(&mut self, cx: &mut Context<Self>) {

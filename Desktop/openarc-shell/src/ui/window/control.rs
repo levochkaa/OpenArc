@@ -640,6 +640,16 @@ impl BrowserWindow {
                 crate::ui::updates::set_simulated_idle(argument == "on");
                 "ok".to_owned()
             }
+            // `save-failure <on|off>`: the session's saves fail, as on a full disk, until `off`; the window saves
+            // at once either way, so `state` tells whether its session is stored.
+            "save-failure" => {
+                super::SAVES_REFUSED.store(argument == "on", std::sync::atomic::Ordering::Relaxed);
+                self.save_now();
+                if self.save_watch.failed() {
+                    self.schedule_save_retry(cx);
+                }
+                "ok".to_owned()
+            }
             "media" => if self.tab_media.active() { "playing" } else { "none" }.to_owned(),
             // The chat's Settings commands ("installAgent", "signIn", …), as its buttons run them.
             "chat" => {
@@ -1073,6 +1083,7 @@ impl BrowserWindow {
         let (chat_presentation, chat_width) = self.chat_presentation();
         let extras = format!("{extras},\"chat_presentation\":\"{chat_presentation}\",\"chat_width\":{chat_width}");
         let extras = format!("{extras},\"tooltips\":{}", crate::ui::tooltip::on_screen());
+        let extras = format!("{extras},\"session_unsaved\":{}", self.save_watch.failed());
         let extras = format!(
             "{extras},\"chat_shown\":{},\"chat\":{},\"chat_field\":{},\"chat_pages\":{}",
             self.chat_shown(),

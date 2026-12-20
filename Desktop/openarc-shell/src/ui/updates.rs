@@ -419,6 +419,10 @@ mod desktop {
                 if !openarc_core::idle_install::idle_install_due(state) {
                     return false;
                 }
+                // The relaunch would lose a session that cannot be saved, and nobody is there to be asked.
+                if crate::ui::window::windows::unsaved(cx) {
+                    return false;
+                }
                 log::info!("installing the downloaded update while the computer is idle");
                 cx.global_mut::<Desktop>().relaunch = true;
                 crate::ui::window::windows::quit_for_update(cx);

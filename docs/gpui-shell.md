@@ -659,7 +659,8 @@ slot.
   not depend on it (`openarc_update::SERVER`).
   A window's save names the tabs and folders a drop moved; while a save fails sync stops and the window writes
   again every 5 seconds; a close whose Archive write fails puts the tab back; Undo of a removed tab gives it a new
-  identity ([session-recovery.md](session-recovery.md)). `script/test_shell_sync.sh` runs these paths against the
+  identity; closing a profile's last window or quitting while its session is not stored asks Cancel, Retry or
+  Close Without Saving ([session-recovery.md](session-recovery.md)). `script/test_shell_sync.sh` runs these paths against the
   server ([sync-protocol.md](sync-protocol.md#verification-against-the-server)).
 - Updates on Windows and Linux: the updater (`Desktop/openarc-update`, `ui/updates.rs`) installs a Windows build the
   installer put in place ([releasing.md](releasing.md#windows)), and the Linux AppImage replaces itself, while a .deb or

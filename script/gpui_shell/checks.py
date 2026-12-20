@@ -455,6 +455,7 @@ def scenario(driver: Driver) -> list[Step]:
         *gesture_steps(driver),
         *floating_panel_steps(driver, open_location),
         *person_steps(driver, open_location),
+        *unsaved_close_steps(driver),
         *small_gaps_steps(driver, open_location),
         *engine_steps(driver, open_location, find),
         *input_method_steps(driver, open_location),
@@ -762,6 +763,55 @@ def gesture_steps(driver: Driver) -> list[Step]:
         ("gesture-spaces-swipe-close", play(library, gesture_swipe(-48), "gesture-spaces-swipe-close"),
          closed("gesture-spaces-swipe-close")),
         ("gesture-done", fewer_spaces, closed()),
+    ]
+
+
+UNSAVED_QUESTION = "Close Without Saving Your Changes?"
+
+
+def unsaved_close_steps(driver: Driver) -> list[Step]:
+    """A session that cannot be saved: closing the profile's last window, and Quit, ask before they lose it, save
+    again on Retry and stay on Cancel (`windows/unsaved_close.rs`). The control file's `save-failure` makes the
+    session's saves fail. Close Without Saving ends the app, so the scenario does not press it."""
+    def refuse():
+        driver.command("save-failure on")
+        time.sleep(0.5)
+
+    def allow():
+        driver.command("save-failure off")
+        time.sleep(0.5)
+
+    def asked() -> bool:
+        return wait(lambda: driver.state().get("dialog") == UNSAVED_QUESTION, 5)
+
+    def close():
+        driver.command("action openarc::CloseWindow")
+        asked()
+
+    def quit_app():
+        driver.command("action openarc::Quit")
+        # Warn Before Quitting asks first while tabs are open.
+        if wait(lambda: driver.state().get("dialog") == "Quit OpenArc?", 2):
+            driver.command("dialog-press Quit")
+        asked()
+
+    def answer(label: str):
+        def run():
+            driver.command(f"dialog-press {label}")
+            # Retry saves again and, while that fails, asks again.
+            time.sleep(1.5)
+        return run
+
+    return [
+        ("unsaved-refused", refuse, dict(session_unsaved=True, dialog=None)),
+        ("unsaved-close-asks", close, dict(dialog=UNSAVED_QUESTION)),
+        ("unsaved-close-cancelled", answer("Cancel"), dict(dialog=None, session_unsaved=True, sidebar=True)),
+        ("unsaved-close-asks-again", close, dict(dialog=UNSAVED_QUESTION)),
+        ("unsaved-retry-asks-again", answer("Retry"), dict(dialog=UNSAVED_QUESTION, session_unsaved=True)),
+        ("unsaved-retry-cancelled", answer("Cancel"), dict(dialog=None)),
+        ("unsaved-quit-asks", quit_app, dict(dialog=UNSAVED_QUESTION)),
+        ("unsaved-quit-cancelled", answer("Cancel"), dict(dialog=None, session_unsaved=True)),
+        ("unsaved-saved-again", allow, dict(session_unsaved=False, dialog=None)),
     ]
 
 

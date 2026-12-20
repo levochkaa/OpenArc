@@ -21,6 +21,7 @@ use crate::{
 };
 
 mod private_close;
+mod unsaved_close;
 
 actions!(openarc, [NewWindow, NewIncognitoWindow, NewBlankWindow]);
 
@@ -66,6 +67,7 @@ pub(super) struct WindowRole {
     /// Full screen with the sidebar away: the page fills the screen, as AppKit's `pageFillsScreen`.
     pub(super) fills_screen: bool,
     download_close: private_close::DownloadClose,
+    unsaved_close: unsaved_close::UnsavedClose,
 }
 
 /// The Mac app's record of one window besides the first, as JSON in its defaults.
@@ -2148,6 +2150,12 @@ pub(crate) fn save_pending(cx: &mut App) {
     }
 }
 
+/// Whether any window could not save its session.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn unsaved(cx: &App) -> bool {
+    browser_windows(cx).iter().any(|handle| handle.read(cx).is_ok_and(|view| view.save_watch.failed()))
+}
+
 /// Whether a window of the profile could not save its session.
 pub(crate) fn save_failed(cx: &mut App) -> bool {
     syncing_windows(cx).iter().any(|handle| handle.read(cx).is_ok_and(|view| view.save_watch.failed()))
@@ -3208,6 +3216,15 @@ impl BrowserWindow {
                 false
             }
             Decision::Close(ids) => {
+                let approved = ids.clone();
+                let again = move |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+                    if this.request_close(&approved, window, cx) {
+                        window.remove_window();
+                    }
+                };
+                if !self.stored_or_asks(false, again, window, cx) {
+                    return false;
+                }
                 for id in ids {
                     self.cancel_download(id, cx);
                 }
@@ -3215,6 +3232,87 @@ impl BrowserWindow {
                 true
             }
         }
+    }
+
+    /// Whether a closure may go on: every session it ends is stored, or the person chose to lose what is not
+    /// (the Mac app's `BrowserSessionClosureGuard`). Otherwise the window asks, once, and `again` runs after Retry
+    /// or Close Without Saving. `quitting`: the app quits, which ends every window's session.
+    pub(super) fn stored_or_asks(
+        &mut self,
+        quitting: bool,
+        again: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        use crate::ui::settings::strings::t;
+        use gpui::PromptButton;
+        use unsaved_close::{Decision, UnsavedClose};
+
+        let stored = self.closure_stored(quitting, cx);
+        match self.windows.unsaved_close.request(stored) {
+            Decision::Close => true,
+            Decision::Wait => false,
+            Decision::Ask => {
+                let buttons = [
+                    PromptButton::cancel(t("browser.action.cancel")),
+                    PromptButton::new(t("browser.session.recovery.retry")),
+                    PromptButton::destructive(t("browser.session.recovery.close_without_saving")),
+                ];
+                let answer = window.prompt(
+                    gpui::PromptLevel::Warning,
+                    &t("browser.session.recovery.close_title"),
+                    Some(&t("browser.session.recovery.close_message")),
+                    &buttons,
+                    cx,
+                );
+                cx.spawn_in(window, async move |this, cx| {
+                    let answer = UnsavedClose::answer_at(answer.await.ok());
+                    this.update_in(cx, |this, window, cx| {
+                        if this.windows.unsaved_close.answer(answer) {
+                            again(this, window, cx);
+                        }
+                    })
+                    .ok();
+                })
+                .detach();
+                false
+            }
+        }
+    }
+
+    /// Saves the sessions a closure ends and says whether all of them are stored: this window's when no other
+    /// window of its profile keeps it, every window's as the app quits. A save that fails is tried again as before.
+    fn closure_stored(&mut self, quitting: bool, cx: &mut Context<Self>) -> bool {
+        let this = cx.entity_id();
+        let mut stored = true;
+        if self.storage.is_some() && (quitting || peers(this, cx).is_empty()) {
+            stored = self.save_for_closure(cx);
+        }
+        if quitting {
+            let others: Vec<WindowHandle<BrowserWindow>> = cx
+                .try_global::<Windows>()
+                .map(|windows| {
+                    windows
+                        .entries
+                        .iter()
+                        .filter(|entry| entry.view.entity_id() != this)
+                        .map(|entry| entry.handle)
+                        .collect()
+                })
+                .unwrap_or_default();
+            for handle in others {
+                stored &= handle.update(cx, |view, _, cx| view.save_for_closure(cx)).unwrap_or(true);
+            }
+        }
+        stored
+    }
+
+    fn save_for_closure(&mut self, cx: &mut Context<Self>) -> bool {
+        self.save_now();
+        if self.save_watch.failed() {
+            self.schedule_save_retry(cx);
+        }
+        !self.save_watch.failed()
     }
 
     /// The window is closing. The last one saves and leaves its pages to the engine, which closes them as the app
