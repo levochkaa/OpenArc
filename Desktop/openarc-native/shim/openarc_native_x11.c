@@ -601,6 +601,19 @@ static int RootGeometry(Display* display, Window window, int* geometry) {
   return attributes.map_state == IsViewable ? 1 : 2;
 }
 
+// A reparenting window manager places the client inside a frame. Translate the client's origin, not the frame's.
+int oa_native_x11_client_origin(uint64_t owner, int* x, int* y) {
+  Display* display = HolderDisplay();
+  if (!display || !owner) {
+    return 0;
+  }
+  Window child;
+  XErrorHandler previous = XSetErrorHandler(IgnoreErrors);
+  int translated = XTranslateCoordinates(display, (Window)owner, DefaultRootWindow(display), 0, 0, x, y, &child);
+  XSetErrorHandler(previous);
+  return translated;
+}
+
 /// Puts `overlay` where `target` is on the screen, the same size, and over it: 1 while the target shows, 2 while it
 /// exists unshown (the overlay is unmapped), 0 once it is gone. `geometry` gets the target's root x, y, width and
 /// height in pixels.

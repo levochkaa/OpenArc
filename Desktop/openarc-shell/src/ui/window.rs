@@ -1521,7 +1521,7 @@ impl BrowserWindow {
                 // On the browser window's display: GPUI places a window on the main one otherwise.
                 display_id: window.display(cx).map(|display| display.id()),
                 window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                    window.bounds().origin + point(x, y),
+                    crate::platform::popup_origin(window) + point(x, y),
                     size(downloads::WIDTH, height),
                 ))),
                 titlebar: None,
@@ -1638,7 +1638,7 @@ impl BrowserWindow {
                 // On the browser window's display: GPUI places a window on the main one otherwise.
                 display_id: window.display(cx).map(|display| display.id()),
                 window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                    window.bounds().origin + point(x, y),
+                    crate::platform::popup_origin(window) + point(x, y),
                     size(password_prompt::WIDTH, height),
                 ))),
                 titlebar: None,
@@ -3410,7 +3410,7 @@ impl BrowserWindow {
             // On the browser window's display: GPUI places a window on the main one otherwise.
             display_id: window.display(cx).map(|display| display.id()),
             window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                window.bounds().origin + point(x, y),
+                crate::platform::popup_origin(window) + point(x, y),
                 size(find_bar::WIDTH, find_bar::HEIGHT),
             ))),
             titlebar: None,
@@ -3701,6 +3701,9 @@ impl BrowserWindow {
     ) -> Option<WindowHandle<CommandBar>> {
         // Windows rounds a window's corners by 8 pt, less than the panel's: its window is clear around the panel,
         // which draws its own corners, as over the page on the Mac.
+        #[cfg(target_os = "linux")]
+        let clear = crate::platform::native_window(window).is_null() || openarc_native::x11_compositing();
+        #[cfg(not(target_os = "linux"))]
         let clear = cfg!(target_os = "windows");
         bar.update(cx, |bar, _| {
             bar.in_popup = true;
@@ -3711,7 +3714,7 @@ impl BrowserWindow {
         let margin = bar.read(cx).popup_margin();
         let (x, top) = (x - margin.left, top - margin.top);
         let bounds = Bounds::new(
-            window.bounds().origin + point(x, top),
+            crate::platform::popup_origin(window) + point(x, top),
             size(width + margin.left + margin.right, height + margin.top + margin.bottom),
         );
         let options = WindowOptions {
@@ -4935,9 +4938,12 @@ impl Render for BrowserWindow {
         }
         // An incognito window is a dark slate, set apart from the profile's windows.
         let theme = Theme::for_browser_window(window, self.is_incognito());
-        // The window takes the shown page's title, or the Space's without one, as the AppKit window does (the Window
-        // menu lists it so).
-        let title = self.session.shown_tab().map_or_else(|| self.title_without_tab(), |tab| tab.display_title());
+        // Linux already shows the page title in the toolbar just under the system title bar.
+        let title = if cfg!(target_os = "linux") && !self.is_incognito() {
+            "OpenArc".to_owned()
+        } else {
+            self.session.shown_tab().map_or_else(|| self.title_without_tab(), |tab| tab.display_title())
+        };
         if self.window_title != title {
             window.set_window_title(&title);
             self.window_title = title;

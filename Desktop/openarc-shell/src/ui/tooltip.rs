@@ -281,7 +281,7 @@ fn show<V: HasTooltips>(
     let bubble = measure(&content, window);
     // Below and right of the anchor's middle, kept on the screen.
     let x_fraction = if target == TooltipTarget::Row { ROW_ANCHOR_X } else { BUTTON_ANCHOR_X };
-    let origin = window.bounds().origin;
+    let origin = crate::platform::popup_origin(window);
     let gap = px(VERTICAL_GAP);
     let mut top_left = origin
         + match content.placement {
@@ -329,6 +329,15 @@ fn show<V: HasTooltips>(
     // Over its window, at its level: covered where the window is.
     let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
     let opened = cx.open_window_sync(options, move |popup, cx| {
+        #[cfg(target_os = "linux")]
+        {
+            let mut corners = [bubble.height / 2.; 4];
+            if content.placement == Placement::BelowLeading {
+                corners = [px(CORNER); 4];
+                corners[usize::from(mirrored)] = px(TOP_LEADING_CORNER);
+            }
+            crate::platform::x11_shape::clip_popup(popup, Bounds::new(point(margin, margin), bubble), corners);
+        }
         crate::platform::ignore_mouse(popup);
         crate::platform::attach_child_window(parent, popup);
         cx.new(|_| TooltipView { content, theme, bubble, mirrored, opacity: Animated::new(1.) })

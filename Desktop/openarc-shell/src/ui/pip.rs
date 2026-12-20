@@ -1338,7 +1338,7 @@ impl Render for PipOverlay {
             } else {
                 shapes.extend(self.progress_rect.into_iter().chain(self.volume_rect).map(|r| (r, 5.)));
             }
-            if native::clip(window, shapes) {
+            if crate::platform::x11_shape::clip(window, shapes) {
                 // XShape cuts out the corners. Paint under the controls only, never over the whole video.
                 root = root.children(shapes.iter().map(|(rect, _)| {
                     div()

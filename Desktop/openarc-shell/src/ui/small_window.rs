@@ -169,7 +169,11 @@ pub fn launch(cx: &mut App) {
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
-        window_background: gpui::WindowBackgroundAppearance::Opaque,
+        window_background: if cfg!(target_os = "linux") {
+            gpui::WindowBackgroundAppearance::Transparent
+        } else {
+            gpui::WindowBackgroundAppearance::Opaque
+        },
         app_id: Some(crate::ui::APP_ID.into()),
         ..WindowOptions::default()
     };

@@ -202,6 +202,8 @@ pub struct CommandBar {
     /// Whether that window is clear around the panel, which then draws its own corners and border: Windows rounds a
     /// window's corners less than the panel's.
     pub clear_popup: bool,
+    #[cfg(target_os = "linux")]
+    clipped_size: Option<(gpui::Size<Pixels>, f32)>,
     /// The standalone launcher and small window search have an explicit close button.
     pub(super) shows_close_button: bool,
     /// Page icons can consult the shared profile or send a page's address to the icon service.
@@ -372,6 +374,8 @@ impl CommandBar {
             width: theme::COMMAND_BAR_WIDTH,
             in_popup: false,
             clear_popup: false,
+            #[cfg(target_os = "linux")]
+            clipped_size: None,
             shows_close_button: false,
             show_page_icons: true,
             compact: false,
@@ -1541,6 +1545,18 @@ impl Focusable for CommandBar {
 impl Render for CommandBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
+        #[cfg(target_os = "linux")]
+        if self.in_popup && !self.clear_popup {
+            let size = (window.viewport_size(), window.scale_factor());
+            if self.clipped_size != Some(size) {
+                crate::platform::x11_shape::clip_popup(
+                    window,
+                    gpui::Bounds::new(gpui::Point::default(), size.0),
+                    [CORNER_RADIUS; 4],
+                );
+                self.clipped_size = Some(size);
+            }
+        }
         // The field shows the selected row's symbol once something is typed.
         let field_symbol = match self.suggestions.get(self.selected) {
             _ if self.query(cx).is_empty() || self.answer_selected() => "magnifyingglass",
@@ -1667,6 +1683,8 @@ impl Render for CommandBar {
                 }];
                 if self.in_popup && self.clear_popup {
                     panel.relative().size_full().rounded(CORNER_RADIUS).child(border).shadow(shadow)
+                } else if self.in_popup && cfg!(target_os = "linux") {
+                    panel.relative().size_full().rounded(CORNER_RADIUS).child(border)
                 } else if self.in_popup {
                     panel.size_full()
                 } else {

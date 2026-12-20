@@ -1,6 +1,15 @@
 //! Linux: the X11 window a page sits in (`shim/openarc_native_x11.c`).
 
+/// Screen position, in physical pixels, of the first pixel inside the window decorations.
+pub fn client_origin(owner: u64) -> Option<(i32, i32)> {
+    let (mut x, mut y) = (0, 0);
+    // SAFETY: both outputs live through the call and X11 validates the window ID.
+    let found = unsafe { oa_native_x11_client_origin(owner, &mut x, &mut y) };
+    (found != 0).then_some((x, y))
+}
+
 unsafe extern "C" {
+    fn oa_native_x11_client_origin(owner: u64, x: *mut i32, y: *mut i32) -> i32;
     fn oa_native_x11_holder_create(parent: u64) -> u64;
     fn oa_native_x11_holder_place(
         holder: u64,

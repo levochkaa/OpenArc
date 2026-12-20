@@ -18,6 +18,17 @@ use gpui::{AnyElement, App, FocusHandle, Focusable, IntoElement as _, NativeView
 
 use crate::engine::{PageEngine, PageId};
 
+/// Translate client coordinates at popup creation. X11 may still report the requested bounds
+/// after the window manager has added decorations or centered the window.
+pub fn popup_origin(window: &Window) -> gpui::Point<gpui::Pixels> {
+    #[cfg(target_os = "linux")]
+    if let Some((x, y)) = openarc_native::client_origin(native_window(window) as usize as u64) {
+        let scale = window.scale_factor();
+        return gpui::point(gpui::px(x as f32 / scale), gpui::px(y as f32 / scale));
+    }
+    window.bounds().origin
+}
+
 /// The Windows and X11 holders take one radius and a mask of the corners that use it.
 #[cfg(any(windows, target_os = "linux", test))]
 fn holder_rounding(radii: gpui::Corners<gpui::Pixels>) -> (gpui::Pixels, i32) {
@@ -1376,3 +1387,6 @@ pub fn edition_runs_here(edition: &str) -> bool {
         openarc_core::system_requirements::edition_minimum_system_version(edition.to_owned()) <= system
     })
 }
+
+#[cfg(target_os = "linux")]
+pub mod x11_shape;
