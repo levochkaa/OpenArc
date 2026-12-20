@@ -2608,9 +2608,14 @@ async fn reporting(
     let owner = session_of(params).filter(|session| {
         cx.update_global::<Agents, _>(|agents, _| agents.service.sessions.owns(session, &target.tab.id))
     });
+    // A link to a new tab in the agent's own tab is caught in the page and opened here on WebKit and Ladybird. The
+    // Chrome engine opens it itself, with its referrer, and the shell finds the agent's tab that opened it
+    // (`asks_agent_opener`).
+    let chrome =
+        crate::engine::engines().is_none_or(|engines| engines.kind_of(page) == crate::engine::EngineKind::Chrome);
     let combined_setup = format!(
         "({}, {}, 0)",
-        report::quiet_watch_script(quiet_key(), owner.is_some()),
+        report::quiet_watch_script(quiet_key(), owner.is_some() && !chrome),
         report::dialog_shim_script(dialog_key())
     );
     run(cx, page, &combined_setup).await.ok();
