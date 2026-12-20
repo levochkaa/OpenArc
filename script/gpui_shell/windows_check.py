@@ -7,6 +7,7 @@ folder and sign-ins (`--runtime-suffix`), which it takes out of the credential s
 
   script/gpui_shell/windows_check.py            run every step; the report is ~/Library/Caches/OpenArcParity/windows
   script/gpui_shell/windows_check.py STEP...    run those steps only, in the scenario's order
+  script/gpui_shell/windows_check.py --profile-extensions  check a closed profile before its first page opens
 
   script/gpui_shell/windows_check.py --split-keys  switch split panes from the sidebar and the page
   script/gpui_shell/windows_check.py --portrait  check the Portrait card over the page (requires Pillow)
@@ -33,7 +34,7 @@ import shlex
 from pathlib import Path
 
 from checks import (AUTH_PORT, CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE,
-                    MAX_OPENAI_URL, PAGES, SIDE_PANEL_EXTENSION, WORK, Driver, run, wait)
+                    MAX_OPENAI_URL, PAGES, SIDE_PANEL_EXTENSION, WORK, Driver, profile_extension_steps, run, wait)
 
 WSL = "wsl"
 WIN = "win"
@@ -736,6 +737,8 @@ if __name__ == "__main__":
     driver.engine = next((argument.split("=", 1)[1] for argument in arguments if argument.startswith("--engine=")),
                          "chrome")
     selected = []
+    if "--profile-extensions" in arguments:
+        selected.extend(profile_extension_steps(driver, lambda: ssh(WSL, f'mkdir "{MOUNT}/{DATA}/Chrome/Profile 1"')))
     if "--portrait" in arguments:
         selected.extend(portrait_steps(driver))
     if "--split-keys" in arguments:

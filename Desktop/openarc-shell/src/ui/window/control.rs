@@ -11,6 +11,7 @@
 //!   open-in-split <title>      Open in Split View on the tab whose title starts with this, beside the shown one
 //!   github-live-folder         Live Folders ▸ GitHub on the selected Space
 //!   extensions                 the profile's extensions, `id name pinned` a line, read again
+//!   profile-smoke-extension   debug parity fixture only: whether Profile 1 sees OpenArc Smoke Test
 //!   open-extension <id>        the extension's action, as its pinned button runs it
 //!   extension-action <id>      what the engine says the extension's action did, as its JSON
 //!   space-profile <folder>     Set Profile on the selected Space, asking first as the menu does
@@ -234,6 +235,24 @@ impl BrowserWindow {
                     })
                     .collect::<Vec<_>>()
                     .join("\n")
+            }
+            #[cfg(all(debug_assertions, any(windows, target_os = "linux")))]
+            "profile-smoke-extension" => {
+                if crate::session::runtime_suffix(crate::launch::args()).as_deref() != Some("parity-check")
+                    || self.is_incognito()
+                    || !crate::profiles::registered("Profile 1")
+                {
+                    return "error: missing parity profile".to_owned();
+                }
+                let items = crate::profiles::directory("Profile 1")
+                    .and_then(|path| self.engine.installed_extensions(&path))
+                    .and_then(|list| serde_json::from_str::<Vec<serde_json::Value>>(&list).ok());
+                match items {
+                    None => "error: no registry",
+                    Some(items) if items.iter().any(|item| item["name"] == "OpenArc Smoke Test") => "installed",
+                    Some(_) => "absent",
+                }
+                .to_owned()
             }
             "extension-action" => (!self.is_incognito())
                 .then(|| self.session.shown_page_profile())

@@ -6,6 +6,7 @@ server as a person's do. Sign-ins go to a Secret Service of the run's own (oo7-d
 
   script/gpui_shell/linux_check.py            run every step; the report is ~/Library/Caches/OpenArcParity/linux
   script/gpui_shell/linux_check.py STEP...    run those steps only, in the scenario's order
+  script/gpui_shell/linux_check.py --profile-extensions  check a closed profile before its first page opens
 
 Needs `script/gpui_shell.sh linux-build` with the Chrome engine laid out, and `parity.py prepare` for the fixture.
 """
@@ -21,7 +22,7 @@ import time
 import json
 
 from checks import (AUTH_PORT, CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE,
-                    MAX_OPENAI_URL, PAGES, SIDE_PANEL_EXTENSION, WORK, Driver, run, wait)
+                    MAX_OPENAI_URL, PAGES, SIDE_PANEL_EXTENSION, WORK, Driver, profile_extension_steps, run, wait)
 
 HOST = "wsl"
 REMOTE = "$HOME/openarc-desktop"
@@ -464,4 +465,7 @@ if __name__ == "__main__":
     arguments = sys.argv[1:]
     driver.engine = next((argument.split("=", 1)[1] for argument in arguments if argument.startswith("--engine=")),
                          "chrome")
-    run(driver, {argument for argument in arguments if not argument.startswith("--")})
+    steps = None
+    if "--profile-extensions" in arguments:
+        steps = lambda d: profile_extension_steps(d, lambda: ssh(f'mkdir "{DATA}/Chrome/Profile 1"'))
+    run(driver, {argument for argument in arguments if not argument.startswith("--")}, steps=steps)

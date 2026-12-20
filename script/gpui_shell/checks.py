@@ -1691,6 +1691,25 @@ def easel_steps(driver: Driver) -> list[Step]:
     ]
 
 
+def profile_extension_steps(driver: Driver, create_profile: Callable[[], object]) -> list[Step]:
+    """An extension loaded at launch belongs to the initial profile. Query another before any of its pages open."""
+    def primary():
+        if not any(line.partition(" ")[2].startswith(EXTENSION_NAME + " ")
+                   for line in driver.command("extensions").splitlines()):
+            raise RuntimeError("the primary profile has no smoke extension")
+
+    def secondary():
+        reply = driver.command("profile-smoke-extension")
+        if reply != "absent":
+            raise RuntimeError(f"expected a separate empty registry for Profile 1, got {reply!r}")
+
+    return [
+        ("extension-primary", primary, {}),
+        ("extension-closed-profile", lambda: (create_profile(), secondary()), {}),
+        ("extension-primary-again", primary, {}),
+    ]
+
+
 def profile_steps(driver: Driver, open_location) -> list[Step]:
     """The Chrome engine's profiles: an incognito window's pages keep nothing and see nothing the profile kept, and a
     Space moved to a profile of its own keeps its sites' data apart (parity/pages/engine-storage.html names what the
