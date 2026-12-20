@@ -962,48 +962,12 @@ fn in_front_window(cx: &mut gpui::App, then: impl AsyncFnOnce(&mut gpui::AsyncWi
 /// A file input's files: the system's file dialog, or where it has none (no portal), a path typed into the shell's
 /// prompt.
 fn choose_files(page: PageId, multiple: bool, cx: &mut gpui::App) {
-    let chosen = file_portal_available().then(|| {
-        cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple, prompt: None })
-    });
     in_front_window(cx, async move |cx| {
-        let answer = match chosen {
-            Some(chosen) => chosen.await.ok().and_then(Result::ok),
-            None => None,
-        };
-        let paths: Vec<String> = match answer {
-            Some(Some(paths)) => paths.iter().map(|path| path.to_string_lossy().into_owned()).collect(),
-            Some(None) => Vec::new(),
-            None => {
-                crate::ui::dialogs::prompt(cx, "Choose a File", "").await.map(|path| vec![path]).unwrap_or_default()
-            }
-        };
+        let options = gpui::PathPromptOptions { files: true, directories: false, multiple, prompt: None };
+        let paths = crate::ui::dialogs::paths::choose(cx, options, "Choose a File", "").await.unwrap_or_default();
+        let paths: Vec<String> = paths.iter().map(|path| path.to_string_lossy().into_owned()).collect();
         send(json!({ "c": "files", "page": page, "paths": paths }));
     });
-}
-
-/// Whether GPUI's file dialog can show: a desktop session whose bus offers the desktop portal's file chooser. Outside
-/// one (a bare X server) the portal has no display to show its dialog on, and the request would wait forever.
-fn file_portal_available() -> bool {
-    // Windows always has its file dialog.
-    if cfg!(windows) {
-        return true;
-    }
-    static AVAILABLE: OnceLock<bool> = OnceLock::new();
-    *AVAILABLE.get_or_init(|| {
-        if std::env::var_os("XDG_CURRENT_DESKTOP").is_none_or(|desktop| desktop.is_empty()) {
-            return false;
-        }
-        let names = |method: &str| {
-            Command::new("dbus-send")
-                .args(["--session", "--print-reply", "--dest=org.freedesktop.DBus", "/org/freedesktop/DBus"])
-                .arg(format!("org.freedesktop.DBus.{method}"))
-                .output()
-                .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
-                .unwrap_or_default()
-        };
-        let portal = "org.freedesktop.portal.Desktop";
-        names("ListNames").contains(portal) || names("ListActivatableNames").contains(portal)
-    })
 }
 
 /// A colour input's colour, as `#rrggbb` in the shell's prompt, starting from the input's.

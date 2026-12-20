@@ -11,6 +11,8 @@
 
 use gpui::AsyncWindowContext;
 pub(crate) mod card;
+#[cfg(not(target_os = "macos"))]
+pub(crate) mod paths;
 
 use crate::ui::settings::{t, ts};
 use openarc_native::settings::AlertActions;

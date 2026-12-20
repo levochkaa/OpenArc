@@ -792,32 +792,29 @@ fn import_rows(view: &mut SettingsWindow, colors: &Colors) -> Vec<AnyElement> {
         }
         rows.push(import_row(view, source.browser_name(), source, &format!("import-{}", source.id()), colors));
     }
-    // The bookmarks file is chosen in the Mac's open panel, which Windows and Linux have no stand-in for yet.
-    if cfg!(target_os = "macos") {
-        let label = div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(10.))
-            .child(controls::badge("doc.text", controls::SystemColor::Blue, colors))
-            .child(controls::title_detail(
-                t("browser.settings.import_bookmarks_html"),
-                Some(t("browser.settings.import_bookmarks_html_detail")),
-                colors,
-            ));
-        let button = controls::button(
-            "browser.settings.import-bookmarks-html",
-            t("browser.settings.import"),
-            true,
+    let label = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(10.))
+        .child(controls::badge("doc.text", controls::SystemColor::Blue, colors))
+        .child(controls::title_detail(
+            t("browser.settings.import_bookmarks_html"),
+            Some(t("browser.settings.import_bookmarks_html_detail")),
             colors,
-            move |window, cx| {
-                if let Some(target) = target {
-                    super::import::import_bookmarks_html(target, window, cx);
-                }
-            },
-        );
-        rows.push(controls::row(label, button).into_any_element());
-    }
+        ));
+    let button = controls::button(
+        "browser.settings.import-bookmarks-html",
+        t("browser.settings.import"),
+        true,
+        colors,
+        move |window, cx| {
+            if let Some(target) = target {
+                super::import::import_bookmarks_html(target, window, cx);
+            }
+        },
+    );
+    rows.push(controls::row(label, button).into_any_element());
     let label = div()
         .flex()
         .flex_row()

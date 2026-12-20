@@ -9,10 +9,9 @@ use std::{
 };
 
 use gpui::{Context, Window};
-use openarc_core::notes::{
-    self as core_notes, CoreNoteExportImage,
-    markdown::{CoreNoteBlock, CoreNoteParagraph, CoreNoteRun, IMAGE_SCHEME},
-};
+#[cfg(target_os = "macos")]
+use openarc_core::notes::markdown::{CoreNoteBlock, CoreNoteParagraph, CoreNoteRun};
+use openarc_core::notes::{self as core_notes, CoreNoteExportImage, markdown::IMAGE_SCHEME};
 
 use super::super::BrowserWindow;
 use crate::{
@@ -38,28 +37,81 @@ pub(crate) struct ImportedNote {
     pub updated_at: Option<f64>,
 }
 
+async fn show_result(cx: &mut gpui::AsyncWindowContext, title: &str, message: &str) {
+    #[cfg(target_os = "macos")]
+    cx.update(|window, _| {
+        if let Some(view) = crate::platform::native_view(window) {
+            // SAFETY: this window still owns its view.
+            unsafe { openarc_native::commands::alert_sheet(view, title, message) };
+        }
+    })
+    .ok();
+    #[cfg(not(target_os = "macos"))]
+    crate::ui::dialogs::alert(cx, title, message, &[]).await;
+}
+
+/// The Mac panel accepts files and folders together. The Windows and Linux pickers take one kind at a time.
+async fn choose_paths(cx: &mut gpui::AsyncWindowContext, importing: bool) -> Option<Vec<PathBuf>> {
+    let (prompt, message) = if importing {
+        (t("browser.notes.import_prompt"), t("browser.notes.import_message"))
+    } else {
+        (t("browser.notes.export_prompt"), t("browser.notes.export_message"))
+    };
+    #[cfg(target_os = "macos")]
+    {
+        let (sender, chosen) = async_channel::bounded(1);
+        cx.update(|window, _| {
+            let Some(view) = crate::platform::native_view(window) else { return };
+            let mut extensions = NOTE_EXTENSIONS.to_vec();
+            extensions.push("zip");
+            let panel = openarc_native::commands::OpenPanel {
+                files: importing.then_some(extensions.as_slice()),
+                multiple: importing,
+                prompt: &prompt,
+                message: &message,
+            };
+            // SAFETY: the window's own view, on the main thread.
+            unsafe {
+                openarc_native::commands::open_panel_sheet(view, &panel, move |paths| {
+                    sender.try_send(paths).ok();
+                });
+            }
+        })
+        .ok()?;
+        Some(chosen.recv().await.ok()??.into_iter().map(PathBuf::from).collect())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let directories = if importing {
+            let buttons = [t("browser.menu.file"), t("browser.bookmarks.folder_field"), t("browser.action.cancel")];
+            match crate::ui::dialogs::choose(cx, &prompt, &message, &buttons.each_ref().map(String::as_str), 2).await? {
+                0 => false,
+                1 => true,
+                _ => return None,
+            }
+        } else {
+            true
+        };
+        let options = gpui::PathPromptOptions {
+            files: !directories,
+            directories,
+            multiple: importing,
+            prompt: Some(prompt.into()),
+        };
+        let title = if directories { t("browser.bookmarks.folder_field") } else { t("browser.menu.file") };
+        crate::ui::dialogs::paths::choose(cx, options, &title, &message).await
+    }
+}
+
 impl BrowserWindow {
     /// Export Notes…: a folder chosen in a sheet, a file for each note, then the Finder shows the first.
     pub(in super::super) fn export_notes(&mut self, _: &ExportNotes, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(view) = crate::platform::native_view(window) else { return };
         if self.is_incognito() {
             return;
         }
         let profile = self.session.window_profile().to_owned();
-        let (prompt, message) = (t("browser.notes.export_prompt"), t("browser.notes.export_message"));
-        let panel =
-            openarc_native::commands::OpenPanel { files: None, multiple: false, prompt: &prompt, message: &message };
-        let (sender, chosen) = async_channel::bounded(1);
-        // SAFETY: the window's own view, on the main thread.
-        unsafe {
-            openarc_native::commands::open_panel_sheet(view, &panel, move |paths| {
-                if let Some(path) = paths.and_then(|paths| paths.into_iter().next()) {
-                    sender.try_send(PathBuf::from(path)).ok();
-                }
-            });
-        }
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(folder) = chosen.recv().await else { return };
+            let Some(folder) = choose_paths(cx, false).await.and_then(|paths| paths.into_iter().next()) else { return };
             let Ok(Some((notes, images))) = this.update(cx, |this, cx| {
                 if this.is_incognito() || this.session.window_profile() != profile {
                     return None;
@@ -91,7 +143,7 @@ impl BrowserWindow {
                     Ok(files) => {
                         this.show_page_tool_note(counted("browser.notes.exported", files.len()), cx);
                         if let Some(file) = files.first() {
-                            openarc_native::settings::reveal(&file.to_string_lossy());
+                            cx.reveal_path(file);
                         }
                     }
                     Err(error) => this.show_action_note(
@@ -109,40 +161,40 @@ impl BrowserWindow {
 
     /// Import Notes…: files, folders or archives chosen in a sheet become notes; the first new one opens.
     pub(in super::super) fn import_notes(&mut self, _: &ImportNotes, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(view) = crate::platform::native_view(window) else { return };
-        let (prompt, message) = (t("browser.notes.import_prompt"), t("browser.notes.import_message"));
-        let mut extensions: Vec<&str> = NOTE_EXTENSIONS.to_vec();
-        extensions.push("zip");
-        let panel = openarc_native::commands::OpenPanel {
-            files: Some(&extensions),
-            multiple: true,
-            prompt: &prompt,
-            message: &message,
-        };
-        let browser = cx.entity().downgrade();
-        let mut async_cx = window.to_async(cx);
-        // SAFETY: the window's own view, on the main thread.
-        unsafe {
-            openarc_native::commands::open_panel_sheet(view, &panel, move |chosen| {
-                let Some(paths) = chosen else { return };
-                let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
-                let (title, message) = match import(&paths) {
-                    Ok(imported) => {
-                        let count = imported.len();
-                        browser
-                            .update_in(&mut async_cx, |this, window, cx| this.add_imported_notes(imported, window, cx))
-                            .ok();
-                        if count == 0 {
-                            (t("browser.notes.nothing_to_import"), String::new())
-                        } else {
-                            (counted("browser.notes.imported", count), String::new())
+        if self.is_incognito() {
+            return;
+        }
+        let profile = self.session.window_profile().to_owned();
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(paths) = choose_paths(cx, true).await else { return };
+            // The Mac's HTML reader uses AppKit on the main thread.
+            #[cfg(target_os = "macos")]
+            let result = import(&paths);
+            #[cfg(not(target_os = "macos"))]
+            let result = cx.background_executor().spawn(async move { import(&paths) }).await;
+            let (title, message) = match result {
+                Ok(imported) => {
+                    let count = imported.len();
+                    let Ok(true) = this.update_in(cx, |this, window, cx| {
+                        if this.is_incognito() || this.session.window_profile() != profile {
+                            return false;
                         }
+                        this.add_imported_notes(imported, window, cx);
+                        true
+                    }) else {
+                        return;
+                    };
+                    if count == 0 {
+                        (t("browser.notes.nothing_to_import"), String::new())
+                    } else {
+                        (counted("browser.notes.imported", count), String::new())
                     }
-                    Err(error) => (t("browser.notes.transfer_failed"), error.to_string()),
-                };
-                openarc_native::commands::alert_sheet(view, &title, &message);
-            })
-        };
+                }
+                Err(error) => (t("browser.notes.transfer_failed"), error.to_string()),
+            };
+            show_result(cx, &title, &message).await;
+        })
+        .detach();
     }
 
     fn add_imported_notes(&mut self, imported: Vec<ImportedNote>, window: &mut Window, cx: &mut Context<Self>) {
@@ -194,6 +246,14 @@ pub(crate) fn export(
         }
         let body = core_notes::notes_export_body(note.markdown.clone(), images);
         std::fs::write(&file, core_notes::notes_export_document(note.display_title(), body))?;
+        #[cfg(not(target_os = "macos"))]
+        if let Ok(elapsed) = std::time::Duration::try_from_secs_f64(note.updated_at)
+            && let Some(time) = std::time::UNIX_EPOCH.checked_add(elapsed)
+            && let Ok(output) = std::fs::File::options().write(true).open(&file)
+        {
+            let _ = output.set_modified(time);
+        }
+        #[cfg(target_os = "macos")]
         openarc_native::commands::set_file_dates(&file.to_string_lossy(), note.created_at, note.updated_at);
         written.push(file);
     }
@@ -208,7 +268,9 @@ pub(crate) fn import(paths: &[PathBuf]) -> std::io::Result<Vec<ImportedNote>> {
             notes.extend(import_folder(path)?);
         } else if extension(path) == "zip" {
             let unpacked = std::env::temp_dir().join(format!("OpenArc-Notes-{}", crate::session::new_id()));
-            let unzipped = unzip(path, &unpacked).and_then(|()| import_folder(&unpacked));
+            std::fs::create_dir(&unpacked)?;
+            let unzipped = core_notes::transfer::unzip(path, &unpacked, &NOTE_EXTENSIONS, &PICTURE_EXTENSIONS)
+                .and_then(|()| import_folder(&unpacked));
             let _ = std::fs::remove_dir_all(&unpacked);
             notes.extend(unzipped?);
         } else if NOTE_EXTENSIONS.contains(&extension(path).as_str())
@@ -230,7 +292,11 @@ fn import_folder(folder: &Path) -> std::io::Result<Vec<ImportedNote>> {
     let mut pending = vec![folder.to_owned()];
     while let Some(directory) = pending.pop() {
         for entry in std::fs::read_dir(&directory)? {
-            let path = entry?.path();
+            let entry = entry?;
+            if entry.file_type()?.is_symlink() {
+                continue;
+            }
+            let path = entry.path();
             if path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('.')) {
                 continue;
             }
@@ -277,22 +343,12 @@ fn finder_order_key(text: &str) -> Vec<(u8, u64, String)> {
     key
 }
 
-fn unzip(archive: &Path, folder: &Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(folder)?;
-    let status = std::process::Command::new("/usr/bin/ditto").arg("-x").arg("-k").arg(archive).arg(folder).status()?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(std::io::Error::new(std::io::ErrorKind::InvalidData, format!("{} could not be read", archive.display())))
-    }
-}
-
 /// A note from one file: HTML through the system's reader, anything else as Markdown with its pictures beside it.
 fn note_from_file(file: &Path) -> std::io::Result<Option<ImportedNote>> {
     let data = std::fs::read(file)?;
     let name = file.file_stem().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     let mut note = match extension(file).as_str() {
-        "htm" | "html" => note_from_html(&data, &name),
+        "htm" | "html" => note_from_html(&data, &name, file.parent()),
         _ => {
             let text =
                 String::from_utf8(data.clone()).unwrap_or_else(|_| data.iter().map(|byte| char::from(*byte)).collect());
@@ -318,19 +374,9 @@ pub(crate) fn note_from_markdown(text: &str, fallback_title: &str, folder: Optio
     let mut markdown = imported.markdown;
     let mut images = HashMap::new();
     if let Some(folder) = folder {
-        let root = folder.canonicalize().unwrap_or_else(|_| folder.to_owned());
         let references = core_notes::notes_local_image_references(markdown.clone());
         for reference in references.into_iter().rev() {
-            let decoded = percent_decoded(&reference.path);
-            let file = root.join(&decoded);
-            let Ok(file) = file.canonicalize() else { continue };
-            if !file.starts_with(&root) || !PICTURE_EXTENSIONS.contains(&extension(&file).as_str()) {
-                continue;
-            }
-            let Ok(data) = std::fs::read(&file) else { continue };
-            if data.is_empty() {
-                continue;
-            }
+            let Some(data) = image_beside_note(folder, &reference.path) else { continue };
             let id = crate::session::new_id();
             let start = notes::document::utf16_to_byte(&markdown, reference.location as usize);
             let end = notes::document::utf16_to_byte(&markdown, (reference.location + reference.length) as usize);
@@ -339,6 +385,19 @@ pub(crate) fn note_from_markdown(text: &str, fallback_title: &str, folder: Optio
         }
     }
     ImportedNote { title: imported.title, markdown, images, created_at: None, updated_at: None }
+}
+
+fn image_beside_note(folder: &Path, path: &str) -> Option<Vec<u8>> {
+    let path = percent_decoded(path);
+    if path.starts_with(['/', '\\']) || path.contains(':') {
+        return None;
+    }
+    let root = folder.canonicalize().ok()?;
+    let file = root.join(path).canonicalize().ok()?;
+    if !file.starts_with(&root) || !PICTURE_EXTENSIONS.contains(&extension(&file).as_str()) {
+        return None;
+    }
+    std::fs::read(file).ok().filter(|data| !data.is_empty())
 }
 
 fn percent_decoded(text: &str) -> String {
@@ -360,7 +419,27 @@ fn percent_decoded(text: &str) -> String {
 }
 
 /// An HTML note: its `<title>` or first heading names it.
-fn note_from_html(data: &[u8], fallback_title: &str) -> Option<ImportedNote> {
+fn note_from_html(data: &[u8], fallback_title: &str, folder: Option<&Path>) -> Option<ImportedNote> {
+    #[cfg(target_os = "macos")]
+    if let Some(note) = native_html(data, fallback_title) {
+        return Some(note);
+    }
+    let mut images = HashMap::new();
+    let note = core_notes::transfer::html(data, fallback_title, |source| {
+        let data = if source.starts_with("data:image/") {
+            openarc_core::base64::decode(source.split_once(";base64,")?.1)?
+        } else {
+            image_beside_note(folder?, source)?
+        };
+        let id = crate::session::new_id();
+        images.insert(id.clone(), data);
+        Some(id)
+    });
+    Some(ImportedNote { title: note.title, markdown: note.markdown, images, ..Default::default() })
+}
+
+#[cfg(target_os = "macos")]
+fn native_html(data: &[u8], fallback_title: &str) -> Option<ImportedNote> {
     let json: serde_json::Value = serde_json::from_str(&openarc_native::commands::html_note_paragraphs(data)?).ok()?;
     let mut images = HashMap::new();
     for (id, base64) in json.get("images").and_then(|images| images.as_object()).into_iter().flatten() {
@@ -440,6 +519,28 @@ mod tests {
         assert_eq!(note.title, "Title");
         assert_eq!(note.images.len(), 1);
         assert!(note.markdown.contains("note-image:"), "{}", note.markdown);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn imports_html_with_local_and_embedded_pictures_only() {
+        let folder = std::env::temp_dir().join(crate::session::new_id());
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join("pic 1.png"), b"local").unwrap();
+        let file = folder.join("file.html");
+        std::fs::write(
+            &file,
+            r#"<h1>Title</h1><img src="pic%201.png"><img src="data:image/png;base64,YWJj">
+              <img src="https://example.org/image.png" alt="external">"#,
+        )
+        .unwrap();
+        let imported = import(&[file]).unwrap();
+        std::fs::remove_dir_all(folder).unwrap();
+        assert_eq!(imported[0].title, "Title");
+        assert_eq!(imported[0].images.len(), 2);
+        assert!(imported[0].images.values().any(|data| data == b"local"));
+        assert!(imported[0].images.values().any(|data| data == b"abc"));
+        assert!(imported[0].markdown.contains("external"));
     }
 
     #[test]

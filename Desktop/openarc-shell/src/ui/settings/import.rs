@@ -35,37 +35,69 @@ pub fn start(target: WindowHandle<BrowserWindow>, source: Option<CoreImportSourc
 /// Settings as `bookmarksHTMLImportRow` shows it.
 pub fn import_bookmarks_html(target: WindowHandle<BrowserWindow>, window: &mut gpui::Window, cx: &mut App) {
     let title = t("browser.settings.import_bookmarks_html");
+    let Some(owner) = windows::import_profile(target, cx) else { return };
+    #[cfg(target_os = "macos")]
     let Some(path) = openarc_native::settings::choose_file(&["html", "htm"], &title, &t("browser.settings.import"))
     else {
         return;
     };
-    let Some(owner) = windows::import_profile(target, cx) else { return };
-    let items = std::fs::read(&path)
-        .map(|data| openarc_core::import::netscape::bookmark_items(&data, &t("browser.bookmarks.untitled_folder")))
-        .unwrap_or_default();
-    let count = if items.is_empty() {
-        0
-    } else {
-        crate::bookmarks::store(&owner)
-            .map_or(0, |store| store.import_items(items, t("browser.bookmarks.imported_html_folder")))
-    };
-    let message = match count {
-        0 => t("browser.settings.import_bookmarks_html_empty"),
-        1 => t("browser.settings.import_bookmarks_html_one"),
-        count => tf("browser.settings.import_bookmarks_html_result", &[&count.to_string()]),
-    };
-    // NSAlert's own button when none is added.
-    let answer = window.prompt(
-        gpui::PromptLevel::Info,
-        &title,
-        Some(&message),
-        &[gpui::PromptButton::ok(crate::ui::settings::ts("browser.js_dialog.ok"))],
-        cx,
-    );
-    cx.spawn(async move |_| {
-        let _ = answer.await;
-    })
-    .detach();
+    window
+        .spawn(cx, async move |cx| {
+            #[cfg(target_os = "macos")]
+            let path = std::path::PathBuf::from(path);
+            #[cfg(not(target_os = "macos"))]
+            let path = {
+                let options = gpui::PathPromptOptions {
+                    files: true,
+                    directories: false,
+                    multiple: false,
+                    prompt: Some(t("browser.settings.import").into()),
+                };
+                let detail = t("browser.settings.import_bookmarks_html_detail");
+                let Some(paths) = crate::ui::dialogs::paths::choose(cx, options, &title, &detail).await else {
+                    return;
+                };
+                let Some(path) = paths.into_iter().next() else { return };
+                path
+            };
+            let untitled = t("browser.bookmarks.untitled_folder");
+            let items = cx.background_executor().spawn(async move { read_bookmarks_html(&path, &untitled) }).await;
+            let Ok(Some(current)) = cx.update(|_, cx| windows::import_profile(target, cx)) else { return };
+            if owner != current {
+                return;
+            }
+            let count = if items.is_empty() {
+                0
+            } else {
+                crate::bookmarks::store(&owner)
+                    .map_or(0, |store| store.import_items(items, t("browser.bookmarks.imported_html_folder")))
+            };
+            let message = match count {
+                0 => t("browser.settings.import_bookmarks_html_empty"),
+                1 => t("browser.settings.import_bookmarks_html_one"),
+                count => tf("browser.settings.import_bookmarks_html_result", &[&count.to_string()]),
+            };
+            let _ = cx
+                .prompt(
+                    gpui::PromptLevel::Info,
+                    &title,
+                    Some(&message),
+                    &[gpui::PromptButton::ok(crate::ui::settings::ts("browser.js_dialog.ok"))],
+                )
+                .await;
+        })
+        .detach();
+}
+
+fn read_bookmarks_html(path: &Path, untitled: &str) -> Vec<CoreBookmarkImportItem> {
+    if !path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"))
+    {
+        return Vec::new();
+    }
+    std::fs::read(path).map(|data| openarc_core::import::netscape::bookmark_items(&data, untitled)).unwrap_or_default()
 }
 
 /// Settings' exported Easels row: File ▸ Import Easel… in the front browser window, whose current Space takes them.
@@ -763,6 +795,30 @@ impl CoreImportSymbols for ShellSymbols {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn html_bookmark_picker_accepts_both_extensions_and_preserves_folders() {
+        let folder = std::env::temp_dir().join(crate::session::new_id());
+        std::fs::create_dir(&folder).unwrap();
+        for ext in ["HTM", "html", "txt"] {
+            let path = folder.join(format!("Bookmarks.{ext}"));
+            std::fs::write(
+                &path,
+                r#"<DL><p><DT><H3>Books</H3><DL><p>
+                <DT><A HREF="https://example.org/read">Read</A>
+                </DL><p></DL><p>"#,
+            )
+            .unwrap();
+            let items = read_bookmarks_html(&path, "Folder");
+            if ext == "txt" {
+                assert!(items.is_empty());
+            } else {
+                assert_eq!(items[0].title, "Books");
+                assert_eq!(items[0].children[0].url_string.as_deref(), Some("https://example.org/read"));
+            }
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn unreadable_sign_ins_do_not_allocate_profiles_or_fall_back_to_the_window() {

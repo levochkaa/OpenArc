@@ -46,7 +46,7 @@ const BLOCK_TAGS: [&str; 22] = [
 const RAW_TEXT_TAGS: [&str; 4] = ["script", "style", "title", "textarea"];
 
 #[derive(Debug)]
-enum HtmlNode {
+pub(crate) enum HtmlNode {
     Element { tag: String, attrs: Vec<(String, String)>, children: Vec<HtmlNode> },
     Text(String),
 }
@@ -168,6 +168,10 @@ struct ParseMeta {
     has_script: bool,
     has_meta_refresh: bool,
     has_spa_mount: bool,
+}
+
+pub(crate) fn fragment(html: &str) -> Vec<HtmlNode> {
+    parse_html(html).0
 }
 
 fn parse_html(html: &str) -> (Vec<HtmlNode>, ParseMeta) {

@@ -3,6 +3,7 @@
 //! platform edits the rich text, keeps the open notes and stores them in the profile database.
 
 pub mod markdown;
+pub mod transfer;
 
 use crate::bytes::Bytes;
 use std::collections::HashMap;
