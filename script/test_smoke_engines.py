@@ -54,6 +54,24 @@ class LaunchNotificationTests(unittest.TestCase):
         with self.assertRaisesRegex(smoke_test.CheckFailed, "asked macOS"):
             self.check_launch("webkit", "denied", [request])
 
+    def test_launch_without_a_followup_does_not_claim_a_saved_decision(self):
+        smoke = object.__new__(smoke_test.SmokeTest)
+        launch = {"name": "no-notification-request-at-launch", "status": "pass", "evidence": "quiet"}
+        smoke.results = [launch]
+        smoke.qualify_launch_notification_check()
+        self.assertEqual(launch["status"], "warn")
+        self.assertIn("did not run", launch["evidence"])
+        self.assertNotIn("already had", launch["evidence"])
+
+    def test_later_prompt_is_positive_evidence(self):
+        smoke = object.__new__(smoke_test.SmokeTest)
+        launch = {"name": "no-notification-request-at-launch", "status": "pass", "evidence": "quiet"}
+        smoke.results = [launch, {"name": "notification-after-site-permission", "status": "pass", "details": {
+            "requests_after_allow": [{"message": "Sending request for permission"}]}}]
+        smoke.qualify_launch_notification_check()
+        self.assertEqual(launch["status"], "pass")
+        self.assertIn("conclusive", launch["evidence"])
+
 
 class EngineIsolationTests(unittest.TestCase):
     def test_webkit_opens_a_document_before_inspecting_processes(self):

@@ -3235,9 +3235,13 @@ class SmokeTest:
             launch["evidence"] += "; conclusive: macOS had no decision for the copy, as the later prompt shows"
             return
         launch["status"] = "warn"
-        launch["evidence"] += (f"; not conclusive: macOS already had a notification decision for {COPY_BUNDLE_ID} "
-                               f"(or the later check did not run), and the engine asks only while there is none. "
-                               f"--fresh-identity makes this check conclusive")
+        if later is None:
+            reason = "notification-after-site-permission did not run"
+        elif later["status"] == "skip":
+            reason = f"notification-after-site-permission was skipped ({later['evidence']})"
+        else:
+            reason = "no later macOS permission request was observed after allowing the site"
+        launch["evidence"] += f"; not conclusive: {reason}"
 
     # MARK: Final checks
 
