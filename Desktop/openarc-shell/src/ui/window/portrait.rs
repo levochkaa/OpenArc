@@ -127,9 +127,14 @@ impl BrowserWindow {
         let origin =
             point((left + width / 2. - px(WIDTH / 2.)).round(), ((top + bottom) / 2. - px(HEIGHT / 2.)).round());
         let browser = cx.entity().downgrade();
-        let escape = cx.intercept_keystrokes(move |event, _, cx| {
-            if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
-                browser.update(cx, |this, cx| this.dismiss_portrait(cx)).ok();
+        let owner = window.window_handle();
+        let escape = cx.intercept_keystrokes(move |event, window, cx| {
+            if window.window_handle() == owner
+                && event.keystroke.key == "escape"
+                && !event.keystroke.modifiers.modified()
+            {
+                browser.update(cx, |this, cx| this.dismiss_portrait(window, cx)).ok();
+                cx.stop_propagation();
             }
         });
         let mut card = PortraitCard {
@@ -146,21 +151,27 @@ impl BrowserWindow {
             _escape: escape,
         };
         card.refresh(window.scale_factor());
+        // The native page can still own the keyboard after the Command Bar closes.
+        if let Some(live) = self.session.shown_tab().and_then(|tab| self.pages.get(tab.id())) {
+            live.surface.yield_focus();
+        }
+        window.focus(&self.focus_handle, cx);
         self.portrait = Some(card);
         cx.notify();
     }
 
-    fn dismiss_portrait(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn dismiss_portrait(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.portrait.take().is_some() {
+            self.focus_page(window, cx);
             cx.notify();
         }
     }
 
     /// The button: the picture at the copy's size goes to the clipboard, with the capture's sound and note.
-    fn copy_portrait(&mut self, cx: &mut Context<Self>) {
-        let Some(card) = self.portrait.take() else { return };
-        cx.notify();
+    fn copy_portrait(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(card) = self.portrait.as_ref() else { return };
         let Some(png) = portrait_compose(&card.page_png, card.backdrop(), card.watermark, None) else { return };
+        self.dismiss_portrait(window, cx);
         let image = Image::from_bytes(ImageFormat::PNG, png.clone());
         cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
         super::area_capture::play_capture_sound();
@@ -179,7 +190,7 @@ impl BrowserWindow {
         cx.spawn_in(window, async move |this, cx| {
             let Some(path) = chosen.await else { return };
             if std::fs::write(&path, &png).is_ok() {
-                this.update(cx, |this, cx| this.dismiss_portrait(cx)).ok();
+                this.update_in(cx, |this, window, cx| this.dismiss_portrait(window, cx)).ok();
             }
         })
         .detach();
@@ -226,7 +237,7 @@ impl BrowserWindow {
             .text_color(gpui::rgba(0xffffffd9))
             .child(t("browser.capture.portrait"))
             .active(|style| style.bg(rgb(0x3a3a3a)))
-            .on_click(cx.listener(|this, _, _, cx| this.copy_portrait(cx)));
+            .on_click(cx.listener(|this, _, window, cx| this.copy_portrait(window, cx)));
         let save = div()
             .id("browser.capture.portrait.save")
             .role(gpui::Role::Button)
@@ -360,7 +371,7 @@ impl BrowserWindow {
                 .border_1()
                 .border_color(gpui::rgba(0xffffff26))
                 .occlude()
-                .on_mouse_down_out(cx.listener(|this, _, _, cx| this.dismiss_portrait(cx)))
+                .on_mouse_down_out(cx.listener(|this, _, window, cx| this.dismiss_portrait(window, cx)))
                 .child(crate::platform::over_pages::marker_rounded(px(20.)))
                 .child(button)
                 .child(save)

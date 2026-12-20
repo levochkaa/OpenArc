@@ -37,7 +37,8 @@ fn escape_is_exit() -> bool {
 impl BrowserWindow {
     /// Whether Exit has a layer to leave.
     fn can_exit(&self) -> bool {
-        self.command_bar.is_some()
+        self.portrait.is_some()
+            || self.command_bar.is_some()
             || self.find_bar.is_some()
             || self.is_page_fullscreen()
             || self.library.section.is_some()
@@ -51,7 +52,9 @@ impl BrowserWindow {
 
     /// Exit: leaves the top layer; false when none shows.
     pub(super) fn perform_exit(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.cancel_card_drag(cx) {
+        if self.portrait.is_some() {
+            self.dismiss_portrait(window, cx);
+        } else if self.cancel_card_drag(cx) {
             // A Space card dragged in the Library goes back to its place; the Library stays.
         } else if self.command_bar.is_some() {
             self.dismiss_command_bar(window, cx);
