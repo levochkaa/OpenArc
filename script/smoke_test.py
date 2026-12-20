@@ -3004,10 +3004,12 @@ class SmokeTest:
         live = self.copy_windows()
         if owner_id not in live or popup_id not in live or panel_state() != (True, False):
             raise CheckFailed("owner and extension popup must both be open before Escape", details)
-        # The surrounding window keeps keyboard focus in a background copy. Targeting
-        # the panel instead would try to activate it and can trigger dismissal on blur.
-        details["escape_target"] = "owner"
-        self.cua.call("press_key", {"pid": self.instance.pid, "window_id": owner_id, "key": "escape"})
+        # Target this process without asking AX to focus either window. Changing focus
+        # dismisses a transient popup before the key arrives in a background copy.
+        details["escape_target"] = "process"
+        ax = ROOT / "script/gpui_shell/parity/ax.swift"
+        details["escape_sent"] = run(["/usr/bin/xcrun", "swift", str(ax), "post",
+                                      str(self.instance.pid), "escape"]).stdout.strip()
 
         def dismissed():
             live = self.copy_windows()
