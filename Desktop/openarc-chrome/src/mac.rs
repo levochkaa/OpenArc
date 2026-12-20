@@ -334,7 +334,12 @@ extern "C" fn picture_in_picture_changed(context: *mut c_void, page: PageId, act
     sink(context)(PageEvent::PictureInPictureChanged { page, active });
 }
 extern "C" fn display_media_requested(context: *mut c_void, page: PageId, request: u64, origin: *const c_char) {
-    sink(context)(PageEvent::DisplayMediaRequested { page, request, origin: text(origin) });
+    sink(context)(PageEvent::DisplayMediaRequested {
+        page,
+        request,
+        origin: text(origin),
+        sources_json: String::new(),
+    });
 }
 extern "C" fn tab_share_changed(context: *mut c_void, page: PageId, shared: PageId) {
     sink(context)(PageEvent::TabShareChanged { page, shared });

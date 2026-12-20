@@ -241,6 +241,8 @@ pub enum PageEvent {
         page: PageId,
         request: u64,
         origin: String,
+        /// DesktopMediaList's snapshot of this request's sources. macOS enumerates in its native picker.
+        sources_json: String,
     },
     /// The page started, moved or stopped sharing a tab: `shared` is the page now shared, 0 once it shares none. The
     /// shell offers Share This Tab Instead on its other tabs meanwhile (`share_tab_instead`).

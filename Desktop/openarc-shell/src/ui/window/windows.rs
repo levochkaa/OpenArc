@@ -3579,7 +3579,12 @@ mod request_tests {
         for event in [
             PageEvent::KeyOffered { page: 17, key_code: 8, characters: "c".into(), modifiers: 0, unhandled: true },
             PageEvent::SecurityChanged { page: 17, url: "https://example.test".into(), level: Some(3) },
-            PageEvent::DisplayMediaRequested { page: 17, request: 8, origin: "https://example.test".into() },
+            PageEvent::DisplayMediaRequested {
+                page: 17,
+                request: 8,
+                origin: "https://example.test".into(),
+                sources_json: "[]".into(),
+            },
             PageEvent::TabShareChanged { page: 17, shared: Some(99) },
         ] {
             assert_eq!(event_page(&event.map_pages(|page| page + 100)), Some(117));
@@ -3618,8 +3623,12 @@ mod request_tests {
     #[test]
     fn lost_display_requests_never_open_a_picker_in_another_window() {
         let recorder = Recorder::default();
-        let request =
-            |request| PageEvent::DisplayMediaRequested { page: 17, request, origin: "https://example.test".into() };
+        let request = |request| PageEvent::DisplayMediaRequested {
+            page: 17,
+            request,
+            origin: "https://example.test".into(),
+            sources_json: "[]".into(),
+        };
         assert!(!dismiss_stale(&request(22), &recorder, |page| page == 17));
         assert!(dismiss_stale(&request(23), &recorder, |page| page == 19));
         deliver_request(request(24), None, |reply| reply.dismiss(&recorder));

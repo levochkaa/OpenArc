@@ -1,13 +1,12 @@
 //! Screen sharing for a page's getDisplayMedia(), and Share This Tab Instead. The engine hands the request to the
 //! window, which shows the picker: the Mac app's own sheet on macOS (`openarc_native::screen_share`), the shell's in
-//! the dialogs' look on Windows and Linux (`ui::page_sheets::screen_share_sheet`), with the entire screen and the
+//! the dialogs' look on Windows and Linux (`ui::page_sheets::screen_share_sheet`), with individual screens, windows and the
 //! window's other tabs. While a page shares a tab, the engine says which, and every other web page's row offers to be
 //! shared in its place, as the Mac app's rows do (`BrowserChromeModel+TabShare.swift`).
 
 use gpui::{Context, Window};
 
 use super::BrowserWindow;
-#[cfg(target_os = "macos")]
 use crate::engine::DisplaySource;
 use crate::engine::PageId;
 
@@ -23,6 +22,56 @@ pub(crate) struct PickerTab {
     pub icon_png: Option<Vec<u8>>,
 }
 
+/// Rows retain the exact source id Chromium supplied for this request. No selection ever means all monitors.
+#[cfg(any(not(target_os = "macos"), test))]
+pub(crate) enum PickerSource {
+    Screen { id: String, title: String },
+    Window { id: String, title: String },
+    Tab(PickerTab),
+}
+
+#[cfg(any(not(target_os = "macos"), test))]
+impl PickerSource {
+    pub(crate) fn title(&self) -> &str {
+        match self {
+            Self::Screen { title, .. } | Self::Window { title, .. } => title,
+            Self::Tab(tab) => &tab.title,
+        }
+    }
+
+    pub(crate) fn choice(&self) -> DisplaySource {
+        match self {
+            Self::Screen { id, .. } | Self::Window { id, .. } => DisplaySource::Media(id.clone()),
+            Self::Tab(tab) => DisplaySource::Tab(tab.page),
+        }
+    }
+}
+
+#[cfg(any(not(target_os = "macos"), test))]
+fn picker_sources(json: &str, tabs: Vec<PickerTab>) -> Vec<PickerSource> {
+    let sources = serde_json::from_str::<Vec<serde_json::Value>>(json).unwrap_or_default();
+    sources
+        .iter()
+        .filter_map(|entry| {
+            let title = entry.get("name")?.as_str()?.trim().to_owned();
+            let id = entry.get("id")?.as_str()?.to_owned();
+            let mut fields = id.split(':');
+            let kind = fields.next()?;
+            let native = fields.next()?.parse::<i64>().ok()?;
+            let window = fields.next()?.parse::<i64>().ok()?;
+            if title.is_empty() || fields.next().is_some() || kind != entry.get("kind")?.as_str()? {
+                return None;
+            }
+            match kind {
+                "screen" if native != -1 => Some(PickerSource::Screen { id, title }),
+                "window" if native != 0 || window != 0 => Some(PickerSource::Window { id, title }),
+                _ => None,
+            }
+        })
+        .chain(tabs.into_iter().map(PickerSource::Tab))
+        .collect()
+}
+
 impl BrowserWindow {
     /// A page asks to capture: the picker over the window, its answer to the engine.
     pub(super) fn display_media_requested(
@@ -30,6 +79,7 @@ impl BrowserWindow {
         page: PageId,
         request: u64,
         origin: String,
+        sources_json: String,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -65,7 +115,7 @@ impl BrowserWindow {
         let engine = self.engine.clone();
         #[cfg(target_os = "macos")]
         {
-            let _ = cx;
+            let _ = (cx, sources_json);
             let pages: Vec<PageId> = tabs.iter().map(|tab| tab.page).collect();
             let Some(view) = crate::platform::native_view(window) else {
                 engine.answer_display_media(page, request, None);
@@ -96,10 +146,15 @@ impl BrowserWindow {
         {
             // The origin's host, as the Mac's sheet names it.
             let host = openarc_core::web::display::url_host(&origin).unwrap_or(origin);
+            let sources = picker_sources(&sources_json, tabs);
+            if sources.is_empty() {
+                engine.answer_display_media(page, request, None);
+                return;
+            }
             crate::ui::page_sheets::screen_share_sheet(
                 window,
                 host,
-                tabs,
+                sources,
                 move |source, _| engine.answer_display_media(page, request, source),
                 cx,
             );
@@ -139,5 +194,53 @@ impl BrowserWindow {
         if !self.engine.share_tab_instead(capturer_page, page) {
             log::info!("share tab instead: the engine shares no tab of page {capturer_page}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn screen_and_window_selections_keep_their_ids_even_when_titles_match() {
+        let rows = picker_sources(
+            r#"[
+            {"kind":"screen","id":"screen:0:0","name":"Screen 1"},
+            {"kind":"screen","id":"screen:17:0","name":"Screen 2"},
+            {"kind":"window","id":"window:20:0","name":"Editor"},
+            {"kind":"window","id":"window:21:0","name":"Editor"}
+        ]"#,
+            vec![PickerTab {
+                #[cfg(not(target_os = "macos"))]
+                incognito: false,
+                page: 56,
+                title: "Other tab".into(),
+                url: "https://example.org/".into(),
+                icon_png: None,
+            }],
+        );
+        assert_eq!(rows.len(), 5);
+        assert_eq!(rows[1].title(), "Screen 2");
+        assert_eq!(rows[1].choice(), DisplaySource::Media("screen:17:0".into()));
+        assert_eq!(rows[2].title(), rows[3].title());
+        assert_eq!(rows[3].choice(), DisplaySource::Media("window:21:0".into()));
+        assert_eq!(rows[4].choice(), DisplaySource::Tab(56));
+    }
+
+    #[test]
+    fn no_all_monitor_fallback_for_missing_or_invalid_capture_sources() {
+        assert!(picker_sources("", vec![]).is_empty());
+        assert!(
+            picker_sources(
+                r#"[
+            {"kind":"screen","id":"screen:-1:0","name":"All"},
+            {"kind":"window","id":"screen:2:0","name":"Wrong kind"},
+            {"kind":"window","id":"window:0:0","name":"Missing"},
+            {"kind":"window","id":"window:2:0:s","name":"Delegated"}
+        ]"#,
+                vec![]
+            )
+            .is_empty()
+        );
     }
 }

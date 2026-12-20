@@ -78,9 +78,11 @@ struct MoreEvents {
     picture_in_picture_state: extern "C" fn(*mut c_void, u64, *const RawPipState),
     /// Version 14. Never offer these slots to an experimental v13 engine.
     security_changed: extern "C" fn(*mut c_void, PageId, *const c_char, c_int),
-    display_media_requested: extern "C" fn(*mut c_void, PageId, u64, *const c_char),
+    // An engine without per-source results should show Chromium's own picker.
+    display_media_requested: Option<extern "C" fn(*mut c_void, PageId, u64, *const c_char)>,
     tab_share_changed: extern "C" fn(*mut c_void, PageId, PageId),
     download_directory: extern "C" fn(*const c_char, *mut c_void, FolderReply),
+    display_media_sources: extern "C" fn(*mut c_void, PageId, u64, *const c_char, *const c_char),
 }
 
 /// Version 12's `oa_chrome_pip_state`.
@@ -518,8 +520,19 @@ extern "C" fn devtools_will_show(_context: *mut c_void, page: PageId, window: u6
         shown(page, window as usize);
     }
 }
-extern "C" fn display_media_requested(context: *mut c_void, page: PageId, request: u64, origin: *const c_char) {
-    sink(context)(PageEvent::DisplayMediaRequested { page, request, origin: text(origin) });
+extern "C" fn display_media_sources(
+    context: *mut c_void,
+    page: PageId,
+    request: u64,
+    origin: *const c_char,
+    sources: *const c_char,
+) {
+    sink(context)(PageEvent::DisplayMediaRequested {
+        page,
+        request,
+        origin: text(origin),
+        sources_json: text(sources),
+    });
 }
 extern "C" fn tab_share_changed(context: *mut c_void, page: PageId, shared: PageId) {
     sink(context)(PageEvent::TabShareChanged { page, shared });
@@ -713,9 +726,10 @@ fn more_events(version: u32, context: *mut c_void) -> MoreEvents {
         devtools_will_show,
         picture_in_picture_state,
         security_changed,
-        display_media_requested,
+        display_media_requested: None,
         tab_share_changed,
         download_directory,
+        display_media_sources,
     }
 }
 
@@ -1169,7 +1183,7 @@ mod tests {
         // Counts include the aligned version or size word and the event context.
         let word = size_of::<usize>();
         for (version, calls, events) in
-            [(8, 40, 0), (9, 41, 0), (10, 42, 0), (11, 45, 6), (12, 48, 7), (13, 48, 7), (14, 51, 11), (15, 51, 11)]
+            [(8, 40, 0), (9, 41, 0), (10, 42, 0), (11, 45, 6), (12, 48, 7), (13, 48, 7), (14, 51, 12), (15, 51, 12)]
         {
             assert_eq!(api_size(version), calls * word);
             assert_eq!(more_events(version, std::ptr::null_mut()).size, events * word);
@@ -1182,6 +1196,7 @@ mod tests {
         assert_eq!(offset_of!(MoreEvents, display_media_requested), 8 * word);
         assert_eq!(offset_of!(MoreEvents, tab_share_changed), 9 * word);
         assert_eq!(offset_of!(MoreEvents, download_directory), 10 * word);
+        assert_eq!(offset_of!(MoreEvents, display_media_sources), 11 * word);
     }
 
     #[test]
@@ -1220,7 +1235,9 @@ mod tests {
         let context = Box::into_raw(sink).cast();
         let events = more_events(14, context);
         (events.security_changed)(events.context, 3, c"https://test/".as_ptr(), 5);
-        (events.display_media_requested)(events.context, 4, 21, c"https://meet.test/".as_ptr());
+        assert!(events.display_media_requested.is_none());
+        let sources = c"[{\"id\":\"screen:2:0\"}]";
+        (events.display_media_sources)(events.context, 4, 21, c"https://meet.test/".as_ptr(), sources.as_ptr());
         (events.tab_share_changed)(events.context, 4, 8);
         (events.tab_share_changed)(events.context, 4, 0);
         // SAFETY: no engine retained the table and the callbacks above have returned.
@@ -1229,7 +1246,12 @@ mod tests {
             *seen.borrow(),
             [
                 PageEvent::SecurityChanged { page: 3, url: "https://test/".into(), level: Some(5) },
-                PageEvent::DisplayMediaRequested { page: 4, request: 21, origin: "https://meet.test/".into() },
+                PageEvent::DisplayMediaRequested {
+                    page: 4,
+                    request: 21,
+                    origin: "https://meet.test/".into(),
+                    sources_json: sources.to_str().unwrap().into()
+                },
                 PageEvent::TabShareChanged { page: 4, shared: 8 },
                 PageEvent::TabShareChanged { page: 4, shared: 0 },
             ]

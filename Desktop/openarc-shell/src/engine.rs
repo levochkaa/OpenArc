@@ -235,6 +235,8 @@ pub enum PageEvent {
         page: PageId,
         request: u64,
         origin: String,
+        /// DesktopMediaList's snapshot of this request's sources. macOS enumerates in its native picker.
+        sources_json: String,
     },
     /// The page started, moved or stopped sharing a tab: `shared` is the page now shared, `None` once it shares none.
     /// The window's other tabs offer Share This Tab Instead meanwhile ([`PageEngine::share_tab_instead`]).
@@ -247,8 +249,6 @@ pub enum PageEvent {
 /// What the screen share picker chose for a page's getDisplayMedia().
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DisplaySource {
-    /// Every screen (the main one on the Mac).
-    EntireScreen,
     /// A screen or window as Chromium's DesktopMediaID writes it (`screen:<id>:0`, `window:<id>:0`).
     Media(String),
     /// A page of the engine, shared as a tab.
@@ -418,8 +418,8 @@ impl PageEvent {
                 Self::NotificationShown(notification)
             }
             Self::NotificationClosed(id) => Self::NotificationClosed(id),
-            Self::DisplayMediaRequested { page, request, origin } => {
-                Self::DisplayMediaRequested { page: map(page), request, origin }
+            Self::DisplayMediaRequested { page, request, origin, sources_json } => {
+                Self::DisplayMediaRequested { page: map(page), request, origin, sources_json }
             }
             Self::TabShareChanged { page, shared } => {
                 Self::TabShareChanged { page: map(page), shared: shared.map(&map) }
@@ -979,8 +979,8 @@ impl ChromeEngine {
             Chrome::ActivateRequested(page) => PageEvent::ActivateRequested(page),
             Chrome::NotificationShown(notification) => PageEvent::NotificationShown(notification),
             Chrome::NotificationClosed(id) => PageEvent::NotificationClosed(id),
-            Chrome::DisplayMediaRequested { page, request, origin } => {
-                PageEvent::DisplayMediaRequested { page, request, origin }
+            Chrome::DisplayMediaRequested { page, request, origin, sources_json } => {
+                PageEvent::DisplayMediaRequested { page, request, origin, sources_json }
             }
             Chrome::TabShareChanged { page, shared } => {
                 PageEvent::TabShareChanged { page, shared: (shared != 0).then_some(shared) }
@@ -1141,10 +1141,6 @@ impl PageEngine for ChromeEngine {
         match source {
             Some(DisplaySource::Tab(tab)) => openarc_chrome::display_media_answer(request, None, Some(tab)),
             Some(DisplaySource::Media(id)) => openarc_chrome::display_media_answer(request, Some(&id), None),
-            Some(DisplaySource::EntireScreen) => {
-                let id = format!("screen:{}:0", crate::platform::main_display_id());
-                openarc_chrome::display_media_answer(request, Some(&id), None);
-            }
             None => openarc_chrome::display_media_answer(request, None, None),
         }
     }
@@ -1295,8 +1291,8 @@ impl EmbeddedChromeEngine {
             Chrome::ActivateRequested(page) => PageEvent::ActivateRequested(page),
             Chrome::NotificationShown(notification) => PageEvent::NotificationShown(notification),
             Chrome::NotificationClosed(id) => PageEvent::NotificationClosed(id),
-            Chrome::DisplayMediaRequested { page, request, origin } => {
-                PageEvent::DisplayMediaRequested { page, request, origin }
+            Chrome::DisplayMediaRequested { page, request, origin, sources_json } => {
+                PageEvent::DisplayMediaRequested { page, request, origin, sources_json }
             }
             Chrome::TabShareChanged { page, shared } => {
                 PageEvent::TabShareChanged { page, shared: (shared != 0).then_some(shared) }
@@ -1594,8 +1590,6 @@ impl PageEngine for EmbeddedChromeEngine {
         match source {
             Some(DisplaySource::Tab(tab)) => display_media_answer(request, None, Some(tab)),
             Some(DisplaySource::Media(id)) => display_media_answer(request, Some(&id), None),
-            // Chromium's kFullDesktopScreenId: every screen.
-            Some(DisplaySource::EntireScreen) => display_media_answer(request, Some("screen:-1:0"), None),
             None => display_media_answer(request, None, None),
         }
     }
@@ -1736,7 +1730,12 @@ mod tests {
 
     #[test]
     fn sharing_maps_both_pages_but_keeps_the_picker_request_id() {
-        let request = PageEvent::DisplayMediaRequested { page: 1, request: 9, origin: "https://example.org".into() };
+        let request = PageEvent::DisplayMediaRequested {
+            page: 1,
+            request: 9,
+            origin: "https://example.org".into(),
+            sources_json: "[]".into(),
+        };
         assert!(matches!(
             request.map_pages(|page| page + 100),
             PageEvent::DisplayMediaRequested { page: 101, request: 9, .. }

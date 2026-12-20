@@ -2376,8 +2376,8 @@ impl BrowserWindow {
                     self.tab_media.capture_changed(&tab, video || audio);
                 }
             }
-            PageEvent::DisplayMediaRequested { page, request, origin } => {
-                self.display_media_requested(page, request, origin, window, cx);
+            PageEvent::DisplayMediaRequested { page, request, origin, sources_json } => {
+                self.display_media_requested(page, request, origin, sources_json, window, cx);
             }
             PageEvent::TabShareChanged { page, shared } => {
                 if let Some(capturer) = tab_of(&page) {
