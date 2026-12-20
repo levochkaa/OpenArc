@@ -198,6 +198,7 @@ GtkPageSetup* gtk_print_unix_dialog_get_page_setup(GtkPrintUnixDialog* dialog);
   X(webkit_user_content_manager_register_script_message_handler) \
   X(webkit_user_content_manager_remove_all_filters)    \
   X(webkit_user_content_manager_remove_all_scripts)    \
+  X(webkit_user_media_permission_is_for_display_device) \
   X(webkit_user_media_permission_is_for_audio_device)  \
   X(webkit_user_media_permission_is_for_video_device)  \
   X(webkit_user_media_permission_request_get_type)     \
@@ -1290,6 +1291,12 @@ static gboolean OnPermission(WebKitWebView* view, WebKitPermissionRequest* reque
   const char* kinds = NULL;
   if (IsInstance(request, F(webkit_user_media_permission_request_get_type)())) {
     WebKitUserMediaPermissionRequest* media = (WebKitUserMediaPermissionRequest*)request;
+    // A display request must never be answered as a camera or microphone request.
+    if (!F(webkit_user_media_permission_is_for_display_device) ||
+        F(webkit_user_media_permission_is_for_display_device)(media)) {
+      F(webkit_permission_request_deny)(request);
+      return TRUE;
+    }
     const bool audio = F(webkit_user_media_permission_is_for_audio_device)(media);
     const bool video = F(webkit_user_media_permission_is_for_video_device)(media);
     kinds = audio && video ? "camera,microphone" : video ? "camera" : audio ? "microphone" : NULL;

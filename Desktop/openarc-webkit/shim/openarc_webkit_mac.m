@@ -89,9 +89,6 @@ static NSMutableDictionary<NSString*, WKContentRuleList*>* g_rule_lists;
 static NSString* g_dialog_ok = @"OK";
 static NSString* g_dialog_cancel = @"Cancel";
 static NSString* g_dialog_title = @"This page says";
-/// The answers given for an origin's kind of request ("https://site camera"), kept while the app runs, as the
-/// Chrome engine keeps its answers for the site.
-static NSMutableDictionary<NSString*, NSNumber*>* g_site_answers;
 
 static const char* Text(NSString* text) {
   return text.UTF8String ?: "";
@@ -822,23 +819,9 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
                  }];
 }
 
-/// Asks the shell's prompt for `kinds` of the page at `origin`, unless the site has its answer for all of them;
-/// `decision` gets 1 to allow, 0 to block, -1 for a prompt closed or withdrawn unanswered.
+/// The shell owns site decisions. Even a previous grant needs the requesting page's profile and
+/// system consent. A prompt closed or withdrawn unanswered gets -1.
 - (void)askForKinds:(NSArray<NSString*>*)kinds origin:(NSString*)origin decision:(void (^)(int))decision {
-  if (!g_site_answers) {
-    g_site_answers = [NSMutableDictionary dictionary];
-  }
-  BOOL allKnown = YES;
-  BOOL allowed = YES;
-  for (NSString* kind in kinds) {
-    NSNumber* answer = g_site_answers[[NSString stringWithFormat:@"%@ %@", origin, kind]];
-    allKnown = allKnown && answer != nil;
-    allowed = allowed && answer.boolValue;
-  }
-  if (allKnown) {
-    decision(allowed ? 1 : 0);
-    return;
-  }
   if (!g_callbacks.permission_requested) {
     decision(-1);
     return;
@@ -848,14 +831,7 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
     g_prompt_pages = [NSMutableDictionary dictionary];
   }
   const uint64_t prompt = kPromptTag | g_next_prompt++;
-  g_prompt_decisions[@(prompt)] = ^(int answer) {
-    if (answer >= 0) {
-      for (NSString* kind in kinds) {
-        g_site_answers[[NSString stringWithFormat:@"%@ %@", origin, kind]] = @(answer == 1);
-      }
-    }
-    decision(answer);
-  };
+  g_prompt_decisions[@(prompt)] = [decision copy];
   g_prompt_pages[@(prompt)] = @(self.pageID);
   [self.prompts addObject:@(prompt)];
   g_callbacks.permission_requested(g_callbacks.context, self.pageID, prompt, Text(origin),
@@ -1094,6 +1070,12 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
                                       type:(WKMediaCaptureType)type
                            decisionHandler:(void (^)(WKPermissionDecision))decisionHandler
     API_AVAILABLE(macos(12.0)) {
+  // The permission belongs to the requesting frame. Do not apply a top-level grant to a
+  // different or opaque frame. The shell checks the top-level page independently.
+  if (!frame.securityOrigin.host.length || ![OriginText(frame.securityOrigin) isEqualToString:OriginText(origin)]) {
+    decisionHandler(WKPermissionDecisionDeny);
+    return;
+  }
   NSArray<NSString*>* kinds = type == WKMediaCaptureTypeCamera       ? @[ @"camera" ]
                               : type == WKMediaCaptureTypeMicrophone ? @[ @"microphone" ]
                                                                      : @[ @"camera", @"microphone" ];

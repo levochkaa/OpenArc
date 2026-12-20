@@ -21,7 +21,11 @@ pub(crate) mod permissions {
     /// A page asks for `kinds` at `origin` with `prompt`: the site's answer where it has one for every kind (the
     /// caller answers at once), else `None` and the shell's prompt asks.
     pub fn ask(page: PageId, prompt: u64, profile: Option<&str>, origin: &str, kinds: Vec<String>) -> Option<bool> {
-        if let Some(profile) = profile {
+        // The shell rechecks Site Control Center on every capture request, including mixed requests.
+        // Its answer can change or be forgotten between two calls in the same process.
+        if let Some(profile) = profile
+            && !kinds.iter().any(|kind| matches!(kind.as_str(), "camera" | "microphone"))
+        {
             let keys: Vec<_> = kinds.iter().map(|kind| (profile.to_owned(), origin.to_owned(), kind.clone())).collect();
             let known = SITE_ANSWERS.with(|answers| {
                 let answers = answers.borrow();
@@ -395,18 +399,39 @@ mod tests {
     }
 
     #[test]
-    fn only_the_same_regular_profile_keeps_a_sites_answer() {
-        assert_eq!(permissions::ask(1, 7, Some("Default"), "https://a.test", vec!["camera".into()]), None);
+    fn media_requests_always_recheck_the_site_setting_after_answers_and_dismissal() {
+        let ask = |prompt, kinds: &[&str]| {
+            permissions::ask(
+                31,
+                prompt,
+                Some("Profile 7"),
+                "https://media.test",
+                kinds.iter().map(|s| s.to_string()).collect(),
+            )
+        };
+        for kinds in [&["camera"][..], &["microphone"], &["camera", "microphone"], &["camera", "location"]] {
+            for answer in [Some(true), Some(false), None] {
+                assert_eq!(ask(101, kinds), None);
+                permissions::answered(101, answer);
+                assert_eq!(ask(102, kinds), None);
+                permissions::forget(102);
+            }
+        }
+    }
+
+    #[test]
+    fn only_the_same_regular_profile_keeps_a_non_media_answer() {
+        assert_eq!(permissions::ask(1, 7, Some("Default"), "https://a.test", vec!["location".into()]), None);
         permissions::answered(7, Some(true));
-        assert_eq!(permissions::ask(2, 10, Some("Work"), "https://a.test", vec!["camera".into()]), None);
+        assert_eq!(permissions::ask(2, 10, Some("Work"), "https://a.test", vec!["location".into()]), None);
         permissions::answered(10, Some(false));
-        assert_eq!(permissions::ask(3, 11, None, "https://a.test", vec!["camera".into()]), None);
+        assert_eq!(permissions::ask(3, 11, None, "https://a.test", vec!["location".into()]), None);
         permissions::answered(11, Some(false));
-        assert_eq!(permissions::ask(3, 12, None, "https://a.test", vec!["camera".into()]), None);
-        assert_eq!(permissions::ask(2, 13, Some("Work"), "https://a.test", vec!["camera".into()]), Some(false));
-        assert_eq!(permissions::ask(1, 8, Some("Default"), "https://a.test", vec!["camera".into()]), Some(true));
+        assert_eq!(permissions::ask(3, 12, None, "https://a.test", vec!["location".into()]), None);
+        assert_eq!(permissions::ask(2, 13, Some("Work"), "https://a.test", vec!["location".into()]), Some(false));
+        assert_eq!(permissions::ask(1, 8, Some("Default"), "https://a.test", vec!["location".into()]), Some(true));
         assert_eq!(
-            permissions::ask(1, 9, Some("Default"), "https://a.test", vec!["camera".into(), "location".into()]),
+            permissions::ask(1, 9, Some("Default"), "https://a.test", vec!["location".into(), "clipboard".into()]),
             None
         );
     }

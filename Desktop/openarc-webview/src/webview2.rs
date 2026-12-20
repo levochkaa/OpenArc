@@ -1444,6 +1444,24 @@ fn permission_requested(id: PageId, webview: &ICoreWebView2, args: ICoreWebView2
             // Autoplay, downloads and the rest: WebView2's own answer.
             _ => return,
         };
+        let media = matches!(name, "camera" | "microphone");
+        // WebView2 otherwise persists both Allow and Deny and can skip future permission events.
+        // A runtime unable to limit a decision to this request must not retain a grant.
+        if media
+            && args
+                .cast::<ICoreWebView2PermissionRequestedEventArgs3>()
+                .and_then(|request| request.SetSavesInProfile(false))
+                .is_err()
+        {
+            let _ = args.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY);
+            return;
+        }
+        let Ok(deferral) = args.GetDeferral() else {
+            if media {
+                let _ = args.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY);
+            }
+            return;
+        };
         let origin = take(|value| args.Uri(value));
         let origin = origin_of(&origin);
         let prompt = with_state(|state| {
@@ -1458,9 +1476,9 @@ fn permission_requested(id: PageId, webview: &ICoreWebView2, args: ICoreWebView2
             } else {
                 COREWEBVIEW2_PERMISSION_STATE_DENY
             });
+            let _ = deferral.Complete();
             return;
         }
-        let Ok(deferral) = args.GetDeferral() else { return };
         with_state(|state| state.prompts.insert(prompt, (id, deferral, args)));
         let _ = webview;
     }
@@ -1655,7 +1673,16 @@ pub fn answer_permission(prompt: u64, allowed: Option<bool>) {
         let state = match allowed {
             Some(true) => COREWEBVIEW2_PERMISSION_STATE_ALLOW,
             Some(false) => COREWEBVIEW2_PERMISSION_STATE_DENY,
-            None => COREWEBVIEW2_PERMISSION_STATE_DEFAULT,
+            // DEFAULT would open a second, native prompt. For media, deny just this request.
+            None => {
+                let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
+                let _ = args.PermissionKind(&mut kind);
+                if matches!(kind, COREWEBVIEW2_PERMISSION_KIND_CAMERA | COREWEBVIEW2_PERMISSION_KIND_MICROPHONE) {
+                    COREWEBVIEW2_PERMISSION_STATE_DENY
+                } else {
+                    COREWEBVIEW2_PERMISSION_STATE_DEFAULT
+                }
+            }
         };
         let _ = args.SetState(state);
         let _ = deferral.Complete();
