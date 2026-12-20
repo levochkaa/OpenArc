@@ -197,6 +197,12 @@ impl CoreProfileStore {
         let mut section = local_state.get("profile").and_then(Value::as_object).cloned().unwrap_or_default();
         let mut info_cache = section.get("info_cache").and_then(Value::as_object).cloned().unwrap_or_default();
         let mut entry = info_cache.get(&profile.directory_name).and_then(Value::as_object).cloned().unwrap_or_default();
+        // Do not mark an imported custom name as generated when an older Local State omitted the flag.
+        let generated = profile.directory_name != DEFAULT_DIRECTORY
+            || entry
+                .get("name")
+                .and_then(Value::as_str)
+                .is_none_or(|name| name == DEFAULT_NAME || PLACEHOLDER_NAMES.contains(&name));
         let defaults = [
             ("active_time", json!(now)),
             ("avatar_icon", json!("chrome://theme/IDR_PROFILE_AVATAR_0")),
@@ -207,7 +213,7 @@ impl CoreProfileStore {
             ("hosted_domain", json!("")),
             ("is_ephemeral", json!(false)),
             ("is_using_default_avatar", json!(true)),
-            ("is_using_default_name", json!(true)),
+            ("is_using_default_name", json!(generated)),
             ("name", json!(display_name(&profile.directory_name, &profile.name))),
             ("user_name", json!("")),
         ];
@@ -249,11 +255,16 @@ impl CoreProfileStore {
             .map(|directory| {
                 let name = Self::name(&names, &directory)
                     .or_else(|| {
-                        info_cache
-                            .get(&directory)
-                            .and_then(|entry| entry.get("name"))
-                            .and_then(Value::as_str)
-                            .map(str::to_owned)
+                        info_cache.get(&directory).and_then(|entry| {
+                            let name = entry.get("name")?.as_str()?;
+                            // Chromium localizes its generated label in the system language. The English
+                            // placeholders already map to Default in display_name, including legacy files.
+                            let generated = directory == DEFAULT_DIRECTORY
+                                && entry.get("is_using_default_name").and_then(Value::as_bool) == Some(true)
+                                && (name.contains("Chromium") || name.contains("OpenArc"))
+                                && !PLACEHOLDER_NAMES.contains(&name);
+                            Some(if generated { DEFAULT_NAME } else { name }.to_owned())
+                        })
                     })
                     .unwrap_or_else(|| {
                         if directory == DEFAULT_DIRECTORY { DEFAULT_NAME.to_owned() } else { directory.clone() }
@@ -825,6 +836,37 @@ mod tests {
             "deleted": read(DELETED_FILE),
             "dirs": directories,
         })
+    }
+
+    #[test]
+    fn generated_default_names_follow_the_app_language_without_hiding_renames() {
+        let root = std::env::temp_dir().join(format!("openarc-profile-placeholder-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let store = CoreProfileStore { root: root.clone(), profiles: Mutex::new(Vec::new()) };
+        let name = || store.profile(DEFAULT_DIRECTORY.to_owned()).unwrap().name;
+        let mut entry = json!({"name": "Ваш Chromium"});
+        let refresh = |entry: &Value| {
+            store
+                .write_local_state(json!({"profile": {"info_cache": {"Default": entry}}}).as_object().unwrap().clone());
+            store.refresh();
+            store.refresh();
+        };
+        refresh(&entry);
+        assert_eq!(name(), "Ваш Chromium");
+        entry["is_using_default_name"] = json!(false);
+        refresh(&entry);
+        assert_eq!(name(), "Ваш Chromium");
+        entry["is_using_default_name"] = json!(true);
+        refresh(&entry);
+        assert_eq!(name(), DEFAULT_NAME);
+        // Earlier versions filled in missing flags with true even for imported names.
+        refresh(&json!({"name": "Работа", "is_using_default_name": true}));
+        assert_eq!(name(), "Работа");
+        refresh(&entry);
+        assert!(store.rename_profile(DEFAULT_DIRECTORY.into(), name(), "Ваш Chromium".into()));
+        store.refresh();
+        assert_eq!(name(), "Ваш Chromium");
+        fs::remove_dir_all(root).unwrap();
     }
 
     /// The profile lists and files the Swift store left after made-up changes
