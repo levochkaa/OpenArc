@@ -260,13 +260,13 @@ pub fn run(options: LaunchOptions) -> i32 {
         use crate::engine::switching::{EnginePrefs, use_system_loop};
         let available = EngineSetup::for_bundle(None, "", &options.args).available;
         if use_system_loop(&options.args, &EnginePrefs::read(), available) {
-            return run_on_webkit(options);
+            return run_on_gpui_loop(options);
         }
     }
     log::info!("starting the GPUI shell on {:?}", options.engine);
     match options.engine.clone() {
         EngineChoice::Chrome { framework_binary, arguments } => run_on_chrome(options, &framework_binary, &arguments),
-        EngineChoice::WebKit => run_on_webkit(options),
+        EngineChoice::WebKit => run_on_gpui_loop(options),
     }
 }
 
@@ -505,29 +505,33 @@ fn follow_download_folder() {
     openarc_native::settings::observe_defaults(apply);
 }
 
-/// WebKit pages on GPUI's own loop, with no Chromium loaded: the Mac's WebKit, or the system's web view on Windows and
-/// Linux (WebView2, WebKitGTK) in a bundle without the Chrome engine.
-fn run_on_webkit(options: LaunchOptions) -> i32 {
+/// GPUI's own loop, without starting Chromium. A standalone Ladybird host needs no system web view.
+fn run_on_gpui_loop(options: LaunchOptions) -> i32 {
     use crate::engine::WebKitEngine;
 
-    log::info!("starting the GPUI shell on {}", crate::engine::webkit::display_name());
     let startup = Startup::new(&options);
     let (sender, receiver) = async_channel::unbounded();
     let exit = Rc::new(std::cell::Cell::new(0));
     let exit_code = exit.clone();
     gpui_platform::application().with_assets(ui::assets::Assets).run(move |cx| {
         ui::install(cx);
-        let Some(webkit) = WebKitEngine::try_start(0, startup.engines.cache_root.clone(), sender.clone()) else {
-            log::error!("no engine runs here: neither the Chrome engine nor {}", crate::engine::webkit::display_name());
+        let webkit = WebKitEngine::try_start(0, startup.engines.cache_root.clone(), sender.clone());
+        let launch = webkit.map(|webkit| (Rc::new(webkit) as Rc<dyn PageEngine>, EngineKind::WebKit));
+        #[cfg(any(target_os = "linux", windows))]
+        let launch = launch
+            .or_else(|| startup.engines.start_ladybird_host(sender.clone()).map(|host| (host, EngineKind::Ladybird)));
+        let Some((launch, kind)) = launch else {
+            log::error!("neither {} nor Ladybird could start", crate::engine::webkit::display_name());
             exit_code.set(1);
             cx.quit();
             return;
         };
-        // WebKitGTK's GLib context runs on GPUI's loop, as the Chrome engine's loop runs it beside Chrome.
+        log::info!("starting the GPUI shell on {}", launch.name());
         #[cfg(target_os = "linux")]
-        crate::engine::webkit::pump_on_gpui_loop(cx);
-        // Ladybird starts beside WebKit on GPUI's loop when the settings pick it; Chromium needs a relaunch.
-        let engine = startup.engines(Rc::new(webkit), EngineKind::WebKit, sender);
+        if kind == EngineKind::WebKit {
+            crate::engine::webkit::pump_on_gpui_loop(cx);
+        }
+        let engine = startup.engines(launch, kind, sender);
         // This loop has no Chrome host to pause Ladybird's downloads on exit.
         cx.on_app_quit(|_| {
             crate::engine::switching::quit_side_engines();

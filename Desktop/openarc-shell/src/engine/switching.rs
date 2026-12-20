@@ -182,11 +182,11 @@ fn initial_engine(args: &[String], preferred: EngineKind) -> EngineKind {
 /// for an unavailable choice. Installed apps have their own Chrome profile.
 #[cfg(any(not(target_os = "macos"), test))]
 pub(crate) fn use_system_loop(args: &[String], prefs: &EnginePrefs, available: Availability) -> bool {
-    if !available.webkit || args.iter().any(|arg| arg.starts_with("--web-app-bundle=")) {
+    if args.iter().any(|arg| arg.starts_with("--web-app-bundle=")) {
         return false;
     }
     match initial_engine(args, preferred_engine(prefs, available)) {
-        EngineKind::WebKit => true,
+        EngineKind::WebKit => available.webkit,
         EngineKind::Ladybird => available.ladybird,
         _ => false,
     }
@@ -225,6 +225,20 @@ pub struct EngineSetup {
 }
 
 impl EngineSetup {
+    /// The standalone host can also own all pages on GPUI's loop when there is no system web view.
+    #[cfg(any(target_os = "linux", windows))]
+    pub(crate) fn start_ladybird_host(&self, events: async_channel::Sender<PageEvent>) -> Option<Rc<dyn PageEngine>> {
+        let data = match &self.cache_root {
+            Some(cache_root) => ladybird_data_path(Path::new(cache_root)),
+            None => crate::launch::data_directory().join("Ladybird"),
+        };
+        if !self.available.ladybird || !super::ladybird_host::start(&data, &ladybird_arguments(&self.args), events) {
+            return None;
+        }
+        super::ladybird::started();
+        Some(Rc::new(super::ladybird_host::LadybirdHostEngine))
+    }
+
     /// The engines `bundle` (the app, `…/OpenArc.app`) carries; WebKit is the system's. On Windows and Linux the
     /// engines are files beside the program ([`Self::beside_program`]).
     pub fn for_bundle(bundle: Option<&str>, cache_root: &str, args: &[String]) -> Self {
@@ -679,20 +693,12 @@ impl PageEngines {
         // Linux and Windows: Ladybird in a process of its own, its pages in windows inside the shell's holders.
         #[cfg(any(target_os = "linux", windows))]
         if kind == EngineKind::Ladybird {
-            let data = match &self.setup.cache_root {
-                Some(cache_root) => ladybird_data_path(Path::new(cache_root)),
-                None => crate::launch::data_directory().join("Ladybird"),
-            };
-            if !super::ladybird_host::start(&data, &ladybird_arguments(&self.setup.args), self.events.clone()) {
-                return false;
-            }
-            let ladybird: Rc<dyn PageEngine> = Rc::new(super::ladybird_host::LadybirdHostEngine);
+            let Some(ladybird) = self.setup.start_ladybird_host(self.events.clone()) else { return false };
             if let Some(provider) = self.document_scripts.borrow().clone() {
                 ladybird.set_document_scripts(Box::new(move |url| provider(url)));
             }
             self.replay_reserved_keys(&*ladybird);
             *self.ladybird.borrow_mut() = Some(ladybird);
-            super::ladybird::started();
             return true;
         }
         #[cfg(target_os = "macos")]
@@ -801,7 +807,11 @@ pub fn webkit_page_id(page: PageId) -> PageId {
 /// At quit, from the launch engine's quit: Ladybird pauses its downloads.
 pub fn quit_side_engines() {
     if let Some(engines) = engines() {
-        engines.quit_side_engines();
+        if engines.launch_kind == EngineKind::Ladybird {
+            engines.launch.quit();
+        } else {
+            engines.quit_side_engines();
+        }
     }
 }
 
@@ -1401,6 +1411,12 @@ mod tests {
         assert!(!use_system_loop(&["--web-app-bundle=app".into()], &webkit, ALL));
         assert!(!use_system_loop(&force, &chrome, Availability { webkit: false, ..ALL }));
         assert!(!use_system_loop(&[], &ladybird, Availability { ladybird: false, ..ALL }));
+        let standalone = Availability { webkit: false, ..ALL };
+        let explicit = ["--openarc-engine=ladybird".to_owned()];
+        assert!(use_system_loop(&explicit, &chrome, standalone));
+        assert!(use_system_loop(&[], &ladybird, standalone));
+        assert!(use_system_loop(&[], &chrome, Availability { chrome: false, ..standalone }));
+        assert!(!use_system_loop(&["--web-app-bundle=app".into()], &ladybird, standalone));
     }
 
     #[test]
