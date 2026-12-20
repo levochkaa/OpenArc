@@ -153,8 +153,7 @@ guard arguments.count >= 3, let pid = pid_t(arguments[2]) else {
 func _AXUIElementGetWindow(_ element: AXUIElement, _ window: UnsafeMutablePointer<CGWindowID>) -> AXError
 
 /// An event's place in its window, from the window's top left corner.
-@_silgen_name("CGEventSetWindowLocation")
-func CGEventSetWindowLocation(_ event: CGEvent, _ location: CGPoint)
+@_silgen_name("CGEventSetWindowLocation") func CGEventSetWindowLocation(_ event: CGEvent, _ location: CGPoint)
 
 let app = AXUIElementCreateApplication(pid)
 AXUIElementSetMessagingTimeout(app, 5)
@@ -542,17 +541,25 @@ case "pinch":
     }
     pinch(4, 0) // ended
 case "fillfield":
-    // Sets the first text field of an alert (a window without a title, as NSAlert's) to TEXT: its accessory field,
-    // which background key events never reach.
+    // A prompt can be a standalone alert or a sheet under a titled browser window.
+    // Restrict the search to the dialog so a page's own text field cannot receive the answer.
     guard arguments.count > 3 else { exit(2) }
     var field: AXUIElement?
-    for window in windows where field == nil && ((attribute(window, kAXTitleAttribute) as? String) ?? "").isEmpty {
-        _ = walk(window) { element in
-            if (attribute(element, kAXRoleAttribute) as? String) == "AXTextField" {
-                field = element
-                return false
+    for window in windows where field == nil {
+        // The engine host also exposes an AXDialog, with its own address field.
+        let sheets = (attribute(window, kAXChildrenAttribute) as? [AXUIElement] ?? []).filter {
+            attribute($0, kAXRoleAttribute) as? String == "AXSheet"
+        }
+        let standalone = ((attribute(window, kAXTitleAttribute) as? String) ?? "").isEmpty
+            && (attribute(window, kAXSubroleAttribute) as? String) == "AXDialog"
+        for dialog in sheets + (standalone ? [window] : []) where field == nil {
+            _ = walk(dialog) { child in
+                if attribute(child, kAXRoleAttribute) as? String == "AXTextField" {
+                    field = child
+                    return false
+                }
+                return true
             }
-            return true
         }
     }
     guard let field else {

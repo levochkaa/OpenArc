@@ -399,8 +399,8 @@ The Intel Mac slice is build-only. No native Intel Mac or ARM Windows or Linux h
 
 ### GPUI as the only Mac interface
 
-On 2026-12-20, the application at `71f2deb8b` ran the following native checks. Further commits in this run changed
-the runners and documentation only. Each Mac run used a background copy with its own identifier and profile.
+On 2026-12-20, the application at `71f2deb8b` ran the following native checks. Each Mac run in this table used
+a background copy with its own identifier and profile.
 
 | Host | Debug runtime | Result |
 | --- | --- | --- |
@@ -416,9 +416,23 @@ and translation, plus site notification permission on WebKit. The desktop runs i
 Library, gestures, floating windows, rename, user input, unsaved sessions and agent tab ownership. The Mac, Linux
 and Windows screenshots show the Agents section after ordinary temporary tabs.
 
-The Mac reference run covered 684 scenario entries in ordered groups on the same binary. The clipboard guard
-stopped interrupted groups. Replays kept the same guard. Of 554 attempted steps, 553 completed without a step
-error. The other 130 need the pointer or an active window. The skipped `split-rename` opens the dialog required
-by `split-renamed`, so that step failed in the background and its previous reference was retained. The guard
-logged five attention requests, three immediate deactivations and one floating window placement. Acceptance
-records a baseline. Independent pixel comparison and foreground interaction need another run.
+The Mac reference run covered 684 steps in ordered groups. On the initial build, 553 steps completed in the
+background. The other 130 needed a pointer or an active window. One more step, `split-renamed`, needed the
+dialog that `split-rename` opens. The clipboard guard stayed on during replays. The display guard recorded
+five attention requests, three immediate deactivations and one floating window placement in the background run.
+
+All 130 interactive steps and the dependent rename ran with an isolated profile on a virtual display.
+The combined report covers 684 steps with no skips. The foreground runs logged display guard interventions
+for two external URL drags and three attention requests during sharing. Both drops reached their destinations.
+The sharing test copied distinct Space and folder links, showed Open Link for each and added the shared folder.
+
+Of the 130 interactive steps, 59 used the initial build, 33 used `3bcddff93` and 38 used `88e20c009`.
+At `3bcddff93` the folder accepted a dragged tab. At `88e20c009` the same drop still worked. Dragging the
+empty part of the Spaces dock moved the window by the requested (+50, −30) points. The Space buttons
+retained their own menu. The report records the source group for each step and the library UUID for each
+group. Of the 130 steps, 109 included an image with no previous reference. The captures serve as baselines
+for later comparisons.
+
+The signed arm64 Full build 0.5.15 (37) at `88e20c009` passed four local checks in an isolated copy.
+They covered architecture, Chromium renderers, page navigation and background launch. A second tab loaded,
+reloaded and disappeared from the tab list after closing. The GPUI workspace passed all 731 tests.

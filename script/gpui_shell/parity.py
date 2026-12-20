@@ -1363,8 +1363,8 @@ SCENARIO: list[dict] = [
      "pointer": True},
     {"name": "select-temporary", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 1.5},
     {"name": "tab-menu", "menu": "browser.sidebar.tab.", "label": "Orange", "pointer": True},
-    # Change Icon… from the row's menu: the picker in a popover at the pointer, on the popover's material.
-    {"name": "icon-picker", "menu": "browser.sidebar.tab.", "label": "Orange", "choose": "Change Icon…",
+    # Change Icon from the row's menu: the picker in a popover at the pointer, on the popover's material.
+    {"name": "icon-picker", "menu": "browser.sidebar.tab.", "label": "Orange", "choose": "Change Icon",
      "popup": True, "popup_arrow": 13, "settle": 1.0, "pointer": True},
     {"name": "pinned-tab-menu", "menu": "browser.sidebar.tab.", "label": "Blue", "pointer": True},
     {"name": "folder-menu", "menu": "browser.sidebar.folder.", "right_click": True, "pointer": True},
@@ -1481,7 +1481,8 @@ SCENARIO: list[dict] = [
     # A Favorite's Rename… asks for its name in an alert, as its tile has no field.
     {"name": "favorite-rename", "menu": "browser.sidebar.tab.", "label": "Teal", "right_click": True,
      "choose": "Rename…", "settle": 1.0, "pointer": True},
-    {"name": "favorite-renamed", "alert_text": "Sea", "settle": 1.0, "pointer": True},
+    {"name": "favorite-renamed", "alert_text": "Sea", "renamed_row": "browser.sidebar.tab.",
+     "settle": 1.0, "pointer": True},
     {"name": "archive-window", "menubar_item": "Archive > View Archive…", "archive_sheet": False, "settle": 1.0},
     # Archive ▸ Clear Archive… asks first in the alert card, the Archive's symbol in its tile, the red button showing
     # Return and Cancel showing Esc; Escape answers Cancel.
@@ -1635,11 +1636,12 @@ SCENARIO: list[dict] = [
      "gpui_action": "openarc::ExpandCurrentSplit", "capture": "window", "settle": 1.5, "pointer": True},
     {"name": "split-all-shown", "menubar_press": "View > Show All Split Panes",
      "gpui_action": "openarc::ExpandCurrentSplit", "capture": "window", "settle": 1.5, "pointer": True},
-    # The split row's menu, then Rename Split View… in its alert: the row shows the name, its panes as icon chips.
+    # The split row's menu, then Rename… and its alert: the row shows the name, its panes as icon chips.
     {"name": "split-row-menu", "menu": "browser.sidebar.split.", "right_click": True, "pointer": True},
-    {"name": "split-rename", "menu": "browser.sidebar.split.", "right_click": True, "choose": "Rename Split View…",
+    {"name": "split-rename", "menu": "browser.sidebar.split.", "right_click": True, "choose": "Rename…",
      "settle": 1.0, "pointer": True},
-    {"name": "split-renamed", "alert_text": "Pair", "settle": 1.0},
+    {"name": "split-renamed", "alert_text": "Pair", "renamed_row": "browser.sidebar.split.",
+     "settle": 1.0, "pointer": True},
     {"name": "split-closed", "keys": ["cmd", "w"], "settle": 4.0, "pointer": True},
     # Add Split View (⌃⇧=): an empty pane beside the page under the command bar; a page chosen there takes it.
     {"name": "split-add", "menubar_press": "View > Add Split View", "gpui_action": "openarc::AddSplitView",
@@ -1652,7 +1654,7 @@ SCENARIO: list[dict] = [
      "capture": "window", "settle": 1.2},
     {"name": "new-folder-named", "type": "Reading\n", "settle": 1.0},
     # New Folder on a Today tab: a folder in Today, not among the pinned rows, its name a field; then named.
-    {"name": "today-folder", "menu": "browser.sidebar.tab.", "label": "Orange", "choose": "New Folder",
+    {"name": "today-folder", "menu": "browser.sidebar.tab.", "label": "Violet", "choose": "New Folder",
      "right_click": True, "settle": 1.2, "pointer": True},
     {"name": "today-folder-named", "type": "Errands\n", "settle": 1.0, "pointer": True},
     # The + over the dock: its floating menu, a panel that draws its own shadow.
@@ -2400,6 +2402,11 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
         if not filled or run([str(BIN / "ax"), "presslabel", str(copy.pid), "OK"], check=False).returncode:
             return "no alert to fill"
         note_own_input()
+        if prefix := step.get("renamed_row"):
+            # Pressing OK alone does not prove the alert received the text.
+            title = step["alert_text"]
+            if not wait_until(lambda: any(e["label"].endswith(title) for e in copy.elements(prefix)), 5, 0.3):
+                return f"no {prefix} row renamed to {title!r}"
     if "press_label_only" in step:
         # A control AppKit gives no identifier, by its label; GPUI builds a new tree once a client asks.
         pressed = wait_until(lambda: run([str(BIN / "ax"), "presslabel", str(copy.pid), step["press_label_only"]],
@@ -2950,6 +2957,9 @@ def pointer_sequence_step(step: dict, copies: tuple[Copy, ...], out: Path) -> di
     for tag, pair in shots.items():
         if len(pair) == len(copies):
             compared = compare(f"{name}-{tag}", pair["gpui"], out)
+            result.setdefault("captures", {})[tag] = compared
+            if compared.get("unreferenced"):
+                result["unreferenced"] = True
             result[f"{tag}_differs"] = compared["differs"]
             worst = max(worst, compared["differs"])
     result["differs"] = worst if shots else 1.0
@@ -3310,8 +3320,12 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             send_to_back()
             result["menu"] = menus
             gpui = menus["gpui"]
+            if isinstance(gpui, str):
+                result["gpui_problem"] = gpui
+                result["differs"] = 1.0
+                return result
             stored = reference(name, "menu", gpui)
-            if isinstance(stored, list) and isinstance(gpui, list):
+            if isinstance(stored, list):
                 odd = [item for item in stored if item not in gpui] + [item for item in gpui if item not in stored]
                 result["menu_differs"] = round(len(odd) / max(len(stored), 1), 4)
             result["popup"] = placed
@@ -3325,8 +3339,13 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         menus = {copy.kind: menu_items(step, copy, frame) for copy in copies}
         result["menu"] = menus
         gpui = menus["gpui"]
+        if isinstance(gpui, str):
+            # A screenshot of the unchanged window must not mask a failed menu command.
+            result["gpui_problem"] = gpui
+            result["differs"] = 1.0
+            return result
         stored = reference(name, "menu", gpui)
-        if isinstance(stored, list) and isinstance(gpui, list):
+        if isinstance(stored, list):
             missing = [item for item in stored if item not in gpui]
             extra = [item for item in gpui if item not in stored]
             result["menu_missing"], result["menu_extra"] = missing, extra
@@ -3547,7 +3566,7 @@ WINDOW_STEPS: list[dict] = [
     # With each copy in front, as a person zooms and finds there.
     {"name": "small-window-front-zoomed", "windows": "keys", "keys": ["cmd", "="], "front": True, "settle": 1.0,
      "pointer": True},
-    {"name": "small-window-front-find", "windows": "keys", "keys": ["cmd", "f"], "front": True, "settle": 1.0,
+    {"name": "small-window-front-find", "windows": "keys", "keys": ["cmd", "f"], "post_gpui": True, "front": True, "settle": 1.0,
      "pointer": True},
     {"name": "small-window-front-done", "windows": "keys", "keys": ["escape"], "settle": 0.5, "pointer": True},
     {"name": "small-window-front-reset", "windows": "keys", "keys": ["cmd", "0"], "front": True, "settle": 5.5,
@@ -4003,8 +4022,11 @@ def windows_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                      f"{copy.pid})?.activate(options: [])"], check=False)
                 time.sleep(0.8)
                 if newest:
-                    click_at(newest["bounds"]["x"] + newest["bounds"]["width"] / 2,
-                             newest["bounds"]["y"] + newest["bounds"]["height"] / 2 + 60)
+                    # The main window can cover the middle of the small window on activation.
+                    # Its trailing edge is clear on the scenario display.
+                    bounds = newest["bounds"]
+                    click_at(bounds["x"] + bounds["width"] - 24, bounds["y"] + bounds["height"] / 2)
+                    time.sleep(0.3)
             # `post_gpui`: the GPUI copy's menus are off in the background, so its keys go to the window itself.
             copy.keys(step["keys"], post=copy.gpui and step.get("post_gpui", False))
         elif step["windows"] == "click" and newest:
@@ -4203,6 +4225,23 @@ def relaunch_with_defaults(step: dict, copies: tuple[Copy, ...]) -> None:
         copy.elements("browser.sidebar.")
 
 
+def wait_for_release_notes(copy: Copy, version: str) -> str | None:
+    """The app's release link can redirect to the public site while the tab loads."""
+    expected = {f"https://{host}/releases{slash}#{version}"
+                for host in ("openarcbrowser.app", "openarcbrowser.app") for slash in ("", "/")}
+    endpoint = f"http://127.0.0.1:{copy.debugging_port()}/json"
+
+    def opened():
+        try:
+            with urllib.request.urlopen(endpoint, timeout=5) as answer:
+                return next((page["url"] for page in json.load(answer)
+                             if page.get("type") == "page" and page.get("url") in expected), None)
+        except OSError:
+            return None
+
+    return wait_until(opened, 15, 0.5)
+
+
 def whats_new_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     """The "See what's new" card after an update (`WHATS_NEW_STEPS`): `<name>-card.compare.png` holds the cards
     alone, `card_differs` their share of differing pixels; `opened` the address each copy's new tab loaded."""
@@ -4241,14 +4280,9 @@ def whats_new_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     time.sleep(3.0)
     opened = {}
     for copy in copies:
-        try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{copy.debugging_port()}/json", timeout=5) as answer:
-                pages = [t["url"] for t in json.load(answer) if t.get("type") == "page"]
-        except OSError:
-            pages = []
-        opened[copy.kind] = next((url for url in pages if url.startswith("https://openarcbrowser.app/releases")), None)
-        if opened[copy.kind] is None or not opened[copy.kind].endswith(f"#{version}"):
-            result[f"{copy.kind}_problem"] = f"no release notes at #{version}: {pages}"
+        opened[copy.kind] = wait_for_release_notes(copy, version)
+        if opened[copy.kind] is None:
+            result.setdefault(f"{copy.kind}_problem", f"no release notes at #{version}")
         if any(e["id"] == "browser.sidebar.whats-new" for e in copy.elements("browser.sidebar.whats-new")):
             result[f"{copy.kind}_problem"] = "the card stayed after the press"
         copy.capture(out / f"{name}-opened.{copy.kind}.png")
@@ -4283,14 +4317,9 @@ def whats_new_open_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict
     time.sleep(step.get("settle", 3.0))
     opened = {}
     for copy in copies:
-        try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{copy.debugging_port()}/json", timeout=5) as answer:
-                pages = [t["url"] for t in json.load(answer) if t.get("type") == "page"]
-        except OSError:
-            pages = []
-        opened[copy.kind] = next((url for url in pages if url.startswith("https://openarcbrowser.app/releases")), None)
-        if opened[copy.kind] is None or not opened[copy.kind].endswith(f"#{version}"):
-            result[f"{copy.kind}_problem"] = f"no release notes at #{version}: {pages}"
+        opened[copy.kind] = wait_for_release_notes(copy, version)
+        if opened[copy.kind] is None:
+            result.setdefault(f"{copy.kind}_problem", f"no release notes at #{version}")
     result["opened"] = opened
     shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
     result.update(compare(name, shots["gpui"], out))
@@ -4593,7 +4622,7 @@ PEEK_STEPS: list[dict] = [
     # The same with each copy in front, as a person zooms and finds there.
     {"name": "peek-front-zoomed", "peek": "keys", "keys": ["cmd", "="], "front": True, "record": 0.6, "settle": 0.5,
      "pointer": True, "zoom": (100, 110)},
-    {"name": "peek-front-find", "peek": "keys", "keys": ["cmd", "f"], "front": True, "record": 0.6, "settle": 0.5,
+    {"name": "peek-front-find", "peek": "keys", "keys": ["cmd", "f"], "post_gpui": True, "front": True, "record": 0.6, "settle": 0.5,
      "pointer": True},
     # A click into the card makes it the key window, so ⌘= and ⌘0 zoom its page, as a person's keys do.
     {"name": "peek-card-zoomed", "peek": "keys", "keys": ["cmd", "="], "front": True, "click_card": True,
@@ -5464,12 +5493,25 @@ def tray_tooltip_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             continue
         rx, ry, rw, rh = row
         # Straight up from the button to the row, then along it to its middle, staying over the tray.
-        for i in range(1, 11):
-            move_pointer(x + width / 2, y + height / 2 + (ry + rh / 2 - y - height / 2) * i / 10)
-            time.sleep(0.03)
-        for i in range(1, 11):
-            move_pointer(x + width / 2 + (rx + rw / 2 - x - width / 2) * i / 10, ry + rh / 2)
-            time.sleep(0.03)
+        # Keep the movement continuous. Starting Swift for each point can trigger a tooltip
+        # on a row along the way, which suppresses the next row's tooltip.
+        run(["/usr/bin/swift", "-e", f"""
+            import CoreGraphics
+            import Foundation
+            let start = CGPoint(x: {x + width / 2}, y: {y + height / 2})
+            let end = CGPoint(x: {rx + rw / 2}, y: {ry + rh / 2})
+            let corner = CGPoint(x: start.x, y: end.y)
+            for (a, b) in [(start, corner), (corner, end)] {{
+                for i in 1...10 {{
+                    let t = CGFloat(i) / 10
+                    let point = CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
+                    CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point,
+                            mouseButton: .left)?.post(tap: .cghidEventTap)
+                    usleep(30000)
+                }}
+            }}
+        """])
+        note_own_input()
         time.sleep(step.get("wait", 2.2))
         capture_region(copy, rx, ry, rw + 260, rh + 50, out / f"{name}.{copy.kind}.png")
         park_pointer()
@@ -6562,7 +6604,7 @@ def compare(name: str, path: Path, out: Path) -> dict:
 def leading_edge(image: Image.Image, y: int) -> float | None:
     """Where the page starts on line `y`: the first column of the page's color, as the window's right half shows it
     (a page of any color, the fixture's gray one too)."""
-    row = list(image.crop((0, y, image.width, y + 1)).convert("L").getdata())
+    row = list(image.crop((0, y, image.width, y + 1)).convert("L").tobytes())
     page = row[image.width * 3 // 4]
     return next((float(x) for x, value in enumerate(row) if abs(value - page) <= 12 and value > 60), None)
 
@@ -6761,6 +6803,14 @@ def report(results: list[dict], out: Path) -> Path:
                     block.append(f"<p class=problem>{key}: {html.escape(', '.join(result[key]))}</p>")
         if "compare" in result:
             block.append(f"<img src='{result['compare']}'>")
+        elif result.get("captured"):
+            block.append(f"<img src='{html.escape(result['captured'], quote=True)}'>")
+        captures = {tag: value for tag, value in result.items()
+                    if isinstance(value, dict) and ("compare" in value or "captured" in value)}
+        captures.update(result.get("captures", {}))
+        for tag, capture in captures.items():
+            if image := capture.get("compare") or capture.get("captured"):
+                block.append(f"<p>{html.escape(tag)}</p><img src='{html.escape(image, quote=True)}'>")
         rows.append("\n".join(block))
     page = out / "index.html"
     page.write_text("<!doctype html><meta charset=utf-8><title>GPUI shell scenario</title><style>body{font:14px system-ui;"
@@ -7260,7 +7310,9 @@ SETTINGS_PAGE_STEPS: list[dict] = [
     {"name": "settings-sidebar-hide", "keys": ["cmd", "s"], "record": 0.9},
     {"name": "settings-hover-sidebar", "hover": "", "at": [0, 400, 8, 20], "inside": 3, "wait": 0.8,
      "whole_window": True, "pointer": True},
-    {"name": "settings-hover-sidebar-away", "settle": 1.5, "pointer": True},
+    # Parking outside the window skips the page's mouse move. Move onto the page to dismiss the sidebar.
+    {"name": "settings-hover-sidebar-away", "hover": "", "at": [700, 400, 8, 20], "wait": 1.5,
+     "whole_window": True, "pointer": True},
     {"name": "settings-sidebar-show", "keys": ["cmd", "s"], "record": 0.9},
     {"name": "settings-page-closed", "keys": ["cmd", "w"], "settle": 1.0},
 ]
@@ -7516,12 +7568,11 @@ def share_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         return wait_until(found, 10, 0.3)
 
     def sheets(part: str, open_it, answer: str) -> None:
-        """Each copy's sheet after `open_it`, captured, then answered by its button `answer`. Without `open_it` the
-        sheet the last answer led to, which may already show."""
+        """Capture each sheet opened by `open_it` and press its button labelled `answer`."""
         shots, opened = {}, {}
         for copy in copies:
-            known = windows(copy) if open_it else set()
-            problem = open_it(copy) if open_it else None
+            known = windows(copy)
+            problem = open_it(copy)
             window = sheet(copy, known) if not problem else None
             if window is None:
                 result[f"{copy.kind}_problem"] = problem or f"no sheet for {part}"
@@ -7589,9 +7640,19 @@ def share_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             sheets(f"{kind}-confirm", from_menu(prefix, item, label), "Share and Copy Link")
             for copy in copies:
                 copied = (wait_until(lambda: copy.pasteboard_text().strip(), 5, 0.3) or "")
-                if copied:
-                    links[copy.kind].append(copied)
-            sheets(f"{kind}-copied", None, "Done")
+                address = urllib.parse.urlsplit(copied)
+                if (address.scheme not in ("http", "https") or not address.hostname
+                        or not address.path.strip("/") or copied in links[copy.kind]):
+                    result[f"{copy.kind}_problem"] = f"no new {kind} link copied"
+                    continue
+                links[copy.kind].append(copied)
+                # GPUI offers Open Link on a transient note, with no second confirmation sheet.
+                if not wait_until(lambda: any(e["label"] == "Open Link"
+                                              for e in copy.elements("browser.page-note.action")), 3, 0.15):
+                    result[f"{copy.kind}_problem"] = f"no Open Link action for {kind}"
+                tag = f"{name}-{kind}-copied"
+                path = copy.capture(out / f"{tag}.{copy.kind}.png")
+                result[f"{kind}-copied"] = compare(tag, path, out)
         result["links"] = links
         # Accounts lists the links as it shows: through another pane and back, each copy reads the list again after
         # both shared (AppKit kept the list it read after its own share, before the GPUI copy's).
