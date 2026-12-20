@@ -512,3 +512,38 @@ session file on the first send and the retry after HTTP 503. With the switch off
 the body contained only the description. Replaying the browser request against the local server and
 SMTP fixture preserved the attachment bytes. The API tests cover 10 MiB and one byte over the limit.
 The deployed API passed health and empty-file rejection checks at both public hostnames.
+
+### GPUI desktop follow-up, 2026-12-20
+
+Chromium 160.0.8195.45. Each UI run used a separate test profile. The matrix below groups
+targeted reruns with the first attempt. The raw reports and window captures stay local.
+
+| Host | Mode | Checks and outcome |
+| --- | --- | --- |
+| macOS 26.7.1, arm64 | Native | Debug build and tests, Full release, 119 arm64 Mach-O files. 707 shell and 27 CLI/host tests passed. |
+| Windows 11 build 26300, x64 | Native | 33/34 first pass. Opening Blue after the chat steps left Green selected once. Blue, its menu and View Page Source passed on retry. Restore, confirmation and cancellation passed. A separate run passed 8/8 video and display sharing checks and exited cleanly. |
+| Ubuntu 22.04.5, x86_64, WSL, Xvfb | Native Linux, virtual X11 display | 714 shell and 31 CLI/host tests passed, including a confined REPL round trip. The UI runs passed 34/34, 11/11 and 12/12 in the final repeat. A GTK field received a dragged address. Notification replacement and dismissal used an isolated D-Bus session. |
+| Windows ARM64 | Build only | Cross-built Chrome engine and GPUI shell. No native ARM64 Windows machine available. |
+
+The Mac chat used a local provider. An inline graph resized to its content. Save exported the
+original 412-byte HTML file without the preview observer. Video Viewer reported a page without
+video. The account deletion dialog left local data cleanup unchecked. No account was deleted,
+no microphone input was used and no profile was restored.
+
+On both x64 desktops, the chat preview stayed unpinned after a click and resized from its edge.
+The page, link, video and image menus and Picture in Picture controls ran against local pages.
+Checking the DOM controls attribute failed on both hosts because Chromium keeps the user's
+override separately. The revised test selects Show All Controls, then pauses and resumes playback
+by clicking a video with no page click handler. The display picker had no default selection.
+Cancel returned NotAllowedError. No screen or audio was shared.
+
+No emulated run, physical Linux desktop, native Wayland or additional browser engine was tested
+in this pass. Four Python motion checks require recordings that were unavailable.
+
+The Windows keyboard runs initially opened system Print on Ctrl+P even with a page handler.
+The print window blocked later input and kept the fixture alive at shutdown. A page that
+reported physical key events saw A and the Ctrl modifier, but never P. After limiting the
+native view's shortcut reservations, the x64 rerun passed 4/4 and closed normally. The page
+handled Ctrl+P and Ctrl+S hid and reopened the sidebar. A refused key now fails the check even
+when the expected state was already present. On macOS the same page with a Command handler
+opened print preview in both the earlier AppKit build and the GPUI build. Nothing was printed.

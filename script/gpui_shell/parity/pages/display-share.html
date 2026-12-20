@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Request screen sharing</title>
+<style>
+  body { margin: 0 }
+  button { width: 100vw; height: 100vh; font: 24px system-ui }
+</style>
+<button>Request screen sharing</button>
+<script>
+  const button = document.querySelector("button");
+  button.onclick = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({video: true});
+      stream.getTracks().forEach(track => track.stop());
+      document.title = button.textContent = "Unexpected capture";
+    } catch (error) {
+      document.title = button.textContent = error.name;
+    }
+  };
+</script>

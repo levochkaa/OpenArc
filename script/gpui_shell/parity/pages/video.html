@@ -8,6 +8,10 @@
 <script>
 const video = document.querySelector("video");
 video.addEventListener("playing", () => { document.title = "Video playing"; });
+// Native controls can pause this video. The page has no click handler of its own.
+video.addEventListener("pause", () => {
+  if (!document.pictureInPictureElement) document.title = "Video paused";
+});
 // In Picture in Picture the video stops at 0:05, so both windows show the same time and keep their controls.
 video.addEventListener("enterpictureinpicture", () => {
   setTimeout(() => { video.pause(); video.currentTime = 5; }, 300);
