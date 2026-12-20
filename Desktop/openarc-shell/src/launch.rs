@@ -16,7 +16,7 @@ pub enum EngineChoice {
     /// Linux: Chrome's executable, which then loads the shell's library (`arguments` go to it too).
     Chrome { framework_binary: String, arguments: Vec<String> },
     /// No Chromium: WebKit on the Mac, the system's web view (WebView2, WebKitGTK) on Windows and Linux, on GPUI's own
-    /// loop. A bundle without the Chrome engine, or `--openarc-engine=webkit` on the Mac.
+    /// loop. A bundle without Chrome or a launch with a secondary engine selected.
     #[default]
     WebKit,
 }
@@ -254,6 +254,14 @@ pub fn run(options: LaunchOptions) -> i32 {
             }
         });
         return 0;
+    }
+    #[cfg(not(target_os = "macos"))]
+    if matches!(options.engine, EngineChoice::Chrome { .. }) {
+        use crate::engine::switching::{EnginePrefs, use_system_loop};
+        let available = EngineSetup::for_bundle(None, "", &options.args).available;
+        if use_system_loop(&options.args, &EnginePrefs::read(), available) {
+            return run_on_webkit(options);
+        }
     }
     log::info!("starting the GPUI shell on {:?}", options.engine);
     match options.engine.clone() {

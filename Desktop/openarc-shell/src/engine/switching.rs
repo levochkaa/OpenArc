@@ -177,6 +177,21 @@ fn initial_engine(args: &[String], preferred: EngineKind) -> EngineKind {
     argument_engine(args).unwrap_or(preferred)
 }
 
+/// Windows and Linux can run either secondary engine on GPUI's own loop. Decide before
+/// starting Chrome, once the profile's preferences are open. Keep a working Chrome fallback
+/// for an unavailable choice. Installed apps have their own Chrome profile.
+#[cfg(any(not(target_os = "macos"), test))]
+pub(crate) fn use_system_loop(args: &[String], prefs: &EnginePrefs, available: Availability) -> bool {
+    if !available.webkit || args.iter().any(|arg| arg.starts_with("--web-app-bundle=")) {
+        return false;
+    }
+    match initial_engine(args, preferred_engine(prefs, available)) {
+        EngineKind::WebKit => true,
+        EngineKind::Ladybird => available.ladybird,
+        _ => false,
+    }
+}
+
 /// Where Ladybird's profile is kept beside Chromium's data folder `cache_root` (the Mac's `…/CEF` or
 /// `…/CEF-<suffix>`, `…/Chrome` on Windows and Linux): `…/Ladybird` or `…/Ladybird-<suffix>`, as
 /// `BrowserEngineChoice.ladybirdDataPath`.
@@ -1365,6 +1380,22 @@ mod tests {
         }
         assert_eq!(initial_engine(&[], Ladybird), Ladybird);
         assert_eq!(initial_engine(&["--openarc-engine=invalid".into()], WebKit), WebKit);
+    }
+
+    #[test]
+    fn secondary_engine_launch_does_not_require_a_chrome_process() {
+        let chrome = EnginePrefs::default();
+        let webkit = EnginePrefs { webkit: true, ladybird: false };
+        let ladybird = EnginePrefs { webkit: false, ladybird: true };
+        let force = ["--openarc-engine=webkit".to_owned()];
+        assert!(!use_system_loop(&[], &chrome, ALL));
+        assert!(use_system_loop(&force, &chrome, ALL));
+        assert!(use_system_loop(&[], &webkit, ALL));
+        assert!(use_system_loop(&[], &ladybird, ALL));
+        assert!(!use_system_loop(&["--openarc-engine=chrome".into()], &webkit, ALL));
+        assert!(!use_system_loop(&["--web-app-bundle=app".into()], &webkit, ALL));
+        assert!(!use_system_loop(&force, &chrome, Availability { webkit: false, ..ALL }));
+        assert!(!use_system_loop(&[], &ladybird, Availability { ladybird: false, ..ALL }));
     }
 
     #[test]

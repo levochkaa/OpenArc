@@ -1,7 +1,6 @@
-//! The program for Windows and Linux (docs/gpui-shell.md): it starts OpenArc's Chrome engine from `chrome-engine`
-//! beside it, which loads the shell's library (`openarc_chrome_shell`) and runs the process; in a bundle without the
-//! Chrome engine it runs the shell itself on the system's web view, on GPUI's own loop. It also answers the command
-//! line agents run (`openarc mcp`, `openarc tabs`).
+//! The Windows and Linux launcher. Chrome loads the shell's library (`openarc_chrome_shell`) and
+//! owns the process. For a secondary engine, GPUI runs its own loop. The same program answers
+//! command line requests (`openarc mcp`, `openarc tabs`).
 
 // Windows: a desktop program, so starting it from Start or a shortcut shows no console window for its whole life.
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -58,7 +57,7 @@ fn main() {
     let directory =
         std::env::current_exe().ok().and_then(|path| path.parent().map(|folder| folder.join("chrome-engine")));
     let binary = directory.unwrap_or_default().join(if cfg!(windows) { "chrome.exe" } else { "chrome" });
-    // `--openarc-engine=webkit` or `ladybird` opens pages there beside the Chrome engine, as Settings can.
+    // The shell checks launch overrides and stored preferences before starting this engine.
     let engine = if binary.exists() {
         EngineChoice::Chrome { framework_binary: binary.to_string_lossy().into_owned(), arguments: Vec::new() }
     } else {
