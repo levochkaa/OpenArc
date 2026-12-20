@@ -191,7 +191,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         let velocity = pan.velocity(in: self)
         guard !holdsCards, pinchFocus == nil else { return false }
         if isGrid {
-            guard velocity.x < -abs(velocity.y) * 1.2 else { return false }
+            guard abs(velocity.x) > abs(velocity.y) * 1.2 else { return false }
         } else if abs(velocity.y) <= abs(velocity.x) * 1.2 {
             return false
         }
@@ -209,6 +209,11 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     /// gives harder further, never past 175 points.
     nonisolated static func liftedOffset(translation: CGFloat) -> CGFloat {
         translation < 0 ? translation : 175 * tanh(translation / 175)
+    }
+
+    /// Pulling right starts at finger speed, then meets progressively more resistance.
+    nonisolated static func gridSwipeOffset(translation: CGFloat) -> CGFloat {
+        translation <= 0 ? translation : translation / (1 + translation / 165)
     }
 
     static func commitsGridSwipe(translation: CGFloat, velocity: CGFloat, width: CGFloat) -> Bool {
@@ -705,20 +710,30 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         let dx = gesture.translation(in: self).x
         let velocity = gesture.velocity(in: self).x
         if gesture.state == .began || gesture.state == .changed {
-            card.center.x = frame.midX + min(0, dx)
+            if gesture.state == .began, !UIAccessibility.isReduceMotionEnabled {
+                UIView.animate(
+                    withDuration: 0.13,
+                    delay: 0,
+                    options: [.allowUserInteraction, .beginFromCurrentState, .curveEaseOut],
+                ) {
+                    card.transform = CGAffineTransform(scaleX: 1.09, y: 1.09)
+                }
+            }
+            card.center.x = frame.midX + Self.gridSwipeOffset(translation: dx)
             return
         }
         if gesture.state == .ended, Self.commitsGridSwipe(translation: dx, velocity: velocity, width: frame.width) {
             closeGridTab(id, swipeVelocity: velocity)
         } else {
             UIView.animate(
-                springDuration: 0.3,
-                bounce: 0.12,
+                springDuration: 0.42,
+                bounce: 0,
                 initialSpringVelocity: 0,
                 delay: 0,
                 options: [.allowUserInteraction, .beginFromCurrentState],
             ) {
                 card.center.x = frame.midX
+                card.transform = .identity
             } completion: { [weak self] _ in
                 if self?.liftedCard !== card { card.layer.zPosition = 0 }
             }

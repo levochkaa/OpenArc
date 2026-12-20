@@ -985,6 +985,16 @@ private func barHidden(
     #expect(line.attribute(.attachment, at: 8, effectiveRange: nil) is NSTextAttachment)
 }
 
+@Test func gridSwipeResistsOnlyTheRightwardPull() {
+    let offset = BrowserMobileTabSwitcherView.gridSwipeOffset(translation:)
+    #expect(offset(-265) == -265)
+    #expect(offset(0) == 0)
+    #expect(abs(offset(1) - 1) < 0.01)
+    #expect(abs(offset(265) - 101) < 2)
+    #expect(offset(530) > offset(265))
+    #expect(offset(530) - offset(265) < offset(265))
+}
+
 @MainActor @Test func gridSwipeClosesOnlyOnLeftwardIntent() {
     func commits(_ dx: CGFloat, _ velocity: CGFloat) -> Bool {
         BrowserMobileTabSwitcherView.commitsGridSwipe(translation: dx, velocity: velocity, width: 200)
