@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "அரட்டையை நீக்கு";
 "browser.chat.close_panel" = "அரட்டையை மறை";
 "browser.menu.new_chat" = "புதிய அரட்டை";
+"browser.command_bar.ask_ai" = "%@ இடம் கேள்";
 "browser.command_bar.ask_chat" = "அரட்டையில் கேளுங்கள்";
 "browser.chat.caller" = "அரட்டை";
 "browser.chat.untitled" = "புதிய அரட்டை";

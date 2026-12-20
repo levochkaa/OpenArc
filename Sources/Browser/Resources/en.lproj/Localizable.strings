@@ -1871,6 +1871,7 @@
 "browser.chat.delete" = "Delete Chat";
 "browser.chat.close_panel" = "Hide Chat";
 "browser.menu.new_chat" = "New Chat";
+"browser.command_bar.ask_ai" = "Ask %@";
 "browser.command_bar.ask_chat" = "Ask in Chat";
 "browser.chat.caller" = "Chat";
 "browser.chat.untitled" = "New Chat";

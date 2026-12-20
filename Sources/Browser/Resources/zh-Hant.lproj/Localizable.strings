@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "刪除聊天記錄";
 "browser.chat.close_panel" = "隱藏聊天";
 "browser.menu.new_chat" = "新聊天";
+"browser.command_bar.ask_ai" = "問 %@";
 "browser.command_bar.ask_chat" = "在聊天中提問";
 "browser.chat.caller" = "聊天";
 "browser.chat.untitled" = "新聊天";

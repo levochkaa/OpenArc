@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "Διαγραφή συνομιλίας";
 "browser.chat.close_panel" = "Απόκρυψη συνομιλίας";
 "browser.menu.new_chat" = "Νέα συνομιλία";
+"browser.command_bar.ask_ai" = "Ερώτηση στο %@";
 "browser.command_bar.ask_chat" = "Ρωτήστε στο Chat";
 "browser.chat.caller" = "Συνομιλία";
 "browser.chat.untitled" = "Νέα συνομιλία";

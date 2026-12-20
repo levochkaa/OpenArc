@@ -2053,12 +2053,6 @@ impl BrowserWindow {
         self.page_beside_devtools(width, height)
     }
 
-    /// The command bar's Ask row, Ask in Chat, once the person signed in to the chat in a window with chats, as the
-    /// Mac app's `aiSearchSuggestion` gives it whether or not Settings › Max shows the Ask AI row.
-    fn asks_chat(&self, query: &str) -> bool {
-        !query.trim().is_empty() && !self.windows.incognito && crate::ui::chat::signed_in()
-    }
-
     fn shown_page(&self) -> Option<PageId> {
         self.session.shown_tab().and_then(|tab| self.pages.get(tab.id())).map(|live| live.page)
     }
@@ -4037,6 +4031,14 @@ impl BrowserWindow {
                 Some(suggestion(kind, text.clone(), resolution.resolved_url, Vec::new()))
             })
             .collect();
+        let ask =
+            command_bar::ask_suggestion(query, in_window, !self.is_incognito() && crate::ui::chat::signed_in(), || {
+                use crate::ui::settings::prefs;
+                prefs::flag(prefs::key::SHOW_AI_SEARCH, false).then(|| {
+                    let (provider, _, title) = prefs::ai_search_provider();
+                    (provider, title)
+                })
+            });
         let rows = command_bar_assemble(CoreCommandBarInput {
             query: query.to_owned(),
             field: if in_window { self.command_bar_field.clone() } else { query.to_owned() },
@@ -4050,15 +4052,7 @@ impl BrowserWindow {
                 },
             local: local.clone(),
             primary: primary.clone(),
-            ai_search: self.asks_chat(query).then(|| CoreCommandSuggestion {
-                kind: CoreCommandSuggestionKind::AiSearch,
-                display_text: crate::ui::settings::t("browser.command_bar.ask_chat"),
-                resolved_url: "openarc://chat/".to_owned(),
-                command_id: None,
-                tab_ids: Vec::new(),
-                is_action: false,
-                completion_text: None,
-            }),
+            ai_search: ask.clone(),
             remote: remote.clone(),
         });
         rows.into_iter()
@@ -4076,7 +4070,7 @@ impl BrowserWindow {
                         });
                     }
                     CoreCommandSuggestionSource::AiSearch => {
-                        return Some(Suggestion::Ask { prompt: query.to_owned() });
+                        return Some(command_bar::ask_row(ask.as_ref()?, query));
                     }
                 };
                 Some(match chosen.kind {

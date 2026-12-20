@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "Șterge chat";
 "browser.chat.close_panel" = "Ascunde chat";
 "browser.menu.new_chat" = "Chat nou";
+"browser.command_bar.ask_ai" = "Întreabă %@";
 "browser.command_bar.ask_chat" = "Întrebați în Chat";
 "browser.chat.caller" = "Chat";
 "browser.chat.untitled" = "Chat nou";

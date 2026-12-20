@@ -2,6 +2,7 @@
 //! its defaults: the app's defaults on macOS, so both interfaces read and write the same values, and the data
 //! folder's preferences file elsewhere ([`openarc_native::settings`]).
 
+use openarc_core::web::links::CoreAiSearchProvider;
 pub use openarc_native::settings::{defaults_double, defaults_has, set_defaults_double};
 
 pub fn flag(key: &str, default: bool) -> bool {
@@ -120,6 +121,31 @@ pub fn remote_suggestions_allowed(enabled: bool, engine: Option<&str>) -> bool {
     enabled && engine.is_none_or(|engine| engine == "google")
 }
 
+/// Profiles, Max and the command bar share the stored ID, translated name and URL builder.
+pub const AI_SEARCH_PROVIDERS: &[(CoreAiSearchProvider, &str, &str)] = &[
+    (CoreAiSearchProvider::ChatGpt, "chatGPT", "browser.settings.ai_search_provider.chatgpt"),
+    (CoreAiSearchProvider::Claude, "claude", "browser.settings.ai_search_provider.claude"),
+    (CoreAiSearchProvider::Gemini, "gemini", "browser.settings.ai_search_provider.gemini"),
+    (CoreAiSearchProvider::Perplexity, "perplexity", "browser.settings.ai_search_provider.perplexity"),
+    (CoreAiSearchProvider::DeepSeek, "deepSeek", "browser.settings.ai_search_provider.deepseek"),
+];
+
+pub fn ai_search_provider() -> (CoreAiSearchProvider, &'static str, &'static str) {
+    let saved = text(key::AI_SEARCH_PROVIDER);
+    selected_provider(saved.as_deref(), || text(key::SEARCH_ENGINE).as_deref() == Some("perplexity"))
+}
+
+fn selected_provider(
+    saved: Option<&str>,
+    legacy_perplexity: impl FnOnce() -> bool,
+) -> (CoreAiSearchProvider, &'static str, &'static str) {
+    let find = |id: &str| AI_SEARCH_PROVIDERS.iter().copied().find(|(_, name, _)| *name == id);
+    saved
+        .and_then(find)
+        .or_else(|| legacy_perplexity().then(|| find("perplexity")).flatten())
+        .unwrap_or(AI_SEARCH_PROVIDERS[0])
+}
+
 /// Settings ▸ Search ▸ Instant Answers: the command bar's answer cards, on unless turned off.
 pub fn instant_answers_enabled() -> bool {
     flag(key::INSTANT_ANSWERS, true)
@@ -208,6 +234,7 @@ pub mod key {
     pub const SIDEBAR_POSITION: &str = "browser.settings.sidebarPosition";
     pub const WARN_BEFORE_QUITTING: &str = "browser.settings.warnBeforeQuitting";
     pub const SEARCH_ENGINE: &str = "browser.settings.searchEngine";
+    pub const SHOW_AI_SEARCH: &str = "browser.settings.showsAISearchSuggestion";
     pub const AI_SEARCH_PROVIDER: &str = "browser.settings.aiSearchProvider";
     pub const SEARCH_SUGGESTIONS: &str = "browser.settings.searchEngineSuggestionsEnabled";
     pub const INSTANT_ANSWERS: &str = "browser.settings.instantAnswersEnabled";
@@ -273,6 +300,15 @@ pub mod key {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ai_search_keeps_the_saved_provider_and_the_original_perplexity_default() {
+        for &(provider, id, title) in AI_SEARCH_PROVIDERS {
+            assert_eq!(selected_provider(Some(id), || panic!("already chosen")), (provider, id, title));
+        }
+        assert_eq!(selected_provider(Some("unknown"), || true).0, CoreAiSearchProvider::Perplexity);
+        assert_eq!(selected_provider(None, || false).0, CoreAiSearchProvider::ChatGpt);
+    }
 
     #[test]
     fn private_input_keeps_local_answers_without_contacting_a_service() {

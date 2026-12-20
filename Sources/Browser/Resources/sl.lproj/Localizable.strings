@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "Izbriši klepet";
 "browser.chat.close_panel" = "Skrij klepet";
 "browser.menu.new_chat" = "Nov klepet";
+"browser.command_bar.ask_ai" = "Vprašaj %@";
 "browser.command_bar.ask_chat" = "Vprašaj v Klepetu";
 "browser.chat.caller" = "Klepet";
 "browser.chat.untitled" = "Nov klepet";

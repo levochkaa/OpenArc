@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "Izbriši chat";
 "browser.chat.close_panel" = "Sakrij chat";
 "browser.menu.new_chat" = "Novi razgovor";
+"browser.command_bar.ask_ai" = "Pitaj %@";
 "browser.command_bar.ask_chat" = "Pitajte u Chatu";
 "browser.chat.caller" = "Chat";
 "browser.chat.untitled" = "Novi razgovor";

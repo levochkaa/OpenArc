@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "चॅट हटवा";
 "browser.chat.close_panel" = "चॅट लपवा";
 "browser.menu.new_chat" = "नवीन चॅट";
+"browser.command_bar.ask_ai" = "%@ ला विचारा";
 "browser.command_bar.ask_chat" = "चॅटमध्ये विचारा";
 "browser.chat.caller" = "चॅट";
 "browser.chat.untitled" = "नवीन चॅट";

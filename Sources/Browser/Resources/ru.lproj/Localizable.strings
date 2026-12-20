@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "Удалить чат";
 "browser.chat.close_panel" = "Скрыть чат";
 "browser.menu.new_chat" = "Новый чат";
+"browser.command_bar.ask_ai" = "Спросить %@";
 "browser.command_bar.ask_chat" = "Задать вопрос в чате";
 "browser.chat.caller" = "Чат";
 "browser.chat.untitled" = "Новый чат";

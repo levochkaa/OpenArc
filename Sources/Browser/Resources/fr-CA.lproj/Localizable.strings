@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "Supprimer la discussion";
 "browser.chat.close_panel" = "Masquer la discussion";
 "browser.menu.new_chat" = "Nouvelle discussion";
+"browser.command_bar.ask_ai" = "Demander à %@";
 "browser.command_bar.ask_chat" = "Demander dans le chat";
 "browser.chat.caller" = "Discussion";
 "browser.chat.untitled" = "Nouvelle discussion";

@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "Apagar chat";
 "browser.chat.close_panel" = "Ocultar chat";
 "browser.menu.new_chat" = "Novo chat";
+"browser.command_bar.ask_ai" = "Perguntar a %@";
 "browser.command_bar.ask_chat" = "Pergunte no chat";
 "browser.chat.caller" = "Chat";
 "browser.chat.untitled" = "Novo chat";

@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "Csevegés törlése";
 "browser.chat.close_panel" = "Csevegés elrejtése";
 "browser.menu.new_chat" = "Új csevegés";
+"browser.command_bar.ask_ai" = "%@ megkérdezése";
 "browser.command_bar.ask_chat" = "Kérdezzen a Chatben";
 "browser.chat.caller" = "Csevegés";
 "browser.chat.untitled" = "Új csevegés";

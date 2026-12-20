@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "Xóa cuộc trò chuyện";
 "browser.chat.close_panel" = "Ẩn trò chuyện";
 "browser.menu.new_chat" = "Trò chuyện mới";
+"browser.command_bar.ask_ai" = "Hỏi %@";
 "browser.command_bar.ask_chat" = "Hỏi trong Trò chuyện";
 "browser.chat.caller" = "Trò chuyện";
 "browser.chat.untitled" = "Trò chuyện mới";

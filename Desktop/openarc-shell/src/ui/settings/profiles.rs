@@ -9,9 +9,7 @@ use gpui::{
 };
 use openarc_core::{profiles::CoreProfileStore, site_search::CoreSiteSearch};
 
-use super::{
-    SettingsWindow, controls, controls::Colors, picker, prefs, prefs::key, refresh, string_picker, t, tf, toggle,
-};
+use super::{SettingsWindow, controls, controls::Colors, picker, prefs, prefs::key, refresh, t, tf, toggle};
 use crate::ui::symbols::{self, Weight};
 
 const SEARCH_ENGINES_URL: &str = "openarc://settings/searchEngines";
@@ -577,8 +575,6 @@ fn back_up(directory: &str, name: &str, cx: &mut App) {
 }
 
 fn search_rows(profile: &str, colors: &Colors, window: &Window) -> Vec<AnyElement> {
-    let ai_default =
-        if prefs::text(key::SEARCH_ENGINE).as_deref() == Some("perplexity") { "perplexity" } else { "chatGPT" };
     let settings = prefs::profile_settings(profile);
     let suggestions = {
         let profile = profile.to_owned();
@@ -618,25 +614,18 @@ fn search_rows(profile: &str, colors: &Colors, window: &Window) -> Vec<AnyElemen
             |_, _| {},
         ),
     ];
-    // The assistant the command bar asks is the AppKit interface's choice: nothing reads it on Windows and Linux.
-    if cfg!(target_os = "macos") {
-        rows.push(string_picker(
-            "ai-search-provider",
-            "browser.settings.ai_search_provider",
-            None,
-            key::AI_SEARCH_PROVIDER,
-            &[
-                ("chatGPT", "browser.settings.ai_search_provider.chatgpt"),
-                ("claude", "browser.settings.ai_search_provider.claude"),
-                ("gemini", "browser.settings.ai_search_provider.gemini"),
-                ("perplexity", "browser.settings.ai_search_provider.perplexity"),
-                ("deepSeek", "browser.settings.ai_search_provider.deepseek"),
-            ],
-            ai_default,
-            colors,
-            window,
-        ));
-    }
+    let (provider, _, _) = prefs::ai_search_provider();
+    rows.push(picker(
+        "ai-search-provider",
+        "browser.settings.ai_search_provider",
+        None,
+        prefs::AI_SEARCH_PROVIDERS.iter().map(|(_, id, title)| ((*id).to_owned(), t(title))).collect(),
+        prefs::AI_SEARCH_PROVIDERS.iter().position(|(value, ..)| *value == provider),
+        true,
+        colors,
+        window,
+        |id, _| prefs::set_text(key::AI_SEARCH_PROVIDER, Some(id)),
+    ));
     rows.push(controls::link_row(
         "browser.settings.manage-search",
         t("browser.settings.manage_search"),

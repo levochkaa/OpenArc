@@ -9,7 +9,13 @@ use gpui::{
     actions, div, prelude::*, px, svg,
 };
 
-use crate::ui::settings::{t, ts};
+use openarc_core::{
+    chat::{ask_prompt, ask_url},
+    command_bar::{CoreCommandSuggestion, CoreCommandSuggestionKind},
+    web::links::{CoreAiSearchProvider, ai_search_url},
+};
+
+use crate::ui::settings::{t, tf, ts};
 use crate::{
     instant_answers::{InstantAnswer, Kind},
     session::TabId,
@@ -120,6 +126,8 @@ pub enum OpenKind {
     Search,
     /// One of the search engine's suggestions for the typed text.
     SearchSuggestion,
+    /// A provider question opens its own URL on confirmation, never through Instant Links.
+    AiSearch,
 }
 
 impl OpenKind {
@@ -131,12 +139,14 @@ impl OpenKind {
             Self::Bookmark => "bookmark",
             Self::Search => "search",
             Self::SearchSuggestion => "googleSuggestion",
+            Self::AiSearch => "aiSearch",
         }
     }
 
     fn symbol(self) -> &'static str {
         match self {
             Self::History => "clock",
+            Self::AiSearch => "sparkles",
             Self::Bookmark => "star",
             Self::Search | Self::SearchSuggestion => "magnifyingglass",
             Self::Url | Self::ActionUrl | Self::KnownAddress => "globe",
@@ -172,7 +182,7 @@ pub enum Suggestion {
     /// An action on a thing by name (Go to a Space, Pin to a folder, Undo the named step…), on a tile with its
     /// symbol, as the Rust core's `command_actions` finds it.
     Named { action: openarc_core::command_actions::CoreNamedAction, symbol: &'static str, shortcut: Option<String> },
-    /// Ask in Chat: a new chat that starts with the typed text, once the person signed in to the chat (macOS).
+    /// Ask in Chat: a new chat that starts with the typed text, once the person signed in to the chat.
     Ask { prompt: String },
 }
 
@@ -288,7 +298,11 @@ fn page_icon_url<'a>(suggestion: &'a Suggestion, history_profile: Option<&str>) 
     }
     match suggestion {
         Suggestion::SwitchToTab { url, .. } => Some(url),
-        Suggestion::Open { url, kind, .. } if !kind.is_search() && *kind != OpenKind::KnownAddress => Some(url),
+        Suggestion::Open { url, kind, .. }
+            if !kind.is_search() && !matches!(kind, OpenKind::KnownAddress | OpenKind::AiSearch) =>
+        {
+            Some(url)
+        }
         _ => None,
     }
 }
@@ -302,7 +316,7 @@ fn field_text(suggestion: &Suggestion) -> Option<String> {
         Suggestion::Open { url, title, kind: OpenKind::History | OpenKind::Bookmark, .. } => Some(address(url, title)),
         Suggestion::Open { title, kind: OpenKind::Search | OpenKind::SearchSuggestion, .. } => Some(title.clone()),
         Suggestion::Open { title, kind: OpenKind::Url | OpenKind::KnownAddress, .. } => Some(title.clone()),
-        Suggestion::Open { kind: OpenKind::ActionUrl, .. } => None,
+        Suggestion::Open { kind: OpenKind::ActionUrl | OpenKind::AiSearch, .. } => None,
         Suggestion::SwitchToTab { url, title, .. } => Some(address(url, title)),
         Suggestion::Note { title, .. } => Some(title.clone()),
         Suggestion::Command { .. } | Suggestion::Named { .. } | Suggestion::Ask { .. } => None,
@@ -328,17 +342,44 @@ fn inline_completion_suffix(text: &str, typed: &str, deleted: bool) -> Option<St
     openarc_core::command_bar::inline_completion_suffix(&row, typed)
 }
 
-/// The chat page that asks `prompt`, as `BrowserChatURL.askURLString` writes it.
-fn ask_url(prompt: &str) -> String {
-    let mut url = String::from("openarc://chat/?ask=");
-    for byte in prompt.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._~!$'()*,;:@/?".contains(&byte) {
-            url.push(byte as char);
-        } else {
-            url.push_str(&format!("%{byte:02X}"));
-        }
+/// A signed-in window offers chat even with Max's web search switch off. The little window has no chat
+/// panel. It can still open the selected provider, as can a window without a chat account.
+pub(super) fn ask_suggestion(
+    query: &str,
+    in_window: bool,
+    chat_available: bool,
+    web_provider: impl FnOnce() -> Option<(CoreAiSearchProvider, &'static str)>,
+) -> Option<CoreCommandSuggestion> {
+    if query.trim().is_empty() {
+        return None;
     }
-    url
+    let (display_text, resolved_url) = if in_window && chat_available {
+        (t("browser.command_bar.ask_chat"), ask_url(query))
+    } else {
+        let (provider, title) = web_provider()?;
+        (tf("browser.command_bar.ask_ai", &[&t(title)]), ai_search_url(provider, query.to_owned()))
+    };
+    Some(CoreCommandSuggestion {
+        kind: CoreCommandSuggestionKind::AiSearch,
+        display_text,
+        resolved_url,
+        command_id: None,
+        tab_ids: Vec::new(),
+        is_action: false,
+        completion_text: None,
+    })
+}
+
+pub(super) fn ask_row(ask: &CoreCommandSuggestion, query: &str) -> Suggestion {
+    if let Some(prompt) = ask_prompt(&ask.resolved_url) {
+        return Suggestion::Ask { prompt };
+    }
+    Suggestion::Open {
+        url: ask.resolved_url.clone(),
+        title: ask.display_text.clone(),
+        kind: OpenKind::AiSearch,
+        detail: Some(query.to_owned()),
+    }
 }
 
 impl CommandBar {
@@ -1303,7 +1344,8 @@ fn list_groups(suggestions: &[Suggestion]) -> Vec<u32> {
     suggestions
         .iter()
         .map(|suggestion| match suggestion {
-            Suggestion::Open { kind: OpenKind::Search | OpenKind::SearchSuggestion, .. } | Suggestion::Ask { .. } => 1,
+            Suggestion::Open { kind: OpenKind::Search | OpenKind::SearchSuggestion | OpenKind::AiSearch, .. }
+            | Suggestion::Ask { .. } => 1,
             Suggestion::Command { .. }
             | Suggestion::Named { .. }
             | Suggestion::Open { kind: OpenKind::ActionUrl, .. } => 2,
@@ -1974,6 +2016,42 @@ fn visits_fill_the_empty_rows_after_recent_tabs_without_repeating_the_current_pa
 #[cfg(test)]
 mod group_tests {
     use super::{OpenKind, Suggestion, field_text, list_groups};
+
+    #[test]
+    fn ai_search_opens_the_selected_provider_without_completing_or_fetching_the_query() {
+        let query = "explain swift 6 & #";
+        for (in_window, chat) in [(true, false), (false, false), (false, true)] {
+            let ask = super::ask_suggestion(query, in_window, chat, || {
+                Some((super::CoreAiSearchProvider::DeepSeek, "browser.settings.ai_search_provider.deepseek"))
+            })
+            .unwrap();
+            let row = super::ask_row(&ask, query);
+            assert_eq!(
+                row,
+                Suggestion::Open {
+                    url: "https://chat.deepseek.com/?q=explain%20swift%206%20%26%20%23".into(),
+                    title: super::tf(
+                        "browser.command_bar.ask_ai",
+                        &[&super::t("browser.settings.ai_search_provider.deepseek")]
+                    ),
+                    kind: OpenKind::AiSearch,
+                    detail: Some(query.to_owned()),
+                }
+            );
+            assert_eq!(field_text(&row), None);
+            assert_eq!(super::page_icon_url(&row, Some(crate::profiles::WINDOW_PROFILE)), None);
+            assert_eq!(list_groups(&[row]), vec![1]);
+            assert!(super::ask_suggestion(query, in_window, chat, || None).is_none());
+        }
+    }
+
+    #[test]
+    fn ai_search_prefers_signed_in_chat_only_in_the_browser() {
+        let query = "Что значит + & %?";
+        let ask = super::ask_suggestion(query, true, true, || panic!("chat takes priority")).unwrap();
+        assert_eq!(super::ask_row(&ask, query), Suggestion::Ask { prompt: query.to_owned() });
+        assert!(super::ask_suggestion("  ", true, true, || panic!("empty query")).is_none());
+    }
 
     #[test]
     fn only_typing_resumes_inline_completion_after_repeated_deletes() {

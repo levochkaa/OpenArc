@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "Suprimeix el xat";
 "browser.chat.close_panel" = "Amaga el xat";
 "browser.menu.new_chat" = "Xat nou";
+"browser.command_bar.ask_ai" = "Pregunta %@";
 "browser.command_bar.ask_chat" = "Pregunta al xat";
 "browser.chat.caller" = "Xat";
 "browser.chat.untitled" = "Xat nou";

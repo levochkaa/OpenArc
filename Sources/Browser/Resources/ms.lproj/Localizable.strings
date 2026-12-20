@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "Padamkan Sembang";
 "browser.chat.close_panel" = "Sembunyikan Sembang";
 "browser.menu.new_chat" = "Sembang Baharu";
+"browser.command_bar.ask_ai" = "Tanya %@";
 "browser.command_bar.ask_chat" = "Tanya dalam Sembang";
 "browser.chat.caller" = "Sembang";
 "browser.chat.untitled" = "Sembang Baharu";

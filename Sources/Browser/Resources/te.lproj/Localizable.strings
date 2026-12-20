@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "చాట్‌ని తొలగించండి";
 "browser.chat.close_panel" = "చాట్‌ని దాచండి";
 "browser.menu.new_chat" = "కొత్త చాట్";
+"browser.command_bar.ask_ai" = "%@ని అడగండి";
 "browser.command_bar.ask_chat" = "చాట్‌లో అడగండి";
 "browser.chat.caller" = "చాట్";
 "browser.chat.untitled" = "కొత్త చాట్";

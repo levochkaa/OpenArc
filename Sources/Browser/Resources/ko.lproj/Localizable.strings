@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "채팅 삭제";
 "browser.chat.close_panel" = "채팅 숨기기";
 "browser.menu.new_chat" = "새 채팅";
+"browser.command_bar.ask_ai" = "%@에게 질문";
 "browser.command_bar.ask_chat" = "채팅으로 물어보세요";
 "browser.chat.caller" = "채팅";
 "browser.chat.untitled" = "새 채팅";

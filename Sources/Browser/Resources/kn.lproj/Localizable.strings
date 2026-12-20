@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "ಚಾಟ್ ಅಳಿಸಿ";
 "browser.chat.close_panel" = "ಚಾಟ್ ಮರೆಮಾಡಿ";
 "browser.menu.new_chat" = "ಹೊಸ ಚಾಟ್";
+"browser.command_bar.ask_ai" = "%@ ಅನ್ನು ಕೇಳಿ";
 "browser.command_bar.ask_chat" = "ಚಾಟ್‌ನಲ್ಲಿ ಕೇಳಿ";
 "browser.chat.caller" = "ಚಾಟ್";
 "browser.chat.untitled" = "ಹೊಸ ಚಾಟ್";

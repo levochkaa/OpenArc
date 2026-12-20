@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "מחק את הצ'אט";
 "browser.chat.close_panel" = "הסתר צ'אט";
 "browser.menu.new_chat" = "צ'אט חדש";
+"browser.command_bar.ask_ai" = "שאל את %@";
 "browser.command_bar.ask_chat" = "שאל בצ'אט";
 "browser.chat.caller" = "צ'אט";
 "browser.chat.untitled" = "צ'אט חדש";

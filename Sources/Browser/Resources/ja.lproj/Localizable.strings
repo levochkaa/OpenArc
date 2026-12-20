@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "チャットの削除";
 "browser.chat.close_panel" = "チャットを非表示にする";
 "browser.menu.new_chat" = "新しいチャット";
+"browser.command_bar.ask_ai" = "%@ に質問";
 "browser.command_bar.ask_chat" = "チャットで質問する";
 "browser.chat.caller" = "チャット";
 "browser.chat.untitled" = "新しいチャット";

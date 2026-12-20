@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "حذف الدردشة";
 "browser.chat.close_panel" = "إخفاء الدردشة";
 "browser.menu.new_chat" = "دردشة جديدة";
+"browser.command_bar.ask_ai" = "اسأل %@";
 "browser.command_bar.ask_chat" = "اسأل في الدردشة";
 "browser.chat.caller" = "الدردشة";
 "browser.chat.untitled" = "دردشة جديدة";

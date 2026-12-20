@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "Ta bort chatt";
 "browser.chat.close_panel" = "Dölj chatt";
 "browser.menu.new_chat" = "Ny chatt";
+"browser.command_bar.ask_ai" = "Fråga %@";
 "browser.command_bar.ask_chat" = "Fråga i chatten";
 "browser.chat.caller" = "Chatt";
 "browser.chat.untitled" = "Ny chatt";

@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "Hapus Obrolan";
 "browser.chat.close_panel" = "Sembunyikan Obrolan";
 "browser.menu.new_chat" = "Obrolan Baru";
+"browser.command_bar.ask_ai" = "Tanya %@";
 "browser.command_bar.ask_chat" = "Tanyakan di Obrolan";
 "browser.chat.caller" = "Obrolan";
 "browser.chat.untitled" = "Obrolan Baru";

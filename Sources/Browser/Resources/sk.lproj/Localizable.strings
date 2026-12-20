@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "Odstrániť chat";
 "browser.chat.close_panel" = "Skryť chat";
 "browser.menu.new_chat" = "Nový chat";
+"browser.command_bar.ask_ai" = "Opýtať sa %@";
 "browser.command_bar.ask_chat" = "Opýtajte sa v chate";
 "browser.chat.caller" = "Chat";
 "browser.chat.untitled" = "Nový chat";

@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "Poista chat";
 "browser.chat.close_panel" = "Piilota chat";
 "browser.menu.new_chat" = "Uusi chat";
+"browser.command_bar.ask_ai" = "Kysy %@";
 "browser.command_bar.ask_chat" = "Kysy Chatissa";
 "browser.chat.caller" = "Chat";
 "browser.chat.untitled" = "Uusi chat";

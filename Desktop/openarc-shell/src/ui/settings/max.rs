@@ -138,48 +138,30 @@ pub(super) fn render(
             )
         })
         .collect();
-    let provider =
-        prefs::choice(key::AI_SEARCH_PROVIDER, &["chatGPT", "claude", "gemini", "perplexity", "deepSeek"], "chatGPT");
-    let provider_title = t(&format!(
-        "browser.settings.ai_search_provider.{}",
-        match provider {
-            "chatGPT" => "chatgpt",
-            "deepSeek" => "deepseek",
-            other => other,
-        }
-    ));
+    let (_, provider, title_key) = prefs::ai_search_provider();
+    let provider_title = t(title_key);
     let ask = controls::switch(
         "browser.settings.max.ask-ai",
         t("browser.max.ask_ai"),
-        prefs::flag("browser.settings.showsAISearchSuggestion", false),
+        prefs::flag(key::SHOW_AI_SEARCH, false),
         true,
         colors,
         |on, _, cx| {
-            prefs::set_flag("browser.settings.showsAISearchSuggestion", on);
+            prefs::set_flag(key::SHOW_AI_SEARCH, on);
             refresh(cx);
         },
     );
-    // Ask AI's switch is the AppKit interface's: nothing reads it on Windows and Linux.
-    let ask_card = cfg!(target_os = "macos").then(|| {
-        controls::card(
-            vec![feature_row(
-                drawn(
-                    view,
-                    "askAI",
-                    &[&t("browser.max.picture.ask"), &provider_title],
-                    provider_color(provider),
-                    96.,
-                    64.,
-                ),
-                t("browser.max.ask_ai"),
-                tf("browser.max.ask_ai.detail", &[&provider_title]),
-                ask,
-                colors,
-            )],
+    let ask_card = controls::card(
+        vec![feature_row(
+            drawn(view, "askAI", &[&t("browser.max.picture.ask"), &provider_title], provider_color(provider), 96., 64.),
+            t("browser.max.ask_ai"),
+            tf("browser.max.ask_ai.detail", &[&provider_title]),
+            ask,
             colors,
-        )
-        .into_any_element()
-    });
+        )],
+        colors,
+    )
+    .into_any_element();
     vec![
         banner,
         // A wrapping label keeps 2 pt of its width either side of its lines.
@@ -212,8 +194,8 @@ pub(super) fn render(
             .text_center()
             .child(controls::text(intelligence::text("browser.max.privacy"), 12., FontWeight::NORMAL, colors.secondary))
             .into_any_element(),
+        ask_card,
     ])
-    .chain(ask_card)
     .collect()
 }
 

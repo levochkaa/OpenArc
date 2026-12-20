@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "ลบแชท";
 "browser.chat.close_panel" = "ซ่อนแชท";
 "browser.menu.new_chat" = "แชทใหม่";
+"browser.command_bar.ask_ai" = "ถาม %@";
 "browser.command_bar.ask_chat" = "สอบถามในแชท";
 "browser.chat.caller" = "แชท";
 "browser.chat.untitled" = "แชทใหม่";

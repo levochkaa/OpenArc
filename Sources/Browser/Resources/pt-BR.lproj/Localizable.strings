@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "Excluir bate-papo";
 "browser.chat.close_panel" = "Ocultar bate-papo";
 "browser.menu.new_chat" = "Novo bate-papo";
+"browser.command_bar.ask_ai" = "Perguntar a %@";
 "browser.command_bar.ask_chat" = "Pergunte no bate-papo";
 "browser.chat.caller" = "Bate-papo";
 "browser.chat.untitled" = "Novo bate-papo";

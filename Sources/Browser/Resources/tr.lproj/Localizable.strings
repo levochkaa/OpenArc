@@ -1850,6 +1850,7 @@
 "browser.chat.delete" = "Sohbeti Sil";
 "browser.chat.close_panel" = "Sohbeti Gizle";
 "browser.menu.new_chat" = "Yeni Sohbet";
+"browser.command_bar.ask_ai" = "Şuna Sor: %@";
 "browser.command_bar.ask_chat" = "Sohbette sor";
 "browser.chat.caller" = "Sohbet";
 "browser.chat.untitled" = "Yeni Sohbet";
