@@ -336,7 +336,7 @@ fn matches_kind(file_name: &str, kind: &str) -> bool {
     let extension = file_name.rsplit_once('.').map(|(_, extension)| extension.to_ascii_lowercase()).unwrap_or_default();
     let is = |list: &[&str]| list.contains(&extension.as_str());
     match kind {
-        "image" => is(&["png", "jpg", "jpeg", "gif", "heic", "webp", "tiff", "tif", "bmp", "svg", "ico", "avif"]),
+        "image" => super::media::picture_extension(&extension),
         "document" => {
             is(&["pdf", "txt", "md", "rtf", "html", "csv", "key", "pages", "numbers", "ppt", "pptx", "xls", "xlsx"])
         }
@@ -359,9 +359,7 @@ fn download_kind(file_name: &str) -> &'static str {
         ts("browser.library.download_kind.archive")
     } else if is(&["pdf"]) {
         "PDF"
-    } else if is(&[
-        "png", "jpg", "jpeg", "gif", "heic", "heif", "webp", "tiff", "tif", "bmp", "svg", "ico", "avif", "raw",
-    ]) {
+    } else if super::media::picture_extension(&extension) {
         ts("browser.library.download_kind.image")
     } else if is(&["mov", "mp4", "m4v", "avi", "mkv", "webm", "mpg", "mpeg", "3gp", "wmv"]) {
         ts("browser.library.download_kind.movie")

@@ -7,11 +7,11 @@
 use std::{collections::HashMap, ops::Range, rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{
-    App, Bounds, ClipboardEntry, ClipboardItem, Context, CursorStyle, ElementInputHandler, EntityInputHandler,
-    EventEmitter, ExternalPaths, FocusHandle, Focusable, Font, FontStyle, FontWeight, Hsla, KeyBinding, MouseButton,
-    MouseDownEvent, MouseMoveEvent, Pixels, Point, RenderImage, Role, ScrollHandle, ShapedLine, SharedString,
-    StrikethroughStyle, Task, TextRun, UTF16Selection, UnderlineStyle, Window, WrappedLine, actions, canvas, div, fill,
-    point, prelude::*, px, size,
+    App, Bounds, ClipboardItem, Context, CursorStyle, ElementInputHandler, EntityInputHandler, EventEmitter,
+    ExternalPaths, FocusHandle, Focusable, Font, FontStyle, FontWeight, Hsla, KeyBinding, MouseButton, MouseDownEvent,
+    MouseMoveEvent, Pixels, Point, RenderImage, Role, ScrollHandle, ShapedLine, SharedString, StrikethroughStyle, Task,
+    TextRun, UTF16Selection, UnderlineStyle, Window, WrappedLine, actions, canvas, div, fill, point, prelude::*, px,
+    size,
 };
 use openarc_core::notes::markdown::CoreNoteBlock;
 use unicode_segmentation::UnicodeSegmentation as _;
@@ -931,6 +931,12 @@ impl NoteEditor {
             return;
         }
         let selection = self.body.selection.clone();
+        // Finder also supplies a string representation of copied files.
+        let pictures = super::pictures::clipboard(&item, 16384);
+        if !pictures.is_empty() {
+            self.insert_pictures(selection, pictures, cx);
+            return;
+        }
         if let Some(text) = &text {
             let trimmed = text.trim();
             if !selection.is_empty()
@@ -961,13 +967,6 @@ impl NoteEditor {
             }
             self.changed(Field::Body, cx);
             return;
-        }
-        let image = item.entries().iter().find_map(|entry| match entry {
-            ClipboardEntry::Image(image) if image.format == gpui::ImageFormat::PNG => Some(image.bytes.clone()),
-            _ => None,
-        });
-        if let Some(png) = image {
-            self.insert_pictures(selection, vec![png], cx);
         }
     }
 

@@ -2354,14 +2354,7 @@ impl EaselView {
                 return;
             }
         }
-        let pictures: Vec<Vec<u8>> = item
-            .entries()
-            .iter()
-            .filter_map(|entry| match entry {
-                ClipboardEntry::Image(image) => Some(image.bytes.clone()),
-                _ => None,
-            })
-            .collect();
+        let pictures = super::pictures::clipboard(&item, 2400);
         if self.insert_pictures(pictures, center, cx) {
             return;
         }
@@ -2384,15 +2377,14 @@ impl EaselView {
     fn insert_pictures(&mut self, pictures: Vec<Vec<u8>>, center: CoreEaselPoint, cx: &mut Context<Self>) -> bool {
         let mut offset = 0.;
         let mut any = false;
-        for data in pictures {
-            let Ok(image) = image::load_from_memory(&data) else { continue };
-            let image = if image.width().max(image.height()) > 2400 { image.thumbnail(2400, 2400) } else { image };
-            let mut png = Vec::new();
-            if image.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).is_err() {
+        for png in pictures {
+            let Ok((width, height)) =
+                image::ImageReader::with_format(std::io::Cursor::new(&png), image::ImageFormat::Png).into_dimensions()
+            else {
                 continue;
-            }
+            };
             let name = self.store.borrow_mut().add_image(png, &self.easel_id, "png");
-            let size = CoreEaselSize { width: image.width() as f64 / 2., height: image.height() as f64 / 2. };
+            let size = CoreEaselSize { width: width as f64 / 2., height: height as f64 / 2. };
             if let Some(editor) = &mut self.editor {
                 editor.insert_image(name, size, CoreEaselPoint { x: center.x + offset, y: center.y + offset });
             }
@@ -2457,7 +2449,7 @@ impl EaselView {
         let paths = crate::ui::dialogs::open_paths(window, cx, true, &panel);
         cx.spawn_in(window, async move |this, cx| {
             let Some(paths) = paths.await else { return };
-            let pictures: Vec<Vec<u8>> = paths.iter().filter_map(|path| std::fs::read(path).ok()).collect();
+            let pictures: Vec<Vec<u8>> = paths.iter().filter_map(|path| super::pictures::file(path, 2400)).collect();
             this.update(cx, |this, cx| this.insert_pictures(pictures, center, cx)).ok();
         })
         .detach();
@@ -3803,7 +3795,7 @@ impl Render for EaselView {
                             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::mouse_up))
                             .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
                                 let pictures: Vec<Vec<u8>> =
-                                    paths.paths().iter().filter_map(|path| std::fs::read(path).ok()).collect();
+                                    paths.paths().iter().filter_map(|path| super::pictures::file(path, 2400)).collect();
                                 let center = this.pointer.unwrap_or_else(|| this.visible_center());
                                 this.insert_pictures(pictures, center, cx);
                             }))

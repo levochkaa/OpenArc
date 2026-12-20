@@ -16,8 +16,9 @@ pub const TILE_GAP: f32 = 16.;
 /// The most pictures listed.
 const LIMIT: usize = 120;
 /// What counts as a picture, by extension (the Mac app asks the file's type for an image).
+#[cfg(not(target_os = "macos"))]
 const PICTURES: &[&str] =
-    &["png", "jpg", "jpeg", "gif", "heic", "heif", "webp", "tif", "tiff", "bmp", "avif", "jxl", "ico", "svg"];
+    &["png", "jpg", "jpeg", "gif", "heic", "heif", "webp", "tif", "tiff", "bmp", "avif", "jxl", "ico", "svg", "raw"];
 
 static CAPTURES: OnceLock<PathBuf> = OnceLock::new();
 
@@ -86,9 +87,17 @@ pub fn files(folders: &[PathBuf], query: &str) -> Vec<PathBuf> {
 }
 
 pub fn is_picture(path: &Path) -> bool {
-    path.extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| PICTURES.contains(&extension.to_lowercase().as_str()))
+    #[cfg(target_os = "macos")]
+    return path.to_str().is_some_and(|name| openarc_native::is_picture(name, false));
+    #[cfg(not(target_os = "macos"))]
+    path.extension().and_then(|extension| extension.to_str()).is_some_and(picture_extension)
+}
+
+pub(super) fn picture_extension(extension: &str) -> bool {
+    #[cfg(target_os = "macos")]
+    return !extension.is_empty() && openarc_native::is_picture(extension, true);
+    #[cfg(not(target_os = "macos"))]
+    PICTURES.contains(&extension.to_lowercase().as_str())
 }
 
 /// Media includes Downloads. The tray and Media must apply the same read and decode limits.
@@ -210,6 +219,15 @@ mod tests {
         };
         assert_eq!(names(files(std::slice::from_ref(&folder), "")), ["new.JPG", "old.png"]);
         assert_eq!(names(files(std::slice::from_ref(&folder), "OLD")), ["old.png"]);
+        #[cfg(target_os = "macos")]
+        {
+            for ext in ["icns", "psd", "dng", "heic"] {
+                let name = format!("camera.{ext}");
+                std::fs::write(folder.join(&name), b"x").unwrap();
+                assert!(super::picture_extension(ext));
+                assert!(names(files(std::slice::from_ref(&folder), "camera")).contains(&name));
+            }
+        }
         std::fs::remove_dir_all(&folder).ok();
     }
 }

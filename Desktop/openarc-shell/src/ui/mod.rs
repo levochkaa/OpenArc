@@ -36,6 +36,7 @@ mod page_shortcuts;
 pub mod password_prompt;
 pub mod peek;
 pub mod permission_prompt;
+mod pictures;
 pub mod pip;
 pub mod plugin_view;
 #[cfg(not(target_os = "macos"))]

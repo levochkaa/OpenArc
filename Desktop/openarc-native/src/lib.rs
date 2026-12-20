@@ -288,7 +288,14 @@ mod ffi {
         pub fn oa_native_small_window_hot_key_registered() -> bool;
         pub fn oa_native_defaults_bool(key: *const std::ffi::c_char, fallback: bool) -> bool;
         pub fn oa_native_defaults_strings(key: *const std::ffi::c_char) -> *mut std::ffi::c_char;
-        pub fn oa_native_thumbnail_png(path: *const std::ffi::c_char, max_pixels: i32, length: *mut usize) -> *mut u8;
+        pub fn oa_native_is_picture(path: *const std::ffi::c_char, extension_only: bool) -> bool;
+        pub fn oa_native_thumbnail_png(
+            path: *const std::ffi::c_char,
+            bytes: *const u8,
+            count: usize,
+            max_pixels: i32,
+            length: *mut usize,
+        ) -> *mut u8;
         pub fn oa_native_file_icon_png(
             extension: *const std::ffi::c_char,
             points: f64,
@@ -1676,27 +1683,49 @@ pub fn defaults_string(suite: Option<&str>, key: &str) -> Option<String> {
     }
 }
 
-/// macOS: a picture file made small with ImageIO, at most `max_pixels` a side, as PNG; none for a file that is no
-/// picture, and none elsewhere.
+#[cfg(target_os = "macos")]
+pub fn is_picture(name: &str, extension_only: bool) -> bool {
+    let Ok(name) = std::ffi::CString::new(name) else { return false };
+    // SAFETY: the name lives through the synchronous lookup.
+    unsafe { ffi::oa_native_is_picture(name.as_ptr(), extension_only) }
+}
+
 pub fn thumbnail_png(path: &str, max_pixels: i32) -> Option<Vec<u8>> {
+    thumbnail(Some(path), &[], max_pixels)
+}
+
+pub fn thumbnail_data_png(bytes: &[u8], max_pixels: i32) -> Option<Vec<u8>> {
+    thumbnail(None, bytes, max_pixels)
+}
+
+fn thumbnail(path: Option<&str>, data: &[u8], max_pixels: i32) -> Option<Vec<u8>> {
     #[cfg(target_os = "macos")]
     {
-        let path = std::ffi::CString::new(path).ok()?;
-        let mut length = 0usize;
-        // SAFETY: a valid C string and an out-parameter; the bytes are ours to free.
-        let bytes = unsafe { ffi::oa_native_thumbnail_png(path.as_ptr(), max_pixels, &mut length) };
+        let path = path.map(std::ffi::CString::new).transpose().ok()?;
+        let mut length = 0;
+        // SAFETY: the shim reads the path or data synchronously and returns owned PNG bytes.
+        let bytes = unsafe {
+            ffi::oa_native_thumbnail_png(
+                path.as_ref().map_or(std::ptr::null(), |path| path.as_ptr()),
+                data.as_ptr(),
+                data.len(),
+                max_pixels,
+                &mut length,
+            )
+        };
         if bytes.is_null() {
             return None;
         }
-        // SAFETY: the shim returned `length` bytes it allocated.
-        let data = unsafe { std::slice::from_raw_parts(bytes, length) }.to_vec();
-        // SAFETY: allocated by the shim with malloc.
-        unsafe { ffi::oa_native_free(bytes.cast()) };
-        Some(data)
+        // SAFETY: the shim allocated length bytes with malloc.
+        unsafe {
+            let png = std::slice::from_raw_parts(bytes, length).to_vec();
+            ffi::oa_native_free(bytes.cast());
+            Some(png)
+        }
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (path, max_pixels);
+        let _ = (path, data, max_pixels);
         None
     }
 }

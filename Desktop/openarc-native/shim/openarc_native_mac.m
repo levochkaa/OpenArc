@@ -1863,13 +1863,31 @@ char* oa_native_defaults_string(const char* suite, const char* key) {
   }
 }
 
-/// A picture file made small, at most `max_pixels` a side, as the AppKit interface's `BrowserImageThumbnailer`
-/// makes it with ImageIO: PNG bytes, or NULL for a file that is no picture. The caller frees it with
-/// `oa_native_free`.
-uint8_t* oa_native_thumbnail_png(const char* path, int max_pixels, size_t* length) {
+bool oa_native_is_picture(const char* path, bool extension_only) {
   @autoreleasepool {
-    NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
-    CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
+    NSString* name = [NSString stringWithUTF8String:path];
+    if (extension_only) {
+      return [[UTType typeWithFilenameExtension:name] conformsToType:UTTypeImage];
+    }
+    NSURL* url = [NSURL fileURLWithPath:name];
+    NSNumber* hidden = nil;
+    UTType* type = nil;
+    return [url getResourceValue:&hidden forKey:NSURLIsHiddenKey error:nil] && !hidden.boolValue &&
+           [url getResourceValue:&type forKey:NSURLContentTypeKey error:nil] && [type conformsToType:UTTypeImage];
+  }
+}
+
+/// The same ImageIO route for files and clipboard data, including orientation and camera formats.
+uint8_t* oa_native_thumbnail_png(const char* path, const uint8_t* bytes, size_t count, int max_pixels, size_t* length) {
+  @autoreleasepool {
+    CGImageSourceRef source;
+    if (path) {
+      NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
+      source = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
+    } else {
+      NSData* data = [NSData dataWithBytesNoCopy:(void*)bytes length:count freeWhenDone:NO];
+      source = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
+    }
     if (!source) {
       return NULL;
     }
