@@ -2438,8 +2438,10 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
     sweeps the synced setting's time and the tabs the windows show (`expiry_scheduling_state`), and Settings shows
     the synced setting (Off or a time) in place of the local one. `auto-archive-ready`, `auto-archive` (with
     `--pointer`: Violet last shown long ago at 12 hours, gone from both once each copy comes forward, 0.1 %,
-    2026-12-10). Left: the archive list does not refresh on a pull; sync's expiry sweep is not checked live
-    against a server. On Windows and Linux the session goes to the system's credential store through GPUI
+    2026-12-10). `script/test_shell_sync.sh` runs the session, storage, host and transport against the server
+    (a window's moves, a save that fails, folders, the Archive, the expiry sweep, Boosts:
+    [sync-protocol.md](sync-protocol.md#verification-against-the-server)). Left: the archive list does not refresh
+    on a pull; the expiry sweep is not checked in a live copy. On Windows and Linux the session goes to the system's credential store through GPUI
     (`openarc-account://<bundle id>.sync/auth-session`), built there but not signed in live yet.
 
   Automatic updates reach the Mac app's updater at once (`ui/updates.rs`); the update channel and edition are read

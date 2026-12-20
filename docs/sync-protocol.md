@@ -86,3 +86,42 @@ The model persists snapshots with an optional `BrowserSyncMoveIntent`. Sidebar d
 Thus dragging A after B emits a move of A even when moving B before A would produce the same local order. Concurrent conflicting moves follow server commit order; an unrelated remote metadata patch survives either order. Deleted/missing members are filtered, groups retain order across the 1,000-ID operation limit, and retry preserves the original IDs and bytes even after members or anchors disappear. Global Favorites share one rank list while retaining individual historical Space IDs. Identical snapshots are no-ops; folder-only changes may still carry a move of their actual members.
 
 Snapshot-only callers retain longest-unchanged-subsequence inference for compatibility. Scoped projection renders global Favorites, then each Space's pinned and temporary lists; it never compares ranks across unrelated lists. V2 queues retain their old full-record behavior. Folder hierarchy and membership remain local-only; carrying folder descendants in a move does not sync the folder itself. Native gesture quality and live Chrome engine behavior require separate runtime verification.
+
+The GPUI shell's saves name the tabs and folders a drop moved (`Session::sync_moves`, `ProfileStorage::save_moved`) when nothing else changed place since the last save, and are compared as a whole otherwise ([session write recovery](session-recovery.md)).
+
+## Verification against the server
+
+Three suites run clients against the production server and PostgreSQL through `Backend/tests/swift-sync-fixture.ts`, a proxy that can lose or hold an answer after the server committed it. Each scenario has an account of its own with two devices, and each run must complete every scenario of its suite. `OPENARC_SYNC_TEST_SSH_HOST=HOST` runs the server and the fixture on a host with Docker.
+
+| Suite | Runs | Scenarios |
+| --- | --- | --- |
+| `script/test_shell_sync.sh` | The GPUI shell's own path: its `Session`, `ProfileStorage`, sync host and HTTP transport over the core's service and store (`Desktop/openarc-shell/src/sync_http_tests`) | 19 |
+| `script/test_swift_sync.sh` | The Swift transport, coordinator and store (`BrowserRemoteSyncClient`, `BrowserSyncService`, `BrowserSQLiteSessionStore`, also the iPhone and iPad apps') over the same core, driven by the AppKit window's model and by saved sessions on the Mac (`BrowserSyncHTTPIntegrationTests`) | 36 |
+| `script/test_mobile_sync.sh` | The mobile document, scenes and WebKit pages in the iOS test host ([mobile shared sync](mobile-shared-sync.md)) | 6 |
+
+The shell's scenarios are the ones a window's edits drive. The Swift suite runs the same ones, except `boosts`, through the AppKit interface's model:
+
+| Scenario | What it holds |
+| --- | --- |
+| `explicit-local-first`, `explicit-remote-first` | A tab dragged within its Space against another device's move of it to another Space with a rename: one identity, the other device's title, the place of the later move, in either order |
+| `persistence-retry` | A session that cannot be saved stops sync; the edits made meanwhile go up once it saves, the request is repeated unchanged after a lost answer, and a stale edit of the closed tab does not bring it back |
+| `pending-parent-delete` | A Space deleted before the pages of the tabs another device put in it were loaded: the tab is gone everywhere, the Favorite stays |
+| `pending-navigation` | A tab not loaded yet follows the other device's address without an echo; a navigation and a rename made here then win |
+| `folder-roundtrip` | Folders a window makes, nests, renames and empties reach a second device and survive its restart |
+| `folder-race` | An offline folder move carries the tabs it has then; its deletion spares the tab another device took out |
+| `folder-lost-ack` | A folder rename with a lost answer goes out again unchanged after a restart: one event, one receipt |
+| `folder-adoption-paged` | A profile moving to folders while a long history is read in pages: no half-read state shows, edits made meanwhile are kept |
+| `folder-device-rotation` | The profile under a new device of the account reads the log from zero and sends the rename it owed once |
+| `folder-pending-delete` | A folder deleted before its tabs' pages loaded cannot bring them back |
+| `desktop-persistent-close` | Closing a pinned tab resets it to its page under the same identity; nothing is deleted or archived |
+| `desktop-persistent-removal` | A removed pinned tab is deleted, and Undo brings it back under a new identity |
+| `desktop-confirmed-close` | A closed Today tab goes to this device's Archive in the write that deletes it; a write that fails leaves the tab; Undo and Redo use new identities |
+| `desktop-archive-restore` | A tab the account expired comes to both Archives and is restored once |
+| `desktop-auto-archive` | The archiving setting expires an unused tab; its request survives Off and a restart |
+| `desktop-local-auto-archive` | A profile without an account archives by itself; binding is refused while its saves fail; an archived tab never reaches the account |
+| `join-deleted-space` | A joining device keeps its first Space after another device deleted its own ([Joining an account](#joining-an-account)); also in the Swift suite |
+| `boosts` | Boosts made before the account carried any go up and show on the other device, a script off until turned on there; two devices' Boosts for one site stay; a deletion wins over a later edit and a copy that returns; a server without Boosts keeps tabs in sync |
+
+The Swift suite also runs the scenarios a saved session drives: `offline-delete`, `lost-ack`, `edit-during-ack` and `global-favorite` (version 2), `semantic-move-first`, `semantic-patch-first`, `coordinator-move-first`, `coordinator-patch-first`, `coordinator-lost-ack`, `coordinator-delete-pending`, `coordinator-space-delete-move` and `explicit-group-replay` (version 3), `folder-activity-replay`, `folder-state` and `folder-state-rollback` (version 4), `expiry-recovery`, `expiry-queue` and `expiry-response-limit` (version 5), and `join-deleted-space`.
+
+The shell has no drag that reorders a folder among tabs, so `folder-roundtrip` makes its empty folder without placing it before a tab. Edits made while a save fails go up as one request, not one for each action. What a page of the Chrome engine does with a synced tab (loading it in the background, keeping its history through a move) is checked live, not here.

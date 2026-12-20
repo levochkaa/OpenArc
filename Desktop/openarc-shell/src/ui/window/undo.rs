@@ -133,18 +133,15 @@ impl BrowserWindow {
                 self.session.take_closed_while_applying().map(UndoStep::Reopen)
             }
             UndoStep::Reopen(closed) => {
-                let id = if closed.archive_id.is_some() {
-                    let storage = self.storage.as_deref()?;
+                if closed.archive_id.is_some() {
                     super::windows::archive_edited(cx);
-                    match self.session.reopen_archived(storage, &closed) {
-                        Ok(id) => id?,
-                        Err(error) => {
-                            log::error!("bringing the closed tab back failed: {error:#}");
-                            return None;
-                        }
+                }
+                let id = match self.session.reopen_closed(self.storage.as_deref(), &closed) {
+                    Ok(id) => id?,
+                    Err(error) => {
+                        log::error!("bringing the closed tab back failed: {error:#}");
+                        return None;
                     }
-                } else {
-                    self.session.reopen(&closed)?
                 };
                 Some(UndoStep::Close { tab: id, archives: closed.archive_id.is_some() })
             }

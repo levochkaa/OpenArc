@@ -288,6 +288,26 @@ impl Session {
             .collect()
     }
 
+    /// The selected Space's Today tabs last used `lifetime` seconds ago or longer, at most `limit`: the ones the
+    /// window archives by itself when no account syncs the profile (`archiveExpiredTemporaryTabs`). The tabs the
+    /// window shows (`visible`) stay.
+    pub fn expired_today_tabs(&self, visible: &[TabId], lifetime: i64, now: f64, limit: usize) -> Vec<TabId> {
+        self.tabs
+            .iter()
+            .filter(|tab| {
+                tab.record.placement == CoreTabPlacement::Temporary
+                    && tab.space_id() == self.selected_space
+                    && !visible.iter().any(|shown| shown == tab.id())
+                    && tab
+                        .record
+                        .last_activity_timestamp
+                        .is_some_and(|activity| activity.is_finite() && activity <= now - lifetime as f64)
+            })
+            .take(limit)
+            .map(|tab| tab.id().to_owned())
+            .collect()
+    }
+
     /// Keeps the groups true to Today after a change: tabs that left Today go, empty groups go, and a folder
     /// follows drags: a tab dragged out of it leaves, one dropped between two of its tabs joins. Returns whether
     /// the groups changed.

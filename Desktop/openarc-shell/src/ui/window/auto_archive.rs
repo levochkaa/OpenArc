@@ -8,7 +8,7 @@
 use std::time::Duration;
 
 use gpui::{App, Context, Window};
-use openarc_core::{store::records::CoreSyncExpirySchedulingState, sync::model::CoreTabPlacement};
+use openarc_core::store::records::CoreSyncExpirySchedulingState;
 
 use super::BrowserWindow;
 use crate::session::TabId;
@@ -83,24 +83,7 @@ impl BrowserWindow {
         if !now.is_finite() {
             return;
         }
-        let visible = self.shown_pane_ids();
-        let space = self.session.selected_space().id.clone();
-        let expired: Vec<TabId> = self
-            .session
-            .tabs()
-            .iter()
-            .filter(|tab| {
-                tab.record.placement == CoreTabPlacement::Temporary
-                    && tab.space_id() == space
-                    && !visible.iter().any(|shown| shown == tab.id())
-                    && tab
-                        .record
-                        .last_activity_timestamp
-                        .is_some_and(|activity| activity.is_finite() && activity <= now - lifetime as f64)
-            })
-            .take(PASS_LIMIT)
-            .map(|tab| tab.id().to_owned())
-            .collect();
+        let expired = self.session.expired_today_tabs(&self.shown_pane_ids(), lifetime, now, PASS_LIMIT);
         let count = expired.iter().filter(|tab| self.close_tab_id_with(tab, false, window, cx)).count();
         if count != 0 {
             self.show_page_tool_note(crate::ui::settings::tf("browser.toast.auto_archived", &[&count.to_string()]), cx);
@@ -124,7 +107,15 @@ pub(crate) fn expiry_scheduling_state(cx: &App) -> Option<CoreSyncExpiryScheduli
             store = view.storage.as_ref().and_then(|storage| storage.core_store());
         }
     }
-    let store = store?;
+    scheduling_state(store?.as_ref(), protected)
+}
+
+/// The schedule for a profile's store and the tabs its windows show (`protected`); `None` when its settings do not
+/// read.
+pub(crate) fn scheduling_state(
+    store: &openarc_core::store::CoreSessionStore,
+    mut protected: Vec<TabId>,
+) -> Option<CoreSyncExpirySchedulingState> {
     let settings = store.load_automatic_tab_archival_settings().ok()?;
     let owner = store.sync_owner().ok()?;
     let inactive_for_seconds = (owner.is_some() && settings.enabled)

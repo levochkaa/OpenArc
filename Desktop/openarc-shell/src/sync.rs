@@ -6,13 +6,22 @@
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use openarc_core::{
-    boosts::CoreBoost,
+    boosts::{CoreBoost, CoreBoostSyncEdits, boost_sync_merged, boost_sync_operations},
     bytes::Bytes,
-    store::records::{CoreSyncExpirySchedulingState, CoreSyncSpaceRename},
+    store::{
+        CoreSessionStore,
+        records::{CoreSyncExpirySchedulingState, CoreSyncSpaceRename},
+    },
     sync::{
+        boosts::CoreSyncBoostState,
         codec::{CoreSyncPullResponse, CoreSyncPushResponse},
-        model::{CoreQueuedMutation, CoreSessionSnapshot, CoreSyncBoostEntry, CoreSyncMobileTabEntry},
-        service::{CoreAuthSession, CoreSyncContext, CoreSyncFailure, CoreSyncHost, CoreSyncPhase, validate_receipt},
+        model::{
+            CoreQueuedMutation, CoreSessionSnapshot, CoreSyncBoostEntry, CoreSyncBoostOperation, CoreSyncMobileTabEntry,
+        },
+        service::{
+            CoreAuthSession, CoreSyncContext, CoreSyncEffect, CoreSyncEffectResult, CoreSyncFailure, CoreSyncHost,
+            CoreSyncPhase, validate_receipt,
+        },
         wire,
     },
 };
@@ -124,6 +133,61 @@ pub fn push(
     Ok(response)
 }
 
+/// What an effect of a step comes to when it needs nothing of the interface: the server exchange of a pull or a push,
+/// or the store's scan for tabs that may expire. The answer for the core and, when the exchange failed, why. `None`
+/// for the effects the interface answers itself (the pause in input, the end). It waits for the server: call it off
+/// the main thread.
+pub fn answer(
+    effect: CoreSyncEffect,
+    base_url: &str,
+    store: &CoreSessionStore,
+) -> Option<(CoreSyncEffectResult, Option<TransportError>)> {
+    Some(match effect {
+        CoreSyncEffect::Pull { cursor, protocol_version, session } => {
+            match pull(base_url, &session, cursor, protocol_version) {
+                Ok(response) => (CoreSyncEffectResult::Pulled { response }, None),
+                Err(error) => {
+                    let bootstrap_version = match error {
+                        TransportError::Bootstrap(version) => Some(version),
+                        _ => None,
+                    };
+                    (CoreSyncEffectResult::PullFailed { bootstrap_version }, Some(error))
+                }
+            }
+        }
+        CoreSyncEffect::Push { mutation, session } => match push(base_url, &session, &mutation) {
+            Ok(response) => (CoreSyncEffectResult::Pushed { response }, None),
+            // The core knows whether the row is one it rewrote; any other row fails as a push does.
+            Err(TransportError::Conflict) => (CoreSyncEffectResult::PushConflicted, Some(TransportError::Conflict)),
+            Err(error) => (CoreSyncEffectResult::PushFailed, Some(error)),
+        },
+        CoreSyncEffect::ExpiryCandidates {
+            owner,
+            state,
+            now,
+            ignoring_mutation_id,
+            after,
+            excluding,
+            validating_entity_ids,
+        } => {
+            let batch = store.sync_expiry_candidates(
+                owner,
+                state,
+                now,
+                ignoring_mutation_id,
+                after,
+                excluding,
+                validating_entity_ids,
+            );
+            match batch {
+                Ok(batch) => (CoreSyncEffectResult::Candidates { batch }, None),
+                Err(error) => (CoreSyncEffectResult::CandidatesFailed { error }, None),
+            }
+        }
+        CoreSyncEffect::WaitForInputPause | CoreSyncEffect::Finished => return None,
+    })
+}
+
 /// What the interface tells sync between its steps, from code without GPUI: `ui::sync` takes them on the main thread.
 #[derive(Debug)]
 pub enum SyncCommand {
@@ -131,10 +195,37 @@ pub enum SyncCommand {
     SessionChanged { signed_in: bool },
     /// A window saved the session, with its changes queued in the same write.
     LocalSaved,
+    /// A window could not save its session (`true`), or saved it again: sync stops meanwhile, since an answer
+    /// stored then would replace what the window still has to save (`setLocalPersistenceBlocked`).
+    PersistenceBlocked(bool),
     /// The app's Boosts changed here.
     BoostsEdited { previous: Vec<CoreBoost>, current: Vec<CoreBoost> },
     /// Outside macOS: the session to keep in the system's credential store, or none to remove it.
     PersistSession(Option<Vec<u8>>),
+}
+
+/// Whether a window's last save of its session failed, and what sync is told as that changes.
+#[derive(Default)]
+pub struct SaveWatch {
+    failed: bool,
+}
+
+impl SaveWatch {
+    /// A save ended. Sync stops at the first failure; once a save takes again it goes on, and what was saved goes
+    /// up.
+    pub fn note(&mut self, saved: bool) -> Vec<SyncCommand> {
+        match (std::mem::replace(&mut self.failed, !saved), saved) {
+            (false, true) => vec![SyncCommand::LocalSaved],
+            (true, true) => vec![SyncCommand::PersistenceBlocked(false), SyncCommand::LocalSaved],
+            (false, false) => vec![SyncCommand::PersistenceBlocked(true)],
+            (true, false) => Vec::new(),
+        }
+    }
+
+    /// The session in the window is not the stored one: the save is tried again.
+    pub fn failed(&self) -> bool {
+        self.failed
+    }
 }
 
 static COMMANDS: OnceLock<async_channel::Sender<SyncCommand>> = OnceLock::new();
@@ -181,6 +272,8 @@ pub struct HostInputs {
 /// The core's `CoreSyncHost`: answers from what the interface handed it, and records the rest as [`HostEvent`]s.
 pub struct SyncHost {
     base_url: String,
+    /// The session of a host that is not the app's own (a test's second device); the app's is the saved one.
+    session: Option<CoreAuthSession>,
     inputs: Mutex<HostInputs>,
     events: Mutex<Vec<HostEvent>>,
 }
@@ -191,7 +284,13 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl SyncHost {
     pub fn new(base_url: String) -> Arc<Self> {
-        Arc::new(Self { base_url, inputs: Mutex::default(), events: Mutex::default() })
+        Arc::new(Self { base_url, session: None, inputs: Mutex::default(), events: Mutex::default() })
+    }
+
+    /// A host with a session of its own, where one process holds several devices.
+    #[cfg(test)]
+    pub fn for_session(base_url: String, session: CoreAuthSession) -> Arc<Self> {
+        Arc::new(Self { base_url, session: Some(session), inputs: Mutex::default(), events: Mutex::default() })
     }
 
     pub fn base_url(&self) -> &str {
@@ -218,7 +317,7 @@ impl CoreSyncHost for SyncHost {
     }
 
     fn load_session(&self) -> Option<CoreAuthSession> {
-        crate::account::load_session().map(|session| session.core())
+        self.session.clone().or_else(|| crate::account::load_session().map(|session| session.core()))
     }
 
     fn now(&self) -> f64 {
@@ -280,6 +379,49 @@ impl CoreSyncHost for SyncHost {
     }
 }
 
+// MARK: - Boosts
+
+/// What boost sync holds for the profile; none before it starts, and when the store cannot be read.
+fn boost_state(store: &CoreSessionStore) -> Option<CoreSyncBoostState> {
+    store.load_sync_boost_state().unwrap_or_else(|error| {
+        log::error!("boost sync read failed: {error}");
+        None
+    })
+}
+
+/// Queues `operations`; whether there is something to send.
+fn queue_boosts(store: &CoreSessionStore, operations: Vec<CoreSyncBoostOperation>) -> bool {
+    if operations.is_empty() {
+        return false;
+    }
+    store.enqueue_sync_boosts(operations).unwrap_or_else(|error| {
+        log::error!("boost sync write failed: {error}");
+        false
+    })
+}
+
+/// Queues the Boost edits made here, `local` being the app's Boosts now; whether there is something to send.
+/// Before boost sync starts nothing is queued: its first upload takes every local Boost.
+pub fn queue_boost_edits(store: &CoreSessionStore, edits: CoreBoostSyncEdits, local: Vec<CoreBoost>) -> bool {
+    let Some(state) = boost_state(store) else { return false };
+    queue_boosts(store, boost_sync_operations(edits.changed_ids, edits.removed, local, state))
+}
+
+/// Queues the Boosts sync has never seen, made while the profile could not queue them; whether there is something
+/// to send.
+pub fn queue_unknown_boosts(store: &CoreSessionStore, local: Vec<CoreBoost>) -> bool {
+    let Some(state) = boost_state(store) else { return false };
+    let unknown = local.iter().filter(|boost| !state.knows(&boost.sync_id)).map(|boost| boost.sync_id.clone());
+    queue_boosts(store, boost_sync_operations(unknown.collect(), Vec::new(), local, state))
+}
+
+/// The Boosts to show now that sync's changed: each synced Boost in this device's order, then those new here.
+/// None when they are the ones shown, and before boost sync starts.
+pub fn synced_boosts(store: &CoreSessionStore, local: Vec<CoreBoost>) -> Option<Vec<CoreBoost>> {
+    let merged = boost_sync_merged(local.clone(), boost_state(store)?);
+    (merged != local).then_some(merged)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -305,6 +447,19 @@ mod tests {
             pull("http://127.0.0.1:1", &session(Some("http://127.0.0.1:1/")), 0, 3).unwrap_err(),
             TransportError::UnsupportedProtocol
         );
+    }
+
+    #[test]
+    fn a_failed_save_stops_sync_once_and_the_next_good_one_lets_it_go_on() {
+        let mut watch = SaveWatch::default();
+        assert!(matches!(watch.note(true).as_slice(), [SyncCommand::LocalSaved]));
+        assert!(matches!(watch.note(false).as_slice(), [SyncCommand::PersistenceBlocked(true)]));
+        assert!(watch.failed() && watch.note(false).is_empty());
+        assert!(matches!(
+            watch.note(true).as_slice(),
+            [SyncCommand::PersistenceBlocked(false), SyncCommand::LocalSaved]
+        ));
+        assert!(!watch.failed());
     }
 
     #[test]

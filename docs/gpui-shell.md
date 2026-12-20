@@ -657,6 +657,10 @@ slot.
   `account::base_url`). The environment's `OPENARC_SYNC_BASE_URL` replaces it at launch; a copy with a runtime
   suffix, and on Windows and Linux one started with `--no-activate`, has no server without it. The update feed does
   not depend on it (`openarc_update::SERVER`).
+  A window's save names the tabs and folders a drop moved; while a save fails sync stops and the window writes
+  again every 5 seconds; a close whose Archive write fails puts the tab back; Undo of a removed tab gives it a new
+  identity ([session-recovery.md](session-recovery.md)). `script/test_shell_sync.sh` runs these paths against the
+  server ([sync-protocol.md](sync-protocol.md#verification-against-the-server)).
 - Updates on Windows and Linux: the updater (`Desktop/openarc-update`, `ui/updates.rs`) installs a Windows build the
   installer put in place ([releasing.md](releasing.md#windows)), and the Linux AppImage replaces itself, while a .deb or
   .rpm install only hears of an update ([releasing.md](releasing.md#linux)).

@@ -137,6 +137,8 @@ pub struct GoToSidebarItem(pub Option<usize>);
 pub struct ChangeSpaceProfile(pub String);
 
 const SAVE_DELAY: Duration = Duration::from_millis(800);
+/// How long after a failed save of the session the next try comes.
+const SAVE_RETRY_DELAY: Duration = Duration::from_secs(5);
 /// How long a page made under a note or an Easel waits for its empty page before it goes on to the address asked for.
 const EDITOR_EXIT_TIMEOUT: Duration = Duration::from_secs(3);
 /// The Mac app's setting that asks before a Space or tabs change profile (`confirmsProfileMoves`).
@@ -870,6 +872,8 @@ pub struct BrowserWindow {
     /// The tab `show_current_tab` last gave the keyboard: shown again, it leaves the keyboard where it is.
     keyboard_tab: Option<String>,
     save_task: Option<Task<()>>,
+    /// Whether the last save of the session failed; it is tried again, and sync waits for it.
+    save_watch: crate::sync::SaveWatch,
     renders: u64,
     /// Its place among the app's windows (`window/windows.rs`).
     windows: windows::WindowRole,
@@ -1096,6 +1100,7 @@ impl BrowserWindow {
             focus_handle: cx.focus_handle(),
             keyboard_tab: None,
             save_task: None,
+            save_watch: Default::default(),
             renders: 0,
             windows: Default::default(),
             _events: events,
@@ -1182,18 +1187,22 @@ impl BrowserWindow {
         self.session.prune_today_groups();
         // A window besides the first hands its session to that one, which saves it.
         if let Some(storage) = self.storage.as_ref().filter(|_| !self.windows.additional) {
-            match storage.save(self.session.snapshot()) {
+            let saved = storage.save_moved(self.session.snapshot(), self.session.sync_moves());
+            match &saved {
                 Ok(()) => {
+                    self.session.clear_sync_moves();
                     // The index belongs to this snapshot's ordered Spaces, in the same profile as AppKit.
                     storage.set_preference(
                         crate::ui::settings::prefs::key::SELECTED_SPACE_INDEX,
                         Some(&self.session.selected_space_index().to_string()),
                     );
-                    if self.session.window_profile() == crate::profiles::WINDOW_PROFILE {
-                        crate::sync::send(crate::sync::SyncCommand::LocalSaved);
-                    }
                 }
                 Err(error) => log::error!("saving the session failed: {error:#}"),
+            }
+            // Sync sends what was saved, and stops while the window's session is not the stored one.
+            let commands = self.save_watch.note(saved.is_ok());
+            if self.session.window_profile() == crate::profiles::WINDOW_PROFILE {
+                commands.into_iter().for_each(crate::sync::send);
             }
             storage.save_today_groups(self.session.today_groups());
         }
@@ -1217,7 +1226,27 @@ impl BrowserWindow {
         }
         self.save_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SAVE_DELAY).await;
-            this.update(cx, |this, _| this.save_now()).ok();
+            this.update(cx, |this, cx| {
+                this.save_now();
+                // A save that failed (a full disk, a locked database) is tried again until it takes.
+                if this.save_watch.failed() {
+                    this.schedule_save_retry(cx);
+                }
+            })
+            .ok();
+        }));
+    }
+
+    fn schedule_save_retry(&mut self, cx: &mut Context<Self>) {
+        self.save_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SAVE_RETRY_DELAY).await;
+            this.update(cx, |this, cx| {
+                this.save_now();
+                if this.save_watch.failed() {
+                    this.schedule_save_retry(cx);
+                }
+            })
+            .ok();
         }));
     }
 
@@ -2354,52 +2383,32 @@ impl BrowserWindow {
         if archived.is_some() && self.save_task.is_some() {
             self.save_now();
         }
-        // Where it was, for Undo, which brings it back there.
+        // Where it was: Undo brings it back there, and so does a write that fails.
         let place = archived.as_ref().and_then(|_| self.session.place_of(tab));
         self.close_tab_quietly(tab, window, cx);
         let Some((record, title)) = archived else { return false };
         if self.session.tab(tab).is_some() {
             return false;
         }
-        let place = place.filter(|_| registers_undo);
-        let Some(storage) = &self.storage else {
-            if let Some(place) = place {
+        let Some(storage) = self.storage.clone() else {
+            if let Some(place) = place.filter(|_| registers_undo) {
                 self.session.record_closed(record, place, None);
             }
             return false;
         };
-        self.session.prune_today_groups();
-        let entry = openarc_core::sync::model::CoreTabArchiveEntry {
-            id: crate::session::new_id(),
-            tab: record.clone(),
-            archived_at: std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0., |since| since.as_secs_f64()),
-            title: Some(title),
-            // Only the Archive's own clean-up closes a tab without Undo.
-            closed_by: Some(if registers_undo {
-                openarc_core::sync::model::CoreTabArchiveCloseKind::Manual
-            } else {
-                openarc_core::sync::model::CoreTabArchiveCloseKind::Automatic
-            }),
-            group: None,
-        };
-        let archive_id = entry.id.clone();
-        let archived = match storage.archive(self.session.snapshot(), entry) {
-            Ok(()) => {
+        match self.session.archive_closed(storage.as_ref(), record, title, place, registers_undo) {
+            Ok(_) => {
                 windows::archive_edited(cx);
-                Some(archive_id)
+                true
             }
             Err(error) => {
+                // The tab is back in its row when its place was known: nothing was stored, lost or sent.
                 log::error!("archiving the tab failed: {error:#}");
-                None
+                self.show_current_tab(window, cx);
+                cx.notify();
+                false
             }
-        };
-        let did_archive = archived.is_some();
-        if let Some(place) = place {
-            self.session.record_closed(record, place, archived);
         }
-        did_archive
     }
 
     /// Delete Space or Delete Folder from its menu: one with tabs asks first, then goes to the Archive with them, as

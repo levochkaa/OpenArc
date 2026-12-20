@@ -407,6 +407,76 @@ impl Session {
         self.undo.changed();
     }
 
+    /// A Today tab the window just closed goes to the Archive (`BrowserWindow::close_tab_id_with`): the session
+    /// without it and the Archive's entry are stored in one write, and Undo brings it back out of the Archive when
+    /// the person closed it (`by_person`; a tab that expired has no Undo). When the write fails the tab goes back
+    /// where it was, so the window never shows a session the store does not have; its page is gone and loads again
+    /// once it is shown. A tab whose `place` is not known has no Undo and stays closed either way. Returns the
+    /// entry's id.
+    pub fn archive_closed(
+        &mut self,
+        storage: &dyn super::SessionStorage,
+        record: CoreTabSnapshot,
+        title: String,
+        place: Option<Place>,
+        by_person: bool,
+    ) -> anyhow::Result<String> {
+        use openarc_core::sync::model::{CoreTabArchiveCloseKind, CoreTabArchiveEntry};
+        self.prune_today_groups();
+        let entry = CoreTabArchiveEntry {
+            id: super::new_id(),
+            tab: record.clone(),
+            archived_at: super::now(),
+            title: Some(title),
+            // Only the Archive's own clean-up closes a tab without Undo.
+            closed_by: Some(if by_person {
+                CoreTabArchiveCloseKind::Manual
+            } else {
+                CoreTabArchiveCloseKind::Automatic
+            }),
+            group: None,
+        };
+        let archive_id = entry.id.clone();
+        match storage.archive(self.snapshot(), entry) {
+            Ok(()) => {
+                if let Some(place) = place.filter(|_| by_person) {
+                    self.record_closed(record, place, Some(archive_id.clone()));
+                }
+                Ok(archive_id)
+            }
+            Err(error) => {
+                if let Some(place) = place {
+                    let id = record.id.clone().unwrap_or_default();
+                    self.reopen(&ClosedTab { record, place, archive_id: None });
+                    // Putting it back is no move of the person's.
+                    self.sync_moves.retain(|moved| moved.entity_id != id);
+                }
+                Err(error)
+            }
+        }
+    }
+
+    /// Undo of a closed tab: out of the Archive when it went there, and under a new identity either way, since
+    /// the account already has the old one as deleted. Returns the tab's id; `None` when its Space is gone or
+    /// another window took the Archive's entry.
+    pub fn reopen_closed(
+        &mut self,
+        storage: Option<&dyn super::SessionStorage>,
+        closed: &ClosedTab,
+    ) -> anyhow::Result<Option<TabId>> {
+        match (&closed.archive_id, storage) {
+            (Some(_), Some(storage)) => self.reopen_archived(storage, closed),
+            (Some(_), None) => Ok(None),
+            (None, _) => {
+                // A removed tab was deleted for the account when the removal was saved: a session saved with its
+                // old identity would lose it again, at the next save with an account.
+                let mut restored = closed.clone();
+                restored.record.id = Some(super::new_id());
+                Ok(self.reopen(&restored))
+            }
+        }
+    }
+
     /// An archived tab cannot reuse the deleted sync ID, even when restored by Undo.
     pub fn reopen_archived(
         &mut self,
@@ -628,6 +698,7 @@ impl Session {
             before_item: before,
         };
         let Some(plan) = sidebar_move_plan(self.layout(), drop, None, false) else { return };
+        self.note_sync_move(openarc_core::sync::model::CoreSyncEntityType::Folder, folder_id);
         let planned: HashMap<String, CoreSidebarTab> = plan.tabs.into_iter().map(|tab| (tab.id.clone(), tab)).collect();
         for tab in &mut self.tabs {
             if let Some(planned) = planned.get(tab.id()) {
@@ -778,7 +849,7 @@ impl Session {
 }
 
 /// An order for containers, so two arrangements compare alike.
-fn container_key(container: &CoreSidebarContainer) -> (u8, String, String) {
+pub(super) fn container_key(container: &CoreSidebarContainer) -> (u8, String, String) {
     let section = match container.section {
         CoreSidebarSection::App => 0,
         CoreSidebarSection::SpacePinned => 1,
@@ -801,6 +872,84 @@ mod tests {
 
     fn order(session: &Session) -> Vec<String> {
         session.selected_rows().temporary.iter().map(|id| session.tab(id).unwrap().url().to_owned()).collect()
+    }
+
+    use openarc_core::sync::model::CoreSessionSnapshot;
+
+    /// A store that refuses to archive, or takes everything and counts.
+    struct Store {
+        refuses: bool,
+        archived: std::cell::Cell<usize>,
+    }
+
+    impl crate::session::SessionStorage for Store {
+        fn load(&self) -> anyhow::Result<Option<CoreSessionSnapshot>> {
+            Ok(None)
+        }
+
+        fn save(&self, _: CoreSessionSnapshot) -> anyhow::Result<()> {
+            Ok(())
+        }
+
+        fn archive(
+            &self,
+            _: CoreSessionSnapshot,
+            _: openarc_core::sync::model::CoreTabArchiveEntry,
+        ) -> anyhow::Result<()> {
+            if self.refuses {
+                anyhow::bail!("the store refuses");
+            }
+            self.archived.set(self.archived.get() + 1);
+            Ok(())
+        }
+    }
+
+    fn close(session: &mut Session, store: &Store, by_person: bool) -> (TabId, anyhow::Result<String>) {
+        let id = session.selected_rows().temporary[1].clone();
+        let (record, place) = (session.tab_record(&id).unwrap(), session.place_of(&id));
+        assert!(place.is_some());
+        assert!(session.close_tab(&id));
+        (id.clone(), session.archive_closed(store, record, "B".to_owned(), place, by_person))
+    }
+
+    #[test]
+    fn a_close_the_store_refuses_puts_the_tab_back_in_its_row_without_undo() {
+        let mut session = session();
+        let before = order(&session);
+        let store = Store { refuses: true, archived: Default::default() };
+        let (id, archived) = close(&mut session, &store, true);
+        assert!(archived.is_err());
+        assert!(session.tab(&id).is_some());
+        assert_eq!(order(&session), before);
+        assert!(session.undo_name(false).is_none());
+        // Putting it back is no move of the person's to tell sync about.
+        assert!(session.sync_moves().is_none());
+    }
+
+    #[test]
+    fn a_closed_tab_has_undo_only_when_the_person_closed_it() {
+        for by_person in [true, false] {
+            let mut session = session();
+            let store = Store { refuses: false, archived: Default::default() };
+            let (id, archived) = close(&mut session, &store, by_person);
+            assert!(archived.is_ok() && store.archived.get() == 1);
+            assert!(session.tab(&id).is_none());
+            assert_eq!(session.undo_name(false).is_some(), by_person);
+        }
+    }
+
+    #[test]
+    fn undoing_a_removed_tab_brings_it_back_in_place_under_a_new_identity() {
+        let mut session = session();
+        let before = order(&session);
+        let id = session.selected_rows().temporary[1].clone();
+        assert!(session.remove_tab_with_undo(&id));
+        let entry = session.take_undo(false).unwrap();
+        let UndoStep::Reopen(closed) = entry.step.clone() else { panic!("{:?}", entry.step) };
+        let restored = session.reopen_closed(None, &closed).unwrap().unwrap();
+        assert_ne!(restored, id);
+        assert!(session.tab(&id).is_none());
+        assert_eq!(order(&session), before);
     }
 
     #[test]

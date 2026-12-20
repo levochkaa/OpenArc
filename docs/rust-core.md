@@ -183,7 +183,7 @@ A pull or push runs as a `CoreSyncJob`. The platform resumes the job with the re
 
 The platform keeps the transport, the timers (push debounce, polling, retries with backoff), and the worker that runs one job at a time. On other platforms, this is the part to write again.
 
-The Swift service tests run against the core with fake transports. `script/test_swift_sync.sh` runs 36 scenarios against the production server (`OPENARC_SYNC_TEST_SSH_HOST` runs it on a host with Docker).
+The Swift service tests run against the core with fake transports. Against the production server, `script/test_shell_sync.sh` runs 19 scenarios through the GPUI shell and `script/test_swift_sync.sh` 36 through the Swift app (`OPENARC_SYNC_TEST_SSH_HOST` runs the server on a host with Docker); [sync protocol](sync-protocol.md#verification-against-the-server) lists them.
 
 ## Other browsers' data as Foundation read it
 

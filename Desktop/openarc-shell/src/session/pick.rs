@@ -81,6 +81,9 @@ impl Session {
         before: Option<CoreSidebarItem>,
     ) -> bool {
         let Some(plan) = self.tabs_plan(primary, tabs, container, before) else { return false };
+        for tab in tabs {
+            self.note_sync_move(openarc_core::sync::model::CoreSyncEntityType::Tab, tab);
+        }
         let mut remaining: HashMap<String, Tab> = self.tabs.drain(..).map(|tab| (tab.id().to_owned(), tab)).collect();
         for planned in plan.tabs {
             if let Some(mut tab) = remaining.remove(&planned.id) {

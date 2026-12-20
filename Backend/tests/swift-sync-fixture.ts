@@ -13,7 +13,7 @@ import { issueAccessToken, migrate, startSyncServer } from "./sync-server.js";
 const [fixturePath, reportPath] = process.argv.slice(2);
 assert.ok(fixturePath && reportPath, "Expected fixture and completion-report paths");
 const suite = process.env.OPENARC_SYNC_FIXTURE_SUITE ?? "desktop";
-assert.ok(suite === "desktop" || suite === "mobile", "Unknown Swift sync fixture suite");
+assert.ok(suite === "desktop" || suite === "mobile" || suite === "shell", "Unknown sync fixture suite");
 const databaseURL = new URL(process.env.OPENARC_SYNC_TEST_DATABASE_URL ?? "");
 assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(databaseURL.hostname));
 assert.match(databaseURL.pathname, /^\/openarc_sync_test_[a-z0-9_]+$/);
@@ -64,6 +64,7 @@ const desktopPersistentRemovalScenario = "desktop-persistent-removal";
 const joinScenario = "join-deleted-space";
 const folderStateScenario = "folder-state";
 const folderStateRollbackScenario = "folder-state-rollback";
+const boostScenario = "boosts";
 // Accounts whose server is "rolled back" to one from before folder state: its pulls list no capabilities
 // and its schema refuses a push that names a folder's state. Everything else reaches the real server.
 const withoutFolderState = new Set<string>();
@@ -77,6 +78,8 @@ const mobileScenarios = new Set([
   "mobile-v4-roundtrip", "mobile-v4-recovery", "mobile-v4-group-replay", "mobile-v4-cross-space",
   mobileAutomaticScenario, mobileTabsScenario
 ]);
+// The Swift transport, coordinator and store, driven by the AppKit window's model and by saved sessions
+// (script/test_swift_sync.sh).
 const desktopScenarios = [
   ...legacyScenarios, "semantic-move-first", "semantic-patch-first",
   "coordinator-move-first", "coordinator-patch-first", "coordinator-lost-ack", "coordinator-delete-pending",
@@ -86,7 +89,16 @@ const desktopScenarios = [
   desktopConfirmedCloseScenario, desktopLocalAutomaticScenario, desktopPersistentCloseScenario,
   desktopPersistentRemovalScenario, joinScenario, folderStateScenario, folderStateRollbackScenario
 ];
-const scenarios = suite === "mobile" ? [...mobileScenarios] : desktopScenarios;
+// The GPUI shell's own path: its session, storage, host and transport over the core's service
+// (script/test_shell_sync.sh). The scenarios a window's edits drive.
+const shellScenarios = [
+  "explicit-local-first", "explicit-remote-first", "persistence-retry", "pending-parent-delete",
+  "pending-navigation", "folder-roundtrip", "folder-race", "folder-lost-ack", adoptionScenario,
+  "folder-device-rotation", "folder-pending-delete", desktopArchiveScenario, desktopAutomaticScenario,
+  desktopConfirmedCloseScenario, desktopLocalAutomaticScenario, desktopPersistentCloseScenario,
+  desktopPersistentRemovalScenario, joinScenario, boostScenario
+];
+const scenarios = suite === "mobile" ? [...mobileScenarios] : suite === "shell" ? shellScenarios : desktopScenarios;
 
 async function body(message: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -269,7 +281,8 @@ for (const scenario of scenarios) {
     && scenario !== desktopArchiveScenario && scenario !== desktopAutomaticScenario
     && scenario !== desktopConfirmedCloseScenario && scenario !== desktopLocalAutomaticScenario
     && scenario !== desktopPersistentCloseScenario && scenario !== desktopPersistentRemovalScenario
-    && scenario !== joinScenario && scenario !== folderStateScenario && scenario !== folderStateRollbackScenario) {
+    && scenario !== joinScenario && scenario !== folderStateScenario && scenario !== folderStateRollbackScenario
+    && scenario !== boostScenario) {
     semanticAuthorizations.add(`Bearer ${accessToken}`);
   }
   if (scenario === adoptionScenario) capabilityOverrides.set(`Bearer ${accessToken}`, [2, 3]);
@@ -289,7 +302,7 @@ for (const scenario of scenarios) {
 
 async function inspect(userID: string) {
   assert.ok(accounts.some((account) => account.userID === userID));
-  const [events, receipts, tabs, folders] = await Promise.all([
+  const [events, receipts, tabs, folders, boosts] = await Promise.all([
     pool.query("SELECT count(*)::int AS count FROM sync_events WHERE user_id = $1", [userID]),
     pool.query("SELECT count(*)::int AS count FROM sync_mutation_receipts WHERE user_id = $1", [userID]),
     pool.query(`
@@ -304,11 +317,17 @@ async function inspect(userID: string) {
       system_image_name AS "systemImageName", rank, deleted_at IS NOT NULL AS deleted,
       -- Read through JSON, so the fixture also drives a server from before folder state, which has no column.
       (to_jsonb(folders) ->> 'is_expanded')::boolean AS "isExpanded"
-      FROM folders WHERE user_id = $1 ORDER BY rank, id`, [userID])
+      FROM folders WHERE user_id = $1 ORDER BY rank, id`, [userID]),
+    pool.query(`SELECT b.id, b.host, b.css, b.java_script AS "javaScript", b.is_enabled AS "isEnabled", b.title,
+      b.deleted_at IS NOT NULL AS deleted,
+      EXISTS (SELECT 1 FROM sync_tombstones s
+        WHERE s.user_id = b.user_id AND s.entity_type = 'boost' AND s.entity_id = b.id) AS tombstoned
+      FROM boosts b WHERE b.user_id = $1 ORDER BY b.id`, [userID])
   ]);
   const deviceIDs = new Set(accounts.find((account) => account.userID === userID)!.devices.map((device) => device.deviceID));
   return {
     eventCount: events.rows[0].count, receiptCount: receipts.rows[0].count, tabs: tabs.rows, folders: folders.rows,
+    boosts: boosts.rows,
     attempts: attempts.filter((attempt) => deviceIDs.has(attempt.deviceID)),
     heldDeviceIDs: [...held.keys()],
     observedPulls: observedPulls.filter((pull) => deviceIDs.has(pull.deviceID)),
@@ -363,12 +382,16 @@ const control = createServer((incoming, outgoing) => {
       if (response) sendHeld(response);
     } else if (command.action === "setcapabilities") {
       const account = accounts.find((account) => account.userID === command.userID);
-      assert.ok(account?.scenario === adoptionScenario || account?.scenario === expiryScenario || account?.scenario === expiryQueueScenario,
+      assert.ok(account?.scenario === adoptionScenario || account?.scenario === expiryScenario
+        || account?.scenario === expiryQueueScenario || account?.scenario === boostScenario,
         "Capability transitions belong to isolated upgrade scenarios");
-      const allowed = account.scenario === adoptionScenario ? ["[2,3]", "[2,3,4]"] : ["[2,3,4]", "[2,3,4,5]"];
+      // A server that stopped carrying boosts lists the versions before them; no list is the server's own again.
+      const allowed = account.scenario === adoptionScenario ? ["[2,3]", "[2,3,4]"]
+        : account.scenario === boostScenario ? ["[2,3,4,5]", "[]"] : ["[2,3,4]", "[2,3,4,5]"];
       assert.ok(allowed.includes(JSON.stringify(command.versions)));
       for (const device of account.devices) {
-        capabilityOverrides.set(`Bearer ${device.accessToken}`, command.versions!);
+        if (command.versions!.length === 0) capabilityOverrides.delete(`Bearer ${device.accessToken}`);
+        else capabilityOverrides.set(`Bearer ${device.accessToken}`, command.versions!);
       }
     } else if (command.action === "setfolderstate") {
       const account = accounts.find((account) => account.userID === command.userID);
@@ -630,6 +653,26 @@ const control = createServer((incoming, outgoing) => {
         const state = await inspect(account.userID);
         assert.ok(state.folders.length === 1 && state.folders[0].isExpanded === true,
           "The state set while the server could not take it must arrive once it can");
+      } else if (account.scenario === boostScenario) {
+        assert.ok(scenarioAttempts.every((attempt) => [2, 3, 4, 5, 6, 7].includes(attempt.protocolVersion)));
+        const pulls = observedPulls.filter((pull) => deviceIDs.has(pull.deviceID));
+        for (const device of account.devices) {
+          assert.ok(scenarioAttempts.some((attempt) => attempt.deviceID === device.deviceID
+            && attempt.protocolVersion === 6 && attempt.status === 201),
+          "Both devices must commit boost writes as version 6 rows");
+          assert.ok(pulls.some((pull) => pull.deviceID === device.deviceID
+            && pull.protocolVersion >= 6 && pull.cursor === 0 && pull.status === 201),
+          "Both devices must start boost sync with a pull from cursor 0");
+        }
+        const first = pulls.filter((pull) => pull.deviceID === account.devices[0].deviceID);
+        const without = first.findIndex((pull) => pull.protocolVersion === 5);
+        assert.ok(without > 0 && first.slice(without).some((pull) => pull.protocolVersion >= 6 && pull.cursor === 0),
+          "A server without boosts is read at version 5, and boosts return with a pull from cursor 0");
+        const state = await inspect(account.userID);
+        const gone = state.boosts.filter((boost) => boost.deleted);
+        assert.ok(gone.length === 1 && gone[0].tombstoned, "One boost was deleted, for good");
+        assert.ok(state.boosts.filter((boost) => !boost.deleted).length >= 3,
+          "The boosts of both devices stay, two of them for one site");
       } else if (account.scenario === adoptionScenario) {
         assert.ok(scenarioAttempts.every((attempt) => [2, 3, 4].includes(attempt.protocolVersion)));
         assert.ok(scenarioAttempts.some((attempt) => attempt.protocolVersion === 3 && attempt.status === 201), "Adoption must begin with v3 writes");

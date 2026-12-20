@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Serves the Swift HTTP sync fixture: a disposable PostgreSQL container, the
+# Serves the HTTP sync fixture: a disposable PostgreSQL container, the
 # Rust sync server and Backend/tests/swift-sync-fixture.ts.
 #
-# Usage: script/sync_fixture_host.sh desktop|mobile FIXTURE_DIRECTORY
+# Usage: script/sync_fixture_host.sh desktop|mobile|shell FIXTURE_DIRECTORY
 #
 # Writes FIXTURE_DIRECTORY/fixture.json and, as scenarios complete,
 # FIXTURE_DIRECTORY/completed.json, then prints "fixture-ready". It runs until
@@ -13,8 +13,8 @@ set -euo pipefail
 
 suite="${1:-}"
 fixture_directory="${2:-}"
-if [[ "$suite" != desktop && "$suite" != mobile ]] || [[ ! -d "$fixture_directory" ]]; then
-  echo "Usage: script/sync_fixture_host.sh desktop|mobile FIXTURE_DIRECTORY" >&2
+if [[ "$suite" != desktop && "$suite" != mobile && "$suite" != shell ]] || [[ ! -d "$fixture_directory" ]]; then
+  echo "Usage: script/sync_fixture_host.sh desktop|mobile|shell FIXTURE_DIRECTORY" >&2
   exit 2
 fi
 fixture_directory="$(cd "$fixture_directory" && pwd)"

@@ -21,8 +21,9 @@ use openarc_core::{
         records::{CoreSessionWrite, CoreSessionWriteOrigin, CoreTabArchiveAction},
     },
     sync::model::{
-        CoreFolderSnapshot, CoreSessionSnapshot, CoreSpaceSnapshot, CoreTabArchiveEntry, CoreTabArchiveGroup,
-        CoreTabArchiveGroupKind, CoreTabPlacement, CoreTabSnapshot, DEFAULT_SPACE_ICON, DEFAULT_SPACE_ID,
+        CoreFolderSnapshot, CoreSessionSnapshot, CoreSpaceSnapshot, CoreSyncEntityRef, CoreSyncEntityType,
+        CoreTabArchiveEntry, CoreTabArchiveGroup, CoreTabArchiveGroupKind, CoreTabPlacement, CoreTabSnapshot,
+        DEFAULT_SPACE_ICON, DEFAULT_SPACE_ID,
     },
     tab_selection::{CoreListedTab, CoreTabList},
     web::{
@@ -41,8 +42,9 @@ mod split;
 pub use split::SplitInsertion;
 mod today;
 mod undo;
-pub use undo::{ARCHIVE_TAB, CLEAR, PEEK_CLOSE, UndoStep};
+pub use undo::{ARCHIVE_TAB, CLEAR, ClosedTab, PEEK_CLOSE, Place, UndoStep};
 mod windows;
+pub use windows::synced_for_windows;
 
 pub use live::{GITHUB_LOGIN_URL, GITHUB_PULLS_EXPRESSION, GITHUB_PULLS_URL, LiveOutcome, LivePage, live_outcome};
 
@@ -166,6 +168,13 @@ pub struct SpaceRows {
 pub trait SessionStorage {
     fn load(&self) -> Result<Option<CoreSessionSnapshot>>;
     fn save(&self, snapshot: CoreSessionSnapshot) -> Result<()>;
+
+    /// Saves the session after the person moved `moved` themselves ([`Session::sync_moves`]): sync sends the move
+    /// of those. Storage without sync saves the session alone.
+    fn save_moved(&self, snapshot: CoreSessionSnapshot, moved: Option<Vec<CoreSyncEntityRef>>) -> Result<()> {
+        let _ = moved;
+        self.save(snapshot)
+    }
 
     /// Today's headings and folders, kept beside the session as the Mac app keeps them.
     fn load_today_groups(&self) -> Vec<openarc_core::today_groups::CoreTodayGroup> {
@@ -351,9 +360,13 @@ impl SessionStorage for ProfileStorage {
     }
 
     fn save(&self, snapshot: CoreSessionSnapshot) -> Result<()> {
+        self.save_moved(snapshot, None)
+    }
+
+    fn save_moved(&self, snapshot: CoreSessionSnapshot, moved: Option<Vec<CoreSyncEntityRef>>) -> Result<()> {
         self.store.write_session_batch(vec![CoreSessionWrite {
             snapshot,
-            origin: CoreSessionWriteOrigin::Local { sync_move: None },
+            origin: CoreSessionWriteOrigin::Local { sync_move: moved },
             archive_action: None,
             archive_projection_snapshot: None,
         }])?;
@@ -505,7 +518,18 @@ pub struct Session {
     openers: HashMap<TabId, TabId>,
     /// Undo and Redo of the person's tab actions (`undo.rs`).
     undo: undo::UndoStack,
+    /// The tabs and folders the person moved since the session was last saved (a drag, Move to): the save tells
+    /// sync that these moved, and not the rows that only shifted around them, so a move made here and one another
+    /// device made of the same tab meet as moves of that tab (the Mac app's `BrowserSyncMoveIntent`).
+    sync_moves: Vec<CoreSyncEntityRef>,
+    /// Where every row was when the session was last saved or taken from another window or the account
+    /// ([`Self::row_layout`]): the save names the person's moves only when nothing else changed place since.
+    saved_layout: Layout,
 }
+
+/// The rows of every sidebar container in order: the container (section, Space, folder) and its tabs and folders
+/// (a folder marked `true`).
+type Layout = Vec<((u8, String, String), Vec<(bool, String)>)>;
 
 impl Session {
     pub(crate) fn new_incognito() -> Self {
@@ -569,9 +593,12 @@ impl Session {
             restored_at: now(),
             openers: HashMap::new(),
             undo: Default::default(),
+            sync_moves: Vec::new(),
+            saved_layout: Vec::new(),
         };
         session.restore_shown_tabs();
         session.restore_pinned_unloaded();
+        session.saved_layout = session.row_layout();
         session
     }
 
@@ -1646,6 +1673,7 @@ impl Session {
         if folder.space_id == space_id || !self.spaces.iter().any(|space| space.id == space_id) {
             return false;
         }
+        self.note_sync_move(CoreSyncEntityType::Folder, folder_id);
         let tabs: std::collections::HashSet<TabId> = self.folder_tabs(folder_id).into_iter().collect();
         let moving: std::collections::HashSet<String> =
             self.tree().descendant_folder_ids(folder_id.to_owned()).into_iter().chain([folder_id.to_owned()]).collect();
@@ -1903,6 +1931,91 @@ impl Session {
     }
 
     /// The session as the store keeps it, with each Space's shown row recorded.
+    fn note_sync_move(&mut self, entity_type: CoreSyncEntityType, id: &str) {
+        let moved = CoreSyncEntityRef::new(entity_type, id);
+        if !self.sync_moves.contains(&moved) {
+            self.sync_moves.push(moved);
+        }
+    }
+
+    fn row_layout(&self) -> Layout {
+        let mut layout: Layout = self
+            .tree()
+            .children()
+            .into_iter()
+            .map(|children| {
+                let rows = children
+                    .items
+                    .into_iter()
+                    .map(|item| match item {
+                        CoreSidebarItem::Tab { id } => (false, id),
+                        CoreSidebarItem::Folder { id } => (true, id),
+                    })
+                    .collect();
+                (undo::container_key(&children.container), rows)
+            })
+            .collect();
+        layout.sort();
+        layout
+    }
+
+    /// What the person moved since the last save, for [`SessionStorage::save_moved`]: the tabs and folders still
+    /// here, in the session's order. `None` when they moved nothing, and when something else changed place since
+    /// the last save too (a folder made around tabs, a pin, another move the session did not record): the save
+    /// then tells what moved from the two sessions alone, as it does without this.
+    pub fn sync_moves(&self) -> Option<Vec<CoreSyncEntityRef>> {
+        let position = |moved: &CoreSyncEntityRef| match moved.entity_type {
+            CoreSyncEntityType::Tab => self.tabs.iter().position(|tab| tab.id() == moved.entity_id),
+            CoreSyncEntityType::Folder => self.folders.iter().position(|folder| folder.id == moved.entity_id),
+            CoreSyncEntityType::Space => None,
+        };
+        let mut moved: Vec<(usize, &CoreSyncEntityRef)> =
+            self.sync_moves.iter().filter_map(|moved| Some((position(moved)?, moved))).collect();
+        if moved.is_empty() {
+            return None;
+        }
+        // Folders before tabs, each in the session's order.
+        moved.sort_by_key(|(position, moved)| (moved.entity_type == CoreSyncEntityType::Tab, *position));
+        let moved: Vec<CoreSyncEntityRef> = moved.into_iter().map(|(_, moved)| moved.clone()).collect();
+        // The rows the moves took along: a moved folder's tabs and the folders inside it.
+        let mut carried: std::collections::HashSet<(bool, String)> = std::collections::HashSet::new();
+        for item in &moved {
+            let folder = item.entity_type == CoreSyncEntityType::Folder;
+            carried.insert((folder, item.entity_id.clone()));
+            if folder {
+                carried.extend(self.folder_and_descendants(&item.entity_id).into_iter().map(|id| (true, id)));
+                carried.extend(self.folder_tabs(&item.entity_id).into_iter().map(|id| (false, id)));
+            }
+        }
+        let current = self.row_layout();
+        let present = |layout: &Layout| -> std::collections::HashSet<(bool, String)> {
+            layout.iter().flat_map(|(_, rows)| rows.iter().cloned()).collect()
+        };
+        let (before, after) = (present(&self.saved_layout), present(&current));
+        // Without the moved rows, and the rows made or gone since, every container holds what it held, in order.
+        let rest = |layout: &Layout| -> Layout {
+            layout
+                .iter()
+                .map(|(container, rows)| {
+                    let rows: Vec<(bool, String)> = rows
+                        .iter()
+                        .filter(|row| !carried.contains(*row) && before.contains(*row) && after.contains(*row))
+                        .cloned()
+                        .collect();
+                    (container.clone(), rows)
+                })
+                .filter(|(_, rows)| !rows.is_empty())
+                .collect()
+        };
+        (rest(&self.saved_layout) == rest(&current)).then_some(moved)
+    }
+
+    /// The session was saved as it is: the moves are told, and the rows are where the store has them.
+    pub fn clear_sync_moves(&mut self) {
+        self.sync_moves.clear();
+        self.saved_layout = self.row_layout();
+    }
+
     pub fn snapshot(&self) -> CoreSessionSnapshot {
         let spaces = self
             .spaces
@@ -2087,6 +2200,7 @@ impl Session {
         let Some(plan) = self.drop_plan(dragged, container, before, space_id, placement, folder) else {
             return false;
         };
+        self.note_sync_move(CoreSyncEntityType::Tab, dragged);
         let mut remaining: HashMap<String, Tab> = self.tabs.drain(..).map(|tab| (tab.id().to_owned(), tab)).collect();
         for planned in plan.tabs {
             if let Some(mut tab) = remaining.remove(&planned.id) {
@@ -2938,6 +3052,71 @@ mod tests {
             ],
             split_groups: None,
         }))
+    }
+
+    #[test]
+    fn a_save_names_the_persons_move_only_when_nothing_else_changed_place() {
+        // A drag alone: sync is told the dragged tab moved, not the row it passed.
+        let mut session = sample();
+        assert!(session.sync_moves().is_none());
+        session.open_tab("https://e.example/");
+        session.clear_sync_moves();
+        let today = session.rows("work").temporary;
+        assert!(session.move_tab_before(&today[2], &today[0]));
+        let moved = session.sync_moves().expect("the drag is told");
+        assert_eq!(moved.iter().map(|moved| moved.entity_id.as_str()).collect::<Vec<_>>(), [today[2].as_str()]);
+        // With a rename and a close beside it the move is still the only thing that changed place.
+        assert!(session.set_user_title(&today[2], "Renamed"));
+        assert!(session.close_tab(&today[1]));
+        assert_eq!(session.sync_moves().map(|moved| moved.len()), Some(1));
+        // Once saved, nothing is left to tell.
+        session.clear_sync_moves();
+        assert!(session.sync_moves().is_none());
+
+        // A drag beside a change the session does not record as a move (a folder made around a tab): the save
+        // tells what moved from the two sessions, since the dragged tab alone would not explain them.
+        let mut session = sample();
+        session.open_tab("https://e.example/");
+        session.clear_sync_moves();
+        let today = session.rows("work").temporary;
+        assert!(session.move_tab_before(&today[2], &today[0]));
+        assert!(session.create_folder(&[today[1].clone()]).is_some());
+        assert!(session.sync_moves().is_none());
+
+        // A folder moved to another Space takes its tabs along: the folder alone is told.
+        let mut session = sample();
+        let folder = session.create_folder(&["a".to_owned()]).expect("a folder");
+        session.clear_sync_moves();
+        assert!(session.move_folder_to_space(&folder, "home"));
+        let moved = session.sync_moves().expect("the folder's move is told");
+        assert_eq!(moved.len(), 1);
+        assert!(moved[0].entity_type == CoreSyncEntityType::Folder && moved[0].entity_id == folder);
+
+        // The account's session replaces this window's: its unsaved move is not told afterwards.
+        let mut session = sample();
+        session.open_tab("https://e.example/");
+        session.clear_sync_moves();
+        let today = session.rows("work").temporary;
+        assert!(session.move_tab_before(&today[2], &today[0]));
+        let snapshot = sample().snapshot();
+        session.follow_peer(snapshot, Vec::new());
+        assert!(session.sync_moves().is_none());
+    }
+
+    #[test]
+    fn the_tabs_nobody_used_for_the_lifetime_expire_except_the_shown_ones() {
+        let mut session = sample();
+        let now = 2_000_000.;
+        for (tab, used) in session.tabs.iter_mut().zip([0., 0., 1_950_000., 0., 0.]) {
+            tab.record.last_activity_timestamp = Some(used);
+        }
+        // "b" was last used long ago but is shown; "c" was used within the day; "d" is in another Space; pinned
+        // tabs and Favorites never expire.
+        session.select_space("work");
+        assert!(session.expired_today_tabs(&["b".to_owned()], 86_400, now, 100).is_empty());
+        assert_eq!(session.expired_today_tabs(&[], 86_400, now, 100), ["b"]);
+        assert_eq!(session.expired_today_tabs(&[], 3_600, now, 100), ["b", "c"]);
+        assert_eq!(session.expired_today_tabs(&[], 3_600, now, 1), ["b"]);
     }
 
     #[test]

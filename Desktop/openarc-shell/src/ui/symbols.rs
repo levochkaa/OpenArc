@@ -378,10 +378,10 @@ mod stand_in_coverage {
     /// Words in the sources that name other things (keys, commands, settings), though a symbol of the name exists.
     const NOT_SYMBOLS: &[&str] = &[
         "a", "abc", "abs", "ac", "alt", "app", "bag", "bandage", "baseball", "case", "cat", "control", "display",
-        "divide", "document", "dog", "escape", "figure", "fish", "flag", "grid", "info", "k", "kph", "leaf", "left",
-        "level", "lock", "mail", "map", "message", "mph", "number", "numbers", "option", "pi", "power", "receipt",
-        "return", "right", "safari", "shift", "smoke", "space", "sum", "swift", "table", "target", "textbox", "tree",
-        "triangle", "volume",
+        "divide", "document", "dog", "drop", "escape", "figure", "fish", "flag", "grid", "info", "k", "kph", "leaf",
+        "left", "level", "lock", "mail", "map", "message", "mph", "number", "numbers", "option", "pi", "power",
+        "receipt", "return", "right", "safari", "shift", "smoke", "space", "sum", "swift", "table", "target",
+        "textbox", "tree", "triangle", "volume",
     ];
 
     fn words(folder: &Path, found: &mut std::collections::BTreeSet<String>) {

@@ -13,10 +13,7 @@ use std::{
 
 use gpui::{App, AsyncApp, Global};
 use openarc_core::{
-    boosts::{
-        CoreBoost, CoreBoostSyncEdits, boost_local_sync_entries, boost_sync_edits, boost_sync_merged,
-        boost_sync_operations,
-    },
+    boosts::{CoreBoost, CoreBoostSyncEdits, boost_local_sync_entries, boost_sync_edits},
     store::CoreSessionStore,
     sync::{
         model::CoreSyncMobileTabEntry,
@@ -308,8 +305,26 @@ fn handle(command: SyncCommand, cx: &mut App) {
             }
         }
         SyncCommand::LocalSaved => schedule_push(cx),
+        SyncCommand::PersistenceBlocked(blocked) => persistence_blocked(blocked, cx),
         SyncCommand::BoostsEdited { previous, current } => boosts_edited(previous, current, cx),
         SyncCommand::PersistSession(data) => persist_session(data, cx),
+    }
+}
+
+/// A window could not save its session, or saved it again: sync moves only while the stored session is the one
+/// the windows show (`setLocalPersistenceBlocked`).
+fn persistence_blocked(blocked: bool, cx: &mut App) {
+    let Some(runtime) = sync_runtime(cx) else { return };
+    if !runtime.service.set_local_persistence_blocked(blocked) {
+        return;
+    }
+    cancel_pending_work(cx);
+    if blocked {
+        log::error!("sync waits until the session saves again");
+        super::window::windows::note_sync_issue(cx);
+    } else {
+        schedule_pull(cx);
+        start_polling(cx);
     }
 }
 
@@ -483,40 +498,6 @@ async fn run(job: Arc<CoreSyncJob>, cx: &mut AsyncApp) {
             effect
         });
         result = match effect {
-            CoreSyncEffect::Pull { cursor, protocol_version, session } => {
-                let base_url = host.base_url().to_owned();
-                let answer = cx
-                    .background_executor()
-                    .spawn(async move { transport::pull(&base_url, &session, cursor, protocol_version) })
-                    .await;
-                match answer {
-                    Ok(response) => CoreSyncEffectResult::Pulled { response },
-                    Err(error) => {
-                        let bootstrap_version = match error {
-                            TransportError::Bootstrap(version) => Some(version),
-                            _ => None,
-                        };
-                        remember(error, cx);
-                        CoreSyncEffectResult::PullFailed { bootstrap_version }
-                    }
-                }
-            }
-            CoreSyncEffect::Push { mutation, session } => {
-                let base_url = host.base_url().to_owned();
-                let answer = cx
-                    .background_executor()
-                    .spawn(async move { transport::push(&base_url, &session, &mutation) })
-                    .await;
-                match answer {
-                    Ok(response) => CoreSyncEffectResult::Pushed { response },
-                    Err(error) => {
-                        // The core knows whether the row is one it rewrote; any other row fails as a push does.
-                        let conflicted = matches!(error, TransportError::Conflict);
-                        remember(error, cx);
-                        if conflicted { CoreSyncEffectResult::PushConflicted } else { CoreSyncEffectResult::PushFailed }
-                    }
-                }
-            }
             CoreSyncEffect::WaitForInputPause => {
                 let deadline = Instant::now() + INPUT_PAUSE_LIMIT;
                 while openarc_native::seconds_since_input() < INPUT_PAUSE && Instant::now() < deadline {
@@ -524,36 +505,18 @@ async fn run(job: Arc<CoreSyncJob>, cx: &mut AsyncApp) {
                 }
                 CoreSyncEffectResult::InputPaused
             }
-            CoreSyncEffect::ExpiryCandidates {
-                owner,
-                state,
-                now,
-                ignoring_mutation_id,
-                after,
-                excluding,
-                validating_entity_ids,
-            } => {
-                let store = store.clone();
-                let batch = cx
-                    .background_executor()
-                    .spawn(async move {
-                        store.sync_expiry_candidates(
-                            owner,
-                            state,
-                            now,
-                            ignoring_mutation_id,
-                            after,
-                            excluding,
-                            validating_entity_ids,
-                        )
-                    })
-                    .await;
-                match batch {
-                    Ok(batch) => CoreSyncEffectResult::Candidates { batch },
-                    Err(error) => CoreSyncEffectResult::CandidatesFailed { error },
-                }
-            }
             CoreSyncEffect::Finished => return,
+            // The server's exchange and the scan for expiring tabs run off the main thread.
+            effect => {
+                let (base_url, store) = (host.base_url().to_owned(), store.clone());
+                let answer =
+                    cx.background_executor().spawn(async move { transport::answer(effect, &base_url, &store) }).await;
+                let Some((result, error)) = answer else { return };
+                if let Some(error) = error {
+                    remember(error, cx);
+                }
+                result
+            }
         };
     }
 }
@@ -570,6 +533,10 @@ fn remember(error: TransportError, cx: &mut AsyncApp) {
 /// knows this device's Boosts.
 fn prepare(host: &SyncHost, cx: &mut App) {
     super::window::windows::save_pending(cx);
+    // A save that just failed stops the step at once: what it stores next would replace the window's session.
+    if super::window::windows::save_failed(cx) {
+        persistence_blocked(true, cx);
+    }
     // Boosts waiting for their synced script to be turned on here came from sync, so they are left out.
     let boosts = boost_local_sync_entries(crate::boosts::shared().borrow().boosts().to_vec());
     // When Today tabs expire and which never do, from the profile's windows and the synced setting.
@@ -647,47 +614,20 @@ fn flush_boosts(cx: &mut App) {
     if edits.edits == CoreBoostSyncEdits::default() {
         return;
     }
-    let CoreBoostSyncEdits { changed_ids: changed, removed } = std::mem::take(&mut edits.edits);
-    // Before boost sync starts, its first upload takes every local Boost.
-    let state = match runtime.store.load_sync_boost_state() {
-        Ok(Some(state)) => state,
-        Ok(None) => return,
-        Err(error) => {
-            log::error!("boost sync read failed: {error}");
-            return;
-        }
-    };
+    let edits = std::mem::take(&mut edits.edits);
     let local = crate::boosts::shared().borrow().boosts().to_vec();
-    queue_boosts(boost_sync_operations(changed, removed, local, state), cx);
-}
-
-fn queue_boosts(operations: Vec<openarc_core::sync::model::CoreSyncBoostOperation>, cx: &mut App) {
-    let Some(runtime) = sync_runtime(cx) else { return };
-    if operations.is_empty() {
-        return;
-    }
-    match runtime.store.enqueue_sync_boosts(operations) {
-        Ok(true) => schedule_push(cx),
-        Ok(false) => {}
-        Err(error) => log::error!("boost sync write failed: {error}"),
+    if transport::queue_boost_edits(&runtime.store, edits, local) {
+        schedule_push(cx);
     }
 }
 
 /// At launch: Boosts made while this profile could not queue them go up, and Boosts changed elsewhere come down.
 fn reconcile_boosts(cx: &mut App) {
     let Some(runtime) = sync_runtime(cx) else { return };
-    let state = match runtime.store.load_sync_boost_state() {
-        Ok(Some(state)) => state,
-        Ok(None) => return,
-        Err(error) => {
-            log::error!("boost sync read failed: {error}");
-            return;
-        }
-    };
     let local = crate::boosts::shared().borrow().boosts().to_vec();
-    let unknown: Vec<String> =
-        local.iter().filter(|boost| !state.knows(&boost.sync_id)).map(|boost| boost.sync_id.clone()).collect();
-    queue_boosts(boost_sync_operations(unknown, Vec::new(), local, state), cx);
+    if transport::queue_unknown_boosts(&runtime.store, local) {
+        schedule_push(cx);
+    }
     apply_synced_boosts(cx);
 }
 
@@ -695,17 +635,8 @@ fn reconcile_boosts(cx: &mut App) {
 fn apply_synced_boosts(cx: &mut App) {
     flush_boosts(cx);
     let Some(runtime) = sync_runtime(cx) else { return };
-    let state = match runtime.store.load_sync_boost_state() {
-        Ok(Some(state)) => state,
-        Ok(None) => return,
-        Err(error) => {
-            log::error!("boost sync read failed: {error}");
-            return;
-        }
-    };
     let local = crate::boosts::shared().borrow().boosts().to_vec();
-    let merged = boost_sync_merged(local.clone(), state);
-    if merged != local {
+    if let Some(merged) = transport::synced_boosts(&runtime.store, local) {
         super::window::BrowserWindow::set_synced_boosts(merged, cx);
     }
 }

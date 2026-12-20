@@ -283,6 +283,9 @@ for line in sys.stdin:
         continue
     if message.get("reason") == "compiler-artifact" and message.get("executable") and message["profile"]["test"]:
         print(message["executable"])
+    elif message.get("reason") == "compiler-message":
+        # Errors and warnings of the build, which the JSON format keeps out of sight.
+        sys.stderr.write(message["message"].get("rendered") or "")
 ')"
     # A folder of this run's own: two runs at once must not take each other's tests away.
     mkdir -p "$DESKTOP_DIR/target/remote"
@@ -290,12 +293,14 @@ for line in sys.stdin:
     for executable in $listing; do
       rsync -a "$MAC_BUILD_HOST:$executable" "$tests/"
       echo "Running $(basename "$executable")" >&2
-      (cd "$DESKTOP_DIR" && "$tests/$(basename "$executable")") || status=1
+      # shellcheck disable=SC2086
+      (cd "$DESKTOP_DIR" && "$tests/$(basename "$executable")" ${OPENARC_GPUI_TEST_ARGS:-}) || status=1
     done
     rm -rf "$tests"
     return "$status"
   fi
-  run_cargo test --workspace ${cargo_profile[@]+"${cargo_profile[@]}"}
+  # shellcheck disable=SC2086
+  run_cargo test --workspace ${cargo_profile[@]+"${cargo_profile[@]}"} ${OPENARC_GPUI_TEST_ARGS:+-- $OPENARC_GPUI_TEST_ARGS}
 }
 
 signing_identity() {

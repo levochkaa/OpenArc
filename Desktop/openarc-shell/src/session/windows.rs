@@ -8,6 +8,29 @@ use openarc_core::{sync::model::CoreSessionSnapshot, today_groups::CoreTodayGrou
 
 use super::{Session, Tab, TabId};
 
+/// The account's session as the profile's windows take it (`applyRemoteSyncSnapshot`): a tab whose page is open here
+/// (`live`: its address and page title as the page reports them) keeps both, and the tabs no window knew (`known`)
+/// are the ones another device made, which get their pages in the background.
+pub fn synced_for_windows(
+    mut snapshot: CoreSessionSnapshot,
+    live: &HashMap<TabId, (String, Option<String>)>,
+    known: &std::collections::HashSet<TabId>,
+) -> (CoreSessionSnapshot, Vec<TabId>) {
+    let arrived: Vec<TabId> = snapshot
+        .tabs
+        .iter()
+        .filter_map(|record| record.id.clone())
+        .filter(|id| !id.is_empty() && !known.contains(id))
+        .collect();
+    for record in &mut snapshot.tabs {
+        if let Some((url, title)) = record.id.as_deref().and_then(|id| live.get(id)) {
+            record.url_string.clone_from(url);
+            record.page_title.clone_from(title);
+        }
+    }
+    (snapshot, arrived)
+}
+
 impl Session {
     /// A window opened beside another shows no tab at first: the tabs' pages are in the other window until one is
     /// picked here, as the Mac app's additional window restores every tab without its page.
@@ -89,6 +112,8 @@ impl Session {
         self.selection_history.retain(|tab| tabs.contains(tab));
         self.unloaded.retain(|tab| tabs.contains(tab));
         self.set_today_groups(today_groups);
+        // The session is another window's or the account's now: no move of this window's is left to tell.
+        self.clear_sync_moves();
     }
 }
 

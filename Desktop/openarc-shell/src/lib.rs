@@ -28,6 +28,8 @@ pub mod saved_logins;
 pub mod session;
 pub mod share;
 pub mod sync;
+#[cfg(test)]
+mod sync_http_tests;
 pub mod ui;
 pub mod userscripts;
 

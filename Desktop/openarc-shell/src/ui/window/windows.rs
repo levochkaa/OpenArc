@@ -2148,6 +2148,11 @@ pub(crate) fn save_pending(cx: &mut App) {
     }
 }
 
+/// Whether a window of the profile could not save its session.
+pub(crate) fn save_failed(cx: &mut App) -> bool {
+    syncing_windows(cx).iter().any(|handle| handle.read(cx).is_ok_and(|view| view.save_watch.failed()))
+}
+
 /// Shows the session as the account has it now in every window of the profile (`applyRemoteSyncSnapshot`). A tab
 /// whose page is open here keeps the address and title the page reports; what each window shows stays, unless it is
 /// gone. A tab another device made gets its page in the background, in the first window.
@@ -2159,7 +2164,7 @@ pub(crate) fn spaces_renamed(renames: &[openarc_core::store::records::CoreSyncSp
     }
 }
 
-pub(crate) fn apply_synced_session(mut snapshot: openarc_core::sync::model::CoreSessionSnapshot, cx: &mut App) {
+pub(crate) fn apply_synced_session(snapshot: openarc_core::sync::model::CoreSessionSnapshot, cx: &mut App) {
     let handles = syncing_windows(cx);
     let mut live: std::collections::HashMap<TabId, (String, Option<String>)> = std::collections::HashMap::new();
     let mut known: std::collections::HashSet<TabId> = std::collections::HashSet::new();
@@ -2171,18 +2176,7 @@ pub(crate) fn apply_synced_session(mut snapshot: openarc_core::sync::model::Core
             known.extend(view.session.tabs().iter().map(|tab| tab.id().to_owned()));
         }
     }
-    let arrived: Vec<TabId> = snapshot
-        .tabs
-        .iter()
-        .filter_map(|record| record.id.clone())
-        .filter(|id| !id.is_empty() && !known.contains(id))
-        .collect();
-    for record in &mut snapshot.tabs {
-        if let Some((url, title)) = record.id.as_deref().and_then(|id| live.get(id)) {
-            record.url_string.clone_from(url);
-            record.page_title.clone_from(title);
-        }
-    }
+    let (snapshot, arrived) = crate::session::synced_for_windows(snapshot, &live, &known);
     for handle in handles {
         let snapshot = snapshot.clone();
         let arrived = arrived.clone();
