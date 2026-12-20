@@ -2404,7 +2404,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         guard var motion = tabPinch, let switcher else { return }
         if pinch.state == .began || pinch.state == .changed {
-            motion.update(scale: pinch.scale, center: point, width: view.bounds.width)
+            motion.update(scale: pinch.scale, center: point, width: view.bounds.width, height: view.bounds.height)
             tabPinch = motion
             switch motion.origin {
             case .page:
@@ -2443,18 +2443,28 @@ final class BrowserMobilePhoneViewController: UIViewController {
             isLeavingSwitcher = true
             setNeedsStatusBarAppearanceUpdate()
         }
-        UIView.animate(
-            springDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.33,
-            bounce: 0.05, initialSpringVelocity: 0, delay: 0,
-            options: [.beginFromCurrentState],
-        ) {
+        let reduced = UIAccessibility.isReduceMotionEnabled
+        let animator =
+            if target != nil, target != index {
+                // The incoming page covers most of the distance in the first
+                // 100 ms, then eases into place without bouncing past the edge.
+                UIViewPropertyAnimator(
+                    duration: reduced ? 0 : 0.54, controlPoint1: CGPoint(x: 0.16, y: 0.78),
+                    controlPoint2: CGPoint(x: 0.29, y: 1),
+                )
+            } else {
+                UIViewPropertyAnimator(duration: reduced ? 0 : 0.35, dampingRatio: 1)
+            }
+        animator.addAnimations {
             switcher.updatePageZoom(
                 target == nil ? 1 : 0,
                 shift: CGFloat(index - (target ?? index)),
                 neighbors: target != nil && target != index ? 1 : 0,
             )
+            self.bar.alpha = 1
             self.bar.setShowsSwitcherControls(target == nil, showsMaterial: target != nil || switcher.isGrid)
-        } completion: { [weak self] _ in
+        }
+        animator.addCompletion { [weak self] _ in
             guard let self, self.switcher === switcher else { return }
             switcher.endPageZoom()
             if target != nil {
@@ -2464,6 +2474,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 refreshSwitcherEntries()
             }
         }
+        animator.startAnimation()
     }
 
     private func refreshSwitcherEntries() {
@@ -2531,6 +2542,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             switcher.beginPageZoom(at: currentIndex, neighbors: pinchCenter != nil)
             switcher.updatePageZoom(0)
             if let pinchCenter {
+                UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState]) { self.bar.alpha = 0 }
                 tabPinch = .init(origin: .page(index: currentIndex, count: entries.count), start: pinchCenter)
             } else if UIAccessibility.isReduceMotionEnabled {
                 settlePageZoom(switcher, from: currentIndex, to: nil)
@@ -3053,6 +3065,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         // The page that was live before the switcher opened needs no cover.
         let picture = id.flatMap { switcher?.card(for: $0)?.livePicture == nil ? pagePicture(for: $0) : nil }
         tabPinch = nil
+        bar.alpha = 1
         switcher?.removeFromSuperview()
         switcher = nil
         isLeavingSwitcher = false

@@ -109,16 +109,32 @@ struct BrowserMobileTabPinch {
     let start: CGPoint
     private(set) var progress: CGFloat = 0
     private(set) var shift: CGFloat = 0
+    private(set) var verticalOffset: CGFloat = 0
+    private(set) var lateralTravel: CGFloat = 0
 
-    mutating func update(scale: CGFloat, center: CGPoint, width: CGFloat) {
+    static func pageStride(scale: CGFloat, width: CGFloat) -> CGFloat {
+        width * scale + min(28, width * 0.02)
+    }
+
+    mutating func update(scale: CGFloat, center: CGPoint, width: CGFloat, height: CGFloat = 0) {
         switch origin {
         case .selector(let grid):
             progress = max(0, grid ? (scale - 1) / 0.72 : (1 - scale) / 0.52)
         case .page(let index, let count):
             progress = min(1, max(0, (1 - scale) / 0.68))
-            // Keep the lateral choice when the fingers spread again.
-            let travel = (center.x - start.x) / max(width * 0.56, 1)
-            shift = min(index > 0 ? 1 : 0, max(index + 1 < count ? -1 : 0, travel))
+            // Keep the original point of the page under the moving midpoint.
+            // Only actual finger travel, not the offset of the pinch origin,
+            // should count as a request to change tabs.
+            let scale = 1 - progress * 0.68
+            let stride = max(1, Self.pageStride(scale: scale, width: width))
+            // At the ends of the row, limit travel toward a missing page
+            // without recentering an off-axis pinch.
+            let travel = (center.x - start.x) / stride
+            let atEdge = travel > 0 ? index == 0 : index == count - 1
+            lateralTravel = atEdge ? 0 : travel
+            verticalOffset = center.y - start.y + (start.y - height / 2) * (1 - scale)
+            let offset = lateralTravel + (start.x - width / 2) * (1 - scale) / stride
+            shift = min(1, max(-1, offset))
         }
     }
 
@@ -126,7 +142,9 @@ struct BrowserMobileTabPinch {
         guard case .page(let index, _) = origin else { return nil }
         if cancelled { return index }
         if progress >= 0.66 { return nil }
-        if abs(shift) > 0.42 { return index - (shift > 0 ? 1 : -1) }
+        if abs(lateralTravel) > 0.12, abs(shift) > 0.42, lateralTravel * shift > 0 {
+            return index - (shift > 0 ? 1 : -1)
+        }
         return progress >= 0.4 ? nil : index
     }
 }
@@ -139,6 +157,7 @@ struct BrowserMobilePageZoom {
     private(set) var progress: CGFloat = 0
     private(set) var shift: CGFloat = 0
     private(set) var neighbors: CGFloat = 0
+    private(set) var verticalOffset: CGFloat = 0
 
     private var lastTime: CFTimeInterval?
     private var hold: (time: CFTimeInterval, depth: CGFloat)?
@@ -147,23 +166,28 @@ struct BrowserMobilePageZoom {
     mutating func follow(_ motion: BrowserMobileTabPinch, at time: CFTimeInterval) {
         let elapsed = max(0, time - (lastTime ?? time))
         lastTime = time
-        let step = 1 - exp(-elapsed / 0.043)
+        let step = 1 - exp(-elapsed / 0.022)
         progress += (motion.progress - progress) * step
         shift += (motion.shift - shift) * step
+        verticalOffset += (motion.verticalOffset - verticalOffset) * step
 
         if revealTime == nil {
             if !(0.24...0.65).contains(motion.progress) {
                 hold = nil
             } else if let hold, abs(hold.depth - motion.progress) < 0.055 {
-                if time - hold.time >= 0.14 { revealTime = time }
+                if time - hold.time >= 0.38 { revealTime = time }
             } else {
                 hold = (time, motion.progress)
             }
-            if abs(motion.shift) >= 0.12, motion.progress < 0.66 { revealTime = time }
+            if abs(motion.lateralTravel) >= 0.04, (0.12..<0.66).contains(motion.progress) {
+                revealTime = time
+            }
         }
         if let revealTime {
-            let t = min(1, max(0, (time - revealTime) / 0.24))
-            neighbors = 1 - pow(1 - t, 3)
+            // Critically damped entrance: about 50% at 90 ms, 80% at
+            // 160 ms. The first frames accelerate before the long tail.
+            let t = max(0, time - revealTime) * 18
+            neighbors = 1 - (1 + t) * exp(-t)
         }
     }
 }

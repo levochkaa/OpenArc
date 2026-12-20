@@ -268,6 +268,9 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             let entry = entries[i]
             guard let source = cards[entry.id] else { continue }
             let copy = source.previewCopy(movingLivePicture: true)
+            // The moving page occupies its slot only once it lands.
+            // Leave every other tile in place behind the blur.
+            if i == index { source.isHidden = true }
             zoomCards[i] = (source, copy)
             zoomLayer.addSubview(copy)
         }
@@ -297,7 +300,10 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         let link = UIUpdateLink(view: self) { [weak self] _, _ in
             guard let self, let zoomTarget else { return }
             zoomMotion.follow(zoomTarget, at: CACurrentMediaTime())
-            updatePageZoom(zoomMotion.progress, shift: zoomMotion.shift, neighbors: zoomMotion.neighbors)
+            updatePageZoom(
+                zoomMotion.progress, shift: zoomMotion.shift, neighbors: zoomMotion.neighbors,
+                verticalOffset: zoomMotion.verticalOffset,
+            )
         }
         link.requiresContinuousUpdates = true
         zoomTracking = link
@@ -310,22 +316,24 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         zoomTarget = nil
     }
 
-    func updatePageZoom(_ progress: CGFloat, shift: CGFloat = 0, neighbors: CGFloat = 0) {
-        let t = min(1, max(0, (progress - 0.57) / 0.43))
+    func updatePageZoom(
+        _ progress: CGFloat, shift: CGFloat = 0, neighbors: CGFloat = 0, verticalOffset: CGFloat = 0,
+    ) {
+        let t = min(1, max(0, (progress - 0.66) / 0.34))
         let landing = t * t * (3 - 2 * t)
         zoomBlur.alpha = 1 - landing
-        let shrink = 1 - pow(1 - min(1, progress / 0.65), 1.45)
-        let width = bounds.width * (1 - 0.39 * shrink)
-        let height = width * bounds.height / max(bounds.width, 1)
+        let scale = 1 - 0.68 * progress
+        let width = bounds.width * scale
+        let height = bounds.height * scale
+        let stride = BrowserMobileTabPinch.pageStride(scale: scale, width: bounds.width)
         for (index, pair) in zoomCards {
             let copy = pair.copy
             let slot = CGFloat(index - zoomIndex) + shift
             let target = cardFrame(index: index, position: position)
             let side = CGFloat(index - zoomIndex)
-            let gap = min(36, bounds.width * 0.035)
-            let entrance = side * bounds.width * 0.42 * (1 - neighbors)
-            let x = bounds.midX + slot * (width + gap) + entrance
-            let y = bounds.midY
+            let entrance = side * (bounds.width - width) / 2 * (1 - neighbors)
+            let x = bounds.midX + slot * stride + entrance
+            let y = bounds.midY + verticalOffset
             copy.center = CGPoint(x: x + (target.midX - x) * landing, y: y + (target.midY - y) * landing)
             copy.bounds.size = CGSize(
                 width: width + (target.width - width) * landing,
@@ -340,6 +348,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     func endPageZoom() {
         zoomLayer.removeFromSuperview()
         zoomBlur.removeFromSuperview()
+        zoomCards[zoomIndex]?.source.isHidden = false
         for (source, copy) in zoomCards.values {
             if let live = copy.livePicture {
                 copy.livePicture = nil
