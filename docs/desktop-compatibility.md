@@ -396,3 +396,29 @@ The background run omitted the foreground plugin menu and Settings edits. The Ma
 Windows and Linux used the sign-in page with a simulated callback. No personal account was used.
 The RPC check reopened a 1.10.0 conversation on 1.11.0 and continued it. No emulated runs.
 The Intel Mac slice is build-only. No native Intel Mac or ARM Windows or Linux host was available for these checks.
+
+### GPUI as the only Mac interface
+
+On 2026-12-20, the application at `71f2deb8b` ran the following native checks. Further commits in this run changed
+the runners and documentation only. Each Mac run used a background copy with its own identifier and profile.
+
+| Host | Debug runtime | Result |
+| --- | --- | --- |
+| macOS 26.7.1 arm64 | Chrome | 28 passed, 3 warnings. Agent sessions and print preview passed three consecutive times. |
+| macOS 26.7.1 arm64 | WebKit | 21 passed, 3 warnings, 7 skipped. No Chromium loaded. |
+| macOS 26.7.1 arm64 | Ladybird | 23 passed, 2 warnings, 6 skipped. No Chromium loaded. |
+| Ubuntu 22.04.5 x86_64 on WSL, Xvfb | Chrome | 122 of 122 passed. |
+| Windows 11 build 26300 x86_64 | Chrome | 126 of 126 passed. |
+
+The Mac warnings concern notification permission and the plugin shortcut in a background copy, plus passkeys on
+Chrome and WebKit in a re-signed copy. The engine skips cover extensions, the built-in blocker, Cast, screen sharing
+and translation, plus site notification permission on WebKit. The desktop runs included the window, downloads,
+Library, gestures, floating windows, rename, user input, unsaved sessions and agent tab ownership. The Mac, Linux
+and Windows screenshots show the Agents section after ordinary temporary tabs.
+
+The Mac reference run covered 684 scenario entries in ordered groups on the same binary. The clipboard guard
+stopped interrupted groups. Replays kept the same guard. Of 554 attempted steps, 553 completed without a step
+error. The other 130 need the pointer or an active window. The skipped `split-rename` opens the dialog required
+by `split-renamed`, so that step failed in the background and its previous reference was retained. The guard
+logged five attention requests, three immediate deactivations and one floating window placement. Acceptance
+records a baseline. Independent pixel comparison and foreground interaction need another run.

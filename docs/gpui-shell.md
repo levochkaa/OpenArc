@@ -6,7 +6,7 @@ the process at launch (**Launch on the Mac** below) and keeps what the shell cal
 the engine choice, updates, the chat panel, authentication, Apple Intelligence, the scripting classes and App
 Intents. On Windows and Linux the shell is the whole app.
 The Mac app's earlier AppKit interface no longer starts for a person, and no check starts it either
-([gpui-parity.md](gpui-parity.md)). Its code is being removed.
+([gpui-parity.md](gpui-parity.md)).
 
 ## Launch on the Mac
 
