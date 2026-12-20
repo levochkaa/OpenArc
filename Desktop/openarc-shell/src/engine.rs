@@ -1046,6 +1046,7 @@ impl PageEngine for ChromeEngine {
         hidden: bool,
         profile_path: Option<&str>,
     ) -> Option<PageId> {
+        crate::extensions::prepare_profile(profile_path);
         // SAFETY: the caller vouches for `parent`.
         unsafe { openarc_chrome::create_page(parent, &chrome_load_url(url), hidden, profile_path) }
     }
@@ -1124,7 +1125,7 @@ impl PageEngine for ChromeEngine {
         Some(openarc_chrome::import_cookies(profile_path, &batch.to_string()))
     }
     fn installed_extensions(&self, profile_path: &str) -> Option<String> {
-        openarc_chrome::installed_extensions(profile_path)
+        crate::extensions::installed_on_mac(profile_path)
     }
     fn run_extension_action(&self, profile_path: &str, extension_id: &str) -> Option<String> {
         openarc_chrome::run_extension_action(profile_path, extension_id)

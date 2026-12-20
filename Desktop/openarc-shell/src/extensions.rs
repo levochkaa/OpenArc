@@ -3,6 +3,70 @@
 
 use std::sync::Arc;
 
+// Apple's native messaging helper accepts only browsers approved by macOS. A passkey
+// entitlement does not extend this list. Keep the installation intact until the helper is supported.
+#[cfg(any(target_os = "macos", test))]
+pub(crate) const ICLOUD_PASSWORDS: [&str; 2] = ["pejdijmoenmkgeppbflobdenhhabjlaj", "mfbcdcnpokpoajjciilocoachedjkima"];
+
+#[cfg(target_os = "macos")]
+pub(crate) const ICLOUD_HELPER_SUPPORTED: bool = false;
+
+#[cfg(any(target_os = "macos", test))]
+fn change_for_helper(supported: bool, enabled: bool, suspended: bool) -> Option<bool> {
+    match (supported, enabled, suspended) {
+        (false, true, _) => Some(false),
+        (true, false, true) => Some(true),
+        _ => None,
+    }
+}
+
+/// Record only extensions disabled by the browser. A user's prior choice stays off.
+/// Match the installed version on restore so an update never silently grants new permissions.
+#[cfg(target_os = "macos")]
+pub(crate) fn installed_on_mac(profile: &str) -> Option<String> {
+    use crate::ui::settings::prefs;
+    let json = openarc_chrome::installed_extensions(profile)?;
+    let mut items = serde_json::from_str::<Vec<serde_json::Value>>(&json).ok()?;
+    let mut changed = false;
+    for id in ICLOUD_PASSWORDS {
+        let key = format!("browser.extensions.suspended.{profile}.{id}");
+        let suspended = prefs::text(&key);
+        let Some(item) = items.iter_mut().find(|item| item["id"] == id) else {
+            if suspended.is_some() {
+                prefs::set_text(&key, None);
+            }
+            continue;
+        };
+        let Some(enabled) = item["isEnabled"].as_bool() else { continue };
+        let version = item["version"].as_str();
+        let was_suspended = version.is_some() && version == suspended.as_deref();
+        if let Some(enable) = change_for_helper(ICLOUD_HELPER_SUPPORTED, enabled, was_suspended) {
+            if openarc_chrome::set_extension_enabled(profile, id, enable) {
+                prefs::set_text(&key, if enable { None } else { version });
+                item["isEnabled"] = enable.into();
+                changed = true;
+            }
+        } else if ICLOUD_HELPER_SUPPORTED && suspended.is_some() {
+            prefs::set_text(&key, None);
+        }
+    }
+    if changed { serde_json::to_string(&items).ok() } else { Some(json) }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn prepare_profile(profile_path: Option<&str>) {
+    use std::{cell::RefCell, collections::HashSet};
+    thread_local! { static READY: RefCell<HashSet<String>> = RefCell::default(); }
+    let Some(profile) =
+        profile_path.map(str::to_owned).or_else(|| crate::profiles::directory(crate::profiles::WINDOW_PROFILE))
+    else {
+        return;
+    };
+    if READY.with_borrow_mut(|seen| seen.insert(profile.clone())) && installed_on_mac(&profile).is_none() {
+        READY.with_borrow_mut(|seen| seen.remove(&profile));
+    }
+}
+
 /// An installed extension.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Extension {
@@ -130,7 +194,17 @@ pub fn active_tab_script(url: &str, title: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{ActionResult, action_result, parse};
+    use super::{ActionResult, ICLOUD_PASSWORDS, action_result, change_for_helper, parse};
+
+    #[test]
+    fn unsupported_helper_only_restores_extensions_we_suspended() {
+        assert_eq!(change_for_helper(false, true, false), Some(false));
+        assert_eq!(change_for_helper(false, false, true), None);
+        assert_eq!(change_for_helper(true, false, false), None);
+        assert_eq!(change_for_helper(true, false, true), Some(true));
+        assert_eq!(change_for_helper(true, true, true), None);
+        assert!(!ICLOUD_PASSWORDS.contains(&"unrelated"));
+    }
 
     #[test]
     fn commands_are_optional_and_belong_to_their_extension() {

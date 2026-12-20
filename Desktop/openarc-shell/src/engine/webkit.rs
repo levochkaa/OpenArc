@@ -71,6 +71,14 @@ pub fn sync_extensions(profile: &str, force: bool) {
         return;
     }
     let extensions = openarc_core::extensions::webkit_pages::page_extensions(std::path::Path::new(profile));
+    #[cfg(target_os = "macos")]
+    let extensions = {
+        let mut enabled = extensions;
+        if !crate::extensions::ICLOUD_HELPER_SUPPORTED {
+            enabled.retain(|extension| !crate::extensions::ICLOUD_PASSWORDS.contains(&extension.id.as_str()));
+        }
+        enabled
+    };
     openarc_webkit::set_extensions(profile, &openarc_core::extensions::webkit_pages::page_extensions_json(&extensions));
 }
 
