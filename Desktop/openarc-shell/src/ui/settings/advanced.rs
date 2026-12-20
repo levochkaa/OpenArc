@@ -17,7 +17,7 @@ pub(super) const LANGUAGE_URL: &str = "openarc://settings/languages";
 pub(super) fn render(
     view: &mut SettingsWindow,
     colors: &Colors,
-    window: &Window,
+    _window: &Window,
     cx: &mut Context<SettingsWindow>,
 ) -> Vec<AnyElement> {
     let performance = performance_rows(view, colors, cx);
@@ -60,7 +60,7 @@ pub(super) fn render(
             Some(index),
             true,
             colors,
-            window,
+            _window,
             |value, cx| {
                 let mode = match value {
                     "chromium" => ProtectedVideo::Chromium,
