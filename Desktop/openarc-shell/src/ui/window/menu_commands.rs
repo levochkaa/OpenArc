@@ -472,9 +472,9 @@ impl BrowserWindow {
         );
     }
 
-    /// Help ▸ Restore Data: the profile's dated copies in the Mac app's window; the one chosen goes in place at the
-    /// next launch, which follows at once.
-    fn restore_data(&mut self, _: &RestoreData, _: &mut Window, cx: &mut Context<Self>) {
+    /// Help ▸ Restore Data: choose a dated copy of this profile. The next launch applies the confirmed choice
+    /// before opening the database, after making a copy of the current one.
+    fn restore_data(&mut self, _: &RestoreData, window: &mut Window, cx: &mut Context<Self>) {
         use openarc_core::store::snapshots::{CoreSessionSnapshots, session_snapshot_date};
         if self.is_incognito() {
             return;
@@ -492,46 +492,116 @@ impl BrowserWindow {
                 (session_snapshot_date(name.clone()), name)
             })
             .collect();
-        let text = [
-            "browser.menu.restore_data",
-            "browser.restore_data.note",
-            "browser.restore_data.none",
-            "browser.restore_data.restore",
-            "browser.restore_data.confirm",
-            "browser.restore_data.confirm_detail",
-            "browser.restore_data.restart",
-            "browser.js_dialog.cancel",
-        ]
-        .map(t);
-        let app = cx.to_async();
-        openarc_native::commands::show_restore_data(
-            &openarc_native::commands::RestoreDataText {
-                title: &text[0],
-                note: &text[1],
-                none: &text[2],
-                restore: &text[3],
-                confirm: &text[4],
-                confirm_detail: &text[5],
-                restart: &text[6],
-                cancel: &text[7],
-            },
-            &copies,
-            move |index| {
+        #[cfg(not(target_os = "macos"))]
+        cx.spawn_in(window, async move |browser, cx| {
+            use crate::ui::{dialogs, settings::tf};
+            let title = t("browser.menu.restore_data");
+            if files.is_empty() {
+                dialogs::alert(cx, &title, &t("browser.restore_data.none"), &[]).await;
+                return;
+            }
+            let dates: Vec<_> = copies
+                .into_iter()
+                .map(|(date, name)| date.map(super::archive::archived_date).unwrap_or(name))
+                .collect();
+            let mut selected = 0;
+            loop {
+                let Some(index) = dialogs::select(
+                    cx,
+                    &title,
+                    &t("browser.restore_data.note"),
+                    dates.clone(),
+                    &t("browser.restore_data.restore"),
+                    selected,
+                )
+                .await
+                else {
+                    return;
+                };
                 let Some(file) = files.get(index) else { return };
+                selected = index;
+                let answer = dialogs::choose(
+                    cx,
+                    &tf("browser.restore_data.confirm", &[&dates[index]]),
+                    &t("browser.restore_data.confirm_detail"),
+                    &[&t("browser.restore_data.restart"), &t("browser.js_dialog.cancel")],
+                    1,
+                )
+                .await;
+                match answer {
+                    Some(0) => {}
+                    Some(_) => continue,
+                    None => return,
+                }
+                // An async sheet can outlive the window or its profile. Recheck ownership before writing.
+                let same_profile = browser
+                    .update(cx, |this, _| {
+                        !this.is_incognito()
+                            && this.storage.as_ref().and_then(|store| store.database_path()).as_ref() == Some(&database)
+                    })
+                    .unwrap_or(false);
+                if !same_profile {
+                    return;
+                }
+                let mut error = None;
                 schedule_restore(
                     &snapshots,
                     file,
-                    || app.update(crate::ui::settings::advanced::relaunch),
-                    |reason| {
-                        openarc_native::settings::alert(
-                            &t("browser.menu.restore_data"),
-                            reason,
-                            &[&t("browser.js_dialog.ok")],
-                        );
+                    || {
+                        cx.update(|_, app| app.defer(crate::ui::settings::advanced::relaunch)).ok();
                     },
+                    |message| error = Some(message.to_owned()),
                 );
-            },
-        );
+                let Some(error) = error else { return };
+                dialogs::alert(cx, &title, &error, &[]).await;
+            }
+        })
+        .detach();
+
+        #[cfg(target_os = "macos")]
+        {
+            let _ = window;
+            let text = [
+                "browser.menu.restore_data",
+                "browser.restore_data.note",
+                "browser.restore_data.none",
+                "browser.restore_data.restore",
+                "browser.restore_data.confirm",
+                "browser.restore_data.confirm_detail",
+                "browser.restore_data.restart",
+                "browser.js_dialog.cancel",
+            ]
+            .map(t);
+            let app = cx.to_async();
+            openarc_native::commands::show_restore_data(
+                &openarc_native::commands::RestoreDataText {
+                    title: &text[0],
+                    note: &text[1],
+                    none: &text[2],
+                    restore: &text[3],
+                    confirm: &text[4],
+                    confirm_detail: &text[5],
+                    restart: &text[6],
+                    cancel: &text[7],
+                },
+                &copies,
+                move |index| {
+                    let Some(file) = files.get(index) else { return };
+                    schedule_restore(
+                        &snapshots,
+                        file,
+                        || app.update(crate::ui::settings::advanced::relaunch),
+                        |reason| {
+                            openarc_native::settings::alert(
+                                &t("browser.menu.restore_data"),
+                                reason,
+                                &[&t("browser.js_dialog.ok")],
+                            );
+                        },
+                    );
+                },
+            );
+        }
     }
 
     fn save_page_as(&mut self, _: &SavePageAs, window: &mut Window, cx: &mut Context<Self>) {
@@ -1008,6 +1078,11 @@ fn schedule_restore(
     relaunch: impl FnOnce(),
     report: impl FnOnce(&str),
 ) {
+    // A copy may have gone away while the confirmation was open. Don't restart into a missing restore point.
+    if let Err(error) = std::fs::File::open(file) {
+        report(&error.to_string());
+        return;
+    }
     match snapshots.schedule_restore(file.to_owned()) {
         Ok(()) => relaunch(),
         Err(error) => {
@@ -1028,8 +1103,36 @@ mod tests {
         let snapshots =
             openarc_core::store::snapshots::CoreSessionSnapshots::new(database.to_string_lossy().into_owned());
         let mut message = String::new();
-        schedule_restore(&snapshots, "copy.sqlite", || panic!("unexpected restart"), |error| message.push_str(error));
+        let readable = std::env::current_exe().unwrap();
+        schedule_restore(
+            &snapshots,
+            &readable.to_string_lossy(),
+            || panic!("unexpected restart"),
+            |error| message.push_str(error),
+        );
         assert!(!message.is_empty());
+    }
+
+    #[test]
+    fn only_a_readable_copy_can_schedule_a_restart() {
+        use openarc_core::store::snapshots::CoreSessionSnapshots;
+        let root = std::env::temp_dir().join(format!("openarc-restore-choice-{}", openarc_core::sync::uuid::random()));
+        let database = root.join("Session.sqlite");
+        let snapshots = CoreSessionSnapshots::new(database.to_string_lossy().into_owned());
+        let directory = std::path::PathBuf::from(snapshots.directory_path());
+        std::fs::create_dir_all(&directory).unwrap();
+        let file = directory.join("2026-12-20-12-34-00.sqlite");
+        let mut restarts = 0;
+        let mut failed = false;
+        schedule_restore(&snapshots, &file.to_string_lossy(), || restarts += 1, |_| failed = true);
+        assert!(failed);
+        assert_eq!(restarts, 0);
+        std::fs::write(&file, []).unwrap();
+        schedule_restore(&snapshots, &file.to_string_lossy(), || restarts += 1, |error| panic!("{error}"));
+        assert_eq!(restarts, 1);
+        assert_eq!(std::fs::read_to_string(directory.join("restore-pending")).unwrap(), "2026-12-20-12-34-00.sqlite");
+        assert!(!database.exists());
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

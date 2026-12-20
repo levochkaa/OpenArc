@@ -472,7 +472,7 @@ fn adjacent(selected: Option<usize>, count: usize, down: bool) -> Option<usize> 
     })
 }
 
-fn archived_date(timestamp: f64) -> String {
+pub(super) fn archived_date(timestamp: f64) -> String {
     let seconds = timestamp.floor() as i64;
     let local = seconds.saturating_add(openarc_native::utc_offset_seconds_at(seconds));
     let time = openarc_native::page_tools::short_time((local.rem_euclid(86_400) / 60) as i32);

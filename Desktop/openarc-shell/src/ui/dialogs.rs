@@ -267,6 +267,32 @@ pub async fn choose(
     imp::ask(cx, request).await.button
 }
 
+/// Choose a single item with the mouse or arrow keys. Closing the card never accepts the highlighted item.
+#[cfg(not(target_os = "macos"))]
+pub async fn select(
+    cx: &mut AsyncWindowContext,
+    title: &str,
+    message: &str,
+    choices: Vec<String>,
+    confirm: &str,
+    selected: usize,
+) -> Option<usize> {
+    if choices.is_empty() {
+        return None;
+    }
+    let request = imp::Request {
+        title: title.to_owned(),
+        message: message.to_owned(),
+        selected: selected.min(choices.len() - 1),
+        choices,
+        buttons: vec![confirm.to_owned(), t("browser.js_dialog.cancel")],
+        cancel: Some(1),
+        ..Default::default()
+    };
+    let answer = imp::ask(cx, request).await;
+    (answer.button == Some(0)).then_some(answer.selection)
+}
+
 /// [`alert`] from outside a window's task (Settings' panes): over the window in front, then `done` with the button
 /// chosen. On macOS the alert is modal and `done` runs at once.
 pub fn alert_then(
@@ -773,6 +799,9 @@ mod imp {
     pub(super) struct Request {
         pub title: String,
         pub message: String,
+        /// A single-choice list and its initial selection.
+        pub choices: Vec<String>,
+        pub selected: usize,
         /// A text field: its text and placeholder.
         pub field: Option<(String, String)>,
         /// A second field under it, secure (a password): its placeholder.
@@ -795,7 +824,9 @@ mod imp {
         pub destructive: Option<usize>,
     }
 
+    #[derive(Default)]
     pub(super) struct Answer {
+        pub selection: usize,
         /// None when the dialog went without a choice (its window closed).
         pub button: Option<usize>,
         pub text: String,
@@ -885,6 +916,12 @@ mod imp {
         }
     }
 
+    const CHOICE_HEIGHT: f32 = 32.;
+
+    fn list_height(request: &Request) -> f32 {
+        CHOICE_HEIGHT * request.choices.len().min(6) as f32
+    }
+
     /// The card's height for `request`, as its layout stacks it.
     fn card_height(request: &Request, window: &mut Window) -> f32 {
         let width = WIDTH - INSET * 2.;
@@ -896,6 +933,10 @@ mod imp {
             height += TITLE_MESSAGE + (message * TEXT_LINE).min(MESSAGE_LIMIT);
         }
         let mut gap = MESSAGE_BUTTONS;
+        if !request.choices.is_empty() {
+            height += TITLE_MESSAGE + list_height(request);
+            gap = FIELD_BUTTONS;
+        }
         if request.field.is_some() {
             height += if message > 0. { TITLE_MESSAGE } else { TITLE_FIELD } + FIELD_HEIGHT;
             gap = FIELD_BUTTONS;
@@ -934,6 +975,8 @@ mod imp {
     /// The dialog's pop-up window.
     pub(super) struct DialogView {
         request: Rc<Request>,
+        selection: usize,
+        scroll: gpui::ScrollHandle,
         look: Look,
         field: Option<Entity<TextInput>>,
         password: Option<Entity<TextInput>>,
@@ -950,7 +993,9 @@ mod imp {
             let text = self.field.as_ref().map(|field| field.read(cx).text().to_owned()).unwrap_or_default();
             let password = self.password.as_ref().map(|field| field.read(cx).text().to_owned()).unwrap_or_default();
             if let Some(answer) = self.answer.take() {
-                answer.try_send(Answer { button, text, password, suppressed: self.suppressed }).ok();
+                answer
+                    .try_send(Answer { selection: self.selection, button, text, password, suppressed: self.suppressed })
+                    .ok();
             }
             window.remove_window();
         }
@@ -981,6 +1026,15 @@ mod imp {
                     }
                 }
                 "enter" if self.field.is_none() => self.finish(Some(0), window, cx),
+                "up" | "down" if !self.request.choices.is_empty() => {
+                    self.selection = if event.keystroke.key == "up" {
+                        self.selection.saturating_sub(1)
+                    } else {
+                        (self.selection + 1).min(self.request.choices.len() - 1)
+                    };
+                    self.scroll.scroll_to_item(self.selection);
+                    cx.notify();
+                }
                 // Tab moves between the two fields of a sign-in.
                 "tab" if self.password.is_some() => {
                     let (Some(field), Some(password)) = (&self.field, &self.password) else { return };
@@ -1060,7 +1114,40 @@ mod imp {
                 }))
             });
             let icon = request.icon.as_deref().map(|name| look.icon(name));
-            let below_text = request.field.is_some() || request.reveal.is_some() || request.suppression.is_some();
+            let choices = (!request.choices.is_empty()).then(|| {
+                div()
+                    .id("dialog-choices")
+                    .mt(px(TITLE_MESSAGE))
+                    .h(px(list_height(&request)))
+                    .w_full()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
+                    .rounded(px(FIELD_RADIUS))
+                    .bg(look.field_fill)
+                    .children(request.choices.iter().enumerate().map(|(index, label)| {
+                        div()
+                            .id(("dialog-choice", index))
+                            .h(px(CHOICE_HEIGHT))
+                            .w_full()
+                            .flex()
+                            .items_center()
+                            .px(px(FIELD_INSET))
+                            .text_size(px(TEXT_SIZE))
+                            .text_color(look.title)
+                            .rounded(px(FIELD_RADIUS))
+                            .when(index == self.selection, |row| row.bg(rgba(PRIMARY, 1.)).text_color(gpui::white()))
+                            .when(index != self.selection, |row| row.hover(|style| style.bg(look.tile)))
+                            .child(label.clone())
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.selection = index;
+                                cx.notify();
+                            }))
+                    }))
+            });
+            let below_text = choices.is_some()
+                || request.field.is_some()
+                || request.reveal.is_some()
+                || request.suppression.is_some();
             let text = div()
                 .px(px(INSET))
                 .pt(px(if icon.is_some() { INSET } else { INSET + ICON_TITLE }))
@@ -1090,6 +1177,7 @@ mod imp {
                             .child(div().w_full().flex_shrink_0().child(request.message.clone())),
                     )
                 })
+                .children(choices)
                 .children(field.map(|field| div().w_full().child(field)))
                 .children(password.map(|field| div().w_full().child(field)))
                 .children(reveal)
@@ -1186,19 +1274,18 @@ mod imp {
                 cx.on_release(|this: &mut DialogView, _| {
                     if let Some(answer) = this.answer.take() {
                         this.forget();
-                        answer
-                            .try_send(Answer {
-                                button: None,
-                                text: String::new(),
-                                password: String::new(),
-                                suppressed: false,
-                            })
-                            .ok();
+                        answer.try_send(Answer::default()).ok();
                     }
                 })
                 .detach();
+                let scroll = gpui::ScrollHandle::new();
+                if request.selected > 0 {
+                    scroll.scroll_to_item(request.selected);
+                }
                 DialogView {
+                    selection: request.selected,
                     request,
+                    scroll,
                     look,
                     field,
                     password,
@@ -1254,13 +1341,8 @@ mod imp {
     pub(super) async fn ask(cx: &mut AsyncWindowContext, request: Request) -> Answer {
         let receiver = cx.update(|window, cx| open(window, request, cx)).ok().flatten();
         match receiver {
-            Some(receiver) => receiver.recv().await.unwrap_or(Answer {
-                button: None,
-                text: String::new(),
-                password: String::new(),
-                suppressed: false,
-            }),
-            None => Answer { button: None, text: String::new(), password: String::new(), suppressed: false },
+            Some(receiver) => receiver.recv().await.unwrap_or_default(),
+            None => Answer::default(),
         }
     }
 
