@@ -591,3 +591,21 @@ returned 503 to sync pulls after email verification.
 
 No physical Linux desktop, Wayland, other scaling factor, Windows ARM64,
 emulated run, live WebKit extension check or real password fill in this pass.
+
+### 2026-12-20 · First Today drop and sidebar press animation
+
+On 675e2140b, start with an empty Today and collapse a Space while its pinned
+tab is selected. Drag that tab into the blank area below New Tab. The insertion
+line belongs directly below New Tab, even if the pointer is much farther down.
+Release and check that the tab is now in Today. Expand the Space and insert a
+second pinned tab before the first. Press and release New Tab and a tab with
+a favicon. Check for a common scale and a stable vertical baseline.
+
+| Host | Mode | Result |
+| --- | --- | --- |
+| Ubuntu 22.04 x86_64 in WSL | Native Linux, Xvfb and Openbox, 1× | Both drops passed. The divider occupied one pixel. Frame captures showed less than 0.02 px of vertical movement at the center of the plus sign and favicon. All 719 shell tests passed. |
+| macOS arm64 | Native, isolated Debug app | The first drop moved the selected tab from pinned to temporary while the Space stayed collapsed. Debug and signed Release built. All 711 shell tests passed. Xcode passed 747 and skipped 17 local sync integration cases and one SQLite performance probe that use separate runners. |
+| Windows x64 | Cross-build only | The desktop app compiled on the Linux build host. No Windows UI run in this pass. |
+
+The Linux captures cover X11 at 1× only. The second drop and press animation
+were checked on Linux only.
