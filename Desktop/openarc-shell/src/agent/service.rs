@@ -2673,12 +2673,12 @@ async fn reporting(
     let mut result = match result {
         Ok(Value::Object(result)) => result,
         Ok(other) => {
-            run(cx, page, &report::quiet_poll_script(quiet_key(), true)).await.ok();
+            stop_watching(cx, page).await;
             show(cx);
             return Ok(other);
         }
         Err(error) => {
-            run(cx, page, &report::quiet_poll_script(quiet_key(), true)).await.ok();
+            stop_watching(cx, page).await;
             show(cx);
             return Err(error);
         }
@@ -2779,9 +2779,7 @@ async fn settle(cx: &AsyncApp, tab: &str, page: PageId, url: &str, fast_local: b
     sleep(cx, initial_ms).await;
     let found = cx.update(|cx| find(tab, cx));
     if found.as_ref().is_some_and(|found| found.tab.loading || found.tab.url != url) {
-        // A new document has no watcher: its load is the wait.
-        wait_for_load(cx, tab, page, 15., None).await;
-        return None;
+        return finish_navigation(cx, tab, page).await;
     }
     let start = Instant::now();
     let script = report::quiet_settle_script(quiet_key(), quiet_ms, idle_ms);
@@ -2798,11 +2796,21 @@ async fn settle(cx: &AsyncApp, tab: &str, page: PageId, url: &str, fast_local: b
         }
         // A request the action sent may load another page.
         if cx.update(|cx| find(tab, cx)).is_some_and(|found| found.tab.url != url) {
-            wait_for_load(cx, tab, page, 15., None).await;
-            return None;
+            return finish_navigation(cx, tab, page).await;
         }
         sleep(cx, poll_ms).await;
     }
+    stop_watching(cx, page).await
+}
+
+// A fragment or pushState changes the URL without replacing the document. Retire its
+// watcher too, otherwise it will intercept the next link after the agent has finished.
+async fn finish_navigation(cx: &AsyncApp, tab: &str, page: PageId) -> Option<String> {
+    wait_for_load(cx, tab, page, 15., None).await;
+    stop_watching(cx, page).await
+}
+
+async fn stop_watching(cx: &AsyncApp, page: PageId) -> Option<String> {
     let state = run(cx, page, &report::quiet_poll_script(quiet_key(), true)).await.ok()?;
     captured_link(&state)
 }

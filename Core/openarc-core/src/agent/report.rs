@@ -405,11 +405,13 @@ pub fn quiet_watch_script(key: String, capture_links: bool) -> String {
   // A new tab with no opener loses its source before Chromium hands it to the shell.
   // Let page handlers run first. Capture only ordinary web links, never form submissions.
   const follow = (event) => {{
-    if (event.defaultPrevented || !event.cancelable || event.button !== 0 || state.link) return;
+    if (event.defaultPrevented || !event.cancelable || event.button !== 0) return;
     const a = event.composedPath().find(e => e instanceof HTMLAnchorElement);
     if (!a || a.hasAttribute('download') || a.relList.contains('opener') ||
         (a.target || document.querySelector('base[target]')?.target || '').toLowerCase() !== '_blank' ||
         !['https:', 'http:'].includes(a.protocol)) return;
+    // Both clicks in a double click have a default action. The shell opens this link once.
+    if (state.link && state.link !== a.href) return;
     event.preventDefault();
     state.link = a.href;
   }};

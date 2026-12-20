@@ -30,17 +30,6 @@ private final class OneLoginStore: BrowserPasswordStoring {
     function addEventListener(name, handler) { listeners[name] = handler; }
     function removeEventListener(name) { delete listeners[name]; }
     class MutationObserver { observe() {} disconnect() {} }
-    \(watch);
-    (\(coreAgentClickCheckFunction())).call(target, 10, 20, 'watch', \(count));
-    """)
-    for _ in 0..<count {
-        context.evaluateScript("now += 44")
-        #expect(context.evaluateScript("\(poll).done")?.toBool() == false)
-        context.evaluateScript("listeners.mouseup({button: 0})")
-    }
-    #expect(context.evaluateScript("\(poll).done")?.toBool() == false)
-    context.evaluateScript("now += 15")
-    context.evaluateScript("""
     class HTMLAnchorElement {
         hasAttribute() { return false }
         relList = {contains: () => false}
@@ -48,8 +37,25 @@ private final class OneLoginStore: BrowserPasswordStoring {
         protocol = "https:"
         href = "https://example.test/"
     }
-    listeners.click({button: 0, cancelable: true, composedPath: () => [new HTMLAnchorElement()], preventDefault() {}})
+    var prevented = 0;
+    function release() {
+        listeners.mouseup({button: 0});
+        listeners.click({
+            button: 0, cancelable: true, composedPath: () => [new HTMLAnchorElement()],
+            preventDefault() { prevented++ }
+        });
+    }
+    \(watch);
+    (\(coreAgentClickCheckFunction())).call(target, 10, 20, 'watch', \(count));
     """)
+    for _ in 0..<count {
+        context.evaluateScript("now += 44")
+        #expect(context.evaluateScript("\(poll).done")?.toBool() == false)
+        context.evaluateScript("release()")
+    }
+    #expect(context.evaluateScript("\(poll).done")?.toBool() == false)
+    context.evaluateScript("now += 15")
+    #expect(context.evaluateScript("prevented")?.toInt32() == Int32(count))
     let result = try #require(context.evaluateScript("\(poll)"))
     #expect(result.forProperty("done")?.toBool() == true)
     #expect(result.forProperty("link")?.toString() == "https://example.test/")
