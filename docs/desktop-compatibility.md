@@ -312,6 +312,17 @@ Linux (`ef2a9e573`, the same code and the check steps for the chat panel's toolt
 The Windows installers and the Linux packages of 0.5.15 (37) were built and published without being installed and
 started by a check; the feeds, the package repositories and the download links answered with build 37.
 
+For the sync fixes the shell's scenarios found, the question before a close or Quit that would lose a session, and
+the Mac engine layer rebuilt for popups without an opener and Chrome's dialogs (`72f235068`, 2026-12-20):
+
+| Platform | Runtime | Input | Steps | Notes |
+| --- | --- | --- | --- | --- |
+| macOS 26.7.1 arm64 | Native AppKit, Chrome (layer `584638dcef3e798f`, universal), Debug | Agent CLI on an isolated copy | `script/smoke_test.sh`: 29 passed, 2 passed with notes, of 31 | `./build.sh build` without warnings; `./build.sh test` passed |
+| macOS 26.7.1 arm64 | Native GPUI, Chrome, Debug, isolated copy in the background | Control file and accessibility presses | With saves refused: Close Window asked, Cancel kept the window, Retry asked again, Close Without Saving closed it; Quit asked after its own warning | By hand from `parity.py`'s `window` step; the sheet after Quit's warning was answered but not pictured |
+| Ubuntu 22.04 x86_64 on WSL2 | Native GPUI, Chrome on Xvfb, Debug | X server pointer and keyboard, control file | `window`, `downloads`, `library-*`, `gesture-*`, `floating-*`, `rename-*`, `person-*`, `unsaved-*`: 98 of 98 | By hand with a trigger that makes the store refuse writes: Close Without Saving ended the shell with the stored session unchanged; Retry asked again while the store refused, then saved and closed |
+| Windows 11 x86_64, 150 % | Native GPUI, Chrome, Debug | System pointer and keyboard, control file | The same set: 102 of 102 in one run | The engine there was not rebuilt: its layer already keeps such popups |
+| Linux build host | The shell's session, storage, sync host and transport; the Swift transport, coordinator and store on the Mac | Real HTTP to the server and PostgreSQL | `script/test_shell_sync.sh`: 19 of 19 scenarios; `script/test_swift_sync.sh`: 36 of 36 | Server of the same commit |
+
 ## The chat's preview
 
 On 2026-12-19, builds of `948ff950b` (the chat's preview goes with the pointer, its inner edge resizes it, its Show
