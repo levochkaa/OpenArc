@@ -1,0 +1,69 @@
+Keep Shift on number and punctuation shortcuts when XKB supplies a shifted symbol.
+
+diff --git a/gpui_platform_linux/src/linux/platform.rs b/gpui_platform_linux/src/linux/platform.rs
+index 6cfb9f7a3..a70fbd1d1 100644
+--- a/gpui_platform_linux/src/linux/platform.rs
++++ b/gpui_platform_linux/src/linux/platform.rs
+@@ -1503,7 +1503,7 @@ pub(super) fn keystroke_from_xkb(
+     let key_utf8 = state.key_get_utf8(keycode);
+     let key_sym = state.key_get_one_sym(keycode);
+
+-    let key = match key_sym {
++    let mut key = match key_sym {
+         Keysym::Return => "enter".to_owned(),
+         Keysym::Prior => "pageup".to_owned(),
+         Keysym::Next => "pagedown".to_owned(),
+@@ -1598,11 +1598,18 @@ pub(super) fn keystroke_from_xkb(
+         }
+     };
+
+-    if modifiers.shift {
+-        // we only include the shift for upper-case letters by convention,
+-        // so don't include for numbers and symbols, but do include for
+-        // tab/enter, etc.
+-        if key.chars().count() == 1 && key.to_lowercase() == key.to_uppercase() {
++    if modifiers.shift && key.chars().count() == 1 && key.to_lowercase() == key.to_uppercase() {
++        // A shortcut such as Ctrl+Shift+2 names the unshifted key, not the
++        // resulting symbol (@ on US keyboards). Leave typed text alone.
++        if (modifiers.control || modifiers.alt || modifiers.platform)
++            && !key_sym.is_keypad_key()
++            && let [base] = state.get_keymap().key_get_syms_by_level(keycode, state.key_get_layout(keycode), 0)
++            && let Some(c) = char::from_u32(xkb::keysym_to_utf32(*base))
++                .filter(|c| c.is_ascii_digit() || c.is_ascii_punctuation())
++                .or_else(|| guess_ascii(keycode, false))
++        {
++            key = c.to_string();
++        } else {
+             modifiers.shift = false;
+         }
+     }
+diff --git a/gpui_platform_linux/src/linux/x11/client.rs b/gpui_platform_linux/src/linux/x11/client.rs
+index 578500666..2387f927b 100644
+--- a/gpui_platform_linux/src/linux/x11/client.rs
++++ b/gpui_platform_linux/src/linux/x11/client.rs
+@@ -3538,6 +3538,25 @@ mod tests {
+         assert_eq!(server_state.key_get_utf8(keycode), "9");
+     }
+
++    #[test]
++    fn shifted_symbol_shortcuts_keep_the_base_key_and_modifiers() {
++        let keymap = test_keymap("us");
++        let server = xkbc::State::new(&keymap);
++        for (name, modifier, base) in [
++            ("AE02", xproto::KeyButMask::CONTROL, "2"),
++            ("AD12", xproto::KeyButMask::CONTROL, "]"),
++            ("AE01", xproto::KeyButMask::MOD1, "1"),
++            ("AE12", xproto::KeyButMask::MOD1, "="),
++        ] {
++            let mask = modifier | xproto::KeyButMask::SHIFT;
++            let state = xkb_state_for_key_event(&server, mask);
++            let modifiers = modifiers_from_state(mask);
++            let key = keystroke_from_xkb(&state, modifiers, keymap.key_by_name(name).unwrap());
++            assert_eq!(key.key, base);
++            assert_eq!(key.modifiers, modifiers);
++        }
++    }
++
+     #[test]
+     fn key_event_state_ignores_pointer_button_bits() {
+         let keymap = test_keymap("us");

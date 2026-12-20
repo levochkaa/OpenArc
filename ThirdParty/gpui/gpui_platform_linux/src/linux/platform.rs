@@ -1503,7 +1503,7 @@ pub(super) fn keystroke_from_xkb(
     let key_utf8 = state.key_get_utf8(keycode);
     let key_sym = state.key_get_one_sym(keycode);
 
-    let key = match key_sym {
+    let mut key = match key_sym {
         Keysym::Return => "enter".to_owned(),
         Keysym::Prior => "pageup".to_owned(),
         Keysym::Next => "pagedown".to_owned(),
@@ -1598,11 +1598,18 @@ pub(super) fn keystroke_from_xkb(
         }
     };
 
-    if modifiers.shift {
-        // we only include the shift for upper-case letters by convention,
-        // so don't include for numbers and symbols, but do include for
-        // tab/enter, etc.
-        if key.chars().count() == 1 && key.to_lowercase() == key.to_uppercase() {
+    if modifiers.shift && key.chars().count() == 1 && key.to_lowercase() == key.to_uppercase() {
+        // A shortcut such as Ctrl+Shift+2 names the unshifted key, not the
+        // resulting symbol (@ on US keyboards). Leave typed text alone.
+        if (modifiers.control || modifiers.alt || modifiers.platform)
+            && !key_sym.is_keypad_key()
+            && let [base] = state.get_keymap().key_get_syms_by_level(keycode, state.key_get_layout(keycode), 0)
+            && let Some(c) = char::from_u32(xkb::keysym_to_utf32(*base))
+                .filter(|c| c.is_ascii_digit() || c.is_ascii_punctuation())
+                .or_else(|| guess_ascii(keycode, false))
+        {
+            key = c.to_string();
+        } else {
             modifiers.shift = false;
         }
     }

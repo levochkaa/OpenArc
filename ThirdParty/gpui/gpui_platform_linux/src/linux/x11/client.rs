@@ -3539,6 +3539,25 @@ mod tests {
     }
 
     #[test]
+    fn shifted_symbol_shortcuts_keep_the_base_key_and_modifiers() {
+        let keymap = test_keymap("us");
+        let server = xkbc::State::new(&keymap);
+        for (name, modifier, base) in [
+            ("AE02", xproto::KeyButMask::CONTROL, "2"),
+            ("AD12", xproto::KeyButMask::CONTROL, "]"),
+            ("AE01", xproto::KeyButMask::MOD1, "1"),
+            ("AE12", xproto::KeyButMask::MOD1, "="),
+        ] {
+            let mask = modifier | xproto::KeyButMask::SHIFT;
+            let state = xkb_state_for_key_event(&server, mask);
+            let modifiers = modifiers_from_state(mask);
+            let key = keystroke_from_xkb(&state, modifiers, keymap.key_by_name(name).unwrap());
+            assert_eq!(key.key, base);
+            assert_eq!(key.modifiers, modifiers);
+        }
+    }
+
+    #[test]
     fn key_event_state_ignores_pointer_button_bits() {
         let keymap = test_keymap("us");
         let server_state = xkbc::State::new(&keymap);
