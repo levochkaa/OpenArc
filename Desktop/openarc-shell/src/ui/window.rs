@@ -3594,7 +3594,7 @@ impl BrowserWindow {
                 bar.history = favicons::CommandHistory::open(profile);
             }
         });
-        let events = cx.subscribe_in(&bar, window, |this, bar, event: &CommandBarEvent, window, cx| match event {
+        let events = command_bar::subscribe(&bar, window, cx, |this, bar, event, window, cx| match event {
             CommandBarEvent::QueryChanged(query) => {
                 this.command_bar_field = bar.read(cx).field(cx);
                 if let Some(rows) = bar.read(cx).site_rows(query) {

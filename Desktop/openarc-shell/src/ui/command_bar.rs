@@ -205,6 +205,26 @@ pub enum CommandBarEvent {
     Dismissed,
 }
 
+/// A settings or second browser window can read the owner while drawing. GPUI's
+/// `subscribe_in` then routes events to that last reader. Keep the window that opened
+/// this bar so a confirmed tab attaches its native page to the correct parent.
+pub(super) fn subscribe<T: 'static>(
+    bar: &Entity<CommandBar>,
+    window: &Window,
+    cx: &mut Context<T>,
+    mut on_event: impl FnMut(&mut T, &Entity<CommandBar>, &CommandBarEvent, &mut Window, &mut Context<T>) + 'static,
+) -> Subscription {
+    let owner = window.window_handle();
+    let subscriber = cx.weak_entity();
+    App::subscribe(cx, bar, move |bar, event, cx| {
+        owner
+            .update(cx, |_, window, cx| {
+                subscriber.update(cx, |this, cx| on_event(this, &bar, event, window, cx)).ok();
+            })
+            .ok();
+    })
+}
+
 pub struct CommandBar {
     pub mode: CommandBarMode,
     input: Entity<TextInput>,

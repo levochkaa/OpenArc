@@ -1057,7 +1057,7 @@ impl SmallWindow {
             bar.set_suggestions(rows, cx);
             bar
         });
-        let events = cx.subscribe_in(&bar, window, |this, bar, event: &CommandBarEvent, window, cx| {
+        let events = command_bar::subscribe(&bar, window, cx, |this, bar, event, window, cx| {
             match event {
                 CommandBarEvent::QueryChanged(query) => {
                     let rows = this.search_rows(bar.read(cx), query, cx);
