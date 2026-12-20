@@ -121,8 +121,14 @@ private func clickCheck(_ expression: String, answer: [String: Any]?) -> Any? {
 
 @MainActor struct BrowserAgentEngineTests {
     @Test(arguments: AgentPage.allCases) func openSkipsTheDeferredStarterTab(page: AgentPage) async throws {
-        let (service, driver) = makeAgent(page, deferStarterTab: true) { _ in "complete" }
         let url = "https://example.test/target"
+        var probes = 0
+        let (service, driver) = makeAgent(page, deferStarterTab: true) { expression in
+            guard expression.contains("document.readyState") else { return nil }
+            probes += 1
+            let address = probes == 1 ? "about:blank" : url
+            return ["complete", Double(probes), address] as [Any]
+        }
         let ready = Task { @MainActor in
             while driver.createdTabRequests.isEmpty {
                 try await Task.sleep(for: .milliseconds(10))
@@ -140,6 +146,7 @@ private func clickCheck(_ expression: String, answer: [String: Any]?) -> Any? {
         let requested = try #require(driver.createdTabRequests.last)
         #expect(result?["tab"] as? String == requested.id)
         #expect(result?["url"] as? String == url)
+        #expect(probes == 2)
     }
 
     @Test(arguments: AgentPage.allCases) func aClickPressesTheMiddleOfTheElement(page: AgentPage) async throws {

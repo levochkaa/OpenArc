@@ -293,7 +293,12 @@ struct BrowserAgentError: Error {
         _ tabID: String,
         timeout: Double = 15,
         previousOrigin: Double? = nil,
+        newTab: Bool = false,
     ) async {
+        // A new WebKit view reports its initial about:blank as complete before navigation starts.
+        let probeScript = newTab
+            ? "[document.readyState, performance.timeOrigin, location.href]"
+            : "[document.readyState, performance.timeOrigin]"
         let start = Date()
         var sawLoading = false
         while Date().timeIntervalSince(start) < timeout {
@@ -302,10 +307,11 @@ struct BrowserAgentError: Error {
             let loading = model.tabs.first { $0.id == tabID }?.isLoading ?? false
             if loading { sawLoading = true }
             if !loading {
-                let probe = try? await run(model, tabID, script: "[document.readyState, performance.timeOrigin]")
+                let probe = try? await run(model, tabID, script: probeScript)
                 if let pair = probe as? [Any],
                    let state = pair.first as? String,
-                   state == "complete"
+                   state == "complete",
+                   !(newTab && pair.count > 2 && pair[2] as? String == "about:blank")
                 {
                     let origin = (pair.count > 1 ? pair[1] as? Double : nil)
                     if let previousOrigin {
@@ -897,7 +903,7 @@ struct BrowserAgentError: Error {
                 if lean {
                     await applyLeanMode(true, model, id)
                 }
-                await waitForLoad(model, id)
+                await waitForLoad(model, id, newTab: true)
                 return
             }
             let delayMs = Date().timeIntervalSince(start) < 0.3 ? 10 : 40
