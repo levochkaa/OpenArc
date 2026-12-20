@@ -987,8 +987,7 @@ async fn open(cx: &AsyncApp, params: &Params) -> Answer {
             if lean {
                 apply_lean_mode(cx, true, &tab, page).await;
             }
-            wait_for_first_load_to_start(cx, &tab, page, &url).await;
-            wait_for_load(cx, &tab, page, 15., None).await;
+            wait_for_document(cx, &tab, page, 15., None, Some(&url)).await;
             return Ok(summary(cx, &tab).into());
         }
         let delay = if start.elapsed().as_millis() < 300 { 10 } else { 40 };
@@ -1334,29 +1333,31 @@ async fn call(cx: &AsyncApp, page: PageId, function: &str, arguments: Vec<Value>
     Ok(result.get("result").and_then(|result| result.get("value")).cloned().unwrap_or(Value::Null))
 }
 
-/// A new tab's page is made blank and then loaded. Until that load starts, the blank document is complete and the
-/// tab is not loading, which `wait_for_load` takes for a loaded page: `open` then answered with the address for a
-/// title, and a `read` right after it found nothing. Waits, for 3 seconds at most, until the tab loads or its
-/// document is no longer the blank one.
-async fn wait_for_first_load_to_start(cx: &AsyncApp, tab: &str, page: PageId, url: &str) {
-    if url.starts_with("about:") {
-        return;
-    }
-    let start = Instant::now();
-    while start.elapsed().as_secs_f64() < 3. {
-        if cx.update(|cx| find(tab, cx)).is_none_or(|found| found.tab.loading) {
-            return;
-        }
-        if let Ok(Value::String(address)) = run(cx, page, "location.href").await
-            && address != "about:blank"
-        {
-            return;
-        }
-        sleep(cx, 15).await;
-    }
+async fn wait_for_load(cx: &AsyncApp, tab: &str, page: PageId, timeout: f64, previous_origin: Option<f64>) {
+    wait_for_document(cx, tab, page, timeout, previous_origin, None).await;
 }
 
-async fn wait_for_load(cx: &AsyncApp, tab: &str, page: PageId, timeout: f64, previous_origin: Option<f64>) {
+// A new view's initial about:blank is already complete. Check the URL in the same document as
+// readyState, even after a loading notification. A redirect need not match the requested URL.
+fn document_ready(items: &[Value], requested: Option<&str>) -> bool {
+    items.first().and_then(Value::as_str) == Some("complete")
+        && (requested.is_none_or(|url| url.starts_with("about:"))
+            || items.get(2).and_then(Value::as_str).is_some_and(|url| !url.is_empty() && url != "about:blank"))
+}
+
+async fn wait_for_document(
+    cx: &AsyncApp,
+    tab: &str,
+    page: PageId,
+    timeout: f64,
+    previous_origin: Option<f64>,
+    requested: Option<&str>,
+) {
+    let script = if requested.is_some() {
+        "[document.readyState, performance.timeOrigin, location.href]"
+    } else {
+        "[document.readyState, performance.timeOrigin]"
+    };
     let start = Instant::now();
     let mut saw_loading = false;
     while start.elapsed().as_secs_f64() < timeout {
@@ -1366,9 +1367,9 @@ async fn wait_for_load(cx: &AsyncApp, tab: &str, page: PageId, timeout: f64, pre
             saw_loading = true;
         }
         if !loading
-            && let Ok(probe) = run(cx, page, "[document.readyState, performance.timeOrigin]").await
+            && let Ok(probe) = run(cx, page, script).await
             && let Some(items) = probe.as_array()
-            && items.first().and_then(Value::as_str) == Some("complete")
+            && document_ready(items, requested)
         {
             let origin = items.get(1).and_then(Value::as_f64);
             match previous_origin {
@@ -2814,6 +2815,19 @@ fn captured_link(state: &Value) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_tabs_wait_past_the_blank_document_and_allow_redirects() {
+        let blank = [json!("complete"), json!(1), json!("about:blank")];
+        let destination = [json!("complete"), json!(2), json!("https://example.test/redirect")];
+        let requested = Some("https://example.test/");
+        assert!(!document_ready(&blank, requested));
+        assert!(!document_ready(&blank[..2], requested));
+        assert!(document_ready(&destination, requested));
+        assert!(document_ready(&blank, Some("about:blank")));
+        assert!(document_ready(&blank[..2], None));
+        assert!(!document_ready(&[json!("loading"), json!(3), destination[2].clone()], requested));
+    }
 
     #[test]
     fn a_link_can_first_appear_in_the_final_click_poll() {
