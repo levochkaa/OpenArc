@@ -71,8 +71,9 @@ const OPEN_IN_CHEVRON_WIDTH: Pixels = px(28.);
 /// The bar over the page.
 const BAR_HEIGHT: Pixels = px(48.);
 const WINDOW_CONTROLS_LEADING: Pixels = px(13.);
-/// The address pill: where it starts, how far below the window's top, its height.
-const PILL_X: Pixels = px(83.);
+/// Only macOS places the three window controls to the left of the address.
+/// With a native title bar, match the trailing margin of the Space menu.
+const PILL_X: Pixels = if cfg!(target_os = "macos") { px(83.) } else { OPEN_IN_TRAILING };
 const PILL_TOP: Pixels = px(9.);
 const PILL_HEIGHT: Pixels = px(31.);
 /// The pill's buttons, square.
@@ -1876,6 +1877,10 @@ mod tests {
                 assert!(pill - layout.address_leading - PILL_TRAILING >= px(92.));
                 assert!(layout.open_limit - OPEN_IN_CHEVRON_WIDTH >= px(100.));
                 assert!(layout.open_limit <= px(320.));
+                if !cfg!(target_os = "macos") {
+                    // Even with the profile switcher, keep space for “Open in Space 1” and its chevron.
+                    assert!(layout.open_limit - OPEN_IN_CHEVRON_WIDTH >= px(130.));
+                }
                 assert_eq!(layout.open_gap, if profile { px(6.) } else { px(9.) });
             }
         }
