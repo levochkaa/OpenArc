@@ -1112,6 +1112,21 @@ pub fn share(window: &Window, bounds: gpui::Bounds<gpui::Pixels>, url: &str) {
     let _ = (window, bounds, url);
 }
 
+/// Share selected text as text, even when it starts with a URL or a local file name.
+pub fn share_text(window: &Window, bounds: (f64, f64, f64, f64), text: &str) {
+    #[cfg(target_os = "macos")]
+    if let Some(view) = native_view(window) {
+        // SAFETY: this window owns its view on the main thread.
+        unsafe { openarc_native::commands::share_text(view, bounds, text) };
+    }
+    #[cfg(windows)]
+    if let Err(error) = openarc_native::share_windows::share_text(native_window(window), text) {
+        log::error!("cannot show the share window: {error}");
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window, bounds, text);
+}
+
 /// Whether the system has a share picker the shell can show ([`share`]): the Mac's and Windows'.
 pub const SHARES: bool = cfg!(any(target_os = "macos", windows));
 

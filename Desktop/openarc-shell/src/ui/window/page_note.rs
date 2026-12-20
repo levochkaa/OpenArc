@@ -51,7 +51,7 @@ pub(super) enum NoteAction {
     /// Undo: the archived tab comes back, as Restore Last Closed Tab brings it.
     UndoArchive(u64),
     ShareUrl(String),
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     ShareLinks(String),
     SyncSettings,
     LinkSettings,
@@ -410,6 +410,13 @@ impl BrowserWindow {
             }
             NoteAction::OpenSharedLink(link) => self.open_published_link(&link, window, cx),
             NoteAction::ExportError(message) => {
+                #[cfg(not(target_os = "macos"))]
+                window
+                    .spawn(cx, async move |cx| {
+                        crate::ui::dialogs::alert(cx, &t("browser.notes.transfer_failed"), &message, &[]).await;
+                    })
+                    .detach();
+                #[cfg(target_os = "macos")]
                 if let Some(view) = crate::platform::native_view(window) {
                     // SAFETY: the front window still owns this view.
                     unsafe {
@@ -435,14 +442,11 @@ impl BrowserWindow {
                 }
             }
             NoteAction::SyncSettings => crate::ui::settings::open(Some(crate::ui::settings::Pane::Accounts), cx),
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", windows))]
             NoteAction::ShareLinks(text) => {
-                if let Some(view) = crate::platform::native_view(window) {
-                    let at = window.mouse_position();
-                    let rect = (f64::from(f32::from(at.x)), f64::from(f32::from(at.y)), 1., 1.);
-                    // SAFETY: the window owns this view on the main thread.
-                    unsafe { openarc_native::commands::share_text(view, rect, &text) };
-                }
+                let at = window.mouse_position();
+                let rect = (f64::from(f32::from(at.x)), f64::from(f32::from(at.y)), 1., 1.);
+                crate::platform::share_text(window, rect, &text);
             }
             NoteAction::ShareUrl(url) => crate::platform::share(window, gpui::Bounds::default(), &url),
             NoteAction::GoToSpace { space, tab } => {
@@ -525,7 +529,7 @@ impl BrowserWindow {
                 let undo = matches!(action, NoteAction::UndoArchive(_));
                 let share = match action {
                     NoteAction::ShareUrl(_) => true,
-                    #[cfg(target_os = "macos")]
+                    #[cfg(any(target_os = "macos", windows))]
                     NoteAction::ShareLinks(_) => true,
                     _ => false,
                 };
@@ -623,11 +627,15 @@ impl BrowserWindow {
                             .child(t("browser.capture.toast_save"))
                             .on_click(cx.listener(move |this, _, window, cx| this.save_copied(&save_png, window, cx))),
                     )
-                    .child(button("browser.page-note.share").ml(px(6.)).w(px(32.)).child(share_icon()).on_click(
-                        cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
-                            this.share_copied(&png, event.position(), window, cx)
-                        }),
-                    ))
+                    .when(crate::platform::SHARES, |note| {
+                        note.child(
+                            button("browser.page-note.share").ml(px(6.)).w(px(32.)).child(share_icon()).on_click(
+                                cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                                    this.share_copied(&png, event.position(), window, cx)
+                                }),
+                            ),
+                        )
+                    })
             }
         };
         Some(
@@ -648,7 +656,7 @@ impl BrowserWindow {
 
     /// Save: the copied picture to a file the person names.
     fn save_copied(&mut self, png: &Arc<Vec<u8>>, window: &mut Window, cx: &mut Context<Self>) {
-        let directory = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default().join("Downloads");
+        let directory = crate::ui::downloads::folder().0;
         let name = format!("{}.png", t("browser.capture.file_name"));
         let panel = crate::ui::dialogs::FilePanel { types: &["public.png"], title: "", message: "" };
         let chosen = crate::ui::dialogs::save_path(window, cx, &name, &panel, &directory);
@@ -676,15 +684,8 @@ impl BrowserWindow {
             self.show_page_tool_note(t("browser.toast.capture_save_failed"), cx);
             return;
         }
-        #[cfg(target_os = "macos")]
-        if let Some(view) = crate::platform::native_view(window) {
-            let url = format!("file://{}", path.to_string_lossy().replace(' ', "%20"));
-            let bounds = (f64::from(f32::from(position.x)), f64::from(f32::from(position.y)), 1., 1.);
-            // SAFETY: the window's own view, on the main thread.
-            unsafe { openarc_native::share(view, bounds, &url) };
-        }
-        #[cfg(not(target_os = "macos"))]
-        let _ = (position, window);
+        let url = crate::ui::file_viewer::file_url(&path);
+        crate::platform::share(window, gpui::Bounds::new(position, gpui::size(px(1.), px(1.))), &url);
     }
 }
 

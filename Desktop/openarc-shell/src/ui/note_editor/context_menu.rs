@@ -48,7 +48,6 @@ impl NoteEditor {
             return;
         }
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
-        let view = crate::platform::native_view(window);
         let position = event.position - self.origin;
         let (field, index) = self.hit(position);
         self.focus_field(field, window, cx);
@@ -69,8 +68,9 @@ impl NoteEditor {
         cx.notify();
         let area = self.area(field);
         let selected = area.document.text()[area.selection.clone()].replace(super::IMAGE_CHARACTER, "");
-        let mut items = self.context_menu_items(&selected);
-        if self.checks.data_detectors {
+        let mut items =
+            Self::context_menu_items(&selected, self.spell_tag, self.checks, self.writing_tools.is_available());
+        if cfg!(target_os = "macos") && self.checks.data_detectors {
             let text = area.document.text();
             let before = text[..index].rsplit('\n').next().unwrap_or_default();
             let after = text[index..].split('\n').next().unwrap_or_default();
@@ -90,25 +90,32 @@ impl NoteEditor {
         cx.spawn_in(window, async move |this, cx| {
             let Some(chosen) = anchor.show(cx, point, &menu).await else { return };
             let choice = items[chosen].1.clone();
-            this.update_in(cx, |this, window, cx| this.choose(choice, field, view, point, window, cx)).ok();
+            this.update_in(cx, |this, window, cx| this.choose(choice, field, point, window, cx)).ok();
         })
         .detach();
     }
 
     /// The items, as `NSTextView.menu(for:)` gives them for this selection.
-    fn context_menu_items(&self, selected: &str) -> Vec<(MenuItem, Choice)> {
+    fn context_menu_items(
+        selected: &str,
+        spell_tag: i64,
+        checks: services::TextChecks,
+        writing_tools: bool,
+    ) -> Vec<(MenuItem, Choice)> {
+        let mac = cfg!(target_os = "macos");
         let mut items = Vec::new();
         let separator = || (MenuItem::separator(), Choice::None);
         let word = selected.trim();
-        let misspelled = !word.is_empty()
+        let misspelled = mac
+            && !word.is_empty()
             && !word.contains(char::is_whitespace)
-            && native::check_text(word, checking::SPELLING, self.spell_tag, None).iter().any(|(range, finding)| {
+            && native::check_text(word, checking::SPELLING, spell_tag, None).iter().any(|(range, finding)| {
                 *finding == Finding::Misspelling
                     && utf16_to_byte(word, range.start) == 0
                     && utf16_to_byte(word, range.end) == word.len()
             });
         if misspelled {
-            let guesses = native::spell_guesses(word, self.spell_tag);
+            let guesses = native::spell_guesses(word, spell_tag);
             if guesses.is_empty() {
                 items.push((MenuItem::new(ts("browser.spelling.no_guesses"), false), Choice::None));
             }
@@ -121,7 +128,7 @@ impl NoteEditor {
             items.push(separator());
         }
         let has_selection = !word.is_empty();
-        if has_selection {
+        if mac && has_selection {
             let quoted = if word.chars().count() > 30 {
                 format!("{}…", word.chars().take(30).collect::<String>())
             } else {
@@ -136,6 +143,8 @@ impl NoteEditor {
                 Choice::Translate(word.to_owned()),
             ));
             items.push(separator());
+        }
+        if has_selection {
             items
                 .push((MenuItem::new(ts("browser.context.search_with_google"), true), Choice::Search(word.to_owned())));
             items.push(separator());
@@ -144,82 +153,96 @@ impl NoteEditor {
         items.push((MenuItem::new(ts("browser.menu.copy"), has_selection), Choice::Copy));
         items.push((MenuItem::new(ts("browser.menu.paste"), true), Choice::Paste));
         items.push((MenuItem::new(ts("browser.menu.paste_and_match_style"), true), Choice::PasteAndMatchStyle));
-        if has_selection {
+        if has_selection && crate::platform::SHARES {
             items.push(separator());
             items.push((MenuItem::new(ts("browser.menu.share_tab"), true), Choice::Share(selected.to_owned())));
         }
         items.push(separator());
-        // The system takes the action by its English name; the menu shows the person's words.
-        for (action, title) in [
-            ("Show Writing Tools", "browser.writing_tools.show"),
-            ("Proofread", "browser.writing_tools.proofread"),
-            ("Rewrite", "browser.writing_tools.rewrite"),
-        ] {
-            let item = MenuItem::new(ts(title), self.writing_tools.is_available());
-            items.push((item, Choice::WritingTools(action)));
+        if mac {
+            // The system takes the action by its English name; the menu shows the person's words.
+            for (action, title) in [
+                ("Show Writing Tools", "browser.writing_tools.show"),
+                ("Proofread", "browser.writing_tools.proofread"),
+                ("Rewrite", "browser.writing_tools.rewrite"),
+            ] {
+                let item = MenuItem::new(ts(title), writing_tools);
+                items.push((item, Choice::WritingTools(action)));
+            }
+            items.push(separator());
         }
-        items.push(separator());
-        let checks = self.checks;
         let action = |title: &str, enabled: bool, checked: bool, make: fn() -> Box<dyn Action>| {
             let mut item = MenuItem::new(title, enabled).nested(1);
             item.checked = checked;
             (item, Choice::Action(make))
         };
-        items.push((MenuItem::new(ts("browser.menu.spelling"), true), Choice::None));
-        items
-            .push(action(ts("browser.menu.show_spelling"), true, false, || Box::new(services::ShowSpellingAndGrammar)));
-        items.push(action(ts("browser.menu.check_document"), true, false, || Box::new(services::CheckDocumentNow)));
-        items.push((MenuItem::separator().nested(1), Choice::None));
-        items.push(action(ts("browser.menu.check_while_typing"), true, checks.spelling, || {
-            Box::new(services::ToggleContinuousSpellChecking)
-        }));
-        items.push(action(ts("browser.menu.check_grammar"), true, checks.grammar, || {
-            Box::new(services::ToggleGrammarChecking)
-        }));
-        items.push(action(ts("browser.menu.correct_spelling"), true, checks.correction, || {
-            Box::new(services::ToggleAutomaticSpellingCorrection)
-        }));
-        items.push((MenuItem::new(ts("browser.menu.substitutions"), true), Choice::None));
-        for (title, types) in [
-            ("browser.notes.undo.replace_quotes", checking::QUOTE),
-            ("browser.notes.undo.replace_dashes", checking::DASH),
-            ("browser.notes.undo.add_links", checking::LINK),
-            ("browser.notes.undo.replace_text", checking::REPLACEMENT),
-        ] {
-            items.push((MenuItem::new(ts(title), has_selection).nested(1), Choice::Substitute(types)));
+        if mac {
+            items.push((MenuItem::new(ts("browser.menu.spelling"), true), Choice::None));
+            items.push(action(ts("browser.menu.show_spelling"), true, false, || {
+                Box::new(services::ShowSpellingAndGrammar)
+            }));
+            items.push(action(ts("browser.menu.check_document"), true, false, || Box::new(services::CheckDocumentNow)));
+            items.push((MenuItem::separator().nested(1), Choice::None));
+            items.push(action(ts("browser.menu.check_while_typing"), true, checks.spelling, || {
+                Box::new(services::ToggleContinuousSpellChecking)
+            }));
+            items.push(action(ts("browser.menu.check_grammar"), true, checks.grammar, || {
+                Box::new(services::ToggleGrammarChecking)
+            }));
+            items.push(action(ts("browser.menu.correct_spelling"), true, checks.correction, || {
+                Box::new(services::ToggleAutomaticSpellingCorrection)
+            }));
         }
-        items.push((MenuItem::separator().nested(1), Choice::None));
-        items
-            .push(action(ts("browser.menu.show_substitutions"), true, false, || Box::new(services::ShowSubstitutions)));
-        items.push((MenuItem::separator().nested(1), Choice::None));
+        items.push((MenuItem::new(ts("browser.menu.substitutions"), true), Choice::None));
+        if mac {
+            for (title, types) in [
+                ("browser.notes.undo.replace_quotes", checking::QUOTE),
+                ("browser.notes.undo.replace_dashes", checking::DASH),
+                ("browser.notes.undo.add_links", checking::LINK),
+                ("browser.notes.undo.replace_text", checking::REPLACEMENT),
+            ] {
+                items.push((MenuItem::new(ts(title), has_selection).nested(1), Choice::Substitute(types)));
+            }
+            items.push((MenuItem::separator().nested(1), Choice::None));
+            items.push(action(ts("browser.menu.show_substitutions"), true, false, || {
+                Box::new(services::ShowSubstitutions)
+            }));
+            items.push((MenuItem::separator().nested(1), Choice::None));
+        }
+        // Smart spacing and link detection are implemented by the editor on every desktop.
         items.push(action(ts("browser.menu.smart_copy_paste"), true, checks.smart_copy_paste, || {
             Box::new(services::ToggleSmartCopyPaste)
         }));
-        items.push(action(ts("browser.menu.smart_quotes"), true, checks.quotes, || {
-            Box::new(services::ToggleSmartQuotes)
-        }));
-        items.push(action(ts("browser.menu.smart_dashes"), true, checks.dashes, || {
-            Box::new(services::ToggleSmartDashes)
-        }));
+        if mac {
+            items.push(action(ts("browser.menu.smart_quotes"), true, checks.quotes, || {
+                Box::new(services::ToggleSmartQuotes)
+            }));
+            items.push(action(ts("browser.menu.smart_dashes"), true, checks.dashes, || {
+                Box::new(services::ToggleSmartDashes)
+            }));
+        }
         items.push(action(ts("browser.menu.smart_links"), true, checks.links, || Box::new(services::ToggleSmartLinks)));
-        items.push(action(ts("browser.menu.data_detectors"), true, checks.data_detectors, || {
-            Box::new(services::ToggleDataDetectors)
-        }));
-        items.push(action(ts("browser.menu.text_replacement"), true, checks.replacement, || {
-            Box::new(services::ToggleTextReplacement)
-        }));
+        if mac {
+            items.push(action(ts("browser.menu.data_detectors"), true, checks.data_detectors, || {
+                Box::new(services::ToggleDataDetectors)
+            }));
+            items.push(action(ts("browser.menu.text_replacement"), true, checks.replacement, || {
+                Box::new(services::ToggleTextReplacement)
+            }));
+        }
         items.push((MenuItem::new(ts("browser.menu.transformations"), true), Choice::None));
         items.push(action(ts("browser.menu.upper_case"), true, false, || Box::new(services::UppercaseWord)));
         items.push(action(ts("browser.menu.lower_case"), true, false, || Box::new(services::LowercaseWord)));
         items.push(action(ts("browser.menu.capitalize"), true, false, || Box::new(services::CapitalizeWord)));
-        items.push((MenuItem::new(ts("browser.menu.speech"), true), Choice::None));
-        items.push(action(ts("browser.menu.start_speaking"), true, false, || Box::new(services::StartSpeaking)));
-        items.push(action(ts("browser.menu.stop_speaking"), true, false, || Box::new(services::StopSpeaking)));
-        items.push((MenuItem::new(ts("browser.menu.layout_orientation"), true), Choice::None));
-        let mut horizontal = MenuItem::new(ts("browser.menu.layout_horizontal"), true).nested(1);
-        horizontal.checked = true;
-        items.push((horizontal, Choice::None));
-        items.push((MenuItem::new(ts("browser.menu.layout_vertical"), false).nested(1), Choice::None));
+        if mac {
+            items.push((MenuItem::new(ts("browser.menu.speech"), true), Choice::None));
+            items.push(action(ts("browser.menu.start_speaking"), true, false, || Box::new(services::StartSpeaking)));
+            items.push(action(ts("browser.menu.stop_speaking"), true, false, || Box::new(services::StopSpeaking)));
+            items.push((MenuItem::new(ts("browser.menu.layout_orientation"), true), Choice::None));
+            let mut horizontal = MenuItem::new(ts("browser.menu.layout_horizontal"), true).nested(1);
+            horizontal.checked = true;
+            items.push((horizontal, Choice::None));
+            items.push((MenuItem::new(ts("browser.menu.layout_vertical"), false).nested(1), Choice::None));
+        }
         items
     }
 
@@ -282,7 +305,6 @@ impl NoteEditor {
         &mut self,
         choice: Choice,
         field: Field,
-        view: Option<*mut std::ffi::c_void>,
         point: gpui::Point<gpui::Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -304,7 +326,7 @@ impl NoteEditor {
                 cx.notify();
             }
             Choice::LookUp(word) => {
-                if let Some(view) = view {
+                if let Some(view) = crate::platform::native_view(window) {
                     // SAFETY: the window's own view, live while the window is, on the main thread.
                     unsafe { native::look_up(view, f64::from(point.x), f64::from(point.y), &word) };
                 }
@@ -329,20 +351,46 @@ impl NoteEditor {
             Choice::Paste => self.paste(false, window, cx),
             Choice::PasteAndMatchStyle => self.paste(true, window, cx),
             Choice::Translate(text) => {
-                if let Some(view) = view {
+                if let Some(view) = crate::platform::native_view(window) {
                     // SAFETY: the window's own view, live while the window is, on the main thread.
                     unsafe { native::translate(view, self.selection_rect(field, point), &text) };
                 }
             }
-            Choice::Share(text) => {
-                if let Some(view) = view {
-                    // SAFETY: the window's own view, live while the window is, on the main thread.
-                    unsafe { native::share_text(view, self.selection_rect(field, point), &text) };
-                }
-            }
+            Choice::Share(text) => crate::platform::share_text(window, self.selection_rect(field, point), &text),
             Choice::Substitute(types) => self.substitute_in_selection(field, types, cx),
             Choice::WritingTools(title) => self.perform_writing_tools(title),
             Choice::Action(make) => window.dispatch_action(make(), cx),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn note_actions_follow_available_text_services() {
+        let items = NoteEditor::context_menu_items("some text", 0, services::TextChecks::default(), false);
+        let has = |key| items.iter().any(|(item, _)| item.title.as_deref() == Some(ts(key)));
+        for key in [
+            "browser.menu.smart_copy_paste",
+            "browser.menu.smart_links",
+            "browser.menu.upper_case",
+            "browser.context.search_with_google",
+        ] {
+            assert!(has(key), "{key}");
+        }
+        for key in [
+            "browser.menu.spelling",
+            "browser.menu.speech",
+            "browser.menu.show_substitutions",
+            "browser.menu.data_detectors",
+        ] {
+            assert_eq!(has(key), cfg!(target_os = "macos"), "{key}");
+        }
+        assert_eq!(items.iter().any(|(_, c)| matches!(c, Choice::Share(_))), crate::platform::SHARES);
+        assert_eq!(items.iter().any(|(_, c)| matches!(c, Choice::Translate(_))), cfg!(target_os = "macos"));
+        assert_eq!(items.iter().any(|(_, c)| matches!(c, Choice::LookUp(_))), cfg!(target_os = "macos"));
+        assert!(!items.windows(2).any(|pair| pair.iter().all(|(item, _)| item.title.is_none())));
     }
 }

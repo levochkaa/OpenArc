@@ -5244,14 +5244,14 @@ impl BrowserWindow {
                             use crate::ui::settings::t;
                             let key =
                                 if cleaned { "browser.toast.copied_clean_urls" } else { "browser.toast.copied_urls" };
-                            #[cfg(target_os = "macos")]
+                            #[cfg(any(target_os = "macos", windows))]
                             this.show_action_note(
                                 t(key),
                                 t("browser.tab.share_action"),
                                 super::page_note::NoteAction::ShareLinks(text.clone()),
                                 cx,
                             );
-                            #[cfg(not(target_os = "macos"))]
+                            #[cfg(target_os = "linux")]
                             this.show_page_tool_note(t(key), cx);
                             crate::ui::page_link::copy_plain(text, cx);
                         }

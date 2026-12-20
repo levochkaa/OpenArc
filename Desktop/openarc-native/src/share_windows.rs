@@ -1,4 +1,4 @@
-//! Windows: the system's share window (Windows 11's share sheet) for a page's address or a picture, through the
+//! Windows: the system's share window (Windows 11's share sheet) for a page's address, text or a picture, through the
 //! window's DataTransferManager, as the Mac's share picker hangs from a control.
 
 use std::cell::RefCell;
@@ -19,6 +19,15 @@ thread_local! {
 /// Shows the share window for `window` (an HWND) with `url`: a web address as a link, a `file://` picture as a
 /// picture, under `title`.
 pub fn share(window: *mut std::ffi::c_void, url: &str, title: &str) -> Result<(), String> {
+    show(window, url, title, false)
+}
+
+/// Plain text is never resolved as a URI, including a note containing a file path.
+pub fn share_text(window: *mut std::ffi::c_void, text: &str) -> Result<(), String> {
+    show(window, text, "OpenArc", true)
+}
+
+fn show(window: *mut std::ffi::c_void, url: &str, title: &str, plain_text: bool) -> Result<(), String> {
     let hwnd = HWND(window);
     let interop: IDataTransferManagerInterop =
         factory::<DataTransferManager, IDataTransferManagerInterop>().map_err(|error| error.to_string())?;
@@ -35,6 +44,9 @@ pub fn share(window: *mut std::ffi::c_void, url: &str, title: &str) -> Result<()
         let request = args.Request()?;
         let data = request.Data()?;
         data.Properties()?.SetTitle(&HSTRING::from(if title.is_empty() { url.as_str() } else { title.as_str() }))?;
+        if plain_text {
+            return data.SetText(&HSTRING::from(url.as_str()));
+        }
         match url.strip_prefix("file:///").or_else(|| url.strip_prefix("file://")) {
             Some(path) => {
                 // The file is read while the sheet waits.
