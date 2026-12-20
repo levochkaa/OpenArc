@@ -14,6 +14,9 @@ class CheckResultsTests(unittest.TestCase):
         driver = Mock(engine="webkit", site="localhost", local_site="localhost", name="linux")
         action, verify = next(step[1:] for step in checks.webview_scenario(driver) if step[0] == "switch-to-chromium")
         before = dict(space="A", url="https://example.test", favorites=[], pinned=["Blue"], tabs=["Green"])
+        driver.state.return_value = {}
+        with self.assertRaisesRegex(RuntimeError, "missing session snapshot"):
+            action()
         driver.state.return_value = before
         driver.command.return_value = "relaunch chrome"
         action()

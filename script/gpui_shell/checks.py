@@ -3023,7 +3023,11 @@ def webview_scenario(driver: Driver) -> list[Step]:
     switching_from = None
 
     def session(state):
-        return (state["space"], state["url"], *(len(state[key]) for key in ("favorites", "pinned", "tabs")))
+        sections = ("favorites", "pinned", "tabs")
+        if not isinstance(state, dict) or not state.get("space") or not state.get("url") or not all(
+                isinstance(state.get(key), list) for key in sections):
+            raise RuntimeError("missing session snapshot during engine switch")
+        return (state["space"], state["url"], *(len(state[key]) for key in sections))
 
     def engines(wanted: str):
         """Every tab with a page is on `wanted`, which is the engine new pages open on."""
