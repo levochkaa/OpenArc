@@ -1358,6 +1358,8 @@ SCENARIO: list[dict] = [
     {"name": "window", "settle": 0},
     # The app menus, item for item with their shortcuts (a window title in the Window menu included).
     {"name": "app-menus", "menubar": True},
+    {"name": "webkit-menu-older", "menubar": True, "system_version": "15.3", "by_name": True},
+    {"name": "webkit-menu-supported", "menubar": True, "system_version": "15.4", "by_name": True},
     # Favorites: tiles above the Space, the field's fill a little stronger under the pointer. A press shows the page.
     {"name": "favorite-hover", "hover": "browser.sidebar.tab.", "label": "Teal", "wait": 0.6, "pointer": True},
     {"name": "favorite-select", "press": "browser.sidebar.tab.", "label": "Red", "settle": 1.5},
@@ -3347,10 +3349,21 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                                      not step.get("keep_open"), step.get("popup_arrow", 0)))
         return result
     if step.get("menubar"):
+        if version := step.get("system_version"):
+            relaunch_with_defaults({"relaunch_defaults": {}, "relaunch_env": {"OPENARC_SYSTEM_VERSION": version}}, copies)
+            time.sleep(2)
         # The app menus, item by item with their shortcuts, read over accessibility: no focus, no pointer.
         menus = {copy.kind: run([str(BIN / "ax"), "menubar", str(copy.pid)], check=False).stdout.splitlines()
                  for copy in copies}
         gpui = menus["gpui"]
+        if version:
+            titles = ("Add Add-on to WebKit Pages", "Add-ons in WebKit Pages")
+            found = [title for title in titles if any(title in item for item in gpui)]
+            expected = list(titles) if version == "15.4" else []
+            result.update(version_override=version, addons=found, differs=float(found != expected))
+            if not any(item.startswith("View >") for item in gpui) or found != expected:
+                result["menu_problem"] = f"expected View with {expected}, got {found}"
+            return result
         stored = reference(name, "menu", gpui)
         result["menu_missing"] = [item for item in stored if item not in gpui]
         result["menu_extra"] = [item for item in gpui if item not in stored]

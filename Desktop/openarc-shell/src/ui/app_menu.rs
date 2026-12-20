@@ -515,21 +515,38 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                     crate::ui::window::OpenPageInOtherEngine,
                 )
                 .disabled(extra.page_engine_switch.is_none()),
-                MenuItem::action(t("browser.menu.add_addon_to_webkit"), crate::ui::window::AddAddonToWebKitPages)
-                    .disabled(!extra.webkit_addon_page),
-                MenuItem::submenu(Menu::new(t("browser.menu.webkit_addons")).items(
-                    if extra.webkit_addons.is_empty() {
-                        vec![unavailable("browser.menu.webkit_addons.empty")]
-                    } else {
-                        extra
-                            .webkit_addons
-                            .iter()
-                            .map(|(id, title)| {
-                                MenuItem::action(title.clone(), crate::ui::window::RemoveWebKitAddon(id.clone()))
-                            })
-                            .collect()
-                    },
-                )),
+            ])
+            .chain(
+                crate::platform::supports_webkit_addons()
+                    .then(|| {
+                        [
+                            MenuItem::action(
+                                t("browser.menu.add_addon_to_webkit"),
+                                crate::ui::window::AddAddonToWebKitPages,
+                            )
+                            .disabled(!extra.webkit_addon_page),
+                            MenuItem::submenu(Menu::new(t("browser.menu.webkit_addons")).items(
+                                if extra.webkit_addons.is_empty() {
+                                    vec![unavailable("browser.menu.webkit_addons.empty")]
+                                } else {
+                                    extra
+                                        .webkit_addons
+                                        .iter()
+                                        .map(|(id, title)| {
+                                            MenuItem::action(
+                                                title.clone(),
+                                                crate::ui::window::RemoveWebKitAddon(id.clone()),
+                                            )
+                                        })
+                                        .collect()
+                                },
+                            )),
+                        ]
+                    })
+                    .into_iter()
+                    .flatten(),
+            )
+            .chain([
                 MenuItem::action(
                     if state.site_has_boost { t("browser.menu.edit_boost") } else { t("browser.menu.boost_this_site") },
                     EditBoost,

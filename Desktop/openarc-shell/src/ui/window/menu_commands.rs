@@ -355,8 +355,12 @@ impl BrowserWindow {
             can_view_easels: sections.contains(&LibrarySection::Easels),
             can_view_boosts: sections.contains(&LibrarySection::Boosts),
             extensions,
-            webkit_addon_page: cfg!(target_os = "macos") && self.webkit_addon_slug().is_some(),
-            webkit_addons: if cfg!(target_os = "macos") { self.webkit_addon_items() } else { Vec::new() },
+            webkit_addon_page: self.webkit_addon_slug().is_some(),
+            webkit_addons: if crate::platform::supports_webkit_addons() {
+                self.webkit_addon_items()
+            } else {
+                Vec::new()
+            },
             can_tidy_tabs: self.can_tidy_tabs(&space),
             can_join_meeting: self.meeting_to_join().is_some(),
         }

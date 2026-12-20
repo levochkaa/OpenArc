@@ -21,7 +21,7 @@ pub struct RemoveWebKitAddon(pub String);
 impl BrowserWindow {
     /// The AMO slug of the add-on the shown page shows, in a normal window.
     pub(super) fn webkit_addon_slug(&self) -> Option<String> {
-        if self.windows.incognito {
+        if self.windows.incognito || !crate::platform::supports_webkit_addons() {
             return None;
         }
         let item = openarc_core::extensions::store::store_item(self.session.shown_tab()?.url())?;
@@ -197,6 +197,9 @@ thread_local! {
 /// Runs the add-on updater for the app: each profile [`check_addon_updates`] names is checked in turn.
 #[cfg(target_os = "macos")]
 pub(crate) fn start_addon_updates(cx: &mut gpui::App) {
+    if !crate::platform::supports_webkit_addons() {
+        return;
+    }
     let (sender, receiver) = async_channel::unbounded::<String>();
     UPDATES.with(|updates| *updates.borrow_mut() = Some(sender));
     cx.spawn(async move |cx| {

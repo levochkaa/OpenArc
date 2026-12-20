@@ -1372,6 +1372,18 @@ pub fn system_version() -> Option<openarc_core::system_requirements::CoreSystemV
     Some(pretended.filter(|pretended| *pretended < actual).unwrap_or(actual))
 }
 
+/// The WebKit framework can load web extensions starting with macOS 15.4.
+pub fn supports_webkit_addons() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        system_version().is_some_and(|v| v >= openarc_core::system_requirements::CoreSystemVersion::new(15, 4, 0))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
 /// Whether the Mach-O binary at `path` (an engine's framework) runs on this Mac's system.
 #[cfg(target_os = "macos")]
 pub fn can_load(path: &std::path::Path) -> bool {
