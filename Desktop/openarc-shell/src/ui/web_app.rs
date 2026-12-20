@@ -932,7 +932,8 @@ impl Render for WebApp {
         let background = theme.solid_background;
         #[cfg(target_os = "linux")]
         if let Some(page) = self.shown() {
-            page.surface.pass_input(self.find_bar.as_ref().is_some_and(|(bar, _)| bar.focus_handle(cx).is_focused(window)));
+            page.surface
+                .pass_input(self.find_bar.as_ref().is_some_and(|(bar, _)| bar.focus_handle(cx).is_focused(window)));
         }
         let page = self.shown().map(|page| page.surface.element());
         let has_page = page.is_some();
