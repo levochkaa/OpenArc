@@ -505,6 +505,13 @@ private func scratchDefaults() throws -> UserDefaults {
     #expect((0.49...0.51).contains(hold.neighbors))
     hold.follow(pinch, at: 1)
     #expect(hold.neighbors > 0.99)
+    pinch.update(scale: 0.54, center: .zero, width: 400)
+    hold.follow(pinch, at: 1.05)
+    #expect(hold.neighbors > 0.99)
+    hold.follow(pinch, at: 1.15)
+    #expect(hold.neighbors > 0 && hold.neighbors < 0.3)
+    hold.follow(pinch, at: 1.5)
+    #expect(hold.neighbors == 0)
 
     var slide = BrowserMobilePageZoom()
     pinch.update(scale: 0.68, center: CGPoint(x: -120, y: 0), width: 400)
@@ -623,6 +630,43 @@ private func scratchDefaults() throws -> UserDefaults {
     let position = try #require(view.cardFrame(for: "4"))
     #expect(position == before.offsetBy(dx: 0, dy: -320))
     #expect(view.convert(card.bounds, from: card) == position)
+    let menu = try #require(scroll.interactions.compactMap { $0 as? UIContextMenuInteraction }.first)
+    view.menuForTab = { _, _ in UIMenu(children: []) }
+    let header = CGPoint(x: position.midX, y: position.minY - 14)
+    let body = CGPoint(x: position.midX, y: position.midY)
+    #expect(view
+        .contextMenuInteraction(menu, configurationForMenuAtLocation: scroll.convert(header, from: view)) == nil)
+    #expect(view.contextMenuInteraction(menu, configurationForMenuAtLocation: scroll.convert(body, from: view)) != nil)
+}
+
+@MainActor @Test func widgetGuideKeepsBothPreviewsWithinTheirPages() throws {
+    let guide = BrowserMobileHomeScreenViewController()
+    func resize(to width: CGFloat) {
+        guide.view.frame = CGRect(x: 0, y: 0, width: width, height: 678)
+        guide.view.layoutIfNeeded()
+    }
+    resize(to: 374)
+    let scroll = try #require(guide.view.subviews.compactMap { $0 as? UIScrollView }.first)
+    let column = try #require(scroll.subviews.compactMap { $0 as? UIStackView }.first)
+    let pages = try #require(column.arrangedSubviews.compactMap { $0 as? UIScrollView }.first)
+    let row = try #require(pages.subviews.compactMap { $0 as? UIStackView }.first)
+    #expect(row.arrangedSubviews.count == 2)
+    #expect(pages.bounds.width > 0 && pages.bounds.width < 338)
+    for page in row.arrangedSubviews {
+        let preview = try #require(page.subviews.first)
+        #expect(page.bounds.contains(preview.frame))
+        #expect(preview.frame.midX == page.bounds.midX)
+    }
+    let indicator = try #require(column.arrangedSubviews.compactMap { $0 as? UIPageControl }.first)
+    indicator.currentPage = 1
+    UIView.performWithoutAnimation { indicator.sendActions(for: .valueChanged) }
+    let narrowWidth = pages.bounds.width
+    resize(to: 700)
+    #expect(pages.bounds.width > narrowWidth)
+    #expect(pages.contentOffset.x == pages.bounds.width)
+    resize(to: 374)
+    #expect(indicator.currentPage == 1)
+    #expect(pages.contentOffset.x == narrowWidth)
 }
 
 @MainActor @Test func preferredLanguagesFollowSystemChangesWithoutOverwritingManualChoices() throws {

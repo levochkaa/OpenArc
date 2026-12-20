@@ -168,7 +168,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     private var planCache: PlanCache?
     private var terminalRefreshTask: Task<Void, Never>?
 
-    private let spaceActions = UIBarButtonItem(image: UIImage(systemName: "ellipsis.circle"), menu: nil)
+    private let spaceActions = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: nil)
     private let phoneTitleButton = UIButton(type: .system)
     /// Set while the Spaces page sideways, by a drag or a Space's button.
     private var phonePager: PhonePager?

@@ -2489,6 +2489,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     private func settlePageZoom(_ switcher: BrowserMobileTabSwitcherView, from index: Int, to target: Int?) {
         switcher.stopTrackingPageZoom()
+        switcher.settleBackground(showingGrid: target == nil)
         if let target {
             let id = switcher.entries[target].id
             if workspace.selectedTabID != id {

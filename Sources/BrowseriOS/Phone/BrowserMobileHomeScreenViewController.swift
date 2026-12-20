@@ -18,9 +18,10 @@ final class BrowserMobileHomeScreenViewController: UIViewController, UIScrollVie
 
     // MARK: Private
 
-    private let pages = UIScrollView()
+    private let pages = WidgetPages()
     private let pageRow = UIStackView()
-    private let pageControl = UIPageControl()
+
+    private var pageControl: UIPageControl { pages.indicator }
 
     init() {
         super.init(nibName: nil, bundle: nil)
@@ -51,9 +52,11 @@ final class BrowserMobileHomeScreenViewController: UIViewController, UIScrollVie
         let previews = [WidgetPreview(isWide: false), WidgetPreview(isWide: true)]
         for preview in previews {
             let page = UIView()
+            page.clipsToBounds = true
             preview.translatesAutoresizingMaskIntoConstraints = false
             page.addSubview(preview)
             NSLayoutConstraint.activate([
+                preview.widthAnchor.constraint(lessThanOrEqualTo: page.widthAnchor),
                 preview.centerXAnchor.constraint(equalTo: page.centerXAnchor),
                 preview.centerYAnchor.constraint(equalTo: page.centerYAnchor),
             ])
@@ -161,8 +164,28 @@ final class BrowserMobileHomeScreenViewController: UIViewController, UIScrollVie
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        guard scrollView === pages, scrollView.bounds.width > 0 else { return }
+        // Geometry changes clamp the old offset before laying out the new
+        // width. Only a user scroll may change the selected page here.
+        guard scrollView === pages, scrollView.bounds.width > 0,
+              scrollView.isDragging || scrollView.isDecelerating else { return }
         pageControl.currentPage = Int((scrollView.contentOffset.x / scrollView.bounds.width).rounded())
+    }
+}
+
+// MARK: - WidgetPages
+
+private final class WidgetPages: UIScrollView {
+    let indicator = UIPageControl()
+
+    private var pageWidth: CGFloat = 0
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let width = bounds.width
+        guard width > 0, width != pageWidth,
+              abs(contentSize.width - width * CGFloat(indicator.numberOfPages)) < 1 else { return }
+        pageWidth = width
+        contentOffset.x = CGFloat(indicator.currentPage) * width
     }
 }
 
@@ -214,8 +237,10 @@ private final class WidgetPreview: UIView {
         column.axis = .vertical
         column.spacing = 12
         Self.fill(self, with: column, inset: 16)
+        let width = widthAnchor.constraint(equalToConstant: isWide ? 338 : 158)
+        width.priority = UILayoutPriority(999)
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: isWide ? 338 : 158),
+            width,
             heightAnchor.constraint(equalToConstant: 158),
             mark.widthAnchor.constraint(equalToConstant: 30),
             mark.heightAnchor.constraint(equalToConstant: 30),

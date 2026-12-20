@@ -265,7 +265,6 @@ import UIKit
             let delta = axis - tracking.start
             let travel = abs(delta) > 4 ? delta / layout.pitch : 0
             position = min(CGFloat(layout.count - 1), max(0, CGFloat(tracking.index) + travel))
-            expanded = expanded || (layout.vertical && abs(delta) > 4)
             animateLayout(duration: 0.17)
         default:
             guard let tracking, let position else { return }

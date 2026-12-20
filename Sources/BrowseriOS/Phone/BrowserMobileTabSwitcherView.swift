@@ -96,8 +96,9 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     /// During a page pinch, the page and its immediate neighbors travel above
     /// the stationary selector. Only three previews ever need a second view.
     private let zoomLayer = UIView()
-    private var buttonZoom = false
-    private let zoomBlur = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterialDark))
+    private let zoomBlur = UIVisualEffectView()
+    private var blurAnimator: UIViewPropertyAnimator?
+    private var settlingZoom = false
     private var zoomCards = [Int: (source: Card, copy: Card)]()
     private var zoomIndex = 0
     private var zoomStart: BrowserFrameLink?
@@ -271,15 +272,21 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     }
 
     func beginPageZoom(at index: Int, neighbors: Bool) {
-        buttonZoom = isGrid && !neighbors
+        settlingZoom = false
         zoomIndex = index
         zoomLayer.frame = bounds
         zoomLayer.isUserInteractionEnabled = false
-        if neighbors || isGrid && !UIAccessibility.isReduceMotionEnabled && !UIAccessibility
-            .isReduceTransparencyEnabled
-        {
+        if neighbors || isGrid, !UIAccessibility.isReduceMotionEnabled, !UIAccessibility.isReduceTransparencyEnabled {
             zoomBlur.frame = bounds
             zoomLayer.addSubview(zoomBlur)
+            // Scrub the material itself. Cross-fading a fully blurred image
+            // leaves a sharp copy visible through it.
+            let blur = UIViewPropertyAnimator(duration: 0.32, curve: .linear) { [zoomBlur] in
+                zoomBlur.effect = UIBlurEffect(style: .systemUltraThinMaterialDark)
+            }
+            blur.pausesOnCompletion = true
+            blur.fractionComplete = 0
+            blurAnimator = blur
         }
         addSubview(zoomLayer)
         for i in entries.indices where i == index || (neighbors && abs(i - index) == 1) {
@@ -325,6 +332,14 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         link.isEnabled = true
     }
 
+    func settleBackground(showingGrid: Bool) {
+        settlingZoom = true
+        guard let blurAnimator else { return }
+        blurAnimator.isReversed = showingGrid
+        let timing = UICubicTimingParameters(animationCurve: showingGrid ? .easeOut : .easeIn)
+        blurAnimator.continueAnimation(withTimingParameters: timing, durationFactor: 1)
+    }
+
     func stopTrackingPageZoom() {
         zoomTracking?.isEnabled = false
         zoomTracking = nil
@@ -334,16 +349,11 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     func updatePageZoom(
         _ progress: CGFloat, shift: CGFloat = 0, neighbors: CGFloat = 0, verticalOffset: CGFloat = 0,
     ) {
-        // A deep pinch uncovers the grid, but the page stays under the fingers.
-        let depth = min(1, max(0, (progress - 0.66) / 0.34))
-        let blur = 1 - depth * depth * (3 - 2 * depth)
-        if buttonZoom, !UIAccessibility.isReduceMotionEnabled {
-            let distance = 1 - progress
-            zoomBlur.alpha = 0.72 * distance
+        let distance = max(0, min(1, 1 - progress))
+        if !settlingZoom { blurAnimator?.fractionComplete = 0.58 * distance }
+        if isGrid, !UIAccessibility.isReduceMotionEnabled {
             let backgroundScale = 1 + 0.085 * distance
             cardsLayer.transform = CGAffineTransform(scaleX: backgroundScale, y: backgroundScale)
-        } else {
-            zoomBlur.alpha = blur
         }
         let scale = 1 - 0.68 * progress
         let stride = BrowserMobileTabPinch.pageStride(scale: scale, width: bounds.width)
@@ -353,7 +363,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             let side = CGFloat(index - zoomIndex)
             // A neighbor starts full size one screen away and shrinks into the
             // moving row. The active page follows the midpoint throughout.
-            let reveal = side == 0 ? 1 : neighbors * blur
+            let reveal = side == 0 ? 1 : neighbors
             let pageScale = 1 + (scale - 1) * reveal
             let pageStride = fullStride + (stride - fullStride) * reveal
             copy.center = CGPoint(
@@ -361,7 +371,6 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
                 y: bounds.midY + verticalOffset * reveal,
             )
             copy.bounds.size = CGSize(width: bounds.width * pageScale, height: bounds.height * pageScale)
-            copy.alpha = side == 0 ? 1 : blur
             copy.setZoomCorner(progress: progress, grid: isGrid)
             copy.layoutIfNeeded()
         }
@@ -376,7 +385,10 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     }
 
     func endPageZoom() {
-        buttonZoom = false
+        blurAnimator?.stopAnimation(true)
+        blurAnimator = nil
+        zoomBlur.effect = nil
+        settlingZoom = false
         zoomLayer.removeFromSuperview()
         zoomBlur.removeFromSuperview()
         cardsLayer.transform = .identity
@@ -930,7 +942,8 @@ extension BrowserMobileTabSwitcherView {
             }
         }
 
-        private let clip = UIView()
+        fileprivate let clip = UIView()
+
         /// White for a card without a picture. The clip itself stays clear: a
         /// white clip shows as a hairline along the picture's edge when it
         /// sits between pixels.
@@ -1161,7 +1174,8 @@ extension BrowserMobileTabSwitcherView: UIContextMenuInteractionDelegate {
         _ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint,
     ) -> UIContextMenuConfiguration? {
         guard !holdsCards, let point = interaction.view?.convert(location, to: self),
-              let index = entryIndex(at: point) else { return nil }
+              let index = entryIndex(at: point),
+              cardFrame(index: index, position: position).contains(point) else { return nil }
         stopSettle()
         let entry = entries[index]
         guard let card = cards[entry.id], let menu = menuForTab?(entry.id, card) else { return nil }
@@ -1169,11 +1183,17 @@ extension BrowserMobileTabSwitcherView: UIContextMenuInteractionDelegate {
             guard let card else { return nil }
             let controller = UIViewController()
             let preview = card.previewCopy()
-            let width = min(390, card.bounds.width * 1.3)
-            // On short displays reserve space for the quick actions, four
-            // menu rows and their separators above the home indicator.
+            // When the menu fits alongside the preview, keep the preview
+            // within its tile so the title above it stays readable.
+            let availableWidth = card.window?.safeAreaLayoutGuide.layoutFrame.width ?? 0
+            let sideBySide = availableWidth > card.bounds.width + 340
+            let width = min(390, card.bounds.width * (sideBySide ? 1 : 1.3))
             let available = card.window?.safeAreaLayoutGuide.layoutFrame.height ?? 785
-            let height = min(440, max(140, available - 345), width * card.bounds.height / max(1, card.bounds.width))
+            let height = min(
+                440,
+                max(140, available - (sideBySide ? 64 : 300)),
+                width * card.bounds.height / max(1, card.bounds.width),
+            )
             controller.preferredContentSize = CGSize(width: width, height: height)
             controller.view = preview
             return controller
@@ -1186,8 +1206,13 @@ extension BrowserMobileTabSwitcherView: UIContextMenuInteractionDelegate {
     ) -> UITargetedPreview? {
         guard let id = configuration.identifier as? String, let card = cards[id] else { return nil }
         let parameters = UIPreviewParameters()
-        parameters.visiblePath = UIBezierPath(roundedRect: card.bounds, cornerRadius: isGrid ? 16 : Self.cornerRadius)
-        return UITargetedPreview(view: card, parameters: parameters)
+        parameters.visiblePath = UIBezierPath(
+            roundedRect: card.clip.bounds,
+            cornerRadius: isGrid
+                ? 16
+                : Self.cornerRadius,
+        )
+        return UITargetedPreview(view: card.clip, parameters: parameters)
     }
 
     func contextMenuInteraction(

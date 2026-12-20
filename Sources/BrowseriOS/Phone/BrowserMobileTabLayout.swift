@@ -171,6 +171,7 @@ struct BrowserMobilePageZoom {
     private var lastTime: CFTimeInterval?
     private var hold: (time: CFTimeInterval, depth: CGFloat)?
     private var revealTime: CFTimeInterval?
+    private var departure: (time: CFTimeInterval, from: CGFloat)?
 
     mutating func follow(_ motion: BrowserMobileTabPinch, at time: CFTimeInterval) {
         let elapsed = max(0, time - (lastTime ?? time))
@@ -180,7 +181,15 @@ struct BrowserMobilePageZoom {
         shift += (motion.shift - shift) * step
         verticalOffset += (motion.verticalOffset - verticalOffset) * step
 
-        if revealTime == nil {
+        // Cross the threshold once. A paused gesture must never leave the
+        // adjacent pages stranded halfway between the row and the edge.
+        if motion.progress >= 0.66 {
+            hold = nil
+            if revealTime != nil {
+                departure = (time, neighbors)
+                revealTime = nil
+            }
+        } else if revealTime == nil {
             if !(0.24...0.65).contains(motion.progress) {
                 hold = nil
             } else if let hold, abs(hold.depth - motion.progress) < 0.055 {
@@ -194,7 +203,14 @@ struct BrowserMobilePageZoom {
                 revealTime = time
             }
         }
-        if let revealTime {
+        if let departure {
+            let t = (time - departure.time) * 32
+            neighbors = departure.from * (1 + t) * exp(-t)
+            if neighbors < 0.001 {
+                neighbors = 0
+                self.departure = nil
+            }
+        } else if let revealTime {
             // Both size and position reach half their travel in about 120 ms.
             let t = max(0, time - revealTime) * 14
             neighbors = 1 - (1 + t) * exp(-t)

@@ -415,7 +415,7 @@ extension BrowserMobileUITests {
     #expect(choice == "3")
 }
 
-@MainActor @Test func heldSpaceRailKeepsEveryButtonFixedWhileScrubbing() throws {
+@MainActor @Test func heldSpaceRailKeepsEveryButtonFixedWhileScrubbing() async throws {
     let bar = BrowserMobileSpaceBar(frame: CGRect(x: 0, y: 0, width: 80, height: 432))
     let spaces = (0..<10)
         .map { BrowserSpaceSessionSnapshot(id: String($0), title: "Page \($0)", systemImageName: "globe") }
@@ -426,6 +426,8 @@ extension BrowserMobileUITests {
     bar.trackTouch(.began, at: start)
     bar.trackTouch(.changed, at: CGPoint(x: start.x, y: start.y + 5))
     defer { bar.trackTouch(.cancelled, at: start) }
+    #expect(middle.bounds.width < 75)
+    try await Task.browserSleep(for: .milliseconds(300))
     #expect(middle.bounds.width == 75)
     let frames = bar.buttons.map { $0.convert($0.bounds, to: bar) }
     for dy: CGFloat in [-148, -35, 78, 150] {
