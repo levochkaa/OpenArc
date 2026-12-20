@@ -89,16 +89,29 @@ def shutdown_reply(action: str, result: subprocess.CompletedProcess[str]) -> str
     return f"{reason}, exit={result.returncode}"
 
 
-def ssh(host: str, command: str, check: bool = True, timeout: int = 120, *, shutdown: str | None = None) -> str:
+POSTED_INPUT = {
+    "click": "clicked", "rclick": "right-clicked", "drag": "dragged", "move": "moved",
+    "wheel": "scrolled", "wheel-delta": "scrolled", "key": "pressed", "text": "typed",
+}
+
+
+def ssh(host: str, command: str, check: bool = True, timeout: int = 120, *,
+        shutdown: str | None = None, posted: str | None = None) -> str:
     # Windows answers errors in its console code page.
     try:
         result = subprocess.run(["ssh", host, command], capture_output=True, text=True, errors="replace", timeout=timeout)
     except (subprocess.TimeoutExpired, OSError) as error:
+        if posted:
+            raise RuntimeError(f"{posted} input transport failed") from None
         if shutdown:
             return "timeout" if isinstance(error, subprocess.TimeoutExpired) else "ssh-unavailable"
         raise
     if shutdown:
         return shutdown_reply(shutdown, result)
+    # A scheduled task can forward a PowerShell error in stdout even on exit 0.
+    # Never echo the command or reply here: either can contain the text typed.
+    if posted and (result.returncode or result.stdout.strip() != POSTED_INPUT[posted]):
+        raise RuntimeError(f"Windows did not confirm {posted} input")
     if check and result.returncode != 0:
         raise RuntimeError(f"{command[:120]}: {(result.stderr or result.stdout).strip()[:400]}")
     return result.stdout
@@ -118,7 +131,8 @@ def windows(action: str, *arguments: str, timeout: int = 60) -> str:
                     # the password in the shell instead of on the person's clipboard.
                     "$env:OPENARC_PARITY_AUTHENTICATION = 'allow'; $env:OPENARC_PARITY_CLIPBOARD = 'off'; "
                     f"powershell -NoProfile -ExecutionPolicy Bypass -File {FOLDER}\\windows_check.ps1 {action} {quoted}",
-               check=False, timeout=timeout, shutdown=action if action in ("close", "stop") else None)
+               check=False, timeout=timeout, shutdown=action if action in ("close", "stop") else None,
+               posted=action if action in POSTED_INPUT else None)
 
 
 def wire_text(text: str) -> str:

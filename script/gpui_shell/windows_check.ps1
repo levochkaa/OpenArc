@@ -299,6 +299,11 @@ public static class ShellWindow {
     }
   }
 
+  static void QueueInput(IntPtr target, uint message, IntPtr w, IntPtr l) {
+    if (PostMessage(target, message, w, l) == IntPtr.Zero)
+      throw new InvalidOperationException("could not queue input");
+  }
+
   // Wheel notches at window pixels, posted to the window under the point as the system does (negative scrolls
   // down).
   public static void Wheel(IntPtr hwnd, int x, int y, int notches) {
@@ -308,7 +313,7 @@ public static class ShellWindow {
     IntPtr l = (IntPtr)((screen.Y << 16) | (screen.X & 0xffff));
     int step = notches < 0 ? -120 : 120;
     for (int i = 0; i < Math.Abs(notches); i++) {
-      PostMessage(target, 0x020A, (IntPtr)(step << 16), l);  // WM_MOUSEWHEEL
+      QueueInput(target, 0x020A, (IntPtr)(step << 16), l);  // WM_MOUSEWHEEL
       System.Threading.Thread.Sleep(30);
     }
   }
@@ -320,17 +325,17 @@ public static class ShellWindow {
     POINT screen = point; ClientToScreen(hwnd, ref screen);
     IntPtr target = Target(hwnd, ref point);
     IntPtr l = (IntPtr)((screen.Y << 16) | (screen.X & 0xffff));
-    PostMessage(target, sideways ? 0x020Eu : 0x020Au, (IntPtr)(delta << 16), l);  // WM_MOUSEHWHEEL, WM_MOUSEWHEEL
+    QueueInput(target, sideways ? 0x020Eu : 0x020Au, (IntPtr)(delta << 16), l);  // WM_MOUSEHWHEEL, WM_MOUSEWHEEL
   }
 
   // A GPUI overlay leaves a hole in the page holder. Its host must receive queued mouse messages:
   // route_native_view_message dispatches them to the overlay before the host's window procedure runs.
   static void Mouse(IntPtr target, uint msg, IntPtr buttons, IntPtr point) {
     var name = new System.Text.StringBuilder(64);
-    GetClassName(target, name, name.Capacity);
+    if (GetClassName(target, name, name.Capacity) == 0)
+      throw new InvalidOperationException("mouse target disappeared");
     if (name.ToString() == "Zed::NativeViewHost") {
-      if (PostMessage(target, msg, buttons, point) == IntPtr.Zero)
-        throw new InvalidOperationException("could not queue native host mouse input");
+      QueueInput(target, msg, buttons, point);
     } else {
       SendMessage(target, msg, buttons, point);
     }
@@ -444,7 +449,7 @@ public static class ShellWindow {
 
   public static void Text(IntPtr hwnd, string text) {
     IntPtr target = Focused(hwnd);
-    foreach (char c in text) PostMessage(target, 0x0102, (IntPtr)c, (IntPtr)1);  // WM_CHAR
+    foreach (char c in text) QueueInput(target, 0x0102, (IntPtr)c, (IntPtr)1);  // WM_CHAR
   }
 
   // Posted keys leave the keyboard state the shell reads (GetKeyState) alone, so Ctrl is held down in the
@@ -470,21 +475,25 @@ public static class ShellWindow {
     // With Alt the system's keys: WM_SYSKEYDOWN and the context bit.
     uint down = alt ? 0x0104u : 0x0100u, up = alt ? 0x0105u : 0x0101u;
     long context = alt ? 0x20000000L : 0;
-    if (held.Length > 0) {
-      AttachThreadInput(mine, thread, true);
-      GetKeyboardState(state);
-      foreach (int[] key in held) { state[key[0]] = 0x80; state[key[1]] = 0x80; }
-      SetKeyboardState(state);
-      foreach (int[] key in held) PostMessage(target, down, (IntPtr)key[0], (IntPtr)(1 | context));
-    }
-    PostMessage(target, down, (IntPtr)vk, (IntPtr)(1 | context));
-    PostMessage(target, up, (IntPtr)vk, unchecked((IntPtr)(0xC0000001L | context)));
-    if (held.Length > 0) {
-      foreach (int[] key in held) PostMessage(target, up, (IntPtr)key[0], unchecked((IntPtr)(0xC0000001L | context)));
-      System.Threading.Thread.Sleep(500);
-      foreach (int[] key in held) { state[key[0]] = 0; state[key[1]] = 0; }
-      SetKeyboardState(state);
-      AttachThreadInput(mine, thread, false);
+    if (held.Length > 0 && !AttachThreadInput(mine, thread, true))
+      throw new InvalidOperationException("could not share keyboard state");
+    bool changed = false;
+    try {
+      if (held.Length > 0) {
+        if (!GetKeyboardState(state)) throw new InvalidOperationException("could not read keyboard state");
+        var pressed = (byte[])state.Clone();
+        foreach (int[] key in held) { pressed[key[0]] = 0x80; pressed[key[1]] = 0x80; }
+        if (!SetKeyboardState(pressed)) throw new InvalidOperationException("could not hold modifiers");
+        changed = true;
+        foreach (int[] key in held) QueueInput(target, down, (IntPtr)key[0], (IntPtr)(1 | context));
+      }
+      QueueInput(target, down, (IntPtr)vk, (IntPtr)(1 | context));
+      QueueInput(target, up, (IntPtr)vk, unchecked((IntPtr)(0xC0000001L | context)));
+      foreach (int[] key in held) QueueInput(target, up, (IntPtr)key[0], unchecked((IntPtr)(0xC0000001L | context)));
+      if (changed) System.Threading.Thread.Sleep(500);
+    } finally {
+      if (changed) SetKeyboardState(state);
+      if (held.Length > 0) AttachThreadInput(mine, thread, false);
     }
   }
 
