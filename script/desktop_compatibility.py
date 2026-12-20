@@ -71,8 +71,8 @@ def validate(run):
         if platform != "macos" or run["ui"] == "appkit+gpui":
             raise ValueError("smoke requires one Mac UI")
     elif kind == "desktop":
-        if platform == "macos" or engine == "ladybird":
-            raise ValueError("desktop requires Windows or Linux on Chrome or the system web view")
+        if platform == "macos":
+            raise ValueError("desktop requires Windows or Linux")
     elif kind != "build":
         raise ValueError(f"unknown report kind {kind}")
 
@@ -113,8 +113,8 @@ def smoke_result(run, step):
 
 def desktop_results(run, steps):
     engine = run["engine"]
-    system = engine != "chrome"
-    active = None if system else engine
+    system = engine == SYSTEM_ENGINE[run["platform"]]
+    active = engine if engine == "chrome" else None
     captures = set(PANES)
     if system:
         captures.add("zoom-reset")
@@ -126,7 +126,8 @@ def desktop_results(run, steps):
         if type(ok) is not bool or not isinstance(problems, list) or ok == bool(problems):
             raise ValueError(f"inconsistent desktop result for {name}")
         webview_step = name.startswith("webview-") or name in ("switch-to-chromium", "switch-back")
-        if (system and name.startswith("ladybird-")) or (not system and webview_step):
+        if ((system and name.startswith("ladybird-")) or (not system and webview_step)
+                or (engine == "ladybird" and name == "ladybird-back")):
             raise ValueError(f"{name} contradicts launch engine {engine}")
 
         target, scenario = engine, name
@@ -139,7 +140,9 @@ def desktop_results(run, steps):
         elif system:
             scenario = {"shortcut-from-page": "page-shortcut", "shortcut-closed": "page-shortcut-closed"}.get(name, name)
 
-        if name in ("ladybird-switch", "ladybird-back", "webview-active", "switch-to-chromium", "switch-back"):
+        # A direct Ladybird run omits the switch. Its page check asserts the engine of the visible tab.
+        if (name in ("ladybird-switch", "ladybird-back", "webview-active", "switch-to-chromium", "switch-back")
+                or (engine == "ladybird" and name == "ladybird-page")):
             active = target if ok else None
         if not ok:
             status, reason = "fail", " | ".join(problems)
@@ -234,6 +237,7 @@ def matrix(manifest, root):
     ordered = sorted(scenarios)
     for run, source, digest, cells in columns:
         metadata = {field: run[field] for field in FIELDS}
+        metadata["profile"] = required(run, "profile") if "profile" in run else "unknown"
         missing = {"skip": run.get("reason"), "build": "build only, no runtime test"}.get(
             run["kind"], "scenario absent from this report for this engine")
         for scenario in ordered:

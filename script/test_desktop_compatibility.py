@@ -165,6 +165,21 @@ class DesktopCompatibilityTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.cells(self.report("All 0 Mach-O files in OpenArc.app are arm64", "build"))
 
+    def test_direct_ladybird_launch_needs_an_engine_assertion(self):
+        for platform in ("windows", "linux"):
+            run = self.report([desktop("window"), desktop("ladybird-page"), desktop("ladybird-find")],
+                              platform=platform, engine="ladybird", profile="restored")
+            cells = self.cells(run)
+            self.assertEqual(cells["run", "ladybird", "window"]["status"], "review")
+            self.assertEqual(cells["run", "ladybird", "page"]["status"], "pass")
+            self.assertEqual(cells["run", "ladybird", "find-matches"]["profile"], "restored")
+            for step in ("webview-page", "ladybird-back", "switch-to-chromium"):
+                with self.assertRaises(ValueError):
+                    self.cells(self.report([desktop(step)], platform=platform, engine="ladybird"))
+            failed = self.report([desktop("ladybird-page", "wrong engine"), desktop("ladybird-find")],
+                                 platform=platform, engine="ladybird")
+            self.assertEqual(self.cells(failed)["run", "ladybird", "find-matches"]["status"], "review")
+
     def test_failed_architecture_does_not_certify_other_checks(self):
         run = self.report(smoke(dict(name="sandbox", status="pass"),
                                 dict(name="architecture", status="fail", evidence="wrong slice")), "smoke")

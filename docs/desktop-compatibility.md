@@ -21,7 +21,9 @@ Put `runs.json` next to the reports. Use metadata from the tested binary and hos
 }
 ```
 
-Each `id` identifies one attempt. `source` paths resolve from the manifest. Use `native` or `emulated` for runtime checks, including `emulated` for `x86_64` on Apple silicon with Rosetta. For `skip`, record the intended `mode` and `reason`.
+Each `id` identifies one attempt. Set `profile` to the initial profile state (for example `fresh`, `restored` or `seeded`). Older reports without that field show `unknown`. For a direct Ladybird launch on Linux or Windows, use `engine: ladybird` and `kind: desktop`. The first successful `ladybird-page` check confirms the visible tab's engine. Earlier captures remain under review.
+
+`source` paths resolve from the manifest. Use `native` or `emulated` for runtime checks, including `emulated` for `x86_64` on Apple silicon with Rosetta. For `skip`, record the intended `mode` and `reason`.
 
 For a Mac `build.sh` log or the bundle architecture check, use `kind` `build`, `engine` `bundle` and `mode` `build-only`. A Debug or Release completion line gives `built` for `build` only. The separate Mach-O summary gives `built` or `fail` for `bundle-architecture`. A failed architecture check in `smoke` leaves other passing steps at `review`. Record missing hardware with `skip`, including after successful cross-compilation. Cover macOS 13 and later through 26 on `arm64` and `x86_64`, Windows `x86_64` and `arm64`, and Linux. Include `chrome`, `ladybird` and the system web view where targeted.
 
