@@ -272,6 +272,10 @@ typedef struct oa_chrome_more_events {
   /// Resolve a profile directory name (for example "Default") on the UI thread. The shell must call
   /// reply(result, path) synchronously. The UTF-8 path lives only for the duration of the reply.
   void (*download_directory)(const char* profile, void* result, void (*reply)(void* result, const char* path));
+  /// Replaces display_media_requested when present. Sources is a JSON array of {id, name, kind} from
+  /// Chromium's desktop picker lists. Only a returned id or a tab can be chosen for this request.
+  void (*display_media_sources)(void* context, oa_chrome_page_id page, uint64_t request, const char* origin,
+                                const char* sources);
 } oa_chrome_more_events;
 
 typedef struct oa_chrome_api {

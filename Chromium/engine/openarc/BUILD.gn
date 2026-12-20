@@ -39,6 +39,7 @@ if (is_win || is_linux) {
       "//base",
       "//chrome/browser",
       "//chrome/browser/devtools",
+      "//chrome/browser/media/webrtc",
       "//chrome/browser/notifications",
       "//chrome/browser/profiles:profile",
       "//chrome/browser/ssl",
