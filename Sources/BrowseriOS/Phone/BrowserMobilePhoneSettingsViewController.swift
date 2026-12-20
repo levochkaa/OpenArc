@@ -410,6 +410,17 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                 )
                     { [weak self] in self?.showSearchEngines() },
                 .init(
+                    title: BrowserStrings.settingsAISearchProvider,
+                    symbol: "text.bubble.fill", color: .systemIndigo, id: "browser.settings.aiSearch",
+                    isEnabled: true, value: BrowserMobileAISearch.current(defaults).title, opensPage: false,
+                    menu: { [weak self] in
+                        guard let self else { return UIMenu(children: []) }
+                        return BrowserMobileAISearch.menu(defaults: defaults) { [weak self] value in
+                            self?.updateValue(value, ofRow: "browser.settings.aiSearch")
+                        }
+                    },
+                ) {},
+                .init(
                     title: BrowserAppLanguage.title,
                     symbol: "globe",
                     color: .systemBlue,

@@ -46,11 +46,14 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     }
 
     private final class Cell: UITableViewCell {
+        var onAsk: ((String) -> Void)?
+
         // MARK: Private
 
         private let icon = UIImageView()
         private let title = UILabel()
         private let subtitle = UILabel()
+        private let ask = UIButton(type: .system)
         private var item: BrowserMobileSearchSuggestions.Item?
 
         // MARK: Internal
@@ -68,7 +71,16 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
             title.textColor = .white
             subtitle.font = .systemFont(ofSize: 13)
             subtitle.textColor = UIColor(white: 1, alpha: 0.5)
-            for view in [icon, title, subtitle] as [UIView] {
+            ask.titleLabel?.font = .systemFont(ofSize: 14, weight: .medium)
+            ask.titleLabel?.adjustsFontSizeToFitWidth = true
+            ask.titleLabel?.minimumScaleFactor = 0.8
+            ask.tintColor = .white
+            ask.accessibilityIdentifier = "browser.search.ask"
+            ask.addAction(UIAction { [weak self] _ in
+                guard let self, case .search(let query) = item?.kind else { return }
+                onAsk?(query)
+            }, for: .touchUpInside)
+            for view in [icon, title, subtitle, ask] as [UIView] {
                 contentView.addSubview(view)
             }
         }
@@ -80,7 +92,10 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
             let height = contentView.bounds.height
             icon.frame = CGRect(x: 19, y: (height - 20) / 2, width: 20, height: 20)
             let x: CGFloat = 49
-            let width = contentView.bounds.width - x - 16
+            let available = max(0, contentView.bounds.width - x - 16)
+            let askWidth = ask.isHidden ? 0 : min(available * 0.6, ask.intrinsicContentSize.width + 8)
+            ask.frame = CGRect(x: x + available - askWidth, y: 0, width: askWidth, height: height)
+            let width = max(0, available - askWidth - (ask.isHidden ? 0 : 8))
             if subtitle.isHidden {
                 title.frame = CGRect(x: x, y: 0, width: width, height: height)
             } else {
@@ -91,7 +106,11 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
 
         /// A suggested search that goes on from the typed text shows that
         /// text dimmed.
-        func show(_ item: BrowserMobileSearchSuggestions.Item, typed: String) {
+        func show(_ item: BrowserMobileSearchSuggestions.Item, typed: String, assistant: BrowserMobileAISearch?) {
+            ask.isHidden = assistant == nil
+            ask.setTitle(assistant.map { BrowserStrings.commandBarAskAI($0.title) }, for: .normal)
+            isAccessibilityElement = ask.isHidden
+            title.isAccessibilityElement = !ask.isHidden
             self.item = item
             if case .search = item.kind, !typed.isEmpty, item.title.count > typed.count,
                item.title.lowercased().hasPrefix(typed.lowercased())
@@ -593,7 +612,16 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "Suggestion", for: indexPath) as! Cell
-        cell.show(suggestions.items[indexPath.row], typed: query.trimmingCharacters(in: .whitespacesAndNewlines))
+        let assistant = indexPath.row == 0 ? suggestions.assistant : nil
+        cell.show(
+            suggestions.items[indexPath.row],
+            typed: query.trimmingCharacters(in: .whitespacesAndNewlines),
+            assistant: assistant,
+        )
+        cell.onAsk = { [weak self] query in
+            guard let self, !isIncognito, let address = assistant?.address(for: query) else { return }
+            onSubmit?(address)
+        }
         return cell
     }
 
@@ -929,6 +957,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
             searches: asksWeb
                 ? webSuggestions.suggestions(for: typed.trimmingCharacters(in: .whitespacesAndNewlines))
                 : [],
+            ai: isIncognito ? .off : .current(),
         )
         table.reloadData()
         rebuildSlotLabels()

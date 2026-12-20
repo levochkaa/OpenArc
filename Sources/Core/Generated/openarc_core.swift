@@ -28838,6 +28838,10 @@ public enum CoreAiSearchProvider: Equatable, Hashable {
     case gemini
     case perplexity
     case deepSeek
+    case googleAi
+    case duckAi
+    case brave
+    case kagi
 
 
 
@@ -28869,6 +28873,14 @@ public struct FfiConverterTypeCoreAiSearchProvider: FfiConverterRustBuffer {
         
         case 5: return .deepSeek
         
+        case 6: return .googleAi
+        
+        case 7: return .duckAi
+        
+        case 8: return .brave
+        
+        case 9: return .kagi
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -28895,6 +28907,22 @@ public struct FfiConverterTypeCoreAiSearchProvider: FfiConverterRustBuffer {
         
         case .deepSeek:
             writeInt(&buf, Int32(5))
+        
+        
+        case .googleAi:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .duckAi:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .brave:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .kagi:
+            writeInt(&buf, Int32(9))
         
         }
     }

@@ -33,12 +33,21 @@ struct BrowserMobileSearchSuggestions: Equatable {
         let location: String?
     }
 
+    /// An explicit action beside the typed web search. It never becomes a
+    /// suggestion selected by Return or by scrolling the list.
+    let assistant: BrowserMobileAISearch?
     let items: [Item]
     /// The host the typed text completes to, such as "apple.com" for "app".
     let completion: String?
 
     /// The rules live in the core (`core_mobile_search_panel`).
-    init(query: String, candidates: [Candidate], searches: [String] = [], limit: Int = 8) {
+    init(
+        query: String,
+        candidates: [Candidate],
+        searches: [String] = [],
+        ai: BrowserMobileAISearch = .off,
+        limit: Int = 8,
+    ) {
         let panel = coreMobileSearchPanel(
             query: query,
             tabs: candidates.map {
@@ -57,6 +66,12 @@ struct BrowserMobileSearchSuggestions: Equatable {
                 }
             return Item(kind: kind, title: row.title, subtitle: row.subtitle, iconPage: row.iconPage)
         }
+        self.assistant =
+            if ai != .off, case .search = items.first?.kind {
+                ai
+            } else {
+                nil
+            }
     }
 
     static func host(_ urlString: String) -> String? {

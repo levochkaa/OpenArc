@@ -14,6 +14,10 @@ pub enum CoreAiSearchProvider {
     Gemini,
     Perplexity,
     DeepSeek,
+    GoogleAi,
+    DuckAi,
+    Brave,
+    Kagi,
 }
 
 /// The assistant's page that asks `query`.
@@ -24,6 +28,10 @@ pub fn ai_search_url(provider: CoreAiSearchProvider, query: String) -> String {
         CoreAiSearchProvider::Claude => ("claude.ai", "/new"),
         CoreAiSearchProvider::Gemini => ("gemini.google.com", "/app"),
         CoreAiSearchProvider::Perplexity => ("www.perplexity.ai", "/search"),
+        CoreAiSearchProvider::GoogleAi => ("www.google.com", "/search"),
+        CoreAiSearchProvider::DuckAi => ("duck.ai", "/"),
+        CoreAiSearchProvider::Brave => ("search.brave.com", "/ask"),
+        CoreAiSearchProvider::Kagi => ("kagi.com", "/assistant"),
         CoreAiSearchProvider::DeepSeek => ("chat.deepseek.com", "/"),
     };
     let mut components = UrlComponents::new();
@@ -32,10 +40,19 @@ pub fn ai_search_url(provider: CoreAiSearchProvider, query: String) -> String {
     components.set_path(path);
     if provider == CoreAiSearchProvider::ChatGpt {
         components.set_query_items(&[("q", Some(&query)), ("hints", Some("search"))]);
+    } else if provider == CoreAiSearchProvider::GoogleAi {
+        components.set_query_items(&[("q", Some(&query)), ("udm", Some("50"))]);
     } else {
         components.set_query_items(&[("q", Some(&query))]);
     }
+    // Search services decode a literal plus in the query as a space.
+    escape_query_pluses(&mut components);
     components.string().unwrap_or_else(|| "https://chatgpt.com/".to_owned())
+}
+
+fn escape_query_pluses(components: &mut UrlComponents) {
+    let encoded = components.percent_encoded_query().map(|query| query.replace('+', "%2B"));
+    components.set_percent_encoded_query(encoded.as_deref());
 }
 
 /// Google's suggestions for `query`, as Firefox asks for them; a plus stays a plus.
@@ -43,8 +60,7 @@ pub fn ai_search_url(provider: CoreAiSearchProvider, query: String) -> String {
 pub fn search_suggestions_url(query: String) -> Option<String> {
     let mut components = UrlComponents::parse("https://suggestqueries.google.com/complete/search")?;
     components.set_query_items(&[("client", Some("firefox")), ("q", Some(&query))]);
-    let encoded = components.percent_encoded_query().map(|query| query.replace('+', "%2B"));
-    components.set_percent_encoded_query(encoded.as_deref());
+    escape_query_pluses(&mut components);
     components.string()
 }
 

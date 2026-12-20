@@ -102,10 +102,17 @@ private func scratchDefaults() throws -> UserDefaults {
     #expect(BrowserMobileOnboarding.isNeeded(defaults))
     BrowserMobileOnboarding.markDone(defaults)
     #expect(!BrowserMobileOnboarding.isNeeded(defaults))
-    #expect(BrowserMobileOnboarding.steps(canBeDefaultBrowser: false) == [.welcome, .tour, .icon, .blocking, .done])
+    #expect(BrowserMobileOnboarding.steps(canBeDefaultBrowser: false) == [
+        .welcome,
+        .tour,
+        .search,
+        .icon,
+        .blocking,
+        .done,
+    ])
     #expect(
         BrowserMobileOnboarding.steps(canBeDefaultBrowser: true)
-            == [.welcome, .tour, .icon, .blocking, .defaultBrowser, .done],
+            == [.welcome, .tour, .search, .icon, .blocking, .defaultBrowser, .done],
     )
 }
 
@@ -118,7 +125,7 @@ private func scratchDefaults() throws -> UserDefaults {
         onboarding.advance()
         seen.append(onboarding.step)
     }
-    #expect(seen == [.welcome, .tour, .icon, .blocking, .done])
+    #expect(seen == [.welcome, .tour, .search, .icon, .blocking, .done])
     #expect(BrowserMobileOnboarding.isNeeded(defaults))
     onboarding.advance()
     #expect(!BrowserMobileOnboarding.isNeeded(defaults), "Start Browsing on the last step ends it")
@@ -205,4 +212,41 @@ private func scratchDefaults() throws -> UserDefaults {
         #expect(String(localized: "Settings", table: "Mobile", bundle: bundle) == settings)
     }
     #expect(BrowserAppLanguage.languageBundle(for: "invalid") == nil)
+}
+
+@Test func mobileSearchChoicesAreIndependent() throws {
+    let defaults = try scratchDefaults()
+    #expect(BrowserMobileAISearch.current(defaults) == .googleAI)
+    BrowserMobileSearchEngineSetting.set(.duckDuckGo, defaults: defaults)
+    for choice in BrowserMobileAISearch.allCases {
+        choice.save(in: defaults)
+        #expect(BrowserMobileAISearch.current(defaults) == choice)
+        #expect(BrowserMobileSearchEngineSetting.current(defaults) == .duckDuckGo)
+        let query = "C++ & Swift #1"
+        if choice == .off {
+            #expect(choice.address(for: query) == nil)
+            continue
+        }
+        let address = try #require(choice.address(for: query))
+        #expect(address.contains("C%2B%2B"))
+        let parts = try #require(URLComponents(string: address))
+        #expect(parts.scheme == "https")
+        #expect(parts.queryItems?.first { $0.name == "q" }?.value == query)
+        if choice == .googleAI {
+            #expect(parts.host == "www.google.com")
+            #expect(parts.queryItems?.contains(URLQueryItem(name: "udm", value: "50")) == true)
+        }
+    }
+}
+
+@Test func mobileAIIsAnExplicitAlternativeToWebSearch() {
+    let results = BrowserMobileSearchSuggestions(query: "  lisbon trip ", candidates: [], ai: .claude)
+    #expect(results.items.map(\.kind) == [.search("lisbon trip")])
+    #expect(results.assistant == .claude)
+    for query in ["", " ", "example.com", "https://example.org/path"] {
+        let panel = BrowserMobileSearchSuggestions(query: query, candidates: [], ai: .googleAI)
+        #expect(panel.assistant == nil)
+    }
+    #expect(BrowserMobileSearchSuggestions(query: "coffee", candidates: [], ai: .off).assistant == nil)
+    #expect(BrowserMobileSearchSuggestions(query: "coffee", candidates: [], ai: .claude, limit: 1).items.count == 1)
 }

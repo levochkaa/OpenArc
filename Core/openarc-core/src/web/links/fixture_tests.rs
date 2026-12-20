@@ -35,7 +35,9 @@ fn links_match_the_swift_ones() {
     ];
     for (index, query) in strings(&input["queries"]).into_iter().enumerate() {
         let ai: Vec<String> = providers.iter().map(|provider| ai_search_url(*provider, query.clone())).collect();
-        check(format!("ai {query:?}"), json!(ai), &fixture["ai"][index]);
+        // The former Swift builder left literal plus signs unescaped.
+        let expected: Vec<_> = strings(&fixture["ai"][index]).iter().map(|url| url.replace('+', "%2B")).collect();
+        check(format!("ai {query:?}"), json!(ai), &json!(expected));
         check(
             format!("suggest {query:?}"),
             json!(search_suggestions_url(query.clone())),

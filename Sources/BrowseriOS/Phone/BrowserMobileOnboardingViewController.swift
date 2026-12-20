@@ -19,7 +19,7 @@ enum BrowserMobileOnboarding {
 
     /// The welcome's steps, the default browser one only when the build can be one.
     static func steps(canBeDefaultBrowser: Bool) -> [BrowserMobileOnboardingViewController.Step] {
-        [.welcome, .tour, .icon, .blocking] + (canBeDefaultBrowser ? [.defaultBrowser] : []) + [.done]
+        [.welcome, .tour, .search, .icon, .blocking] + (canBeDefaultBrowser ? [.defaultBrowser] : []) + [.done]
     }
 }
 
@@ -34,6 +34,7 @@ final class BrowserMobileOnboardingViewController: UIViewController {
     enum Step: Equatable {
         case welcome
         case tour
+        case search
         case icon
         case blocking
         case defaultBrowser
@@ -143,6 +144,12 @@ final class BrowserMobileOnboardingViewController: UIViewController {
                 title: String(mobile: "Made for one hand"),
                 subtitle: nil,
                 body: tourBody(),
+            )
+        case .search:
+            paperStep(
+                title: String(mobile: "Search"),
+                subtitle: String(mobile: "You can change it later in Settings."),
+                body: searchBody(),
             )
         case .icon:
             paperStep(
@@ -375,6 +382,51 @@ final class BrowserMobileOnboardingViewController: UIViewController {
         grid.alignment = .center
         grid.spacing = 14
         return grid
+    }
+
+    private func searchBody() -> UIView {
+        let card = UIStackView()
+        card.axis = .vertical
+        card.backgroundColor = Palette.tile
+        card.layer.cornerRadius = 14
+        card.isLayoutMarginsRelativeArrangement = true
+        card.directionalLayoutMargins = .init(top: 6, leading: 16, bottom: 6, trailing: 12)
+        func picker(_ title: String, value: String) -> UIButton {
+            let button = UIButton(configuration: .plain())
+            button.configuration?.title = value
+            button.configuration?.image = UIImage(systemName: "chevron.up.chevron.down")
+            button.configuration?.imagePlacement = .trailing
+            button.configuration?.imagePadding = 6
+            button.tintColor = Palette.brandBlue
+            button.showsMenuAsPrimaryAction = true
+            button.accessibilityLabel = title
+            button.accessibilityValue = value
+            let name = label(title, style: .body, size: 17, weight: .medium, color: Palette.ink)
+            name.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            button.setContentHuggingPriority(.required, for: .horizontal)
+            button.setContentCompressionResistancePriority(.required, for: .horizontal)
+            let row = UIStackView(arrangedSubviews: [name, button])
+            row.alignment = .center
+            row.spacing = 8
+            row.heightAnchor.constraint(greaterThanOrEqualToConstant: 54).isActive = true
+            card.addArrangedSubview(row)
+            return button
+        }
+        let engine = BrowserMobileSearchEngineSetting.current(defaults)
+        let web = picker(String(mobile: "Search Engine"), value: engine.title)
+        web.menu = UIMenu(options: .singleSelection, children: BrowserSearchEngine.allCases.map { choice in
+            UIAction(title: choice.title, state: choice == engine ? .on : .off) { [weak web, defaults] _ in
+                BrowserMobileSearchEngineSetting.set(choice, defaults: defaults)
+                web?.configuration?.title = choice.title
+                web?.accessibilityValue = choice.title
+            }
+        })
+        let ai = picker(BrowserStrings.settingsAISearchProvider, value: BrowserMobileAISearch.current(defaults).title)
+        ai.menu = BrowserMobileAISearch.menu(defaults: defaults) { [weak ai] value in
+            ai?.configuration?.title = value
+            ai?.accessibilityValue = value
+        }
+        return card
     }
 
     private func blockingBody() -> UIView {
