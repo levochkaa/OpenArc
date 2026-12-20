@@ -186,13 +186,17 @@ class Linux(Driver):
 
     def shot(self, name: str) -> None:
         self.report.mkdir(parents=True, exist_ok=True)
-        ssh(f"DISPLAY={DISPLAY} timeout 20 import -window root /tmp/linux-{name}.png", check=False)
-        # Bounded, as every call to the host: a host that went away mid-run must not hold the run forever.
+        output = self.report / f"{name}.png"
+        output.unlink(missing_ok=True)
+        # Stream this frame directly. A failed import must not pick up an old file on either host.
         try:
-            subprocess.run(["scp", "-q", f"{HOST}:/tmp/linux-{name}.png", str(self.report / f"{name}.png")], check=False,
-                           timeout=60)
-        except subprocess.TimeoutExpired:
-            self.log(f"{name}: no picture from the host")
+            frame = subprocess.run(["ssh", HOST, f"DISPLAY={DISPLAY} timeout 20 import -window root png:-"],
+                                   capture_output=True, check=True, timeout=60).stdout
+        except (OSError, subprocess.SubprocessError) as error:
+            raise RuntimeError(f"{name}: no picture from the host") from error
+        if not frame.startswith(b"\x89PNG\r\n\x1a\n") or not frame.endswith(b"\0\0\0\0IEND\xaeB\x60\x82"):
+            raise RuntimeError(f"{name}: incomplete picture from the host")
+        output.write_bytes(frame)
 
     def picture_origin(self) -> tuple[int, int]:
         # `shot` takes the whole screen.
