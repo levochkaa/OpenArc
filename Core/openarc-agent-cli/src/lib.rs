@@ -1015,7 +1015,7 @@ pub fn mcp_step(line: String) -> CoreAgentMcpStep {
                 .as_array()
                 .into_iter()
                 .flatten()
-                .filter(|tool| cfg!(target_os = "macos") || tool["method"] != "repl")
+                .filter(|tool| cfg!(any(target_os = "macos", target_os = "linux")) || tool["method"] != "repl")
                 .map(|tool| {
                     let mut properties = tool["properties"].as_object().cloned().unwrap_or_default();
                     if !matches!(tool["name"].as_str(), Some("browser_profiles" | "browser_logins")) {

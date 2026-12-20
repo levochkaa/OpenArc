@@ -113,8 +113,21 @@ impl Session {
 }
 
 pub(super) fn run(channel: File) -> io::Result<()> {
-    let channel =
-        Rc::new(RefCell::new(Channel { input: BufReader::new(channel.try_clone()?), output: channel, sequence: 0 }));
+    let reader = channel.try_clone()?;
+    #[cfg(target_os = "linux")]
+    {
+        use std::{io::Write as _, os::fd::AsRawFd as _};
+        // No plugin source to read. Confine before creating QuickJS or accepting any code.
+        if !crate::linux::confine(reader.as_raw_fd()) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        (&channel).write_all(b"openarc-seccomp-v1\n")?;
+    }
+    serve(reader, channel)
+}
+
+fn serve(reader: File, channel: File) -> io::Result<()> {
+    let channel = Rc::new(RefCell::new(Channel { input: BufReader::new(reader), output: channel, sequence: 0 }));
     let calls = channel.clone();
     let session = Session::new(move |method, params| calls.borrow_mut().call(method, params))
         .map_err(|e| io::Error::other(e.to_string()))?;
@@ -221,7 +234,10 @@ mod tests {
         use std::os::unix::net::UnixStream;
         let (a, b) = UnixStream::pair().unwrap();
         a.set_read_timeout(Some(Duration::from_secs(4))).unwrap();
-        let worker = std::thread::spawn(move || run(File::from(OwnedFd::from(b))));
+        let worker = std::thread::spawn(move || {
+            let channel = File::from(OwnedFd::from(b));
+            serve(channel.try_clone().unwrap(), channel)
+        });
         let mut ch = Channel {
             input: BufReader::new(File::from(OwnedFd::from(a.try_clone().unwrap()))),
             output: File::from(OwnedFd::from(a)),

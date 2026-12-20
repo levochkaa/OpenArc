@@ -263,7 +263,7 @@ Windows and Linux in the scenario and on the Mac's GPUI copy with `script/gpui_s
 | `Desktop/openarc-chrome` | OpenArc's Chrome engine for the shell. macOS: loads `OpenArc Framework.framework`, runs `ChromeMain`, makes and drives pages through the contract. Windows and Linux: the page table Chrome's process hands the shell's library (`embed.rs`). |
 | `Desktop/openarc-shell` | The shell: `session.rs` (the session over the core), `engine.rs`, `platform.rs`, `launch.rs` (process start), `ui/` (window, sidebar, command bar, text field, theme, icons). |
 | `Desktop/openarc-desktop` | Entry points: `libopenarc_desktop.dylib`, which the Mac app loads; on Windows and Linux the `openarc` program, which starts the Chrome engine (or runs the shell on the system's web view without it), and the library the Chrome engine loads (`openarc_chrome_shell`). |
-| `Sources/Browser/GPUIShell`, `Sources/Browser/BrowserInterfaceChoice.swift` | The Mac app's side: `main()` loads the library from `Contents/Frameworks` and hands it the process with the runtime paths (`BrowserRuntimeConfiguration`); the classes the shell finds by name for chat, updates, authentication and Apple Intelligence. |
+| `Sources/Browser/GPUIShell`, `Sources/Browser/BrowserInterfaceChoice.swift` | The Mac app's side: `main()` loads the library from `Contents/Frameworks` and hands it the process with the runtime paths (`BrowserRuntimeConfiguration`); the classes the shell finds by name for dictation, updates, authentication and Apple Intelligence. |
 | `script/gpui_shell.sh` | Builds, stages, runs and tests the shell; `windows-build`, `windows-run`, `windows-shot`, `windows-stop` drive the Windows build, `windows-package` lays out a release, and `linux-build`, `linux-run`, `linux-shot`, `linux-stop` the Linux one. |
 | `script/release_windows.sh`, `script/windows/` | The Windows release: the installer (NSIS), Authenticode, the update feed ([releasing.md](releasing.md#windows)). |
 | `script/gpui_shell/parity.py`, `script/gpui_shell/parity/` | The Mac's scenario: the shell's copy on a fixture, each step checked and captured, pictures compared with an accepted run's, transitions frame by frame ([gpui-parity.md](gpui-parity.md)). |
@@ -696,9 +696,8 @@ slot.
   [gpui-parity.md](gpui-parity.md) (its inventory, and **Where it stands** for the measured differences).
 - Custom builds that set a Sentry DSN used to send telemetry through `BrowserTelemetry`. The shell does not
   send usage analytics. Production builds leave the DSN empty.
-- The agent's `repl` ([agent-access.md](agent-access.md)) runs on the Mac alone (`agent/service/repl.rs`): the core
-  has a sandboxed launch of the interpreter only there (`core_agent_repl_launch_command`). Linux needs the same for
-  its confined plugin host, and Windows starts no plugin host yet.
+- The agent's `repl` ([agent-access.md](agent-access.md)) runs on macOS and Linux. On Linux the shell waits for
+  the plugin host's confinement handshake before sending any JavaScript. Windows has no verified isolated host.
 - Ladybird applies Adaptive Dark Mode after loading. WebKit on macOS installs the script at document start
   in every frame while the feature is enabled.
 - A copy that never becomes the active app (`--parity-background`): its menu items stay disabled, and an

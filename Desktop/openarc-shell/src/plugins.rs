@@ -1326,16 +1326,18 @@ pub(crate) enum ReplError {
 }
 
 /// The agent's interpreter (`openarc repl`, docs/agent-access.md): the plugin host with no plugin loaded
-/// (`--agent-repl`), in the sandbox the core gives it. The Mac's alone: the core has a launch command for it only
-/// there.
+/// (`--agent-repl`). Seatbelt confines it at launch, Linux before the host answers its handshake.
 pub(crate) struct ReplHost(Rc<host::Host>);
 
 impl ReplHost {
     /// Starts an interpreter; what it asks for comes on the channel, which closes when it exits.
     pub(crate) fn start() -> Result<(Self, async_channel::Receiver<ReplRequest>), String> {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         {
             let binary = host_binary().ok_or("This build has no JavaScript host.")?;
+            #[cfg(target_os = "linux")]
+            let argv = vec![binary.to_str().ok_or("Invalid host path.")?.to_owned(), "--agent-repl".to_owned()];
+            #[cfg(target_os = "macos")]
             let argv = plugins::agent_repl_launch_command(binary.to_string_lossy().into_owned());
             let (host, events) = host::Host::spawn("agent", &argv)?;
             let (sender, requests) = async_channel::unbounded();
@@ -1348,6 +1350,8 @@ impl ReplHost {
                                 break;
                             }
                         }
+                        #[cfg(target_os = "linux")]
+                        host::Event::Confined => {}
                         host::Event::Exit(_) => break,
                         host::Event::Log { .. } => {}
                     }
@@ -1355,13 +1359,13 @@ impl ReplHost {
             });
             Ok((Self(Rc::new(host)), requests))
         }
-        #[cfg(not(target_os = "macos"))]
-        Err("The JavaScript REPL runs on the Mac only.".into())
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        Err("This platform has no isolated JavaScript host.".into())
     }
 
     /// Runs `code` and waits for its result, a minute and a half at most.
     pub(crate) async fn run(&self, code: &str, cx: &AsyncApp) -> Result<Value, ReplError> {
-        if !self.0.is_running() {
+        if !self.0.wait_until_ready(Duration::from_secs(5), cx).await || !self.0.is_running() {
             return Err(ReplError::Host);
         }
         match self.0.call(json!({ "code": code }), Duration::from_secs(90), cx).await {

@@ -15,7 +15,7 @@
       "required" : ["command"]
     },
     {
-      "description" : "Run persistent JavaScript on macOS in this conversation's background tabs. Variables survive calls and navigation. Use page.open(url), page.goto(url), page.tabs(), page.use(id), page.close(), page.snapshot({interactive:true}), page.read(), page.find(query), page.form(), page.click(ref), page.fill(ref,text), page.fillForm([[ref,text]]), page.press(key), page.choose(ref,value), page.wait(ms), page.screenshot(), page.mouse(action,x,y,toX,toY), page.evaluate(() => document.title). Actions run in order. Use display(value) or end with an expression. No files, direct network or saved credentials. Set reset alone to clear variables.",
+      "description" : "Run persistent JavaScript on macOS and Linux in this conversation's background tabs. Variables survive calls and navigation. Use page.open(url), page.goto(url), page.tabs(), page.use(id), page.close(), page.snapshot({interactive:true}), page.read(), page.find(query), page.form(), page.click(ref), page.fill(ref,text), page.fillForm([[ref,text]]), page.press(key), page.choose(ref,value), page.wait(ms), page.screenshot(), page.mouse(action,x,y,toX,toY), page.evaluate(() => document.title). Actions run in order. Use display(value) or end with an expression. No files, direct network or saved credentials. Set reset alone to clear variables.",
       "method" : "repl",
       "name" : "browser_repl",
       "properties" : {

@@ -26,7 +26,7 @@ use rquickjs::{CatchResultExt, Context, Ctx, Function, Runtime};
 
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg(any(target_os = "macos", all(test, unix)))]
+#[cfg(unix)]
 mod repl;
 #[cfg(any(unix, test))]
 mod transport;
@@ -94,7 +94,6 @@ fn report(ctx: &Ctx<'_>, writer: &Rc<RefCell<File>>, what: &str, error: rquickjs
 fn main() {
     #[cfg(target_os = "linux")]
     linux::prepare();
-    #[cfg(target_os = "macos")]
     if std::env::args().nth(1).as_deref() == Some("--agent-repl") {
         // SAFETY: like the plugin channel below, the browser owns the other end.
         let channel = unsafe { File::from_raw_fd(CHANNEL_FD) };
