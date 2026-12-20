@@ -2052,13 +2052,21 @@ impl PlatformWindow for X11Window {
         true
     }
 
+    fn start_link_drag(&self, url: &str) -> bool {
+        let Some(client) = self.0.state.borrow().client.get_client() else {
+            return false;
+        };
+        client.start_xdnd_source(self.0.x_window, format!("{url}\r\n"), true)
+    }
+
     fn start_external_drag(&self, payload: &gpui::ExternalDragPayload) -> bool {
         let gpui::ExternalDragPayload::Files(paths) = payload;
         let paths: Vec<std::path::PathBuf> = paths.entries().iter().map(|(path, _)| path.clone()).collect();
         let Some(client) = self.0.state.borrow().client.get_client() else {
             return false;
         };
-        client.start_xdnd_source(self.0.x_window, &paths)
+        let uris = paths.iter().map(|path| format!("{}\r\n", super::client::file_uri(path))).collect();
+        client.start_xdnd_source(self.0.x_window, uris, false)
     }
 
     fn start_window_move(&self) {

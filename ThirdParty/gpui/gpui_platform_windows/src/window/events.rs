@@ -31,7 +31,7 @@ use crate::util::{HiLoWord, configure_dwm_dark_mode, logical_point, system_appea
 use crate::window_identity::clear_window_app_identity;
 use crate::window::{
     CaptionButton, CaptionButtonPress, WindowsWindowInner, WindowsWindowState,
-    is_window_presentable, start_file_drag,
+    is_window_presentable, start_native_drag,
 };
 use gpui::*;
 
@@ -1580,8 +1580,8 @@ impl WindowsWindowInner {
     }
 
     fn handle_start_external_drag(self: &Rc<Self>, handle: HWND) -> Option<isize> {
-        let global = self.state.pending_external_drag.take()?;
-        start_file_drag(handle, global).log_err();
+        let formats = self.state.pending_external_drag.take()?;
+        start_native_drag(handle, formats).log_err();
         // GPUI handed its drag to the platform when it accepted this drag, and only `Ended`
         // gives it back. When this message is handled in a nested message loop while the
         // input callback is running, deliver `Ended` once that update completes instead.

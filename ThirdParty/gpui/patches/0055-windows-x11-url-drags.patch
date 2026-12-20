@@ -1,0 +1,399 @@
+Let the address bar start a URL drag on X11 and Windows. Offer the link and plain text without writing to the clipboard.
+
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
+index 4faa2602b..bbf4f48d6 100644
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
+@@ -1509,6 +1509,10 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+     fn can_start_external_drag(&self) -> bool {
+         false
+     }
++    /// Starts a native drag of a URL, with a text alternative for drop targets such as editors.
++    fn start_link_drag(&self, _url: &str) -> bool {
++        false
++    }
+     fn start_external_drag(&self, _payload: &ExternalDragPayload) -> bool {
+         false
+     }
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 5b4f766a3..5aa3eb276 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -3625,6 +3625,11 @@ impl Window {
+         self.platform_window.start_window_move()
+     }
+ 
++    /// Drags a single page address out of the window while the pointer is held.
++    pub fn start_link_drag(&self, url: &str) -> bool {
++        !url.is_empty() && !url.contains(['\0', '\r', '\n']) && self.platform_window.start_link_drag(url)
++    }
++
+     /// Drags files out of the window while the left button is held, as the platform drags files (X11's XDnD):
+     /// into other apps, and into the window's own native views that take drops. False where the platform cannot.
+     pub fn start_file_drag(&self, paths: Vec<std::path::PathBuf>) -> bool {
+diff --git a/gpui_platform_linux/src/linux/x11/client.rs b/gpui_platform_linux/src/linux/x11/client.rs
+index c0e27bab3..578500666 100644
+--- a/gpui_platform_linux/src/linux/x11/client.rs
++++ b/gpui_platform_linux/src/linux/x11/client.rs
+@@ -166,7 +166,9 @@ struct Xdnd {
+ #[derive(Debug)]
+ pub(crate) struct XdndSource {
+     window: xproto::Window,
+-    /// The files as `text/uri-list`.
++    /// Links also offer the address as plain text, without the URI list's final CRLF.
++    link: bool,
++    /// Files or one page address as `text/uri-list`.
+     uri_list: Vec<u8>,
+     /// The window under the pointer that takes drops, and the protocol version it speaks.
+     target: Option<(xproto::Window, u32)>,
+@@ -187,6 +189,14 @@ enum XdndRelease {
+ }
+ 
+ impl XdndSource {
++    fn selection(&self, uri_list: bool) -> &[u8] {
++        if self.link && !uri_list {
++            self.uri_list.strip_suffix(b"\r\n").unwrap_or(&self.uri_list)
++        } else {
++            &self.uri_list
++        }
++    }
++
+     fn matches(&self, window: xproto::Window, target: xproto::Window) -> bool {
+         self.window == window && self.target.is_some_and(|(id, _)| id == target)
+     }
+@@ -954,10 +964,9 @@ impl X11Client {
+         }
+     }
+ 
+-    /// Starts dragging `paths` out of `window`, whose press holds the pointer.
+-    pub(crate) fn start_xdnd_source(&self, window: xproto::Window, paths: &[std::path::PathBuf]) -> bool {
++    /// Starts dragging URIs out of `window`, whose press holds the pointer.
++    pub(crate) fn start_xdnd_source(&self, window: xproto::Window, uri_list: String, link: bool) -> bool {
+         let mut state = self.0.borrow_mut();
+-        let uri_list: String = paths.iter().map(|path| format!("{}\r\n", file_uri(path))).collect();
+         if uri_list.is_empty() {
+             return false;
+         }
+@@ -973,6 +982,7 @@ impl X11Client {
+         state.xcb_connection.flush().log_err();
+         state.xdnd_source = Some(XdndSource {
+             window,
++            link,
+             uri_list: uri_list.into_bytes(),
+             target: None,
+             accepted: false,
+@@ -1001,7 +1011,11 @@ impl X11Client {
+                 xdnd_send(&state.xcb_connection, window, state.atoms.XdndLeave, [source_window, 0, 0, 0, 0]);
+             }
+             if let Some((window, version)) = target {
+-                let enter = [source_window, version.min(5) << 24, state.atoms.TextUriList, 0, 0];
++                let mut enter = [source_window, version.min(5) << 24, state.atoms.TextUriList, 0, 0];
++                if state.xdnd_source.as_ref().is_some_and(|source| source.link) {
++                    enter[3] = state.atoms.TEXT_PLAIN;
++                    enter[4] = state.atoms.UTF8_STRING;
++                }
+                 xdnd_send(&state.xcb_connection, window, state.atoms.XdndEnter, enter);
+             }
+             if let Some(source) = state.xdnd_source.as_mut() {
+@@ -1085,14 +1099,19 @@ impl X11Client {
+             return;
+         }
+         let connection = &state.xcb_connection;
+-        let written = if event.target == atoms.TextUriList {
++        let mut targets = vec![atoms.TARGETS, atoms.TextUriList];
++        if source.link {
++            targets.extend([atoms.TEXT_PLAIN, atoms.UTF8_STRING]);
++        }
++        let written = if targets[1..].contains(&event.target) {
++            let bytes = source.selection(event.target == atoms.TextUriList);
+             connection
+                 .change_property8(
+                     xproto::PropMode::REPLACE,
+                     event.requestor,
+                     property,
+-                    atoms.TextUriList,
+-                    &source.uri_list,
++                    event.target,
++                    bytes,
+                 )
+                 .is_ok()
+         } else if event.target == atoms.TARGETS {
+@@ -1102,7 +1121,7 @@ impl X11Client {
+                     event.requestor,
+                     property,
+                     AtomEnum::ATOM,
+-                    &[atoms.TARGETS, atoms.TextUriList],
++                    &targets,
+                 )
+                 .is_ok()
+         } else {
+@@ -2887,7 +2906,7 @@ fn xdnd_target_under(
+ }
+ 
+ /// A path as a `file://` URI, its bytes outside the unreserved set and `/` escaped.
+-fn file_uri(path: &std::path::Path) -> String {
++pub(super) fn file_uri(path: &std::path::Path) -> String {
+     use std::os::unix::ffi::OsStrExt as _;
+     let mut uri = String::from("file://");
+     for &byte in path.as_os_str().as_bytes() {
+@@ -2904,10 +2923,10 @@ fn file_uri(path: &std::path::Path) -> String {
+ mod xdnd_source_tests {
+     use super::*;
+ 
+-    #[test]
+-    fn release_waits_for_the_last_status_and_drops_only_once() {
+-        let mut source = XdndSource {
++    fn source() -> XdndSource {
++        XdndSource {
+             window: 1,
++            link: false,
+             uri_list: vec![],
+             target: Some((2, 5)),
+             accepted: true,
+@@ -2915,7 +2934,23 @@ mod xdnd_source_tests {
+             pending: None,
+             released: None,
+             dropped: false,
++        }
++    }
++
++    #[test]
++    fn a_link_has_a_uri_list_and_plain_text_without_a_line_break() {
++        let source = XdndSource {
++            link: true,
++            uri_list: b"https://example.org/a%20b\r\n".to_vec(),
++            ..source()
+         };
++        assert_eq!(source.selection(true), b"https://example.org/a%20b\r\n");
++        assert_eq!(source.selection(false), b"https://example.org/a%20b");
++    }
++
++    #[test]
++    fn release_waits_for_the_last_status_and_drops_only_once() {
++        let mut source = source();
+         assert!(!source.matches(1, 3));
+         assert!(!source.matches(3, 2));
+         assert!(source.matches(1, 2));
+diff --git a/gpui_platform_linux/src/linux/x11/window.rs b/gpui_platform_linux/src/linux/x11/window.rs
+index 80bc80668..3ef12c125 100644
+--- a/gpui_platform_linux/src/linux/x11/window.rs
++++ b/gpui_platform_linux/src/linux/x11/window.rs
+@@ -2052,13 +2052,21 @@ impl PlatformWindow for X11Window {
+         true
+     }
+ 
++    fn start_link_drag(&self, url: &str) -> bool {
++        let Some(client) = self.0.state.borrow().client.get_client() else {
++            return false;
++        };
++        client.start_xdnd_source(self.0.x_window, format!("{url}\r\n"), true)
++    }
++
+     fn start_external_drag(&self, payload: &gpui::ExternalDragPayload) -> bool {
+         let gpui::ExternalDragPayload::Files(paths) = payload;
+         let paths: Vec<std::path::PathBuf> = paths.entries().iter().map(|(path, _)| path.clone()).collect();
+         let Some(client) = self.0.state.borrow().client.get_client() else {
+             return false;
+         };
+-        client.start_xdnd_source(self.0.x_window, &paths)
++        let uris = paths.iter().map(|path| format!("{}\r\n", super::client::file_uri(path))).collect();
++        client.start_xdnd_source(self.0.x_window, uris, false)
+     }
+ 
+     fn start_window_move(&self) {
+diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
+index 3d21fadbf..9c0bd16b1 100644
+--- a/gpui_platform_windows/src/window.rs
++++ b/gpui_platform_windows/src/window.rs
+@@ -204,9 +204,9 @@ struct WindowsWindowState {
+     hwnd: HWND,
+     a11y: A11yState,
+     mouse_position: Cell<Point<Pixels>>,
+-    /// The `CF_HDROP` data of a drag that `start_external_drag` accepted, waiting for
++    /// The clipboard formats and data of a drag that `start_external_drag` accepted, waiting for
+     /// `WM_GPUI_START_EXTERNAL_DRAG` to start the OS drag outside of GPUI's update.
+-    pending_external_drag: RefCell<Option<Owned<HGLOBAL>>>,
++    pending_external_drag: RefCell<Option<DragFormats>>,
+ }
+ 
+ pub(crate) struct WindowsWindowInner {
+@@ -1036,6 +1036,29 @@ impl Drop for WindowsWindow {
+     }
+ }
+ 
++type DragFormats = Vec<(u16, Owned<HGLOBAL>)>;
++
++impl WindowsWindow {
++    fn queue_drag(&self, formats: DragFormats) -> bool {
++        self.state.pending_external_drag.replace(Some(formats));
++        // SAFETY: `self.hwnd` is this window's handle, and the message carries no pointers.
++        let posted = unsafe {
++            PostMessageW(
++                Some(self.hwnd),
++                WM_GPUI_START_EXTERNAL_DRAG,
++                WPARAM(self.resources.validation_number),
++                LPARAM(0),
++            )
++        }
++        .log_err()
++        .is_some();
++        if !posted {
++            self.state.pending_external_drag.take();
++        }
++        posted
++    }
++}
++
+ impl PlatformWindow for WindowsWindow {
+     fn bounds(&self) -> Bounds<Pixels> {
+         self.state.bounds()
+@@ -1473,22 +1496,17 @@ impl PlatformWindow for WindowsWindow {
+                 return false;
+             }
+         };
+-        self.state.pending_external_drag.replace(Some(global));
+-        // SAFETY: `self.hwnd` is this window's handle, and the message carries no pointers.
+-        let posted = unsafe {
+-            PostMessageW(
+-                Some(self.hwnd),
+-                WM_GPUI_START_EXTERNAL_DRAG,
+-                WPARAM(self.resources.validation_number),
+-                LPARAM(0),
+-            )
+-        }
+-        .log_err()
+-        .is_some();
+-        if !posted {
+-            self.state.pending_external_drag.take();
++        self.queue_drag(vec![(CF_HDROP.0, global)])
++    }
++
++    fn start_link_drag(&self, url: &str) -> bool {
++        match link_drag_formats(url) {
++            Ok(formats) => self.queue_drag(formats),
++            Err(error) => {
++                log::warn!("start_link_drag declined: {error:#}");
++                false
++            }
+         }
+-        posted
+     }
+ 
+     fn play_system_bell(&self) {
+@@ -1763,31 +1781,52 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
+     }
+ }
+ 
+-/// Runs the OS drag loop for `global`, the `CF_HDROP` data built by [`drop_files_global`].
+-fn start_file_drag(hwnd: HWND, global: Owned<HGLOBAL>) -> Result<DROPEFFECT> {
+-    // SAFETY: `hwnd` is the source window's handle. `format` and `medium` describe `global`,
+-    // a valid moveable global holding `CF_HDROP` data, and both outlive the `SetData` call.
+-    // With `fRelease` set, a successful `SetData` takes ownership of `global`, so it is
+-    // forgotten rather than freed; on failure `?` returns and `global` frees it. The data
+-    // object keeps the data alive for as long as drop targets can query it.
++/// A link is both an Internet shortcut and ordinary Unicode text. Each format owns its memory.
++fn link_drag_formats(url: &str) -> Result<DragFormats> {
++    use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
++    let wide: Vec<u16> = url.encode_utf16().chain([0]).collect();
++    // SAFETY: the format name is a static terminated string. Each moveable allocation holds
++    // the full text and its terminator. The owner frees the block if setting the data fails.
++    unsafe {
++        let link = RegisterClipboardFormatW(w!("UniformResourceLocatorW"));
++        anyhow::ensure!(link != 0, "cannot register URL clipboard format");
++        let mut formats = Vec::new();
++        for format in [link as u16, CF_UNICODETEXT.0] {
++            let global = Owned::new(GlobalAlloc(GMEM_MOVEABLE, std::mem::size_of_val(wide.as_slice()))?);
++            let ptr = GlobalLock(*global);
++            anyhow::ensure!(!ptr.is_null(), "GlobalLock returned null");
++            std::ptr::copy_nonoverlapping(wide.as_ptr(), ptr.cast::<u16>(), wide.len());
++            GlobalUnlock(*global).ok();
++            formats.push((format, global));
++        }
++        Ok(formats)
++    }
++}
++
++/// Runs the OS drag loop for files or a page address.
++fn start_native_drag(hwnd: HWND, formats: DragFormats) -> Result<DROPEFFECT> {
++    // SAFETY: `hwnd` belongs to this window. Each global is valid for its format, and a
++    // successful SetData transfers ownership to the data object for the full drag.
+     unsafe {
+         let data_object: IDataObject = SHCreateDataObject(None, None, None::<&IDataObject>)?;
+-        let format = FORMATETC {
+-            cfFormat: CF_HDROP.0,
+-            ptd: std::ptr::null_mut(),
+-            dwAspect: DVASPECT_CONTENT.0,
+-            lindex: -1,
+-            tymed: TYMED_HGLOBAL.0 as _,
+-        };
+-        let medium = STGMEDIUM {
+-            tymed: TYMED_HGLOBAL.0 as _,
+-            u: STGMEDIUM_0 { hGlobal: *global },
+-            pUnkForRelease: std::mem::ManuallyDrop::new(None),
+-        };
+-        data_object.SetData(&format, &medium, true)?;
+-        // `SetData` took ownership of the handle and frees it when the data object is released.
+-        // Dropping `global` would free it while drop targets can still read it.
+-        std::mem::forget(global);
++        for (format_id, global) in formats {
++            let format = FORMATETC {
++                cfFormat: format_id,
++                ptd: std::ptr::null_mut(),
++                dwAspect: DVASPECT_CONTENT.0,
++                lindex: -1,
++                tymed: TYMED_HGLOBAL.0 as _,
++            };
++            let medium = STGMEDIUM {
++                tymed: TYMED_HGLOBAL.0 as _,
++                u: STGMEDIUM_0 { hGlobal: *global },
++                pUnkForRelease: std::mem::ManuallyDrop::new(None),
++            };
++            data_object.SetData(&format, &medium, true)?;
++            // `SetData` took ownership of the handle and frees it when the data object is released.
++            // Dropping `global` would free it while drop targets can still read it.
++            std::mem::forget(global);
++        }
+         Ok(SHDoDragDrop(
+             Some(hwnd),
+             &data_object,
+@@ -3617,6 +3656,16 @@ mod tests {
+         assert_eq!(border(16, 8, 20, -3).sides(), (16, 0, 0, 8));
+     }
+ 
++    #[test]
++    fn dragged_link_has_separate_url_and_unicode_text_blocks() {
++        use windows::Win32::System::Ole::CF_UNICODETEXT;
++        let formats = super::link_drag_formats("https://example.org/пример").unwrap();
++        assert_eq!(formats.len(), 2);
++        assert_ne!(formats[0].0, CF_UNICODETEXT.0);
++        assert_eq!(formats[1].0, CF_UNICODETEXT.0);
++        assert_ne!(formats[0].1.0, formats[1].1.0);
++    }
++
+     #[test]
+     fn test_drop_files_global_round_trips_paths() {
+         let paths = FileDragPaths::new([
+diff --git a/gpui_platform_windows/src/window/events.rs b/gpui_platform_windows/src/window/events.rs
+index d8959d35b..de3e9029a 100644
+--- a/gpui_platform_windows/src/window/events.rs
++++ b/gpui_platform_windows/src/window/events.rs
+@@ -31,7 +31,7 @@ use crate::util::{HiLoWord, configure_dwm_dark_mode, logical_point, system_appea
+ use crate::window_identity::clear_window_app_identity;
+ use crate::window::{
+     CaptionButton, CaptionButtonPress, WindowsWindowInner, WindowsWindowState,
+-    is_window_presentable, start_file_drag,
++    is_window_presentable, start_native_drag,
+ };
+ use gpui::*;
+ 
+@@ -1580,8 +1580,8 @@ impl WindowsWindowInner {
+     }
+ 
+     fn handle_start_external_drag(self: &Rc<Self>, handle: HWND) -> Option<isize> {
+-        let global = self.state.pending_external_drag.take()?;
+-        start_file_drag(handle, global).log_err();
++        let formats = self.state.pending_external_drag.take()?;
++        start_native_drag(handle, formats).log_err();
+         // GPUI handed its drag to the platform when it accepted this drag, and only `Ended`
+         // gives it back. When this message is handled in a nested message loop while the
+         // input callback is running, deliver `Ended` once that update completes instead.

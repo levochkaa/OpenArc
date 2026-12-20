@@ -3625,6 +3625,11 @@ impl Window {
         self.platform_window.start_window_move()
     }
 
+    /// Drags a single page address out of the window while the pointer is held.
+    pub fn start_link_drag(&self, url: &str) -> bool {
+        !url.is_empty() && !url.contains(['\0', '\r', '\n']) && self.platform_window.start_link_drag(url)
+    }
+
     /// Drags files out of the window while the left button is held, as the platform drags files (X11's XDnD):
     /// into other apps, and into the window's own native views that take drops. False where the platform cannot.
     pub fn start_file_drag(&self, paths: Vec<std::path::PathBuf>) -> bool {

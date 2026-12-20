@@ -204,9 +204,9 @@ struct WindowsWindowState {
     hwnd: HWND,
     a11y: A11yState,
     mouse_position: Cell<Point<Pixels>>,
-    /// The `CF_HDROP` data of a drag that `start_external_drag` accepted, waiting for
+    /// The clipboard formats and data of a drag that `start_external_drag` accepted, waiting for
     /// `WM_GPUI_START_EXTERNAL_DRAG` to start the OS drag outside of GPUI's update.
-    pending_external_drag: RefCell<Option<Owned<HGLOBAL>>>,
+    pending_external_drag: RefCell<Option<DragFormats>>,
 }
 
 pub(crate) struct WindowsWindowInner {
@@ -1036,6 +1036,29 @@ impl Drop for WindowsWindow {
     }
 }
 
+type DragFormats = Vec<(u16, Owned<HGLOBAL>)>;
+
+impl WindowsWindow {
+    fn queue_drag(&self, formats: DragFormats) -> bool {
+        self.state.pending_external_drag.replace(Some(formats));
+        // SAFETY: `self.hwnd` is this window's handle, and the message carries no pointers.
+        let posted = unsafe {
+            PostMessageW(
+                Some(self.hwnd),
+                WM_GPUI_START_EXTERNAL_DRAG,
+                WPARAM(self.resources.validation_number),
+                LPARAM(0),
+            )
+        }
+        .log_err()
+        .is_some();
+        if !posted {
+            self.state.pending_external_drag.take();
+        }
+        posted
+    }
+}
+
 impl PlatformWindow for WindowsWindow {
     fn bounds(&self) -> Bounds<Pixels> {
         self.state.bounds()
@@ -1473,22 +1496,17 @@ impl PlatformWindow for WindowsWindow {
                 return false;
             }
         };
-        self.state.pending_external_drag.replace(Some(global));
-        // SAFETY: `self.hwnd` is this window's handle, and the message carries no pointers.
-        let posted = unsafe {
-            PostMessageW(
-                Some(self.hwnd),
-                WM_GPUI_START_EXTERNAL_DRAG,
-                WPARAM(self.resources.validation_number),
-                LPARAM(0),
-            )
+        self.queue_drag(vec![(CF_HDROP.0, global)])
+    }
+
+    fn start_link_drag(&self, url: &str) -> bool {
+        match link_drag_formats(url) {
+            Ok(formats) => self.queue_drag(formats),
+            Err(error) => {
+                log::warn!("start_link_drag declined: {error:#}");
+                false
+            }
         }
-        .log_err()
-        .is_some();
-        if !posted {
-            self.state.pending_external_drag.take();
-        }
-        posted
     }
 
     fn play_system_bell(&self) {
@@ -1763,31 +1781,52 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
     }
 }
 
-/// Runs the OS drag loop for `global`, the `CF_HDROP` data built by [`drop_files_global`].
-fn start_file_drag(hwnd: HWND, global: Owned<HGLOBAL>) -> Result<DROPEFFECT> {
-    // SAFETY: `hwnd` is the source window's handle. `format` and `medium` describe `global`,
-    // a valid moveable global holding `CF_HDROP` data, and both outlive the `SetData` call.
-    // With `fRelease` set, a successful `SetData` takes ownership of `global`, so it is
-    // forgotten rather than freed; on failure `?` returns and `global` frees it. The data
-    // object keeps the data alive for as long as drop targets can query it.
+/// A link is both an Internet shortcut and ordinary Unicode text. Each format owns its memory.
+fn link_drag_formats(url: &str) -> Result<DragFormats> {
+    use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
+    let wide: Vec<u16> = url.encode_utf16().chain([0]).collect();
+    // SAFETY: the format name is a static terminated string. Each moveable allocation holds
+    // the full text and its terminator. The owner frees the block if setting the data fails.
+    unsafe {
+        let link = RegisterClipboardFormatW(w!("UniformResourceLocatorW"));
+        anyhow::ensure!(link != 0, "cannot register URL clipboard format");
+        let mut formats = Vec::new();
+        for format in [link as u16, CF_UNICODETEXT.0] {
+            let global = Owned::new(GlobalAlloc(GMEM_MOVEABLE, std::mem::size_of_val(wide.as_slice()))?);
+            let ptr = GlobalLock(*global);
+            anyhow::ensure!(!ptr.is_null(), "GlobalLock returned null");
+            std::ptr::copy_nonoverlapping(wide.as_ptr(), ptr.cast::<u16>(), wide.len());
+            GlobalUnlock(*global).ok();
+            formats.push((format, global));
+        }
+        Ok(formats)
+    }
+}
+
+/// Runs the OS drag loop for files or a page address.
+fn start_native_drag(hwnd: HWND, formats: DragFormats) -> Result<DROPEFFECT> {
+    // SAFETY: `hwnd` belongs to this window. Each global is valid for its format, and a
+    // successful SetData transfers ownership to the data object for the full drag.
     unsafe {
         let data_object: IDataObject = SHCreateDataObject(None, None, None::<&IDataObject>)?;
-        let format = FORMATETC {
-            cfFormat: CF_HDROP.0,
-            ptd: std::ptr::null_mut(),
-            dwAspect: DVASPECT_CONTENT.0,
-            lindex: -1,
-            tymed: TYMED_HGLOBAL.0 as _,
-        };
-        let medium = STGMEDIUM {
-            tymed: TYMED_HGLOBAL.0 as _,
-            u: STGMEDIUM_0 { hGlobal: *global },
-            pUnkForRelease: std::mem::ManuallyDrop::new(None),
-        };
-        data_object.SetData(&format, &medium, true)?;
-        // `SetData` took ownership of the handle and frees it when the data object is released.
-        // Dropping `global` would free it while drop targets can still read it.
-        std::mem::forget(global);
+        for (format_id, global) in formats {
+            let format = FORMATETC {
+                cfFormat: format_id,
+                ptd: std::ptr::null_mut(),
+                dwAspect: DVASPECT_CONTENT.0,
+                lindex: -1,
+                tymed: TYMED_HGLOBAL.0 as _,
+            };
+            let medium = STGMEDIUM {
+                tymed: TYMED_HGLOBAL.0 as _,
+                u: STGMEDIUM_0 { hGlobal: *global },
+                pUnkForRelease: std::mem::ManuallyDrop::new(None),
+            };
+            data_object.SetData(&format, &medium, true)?;
+            // `SetData` took ownership of the handle and frees it when the data object is released.
+            // Dropping `global` would free it while drop targets can still read it.
+            std::mem::forget(global);
+        }
         Ok(SHDoDragDrop(
             Some(hwnd),
             &data_object,
@@ -3615,6 +3654,16 @@ mod tests {
         assert_eq!(border(16, 8, 8, 0).sides(), (8, 0, 8, 8));
         // Offsets outside the frame are clamped instead of producing negative sides.
         assert_eq!(border(16, 8, 20, -3).sides(), (16, 0, 0, 8));
+    }
+
+    #[test]
+    fn dragged_link_has_separate_url_and_unicode_text_blocks() {
+        use windows::Win32::System::Ole::CF_UNICODETEXT;
+        let formats = super::link_drag_formats("https://example.org/пример").unwrap();
+        assert_eq!(formats.len(), 2);
+        assert_ne!(formats[0].0, CF_UNICODETEXT.0);
+        assert_eq!(formats[1].0, CF_UNICODETEXT.0);
+        assert_ne!(formats[0].1.0, formats[1].1.0);
     }
 
     #[test]

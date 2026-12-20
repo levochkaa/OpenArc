@@ -461,7 +461,7 @@ impl BrowserWindow {
             };
         }
         #[cfg(not(target_os = "macos"))]
-        let _ = (tab, window);
+        window.start_link_drag(tab.url());
     }
 
     // MARK: Highlights

@@ -166,7 +166,9 @@ struct Xdnd {
 #[derive(Debug)]
 pub(crate) struct XdndSource {
     window: xproto::Window,
-    /// The files as `text/uri-list`.
+    /// Links also offer the address as plain text, without the URI list's final CRLF.
+    link: bool,
+    /// Files or one page address as `text/uri-list`.
     uri_list: Vec<u8>,
     /// The window under the pointer that takes drops, and the protocol version it speaks.
     target: Option<(xproto::Window, u32)>,
@@ -187,6 +189,14 @@ enum XdndRelease {
 }
 
 impl XdndSource {
+    fn selection(&self, uri_list: bool) -> &[u8] {
+        if self.link && !uri_list {
+            self.uri_list.strip_suffix(b"\r\n").unwrap_or(&self.uri_list)
+        } else {
+            &self.uri_list
+        }
+    }
+
     fn matches(&self, window: xproto::Window, target: xproto::Window) -> bool {
         self.window == window && self.target.is_some_and(|(id, _)| id == target)
     }
@@ -954,10 +964,9 @@ impl X11Client {
         }
     }
 
-    /// Starts dragging `paths` out of `window`, whose press holds the pointer.
-    pub(crate) fn start_xdnd_source(&self, window: xproto::Window, paths: &[std::path::PathBuf]) -> bool {
+    /// Starts dragging URIs out of `window`, whose press holds the pointer.
+    pub(crate) fn start_xdnd_source(&self, window: xproto::Window, uri_list: String, link: bool) -> bool {
         let mut state = self.0.borrow_mut();
-        let uri_list: String = paths.iter().map(|path| format!("{}\r\n", file_uri(path))).collect();
         if uri_list.is_empty() {
             return false;
         }
@@ -973,6 +982,7 @@ impl X11Client {
         state.xcb_connection.flush().log_err();
         state.xdnd_source = Some(XdndSource {
             window,
+            link,
             uri_list: uri_list.into_bytes(),
             target: None,
             accepted: false,
@@ -1001,7 +1011,11 @@ impl X11Client {
                 xdnd_send(&state.xcb_connection, window, state.atoms.XdndLeave, [source_window, 0, 0, 0, 0]);
             }
             if let Some((window, version)) = target {
-                let enter = [source_window, version.min(5) << 24, state.atoms.TextUriList, 0, 0];
+                let mut enter = [source_window, version.min(5) << 24, state.atoms.TextUriList, 0, 0];
+                if state.xdnd_source.as_ref().is_some_and(|source| source.link) {
+                    enter[3] = state.atoms.TEXT_PLAIN;
+                    enter[4] = state.atoms.UTF8_STRING;
+                }
                 xdnd_send(&state.xcb_connection, window, state.atoms.XdndEnter, enter);
             }
             if let Some(source) = state.xdnd_source.as_mut() {
@@ -1085,14 +1099,19 @@ impl X11Client {
             return;
         }
         let connection = &state.xcb_connection;
-        let written = if event.target == atoms.TextUriList {
+        let mut targets = vec![atoms.TARGETS, atoms.TextUriList];
+        if source.link {
+            targets.extend([atoms.TEXT_PLAIN, atoms.UTF8_STRING]);
+        }
+        let written = if targets[1..].contains(&event.target) {
+            let bytes = source.selection(event.target == atoms.TextUriList);
             connection
                 .change_property8(
                     xproto::PropMode::REPLACE,
                     event.requestor,
                     property,
-                    atoms.TextUriList,
-                    &source.uri_list,
+                    event.target,
+                    bytes,
                 )
                 .is_ok()
         } else if event.target == atoms.TARGETS {
@@ -1102,7 +1121,7 @@ impl X11Client {
                     event.requestor,
                     property,
                     AtomEnum::ATOM,
-                    &[atoms.TARGETS, atoms.TextUriList],
+                    &targets,
                 )
                 .is_ok()
         } else {
@@ -2887,7 +2906,7 @@ fn xdnd_target_under(
 }
 
 /// A path as a `file://` URI, its bytes outside the unreserved set and `/` escaped.
-fn file_uri(path: &std::path::Path) -> String {
+pub(super) fn file_uri(path: &std::path::Path) -> String {
     use std::os::unix::ffi::OsStrExt as _;
     let mut uri = String::from("file://");
     for &byte in path.as_os_str().as_bytes() {
@@ -2904,10 +2923,10 @@ fn file_uri(path: &std::path::Path) -> String {
 mod xdnd_source_tests {
     use super::*;
 
-    #[test]
-    fn release_waits_for_the_last_status_and_drops_only_once() {
-        let mut source = XdndSource {
+    fn source() -> XdndSource {
+        XdndSource {
             window: 1,
+            link: false,
             uri_list: vec![],
             target: Some((2, 5)),
             accepted: true,
@@ -2915,7 +2934,23 @@ mod xdnd_source_tests {
             pending: None,
             released: None,
             dropped: false,
+        }
+    }
+
+    #[test]
+    fn a_link_has_a_uri_list_and_plain_text_without_a_line_break() {
+        let source = XdndSource {
+            link: true,
+            uri_list: b"https://example.org/a%20b\r\n".to_vec(),
+            ..source()
         };
+        assert_eq!(source.selection(true), b"https://example.org/a%20b\r\n");
+        assert_eq!(source.selection(false), b"https://example.org/a%20b");
+    }
+
+    #[test]
+    fn release_waits_for_the_last_status_and_drops_only_once() {
+        let mut source = source();
         assert!(!source.matches(1, 3));
         assert!(!source.matches(3, 2));
         assert!(source.matches(1, 2));

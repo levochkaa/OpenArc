@@ -1509,6 +1509,10 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn can_start_external_drag(&self) -> bool {
         false
     }
+    /// Starts a native drag of a URL, with a text alternative for drop targets such as editors.
+    fn start_link_drag(&self, _url: &str) -> bool {
+        false
+    }
     fn start_external_drag(&self, _payload: &ExternalDragPayload) -> bool {
         false
     }
