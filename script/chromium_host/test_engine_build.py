@@ -72,6 +72,33 @@ class EngineBuild(unittest.TestCase):
         self.invoke("build", "mac")
         self.assertTrue((out / ".openarc-layer").is_file())
 
+    def test_windows_arm64_snapshot_uses_target_instructions_on_linux(self):
+        arm = self.src / "build/config/arm.gni"
+        arm.parent.mkdir(parents=True)
+        arm.write_text('if ((is_android || is_linux) && target_cpu == "arm64") {')
+        snapshot = self.src / "v8/gni/snapshot_toolchain.gni"
+        snapshot.parent.mkdir(parents=True)
+        snapshot.write_text('if (is_win && v8_current_cpu == "arm64") {')
+        self.invoke("gen", "win-arm64")
+        out = self.src / "out/OpenArc_win_arm64"
+        flags = "defines = -DV8_TARGET_ARCH_ARM64 -DV8_TARGET_OS_WIN"
+        for prefix in ["", "clang_x64", "clang_x64_v8_arm64"]:
+            path = out / prefix / "obj/v8/v8_base_without_compiler.ninja"
+            path.parent.mkdir(parents=True)
+            path.write_text(flags if prefix != "clang_x64" else "defines = -DV8_TARGET_ARCH_X64")
+        # Both directories can survive an incremental build. Only the rule tells which ran.
+        rule = out / "toolchain.ninja"
+        command = "  command = run.py ./clang_x64/mksnapshot --target_arch=arm64 --startup_blob snapshot_blob.bin"
+        rule.write_text(command)
+        self.invoke("build", "win-arm64", success=False)
+        self.assertIn('host_os == "win"', snapshot.read_text())
+        self.assertIn('target_os != "win"', arm.read_text())
+        rule.write_text(command.replace("clang_x64/", "clang_x64_v8_arm64/"))
+        path.write_text(flags + " -DV8_ENABLE_CONTROL_FLOW_INTEGRITY")
+        self.invoke("build", "win-arm64", success=False)
+        path.write_text(flags)
+        self.invoke("build", "win-arm64")
+
     def test_generation(self):
         self.key.write_text("test_marker-1\n")
         self.key.chmod(0o600)

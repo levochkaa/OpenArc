@@ -273,7 +273,12 @@ EOF
 # An incremental build can reuse GN files from an older crossfix. Verify both toolchains
 # after Ninja regenerates them, before marking the build current or packaging it.
 check_snapshot_abi() {
-  [[ "$TARGET" == mac ]] || return 0
+  [[ "$TARGET" == mac || "$TARGET" == win-arm64 ]] || return 0
+  if [[ "$TARGET" == win-arm64 ]]; then
+    # Stale ninja files for both host toolchains can survive a switch.
+    grep -Eq 'command = .*/clang_x64_v8_arm64/mksnapshot .*snapshot_blob[.]bin' "$SRC/$OUT/toolchain.ninja" ||
+      die "V8 snapshot_blob.bin needs the ARM64 generator; run prepare and build"
+  fi
   local dir file flags=()
   for dir in clang_x64_v8_arm64/obj obj; do
     file="$SRC/$OUT/$dir/v8/v8_base_without_compiler.ninja"
@@ -294,7 +299,7 @@ prepare() {
   fi
   if [[ "$TARGET" != linux ]]; then
     step "cross-build fixes"
-    python3 "$TOOLS_DIR/crossfix.py" "$SRC" "$LAYER_TARGET"
+    python3 "$TOOLS_DIR/crossfix.py" "$SRC" "${TARGET%-x64}"
   fi
   apply_layer
   gen
@@ -305,8 +310,8 @@ build() {
   [[ -f "$SRC/$OUT/args.gn" ]] || die "no $OUT; run prepare"
   # Pick up a key added, rotated or removed since prepare, keeping the other GN settings.
   python3 "$TOOLS_DIR/engine_args.py" "$SRC/$OUT/args.gn" build
-  if [[ "$TARGET" == mac ]]; then
-    python3 "$TOOLS_DIR/crossfix.py" "$SRC" "$LAYER_TARGET"
+  if [[ "$TARGET" == mac || "$TARGET" == win-arm64 ]]; then
+    python3 "$TOOLS_DIR/crossfix.py" "$SRC" "${TARGET%-x64}"
   fi
   apply_layer
   [[ "$LAYER_TARGET" == win ]] && win_env
@@ -381,11 +386,11 @@ package_files() {
 
 package() {
   require_checkout
+  check_snapshot_abi
   if ! is_mac; then
     package_files
     return
   fi
-  check_snapshot_abi
   local framework="$SRC/$OUT/$FRAMEWORK"
   [[ -d "$framework" ]] || die "no built framework at $framework"
   step "package $FRAMEWORK"

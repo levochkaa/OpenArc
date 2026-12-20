@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Local edits so a mac (arm64 and x86_64) or win/x64 Chrome engine tree
+"""Local edits so a mac (arm64 and x86_64) or win (x64 and arm64) Chrome engine tree
 generates and builds on a Linux x64 host.
 
 Usage: crossfix.py CHROMIUM_SRC [TARGET]
 
-TARGET is mac, linux or win (default mac); some edits are for one target.
+TARGET is mac, linux, win or win-arm64 (default mac); some edits are for one target.
 
 Idempotent; engine_build.sh runs it before gn gen. These edits only make the
 cross build possible; they are not OpenArc changes, so they stay out of
@@ -47,6 +47,23 @@ for relative in ["chrome/BUILD.gn", "content/shell/BUILD.gn"]:
         snapshot,
         snapshot + '\n        public_deps += [ "//v8:run_mksnapshot_default" ]',
         "//v8:run_mksnapshot_default",
+    )
+
+if target == "win-arm64":
+    # Windows on a Windows host can use its host snapshot toolchain. The Linux x64
+    # host toolchain emits x64 builtins even with --target_arch=arm64. Use V8's
+    # Linux arm64 simulator toolchain and match the Windows target's return PCs.
+    edit(
+        "v8/gni/snapshot_toolchain.gni",
+        'if (is_win && v8_current_cpu == "arm64")',
+        'if (is_win && host_os == "win" && v8_current_cpu == "arm64")',
+        'is_win && host_os == "win" && v8_current_cpu == "arm64"',
+    )
+    edit(
+        "build/config/arm.gni",
+        'if ((is_android || is_linux) && target_cpu == "arm64")',
+        'if ((is_android || (is_linux && target_os != "win")) && target_cpu == "arm64")',
+        'is_linux && target_os != "win"',
     )
 
 # A native Mac build names its context snapshot per architecture

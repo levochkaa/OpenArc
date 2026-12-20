@@ -21,6 +21,13 @@ class ChromiumManifest(unittest.TestCase):
             credits.write_text("credits")
             (src / ".openarc-engine-base").write_text(TAG)
             (out / "locales").mkdir()
+            if target == "win-arm64":
+                (out / "toolchain.ninja").write_text(
+                    "  command = run.py ./clang_x64_v8_arm64/mksnapshot --startup_blob snapshot_blob.bin")
+                for prefix in ["", "clang_x64_v8_arm64"]:
+                    rules = out / prefix / "obj/v8/v8_base_without_compiler.ninja"
+                    rules.parent.mkdir(parents=True)
+                    rules.write_text("defines = -DV8_TARGET_ARCH_ARM64")
             for name in ("chrome.exe", "chrome.dll", "chrome", "resources.pak", "locales/en-US.pak", ".openarc-layer"):
                 (out / name).write_text("fixture")
             if target != "linux" and renderer is not None:
