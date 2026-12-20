@@ -71,6 +71,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/devices", post(register_device))
         .route("/v1/sync/push", post(push))
         .route("/v1/sync/pull", post(pull))
+        .route("/v1/sync/site-searches", post(site_searches))
         .route("/v1/shares", post(publish_share).get(list_shares))
         .route("/v1/shares/{id}", get(read_share).delete(delete_share))
         .route("/s/{id}", get(share_page))
@@ -234,6 +235,15 @@ async fn pull(State(state): State<AppState>, headers: HeaderMap, JsonBody(body):
     let request = parse(&SYNC_PULL_REQUEST, body)?;
     let user_id = authorized_user(&state, &headers)?;
     Ok(created(&state.sync.pull(user_id, &request).await?))
+}
+
+async fn site_searches(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    JsonBody(body): JsonBody,
+) -> ApiResult<Response> {
+    let user_id = authorized_user(&state, &headers)?;
+    Ok(created(&state.sync.site_searches(user_id, &body.unwrap_or_default()).await?))
 }
 
 // MARK: Shares
@@ -592,6 +602,7 @@ const STATIC_ROUTES: &[&str] = &[
     "/v1/devices",
     "/v1/sync/push",
     "/v1/sync/pull",
+    "/v1/sync/site-searches",
     "/appcast.xml",
     "/updates/appcast.xml",
     "/appcast-beta.xml",

@@ -249,6 +249,35 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         default:
           $ref: "#/components/responses/Error"
+  /v1/sync/site-searches:
+    post:
+      operationId: exchangeSiteSearches
+      tags: [Sync]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [deviceID, upsert, removed]
+              properties:
+                deviceID: { type: string, format: uuid }
+                upsert:
+                  type: array
+                  items: { $ref: "#/components/schemas/SiteSearch" }
+                removed:
+                  type: array
+                  items: { type: string, format: uuid }
+      responses:
+        "201":
+          description: All live custom site searches in this account.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SiteSearch" }
   /v1/sync/pull:
     post:
       operationId: pullSync
@@ -549,6 +578,15 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
   schemas:
+    SiteSearch:
+      type: object
+      required: [id, name, keyword, urlTemplate]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        keyword: { type: string }
+        urlTemplate: { type: string }
+        colorHex: { type: string }
     ShareItem:
       type: object
       description: >-

@@ -130,6 +130,23 @@ describe("PostgreSQL sync convergence over authenticated localhost HTTP", {
   registerActivitySyncTests({ pool: () => pool, account, post, startServerProcess });
   registerExpirySyncTests({ pool: () => pool, account, post, startServerProcess });
   registerBoostSyncTests({ pool: () => pool, account, post });
+
+  it("syncs custom sites across devices, keeps accounts separate and remembers deletions", async () => {
+    const [a, b] = (await account()).devices;
+    const [other] = (await account()).devices;
+    const site = { id: randomUUID(), keyword: "docs", name: "Docs", urlTemplate: "https://example.org/search?q=%s" };
+    const sync = (device: typeof a, upsert: typeof site[] = [], removed: string[] = []) =>
+      post("/v1/sync/site-searches", device.token, { deviceID: device.id, upsert, removed });
+    assert.deepEqual(await sync(a, [site]), [site]);
+    assert.deepEqual(await sync(b), [site]);
+    assert.deepEqual(await sync(other), []);
+    const edited = { ...site, name: "Guides" };
+    assert.deepEqual(await sync(b, [edited]), [edited]);
+    assert.deepEqual(await sync(a), [edited]);
+    assert.deepEqual(await sync(a, [], [site.id]), []);
+    assert.deepEqual(await sync(b, [site]), []);
+    assert.deepEqual(await sync(other, [site]), [site]);
+  });
   registerMobileTabSyncTests({ pool: () => pool, account, post });
   registerSignInTests({ pool: () => pool, startServer: (extra) => startSyncServer(testDatabaseURL!, extra) });
   registerShareTests({

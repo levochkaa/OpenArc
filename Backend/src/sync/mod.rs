@@ -7,6 +7,7 @@ mod events;
 mod folders;
 mod mobile_tabs;
 mod operations;
+mod site_searches;
 mod store;
 
 pub use events::{Outcome, SyncEvent, legacy_events, v4_event};
