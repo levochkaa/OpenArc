@@ -2,6 +2,7 @@
 
 import AppKit
 import Foundation
+import JavaScriptCore
 import Testing
 
 // MARK: - AgentPage
@@ -218,6 +219,57 @@ private func clickCheck(_ expression: String, answer: [String: Any]?) -> Any? {
         }
         #expect(error?.message.hasPrefix(#"#go is covered by dialog "Cookies"."#) == true)
         #expect(mouseEvents(driver).filter { $0["type"] as? String == "mousePressed" }.isEmpty)
+    }
+
+    @Test func actionSetupRunsAsOneExpression() async throws {
+        let (service, driver) = makeAgent(.scriptsOnly, script: elementCenter)
+        _ = try await service.handle(method: "click", params: ["selector": "#go"])
+        let scripts = driver.devToolsCalls.compactMap { $0.params["expression"] as? String }
+        let setup = try #require(scripts.first { $0.contains("new MutationObserver") })
+        let context = try #require(JSContext())
+        context.evaluateScript("""
+        var window = this, document = {}, performance = {now: () => 0};
+        var observing = false;
+        class MutationObserver { observe() { observing = true; } }
+        """)
+        context.evaluateScript("Promise.resolve((\(setup)))")
+        #expect(context.exception == nil)
+        #expect(context.evaluateScript("observing && typeof confirm === 'function'")?.toBool() == true)
+    }
+
+    @Test(arguments: [1, 2]) func aQueuedClickWaitsForTheLastRelease(count: Int) throws {
+        let context = try #require(JSContext())
+        let watch = coreAgentQuietWatchScript(key: "watch", captureLinks: false)
+        let poll = coreAgentQuietSettleScript(key: "watch", quietMs: 30, idleMs: 15)
+        context.evaluateScript("""
+        var window = this, parent = window, now = 0, performance = {now: () => now};
+        var document = {elementFromPoint: () => target};
+        var target = {getAttribute: () => null, getRootNode: () => document};
+        var listeners = {};
+        function addEventListener(name, handler) { listeners[name] = handler; }
+        function removeEventListener(name) { delete listeners[name]; }
+        class MutationObserver { observe() {} disconnect() {} }
+        \(watch);
+        (\(coreAgentClickCheckFunction())).call(target, 10, 20, 'watch', \(count));
+        """)
+        for _ in 0..<count {
+            context.evaluateScript("now += 44")
+            #expect(context.evaluateScript("\(poll).done")?.toBool() == false)
+            context.evaluateScript("listeners.mouseup({button: 0})")
+        }
+        #expect(context.evaluateScript("\(poll).done")?.toBool() == false)
+        context.evaluateScript("now += 15")
+        #expect(context.evaluateScript("\(poll).done")?.toBool() == true)
+        #expect(context.evaluateScript("!listeners.mouseup && !window.watch")?.toBool() == true)
+        #expect(context.exception == nil)
+    }
+
+    @Test func pageScriptsParseAsExpressions() throws {
+        let context = try #require(JSContext())
+        for script in [BrowserPageToolsScript.jsonViewer, BrowserPageToolsScript.setAdaptiveDarkMode(true)] {
+            context.evaluateScript("() => (\n\(script)\n)")
+            #expect(context.exception == nil)
+        }
     }
 
     @Test(arguments: AgentPage.allCases) func anActionReportsTheControlsItAdded(page: AgentPage) async throws {

@@ -27,7 +27,7 @@ enum BrowserPageToolsScript {
 
     /// Turns Adaptive Dark Mode on or off in the page; answers the page's verdict.
     static func setAdaptiveDarkMode(_ on: Bool) -> String {
-        adaptiveDarkMode + "\n;\nwindow.__openArcAdaptiveDarkMode.set(\(on))"
+        adaptiveDarkMode + "\n,\nwindow.__openArcAdaptiveDarkMode.set(\(on))"
     }
 
     /// A value as a JavaScript literal.

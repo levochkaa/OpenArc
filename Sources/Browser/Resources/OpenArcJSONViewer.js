@@ -144,4 +144,4 @@
   show(true);
   viewer.shown = true;
   return true;
-})();
+})()

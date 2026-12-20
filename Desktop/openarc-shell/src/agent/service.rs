@@ -1909,12 +1909,14 @@ async fn click_point(
     target: &Target,
     page: PageId,
     node: &Value,
+    count: i64,
 ) -> Result<(f64, f64), String> {
     let mut point = center(cx, page, node).await?;
     let start = Instant::now();
     let mut scrolled = false;
     loop {
-        let check = call(cx, page, &report::click_check_function(), vec![point.0.into(), point.1.into()], node).await?;
+        let args = vec![point.0.into(), point.1.into(), quiet_key().into(), count.into()];
+        let check = call(cx, page, &report::click_check_function(), args, node).await?;
         if check.get("disabled").and_then(Value::as_bool) == Some(true) {
             if start.elapsed().as_secs_f64() >= ENABLED_LIMIT {
                 return Err("That control is disabled. Fill what the form still needs first.".into());
@@ -1973,7 +1975,7 @@ async fn click_node(
         call(cx, page, &core::click_script(), vec![count.into()], node).await?;
         return Ok(summary(cx, &target.tab.id).into());
     }
-    let (x, y) = click_point(cx, params, target, page, node).await?;
+    let (x, y) = click_point(cx, params, target, page, node, count).await?;
     let mut events = vec![("mouseMoved", 0, 0)];
     for click in 1..=count {
         events.push(("mousePressed", 1, click));
@@ -2571,7 +2573,7 @@ async fn reporting(
         cx.update_global::<Agents, _>(|agents, _| agents.service.sessions.owns(session, &target.tab.id))
     });
     let combined_setup = format!(
-        "({});({});0",
+        "({}, {}, 0)",
         report::quiet_watch_script(quiet_key(), owner.is_some()),
         report::dialog_shim_script(dialog_key())
     );

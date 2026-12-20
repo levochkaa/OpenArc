@@ -60,10 +60,10 @@ extension BrowserAgentService {
             focusEmulatedTabs.insert(tab.id)
         }
         // Watching starts before the action, so the requests it sends count, and so do its dialogs.
-        // Combine both setup scripts into one round-trip.
+        // Ladybird evaluates a single expression. A statement list takes its console fallback after a timeout.
         let watchScript = coreAgentQuietWatchScript(key: quietKey, captureLinks: false)
         let dialogScript = coreAgentDialogShimScript(key: dialogKey)
-        _ = try? await run(model, tab.id, script: "(\(watchScript));(\(dialogScript));0")
+        _ = try? await run(model, tab.id, script: "(\(watchScript), \(dialogScript), 0)")
         var result: [String: Any]
         do {
             var pinned = params
@@ -203,6 +203,7 @@ extension BrowserAgentService {
         _ params: [String: Any],
         _ model: BrowserChromeModel,
         _ tabID: String,
+        count: Int,
     ) async throws -> (x: Double, y: Double) {
         var point = try await center(of: target, model, tabID)
         let start = Date()
@@ -210,7 +211,7 @@ extension BrowserAgentService {
         while true {
             let check = try await call(
                 coreAgentClickCheckFunction(),
-                arguments: [point.x, point.y],
+                arguments: [point.x, point.y, quietKey, count],
                 on: target,
                 model,
                 tabID,

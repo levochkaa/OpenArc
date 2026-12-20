@@ -562,7 +562,7 @@ struct BrowserAgentError: Error {
             _ = try await call(BrowserAgentSnapshot.clickScript, arguments: [count], on: target, model, tab.id)
             return pageSummary(model, tab.id)
         }
-        let point = try await clickPoint(of: target, params, model, tab.id)
+        let point = try await clickPoint(of: target, params, model, tab.id, count: count)
         var events = [("mouseMoved", 0, 0)]
         for click in 1...count {
             events += [("mousePressed", 1, click), ("mouseReleased", 0, click)]

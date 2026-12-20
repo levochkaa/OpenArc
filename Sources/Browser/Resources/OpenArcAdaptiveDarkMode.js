@@ -1228,4 +1228,4 @@
     if (transparent / total > 0.15) return dark / opaque > 0.5 && colorful / opaque < 0.35;
     return colorful / opaque < 0.12 && light / opaque > 0.55 && dark / opaque > 0.06 && buckets.size <= 24;
   }
-})();
+})()

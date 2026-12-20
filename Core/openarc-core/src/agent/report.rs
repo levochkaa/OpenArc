@@ -395,6 +395,17 @@ pub fn quiet_watch_script(key: String, capture_links: bool) -> String {
         r"(() => {{
   if (window[{key}]) window[{key}].stop();
   const state = {{last: performance.now(), pending: 0, mutated: 0}};
+  // An engine may acknowledge queued input before the page receives it. Start the quiet window
+  // at the final release, even when no DOM change followed the press.
+  const released = event => {{
+    if (event.button !== 0 || !state.releases) return;
+    state.releases--;
+    state.last = performance.now();
+  }};
+  state.expectReleases = count => {{
+    state.releases = count;
+    window.addEventListener('mouseup', released, true);
+  }};
   // A new tab with no opener loses its source before Chromium hands it to the shell.
   // Let page handlers run first. Capture only ordinary web links, never form submissions.
   const follow = (event) => {{
@@ -433,6 +444,7 @@ pub fn quiet_watch_script(key: String, capture_links: bool) -> String {
   }};
   if (send) prototype.send = watchedSend;
   state.stop = () => {{
+    window.removeEventListener('mouseup', released, true);
     window.removeEventListener('click', follow);
     observer.disconnect();
     if (window.fetch === watchedFetch) window.fetch = fetch;
@@ -455,7 +467,8 @@ pub fn quiet_settle_script(key: String, quiet_ms: u32, idle_ms: u32) -> String {
         r"(() => {{
   const state = window[{key}];
   if (!state) return null;
-  const quiet = performance.now() - state.last;
+  // Both shells also test quiet themselves. Their usual deadline still bounds a lost release.
+  const quiet = state.releases ? 0 : performance.now() - state.last;
   const done = state.pending === 0 && (quiet >= {quiet_ms} || (state.mutated === 0 && quiet >= {idle_ms}));
   const answer = {{done, quiet, pending: state.pending, mutated: state.mutated, link: state.link || null}};
   if (done) state.stop();
@@ -721,14 +734,17 @@ pub fn file_fill_script(key: String, files_json: String) -> String {
 /// reach it, else `{disabled: true}` or `{covered: "dialog \"Cookies\""}` naming what is on top.
 #[uniffi::export(name = "core_agent_click_check_function")]
 pub fn click_check_function() -> String {
-    r#"function(x, y) {
+    r#"function(x, y, quietKey, count) {
   if (this.disabled || this.getAttribute('aria-disabled') === 'true') return {disabled: true};
   // A frame's elements sit at other coordinates than the page's; the engine aims at those itself.
   if (window.parent !== window) return null;
   const root = this.getRootNode();
   const hit = (root.elementFromPoint ? root : document).elementFromPoint(x, y);
-  if (!hit || hit === this || this.contains(hit) || hit.contains(this)) return null;
-  if (this.labels && [...this.labels].some((label) => label === hit || label.contains(hit))) return null;
+  if (!hit || hit === this || this.contains(hit) || hit.contains(this) ||
+      (this.labels && [...this.labels].some((label) => label === hit || label.contains(hit)))) {
+    if (count) window[quietKey]?.expectReleases(count);
+    return null;
+  }
   const blocker = hit.closest('dialog, [role=dialog], [role=alertdialog], [aria-modal=true]') || hit;
   const role = blocker.getAttribute('role') || (blocker.tagName === 'DIALOG' ? 'dialog' : blocker.tagName.toLowerCase());
   const name = (blocker.getAttribute('aria-label') || blocker.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 60);
