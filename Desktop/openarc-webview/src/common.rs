@@ -63,9 +63,9 @@ pub(crate) mod permissions {
     }
 
     /// The web view withdrew the prompt.
-    pub fn forget(prompt: u64) {
-        MEDIA_PAGES.with_borrow_mut(|requests| requests.remove(&prompt));
-        PROMPTS.with(|prompts| prompts.borrow_mut().remove(&prompt));
+    pub fn withdraw(page: PageId, prompt: u64) {
+        answered(prompt, None);
+        emit(PageEvent::PermissionWithdrawn { page, prompt });
     }
 }
 
@@ -409,6 +409,22 @@ mod tests {
     }
 
     #[test]
+    fn replacing_one_document_invalidates_its_prompt_even_if_the_page_and_profile_stay() {
+        const PROFILE: &str = "cache/Profile 9";
+        for page in [51, 52] {
+            crate::downloads::register(page, Some(PROFILE), false);
+            permissions::ask(page, page + 10, Some(PROFILE), "https://media.test", vec!["camera".into()]);
+            assert!(crate::permission_matches(page, page + 10, PROFILE));
+        }
+        permissions::withdraw(51, 61);
+        assert!(!crate::permission_matches(51, 61, PROFILE));
+        assert!(crate::permission_matches(52, 62, PROFILE));
+        permissions::withdraw(52, 62);
+        crate::downloads::forget(51);
+        crate::downloads::forget(52);
+    }
+
+    #[test]
     fn media_requests_always_recheck_the_site_setting_after_answers_and_dismissal() {
         let ask = |prompt, kinds: &[&str]| {
             permissions::ask(
@@ -427,7 +443,7 @@ mod tests {
                 permissions::answered(101, answer);
                 assert!(!permissions::pending_media(31, 101));
                 assert_eq!(ask(102, kinds), None);
-                permissions::forget(102);
+                permissions::withdraw(31, 102);
                 assert!(!permissions::pending_media(31, 102));
             }
         }

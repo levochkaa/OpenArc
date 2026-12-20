@@ -235,8 +235,7 @@ extern "C" fn permission_requested(
     }
 }
 extern "C" fn permission_withdrawn(_: *mut c_void, page: PageId, prompt: u64) {
-    crate::permissions::forget(prompt);
-    emit(PageEvent::PermissionWithdrawn { page, prompt });
+    crate::permissions::withdraw(page, prompt);
 }
 #[allow(clippy::too_many_arguments)]
 extern "C" fn download_updated(

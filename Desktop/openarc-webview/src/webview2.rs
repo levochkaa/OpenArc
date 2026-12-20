@@ -819,6 +819,9 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
                     if let Some(args) = args {
                         let _ = args.IsNewDocument(&mut new_document);
                     }
+                    if new_document.as_bool() {
+                        withdraw_prompts(id);
+                    }
                     with_state(|state| {
                         let Some(page) = state.pages.get_mut(&id) else { return };
                         page.recovery.committed();
@@ -926,6 +929,8 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
         let _ = webview.add_ContentLoading(
             &ContentLoadingEventHandler::create(live_event!(move |sender, _| {
                 let Some(sender) = sender else { return Ok(()) };
+                // A reload can replace the document without changing its URL.
+                withdraw_prompts(id);
                 with_state(|state| {
                     if let Some(page) = state.pages.get_mut(&id) {
                         page.recovery.committed();
@@ -1695,9 +1700,8 @@ fn withdraw_prompts(id: PageId) {
         state.prompts.iter().filter(|(_, (page, ..))| *page == id).map(|(prompt, _)| *prompt).collect()
     });
     for prompt in prompts {
+        crate::permissions::withdraw(id, prompt);
         answer_permission(prompt, None);
-        crate::permissions::forget(prompt);
-        emit(PageEvent::PermissionWithdrawn { page: id, prompt });
     }
 }
 
