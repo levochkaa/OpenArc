@@ -88,7 +88,14 @@ fn from_cocoa(frame: [f32; 4], screens: &[Screen], primary_height: f32) -> Optio
         .filter(|(_, _, shared)| *shared > 0.)
         .max_by(|a, b| a.2.total_cmp(&b.2))
         .map(|(index, screen, _)| (index, screen))?;
-    Some((index, Bounds { origin: global.origin - screen.origin, size: global.size }))
+    let bounds = Bounds { origin: global.origin - screen.origin, size: global.size };
+    // Repair frames saved by a larger display or by the previous oversized first launch.
+    // Preserve intentional placement across adjacent displays when the frame still fits.
+    let visible = screen.visible;
+    if bounds.size.width > visible.size.width || bounds.size.height > visible.size.height {
+        return Some((index, super::windows::centered_in(visible, bounds.size)));
+    }
+    Some((index, bounds))
 }
 
 /// A point of `window` (from its top left) among all the displays: from the primary display's top left, y down.
@@ -273,6 +280,15 @@ mod tests {
         // Off every display, it is left out.
         assert_eq!(from_cocoa([5000., 0., 800., 600.], &screens, 1440.), None);
         assert_eq!(from_cocoa([0., 0., 0., 600.], &screens, 1440.), None);
+    }
+
+    #[test]
+    fn restore_an_oversized_window_with_the_title_bar_visible() {
+        let mut screen = screens()[0];
+        screen.area = rect(0., 0., 800., 600.);
+        screen.visible = rect(0., 0., 800., 552.);
+        let saved = to_cocoa(rect(-280., -77., 1360., 860.), screen.origin, 600.);
+        assert_eq!(from_cocoa(saved, &[screen], 600.), Some((0, screen.visible)));
     }
 
     #[test]

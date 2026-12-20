@@ -932,6 +932,8 @@ pub(crate) fn system_centered(
 /// Where `NSWindow.center` puts a window of `size` in `visible`: across the middle, a quarter of the free height above
 /// it and three quarters below, rounded down to points (so the part above rounds up).
 pub(crate) fn centered_in(visible: Bounds<Pixels>, size: gpui::Size<Pixels>) -> Bounds<Pixels> {
+    // Computing an offset from a negative remainder can put the title bar off screen.
+    let size = gpui::size(size.width.min(visible.size.width), size.height.min(visible.size.height));
     let free_width = f32::from(visible.size.width - size.width);
     let free_height = f32::from(visible.size.height - size.height);
     let below = (free_height * 0.75).floor();
@@ -3952,6 +3954,15 @@ mod tests {
         // Its top stays under the menu bar; a window taller than the area keeps its bottom at the area's.
         assert_eq!(cascaded(rect(80., -100., 1280., 820.), visible), rect(108., 30., 1280., 820.));
         assert_eq!(cascaded(rect(80., -100., 1280., 1500.), visible), rect(108., -60., 1280., 1500.));
+    }
+
+    #[test]
+    fn first_window_fits_small_work_areas() {
+        let requested = size(px(1360.), px(860.));
+        for visible in [rect(0., 0., 800., 552.), rect(-1280., 24., 1280., 720.)] {
+            assert_eq!(centered_in(visible, requested), visible);
+        }
+        assert_eq!(centered_in(rect(0., 40., 1600., 720.), requested), rect(120., 40., 1360., 720.));
     }
 
     #[test]
