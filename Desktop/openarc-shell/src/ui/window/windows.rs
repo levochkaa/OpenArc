@@ -2747,6 +2747,10 @@ fn quit(cx: &mut App) {
 /// in front quits as its Quit does, warning about open tabs and saving the session; without one, the app's front
 /// window takes the Quit action, and an app without windows quits at once.
 pub(crate) fn quit_on_request(cx: &mut App) {
+    request_quit(false, cx);
+}
+
+pub(crate) fn request_quit(restart_after_update: bool, cx: &mut App) {
     let entries: Vec<WindowHandle<BrowserWindow>> = cx
         .try_global::<Windows>()
         .map(|windows| windows.entries.iter().map(|entry| entry.handle).collect())
@@ -2757,7 +2761,7 @@ pub(crate) fn quit_on_request(cx: &mut App) {
         .find_map(|window| entries.iter().find(|entry| entry.window_id() == window.window_id()).copied())
         .or_else(|| entries.first().copied());
     if let Some(handle) = front {
-        handle.update(cx, |view, window, cx| view.quit(&super::Quit, window, cx)).ok();
+        handle.update(cx, |view, window, cx| view.request_quit(restart_after_update, window, cx)).ok();
     } else if let Some(window) = stack.first() {
         window.update(cx, |_, window, cx| window.dispatch_action(Box::new(super::Quit), cx)).ok();
     } else {

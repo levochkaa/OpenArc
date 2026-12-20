@@ -128,6 +128,9 @@ pub fn available() -> bool {
 }
 
 #[cfg(not(target_os = "macos"))]
+pub(crate) use desktop::mark_relaunch;
+
+#[cfg(not(target_os = "macos"))]
 mod desktop {
     use std::{
         path::Path,
@@ -364,6 +367,10 @@ mod desktop {
         feed.download_page(asset).map(str::to_owned)
     }
 
+    pub(crate) fn mark_relaunch(cx: &mut App) {
+        cx.global_mut::<Desktop>().relaunch = true;
+    }
+
     pub(super) fn perform_toast_action(cx: &mut App) {
         if !cx.has_global::<Desktop>() {
             return;
@@ -371,10 +378,8 @@ mod desktop {
         let desktop = cx.global_mut::<Desktop>();
         match &desktop.state {
             State::Ready(_) => {
-                desktop.relaunch = true;
-                // As ⌘Q, after the click's own window update: the windows save the session (and may ask about open
-                // tabs); the quit installs.
-                cx.defer(crate::ui::window::windows::quit_on_request);
+                // Carry Restart through the quit prompts. Only the accepted request may set relaunch.
+                cx.defer(|cx| crate::ui::window::windows::request_quit(true, cx));
             }
             State::Notice(page) => {
                 let page = page.clone();
@@ -424,7 +429,7 @@ mod desktop {
                     return false;
                 }
                 log::info!("installing the downloaded update while the computer is idle");
-                cx.global_mut::<Desktop>().relaunch = true;
+                mark_relaunch(cx);
                 crate::ui::window::windows::quit_for_update(cx);
                 true
             });
