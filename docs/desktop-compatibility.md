@@ -611,3 +611,61 @@ a favicon. Check for a common scale and a stable vertical baseline.
 
 The Linux captures cover X11 at 1× only. The second drop and press animation
 were checked on Linux only.
+
+## Desktop checks on 20–21 December 2026
+
+For a repeatable engine switch, keep a pinned tab, a nested folder and temporary tabs in the fixture.
+Compare tab IDs, URLs, placement, the selected Space and the visible engine at each step. A tab count
+alone missed a duplicated launch address. On Windows the page shortcut fixture verifies the engine
+before passing the first key. The first Ctrl+, belongs to the page and the second opens Settings.
+
+| System | Observed result | Remaining coverage |
+| --- | --- | --- |
+| macOS 26.7.1, Apple Silicon | On 885446323 the 684-step background run completed. The menus disagreed with the reference and the agent returned one extra command. On d343198b0 the 19-step rerun with an isolated starting tab matched menu entries after a crash, docking tools and moving a tab. | Review screenshot differences and foreground input separately. A background launch cannot verify foreground focus. |
+| macOS 13.7.4, Apple Silicon VM | On d343198b0 WebKit ran JavaScript on a local page. Chromium crashed six renderers in V8. After c1759ef80 the signed dcda164cb build rendered the same file and loopback page. Both Chromium and WebKit ran a callback, a dynamic import and WebAssembly. The guest recorded no new dumps. Requesting Ladybird below its minimum OS launched Chromium. | A universal framework alone does not establish Intel runtime support. |
+| Windows 11 x64, 150%, isolated desktop | On aaa259b50 the Chromium, WebView2 and Ladybird keyboard sequences passed. The engine switch preserved nine tabs. The updater suite passed 11 tests. | Real installer upgrade, foreground composition, IME and additional scaling factors. |
+| Windows 11 ARM64, QEMU with HVF | On aaa259b50 the clean guest reported a missing VCRUNTIME140.dll. With the ARM64 runtime, WebView2 rendered JavaScript and canvas on NTFS. On dcda164cb the caption fit at 800×600, but four of nine sidebar transitions left a button highlighted. On 6aba88546 all nine cleared and both pointer re-entry checks passed. | Chromium could not launch a renderer from either read-only media or NTFS. The NTFS diagnostic run reported error 7 and twelve launch failures with code 71. Native hardware and a clean installer run remain outstanding. |
+| Ubuntu 22.04 x86_64, WSL2 | WebKitGTK and Ladybird switches each passed five checks on Xvfb and nested XWayland. On 52368cfb8 a second click on the checked engine reopened the restart dialog after Cancel. Retry restored both tabs with the unsaved tab selected. | Physical displays, native Wayland and GPU composition need their own runs. |
+
+On f117e4c12 the signed arm64 build passed strict signature verification and 746 shell tests.
+For the site controls replay, start with `blocked-page-open` and `blocked-page` before
+`site-controls-page-open`. A fresh run starting on Green instead of Blocked produced a 52.7%
+difference. All eight steps reported zero difference with the same initial page. The panel
+opened, closed on Escape and opened again. Inspect the motion strips separately.
+
+An extension's active-tab query can succeed while its panel remains visible. Verify both native
+window IDs before Escape. After the key, require the owner to remain, the panel to disappear and
+the shell to report that Escape closed it. On a background run, moving focus to a window can
+dismiss the popup before the key is delivered. Keep older reports without a dismissal reason
+under review even if the panel disappeared.
+
+On d3f32e10a the signed arm64 build passed the Debug suite and 747 shell tests. A press outside
+the extension's button no longer suppresses a quick click on the button. Both focused-page runs
+opened the extension and returned the tab title. Targeting the panel in the background resulted
+in `window_not_key`. Targeting its owner left the browser open and removed the panel, but the
+shell recorded no Escape dismissal. This remains a failed keyboard check. Repeat with the panel
+holding real keyboard focus and check a second press on its pinned button.
+
+For a Windows pointer check, hide the sidebar and leave the pointer on its button for 0.25–0.7 s.
+Move onto the native page, press Ctrl+S and check both the tooltip and the highlight. Repeat with a
+quick move (under 0.1 s) and return to the same button. Verify that hover still works on re-entry.
+
+For a profile check, assign every Space of Default to a second profile. In Profiles, select Default
+under Settings for and choose Manage Search. On 5d767043d the Mac opened a Blank Window for Default
+and kept the original saved tabs and Space assignment. Check the same action with a matching Space
+to confirm it opens a tab in that Space.
+
+On Linux use isolated X11 displays and temporary profiles for the two restart regressions.
+
+- Run `script/gpui_shell/linux_engine_restart_check.sh /path/to/openarc NEW_REPORT_DIR` with the
+  Chrome engine and shell library beside the executable. The script forces a failed save, cancels,
+  selects the same engine again and retries after restoring writes. It checks all three binary hashes.
+- Run `script/gpui_shell/linux_update_check.sh OLD.AppImage desktop-linux.json NEW_REPORT_DIR`
+  with a disposable signing key and a newer signed AppImage beside its test feed. Cancel must leave
+  the old version running. A separate acceptance run must restore the saved page in the new image.
+  The test uses a loopback server and does not publish the feed. Verify that the confirmation appears,
+  Cancel restores the page and ordinary Quit shows a second confirmation. Replaying both captured
+  sequences on d6527172f passed. Replacing any one of those three states with its predecessor failed.
+
+Keep the VM reports separate from native runs. Keep the original failures alongside reruns.
+An ARM64 cross-build, a successful process start and a rendered page are three distinct observations.
