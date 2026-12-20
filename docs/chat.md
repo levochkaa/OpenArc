@@ -94,9 +94,8 @@ The shell (`Desktop/openarc-shell/src/chat`) runs them: the agent's process with
 | Events into messages, steps and questions | `Chat/BrowserChatTranscript.swift` |
 | One chat | `Chat/BrowserChatSession.swift` |
 | Chats, sign-in, launch, prompt | `Chat/BrowserChatStore.swift` |
-| The window's panel: shown, its chat, its width | `Chat/BrowserChromeModel+Chat.swift` |
-| The panel and the conversation | `NativeUI/BrowserChatView.swift` (`BrowserChatPanelView`, `BrowserChatView`), placed by `BrowserRootView.refreshChatPanel` |
-| The panel's place | `BrowserWindowChromeLayout.chatFrame`, `chatResizeFrame` |
+| The window's panel: shown, its chat, its width, its place | `Desktop/openarc-shell/src/ui/window/chat_panel.rs`, `ui/chat.rs` |
+| The panel and the conversation | `NativeUI/BrowserChatView.swift` (`BrowserChatPanelView`, `BrowserChatView`), which the shell hosts on the Mac (`GPUIShell/BrowserGPUIChat.swift`); `ui/window/chat_view.rs` on Windows and Linux |
 | The agent's extension | `Support/ChatAgent/extensions/openarc-chat.ts` |
 
 ## Checking

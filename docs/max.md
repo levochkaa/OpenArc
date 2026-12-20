@@ -14,10 +14,9 @@ All features are off by default in Settings › Max. "Automatically turn on futu
 | The model: availability, typed answers, streamed text | `Intelligence/BrowserIntelligence.swift` |
 | Prompts and `@Generable` answers | `Intelligence/BrowserMaxTasks.swift` |
 | Page reading, trimming and checking what the model wrote | `Intelligence/BrowserMaxText.swift` |
-| A window's feature state and actions | `Intelligence/BrowserMaxCoordinator.swift` (`BrowserChromeModel.maxFeatures`) |
-| Today groups and folders | `BrowserChromeModel+TodayGroups.swift`, `Sidebar/BrowserSidebarTodayGroupHeader.swift` |
-| Cards over the window | `NativeUI/BrowserMaxOverlays.swift`, `BrowserDownloadRenameCard`, `BrowserLinkPreviewCard` |
-| Settings pane | `NativeUI/BrowserMaxSettingsViewController.swift`, `NativeUI/BrowserMaxFeaturePicture.swift` |
+| A window's feature state and actions, the cards over the window | `Desktop/openarc-shell/src/ui/window/max.rs` |
+| Today groups and folders | `Desktop/openarc-shell/src/session/today.rs`, the core's `today_groups` |
+| Settings pane | `Desktop/openarc-shell/src/ui/settings/max.rs`, `max_pictures.rs` |
 
 The model's context window is 4,096 tokens, so `BrowserMaxText.trimmed` cuts page text to about 4,500 characters. When a page has enough prose, `readableText` keeps its headings and paragraphs and drops menus and language lists.
 

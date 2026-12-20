@@ -249,7 +249,7 @@ plugins add:
   extensions (`BrowserSiteControlsNSView`; a toolbar without that place gets one at its end), tab menu items
   (`BrowserNativeSidebarNSView.tabMenu`), Settings › Plugins (a switch per plugin and its settings), themes
   (`BrowserChromeThemes`).
-- Views in `BrowserPluginViewPanel`, toasts in `BrowserPluginToast` (`NativeUI/BrowserPluginViews.swift`).
+- Views in `Desktop/openarc-shell/src/ui/plugin_view.rs`, toasts in `ui/window/plugins.rs`.
 - `tab.opening` runs in `BrowserChromeModel.createTab` (`decideTabOpening`), `link.opening` for links from other apps
   in `BrowserApplicationController.openAboutLink`.
 - `openarc plugins list|enable|disable|run`; `enable` shows the consent panel and waits for the person.

@@ -47,7 +47,7 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
   it in a tab on this engine. `openarc://credits` maps to the engine's `chrome://credits`. The layer serves the
   remaining pages (such as an Easel's or note's empty page) itself: Chrome registers `openarc` as a standard, secure,
   CORS-enabled scheme, and `openarc/scheme.mm` loads HTML provided by the app (`setSchemePageProvider:`, from the Rust
-  core's `web::internal_pages` through `BrowserSchemeHandlers.mm`). A shared page's Add to OpenArc button
+  core's `web::internal_pages` through the shell, `launch.rs` and `Desktop/openarc-chrome/shim/openarc_chrome_mac.mm`). A shared page's Add to OpenArc button
   (`openarc://share/<id>`) routes to the app and cancels navigation.
 - **OpenArc's changes to Chromium itself** (notification permission, the history database, the passkey keychain
   group, the About page's update status) are full copies of Chromium files in `Chromium/chromium_src`, which
@@ -179,7 +179,7 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
     hand-over (a frontend that came after a request stopped waiting) still dock beside the page their title names
     (`DevTools - ` and the address), in both interfaces;
   - Peek cards and small windows show a Chrome page in the card (`BrowserPeekChromePageDelegate` in
-    `BrowserTabController.mm`): a shift-click opens Peek and an
+    `Desktop/openarc-chrome/shim/openarc_chrome_mac.mm`): a shift-click opens Peek and an
     Option-Command-click a small window before Chrome turns the link into a tab (`chromePage:openURLString:…`,
     `g_page_open_url` in `patches/browser-delegate.patch`), and web sign-in windows end at the app's callback;
   - a navigation throttle hands over to the app, in any frame: a web sign-in's

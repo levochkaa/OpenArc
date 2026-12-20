@@ -6,7 +6,7 @@ This file is input for UI work. Read it before running `antislop`, which acts as
 
 OpenArc has two kinds of surface, and they follow different rules:
 
-- **Browser chrome.** This covers the sidebar, command bar, toolbar, Library, and settings. It stays native AppKit and takes its color from the user's Space colors and the system appearance; `docs/appkit-ui.md` describes it. It carries no brand color: the person's pages and Spaces are what they look at there.
+- **Browser chrome.** This covers the sidebar, command bar, toolbar, Library, and settings. The GPUI shell draws it (`docs/gpui-shell.md`), and it takes its color from the user's Space colors and the system appearance. It carries no brand color: the person's pages and Spaces are what they look at there.
 - **Branded moments.** These are the first-run welcome, the website (openarcbrowser.app), the About window, and release pages. They share the identity below, so that the app someone opens looks like the page they downloaded it from.
 
 ## Read

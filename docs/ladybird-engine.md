@@ -20,10 +20,10 @@ selecting Ladybird falls back to the Chrome engine, or to WebKit if the bundle h
 
 - **One bundle, several engines.** The app bundle carries `OpenArc Ladybird.framework` alongside the Chrome engine;
   the `ladybird` release edition omits the Chrome engine ([releasing.md](releasing.md#editions)). The app never links
-  the framework: `main()` (`Sources/Browser/BrowserMain.mm`) queries `BrowserEngineChoice` for the launch engine. For
-  Ladybird, `BrowserRunLadybirdEngine` (`Sources/Browser/LadybirdEngine/BrowserLadybirdEngineMain.mm`) `dlopen`s the
-  framework and hands the process to `OpenArcLadybirdEngineMain`, which runs until quit. Chrome's framework does not
-  load.
+  the framework: the GPUI shell, which `main()` (`Sources/Browser/BrowserMain.mm`) loads, reads the launch engine
+  (`launch.rs`). For Ladybird it runs on its own loop without Chromium, and its Mac layer `dlopen`s the framework and
+  calls `OpenArcLadybirdEngineStart` (`Desktop/openarc-chrome/shim/openarc_chrome_mac.mm`). Chrome's framework does
+  not load.
 - **The framework.** `Versions/A/OpenArc Ladybird` is OpenArc's layer linked with Ladybird's libraries;
   `Versions/A/Libraries` holds those libraries and the vcpkg ones they load (Skia, ICU, HarfBuzz, curl, FFmpeg …);
   `Versions/A/Helpers` holds Ladybird's helper processes (WebContent, RequestServer, Compositor, ImageDecoder,

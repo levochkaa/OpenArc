@@ -6,12 +6,12 @@ Tools that work on the page in front: Reader, Summarize, Adaptive Dark Mode, the
 
 | Piece | Where |
 | --- | --- |
-| Commands, availability and actions | `BrowserChromeModel+PageTools.swift` |
+| Commands, availability and actions | `Desktop/openarc-shell/src/ui/window/page_tools.rs` |
 | The page side: Reader, the Aa panel, the summary card, the video viewer, highlights | `Resources/OpenArcPageTools.js` |
-| Adaptive Dark Mode on WebKit and Ladybird | `Resources/OpenArcAdaptiveDarkMode.js`, `WebKit/BrowserWebKitPage.swift` |
+| Adaptive Dark Mode on WebKit and Ladybird | `Resources/OpenArcAdaptiveDarkMode.js`, run by the shell once a page has loaded |
 | Reader settings, the poll the page answers, the summary prompt, search results pages | `BrowserPageTools.swift` |
-| Notify Me: watches, their schedule, the checker and its notifications | `BrowserPageWatches.swift`, `NativeUI/BrowserPageWatchSheet.swift` |
-| Describe a Boost | `Intelligence/BrowserBoostWriter.swift`, `NativeUI/BrowserBoostDescriptionSheet.swift` |
+| Notify Me: watches, their schedule, the checker and its notifications | `BrowserPageWatches.swift`, `Desktop/openarc-shell/src/page_watches.rs` |
+| Describe a Boost | `Intelligence/BrowserBoostWriter.swift`, `Desktop/openarc-shell/src/ui/boost_editor.rs` |
 | Strings | `BrowserStrings+PageTools.swift` |
 
 `OpenArcPageTools.js` installs `window.__openArcMacTools` once per page. Its overlays live in a shadow root styled with constructable stylesheets (`adoptedStyleSheets`), so a page's Content Security Policy cannot block them, and build their DOM without `innerHTML`, so Trusted Types pages accept them. Its classes start with `oa-` to stay clear of the article's own. The app polls the page while Reader or the video viewer is open (`BrowserPageToolsPoll`) to learn about closes, Aa changes and a click on Summarize.
@@ -47,4 +47,4 @@ Tools that work on the page in front: Reader, Summarize, Adaptive Dark Mode, the
 
 ## Checking
 
-Unit tests: `Tests/OpenArcTests/BrowserPageToolsTests.swift` and `BrowserInstantAnswerTests.swift`. Live checks run in an isolated copy as `script/smoke_test.sh` does, driven with `openarc command <id>` (`toggleReader`, `summarizePage`, `toggleSiteDarkMode`, `watchPage`, `describeBoost`, …) and cua-driver in the background. Apple Intelligence features need it on in the Mac's System Settings.
+Unit tests: `Tests/OpenArcTests/BrowserPageToolsTests.swift` and the shell's (`ui/window/page_tools.rs`, `instant_answers.rs`). Live checks run in an isolated copy as `script/smoke_test.sh` does, driven with `openarc command <id>` (`toggleReader`, `summarizePage`, `toggleSiteDarkMode`, `watchPage`, `describeBoost`, …) and cua-driver in the background. Apple Intelligence features need it on in the Mac's System Settings.

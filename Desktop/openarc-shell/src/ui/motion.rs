@@ -1,5 +1,5 @@
-//! The chrome's timing contracts (docs/appkit-animations.md), the same curves the AppKit interface's
-//! `BrowserNativeAnimation` runs, and values that move along them.
+//! The chrome's timing contracts (docs/animations.md): their cubic curves and damped springs, and values that move
+//! along them.
 //!
 //! GPUI lays the window out every frame, so a moving thing is a value read while rendering: [`Animated`] gives
 //! the value at a moment and keeps going from where it is shown when its target changes, as AppKit's owners do.

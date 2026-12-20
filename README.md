@@ -1,6 +1,6 @@
 # OpenArc
 
-OpenArc is an open-source browser for macOS, with an app for iPhone and iPad. It runs Chromium through the Chromium Embedded Framework with a native AppKit interface. The layout centers on a workspace: a sidebar of Spaces, pinned tabs, and folders, plus a command bar and split view. Accounts are optional. With an account, Spaces, tabs, and Boosts sync across Macs, iPhones, and iPads; without one, all data stays on your device. Settings ▸ Advanced ▸ Engine can also run pages on Chrome's own framework or WebKit.
+OpenArc is an open-source browser for macOS, with an app for iPhone and iPad. Its interface is the GPUI shell, written in Rust, over OpenArc's Chrome engine, a build of Chromium. The layout centers on a workspace: a sidebar of Spaces, pinned tabs, and folders, plus a command bar and split view. Accounts are optional. With an account, Spaces, tabs, and Boosts sync across Macs, iPhones, and iPads; without one, all data stays on your device. Settings ▸ General ▸ Engine can also run pages on WebKit or Ladybird.
 
 [Lev Poznyakov](https://github.com/levochkaa) created OpenArc. Releases are on the [releases page](https://github.com/levochkaa/OpenArc/releases), and the app updates itself. The iPhone and iPad app is on the [App Store](https://apps.apple.com/app/openarc/id6832347016), and its betas are on [TestFlight](https://testflight.apple.com/join/cDCTGXg8).
 
@@ -51,7 +51,9 @@ Choose a search engine and an AI assistant separately. Turn on Ask AI First to s
 
 | Path | Contents |
 | --- | --- |
-| `Sources/Browser` | macOS app: Swift and AppKit, Objective-C++ where it talks to Chromium |
+| `Desktop` | The desktop interface, the GPUI shell: Rust, with the macOS, Windows and Linux layers under it ([docs/gpui-shell.md](docs/gpui-shell.md)) |
+| `Core` | The Rust core every platform shares: address parsing, sync rules, the session store ([docs/rust-core.md](docs/rust-core.md)) |
+| `Sources/Browser` | What the Mac app keeps in Swift and Objective-C++: the entry that loads the shell, and the system services and native views the shell calls ([docs/appkit-ui.md](docs/appkit-ui.md)) |
 | `Sources/Shared` | Page scripts and protected media code the app shares with the Chrome engine's renderer |
 | `Sources/BrowseriOS` | iPhone and iPad app, on the App Store |
 | `Chromium` | The Chrome engine: OpenArc's layer, patches and overrides for a plain Chromium checkout, and its version (`VERSION`) |

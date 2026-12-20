@@ -1,6 +1,6 @@
-# AppKit animation contracts
+# Animation contracts
 
-The reference is the last SwiftUI implementation at `1249546`, before the AppKit migration. The timing parameters below belong to specific state changes; ordinary model notifications and live sidebar resizing must not restart them.
+The timings of the browser's own interface, which the GPUI shell runs (`Desktop/openarc-shell/src/ui/motion.rs`: the cubic curves, the damped springs and the values that move along them). Each belongs to one state change; an ordinary redraw or a live sidebar resize must not restart it. [gpui-parity.md](gpui-parity.md) records how each was measured in the shell.
 
 | State change | Timing | Animated appearance or geometry |
 | --- | --- | --- |
@@ -54,10 +54,6 @@ These timings are chosen on purpose:
 
 - The command bar appears and leaves at once.
 
-`BrowserNativeAnimation` supplies the cubic easing and damped spring timing on the main run loop. The spring's response is its period parameter, not a fixed completion duration. Animation work respects Reduce Motion. Each owner retains its animation, cancels superseded work, and starts from the current displayed value.
+The spring's response is its period parameter, not a fixed completion duration. Animation work respects Reduce Motion: with it on, a state change takes its final look at once.
 
-Rows, the Space pager, the page, the sidebar, the Library and the bars move on the render server with `BrowserNativeFrameTransitions.slide`: the frame is final at once and an additive `position` animation carries the distance, so a busy main thread cannot stall them and a move made during another adds to it. The page resizes once: it stays large enough to leave no gap while it moves and takes its final size at the end. A view leaving its superview keeps its frame until the end (`slideOut`), because AppKit stops showing a view above its siblings once its frame is outside. A view whose frame lies outside a clip stops drawing its text, so a Space page on its way out stays inside the clip until the slide ends, shown at its place by a fixed additive offset. Other geometry advances as one batch on the main run loop before descendants lay out. Sidebar width remains fixed while hiding; resizing updates immediately. `BrowserNativeFrameTransitions` also prevents repeated layout passes with identical targets from snapping row/pager animations to their ends.
-
-Cmd+F uses the page rectangle in the normal and web-app roots. It follows the viewport below both toolbars and bookmarks, and stays outside extension-side-panel space.
-
-The live window verifier samples intermediate sidebar/page geometry and checks find positioning while toggling bookmarks. The general verifier uses an actual New Tab mouse click, checks the last suggestion against the viewport bottom, and exercises keyboard, focus, and dismissal. Unit tests cover animation retargeting, timing endpoints/overshoot, button release before menu actions, title truncation beside the close button, and the rendered alignment of New Tab against its plus symbol in an offscreen, never-ordered window. See [appkit-ui.md](appkit-ui.md) for the commands.
+Cmd+F uses the page rectangle in the normal and web-app windows. It follows the viewport below both toolbars and bookmarks, and stays outside extension-side-panel space.

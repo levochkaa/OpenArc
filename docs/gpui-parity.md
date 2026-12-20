@@ -2,7 +2,7 @@
 
 The [GPUI shell](gpui-shell.md) is OpenArc's interface on macOS, Windows and Linux. The Mac app's earlier AppKit
 interface was its reference for layout, input, visual states, and animation timing
-([appkit-animations.md](appkit-animations.md) records its timings); its code is gone
+([animations.md](animations.md) records its timings); its code is gone
 ([appkit-ui.md](appkit-ui.md)). The loop below plays its scenario on the shell alone. Windows and Linux use GPUI with
 platform-specific shortcuts, input, and menus.
 
@@ -144,7 +144,7 @@ background right click.
 ### Working one gap
 
 1. Take a row from the inventory below. Read the AppKit code that draws it and its line in
-   [appkit-animations.md](appkit-animations.md).
+   [animations.md](animations.md).
 2. Add the step to `SCENARIO`, and the AppKit identifiers to the GPUI elements it needs. Run it, keep the report
    as the before.
 3. Build it in the shell. Logic goes to the Rust core (`Core/openarc-core`); the shell keeps views and view models.
@@ -674,7 +674,7 @@ Learned on the way, for the loop and for GPUI:
 ## Inventory
 
 What the AppKit interface does and the GPUI shell does not, by surface. "Spec" points to the timing table in
-[appkit-animations.md](appkit-animations.md). Everything listed is missing in GPUI unless the row says otherwise.
+[animations.md](animations.md). Everything listed is missing in GPUI unless the row says otherwise.
 
 ### Window
 

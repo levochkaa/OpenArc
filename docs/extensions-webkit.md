@@ -5,9 +5,9 @@ The iPhone and iPad app and the Mac's WebKit pages run browser extensions with A
 | Surface | Sources | Installs from |
 | --- | --- | --- |
 | iPhone, iPad | Chrome Web Store, Firefox Add-ons (AMO) | Add to OpenArc on the store page |
-| Mac WebKit pages (AppKit and the GPUI shell) | the Chromium profile's extensions, AMO add-ons | Chromium; View › Add Add-on to WebKit Pages on an AMO page |
+| Mac WebKit pages (the GPUI shell) | the Chromium profile's extensions, AMO add-ons | Chromium; View › Add Add-on to WebKit Pages on an AMO page |
 
-Code: `BrowserWebExtensionPackage.swift` (CRX3 and XPI checks), `BrowserWebExtensionStore.swift` (store pages, update service, AMO records, update schedule), `BrowserWebExtensionManifest.swift` (manifest reading, prompt text, background adaptation) and `BrowserWebExtensionLibrary.swift` (files, records, the controller) are shared by both apps. iOS adds `Sources/BrowseriOS/Extensions/` and `Engine/BrowserWebKitExtensionTabs.swift`; the Mac adds `Sources/Browser/WebKit/BrowserWebKitExtensions.swift`.
+Code: `BrowserWebExtensionPackage.swift` (CRX3 and XPI checks), `BrowserWebExtensionStore.swift` (store pages, update service, AMO records, update schedule), `BrowserWebExtensionManifest.swift` (manifest reading, prompt text, background adaptation) and `BrowserWebExtensionLibrary.swift` (files, records, the controller) are shared by both apps. iOS adds `Sources/BrowseriOS/Extensions/` and `Engine/BrowserWebKitExtensionTabs.swift`; the Mac's GPUI shell runs them in its WebKit pages through `Desktop/openarc-webkit/shim/openarc_webkit_mac.m`.
 
 ## Installing
 

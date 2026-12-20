@@ -61,7 +61,7 @@ keeps playing after it closed came back through its own "back to tab".
 
 Without the app's `attach` (an app built before this), Chromium's own controls stay. While Chromium's prompt is up,
 the panel steps aside so the prompt takes the clicks. The app's side is
-`Sources/Browser/NativeUI/BrowserPictureInPictureWindow.swift`; the panel is a child window of Chromium's, so it moves
+`Desktop/openarc-shell/src/ui/pip.rs`; the panel is a child window of Chromium's, so it moves
 with it, never takes the keyboard and does not activate the app. Keyboard control stays with Chromium's window when
 it is key (Space, the arrows).
 

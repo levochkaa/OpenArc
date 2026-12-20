@@ -13,8 +13,8 @@ Follow [Building](README.md#building) in the README. The CEF build is a one-time
 
 ## Making a change
 
-- Mac UI is AppKit and iOS UI is UIKit, both in Swift 6. Use Objective-C++ only where code talks to CEF, Chromium or low-level platform APIs.
-- Keep state in models and controllers. Reuse `BrowserChromeColors`, `BrowserChromeLayout` and the shared controls in `Sources/Browser/NativeUI`. [docs/appkit-ui.md](docs/appkit-ui.md) describes the UI architecture.
+- Desktop UI (macOS, Windows, Linux) is the GPUI shell in Rust (`Desktop/openarc-shell`, [docs/gpui-shell.md](docs/gpui-shell.md)); iOS UI is UIKit in Swift 6. Use Objective-C++ only where code talks to a browser engine or low-level platform APIs.
+- The Mac app has no AppKit interface. AppKit and Swift there are only for a native view or system service the shell hosts or calls; [docs/appkit-ui.md](docs/appkit-ui.md) lists what stays, with `BrowserChromeColors`, `BrowserChromeLayout` and the shared controls in `Sources/Browser/NativeUI` for those views.
 - Write tests with Swift Testing, not XCTest. Move tests you touch to Swift Testing.
 - Resize or thumbnail images with `BrowserImageThumbnailer`.
 - Format changed Swift files with SwiftFormat and the repository's `.swiftformat`.
