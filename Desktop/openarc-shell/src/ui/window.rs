@@ -263,6 +263,27 @@ struct LivePage {
     _focus: Option<Subscription>,
 }
 
+/// Diff all visible pages, including the focused pane. Hide pages that left the window,
+/// then show newly visible ones with the selected page last. Showing a visible Chromium
+/// widget again can activate it and send a focus event back from the other pane.
+fn page_visibility_changes<'a>(
+    previous: Option<PageId>,
+    other_previous: &'a [PageId],
+    selected: Option<PageId>,
+    other_selected: &'a [PageId],
+) -> impl Iterator<Item = (PageId, bool)> + 'a {
+    let leaving = previous
+        .into_iter()
+        .chain(other_previous.iter().copied())
+        .filter(move |id| Some(*id) != selected && !other_selected.contains(id));
+    let entering = other_selected
+        .iter()
+        .copied()
+        .chain(selected)
+        .filter(move |id| Some(*id) != previous && !other_previous.contains(id));
+    leaving.map(|id| (id, true)).chain(entering.map(|id| (id, false)))
+}
+
 impl LivePage {
     fn new(
         page: PageId,
@@ -1365,6 +1386,19 @@ impl BrowserWindow {
 
     // MARK: Pages
 
+    fn show_pages(&mut self, selected: Option<PageId>, others: Vec<PageId>) {
+        for (page, hidden) in page_visibility_changes(self.shown_page, &self.pane_pages, selected, &others) {
+            if let Some(live) = self.tabs_by_page.get(&page).and_then(|tab| self.pages.get(tab)) {
+                self.engine.set_hidden(page, hidden);
+                if hidden {
+                    live.surface.hide();
+                }
+            }
+        }
+        self.shown_page = selected;
+        self.pane_pages = others;
+    }
+
     /// Shows the selected tab's page, creating it the first time, and hides the one shown before.
     fn show_current_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         #[cfg(target_os = "macos")]
@@ -1390,9 +1424,7 @@ impl BrowserWindow {
         let Some(tab) = self.session.shown_tab().cloned() else {
             self.dismiss_find_bar(cx);
             self.clear_link_status(cx);
-            if let Some(previous) = self.shown_page.take() {
-                self.engine.set_hidden(previous, true);
-            }
+            self.show_pages(None, Vec::new());
             cx.notify();
             return;
         };
@@ -1407,17 +1439,6 @@ impl BrowserWindow {
         }
         if self.shown_page != page {
             self.clear_link_status(cx);
-            // A pane of the same Split View stays shown when focus moves to another.
-            if let Some(previous) = self.shown_page.filter(|previous| !self.pane_pages.contains(previous)) {
-                self.engine.set_hidden(previous, true);
-                if let Some(live) = self.pages.values().find(|live| live.page == previous) {
-                    live.surface.hide();
-                }
-            }
-            if let Some(page) = page {
-                self.engine.set_hidden(page, false);
-            }
-            self.shown_page = page;
         }
         // The other panes of a Split View show beside it; pages no longer in it hide.
         // An expanded pane shows alone.
@@ -1431,19 +1452,10 @@ impl BrowserWindow {
         for pane in &panes {
             self.load_page(pane, false, window, cx);
             if let Some(live) = self.pages.get(pane) {
-                self.engine.set_hidden(live.page, false);
                 pane_pages.push(live.page);
             }
         }
-        for previous in std::mem::take(&mut self.pane_pages) {
-            if !pane_pages.contains(&previous) && Some(previous) != self.shown_page {
-                self.engine.set_hidden(previous, true);
-                if let Some(live) = self.pages.values().find(|live| live.page == previous) {
-                    live.surface.hide();
-                }
-            }
-        }
-        self.pane_pages = pane_pages;
+        self.show_pages(page, pane_pages);
         self.sync_note_editors(window, cx);
         self.sync_easel_editors(window, cx);
         self.sync_boost_editor(window, cx);
@@ -5883,6 +5895,28 @@ pub(crate) fn rounded_corners(backgrounds: [gpui::Rgba; 4]) -> impl IntoElement 
     gpui::canvas(|_, _, _| {}, move |bounds, _, window, _| paint_corner_paths(bounds, backgrounds.map(Some), window))
         .absolute()
         .inset_0()
+}
+
+#[cfg(test)]
+mod split_visibility_tests {
+    use super::page_visibility_changes;
+
+    #[test]
+    fn moving_focus_inside_a_split_does_not_hide_or_reactivate_either_page() {
+        assert!(page_visibility_changes(Some(1), &[2], Some(2), &[1]).next().is_none());
+        assert!(page_visibility_changes(Some(1), &[2], Some(1), &[2]).next().is_none());
+    }
+
+    #[test]
+    fn opening_expanding_and_leaving_split_only_change_affected_pages() {
+        assert_eq!(page_visibility_changes(Some(1), &[], Some(2), &[1]).collect::<Vec<_>>(), [(2, false)]);
+        assert_eq!(page_visibility_changes(Some(2), &[1], Some(1), &[]).collect::<Vec<_>>(), [(2, true)]);
+        assert_eq!(page_visibility_changes(Some(2), &[1], None, &[]).collect::<Vec<_>>(), [(2, true), (1, true)]);
+        assert_eq!(
+            page_visibility_changes(Some(3), &[], Some(2), &[1]).collect::<Vec<_>>(),
+            [(3, true), (1, false), (2, false)]
+        );
+    }
 }
 
 #[cfg(test)]
