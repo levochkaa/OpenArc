@@ -10,6 +10,23 @@ import checks
 
 
 class CheckResultsTests(unittest.TestCase):
+    def test_direct_webview_launch_restarts_and_checks_the_selected_engine(self):
+        driver = Mock(engine="webkit", site="localhost", local_site="localhost", name="linux")
+        action, verify = next(step[1:] for step in checks.webview_scenario(driver) if step[0] == "switch-to-chromium")
+        driver.command.return_value = "relaunch chrome"
+        action()
+        driver.restart_with_preferences.assert_called_once_with()
+        driver.command.return_value = "active=webkit;Green=webkit"
+        self.assertTrue(verify({}))
+        driver.command.return_value = "active=chrome;Green=chrome"
+        self.assertEqual(verify({}), [])
+        driver.command.return_value = "live chrome"
+        action()
+        driver.restart_with_preferences.assert_called_once_with()
+        driver.command.return_value = "error: unavailable"
+        with self.assertRaises(RuntimeError):
+            action()
+
     def run_steps(self, names, action):
         driver = Mock(engine="chrome")
         driver.state.return_value = {"shown": "Keys"}

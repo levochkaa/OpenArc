@@ -150,7 +150,7 @@ def control(token, action):
             except (ProcessLookupError, FileNotFoundError):
                 continue
         return
-    pattern = {"cursor": CURSOR, "web": BROWSER, "stop": f"({BROWSER}|{CHAT_WORKER}|{SERVICES})"}[action]
+    pattern = {"cursor": CURSOR, "web": BROWSER, "restart": BROWSER, "stop": f"({BROWSER}|{CHAT_WORKER}|{SERVICES})"}[action]
     pending = select.poll()
     waiting = set()
     handles = set()
@@ -192,8 +192,11 @@ def control(token, action):
     finally:
         for fd in handles:
             os.close(fd)
-    if action == "stop":
+    if action in ("restart", "stop"):
+        if action == "restart" and (not owner or launch(token) != owner or belongs(owner[1], owner)):
+            raise SystemExit("could not confirm the test browser stopped")
         receipt(token).unlink(missing_ok=True)
+    if action == "stop":
         LOCK.unlink()
 
 

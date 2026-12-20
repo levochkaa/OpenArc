@@ -53,6 +53,10 @@ class Driver:
     def start(self) -> None:
         raise NotImplementedError
 
+    def restart_with_preferences(self) -> None:
+        """Keep this run's session and services, launching without a forced engine."""
+        raise NotImplementedError
+
     def stop(self) -> list[str] | None:
         pass
 
@@ -2973,7 +2977,7 @@ def shell_ui_steps(driver: Driver, open_location) -> list[Step]:
 def webview_scenario(driver: Driver) -> list[Step]:
     """The system's web view (WebView2, WebKitGTK) as the engine pages open on: the WebKit engine's place on Windows
     and Linux, beside the launch's Chromium engine. Its pages, find, a page a page opens, the shell's location prompt,
-    a download into the run's folder, the shell's dialogs and context menu, the built-in blocker, a live switch to the
+    a download into the run's folder, the shell's dialogs and context menu, the built-in blocker, a switch to the
     Chrome engine and back."""
     site = driver.site
 
@@ -3010,7 +3014,6 @@ def webview_scenario(driver: Driver) -> list[Step]:
             return [f"no tab {title!r} among {titles(state)!r}" for title in titles_wanted if title not in titles(state)]
         return check
 
-    chromium = ["chrome"]
     local = driver.local_site
 
     def make_boost():
@@ -3067,8 +3070,11 @@ def webview_scenario(driver: Driver) -> list[Step]:
         driver.page_shortcut(0.6, 0.5, "ctrl+t")
 
     def to_chromium():
-        if driver.command("engine chrome").startswith("live"):
-            chromium[0] = "chrome"
+        answer = driver.command("engine chrome")
+        if answer == "relaunch chrome":
+            driver.restart_with_preferences()
+        elif answer != "live chrome":
+            raise RuntimeError(f"Chromium switch failed: {answer}")
 
     return [
         ("window", lambda: None, dict(shown=lambda title: bool(title), sidebar=True)),
@@ -3159,8 +3165,8 @@ def webview_scenario(driver: Driver) -> list[Step]:
         ("page-menu", lambda: driver.right_click_page(0.6, 0.5),
          lambda state: [] if state.get("menu") and "Reload" in state["menu"] else [f"menu is {state.get('menu')!r}"]),
         ("page-menu-closed", lambda: driver.key("Escape"), dict(menu=None)),
-        # Back to the Chromium engine the shell launched on (the one whose switch goes live), and to the web view.
-        ("switch-to-chromium", to_chromium, lambda state: engines(chromium[0])(state)),
+        # A direct system launch has no Chrome process. Its stored choice takes effect after restart.
+        ("switch-to-chromium", to_chromium, engines("chrome")),
         ("switch-back", lambda: driver.command("engine webkit"), engines("webkit")),
         ("webview-after-switch", open_location(f"{site}/engine-blocked.html"),
          dict(shown="Blocker ad blocked tracker blocked slot hidden")),

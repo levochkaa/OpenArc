@@ -71,6 +71,20 @@ class LinuxProcessTests(unittest.TestCase):
         self.browser(pid, pid)
         host.receipt(host.LOCK.read_text()).write_text(number + "\n" + (self.root / str(pid) / "stat").read_text())
 
+    def test_browser_restart_keeps_services_and_the_run_reservation(self):
+        self.process(10, "./openarc --no-activate")
+        self.leader(10)
+        self.browser(10, 10, flat=False)
+        self.process(11, "python3 -m http.server 47731")
+        self.process(12, "./openarc --no-activate")
+        self.browser(12, 12, flat=False)
+        with self.mock(host.signal, "pidfd_send_signal", side_effect=lambda fd, sig: (
+                self.sent.append((fd, sig)), (self.root / "10/stat").unlink())):
+            host.control(self.token, "restart")
+        self.assertEqual(self.sent, [(1010, signal.SIGTERM)])
+        self.assertTrue(host.LOCK.exists())
+        self.assertFalse(host.receipt(self.token).exists())
+
     def test_same_commands_other_runs_and_unmarked_services_survive(self):
         commands = [self.chrome + " --openarc-shell=test", "./openarc --no-activate", "python3 -m http.server 47731",
                     "python3 auth_server.py 47732", f"python3 {host.ROOT}/chat_stub.py 47758",

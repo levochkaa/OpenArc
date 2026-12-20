@@ -131,7 +131,18 @@ class Linux(Driver):
             # input method steps switch it to pinyin. GTK in Chrome talks to it over its own bus, GPUI through XIM.
             f"rm -f {IBUS}; DISPLAY={DISPLAY} DBUS_SESSION_BUS_ADDRESS=unix:path={BUS} "
             f"ibus-daemon --xim --panel=disable --daemonize --address=unix:path={IBUS}; sleep 2; "
-            f"IBUS_ADDRESS=unix:path={IBUS} timeout 10 ibus engine xkb:us::eng; "
+            f"IBUS_ADDRESS=unix:path={IBUS} timeout 10 ibus engine xkb:us::eng")
+        self.launch_browser(f"--openarc-engine={self.engine}")
+
+    def restart_with_preferences(self) -> None:
+        self.close_control()
+        self.processes("restart")
+        ssh(f": > {CONTROL}; rm -f {CONTROL}.out")
+        self.sent = 0
+        self.launch_browser("")
+
+    def launch_browser(self, engine_flag: str) -> None:
+        ssh(f"export OPENARC_TEST_RUN={self.token}; "
             f"cd {REMOTE}/linux && env DISPLAY={DISPLAY} NODEVICE_SELECT=1 OPENARC_DATA_DIR={DATA} "
             f"GTK_IM_MODULE=ibus IBUS_ADDRESS=unix:path={IBUS} XMODIFIERS=@im=ibus "
             # Every engine finds the build host's sound server (WSLg's, which plays on the laptop) through the runtime
@@ -144,7 +155,7 @@ class Linux(Driver):
             f"OPENARC_CHAT_TOKEN_URL={CHAT_TOKEN_URL} OPENARC_CHAT_ROOT={DATA}/chat "
             f"OPENARC_MAX_OPENAI_URL={MAX_OPENAI_URL} "
             f"setsid -f sh -c {shlex.quote((HERE / 'linux_session.sh').read_text())} sh "
-            f"./openarc --no-activate --openarc-engine={self.engine} --runtime-suffix=parity-check "
+            f"./openarc --no-activate {engine_flag} --runtime-suffix=parity-check "
             # Chrome loads one unpacked extension from the command line: the side panel's when its step runs.
             f"--load-extension={self.home}/openarc-desktop/"
             f"{'parity-side-panel' if self.side_panel else 'parity-extension'} "
