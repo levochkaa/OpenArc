@@ -101,7 +101,7 @@ impl ZoomNote {
     /// The panel owns the note, including the space above its page.
     pub fn render_panel(&self, dark: bool) -> Option<Div> {
         let (fill, ink) = panel_colors(dark);
-        let note = self.render(fill, ink)?;
+        let note = self.render(fill, ink)?.relative().child(crate::platform::over_pages::marker_rounded(NOTE_RADIUS));
         Some(div().absolute().top(px(PANEL_INSET)).right(px(PANEL_INSET)).child(note))
     }
 
