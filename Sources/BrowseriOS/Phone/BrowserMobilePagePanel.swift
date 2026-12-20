@@ -7,7 +7,7 @@ import UIKit
 /// The page menu that grows out of the bar: address row with navigation,
 /// tiles for page actions, Display Options that open in place, and Site
 /// Settings. The address row starts as the bar's New Tab capsule and widens
-/// once the panel is up.
+/// as the panel rises.
 final class BrowserMobilePagePanel: UIView {
     // MARK: Internal
 
@@ -70,7 +70,8 @@ final class BrowserMobilePagePanel: UIView {
 
     private(set) var isDisplayExpanded = UserDefaults.standard.bool(forKey: BrowserMobilePagePanel.expandedKey)
 
-    private let addressRow = UIView()
+    private weak var sourceBar: BrowserMobilePhoneBarView?
+    private var addressExpanded = false
     private let addressContent = UIView()
     /// Everything under the address row.
     private let body = UIView()
@@ -117,9 +118,6 @@ final class BrowserMobilePagePanel: UIView {
         siteSettingsTop + Self.rowHeight * siteRowCount
     }
 
-    /// Where the host shows in the address row, in this view's coordinates.
-    var hostFrame: CGRect { addressContent.convert(hostButton.frame, to: self) }
-
     /// The rows Display Options open, top to bottom.
     private var siteRowCount: CGFloat { if #available(iOS 18.4,*) { return 3 }
         return 2
@@ -145,13 +143,7 @@ final class BrowserMobilePagePanel: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         accessibilityIdentifier = "browser.pageMenuPanel"
-        addressRow.layer.cornerRadius = Self.rowHeight / 2
-        addressRow.layer.cornerCurve = .continuous
-        addressRow.layer.borderWidth = 1 / 3
-        addressRow.clipsToBounds = true
         addSubview(body)
-        addSubview(addressRow)
-        addressRow.addSubview(addressContent)
         self.backButton = rowButton("chevron.left", "Back", "browser.back") { [weak self] in self?.onBack?() }
         self.forwardButton = rowButton("chevron.right", "Forward", "browser.forward") { [weak self] in
             self?.onForward?()
@@ -217,8 +209,16 @@ final class BrowserMobilePagePanel: UIView {
         let width = min(bounds.width - Self.margin * 2, Self.maxContentWidth)
         let inset = ((bounds.width - width) / 2).rounded()
         body.frame = bounds
-        addressRow.frame = CGRect(x: inset, y: Self.topInset, width: width, height: Self.rowHeight)
-        addressContent.frame = addressRow.bounds
+        if let bar = sourceBar {
+            let full = CGRect(x: inset, y: Self.topInset, width: width, height: Self.rowHeight)
+            let row = bar.plusCapsule
+            row.frame = addressExpanded ? full : BrowserMobilePhoneBarView.capsuleFrame(width: bounds.width)
+            row.layer.cornerRadius = row.bounds.height / 2
+            // Clip the full row symmetrically so the host never reflows during the morph.
+            addressContent.bounds = CGRect(origin: .zero, size: full.size)
+            addressContent.center = CGPoint(x: row.bounds.midX, y: row.bounds.midY)
+            bar.plusGlyph.center = addressContent.center
+        }
         let side: CGFloat = 40
         let midY = Self.rowHeight / 2
         backButton.frame = CGRect(x: 6, y: midY - side / 2, width: side, height: side)
@@ -266,6 +266,60 @@ final class BrowserMobilePagePanel: UIView {
         siteSeparator.frame = CGRect(x: 0, y: 2 * Self.rowHeight, width: width, height: hairline)
     }
 
+    /// Move only the visible capsule. The New Tab button and its recognizers stay on the bar.
+    func takeCapsule(from bar: BrowserMobilePhoneBarView) {
+        sourceBar = bar
+        addSubview(bar.plusCapsule)
+        bar.plusCapsule.isUserInteractionEnabled = true
+        bar.plusCapsule.addSubview(addressContent)
+        setAddressExpanded(false)
+    }
+
+    func returnCapsule() {
+        addressContent.removeFromSuperview()
+        sourceBar?.restoreCapsule()
+        sourceBar = nil
+    }
+
+    func setAddressExpanded(_ expanded: Bool) {
+        guard let bar = sourceBar else { return }
+        addressExpanded = expanded
+        setNeedsLayout()
+        layoutIfNeeded()
+        let glyph = bar.plusGlyph
+        let controls = [backButton, forwardButton, copyButton, reloadButton]
+        let opacity: CGFloat = expanded ? 1 : 0
+        let duration = UIView.inheritedAnimationDuration
+        guard duration > 0 else {
+            glyph.alpha = 1 - opacity
+            addressContent.alpha = opacity
+            controls.forEach { $0.alpha = opacity }
+            body.alpha = opacity
+            return
+        }
+
+        // The centered host and the plus take turns. Keep the outer icons hidden
+        // until the capsule is wide enough to contain them.
+        UIView.animateKeyframes(
+            withDuration: duration,
+            delay: 0,
+            options: [.beginFromCurrentState, .allowUserInteraction],
+        ) {
+            UIView.addKeyframe(withRelativeStartTime: expanded ? 0 : 0.32, relativeDuration: expanded ? 0.30 : 0.55) {
+                glyph.alpha = 1 - opacity
+            }
+            UIView.addKeyframe(withRelativeStartTime: expanded ? 0.30 : 0, relativeDuration: expanded ? 0.52 : 0.32) {
+                self.addressContent.alpha = opacity
+            }
+            UIView.addKeyframe(withRelativeStartTime: expanded ? 0.93 : 0, relativeDuration: expanded ? 0.07 : 0.06) {
+                controls.forEach { $0.alpha = opacity }
+            }
+            UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: expanded ? 0.56 : 0.30) {
+                self.body.alpha = opacity
+            }
+        }
+    }
+
     /// The tile a sheet it opens grows out of.
     func tile(identifier: String) -> UIView? {
         tiles.first { $0.accessibilityIdentifier == identifier }
@@ -302,8 +356,6 @@ final class BrowserMobilePagePanel: UIView {
         reloadButton.accessibilityLabel = isLoading
             ? String(mobile: "Stop Loading")
             : String(mobile: "Reload")
-        addressRow.backgroundColor = fill
-        addressRow.layer.borderColor = border
         for button in [backButton, forwardButton, copyButton, reloadButton] {
             button.tintColor = glyph
         }

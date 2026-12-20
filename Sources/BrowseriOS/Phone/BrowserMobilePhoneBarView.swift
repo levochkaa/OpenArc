@@ -22,6 +22,12 @@ final class BrowserMobilePhoneBarView: UIView {
     let tabStack = BrowserMobileTabStackButton()
     let loadingLine = BrowserMobileLoadingLine()
     let plusButton = UIButton(type: .custom)
+    /// The button keeps its gestures while the page menu borrows its visible capsule.
+    let plusCapsule = UIView()
+    let plusGlyph = UIImageView(image: UIImage(
+        systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold),
+    ))
+
     let moreButton = UIButton(type: .custom)
     let spacesButton = UIButton(type: .custom)
     let settingsButton = UIButton(type: .custom)
@@ -71,15 +77,10 @@ final class BrowserMobilePhoneBarView: UIView {
         clipsToBounds = false
         tabStack.accessibilityIdentifier = "browser.showTabs"
         plusButton.accessibilityIdentifier = "browser.newTab"
-        plusButton.setImage(
-            UIImage(
-                systemName: "plus",
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold),
-            ),
-            for: .normal,
-        )
-        plusButton.layer.cornerRadius = Self.controlHeight / 2
-        plusButton.layer.cornerCurve = .continuous
+        plusCapsule.layer.cornerCurve = .continuous
+        plusCapsule.clipsToBounds = true
+        plusCapsule.addSubview(plusGlyph)
+        restoreCapsule()
         moreButton.accessibilityIdentifier = "browser.pageMenu"
         moreButton.setImage(
             UIImage(
@@ -122,7 +123,7 @@ final class BrowserMobilePhoneBarView: UIView {
             button.alpha = 0
             button.isUserInteractionEnabled = false
         }
-        for button in roundButtons + [plusButton] {
+        for button in (roundButtons as [UIView]) + [plusCapsule] {
             button.layer.borderWidth = 1 / 3
         }
         // Pressed, New Tab gives a little, the round buttons more and the
@@ -161,8 +162,9 @@ final class BrowserMobilePhoneBarView: UIView {
             height: BrowserMobileLoadingLine.glowAbove + BrowserMobileLoadingLine.glowBelow,
         )
         let centerY = Self.controlTopInset + Self.controlHeight / 2
-        plusButton.bounds = CGRect(x: 0, y: 0, width: Self.plusWidth, height: Self.controlHeight)
-        plusButton.center = CGPoint(x: bounds.midX, y: centerY)
+        let capsule = Self.capsuleFrame(width: bounds.width)
+        plusButton.bounds = CGRect(origin: .zero, size: capsule.size)
+        plusButton.center = CGPoint(x: capsule.midX, y: capsule.midY)
         // Beside a side inset (landscape) the side controls move in, most of
         // the inset on the left and all but 8 points of it on the right.
         let insets = sideInsets ?? (safeAreaInsets.left, safeAreaInsets.right)
@@ -193,6 +195,10 @@ final class BrowserMobilePhoneBarView: UIView {
         super.traitCollectionDidChange(previousTraitCollection)
         if #available(iOS 17, *) { return }
         applyTheme()
+    }
+
+    static func capsuleFrame(width: CGFloat) -> CGRect {
+        CGRect(x: (width - plusWidth) / 2, y: controlTopInset, width: plusWidth, height: controlHeight)
     }
 
     /// Height for the bar above `safeBottom`: room for the controls and the
@@ -241,8 +247,17 @@ final class BrowserMobilePhoneBarView: UIView {
         }
     }
 
+    func restoreCapsule() {
+        plusButton.addSubview(plusCapsule)
+        plusCapsule.isUserInteractionEnabled = false
+        plusCapsule.frame = CGRect(x: 0, y: 0, width: Self.plusWidth, height: Self.controlHeight)
+        plusCapsule.layer.cornerRadius = Self.controlHeight / 2
+        plusGlyph.center = CGPoint(x: plusCapsule.bounds.midX, y: plusCapsule.bounds.midY)
+        plusGlyph.alpha = 1
+    }
+
     private func applyTheme() {
-        for button in roundButtons + [plusButton] {
+        for button in (roundButtons as [UIView]) + [plusCapsule] {
             button.backgroundColor = BrowserMobileBackdrop.buttonFill
             button.layer.borderColor = BrowserMobileBackdrop.buttonBorder
                 .resolvedColor(with: background.contentView.traitCollection)

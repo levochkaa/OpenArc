@@ -420,10 +420,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         )
         // The suggestions keep the field's margins on either side of it.
         let column = full.insetBy(dx: -Self.margin, dy: 0)
-        let capsule = CGRect(
-            x: (bounds.width - BrowserMobilePhoneBarView.plusWidth) / 2, y: BrowserMobilePhoneBarView.controlTopInset,
-            width: BrowserMobilePhoneBarView.plusWidth, height: BrowserMobilePhoneBarView.controlHeight,
-        )
+        let capsule = BrowserMobilePhoneBarView.capsuleFrame(width: bounds.width)
         let frame = isFieldExpanded ? full : capsule
         fieldBackground.frame = frame
         fieldBackground.layer.cornerRadius = frame.height / 2

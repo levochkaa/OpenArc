@@ -527,6 +527,42 @@ private func barHidden(
     #expect(scrolling.barMovement(forPageDelta: scrolling.offsetChanged(to: 93)) == 1, "Down moves it at once")
 }
 
+@MainActor @Test func mobilePageMenuBorrowsAndReturnsTheNewTabCapsule() {
+    let bar = BrowserMobilePhoneBarView(frame: CGRect(x: 0, y: 0, width: 402, height: 80))
+    bar.layoutIfNeeded()
+    let panel = BrowserMobilePagePanel(frame: CGRect(x: 0, y: 0, width: 402, height: 500))
+    let capsule = bar.plusCapsule
+    for width: CGFloat in [402, 951] {
+        bar.frame.size.width = width
+        bar.layoutIfNeeded()
+        panel.frame.size.width = width
+        let start = bar.plusButton.frame
+        panel.takeCapsule(from: bar)
+        #expect(capsule.superview === panel)
+        #expect(capsule.frame == start)
+        #expect(bar.plusGlyph.alpha == 1)
+        panel.setAddressExpanded(true)
+        let expected = min(width - BrowserMobilePagePanel.margin * 2, BrowserMobilePagePanel.maxContentWidth)
+        #expect(capsule.frame.width == expected)
+        #expect(abs(capsule.frame.midX - width / 2) < 1)
+        #expect(capsule.layer.cornerRadius == BrowserMobilePagePanel.rowHeight / 2)
+        #expect(bar.plusGlyph.alpha == 0)
+        #expect(capsule.hitTest(bar.plusGlyph.center, with: nil)?.accessibilityIdentifier == "browser.address")
+        panel.setAddressExpanded(false)
+        #expect(capsule.frame == start)
+        panel.returnCapsule()
+        #expect(capsule.superview === bar.plusButton)
+        #expect(bar.plusButton.hitTest(bar.plusGlyph.center, with: nil) === bar.plusButton)
+        // Tapping the URL hands off to search without a closing animation.
+        panel.takeCapsule(from: bar)
+        panel.setAddressExpanded(true)
+        panel.returnCapsule()
+        #expect(capsule.frame == bar.plusButton.bounds)
+        #expect(bar.plusGlyph.alpha == 1)
+        #expect(capsule.subviews == [bar.plusGlyph])
+    }
+}
+
 @MainActor @Test func mobileSearchPanelMovesOnlyWhenTheSuggestionsAreAtTheTop() {
     let panel = BrowserMobileSearchPanel(frame: CGRect(x: 0, y: 0, width: 402, height: 400))
     panel.prepare(text: "")
