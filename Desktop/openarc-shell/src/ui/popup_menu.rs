@@ -308,8 +308,8 @@ pub(crate) struct MenuPanel {
     parent: Option<WindowHandle<MenuPanel>>,
     root: Rc<MenuRoot>,
     focus: FocusHandle,
-    /// The row a button went down on, which its release chooses.
     scroll: gpui::ScrollHandle,
+    /// The row a button went down on, which its release chooses.
     pressed: Option<usize>,
     opened: Instant,
     /// The window's top left on the screen.

@@ -23,7 +23,9 @@ use crate::{
 };
 
 const WIDTH: f32 = 284.;
-const HEIGHT: f32 = 336.;
+// Search field, gap, insets and twelve complete rows.
+const ROW_HEIGHT: f32 = 24.;
+const HEIGHT: f32 = 26. + 8. + 20. + 12. * ROW_HEIGHT;
 
 #[derive(Default)]
 pub(super) struct Popover {
@@ -107,14 +109,20 @@ impl Popover {
                 super::style_field(&mut field, &colors);
                 field
             });
-            popup.focus(&field.read(cx).focus_handle(cx), cx);
+            platform::focus_popup_field(popup, &field.read(cx).focus_handle(cx), cx);
+            #[cfg(target_os = "macos")]
+            if let Some(view) = platform::native_view(popup) {
+                // SAFETY: the popover's own live panel on the main thread. Attaching it can leave keys with Settings.
+                unsafe { openarc_native::pip::make_key_window(view) };
+            }
+            let panel = popup.window_handle().downcast::<Panel>();
             let close = owner.downgrade();
             let task = cx.to_async();
             platform::dismiss_on_outside_click(popup, move || {
                 task.spawn(async move |cx| {
                     close
                         .update(cx, |this, cx| {
-                            if this.language.close(cx) {
+                            if this.language.panel == panel && this.language.close(cx) {
                                 this.language.dismissed.note();
                             }
                         })
@@ -131,8 +139,10 @@ impl Popover {
                         active = true;
                     } else if active {
                         host.update(cx, |this, _| {
-                            this.language.panel = None;
-                            this.language.dismissed.note();
+                            if this.language.panel == panel {
+                                this.language.panel = None;
+                                this.language.dismissed.note();
+                            }
                         })
                         .ok();
                         popup.remove_window();
@@ -241,7 +251,7 @@ impl Render for Panel {
                 .role(Role::Button)
                 .accessibility_id(id)
                 .aria_label(name.to_owned())
-                .h(px(24.))
+                .h(px(ROW_HEIGHT))
                 .rounded(px(5.))
                 .px(px(6.))
                 .flex()
