@@ -3,6 +3,7 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -10,6 +11,15 @@ import unittest
 RELEASE = Path(__file__).with_name("release_windows.sh")
 # Run the actual layout and signing steps, stopping before the version resources and installer.
 PREPARE = RELEASE.read_text().split("build_installer() {", 1)[1].split("  # About's version", 1)[0]
+
+
+def payload_files(arch):
+    yield from ("openarc.exe", "chrome-engine/chrome.exe", "chrome-engine/chrome.dll",
+                "chrome-engine/chrome_elf.dll", "chrome-engine/openarc_chrome_shell.dll")
+    for prefix in ("", "chrome-engine/"):
+        yield prefix + "vcruntime140.dll"
+        if arch == "x64":
+            yield prefix + "vcruntime140_1.dll"
 
 
 class WindowsReleaseTools(unittest.TestCase):
@@ -42,7 +52,8 @@ test "$(wc -l < hits)" -ne {fail_at}
             root = Path(temp)
             tools = root / "openarc-desktop/tools/root/usr/bin"
             tools.mkdir(parents=True)
-            (root / "script").mkdir()
+            (root / "script/windows").mkdir(parents=True)
+            shutil.copyfile(RELEASE.parent / "windows/runtime.py", root / "script/windows/runtime.py")
 
             def stub(name, script):
                 path = root / name
@@ -52,8 +63,7 @@ test "$(wc -l < hits)" -ne {fail_at}
             # Synthetic PE headers are enough for the preflight. The signature stub treats these as signed.
             payload = root / "payload"
             (payload / "chrome-engine").mkdir(parents=True)
-            for file in ("openarc.exe", "chrome-engine/chrome.exe", "chrome-engine/chrome.dll",
-                         "chrome-engine/chrome_elf.dll", "chrome-engine/openarc_chrome_shell.dll"):
+            for file in payload_files(arch):
                 image = bytearray(512)
                 struct.pack_into("<2s58xI", image, 0, b"MZ", 128)
                 code = 0xaa64 if arch == "arm64" else 0x8664
@@ -89,7 +99,6 @@ touch "${!#}"
                 env.update(OPENARC_WINDOWS_SIGN_COMMAND="custom")
             elif signing == "certum":
                 env.update(certum_thumbprint="A" * 40, OPENARC_WINDOWS_TIMESTAMP_URL="https://tsa.test/path?a=1&b=2")
-                (root / "script/windows").mkdir()
                 stub("script/windows/sign_certum.sh", 'echo "$# $1 $2 $3" >> "$HOME/log"')
             prefix = """
 set -euo pipefail
@@ -113,6 +122,39 @@ build_installer() {
             log = root / "log"
             return log.read_text().splitlines() if log.exists() else []
 
+    def test_stage_only_required_runtime_beside_each_host(self):
+        for arch in ("x64", "arm64"):
+            with self.subTest(arch=arch), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                crt = (root / "chrome-engine-tools/win-toolchain/msvc/VC/Redist/MSVC/14.52.37025"
+                       / arch / "Microsoft.VC145.CRT")
+                crt.mkdir(parents=True)
+                for name in ("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"):
+                    image = bytearray(512)
+                    struct.pack_into("<2s58xI", image, 0, b"MZ", 128)
+                    # The ARM64 toolset also contains an x64 vcruntime140_1.dll.
+                    machine = 0xaa64 if arch == "arm64" and "_1" not in name else 0x8664
+                    struct.pack_into("<4sH14xH2xH", image, 128, b"PE", machine, 240, 0x20b)
+                    (crt / name).write_bytes(image)
+                layout = root / "layout"
+                layout.mkdir()
+                stage = [sys.executable, str(RELEASE.parent / "windows/runtime.py"), "stage", arch, str(layout)]
+                subprocess.run(stage, env={"HOME": temp}, check=True)
+                expected = {"vcruntime140.dll"}
+                if arch == "x64":
+                    expected.add("vcruntime140_1.dll")
+                self.assertEqual({f.name for f in layout.iterdir()}, expected)
+                (layout / "chrome-engine").mkdir()
+                (layout / "chrome-engine/chrome.exe").touch()
+                if arch == "x64":
+                    (layout / "ladybird/bin").mkdir(parents=True)
+                    (layout / "ladybird/bin/openarc-ladybird.exe").touch()
+                subprocess.run(stage, env={"HOME": temp}, check=True)
+                self.assertEqual({f.name for f in (layout / "chrome-engine").glob("*.dll")}, expected)
+                if arch == "x64":
+                    self.assertEqual({f.name for f in (layout / "ladybird/bin").glob("*.dll")},
+                                     expected | {"msvcp140.dll"})
+
     def test_signing_prepares_verifier_before_first_use_and_keeps_signed_files(self):
         for arch in ("arm64", "x64"):
             for cached in ("", "nsis", "both"):
@@ -124,10 +166,12 @@ build_installer() {
 
     def test_rejects_wrong_payload_before_certificate_transfer(self):
         for arch in ("arm64", "x64"):
-            for file in ("openarc.exe", "chrome-engine/chrome.exe", "chrome-engine/chrome.dll",
-                         "chrome-engine/chrome_elf.dll", "chrome-engine/openarc_chrome_shell.dll"):
+            for file in payload_files(arch):
                 with self.subTest(arch=arch, file=file):
                     self.assertEqual(self.prepare(arch, "pfx", "both", (file, "wrong CPU")), [])
+            for name in ("vcruntime140.dll", "chrome-engine/vcruntime140.dll"):
+                with self.subTest(arch=arch, missing=name):
+                    self.assertEqual(self.prepare(arch, "pfx", "both", (name, "missing")), [])
             for reason in ("missing", "truncated", "pe32"):
                 with self.subTest(arch=arch, reason=reason):
                     self.assertEqual(self.prepare(arch, "pfx", "both", ("chrome-engine/chrome.dll", reason)), [])

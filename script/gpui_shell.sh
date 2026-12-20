@@ -525,6 +525,8 @@ windows_build() {
       mkdir -p '$WINDOWS_DIR/ladybird'
       rsync -rt --delete '$WINDOWS_LADYBIRD/' '$WINDOWS_DIR/ladybird/'
     fi"
+  # A clean Windows installation may have no Visual C++ Redistributable.
+  ssh "$DESKTOP_HOST" "python3 - stage $WINDOWS_ARCH '$WINDOWS_DIR'" < "$ROOT_DIR/script/windows/runtime.py"
   [[ -n "$package" ]] ||
     scp -q "$ROOT_DIR/script/gpui_shell/windows_check.ps1" "win:$WINDOWS_SCP_DIR/windows_check.ps1"
 }
