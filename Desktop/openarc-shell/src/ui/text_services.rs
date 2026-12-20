@@ -226,9 +226,9 @@ pub fn key_bindings(primary: &str) -> Vec<gpui::KeyBinding> {
     ];
     if cfg!(target_os = "macos") {
         bindings.extend([
-            // Shift stays a modifier on layouts where the colon shares the semicolon key.
-            KeyBinding::new("cmd-shift-;", ShowSpellingAndGrammar, None),
+            // AppKit shows the first binding in the menu. Keep the physical Shift variant for input.
             KeyBinding::new("cmd-:", ShowSpellingAndGrammar, None),
+            KeyBinding::new("cmd-shift-;", ShowSpellingAndGrammar, None),
             KeyBinding::new("cmd-;", CheckDocumentNow, None),
         ]);
     }
@@ -294,6 +294,9 @@ mod tests {
     #[test]
     fn spelling_panel_accepts_a_dedicated_colon_key_or_shift_semicolon() {
         let keys = gpui::Keymap::new(key_bindings("cmd"));
+        // The Mac menu presents the first eligible binding, including its exact punctuation.
+        let preferred = keys.bindings_for_action(&ShowSpellingAndGrammar).next().unwrap();
+        assert_eq!(preferred.keystrokes()[0].inner(), &gpui::Keystroke::parse("cmd-:").unwrap());
         for binding in ["cmd-:", "cmd-shift-;"] {
             let input = gpui::Keystroke::parse(binding).unwrap();
             let (matches, _) = keys.bindings_for_input(&[input], &[]);
