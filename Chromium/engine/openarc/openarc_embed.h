@@ -17,7 +17,7 @@ extern "C" {
 
 // Two experimental v13 tables used different slots after v12 for both calls and events.
 // Only shells exporting this marker know the common v14 layout. Older shells get the v12 prefix.
-#define OA_CHROME_EMBED_VERSION 14u
+#define OA_CHROME_EMBED_VERSION 15u
 #define OA_CHROME_SHELL_V14 "openarc_shell_embed_v14"
 
 /// A page the engine made, numbered from 1. 0 is no page.
@@ -424,6 +424,13 @@ typedef struct oa_chrome_api {
   void (*display_media_answer)(uint64_t request, const char* media_id, oa_chrome_page_id tab);
   /// Shares `tab` in place of the tab `page` shares now; false when it shares none, or `tab` is that tab or `page`.
   bool (*page_share_tab_instead)(oa_chrome_page_id page, oa_chrome_page_id tab);
+  /// Version 15. Whether the profile's extension is now in the requested state.
+  bool (*extension_set_enabled)(const char* profile_path, const char* extension_id, bool enabled);
+  /// Capture Image in the page's own profile. The PNG is valid during the callback only.
+  void (*page_download_image)(oa_chrome_page_id page,
+                              const char* url,
+                              void (*done)(void* context, const uint8_t* bytes, size_t size),
+                              void* context);
 } oa_chrome_api;
 
 /// The shell library's entry: starts the shell on Chrome's UI thread and returns 0, or not 0 when it cannot run.

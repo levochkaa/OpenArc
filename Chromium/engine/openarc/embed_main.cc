@@ -112,7 +112,7 @@ constexpr oa_chrome_api kApi = {
     &embed::PageDevTools, &embed::CreatePageInProfile, &embed::SetMoreEvents, &embed::ClickNotification,
     &embed::CloseNotification, &embed::PictureInPictureCommand, &embed::PictureInPictureFrames,
     &embed::SetPictureInPictureFrame, &embed::ClearReservedKeys, &embed::AnswerDisplayMedia,
-    &embed::ShareTabInstead,
+    &embed::ShareTabInstead, &embed::SetExtensionEnabled, &embed::DownloadPageImage,
 };
 
 // An experimental shell would call its v13 slots on any engine >= 13 and send its

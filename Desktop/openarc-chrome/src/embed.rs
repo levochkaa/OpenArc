@@ -233,14 +233,19 @@ pub struct Api {
     clear_reserved_keys: Option<extern "C" fn()>,
     display_media_answer: Option<extern "C" fn(u64, *const c_char, PageId)>,
     page_share_tab_instead: Option<extern "C" fn(PageId, PageId) -> bool>,
+    extension_set_enabled: Option<extern "C" fn(*const c_char, *const c_char, bool) -> bool>,
+    page_download_image:
+        Option<extern "C" fn(PageId, *const c_char, extern "C" fn(*mut c_void, *const u8, usize), *mut c_void)>,
 }
 
 static API: OnceLock<Api> = OnceLock::new();
 
 fn api_size(version: u32) -> usize {
     use std::mem::offset_of;
-    if member_available(version, 14) {
+    if member_available(version, 15) {
         size_of::<Api>()
+    } else if member_available(version, 14) {
+        offset_of!(Api, extension_set_enabled)
     } else if member_available(version, 12) {
         offset_of!(Api, clear_reserved_keys)
     } else if member_available(version, 11) {
@@ -948,6 +953,30 @@ pub fn run_extension_command(profile_path: &str, extension_id: &str, command: &s
     true
 }
 
+/// Change only the requested profile's extension. Older engines have no such call.
+pub fn set_extension_enabled(profile_path: &str, extension_id: &str, enabled: bool) -> bool {
+    let Some(set) = api().extension_set_enabled else { return false };
+    let [Ok(profile), Ok(id)] = [profile_path, extension_id].map(CString::new) else { return false };
+    set(profile.as_ptr(), id.as_ptr(), enabled)
+}
+
+/// A native image request in the page's own context. Older engines use the shell's canvas path.
+pub fn can_download_image() -> bool {
+    api().page_download_image.is_some()
+}
+
+pub fn download_image(page: PageId, url: &str, done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
+    extern "C" fn finished(context: *mut c_void, bytes: *const u8, length: usize) {
+        // SAFETY: the engine returns this callback box exactly once and owns the PNG until we return.
+        let done = unsafe { Box::from_raw(context.cast::<Box<dyn FnOnce(Option<Vec<u8>>)>>()) };
+        let png =
+            (!bytes.is_null() && length > 0).then(|| unsafe { std::slice::from_raw_parts(bytes, length) }.to_vec());
+        done(png);
+    }
+    let (Some(get), Ok(url)) = (api().page_download_image, CString::new(url)) else { return done(None) };
+    get(page, url.as_ptr(), finished, Box::into_raw(Box::new(done)).cast());
+}
+
 /// Remove from OpenArc: whether the extension went.
 pub fn remove_extension(profile_path: &str, extension_id: &str) -> bool {
     let [profile, id] = [profile_path, extension_id].map(|value| CString::new(value).unwrap_or_default());
@@ -1182,9 +1211,17 @@ mod tests {
         use std::mem::offset_of;
         // Counts include the aligned version or size word and the event context.
         let word = size_of::<usize>();
-        for (version, calls, events) in
-            [(8, 40, 0), (9, 41, 0), (10, 42, 0), (11, 45, 6), (12, 48, 7), (13, 48, 7), (14, 51, 12), (15, 51, 12)]
-        {
+        for (version, calls, events) in [
+            (8, 40, 0),
+            (9, 41, 0),
+            (10, 42, 0),
+            (11, 45, 6),
+            (12, 48, 7),
+            (13, 48, 7),
+            (14, 51, 12),
+            (15, 53, 12),
+            (16, 53, 12),
+        ] {
             assert_eq!(api_size(version), calls * word);
             assert_eq!(more_events(version, std::ptr::null_mut()).size, events * word);
         }
@@ -1192,6 +1229,8 @@ mod tests {
         assert_eq!(offset_of!(Api, clear_reserved_keys), 48 * word);
         assert_eq!(offset_of!(Api, display_media_answer), 49 * word);
         assert_eq!(offset_of!(Api, page_share_tab_instead), 50 * word);
+        assert_eq!(offset_of!(Api, extension_set_enabled), 51 * word);
+        assert_eq!(offset_of!(Api, page_download_image), 52 * word);
         assert_eq!(offset_of!(MoreEvents, security_changed), 7 * word);
         assert_eq!(offset_of!(MoreEvents, display_media_requested), 8 * word);
         assert_eq!(offset_of!(MoreEvents, tab_share_changed), 9 * word);

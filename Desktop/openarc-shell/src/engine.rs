@@ -636,6 +636,9 @@ pub trait PageEngine {
     /// shown picture drawn into a canvas, else the address loaded in the page's origin, both of which a picture from
     /// another site without CORS refuses.
     fn download_image(&self, page: PageId, url: &str, done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
+        self.download_image_via_canvas(page, url, done);
+    }
+    fn download_image_via_canvas(&self, page: PageId, url: &str, done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
         self.evaluate(
             page,
             &image_bytes_script(url),
@@ -1542,6 +1545,10 @@ impl PageEngine for EmbeddedChromeEngine {
         openarc_chrome::embed::remove_extension(profile_path, extension_id)
     }
 
+    fn set_extension_enabled(&self, profile_path: &str, extension_id: &str, enabled: bool) -> bool {
+        openarc_chrome::embed::set_extension_enabled(profile_path, extension_id, enabled)
+    }
+
     fn replace_reserved_keys(&self, keys: &[(gpui::Keystroke, u32)]) {
         openarc_chrome::embed::clear_reserved_keys();
         for (keystroke, id) in keys {
@@ -1583,6 +1590,14 @@ impl PageEngine for EmbeddedChromeEngine {
 
     fn capture_preview(&self, page: PageId, pixel_width: f64, done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
         devtools_capture(page, [0., 0., 1., 1.], Some(pixel_width), done);
+    }
+
+    fn download_image(&self, page: PageId, url: &str, done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
+        if openarc_chrome::embed::can_download_image() {
+            openarc_chrome::embed::download_image(page, url, done);
+        } else {
+            self.download_image_via_canvas(page, url, done);
+        }
     }
 
     fn capture_region(&self, page: PageId, fraction: [f64; 4], done: Box<dyn FnOnce(Option<Vec<u8>>)>) {

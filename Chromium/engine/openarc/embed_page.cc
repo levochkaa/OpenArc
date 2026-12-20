@@ -120,6 +120,7 @@
 #include "ui/views/widget/desktop_aura/desktop_native_widget_aura.h"
 #include "ui/views/widget/widget.h"
 #include "ui/views/widget/widget_observer.h"
+#include "ui/gfx/codec/png_codec.h"
 #include "url/gurl.h"
 
 #if BUILDFLAG(IS_LINUX)
@@ -2178,6 +2179,33 @@ void ContextCommand(oa_chrome_page_id page, const char* command, const char* arg
   } else if (name == "devtools") {
     ToggleDevTools(contents);
   }
+}
+
+void DownloadPageImage(oa_chrome_page_id page,
+                       const char* address,
+                       void (*done)(void*, const uint8_t*, size_t),
+                       void* context) {
+  Page* found = Find(page);
+  const GURL url(address ? address : "");
+  if (!found || !found->contents() || !url.is_valid()) {
+    done(context, nullptr, 0);
+    return;
+  }
+  found->contents()->DownloadImage(
+      url, /*is_favicon=*/false, gfx::Size(), /*max_bitmap_size=*/0, /*bypass_cache=*/false,
+      base::BindOnce(
+          [](void (*done)(void*, const uint8_t*, size_t), void* context, int, int, const GURL&,
+             const std::vector<SkBitmap>& bitmaps, const std::vector<gfx::Size>&) {
+            if (!bitmaps.empty()) {
+              auto png = gfx::PNGCodec::EncodeBGRASkBitmap(bitmaps.front(), /*discard_transparency=*/false);
+              if (png) {
+                done(context, png->data(), png->size());
+                return;
+              }
+            }
+            done(context, nullptr, 0);
+          },
+          done, context));
 }
 
 bool SavePage(oa_chrome_page_id page, const char* path, int format) {

@@ -982,6 +982,11 @@ impl PageEngine for PageEngines {
         engine.capture_preview(page, pixel_width, done);
     }
 
+    fn download_image(&self, page: PageId, url: &str, done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
+        let (engine, page) = self.route(page);
+        engine.download_image(page, url, done);
+    }
+
     fn capture_region(&self, page: PageId, fraction: [f64; 4], done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
         let (engine, page) = self.route(page);
         engine.capture_region(page, fraction, done);
@@ -1413,6 +1418,37 @@ mod tests {
     #[test]
     fn ladybird_pages_carry_the_layers_tag() {
         assert_eq!(LADYBIRD_PAGE_TAG, openarc_chrome::LADYBIRD_PAGE_TAG);
+    }
+
+    #[test]
+    fn capture_image_uses_the_owning_engine_even_after_switching() {
+        struct Fixture;
+        impl PageEngine for Fixture {
+            fn name(&self) -> &'static str {
+                "chrome"
+            }
+            unsafe fn create_page(&self, _: *mut c_void, _: (i32, i32), _: &str, _: bool) -> Option<PageId> {
+                None
+            }
+            fn load(&self, _: PageId, _: &str) {}
+            fn command(&self, _: PageId, _: PageCommand) {}
+            fn set_hidden(&self, _: PageId, _: bool) {}
+            fn set_focus(&self, _: PageId, _: bool) {}
+            fn set_bounds(&self, _: PageId, _: (i32, i32, i32, i32)) {}
+            fn close(&self, _: PageId) {}
+            fn quit(&self) {}
+            fn download_image(&self, page: PageId, url: &str, done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
+                assert_eq!(page, 42);
+                assert_eq!(url, "https://image.test/a.png");
+                done(Some(vec![1]));
+            }
+        }
+        let (sender, _receiver) = async_channel::unbounded();
+        let engines = PageEngines::install(Rc::new(Fixture), EngineKind::Chrome, EngineSetup::default(), sender);
+        engines.active.set(EngineKind::WebKit);
+        let (tx, rx) = std::sync::mpsc::channel();
+        engines.download_image(42, "https://image.test/a.png", Box::new(move |png| tx.send(png).unwrap()));
+        assert_eq!(rx.try_recv().unwrap(), Some(vec![1]));
     }
 
     #[test]

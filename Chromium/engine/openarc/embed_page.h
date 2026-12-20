@@ -64,6 +64,10 @@ void EvaluateInPage(oa_chrome_page_id page,
                     void (*done)(void* context, const char* result),
                     void* context);
 void ContextCommand(oa_chrome_page_id page, const char* command, const char* argument, int x, int y);
+void DownloadPageImage(oa_chrome_page_id page,
+                       const char* address,
+                       void (*done)(void*, const uint8_t*, size_t),
+                       void* context);
 bool SavePage(oa_chrome_page_id page, const char* path, int format);
 double ZoomLevel(oa_chrome_page_id page);
 void SetZoomLevel(oa_chrome_page_id page, double level);

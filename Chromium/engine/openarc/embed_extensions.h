@@ -12,6 +12,7 @@ char* RunExtensionAction(const char* profile_path, const char* extension_id);
 // Runs one of the extension's named commands on the page in use, as its shortcut does (page_context_command's
 // extension_command).
 bool RunExtensionCommand(const char* profile_path, const char* extension_id, const char* command);
+bool SetExtensionEnabled(const char* profile_path, const char* extension_id, bool enabled);
 bool RemoveExtension(const char* profile_path, const char* extension_id);
 void FreeString(char* value);
 

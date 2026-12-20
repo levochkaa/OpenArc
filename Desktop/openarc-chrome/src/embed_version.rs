@@ -6,7 +6,7 @@
 //! version has it (`member_available`), so an older engine keeps working as before.
 
 /// `OA_CHROME_EMBED_VERSION` this side speaks.
-pub const VERSION: u32 = 14;
+pub const VERSION: u32 = 15;
 
 /// Versions 8–12 are common to both experimental v13 layouts. Version 14
 /// appends the first unambiguous slots after v12 for both calls and events.
@@ -45,6 +45,8 @@ mod tests {
         assert!(!member_available(13, 14));
         assert!(!member_available(14, 13));
         assert!(member_available(14, 14));
+        assert!(!member_available(14, 15));
+        assert!(member_available(15, 15));
         assert!(accepts(11));
         assert!(!member_available(11, 12));
         assert!(member_available(11, 11));

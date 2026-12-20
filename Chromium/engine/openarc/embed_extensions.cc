@@ -17,6 +17,7 @@
 #include "chrome/browser/profiles/profile_manager.h"
 #include "components/sessions/content/session_tab_helper.h"
 #include "content/public/browser/web_contents.h"
+#include "extensions/browser/disable_reason.h"
 #include "extensions/browser/extension_action.h"
 #include "extensions/browser/extension_action_manager.h"
 #include "extensions/browser/extension_registrar.h"
@@ -171,6 +172,32 @@ bool RunExtensionCommand(const char* profile_path, const char* extension_id, con
   }
   Profile* profile = ProfileForPath(profile_path);
   return profile && openarc::RunExtensionCommand(profile, PageInUse(profile), extension_id, command);
+}
+
+bool SetExtensionEnabled(const char* profile_path, const char* extension_id, bool enabled) {
+  if (!extension_id || !*extension_id) {
+    return false;
+  }
+  Profile* profile = ProfileForPath(profile_path);
+  if (!profile || (profile_path && *profile_path &&
+                   profile->GetPath() != base::FilePath::FromUTF8Unsafe(profile_path))) {
+    return false;
+  }
+  auto* registry = extensions::ExtensionRegistry::Get(profile);
+  auto* registrar = extensions::ExtensionRegistrar::Get(profile);
+  const std::string id(extension_id);
+  if (!registry || !registrar || !registrar->IsInitialized() ||
+      !IsUserVisibleExtension(registry->GetInstalledExtension(id))) {
+    return false;
+  }
+  if (registry->enabled_extensions().Contains(id) != enabled) {
+    if (enabled) {
+      registrar->EnableExtension(id);
+    } else {
+      registrar->DisableExtension(id, {extensions::disable_reason::DISABLE_USER_ACTION});
+    }
+  }
+  return registry->enabled_extensions().Contains(id) == enabled;
 }
 
 bool RemoveExtension(const char* profile_path, const char* extension_id) {
