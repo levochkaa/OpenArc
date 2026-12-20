@@ -10,7 +10,7 @@ use gpui::{
 };
 
 use openarc_core::{
-    chat::{ask_prompt, ask_url},
+    chat::ask_url,
     command_bar::{CoreCommandSuggestion, CoreCommandSuggestionKind},
     web::links::{CoreAiSearchProvider, ai_search_url},
 };
@@ -127,7 +127,7 @@ pub enum OpenKind {
     /// One of the search engine's suggestions for the typed text.
     SearchSuggestion,
     /// A provider question opens its own URL on confirmation, never through Instant Links.
-    AiSearch,
+    AiSearch(CoreAiSearchProvider),
 }
 
 impl OpenKind {
@@ -139,14 +139,20 @@ impl OpenKind {
             Self::Bookmark => "bookmark",
             Self::Search => "search",
             Self::SearchSuggestion => "googleSuggestion",
-            Self::AiSearch => "aiSearch",
+            Self::AiSearch(_) => "aiSearch",
         }
     }
 
     fn symbol(self) -> &'static str {
         match self {
             Self::History => "clock",
-            Self::AiSearch => "sparkles",
+            Self::AiSearch(provider) => match provider {
+                CoreAiSearchProvider::ChatGpt => "drawn.ask-chatgpt",
+                CoreAiSearchProvider::Claude => "drawn.ask-claude",
+                CoreAiSearchProvider::Gemini => "drawn.ask-gemini",
+                CoreAiSearchProvider::Perplexity => "drawn.ask-perplexity",
+                CoreAiSearchProvider::DeepSeek => "drawn.ask-deepseek",
+            },
             Self::Bookmark => "star",
             Self::Search | Self::SearchSuggestion => "magnifyingglass",
             Self::Url | Self::ActionUrl | Self::KnownAddress => "globe",
@@ -299,7 +305,7 @@ fn page_icon_url<'a>(suggestion: &'a Suggestion, history_profile: Option<&str>) 
     match suggestion {
         Suggestion::SwitchToTab { url, .. } => Some(url),
         Suggestion::Open { url, kind, .. }
-            if !kind.is_search() && !matches!(kind, OpenKind::KnownAddress | OpenKind::AiSearch) =>
+            if !kind.is_search() && !matches!(kind, OpenKind::KnownAddress | OpenKind::AiSearch(_)) =>
         {
             Some(url)
         }
@@ -316,7 +322,7 @@ fn field_text(suggestion: &Suggestion) -> Option<String> {
         Suggestion::Open { url, title, kind: OpenKind::History | OpenKind::Bookmark, .. } => Some(address(url, title)),
         Suggestion::Open { title, kind: OpenKind::Search | OpenKind::SearchSuggestion, .. } => Some(title.clone()),
         Suggestion::Open { title, kind: OpenKind::Url | OpenKind::KnownAddress, .. } => Some(title.clone()),
-        Suggestion::Open { kind: OpenKind::ActionUrl | OpenKind::AiSearch, .. } => None,
+        Suggestion::Open { kind: OpenKind::ActionUrl | OpenKind::AiSearch(_), .. } => None,
         Suggestion::SwitchToTab { url, title, .. } => Some(address(url, title)),
         Suggestion::Note { title, .. } => Some(title.clone()),
         Suggestion::Command { .. } | Suggestion::Named { .. } | Suggestion::Ask { .. } => None,
@@ -342,6 +348,11 @@ fn inline_completion_suffix(text: &str, typed: &str, deleted: bool) -> Option<St
     openarc_core::command_bar::inline_completion_suffix(&row, typed)
 }
 
+pub(super) struct AskSuggestion {
+    pub ranked: CoreCommandSuggestion,
+    provider: Option<CoreAiSearchProvider>,
+}
+
 /// A signed-in window offers chat even with Max's web search switch off. The little window has no chat
 /// panel. It can still open the selected provider, as can a window without a chat account.
 pub(super) fn ask_suggestion(
@@ -349,17 +360,17 @@ pub(super) fn ask_suggestion(
     in_window: bool,
     chat_available: bool,
     web_provider: impl FnOnce() -> Option<(CoreAiSearchProvider, &'static str)>,
-) -> Option<CoreCommandSuggestion> {
+) -> Option<AskSuggestion> {
     if query.trim().is_empty() {
         return None;
     }
-    let (display_text, resolved_url) = if in_window && chat_available {
-        (t("browser.command_bar.ask_chat"), ask_url(query))
+    let (display_text, resolved_url, provider) = if in_window && chat_available {
+        (t("browser.command_bar.ask_chat"), ask_url(query), None)
     } else {
         let (provider, title) = web_provider()?;
-        (tf("browser.command_bar.ask_ai", &[&t(title)]), ai_search_url(provider, query.to_owned()))
+        (tf("browser.command_bar.ask_ai", &[&t(title)]), ai_search_url(provider, query.to_owned()), Some(provider))
     };
-    Some(CoreCommandSuggestion {
+    let ranked = CoreCommandSuggestion {
         kind: CoreCommandSuggestionKind::AiSearch,
         display_text,
         resolved_url,
@@ -367,17 +378,18 @@ pub(super) fn ask_suggestion(
         tab_ids: Vec::new(),
         is_action: false,
         completion_text: None,
-    })
+    };
+    Some(AskSuggestion { ranked, provider })
 }
 
-pub(super) fn ask_row(ask: &CoreCommandSuggestion, query: &str) -> Suggestion {
-    if let Some(prompt) = ask_prompt(&ask.resolved_url) {
-        return Suggestion::Ask { prompt };
-    }
+pub(super) fn ask_row(ask: &AskSuggestion, query: &str) -> Suggestion {
+    let Some(provider) = ask.provider else {
+        return Suggestion::Ask { prompt: query.to_owned() };
+    };
     Suggestion::Open {
-        url: ask.resolved_url.clone(),
-        title: ask.display_text.clone(),
-        kind: OpenKind::AiSearch,
+        url: ask.ranked.resolved_url.clone(),
+        title: ask.ranked.display_text.clone(),
+        kind: OpenKind::AiSearch(provider),
         detail: Some(query.to_owned()),
     }
 }
@@ -922,7 +934,14 @@ impl CommandBar {
     ) -> impl IntoElement {
         let theme = &self.theme;
         let selected = index == self.selected && !self.answer_selected();
-        let tint = if self.searching_site() { Some(self.site_color()) } else { self.selection };
+        let tint = if self.searching_site() {
+            Some(self.site_color())
+        } else if let Suggestion::Open { kind: OpenKind::AiSearch(provider), .. } = suggestion {
+            let [r, g, b] = crate::ui::settings::prefs::ai_search_color(*provider);
+            Some(gpui::rgb(u32::from_be_bytes([0, r, g, b])))
+        } else {
+            self.selection
+        };
         let tinted = selected && tint.is_some();
         let (fill, selected_ink) = row_selection(theme, tint);
         let white: gpui::Rgba = gpui::white().into();
@@ -1344,7 +1363,9 @@ fn list_groups(suggestions: &[Suggestion]) -> Vec<u32> {
     suggestions
         .iter()
         .map(|suggestion| match suggestion {
-            Suggestion::Open { kind: OpenKind::Search | OpenKind::SearchSuggestion | OpenKind::AiSearch, .. }
+            Suggestion::Open {
+                kind: OpenKind::Search | OpenKind::SearchSuggestion | OpenKind::AiSearch(_), ..
+            }
             | Suggestion::Ask { .. } => 1,
             Suggestion::Command { .. }
             | Suggestion::Named { .. }
@@ -2034,7 +2055,7 @@ mod group_tests {
                         "browser.command_bar.ask_ai",
                         &[&super::t("browser.settings.ai_search_provider.deepseek")]
                     ),
-                    kind: OpenKind::AiSearch,
+                    kind: OpenKind::AiSearch(super::CoreAiSearchProvider::DeepSeek),
                     detail: Some(query.to_owned()),
                 }
             );
@@ -2042,6 +2063,18 @@ mod group_tests {
             assert_eq!(super::page_icon_url(&row, Some(crate::profiles::WINDOW_PROFILE)), None);
             assert_eq!(list_groups(&[row]), vec![1]);
             assert!(super::ask_suggestion(query, in_window, chat, || None).is_none());
+        }
+    }
+
+    #[test]
+    fn ai_search_logos_are_bundled_for_every_provider_and_do_not_need_site_icons() {
+        for &(provider, id, _) in crate::ui::settings::prefs::AI_SEARCH_PROVIDERS {
+            let kind = OpenKind::AiSearch(provider);
+            let icon = super::symbol(kind.symbol(), 14., super::Weight::Regular);
+            let svg = crate::ui::symbols::load(&icon.path).unwrap();
+            let tree = resvg::usvg::Tree::from_data(&svg, &Default::default()).unwrap();
+            assert_eq!(kind.symbol(), format!("drawn.ask-{}", id.to_ascii_lowercase()));
+            assert!(!tree.root().children().is_empty());
         }
     }
 

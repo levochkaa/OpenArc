@@ -99,6 +99,12 @@ fn drawn(name: &str) -> Option<Entry> {
         "space.dot" => {
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4"/></svg>"#
         }
+        // BrowserAISearchProvider.commandBarLogo, from Simple Icons and Lobe Icons (see Credits.html).
+        "drawn.ask-chatgpt" => include_str!("../../assets/ai-search/chatgpt.svg"),
+        "drawn.ask-claude" => include_str!("../../assets/ai-search/claude.svg"),
+        "drawn.ask-gemini" => include_str!("../../assets/ai-search/gemini.svg"),
+        "drawn.ask-deepseek" => include_str!("../../assets/ai-search/deepseek.svg"),
+        "drawn.ask-perplexity" => include_str!("../../assets/ai-search/perplexity.svg"),
         "drawn.translation" => include_str!("../../../../Sources/Browser/Resources/TranslationBubble.svg"),
         // Site controls, as the AppKit interface's `BrowserNativeBarGlyph.siteControls` draws it: two sliders in a
         // rounded square, the bars stopping at hollow ring knobs.

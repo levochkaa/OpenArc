@@ -130,6 +130,17 @@ pub const AI_SEARCH_PROVIDERS: &[(CoreAiSearchProvider, &str, &str)] = &[
     (CoreAiSearchProvider::DeepSeek, "deepSeek", "browser.settings.ai_search_provider.deepseek"),
 ];
 
+/// The selection in the command bar and the example in Settings › Max use the same color.
+pub fn ai_search_color(provider: CoreAiSearchProvider) -> [u8; 3] {
+    match provider {
+        CoreAiSearchProvider::ChatGpt => [117, 169, 156],
+        CoreAiSearchProvider::Claude => [217, 119, 87],
+        CoreAiSearchProvider::Gemini => [66, 133, 244],
+        CoreAiSearchProvider::Perplexity => [32, 128, 141],
+        CoreAiSearchProvider::DeepSeek => [77, 107, 254],
+    }
+}
+
 pub fn ai_search_provider() -> (CoreAiSearchProvider, &'static str, &'static str) {
     let saved = text(key::AI_SEARCH_PROVIDER);
     selected_provider(saved.as_deref(), || text(key::SEARCH_ENGINE).as_deref() == Some("perplexity"))

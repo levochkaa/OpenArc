@@ -4064,7 +4064,7 @@ impl BrowserWindow {
                 },
             local: local.clone(),
             primary: primary.clone(),
-            ai_search: ask.clone(),
+            ai_search: ask.as_ref().map(|ask| ask.ranked.clone()),
             remote: remote.clone(),
         });
         rows.into_iter()

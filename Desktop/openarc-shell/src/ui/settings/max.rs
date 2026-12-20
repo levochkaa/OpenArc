@@ -138,7 +138,7 @@ pub(super) fn render(
             )
         })
         .collect();
-    let (_, provider, title_key) = prefs::ai_search_provider();
+    let (provider, _, title_key) = prefs::ai_search_provider();
     let provider_title = t(title_key);
     let ask = controls::switch(
         "browser.settings.max.ask-ai",
@@ -153,7 +153,14 @@ pub(super) fn render(
     );
     let ask_card = controls::card(
         vec![feature_row(
-            drawn(view, "askAI", &[&t("browser.max.picture.ask"), &provider_title], provider_color(provider), 96., 64.),
+            drawn(
+                view,
+                "askAI",
+                &[&t("browser.max.picture.ask"), &provider_title],
+                prefs::ai_search_color(provider).map(|channel| f64::from(channel) / 255.),
+                96.,
+                64.,
+            ),
             t("browser.max.ask_ai"),
             tf("browser.max.ask_ai.detail", &[&provider_title]),
             ask,
@@ -346,18 +353,6 @@ fn scene_words(feature: &str) -> Vec<String> {
         "tidyDownloads" => vec![t("browser.max.download_renamed"), t("browser.max.picture.renamed_file")],
         _ => Vec::new(),
     }
-}
-
-/// The assistant's color in the command bar (`BrowserAISearchProvider.commandBarColor`).
-fn provider_color(provider: &str) -> [f64; 3] {
-    let [red, green, blue] = match provider {
-        "claude" => [217, 119, 87],
-        "gemini" => [66, 133, 244],
-        "perplexity" => [32, 128, 141],
-        "deepSeek" => [77, 107, 254],
-        _ => [117, 169, 156],
-    };
-    [red as f64 / 255., green as f64 / 255., blue as f64 / 255.]
 }
 
 /// A picture of the pane as the Mac app draws it (`BrowserMaxFeaturePicture`), or the brand's blue where it cannot;
