@@ -99,6 +99,25 @@ pub fn choose_ad_blocker(choice: CoreProfileAdBlocker, extensions: Vec<CoreProfi
     change
 }
 
+impl CoreAdBlockerChange {
+    /// Enable the replacement before disabling the old blockers. On refusal, undo only
+    /// changes made by this choice and leave the built-in preference untouched.
+    pub fn apply_extensions(&self, mut set: impl FnMut(&str, bool) -> bool) -> bool {
+        let steps = self.enable.iter().map(|id| (id, true)).chain(self.disable.iter().map(|id| (id, false)));
+        let mut changed: Vec<(&str, bool)> = Vec::new();
+        for (id, enabled) in steps {
+            if !set(id, enabled) {
+                for (id, enabled) in changed.into_iter().rev() {
+                    set(id, !enabled);
+                }
+                return false;
+            }
+            changed.push((id.as_str(), enabled));
+        }
+        true
+    }
+}
+
 /// A page open in a profile: the profile's folder and the page's address.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct CoreProfilePage {
@@ -144,6 +163,27 @@ mod tests {
             current_ad_blocker(true, vec![extension(UBLOCK, false)]),
             Some(CoreProfileAdBlocker { extension_id: None, none: false })
         );
+    }
+
+    #[test]
+    fn a_refused_change_restores_the_previous_blockers() {
+        let change = CoreAdBlockerChange {
+            builtin_on: false,
+            enable: vec!["new".into()],
+            disable: vec!["first".into(), "managed".into()],
+        };
+        let mut attempts = Vec::new();
+        assert!(!change.apply_extensions(|id, on| {
+            attempts.push((id.to_owned(), on));
+            id != "managed"
+        }));
+        assert_eq!(
+            attempts,
+            [("new", true), ("first", false), ("managed", false), ("first", true), ("new", false)]
+                .map(|(id, on)| (id.to_owned(), on))
+        );
+        assert!(change.apply_extensions(|_, _| true));
+        assert!(!CoreAdBlockerChange { enable: vec![], ..change }.apply_extensions(|_, _| false));
     }
 
     #[test]
