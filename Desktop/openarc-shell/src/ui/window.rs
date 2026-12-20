@@ -896,7 +896,7 @@ pub struct BrowserWindow {
     /// The tab `show_current_tab` last gave the keyboard: shown again, it leaves the keyboard where it is.
     keyboard_tab: Option<String>,
     save_task: Option<Task<()>>,
-    /// In-memory diagnostics a person can preview and include in an issue report.
+    /// Typed session log and the current window’s attachment preview.
     journal: issue::Journal,
     /// Whether the last save of the session failed; it is tried again, and sync waits for it.
     save_watch: crate::sync::SaveWatch,
@@ -1130,13 +1130,15 @@ impl BrowserWindow {
             focus_handle: cx.focus_handle(),
             keyboard_tab: None,
             save_task: None,
-            journal: Default::default(),
+            journal: issue::Journal::new(opening.incognito),
             save_watch: Default::default(),
             renders: 0,
             windows: Default::default(),
             _events: events,
         };
         this.apply_opening(&opening);
+        this.note_event(issue::Event::WindowOpened, None);
+        cx.on_release(|this, _| this.note_event(issue::Event::WindowClosed, None)).detach();
         if this.is_spaceless() {
             this.library.last = library::LibrarySection::Downloads;
         }
@@ -1236,11 +1238,8 @@ impl BrowserWindow {
             }
             // Sync sends what was saved, and stops while the window's session is not the stored one.
             if !self.is_incognito() && self.save_watch.failed() != saved.is_err() {
-                self.journal.push(
-                    std::time::Instant::now(),
-                    if saved.is_err() { issue::Event::SaveFailed } else { issue::Event::SaveRecovered },
-                    None,
-                );
+                self.journal
+                    .push(if saved.is_err() { issue::Event::SaveFailed } else { issue::Event::SaveRecovered }, None);
             }
             let commands = self.save_watch.note(saved.is_ok());
             if self.session.window_profile() == crate::profiles::WINDOW_PROFILE {
@@ -1961,6 +1960,7 @@ impl BrowserWindow {
                         self.unload_page(tab_id);
                     }
                     surface.set_page(page, self.engine.clone());
+                    self.note_event(issue::Event::PageCreated, Some(page));
                     self.note_private_download_page(page, cx);
                     self.tabs_by_page.insert(page, tab_id.to_owned());
                     page_menu::note_tab_page(page);

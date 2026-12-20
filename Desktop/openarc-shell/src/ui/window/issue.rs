@@ -1,8 +1,8 @@
-//! Help and the command bar open the same report. Keep only typed, window-local
-//! events in memory. The preview is the exact attachment frozen when the form opens.
+//! Help and the command bar open the same report. The preview is the exact attachment frozen when the form opens.
 use super::BrowserWindow;
 use crate::ui::{
     code_editor::{CodeEditor, CodeEditorEvent},
+    dialogs::card::{self, Look, Role},
     settings::{
         controls::{self, Colors},
         t,
@@ -10,65 +10,19 @@ use crate::ui::{
     theme,
 };
 use gpui::{
-    App, AppContext as _, Bounds, Context, Entity, Focusable, FontWeight, Global, TitlebarOptions, Window,
-    WindowBounds, WindowHandle, WindowOptions, div, prelude::*, px, size,
+    App, AppContext as _, Bounds, Context, Entity, Focusable, FontWeight, Global, Window, WindowBounds, WindowHandle,
+    WindowOptions, div, prelude::*, px, size,
 };
-use std::{
-    collections::VecDeque,
-    time::{Duration, Instant},
-};
-
-const CAPACITY: usize = 64;
-const RECENT: Duration = Duration::from_secs(15 * 60);
+mod journal;
+pub(super) use journal::{Event, Journal};
 const LIMIT: usize = 8000;
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Event {
-    LoadStarted,
-    LoadFinished,
-    RendererExited,
-    TabSelected,
-    TabClosed,
-    SaveFailed,
-    SaveRecovered,
-}
-#[derive(Default)]
-pub(super) struct Journal(VecDeque<(Instant, Event, Option<crate::engine::EngineKind>)>);
-impl Journal {
-    pub(super) fn push(&mut self, now: Instant, event: Event, engine: Option<crate::engine::EngineKind>) {
-        while self.0.len() >= CAPACITY || self.0.front().is_some_and(|(at, ..)| now.duration_since(*at) > RECENT) {
-            self.0.pop_front();
-        }
-        self.0.push_back((now, event, engine));
-    }
-    fn preview(&self, now: Instant) -> String {
-        use std::fmt::Write as _;
-        #[cfg(target_os = "macos")]
-        let version = super::menu_commands::application_info();
-        #[cfg(not(target_os = "macos"))]
-        let version =
-            format!("OpenArc {} ({})\n{}", openarc_update::VERSION, openarc_update::BUILD, std::env::consts::OS);
-        let mut out = format!("{version} {}", std::env::consts::ARCH);
-        for (at, event, engine) in self.0.iter().rev() {
-            let age = now.duration_since(*at);
-            if age > RECENT {
-                break;
-            }
-            let _ = write!(out, "\n-{}s  {event:?}", age.as_secs());
-            if let Some(engine) = engine {
-                let _ = write!(out, "  {}", engine.key());
-            }
-        }
-        out
-    }
-}
-
 impl BrowserWindow {
     pub(super) fn note_event(&mut self, event: Event, page: Option<crate::engine::PageId>) {
         if self.is_incognito() {
             return;
         }
         let engine = page.and_then(|page| crate::engine::EngineKind::from_key(self.engine.page_engine_name(page)));
-        self.journal.push(Instant::now(), event, engine);
+        self.journal.push(event, engine);
     }
 }
 #[derive(Default)]
@@ -83,6 +37,7 @@ enum State {
     Sent,
 }
 struct Report {
+    focus: gpui::FocusHandle,
     editor: Entity<CodeEditor>,
     diagnostics: String,
     attach: bool,
@@ -101,10 +56,10 @@ pub(super) fn open(cx: &mut App) {
     let diagnostics = owner
         .and_then(|handle| handle.read(cx).ok())
         .filter(|owner| !owner.is_incognito())
-        .map(|owner| owner.journal.preview(Instant::now()))
+        .map(|owner| owner.journal.preview())
         .unwrap_or_default();
     let display = crate::ui::front_display(cx);
-    let size = size(px(470.), px(462.));
+    let size = size(px(card::WIDTH), px(if diagnostics.is_empty() { 410. } else { 530. }));
     let bounds = display
         .as_ref()
         .map(|screen| WindowBounds::Windowed(super::windows::centered_in(screen.visible_bounds(), size)))
@@ -112,16 +67,17 @@ pub(super) fn open(cx: &mut App) {
     let options = WindowOptions {
         display_id: display.map(|screen| screen.id()),
         window_bounds: Some(bounds),
-        titlebar: Some(TitlebarOptions {
-            title: Some(t("browser.menu.report_issue").into()),
-            appears_transparent: false,
-            traffic_light_position: None,
-        }),
+        titlebar: None,
+        window_background: gpui::WindowBackgroundAppearance::Transparent,
+        kind: gpui::WindowKind::PopUp,
+        focus: true,
+        is_movable: false,
         is_resizable: false,
         is_minimizable: false,
         ..Default::default()
     };
     if let Ok(handle) = cx.open_window_sync(options, |window, cx| {
+        window.set_window_title(&t("browser.menu.report_issue"));
         let editor = cx.new(|cx| {
             let mut editor = CodeEditor::new("", 14., (9., 8.), window, cx);
             editor.font_family = Some(theme::ui_font_family().into());
@@ -132,9 +88,18 @@ pub(super) fn open(cx: &mut App) {
         cx.new(|cx| {
             cx.observe_window_appearance(window, |_, _, cx| cx.notify()).detach();
             cx.subscribe(&editor, |_, _, _: &CodeEditorEvent, cx| cx.notify()).detach();
-            Report::new(editor, diagnostics)
+            Report::new(editor, diagnostics, cx.focus_handle())
         })
     }) {
+        #[cfg(target_os = "macos")]
+        handle
+            .update(cx, |_, popup, _| {
+                if let Some(view) = crate::platform::native_view(popup) {
+                    // SAFETY: the newly opened popup owns this view on the main thread.
+                    unsafe { openarc_native::pip::make_key_window(view) };
+                }
+            })
+            .ok();
         panels.push((key, handle));
         cx.set_global(Panel(panels));
     }
@@ -162,8 +127,8 @@ fn payload(message: &str, diagnostics: Option<&str>) -> Option<serde_json::Value
 }
 
 impl Report {
-    fn new(editor: Entity<CodeEditor>, diagnostics: String) -> Self {
-        Self { editor, attach: !diagnostics.is_empty(), diagnostics, state: State::Editing }
+    fn new(editor: Entity<CodeEditor>, diagnostics: String, focus: gpui::FocusHandle) -> Self {
+        Self { focus, editor, attach: !diagnostics.is_empty(), diagnostics, state: State::Editing }
     }
     fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(self.state, State::Sending | State::Sent) {
@@ -187,12 +152,16 @@ impl Report {
                     crate::account::HttpAccountServer { base_url }.send("POST", "/v1/issues", Some(body), None)
                 })
                 .await;
-            this.update(cx, |view, cx| {
+            this.update_in(cx, |view, window, cx| {
                 view.state = match result {
                     Some((202, body)) if body["accepted"] == true => State::Sent,
                     Some((429, _)) => State::Limited,
                     _ => State::Failed,
                 };
+                if view.state == State::Sent {
+                    window.resize(size(px(card::WIDTH), px(270.)));
+                    window.focus(&view.focus, cx);
+                }
                 cx.notify();
             })
             .ok();
@@ -200,141 +169,151 @@ impl Report {
         .detach();
     }
 }
+
 impl Render for Report {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = Colors::new(window);
+        let look = Look::new(colors.dark);
         let sending = self.state == State::Sending;
-        let heading = |s| controls::text(s, 16., FontWeight::SEMIBOLD, colors.label);
-        let root = div()
-            .size_full()
-            .bg(colors.window)
-            .font_family(theme::ui_font_family())
-            .flex()
-            .flex_col()
-            .p(px(24.))
-            .gap(px(12.))
-            .on_key_down(move |event, window, cx| {
-                if event.keystroke.key == "escape" && !sending {
+        let sent = self.state == State::Sent;
+        let root = look.card().track_focus(&self.focus).capture_key_down(cx.listener(
+            move |this, event: &gpui::KeyDownEvent, window, cx| {
+                let key = &event.keystroke;
+                let modifier = if cfg!(target_os = "macos") { key.modifiers.platform } else { key.modifiers.control };
+                if !sending && (key.key == "escape" || (sent && key.key == "enter")) {
                     window.remove_window();
                     cx.stop_propagation();
+                } else if !sending && key.key == "enter" && modifier {
+                    this.send(window, cx);
+                    cx.stop_propagation();
                 }
-            });
-        if self.state == State::Sent {
-            return root
-                .justify_center()
-                .items_center()
-                .child(heading(t("browser.report.sent")))
-                .child(controls::note("support@openarcbrowser.app", &colors))
-                .child(controls::button(
-                    "browser.report.done",
-                    t("browser.share.done"),
-                    true,
-                    &colors,
-                    |window, _| window.remove_window(),
-                ));
+            },
+        ));
+        let header = div()
+            .flex()
+            .flex_col()
+            .px(px(card::INSET))
+            .pt(px(card::INSET))
+            .child(look.icon(if sent { "checkmark" } else { "envelope.fill" }))
+            .child(
+                controls::text(
+                    t(if sent { "browser.report.sent" } else { "browser.trace.issue" }),
+                    card::TITLE_SIZE,
+                    FontWeight::BOLD,
+                    look.title,
+                )
+                .line_height(px(card::TITLE_LINE)),
+            )
+            .child(
+                controls::text("support@openarcbrowser.app", card::TEXT_SIZE, FontWeight::NORMAL, look.message)
+                    .line_height(px(card::TEXT_LINE))
+                    .mt(px(6.)),
+            );
+        if sent {
+            return root.justify_between().child(header).child(
+                look.footer().child(
+                    look.button("browser.report.done", &t("browser.share.done"), Role::Default, true)
+                        .accessibility_id("browser.report.done")
+                        .on_click(|_, window, _| window.remove_window()),
+                ),
+            );
         }
         self.editor.update(cx, |editor, _| {
-            editor.text_color = colors.label.into();
-            editor.cursor_color = colors.label.into();
+            editor.text_color = look.title.into();
+            editor.cursor_color = look.title.into();
         });
         let message = self.editor.read(cx).text();
         let length = message.trim().encode_utf16().count();
         let valid = !sending && length > 0 && length <= LIMIT && !message.contains('\0');
-        let owner = cx.weak_entity();
-        let toggle = controls::switch(
-            "browser.report.attach",
-            t("browser.report.attach"),
-            self.attach,
-            true,
-            &colors,
-            move |on, _, cx| {
-                owner
-                    .update(cx, |view, cx| {
-                        view.attach = on;
-                        cx.notify();
-                    })
-                    .ok();
-            },
-        );
-        let owner = cx.weak_entity();
-        let send = controls::button(
-            "browser.report.send",
-            if sending { "…".to_owned() } else { t("browser.chat.send") },
-            valid,
-            &colors,
-            move |window, cx| {
-                owner.update(cx, |view, cx| view.send(window, cx)).ok();
-            },
-        );
-        let send = if valid { send.bg(theme::accent_color()).text_color(gpui::white()) } else { send };
-        let cancel =
-            controls::button("browser.report.cancel", t("browser.action.cancel"), !sending, &colors, |window, _| {
-                window.remove_window()
-            });
-        root.child(heading(t("browser.trace.issue")))
+        let submit = look
+            .button(
+                "browser.report.send",
+                &if sending { "…".to_string() } else { t("browser.chat.send") },
+                Role::Submit,
+                valid,
+            )
+            .accessibility_id("browser.report.send")
+            .when(valid, |button| button.on_click(cx.listener(|this, _, window, cx| this.send(window, cx))));
+        let cancel = look
+            .button("browser.report.cancel", &t("browser.action.cancel"), Role::Cancel, !sending)
+            .accessibility_id("browser.report.cancel")
+            .when(!sending, |button| button.on_click(|_, window, _| window.remove_window()));
+        let content = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .px(px(card::INSET))
+            .mt(px(card::TITLE_MESSAGE))
             .child(
                 div()
                     .relative()
                     .flex_1()
                     .min_h(px(65.))
-                    .rounded(px(9.))
-                    .bg(colors.field_fill)
+                    .rounded(px(card::FIELD_RADIUS))
+                    .bg(look.field_fill)
                     .border_1()
-                    .border_color(colors.field_stroke)
+                    .border_color(look.field_border)
                     .when(!sending, |v| v.child(self.editor.clone()))
                     .when(sending, |v| {
-                        v.p(px(9.)).overflow_hidden().child(controls::note(message.to_owned(), &colors))
+                        v.p(px(9.)).overflow_hidden().child(controls::text(
+                            message.to_owned(),
+                            14.,
+                            FontWeight::NORMAL,
+                            look.message,
+                        ))
                     }),
             )
             .when(!self.diagnostics.is_empty(), |v| {
                 v.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .child(controls::text(t("browser.report.attach"), 13., FontWeight::MEDIUM, colors.label))
-                        .child(toggle.when(sending, |v| v.invisible())),
+                    look.checkbox("browser.report.attach", t("browser.report.attach"), self.attach)
+                        .accessibility_id("browser.report.attach")
+                        .when(!sending, |v| {
+                            v.cursor_pointer().on_click(cx.listener(|this, _, _, cx| {
+                                this.attach = !this.attach;
+                                cx.notify();
+                            }))
+                        }),
                 )
             })
             .when(self.attach, |v| {
                 v.child(
                     div()
                         .id("report-preview")
-                        .h(px(100.))
+                        .mt(px(9.))
+                        .h(px(106.))
+                        .flex_none()
                         .overflow_y_scroll()
-                        .rounded(px(8.))
+                        .rounded(px(card::FIELD_RADIUS))
                         .p(px(8.))
-                        .bg(colors.card_fill)
+                        .bg(look.tile)
                         .child(
-                            controls::text(self.diagnostics.clone(), 12., FontWeight::NORMAL, colors.secondary)
-                                .font_family("monospace"),
+                            controls::text(self.diagnostics.clone(), 12., FontWeight::NORMAL, look.message)
+                                .font_family("monospace")
+                                .line_height(px(15.))
+                                .flex_none(),
                         ),
                 )
             })
             .when(matches!(self.state, State::Failed | State::Limited), |v| {
-                v.child(controls::text(
-                    t(if self.state == State::Limited {
-                        "browser.sync.account.too_many_requests"
-                    } else {
-                        "browser.report.failed"
-                    }),
-                    12.,
-                    FontWeight::NORMAL,
-                    colors.error,
-                ))
+                v.child(
+                    controls::text(
+                        t(if self.state == State::Limited {
+                            "browser.sync.account.too_many_requests"
+                        } else {
+                            "browser.report.failed"
+                        }),
+                        12.,
+                        FontWeight::NORMAL,
+                        colors.error,
+                    )
+                    .mt(px(8.)),
+                )
             })
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(div().flex_1().child(controls::note("support@openarcbrowser.app", &colors)))
-                    .when(length > LIMIT, |v| {
-                        v.child(controls::text(format!("{length}/{LIMIT}"), 11., FontWeight::NORMAL, colors.error))
-                    })
-                    .child(cancel)
-                    .child(send),
-            )
+            .when(length > LIMIT, |v| {
+                v.child(controls::text(format!("{length}/{LIMIT}"), 12., FontWeight::NORMAL, colors.error).mt(px(8.)))
+            });
+        root.child(header).child(content).child(look.footer().mt(px(card::FIELD_BUTTONS)).child(cancel).child(submit))
     }
 }
 #[cfg(test)]
@@ -357,17 +336,5 @@ mod tests {
         assert_eq!(payload("Report", Some("log")).unwrap()["diagnostics"], "log");
         assert_eq!(payload(" ", None), None);
         assert_eq!(payload(&"a".repeat(LIMIT + 1), None), None);
-    }
-    #[test]
-    fn only_recent_events_fit_the_journal() {
-        let mut journal = Journal::default();
-        let now = Instant::now();
-        journal.push(now, Event::RendererExited, None);
-        for _ in 0..CAPACITY {
-            journal.push(now, Event::LoadFinished, Some(crate::engine::EngineKind::Chrome));
-        }
-        assert_eq!(journal.0.len(), CAPACITY);
-        assert!(!journal.preview(now).contains("RendererExited"));
-        assert!(!journal.preview(now + RECENT + Duration::from_secs(1)).contains("LoadFinished"));
     }
 }
