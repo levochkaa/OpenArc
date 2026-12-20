@@ -16,6 +16,9 @@ PREPARE = RELEASE.read_text().split("build_installer() {", 1)[1].split("  # Abou
 def payload_files(arch):
     yield from ("openarc.exe", "chrome-engine/chrome.exe", "chrome-engine/chrome.dll",
                 "chrome-engine/chrome_elf.dll", "chrome-engine/openarc_chrome_shell.dll")
+    if arch == "x64":
+        yield from ("ladybird/bin/openarc-ladybird.exe", "ladybird/bin/msvcp140.dll",
+                    "ladybird/bin/vcruntime140.dll", "ladybird/bin/vcruntime140_1.dll")
     for prefix in ("", "chrome-engine/"):
         yield prefix + "vcruntime140.dll"
         if arch == "x64":
@@ -72,11 +75,12 @@ test "$(wc -l < hits)" -ne {fail_at}
                     if invalid[1] == "missing":
                         continue
                     if invalid[1] == "truncated":
-                        image = image[:150]
+                        image = image[:154]
                     elif invalid[1] == "pe32":
                         struct.pack_into("<H", image, 152, 0x10b)
                     else:
                         struct.pack_into("<H", image, 132, 0x8664 if arch == "arm64" else 0xaa64)
+                (payload / file).parent.mkdir(parents=True, exist_ok=True)
                 (payload / file).write_bytes(image)
             stub("script/gpui_shell.sh", 'mkdir -p "$2"; cp -R "$HOME/payload/." "$2"; touch "$2/app.dll"')
             stub("apt-get", 'echo install >> "$HOME/log"; touch tools.deb')
@@ -172,6 +176,7 @@ build_installer() {
             for name in ("vcruntime140.dll", "chrome-engine/vcruntime140.dll"):
                 with self.subTest(arch=arch, missing=name):
                     self.assertEqual(self.prepare(arch, "pfx", "both", (name, "missing")), [])
+            self.assertEqual(self.prepare(arch, "pfx", "both", ("vcruntime140.dll", "truncated")), [])
             for reason in ("missing", "truncated", "pe32"):
                 with self.subTest(arch=arch, reason=reason):
                     self.assertEqual(self.prepare(arch, "pfx", "both", ("chrome-engine/chrome.dll", reason)), [])

@@ -28,8 +28,9 @@ def verify(path, arch):
         if not dos.startswith(b"MZ") or len(dos) < 64:
             raise SystemExit(f"error: invalid DOS header in {path}")
         file.seek(struct.unpack_from("<I", dos, 60)[0])
-        pe = file.read(26)
-    if len(pe) < 26 or not pe.startswith(b"PE\0\0") or pe[24:26] != b"\x0b\x02":
+        pe = file.read(24 + 240)  # COFF header and the PE32+ optional header
+    if (len(pe) < 264 or not pe.startswith(b"PE\0\0") or pe[24:26] != b"\x0b\x02"
+            or struct.unpack_from("<H", pe, 20)[0] != 240):
         raise SystemExit(f"error: invalid PE32+ header in {path}")
     actual = struct.unpack_from("<H", pe, 4)[0]
     if actual != {"x64": 0x8664, "arm64": 0xaa64}[arch]:
@@ -59,6 +60,9 @@ def main():
         files.extend(layout / name for name in (
             "openarc.exe", "chrome-engine/chrome.exe", "chrome-engine/chrome.dll",
             "chrome-engine/chrome_elf.dll", "chrome-engine/openarc_chrome_shell.dll"))
+        ladybird = layout / "ladybird/bin/openarc-ladybird.exe"
+        if ladybird.exists():
+            files.append(ladybird)
     for path in files:
         verify(path, arch)
 
