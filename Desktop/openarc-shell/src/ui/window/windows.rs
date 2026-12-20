@@ -247,17 +247,12 @@ pub(crate) fn open_first(
     crate::ui::settings::accounts::take_handed_over_links(cx);
     crate::ui::sync::start(storage.as_ref(), cx);
     crate::ui::favicons::start_service(cx);
-    // A Shift-clicked link, which opens in Peek over its page's window unless Peek is off (the Chrome engine on
-    // Windows and Linux; the Mac's layer decides on its own below).
+    // Shift-clicks and pinned tabs’ clicks to other sites can each open in Peek.
     #[cfg(not(target_os = "macos"))]
     {
         let (links, clicked) = async_channel::unbounded::<(PageId, String)>();
         openarc_chrome::embed::set_opens_elsewhere(move |page, url, disposition, user_gesture| {
-            // Chromium's WindowOpenDisposition 6 is a new window, as a Shift-click asks.
-            const NEW_WINDOW: i32 = 6;
-            disposition == NEW_WINDOW
-                && user_gesture
-                && crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::PEEK, true)
+            super::peek::peeks_embedded_link(page, url, disposition, user_gesture, crate::ui::settings::prefs::flag)
                 && links.try_send((page, url.to_owned())).is_ok()
         });
         cx.spawn(async move |cx| {

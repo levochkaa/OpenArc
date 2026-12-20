@@ -1320,8 +1320,9 @@ bool PageOpenURL(content::WebContents* source,
                  WindowOpenDisposition disposition,
                  bool user_gesture) {
   Page* page = PageFor(source);
-  return page && Ask(g_events.opens_elsewhere, page->id(), url.spec().c_str(), static_cast<int>(disposition),
-                     user_gesture);
+  // Same-tab requests need the transition and frame checks in HandOverThrottle first.
+  return page && disposition != WindowOpenDisposition::CURRENT_TAB &&
+         Ask(g_events.opens_elsewhere, page->id(), url.spec().c_str(), static_cast<int>(disposition), user_gesture);
 }
 
 // Addresses the shell takes from a page before Chrome loads them, in any frame, as the macOS layer hands them to
@@ -1331,7 +1332,27 @@ class HandOverThrottle : public content::NavigationThrottle {
  public:
   using content::NavigationThrottle::NavigationThrottle;
 
-  ThrottleCheckResult WillStartRequest() override { return Check(); }
+  ThrottleCheckResult WillStartRequest() override {
+    ThrottleCheckResult result = Check();
+    if (result.action() != PROCEED) {
+      return result;
+    }
+    // As on macOS, only a clicked link in the main frame may open in Peek. Never divert a
+    // redirect, a form submission, a restore or a navigation from the address bar.
+    content::NavigationHandle* handle = navigation_handle();
+    const ui::PageTransition transition = handle->GetPageTransition();
+    if (!handle->IsInPrimaryMainFrame() || !handle->HasUserGesture() || handle->IsPost() ||
+        !ui::PageTransitionCoreTypeIs(transition, ui::PAGE_TRANSITION_LINK) ||
+        (transition & (ui::PAGE_TRANSITION_FORWARD_BACK | ui::PAGE_TRANSITION_FROM_ADDRESS_BAR |
+                       ui::PAGE_TRANSITION_CLIENT_REDIRECT))) {
+      return PROCEED;
+    }
+    Page* page = PageFor(handle->GetWebContents());
+    return page && Ask(g_events.opens_elsewhere, page->id(), handle->GetURL().spec().c_str(),
+                       static_cast<int>(WindowOpenDisposition::CURRENT_TAB), true)
+               ? CANCEL
+               : PROCEED;
+  }
   ThrottleCheckResult WillRedirectRequest() override { return Check(); }
   const char* GetNameForLogging() override { return "OpenArcHandOverThrottle"; }
 

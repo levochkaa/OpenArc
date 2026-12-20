@@ -40,8 +40,7 @@ pub(super) fn render(
         window,
         |value, _| prefs::set_defaults_double(key::SMALL_WINDOW_LIFETIME, value.parse().unwrap_or(43200.)),
     );
-    // The Mac's alone: a small window for ⌥⌘-clicked links and from any app, and Peek for a pinned tab's links to
-    // other sites. Nothing reads those switches on Windows and Linux.
+    // The Mac alone opens a small window for ⌥⌘-clicked links and from any app.
     let mac = cfg!(target_os = "macos");
     let mut small_window = vec![toggle(
         "little-arc",
@@ -75,17 +74,17 @@ pub(super) fn render(
         ]);
     }
     small_window.push(lifetime);
-    let mut peek = vec![toggle(
-        "peek",
-        "browser.settings.peek",
-        Some("browser.settings.peek.detail"),
-        key::PEEK,
-        true,
-        colors,
-        |_, _| {},
-    )];
-    if mac {
-        peek.push(toggle(
+    let peek = vec![
+        toggle(
+            "peek",
+            "browser.settings.peek",
+            Some("browser.settings.peek.detail"),
+            key::PEEK,
+            true,
+            colors,
+            |_, _| {},
+        ),
+        toggle(
             "peek-other-sites",
             "browser.settings.peek_other_sites",
             Some("browser.settings.peek_other_sites.detail"),
@@ -93,8 +92,8 @@ pub(super) fn render(
             false,
             colors,
             |_, _| {},
-        ));
-    }
+        ),
+    ];
     vec![
         controls::section(t("browser.settings.small_window_section"), small_window, colors).into_any_element(),
         controls::section(t("browser.settings.peek_section"), peek, colors).into_any_element(),

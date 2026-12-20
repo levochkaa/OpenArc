@@ -4927,13 +4927,12 @@ impl Render for BrowserWindow {
         }
         self.update_handoff(window);
         // The pages of pinned tabs and Favorites, whose links to other sites may open in Peek.
-        #[cfg(target_os = "macos")]
         for (tab, live) in &self.pages {
             let pinned = self
                 .session
                 .tab(tab)
                 .filter(|tab| tab.record.placement != openarc_core::sync::model::CoreTabPlacement::Temporary)
-                .map(|tab| tab.record.pinned_url_string.clone());
+                .map(|tab| (tab.url(), tab.record.pinned_url_string.as_deref()));
             peek::note_pinned_page(live.page, pinned);
         }
         // A theme put in effect while the window is open sets its sidebar width, where it names one, as the Mac

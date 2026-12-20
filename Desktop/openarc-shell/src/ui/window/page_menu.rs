@@ -433,6 +433,7 @@ pub(super) fn note_tab_page(page: PageId) {
 
 /// A tab's page went away.
 pub(super) fn forget_tab_page(page: PageId) {
+    super::peek::note_pinned_page(page, None);
     TAB_PAGES.with(|pages| pages.borrow_mut().remove(&page));
     #[cfg(target_os = "macos")]
     MENU_CONTEXTS.with(|contexts| contexts.borrow_mut().remove(&page));

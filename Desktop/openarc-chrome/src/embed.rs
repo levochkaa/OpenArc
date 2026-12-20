@@ -646,8 +646,8 @@ pub fn set_hands_over(decide: impl Fn(PageId, &str, bool) -> bool + 'static) {
     HANDS_OVER.set(Some(Rc::new(decide)));
 }
 
-/// Asked before a link a page opens elsewhere than itself (`disposition`: Chromium's WindowOpenDisposition, 6 a new
-/// window as a Shift-click asks): true when the shell opened it and Chrome drops it.
+/// A clicked link may open in Peek (`disposition`: 1 the current tab, 6 a new window as a Shift-click asks).
+/// Return true when the shell took it and Chrome should drop it.
 pub fn set_opens_elsewhere(decide: impl Fn(PageId, &str, i32, bool) -> bool + 'static) {
     OPENS_ELSEWHERE.set(Some(Rc::new(decide)));
 }

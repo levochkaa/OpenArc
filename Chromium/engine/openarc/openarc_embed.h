@@ -148,9 +148,8 @@ typedef struct oa_chrome_events {
   /// the address (a web sign-in's callback, a shared page's Add button, an app's link), and Chrome cancels the
   /// navigation, so it never reaches Chrome's external protocol dialog.
   bool (*hands_over)(void* context, oa_chrome_page_id page, const char* url, bool main_frame);
-  /// Asked, while it waits, before a link the page opens elsewhere than itself (`disposition` is Chromium's
-  /// WindowOpenDisposition: 3 a foreground tab, 4 a background one, 6 a new window): true when the shell opened it
-  /// (Peek for a Shift-click) and Chrome drops it.
+  /// Asked before a link opens (`disposition` is Chromium's WindowOpenDisposition: 1 a clicked link in the current
+  /// tab, 3 a foreground tab, 4 a background one, 6 a new window). True when the shell took the link for Peek.
   bool (*opens_elsewhere)(void* context, oa_chrome_page_id page, const char* url, int disposition, bool user_gesture);
   /// Asked, while it waits, as a frame's new document commits: the scripts it runs at once in the page's own world
   /// (the filter lists' hiding styles, the site's Boost, userscripts). The shell hands each to `add` with `list`,

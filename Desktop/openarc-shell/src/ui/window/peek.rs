@@ -17,37 +17,65 @@ use crate::{
     },
 };
 
-#[cfg(target_os = "macos")]
-thread_local! {
-    /// The pages of pinned tabs and Favorites on screen, with their tabs' pinned addresses, for the setting that opens
-    /// their links to other sites in Peek.
-    static PINNED_PAGES: std::cell::RefCell<std::collections::HashMap<crate::engine::PageId, Option<String>>> =
-        std::cell::RefCell::default();
+struct PinnedPage {
+    current: String,
+    home: Option<String>,
 }
 
-#[cfg(target_os = "macos")]
-/// Notes whether `page` shows a pinned tab or a Favorite (`Some`, with its pinned address) or another tab (`None`).
-pub(super) fn note_pinned_page(page: crate::engine::PageId, pinned: Option<Option<String>>) {
-    PINNED_PAGES.with(|pages| match pinned {
-        Some(home) => {
-            pages.borrow_mut().insert(page, home);
-        }
-        None => {
-            pages.borrow_mut().remove(&page);
+thread_local! {
+    /// Chromium asks synchronously while GPUI cannot be entered. Keep the tab's live and pinned addresses together.
+    static PINNED_PAGES: std::cell::RefCell<HashMap<PageId, PinnedPage>> = Default::default();
+}
+
+/// A pinned tab or Favorite supplies its current address and optional home. Unpinning or closing removes both.
+pub(super) fn note_pinned_page(page: PageId, pinned: Option<(&str, Option<&str>)>) {
+    PINNED_PAGES.with_borrow_mut(|pages| {
+        let Some((current, home)) = pinned else {
+            pages.remove(&page);
+            return;
+        };
+        if pages.get(&page).is_none_or(|old| old.current != current || old.home.as_deref() != home) {
+            pages.insert(page, PinnedPage { current: current.to_owned(), home: home.map(str::to_owned) });
         }
     });
 }
 
+fn other_site(page: PageId, from: Option<&str>, url: &str) -> bool {
+    PINNED_PAGES.with_borrow(|pages| {
+        pages.get(&page).is_some_and(|pinned| {
+            openarc_core::link_routing::peeks_link_from_pinned_tab(
+                from.unwrap_or(&pinned.current),
+                url,
+                pinned.home.as_deref(),
+            )
+        })
+    })
+}
+
 #[cfg(target_os = "macos")]
-/// Whether a link clicked in `page`, which shows `from`, opens in Peek instead (`peeksNavigation`): with Settings'
-/// Peek for links to other sites on, a pinned tab's or a Favorite's link to another site than the one it shows and
-/// its pinned one.
-pub(super) fn peeks_link(page: crate::engine::PageId, from: &str, url: &str) -> bool {
-    if !openarc_native::defaults_bool(crate::ui::settings::prefs::key::PEEK_OTHER_SITES, false) {
-        return false;
-    }
-    let Some(home) = PINNED_PAGES.with(|pages| pages.borrow().get(&page).cloned()) else { return false };
-    openarc_core::link_routing::peeks_link_from_pinned_tab(from, url, home.as_deref())
+pub(super) fn peeks_link(page: PageId, from: &str, url: &str) -> bool {
+    crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::PEEK_OTHER_SITES, false)
+        && other_site(page, Some(from), url)
+}
+
+/// The embedded engine only offers CURRENT_TAB after checking the gesture, transition and frame.
+#[cfg(any(not(target_os = "macos"), test))]
+pub(super) fn peeks_embedded_link(
+    page: PageId,
+    url: &str,
+    disposition: i32,
+    gesture: bool,
+    flag: impl Fn(&str, bool) -> bool,
+) -> bool {
+    use crate::ui::settings::prefs::key;
+    const CURRENT_TAB: i32 = 1;
+    const NEW_WINDOW: i32 = 6;
+    gesture
+        && match disposition {
+            NEW_WINDOW => flag(key::PEEK, true),
+            CURRENT_TAB => flag(key::PEEK_OTHER_SITES, false) && other_site(page, None, url),
+            _ => false,
+        }
 }
 
 /// Each window keeps its own cards even when its session is shared with another window.
@@ -546,6 +574,30 @@ impl BrowserWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn embedded_peek_keeps_navigation_and_shift_click_preferences_independent() {
+        use crate::ui::settings::prefs::key;
+        let page = 31;
+        let click = |url, disposition, gesture, setting: &str| {
+            peeks_embedded_link(page, url, disposition, gesture, |key, _| key == setting)
+        };
+        let external = "https://example.org/article";
+        let pinned = key::PEEK_OTHER_SITES;
+        assert!(!click(external, 1, true, pinned));
+        note_pinned_page(page, Some(("https://current.test", Some("https://home.test"))));
+        assert!(click(external, 1, true, pinned));
+        assert!(!click("https://current.test/read", 1, true, pinned));
+        assert!(!click("https://home.test/read", 1, true, pinned));
+        assert!(!click(external, 1, false, pinned));
+        assert!(!click(external, 3, true, pinned));
+        assert!(!click(external, 4, true, pinned));
+        assert!(!click(external, 6, true, pinned));
+        assert!(!click(external, 1, true, key::PEEK));
+        assert!(click(external, 6, true, key::PEEK));
+        note_pinned_page(page, None);
+        assert!(!click(external, 1, true, pinned));
+    }
 
     #[test]
     fn page_fade_matches_the_retreat_at_every_sample() {
