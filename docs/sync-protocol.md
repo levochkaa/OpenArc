@@ -87,7 +87,7 @@ Thus dragging A after B emits a move of A even when moving B before A would prod
 
 Snapshot-only callers retain longest-unchanged-subsequence inference for compatibility. Scoped projection renders global Favorites, then each Space's pinned and temporary lists; it never compares ranks across unrelated lists. V2 queues retain their old full-record behavior. Folder hierarchy and membership remain local-only; carrying folder descendants in a move does not sync the folder itself. Native gesture quality and live Chrome engine behavior require separate runtime verification.
 
-The GPUI shell's saves name the tabs and folders a drop moved (`Session::sync_moves`, `ProfileStorage::save_moved`) when nothing else changed place since the last save, and are compared as a whole otherwise ([session write recovery](session-recovery.md)).
+The desktop app's window is the GPUI shell's. Its saves name the tabs and folders a drop moved (`Session::sync_moves`, `ProfileStorage::save_moved`) when nothing else changed place since the last save, and are compared as a whole otherwise ([session write recovery](session-recovery.md)).
 
 ## Verification against the server
 
@@ -95,11 +95,11 @@ Three suites run clients against the production server and PostgreSQL through `B
 
 | Suite | Runs | Scenarios |
 | --- | --- | --- |
-| `script/test_shell_sync.sh` | The GPUI shell's own path: its `Session`, `ProfileStorage`, sync host and HTTP transport over the core's service and store (`Desktop/openarc-shell/src/sync_http_tests`) | 19 |
-| `script/test_swift_sync.sh` | The Swift transport, coordinator and store (`BrowserRemoteSyncClient`, `BrowserSyncService`, `BrowserSQLiteSessionStore`, also the iPhone and iPad apps') over the same core, driven by the AppKit window's model and by saved sessions on the Mac (`BrowserSyncHTTPIntegrationTests`) | 36 |
+| `script/test_shell_sync.sh` | The desktop app's own path: the GPUI shell's `Session`, `ProfileStorage`, sync host and HTTP transport over the core's service and store (`Desktop/openarc-shell/src/sync_http_tests`) | 19 |
+| `script/test_swift_sync.sh` | The Swift kit the iPhone and iPad apps sync with (`BrowserRemoteSyncClient`, `BrowserSyncService`, `BrowserSQLiteSessionStore`) over the same core, driven by saved sessions on the Mac (`BrowserSyncHTTPIntegrationTests`) | 19 |
 | `script/test_mobile_sync.sh` | The mobile document, scenes and WebKit pages in the iOS test host ([mobile shared sync](mobile-shared-sync.md)) | 6 |
 
-The shell's scenarios are the ones a window's edits drive. The Swift suite runs the same ones, except `boosts`, through the AppKit interface's model:
+The shell's scenarios are the ones a window's edits drive. They ran through the AppKit interface's model in the Swift suite until that interface was removed:
 
 | Scenario | What it holds |
 | --- | --- |
@@ -122,6 +122,6 @@ The shell's scenarios are the ones a window's edits drive. The Swift suite runs 
 | `join-deleted-space` | A joining device keeps its first Space after another device deleted its own ([Joining an account](#joining-an-account)); also in the Swift suite |
 | `boosts` | Boosts made before the account carried any go up and show on the other device, a script off until turned on there; two devices' Boosts for one site stay; a deletion wins over a later edit and a copy that returns; a server without Boosts keeps tabs in sync |
 
-The Swift suite also runs the scenarios a saved session drives: `offline-delete`, `lost-ack`, `edit-during-ack` and `global-favorite` (version 2), `semantic-move-first`, `semantic-patch-first`, `coordinator-move-first`, `coordinator-patch-first`, `coordinator-lost-ack`, `coordinator-delete-pending`, `coordinator-space-delete-move` and `explicit-group-replay` (version 3), `folder-activity-replay`, `folder-state` and `folder-state-rollback` (version 4), `expiry-recovery`, `expiry-queue` and `expiry-response-limit` (version 5), and `join-deleted-space`.
+The Swift suite keeps the scenarios a saved session drives: `offline-delete`, `lost-ack`, `edit-during-ack` and `global-favorite` (version 2), `semantic-move-first`, `semantic-patch-first`, `coordinator-move-first`, `coordinator-patch-first`, `coordinator-lost-ack`, `coordinator-delete-pending`, `coordinator-space-delete-move` and `explicit-group-replay` (version 3), `folder-activity-replay`, `folder-state` and `folder-state-rollback` (version 4), `expiry-recovery`, `expiry-queue` and `expiry-response-limit` (version 5), and `join-deleted-space`.
 
 The shell has no drag that reorders a folder among tabs, so `folder-roundtrip` makes its empty folder without placing it before a tab. Edits made while a save fails go up as one request, not one for each action. What a page of the Chrome engine does with a synced tab (loading it in the background, keeping its history through a move) is checked live, not here.

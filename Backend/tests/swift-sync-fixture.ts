@@ -78,18 +78,15 @@ const mobileScenarios = new Set([
   "mobile-v4-roundtrip", "mobile-v4-recovery", "mobile-v4-group-replay", "mobile-v4-cross-space",
   mobileAutomaticScenario, mobileTabsScenario
 ]);
-// The Swift transport, coordinator and store, driven by the AppKit window's model and by saved sessions
-// (script/test_swift_sync.sh).
+// The Swift transport, coordinator and store, driven by saved sessions (script/test_swift_sync.sh).
 const desktopScenarios = [
   ...legacyScenarios, "semantic-move-first", "semantic-patch-first",
   "coordinator-move-first", "coordinator-patch-first", "coordinator-lost-ack", "coordinator-delete-pending",
-  "coordinator-space-delete-move", "explicit-local-first", "explicit-remote-first", "explicit-group-replay",
-  "persistence-retry", "pending-parent-delete", "pending-navigation", ...folderScenarios,
-  expiryScenario, expiryQueueScenario, expiryLimitScenario, desktopArchiveScenario, desktopAutomaticScenario,
-  desktopConfirmedCloseScenario, desktopLocalAutomaticScenario, desktopPersistentCloseScenario,
-  desktopPersistentRemovalScenario, joinScenario, folderStateScenario, folderStateRollbackScenario
+  "coordinator-space-delete-move", "explicit-group-replay", "folder-activity-replay",
+  expiryScenario, expiryQueueScenario, expiryLimitScenario, joinScenario, folderStateScenario,
+  folderStateRollbackScenario
 ];
-// The GPUI shell's own path: its session, storage, host and transport over the core's service
+// The desktop app's own path: the GPUI shell's session, storage, host and transport over the core's service
 // (script/test_shell_sync.sh). The scenarios a window's edits drive.
 const shellScenarios = [
   "explicit-local-first", "explicit-remote-first", "persistence-retry", "pending-parent-delete",

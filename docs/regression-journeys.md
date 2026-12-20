@@ -103,8 +103,8 @@ with real multi-touch input, or on a device ([mobile-foundation.md](mobile-found
 (cd Website && npm test)                                     # the site's component tests
 (cd Backend && cargo test && npm test)                       # unit and HTTP tests; sync against PostgreSQL
 script/test_local_sync.sh                                    # clients against a local server
-script/test_shell_sync.sh                                    # the GPUI shell's sync against the server
-script/test_swift_sync.sh                                    # the Swift app's sync against the server
+script/test_shell_sync.sh                                    # the desktop app's sync against the server
+script/test_swift_sync.sh                                    # the Swift sync kit against the server
 ```
 
 **The plan itself**

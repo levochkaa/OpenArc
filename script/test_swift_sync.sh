@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs the desktop Swift sync suite (the AppKit window's model, and the transport, coordinator and store iOS ships
-# too) against the production HTTP server. The GPUI shell's own path is script/test_shell_sync.sh's.
+# Runs the Swift sync suite (the transport, coordinator and store iOS ships, driven on the Mac by saved sessions)
+# against the production HTTP server. The desktop app's own path is script/test_shell_sync.sh's.
 #
 # By default PostgreSQL (Docker), the Rust server and the fixture run on this
 # Mac. OPENARC_SYNC_TEST_SSH_HOST=HOST runs them on HOST instead (it needs
@@ -41,14 +41,11 @@ const report = JSON.parse(readFileSync(process.argv[2], "utf8"));
 assert.deepEqual(report.completed, [
   "coordinator-delete-pending", "coordinator-lost-ack", "coordinator-move-first", "coordinator-patch-first",
   "coordinator-space-delete-move",
-  "desktop-archive-restore", "desktop-auto-archive", "desktop-confirmed-close", "desktop-local-auto-archive", "desktop-persistent-close", "desktop-persistent-removal",
-  "edit-during-ack", "expiry-queue", "expiry-recovery", "expiry-response-limit", "explicit-group-replay", "explicit-local-first", "explicit-remote-first",
-  "folder-activity-replay", "folder-adoption-paged", "folder-device-rotation", "folder-lost-ack", "folder-pending-delete", "folder-race", "folder-roundtrip",
-  "folder-state", "folder-state-rollback",
-  "global-favorite", "join-deleted-space", "lost-ack", "offline-delete", "pending-navigation", "pending-parent-delete",
-  "persistence-retry",
+  "edit-during-ack", "expiry-queue", "expiry-recovery", "expiry-response-limit", "explicit-group-replay",
+  "folder-activity-replay", "folder-state", "folder-state-rollback",
+  "global-favorite", "join-deleted-space", "lost-ack", "offline-delete",
   "semantic-move-first", "semantic-patch-first"
 ]);
 assert.ok(report.attempts > 0);
-console.log("Swift production HTTP sync: all 36 scenarios completed");
+console.log("Swift production HTTP sync: all 19 scenarios completed");
 JS
