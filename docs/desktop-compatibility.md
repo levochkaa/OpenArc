@@ -643,8 +643,46 @@ On d3f32e10a the signed arm64 build passed the Debug suite and 747 shell tests. 
 the extension's button no longer suppresses a quick click on the button. Both focused-page runs
 opened the extension and returned the tab title. Targeting the panel in the background resulted
 in `window_not_key`. Targeting its owner left the browser open and removed the panel, but the
-shell recorded no Escape dismissal. This remains a failed keyboard check. Repeat with the panel
-holding real keyboard focus and check a second press on its pinned button.
+shell recorded no Escape dismissal. In 731e818cd the driver posts Escape to the isolated
+process without activating either window. Both runs on the f104d4666 binary and the e68a6af8d
+replay verified the dismissal reason, the lost popup window ID and the surviving owner.
+They do not identify the native first responder. A focused desktop replay and a second press
+on the pinned button remain separate checks.
+
+### Agent clicks, navigation and engine isolation
+
+Start a fresh session with agent access off. Allow the test client, open its tab and select it.
+On Windows and Linux include `agent-click-link` after `agent-heading`. Keep the step's
+`agent-clicks.json` along with `results.json`. A double click must deliver both releases to a
+button. A single or double click on a link to a new tab must create exactly one unselected
+child of the same agent, even when the page calls `pushState` and the client omits the
+change report. A link with `rel="opener"` must also retain its opener. Check the original
+tab, fill and scroll, hand it off and revoke access. On Mac run `agent-sessions` with
+`agent-changes` and `page-load-js-navigation` on all three engines.
+
+On e68a6af8d Chromium created two children after a double click in both the isolated Windows
+desktop and Linux Xvfb. A button-only double click missed that regression. On 760e60129
+the regular link passed on both. An explicit opener still produced two tabs on Linux and
+macOS. The engine must handle the first navigation to preserve the opener and referrer.
+Only the repeated default navigation is suppressed.
+
+For the engine check, inspect mapped files with `lsof -a -p PID -d txt` after opening a
+document and after navigating. An open framework directory alone says nothing about loaded
+code. A missing follow-up permission check leaves the notification result inconclusive,
+even if the test used a fresh bundle ID. Keep that warning in the matrix.
+
+On 2026-12-21, 245d5bca9 passed all 13 Chromium input steps on both Windows 11 x64
+(isolated desktop, 150%) and Ubuntu 22.04 x64 (WSL, Xvfb). Each `agent-clicks.json`
+recorded two button releases and one background tab owned by the session for each
+link gesture. The explicit opener case reached “Opener kept”.
+
+The signed arm64 build on macOS 26.7.1 passed 14 Chromium, 13 WebKit and 13 Ladybird
+2026.51.1 smoke checks. Each engine had one inconclusive notification result because
+the subset omitted the follow-up site permission check. The ordinary double click
+opened one child on all three engines. Only Chromium ran the explicit opener case
+on this Mac. The eight site controls comparisons reported 0.0% difference. Binary
+hashes matched before and after each run. Both slices of the Ladybird framework
+were packaged on Mac. This run covered only arm64 at runtime.
 
 For a Windows pointer check, hide the sidebar and leave the pointer on its button for 0.25–0.7 s.
 Move onto the native page, press Ctrl+S and check both the tooltip and the highlight. Repeat with a
