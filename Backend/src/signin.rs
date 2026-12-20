@@ -18,7 +18,7 @@ use anyhow::Context;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use deadpool_postgres::{Pool, Transaction};
-use lettre::message::{Mailbox, header::ContentType};
+use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart, header::ContentType};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 use serde_json::{Value, json};
@@ -415,6 +415,34 @@ impl SignInService {
         let session = create_session(&tx, &self.auth, user_id, body).await?;
         tx.commit().await?;
         Ok(session)
+    }
+
+    /// The client controls only plain text. Destination, subject, sender,
+    /// attachment name and type all belong to the server.
+    pub async fn report_issue(&self, body: &Value) -> ApiResult<()> {
+        let message = text(body, "message").trim();
+        if message.is_empty() || message.contains('\0') {
+            return Err(ApiError::BadRequest("Describe the problem".into()));
+        }
+        let mail = self.mail.as_ref().ok_or_else(|| ApiError::status(503, "Support mail is not configured"))?;
+        let sent = async {
+            let builder = Message::builder()
+                .from(mail.from.clone())
+                .to(crate::config::SUPPORT_ADDRESS.parse()?)
+                .subject("OpenArc issue report");
+            let email = match body["diagnostics"].as_str() {
+                Some(log) => builder.multipart(
+                    MultiPart::mixed().singlepart(SinglePart::plain(message.to_owned())).singlepart(
+                        Attachment::new("OpenArc-diagnostics.txt".into()).body(log.to_owned(), ContentType::TEXT_PLAIN),
+                    ),
+                )?,
+                None => builder.header(ContentType::TEXT_PLAIN).body(message.to_owned())?,
+            };
+            mail.transport.send(email).await?;
+            Ok::<_, anyhow::Error>(())
+        }
+        .await;
+        sent.map_err(|_| ApiError::status(502, "Could not send the issue report"))
     }
 
     // MARK: Email codes

@@ -92,6 +92,10 @@ Compatibility guards preserve the folder tree:
 - V2 snapshots cannot express structural intent. Existing tabs whose pinned source or target Space contains folders keep their current Space, placement, rank, folder membership and pinned home while accepting page metadata. New v2 pinned tabs append at the root with a server-assigned rank. Explicit deletes still apply.
 - Previously stored receipts replay unchanged. These guards do not provide field-level conflict resolution for unrelated legacy full-snapshot metadata writes.
 
+## Reporting a browser problem
+
+`POST /v1/issues` accepts a message and optionally the diagnostic text shown in the browser. SMTP sends it to `support@openarcbrowser.app`. You can send a report without signing in. The client cannot set recipients or mail headers. The server stores no reports in PostgreSQL and returns 202 only after SMTP accepts the message. Each IP can send three reports per hour.
+
 ## Conditional expiry (v5)
 
 `{kind:"expire", entityType:"tab", entityID, expectedServerSeq, inactiveForSeconds}` uses the exact latest canonical tab event and one of 43,200 / 86,400 / 259,200 / 604,800 / 2,592,000 seconds. Under the account lock the tab must still be temporary, its activity finite/known and old enough according to server time. Stale metadata, activity or placement rejects expiry and echoes the canonical state. A permanent tombstone remains terminal. Rejected UUIDs stay rejected on retry, even after time passes.
@@ -110,7 +114,7 @@ Every sign-in method ends in an identity: a provider (`apple`, `google`, `github
 
 `DELETE /v1/account` deletes the signed-in account and all its data and answers 204, also for an account already gone. With `OPENARC_APPLE_TEAM_ID`, `OPENARC_APPLE_KEY_ID` and `OPENARC_APPLE_PRIVATE_KEY` (a Sign in with Apple key), sign-in keeps Apple refresh tokens and deletion revokes them; see [account deletion](../docs/account-deletion.md).
 
-Configuration, each method enabled only when set: `OPENARC_PUBLIC_BASE_URL` (the public API, required for web sign-in), optional `OPENARC_OAUTH_BASE_URL` (overrides just the registered provider callback origin during a domain migration), `OPENARC_APPLE_SERVICES_ID` (whose return URL is `{base}/v1/auth/apple/callback`), `OPENARC_GOOGLE_CLIENT_ID` and `OPENARC_GOOGLE_CLIENT_SECRET`, `OPENARC_GITHUB_CLIENT_ID` and `OPENARC_GITHUB_CLIENT_SECRET`, `OPENARC_SMTP_HOST` with `OPENARC_SMTP_PORT`, `OPENARC_SMTP_SECURITY` (`tls` or `starttls`; by default TLS on port 465 and STARTTLS otherwise, with port 587), `OPENARC_SMTP_USERNAME` and `OPENARC_SMTP_PASSWORD`, and `OPENARC_EMAIL_FROM` (default `OpenArc <support@openarc.su>`). Any provider's SMTP works, for example Resend, Brevo, Postmark, Amazon SES or Mailgun. The `OPENARC_*_URL` endpoint overrides, including `OPENARC_APPLE_TOKEN_URL` and `OPENARC_APPLE_REVOKE_URL`, exist for the integration tests, which stand in for the providers.
+Configuration, each method enabled only when set: `OPENARC_PUBLIC_BASE_URL` (the public API, required for web sign-in), optional `OPENARC_OAUTH_BASE_URL` (overrides just the registered provider callback origin during a domain migration), `OPENARC_APPLE_SERVICES_ID` (whose return URL is `{base}/v1/auth/apple/callback`), `OPENARC_GOOGLE_CLIENT_ID` and `OPENARC_GOOGLE_CLIENT_SECRET`, `OPENARC_GITHUB_CLIENT_ID` and `OPENARC_GITHUB_CLIENT_SECRET`, `OPENARC_SMTP_HOST` with `OPENARC_SMTP_PORT`, `OPENARC_SMTP_SECURITY` (`tls` or `starttls`; by default TLS on port 465 and STARTTLS otherwise, with port 587), `OPENARC_SMTP_USERNAME` and `OPENARC_SMTP_PASSWORD`, and `OPENARC_EMAIL_FROM` (default `OpenArc <support@openarcbrowser.app>`). Any provider's SMTP works, for example Resend, Brevo, Postmark, Amazon SES or Mailgun. The `OPENARC_*_URL` endpoint overrides, including `OPENARC_APPLE_TOKEN_URL` and `OPENARC_APPLE_REVOKE_URL`, exist for the integration tests, which stand in for the providers.
 
 ## Request limits and releases
 

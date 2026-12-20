@@ -54,6 +54,13 @@ pub static AUTH_WEB_EXCHANGE_REQUEST: LazyLock<Schema> = LazyLock::new(|| {
     object(fields)
 });
 
+pub static ISSUE_REPORT: LazyLock<Schema> = LazyLock::new(|| {
+    strict(vec![
+        ("message", string_between(Some(1), Some(8000))),
+        ("diagnostics", optional(string_between(Some(1), Some(8192)))),
+    ])
+});
+
 pub static AUTH_EMAIL_START_REQUEST: LazyLock<Schema> =
     LazyLock::new(|| object(vec![("email", string_between(Some(3), Some(254)))]));
 

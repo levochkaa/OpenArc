@@ -8,7 +8,8 @@ use crate::config::Config;
 use crate::error::{ApiError, ApiResult, json_response};
 use crate::requests::{
     AUTH_APPLE_REQUEST, AUTH_EMAIL_START_REQUEST, AUTH_EMAIL_VERIFY_REQUEST, AUTH_REFRESH_REQUEST,
-    AUTH_WEB_EXCHANGE_REQUEST, REGISTER_DEVICE_REQUEST, SHARE_PUBLISH_REQUEST, SYNC_PULL_REQUEST, SYNC_PUSH_REQUEST,
+    AUTH_WEB_EXCHANGE_REQUEST, ISSUE_REPORT, REGISTER_DEVICE_REQUEST, SHARE_PUBLISH_REQUEST, SYNC_PULL_REQUEST,
+    SYNC_PUSH_REQUEST,
 };
 use crate::schema::{Schema, format_issues};
 use crate::shares::{Kind, ShareService, ShareVersion, page};
@@ -64,6 +65,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/auth/google/callback", get(google_callback))
         .route("/v1/auth/github/callback", get(github_callback))
         .route("/v1/auth/web/exchange", post(exchange_web_sign_in))
+        .route("/v1/issues", post(report_issue))
         .route("/v1/auth/email/start", post(start_email_sign_in))
         .route("/v1/auth/email/verify", post(verify_email_sign_in))
         .route("/v1/auth/refresh", post(refresh_session))
@@ -166,6 +168,12 @@ async fn github_callback(State(state): State<AppState>, request: Request) -> Res
 async fn exchange_web_sign_in(State(state): State<AppState>, JsonBody(body): JsonBody) -> ApiResult<Response> {
     let request = parse(&AUTH_WEB_EXCHANGE_REQUEST, body)?;
     Ok(no_store(created(&state.sign_in.exchange_web(&request).await?)))
+}
+
+async fn report_issue(State(state): State<AppState>, JsonBody(body): JsonBody) -> ApiResult<Response> {
+    let request = parse(&ISSUE_REPORT, body)?;
+    state.sign_in.report_issue(&request).await?;
+    Ok(no_store(json_response(StatusCode::ACCEPTED, &json!({"accepted": true}))))
 }
 
 async fn start_email_sign_in(State(state): State<AppState>, JsonBody(body): JsonBody) -> ApiResult<Response> {
@@ -595,6 +603,7 @@ const STATIC_ROUTES: &[&str] = &[
     "/v1/auth/google/callback",
     "/v1/auth/github/callback",
     "/v1/auth/web/exchange",
+    "/v1/issues",
     "/v1/auth/email/start",
     "/v1/auth/email/verify",
     "/v1/auth/refresh",

@@ -110,6 +110,34 @@ paths:
                 $ref: "#/components/schemas/AuthSessionResponse"
         default:
           $ref: "#/components/responses/Error"
+  /v1/issues:
+    post:
+      operationId: reportIssue
+      tags: [System]
+      description: Send a plain text report to OpenArc support. The optional diagnostics arrive as a text attachment.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [message]
+              properties:
+                message: { type: string, minLength: 1, maxLength: 8000 }
+                diagnostics: { type: string, minLength: 1, maxLength: 8192 }
+      responses:
+        "202":
+          description: SMTP accepted the report.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted]
+                properties:
+                  accepted: { type: boolean }
+        default:
+          $ref: "#/components/responses/Error"
   /v1/auth/email/start:
     post:
       operationId: startEmailSignIn

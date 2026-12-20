@@ -5,12 +5,12 @@
 
 use super::content::{excerpt, host};
 use super::{Kind, Share};
+use crate::config::SUPPORT_ADDRESS as REPORT_ADDRESS;
 use openarc_sync_protocol::easel::page as easel;
 use serde_json::Value;
 use std::fmt::Write;
 
 const SITE: &str = "https://openarcbrowser.app";
-const REPORT_ADDRESS: &str = "support@openarc.su";
 
 /// What the page headers allow: inline styles and images, nothing fetched.
 pub const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; \

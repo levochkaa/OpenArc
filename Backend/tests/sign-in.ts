@@ -204,6 +204,26 @@ export function registerSignInTests(context: Context) {
       return { code: callback.get("code") ?? "", verifier };
     }
 
+    it("delivers a report only to support, with diagnostics only when supplied", async () => {
+      const count = emails.length;
+      for (const body of [{ message: " " }, { message: "private", to: "other@example.test" }, { message: "x".repeat(8001) }]) {
+        assert.equal((await postJSON("/v1/issues", body)).status, 400);
+      }
+      assert.equal(emails.length, count);
+      const plain = await postJSON("/v1/issues", { message: "Tab froze" });
+      assert.equal(plain.status, 202);
+      assert.deepEqual(await plain.json(), { accepted: true });
+      assert.deepEqual(emails.at(-1)?.to, ["support@openarcbrowser.app"]);
+      assert.equal(emails.at(-1)?.headers.get("subject"), "OpenArc issue report");
+      assert.match(emails.at(-1)!.text, /Tab froze/);
+      assert.doesNotMatch(emails.at(-1)!.text, /attachment/i);
+      const attached = await postJSON("/v1/issues", { message: "Video stopped", diagnostics: "renderer-exited" });
+      assert.equal(attached.status, 202);
+      assert.equal(emails.length, count + 2);
+      assert.match(emails.at(-1)!.text, /OpenArc-diagnostics.txt/);
+      assert.match(emails.at(-1)!.text, /renderer-exited/);
+    });
+
     async function emailedCode(address: string): Promise<string> {
       const sent = emails.at(-1);
       assert.equal(sent?.from, "login@openarc.test");

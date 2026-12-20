@@ -21,6 +21,7 @@ pub enum Rule {
     SignIn,
     /// Requests that send an email with a sign-in code.
     EmailCode,
+    IssueReport,
     /// Allow a page with all 60 pictures, then pace further bucket reads.
     ShareImage,
 }
@@ -32,12 +33,15 @@ impl Rule {
             Self::General => (200.0, 10.0),
             Self::ShareImage => (60.0, 2.0),
             Self::SignIn => (30.0, 0.5),
+            Self::IssueReport => (3.0, 3.0 / 3600.0),
             Self::EmailCode => (5.0, 5.0 / 3600.0),
         }
     }
 
     fn for_request(method: &Method, path: &str) -> &'static [Rule] {
-        if *method == Method::POST && path == "/v1/auth/email/start" {
+        if *method == Method::POST && path == "/v1/issues" {
+            &[Self::General, Self::IssueReport]
+        } else if *method == Method::POST && path == "/v1/auth/email/start" {
             &[Self::General, Self::SignIn, Self::EmailCode]
         } else if path.starts_with("/s/") && path.contains("/images/") {
             &[Self::General, Self::ShareImage]
@@ -190,6 +194,19 @@ mod tests {
         assert!(limiter.check(Rule::for_request(&Method::HEAD, path), client, start).is_err());
         assert!(limiter.check(Rule::for_request(&Method::GET, "/s/AbCdEfGh12"), client, start).is_ok());
         assert!(limiter.check(rules, client, start + Duration::from_millis(500)).is_ok());
+    }
+
+    #[test]
+    fn reports_do_not_spend_the_sign_in_mail_quota() {
+        let limiter = RateLimiter::default();
+        let client = "203.0.113.5".parse().unwrap();
+        let now = Instant::now();
+        let report = Rule::for_request(&Method::POST, "/v1/issues");
+        for _ in 0..3 {
+            limiter.check(report, client, now).unwrap();
+        }
+        assert!(limiter.check(report, client, now).is_err());
+        assert!(limiter.check(Rule::for_request(&Method::POST, "/v1/auth/email/start"), client, now).is_ok());
     }
 
     #[test]
