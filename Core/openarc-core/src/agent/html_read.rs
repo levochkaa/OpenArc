@@ -17,9 +17,8 @@ pub struct CoreAgentHtmlExtract {
 
 const SKIPPED_TAGS: [&str; 9] =
     ["script", "style", "noscript", "template", "svg", "canvas", "iframe", "head", "select"];
-const VOID_TAGS: [&str; 14] = [
-    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr",
-];
+const VOID_TAGS: [&str; 14] =
+    ["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"];
 const BLOCK_TAGS: [&str; 22] = [
     "p",
     "div",
@@ -48,11 +47,7 @@ const RAW_TEXT_TAGS: [&str; 4] = ["script", "style", "title", "textarea"];
 
 #[derive(Debug)]
 enum HtmlNode {
-    Element {
-        tag: String,
-        attrs: Vec<(String, String)>,
-        children: Vec<HtmlNode>,
-    },
+    Element { tag: String, attrs: Vec<(String, String)>, children: Vec<HtmlNode> },
     Text(String),
 }
 
@@ -176,8 +171,7 @@ struct ParseMeta {
 }
 
 fn parse_html(html: &str) -> (Vec<HtmlNode>, ParseMeta) {
-    let mut stack: Vec<(String, Vec<(String, String)>, Vec<HtmlNode>)> =
-        vec![(String::new(), Vec::new(), Vec::new())];
+    let mut stack: Vec<(String, Vec<(String, String)>, Vec<HtmlNode>)> = vec![(String::new(), Vec::new(), Vec::new())];
     let mut meta = ParseMeta { has_script: false, has_meta_refresh: false, has_spa_mount: false };
     let bytes = html.as_bytes();
     let len = bytes.len();
@@ -321,9 +315,7 @@ fn parse_html(html: &str) -> (Vec<HtmlNode>, ParseMeta) {
         if tag == "script" {
             meta.has_script = true;
         }
-        if tag == "meta"
-            && attrs.iter().any(|(k, v)| k == "http-equiv" && v.eq_ignore_ascii_case("refresh"))
-        {
+        if tag == "meta" && attrs.iter().any(|(k, v)| k == "http-equiv" && v.eq_ignore_ascii_case("refresh")) {
             meta.has_meta_refresh = true;
         }
         if tag == "div"
@@ -507,7 +499,9 @@ fn find_pagination_scope(body_text: &str) -> Option<String> {
     let tokens: Vec<&str> = body_text.split_whitespace().collect();
     let is_num = |s: &str| {
         let s = s.trim_end_matches(['.', ',', ';', ')']);
-        !s.is_empty() && s.chars().all(|c| c.is_ascii_digit() || c == ',' || c == '.') && s.chars().any(|c| c.is_ascii_digit())
+        !s.is_empty()
+            && s.chars().all(|c| c.is_ascii_digit() || c == ',' || c == '.')
+            && s.chars().any(|c| c.is_ascii_digit())
     };
     for idx in 0..tokens.len() {
         let token = tokens[idx];
@@ -580,7 +574,11 @@ impl Writer {
                     }
                     if !std::ptr::eq(child, self.root_ptr) && is_menu(child) {
                         self.flush();
-                        let name = child.attr("aria-label").map(clean).filter(|s| !s.is_empty()).unwrap_or_else(|| tag.clone());
+                        let name = child
+                            .attr("aria-label")
+                            .map(clean)
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or_else(|| tag.clone());
                         let (links, _) = count_links_and_text(child);
                         let note = format!("[{name}: {links} links hidden]");
                         self.length += note.chars().count() + 1;
@@ -627,11 +625,7 @@ impl Writer {
                             if !inner.is_empty() {
                                 inner
                             } else {
-                                child
-                                    .attr("aria-label")
-                                    .or_else(|| child.attr("title"))
-                                    .map(clean)
-                                    .unwrap_or_default()
+                                child.attr("aria-label").or_else(|| child.attr("title")).map(clean).unwrap_or_default()
                             }
                         };
                         let href = child.attr("href");
@@ -674,7 +668,9 @@ impl Writer {
                             .or_else(|| child.attr("placeholder"))
                             .map(clean)
                             .filter(|s| !s.is_empty())
-                            .or_else(|| if tag == "button" { Some(plain_text(child)).filter(|s| !s.is_empty()) } else { None });
+                            .or_else(|| {
+                                if tag == "button" { Some(plain_text(child)).filter(|s| !s.is_empty()) } else { None }
+                            });
                         if let Some(label) = label {
                             let kind = if tag == "button" { "button" } else { "field" };
                             self.line.push_str(&format!(" [{kind}: {label}] "));

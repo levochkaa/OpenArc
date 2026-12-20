@@ -179,11 +179,7 @@ fn fold_repeated(lines: &[String]) -> Vec<String> {
             let last_name = hidden_slice.iter().rev().find_map(|l| l.name);
             let first_ref = hidden_slice.iter().find_map(|l| l.reference);
             let last_ref = hidden_slice.iter().rev().find_map(|l| l.reference);
-            let label = if stride == 1 {
-                plural(parsed[index].role, hidden_items)
-            } else {
-                "items".to_owned()
-            };
+            let label = if stride == 1 { plural(parsed[index].role, hidden_items) } else { "items".to_owned() };
             let mut detail = Vec::new();
             if let (Some(a), Some(b)) = (first_name, last_name) {
                 let short = |s: &str| {
@@ -535,10 +531,41 @@ pub fn auto_diff(previous: String, current: String, limit: u32) -> Option<String
 #[uniffi::export(name = "core_agent_lean_blocked_urls")]
 pub fn lean_blocked_urls() -> Vec<String> {
     [
-        "*.png", "*.png?*", "*.jpg", "*.jpg?*", "*.jpeg", "*.jpeg?*", "*.gif", "*.gif?*", "*.webp", "*.webp?*",
-        "*.avif", "*.avif?*", "*.bmp", "*.ico", "*.svg", "*.svg?*", "*.woff", "*.woff?*", "*.woff2", "*.woff2?*",
-        "*.ttf", "*.otf", "*.eot", "*.mp4", "*.mp4?*", "*.webm", "*.webm?*", "*.m4v", "*.mov", "*.mp3", "*.wav",
-        "*.ogg", "*.m4a", "*.flac", "*.aac",
+        "*.png",
+        "*.png?*",
+        "*.jpg",
+        "*.jpg?*",
+        "*.jpeg",
+        "*.jpeg?*",
+        "*.gif",
+        "*.gif?*",
+        "*.webp",
+        "*.webp?*",
+        "*.avif",
+        "*.avif?*",
+        "*.bmp",
+        "*.ico",
+        "*.svg",
+        "*.svg?*",
+        "*.woff",
+        "*.woff?*",
+        "*.woff2",
+        "*.woff2?*",
+        "*.ttf",
+        "*.otf",
+        "*.eot",
+        "*.mp4",
+        "*.mp4?*",
+        "*.webm",
+        "*.webm?*",
+        "*.m4v",
+        "*.mov",
+        "*.mp3",
+        "*.wav",
+        "*.ogg",
+        "*.m4a",
+        "*.flac",
+        "*.aac",
     ]
     .into_iter()
     .map(str::to_owned)
