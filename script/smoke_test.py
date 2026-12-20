@@ -2973,16 +2973,32 @@ class SmokeTest:
             "document.documentElement.getAttribute('data-smoke-popup')", tab), 10, 0.5)
         report = json.loads(raw) if raw else None
         details["popup_report"] = report
-        self.cua.call("press_key", {"pid": self.instance.pid, "window_id": popup["window_id"], "key": "escape"})
-        closed = wait_until(lambda: popup["window_id"] not in self.copy_windows(), 5, 0.5)
+        owner_id, popup_id = window["window_id"], popup["window_id"]
+        def panel_open():
+            try:
+                return json.loads(self.instance.control("state")).get("extension_popup")
+            except (ValueError, AttributeError):
+                return None
+
+        live = self.copy_windows()
+        if owner_id not in live or popup_id not in live or panel_open() is not True:
+            raise CheckFailed("owner and extension popup must both be open before Escape", details)
+        self.cua.call("press_key", {"pid": self.instance.pid, "window_id": popup_id, "key": "escape"})
+
+        def dismissed():
+            live = self.copy_windows()
+            return owner_id in live and popup_id not in live and panel_open() is False
+
+        closed = wait_until(dismissed, 5, 0.5)
         details["closed_on_escape"] = bool(closed)
         if not report or report.get("error"):
             raise CheckFailed(f"the popup's chrome.tabs.query gave no answer: {report}", details)
         if report.get("title") != title:
             raise CheckFailed(f"the popup saw the active tab {report.get('title')!r}, expected {title!r}", details)
+        if not closed:
+            raise CheckFailed("Escape did not close the extension popup", details)
         return {"evidence": f"a {popup['bounds']['width']:.0f}x{popup['bounds']['height']:.0f} popup opened; its "
-                            f"chrome.tabs.query saw the active tab {title!r}"
-                            f"{'' if closed else '; Escape did not close it'}", **details}
+                            f"chrome.tabs.query saw the active tab {title!r}; Escape closed it", **details}
 
     def dismiss_notifications_off(self, window_id: int, details: dict) -> None:
         """The site's permission can be granted while a sheet still blocks the copy's sidebar."""

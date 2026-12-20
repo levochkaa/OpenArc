@@ -103,6 +103,13 @@ def smoke_result(run, step):
     status = required(step, "status")
     if status not in ("pass", "warn", "fail", "skip"):
         raise ValueError(f"invalid smoke status {status}")
+    if step["name"] == "extension-popup" and status == "pass":
+        # Older runners recorded a successful tab query even if Escape left the popup open.
+        closed = (step.get("details") or {}).get("closed_on_escape")
+        if closed is False:
+            return "fail", "Escape did not close the extension popup"
+        if closed is not True:
+            return "review", "extension popup dismissal not recorded"
     if step["name"] == "architecture" and status == "pass":
         details = step["details"]
         wanted, host = required(details, "wanted"), required(details, "host")

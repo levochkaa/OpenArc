@@ -42,6 +42,13 @@ class DesktopCompatibilityTests(unittest.TestCase):
         return {(row["id"], row["engine"], row["scenario"]): row
                 for row in matrix({"runs": list(runs)}, self.root)}
 
+    def test_legacy_extension_results_require_escape_to_close_the_popup(self):
+        for details, expected in (({"closed_on_escape": False}, "fail"),
+                                  ({"closed_on_escape": True}, "pass"), ({}, "review")):
+            run = self.report(smoke(dict(name="extension-popup", status="pass", details=details)), "smoke")
+            result = self.cells(run)["run", "chrome", "extension-popup"]
+            self.assertEqual(result["status"], expected)
+
     def test_windows_page_shortcuts_assert_the_actual_engine(self):
         for engine in ("webview2", "ladybird"):
             for failures, expected in (((), "pass"), (("wrong engine",), "fail")):
