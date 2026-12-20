@@ -127,13 +127,16 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   name and icon: the shell names the release's PNG beside the program in `GPUI_NOTIFICATION_ICON`, which GPUI registers
   with the app id (GPUI patch 0038); on Linux the notification names the app, and its icon and desktop entry by the id
   `openarc` (GPUI patch 0040, which also shows the site's icon on both).
-  A page's `getDisplayMedia()` comes to the shell's picker (`display_media_requested`, embedding table version 14;
-  `ui/window/tab_share.rs`): on the Mac the app's own sheet (`openarc_native::screen_share`), on Windows and Linux
-  the shell's in the dialogs' look (`ui/page_sheets.rs`), with the entire screen and the window's other tabs; the
-  user chooses a source explicitly and the answer goes back through `display_media_answer`. When a single call shares
-  a tab (`tab_share_changed`), eligible rows in the same profile and engine show Share This Tab Instead
-  (`page_share_tab_instead`). An engine before version 14
-  keeps Chrome's own picker.
+  A page's `getDisplayMedia()` opens the picker in `ui/window/tab_share.rs`. macOS shows the app's own sheet
+  (`openarc_native::screen_share`). On Windows and Linux the engine asks Chromium for screen and window names
+  and IDs (`DesktopMediaList`, `openarc/embed_display_share.cc`). The optional `display_media_sources` callback
+  at the end of `oa_chrome_more_events` passes them to the shell. The picker (`ui/page_sheets.rs`) lists those
+  sources and the window's other eligible tabs with none selected. The user picks one and confirms sharing.
+  For a desktop source, the engine accepts only an ID offered to that request and shares no system audio.
+  Navigating the requesting frame to a new document invalidates its request. Chromium handles the picker itself
+  on older engines, when the system owns the choice (such as a Wayland portal), and when capture policy limits
+  the available sources. When a call shares a tab (`tab_share_changed`), eligible rows in the same profile and
+  engine show Share This Tab Instead (`page_share_tab_instead`).
 - **WebKit on macOS** (`Desktop/openarc-webkit`, `engine/webkit.rs`): a `WKWebView` in each page's container, beside
   the Chromium engine's pages once WebKit is chosen or a site's rule sends a page there, set up and driven as the Mac
   app's `BrowserWebKitPage` (find, zoom, scripts, the agent socket, downloads, permission prompts, private pages,
