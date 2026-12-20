@@ -499,6 +499,11 @@ impl crate::ui::tooltip::HasTooltips for BrowserWindow {
     }
 }
 
+// A keystroke interceptor receives events for every window of the app.
+fn popup_escape(key: &gpui::Keystroke, target: gpui::WindowId, owner: gpui::WindowId, popup: gpui::WindowId) -> bool {
+    (target == owner || target == popup) && key.key == "escape" && !key.modifiers.modified()
+}
+
 impl BrowserWindow {
     /// A button's hover callback ([`chrome_button::chrome_button_hovered`]) that shows its tooltip. It updates the
     /// window itself, so it runs outside the window's update (an element's plain `on_hover`); a `cx.listener` calls
@@ -631,7 +636,9 @@ pub struct BrowserWindow {
     extension_cycle: Option<(std::time::Instant, Option<String>)>,
     extension_cycle_released: bool,
     /// The open extension action's panel.
-    extension_popup: Option<gpui::AnyWindowHandle>,
+    extension_popup: Option<(String, gpui::AnyWindowHandle)>,
+    /// The control file distinguishes Escape from losing focus as a background panel is targeted.
+    extension_popup_escaped: bool,
     /// The extension whose panel a click outside it just closed: its own button's click must not show it again.
     extension_popup_dismissed: Option<(String, site_controls::PressDismissal)>,
     page_languages: HashMap<TabId, String>,
@@ -1000,6 +1007,7 @@ impl BrowserWindow {
             extension_cycle: None,
             extension_cycle_released: false,
             extension_popup: None,
+            extension_popup_escaped: false,
             extension_popup_dismissed: None,
             page_languages: HashMap::new(),
             private_translation_choices: None,
@@ -5426,8 +5434,8 @@ impl Render for BrowserWindow {
             }))
             .capture_any_mouse_down(cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
                 log::debug!("mouse down at {:?}", event.position);
-                // A click anywhere in the window closes an extension's popup, as a click outside a popover does.
-                this.close_extension_popup(cx);
+                // Mouse-down can arrive before the popup's queued loss of focus.
+                this.dismiss_extension_on_press(cx);
                 // A press hides the tooltip and stops one about to show, as in AppKit: a button that opens a popover
                 // otherwise left its tooltip, still waiting on the hover, over the popover and after it.
                 crate::ui::tooltip::dismiss(this, cx);

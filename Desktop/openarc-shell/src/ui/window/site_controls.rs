@@ -848,7 +848,8 @@ impl Render for SiteControls {
             .accessibility_id("browser.extensions.control-center")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|_, event: &KeyDownEvent, _, cx| {
-                if event.keystroke.key == "escape" {
+                if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
+                    cx.stop_propagation();
                     cx.emit(SiteControlsEvent::Dismiss);
                 }
             }))
@@ -1021,19 +1022,24 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
         };
         let Ok(view) = handle.update(cx, |_, _, cx| cx.entity()) else { return };
         let host = cx.entity().downgrade();
+        let parent = window.window_handle();
         let subscriptions = vec![
             cx.subscribe_in(&view, window, |this, _, event: &SiteControlsEvent, window, cx| {
                 this.site_controls_event(event.clone(), window, cx)
             }),
             // Escape closes it from the window too, as the popover's key monitor watches the window it points from.
-            cx.intercept_keystrokes(move |event, _, cx| {
-                let keystroke = &event.keystroke;
-                if keystroke.key == "escape" && !keystroke.modifiers.modified() {
+            cx.intercept_keystrokes(move |event, target, cx| {
+                if super::popup_escape(
+                    &event.keystroke,
+                    target.window_handle().window_id(),
+                    parent.window_id(),
+                    handle.window_id(),
+                ) {
+                    cx.stop_propagation();
                     host.update(cx, |this, cx| this.close_site_panel(cx)).ok();
                 }
             }),
         ];
-        let parent = window.window_handle();
         self.site_controls_state().open =
             Some(OpenPanel { view, handle, parent, origin, tip_x, _subscriptions: subscriptions });
         cx.notify();

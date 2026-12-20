@@ -44,7 +44,6 @@ impl BrowserWindow {
         }
         let active = self.session.shown_tab().map(|tab| (tab.url().to_owned(), tab.display_title()));
         let browser = cx.entity().downgrade();
-        let dismissed = id.to_owned();
         match open_popup_in_profile(
             self.engine.clone(),
             &self.session.shown_page_profile(),
@@ -52,20 +51,22 @@ impl BrowserWindow {
             active,
             window,
             cx,
-            move |cx| {
+            move |reason, cx| {
                 browser
-                    .update(cx, |browser, cx| {
-                        if browser.extension_popup.is_some() {
-                            let mut press = super::site_controls::PressDismissal::default();
-                            press.note();
-                            browser.extension_popup_dismissed = Some((dismissed.clone(), press));
+                    .update(cx, |browser, cx| match reason {
+                        PopupDismissal::LostFocus => browser.dismiss_extension_on_press(cx),
+                        PopupDismissal::Escape => {
+                            browser.extension_popup_escaped = browser.extension_popup.is_some();
+                            browser.close_extension_popup(cx);
                         }
-                        browser.close_extension_popup(cx)
                     })
                     .ok();
             },
         ) {
-            Ok(popup) => self.extension_popup = Some(popup),
+            Ok(popup) => {
+                self.extension_popup_escaped = false;
+                self.extension_popup = Some((id.to_owned(), popup));
+            }
             // The side panel the action asked for; one that ran by itself or failed opens the extension's side
             // panel too, if it has one (`BrowserChromeModel.openExtension`).
             Err(ActionResult::SidePanel | ActionResult::Handled | ActionResult::Failed) => {
@@ -133,8 +134,17 @@ impl BrowserWindow {
         self.schedule_save(cx);
     }
 
+    pub(super) fn dismiss_extension_on_press(&mut self, cx: &mut Context<Self>) {
+        if let Some((id, _)) = &self.extension_popup {
+            let mut press = super::site_controls::PressDismissal::default();
+            press.note();
+            self.extension_popup_dismissed = Some((id.clone(), press));
+            self.close_extension_popup(cx);
+        }
+    }
+
     pub(super) fn close_extension_popup(&mut self, cx: &mut Context<Self>) {
-        if let Some(handle) = self.extension_popup.take() {
+        if let Some((_, handle)) = self.extension_popup.take() {
             handle.update(cx, |_, popup, _| popup.remove_window()).ok();
         }
     }
@@ -159,7 +169,13 @@ pub(crate) fn open_popup(
     cx: &mut App,
     dismiss: impl Fn(&mut App) + 'static,
 ) -> Result<gpui::AnyWindowHandle, ActionResult> {
-    open_popup_in_profile(engine, crate::profiles::WINDOW_PROFILE, id, active, window, cx, dismiss)
+    open_popup_in_profile(engine, crate::profiles::WINDOW_PROFILE, id, active, window, cx, move |_, cx| dismiss(cx))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PopupDismissal {
+    LostFocus,
+    Escape,
 }
 
 /// A small window can change profiles. Both the action and its popup must use the page's profile.
@@ -170,7 +186,7 @@ pub(crate) fn open_popup_in_profile(
     active: Option<(String, String)>,
     window: &Window,
     cx: &mut App,
-    dismiss: impl Fn(&mut App) + 'static,
+    dismiss: impl Fn(PopupDismissal, &mut App) + 'static,
 ) -> Result<gpui::AnyWindowHandle, ActionResult> {
     let profile = crate::profiles::directory(directory).ok_or(ActionResult::Failed)?;
     let popup_profile = (directory != crate::profiles::WINDOW_PROFILE).then_some(profile.as_str());
@@ -193,9 +209,10 @@ pub(crate) fn open_popup_in_profile(
     };
     // Over its window, at its level: covered where the window is.
     let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
+    let owner = window.window_handle().window_id();
     match cx.open_window_sync(options, move |popup, cx| {
         crate::platform::attach_child_window(parent, popup);
-        cx.new(|cx| ExtensionPopup::new(engine, popup_profile, url, active, dismiss, popup, cx))
+        cx.new(|cx| ExtensionPopup::new(engine, popup_profile, url, active, dismiss, owner, popup, cx))
     }) {
         Ok(handle) => Ok(handle.into()),
         Err(error) => {
@@ -295,6 +312,7 @@ struct ExtensionPopup {
     page: Option<crate::engine::PageId>,
     engine: std::rc::Rc<dyn crate::engine::PageEngine>,
     _poll: Option<gpui::Task<()>>,
+    _escape: gpui::Subscription,
 }
 
 impl ExtensionPopup {
@@ -303,7 +321,8 @@ impl ExtensionPopup {
         profile: Option<&str>,
         url: String,
         active: Option<(String, String)>,
-        dismiss: impl Fn(&mut App) + 'static,
+        dismiss: impl Fn(PopupDismissal, &mut App) + 'static,
+        owner: gpui::WindowId,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -321,10 +340,41 @@ impl ExtensionPopup {
         if let Some(page) = page {
             surface.set_page(page, engine.clone());
         }
-        // Clicking back in the window closes the panel, as a click anywhere else in the app does.
-        cx.observe_window_activation(window, move |_, popup, cx| {
+        // A window handling its own keystroke cannot be removed through its handle yet.
+        // Queue just the first dismissal and ignore it if the owner already replaced the panel.
+        let (sender, receiver) = async_channel::bounded(1);
+        cx.spawn(async move |popup, cx| {
+            if let Ok(reason) = receiver.recv().await {
+                cx.update(|cx| {
+                    if popup.upgrade().is_some() {
+                        dismiss(reason, cx);
+                    }
+                });
+            }
+        })
+        .detach();
+        // When the native page has the keys, Escape never reaches GPUI.
+        #[cfg(target_os = "macos")]
+        if let Some(view) = crate::platform::native_view(window) {
+            let sender = sender.clone();
+            // SAFETY: this is the popup's own view on the main thread.
+            unsafe {
+                openarc_native::watch_page_escape(view, move |_| sender.try_send(PopupDismissal::Escape).is_ok())
+            };
+        }
+        let popup_id = window.window_handle().window_id();
+        let escape = cx.intercept_keystrokes({
+            let sender = sender.clone();
+            move |event, target, cx| {
+                if super::popup_escape(&event.keystroke, target.window_handle().window_id(), owner, popup_id) {
+                    cx.stop_propagation();
+                    sender.try_send(PopupDismissal::Escape).ok();
+                }
+            }
+        });
+        cx.observe_window_activation(window, move |_, popup, _| {
             if !popup.is_window_active() {
-                dismiss(cx);
+                sender.try_send(PopupDismissal::LostFocus).ok();
             }
         })
         .detach();
@@ -366,7 +416,7 @@ impl ExtensionPopup {
                 }
             })
         });
-        Self { surface, page, engine, _poll: poll }
+        Self { surface, page, engine, _poll: poll, _escape: escape }
     }
 }
 

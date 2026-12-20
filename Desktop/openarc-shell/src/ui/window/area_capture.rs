@@ -14,7 +14,7 @@ use gpui::{
     SharedString, Subscription, Window, WindowHandle, actions, div, img, point, prelude::*, px, rgb, rgba, size, svg,
 };
 
-use super::BrowserWindow;
+use super::{BrowserWindow, popup_escape};
 use crate::ui::settings::ts;
 use crate::{
     engine::PageId,
@@ -978,11 +978,6 @@ pub(crate) struct AreaCaptureState {
     drag_region: Option<std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>>,
 }
 
-// A keystroke interceptor receives events for every window of the app.
-fn capture_escape(key: &gpui::Keystroke, target: gpui::WindowId, owner: gpui::WindowId, popup: gpui::WindowId) -> bool {
-    (target == owner || target == popup) && key.key == "escape" && !key.modifiers.modified()
-}
-
 impl AreaCaptureState {
     /// Whether the capture card is open (the checks' state).
     pub(crate) fn card_open(&self) -> bool {
@@ -1128,7 +1123,7 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
                 OverlayEvent::Hover(x, y) => this.ask_element_under(*x, *y, cx),
             }),
             cx.intercept_keystrokes(move |event, target, cx| {
-                if capture_escape(&event.keystroke, target.window_handle().window_id(), owner, handle.window_id()) {
+                if popup_escape(&event.keystroke, target.window_handle().window_id(), owner, handle.window_id()) {
                     browser.update(cx, |this, cx| this.end_area_capture(cx)).ok();
                     cx.stop_propagation();
                 }
@@ -1310,7 +1305,7 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
                 CardEvent::Action(action) => this.perform_card_action(*action, window, cx),
             }),
             cx.intercept_keystrokes(move |event, target, cx| {
-                if capture_escape(&event.keystroke, target.window_handle().window_id(), owner, handle.window_id()) {
+                if popup_escape(&event.keystroke, target.window_handle().window_id(), owner, handle.window_id()) {
                     browser.update(cx, |this, cx| this.close_capture_card(cx)).ok();
                     cx.stop_propagation();
                 }
@@ -1800,14 +1795,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn escape_only_dismisses_the_capture_of_its_own_window() {
+    fn escape_only_dismisses_a_popup_of_its_own_window() {
         let [owner, popup, other] = [1_u64, 2, 3].map(gpui::WindowId::from);
         let escape = gpui::Keystroke::parse("escape").unwrap();
-        assert!(capture_escape(&escape, popup, owner, popup));
-        assert!(capture_escape(&escape, owner, owner, popup));
-        assert!(!capture_escape(&escape, other, owner, popup));
+        assert!(popup_escape(&escape, popup, owner, popup));
+        assert!(popup_escape(&escape, owner, owner, popup));
+        assert!(!popup_escape(&escape, other, owner, popup));
         for key in ["shift-escape", "enter"] {
-            assert!(!capture_escape(&gpui::Keystroke::parse(key).unwrap(), popup, owner, popup));
+            assert!(!popup_escape(&gpui::Keystroke::parse(key).unwrap(), popup, owner, popup));
         }
     }
 

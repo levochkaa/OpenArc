@@ -716,7 +716,7 @@ impl SmallWindow {
                     Some((this.url.clone(), this.title.clone())),
                     window,
                     cx,
-                    move |cx| {
+                    move |_, cx| {
                         owner.update(cx, |view, cx| view.close_extension_popup(cx)).ok();
                     },
                 )

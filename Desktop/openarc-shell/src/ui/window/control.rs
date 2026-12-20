@@ -1091,7 +1091,7 @@ impl BrowserWindow {
             .map(|download| text(&format!("{} {:?} {}", download.file_name, download.state, download.path)))
             .collect();
         let extras = format!(
-            ",\"permission\":{},\"password\":{},\"find_matches\":{},\"download_items\":[{}],\"extension_popup\":{},\
+            ",\"permission\":{},\"password\":{},\"find_matches\":{},\"download_items\":[{}],\"extension_popup\":{},\"extension_popup_escaped\":{},\
              \"mini_players\":[{}],\"page_fullscreen\":{},\"handed_over\":{}",
             optional(self.permissions.open.as_ref().map(|open| open.view.read(cx).describe())),
             optional(self.password_prompt.as_ref().map(|open| open.view.read(cx).describe())),
@@ -1101,6 +1101,7 @@ impl BrowserWindow {
                 .map_or("null".to_owned(), |count| count.to_string()),
             downloads.join(","),
             self.extension_popup.is_some(),
+            self.extension_popup_escaped,
             self.mini_player_items()
                 .iter()
                 .map(|item| text(&format!("{} {}", item.title, if item.playing { "playing" } else { "paused" })))
