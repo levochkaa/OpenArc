@@ -687,34 +687,35 @@ const SHARE_CLICKS: &str = r#"(() => {
   };
 })()"#;
 
-/// NavigationStarting identifies the target frame, not the initiator. An iframe can target the
-/// main window. Verify a trusted click in the top document's isolated world before handing it off.
-struct ShareClicks {
+/// Verify trusted input in the top document's isolated world. A child frame can target
+/// the main window and a page can post arbitrary messages to the host. Neither should
+/// trigger a shell action. Only the native navigation and accelerator callbacks ask here.
+struct DocumentInput {
     page: PageId,
     generation: u64,
     document: Cell<u64>,
     reader: RefCell<Option<String>>,
 }
 
-impl ShareClicks {
+impl DocumentInput {
     fn request(
         self: &Rc<Self>,
         method: &str,
         params: serde_json::Value,
         done: impl FnOnce(&Rc<Self>, serde_json::Value) + 'static,
     ) {
-        let clicks = self.clone();
+        let input = self.clone();
         let document = self.document.get();
         devtools(
             self.page,
             method,
             &params.to_string(),
             Box::new(move |result| {
-                if clicks.document.get() != document || !current(clicks.page, clicks.generation) {
+                if input.document.get() != document || !current(input.page, input.generation) {
                     return;
                 }
                 if let Some(json) = result.and_then(|s| serde_json::from_str(&s).ok()) {
-                    done(&clicks, json);
+                    done(&input, json);
                 }
             }),
         );
@@ -723,28 +724,45 @@ impl ShareClicks {
     fn install(self: &Rc<Self>) {
         self.reader.take();
         self.document.set(self.document.get().wrapping_add(1));
-        if !with_state(|state| state.pages.get(&self.page).is_some_and(|page| !page.private)) {
-            return;
-        }
-        self.request("Page.getFrameTree", serde_json::json!({}), |clicks, tree| {
+        let regular = with_state(|state| state.pages.get(&self.page).is_some_and(|page| !page.private));
+        self.request("Page.getFrameTree", serde_json::json!({}), move |input, tree| {
             let Some(frame) = tree["frameTree"]["frame"]["id"].as_str() else { return };
-            let params = serde_json::json!({"frameId":frame, "worldName":"OpenArcShareLinks"});
-            clicks.request("Page.createIsolatedWorld", params, |clicks, world| {
+            let params = serde_json::json!({"frameId":frame, "worldName":"OpenArcInput"});
+            input.request("Page.createIsolatedWorld", params, move |input, world| {
                 let Some(context) = world["executionContextId"].as_u64() else { return };
-                let params = serde_json::json!({"contextId":context, "expression":SHARE_CLICKS, "silent":true});
-                clicks.request("Runtime.evaluate", params, |clicks, answer| {
-                    if answer["result"]["type"] == "function" {
-                        clicks.reader.replace(answer["result"]["objectId"].as_str().map(str::to_owned));
+                let click = if regular { SHARE_CLICKS } else { "null" };
+                let shortcut = include_str!("webview2_shortcuts.js");
+                let expression = format!("({{click: {click}, shortcut: {shortcut}}})");
+                let params = serde_json::json!({"contextId":context, "expression":expression, "silent":true});
+                input.request("Runtime.evaluate", params, |input, answer| {
+                    if answer["result"]["type"] == "object" {
+                        input.reader.replace(answer["result"]["objectId"].as_str().map(str::to_owned));
                     }
                 });
             });
         });
     }
 
+    fn check_shortcut(self: &Rc<Self>, code: u32, flags: u32, shortcut: u32) {
+        let Some(reader) = self.reader.borrow().clone() else { return };
+        let params = serde_json::json!({
+            "objectId":reader, "functionDeclaration":"function(code,flags){return this.shortcut(code,flags)}",
+            "arguments":[{"value":code},{"value":flags}], "awaitPromise":true, "returnByValue":true, "silent":true
+        });
+        self.request("Runtime.callFunctionOn", params, move |input, answer| {
+            if answer["result"]["value"] == true
+                && crate::reserved_key(code as i32, flags | crate::KEY_UNHANDLED) == Some(shortcut)
+                && with_state(|state| state.pages.get(&input.page).is_some_and(|page| !page.hidden))
+            {
+                emit(PageEvent::ReservedKey(input.page, shortcut));
+            }
+        });
+    }
+
     fn verify(self: &Rc<Self>, accept: crate::ShareClick) {
         let Some(reader) = self.reader.borrow().clone() else { return };
         let params = serde_json::json!({
-            "objectId":reader, "functionDeclaration":"function(){return this()}",
+            "objectId":reader, "functionDeclaration":"function(){return this.click?.()}",
             "returnByValue":true, "silent":true
         });
         self.request("Runtime.callFunctionOn", params, move |_, answer| {
@@ -857,8 +875,9 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
             })),
             &mut token,
         );
-        let clicks = Rc::new(ShareClicks { page: id, generation, document: Cell::new(0), reader: RefCell::new(None) });
-        let install_clicks = clicks.clone();
+        let input = Rc::new(DocumentInput { page: id, generation, document: Cell::new(0), reader: RefCell::new(None) });
+        let install_input = input.clone();
+        let shortcut_input = input.clone();
         let _ = webview.add_NavigationStarting(
             &NavigationStartingEventHandler::create(live_event!(move |sender, args| {
                 let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
@@ -877,7 +896,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
                 }) {
                     args.SetCancel(true)?;
                     if let Some(accept) = pending {
-                        clicks.verify(accept);
+                        input.verify(accept);
                     }
                     return Ok(());
                 }
@@ -912,7 +931,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
                         page.recovery.committed();
                     }
                 });
-                install_clicks.install();
+                install_input.install();
                 log::debug!("web view page {id} content loading");
                 focus_after_navigation(id);
                 let sources = with_state(|state| state.pages.get(&id).map(|page| page.sources.clone()));
@@ -1160,10 +1179,25 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
                 let _ = args.VirtualKey(&mut key);
                 let held = modifiers();
                 let reserved = crate::reserved_key(key as i32, held);
-                log::debug!("web view page {id} key {key:#x} with modifiers {held}: kept as {reserved:?}");
                 if let Some(reserved) = reserved {
                     let _ = args.SetHandled(true);
                     emit(PageEvent::ReservedKey(id, reserved));
+                } else if let Some(shortcut) = crate::reserved_key(key as i32, held | crate::KEY_UNHANDLED)
+                    && shortcut_input.reader.borrow().is_some()
+                    && args
+                        .cast::<ICoreWebView2AcceleratorKeyPressedEventArgs2>()
+                        .and_then(|args| args.SetIsBrowserAcceleratorKeyEnabled(false))
+                        .is_ok()
+                {
+                    // Suppress Edge's own accelerator, leaving the page its chance to handle the key.
+                    // WebView2 blocks synchronous calls until this callback returns.
+                    let input = shortcut_input.clone();
+                    let document = input.document.get();
+                    later(move || {
+                        if input.document.get() == document && current(id, generation) {
+                            input.check_shortcut(key, held, shortcut);
+                        }
+                    });
                 }
                 Ok(())
             })),

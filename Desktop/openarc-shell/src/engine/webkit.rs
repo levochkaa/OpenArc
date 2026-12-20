@@ -533,7 +533,7 @@ impl PageEngine for WebKitEngine {
         }
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(not(target_os = "macos"))]
     fn reserve_unhandled_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
         let Some((code, flags)) = super::reserved_key(keystroke) else { return false };
         openarc_webkit::reserve_key(code, flags | openarc_webkit::KEY_UNHANDLED, id);
