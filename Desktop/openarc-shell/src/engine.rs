@@ -727,6 +727,10 @@ pub trait PageEngine {
     fn answer_sign_in(&self, dialog: u64, credentials: Option<(String, String)>) {
         let _ = (dialog, credentials);
     }
+    /// Only system web views opting into the shell's media settings can confirm a regular store.
+    fn permission_matches(&self, _page: PageId, _prompt: u64, _profile: &str) -> bool {
+        false
+    }
     /// Answers [`PageEvent::PermissionRequested`]: allow, block, or `None` to close the prompt unanswered.
     fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
         let _ = (prompt, allowed);

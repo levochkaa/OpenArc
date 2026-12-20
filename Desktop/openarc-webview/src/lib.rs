@@ -646,6 +646,11 @@ pub fn print(page: PageId) {
     platform::print(page);
 }
 
+/// Whether the page actually uses the regular profile supplied by the shell.
+pub fn permission_matches(page: PageId, prompt: u64, profile: &str) -> bool {
+    permissions::pending_media(page, prompt) && downloads::regular_store_matches(page, profile)
+}
+
 /// Answers a permission prompt: allow, block, or `None` for one closed unanswered.
 pub fn answer_permission(prompt: u64, allowed: Option<bool>) {
     permissions::answered(prompt, allowed);

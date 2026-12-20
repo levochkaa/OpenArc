@@ -9,6 +9,8 @@ use crate::{PageEvent, PageId, emit};
 type PermissionKey = (String, String, String);
 
 thread_local! {
+    // Pending requests only. Keep no media answer here, even for a regular page.
+    static MEDIA_PAGES: RefCell<HashMap<u64, PageId>> = RefCell::default();
     static SITE_ANSWERS: RefCell<HashMap<PermissionKey, bool>> = RefCell::default();
     static PROMPTS: RefCell<HashMap<u64, Vec<PermissionKey>>> = RefCell::default();
     /// The window's shortcuts kept from pages: (Windows virtual-key code, modifiers) to the shell's id.
@@ -23,9 +25,11 @@ pub(crate) mod permissions {
     pub fn ask(page: PageId, prompt: u64, profile: Option<&str>, origin: &str, kinds: Vec<String>) -> Option<bool> {
         // The shell rechecks Site Control Center on every capture request, including mixed requests.
         // Its answer can change or be forgotten between two calls in the same process.
-        if let Some(profile) = profile
-            && !kinds.iter().any(|kind| matches!(kind.as_str(), "camera" | "microphone"))
-        {
+        if kinds.iter().any(|kind| matches!(kind.as_str(), "camera" | "microphone")) {
+            if profile.is_some() {
+                MEDIA_PAGES.with_borrow_mut(|requests| requests.insert(prompt, page));
+            }
+        } else if let Some(profile) = profile {
             let keys: Vec<_> = kinds.iter().map(|kind| (profile.to_owned(), origin.to_owned(), kind.clone())).collect();
             let known = SITE_ANSWERS.with(|answers| {
                 let answers = answers.borrow();
@@ -40,8 +44,13 @@ pub(crate) mod permissions {
         None
     }
 
-    /// The prompt was answered: allow or block stays the site's answer for the run.
+    pub fn pending_media(page: PageId, prompt: u64) -> bool {
+        MEDIA_PAGES.with_borrow(|requests| requests.get(&prompt) == Some(&page))
+    }
+
+    /// Only a non-media answer stays the site's answer for the run.
     pub fn answered(prompt: u64, allowed: Option<bool>) {
+        MEDIA_PAGES.with_borrow_mut(|requests| requests.remove(&prompt));
         let Some(keys) = PROMPTS.with(|prompts| prompts.borrow_mut().remove(&prompt)) else { return };
         if let Some(allowed) = allowed {
             SITE_ANSWERS.with(|answers| {
@@ -55,6 +64,7 @@ pub(crate) mod permissions {
 
     /// The web view withdrew the prompt.
     pub fn forget(prompt: u64) {
+        MEDIA_PAGES.with_borrow_mut(|requests| requests.remove(&prompt));
         PROMPTS.with(|prompts| prompts.borrow_mut().remove(&prompt));
     }
 }
@@ -412,9 +422,13 @@ mod tests {
         for kinds in [&["camera"][..], &["microphone"], &["camera", "microphone"], &["camera", "location"]] {
             for answer in [Some(true), Some(false), None] {
                 assert_eq!(ask(101, kinds), None);
+                assert!(permissions::pending_media(31, 101));
+                assert!(!permissions::pending_media(32, 101));
                 permissions::answered(101, answer);
+                assert!(!permissions::pending_media(31, 101));
                 assert_eq!(ask(102, kinds), None);
                 permissions::forget(102);
+                assert!(!permissions::pending_media(31, 102));
             }
         }
     }

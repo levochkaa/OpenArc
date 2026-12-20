@@ -2377,6 +2377,14 @@ void oa_webkit_page_print(oa_page_id page) {
   [operation runOperationModalForWindow:window delegate:nil didRunSelector:NULL contextInfo:NULL];
 }
 
+// Match the actual store, including a popup's inherited store, while the prompt is still live.
+// The private store can run a regular profile's extensions but must never inherit its permissions.
+bool oa_webkit_permission_matches(oa_page_id page, uint64_t prompt, const char* profile) {
+  OpenArcShellWebKitPage* owner = Page(page);
+  return owner && !owner.closed && !owner.privateDownloads && profile && *profile &&
+         [g_prompt_pages[@(prompt)] isEqualToNumber:@(page)] && [owner.downloadProfile isEqualToString:String(profile)];
+}
+
 /// Answers a prompt the layer asked the shell for: 1 allows, 0 blocks, -1 closes it without an answer.
 void oa_webkit_permission_answer(uint64_t prompt, int answer) {
   void (^decision)(int) = g_prompt_decisions[@(prompt)];

@@ -39,6 +39,12 @@ pub(crate) fn forget(page: PageId) {
     PROFILES.with_borrow_mut(|profiles| profiles.remove(&page));
 }
 
+/// An explicit regular store key, as supplied at page creation, before hashing.
+pub(crate) fn regular_store_matches(page: PageId, profile: &str) -> bool {
+    !profile.is_empty()
+        && PROFILES.with_borrow(|profiles| matches!(profiles.get(&page), Some((Some(key), false)) if key == profile))
+}
+
 #[cfg(any(windows, openarc_webview_gtk, test))]
 pub(crate) fn source(page: PageId) -> Option<(PathBuf, Option<String>)> {
     let (key, private) = PROFILES.with_borrow(|profiles| profiles.get(&page).cloned())?;
@@ -53,6 +59,24 @@ mod tests {
 
     fn directory(page: PageId) -> Option<PathBuf> {
         source(page).map(|(folder, _)| folder)
+    }
+
+    #[test]
+    fn permission_checks_reject_unidentified_private_and_closed_stores_including_popups() {
+        for (key, private, matches) in [
+            (Some("cache/Default"), false, true),
+            (Some("cache/Default"), true, false),
+            (Some("cache/Profile 1"), false, false),
+            (None, false, false),
+        ] {
+            register(41, key, private);
+            inherit(41, 42);
+            for page in [41, 42] {
+                assert_eq!(regular_store_matches(page, "cache/Default"), matches);
+                forget(page);
+                assert!(!regular_store_matches(page, "cache/Default"));
+            }
+        }
     }
 
     #[test]

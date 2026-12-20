@@ -195,6 +195,7 @@ unsafe extern "C" {
     fn oa_webkit_page_control_media(page: PageId, action: *const c_char);
     fn oa_webkit_page_set_picture_in_picture(page: PageId, active: bool);
     fn oa_webkit_page_print(page: PageId);
+    fn oa_webkit_permission_matches(page: PageId, prompt: u64, profile: *const c_char) -> bool;
     fn oa_webkit_permission_answer(prompt: u64, answer: c_int);
     fn oa_webkit_download_cancel(download: u32);
     fn oa_webkit_page_process_id(page: PageId) -> i32;
@@ -791,6 +792,13 @@ pub fn set_picture_in_picture(page: PageId, active: bool) {
 pub fn print(page: PageId) {
     // SAFETY: as for `load`.
     unsafe { oa_webkit_page_print(page) }
+}
+
+/// Whether this request is still pending in this page's regular data store.
+pub fn permission_matches(page: PageId, prompt: u64, profile: &str) -> bool {
+    let Ok(profile) = CString::new(profile) else { return false };
+    // SAFETY: the profile string lives through this synchronous main-thread lookup.
+    unsafe { oa_webkit_permission_matches(page, prompt, profile.as_ptr()) }
 }
 
 /// Answers [`PageEvent::PermissionRequested`]: allow, block, or `None` to close the prompt unanswered.

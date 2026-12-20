@@ -620,6 +620,10 @@ impl PageEngine for WebKitEngine {
         openarc_webkit::exit_fullscreen(page);
     }
 
+    fn permission_matches(&self, page: PageId, prompt: u64, profile: &str) -> bool {
+        openarc_webkit::permission_matches(page, prompt, profile)
+    }
+
     fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
         openarc_webkit::answer_permission(prompt, allowed);
     }

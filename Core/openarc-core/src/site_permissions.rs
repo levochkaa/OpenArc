@@ -56,6 +56,79 @@ pub fn origin(url: String) -> Option<String> {
     Some(format!("{scheme}://{host}{}", port.map(|port| format!(":{port}")).unwrap_or_default()))
 }
 
+/// A camera or microphone request from a system web view. The caller verifies the regular
+/// page's actual data store before supplying a profile. A view reporting only its main URL
+/// (and not the requesting frame) may enforce a top-level block, never inherit or save a grant.
+#[derive(Clone, Debug)]
+pub struct MediaRequest {
+    profile: String,
+    origin: String,
+    kinds: Vec<CoreSitePermissionKind>,
+    knows_frame_origin: bool,
+}
+
+impl MediaRequest {
+    pub fn new(
+        profile: &str,
+        page_url: &str,
+        request_origin: &str,
+        kinds: &[String],
+        knows_frame_origin: bool,
+    ) -> Option<Self> {
+        if profile.trim().is_empty() || kinds.is_empty() {
+            return None;
+        }
+        let kinds = kinds
+            .iter()
+            .map(|kind| match kind.as_str() {
+                "camera" => Some(CoreSitePermissionKind::Camera),
+                "microphone" => Some(CoreSitePermissionKind::Microphone),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?;
+
+        // A permission callback carries a serialized origin, never an arbitrary URL. Check the
+        // browser's URL interpretation as well as the key used by the site's settings.
+        let page = url::Url::parse(page_url).ok()?;
+        let default_port = match page.scheme() {
+            "https" => 443,
+            "http"
+                if matches!(page.host(), Some(url::Host::Domain("localhost")))
+                    || matches!(page.host(), Some(url::Host::Ipv4(ip)) if ip.is_loopback())
+                    || matches!(page.host(), Some(url::Host::Ipv6(ip)) if ip.is_loopback()) =>
+            {
+                80
+            }
+            _ => return None,
+        };
+        let canonical = page.origin().ascii_serialization();
+        let request = request_origin.strip_suffix('/').unwrap_or(request_origin);
+        if (request != canonical && (page.port().is_some() || request != format!("{canonical}:{default_port}")))
+            || page.port() == Some(0)
+            || origin(page_url.to_owned())? != canonical
+            || origin(request.to_owned())? != canonical
+        {
+            return None;
+        }
+        Some(Self { profile: profile.to_owned(), origin: canonical, kinds, knows_frame_origin })
+    }
+
+    pub fn remembered(&self, decisions: Vec<CoreSitePermissionDecision>) -> Option<bool> {
+        remembered(self.origin.clone(), self.kinds.clone(), self.profile.clone(), decisions)
+            .filter(|allowed| !allowed || self.knows_frame_origin)
+    }
+
+    /// Only an explicit answer to an identified frame can change a site's settings.
+    pub fn recording(
+        &self,
+        answer: Option<bool>,
+        decisions: Vec<CoreSitePermissionDecision>,
+    ) -> Option<Vec<CoreSitePermissionDecision>> {
+        let allowed = answer.filter(|_| self.knows_frame_origin)?;
+        Some(recording(allowed, self.origin.clone(), self.kinds.clone(), self.profile.clone(), decisions))
+    }
+}
+
 /// An origin as a prompt shows it: its host, and its port when it has one.
 #[uniffi::export(name = "core_site_permission_display_origin")]
 pub fn display_origin(origin: String) -> String {
@@ -163,6 +236,65 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+
+    #[test]
+    fn media_grants_require_matching_origins_and_only_known_capture_kinds() {
+        let request = |page, site, kinds: &[&str]| {
+            MediaRequest::new("Default", page, site, &kinds.iter().map(|s| s.to_string()).collect::<Vec<_>>(), true)
+        };
+        let valid = "https://camera.test";
+        let page = "https://camera.test:443/path?q=1";
+        for origin in [valid, "https://camera.test:443", "https://camera.test/"] {
+            assert!(request(page, origin, &["microphone"]).is_some());
+        }
+        assert!(request("http://localhost:3698/a", "http://localhost:3698", &["camera"]).is_some());
+        for origin in [
+            "null",
+            "",
+            "about:blank",
+            "https://other.test",
+            "https://camera.test:9443",
+            "https://user@camera.test",
+            "https://camera.test/path",
+            "https://camera.test#x",
+            "http://camera.test",
+            "https://camera.test:",
+            "https://camera.test:0",
+        ] {
+            assert!(request(page, origin, &["camera"]).is_none(), "{origin}");
+        }
+        for page in ["http://camera.test", "file://camera.test", "https://camera.test:0"] {
+            assert!(request(page, page, &["camera"]).is_none());
+        }
+        for kinds in [&[][..], &["unknown"], &["camera", "location"]] {
+            assert!(request(page, valid, kinds).is_none());
+        }
+    }
+
+    #[test]
+    fn system_capture_and_site_controls_use_the_same_profile_decisions() {
+        use CoreSitePermissionKind::{Camera, Microphone};
+        let origin = "https://media.test";
+        let request = |profile, frame| {
+            MediaRequest::new(profile, origin, origin, &["camera".into(), "microphone".into()], frame).unwrap()
+        };
+        let work = request("Profile 1", true);
+        let top_only = request("Profile 1", false);
+        let permissions = recording(true, origin.into(), vec![Camera], "Profile 1".into(), vec![]);
+        assert_eq!(work.remembered(permissions.clone()), None);
+        assert!(work.recording(None, permissions.clone()).is_none());
+        let permissions = work.recording(Some(true), permissions).unwrap();
+        let stored = crate::preferences::site_permission_decisions_write(permissions);
+        let permissions = crate::preferences::site_permission_decisions_read(stored);
+        assert_eq!(work.remembered(permissions.clone()), Some(true));
+        assert_eq!(request("Default", true).remembered(permissions.clone()), None);
+        assert_eq!(top_only.remembered(permissions.clone()), None);
+        assert!(top_only.recording(Some(true), permissions.clone()).is_none());
+        let blocked = recording(false, origin.into(), vec![Microphone], "Profile 1".into(), permissions);
+        assert_eq!(work.remembered(blocked.clone()), Some(false));
+        assert_eq!(top_only.remembered(blocked.clone()), Some(false));
+        assert_eq!(work.remembered(forgetting(blocked, "Profile 1".into(), origin.into())), None);
+    }
 
     fn kind(name: &str) -> CoreSitePermissionKind {
         match name {

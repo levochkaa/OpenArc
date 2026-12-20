@@ -1093,6 +1093,11 @@ impl PageEngine for PageEngines {
         self.launch.answer_sign_in(dialog, credentials);
     }
 
+    fn permission_matches(&self, page: PageId, prompt: u64, profile: &str) -> bool {
+        let (engine, page) = self.route(page);
+        engine.permission_matches(page, prompt, profile)
+    }
+
     /// Ladybird's prompts carry its pages' tag, WebKit's its own.
     fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
         if prompt & openarc_webkit::PROMPT_TAG != 0
