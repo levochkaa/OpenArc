@@ -13,13 +13,16 @@ its tabs, and the renderers run sandboxed.
 
 from __future__ import annotations
 
-from contextlib import suppress
+from contextlib import closing, contextmanager, suppress
 import json
 import re
 import select
 import shlex
+import shutil
+import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Callable
@@ -49,6 +52,24 @@ class Driver:
     # The fixture pages' site, and the same pages at 127.0.0.1, which the extension's content script matches.
     site = ""
     local_site = ""
+    switching_engines = False
+
+    @contextmanager
+    def session_fixture(self, fixture: Path):
+        """Google can append a new ?zx= timestamp on load, including in a background tab.
+        Use a stable local starter page only in a private copy for engine switches. Keep
+        every tab and compare every URL exactly, just like an actual restored session.
+        """
+        if not self.switching_engines:
+            yield fixture
+            return
+        with tempfile.TemporaryDirectory() as folder:
+            copy = shutil.copytree(fixture, Path(folder) / "Session")
+            with closing(sqlite3.connect(copy / "OpenArc.sqlite")) as db, db:
+                db.execute("UPDATE browser_tabs SET url_string = ? "
+                           "WHERE placement = 'temporary' AND url_string = 'https://www.google.com/' "
+                           "AND page_title = 'Google'", (f"http://{self.site}/engine-starter.html",))
+            yield copy
 
     def start(self) -> None:
         raise NotImplementedError
@@ -3217,6 +3238,8 @@ def webview_scenario(driver: Driver) -> list[Step]:
 def run(driver: Driver, names: set[str], steps: Callable[[Driver], list[Step]] | None = None) -> None:
     """Plays the scenario's steps, or `steps`'s (the Mac plays the gestures alone, `mac_gestures.py`): all of them,
     or those `names` names."""
+    switches = {"ladybird-switch", "ladybird-back", "switch-to-chromium", "switch-back"}
+    driver.switching_engines = driver.engine == "webkit" or bool(switches & names) or (steps is None and not names)
     driver.start()
     results = []
     missing = names.copy()

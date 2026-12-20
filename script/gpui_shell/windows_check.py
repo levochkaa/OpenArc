@@ -193,7 +193,8 @@ class Windows(Driver):
         ssh(WSL, f"rm -rf {MOUNT}/{DATA} {MOUNT}/{DOWNLOADS} {MOUNT}/check-extension; "
                  f"mkdir -p {MOUNT}/{DATA}/Session {MOUNT}/{DOWNLOADS} {MOUNT}/check-extension "
                  f"openarc-desktop/windows-pages; : > {MOUNT}/{CONTROL}; rm -f {MOUNT}/check-control.out {MOUNT}/front-state.txt")
-        subprocess.run(["rsync", "-rt", f"{FIXTURE}/", f"{WSL}:{MOUNT}/{DATA}/Session/"], check=True)
+        with self.session_fixture(FIXTURE) as fixture:
+            subprocess.run(["rsync", "-rt", f"{fixture}/", f"{WSL}:{MOUNT}/{DATA}/Session/"], check=True)
         # Chrome loads one unpacked extension from the command line: the side panel's when its step runs.
         extension = SIDE_PANEL_EXTENSION if self.side_panel else EXTENSION
         subprocess.run(["rsync", "-rt", f"{extension}/", f"{WSL}:{MOUNT}/check-extension/"], check=True)

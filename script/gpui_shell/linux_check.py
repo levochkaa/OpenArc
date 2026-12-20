@@ -97,8 +97,9 @@ class Linux(Driver):
 
     def start_fixture(self) -> None:
         ssh(f"mkdir -p {DATA}/Session {REMOTE}/parity-pages {REMOTE}/parity-extension")
-        subprocess.run(["rsync", "-a", "--delete", f"{FIXTURE}/", f"{HOST}:openarc-desktop/parity-data/Session/"],
-                       check=True)
+        with self.session_fixture(FIXTURE) as fixture:
+            subprocess.run(["rsync", "-a", "--delete", f"{fixture}/", f"{HOST}:openarc-desktop/parity-data/Session/"],
+                           check=True)
         subprocess.run(["rsync", "-a", "--delete", f"{PAGES}/", f"{HOST}:openarc-desktop/parity-pages/"], check=True)
         subprocess.run(["rsync", "-a", "--delete", f"{EXTENSION}/", f"{HOST}:openarc-desktop/parity-extension/"],
                        check=True)
