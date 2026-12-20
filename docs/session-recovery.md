@@ -61,7 +61,8 @@ that sync waits, and Settings ▸ Advanced has Save a Copy.
 
 At launch the core keeps a copy of the profile's database once a day, the ten newest, in `Restore Points` beside it
 (`store/snapshots.rs`). Help ▸ Restore Data schedules one; the next launch puts it in place once, before the database
-opens, and first keeps a copy of what it replaces. A join to an account keeps a restore point of the session as it was
+opens, and first keeps a copy of what it replaces. If the restore choice cannot be saved, the Mac shows the error
+and leaves the picker open without restarting. A join to an account keeps a restore point of the session as it was
 (`store/join_tests.rs`).
 
 ## iOS

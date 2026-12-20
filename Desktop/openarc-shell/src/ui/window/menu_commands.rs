@@ -445,12 +445,18 @@ impl BrowserWindow {
             &copies,
             move |index| {
                 let Some(file) = files.get(index) else { return };
-                match snapshots.schedule_restore(file.clone()) {
-                    Ok(()) => {
-                        app.update(crate::ui::settings::advanced::relaunch);
-                    }
-                    Err(error) => log::error!("cannot restore {file}: {error}"),
-                }
+                schedule_restore(
+                    &snapshots,
+                    file,
+                    || app.update(crate::ui::settings::advanced::relaunch),
+                    |reason| {
+                        openarc_native::settings::alert(
+                            &t("browser.menu.restore_data"),
+                            reason,
+                            &[&t("browser.js_dialog.ok")],
+                        );
+                    },
+                );
             },
         );
     }
@@ -979,9 +985,36 @@ fn save_page_format(path: &std::path::Path) -> i32 {
     }
 }
 
+/// Restart only once the choice is on disk. If the write failed, keep the picker open for another attempt.
+fn schedule_restore(
+    snapshots: &openarc_core::store::snapshots::CoreSessionSnapshots,
+    file: &str,
+    relaunch: impl FnOnce(),
+    report: impl FnOnce(&str),
+) {
+    match snapshots.schedule_restore(file.to_owned()) {
+        Ok(()) => relaunch(),
+        Err(error) => {
+            log::error!("cannot restore {file}: {error}");
+            report(&error.to_string());
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_restore_reports_the_error_without_restarting() {
+        // An ordinary file cannot contain a Restore Points directory, even when the test runs as root.
+        let database = std::env::current_exe().unwrap().join("Session.sqlite");
+        let snapshots =
+            openarc_core::store::snapshots::CoreSessionSnapshots::new(database.to_string_lossy().into_owned());
+        let mut message = String::new();
+        schedule_restore(&snapshots, "copy.sqlite", || panic!("unexpected restart"), |error| message.push_str(error));
+        assert!(!message.is_empty());
+    }
 
     #[test]
     fn the_chosen_extension_picks_the_saved_format() {
