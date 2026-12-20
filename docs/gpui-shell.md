@@ -339,15 +339,17 @@ window opens and closes, page creation and loads, renderer exits, tab selections
 save failures and recoveries. The header gives the app and OS versions and architecture. Private
 windows record nothing. No event accepts an address, title, user input, browsing history or account ID.
 
-When the form opens, it takes the recent events of that window only, up to 8192 bytes including the
-header. The switch includes that snapshot in the report. The form never reads a file for upload.
+With diagnostics on, each Send drains the queued events and snapshots the open file for this launch.
+The browser checks the header, size and event fields again and refuses to upload unexpected content.
+The API receives the file and message as multipart form data and attaches the file as `OpenArc-session.log`.
+With the switch off or in a private window, only the description goes out as JSON.
 Return adds a line, Command-Return (Ctrl-Enter on Windows and Linux) sends, and Escape closes the form.
 
 Send posts to `https://api.openarcbrowser.app/v1/issues` without account credentials. The server mails
 `support@openarcbrowser.app` and acknowledges the report after SMTP accepts it. After a failure the draft
 remains open for retry. For an isolated check, set a runtime suffix and `OPENARC_SYNC_BASE_URL` to a test
-server at `http://127.0.0.1:<port>`. Return 503 once and then 202 with `{"accepted":true}`. Verify identical
-requests on retry, then check that both a report with diagnostics off and one from a private window contain
+server at `http://127.0.0.1:<port>`. Return 503 once and then 202 with `{"accepted":true}`. Verify the same description and the latest file
+on retry, then check that both a report with diagnostics off and one from a private window contain
 only `message`. Never send a test ticket to the live mailbox.
 
 On macOS, Help ▸ Troubleshooting ▸ Record Trace… saves Chromium performance events locally. Reports never

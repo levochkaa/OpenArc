@@ -896,7 +896,7 @@ pub struct BrowserWindow {
     /// The tab `show_current_tab` last gave the keyboard: shown again, it leaves the keyboard where it is.
     keyboard_tab: Option<String>,
     save_task: Option<Task<()>>,
-    /// Typed session log and the current window’s optional attachment.
+    /// This window’s events for the shared session log. Private windows record nothing.
     journal: issue::Journal,
     /// Whether the last save of the session failed; it is tried again, and sync waits for it.
     save_watch: crate::sync::SaveWatch,

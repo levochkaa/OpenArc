@@ -1,5 +1,5 @@
 //! One bounded file per browser launch. Only allowlisted events can enter the
-//! log. The attachment is built independently, never by uploading a local file.
+//! log. The writer snapshots its open file after processing all queued events.
 use crate::engine::EngineKind;
 use std::{
     fs::{self, File, OpenOptions},
@@ -15,9 +15,6 @@ use std::{
 
 const MAX_BYTES: usize = 10 * 1024 * 1024;
 const KEEP: usize = 5;
-// POST /v1/issues accepts up to 8192 characters including the version header.
-const ATTACHMENT_LIMIT: usize = 8192;
-
 #[derive(Clone, Copy, Debug)]
 pub(in super::super) enum Event {
     WindowOpened,
@@ -101,6 +98,54 @@ impl LogFile {
         self.len += line.len();
         Ok(())
     }
+    fn snapshot(&mut self) -> io::Result<Vec<u8>> {
+        // Never resolve a filename supplied by the caller or select a previous launch.
+        self.file.rewind()?;
+        let mut bytes = Vec::with_capacity(self.len);
+        let read = (&mut self.file).take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes);
+        self.file.seek(SeekFrom::Start(self.len as u64))?;
+        read?;
+        let valid = bytes.len() == self.len
+            && bytes.ends_with(b"\n")
+            && bytes
+                .strip_prefix(self.header.as_bytes())
+                .and_then(|events| std::str::from_utf8(events).ok())
+                .is_some_and(|events| events.lines().all(valid_event));
+        if !valid {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "unexpected diagnostic file contents"));
+        }
+        Ok(bytes)
+    }
+}
+
+// A file may have been edited since it was written. Reject unknown fields,
+// including free text, even when its length and version header still match.
+fn valid_event(line: &str) -> bool {
+    let Some((window, rest)) = line.strip_prefix('W').and_then(|s| s.split_once("  +")) else { return false };
+    let Some((time, details)) = rest.split_once("s  ") else { return false };
+    let Some((seconds, ms)) = time.split_once('.') else { return false };
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    if !digits(window) || !digits(seconds) || ms.len() != 3 || !digits(ms) {
+        return false;
+    }
+    let event = match details.split_once(' ') {
+        Some((name, "chrome" | "webkit" | "ladybird" | "none")) => name,
+        Some(_) => return false,
+        None => details,
+    };
+    matches!(
+        event,
+        "WindowOpened"
+            | "WindowClosed"
+            | "PageCreated"
+            | "LoadStarted"
+            | "LoadFinished"
+            | "RendererExited"
+            | "TabSelected"
+            | "TabClosed"
+            | "SaveFailed"
+            | "SaveRecovered"
+    )
 }
 
 fn version() -> String {
@@ -111,9 +156,14 @@ fn version() -> String {
     format!("{version} {}\n", std::env::consts::ARCH)
 }
 
+enum Command {
+    Append(String),
+    Snapshot(mpsc::Sender<io::Result<Vec<u8>>>),
+}
+
 struct SessionLog {
     start: Instant,
-    sender: Option<SyncSender<String>>,
+    sender: Option<SyncSender<Command>>,
 }
 fn writer() -> &'static SessionLog {
     static LOG: OnceLock<SessionLog> = OnceLock::new();
@@ -121,13 +171,18 @@ fn writer() -> &'static SessionLog {
         let start = Instant::now();
         let sender = crate::profiles::session_root().and_then(|root| {
             let header = version();
-            let (tx, rx) = mpsc::sync_channel::<String>(4096);
+            let (tx, rx) = mpsc::sync_channel::<Command>(4096);
             std::thread::Builder::new()
                 .name("session-log".into())
                 .spawn(move || {
                     let result = LogFile::create(root, header).and_then(|mut log| {
-                        for line in rx {
-                            log.append(&line)?;
+                        for command in rx {
+                            match command {
+                                Command::Append(line) => log.append(&line)?,
+                                Command::Snapshot(reply) => {
+                                    let _ = reply.send(log.snapshot());
+                                }
+                            }
                         }
                         Ok(())
                     });
@@ -144,12 +199,11 @@ fn writer() -> &'static SessionLog {
 
 pub(in super::super) struct Journal {
     window: usize,
-    recent: String,
 }
 impl Journal {
     pub(in super::super) fn new(private: bool) -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(1);
-        Self { window: if private { 0 } else { NEXT.fetch_add(1, Ordering::Relaxed) }, recent: String::new() }
+        Self { window: if private { 0 } else { NEXT.fetch_add(1, Ordering::Relaxed) } }
     }
     pub(in super::super) fn push(&mut self, event: Event, engine: Option<EngineKind>) {
         if self.window == 0 {
@@ -163,30 +217,19 @@ impl Journal {
         }
         line.push('\n');
         if let Some(tx) = &log.sender {
-            let _ = tx.try_send(format!("W{}  {line}", self.window));
+            let _ = tx.try_send(Command::Append(format!("W{}  {line}", self.window)));
         }
-        self.recent.push_str(&line);
-        trim_lines(&mut self.recent, ATTACHMENT_LIMIT);
     }
-    pub(super) fn attachment(&self) -> String {
-        if self.window == 0 {
-            return String::new();
-        }
-        let mut header = version();
-        let mut lines = self.recent.clone();
-        trim_lines(&mut lines, ATTACHMENT_LIMIT.saturating_sub(header.len()));
-        header.push_str(&lines);
-        header
+    pub(super) fn available(&self) -> bool {
+        self.window != 0 && writer().sender.as_ref().is_some()
     }
 }
 
-// Lines contain only ASCII event names, numbers and engine keys.
-fn trim_lines(lines: &mut String, limit: usize) {
-    if lines.len() > limit {
-        let offset = lines.len() - limit;
-        let end = lines[offset - 1..].find('\n').map_or(lines.len(), |i| offset + i);
-        lines.drain(..end);
-    }
+// Called only on a background thread after the user chooses Send with diagnostics enabled.
+pub(super) fn attachment() -> Option<Vec<u8>> {
+    let (tx, rx) = mpsc::channel();
+    writer().sender.as_ref()?.send(Command::Snapshot(tx)).ok()?;
+    rx.recv().ok()?.ok()
 }
 
 #[cfg(test)]
@@ -196,16 +239,23 @@ mod tests {
     fn private_windows_do_not_record_events() {
         let mut journal = Journal::new(true);
         journal.push(Event::RendererExited, None);
-        assert!(journal.recent.is_empty() && journal.attachment().is_empty());
+        assert!(!journal.available());
     }
+
     #[test]
-    fn the_attachment_keeps_whole_lines_and_fits_the_server_limit() {
-        let mut lines = "abcdef\nghi\njkl\n".to_owned();
-        trim_lines(&mut lines, 8);
-        assert_eq!(lines, "ghi\njkl\n");
-        trim_lines(&mut lines, 3);
-        assert_eq!(lines, "");
+    fn only_typed_diagnostics_can_leave_the_device() {
+        assert!(valid_event("W2  +123.456s  TabClosed"));
+        assert!(valid_event("W1  +0.123s  LoadFinished chrome"));
+        for bad in [
+            "W1  +0.123s  LoadFinished https://example.org",
+            "W2  +0.123s  user@example.org",
+            "W1  +0.000s  TabClosed /tmp",
+            "W1  +0.000s  TabClosed\0",
+        ] {
+            assert!(!valid_event(bad));
+        }
     }
+
     #[test]
     fn one_file_per_launch_keeps_recent_complete_events_after_ten_mib() {
         let root = std::env::temp_dir().join(format!("openarc-log-test-{}", std::process::id()));
@@ -222,9 +272,15 @@ mod tests {
             log.append(&block).unwrap();
         }
         log.append("W2  +1.234s  RendererExited webkit\n").unwrap();
-        log.file.rewind().unwrap();
-        let mut text = String::new();
-        log.file.read_to_string(&mut text).unwrap();
+        let text = String::from_utf8(log.snapshot().unwrap()).unwrap();
+        assert_eq!(
+            text.as_bytes(),
+            fs::read_dir(&dir).unwrap().flatten().filter_map(|f| fs::read(f.path()).ok()).max_by_key(Vec::len).unwrap()
+        );
+        log.append("W3  +2.456s  WindowOpened\n").unwrap();
+        assert!(log.snapshot().unwrap().ends_with(b"W3  +2.456s  WindowOpened\n"));
+        log.append("W3  +3.456s  LoadStarted https://example.org\n").unwrap();
+        assert!(log.snapshot().is_err());
         assert!(text.len() <= MAX_BYTES && text.len() > MAX_BYTES / 2);
         assert!(text.starts_with("header\nW1  +0.125s  LoadStarted chrome\n"));
         assert!(text.ends_with("W2  +1.234s  RendererExited webkit\n"));

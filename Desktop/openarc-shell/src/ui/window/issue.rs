@@ -1,4 +1,4 @@
-//! Help and the command bar open the same report. The optional attachment is frozen when the form opens.
+//! Help and the command bar open the same report. Only an explicit send can read the current session file.
 use super::BrowserWindow;
 use crate::ui::{
     code_editor::{CodeEditor, CodeEditorEvent},
@@ -39,7 +39,7 @@ enum State {
 struct Report {
     focus: gpui::FocusHandle,
     editor: Entity<CodeEditor>,
-    diagnostics: String,
+    diagnostics: bool,
     attach: bool,
     state: State,
 }
@@ -56,10 +56,9 @@ pub(super) fn open(cx: &mut App) {
     let diagnostics = owner
         .and_then(|handle| handle.read(cx).ok())
         .filter(|owner| !owner.is_incognito())
-        .map(|owner| owner.journal.attachment())
-        .unwrap_or_default();
+        .is_some_and(|owner| owner.journal.available());
     let display = crate::ui::front_display(cx);
-    let size = size(px(card::WIDTH), px(if diagnostics.is_empty() { 410. } else { 446. }));
+    let size = size(px(card::WIDTH), px(if diagnostics { 446. } else { 410. }));
     let bounds = display
         .as_ref()
         .map(|screen| WindowBounds::Windowed(super::windows::centered_in(screen.visible_bounds(), size)))
@@ -114,27 +113,53 @@ fn support_api(isolated: bool, local: Option<String>) -> Option<String> {
     local.filter(|url| url.strip_prefix("http://127.0.0.1:").is_some_and(|port| port.parse::<u16>().is_ok()))
 }
 
-fn payload(message: &str, diagnostics: Option<&str>) -> Option<serde_json::Value> {
+fn description(message: &str) -> Option<&str> {
     let message = message.trim();
-    if message.is_empty() || message.contains('\0') || message.encode_utf16().count() > LIMIT {
-        return None;
+    (!message.is_empty() && !message.contains('\0') && message.encode_utf16().count() <= LIMIT).then_some(message)
+}
+
+fn multipart(message: &str, log: &[u8]) -> Option<(String, Vec<u8>)> {
+    let boundary = format!("OpenArc-{:016x}{:016x}", getrandom::u64().ok()?, getrandom::u64().ok()?);
+    let mut body = format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"message\"\r\n\r\n{message}\r\n\
+        --{boundary}\r\nContent-Disposition: form-data; name=\"diagnostics\"; filename=\"OpenArc-session.log\"\r\n\
+        Content-Type: text/plain; charset=utf-8\r\n\r\n"
+    )
+    .into_bytes();
+    body.extend_from_slice(log);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    Some((format!("multipart/form-data; boundary={boundary}"), body))
+}
+
+fn submit(base_url: String, message: &str, attach: bool) -> Option<(u16, serde_json::Value)> {
+    if !attach {
+        return crate::account::HttpAccountServer { base_url }.send(
+            "POST",
+            "/v1/issues",
+            Some(serde_json::json!({"message":message})),
+            None,
+        );
     }
-    let mut body = serde_json::json!({"message":message});
-    if let Some(log) = diagnostics.filter(|v| !v.is_empty()) {
-        body["diagnostics"] = log.into();
-    }
-    Some(body)
+    let (content_type, body) = multipart(message, &journal::attachment()?)?;
+    let (status, answer) = openarc_native::request(
+        "POST",
+        &format!("{base_url}/v1/issues"),
+        &[("Content-Type", &content_type), ("Accept", "application/json")],
+        Some(&body),
+    )?;
+    Some((status, serde_json::from_slice(&answer).unwrap_or_default()))
 }
 
 impl Report {
-    fn new(editor: Entity<CodeEditor>, diagnostics: String, focus: gpui::FocusHandle) -> Self {
-        Self { focus, editor, attach: !diagnostics.is_empty(), diagnostics, state: State::Editing }
+    fn new(editor: Entity<CodeEditor>, diagnostics: bool, focus: gpui::FocusHandle) -> Self {
+        Self { focus, editor, attach: diagnostics, diagnostics, state: State::Editing }
     }
     fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(self.state, State::Sending | State::Sent) {
             return;
         }
-        let Some(body) = payload(self.editor.read(cx).text(), self.attach.then_some(&self.diagnostics)) else {
+        let attach = self.attach && self.diagnostics;
+        let Some(message) = description(self.editor.read(cx).text()).map(str::to_owned) else {
             return;
         };
         let isolated = crate::session::runtime_suffix(crate::launch::args()).is_some();
@@ -146,12 +171,7 @@ impl Report {
         self.state = State::Sending;
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async move {
-                    crate::account::HttpAccountServer { base_url }.send("POST", "/v1/issues", Some(body), None)
-                })
-                .await;
+            let result = cx.background_executor().spawn(async move { submit(base_url, &message, attach) }).await;
             this.update_in(cx, |view, window, cx| {
                 view.state = match result {
                     Some((202, body)) if body["accepted"] == true => State::Sent,
@@ -264,7 +284,7 @@ impl Render for Report {
                         ))
                     }),
             )
-            .when(!self.diagnostics.is_empty(), |v| {
+            .when(self.diagnostics, |v| {
                 let label = t("browser.report.attach");
                 let view = cx.entity().downgrade();
                 v.child(
@@ -330,12 +350,15 @@ mod tests {
     }
 
     #[test]
-    fn attachment_requires_the_switch_and_an_actual_journal() {
-        for log in [None, Some("")] {
-            assert_eq!(payload(" Hello ", log), Some(serde_json::json!({"message":"Hello"})));
-        }
-        assert_eq!(payload("Report", Some("log")).unwrap()["diagnostics"], "log");
-        assert_eq!(payload(" ", None), None);
-        assert_eq!(payload(&"a".repeat(LIMIT + 1), None), None);
+    fn a_report_uploads_the_whole_log_as_a_file() {
+        assert_eq!(description(" Hello "), Some("Hello"));
+        assert_eq!(description(" "), None);
+        assert_eq!(description(&"a".repeat(LIMIT + 1)), None);
+        let log = "W1  +0.000s  WindowOpened\n".repeat(1000);
+        let (kind, body) = multipart("Report", log.as_bytes()).unwrap();
+        let boundary = kind.strip_prefix("multipart/form-data; boundary=").unwrap();
+        let text = String::from_utf8(body).unwrap();
+        assert!(text.contains("filename=\"OpenArc-session.log\""));
+        assert!(text.ends_with(&format!("\r\n\r\n{log}\r\n--{boundary}--\r\n")));
     }
 }
