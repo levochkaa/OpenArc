@@ -332,30 +332,47 @@ class Windows(Driver):
     control_host = WSL
     control_file = f"{MOUNT}/{CONTROL}"
 
+    def capture(self, name: str, action: str, *args: str, remote_name: str | None = None) -> Path:
+        """Keep only a frame confirmed by this action. The same report and Windows paths can outlive a run."""
+        output = self.report / f"{name}.png"
+        remote = f"{FOLDER}\\shot-{remote_name or name}.png"
+        try:
+            output.unlink(missing_ok=True)
+            self.report.mkdir(parents=True, exist_ok=True)
+            if action == "emoji":
+                reply = self.person_input(action, *args, remote)
+            elif action == "screen-shot":
+                for _ in range(18):
+                    reply = windows(action, remote).strip()
+                    if not reply.startswith("the user is at the computer"):
+                        break
+                    time.sleep(10)
+            else:
+                reply = windows(action, *args, remote).strip()
+            receipt = re.fullmatch(r"saved ([0-9a-fA-F]{64})", reply)
+            if not receipt:
+                raise RuntimeError(f"{action} did not confirm a capture")
+            with tempfile.TemporaryDirectory(dir=self.report) as temp:
+                frame = Path(temp) / "frame.png"
+                source = remote.replace("\\", "/")
+                result = subprocess.run(["scp", "-q", f"{WIN}:{source}", str(frame)], timeout=30, check=False)
+                if result.returncode or hashlib.sha256(frame.read_bytes()).hexdigest() != receipt[1].lower():
+                    raise RuntimeError(f"{action} transfer failed or the frame changed")
+                frame.replace(output)
+        except (OSError, subprocess.SubprocessError) as error:
+            raise RuntimeError(f"{action} capture failed: {error}") from error
+        return output
+
     def shot(self, name: str) -> None:
-        self.report.mkdir(parents=True, exist_ok=True)
-        windows("shot", f"{FOLDER}\\shot-{name}.png")
-        subprocess.run(["scp", "-q", f"{WIN}:C:/Users/lev/OpenArcGPUI/shot-{name}.png", str(self.report / f"{name}.png")],
-                       check=False)
+        self.capture(name, "shot")
 
     def screen_picture(self, name: str) -> Path | None:
-        self.report.mkdir(parents=True, exist_ok=True)
-        remote = f"{FOLDER}\\shot-{name}.png"
-        # The screen's picture takes the window over the person's own for a moment: it waits for them to leave the
-        # laptop alone for two minutes, up to three more. Then PrintWindow's picture stands in, which draws the
-        # window by itself with the system's backdrop under its clear parts.
-        for _ in range(18):
-            answer = windows("screen-shot", remote).strip()
-            if not answer.startswith("the user is at the computer"):
-                break
-            time.sleep(10)
-        if not answer.startswith("saved"):
-            self.log(f"{name}: {answer}; PrintWindow's picture instead")
-            windows("shot", remote)
-        picture = self.report / f"{name}.png"
-        picture.unlink(missing_ok=True)
-        subprocess.run(["scp", "-q", f"{WIN}:C:/Users/lev/OpenArcGPUI/shot-{name}.png", str(picture)], check=False)
-        return picture if picture.is_file() else None
+        # PrintWindow omits the desktop behind translucent popups, so it cannot verify screen composition.
+        try:
+            return self.capture(name, "screen-shot")
+        except RuntimeError as error:
+            self.log(f"{name}: {error}")
+            return None
 
     def picture_origin(self) -> tuple[int, int]:
         # `window-info` ends with `client=<x>,<y>`: the content's place in a picture of the whole window.
@@ -369,19 +386,13 @@ class Windows(Driver):
         return windows("titled", wire_text(title)).strip().startswith("shown")
 
     def system_dialog_shot(self, title: str, name: str) -> None:
-        self.report.mkdir(parents=True, exist_ok=True)
-        windows("titled-shot", wire_text(title), f"{FOLDER}\\shot-{name}.png")
-        subprocess.run(["scp", "-q", f"{WIN}:C:/Users/lev/OpenArcGPUI/shot-{name}.png", str(self.report / f"{name}.png")],
-                       check=False)
+        self.capture(name, "titled-shot", wire_text(title))
 
     def close_system_dialog(self, title: str) -> None:
         windows("titled-close", wire_text(title))
 
     def window_shot(self, title: str, name: str) -> None:
-        self.report.mkdir(parents=True, exist_ok=True)
-        windows("titled-capture", wire_text(title), f"{FOLDER}\\shot-{name}.png")
-        subprocess.run(["scp", "-q", f"{WIN}:C:/Users/lev/OpenArcGPUI/shot-{name}.png", str(self.report / f"{name}.png")],
-                       check=False)
+        self.capture(name, "titled-capture", wire_text(title))
 
     def window(self) -> tuple[int, int]:
         """The shell's window's size in device pixels."""
@@ -455,7 +466,7 @@ class Windows(Driver):
                 break
             time.sleep(10)
         if answer != "pointed":
-            self.log(answer)
+            raise RuntimeError(answer or "the system did not move the pointer")
 
     def control_tab(self) -> None:
         windows("key", KEYS["Tab"], "ctrl")
@@ -486,7 +497,7 @@ class Windows(Driver):
         windows("move", str(int(width * fx)), str(int(height * fy)))
         windows("wheel-delta", str(int(width * fx)), str(int(height * fy)), f"={delta}", "sideways" if sideways else "")
 
-    def person_input(self, action: str, *arguments: str) -> None:
+    def person_input(self, action: str, *arguments: str) -> str:
         """An action with the system's pointer or keyboard, which waits for the person at the laptop to leave it alone
         for two minutes. The check's own input does not count, nor what the shell sent just now to bring a window
         of its own forward for the command before this one."""
@@ -499,6 +510,15 @@ class Windows(Driver):
         self.log(f"{action}: {answer}")
         if answer.startswith("the screen is locked"):
             raise RuntimeError("the screen is locked: the system's pointer and keyboard reach only the lock screen")
+        # A refused click can leave the window in exactly the state the check expects.
+        expected = {
+            "real-click": ("clicked",), "real-close-titled": ("clicked",),
+            "real-drag": ("dragged",), "real-move": ("moved",),
+            "drag-in": ("dropped Copy", "dropped Link"), "ime-compose": ("composing",),
+        }
+        if action != "emoji" and answer not in expected[action]:
+            raise RuntimeError(f"no confirmation of {action}")
+        return answer
 
     def drag_in(self, fx: float, fy: float, text: str, link: str = "") -> None:
         width, height = self.window()
@@ -517,37 +537,19 @@ class Windows(Driver):
         time.sleep(1)
 
     def pip_shot(self, name: str, problems: list[str]) -> list[str]:
-        """Publish only the frame just confirmed by the desktop session, even when reusing the report."""
-        output = self.report / f"{name}.png"
         try:
-            output.unlink(missing_ok=True)
             if problems:
+                (self.report / f"{name}.png").unlink(missing_ok=True)
                 return problems
-            self.report.mkdir(parents=True, exist_ok=True)
-            remote = f"{FOLDER}\\shot-pip.png"
-            reply = windows("pip-shot", remote).strip()
-            receipt = re.fullmatch(r"saved ([0-9a-fA-F]{64})", reply)
-            if not receipt:
-                return ["PiP window missing, obscured or unconfirmed"]
-            with tempfile.TemporaryDirectory(dir=self.report) as temp:
-                frame = Path(temp) / "frame.png"
-                result = subprocess.run(["scp", "-q", f"{WIN}:C:/Users/lev/OpenArcGPUI/shot-pip.png", str(frame)],
-                                        timeout=30, check=False)
-                if result.returncode or hashlib.sha256(frame.read_bytes()).hexdigest() != receipt[1].lower():
-                    return ["PiP transfer failed or the frame changed"]
-                frame.replace(output)
-        except (OSError, subprocess.SubprocessError) as error:
+            self.capture(name, "pip-shot", remote_name="pip")
+        except (OSError, RuntimeError) as error:
             return problems + [f"PiP capture failed: {error}"]
         return []
 
     def emoji_panel(self, fx: float, fy: float) -> None:
-        """The emoji panel opened at a click into the page's field, its first emoji inserted; its picture with the panel
-        at the caret goes to the report as `ime-emoji-panel-screen`."""
+        """Open the emoji panel at the field's caret and insert its first emoji."""
         width, height = self.window()
-        self.person_input("emoji", str(int(width * fx)), str(int(height * fy)), f"{FOLDER}\\shot-emoji.png")
-        self.report.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["scp", "-q", f"{WIN}:C:/Users/lev/OpenArcGPUI/shot-emoji.png",
-                        str(self.report / "ime-emoji-panel-screen.png")], check=False)
+        self.capture("ime-emoji-panel-screen", "emoji", str(int(width * fx)), str(int(height * fy)), remote_name="emoji")
         time.sleep(1)
 
     def ime_commit(self, key: str) -> None:

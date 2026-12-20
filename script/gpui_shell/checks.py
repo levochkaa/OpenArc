@@ -3189,7 +3189,10 @@ def run(driver: Driver, names: set[str], steps: Callable[[Driver], list[Step]] |
 
             def check() -> tuple[dict, list[str]]:
                 state = driver.state()
-                return state, (wanted(state) if callable(wanted) else expect(state, **wanted))
+                try:
+                    return state, (wanted(state) if callable(wanted) else expect(state, **wanted))
+                except RuntimeError as error:
+                    return state, [f"check failed: {error}"]
 
             state, problems = check()
             # A step whose state takes a moment (a page loading, a prompt coming up) gets a little longer.
@@ -3200,7 +3203,10 @@ def run(driver: Driver, names: set[str], steps: Callable[[Driver], list[Step]] |
                 state, problems = check()
             if action_failed:
                 problems = ["action failed", *problems]
-            driver.shot(name)
+            try:
+                driver.shot(name)
+            except RuntimeError as error:
+                problems = [*problems, f"capture failed: {error}"]
             results.append({"name": name, "ok": not problems, "problems": problems, "before": before, "state": state})
             driver.log(f"{name:24} {'ok' if not problems else 'FAILED: ' + '; '.join(problems)}")
     finally:

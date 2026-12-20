@@ -200,14 +200,22 @@ public static class ShellWindow {
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr data);
 
   static Bitmap Print(IntPtr hwnd, out RECT r) {
-    GetWindowRect(hwnd, out r);
-    var bitmap = new Bitmap(Math.Max(1, r.Right - r.Left), Math.Max(1, r.Bottom - r.Top));
-    using (var g = Graphics.FromImage(bitmap)) {
-      IntPtr hdc = g.GetHdc();
-      PrintWindow(hwnd, hdc, 2);  // PW_RENDERFULLCONTENT: DirectComposition content too
-      g.ReleaseHdc(hdc);
+    if (!GetWindowRect(hwnd, out r) || r.Right <= r.Left || r.Bottom <= r.Top)
+      throw new InvalidOperationException("no window to capture");
+    var bitmap = new Bitmap(r.Right - r.Left, r.Bottom - r.Top);
+    try {
+      using (var g = Graphics.FromImage(bitmap)) {
+        IntPtr hdc = g.GetHdc();
+        try {
+          // PW_RENDERFULLCONTENT: DirectComposition content too.
+          if (!PrintWindow(hwnd, hdc, 2)) throw new InvalidOperationException("PrintWindow failed");
+        } finally { g.ReleaseHdc(hdc); }
+      }
+      return bitmap;
+    } catch {
+      bitmap.Dispose();
+      throw;
     }
-    return bitmap;
   }
 
   [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr hwnd, int index);
@@ -1260,7 +1268,7 @@ public static class ShellWindow {
 function Invoke-InDesktopSession {
   $result = Join-Path (Split-Path $PSCommandPath) "check-result.txt"
   Remove-Item $result -ErrorAction SilentlyContinue
-  if ($Action -eq "pip-shot" -and (Test-Path -LiteralPath $result)) { throw "stale PiP reply" }
+  if (Test-Path -LiteralPath $result) { throw "stale desktop reply" }
   $arguments = (@($Action, $A1, $A2, $A3, $A4) | Where-Object { $_ } | ForEach-Object { '"' + $_ + '"' }) -join ' '
   # A headless console host: no console window comes up on the user's desktop or takes its focus.
   $line = 'powershell -NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '" ' + $arguments + ' > "' + $result +
@@ -1324,6 +1332,10 @@ function Shell-Window {
 # it, it is noted as the script's own, so the next action still finds them away.
 $away = [ShellWindow]::Idle()
 
+function Confirm-Capture([string]$Path) {
+  "saved " + (Get-FileHash -Algorithm SHA256 -LiteralPath $Path -ErrorAction Stop).Hash
+}
+
 switch ($Action) {
   "idle" { Assert-Idle; "idle" }
   "start" {
@@ -1370,8 +1382,11 @@ switch ($Action) {
     schtasks.exe /Run /TN OpenArcGPUIShellCheck | Out-Null
     "started"
   }
-  "shot" { [ShellWindow]::Capture((Shell-Window), $A1); "saved $A1" }
-  "screen-shot" { [ShellWindow]::ScreenCapture((Shell-Window), $A1) }
+  "shot" { [ShellWindow]::Capture((Shell-Window), $A1); Confirm-Capture $A1 }
+  "screen-shot" {
+    $reply = [ShellWindow]::ScreenCapture((Shell-Window), $A1)
+    if ($reply -eq "saved $A1") { Confirm-Capture $A1 } else { $reply }
+  }
   "windows" { [ShellWindow]::List((Shell-Window)) }
   "click" { [ShellWindow]::Click((Shell-Window), [int]$A1, [int]$A2); "clicked" }
   "rclick" { [ShellWindow]::RightClick((Shell-Window), [int]$A1, [int]$A2); "right-clicked" }
@@ -1406,7 +1421,10 @@ switch ($Action) {
   "ime-compose" { [ShellWindow]::ImeCompose((Shell-Window), [int]$A1, [int]$A2, $A3, (Join-Path (Split-Path $PSCommandPath) "ime-state.txt")) }
   "ime-commit" { [ShellWindow]::ImeCommit((Shell-Window), [int]$A1, (Join-Path (Split-Path $PSCommandPath) "ime-state.txt")) }
   "ime-inject" { [ShellWindow]::ImeInject((Shell-Window), [int]$A1, [int]$A2, $A3, $A4) }
-  "emoji" { [ShellWindow]::Emoji((Shell-Window), [int]$A1, [int]$A2, $A3) }
+  "emoji" {
+    $reply = [ShellWindow]::Emoji((Shell-Window), [int]$A1, [int]$A2, $A3)
+    if ($reply -eq "inserted") { Confirm-Capture $A3 } else { $reply }
+  }
   "ime-restore" { [ShellWindow]::ImeRestore((Shell-Window), (Join-Path (Split-Path $PSCommandPath) "ime-state.txt")) }
   "close" { [ShellWindow]::Close((Shell-Window)); "closing" }
   # A system dialog of the shell's processes by its title (the print dialog): whether it shows, its picture, closing it.
@@ -1416,11 +1434,11 @@ switch ($Action) {
   }
   "titled-shot" {
     $window = [ShellWindow]::Titled([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1)
-    if ($window -ne [IntPtr]::Zero) { [ShellWindow]::ScreenOf($window, $A2); "saved $A2" } else { "none" }
+    if ($window -ne [IntPtr]::Zero) { [ShellWindow]::ScreenOf($window, $A2); Confirm-Capture $A2 } else { "none" }
   }
   "titled-capture" {
     $window = [ShellWindow]::Titled([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1)
-    if ($window -ne [IntPtr]::Zero) { [ShellWindow]::Capture($window, $A2); "saved $A2" } else { "none" }
+    if ($window -ne [IntPtr]::Zero) { [ShellWindow]::Capture($window, $A2); Confirm-Capture $A2 } else { "none" }
   }
   "titled-close" {
     $window = [ShellWindow]::Titled([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1)
@@ -1449,7 +1467,7 @@ switch ($Action) {
   "capture" {
     $ids = [uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id })
     if ([ShellWindow]::All($ids) -notmatch "(?m)^$([long]$A1)\t") { throw "not a window of the shell" }
-    [ShellWindow]::Capture([IntPtr][long]$A1, $A2); "saved $A2"
+    [ShellWindow]::Capture([IntPtr][long]$A1, $A2); Confirm-Capture $A2
   }
   "window-info" { if ($A1) { [ShellWindow]::Info([IntPtr][long]$A1) } else { [ShellWindow]::Info((Shell-Window)) } }
   "pip-shot" {
