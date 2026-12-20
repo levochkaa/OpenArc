@@ -487,3 +487,28 @@ The GPUI suite passed 742 tests on macOS. Linux x86_64 on WSL passed a build-onl
 `openarc-shell`. No emulated run or Windows retest was part of these checks.
 
 The signed Full build with the switch passed the same six WebKit checks again on macOS arm64.
+
+### Session attachments and Mac panel commands
+
+On 2026-12-20, the Mac build through `fb814d388` passed Debug build and tests and Full release
+signing. All 745 GPUI tests passed on arm64. The signed build passed all six WebKit checks above
+without loading Chromium. Linux x86_64 passed a build-only check under WSL. Windows and emulated
+builds were not run for this change.
+
+The isolated Chromium copy used a local HTTP fixture, a dedicated pasteboard and a separate display.
+In both Peek and the small window, physical key equivalents navigated back and forward between two
+pages, reloaded normally and ignoring cache, and moved the find result from 1/3 to 2/3 and back.
+Peek showed the source in its card and opened print preview. The small window opened Save Page As
+with the page title. Nothing was printed or saved. Chromium did not create a separate history entry
+for viewing the source of the same address. Navigation was verified with two distinct URLs.
+
+A copied HEIC file became a picture on an Easel and a TIFF from the pasteboard appeared in a note.
+With Data Detectors enabled, a secondary click inside a phone number offered the full number and
+its registered application. No call was placed. The system hover treatment, date and address actions
+and the Tidy Tabs error sound were not exercised live.
+
+The issue form sent the current file as multipart data to the local receiver. It matched the open
+session file on the first send and the retry after HTTP 503. With the switch off or in a private window
+the body contained only the description. Replaying the browser request against the local server and
+SMTP fixture preserved the attachment bytes. The API tests cover 10 MiB and one byte over the limit.
+The deployed API passed health and empty-file rejection checks at both public hostnames.
