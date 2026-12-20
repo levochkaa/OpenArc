@@ -1875,19 +1875,11 @@ static void collect_accessible_nodes(JsonObject const& node, NSMutableArray* out
         return YES;
     }
     if (action == @selector(copy:)) {
-        view.selected_text()->when_resolved([](ByteString const& text) {
-            auto* pasteboard = [NSPasteboard generalPasteboard];
-            [pasteboard clearContents];
-            [pasteboard setString:[NSString stringWithUTF8String:text.characters()] forType:NSPasteboardTypeString];
-        });
+        view.copy_selection();
         return YES;
     }
     if (action == @selector(cut:)) {
-        view.cut_selected_text()->when_resolved([](ByteString const& text) {
-            auto* pasteboard = [NSPasteboard generalPasteboard];
-            [pasteboard clearContents];
-            [pasteboard setString:[NSString stringWithUTF8String:text.characters()] forType:NSPasteboardTypeString];
-        });
+        view.cut_selection();
         return YES;
     }
     return [NSApp sendAction:action to:_webView from:nil];

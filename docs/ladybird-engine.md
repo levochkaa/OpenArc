@@ -132,7 +132,7 @@ selecting Ladybird falls back to the Chrome engine, or to WebKit if the bundle h
   - **Developer Tools.** Ladybird speaks Firefox's DevTools protocol. The Developer Tools commands start Ladybird's
     DevTools server and say where to connect from Firefox's `about:debugging`.
 - **Ladybird's code.** The layer pins Ladybird to `Ladybird/engine/LADYBIRD_COMMIT`, the commit of its release
-  2026.50.2 (alpha). `patches/series` lists OpenArc's changes to Ladybird itself:
+  2026.51.1 (alpha). `patches/series` lists OpenArc's changes to Ladybird itself:
   - `openarc-subdirectory.patch` builds the layer in place of Ladybird's Qt UI: no Qt, and no Ladybird tests, which
     run that UI;
   - `window-print.patch` lets `window.print()` reach the UI: Ladybird fires `beforeprint` and `afterprint` but
@@ -153,6 +153,9 @@ selecting Ladybird falls back to the Chrome engine, or to WebKit if the bundle h
   - `drop-from-other-apps.patch` hands the view a drop the page ended canceled: text and links dragged from another
     app never reach the drag data store (only files do), so Ladybird cancels their drop and the view never heard of
     it; the hosts put the text into the field under it or open the link.
+  - `macos-accessibility-bounds.patch` adds viewport coordinates to the inspection tree the Mac view uses for VoiceOver.
+  - `download-source.patch` keeps the originating profile's download folder and progress callback with the response,
+    including responses from a service worker. The download history stores neither.
 
   The layer's event loop keeps a notifier alive until its activation returns, as Ladybird's own loops do: a request
   or a helper that lets its notifier go from that activation crashed the process otherwise.
@@ -223,9 +226,9 @@ sessions. OpenArc's own data (Spaces, tabs, notes, Easels, boosts, bookmarks, sy
 
 ## Not on Ladybird
 
-- Many sites still break or look wrong: Ladybird is in alpha, and this is its release 2026.50.2.
-- Extensions (Ladybird has no WebExtensions API), Peek cards and small windows (they open as tabs, a web sign-in's
-  too), translation, site settings, battery saver throttling and tracing.
+- Many sites still break or look wrong: Ladybird is in alpha, and this is its release 2026.51.1.
+- Extensions (OpenArc does not expose Ladybird's extension manager), Peek cards and small windows (they open as tabs,
+  a web sign-in's too), translation, site settings, battery saver throttling and tracing.
 - The built-in blocker's allowances for single lists on a site: Ladybird blocks there with every list unless they
   cover all the lists turned on.
 - Protected video (no EME/FairPlay) and picture in picture. Sites whose rule sends them to WebKit still open in

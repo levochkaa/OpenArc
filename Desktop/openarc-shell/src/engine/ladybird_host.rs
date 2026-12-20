@@ -845,6 +845,7 @@ pub fn dispatch(message: Value, cx: &mut gpui::App) {
         "reserved_key" => host.event(PageEvent::ReservedKey(page, number("id") as u32)),
         "context_menu" => host.event(PageEvent::ContextMenu(page, context_menu_params(&message))),
         "select" => {
+            let request = number("request") as u64;
             let rows = message
                 .get("items")
                 .and_then(Value::as_array)
@@ -855,7 +856,9 @@ pub fn dispatch(message: Value, cx: &mut gpui::App) {
                 number("x") as f32,
                 number("y") as f32,
                 rows,
-                Box::new(move |chosen| send(json!({ "c": "select_answer", "page": page, "id": chosen }))),
+                Box::new(move |chosen| {
+                    send(json!({ "c": "select_answer", "page": page, "request": request, "id": chosen }))
+                }),
                 cx,
             );
         }

@@ -1,6 +1,6 @@
 --- a/Libraries/LibWeb/DOM/AccessibilityTreeNode.cpp
 +++ b/Libraries/LibWeb/DOM/AccessibilityTreeNode.cpp
-@@ -132,3 +132,18 @@
+@@ -163,3 +163,20 @@
      MUST(object.add("id"sv, value()->unique_id().value()));
 +
 +#if defined(AK_OS_MACOS)
@@ -10,7 +10,9 @@
 +    if (!owner && value()->is_text())
 +        owner = value()->parent_element().ptr();
 +    if (owner) {
-+        auto box = owner->get_bounding_client_rect().to_type<int>();
++        if (owner->document().layout_is_known_stale())
++            const_cast<Document&>(owner->document()).update_layout(UpdateLayoutReason::InspectAccessibilityTree);
++        auto box = owner->bounding_client_rect_assuming_layout_clean().to_type<int>();
 +        MUST(object.add("x"sv, box.x()));
 +        MUST(object.add("y"sv, box.y()));
 +        MUST(object.add("width"sv, box.width()));

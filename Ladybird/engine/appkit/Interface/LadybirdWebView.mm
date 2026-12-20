@@ -1195,14 +1195,9 @@ static __weak LadybirdWebView* s_color_panel_owner;
                       }];
     };
 
-    self.select_dropdown = [[SelectDropdown alloc] init];
-    [self.select_dropdown setOnClosed:[weak_self](Optional<u32> const& selected_item_id) {
-        LadybirdWebView* self = weak_self;
-        if (self == nil) {
-            return;
-        }
-        m_web_view_bridge->select_dropdown_closed(selected_item_id);
-    }];
+    m_web_view_bridge->on_close_select_dropdown = [weak_self] {
+        [weak_self.select_dropdown closeWithoutReporting];
+    };
 
     m_web_view_bridge->on_request_context_menu = [weak_self](WebView::ContextMenuRequest request) {
         LadybirdWebView* self = weak_self;
@@ -1214,13 +1209,23 @@ static __weak LadybirdWebView* s_color_panel_owner;
         [NSMenu popUpContextMenu:menu withEvent:event forView:self];
     };
 
-    m_web_view_bridge->on_request_select_dropdown = [weak_self](Gfx::IntPoint content_position, i32 minimum_width, Vector<Web::HTML::SelectItem> items) {
+    m_web_view_bridge->on_request_select_dropdown = [weak_self](u64 request_id, Gfx::IntPoint content_position, i32 minimum_width, float item_font_size, Vector<Web::HTML::SelectItem> items) {
         LadybirdWebView* self = weak_self;
         if (self == nil) {
             return;
         }
+        // A page can refresh or replace the options while AppKit is still tracking the previous menu.
+        [self.select_dropdown closeWithoutReporting];
+        SelectDropdown* dropdown = [[SelectDropdown alloc] init];
+        self.select_dropdown = dropdown;
+        dropdown.menu.font = [NSFont menuFontOfSize:item_font_size];
+        [dropdown setOnClosed:[weak_self, request_id](Optional<u32> const& selected_item_id) {
+            LadybirdWebView* self = weak_self;
+            if (self)
+                m_web_view_bridge->select_dropdown_closed(request_id, selected_item_id);
+        }];
         auto* event = Ladybird::create_context_menu_mouse_event(self, content_position);
-        [self.select_dropdown openWithEvent:event forView:self minimumWidth:minimum_width items:items];
+        [dropdown openWithEvent:event forView:self minimumWidth:minimum_width items:items];
     };
 
     // Passkeys: the user chooses the account or where to keep a new passkey. Security keys and phones are not offered:
@@ -1465,18 +1470,10 @@ static void copy_text_to_pasteboard(NSString* text)
 
     auto add_text_editing = [&](bool has_selected_text) {
         if (request.is_editable) {
-            add_item(@"Cut", has_selected_text, ^(Ladybird::WebViewBridge& view) {
-                view.cut_selected_text()->when_resolved([](ByteString const& text) {
-                    copy_text_to_pasteboard(Ladybird::string_to_ns_string(text));
-                });
-            });
+            add_item(@"Cut", has_selected_text, ^(Ladybird::WebViewBridge& view) { view.cut_selection(); });
         }
         if (request.is_editable || has_selected_text) {
-            add_item(@"Copy", has_selected_text, ^(Ladybird::WebViewBridge& view) {
-                view.selected_text()->when_resolved([](ByteString const& text) {
-                    copy_text_to_pasteboard(Ladybird::string_to_ns_string(text));
-                });
-            });
+            add_item(@"Copy", has_selected_text, ^(Ladybird::WebViewBridge& view) { view.copy_selection(); });
         }
         if (request.is_editable) {
             add_item(@"Paste", YES, ^(Ladybird::WebViewBridge& view) { view.paste_from_clipboard(Web::Clipboard::PasteMode::AllMimeTypes); });

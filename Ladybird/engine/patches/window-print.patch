@@ -1,8 +1,8 @@
 diff --git a/Libraries/LibWeb/DOM/Document.cpp b/Libraries/LibWeb/DOM/Document.cpp
-index 2ebeb18289b..85a3bc909d5 100644
+index 75cf9150a99..181052c6f9e 100644
 --- a/Libraries/LibWeb/DOM/Document.cpp
 +++ b/Libraries/LibWeb/DOM/Document.cpp
-@@ -5999,11 +5999,13 @@ void Document::run_the_printing_steps()
+@@ -5430,11 +5430,13 @@ void Document::run_the_printing_steps()
      //    any child navigable in it.
      fire_print_event(HTML::EventNames::beforeprint);
  
@@ -22,11 +22,11 @@ index 2ebeb18289b..85a3bc909d5 100644
      // 5. The user agent must fire an event named afterprint at the relevant global object of document, as well as any
      //    child navigables in it.
 diff --git a/Libraries/LibWeb/Page/Page.h b/Libraries/LibWeb/Page/Page.h
-index a72c124ea51..a874c821072 100644
+index 27912874163..e0823e5ba88 100644
 --- a/Libraries/LibWeb/Page/Page.h
 +++ b/Libraries/LibWeb/Page/Page.h
-@@ -989,6 +989,7 @@ public:
-     virtual void page_did_change_favicon(HTML::CrossProcessId, Optional<URL::URL> const&, Gfx::Bitmap const&) { }
+@@ -1067,6 +1067,7 @@ public:
+     virtual void page_did_change_favicon(HTML::CrossProcessId, Optional<URL::URL> const&, Gfx::Bitmap const&, HTML::FaviconChangeCause) { }
      virtual void page_did_change_media_session_state(Optional<MediaSession::MediaSessionState> const&) { }
      virtual void page_did_request_alert(Utf16String const&) { }
 +    virtual void page_did_request_print() { }
@@ -34,10 +34,10 @@ index a72c124ea51..a874c821072 100644
      virtual void page_did_request_confirm(Utf16String const&) { }
      virtual void page_did_request_prompt(Utf16String const&, Utf16String const&) { }
 diff --git a/Libraries/LibWebView/ViewImplementation.h b/Libraries/LibWebView/ViewImplementation.h
-index 6f9b56f3ce3..4ddb92351f6 100644
+index f7c03045911..20e60b1c242 100644
 --- a/Libraries/LibWebView/ViewImplementation.h
 +++ b/Libraries/LibWebView/ViewImplementation.h
-@@ -745,6 +745,8 @@ public:
+@@ -771,6 +771,8 @@ public:
      Function<void()> on_leave_tooltip_area;
      Function<void(ContentBlockingSnapshot const&)> on_content_blocking_change;
      Function<void(Utf16String const& message)> on_request_alert;
@@ -47,10 +47,10 @@ index 6f9b56f3ce3..4ddb92351f6 100644
      Function<void(Utf16String const& message)> on_request_confirm;
      Function<void(Utf16String const& message, Utf16String const& default_)> on_request_prompt;
 diff --git a/Libraries/LibWebView/WebContentPage.cpp b/Libraries/LibWebView/WebContentPage.cpp
-index 026c966e40b..1aeef6dca18 100644
+index 8fb1e30e595..26e845e7747 100644
 --- a/Libraries/LibWebView/WebContentPage.cpp
 +++ b/Libraries/LibWebView/WebContentPage.cpp
-@@ -4153,6 +4153,12 @@ void WebContentPage::did_get_debugger_source_positions(u64 request_id, Vector<De
+@@ -5173,6 +5173,12 @@ void WebContentPage::did_get_debugger_source_positions(u64 request_id, Vector<De
      }
  }
  
@@ -64,10 +64,10 @@ index 026c966e40b..1aeef6dca18 100644
  {
      did_open_dialog(Web::PendingDialog::Alert, message);
 diff --git a/Libraries/LibWebView/WebContentPage.h b/Libraries/LibWebView/WebContentPage.h
-index dba68a18688..ecf3083e8e9 100644
+index cf157b2481f..a9f953fbfec 100644
 --- a/Libraries/LibWebView/WebContentPage.h
 +++ b/Libraries/LibWebView/WebContentPage.h
-@@ -440,6 +440,7 @@ private:
+@@ -486,6 +486,7 @@ private:
      virtual void did_get_debugger_object_properties(u64 request_id, Optional<String> error, DebuggerObjectProperties properties) override;
      virtual void did_get_debugger_source_positions(u64 request_id, Vector<DebuggerSourcePosition> positions) override;
      virtual void did_request_alert(Utf16String message) override;
@@ -76,10 +76,10 @@ index dba68a18688..ecf3083e8e9 100644
      virtual void did_request_confirm(Utf16String message) override;
      virtual void did_request_prompt(Utf16String message, Utf16String default_) override;
 diff --git a/Services/WebContent/PageClient.cpp b/Services/WebContent/PageClient.cpp
-index d058d699c6f..d739c153940 100644
+index aaa6ac430b5..a5104c71ce2 100644
 --- a/Services/WebContent/PageClient.cpp
 +++ b/Services/WebContent/PageClient.cpp
-@@ -1649,6 +1649,11 @@ void PageClient::page_did_stop_geolocation_position_watch(u64 request_id)
+@@ -1726,6 +1726,11 @@ void PageClient::page_did_stop_geolocation_position_watch(u64 request_id)
      client().async_did_stop_geolocation_position_watch(m_id, request_id);
  }
  
@@ -92,10 +92,10 @@ index d058d699c6f..d739c153940 100644
  {
      client().async_did_request_alert(m_id, message);
 diff --git a/Services/WebContent/PageClient.h b/Services/WebContent/PageClient.h
-index 60688f69df2..defc532dbcb 100644
+index 7118527647d..9476bb487d1 100644
 --- a/Services/WebContent/PageClient.h
 +++ b/Services/WebContent/PageClient.h
-@@ -297,6 +297,7 @@ private:
+@@ -300,6 +300,7 @@ private:
      virtual void page_did_change_accessibility_focus(Web::UniqueNodeID) override;
  
      virtual void page_did_request_alert(Utf16String const&) override;
@@ -104,12 +104,12 @@ index 60688f69df2..defc532dbcb 100644
      virtual void page_did_request_confirm(Utf16String const&) override;
      virtual void page_did_request_prompt(Utf16String const&, Utf16String const&) override;
 diff --git a/Services/WebContent/WebContentClient.ipc b/Services/WebContent/WebContentClient.ipc
-index ce1f9229c39..ed0ac12644d 100644
+index 1034c988bd2..08ae5ee066c 100644
 --- a/Services/WebContent/WebContentClient.ipc
 +++ b/Services/WebContent/WebContentClient.ipc
-@@ -136,6 +136,7 @@ endpoint WebContentClient routed by Web::PageId page_id
-     did_request_image_context_menu(Web::PageId page_id, Web::HTML::CrossProcessId local_root_id, Gfx::IntPoint content_position, Web::HTML::PreparedNavigationDescriptor navigation, ByteString target, unsigned modifiers, bool image_can_be_copied, Optional<Web::HTML::PreparedNavigationDescriptor> link_navigation, Optional<String> image_mime_type) =|
-     did_request_media_context_menu(Web::PageId page_id, Web::HTML::CrossProcessId local_root_id, Gfx::IntPoint content_position, ByteString target, unsigned modifiers, Web::MediaContextMenu menu, Optional<Web::HTML::PreparedNavigationDescriptor> navigation) =|
+@@ -145,6 +145,7 @@ endpoint WebContentClient routed by Web::PageId page_id
+     did_request_image_context_menu(Web::PageId page_id, Web::HTML::CrossProcessId local_root_id, Web::HTML::CrossProcessId navigable_id, Gfx::IntPoint content_position, Web::HTML::PreparedNavigationDescriptor navigation, ByteString target, unsigned modifiers, bool image_can_be_copied, Optional<Web::HTML::PreparedNavigationDescriptor> link_navigation, Optional<String> image_mime_type) =|
+     did_request_media_context_menu(Web::PageId page_id, Web::HTML::CrossProcessId local_root_id, Web::HTML::CrossProcessId navigable_id, Gfx::IntPoint content_position, ByteString target, unsigned modifiers, Web::MediaContextMenu menu, Optional<Web::HTML::PreparedNavigationDescriptor> navigation) =|
      did_request_alert(Web::PageId page_id, Utf16String message) =|
 +    did_request_print(Web::PageId page_id) =|
      did_request_before_unload(Web::PageId page_id, String source) =|

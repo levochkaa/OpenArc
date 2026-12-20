@@ -1065,7 +1065,7 @@ static void set_up_callbacks(Page& page)
     };
 
     // A select element's list shows in the shell's menu, at the element, in points from the page's top left.
-    view.on_request_select_dropdown = [id](Gfx::IntPoint position, i32 minimum_width, Vector<Web::HTML::SelectItem> items) {
+    view.on_request_select_dropdown = [id](u64 request_id, Gfx::IntPoint position, i32 minimum_width, float, Vector<Web::HTML::SelectItem> items) {
         auto* page = page_with_id(id);
         if (!page)
             return;
@@ -1099,7 +1099,8 @@ static void set_up_callbacks(Page& page)
         JsonObject object = page_object(*page);
         object.set("x"sv, position.x() / scale);
         object.set("y"sv, position.y() / scale);
-        object.set("width"sv, minimum_width / scale);
+        object.set("request"sv, id_value(request_id));
+        object.set("width"sv, minimum_width);
         object.set("items"sv, move(list));
         emit("select"sv, move(object));
     };
@@ -1980,13 +1981,6 @@ static void take_screenshot(Page& page, u64 request, bool full, Gfx::FloatRect f
     });
 }
 
-static void emit_clipboard_text(ByteString const& text)
-{
-    JsonObject object;
-    object.set("text"sv, text_value(text));
-    emit("clipboard"sv, move(object));
-}
-
 // Ladybird's DevTools speak Firefox's protocol: its server starts, and Firefox opens on the page where it is installed;
 // otherwise the shell says where to connect from Firefox's about:debugging, as the Mac app does.
 static void show_devtools()
@@ -2015,9 +2009,9 @@ static void context_command(Page& page, ByteString const& command, ByteString co
 {
     auto& view = *page.view;
     if (command == "copy"sv) {
-        view.selected_text()->when_resolved([](ByteString const& text) { emit_clipboard_text(text); });
+        view.copy_selection();
     } else if (command == "cut"sv) {
-        view.cut_selected_text()->when_resolved([](ByteString const& text) { emit_clipboard_text(text); });
+        view.cut_selection();
     } else if (command == "paste"sv) {
         view.paste_from_clipboard(Web::Clipboard::PasteMode::AllMimeTypes);
     } else if (command == "paste_plain"sv) {
@@ -2261,7 +2255,7 @@ static void handle_command(JsonObject const& command)
         Optional<u32> chosen;
         if (auto value = command.get_double_with_precision_loss("id"sv); value.has_value())
             chosen = static_cast<u32>(*value);
-        page->view->select_dropdown_closed(chosen);
+        page->view->select_dropdown_closed(get_id(command, "request"sv), chosen);
     } else if (name == "files"sv) {
         Vector<Web::HTML::SelectedFile> files;
         if (auto paths = command.get_array("paths"sv); paths.has_value()) {
