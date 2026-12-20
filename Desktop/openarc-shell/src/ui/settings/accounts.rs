@@ -1187,7 +1187,7 @@ fn confirm_deletion(window: &mut Window, cx: &mut App) {
 
 /// This is a request to open the browser's own confirmation, never consent to erase anything.
 fn after_deletion(clear: bool) -> Option<&'static str> {
-    clear.then_some("openarc://settings/clearBrowserData")
+    clear.then_some(super::profiles::CLEAR_DATA_URL)
 }
 
 /// Deletes the account on the server, then this profile forgets it.

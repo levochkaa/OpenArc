@@ -13,6 +13,7 @@ use super::{SettingsWindow, controls, controls::Colors, picker, prefs, prefs::ke
 use crate::ui::symbols::{self, Weight};
 
 const SEARCH_ENGINES_URL: &str = "openarc://settings/searchEngines";
+pub(super) const CLEAR_DATA_URL: &str = "openarc://settings/clearBrowserData";
 const PRIVACY_URL: &str = "openarc://settings/privacy";
 const NOTIFICATIONS_URL: &str = "openarc://settings/content/notifications";
 const SITE_SEARCH_NAME_WIDTH: f32 = 140.;
@@ -124,7 +125,7 @@ pub(super) fn render(
                 "browser.settings.clear-browsing-data",
                 t("browser.settings.profiles.clear_browsing_data"),
                 colors,
-                |_, cx| super::open_url(PRIVACY_URL, cx),
+                |_, cx| super::open_url(CLEAR_DATA_URL, cx),
             ),
         ],
         colors,
