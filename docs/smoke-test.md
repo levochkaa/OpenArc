@@ -7,7 +7,7 @@
 
 By default, it runs the checks on the Chrome engine ([chrome-engine.md](chrome-engine.md)), starting the copy with `--openarc-engine=chrome` (`--engine chrome` is equivalent). This requires a build that includes `OpenArc Framework.framework` (fetched by `./script/chrome_engine.sh pull`). Every engine runs every check; see [One suite for every engine](#one-suite-for-every-engine) for what skips and why.
 
-`--engine webkit` starts the copy with `--openarc-engine=webkit` ([webkit-engine.md](webkit-engine.md)), on a full build or one built with `OPENARC_STAGE_CHROMIUM=0`. chromium-engine then checks that no Chromium runs (no helper process from the bundle, and the Chrome engine is not in the main process's open files), and sandbox checks WebKit's own processes. engine-version expects Safari's user agent, and webkit-engine expects WebKit on both ports.
+`--engine webkit` starts the copy with `--openarc-engine=webkit` ([webkit-engine.md](webkit-engine.md)), on a full build or one built with `OPENARC_STAGE_CHROMIUM=0`. chromium-engine then checks that no Chromium runs (no helper process from the bundle, and the Chrome engine is absent from the main process's text mappings (`lsof -d txt`)), and sandbox checks WebKit's own processes. engine-version expects Safari's user agent, and webkit-engine expects WebKit on both ports.
 
 `--engine ladybird` starts the copy with `--openarc-engine=ladybird` ([ladybird-engine.md](ladybird-engine.md)) for a
 build that carries `OpenArc Ladybird.framework`. chromium-engine then checks that pages run in WebContent helpers

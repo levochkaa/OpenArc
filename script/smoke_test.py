@@ -1264,17 +1264,22 @@ class SmokeTest:
         return {"evidence": f"all {len(processes)} WebKit processes run in the sandbox: "
                             f"{', '.join(sorted(set(processes)))}", **details}
 
+    def mapped_engines(self) -> list[str]:
+        # macOS can keep a framework's version directory open after checking which engines are available.
+        # Only text mappings belong to the process image. -a intersects the descriptor and PID filters.
+        mapped = run(["/usr/sbin/lsof", "-a", "-p", str(self.instance.pid), "-d", "txt", "-Fn"], timeout=30).stdout
+        return sorted(name for name in ("Chromium Embedded Framework", "OpenArc Framework", "OpenArc Ladybird")
+                      if f"/{name}.framework/" in mapped)
+
     def check_no_chromium(self, frameworks: Path) -> dict:
         """On WebKit, no Chromium loads: no helper process from the bundle and neither framework in the app."""
         time.sleep(2)
         helpers = [line for line in run(["/usr/bin/pgrep", "-fl", "--", str(frameworks)], check=False)
                    .stdout.splitlines() if line.strip()]
-        mapped = run(["/usr/sbin/lsof", "-p", str(self.instance.pid), "-Fn"], check=False, timeout=30).stdout
-        loaded = sorted({name for name in ("Chromium Embedded Framework", "OpenArc Framework")
-                         if f"/{name}.framework/" in mapped})
+        loaded = self.mapped_engines()
         details = {"helper_processes": helpers, "loaded_frameworks": loaded,
                    "method": "processes started from the copy's Contents/Frameworks, and the main process's "
-                             "open files (lsof) for the Chrome engine's framework"}
+                             "text mappings (lsof -d txt) for engine frameworks"}
         if helpers or loaded:
             raise CheckFailed(f"Chromium runs on WebKit: {len(helpers)} helper process(es), frameworks loaded: "
                               f"{loaded or 'none'}", details)
@@ -1305,12 +1310,10 @@ class SmokeTest:
         found = self.ladybird_renderers()
         chromium = [line for line in run(["/usr/bin/pgrep", "-fl", "--", "--type=renderer"], check=False)
                     .stdout.splitlines() if str(frameworks) in line]
-        mapped = run(["/usr/sbin/lsof", "-p", str(self.instance.pid), "-Fn"], check=False, timeout=30).stdout
-        loaded = sorted({name for name in ("Chromium Embedded Framework", "OpenArc Framework", "OpenArc Ladybird")
-                         if f"/{name}.framework/" in mapped})
+        loaded = self.mapped_engines()
         details = {"web_content": found, "chromium_renderers": chromium, "loaded_frameworks": loaded,
                    "method": "WebContent processes started from the copy's Ladybird framework, Chromium renderers "
-                             "from the bundle, and the main process's open files (lsof)"}
+                             "from the bundle, and the main process's text mappings (lsof -d txt)"}
         if not found:
             raise CheckFailed("no WebContent process from the Ladybird framework", details)
         if chromium or loaded != ["OpenArc Ladybird"]:
