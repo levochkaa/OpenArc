@@ -486,8 +486,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
             keyboardTracker.topAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
             keyboardTracker.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
-        keyboardTracker.onResize = { [weak self] in self?.followKeyboardUnderFinger() }
-        for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardWillHideNotification] {
+        keyboardTracker.onResize = { [weak self] in self?.followKeyboardLayout() }
+        for name in [
+            UIResponder.keyboardWillShowNotification,
+            UIResponder.keyboardWillHideNotification,
+            UIResponder.keyboardWillChangeFrameNotification,
+        ] {
             NotificationCenter.default.addObserver(
                 self, selector: #selector(keyboardChanged(_:)), name: name, object: nil,
             )
@@ -776,8 +780,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let size = view.bounds.size
         switch mode {
         case .search:
-            let top = searchPanelTop(keyboardTop: searchKeyboardTop)
-            surface.frame = CGRect(x: 0, y: top, width: size.width, height: size.height - top)
+            layoutSearchPanel(keyboardTop: searchKeyboardTop)
             applyPageCard(searchCardFrame())
         case .pageMenu:
             let height = pageMenuHeight
@@ -1890,12 +1893,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private func finishOpeningSearch() {
         guard mode == .search, let surface else { return }
         searchPanel.focus()
-        let top = searchPanelTop(keyboardTop: searchKeyboardTop)
+        let bottom = searchKeyboardTop
         let card = searchCardFrame()
         UIView.animate(springDuration: 0.3, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
             .allowUserInteraction, .beginFromCurrentState,
         ]) {
-            surface.frame = CGRect(x: 0, y: top, width: self.view.bounds.width, height: self.view.bounds.height - top)
+            self.layoutSearchPanel(keyboardTop: bottom)
             surface.layer.cornerRadius = 36
             self.setSurfaceTint(0)
             self.searchPanel.setFieldExpanded(true)
@@ -1978,7 +1981,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
     @objc private func keyboardChanged(_ notification: Notification) {
         guard let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
         let hides = notification.name == UIResponder.keyboardWillHideNotification
-        let top = hides ? view.bounds.height : view.convert(frame, from: nil).minY
+        guard let window = view.window else { return }
+        let screen = window.windowScene?.screen
+        if let sender = notification.object as? UIScreen, sender !== screen { return }
+        let local = screen.map { view.convert(frame, from: $0.coordinateSpace) } ?? view.convert(frame, from: nil)
+        let top = hides || local.maxY < view.bounds.maxY - 1 ? view.bounds.height : max(0, local.minY)
         keyboardTop = top < view.bounds.height ? top : nil
         bar.isHidden = workspace.isFindInPageVisible && mode == .browsing
         guard mode == .search, surface != nil, keyboardTop != nil || searchPanel.isFieldExpanded else { return }
@@ -2031,12 +2038,23 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     /// A drag down the suggestions pulls the keyboard, and the panel stays on top of it,
     /// unless the drag holds the panel itself.
-    private func followKeyboardUnderFinger() {
-        guard mode == .search, surface != nil, searchPanel.isFieldExpanded, searchPanel.isDraggingSuggestions,
+    private func followKeyboardLayout() {
+        guard mode == .search, surface != nil, searchPanel.isFieldExpanded,
               !searchPanel.isPullingPanel,
               surfacePan.map({ $0.state != .began && $0.state != .changed }) ?? true
         else { return }
         let top = keyboardTracker.frame.minY
+        // A scene can open before the first keyboard notification has the window's final orientation.
+        if !searchPanel.isDraggingSuggestions {
+            guard searchPanel.field.isFirstResponder, top > 0,
+                  top < view.bounds.height - view.safeAreaInsets.bottom - 1,
+                  abs(top - searchKeyboardTop) > 0.5 else { return }
+            keyboardTop = top
+            isSearchKeyboardDismissed = false
+            layoutSearchPanel(keyboardTop: top)
+            applyPageCard(searchCardFrame())
+            return
+        }
         UIView.performWithoutAnimation {
             layoutSearchPanel(keyboardTop: top < view.bounds.height ? top : view.bounds.height)
             if let surface { applyPageCard(searchCardFrame(panelTop: surface.frame.minY)) }
