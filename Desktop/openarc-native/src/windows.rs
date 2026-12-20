@@ -28,6 +28,20 @@ use windows_sys::{
 
 const CLASS_NAME: *const u16 = w!("OpenArc.PageHolder");
 
+/// Upper frame of a resizable window with the system caption, in logical pixels.
+/// GPUI takes client bounds, so the title bar extends above the requested origin.
+pub fn caption_inset() -> f32 {
+    use windows_sys::Win32::UI::{
+        HiDpi::AdjustWindowRectExForDpi,
+        WindowsAndMessaging::{WS_EX_APPWINDOW, WS_EX_WINDOWEDGE, WS_OVERLAPPEDWINDOW},
+    };
+    let mut rect = RECT::default();
+    // SAFETY: rect is writable. At 96 DPI the returned offsets are in GPUI's logical units.
+    let ok =
+        unsafe { AdjustWindowRectExForDpi(&mut rect, WS_OVERLAPPEDWINDOW, 0, WS_EX_APPWINDOW | WS_EX_WINDOWEDGE, 96) };
+    if ok != 0 { -rect.top as f32 } else { 31. }
+}
+
 fn register_class() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {

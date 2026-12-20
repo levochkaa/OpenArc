@@ -136,16 +136,16 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
 
 /// Where a small window opens on a screen's visible area: its share of it, kept between 820 x 640 pt and the area
 /// less 80 pt, in the top right corner.
-pub fn frame_in(visible: Bounds<Pixels>) -> Bounds<Pixels> {
+fn frame_in(visible: Bounds<Pixels>, caption: f32) -> Bounds<Pixels> {
     let (area_width, area_height) = (f32::from(visible.size.width), f32::from(visible.size.height));
     let width = (area_width * SCREEN_FRACTION.0).round().max(820.).min(area_width - 80.);
     let height = (area_height * SCREEN_FRACTION.1).round().max(640.).min(area_height - 80.);
     Bounds {
         origin: point(
             visible.origin.x + px((area_width - SCREEN_MARGIN - width).round()),
-            visible.origin.y + px(SCREEN_MARGIN),
+            visible.origin.y + px(SCREEN_MARGIN + caption),
         ),
-        size: size(px(width), px(height)),
+        size: size(px(width), px(height - caption)),
     }
 }
 
@@ -400,9 +400,13 @@ pub(crate) fn open_from(
     }
     let (engine, activate) = crate::ui::window::windows::engine(cx)?;
     let (visible, display_id) = visible_area(cx);
+    #[cfg(windows)]
+    let caption = openarc_native::caption_inset();
+    #[cfg(not(windows))]
+    let caption = 0.;
     let options = WindowOptions {
         display_id,
-        window_bounds: Some(WindowBounds::Windowed(frame_in(visible))),
+        window_bounds: Some(WindowBounds::Windowed(frame_in(visible, caption))),
         titlebar: Some(TitlebarOptions {
             title: Some(super::window_title("").into()),
             appears_transparent: cfg!(target_os = "macos"),
@@ -1846,8 +1850,18 @@ mod tests {
     fn a_small_window_takes_the_screens_top_right_corner() {
         // A 1728 x 1117 pt screen with a 33 pt menu bar.
         let visible = Bounds { origin: point(px(0.), px(33.)), size: size(px(1728.), px(1084.)) };
-        let frame = frame_in(visible);
+        let frame = frame_in(visible, 0.);
         assert_eq!(frame, Bounds { origin: point(px(523.), px(53.)), size: size(px(1185.), px(832.)) });
+    }
+
+    #[test]
+    fn windows_caption_fits_above_the_client_within_the_work_area() {
+        // A 45-pixel caption at 150% DPI used to put the top of the window 15 pixels off screen.
+        let visible = Bounds::new(point(px(-1280.), px(0.)), size(px(1280.), px(720.)));
+        let client = frame_in(visible, 30.);
+        assert_eq!(client.top() * 1.5 - px(45.), px(30.));
+        assert_eq!(client.bottom(), frame_in(visible, 0.).bottom());
+        assert_eq!(client.right(), visible.right() - px(20.));
     }
 
     #[test]
