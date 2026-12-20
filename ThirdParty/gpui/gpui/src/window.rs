@@ -5538,7 +5538,9 @@ impl Window {
 
         let is_rectangle =
             quad.border_widths == Edges::default() && quad.corner_radii == Corners::default();
-        if has_background && is_rectangle {
+        // The strip masks below are in unscaled coordinates. Keep a scaled
+        // quad whole so its rounded edges move with the interior.
+        if (has_background && is_rectangle) || self.next_frame.scene.content_scale.is_some() {
             self.next_frame.scene.insert_primitive(quad);
             return;
         }

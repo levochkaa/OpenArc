@@ -120,6 +120,7 @@ struct Layer {
 #[expect(missing_docs)]
 pub struct Scene {
     pub(crate) paint_operations: Vec<PaintOperation>,
+    pub(crate) content_scale: Option<(Point<ScaledPixels>, f32)>,
     primitive_bounds: BoundsTree,
     layer_stack: Vec<usize>,
     layers: VecDeque<Layer>,
@@ -138,6 +139,7 @@ pub struct Scene {
 #[expect(missing_docs)]
 impl Scene {
     pub fn clear(&mut self) {
+        self.content_scale = None;
         self.paint_operations.clear();
         self.primitive_bounds.clear();
         self.layer_stack.clear();
@@ -310,7 +312,10 @@ impl Scene {
     }
 
     /// Returns whether the primitive was kept, rather than clipped away.
-    fn try_insert_primitive(&mut self, primitive: Primitive) -> bool {
+    fn try_insert_primitive(&mut self, mut primitive: Primitive) -> bool {
+        if let Some((offset, scale)) = self.content_scale {
+            primitive.scale_content(offset, scale);
+        }
         let clipped_bounds = primitive.clipped_bounds();
         if clipped_bounds.is_empty() {
             return false;
@@ -672,6 +677,27 @@ pub enum Primitive {
 
 #[expect(missing_docs)]
 impl Primitive {
+    // Scale the final raster bounds, before computing layer overlap. In particular the
+    // text system keeps the same glyph advances, hints and subpixel variants.
+    fn scale_content(&mut self, offset: Point<ScaledPixels>, scale: f32) {
+        let bounds = match self {
+            Self::MonochromeSprite(sprite) => &mut sprite.bounds,
+            Self::SubpixelSprite(sprite) => &mut sprite.bounds,
+            Self::PolychromeSprite(sprite) => {
+                sprite.corner_radii = sprite.corner_radii.map(|r| *r * scale);
+                &mut sprite.bounds
+            }
+            Self::Quad(quad) => {
+                quad.corner_radii = quad.corner_radii.map(|r| *r * scale);
+                quad.border_widths = quad.border_widths.map(|w| *w * scale);
+                &mut quad.bounds
+            }
+            _ => return,
+        };
+        bounds.origin = bounds.origin * scale + offset;
+        bounds.size *= scale;
+    }
+
     fn kind(&self) -> PrimitiveKind {
         match self {
             Primitive::Shadow(_) => PrimitiveKind::Shadow,

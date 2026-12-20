@@ -1,0 +1,130 @@
+Scale rasterized sprites and quads together without reshaping labels on each press frame.
+
+diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
+index 008bbe5b9..a59f2e29b 100644
+--- a/gpui/src/elements/div.rs
++++ b/gpui/src/elements/div.rs
+@@ -39,6 +39,7 @@ pub fn div() -> Div {
+     Div {
+         interactivity,
+         children: SmallVec::default(),
++        content_scale: 1.,
+         prepaint_listener: None,
+         image_cache: None,
+         prepaint_order_fn: None,
+@@ -95,12 +96,20 @@ pub struct Div {
+     // and `Interactivity` is over a kilobyte.
+     interactivity: InteractivityBox,
+     children: SmallVec<[StackSafe<AnyElement>; 2]>,
++    content_scale: f32,
+     prepaint_listener: Option<Box<dyn Fn(Vec<Bounds<Pixels>>, &mut Window, &mut App) + 'static>>,
+     image_cache: Option<Box<dyn ImageCacheProvider>>,
+     prepaint_order_fn: Option<Box<dyn Fn(&mut Window, &mut App) -> SmallVec<[usize; 8]>>>,
+ }
+
+ impl Div {
++    /// Scale child sprites and quads around the center at paint time. Layout,
++    /// hit boxes, clipping and other primitive types stay at their resting size.
++    pub fn scale_content(mut self, scale: f32) -> Self {
++        self.content_scale = scale;
++        self
++    }
++
+     /// Add a listener to be called when the children of this `Div` are prepainted.
+     /// This allows you to store the [`Bounds`] of the children for later use.
+     pub fn on_children_prepainted(
+@@ -359,9 +368,19 @@ impl Element for Div {
+                         return;
+                     }
+
++                    let previous = window.next_frame.scene.content_scale;
++                    if self.content_scale != 1. {
++                        let center = bounds.center().scale(window.scale_factor());
++                        let (offset, scale) = previous.unwrap_or((Point::default(), 1.));
++                        // Compose the local scale about the center with the parent transform.
++                        let offset = offset + center * ((1. - self.content_scale) * scale);
++                        window.next_frame.scene.content_scale =
++                            Some((offset, scale * self.content_scale));
++                    }
+                     for child in &mut self.children {
+                         child.paint(window, cx);
+                     }
++                    window.next_frame.scene.content_scale = previous;
+                 },
+             )
+         });
+diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
+index 10d621cad..cb82044b2 100644
+--- a/gpui/src/scene.rs
++++ b/gpui/src/scene.rs
+@@ -120,6 +120,7 @@ struct Layer {
+ #[expect(missing_docs)]
+ pub struct Scene {
+     pub(crate) paint_operations: Vec<PaintOperation>,
++    pub(crate) content_scale: Option<(Point<ScaledPixels>, f32)>,
+     primitive_bounds: BoundsTree,
+     layer_stack: Vec<usize>,
+     layers: VecDeque<Layer>,
+@@ -138,6 +139,7 @@ pub struct Scene {
+ #[expect(missing_docs)]
+ impl Scene {
+     pub fn clear(&mut self) {
++        self.content_scale = None;
+         self.paint_operations.clear();
+         self.primitive_bounds.clear();
+         self.layer_stack.clear();
+@@ -310,7 +312,10 @@ impl Scene {
+     }
+
+     /// Returns whether the primitive was kept, rather than clipped away.
+-    fn try_insert_primitive(&mut self, primitive: Primitive) -> bool {
++    fn try_insert_primitive(&mut self, mut primitive: Primitive) -> bool {
++        if let Some((offset, scale)) = self.content_scale {
++            primitive.scale_content(offset, scale);
++        }
+         let clipped_bounds = primitive.clipped_bounds();
+         if clipped_bounds.is_empty() {
+             return false;
+@@ -672,6 +677,27 @@ pub enum Primitive {
+
+ #[expect(missing_docs)]
+ impl Primitive {
++    // Scale the final raster bounds, before computing layer overlap. In particular the
++    // text system keeps the same glyph advances, hints and subpixel variants.
++    fn scale_content(&mut self, offset: Point<ScaledPixels>, scale: f32) {
++        let bounds = match self {
++            Self::MonochromeSprite(sprite) => &mut sprite.bounds,
++            Self::SubpixelSprite(sprite) => &mut sprite.bounds,
++            Self::PolychromeSprite(sprite) => {
++                sprite.corner_radii = sprite.corner_radii.map(|r| *r * scale);
++                &mut sprite.bounds
++            }
++            Self::Quad(quad) => {
++                quad.corner_radii = quad.corner_radii.map(|r| *r * scale);
++                quad.border_widths = quad.border_widths.map(|w| *w * scale);
++                &mut quad.bounds
++            }
++            _ => return,
++        };
++        bounds.origin = bounds.origin * scale + offset;
++        bounds.size *= scale;
++    }
++
+     fn kind(&self) -> PrimitiveKind {
+         match self {
+             Primitive::Shadow(_) => PrimitiveKind::Shadow,
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 36d04c3e9..21112083a 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -5538,7 +5538,9 @@ impl Window {
+
+         let is_rectangle =
+             quad.border_widths == Edges::default() && quad.corner_radii == Corners::default();
+-        if has_background && is_rectangle {
++        // The strip masks below are in unscaled coordinates. Keep a scaled
++        // quad whole so its rounded edges move with the interior.
++        if (has_background && is_rectangle) || self.next_frame.scene.content_scale.is_some() {
+             self.next_frame.scene.insert_primitive(quad);
+             return;
+         }

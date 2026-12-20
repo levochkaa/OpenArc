@@ -202,6 +202,9 @@ fn developer_border(width: Pixels, indent: Pixels, scale: f32) -> impl IntoEleme
 
 /// Lays out one row, scaled by `scale` about its middle as a press scales the AppKit row's layer.
 fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::Div> {
+    // Linux snaps glyphs and SVGs to device pixels. Paint the same resting layout
+    // throughout the spring, then scale its sprites together around the row center.
+    let (paint_scale, scale) = if cfg!(target_os = "linux") { (scale, 1.) } else { (1., scale) };
     let height = theme::row_height();
     let scaled = |x: Pixels| width / 2. + (x - width / 2.) * scale;
     let icon_x = look.indent + (theme::row_leading_column() - look.icon_size.width) / 2.;
@@ -209,22 +212,15 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
     let caption_progress = look.caption.as_ref().map_or(0., |(_, progress)| *progress);
     let surface_right = width - scaled(width);
     let surface_top = height / 2. - height / 2. * scale;
-    // Linux hints glyphs to whole pixels. Re-shaping each frame jumps between baselines and advances.
-    // Leave the label on its original grid and animate the surface and icon around it.
-    let (title_left, title_right, text_scale) = if cfg!(target_os = "linux") {
-        (look.title_x, width - look.trailing, 1.)
-    } else {
-        (scaled(look.title_x), width - scaled(look.trailing), scale)
-    };
+    let title_left = scaled(look.title_x);
+    let title_right = width - scaled(look.trailing);
     // The title's width at rest, where it is cut: to `trailing`, less the 2 pt a label keeps inside its frame's end
     // as at its start.
     let title_width = look.trailing - look.title_x - px(2.);
-    div()
-        .id(look.id)
-        .relative()
-        .flex_none()
-        .w_full()
-        .h(height)
+    let content = div()
+        .absolute()
+        .inset_0()
+        .scale_content(paint_scale)
         .when_some(look.fill, |row, fill| {
             row.child(
                 div()
@@ -287,16 +283,14 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
                     .absolute()
                     .left(title_left)
                     .right(title_right)
-                    .top(
-                        (height - px(17.) * text_scale) / 2. - px(7.5) * progress + px(17.) + px(13.) * (1. - progress),
-                    )
-                    .h(px(13.) * text_scale)
+                    .top((height - px(17.) * scale) / 2. - px(7.5) * progress + px(17.) + px(13.) * (1. - progress))
+                    .h(px(13.) * scale)
                     .opacity(progress)
                     .whitespace_nowrap()
                     .text_size(px(10.5))
                     .font_weight(gpui::FontWeight::MEDIUM)
                     .text_color(look.caption_color)
-                    .child(super::row_title::row_title(caption, title_width, text_scale, px(13.) * text_scale)),
+                    .child(super::row_title::row_title(caption, title_width, scale, px(13.) * scale)),
             )
         })
         .child(
@@ -304,8 +298,8 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
                 .absolute()
                 .left(title_left)
                 .right(title_right)
-                .top((height - px(17.) * text_scale) / 2. - px(7.5) * caption_progress)
-                .h(px(17.) * text_scale)
+                .top((height - px(17.) * scale) / 2. - px(7.5) * caption_progress)
+                .h(px(17.) * scale)
                 .whitespace_nowrap()
                 .when_some(theme::row_font_family(), |title, family| title.font_family(family))
                 .when(look.semibold, |title| title.font_weight(gpui::FontWeight::SEMIBOLD))
@@ -313,18 +307,19 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
                 .map(|title| match look.title_field {
                     Some(field) => title
                         .overflow_hidden()
-                        .text_size(look.title_size * text_scale)
-                        .line_height(px(17.) * text_scale)
+                        .text_size(look.title_size * scale)
+                        .line_height(px(17.) * scale)
                         .child(field),
                     // Cut where it is cut at rest and drawn smaller with the row, as the row's layer scales it.
                     None => title.text_size(look.title_size).child(super::row_title::row_title(
                         look.title,
                         title_width,
-                        text_scale,
-                        px(17.) * text_scale,
+                        scale,
+                        px(17.) * scale,
                     )),
                 }),
-        )
+        );
+    div().id(look.id).relative().flex_none().w_full().h(height).child(content)
 }
 
 /// A closed tab's row as it showed, without its controls, while it fades out.

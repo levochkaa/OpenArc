@@ -39,6 +39,7 @@ pub fn div() -> Div {
     Div {
         interactivity,
         children: SmallVec::default(),
+        content_scale: 1.,
         prepaint_listener: None,
         image_cache: None,
         prepaint_order_fn: None,
@@ -95,12 +96,20 @@ pub struct Div {
     // and `Interactivity` is over a kilobyte.
     interactivity: InteractivityBox,
     children: SmallVec<[StackSafe<AnyElement>; 2]>,
+    content_scale: f32,
     prepaint_listener: Option<Box<dyn Fn(Vec<Bounds<Pixels>>, &mut Window, &mut App) + 'static>>,
     image_cache: Option<Box<dyn ImageCacheProvider>>,
     prepaint_order_fn: Option<Box<dyn Fn(&mut Window, &mut App) -> SmallVec<[usize; 8]>>>,
 }
 
 impl Div {
+    /// Scale child sprites and quads around the center at paint time. Layout,
+    /// hit boxes, clipping and other primitive types stay at their resting size.
+    pub fn scale_content(mut self, scale: f32) -> Self {
+        self.content_scale = scale;
+        self
+    }
+
     /// Add a listener to be called when the children of this `Div` are prepainted.
     /// This allows you to store the [`Bounds`] of the children for later use.
     pub fn on_children_prepainted(
@@ -359,9 +368,19 @@ impl Element for Div {
                         return;
                     }
 
+                    let previous = window.next_frame.scene.content_scale;
+                    if self.content_scale != 1. {
+                        let center = bounds.center().scale(window.scale_factor());
+                        let (offset, scale) = previous.unwrap_or((Point::default(), 1.));
+                        // Compose the local scale about the center with the parent transform.
+                        let offset = offset + center * ((1. - self.content_scale) * scale);
+                        window.next_frame.scene.content_scale =
+                            Some((offset, scale * self.content_scale));
+                    }
                     for child in &mut self.children {
                         child.paint(window, cx);
                     }
+                    window.next_frame.scene.content_scale = previous;
                 },
             )
         });
