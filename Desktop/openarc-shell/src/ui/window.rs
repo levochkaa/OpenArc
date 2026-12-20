@@ -766,8 +766,6 @@ pub struct BrowserWindow {
     peek: peek::PeekState,
     /// The file viewer over the window, while a download shows in it.
     file_viewer: file_viewer::FileViewerState,
-    /// Sites whose sign-ins the shell never asks to keep (Never), for this run.
-    never_save_passwords: std::collections::HashSet<String>,
     /// Follows the window's activation: tabs count as viewed only while it is active.
     _activation: Option<Subscription>,
     /// The profile's notes, and the editors of the note tabs on screen (`window/notes.rs`).
@@ -1071,7 +1069,6 @@ impl BrowserWindow {
             moved_pages: HashMap::new(),
             peek: Default::default(),
             file_viewer: Default::default(),
-            never_save_passwords: Default::default(),
             window_title: String::new(),
             space_pager: Animated::new(0.),
             theme_from: None,
@@ -1607,6 +1604,10 @@ impl BrowserWindow {
         cx.notify();
     }
 
+    fn password_profile(&self, page: PageId) -> Option<String> {
+        password_prompt::for_regular_page(self.is_incognito(), || self.owned_page_profile(page))
+    }
+
     /// Asks about a sign-in over the top trailing corner of the page it is for, while that page shows.
     fn show_password_prompt(
         &mut self,
@@ -1617,7 +1618,7 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.shown_page != Some(page) || self.owned_page_profile(page).as_ref() != Some(&profile) {
+        if self.shown_page != Some(page) || self.password_profile(page).as_ref() != Some(&profile) {
             log::debug!("no password prompt for page {page}, which does not show");
             return;
         }
@@ -1626,7 +1627,7 @@ impl BrowserWindow {
         let theme = Theme::for_window(window);
         let view = cx.new(|_| password_prompt::PasswordPrompt::new(ask, theme));
         let subscription = cx.subscribe(&view, move |this, _, choice: &password_prompt::PasswordChoice, cx| {
-            if this.shown_page == Some(page) && this.owned_page_profile(page).as_ref() == Some(&profile) {
+            if this.shown_page == Some(page) && this.password_profile(page).as_ref() == Some(&profile) {
                 on_choice(this, *choice, cx);
             }
             this.close_password_prompt(cx);
@@ -1681,9 +1682,9 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) {
         let Some(origin) = password_prompt::origin_of(&url) else { return };
-        let Some(profile) = self.owned_page_profile(page) else { return };
+        let Some(profile) = self.password_profile(page) else { return };
         let site = password_prompt::credential_key(&profile, &origin);
-        if password.is_empty() || self.never_save_passwords.contains(&site) {
+        if password.is_empty() || password_prompt::never_save(&profile, &origin) {
             return;
         }
         let kept = Self::kept_sign_ins(&origin, &profile, cx);
@@ -1700,6 +1701,10 @@ impl BrowserWindow {
                 password_prompt::account_key(&profile, &origin, &username)
             };
             this.update_in(cx, |this, window, cx| {
+                // Another window could have answered Never while the store was reading.
+                if password_prompt::never_save(&profile, &origin) {
+                    return;
+                }
                 let ask = password_prompt::PasswordAsk::Save {
                     host: password_prompt::host_of(&origin),
                     username: username.clone(),
@@ -1710,7 +1715,8 @@ impl BrowserWindow {
                     page,
                     profile.clone(),
                     ask,
-                    move |this, choice, cx| match choice {
+                    move |_, choice, cx| match choice {
+                        password_prompt::PasswordChoice::Save if password_prompt::never_save(&profile, &origin) => {}
                         // On macOS where Settings ▸ Passwords and the AppKit interface keep theirs, by profile.
                         #[cfg(target_os = "macos")]
                         password_prompt::PasswordChoice::Save => {
@@ -1731,7 +1737,7 @@ impl BrowserWindow {
                                 .detach();
                         }
                         password_prompt::PasswordChoice::Never => {
-                            this.never_save_passwords.insert(site.clone());
+                            password_prompt::remember_refusal(&profile, &origin);
                         }
                         _ => {}
                     },
@@ -1810,7 +1816,7 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) {
         let Some(origin) = password_prompt::origin_of(&url) else { return };
-        let Some(profile) = self.owned_page_profile(page) else { return };
+        let Some(profile) = self.password_profile(page) else { return };
         let kept = Self::kept_sign_ins(&origin, &profile, cx);
         cx.spawn_in(window, async move |this, cx| {
             let kept = kept.await;

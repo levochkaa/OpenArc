@@ -119,12 +119,41 @@ pub fn credential_prefix(profile: &str) -> String {
 
 /// A page address's origin: its scheme, host and port.
 pub fn origin_of(url: &str) -> Option<String> {
-    let (scheme, rest) = url.split_once("://")?;
-    let authority = rest.split(['/', '?', '#']).next()?;
-    // A sign-in in the address (user:password@host) is not part of the site.
-    let authority = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
-    (!scheme.is_empty() && !authority.is_empty())
-        .then(|| format!("{}://{}", scheme.to_ascii_lowercase(), authority.to_ascii_lowercase()))
+    openarc_core::import::password_origin(url)
+}
+
+/// The old setting was global. Honor it for existing profiles without adding new refusals
+/// to it. Even Default now writes to a distinct list so its decisions cannot leak to others.
+const LEGACY_NEVER: &str = "browser.settings.passwordNeverOrigins";
+
+fn never_key(profile: &str) -> String {
+    format!("browser.passwords.neverOrigins{}", profile_namespace(profile))
+}
+
+fn refused(profile: &str, origin: &str, read: impl Fn(&str) -> Vec<String>) -> bool {
+    [LEGACY_NEVER, &never_key(profile)].into_iter().any(|key| read(key).iter().any(|site| site == origin))
+}
+
+pub fn never_save(profile: &str, origin: &str) -> bool {
+    refused(profile, origin, openarc_native::defaults_strings)
+}
+
+pub fn remember_refusal(profile: &str, origin: &str) {
+    let key = never_key(profile);
+    let mut sites = openarc_native::defaults_strings(&key);
+    if !sites.iter().any(|site| site == origin) {
+        sites.push(origin.to_owned());
+        openarc_native::set_defaults_strings(&key, &sites);
+    }
+}
+
+pub fn forget_refusals(profile: &str) {
+    openarc_native::settings::remove_default(&never_key(profile));
+}
+
+/// Gate both kinds of form event before resolving the profile or reading any sign-ins.
+pub fn for_regular_page(private: bool, owner: impl FnOnce() -> Option<String>) -> Option<String> {
+    if private { None } else { owner() }
 }
 
 /// The site as the prompt names it: its host, without the port, as `BrowserSavedLogin.host` reads it.
@@ -383,6 +412,27 @@ mod tests {
     }
 
     #[test]
+    fn incognito_never_resolves_the_profile_for_a_sign_in() {
+        assert_eq!(for_regular_page(true, || panic!("private lookup")), None);
+        assert_eq!(for_regular_page(false, || None), None);
+        assert_eq!(for_regular_page(false, || Some("Profile 1".into())).as_deref(), Some("Profile 1"));
+    }
+
+    #[test]
+    fn refusals_survive_reopening_and_keep_the_scope_of_the_original_decision() {
+        let store = std::collections::HashMap::from([
+            (LEGACY_NEVER.to_owned(), vec!["https://legacy.test".to_owned()]),
+            (never_key("Default"), vec!["https://new.test".to_owned()]),
+        ]);
+        let read = |key: &str| store.get(key).cloned().unwrap_or_default();
+        for profile in ["Default", "Profile 1"] {
+            assert!(refused(profile, "https://legacy.test", read));
+            assert_eq!(refused(profile, "https://new.test", read), profile == "Default");
+            assert!(!refused(profile, "http://new.test", read));
+        }
+    }
+
+    #[test]
     fn keeps_sign_ins_by_site() {
         assert_eq!(
             origin_of("https://Accounts.Example.com:8443/login?next=/").as_deref(),
@@ -393,6 +443,8 @@ mod tests {
             Some("http://localhost:47740")
         );
         assert_eq!(origin_of("about:blank"), None);
+        assert_eq!(origin_of("ftp://example.com"), None);
+        assert_eq!(origin_of("file://example.com/path"), None);
         assert_eq!(credential_key("Default", "https://example.com"), "openarc-password:https://example.com");
         assert_eq!(host_of("https://example.com"), "example.com");
         assert_eq!(host_of("http://openarc-parity.localhost:47731"), "openarc-parity.localhost");

@@ -93,6 +93,7 @@ pub fn publish_download_directory() {
 
 /// Drops a deleted profile's own settings and the sites that opened in it.
 pub fn remove_profile_settings(profile: &str) {
+    crate::ui::password_prompt::forget_refusals(profile);
     let mut off = crate::content_blocking::ad_blocker_off_profiles();
     if off.iter().any(|directory| directory == profile) {
         off.retain(|directory| directory != profile);
