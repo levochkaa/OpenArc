@@ -443,6 +443,19 @@ pub(crate) fn open_profile(directory: &str, cx: &mut App) -> anyhow::Result<Wind
         }
         return Ok(handle);
     }
+    let (session, storage) = load_profile_session(directory, windows)?;
+    let handle = open_profile_with_storage(session, storage, cx)?;
+    #[cfg(target_os = "macos")]
+    if !activate {
+        handle.update(cx, |_, window, _| window.activate_window())?;
+    }
+    Ok(handle)
+}
+
+fn load_profile_session(
+    directory: &str,
+    windows: &Windows,
+) -> anyhow::Result<(Session, Option<Rc<dyn SessionStorage>>)> {
     let storage = if directory == DEFAULT_PROFILE_ID {
         windows.storage.clone()
     } else {
@@ -451,12 +464,7 @@ pub(crate) fn open_profile(directory: &str, cx: &mut App) -> anyhow::Result<Wind
         Some(Rc::new(crate::session::ProfileStorage::open_profile(root, directory)?) as Rc<dyn SessionStorage>)
     };
     let snapshot = storage.as_ref().map(|store| store.load()).transpose()?.flatten();
-    let handle = open_profile_with_storage(Session::for_profile(directory, snapshot), storage, cx)?;
-    #[cfg(target_os = "macos")]
-    if !activate {
-        handle.update(cx, |_, window, _| window.activate_window())?;
-    }
-    Ok(handle)
+    Ok((Session::for_profile(directory, snapshot), storage))
 }
 
 fn open_profile_with_storage(
@@ -2523,11 +2531,23 @@ fn settings_space(session: &Session, directory: &str) -> Option<String> {
     })
 }
 
-pub(crate) fn open_profile_settings(directory: &str, url: &str, cx: &mut App) -> anyhow::Result<()> {
-    anyhow::ensure!(can_open_profile(directory, cx), "unsupported profile");
-    anyhow::ensure!(directory == DEFAULT_PROFILE_ID || crate::profiles::registered(directory), "missing profile");
+/// A profile whose Spaces all use other stores can still open its settings. Prepare the tab before
+/// opening the Blank Window so it starts on that page, without a New Tab command bar over it.
+fn blank_settings(owner: &Session, directory: &str, url: &str) -> anyhow::Result<(Session, Opening)> {
+    anyhow::ensure!(owner.window_profile() == directory, "wrong profile owner");
+    anyhow::ensure!(settings_space(owner, directory).is_none(), "profile already has a Space");
+    let mut session = Session::for_profile(directory, None);
+    let tab = session.open_tab(url);
+    anyhow::ensure!(
+        session.shown_tab().is_some_and(|shown| shown.id() == tab && shown.url() == url)
+            && session.shown_page_profile() == directory,
+        "settings tab unavailable"
+    );
+    Ok((session, Opening { blank: true, tab: Some(tab), ..Opening::default() }))
+}
+
+fn settings_window(directory: &str, url: &str, cx: &mut App) -> anyhow::Result<WindowHandle<BrowserWindow>> {
     let windows = cx.global::<Windows>();
-    let activate = windows.activate;
     let existing = windows
         .entries
         .iter()
@@ -2539,18 +2559,40 @@ pub(crate) fn open_profile_settings(directory: &str, url: &str, cx: &mut App) ->
             Some((priority, entry.handle))
         })
         .max_by_key(|(priority, _)| *priority);
-    let handle = match existing {
-        Some((_, handle)) => handle,
-        None => open_profile(directory, cx)?,
-    };
-    handle.update(cx, |view, window, cx| {
-        let Some(space) = settings_space(&view.session, directory) else {
-            anyhow::bail!("no Space uses this profile");
+    if let Some((_, handle)) = existing {
+        return Ok(handle);
+    }
+    // Use a live owner's unsaved Space assignments. For a closed profile, inspect its saved session
+    // before opening any windows so we never restore unrelated pages just to show settings.
+    let (session, opening) =
+        if let Some(owner) = windows.entries.iter().find(|entry| !entry.incognito && entry.profile == directory) {
+            blank_settings(&owner.handle.read(cx)?.session, directory, url)?
+        } else {
+            let (session, storage) = load_profile_session(directory, windows)?;
+            if settings_space(&session, directory).is_some() {
+                return open_profile_with_storage(session, storage, cx);
+            }
+            blank_settings(&session, directory, url)?
         };
-        let previous = view.session.selected_space().id.clone();
-        view.session.select_space(&space);
-        view.session.open_tab(url);
-        view.space_selected(previous, window, cx);
+    let bounds = beside(source_frame(source(cx, false), cx), cx);
+    open(session, None, bounds, opening, cx)
+}
+
+pub(crate) fn open_profile_settings(directory: &str, url: &str, cx: &mut App) -> anyhow::Result<()> {
+    anyhow::ensure!(can_open_profile(directory, cx), "unsupported profile");
+    anyhow::ensure!(directory == DEFAULT_PROFILE_ID || crate::profiles::registered(directory), "missing profile");
+    let activate = cx.global::<Windows>().activate;
+    let handle = settings_window(directory, url, cx)?;
+    handle.update(cx, |view, window, cx| {
+        if !view.windows.blank {
+            let Some(space) = settings_space(&view.session, directory) else {
+                anyhow::bail!("no Space uses this profile");
+            };
+            let previous = view.session.selected_space().id.clone();
+            view.session.select_space(&space);
+            view.session.open_tab(url);
+            view.space_selected(previous, window, cx);
+        }
         if activate || cfg!(target_os = "macos") {
             view.came_forward(cx);
             window.activate_window();
@@ -3930,6 +3972,33 @@ mod tests {
         assert_eq!(session.tab_profile(session.tab(&id).unwrap()).as_deref(), Some("Profile 2"));
         assert!(session.set_space_profile(&work, "Profile 3"));
         assert_eq!(settings_space(&session, "Profile 2"), None);
+    }
+
+    #[test]
+    fn settings_use_a_blank_window_only_when_the_owners_spaces_all_use_other_stores() {
+        let url = "openarc://settings/clearBrowserData";
+        for (directory, other) in [("Profile 2", DEFAULT_PROFILE_ID), (DEFAULT_PROFILE_ID, "Profile 2")] {
+            let mut owner = Session::for_profile(directory, None);
+            let first = owner.selected_space().id.clone();
+            let second = owner.create_space("Other", None, None).unwrap();
+            assert!(owner.set_space_profile(&second, other));
+            assert!(blank_settings(&owner, directory, url).is_err());
+            assert!(owner.set_space_profile(&first, "Profile 3"));
+            let original = owner.open_tab("https://example.test/");
+            let restored = Session::for_profile(directory, Some(owner.snapshot()));
+            for source in [&owner, &restored] {
+                assert!(blank_settings(source, "Profile 4", url).is_err());
+                let (blank, opening) = blank_settings(source, directory, url).unwrap();
+                assert!(opening.blank && !opening.incognito);
+                let tab = blank.shown_tab().unwrap();
+                assert_eq!(opening.tab.as_deref(), Some(tab.id()));
+                assert_eq!(tab.url(), url);
+                assert_eq!(blank.tab_profile(tab).as_deref().unwrap_or(DEFAULT_PROFILE_ID), directory);
+                assert_eq!(source.tabs().len(), 1);
+                assert!(source.tab(&original).is_some());
+                assert_eq!(settings_space(source, directory), None);
+            }
+        }
     }
 
     #[test]
