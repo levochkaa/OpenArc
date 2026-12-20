@@ -1900,6 +1900,11 @@ extension BrowserMobileUITests {
             }
             _ = try store.completeFolderSyncBootstrap(events: events, cursor: events.count, for: owner)
             document = try BrowserMobileProfileDocument(store: store, initialSnapshot: store.loadSnapshotStrict())
+            // A v4 bootstrap brings new folders in closed. These drag scenarios
+            // start with the whole tree visible, then collapse specific branches.
+            for folder in document.snapshot.pinnedTabFolders ?? [] where !folder.isExpanded {
+                try #require(document.setFolderExpanded(id: folder.id, isExpanded: true))
+            }
         }
         self.document = document
         self.preferences = try #require(UserDefaults(suiteName: preferencesName))
