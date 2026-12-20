@@ -3042,6 +3042,9 @@ impl BrowserWindow {
             .flex()
             .overflow_x_scroll()
             .track_scroll(&self.dock_scroll)
+            // The scroll hitbox covers the sidebar's drag area. Keep the empty space
+            // draggable behind the Space buttons, which take their own presses.
+            .child(window_drag::area(BarPress::Drag))
             .when(theme::SIDEBAR_DOCK_ITEM_WIDTH * count as f32 <= room, |dock| dock.justify_center());
         for index in order {
             dock = match slots.get_mut(index).and_then(Option::take) {
