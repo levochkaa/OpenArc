@@ -798,7 +798,8 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         let bounds = host.bounds
         let safe = host.safeAreaInsets
         let side = BrowserMobileTabLayout.isDuo && max(safe.left, safe.right) > 0
-        let bottom = bounds.height - (side ? 20 : max(20, safe.bottom))
+        let bottom = bounds.height - (side ? 20 : max(15, safe.bottom - 13))
+        let barHeight = BrowserMobileSpaceBar.horizontalHeight
         if side {
             // Leave the status column and the Space actions above the rail.
             let center = safe.left > safe.right ? max(40, safe.left / 2) : bounds.width - max(40, safe.right / 2)
@@ -807,12 +808,12 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         } else {
             spaceBar.frame = CGRect(
                 x: safe.left + 16,
-                y: bottom - 52,
+                y: bottom - barHeight,
                 width: max(0, bounds.width - safe.left - safe.right - 32),
-                height: 52,
+                height: barHeight,
             )
         }
-        let inset: CGFloat = side || spaceBar.isHidden ? 0 : 80
+        let inset: CGFloat = side || spaceBar.isHidden ? 0 : barHeight + 18
         if tableView.contentInset.bottom != inset { tableView.contentInset.bottom = inset }
     }
 

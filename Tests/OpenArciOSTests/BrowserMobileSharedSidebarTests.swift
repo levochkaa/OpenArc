@@ -73,7 +73,7 @@ extension BrowserMobileUITests {
         await f.workspace.restore()
         f.loadSidebar()
         let bar = f.sidebar.spaceBar
-        bar.frame = CGRect(x: 0, y: 0, width: 380, height: 52)
+        bar.frame = CGRect(x: 0, y: 0, width: 380, height: BrowserMobileSpaceBar.horizontalHeight)
         bar.layoutIfNeeded()
         let first = try #require(bar.buttons.first { $0.accessibilityIdentifier == "browser.space.first" })
         let second = try #require(bar.buttons.first { $0.accessibilityIdentifier == "browser.space.second" })
@@ -362,11 +362,35 @@ extension BrowserMobileUITests {
     #expect(menu[1].state == .on)
     performSidebarAction(menu[2])
     #expect(choice == "9")
-    bar.frame.size = CGSize(width: 552, height: 52)
+    bar.frame.size = CGSize(width: 552, height: BrowserMobileSpaceBar.horizontalHeight)
     bar.layoutIfNeeded()
     #expect(bar.buttons.count == 10)
     #expect(bar.buttons[8].accessibilityTraits.contains(.selected))
     #expect(bar.more.isHidden)
+}
+
+@MainActor @Test func horizontalSpacesShowTitlesAcrossSizes() {
+    let spaces = (0..<5).map { BrowserSpaceSessionSnapshot(
+        id: String($0),
+        title: "Space \($0)",
+        systemImageName: "globe",
+    ) }
+    let bar = BrowserMobileSpaceBar()
+    bar.update(spaces, selectedID: "2")
+    for width: CGFloat in [400, 1000, 1344] {
+        bar.frame = CGRect(x: 0, y: 0, width: width, height: 62)
+        bar.layoutIfNeeded()
+        #expect(bar.buttons.count == spaces.count)
+        for (button, space) in zip(bar.buttons, spaces) {
+            #expect(button.caption.text == space.title)
+            #expect(button.caption.alpha == 1)
+            #expect(button.bounds.contains(button.caption.frame))
+            #expect(button.bounds.height == 62)
+        }
+    }
+    bar.frame.size = CGSize(width: 80, height: 422)
+    bar.layoutIfNeeded()
+    #expect(bar.buttons.allSatisfy { $0.caption.alpha == 0 })
 }
 
 @MainActor @Test func mobileSpaceLensTracksAndCancels() {
@@ -391,7 +415,7 @@ extension BrowserMobileUITests {
     #expect(choice == "3")
 }
 
-@MainActor @Test func heldSpaceRailKeepsNeighborsClearOfLens() throws {
+@MainActor @Test func heldSpaceRailKeepsEveryButtonFixedWhileScrubbing() throws {
     let bar = BrowserMobileSpaceBar(frame: CGRect(x: 0, y: 0, width: 80, height: 432))
     let spaces = (0..<10)
         .map { BrowserSpaceSessionSnapshot(id: String($0), title: "Page \($0)", systemImageName: "globe") }
@@ -403,8 +427,12 @@ extension BrowserMobileUITests {
     bar.trackTouch(.changed, at: CGPoint(x: start.x, y: start.y + 5))
     defer { bar.trackTouch(.cancelled, at: start) }
     #expect(middle.bounds.width == 75)
-    #expect(middle.center.y - bar.buttons[2].center.y > 60)
-    #expect(bar.buttons[4].center.y - middle.center.y > 60)
+    let frames = bar.buttons.map { $0.convert($0.bounds, to: bar) }
+    for dy: CGFloat in [-148, -35, 78, 150] {
+        bar.trackTouch(.changed, at: CGPoint(x: start.x, y: start.y + dy))
+        #expect(bar.buttons.map { $0.convert($0.bounds, to: bar) } == frames)
+        #expect(middle.accessibilityTraits.contains(.selected))
+    }
     #expect(bar.buttons[0].frame.minY >= 0)
     let strip = try #require(middle.superview)
     #expect(bar.buttons[6].frame.maxY <= strip.bounds.height)

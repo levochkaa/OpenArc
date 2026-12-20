@@ -4,8 +4,9 @@ import UIKit
 
 @MainActor final class BrowserMobileSpaceBar: UIView {
     final class SpaceButton: UIButton {
+        let caption = UILabel()
+
         private let icon = UIImageView()
-        private let caption = UILabel()
 
         init(_ space: BrowserSpaceSessionSnapshot, color: UIColor) {
             super.init(frame: .zero)
@@ -27,21 +28,19 @@ import UIKit
 
         @available(*, unavailable) required init?(coder _: NSCoder) { fatalError() }
 
-        func place(in rect: CGRect, expanded: Bool, pressed: Bool, emphasis: CGFloat) {
+        func place(in rect: CGRect, expanded: Bool, pressed: Bool) {
             frame = rect
             icon.bounds.size = CGSize(width: 28, height: 28)
-            icon.center = CGPoint(x: bounds.midX, y: bounds.midY - (expanded ? 7 + 1.7 * emphasis : 0))
-            let scale: CGFloat = expanded ? 1.04 + 0.22 * emphasis : (pressed ? 1.16 : 1)
+            icon.center = CGPoint(x: bounds.midX, y: bounds.midY - (expanded ? 7 : 0))
+            let scale: CGFloat = expanded ? 1.04 : (pressed ? 1.16 : 1)
             icon.transform = CGAffineTransform(scaleX: scale, y: scale)
-            caption.bounds.size = CGSize(width: 58, height: 14)
-            let titleOffset: CGFloat = expanded ? 14 + 3.75 * emphasis : 22
+            caption.bounds.size = CGSize(width: max(0, bounds.width - 8), height: 14)
+            let titleOffset: CGFloat = expanded ? 14 : 22
             caption.center = CGPoint(x: bounds.midX, y: bounds.midY + titleOffset)
-            let titleScale = 1 + 0.16 * emphasis
-            caption.transform = CGAffineTransform(scaleX: titleScale, y: titleScale)
             caption.textColor = tintColor
             let opacity: CGFloat = expanded ? 1 : 0
             guard caption.alpha != opacity else { return }
-            // Give the neighboring icons time to clear the lens before revealing their labels.
+            // Reveal the labels once the rail has widened.
             let animated = UIView.inheritedAnimationDuration > 0 && !UIAccessibility.isReduceMotionEnabled
             UIView.animate(
                 withDuration: animated ? 0.1 : 0, delay: animated && expanded ? 0.1 : 0,
@@ -63,10 +62,14 @@ import UIKit
             self.overflow = CGFloat(spaces) * slot + 12 > available
             let room = max(0, available - 12 - (overflow ? 60 : 0))
             self.count = min(spaces, max(0, Int(room / slot)))
-            self.pitch = slot
-            self.length = count == 0 ? 0 : CGFloat(count) * slot + 12
+            // Spread the labels across the available width up to the tablet spacing.
+            let padding: CGFloat = vertical ? 12 : min(22, 12 + room - CGFloat(count) * slot)
+            self.pitch = vertical ? slot : min(78, (room + 12 - padding) / CGFloat(max(1, count)))
+            self.length = count == 0 ? 0 : CGFloat(count) * pitch + padding
         }
     }
+
+    static let horizontalHeight: CGFloat = 62
 
     private(set) var buttons = [SpaceButton]()
     let more = UIButton(configuration: .plain())
@@ -159,7 +162,7 @@ import UIKit
         let start = vertical ? available - extra + bottomGrowth - length : (available - length - extra) / 2
         glass.frame = vertical
             ? CGRect(x: bounds.midX - width / 2, y: start, width: width, height: length)
-            : CGRect(x: start, y: bounds.midY - 26, width: length, height: 52)
+            : CGRect(x: start, y: bounds.midY - Self.horizontalHeight / 2, width: length, height: Self.horizontalHeight)
         glass.isHidden = model.count == 0
         moreGlass.frame = CGRect(
             x: vertical ? bounds.midX - 24 : start + length + 12,
@@ -169,25 +172,19 @@ import UIKit
         )
         normal.frame = glass.bounds
         selected.frame = glass.bounds
-        // Reserve room on either side of the lens. On a full rail the
-        // neighboring title would otherwise be magnified along with ours.
-        let gaps = CGFloat(max(1, model.count - 1))
-        let step = expanded ? max(44, (length - 112) / gaps) : model.pitch * scale
-        let clearance = expanded ? max(0, min(72 - step, (length - gaps * step) / 2 - 28)) : 0
+        // Keep the expanded slots fixed while the lens travels over them.
+        let step = expanded ? (length - 24) / CGFloat(max(1, model.count)) : model.pitch * scale
         let inset = (length - CGFloat(model.count) * step) / 2
         let active = spaces.prefix(model.count).firstIndex { $0.id == selectedID }
         for (i, button) in buttons.enumerated() {
             button.accessibilityTraits = i == active ? [.selected, .button] : [.button]
             if lens == nil { button.tintColor = i == active ? .systemBlue : .label }
-            let distance = CGFloat(i) - (position ?? 0)
-            let space = clearance * min(1, max(-1, distance))
-            let emphasis = expanded ? max(0, 1 - abs(distance)) : 0
-            let offset = inset + CGFloat(i) * step + space
+            let offset = inset + CGFloat(i) * step
             let rect = vertical
                 ? CGRect(x: 0, y: offset, width: width, height: step)
-                : CGRect(x: offset, y: 0, width: step, height: 52)
-            button.place(in: rect, expanded: expanded, pressed: pressed, emphasis: emphasis)
-            colored[i].place(in: rect, expanded: expanded, pressed: pressed, emphasis: emphasis)
+                : CGRect(x: offset, y: 0, width: step, height: Self.horizontalHeight)
+            button.place(in: rect, expanded: !vertical || expanded, pressed: pressed)
+            colored[i].place(in: rect, expanded: !vertical || expanded, pressed: pressed)
         }
         let marker = lens?.view ?? fallback
         let focus = position ?? active.map { CGFloat($0) }
@@ -207,8 +204,9 @@ import UIKit
             marker.center = CGPoint(x: width / 2, y: center)
         } else {
             let growth: CGFloat = lifted ? 12 : 0
-            marker.bounds.size = CGSize(width: step + growth, height: 44 + growth)
-            marker.center = CGPoint(x: center, y: 26)
+            let overhang = min(16, max(0, 2 * inset - 8))
+            marker.bounds.size = CGSize(width: step + overhang + growth, height: Self.horizontalHeight - 8 + growth)
+            marker.center = CGPoint(x: center, y: Self.horizontalHeight / 2)
         }
     }
 
@@ -240,7 +238,8 @@ import UIKit
         case .began:
             hold?.cancel()
             let start = layout.vertical ? glass.frame.minY : glass.frame.minX
-            let index = min(layout.count - 1, max(0, Int((axis - start - 6) / layout.pitch)))
+            let inset = (layout.length - CGFloat(layout.count) * layout.pitch) / 2
+            let index = min(layout.count - 1, max(0, Int((axis - start - inset) / layout.pitch)))
             tracking = (axis, index, CACurrentMediaTime())
             position = CGFloat(index)
             lifted = true
