@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -39,6 +40,37 @@ class EngineBuild(unittest.TestCase):
                                 env=env, capture_output=True)
         self.assertEqual(result.returncode == 0, success)
         self.assertFalse(b"test_marker" in result.stdout + result.stderr)
+
+    def test_mac_snapshot_generator_uses_target_return_address_format(self):
+        arm = self.src / "build/config/arm.gni"
+        arm.parent.mkdir(parents=True)
+        original = 'if ((is_android || is_linux) && target_cpu == "arm64") {'
+        arm.write_text(original)
+        for platform in ("win", "mac", "mac"):
+            subprocess.run([sys.executable, Path(__file__).with_name("crossfix.py"), self.src, platform],
+                           check=True, capture_output=True)
+            expected = original if platform == "win" else original.replace(
+                "is_linux", '(is_linux && target_os != "mac")')
+            self.assertEqual(arm.read_text(), expected)
+
+    def test_incremental_mac_build_rejects_mixed_snapshot_abi(self):
+        version = self.root / "chrome-engine-tools/xcode_binaries/Contents/version.plist"
+        version.parent.mkdir(parents=True)
+        version.touch()
+        self.invoke("gen", "mac")
+        out = self.src / "out/OpenArc_arm64"
+        host = out / "clang_x64_v8_arm64/obj/v8/v8_base_without_compiler.ninja"
+        target = out / "obj/v8/v8_base_without_compiler.ninja"
+        defines = "defines = -DV8_TARGET_ARCH_ARM64"
+        for file in (host, target):
+            file.parent.mkdir(parents=True)
+            file.write_text(defines)
+        host.write_text(defines + " -DV8_ENABLE_CONTROL_FLOW_INTEGRITY")
+        self.invoke("build", "mac", success=False)
+        self.assertFalse((out / ".openarc-layer").exists())
+        host.write_text(defines)
+        self.invoke("build", "mac")
+        self.assertTrue((out / ".openarc-layer").is_file())
 
     def test_generation(self):
         self.key.write_text("test_marker-1\n")

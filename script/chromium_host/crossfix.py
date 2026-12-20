@@ -55,6 +55,15 @@ for relative in ["chrome/BUILD.gn", "content/shell/BUILD.gn"]:
 # snapshot_blob.bin gets the same treatment: the framework bundles it as
 # snapshot_blob.<arch>.bin, and gin loads the one of its own architecture.
 if target == "mac":
+    # mksnapshot runs on Linux but emits arm64 builtins for macOS. Using Linux's PAC
+    # convention here leaves signed return PCs in frames that the Mac V8 stack walker
+    # reads as ordinary addresses. Match the Mac toolchain without changing the target.
+    edit(
+        "build/config/arm.gni",
+        'if ((is_android || is_linux) && target_cpu == "arm64")',
+        'if ((is_android || (is_linux && target_os != "mac")) && target_cpu == "arm64")',
+        'is_linux && target_os != "mac"',
+    )
     edit(
         "gin/v8_initializer.cc",
         'const char kSnapshotFileName[] = "snapshot_blob.bin";',

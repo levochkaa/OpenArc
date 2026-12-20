@@ -270,6 +270,23 @@ EOF
     grep -E '^(target_os|target_cpu|host_os|use_system_xcode|is_official_build|use_thin_lto|chrome_pgo_phase|proprietary_codecs|use_lld) =' || true
 }
 
+# An incremental build can reuse GN files from an older crossfix. Verify both toolchains
+# after Ninja regenerates them, before marking the build current or packaging it.
+check_snapshot_abi() {
+  [[ "$TARGET" == mac ]] || return 0
+  local dir file flags=()
+  for dir in clang_x64_v8_arm64/obj obj; do
+    file="$SRC/$OUT/$dir/v8/v8_base_without_compiler.ninja"
+    grep -qw -- -DV8_TARGET_ARCH_ARM64 "$file" || die "missing V8 arm64 defines in $file; run prepare"
+    if grep -qw -- -DV8_ENABLE_CONTROL_FLOW_INTEGRITY "$file"; then
+      flags+=(signed)
+    else
+      flags+=(plain)
+    fi
+  done
+  [[ "${flags[0]}" == "${flags[1]}" ]] || die "V8 snapshot and target disagree on return addresses; run prepare and build"
+}
+
 prepare() {
   require_checkout
   if is_mac; then
@@ -288,6 +305,9 @@ build() {
   [[ -f "$SRC/$OUT/args.gn" ]] || die "no $OUT; run prepare"
   # Pick up a key added, rotated or removed since prepare, keeping the other GN settings.
   python3 "$TOOLS_DIR/engine_args.py" "$SRC/$OUT/args.gn" build
+  if [[ "$TARGET" == mac ]]; then
+    python3 "$TOOLS_DIR/crossfix.py" "$SRC" "$LAYER_TARGET"
+  fi
   apply_layer
   [[ "$LAYER_TARGET" == win ]] && win_env
   is_mac && link_xcode
@@ -306,6 +326,7 @@ build() {
   local layer
   layer="$(layer_hash)"
   (cd "$SRC" && "${idle[@]}" autoninja -C "$OUT" -k 0 "${jobs[@]}" "${targets[@]}") || die "build"
+  check_snapshot_abi
   printf '%s\n' "$layer" > "$SRC/$OUT/.openarc-layer"
   echo "build exit 0"
 }
@@ -361,6 +382,7 @@ package() {
     package_files
     return
   fi
+  check_snapshot_abi
   local framework="$SRC/$OUT/$FRAMEWORK"
   [[ -d "$framework" ]] || die "no built framework at $framework"
   step "package $FRAMEWORK"
