@@ -100,6 +100,28 @@ pub fn choose_ad_blocker(choice: CoreProfileAdBlocker, extensions: Vec<CoreProfi
 }
 
 impl CoreAdBlockerChange {
+    /// The Ads list is shared. Enabling it for a single profile must leave the others as they were.
+    pub fn builtin_settings(
+        &self,
+        profile: &str,
+        enabled: bool,
+        mut off: Vec<String>,
+        profiles: impl IntoIterator<Item = String>,
+    ) -> (bool, Vec<String>) {
+        if self.builtin_on && !enabled {
+            for other in profiles {
+                if other != profile && !off.contains(&other) {
+                    off.push(other);
+                }
+            }
+        }
+        off.retain(|other| other != profile);
+        if !self.builtin_on {
+            off.push(profile.to_owned());
+        }
+        (enabled || self.builtin_on, off)
+    }
+
     /// Enable the replacement before disabling the old blockers. On refusal, undo only
     /// changes made by this choice and leave the built-in preference untouched.
     pub fn apply_extensions(&self, mut set: impl FnMut(&str, bool) -> bool) -> bool {
@@ -184,6 +206,22 @@ mod tests {
         );
         assert!(change.apply_extensions(|_, _| true));
         assert!(!CoreAdBlockerChange { enable: vec![], ..change }.apply_extensions(|_, _| false));
+    }
+
+    #[test]
+    fn picking_builtin_after_turning_ads_off_only_enables_the_selected_profile() {
+        let profiles = || ["Default", "Work", "Other"].map(str::to_owned);
+        let builtin =
+            choose_ad_blocker(CoreProfileAdBlocker { extension_id: None, none: false }, vec![extension(UBLOCK, true)]);
+        let (ads, off) = builtin.builtin_settings("Work", false, vec!["Work".into(), "Default".into()], profiles());
+        assert!(ads);
+        assert_eq!(off, ["Default", "Other"]);
+        let (ads, off) = builtin.builtin_settings("Other", ads, off, profiles());
+        assert_eq!(off, ["Default"]);
+        assert!(ads);
+        let none = choose_ad_blocker(CoreProfileAdBlocker { extension_id: None, none: true }, vec![]);
+        assert_eq!(none.builtin_settings("Work", false, vec![], profiles()), (false, vec!["Work".into()]));
+        assert_eq!(none.builtin_settings("Work", ads, off, profiles()), (true, vec!["Default".into(), "Work".into()]));
     }
 
     #[test]

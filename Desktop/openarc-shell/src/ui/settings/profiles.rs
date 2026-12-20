@@ -371,16 +371,35 @@ fn ad_blocker_row(directory: &str, colors: &Colors, window: &Window, cx: &App) -
             let change = choose_ad_blocker(choice, core.clone());
             let Some((engine, _)) = crate::ui::window::windows::engine(cx) else { return };
             let Some(path) = crate::profiles::directory(&profile) else { return };
+            let mut settings = crate::content_blocking::stored_settings();
+            let old_off = crate::content_blocking::ad_blocker_off_profiles();
+            let directories = crate::profiles::profiles().into_iter().map(|profile| profile.directory_name);
+            let (ads, off) = change.builtin_settings(
+                &profile,
+                settings.blocks_ads,
+                old_off.clone(),
+                directories.chain(std::iter::once(crate::profiles::WINDOW_PROFILE.to_owned())),
+            );
+            // When replacing an extension, install the built-in choice first. Restore both
+            // preferences if the engine refuses to turn off an extension.
+            let builtin_ads = settings.blocks_ads;
+            let mut write_builtin = |ads, off: &[String]| {
+                openarc_native::set_defaults_strings(crate::content_blocking::AD_BLOCKER_OFF_PROFILES, off);
+                if settings.blocks_ads != ads {
+                    settings.blocks_ads = ads;
+                    super::general::save_blocking(settings.clone(), cx);
+                }
+            };
+            if change.builtin_on {
+                write_builtin(ads, &off);
+            }
             if !change.apply_extensions(|id, enabled| engine.set_extension_enabled(&path, id, enabled)) {
-                refresh(cx);
-                return;
+                if change.builtin_on {
+                    write_builtin(builtin_ads, &old_off);
+                }
+            } else if !change.builtin_on {
+                write_builtin(ads, &off);
             }
-            let mut off: Vec<String> =
-                crate::content_blocking::ad_blocker_off_profiles().into_iter().filter(|off| *off != profile).collect();
-            if !change.builtin_on {
-                off.push(profile.clone());
-            }
-            openarc_native::set_defaults_strings(crate::content_blocking::AD_BLOCKER_OFF_PROFILES, &off);
             refresh(cx);
         },
     );

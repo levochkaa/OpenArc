@@ -415,7 +415,7 @@ fn blocker_toggle(
     controls::setting_row(Some(id), title, Some(t(&format!("{title_key}.detail"))), control, colors).into_any_element()
 }
 
-fn save_blocking(settings: CoreContentBlockingSettings, cx: &mut App) {
+pub(super) fn save_blocking(settings: CoreContentBlockingSettings, cx: &mut App) {
     let data = openarc_core::preferences::content_blocking_settings_write(settings);
     prefs::set_data(key::CONTENT_BLOCKING, Some(&data));
     crate::content_blocking::reload_settings();
