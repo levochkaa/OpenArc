@@ -47,9 +47,9 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   windows on the engine's loop, and its quit asks the engine to close every page and end the loop.
   - The Chrome engine: `ChromeMain` runs the process with its own `NSApp` class
     (`OpenArcChromeApplication`). GPUI attaches in the engine's `ready` callback, keeps its platform on its delegate
-    only and finishes launching at once, since the loop already runs. Pages come from the same contract the AppKit
-    interface uses (`Sources/Browser/ChromeEngine/BrowserChromeEngine.h`): made blank, then loaded, as the AppKit
-    tabs do, so their address and title are reported; pages Chrome opens itself arrive with their contents
+    only and finishes launching at once, since the loop already runs. The shell creates blank pages through
+    `Sources/Browser/ChromeEngine/BrowserChromeEngine.h` and then loads them to receive their address and title.
+    Pages Chrome opens itself arrive with their contents
     (`PageEvent::Opened`) and get a tab.
   - A quit the system asks for (the Dock's Quit, logout, an AppleScript `quit`) is the `quit` Apple event, which
     AppKit turns into `-terminate:` on `NSApp`: Chrome's class then closed its windows but kept the process (and an
@@ -205,7 +205,7 @@ Settings ▸ Shortcuts lists these defaults and the extra shortcuts under each c
 Save Page As on Windows and Linux asks with the system's save dialog, which has no format menu: the name's extension
 chooses, `.mhtml` one file, `.htm` the HTML alone, anything else the complete page with its files.
 
-Mouse side buttons go back and forward. On both interfaces, the engine handles them over a page and the shell handles them over its own views. Sideways scrolling over the sidebar with a tilted wheel or Shift+wheel steps through Spaces one notch at a time, matching a trackpad's sideways swipe, while vertical scrolling stays on the lists. Dragging a Space icon sideways in the dock moves the Space, matching `BrowserSpaceDockNSView`. Finished downloads drag out of the downloads tray and the Library into pages and other apps. Windows uses the system file drag (`SHDoDragDrop`), X11 uses XDnD (GPUI patch 0043, `Window::start_file_drag`), and Mac uses the view's drag.
+Mouse side buttons go back and forward. The engine handles them over a page and the shell handles them over its own views. Sideways scrolling over the sidebar with a tilted wheel or Shift+wheel steps through Spaces one notch at a time, matching a trackpad's sideways swipe, while vertical scrolling stays on the lists. Dragging a Space icon sideways in the dock moves the Space. Finished downloads drag out of the downloads tray and the Library into pages and other apps. Windows uses the system file drag (`SHDoDragDrop`), X11 uses XDnD (GPUI patch 0043, `Window::start_file_drag`), and Mac uses the view's drag.
 
 ## Trackpad gestures
 
@@ -273,8 +273,7 @@ Windows and Linux in the scenario and on the Mac's GPUI copy with `script/gpui_s
 
 ## Symbols and pictures
 
-The AppKit interface draws SF Symbols and pictures AppKit makes at runtime; the shell on the Mac asks AppKit for the
-same ones (`ui/symbols.rs`, `openarc_native::settings`). SF Symbols' license keeps them on Apple's systems, so on
+On the Mac the shell asks AppKit for SF Symbols and images drawn at runtime (`ui/symbols.rs`, `openarc_native::settings`). SF Symbols' license keeps them on Apple's systems, so on
 Windows and Linux:
 
 - **Symbols** are [Tabler Icons](https://github.com/tabler/tabler-icons) (MIT, listed in `Credits.html`), whose round
@@ -524,7 +523,7 @@ message hook, since Chrome's loop has no call for GPUI. Nothing of Helium's or u
 | Quit: pages close, the engine's loop ends, no helper left | done | done (closing the window) | done |
 | Context menus, dialogs, panels over pages | the system's menus (`NSMenu`); alerts are OpenArc's cards as sheets (`OAAlert`, as `BrowserAlert`) | the shell's pop-ups (Windows 11 look, acrylic menus); alerts in OpenArc's card look | the shell's pop-ups (GNOME look); alerts in OpenArc's card look |
 
-On Mac, [Raycast Script Commands](../script/raycast/README.md) use Apple Events to open a URL, select a tab, or show its address. Both interfaces exclude private windows from these commands. The scripts require Automation permission.
+On Mac, [Raycast Script Commands](../script/raycast/README.md) use Apple Events to open a URL, select a tab, or show its address. The shell excludes private windows from these commands. The scripts require Automation permission.
 
 On Windows and Linux the first window opens where it was left, maximized when it was: the frame kept is the one the
 window returns to from a maximized or minimized state, as the system keeps it, with the maximized state beside it.
@@ -536,7 +535,7 @@ of its place.
 
 On Windows and Linux, file previews use system icons and background thumbnails for supported raster images. On Windows, opening Find or editing an address can temporarily defer unloading hidden WebView2 pages in the same window. The shell checks popup ownership before and after the asynchronous capture.
 
-When ad blocking is enabled, GPUI and AppKit add RU AdList to EasyList if any preferred language has the code
+When ad blocking is enabled, GPUI adds RU AdList to EasyList if any preferred language has the code
 `ru`, `uk`, `be`, `kk`, `tt` or `uz`. The Rust core makes this choice. Each list can fall back to its own
 bundled copy when the cached download is missing or invalid.
 
@@ -555,7 +554,7 @@ The Windows sidebar uses the same file URL conversion for dropped files and laun
 tests cover drive letters, UNC shares, verbatim paths, and escaping. These checks exercise path conversion
 only, and dragging a file from Explorer still needs an interactive check.
 
-View → Show Toolbar places a 32 pt bar against the page. AppKit and GPUI sample the top center of the page
+View → Show Toolbar places a 32 pt bar against the page. GPUI samples the top center of the page
 after loading with `OpenArcToolbarColor.js`. A click on the address opens the command bar in the center of the window.
 Settings → Advanced → OpenArc Toolbar restores the Space theme and editing at the toolbar field. Clicking the
 address in either sidebar still edits it there. New Tab and ⌘T open the command bar in the center.
@@ -570,16 +569,16 @@ visible. A long address in a split pane scrolls inside the field with the caret.
 offered for a matching shortcut. Backspace in an empty site search restores the typed shortcut. Escape clears
 the site search first, then closes the command bar.
 
-In both Mac interfaces, Add Split View keeps the Library open while you choose the second page, and selecting a
+On macOS, Add Split View keeps the Library open while you choose the second page, and selecting a
 page closes the Library. The Exit command dismisses the command bar first, then the Library. Undo and Restore
 from Archive bring back the panes of a split inside a deleted folder or Space. Offline, the command bar can
 suggest domains from a small built-in list, and it never opens a suggestion unless you select it.
 
-Moving a Split View to a new or existing Space in either Mac interface keeps the focused pane
+Moving a Split View to a new or existing Space keeps the focused pane
 selected, even if it is not first in the layout. Undo and Redo remember that pane unless the user
 has since selected another tab in the destination Space.
 
-On macOS, both GPUI and AppKit group Archived Tabs and Downloads in Library from 7 through 34 local
+On macOS, GPUI groups Archived Tabs and Downloads in Library from 7 through 34 local
 calendar days ago under weekly headings. A daylight saving time change does not move the boundary. Other
 dates and Mobile keep daily headings.
 
@@ -592,8 +591,7 @@ In GPUI, switching the front window leaves the automatic archive interval tied t
 opened Settings. Chrome and the system web views pick the download folder from the profile of the page
 that started the transfer.
 
-In GPUI, Ladybird has one persistent store and cannot open a secondary profile. AppKit can open
-multiple Ladybird windows that share website data. In GPUI, account sync, Mobile tabs, publishing
+In GPUI, Ladybird has one persistent store and cannot open a secondary profile. On all engines, account sync, Mobile tabs, publishing
 links, and the automation agent are available only for the primary window profile. A secondary profile
 cannot fall back to the primary database when its database cannot be opened.
 
@@ -607,7 +605,7 @@ card and the page behind it from a single clock, accounting for the next display
 
 The command bar fills unused rows after open tabs with recent visits from the selected profile. Removing a
 history suggestion hides it until the next visit and leaves the engine's history intact. On macOS with the
-Chrome engine, both interfaces require local approval before running a synced Boost script and ask again
+Chrome engine, the shell requires local approval before running a synced Boost script and asks again
 after its code changes. The same URL in a private window runs no Boost.
 
 On macOS, ⌘L and ⌘T in a small window keep focus there. Escape and the close button return focus to that page.
@@ -624,7 +622,7 @@ With the Chrome engine on macOS, Restore Last Closed Tab reopens a small window 
 and Space and removes its own Archive entry by ID. In GPUI, Close Small Windows also records eligible
 pages for undo and leaves private and sign-in pages out of the Archive.
 
-In both interfaces, private command bars skip ordinary history, remote suggestions, online instant answers, and
+Private command bars skip ordinary history, remote suggestions, online instant answers, and
 shared favicon lookups, while local calculations still work. Private tabs bypass the `tab.opening` plugin hook.
 For ordinary pages, the fallback favicon service receives only the registrable domain, without a subdomain,
 path, or query. IP addresses and names with unknown suffixes stay local.

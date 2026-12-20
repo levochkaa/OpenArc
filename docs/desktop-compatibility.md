@@ -1,10 +1,10 @@
 # Desktop compatibility
 
-Compare the same OpenArc scenario across AppKit and GPUI, engines, operating systems, macOS versions, Mac architectures and Windows architectures. Keep each attempt, including partial runs. Use a new directory for each build.
+Compare the same OpenArc scenario across GPUI builds, engines, operating systems, macOS versions, Mac architectures and Windows architectures. Keep each attempt, including partial runs. Use a new directory for each build.
 
 ## Collect the reports
 
-Run the [Mac UI comparison](gpui-shell.md) on isolated copies. Save its `results.json` with the captures, curves and strips. Run the pointer steps when the Mac is free. Repeat motion checks in Release. Inspect the same state, input, curve shape, onset within one frame and end within 16 ms. Record the observed frame rate.
+Run the [Mac UI scenario](gpui-parity.md) on an isolated copy against the accepted reference. Save its `results.json` with the captures, curves and strips. Run the pointer steps when the Mac is free. Repeat motion checks in Release. Inspect the same state, input, curve shape, onset within one frame and end within 16 ms. Record the observed frame rate.
 
 Keep the [smoke test](smoke-test.md) `report.json` for each engine. On Windows and Linux, save the [GPUI checks](gpui-shell.md) `results.json` and screenshots from `windows_check.py` and `linux_check.py` before the next invocation overwrites them. Record `--engine=webkit` as `webview2` on Windows and `webkitgtk` on Linux. Keep Xvfb and the live desktop separate.
 
@@ -13,8 +13,8 @@ Put `runs.json` next to the reports. Use metadata from the tested binary and hos
 ```json
 {
   "runs": [
-    {"id":"mac-ui","platform":"macos","version":"26","arch":"arm64","ui":"appkit+gpui","engine":"chrome","mode":"native","build":"build-41-debug","kind":"ui","source":"ui/results.json"},
-    {"id":"mac-web","platform":"macos","version":"26","arch":"arm64","ui":"appkit","engine":"webkit","mode":"native","build":"build-41-debug","kind":"smoke","source":"webkit/report.json"},
+    {"id":"mac-ui","platform":"macos","version":"26","arch":"arm64","ui":"gpui","engine":"chrome","mode":"native","build":"build-41-debug","kind":"ui","source":"ui/results.json"},
+    {"id":"mac-web","platform":"macos","version":"26","arch":"arm64","ui":"gpui","engine":"webkit","mode":"native","build":"build-41-debug","kind":"smoke","source":"webkit/report.json"},
     {"id":"win","platform":"windows","version":"11","arch":"x86_64","ui":"gpui","engine":"chrome","mode":"native","build":"build-41-win","kind":"desktop","source":"win/results.json"},
     {"id":"win-arm","platform":"windows","version":"11","arch":"arm64","ui":"gpui","engine":"chrome","mode":"native","build":"unbuilt","kind":"skip","reason":"No ARM64 device available"}
   ]

@@ -16,14 +16,6 @@ An engine whose framework needs a newer macOS than the Mac's counts as missing: 
 
 `--openarc-engine=` sets the launch engine for one launch; `cef` (the Chromium engine in earlier versions) maps to `chrome`.
 
-## Shape
-
-- `BrowserActivePageEngine()` returns the engine for new pages (initially the launch engine). `BrowserActivatePageEngine()` changes it, loads Ladybird first if needed, and posts `BrowserEngineChoice.activeEngineDidChangeNotification`. `BrowserUsesWebKitEngine()` and `BrowserUsesLadybirdEngine()` track the active engine; `BrowserUsesChromium()` reports whether the Chrome engine loaded at launch and guards every Chromium call.
-- The pop-up writes the same keys as the old engine toggles (`BrowserEngineChoice.setPreferredEngine`: `BrowserChromiumEngine` for Chrome, plus the `BrowserWebKitEngine` and `BrowserLadybirdEngine` flags), then calls `BrowserEngineChoice.applyPreferredEngine()`; if it returns false, Settings offers a relaunch. At launch, `migrateStoredChromiumEngine` converts a missing or `cef` `BrowserChromiumEngine` value to `chrome`.
-- The GPUI shell's pop-up writes the same keys, then calls `engine::apply_preferred_engine`; when it returns false, the shell offers the relaunch ([gpui-shell.md](gpui-shell.md)).
-- Each `BrowserTabController` moves every page drawn by another engine to the new engine at its displayed address (`moveTabsToActiveEngine`), using the same `switchTabWithID:toEngine:` path as site rules. A tab without a page gets one on the new engine when it wakes. Pages reload: scroll position, typed form input, and back/forward history stay with the old page.
-- Peek cards and small windows require the Chrome engine as the active engine; on WebKit and Ladybird their links open as tabs. Developer Tools and downloads use their page's engine.
-
 ## The GPUI shell
 
 On macOS the [GPUI shell](gpui-shell.md) uses Chrome's loop only when the Chrome engine is the launch's engine: the
@@ -32,6 +24,11 @@ without Chrome, use GPUI's own loop and load no Chromium; pages there switch bet
 restart, and the Chrome engine takes a relaunch. A launch on Chrome's loop switches to WebKit or Ladybird and back
 without restarting, Chromium staying loaded until the next launch. On Windows and Linux the shell uses Chrome's loop
 whenever the bundle includes it. Both loops open installed web apps directly at their start URL.
+
+Settings saves the selected engine under `BrowserChromiumEngine`, `BrowserWebKitEngine` and `BrowserLadybirdEngine`.
+If `engine::apply_preferred_engine` cannot activate it, Settings offers a relaunch. Otherwise
+`ui/window/engine_switch.rs` moves open pages to the selected engine at their displayed addresses. A sleeping
+tab loads on the new engine when it wakes. Scroll position, form input and history stay with the old page.
 
 On macOS, restarting for an engine change drops the previous engine arguments. Legacy `cef` means Chrome (`EngineKind::from_key`). Windows and Linux migrate the
 old preference and profile folder (`launch::migrate_from_cef`).
@@ -56,10 +53,10 @@ old preference and profile folder (`launch::migrate_from_cef`).
   profile in `Ladybird-<suffix>` beside Chromium's data. Ladybird's permission prompts and downloads carry tags of
   their own there. On WebKit the layer gets its own event sink (`openarc_chrome::set_events`).
 - Peek cards and small windows open only while the Chrome engine is the active one; on WebKit and Ladybird their links
-  open as tabs, as the Mac app's do: a link sent to a small window (from another app, a link rule, a bookmark's menu,
+  open as tabs. A link sent to a small window (from another app, a link rule, a bookmark's menu,
   the small window launcher's address) becomes a shown tab at the end of the front window's list, and New Small Window
   still shows its launcher first. A Shift- or Option-Command-click on a Ladybird page is Ladybird's own new window,
-  which becomes a tab in both interfaces. Extensions stay the Chromium engine's, which keeps running with no page on
+  which becomes a tab. Extensions stay the Chromium engine's, which keeps running with no page on
   it; the built-in blocker blocks on WebKit pages too, with the same lists compiled into WebKit content rules
   (`openarc-shell.<list>.<version>.<digest>` in WebKit's store). Developer Tools, find, zoom, downloads, sign-ins,
   page tools and the agent socket's page commands go to the engine of the page they are about. A private window's
@@ -79,7 +76,7 @@ old preference and profile folder (`launch::migrate_from_cef`).
   database. They run the profile's extensions as the Mac app's do ([extensions-webkit.md](extensions-webkit.md#mac-webkit-pages)):
   Chromium's enabled ones and the Firefox add-ons View ▸ Add Add-on to WebKit Pages installs, with no toolbar buttons
   or pop-ups. Picture in Picture needs WebKit's `_setAllowsPictureInPictureMediaPlayback:`, which WKWebView on the
-  Mac leaves off; both interfaces turn it on, so View ▸ Open Picture in Picture and leaving a tab with a playing video
+  Mac leaves off; the shell turns it on, so View ▸ Open Picture in Picture and leaving a tab with a playing video
   float it.
 - Ladybird's pages lack what Ladybird
   lacks in the Mac app too ([ladybird-engine.md](ladybird-engine.md#not-on-ladybird)), such as extensions. They run
@@ -205,7 +202,7 @@ What the system's web view lacks or does otherwise there, and why:
   and `windows_check.py` check them so).
 - Linux runs on X11 (XWayland under Wayland), as the rest of the shell.
 
-On macOS, the engine that loads a page handles phishing and malware warnings in both AppKit and GPUI. A site
+On macOS, the engine that loads a page handles phishing and malware warnings. A site
 rule or manual engine change reloads the page without carrying over the previous engine's verdict. Chromium
 uses [Safe Browsing](chrome-engine.md#safe-browsing). WebKit uses its own fraudulent website warnings. This
 build of Ladybird has no equivalent warning.

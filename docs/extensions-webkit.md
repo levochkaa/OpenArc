@@ -107,7 +107,7 @@ A profile's key is its Chromium data folder: `<chromium-root>/Default` for the w
 
 ### The GPUI shell's WebKit pages
 
-The shell's WebKit pages run the same extensions the same way, from the same files, so both interfaces share one library per profile:
+The shell's WebKit pages reuse the existing extension library for each profile.
 
 - The core's `extensions::webkit_pages` (`Core/openarc-core/src/extensions/webkit_pages.rs`) reads what a profile runs: the enabled records of `WebKit Extensions/extensions.json` (the add-ons) and Chromium's enabled extensions (`installed_extension_files`, granted the manifest's permissions), and stages, commits and removes add-ons in the Mac app's record format (Swift's `Codable` shapes, ISO 8601 dates).
 - `engine::webkit::sync_extensions` hands that list to the WebKit layer as a new page opens, at most every 5 seconds per profile, and at once after an install or removal, or when a window sees Chromium's extensions change (`chromium_extensions_changed`, as the Mac app's `browserChromiumExtensionsDidChange`).

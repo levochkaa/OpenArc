@@ -32,11 +32,8 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
   folder (`~/Library/Application Support/OpenArc/CEF`, profile `Default`) as its user data, so profiles CEF wrote
   open on it, and uses the "Chromium Safe Storage" Keychain item as CEF did.
 - **The contract** is `Sources/Browser/ChromeEngine/BrowserChromeEngine.h`, which `Chromium/engine/apply.sh`
-  copies into the Chromium tree. A page on the Chrome engine is a `BrowserPeerPage`, the same members
-  `BrowserWebKitPage` has, so `BrowserTabController` keeps it in `TabRecord.peerPage` beside WebKit pages and
-  shows, navigates, finds, mutes, captures, prints and moves it between windows through the code WebKit pages
-  already use. What only a Chrome page does (DevTools protocol, Developer Tools, renderer process, popups,
-  downloads, keys) is `BrowserChromePage` and `BrowserChromePageDelegate`.
+  copies into the Chromium tree. The Mac shim (`Desktop/openarc-chrome/shim/openarc_chrome_mac.mm`) uses
+  `BrowserChromePage` and `BrowserChromePageDelegate` to connect Chrome to the shell's page and event APIs.
 - **`openarc://` addresses.** For Chromium's built-in pages (`openarc://extensions/` loads `chrome://extensions/`;
   settings, history, bookmarks, and passwords too), the tab controller loads the `chrome://` page and displays its URL
   as `openarc://` via `BrowserChromeEngineInternalURLs`. Tabs open only `chrome://` pages that work in a tab:
@@ -131,10 +128,7 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
   - Chrome's download UI never shows for OpenArc's pages (`patches/download-bubble.patch`,
     `g_downloads_ui_off`): `download::ShouldShowDownloadBubble` answers false, so the hidden window's toolbar shows
     no download button, no started animation and no bubble. OpenArc's own downloads list and progress show the
-    download. The bubble ("Recent Download History", the finished file, its size and "Done") anchors to the
-    hidden window's toolbar, so with the AppKit interface, whose hidden window rides along over the window in use,
-    it came up as a window of its own over the address field; the GPUI shell's hidden window is never ordered on
-    screen, so its bubble existed but stayed off screen;
+    download. The hidden window's toolbar would otherwise anchor a second download bubble over the page.
   - Chrome's zoom bubble never shows for OpenArc's pages (`patches/zoom-bubble.patch`): OpenArc shows a page's zoom
     in a note of its own. The bubble anchors to the hidden window's toolbar, so zooming a small window's or a Peek
     card's page brought it up over the card;
@@ -177,7 +171,7 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
     button at its end, as Chrome's docked tools do, which closes their window; the frontend's own docked layout is
     not used (it keeps room for the page and puts device mode's toolbar there). Tools that show without the
     hand-over (a frontend that came after a request stopped waiting) still dock beside the page their title names
-    (`DevTools - ` and the address), in both interfaces;
+    (`DevTools - ` and the address);
   - Peek cards and small windows show a Chrome page in the card (`BrowserPeekChromePageDelegate` in
     `Desktop/openarc-chrome/shim/openarc_chrome_mac.mm`): a shift-click opens Peek and an
     Option-Command-click a small window before Chrome turns the link into a tab (`chromePage:openURLString:…`,
@@ -212,7 +206,7 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
     sends `Browser.close`, so the process stayed with its hidden window. `+quit` (and the embedding layer's quit)
     calls `ChromeDevToolsManagerDelegate::AllowBrowserToClose()` first, as Chrome's own SIGTERM handling does, and
     Chrome then ends as after any quit, with the profile written out: a copy started with `--remote-debugging-port`
-    ends every process within a second of its quit, in both interfaces. On Windows and Linux the GPUI shell still sends
+    ends every process within a second of its quit. On Windows and Linux the GPUI shell still sends
     `Browser.close` to its own DevTools port right after the engine's quit (`devtools.rs` in `Desktop/openarc-chrome`)
     until those engines are rebuilt with it. A launch without remote debugging never had the hold;
   - crash reports go to `Crashpad` in the engine's user data folder instead of a Chromium folder in Application

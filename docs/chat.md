@@ -73,7 +73,7 @@ In a shell, `openarc computer` runs the same driver, or prints how to install it
 
 ## Windows and Linux
 
-The GPUI shell (docs/gpui-shell.md) runs the chat on Windows and Linux itself; on the Mac it shows the AppKit interface's chats (`OPENARC_GPUI_CHAT=1` picks the shell's own there too, for checking them). The logic every platform shares is the Rust core's, `openarc_core::chat`, written to read and write the same files as the Swift above:
+The GPUI shell (docs/gpui-shell.md) runs the chat on Windows and Linux itself; on the Mac it hosts the native Swift chat panel (`OPENARC_GPUI_CHAT=1` picks the shell's own there too, for checking them). The logic every platform shares is the Rust core's, `openarc_core::chat`, written to read and write the same files as the Swift above:
 
 - `files`: the chat's folder and its files (`auth.json` under the agent's lock, `account.json`, the agent's `settings.json` defaults and `deviceId`, `openarc-fast`, `models.json`, `chats.json` with Foundation's dates). The folder is `%APPDATA%\OpenArc\Chat` on Windows and `$XDG_DATA_HOME/openarc/Chat` (`~/.local/share/openarc/Chat`) on Linux, `Chat-<suffix>` beside a runtime suffix; the assistant goes to `%LOCALAPPDATA%\OpenArc\ChatAgent` and `$XDG_DATA_HOME/openarc/ChatAgent`. `OPENARC_CHAT_ROOT` puts both in one folder of a check's own.
 - `sign_in`: the authorize address with PKCE, the callback's code and client, the token form and answer, the email from the ID token, and the loopback's page.
