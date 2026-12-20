@@ -55,5 +55,13 @@ class LinuxCaptureTests(unittest.TestCase):
     def test_ibus_switches_the_test_displays_keyboard_layout(self):
         with patch("linux_check.DISPLAY", ":199"), patch("linux_check.IBUS", "/tmp/test-ibus"):
             for engine in ("libpinyin", "xkb:us::eng"):
-                self.assertEqual(ibus_engine(engine),
-                                 f"DISPLAY=:199 IBUS_ADDRESS=unix:path=/tmp/test-ibus timeout 10 ibus engine {engine}")
+                cli = "DISPLAY=:199 IBUS_ADDRESS=unix:path=/tmp/test-ibus timeout 10 ibus engine"
+                self.assertEqual(ibus_engine(engine), f'({cli} {engine} || test "$({cli})" = {engine})')
+
+    def test_nonzero_ibus_exit_needs_the_requested_engine_to_be_active(self):
+        # The first call switches, the second reports the actual engine.
+        for reported, success in [("libpinyin", True), ("xkb:us::eng", False), ("", False)]:
+            stub = 'timeout() { if [ "$#" = 4 ]; then return 1; fi; echo "$reported"; }'
+            result = subprocess.run(["sh", "-c", stub + "\n" + ibus_engine("libpinyin")],
+                                    env={"reported": reported})
+            self.assertEqual(result.returncode == 0, success)

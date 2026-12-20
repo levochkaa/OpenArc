@@ -47,7 +47,11 @@ def ssh(command: str, check: bool = True, timeout: int = 120) -> str:
 def ibus_engine(name: str) -> str:
     # The ibus CLI runs setxkbmap as well as contacting the daemon. Its display
     # must be the test server even when ssh has no DISPLAY or inherits another.
-    return f"DISPLAY={DISPLAY} IBUS_ADDRESS=unix:path={IBUS} timeout 10 ibus engine {shlex.quote(name)}"
+    # IBus 1.5 can exit 1 for libpinyin even after switching successfully.
+    # In that case require the daemon to confirm the exact requested engine.
+    cli = f"DISPLAY={DISPLAY} IBUS_ADDRESS=unix:path={IBUS} timeout 10 ibus engine"
+    target = shlex.quote(name)
+    return f'({cli} {target} || test "$({cli})" = {target})'
 
 
 def x(command: str) -> str:
