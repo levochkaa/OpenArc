@@ -351,7 +351,9 @@ final class BrowserMobileSummaryViewController: UIViewController, UIAdaptivePres
                 Service.remember(result, for: key)
             } catch {
                 if !Task.isCancelled {
-                    self?.message(String(mobile: "Couldn’t summarize this page. Check your summary settings."))
+                    self?.message(cloud
+                        ? error.localizedDescription
+                        : String(mobile: "Couldn’t summarize this page. Check your summary settings."))
                 }
             }
         }

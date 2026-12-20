@@ -624,3 +624,12 @@ private func scratchDefaults() throws -> UserDefaults {
     #expect(position == before.offsetBy(dx: 0, dy: -320))
     #expect(view.convert(card.bounds, from: card) == position)
 }
+
+@MainActor @Test func chatChoosesAvailableLightTextModels() {
+    let list = Data(
+        #"{"models":[{"slug":"gpt-6-image"},{"slug":"gpt-6-mini"},{"slug":"gpt-6-luna"},{"slug":"gpt-6-nano","visibility":"hide"}]}"#
+            .utf8,
+    )
+    #expect(BrowserMobileSummaries.models(from: list) == ["gpt-6-luna", "gpt-6-mini"])
+    #expect(BrowserMobileSummaries.models(from: Data(#"{"data":[{"id":"gpt-6-mini"}]}"#.utf8)) == ["gpt-6-mini"])
+}

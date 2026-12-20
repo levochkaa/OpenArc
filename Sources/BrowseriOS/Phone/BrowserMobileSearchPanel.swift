@@ -46,14 +46,12 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     }
 
     private final class Cell: UITableViewCell {
-        var onAsk: ((String) -> Void)?
-
         // MARK: Private
 
         private let icon = UIImageView()
         private let title = UILabel()
         private let subtitle = UILabel()
-        private let ask = UIButton(type: .system)
+        private let ask = UILabel()
         private var item: BrowserMobileSearchSuggestions.Item?
 
         private var showsAI = false
@@ -73,15 +71,16 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
             title.textColor = .white
             subtitle.font = .systemFont(ofSize: 13)
             subtitle.textColor = UIColor(white: 1, alpha: 0.5)
-            ask.titleLabel?.font = .systemFont(ofSize: 14, weight: .medium)
-            ask.titleLabel?.adjustsFontSizeToFitWidth = true
-            ask.titleLabel?.minimumScaleFactor = 0.8
-            ask.tintColor = .white
-            ask.accessibilityIdentifier = "browser.search.ask"
-            ask.addAction(UIAction { [weak self] _ in
-                guard let self, case .search(let query) = item?.kind else { return }
-                onAsk?(query)
-            }, for: .touchUpInside)
+            ask.font = .systemFont(ofSize: 13, weight: .medium)
+            ask.adjustsFontSizeToFitWidth = true
+            ask.minimumScaleFactor = 0.8
+            ask.textColor = .white.withAlphaComponent(0.8)
+            ask.backgroundColor = .white.withAlphaComponent(0.12)
+            ask.textAlignment = .center
+            ask.layer.cornerRadius = 12
+            ask.clipsToBounds = true
+            isAccessibilityElement = true
+            accessibilityTraits = .button
             for view in [icon, title, subtitle, ask] as [UIView] {
                 contentView.addSubview(view)
             }
@@ -95,8 +94,8 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
             icon.frame = CGRect(x: 19, y: (height - 20) / 2, width: 20, height: 20)
             let x: CGFloat = 49
             let available = max(0, contentView.bounds.width - x - 16)
-            let askWidth = ask.isHidden ? 0 : min(available * 0.6, ask.intrinsicContentSize.width + 8)
-            ask.frame = CGRect(x: x + available - askWidth, y: 0, width: askWidth, height: height)
+            let askWidth = ask.isHidden ? 0 : min(available * 0.6, ask.intrinsicContentSize.width + 20)
+            ask.frame = CGRect(x: x + available - askWidth, y: (height - 24) / 2, width: askWidth, height: 24)
             let width = max(0, available - askWidth - (ask.isHidden ? 0 : 8))
             if subtitle.isHidden {
                 title.frame = CGRect(x: x, y: 0, width: width, height: height)
@@ -110,9 +109,8 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         /// text dimmed.
         func show(_ item: BrowserMobileSearchSuggestions.Item, typed: String, assistant: BrowserMobileAISearch?) {
             ask.isHidden = assistant == nil
-            ask.setTitle(assistant.map { BrowserStrings.commandBarAskAI($0.title) }, for: .normal)
-            isAccessibilityElement = ask.isHidden
-            title.isAccessibilityElement = !ask.isHidden
+            ask.text = assistant.map { BrowserStrings.commandBarAskAI($0.title) }
+            accessibilityValue = ask.text
             self.item = item
             showsAI = false
             if case .search = item.kind, !typed.isEmpty, item.title.count > typed.count,
@@ -137,14 +135,23 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
 
         func showWebAlternative() {
             showsAI = true
-            ask.setTitle(BrowserMobileSearchEngineSetting.current().title, for: .normal)
-            icon.image = UIImage(systemName: "sparkles")
+            ask.text = BrowserMobileSearchEngineSetting.current().title
+            accessibilityValue = ask.text
+            reloadIcon()
         }
 
         func reloadIcon() {
             guard let item else { return }
             if case .search = item.kind {
-                icon.image = UIImage(systemName: showsAI ? "sparkles" : "magnifyingglass")
+                if showsAI {
+                    let engine = BrowserMobileSearchEngineSetting.current()
+                    icon.image = engine == .google
+                        ? UIImage(named: "GoogleLogo")
+                        :
+                        (BrowserMobileFavicons.shared
+                            .iconOnDark(forPage: engine.searchURLString(for: "")) ??
+                            UIImage(systemName: "magnifyingglass"))
+                } else { icon.image = UIImage(systemName: ask.isHidden ? "magnifyingglass" : "sparkles") }
                 icon.layer.cornerRadius = 0
             } else if let image = BrowserMobileFavicons.shared.iconOnDark(forPage: item.iconPage) {
                 icon.image = image
@@ -189,6 +196,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     }
 
     var onSubmit: ((String) -> Void)?
+    var onChat: ((String) -> Void)?
     var onSelect: ((BrowserMobileSearchSuggestions.Item) -> Void)?
     /// A tab's row was asked to leave the suggestions.
     var onRemove: ((BrowserMobileSearchSuggestions.Item) -> Void)?
@@ -351,6 +359,8 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         configureAccessories()
         table.backgroundColor = .clear
         table.separatorStyle = .none
+        table.insetsContentViewsToSafeArea = false
+        table.contentInsetAdjustmentBehavior = .never
         table.rowHeight = rowHeight
         table.dataSource = self
         table.delegate = self
@@ -585,9 +595,9 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
             guard let url = coreSiteSearchUrl(urlTemplate: site.urlTemplate, query: text) else { return false }
             onSubmit?(url)
         } else if aiFirst, BrowserNavigationResolver().resolve(text)?.kind == .search,
-                  let url = suggestions.assistant?.address(for: text)
+                  let assistant = suggestions.assistant
         {
-            onSubmit?(url)
+            askAssistant(assistant, query: text)
         } else {
             onSubmit?(text)
         }
@@ -658,16 +668,6 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
             assistant: assistant,
         )
         if assistant != nil, aiFirst { cell.showWebAlternative() }
-        cell.onAsk = { [weak self] query in
-            if self?
-                .aiFirst ==
-                true
-            { self?.onSubmit?(BrowserMobileSearchEngineSetting.current().searchURLString(for: query))
-                return
-            }
-            guard let self, !isIncognito, let address = assistant?.address(for: query) else { return }
-            onSubmit?(address)
-        }
         return cell
     }
 
@@ -964,12 +964,20 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     }
 
     private func choose(_ index: Int) {
+    private func askAssistant(_ assistant: BrowserMobileAISearch, query: String) {
+        guard !isIncognito else { return }
+        if assistant == .chatGPT, let onChat, BrowserMobileSummaries.signedIn { onChat(query) }
+        else if let url = assistant.address(for: query) { onSubmit?(url) }
+    }
+
         if index == 0, let offered { changeSite(offered)
             return
         }
         let item = suggestions.items[index]
-        if aiFirst, case .search(let query) = item.kind, let address = suggestions.assistant?.address(for: query) {
-            onSubmit?(address)
+        if case .search(let query) = item.kind, let assistant = suggestions.assistant,
+           !isIncognito, aiFirst != (index == (offered == nil ? 0 : 1))
+        {
+            askAssistant(assistant, query: query)
         } else {
             onSelect?(item)
         }

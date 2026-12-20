@@ -1899,6 +1899,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
         addSurfacePan(to: surface)
         pageContainer.layer.cornerRadius = 0
         setNeedsStatusBarAppearanceUpdate()
+        searchPanel.onChat = { [weak self] query in
+            self?.closePanel { [weak self] in
+                let chat = BrowserMobileChatViewController(question: query)
+                self?.present(UINavigationController(rootViewController: chat), animated: true)
+            }
+        }
         return true
     }
 

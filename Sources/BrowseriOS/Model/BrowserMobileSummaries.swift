@@ -8,6 +8,27 @@ import Security
 @MainActor enum BrowserMobileSummaries {
     typealias OAuth = BrowserChatGPTAuthorization
 
+    struct Message: Encodable {
+        let role: String
+        let content: String
+    }
+
+    struct ServiceError: LocalizedError {
+        let status: Int
+
+        var errorDescription: String? {
+            "ChatGPT · HTTP \(status) · " + HTTPURLResponse.localizedString(forStatusCode: status)
+        }
+    }
+
+    private struct Request: Encodable {
+        let model: String
+        let input: [Message]
+        let instructions: String
+        let stream = true
+        let store = false
+    }
+
     static let preference = "BrowserMobileSettings.useChatGPTForSummaries"
     static let instructions = """
     Summarize the page in its language. Start with one short paragraph giving the main point.
@@ -25,6 +46,8 @@ import Security
     private static let session = URLSession(configuration: .ephemeral)
     private static var renewal: Task<BrowserChatGPTCredential, Error>?
 
+    private static var modelChoice: (name: String, date: Date)?
+
     static var registeredClient: String? {
         var request = registrationQuery
         request[kSecReturnData as String] = true
@@ -34,7 +57,11 @@ import Security
         return String(data: data, encoding: .utf8)
     }
 
-    static var hasAppleModel: Bool { SystemLanguageModel.default.availability == .available }
+    static var hasAppleModel: Bool {
+        if #available(iOS 26,*) { return SystemLanguageModel.default.availability == .available }
+        return false
+    }
+
     static var usesCloud: Bool { UserDefaults.standard.bool(forKey: preference) }
     static var signedIn: Bool { credential != nil }
 
@@ -87,6 +114,7 @@ import Security
     }
 
     static func signOut() throws {
+        modelChoice = nil
         renewal?.cancel()
         answers.removeAllObjects()
         let status = SecItemDelete(query as CFDictionary)
@@ -111,6 +139,7 @@ import Security
             status = SecItemAdd(item as CFDictionary, nil)
         }
         guard status == errSecSuccess else { throw URLError(.cannotWriteToFile) }
+        modelChoice = nil
         shareRegistrationIfNeeded()
         return value
     }
@@ -119,6 +148,7 @@ import Security
         let page = coreMaxTrimmed(text: text, maximumCharacters: cloud ? 32000 : 5000)
         guard !page.isEmpty else { throw URLError(.zeroByteResource) }
         if !cloud {
+            guard #available(iOS 26,*) else { throw URLError(.resourceUnavailable) }
             let model = LanguageModelSession(instructions: instructions)
             for try await part in model.streamResponse(to: page) {
                 try Task.checkCancellation()
@@ -126,25 +156,76 @@ import Security
             }
             return
         }
+        try await respond(to: [Message(role: "user", content: page)], instructions: instructions, update: update)
+    }
+
+    static func models(from data: Data) -> [String] {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let list = (object["data"] ?? object["models"]) as? [[String: Any]] else { return [] }
+        let names = list.compactMap { entry -> String? in
+            guard entry["visibility"] as? String != "hide",
+                  let name = (entry["id"] ?? entry["slug"]) as? String,
+                  name.hasPrefix("gpt-"),
+                  !["audio", "image", "realtime", "transcribe", "tts"].contains(where: name.contains)
+            else { return nil }
+            return name
+        }
+        let order = ["luna", "nano", "mini", "terra"]
+        func weight(_ name: String) -> Int { order.firstIndex(where: name.contains) ?? order.count }
+        return names.sorted { a, b in
+            if weight(a) != weight(b) { return weight(a) < weight(b) }
+            return a.compare(b, options: .numeric) == .orderedDescending
+        }
+    }
+
+    static func respond(to messages: [Message], instructions: String, update: (String) -> Void) async throws {
         let key = try await token()
-        try Task.checkCancellation()
-        for model in ["gpt-6-luna", "gpt-6.1-terra"] {
+        do {
+            try await stream(messages, instructions: instructions, key: key, update: update)
+        } catch let error as ServiceError where error.status == 401 {
+            try Task.checkCancellation()
+            try await stream(messages, instructions: instructions, key: token(rejected: key), update: update)
+        }
+    }
+
+    private static func candidates(key: String) async throws -> [String] {
+        if let modelChoice, modelChoice.date.timeIntervalSinceNow > -1800 { return [modelChoice.name] }
+        var request = URLRequest(url: URL(string: OAuth.resource + "/models")!)
+        request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
+        request.timeoutInterval = 10
+        if let (data, response) = try? await session.data(for: request) {
+            if (response as? HTTPURLResponse)?.statusCode == 401 { throw ServiceError(status: 401) }
+            let choices = models(from: data)
+            if !choices.isEmpty { return Array(choices.prefix(3)) }
+        }
+        return ["gpt-6-luna", "gpt-6.1-terra"]
+    }
+
+    private static func stream(
+        _ messages: [Message],
+        instructions: String,
+        key: String,
+        update: (String) -> Void,
+    ) async throws {
+        let choices = try await candidates(key: key)
+        for (index, model) in choices.enumerated() {
+            try Task.checkCancellation()
             var request = URLRequest(url: URL(string: OAuth.resource + "/responses")!)
             request.httpMethod = "POST"
             request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONSerialization.data(withJSONObject: [
-                "model": model,
-                "store": false,
-                "stream": true,
-                "instructions": instructions,
-                "input": page,
-                "reasoning": ["effort": "low"],
-            ])
+            request.httpBody = try JSONEncoder().encode(Request(
+                model: model,
+                input: messages,
+                instructions: instructions,
+            ))
             let (stream, response) = try await session.bytes(for: request)
-            let status = (response as? HTTPURLResponse)?.statusCode
-            if status == 404 { continue }
-            guard status == 200 else { throw URLError(.badServerResponse) }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200 else {
+                modelChoice = nil
+                if [400, 404].contains(status), index + 1 < choices.count { continue }
+                throw ServiceError(status: status)
+            }
             var result = ""
             for try await line in stream.lines where line.hasPrefix("data: ") {
                 try Task.checkCancellation()
@@ -156,6 +237,7 @@ import Security
                     update(result)
                 case "response.completed":
                     guard !result.isEmpty else { throw URLError(.cannotParseResponse) }
+                    modelChoice = (model, Date())
                     return
                 case "error", "response.failed": throw URLError(.badServerResponse)
                 default: break
@@ -166,10 +248,10 @@ import Security
         throw URLError(.resourceUnavailable)
     }
 
-    private static func token() async throws -> String {
+    private static func token(rejected: String? = nil) async throws -> String {
         if let renewal { return try await renewal.value.access }
         guard let current = credential else { throw URLError(.userAuthenticationRequired) }
-        if current.expires > Date().timeIntervalSince1970 * 1000 { return current.access }
+        if current.access != rejected, current.expires > Date().timeIntervalSince1970 * 1000 { return current.access }
         let task = Task { try await exchange(body: OAuth.refreshBody(current), clientID: current.clientId) }
         renewal = task
         defer { renewal = nil }
