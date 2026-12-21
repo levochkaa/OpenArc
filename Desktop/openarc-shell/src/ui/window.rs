@@ -352,6 +352,8 @@ struct OpenCommandBar {
     focus_before: Option<FocusHandle>,
     /// The pop-up window that holds it where pages cover the browser window's own drawing.
     popup: Option<WindowHandle<CommandBar>>,
+    #[cfg(target_os = "linux")]
+    unmanaged_owner: Option<u64>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -3786,6 +3788,8 @@ impl BrowserWindow {
             anchor,
             focus_before,
             popup,
+            #[cfg(target_os = "linux")]
+            unmanaged_owner: (!managed_linux).then(|| crate::platform::native_window(window) as u64),
             _subscriptions: vec![events],
         });
         self.fit_command_bar_popup(cx);
@@ -4363,7 +4367,15 @@ impl BrowserWindow {
         self.command_bar_field.clear();
         open.bar.update(cx, |bar, cx| bar.hide_tooltip(cx));
         if let Some(popup) = open.popup {
-            popup.update(cx, |_, popup, _| popup.remove_window()).ok();
+            popup
+                .update(cx, |_, popup, _| {
+                    #[cfg(target_os = "linux")]
+                    if let Some(owner) = open.unmanaged_owner {
+                        openarc_native::return_popup_focus(crate::platform::native_window(popup) as u64, owner);
+                    }
+                    popup.remove_window();
+                })
+                .ok();
         }
         cx.notify();
         Some(open)

@@ -159,6 +159,24 @@ static int IsWithin(Display* display, Window window, Window ancestor) {
   return 0;
 }
 
+// Without a window manager, the popup may have taken focus from another
+// browser window. Only hand it to the owner if the popup still has it.
+void oa_native_x11_return_popup_focus(uint64_t popup, uint64_t owner) {
+  Display* display = HolderDisplay();
+  if (!display || !owner || !popup) {
+    return;
+  }
+  Window focus = 0;
+  int revert = 0;
+  XWindowAttributes attributes;
+  if (XGetWindowAttributes(display, (Window)owner, &attributes) && attributes.map_state == IsViewable &&
+      XGetInputFocus(display, &focus, &revert) && focus == (Window)popup) {
+    XSetInputFocus(display, (Window)owner, RevertToParent, CurrentTime);
+    // GPUI checks for retained focus on its own connection before closing.
+    XSync(display, False);
+  }
+}
+
 /// Gives keyboard focus held inside the holder (by its page) to the holder's parent, the GPUI window. A
 /// closing page's window takes the focus with it and X leaves it with no window.
 void oa_native_x11_holder_yield_focus(uint64_t holder) {

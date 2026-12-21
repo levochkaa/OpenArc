@@ -70,8 +70,8 @@ mod x11;
 pub use x11::pass_pointer_through;
 #[cfg(target_os = "linux")]
 pub use x11::{
-    ALL_CORNERS, BlurBehind, PageHolder, blur_behind, client_origin, set_blur_behind, x11_compositing,
-    x11_has_window_manager,
+    ALL_CORNERS, BlurBehind, PageHolder, blur_behind, client_origin, return_popup_focus, set_blur_behind,
+    x11_compositing, x11_has_window_manager,
 };
 #[cfg(windows)]
 mod windows;
