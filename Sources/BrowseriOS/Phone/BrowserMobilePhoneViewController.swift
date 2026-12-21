@@ -87,7 +87,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         // The empty state or the load error fills the page's place.
         if currentChat != nil { return .lightContent }
         if contentView.isHidden { return traitCollection.userInterfaceStyle == .dark ? .lightContent : .darkContent }
-        return isStatusBandDark ? .lightContent : .darkContent
+        return (scrolledStatusDark ?? isStatusBandDark) ? .lightContent : .darkContent
     }
 
     let workspace: BrowserMobileWorkspace
@@ -142,6 +142,13 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// systems.
     private let sideBands = [UIView(), UIView()]
     private var isStatusBandDark = false
+    private var scrolledStatusDark: Bool? {
+        didSet {
+            if oldValue != scrolledStatusDark { setNeedsStatusBarAppearanceUpdate() }
+        }
+    }
+
+    private var isStatusSampleScheduled = false
     /// The last picture `isPictureTopDark` read, and what it found.
     private var pictureTopDarkness: (image: UIImage, dark: Bool)?
     /// Darkens the page while it is the search panel's card.
@@ -892,8 +899,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
             // background, black in dark mode; the picture is what shows.
             dark = pictureDark
         } else if let color = state?.statusColor {
+            statusBand.setColor(color)
             dark = BrowserMobileBackdrop.luminance(of: color).map(BrowserMobileBackdrop.isDark) ?? false
-            statusBand.setColor(color, dark: dark)
         } else {
             // Before the page reports its colors, the top of its last picture
             // stands in, or the bar's reading of it, rather than the last page's.
@@ -1137,10 +1144,30 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private func updateStatusScroll() {
         let offset = observedScrollView.map { $0.contentOffset.y + $0.adjustedContentInset.top } ?? 0
         statusBand.setScrollDistance(offset)
+        guard statusBand.pageUnderClock, !contentView.isHidden else {
+            scrolledStatusDark = nil
+            return
+        }
+        // Coalesce scroll events. Read a small strip of page pixels, never the
+        // overlaid clock or blur. A page can be much darker than its theme color.
+        guard mode == .browsing, !isStatusSampleScheduled else { return }
+        isStatusSampleScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+            guard let self else { return }
+            isStatusSampleScheduled = false
+            guard statusBand.pageUnderClock, mode == .browsing, let id = workspace.selectedTabID,
+                  let scroll = observedScrollView, !isCoveredByPicture(id) else { return }
+            workspace.snapshot(tabID: id, rect: statusBand.bounds, width: 32) { [weak self, weak scroll] image in
+                guard let self, let scroll, observedScrollView === scroll, workspace.selectedTabID == id,
+                      statusBand.pageUnderClock, let image = image?.cgImage else { return }
+                scrolledStatusDark = BrowserMobileBackdrop.isDarkUnderStatusIcons(image)
+            }
+        }
     }
 
     private func observeScrolling() {
         scrollObservation = nil
+        scrolledStatusDark = nil
         observedScrollView?.panGestureRecognizer.removeTarget(self, action: #selector(pagePanned(_:)))
         observedScrollView = nil
         guard let id = workspace.selectedTabID, let scrollView = workspace.scrollView(tabID: id) else {
@@ -1167,7 +1194,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         // Taken before the bar moves: moving it sets the page's obscured
         // insets, and WebKit reports the same offset again from inside that.
         let delta = barScrolling.offsetChanged(to: y)
-        statusBand.setScrollDistance(y)
+        updateStatusScroll()
         sampleBackdrop()
         guard mode == .browsing, scrollView.isTracking || scrollView.isDecelerating else { return }
         guard BrowserMobileSiteSettings.collapsesBar(onPage: workspace.selectedTab?.urlString) else {

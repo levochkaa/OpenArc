@@ -260,6 +260,22 @@ import UIKit
     #expect(BrowserMobileBackdrop.luminance(of: .clear) == nil)
 }
 
+@Test func statusIconsFollowThePageAtTheEdgesDespiteContrastingText() throws {
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    let renderer = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 8), format: format)
+    for dark in [true, false] {
+        let image = renderer.image { context in
+            (dark ? UIColor.blue : .white).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 32, height: 8))
+            (dark ? UIColor.white : .black).setFill()
+            context.fill(CGRect(x: 8, y: 0, width: 16, height: 8))
+            context.fill(CGRect(x: 0, y: 2, width: 32, height: 2))
+        }
+        #expect(try BrowserMobileBackdrop.isDarkUnderStatusIcons(#require(image.cgImage)) == dark)
+    }
+}
+
 // MARK: - Favicons
 
 @Test func mobileFaviconsShareAHostWithAndWithoutWWW() {
@@ -772,26 +788,27 @@ private func barHidden(
     #expect(try BrowserMobileOtherAppAddress.question(for: url("instagram://x")) == "Open this page in another app?")
 }
 
-@MainActor @Test func mobileStatusBandRevealsThePageBehindItsTintWhenScrolled() throws {
+@MainActor @Test func mobileStatusBandOnlyFillsTheExposedInset() throws {
     let band = BrowserMobileStatusBand(frame: CGRect(x: 0, y: 0, width: 402, height: 62))
     band.layoutIfNeeded()
     let blur = try #require(band.subviews.compactMap { $0 as? UIVisualEffectView }.first)
-    let solid = try #require(band.subviews.last)
-    band.setColor(.white, dark: false)
-    #expect(blur.isHidden && solid.alpha == 1)
-    #expect(!band.isUserInteractionEnabled)
+    let gap = try #require(band.subviews.first)
+    band.setColor(.white)
+    band.setScrollDistance(0)
+    #expect(blur.isHidden && gap.frame == band.bounds)
+    #expect(!band.isUserInteractionEnabled && !band.pageUnderClock)
     band.setScrollDistance(31)
-    #expect(!blur.isHidden && solid.alpha == 0.5)
-    #expect(blur.overrideUserInterfaceStyle == .light)
+    #expect(!blur.isHidden && gap.frame.height == 31 && gap.alpha == 1)
     band.setScrollDistance(600)
-    #expect(solid.alpha == 0 && blur.mask?.bounds == band.bounds)
-    band.setColor(.black, dark: true)
-    #expect(blur.overrideUserInterfaceStyle == .dark)
+    #expect(gap.frame.isEmpty && band.pageUnderClock)
+    #expect(blur.mask?.bounds == band.bounds)
+    band.setColor(.black)
+    #expect(gap.frame.isEmpty && blur.contentView.backgroundColor == nil)
     band.setScrollDistance(-20)
-    #expect(blur.isHidden && solid.alpha == 1 && solid.backgroundColor == .black)
+    #expect(blur.isHidden && gap.frame == band.bounds && gap.backgroundColor == .black)
     band.frame.size.height = 0
     band.setScrollDistance(300)
-    #expect(blur.isHidden)
+    #expect(blur.isHidden && !band.pageUnderClock)
 }
 
 // MARK: - Pull to refresh

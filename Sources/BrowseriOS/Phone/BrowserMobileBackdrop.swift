@@ -24,27 +24,23 @@ enum BrowserMobileBackdrop {
         $0.userInterfaceStyle == .dark ? .white : UIColor(white: 0.21, alpha: 1)
     }
 
+    private static let sampleSide = 8
+
     /// Average relative luminance of an image's pixels, nil for an empty one.
     static func luminance(of image: CGImage) -> CGFloat? {
-        let side = 8
-        var pixels = [UInt8](repeating: 0, count: side * side * 4)
-        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
-            guard let context = CGContext(
-                data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
-                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue,
-            ) else { return false }
-            context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
-            return true
+        guard let samples = luminanceSamples(image) else { return nil }
+        return samples.reduce(0, +) / CGFloat(samples.count)
+    }
+
+    /// Ignore the center of the screen and outliers such as a passing line of text.
+    static func isDarkUnderStatusIcons(_ image: CGImage) -> Bool? {
+        guard let samples = luminanceSamples(image) else { return nil }
+        var darkCount = 0
+        for (index, value) in samples.enumerated() {
+            let column = index % sampleSide
+            if column < sampleSide / 4 || column >= 3 * sampleSide / 4, isDark(luminance: value) { darkCount += 1 }
         }
-        guard drawn else { return nil }
-        var total: CGFloat = 0
-        for index in stride(from: 0, to: pixels.count, by: 4) {
-            total += luminance(
-                red: CGFloat(pixels[index]) / 255, green: CGFloat(pixels[index + 1]) / 255,
-                blue: CGFloat(pixels[index + 2]) / 255,
-            )
-        }
-        return total / CGFloat(side * side)
+        return darkCount > samples.count / 4
     }
 
     /// Relative luminance of an opaque color; nil for one that cannot be read
@@ -59,6 +55,29 @@ enum BrowserMobileBackdrop {
 
     static func isDark(luminance: CGFloat) -> Bool {
         luminance < darkBelow
+    }
+
+    private static func luminanceSamples(_ image: CGImage) -> [CGFloat]? {
+        let side = sampleSide
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue,
+            ) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        guard drawn else { return nil }
+        var samples = [CGFloat]()
+        samples.reserveCapacity(side * side)
+        for index in stride(from: 0, to: pixels.count, by: 4) {
+            samples.append(luminance(
+                red: CGFloat(pixels[index]) / 255, green: CGFloat(pixels[index + 1]) / 255,
+                blue: CGFloat(pixels[index + 2]) / 255,
+            ))
+        }
+        return samples
     }
 
     private static func luminance(red: CGFloat, green: CGFloat, blue: CGFloat) -> CGFloat {
@@ -80,22 +99,25 @@ final class BrowserMobileStatusBand: UIView {
             super.init(frame: frame)
             guard let gradient = layer as? CAGradientLayer else { return }
             gradient.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
-            gradient.locations = [0, 0.55, 1]
+            gradient.locations = [0, 0.35, 0.9]
         }
 
         @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
     }
 
-    private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
-    private let solid = UIView()
+    private let gap = UIView()
+    private let blur = UIVisualEffectView()
+    private var animator: UIViewPropertyAnimator?
+
+    var pageUnderClock: Bool { bounds.height > 0 && gap.frame.maxY < bounds.midY }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
+        gap.backgroundColor = .white
         blur.isHidden = true
-        solid.backgroundColor = .white
+        addSubview(gap)
         addSubview(blur)
-        addSubview(solid)
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -105,23 +127,34 @@ final class BrowserMobileStatusBand: UIView {
         guard blur.bounds.size != bounds.size else { return }
         blur.frame = bounds
         blur.mask = Fade(frame: bounds)
-        solid.frame = bounds
     }
 
-    func setColor(_ color: UIColor, dark: Bool) {
-        let style: UIUserInterfaceStyle = dark ? .dark : .light
-        guard color != solid.backgroundColor || blur.overrideUserInterfaceStyle != style else { return }
-        solid.backgroundColor = color
-        blur.overrideUserInterfaceStyle = style
-        // White status glyphs need a stronger tint when light content scrolls under a dark header.
-        blur.contentView.backgroundColor = color.withAlphaComponent(dark ? 0.35 : 0.16)
+    func setColor(_ color: UIColor) {
+        gap.backgroundColor = color
     }
 
+    /// Only fill the exposed inset. Once the page reaches the clock its own
+    /// pixels supply the color, even on a site with a contrasting theme-color.
     func setScrollDistance(_ distance: CGFloat) {
-        let opacity = bounds.height > 0 ? 1 - min(max(distance / bounds.height, 0), 1) : 1
-        guard solid.alpha != opacity else { return }
-        blur.isHidden = opacity == 1
-        solid.alpha = opacity
+        let height = max(0, bounds.height - max(0, distance))
+        let frame = CGRect(x: 0, y: 0, width: bounds.width, height: height)
+        if gap.frame != frame { gap.frame = frame }
+        let atTop = height == bounds.height
+        guard blur.isHidden != atTop else { return }
+        blur.isHidden = atTop
+        if blur.isHidden {
+            animator?.stopAnimation(true)
+            animator = nil
+            blur.effect = nil
+        } else {
+            // The dark material dims even saturated colors. Use the same small
+            // fraction of the light blur in both appearances, without a tint layer.
+            let animator = UIViewPropertyAnimator(duration: 1, curve: .linear) { [blur] in
+                blur.effect = UIBlurEffect(style: .systemUltraThinMaterialLight)
+            }
+            animator.fractionComplete = 0.12
+            self.animator = animator
+        }
     }
 }
 
