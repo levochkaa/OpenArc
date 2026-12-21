@@ -558,7 +558,7 @@ message hook, since Chrome's loop has no call for GPUI. Nothing of Helium's or u
 | Site engine rules (`browser.settings.siteEngines`) | Supported | x64 with ChromeMain, switched to WebView2 and back in regular window | x64 with ChromeMain, switched to WebKitGTK and back under Xvfb |
 | Switching engines while running | Supported | Chromium, WebView2 and Ladybird on x64 | Chromium, WebKitGTK and Ladybird on x64 |
 | Manual [Picture in Picture](picture-in-picture.md) with the Chrome engine | Playing and paused, including reopen on Apple silicon | Playing and paused on x64, including Back to Tab and clean shutdown | Playing and paused on x64 under Xvfb |
-| Native plugin host | See [plugins](plugins.md) | Disabled pending [isolation checks](windows-plugin-sandbox.md) | Verified seccomp handshake and QuickJS request over file descriptor 3 |
+| Native plugin host | See [plugins](plugins.md) | [LPAC job and private pipes](windows-plugin-sandbox.md), tested on x64 | Verified seccomp handshake and QuickJS request over file descriptor 3 |
 | Ladybird beside the Chromium engine, switched while running | done (in the app's process) | done (its own process, built natively; `windows_check.py`'s `ladybird-*` steps) | done (its own process, `linux_check.py`'s `ladybird-*` steps) |
 | Quit: pages close, the engine's loop ends, no helper left | done | done (closing the window) | done |
 | Context menus, dialogs, panels over pages | the system's menus (`NSMenu`); alerts are OpenArc's cards as sheets (`OAAlert`, as `BrowserAlert`) | the shell's pop-ups (Windows 11 look, acrylic menus); alerts in OpenArc's card look | the shell's pop-ups (GNOME look); alerts in OpenArc's card look |
@@ -700,8 +700,8 @@ slot.
   [gpui-parity.md](gpui-parity.md) (its inventory, and **Where it stands** for the measured differences).
 - Custom builds that set a Sentry DSN used to send telemetry through `BrowserTelemetry`. The shell does not
   send usage analytics. Production builds leave the DSN empty.
-- The agent's `repl` ([agent-access.md](agent-access.md)) runs on macOS and Linux. On Linux the shell waits for
-  the plugin host's confinement handshake before sending any JavaScript. Windows has no verified isolated host.
+- The agent's `repl` ([agent-access.md](agent-access.md)) runs on macOS, Linux and Windows. Linux and Windows require
+  the plugin host's confinement handshake before sending JavaScript.
 - Ladybird applies Adaptive Dark Mode after loading. WebKit on macOS installs the script at document start
   in every frame while the feature is enabled.
 - A copy that never becomes the active app (`--parity-background`): its menu items stay disabled, and an

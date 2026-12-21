@@ -1746,8 +1746,8 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   `list-mobile-tabs` 0.4 %, `list-translate` 0.4 % (german.html in English in both), `list-left-split` 0.9 % (the empty pane
   and the command bar over it on the left in both), `list-left-split-open` 0.4 % (2026-12-10).
 - Plugins (`BrowserPlugins`, `BrowserPluginHost`; docs/plugins.md). GPUI: `crate::plugins` reads
-  `<config>/plugins`, keeps the Mac app's `plugins.json` and storage beside the profiles (approvals carry between the
-  interfaces), shows the consent panel (`openarc_native::plugins::consent`, the AppKit panel's title, lines and
+  `<config>/plugins`, keeps the Mac app's `plugins.json` and storage beside the profiles (Windows requires its own
+  approval), shows the consent panel (`openarc_native::plugins::consent`, the AppKit panel's title, lines and
   buttons) and starts `openarc-plugin-host` from the app's `Resources/bin` through the core's sandbox with the
   channel as descriptor 3; it answers every request the core allowed: `ui.toast`, `settings.get`, `tabs.list`,
   `tabs.open`, `tabs.group` (a Today folder), `tabs.move`, tab and navigation events, storage, secrets (Keychain
@@ -1771,8 +1771,8 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   nowhere and its view opened at the screen's corner, as both went to the active window; they now go over the
   frontmost browser window. `link.opening` is asked for each web link another app opens with the shell (below,
   **Links from other apps**). A plugin's theme takes its metrics, type and hidden parts as a folder's does (below,
-  **Theme**). Left: Linux and Windows have no sandbox for the host, so
-  plugins there stay off with the core's reason.
+  **Theme**). Linux now verifies a seccomp host and Windows uses a [private LPAC channel](windows-plugin-sandbox.md).
+  All three platforms broker plugin HTTP requests in the browser and check the manifest on redirects.
 
 ### Over the page
 
@@ -3172,7 +3172,7 @@ What the Mac app does and the shell on Windows and Linux had left out or stubbed
 Left on Windows and Linux, most valuable first: imported passwords and Chromium's sealed cookies
 (Windows' DPAPI key and `v10`, Linux's `v10`/`v11` keys, and a password store the import writes into); the Windows
 share window checked live; Open Page in WebKit and the engine per site (the preferences
-file has no dictionaries off the Mac); plugins (no sandbox for the host); Wayland; the calling app's icon in the agent's pill; sound effects; file-type icons, Quick Look and
+file has no dictionaries off the Mac); Wayland; the calling app's icon in the agent's pill; sound effects; file-type icons, Quick Look and
 "Open in <app>" in the downloads tray.
 
 ## The system's web view on Windows and Linux

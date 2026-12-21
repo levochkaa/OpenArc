@@ -160,7 +160,7 @@ contributions: changing any of them asks the person again; changing the version 
 | `state.events` | `tabs` (the tab list after each change), `navigation` (each tab's new address) |
 | `state.intents` | `open`, `group` (a Today folder), `move` (within the tab's section) |
 | `storage` | a private key-value store, 2 MB |
-| `secrets` | Keychain items of its own (a copy with a runtime suffix keeps its own), and secret settings |
+| `secrets` | Private items and secret settings in Keychain, Windows Credential Manager or Linux Secret Service, scoped to the runtime |
 | `network` | `net.fetch` to these hosts (`*.domain` included); a redirect off them is refused |
 
 `core_plugin_check_request` holds every request to these before the browser does anything; `ui.toast`,
@@ -209,25 +209,31 @@ openarc.on("navigation", ({ tabId, url }) => console.log(tabId, url));
 
 ### The host and its sandbox
 
-`openarc-plugin-host --main <file> --memory-mb N` (`Core/openarc-plugin-host`) runs one main in QuickJS (rquickjs):
+`openarc-plugin-host` (`Core/openarc-plugin-host`) runs one main in QuickJS (rquickjs):
 memory capped, a job longer than 5 s interrupted, lines over 8 MB dropped. The app ships it in
 `Contents/Resources/bin` (`script/rust_core.sh plugin-host`, the "Stage Plugin Host" phase; `sign_release_app.sh`
 signs it for releases).
 
-`PluginSandbox` (`Core/openarc-core/src/plugins.rs`) turns a launch request into the argv that confines the host:
+On Unix, `PluginSandbox` in `Core/openarc-core/src/plugins.rs` prepares the host arguments.
 
 - `SeatbeltSandbox` (macOS): `/usr/bin/sandbox-exec` with `SEATBELT_PROFILE`, deny by default, paths as `-D`
   parameters. The host reads the system's libraries, its own binary and the plugin's folder; no other files, no
   network, no programs.
-- `UnsupportedSandbox` (Linux, Windows): refuses with the reason rather than start the host unconfined.
-
-`core_plugin_launch_command(platform, request)` picks one.
-
-The [Windows isolation probe](windows-plugin-sandbox.md) tests a synthetic child and the QuickJS host’s fixed SDK and REPL diagnostics. Windows plugins stay off.
+- Linux checks the packaged host, confines QuickJS with seccomp and verifies its private greeting.
+- Windows uses a [native LPAC launcher](windows-plugin-sandbox.md) with private pipes, a process job and a
+  fresh package identity. It requires local approval even if the registry contains a Mac approval. The raw
+  launch command API cannot establish these protections and refuses Windows launches.
 
 ### The channel
 
-Descriptor 3 is a Unix socket pair, newline-delimited JSON both ways (`BrowserPluginHost`):
+The browser sends permitted HTTP requests on behalf of the plugin. On Windows and Linux it uses WinHTTP
+and libcurl with automatic redirects disabled. The core checks each address, accepts at most five redirects,
+and drops request headers across origins. It refuses a cross-origin body, a downgrade from HTTPS, URL
+credentials, and a GET or HEAD request with a body. A response must fit the 8 MiB channel limit including
+JSON escaping and framing. An oversized reply rejects the request without stopping the plugin.
+
+Unix uses a socket pair on descriptor 3. Windows uses separate read and write pipes.
+Both exchange newline-delimited JSON after platform setup.
 
 | Direction | Line |
 | --- | --- |
@@ -279,18 +285,17 @@ these modules directly instead of through UniFFI. Nothing in the core depends on
    can be skipped), the metrics onto its sidebar row height, spacing, radius and width, `type` onto its fonts,
    `layout.hide` onto its sidebar parts and `icons` onto its icon lookup. The values are already checked.
 4. **Plugins.**
-   - Read manifests with `plugins::read_manifest`, keep the same `plugins.json` (enabled, approved key, values) so a
-     person's approvals carry between shells, and show `plugins::consent_lines` in a consent dialog.
-   - Start the host with `plugins::sandbox(platform).command(&request)`; on Linux and Windows this refuses until a
-     sandbox implements `PluginSandbox` there (bubblewrap/seccomp, AppContainer). Pass a socket as descriptor 3 (on
-     Windows the host needs a named-pipe or handle variant of `CHANNEL_FD`).
+   - Read manifests with `plugins::read_manifest`. Keep the same `plugins.json` format (enabled, approved key, values).
+     Windows requires its own approval key. Show `plugins::consent_lines` in a consent dialog.
+   - Start the host through the platform launch path above. Publish Windows contributions only after a
+     verified launch and a ready main, or a successful probe for a manifest without a main.
    - Answer each request after `plugins::check_request`; the methods are the table above.
    - Render `plugins::read_view` trees with GPUI elements: `List`/`Section`/`Item` as a list with action buttons,
      `Detail` as Markdown, `Form`/`TextField`/`Toggle` as inputs, and send handler ids back as `view` calls.
    - Add commands to the command bar, toolbar items next to its page controls, tab menu items to its sidebar menu, and
      ask decide hooks where it opens tabs (`plugins::decision` reads the answer).
 
-The shell does this in `Desktop/openarc-shell/src/plugins.rs` on the Mac: the registry, the consent panel, the host
+The shell does this in `Desktop/openarc-shell/src/plugins.rs`: the registry, the consent panel, the host
 and its channel, the requests above, `openarc plugins` and Settings' switches and settings. What plugins add:
 
 - Views in a utility panel per plugin and view over the front browser window (`ui/plugin_view.rs`, as
@@ -308,6 +313,6 @@ and its channel, the requests above, `openarc plugins` and Settings' switches an
 
 ## Not covered yet
 
-- Plugins on Linux and Windows: the core has no sandbox there, so `PluginSandbox` refuses and every plugin stays off
-  with that reason, in both shells. Userscripts in Ladybird frames and before a Ladybird page has loaded.
+- When the headless runtime only has a file store, plugin secret operations fail without writing there.
+- Userscripts in Ladybird frames and before a Ladybird page has loaded.
 - Plugin pages (web views of the plugin's own files) and sidecar programs; JSX needs a bundler, as for userscripts.

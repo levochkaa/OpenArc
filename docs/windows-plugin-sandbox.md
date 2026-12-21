@@ -1,9 +1,32 @@
-# Windows plugin isolation probe
+# Windows plugin and REPL isolation
 
-Windows plugins stay off. The core rejects a launch even with a matching stored approval. The GPUI shell
-must keep commands, hooks, themes and other contributions inactive. The probe runs a copy of its own
-test executable and a separate copy of the QuickJS host with `--self-test`. Neither takes plugin or REPL
-input. The diagnostics cannot enable plugins or agent code execution.
+The GPUI shell launches the packaged `openarc-plugin-host.exe` through
+`openarc_native::plugin_sandbox::spawn`. An argument list alone cannot set up the job, token
+and private handles. The core therefore still refuses Windows requests for a raw launch command.
+The shell has no fallback to a desktop process. Missing files, an invalid token, unexpected network
+access or a failed handshake leave the plugin inactive. Stored approvals from other platforms do
+not grant access on Windows.
+
+## Launch and lifetime
+
+1. The parent selects the host beside the launcher, including when the shell is loaded from
+   `chrome-engine`. It creates a fresh LPAC profile and checks the suspended process before resume.
+   The staged image uses a static CRT. Paths must be on a fixed local NTFS volume. The parent holds
+   the path components while opening a file and rejects reparse points, extra hard links and streams.
+2. Only bootstrap and diagnostic handles are inherited. The parent duplicates two non-inheritable
+   pipe ends into the child and writes their values to the bootstrap handle as little-endian u64s.
+   The child checks its own confinement before reading them. Standard output cannot signal readiness.
+3. After the exact `openarc-lpac-v1\n` greeting on the private channel, the parent sends a little-endian
+   u32 length. Zero selects a session REPL. A plugin receives between one byte and 8 MiB
+   of UTF-8 source. No plugin path goes into the child. A declarative plugin completes the same handshake
+   and releases the job without executing a main.
+4. The normal newline-delimited JSON protocol follows. The shell checks each plugin request against
+   its current manifest. REPL requests retain the caller, session and profile checks. The initial
+   handshake and startup share a five-second deadline. Pipe writes run off the UI thread with a
+   five-second deadline. The queues are bounded and reserve room for ready and exit events.
+5. A timeout, failed handshake, disconnect or disable stops the job. The worker waits for termination
+   before removing the stage and profile. The quit observer signals all active jobs, including REPLs.
+   The operating system closes the job on a crash. Abrupt process termination can still skip file cleanup.
 
 ## Run on Windows
 
@@ -19,7 +42,10 @@ $env:CARGO_TARGET_DIR = Join-Path $env:TEMP ("plugin-check-" + [guid]::NewGuid()
 cargo test --offline --locked --manifest-path Core/Cargo.toml -p openarc-core --features bundled-sqlite --lib plugins::tests::
 cargo test --offline --locked --manifest-path Desktop/Cargo.toml -p openarc-native --test windows_plugin_sandbox
 cargo test --offline --locked --manifest-path Core/Cargo.toml -p openarc-plugin-host
+$previousFlags = $env:RUSTFLAGS
+$env:RUSTFLAGS = "-C target-feature=+crt-static"
 cargo build --offline --locked --manifest-path Core/Cargo.toml -p openarc-plugin-host
+$env:RUSTFLAGS = $previousFlags
 $probe = cargo test --offline --locked --manifest-path Desktop/Cargo.toml -p openarc-native --test windows_plugin_sandbox --no-run --message-format=json | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.target.name -eq 'windows_plugin_sandbox' -and $_.executable } | Select-Object -ExpandProperty executable
 if ($LASTEXITCODE -ne 0 -or @($probe).Count -ne 1) { throw "Missing or ambiguous probe executable" }
 Copy-Item "$env:CARGO_TARGET_DIR/debug/openarc-plugin-host.exe" (Split-Path $probe)
@@ -27,8 +53,8 @@ cargo test --offline --locked --manifest-path Desktop/Cargo.toml -p openarc-nati
 ```
 
 Require both Windows manifest tests, both portable tests, the local pipe round trip, desktop-token
-rejection and the host tests. All three live checks must pass (`probe::local_resources`, `probe::quickjs`,
-`probe::appcontainer`).
+rejection and the host tests. Run both ordinary and ignored cases. Include `probe::local_resources`, `probe::quickjs`,
+`probe::appcontainer`, `probe::source_handle` and `probe::packaged_channel`.
 Zero selected tests, an ignored probe, a timeout or an unavailable Windows API leave isolation unverified.
 Record the commit, Windows build, `rustc -vV`, architecture, native or emulated execution, exit codes and test
 output. Repeat on native x64 and ARM64. Check that no new `openarc-S-1-*` fixture or `probe.exe` process remains.
@@ -62,29 +88,33 @@ Dispose of the VM after collecting results.
   snippets, including an awaited value. Require both zero exit and the corresponding self-test message.
   These checks establish interpreter startup only. They do not exercise a browser channel.
 - The child can read its public marker but cannot write it. Reads and writes of synthetic profile,
-  other package, and All Application Packages markers must return `ERROR_ACCESS_DENIED`. The separate network
-  check repeats these assertions before attempting loopback. TCP connect
-  must return `WSAEACCES`. Missing files and refused or timed-out connections fail the test. The
-  parent requires a zero exit status and exactly one complete reply followed by EOF on the dedicated
-  pipe. Diagnostics cannot satisfy this check. On Windows x64 build 26300 `WSAStartup` returned 10107
-  before connect. This leaves network isolation unverified. Keep the capability list empty.
+  other package, and All Application Packages markers must return `ERROR_ACCESS_DENIED`.
+- `probe::source_handle` checks opened files including an alternate stream, a hard link and a junction.
+  `probe::packaged_channel` runs a plugin and a REPL concurrently, reuses a call ID on separate channels
+  and checks that stopping one leaves the other responsive.
 
-## Before enabling a host
+## Network check on Windows 11 build 26300 x64
 
-Keep the refusal on every unverified path. Never retry with ordinary AppContainer, a desktop token or a
-command line alone. A passing probe covers only the tested resources and machine.
+On the test machine, LPAC denies access before a TCP connection can be attempted.
+The parent requires access to the WinSock2 parameters and both catalog keys. It also checks that the
+package SID has no loopback exemption. The child requires access denied for querying values and
+enumerating subkeys on all three keys. It then requires `WSAStartup` to return 10107 and all four
+TCP/UDP socket attempts on IPv4 and IPv6 to fail with `WSANOTINITIALISED`. Any other result rejects
+startup on that machine. Error 10107 by itself never permits execution.
 
-1. Verify the packaged QuickJS host and DLL search path on both architectures. Give every launch a fresh SID.
-   Keep the browser profile, environment and plugin tree out of its ACLs. Validate opened files under a trusted
-   root, rejecting reparse points, hard links, alternate streams, remote paths and replacement races. A manifest
-   name check alone cannot establish containment. Pass only bounded source bytes to the verified process.
-2. Replace the Unix descriptor assumption with a Windows channel in the same host. Separate diagnostics from
-   RPC. Prevent unrelated concurrent spawns inheriting pipe ends. Bound frames and queues before allocation,
-   enforce deadlines, verify the peer before dispatch, and kill the job on disconnect, timeout or reload.
-   Check the manifest on every broker operation. Keep network forwarding disabled until separately verified.
-3. Test the packaged host against synthetic sibling directories, registry data, named IPC and handle leaks.
-   Include resources granted to All Restricted Application Packages. Check child creation, concurrent launches,
-   teardown, firewall and exemption changes, IPv4 and IPv6, UDP, DNS and private-network access in an isolated
-   lab. A loopback denial cannot establish a general network boundary.
-4. Verify local consent, imported approvals, a missing host and failed attestation in the integrated shell.
-   A failure must leave no running host or active contributions, including for manifests without a main file.
+The integration test separately verifies the listener from the parent using TCP and WinHTTP.
+The child cannot open WinHTTP on this build and no connection reaches the listener. This covers
+the tested APIs and host configuration. It does not establish how a different Windows build,
+a native ARM64 installation, or every network API behaves. The browser separately handles `net.fetch`
+through WinHTTP. A plugin can request only hosts the person approved, including each redirect.
+The child receives the result over the private channel and gains no networking capability.
+
+## Browser regression check
+
+Use an isolated profile and a new `OPENARC_SESSION`. Check `openarc repl 'const x=6; display(x*7)'`,
+a second call using `x`, a local page open/read and a reset. Verify `typeof x` becomes `undefined`.
+Decline a fixture plugin, then explicitly approve it and run its storage command twice. Disable it,
+remove the helper from this test copy, and check that both plugin activation and REPL fail. Restore
+the same file. List plugins twice and verify the plugin stays off. Explicitly enable it, start
+another REPL and close the browser with both hosts active. Compare package hashes before and after
+and check the private temp directory for residual stages.

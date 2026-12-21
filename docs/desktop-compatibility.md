@@ -1112,6 +1112,53 @@ docked tools, which own the frame corners along their edge.
   No real account was exercised.
 * The Windows x64 QuickJS self-test and local-resource checks ran inside
   LPAC. The network check failed at WSAStartup with 10107 before the
-  connection attempt. Keep plugins and REPL off on Windows. See
-  [Windows isolation checks](windows-plugin-sandbox.md) for the remaining
-  production host and ARM64 requirements.
+  connection attempt. That build still disabled plugins and REPL. The
+  December 21 check below covers the replacement launcher.
+
+### December 21, 2026 · Windows plugins and desktop REPL
+
+* Windows 11 x64 (build 26300), private desktop, Chromium, isolated data.
+  The [LPAC check](windows-plugin-sandbox.md) verifies the parent control,
+  child token and observed denials. The initial failure at Winsock startup
+  alone never counts as a pass. Both the REPL and an approved plugin ran
+  via the packaged helper. The REPL retained variables across calls and
+  reset them without closing its page. A missing helper blocked both.
+* On b5d109dd2, restoring the helper and listing plugins restarted a
+  failed activation. On a43e2bf86 the same two list calls left it off.
+  A subsequent explicit activation read the prior counter. 9ec46f2e5
+  also cleared the old missing-helper error. Normal exit with two active
+  hosts left zero staging directories. Windows ARM64 has a cross-build
+  of the launcher, DLL and helper, without this native runtime check.
+* On 7d5cd704f the Windows and Linux Chromium copies ran a fixture plugin
+  against a local HTTP server. A response too large after JSON encoding
+  was rejected. The next request followed a permitted redirect and returned
+  the expected status, header and body. A redirect to an unlisted host
+  failed before the server received it. Tests covered HEAD and the raw
+  response limit. Linux ran in Ubuntu 22.04.5 under WSL2 with Xvfb and
+  KWin. This exercises X11 and the system keyring in an isolated D-Bus
+  session, not a physical GPU.
+* On Linux the seccomp test sometimes confined its worker before thread
+  initialization. The original test process failed 191 of 200 starts.
+  After aca74149b all 200 attempts returned the expected code. The test
+  now waits for the worker just as the production host already did.
+* On macOS 26.7.1 arm64, the signed local release at 7d5cd704f passed
+  750 tests with 18 skipped and no failures. The isolated Chromium copy
+  exercised the REPL, the HTTP policy and the plugin secret API. The
+  background driver did not enter text into the inactive settings window.
+  In a focused Sequoia guest the same build accepted keyboard input,
+  returned the saved value to the plugin, masked it on reopening and
+  cleared it after Command+A and Backspace.
+* Tart guests on Apple Silicon ran Sonoma 14.8.7 (583f3a4ad) and
+  Sequoia 15.7.7 (b5d109dd2 and 7d5cd704f). Chromium, WebKit and Ladybird
+  ran local pages with JavaScript, Wasm and trusted pointer and keyboard
+  input. Each restored the URL and local storage after exit. Neither
+  alternate engine loaded Chromium. Signatures and four binary hashes
+  matched before and after each run. No crash reports appeared.
+* Two Ladybird captures need follow-up. On Sonoma a restored page had
+  reported ready but stayed white until the window gained focus. Two more
+  restores painted without activation. On Sequoia at 7d5cd704f an early
+  file URL capture was white. Selecting that tab and a fresh launch both
+  showed the page. All three background restores painted. These runs did
+  not establish a cause or a bound on time to first paint.
+* The Intel release cross-build at 7d5cd704f contained an x86_64 slice in
+  all 118 Mach-O files. Intel acceptance here covers compilation only.
