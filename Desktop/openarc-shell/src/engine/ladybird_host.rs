@@ -1103,6 +1103,22 @@ fn load_command(page: PageId, url: &str) -> Option<Value> {
     Some(json!({ "c": "load", "page": page, "url": url }))
 }
 
+/// Embed the resolved document in the create command. Other commands
+/// (such as Ladybird's settings) need the page to exist first.
+fn initial_load(create: &mut Value, page: PageId, url: &str) -> Option<Value> {
+    let load = load_command(page, url)?;
+    match load["c"].as_str() {
+        Some("load" | "html") => {
+            create["url"] = load["url"].clone();
+            if let Some(html) = load.get("html") {
+                create["html"] = html.clone();
+            }
+            None
+        }
+        _ => Some(load),
+    }
+}
+
 /// The engine the windows hold for Ladybird's pages on Linux.
 pub struct LadybirdHostEngine;
 
@@ -1124,22 +1140,10 @@ impl LadybirdHostEngine {
             "hidden": hidden,
             "private": private,
         });
-        match load_command(page, url) {
-            Some(Value::Object(load)) if load.get("c").and_then(Value::as_str) == Some("html") => {
-                command["url"] = load["url"].clone();
-                command["html"] = load["html"].clone();
-                host.send(command);
-            }
-            Some(Value::Object(load)) if load.get("c").and_then(Value::as_str) == Some("load") => {
-                command["url"] = Value::String(url.to_owned());
-                host.send(command);
-            }
-            other => {
-                host.send(command);
-                if let Some(other) = other {
-                    host.send(other);
-                }
-            }
+        let follow_up = initial_load(&mut command, page, url);
+        host.send(command);
+        if let Some(other) = follow_up {
+            host.send(other);
         }
         Some(page)
     }
@@ -1439,6 +1443,19 @@ fn picture(page: PageId, full: bool, fraction: [f64; 4], pixel_width: f64, done:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_tabs_use_the_same_history_document_as_existing_tabs() {
+        for url in ["openarc://history/", "chrome://history", "https://example.test/"] {
+            let mut create = json!({"c":"create", "page":1});
+            assert!(initial_load(&mut create, 1, url).is_none());
+            assert_eq!(create["url"], super::super::ladybird::document_url(url));
+            assert!(create.get("html").is_none());
+        }
+        let mut create = json!({"c":"create", "page":1});
+        assert_eq!(initial_load(&mut create, 1, "openarc://settings/").unwrap()["c"], "about");
+        assert!(create.get("url").is_none());
+    }
 
     #[test]
     fn a_restarted_host_gets_only_the_current_shortcuts_in_their_original_pass() {
