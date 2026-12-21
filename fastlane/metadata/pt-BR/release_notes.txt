@@ -1,1 +1,1 @@
-Novidade nesta versão: escolha o idioma do aplicativo em Configurações.
+O OpenArc agora funciona no iOS 15 e em versões posteriores. Junte ou afaste dois dedos para alternar entre uma grade de abas e uma pilha de cartões. Você também pode abrir o ChatGPT em uma aba, obter um resumo da página e escolher separadamente o mecanismo de busca e o serviço de IA.

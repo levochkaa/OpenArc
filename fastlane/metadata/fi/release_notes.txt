@@ -1,1 +1,1 @@
-Uutta tässä versiossa: valitse sovelluksen kieli asetuksista.
+OpenArc toimii nyt iOS 15:ssä ja uudemmissa versioissa. Vaihda välilehtiruudukon ja korttipinon välillä nipistämällä tai levittämällä kahta sormea. Voit myös avata ChatGPT:n välilehdessä, pyytää yhteenvedon sivusta ja valita hakukoneen ja tekoälypalvelun erikseen.

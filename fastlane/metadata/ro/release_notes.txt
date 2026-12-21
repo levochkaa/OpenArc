@@ -1,1 +1,1 @@
-Nou în această versiune: alegeți limba aplicației în Setări.
+OpenArc funcționează acum pe iOS 15 și versiunile ulterioare. Apropie sau depărtează două degete pentru a comuta între grila de file și teancul de carduri. Poți deschide ChatGPT într-o filă, obține un rezumat al paginii și alege separat motorul de căutare și serviciul AI.

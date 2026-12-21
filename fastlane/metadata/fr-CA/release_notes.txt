@@ -1,1 +1,1 @@
-Nouveau dans cette version : choisissez la langue de l'application dans Paramètres.
+OpenArc fonctionne désormais à partir d’iOS 15. Rapprochez ou écartez deux doigts pour passer de la grille d’onglets à la pile de cartes. Vous pouvez aussi ouvrir ChatGPT dans un onglet, obtenir un résumé de la page et choisir séparément votre moteur de recherche et votre service d’IA.

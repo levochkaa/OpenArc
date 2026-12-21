@@ -1,1 +1,1 @@
-Nytt i den här versionen: välj appens språk i Inställningar.
+OpenArc fungerar nu på iOS 15 och senare. Nyp ihop eller dra isär två fingrar för att växla mellan ett rutnät med flikar och en kortlek. Du kan också öppna ChatGPT i en flik, få en sammanfattning av sidan och välja sökmotor och AI-tjänst var för sig.

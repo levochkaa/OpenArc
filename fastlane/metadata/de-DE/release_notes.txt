@@ -1,1 +1,1 @@
-Neu in dieser Version: Wählen Sie die App-Sprache in den Einstellungen.
+OpenArc läuft jetzt ab iOS 15. Ziehe zwei Finger zusammen oder auseinander, um zwischen Tab-Raster und Kartenstapel zu wechseln. Du kannst ChatGPT in einem Tab öffnen, Seiten zusammenfassen lassen und Suchmaschine und KI-Dienst unabhängig voneinander auswählen.

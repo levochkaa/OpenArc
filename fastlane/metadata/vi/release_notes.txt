@@ -1,1 +1,1 @@
-Tính năng mới trong phiên bản này: chọn ngôn ngữ ứng dụng trong Cài đặt.
+OpenArc hiện chạy trên iOS 15 trở lên. Chụm hoặc tách hai ngón tay để chuyển giữa dạng lưới thẻ và dạng thẻ xếp chồng. Bạn cũng có thể mở ChatGPT trong một thẻ, xem bản tóm tắt trang và chọn riêng công cụ tìm kiếm và dịch vụ AI.

@@ -1,1 +1,1 @@
-Bu sürümdeki yenilik: Ayarlar'da uygulama dilini seçin.
+OpenArc artık iOS 15 ve sonraki sürümlerde çalışıyor. Sekme ızgarası ile kart destesi arasında geçiş yapmak için iki parmağınızı kıstırın veya açın. ChatGPT’yi bir sekmede açabilir, sayfa özeti alabilir ve arama motoru ile yapay zekâ hizmetini ayrı ayrı seçebilirsiniz.

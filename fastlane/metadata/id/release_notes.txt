@@ -1,1 +1,1 @@
-Yang baru di versi ini: pilih bahasa aplikasi di Pengaturan.
+OpenArc kini berjalan di iOS 15 dan versi lebih baru. Rapatkan atau renggangkan dua jari untuk beralih antara kisi tab dan tumpukan kartu. Anda juga bisa membuka ChatGPT di tab, mendapatkan ringkasan halaman, serta memilih mesin pencari dan layanan AI secara terpisah.

@@ -1,1 +1,1 @@
-Novo u ovoj verziji: odaberite jezik aplikacije u Postavkama.
+OpenArc sada radi na sustavu iOS 15 i novijim verzijama. Približite ili razmaknite dva prsta za prijelaz između mreže kartica i prikaza u snopu. Možete otvoriti ChatGPT u kartici, dobiti sažetak stranice te zasebno odabrati tražilicu i AI uslugu.

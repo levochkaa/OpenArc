@@ -17,6 +17,7 @@ settings:
   base:
     DEVELOPMENT_LANGUAGE: en
     MARKETING_VERSION: 0.5.15
+    "MARKETING_VERSION[sdk=iphone*]": 0.6.0
     CURRENT_PROJECT_VERSION: 38
     ARCHS: arm64
     # The Mac app is universal (Apple silicon and Intel), as are its engines and the GPUI shell's library; a Debug

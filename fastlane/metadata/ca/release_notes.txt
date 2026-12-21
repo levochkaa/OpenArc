@@ -1,1 +1,1 @@
-Novetat d'aquesta versió: trieu l'idioma de l'aplicació a Configuració.
+OpenArc ara funciona amb iOS 15 i versions posteriors. Ajunta o separa dos dits per alternar entre la quadrícula de pestanyes i la pila de targetes. També pots obrir ChatGPT en una pestanya, obtenir un resum de la pàgina i triar per separat el cercador i el servei d’IA.
