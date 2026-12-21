@@ -98,10 +98,48 @@ struct Entry {
 #[derive(Clone, Default, PartialEq)]
 struct Record {
     enabled: bool,
+    /// An explicit Windows activation is provisional until this exact attempt reaches ready.
+    /// Neither a concurrent registry save nor an older waiter can commit it.
+    #[cfg(any(windows, test))]
+    activating: Option<Rc<()>>,
     /// The manifest's approval key when the person approved it.
     approved: Option<String>,
     values: BTreeMap<String, String>,
     toggles: BTreeMap<String, bool>,
+}
+
+impl Record {
+    fn wants_host(&self) -> bool {
+        #[cfg(any(windows, test))]
+        if self.activating.is_some() {
+            return true;
+        }
+        self.enabled
+    }
+
+    #[cfg(any(windows, test))]
+    fn begin_activation(&mut self, attempt: &Rc<()>) {
+        self.enabled = false;
+        self.activating = Some(attempt.clone());
+    }
+
+    #[cfg(any(windows, test))]
+    fn finish_activation(&mut self, attempt: &Rc<()>, ready: bool) -> bool {
+        if !self.activating.as_ref().is_some_and(|current| Rc::ptr_eq(current, attempt)) {
+            return false;
+        }
+        self.activating = None;
+        self.enabled = ready;
+        ready
+    }
+
+    fn disable(&mut self) {
+        self.enabled = false;
+        #[cfg(any(windows, test))]
+        {
+            self.activating = None;
+        }
+    }
 }
 
 /// The person's plugins and the hosts that run them.
@@ -229,6 +267,8 @@ fn parse_registry(value: &Value) -> BTreeMap<String, Record> {
                 values.iter().filter_map(|(key, value)| Some((key.clone(), value.as_bool()?))).collect()
             });
             let record = Record {
+                #[cfg(any(windows, test))]
+                activating: None,
                 enabled: record.get("enabled").and_then(Value::as_bool).unwrap_or(false),
                 approved: record.get("approved").and_then(Value::as_str).map(str::to_owned),
                 values,
@@ -295,7 +335,7 @@ impl Plugins {
 
     fn can_start(&self, entry: &Entry, platform: CorePluginPlatform) -> bool {
         let (Some(manifest), Some(record)) = (&entry.manifest, self.registry.get(&entry.name)) else { return false };
-        record.enabled
+        record.wants_host()
             && record.approved.as_ref() == Some(&approval_key(manifest, platform))
             && match platform {
                 CorePluginPlatform::Linux => cfg!(target_os = "linux") && entry.problem.is_none(),
@@ -734,9 +774,17 @@ pub async fn enable(name: &str, cx: &AsyncApp) -> Result<(), String> {
             plugins.registry.entry(name.to_owned()).or_default().approved = Some(key);
         });
     }
+    #[cfg(windows)]
+    let attempt = Rc::new(());
     cx.update(|cx| {
         cx.update_global::<Plugins, _>(|plugins, _| {
-            plugins.registry.entry(name.to_owned()).or_default().enabled = true;
+            let record = plugins.registry.entry(name.to_owned()).or_default();
+            #[cfg(windows)]
+            record.begin_activation(&attempt);
+            #[cfg(not(windows))]
+            {
+                record.enabled = true;
+            }
             plugins.save_registry();
         });
         reload(cx);
@@ -747,8 +795,22 @@ pub async fn enable(name: &str, cx: &AsyncApp) -> Result<(), String> {
             host.stop();
         }
     }
+    #[cfg(windows)]
+    let enabled = cx.update(|cx| {
+        let ready = is_enabled(name, cx);
+        cx.update_global::<Plugins, _>(|plugins, _| {
+            let enabled =
+                plugins.registry.get_mut(name).is_some_and(|record| record.finish_activation(&attempt, ready));
+            if enabled {
+                plugins.save_registry();
+            }
+            enabled
+        })
+    });
+    #[cfg(target_os = "linux")]
+    let enabled = cx.update(|cx| is_enabled(name, cx));
     #[cfg(any(windows, target_os = "linux"))]
-    if !cx.update(|cx| is_enabled(name, cx)) {
+    if !enabled {
         return Err(format!("{name} could not start in the system sandbox."));
     }
     Ok(())
@@ -757,7 +819,7 @@ pub async fn enable(name: &str, cx: &AsyncApp) -> Result<(), String> {
 /// Turns a plugin off: everything it added goes at once.
 pub fn disable(name: &str, cx: &mut App) {
     cx.update_global::<Plugins, _>(|plugins, _| {
-        plugins.registry.entry(name.to_owned()).or_default().enabled = false;
+        plugins.registry.entry(name.to_owned()).or_default().disable();
         plugins.save_registry();
     });
     reload(cx);
@@ -1913,6 +1975,29 @@ mod tests {
         assert!(allows_fetch(&manifest, "https://img.cdn.example.test/picture"));
         assert!(!allows_fetch(&manifest, "https://other.example.test/data"));
         assert!(!allows_fetch(&manifest, ""));
+    }
+
+    #[test]
+    fn failed_or_superseded_activation_cannot_restart_on_list_or_relaunch() {
+        let mut registry = BTreeMap::from([("sample".to_owned(), Record::default())]);
+        let first = Rc::new(());
+        registry.get_mut("sample").unwrap().begin_activation(&first);
+        assert!(registry["sample"].wants_host());
+        assert!(!parse_registry(&registry_json(&registry))["sample"].wants_host());
+        let record = registry.get_mut("sample").unwrap();
+        assert!(!record.finish_activation(&first, false));
+        assert!(!record.wants_host());
+        let second = Rc::new(());
+        record.begin_activation(&second);
+        assert!(!record.finish_activation(&first, true));
+        assert!(!record.enabled);
+        record.disable();
+        assert!(!record.finish_activation(&second, true));
+        assert!(!record.wants_host());
+        let third = Rc::new(());
+        record.begin_activation(&third);
+        assert!(record.finish_activation(&third, true));
+        assert!(parse_registry(&registry_json(&registry))["sample"].enabled);
     }
 
     #[test]
