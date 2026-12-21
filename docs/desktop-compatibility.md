@@ -732,3 +732,28 @@ Keep the two Windows Chromium focus controls separate. After entering a query an
 a page, check the same field still accepts more text. Check both Escape and clicking the
 page outside the field. An action that only evaluates JavaScript can pass behind a stale
 command bar. Verify the page is visible in addition to checking the navigation history.
+
+## Window requests and restored input · 21 December 2026
+
+Test the OS launcher as well as shortcuts inside a running window. Start each series
+with separate data, then use the same data across a clean quit and relaunch. Record
+the active field, selected URL, HTTP request and window count. On X11 compare the
+stacking order with the focused XID and record which local test page receives a key.
+A successful GET can precede a tab disappearing when the previous window loses focus.
+
+| Build and environment | Action and expected result | Observed |
+| --- | --- | --- |
+| 324521044, Linux x64, GIO in WSL2 | Start the browser, a desktop action and a site app from paths containing field codes, shell punctuation and an equals sign. Replace a moved launcher and a conflicting desktop-specific HTTPS handler. | All 39 path probes passed. The active executable changed, and the image and mail handlers stayed intact. |
+| 5f79ef606, Xvfb with and without KWin, Chromium and WebKitGTK | Right-click a link in a regular or private window. Open it in another window, quit and restart. | Regular windows kept both tabs with independent selections. Private links stayed in private windows and did not restore. |
+| 9a37e9275, Linux x64, Xvfb with and without KWin | Request New Tab after restoring one or two pages. Type, dismiss, press a key, reopen and submit. Repeat after a private launch and a background CLI open. | All 16 Chromium restore checks passed. The visible page received the key in both configurations. A separate 44 launch checks passed on Chromium and WebKitGTK. |
+| 197f6aad7 checks on 9a37e9275, Linux Chromium, KWin | On the Peek fixture run page-menu-link-reopen, page-menu-link-window and page-menu-link-source together. Use the context menu and Return. Close the new window. | Peek stayed selected and the Green tab count rose by exactly one, including with another Green already present. |
+| 5e313a730, Windows 11 x64, 150%, isolated desktop | Launch and forward --new-window, --new-tab and --incognito with a URL, leaving the small window preference on. | All 12 combinations passed on Chromium and WebView2. Chromium continued to route ordinary links to small windows. |
+| 963d0419c, same Windows host | Send an ordinary URL twice to WebView2 and repeat with --new-tab and a URL. | One regular window showed the requested tabs without an empty field over the page. |
+| 1eb286e3e, Windows 11 ARM64 guest, QEMU/HVF | Run the unsigned NSIS installer and update it with the same package. Open HTML through the registered handler and uninstall. | All 486 files matched after each install. The registered path containing spaces loaded in Chromium. Removal kept the fixture profile. Signed version migration and physical ARM64 remain unverified. |
+| 9a37e9275, signed macOS 26.7.1 arm64 | Run the isolated smoke fixtures in Chromium, WebKit and Ladybird. | Respectively 28, 21 and 23 passed. No failures. Eight warnings cover notifications, passkeys and typing in plugin settings. Thirteen cases skipped across WebKit and Ladybird. |
+
+Keep the initial private window separate from the first regular window. When a desktop
+task creates a regular window, verify both the owner behind the field and the page
+receiving the next key after Escape. A popup can appear above a different window.
+Expect an external URL to replace an untouched startup prompt. A background agent
+opening a page must leave an in-progress query editable.
