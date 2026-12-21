@@ -725,26 +725,22 @@ impl ThemeEditor {
                 } else {
                     1.
                 };
-                let side = SWATCH * scale;
-                let center_x = (page_index as f32 - offset) * CLIP_WIDTH
-                    + SWATCH_FIRST_X
-                    + index as f32 * SWATCH_STRIDE
-                    + SWATCH / 2.;
-                let center_y = 4. + SWATCH / 2.;
+                let x = (page_index as f32 - offset) * CLIP_WIDTH + SWATCH_FIRST_X + index as f32 * SWATCH_STRIDE;
                 let id = SharedString::from(format!("browser.space-theme.swatch.{page_index}.{index}"));
                 let swatch = swatch.clone();
                 let pressed = swatch.clone();
                 let editor = cx.entity().downgrade();
                 row = row.child(
                     div()
+                        .scale_content(scale)
                         .id(id.clone())
                         .role(Role::Button)
                         .accessibility_id(id)
                         .aria_label(name.clone())
                         .absolute()
-                        .left(px(center_x - side / 2.))
-                        .top(px(center_y - side / 2.))
-                        .size(px(side))
+                        .left(px(x))
+                        .top(px(4.))
+                        .size(px(SWATCH))
                         .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                             if *hovered {
                                 this.hovered_swatch = Some(key);
@@ -773,7 +769,7 @@ impl ThemeEditor {
                             editor.update(cx, |this, cx| this.choose_swatch(pressed.clone(), cx)).ok();
                         })
                         .child(gpui::img(image.clone()).absolute().size_full())
-                        .child(div().absolute().size_full().rounded_full().border(px(2. * scale)).border_color(Rgba {
+                        .child(div().absolute().size_full().rounded_full().border(px(2.)).border_color(Rgba {
                             r: 0.,
                             g: 0.,
                             b: 0.,

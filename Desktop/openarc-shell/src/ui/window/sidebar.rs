@@ -157,24 +157,24 @@ struct RowLook {
 }
 
 /// The selected developer tab's dashed edge, inset by one point so both strokes stay inside the row.
-fn developer_border(width: Pixels, indent: Pixels, scale: f32) -> impl IntoElement {
+fn developer_border(width: Pixels, indent: Pixels) -> impl IntoElement {
     let height = theme::row_height();
     gpui::canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
             use gpui::{PathBuilder, point};
-            let left = bounds.left() + px(scale);
-            let right = bounds.right() - px(scale);
-            let top = bounds.top() + px(scale);
-            let bottom = bounds.bottom() - px(scale);
-            let radius = (theme::row_radius() * scale).min((right - left) / 2.).min((bottom - top) / 2.);
+            let left = bounds.left() + px(1.);
+            let right = bounds.right() - px(1.);
+            let top = bounds.top() + px(1.);
+            let bottom = bounds.bottom() - px(1.);
+            let radius = theme::row_radius().min((right - left) / 2.).min((bottom - top) / 2.);
             if left >= right || top >= bottom {
                 return;
             }
             for (color, dashed) in [(0x31290e, false), (0xf7ce46, true)] {
-                let mut border = PathBuilder::stroke(px(2. * scale));
+                let mut border = PathBuilder::stroke(px(2.));
                 if dashed {
-                    border = border.dash_array(&[px(6. * scale); 2]);
+                    border = border.dash_array(&[px(6.); 2]);
                 }
                 let r = point(radius, radius);
                 border.move_to(point(right - radius, bottom));
@@ -194,72 +194,54 @@ fn developer_border(width: Pixels, indent: Pixels, scale: f32) -> impl IntoEleme
         },
     )
     .absolute()
-    .left(width / 2. + (indent - width / 2.) * scale)
-    .top((height - height * scale) / 2.)
-    .w((width - indent).max(px(0.)) * scale)
-    .h(height * scale)
+    .left(indent)
+    .top_0()
+    .w((width - indent).max(px(0.)))
+    .h(height)
 }
 
 /// Lays out one row, scaled by `scale` about its middle as a press scales the AppKit row's layer.
 fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::Div> {
-    // Linux snaps glyphs and SVGs to device pixels. Paint the same resting layout
-    // throughout the spring, then scale its sprites together around the row center.
-    let (paint_scale, scale) = if cfg!(target_os = "linux") { (scale, 1.) } else { (1., scale) };
+    // Keep the resting layout and hit targets. Scale all painted children together,
+    // including controls appended by the caller, so glyphs keep their rasterisation.
     let height = theme::row_height();
-    let scaled = |x: Pixels| width / 2. + (x - width / 2.) * scale;
     let icon_x = look.indent + (theme::row_leading_column() - look.icon_size.width) / 2.;
-    let surface_left = scaled(look.fill_left.unwrap_or(look.indent));
+    let surface_left = look.fill_left.unwrap_or(look.indent);
     let caption_progress = look.caption.as_ref().map_or(0., |(_, progress)| *progress);
-    let surface_right = width - scaled(width);
-    let surface_top = height / 2. - height / 2. * scale;
-    let title_left = scaled(look.title_x);
-    let title_right = width - scaled(look.trailing);
+    let title_left = look.title_x;
+    let title_right = width - look.trailing;
     // The title's width at rest, where it is cut: to `trailing`, less the 2 pt a label keeps inside its frame's end
     // as at its start.
     let title_width = look.trailing - look.title_x - px(2.);
     let content = div()
         .absolute()
         .inset_0()
-        .scale_content(paint_scale)
         .when_some(look.fill, |row, fill| {
             row.child(
-                div()
-                    .absolute()
-                    .left(surface_left)
-                    .right(surface_right)
-                    .top(surface_top)
-                    .bottom(surface_top)
-                    .rounded(theme::row_radius() * scale)
-                    .bg(fill),
+                div().absolute().left(surface_left).right_0().top_0().bottom_0().rounded(theme::row_radius()).bg(fill),
             )
         })
         .when_some(look.icon_fill, |row, (fill, reaches_title)| {
             // The icon's column, 36 pt; on the tab shown it reaches on under the title.
             // One shape: the second half of a column reaching on has square corners, as AppKit's path.
             let column = theme::row_height();
-            let radius = theme::row_radius() * scale;
+            let radius = theme::row_radius();
             row.child(
                 div()
                     .absolute()
-                    .left(scaled(look.indent))
-                    .w(column * scale)
-                    .top(surface_top)
-                    .bottom(surface_top)
+                    .left(look.indent)
+                    .w(column)
+                    .top_0()
+                    .bottom_0()
                     .map(|shape| if reaches_title { shape.rounded_l(radius) } else { shape.rounded(radius) })
                     .bg(fill),
             )
         })
         .when_some(look.icon, |row, icon| {
-            let icon_width = look.icon_size.width * scale;
-            let icon_height = look.icon_size.height * scale;
+            let icon_width = look.icon_size.width;
+            let icon_height = look.icon_size.height;
             row.child(
-                div()
-                    .absolute()
-                    .left(scaled(icon_x + look.icon_size.width / 2.) - icon_width / 2.)
-                    .top((height - icon_height) / 2.)
-                    .w(icon_width)
-                    .h(icon_height)
-                    .child(icon),
+                div().absolute().left(icon_x).top((height - icon_height) / 2.).w(icon_width).h(icon_height).child(icon),
             )
         })
         .when_some(look.slash, |row, color| {
@@ -270,10 +252,10 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
                 svg()
                     .path(slash.path)
                     .absolute()
-                    .left(scaled(x))
-                    .top((height - px(15.) * scale) / 2.)
-                    .w(px(4.) * scale)
-                    .h(px(15.) * scale)
+                    .left(x)
+                    .top((height - px(15.)) / 2.)
+                    .w(px(4.))
+                    .h(px(15.))
                     .text_color(color),
             )
         })
@@ -283,14 +265,14 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
                     .absolute()
                     .left(title_left)
                     .right(title_right)
-                    .top((height - px(17.) * scale) / 2. - px(7.5) * progress + px(17.) + px(13.) * (1. - progress))
-                    .h(px(13.) * scale)
+                    .top((height - px(17.)) / 2. - px(7.5) * progress + px(17.) + px(13.) * (1. - progress))
+                    .h(px(13.))
                     .opacity(progress)
                     .whitespace_nowrap()
                     .text_size(px(10.5))
                     .font_weight(gpui::FontWeight::MEDIUM)
                     .text_color(look.caption_color)
-                    .child(super::row_title::row_title(caption, title_width, scale, px(13.) * scale)),
+                    .child(super::row_title::row_title(caption, title_width, px(13.))),
             )
         })
         .child(
@@ -298,28 +280,23 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
                 .absolute()
                 .left(title_left)
                 .right(title_right)
-                .top((height - px(17.) * scale) / 2. - px(7.5) * caption_progress)
-                .h(px(17.) * scale)
+                .top((height - px(17.)) / 2. - px(7.5) * caption_progress)
+                .h(px(17.))
                 .whitespace_nowrap()
                 .when_some(theme::row_font_family(), |title, family| title.font_family(family))
                 .when(look.semibold, |title| title.font_weight(gpui::FontWeight::SEMIBOLD))
                 .text_color(look.title_color)
                 .map(|title| match look.title_field {
-                    Some(field) => title
-                        .overflow_hidden()
-                        .text_size(look.title_size * scale)
-                        .line_height(px(17.) * scale)
-                        .child(field),
+                    Some(field) => title.overflow_hidden().text_size(look.title_size).line_height(px(17.)).child(field),
                     // Cut where it is cut at rest and drawn smaller with the row, as the row's layer scales it.
                     None => title.text_size(look.title_size).child(super::row_title::row_title(
                         look.title,
                         title_width,
-                        scale,
-                        px(17.) * scale,
+                        px(17.),
                     )),
                 }),
         );
-    div().id(look.id).relative().flex_none().w_full().h(height).child(content)
+    div().scale_content(scale).id(look.id).relative().flex_none().w_full().h(height).child(content)
 }
 
 /// A closed tab's row as it showed, without its controls, while it fades out.
@@ -718,18 +695,16 @@ impl BrowserWindow {
                 tip.caption = Some(name.into());
                 let size = if tile_width < px(56.) && !next.joinable { 9. } else { 10.5 };
                 div()
-                    .text_size(px(size) * scale)
-                    .line_height(px(13.) * scale)
+                    .text_size(px(size))
+                    .line_height(px(13.))
                     .text_color(theme.secondary_text)
                     .font_weight(gpui::FontWeight::MEDIUM)
                     .whitespace_nowrap()
                     .child(when)
             });
             let control = match meeting.filter(|next| next.joinable).and_then(|next| next.event.join_url) {
-                Some(url) => Self::calendar_join_button(&tab_id, url, scale, cx).into_any_element(),
-                None => {
-                    div().flex().items_center().justify_center().size(icon_size * scale).child(icon).into_any_element()
-                }
+                Some(url) => Self::calendar_join_button(&tab_id, url, cx).into_any_element(),
+                None => div().flex().items_center().justify_center().size(icon_size).child(icon).into_any_element(),
             };
             let dragged = DraggedTab {
                 incognito: self.is_incognito(),
@@ -766,6 +741,7 @@ impl BrowserWindow {
                 });
             tiles.push(
                 div()
+                    .scale_content(scale)
                     .id(id.clone())
                     .role(Role::Button)
                     .accessibility_id(id.clone())
@@ -783,17 +759,14 @@ impl BrowserWindow {
                     .child(
                         div()
                             .absolute()
-                            .left(tile_width * (1. - scale) / 2.)
-                            .top(side * (1. - scale) / 2.)
-                            .w(tile_width * scale)
-                            .h(side * scale)
-                            .rounded(theme::row_radius() * scale)
+                            .inset_0()
+                            .rounded(theme::row_radius())
                             .bg(if hovered { theme.current_url_row_hover } else { theme.current_url_row })
                             .flex()
                             .items_center()
                             .justify_center()
                             .flex_col()
-                            .gap(px(2.) * scale)
+                            .gap(px(2.))
                             .children(caption)
                             .child(control),
                     )
@@ -1986,12 +1959,7 @@ impl BrowserWindow {
         cx.notify();
     }
 
-    fn calendar_join_button(
-        tab_id: &str,
-        url: String,
-        scale: f32,
-        cx: &mut Context<Self>,
-    ) -> gpui::Stateful<gpui::Div> {
+    fn calendar_join_button(tab_id: &str, url: String, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let tab_id = tab_id.to_owned();
         let join_id = format!("browser.sidebar.calendar-join.{tab_id}");
         div()
@@ -1999,15 +1967,15 @@ impl BrowserWindow {
             .role(Role::Button)
             .accessibility_id(join_id)
             .aria_label(t("browser.calendar.join"))
-            .w(JOIN_WIDTH * scale)
-            .h(JOIN_HEIGHT * scale)
-            .rounded(px(6.) * scale)
+            .w(JOIN_WIDTH)
+            .h(JOIN_HEIGHT)
+            .rounded(px(6.))
             .bg(theme::accent_color())
             .flex()
             .items_center()
             .justify_center()
             .whitespace_nowrap()
-            .text_size(px(11.) * scale)
+            .text_size(px(11.))
             .font_weight(gpui::FontWeight::SEMIBOLD)
             .text_color(gpui::white())
             .child(t("browser.calendar.join"))
@@ -2055,9 +2023,6 @@ impl BrowserWindow {
             width - theme::CLOSE_BUTTON_TRAILING_PADDING - theme::CLOSE_BUTTON_SIZE
         };
         let (motion, scale) = row_press(&id, window, cx);
-        // The row's controls are its subviews in AppKit: its press scales them with it about its middle.
-        let pressed_x = move |x: Pixels| width / 2. + (x - width / 2.) * scale;
-        let pressed_y = move |y: Pixels| theme::row_height() / 2. + (y - theme::row_height() / 2.) * scale;
         // A pinned tab away from its page splits its hover in two: over its icon, "Back to Pinned URL" and a press
         // that goes back there; over its title, the row. The slash between them goes while hovered, except over the
         // title of the tab shown.
@@ -2099,7 +2064,7 @@ impl BrowserWindow {
             chrome_button_hovered(
                 SharedString::from(format!("browser.sidebar.close-tab.{tab_id}")),
                 if tab.is_pinned() && !remove_pin { "drawn.minus" } else { "drawn.xmark" },
-                ButtonStyle { scale, swallows_press: true, ..ButtonStyle::sidebar_close(theme) },
+                ButtonStyle { swallows_press: true, ..ButtonStyle::sidebar_close(theme) },
                 PressEffect::None,
                 true,
                 theme,
@@ -2112,8 +2077,8 @@ impl BrowserWindow {
             .aria_label(t("browser.tab.close_action"))
             .child(tooltip::anchor(&self.tooltips.anchors, close_tip_id.clone()))
             .absolute()
-            .left(pressed_x(close_x))
-            .top(pressed_y((theme::row_height() - theme::CLOSE_BUTTON_SIZE) / 2.))
+            .left(close_x)
+            .top((theme::row_height() - theme::CLOSE_BUTTON_SIZE) / 2.)
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 this.closed_under_pointer = Some(std::time::Instant::now());
@@ -2141,7 +2106,7 @@ impl BrowserWindow {
             chrome_button_hovered(
                 share_tip_id.clone(),
                 "rectangle.on.rectangle",
-                ButtonStyle { scale, swallows_press: true, ..ButtonStyle::sidebar_close(theme) },
+                ButtonStyle { swallows_press: true, ..ButtonStyle::sidebar_close(theme) },
                 PressEffect::None,
                 true,
                 theme,
@@ -2154,8 +2119,8 @@ impl BrowserWindow {
             .aria_label(label)
             .child(tooltip::anchor(&self.tooltips.anchors, share_tip_id))
             .absolute()
-            .left(pressed_x(share_x))
-            .top(pressed_y((theme::row_height() - theme::CLOSE_BUTTON_SIZE) / 2.))
+            .left(share_x)
+            .top((theme::row_height() - theme::CLOSE_BUTTON_SIZE) / 2.)
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 this.share_tab_instead(&share_tab, window, cx);
@@ -2214,12 +2179,7 @@ impl BrowserWindow {
             chrome_button(
                 SharedString::from(format!("browser.sidebar.{name}-tab.{tab_id}")),
                 if muted { "speaker.slash.fill" } else { "speaker.wave.2.fill" },
-                ButtonStyle {
-                    size: MUTE_BUTTON_SIZE,
-                    scale,
-                    swallows_press: true,
-                    ..ButtonStyle::sidebar_close(theme)
-                },
+                ButtonStyle { size: MUTE_BUTTON_SIZE, swallows_press: true, ..ButtonStyle::sidebar_close(theme) },
                 PressEffect::None,
                 true,
                 theme,
@@ -2230,8 +2190,8 @@ impl BrowserWindow {
             .accessibility_id(format!("browser.sidebar.{name}-tab.{tab_id}"))
             .aria_label(if muted { ts("browser.tab.unmute_action") } else { ts("browser.tab.mute_action") })
             .absolute()
-            .left(pressed_x(label_x - px(1.)))
-            .top(pressed_y((theme::row_height() - MUTE_BUTTON_SIZE) / 2.))
+            .left(label_x - px(1.))
+            .top((theme::row_height() - MUTE_BUTTON_SIZE) / 2.)
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 this.set_tab_muted(&speaker_id, !muted, cx);
@@ -2317,7 +2277,7 @@ impl BrowserWindow {
         .role(Role::Button)
         .accessibility_id(id)
         .aria_label(title)
-        .when(selected && developer_host.is_some(), |row| row.child(developer_border(width, indent, scale)))
+        .when(selected && developer_host.is_some(), |row| row.child(developer_border(width, indent)))
         .children(sweep.map(|progress| {
             let title_left = label_x + px(2.) + if speaker.is_some() { MUTE_BUTTON_SIZE - px(1.) } else { px(0.) };
             Self::render_sweep(progress, title_left, width - trailing)
@@ -2348,27 +2308,20 @@ impl BrowserWindow {
             };
             div()
                 .absolute()
-                .left(pressed_x(close_x + PEEK_BADGE_INSET))
-                .top(pressed_y((theme::row_height() - PEEK_BADGE_SIZE) / 2.))
-                .size(PEEK_BADGE_SIZE * scale)
-                .rounded(PEEK_BADGE_SIZE * scale / 2.)
+                .left(close_x + PEEK_BADGE_INSET)
+                .top((theme::row_height() - PEEK_BADGE_SIZE) / 2.)
+                .size(PEEK_BADGE_SIZE)
+                .rounded(PEEK_BADGE_SIZE / 2.)
                 .bg(theme.row_hover)
-                .child(
-                    div()
-                        .absolute()
-                        .left(px(3.) * scale)
-                        .top(px(3.) * scale)
-                        .size((PEEK_BADGE_SIZE - px(6.)) * scale)
-                        .child(icon),
-                )
+                .child(div().absolute().left(px(3.)).top(px(3.)).size(PEEK_BADGE_SIZE - px(6.)).child(icon))
         }))
         // A drag resting on the row's middle offers a split: the half the tab will take shows.
         .children(self.split_drop_halves(tab_id, indent, width, theme))
         // Unread mail on a Gmail tab: a red dot 8 pt across, 4 pt in from the row's trailing and bottom edges.
         .when(self.unread_mail(tab_id) > 0, |row| {
-            let dot = px(8.) * scale;
-            let inset = width - pressed_x(width - px(4.));
-            let bottom = theme::row_height() - pressed_y(theme::row_height() - px(4.));
+            let dot = px(8.);
+            let inset = px(4.);
+            let bottom = px(4.);
             row.child(div().absolute().right(inset).bottom(bottom).size(dot).rounded(dot / 2.).bg(if theme.dark {
                 gpui::rgb(0xFF453A)
             } else {
@@ -2415,10 +2368,10 @@ impl BrowserWindow {
         .children(share)
         .children(close)
         .children(join.map(|url| {
-            Self::calendar_join_button(tab_id, url, scale, cx)
+            Self::calendar_join_button(tab_id, url, cx)
                 .absolute()
-                .left(pressed_x(join_x))
-                .top(pressed_y((theme::row_height() - JOIN_HEIGHT) / 2.))
+                .left(join_x)
+                .top((theme::row_height() - JOIN_HEIGHT) / 2.)
         }))
         .child(tooltip::anchor(&self.tooltips.anchors, hover_id.clone()))
         .on_hover(cx.listener({
@@ -2839,11 +2792,9 @@ impl BrowserWindow {
         );
         let glyph = (!downloading)
             .then(|| {
-                let press = crate::ui::chrome_button::press_scale("browser.sidebar.library", &action, window, cx);
                 self.library_glyph.image(
                     theme.sidebar_chrome_foreground,
                     theme.sidebar_chrome_pressed_foreground,
-                    press,
                     window,
                 )
             })

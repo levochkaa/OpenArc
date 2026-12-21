@@ -167,10 +167,8 @@ impl Render for FindBar {
             pressed_foreground: None,
             disabled_foreground: Some(theme.find_bar_control_disabled),
             pressed_scale: 1.,
-            compresses_background: true,
             hover_curve: Curve::HOVER,
             press_curve: Curve::PRESS,
-            scale: 1.,
             swallows_press: false,
         };
         let centered = |center_inset: f32| WIDTH - px(center_inset) - px(11.);

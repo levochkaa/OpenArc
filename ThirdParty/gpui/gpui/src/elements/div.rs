@@ -103,8 +103,8 @@ pub struct Div {
 }
 
 impl Div {
-    /// Scale child sprites and quads around the center at paint time. Layout,
-    /// hit boxes, clipping and other primitive types stay at their resting size.
+    /// Scale painted child content and its local clips around the center.
+    /// Layout, hit boxes, native views and video surfaces keep their original bounds.
     pub fn scale_content(mut self, scale: f32) -> Self {
         self.content_scale = scale;
         self

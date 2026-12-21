@@ -1366,52 +1366,50 @@ impl PipOverlay {
             Style::Bar => 6.,
             _ => height / 2.,
         };
-        #[cfg(target_os = "linux")]
-        if let Some(shapes) = &mut self.shapes {
-            shapes.push((rect, radius));
-        }
         // A press shrinks the key about its middle: its frame, corners, symbol and title.
         let scale = self.key_scales.get(key.id).map_or(1., Animated::value);
         if self.key_scales.get(key.id).is_some_and(Animated::is_running) {
             window.request_animation_frame();
         }
-        let origin = (origin.0 + width * (1. - scale) / 2., origin.1 + height * (1. - scale) / 2.);
-        let (width, height) = (width * scale, height * scale);
+        #[cfg(target_os = "linux")]
+        if let Some(shapes) = &mut self.shapes {
+            // Without a compositor the opaque X11 backdrop must follow the painted key.
+            shapes.push((Bounds::centered_at(rect.center(), rect.size.map(|v| v * scale)), radius * scale));
+        }
+        let frame = div()
+            .absolute()
+            .left(rect.origin.x)
+            .top(rect.origin.y)
+            .w(rect.size.width)
+            .h(rect.size.height)
+            .scale_content(scale);
         let (rest, active) = key.style.alphas();
         let (rest, hover, pressed) = match key.fill {
             Some(fill) => (fill, gpui::Rgba { a: 0.9, ..fill }, gpui::Rgba { a: 0.75, ..fill }),
             None => (key_white(rest), key_white(active), key_white(active)),
         };
         let icon = symbol(key.symbol, key.style.point_size(), Weight::Semibold);
-        let icon_element = svg()
-            .path(icon.path.clone())
-            .w(icon.size.width * scale)
-            .h(icon.size.height * scale)
-            .flex_none()
-            .text_color(gpui::white());
+        let icon_element =
+            svg().path(icon.path.clone()).w(icon.size.width).h(icon.size.height).flex_none().text_color(gpui::white());
         let mut button = div()
             .id(key.id)
             .role(Role::Button)
             .accessibility_id(SharedString::from(format!("browser.picture-in-picture.{}", key.id)))
             .aria_label(key.title)
-            .absolute()
-            .left(px(origin.0))
-            .top(px(origin.1))
-            .w(px(width))
-            .h(px(height))
-            .rounded(px(radius * scale))
+            .size_full()
+            .rounded(px(radius))
             .bg(rest)
             .flex()
             .items_center();
         if key.shows_title {
             button = button
-                .child(div().w(px(key.padding() * scale)).flex_none())
-                .child(div().w(px(ICON_WIDTH * scale)).flex().justify_center().flex_none().child(icon_element))
-                .child(div().w(px(TITLE_GAP * scale)).flex_none())
+                .child(div().w(px(key.padding())).flex_none())
+                .child(div().w(px(ICON_WIDTH)).flex().justify_center().flex_none().child(icon_element))
+                .child(div().w(px(TITLE_GAP)).flex_none())
                 .child(
                     div()
-                        .pl(px(2. * scale))
-                        .text_size(px(12. * scale))
+                        .pl(px(2.))
+                        .text_size(px(12.))
                         .font_weight(FontWeight::MEDIUM)
                         .whitespace_nowrap()
                         .overflow_hidden()
@@ -1421,7 +1419,7 @@ impl PipOverlay {
             button = button.justify_center().child(icon_element);
         }
         if !key.enabled {
-            return button.opacity(0.4).into_any_element();
+            return frame.child(button.opacity(0.4)).into_any_element();
         }
         let command = key.command;
         let run = move |this: &mut Self, cx: &mut Context<Self>| {
@@ -1433,15 +1431,18 @@ impl PipOverlay {
             cx.notify();
         };
         let entity = cx.entity().downgrade();
-        button
-            .hover(move |style| style.bg(hover))
-            .active(move |style| style.bg(pressed))
-            .on_click(cx.listener(move |this, _, _, cx| run(this, cx)))
-            // A press from assistive technology works the key alone, as a button's does: no click goes through the
-            // window, so the pointer's idle timer is left as it was.
-            .on_a11y_action(gpui::accesskit::Action::Click, move |_, _, cx| {
-                entity.update(cx, |this, cx| run(this, cx)).ok();
-            })
+        frame
+            .child(
+                button
+                    .hover(move |style| style.bg(hover))
+                    .active(move |style| style.bg(pressed))
+                    .on_click(cx.listener(move |this, _, _, cx| run(this, cx)))
+                    // A press from assistive technology works the key alone, as a button's does: no click goes through the
+                    // window, so the pointer's idle timer is left as it was.
+                    .on_a11y_action(gpui::accesskit::Action::Click, move |_, _, cx| {
+                        entity.update(cx, |this, cx| run(this, cx)).ok();
+                    }),
+            )
             .into_any_element()
     }
 

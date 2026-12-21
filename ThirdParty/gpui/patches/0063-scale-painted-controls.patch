@@ -1,0 +1,112 @@
+Compose pressed controls with sprite rotations, local clips, paths, shadows and underlines.
+
+diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
+index a59f2e29b..12fe8fe93 100644
+--- a/gpui/src/elements/div.rs
++++ b/gpui/src/elements/div.rs
+@@ -103,8 +103,8 @@ pub struct Div {
+ }
+
+ impl Div {
+-    /// Scale child sprites and quads around the center at paint time. Layout,
+-    /// hit boxes, clipping and other primitive types stay at their resting size.
++    /// Scale painted child content and its local clips around the center.
++    /// Layout, hit boxes, native views and video surfaces keep their original bounds.
+     pub fn scale_content(mut self, scale: f32) -> Self {
+         self.content_scale = scale;
+         self
+diff --git a/gpui/src/path.rs b/gpui/src/path.rs
+index 36bc990ad..22ad5feae 100644
+--- a/gpui/src/path.rs
++++ b/gpui/src/path.rs
+@@ -428,6 +428,17 @@ impl Path {
+         }
+     }
+
++    // Transform the outline before binning. Only the endpoints include the
++    // translation, since a and b are the quadratic and linear coefficients.
++    pub(crate) fn scale_content(&mut self, offset: Point<f32>, scale: f32) {
++        for curve in Arc::make_mut(&mut self.curves) {
++            curve.p0 = curve.p0 * scale + offset;
++            curve.p1 = curve.p1 * scale + offset;
++            curve.a = curve.a * scale;
++            curve.b = curve.b * scale;
++        }
++    }
++
+     pub(crate) fn even_odd(&self) -> bool {
+         self.even_odd
+     }
+diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
+index cb82044b2..c8e485632 100644
+--- a/gpui/src/scene.rs
++++ b/gpui/src/scene.rs
+@@ -680,9 +680,36 @@ impl Primitive {
+     // Scale the final raster bounds, before computing layer overlap. In particular the
+     // text system keeps the same glyph advances, hints and subpixel variants.
+     fn scale_content(&mut self, offset: Point<ScaledPixels>, scale: f32) {
++        // A rotated sprite already has a pivot in window coordinates. Apply the
++        // parent transform last so its center moves with the rest of the row.
++        let outer = |local| {
++            TransformationMatrix::unit()
++                .translate(offset)
++                .scale(crate::size(scale, scale))
++                .compose(local)
++        };
+         let bounds = match self {
+-            Self::MonochromeSprite(sprite) => &mut sprite.bounds,
+-            Self::SubpixelSprite(sprite) => &mut sprite.bounds,
++            Self::MonochromeSprite(sprite) => {
++                sprite.transformation = outer(sprite.transformation);
++                return;
++            }
++            Self::SubpixelSprite(sprite) => {
++                sprite.transformation = outer(sprite.transformation);
++                return;
++            }
++            Self::Shadow(shadow) => {
++                shadow.blur_radius *= scale;
++                shadow.corner_radii = shadow.corner_radii.map(|r| *r * scale);
++                shadow.shape_corner_radii = shadow.shape_corner_radii.map(|r| *r * scale);
++                shadow.shape_bounds.origin = shadow.shape_bounds.origin * scale + offset;
++                shadow.shape_bounds.size *= scale;
++                &mut shadow.bounds
++            }
++            Self::Underline(line) => {
++                line.wave_thickness *= scale;
++                line.thickness *= scale;
++                &mut line.bounds
++            }
+             Self::PolychromeSprite(sprite) => {
+                 sprite.corner_radii = sprite.corner_radii.map(|r| *r * scale);
+                 &mut sprite.bounds
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 21112083a..b513c652b 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -4966,6 +4966,14 @@ impl Window {
+     ) -> R {
+         self.invalidator.debug_assert_paint_or_prepaint();
+         if let Some(mask) = mask {
++            // Transform only clips introduced inside a scaled subtree. Ancestor
++            // clips, including the scroll viewport, stay in window coordinates.
++            let mut mask = mask;
++            if let Some((offset, scale)) = self.next_frame.scene.content_scale {
++                let origin = offset.map(|v| px(v.0 / self.scale_factor()));
++                mask.bounds.origin = mask.bounds.origin * scale + origin;
++                mask.bounds.size *= scale;
++            }
+             let mask = mask.intersect(&self.content_mask());
+             self.content_mask_stack.push(mask);
+             let result = f(self);
+@@ -5630,6 +5638,10 @@ impl Window {
+         let content_mask = self.content_mask();
+         let opacity = self.element_opacity();
+         let color: Background = color.into();
++        let mut path = path;
++        if let Some((offset, scale)) = self.next_frame.scene.content_scale {
++            path.scale_content(offset.map(|v| v.0 / scale_factor), scale);
++        }
+         self.next_frame.scene.insert_primitive(PaintedPath::new(
+             path,
+             scale_factor,

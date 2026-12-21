@@ -1488,13 +1488,13 @@ impl CommandBar {
             window.request_animation_frame();
         }
         let k = 1. - (1. - ANSWER_PRESSED_SCALE) * self.answer_press.value();
-        let height = ANSWER_HEIGHT * k;
+        let height = ANSWER_HEIGHT;
         let tile = div()
             .absolute()
-            .left(px(11.) * k)
-            .top((height - px(44.) * k) / 2.)
-            .size(px(44.) * k)
-            .rounded(px(9.) * k)
+            .left(px(11.))
+            .top((height - px(44.)) / 2.)
+            .size(px(44.))
+            .rounded(px(9.))
             .overflow_hidden()
             .bg(answer_tile_color(answer.kind))
             .map(|tile| match &self.answer_picture {
@@ -1503,21 +1503,18 @@ impl CommandBar {
                     // Scaled into the tile's middle 22 pt, as the AppKit tile fits its symbol.
                     svg()
                         .path(glyph.path.clone())
-                        .w(fitted(glyph.size, 22.).width * k)
-                        .h(fitted(glyph.size, 22.).height * k)
+                        .w(fitted(glyph.size, 22.).width)
+                        .h(fitted(glyph.size, 22.).height)
                         .text_color(gpui::white()),
                 ),
             });
-        let text_left = px(11. + 44. + 12. + 2.) * k;
+        let text_left = px(11. + 44. + 12. + 2.);
         // AppKit sizes the source's label to its text plus 4 pt, at most 140, 8 pt before the action's symbol.
-        let source_right = px(14. + 14. + 8. + 2.) * k;
+        let source_right = px(14. + 14. + 8. + 2.);
         let face = div()
             .absolute()
-            .left(gpui::relative((1. - k) / 2.))
-            .right(gpui::relative((1. - k) / 2.))
-            .top((ANSWER_HEIGHT - height) / 2.)
-            .h(height)
-            .rounded(px(10.) * k)
+            .inset_0()
+            .rounded(px(10.))
             .bg(if self.answer_selected() { theme.command_bar_suggestion_selected } else { resting })
             .group_hover(ANSWER_ID, |style| style.bg(theme.command_bar_suggestion_selected))
             .child(tile)
@@ -1525,14 +1522,14 @@ impl CommandBar {
                 div()
                     .absolute()
                     .left(text_left)
-                    .right(source_right + px(12.) * k)
-                    .top(height / 2. - px(24.) * k)
-                    .h(px(25.) * k)
+                    .right(source_right + px(12.))
+                    .top(height / 2. - px(24.))
+                    .h(px(25.))
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .text_ellipsis()
-                    .text_size(px(20.) * k)
-                    .line_height(px(24.) * k)
+                    .text_size(px(20.))
+                    .line_height(px(24.))
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(theme.primary_text)
                     .child(answer.title.clone()),
@@ -1541,14 +1538,14 @@ impl CommandBar {
                 div()
                     .absolute()
                     .left(text_left)
-                    .right(source_right + px(12.) * k)
-                    .top(height / 2. + px(3.) * k)
-                    .h(px(16.) * k)
+                    .right(source_right + px(12.))
+                    .top(height / 2. + px(3.))
+                    .h(px(16.))
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .text_ellipsis()
-                    .text_size(px(12.) * k)
-                    .line_height(px(15.) * k)
+                    .text_size(px(12.))
+                    .line_height(px(15.))
                     .font_weight(gpui::FontWeight::MEDIUM)
                     .text_color(theme.secondary_text)
                     .child(answer.subtitle.clone()),
@@ -1557,14 +1554,14 @@ impl CommandBar {
                 div()
                     .absolute()
                     .right(source_right)
-                    .top((height - px(15.) * k) / 2.)
-                    .h(px(15.) * k)
-                    .max_w(px(136.) * k)
+                    .top((height - px(15.)) / 2.)
+                    .h(px(15.))
+                    .max_w(px(136.))
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .text_ellipsis()
-                    .text_size(px(11.) * k)
-                    .line_height(px(14.) * k)
+                    .text_size(px(11.))
+                    .line_height(px(14.))
                     .font_weight(gpui::FontWeight::MEDIUM)
                     .text_color(theme.secondary_text)
                     .child(source)
@@ -1572,17 +1569,17 @@ impl CommandBar {
             .child(
                 div()
                     .absolute()
-                    .right(px(14.) * k)
-                    .top((height - px(14.) * k) / 2.)
-                    .size(px(14.) * k)
+                    .right(px(14.))
+                    .top((height - px(14.)) / 2.)
+                    .size(px(14.))
                     .flex()
                     .items_center()
                     .justify_center()
                     .child(
                         svg()
                             .path(action.path.clone())
-                            .w(fitted(action.size, 14.).width * k)
-                            .h(fitted(action.size, 14.).height * k)
+                            .w(fitted(action.size, 14.).width)
+                            .h(fitted(action.size, 14.).height)
                             .text_color(theme.secondary_text),
                     ),
             );
@@ -1594,6 +1591,7 @@ impl CommandBar {
         })
         .into();
         let card = div()
+            .scale_content(k)
             .id(ANSWER_ID)
             .role(Role::Button)
             .accessibility_id(ANSWER_ID)

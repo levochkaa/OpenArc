@@ -680,9 +680,36 @@ impl Primitive {
     // Scale the final raster bounds, before computing layer overlap. In particular the
     // text system keeps the same glyph advances, hints and subpixel variants.
     fn scale_content(&mut self, offset: Point<ScaledPixels>, scale: f32) {
+        // A rotated sprite already has a pivot in window coordinates. Apply the
+        // parent transform last so its center moves with the rest of the row.
+        let outer = |local| {
+            TransformationMatrix::unit()
+                .translate(offset)
+                .scale(crate::size(scale, scale))
+                .compose(local)
+        };
         let bounds = match self {
-            Self::MonochromeSprite(sprite) => &mut sprite.bounds,
-            Self::SubpixelSprite(sprite) => &mut sprite.bounds,
+            Self::MonochromeSprite(sprite) => {
+                sprite.transformation = outer(sprite.transformation);
+                return;
+            }
+            Self::SubpixelSprite(sprite) => {
+                sprite.transformation = outer(sprite.transformation);
+                return;
+            }
+            Self::Shadow(shadow) => {
+                shadow.blur_radius *= scale;
+                shadow.corner_radii = shadow.corner_radii.map(|r| *r * scale);
+                shadow.shape_corner_radii = shadow.shape_corner_radii.map(|r| *r * scale);
+                shadow.shape_bounds.origin = shadow.shape_bounds.origin * scale + offset;
+                shadow.shape_bounds.size *= scale;
+                &mut shadow.bounds
+            }
+            Self::Underline(line) => {
+                line.wave_thickness *= scale;
+                line.thickness *= scale;
+                &mut line.bounds
+            }
             Self::PolychromeSprite(sprite) => {
                 sprite.corner_radii = sprite.corner_radii.map(|r| *r * scale);
                 &mut sprite.bounds

@@ -1798,10 +1798,8 @@ impl NoteEditor {
             pressed_foreground: None,
             disabled_foreground: None,
             pressed_scale: 1.,
-            compresses_background: true,
             hover_curve: crate::ui::motion::Curve::HOVER,
             press_curve: crate::ui::motion::Curve::PRESS,
-            scale: 1.,
             swallows_press: false,
         };
         let mut x = px(4.);
@@ -2209,10 +2207,8 @@ impl Render for NoteEditor {
             pressed_foreground: None,
             disabled_foreground: None,
             pressed_scale: 1.,
-            compresses_background: true,
             hover_curve: crate::ui::motion::Curve::HOVER,
             press_curve: crate::ui::motion::Curve::PRESS,
-            scale: 1.,
             swallows_press: false,
         };
         let menu =

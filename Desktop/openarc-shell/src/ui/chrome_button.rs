@@ -1,10 +1,8 @@
-//! The chrome's symbol buttons: the AppKit interface's `BrowserNativeChromeButton` with the same geometry,
-//! colors and motion. The hover fill fades in and out, a press darkens it and moves the symbol (compresses,
-//! nudges or turns it) along the style's curves, both ways, from where the motion is.
+//! Chrome buttons scale their fill and symbols together on press. Some symbols also move or rotate.
 
 use gpui::{
     App, Div, ElementId, InteractiveElement as _, MouseButton, Pixels, Rgba, Stateful, Transformation, Window, div,
-    point, prelude::*, px, radians, size, svg,
+    point, prelude::*, px, radians, svg,
 };
 
 use super::{
@@ -40,13 +38,10 @@ pub struct ButtonStyle {
     pub resting_background: Option<Rgba>,
     pub pressed_foreground: Option<Rgba>,
     pub disabled_foreground: Option<Rgba>,
+    /// Use 1. for the default compression of the press effect.
     pub pressed_scale: f32,
-    pub compresses_background: bool,
     pub hover_curve: Curve,
     pub press_curve: Curve,
-    /// The scale of a press on what holds the button, as a superview's layer transform scales its subviews: the
-    /// button, its fill and its symbol shrink with it about the button's middle.
-    pub scale: f32,
     /// A press on the button is the button's alone, as an `NSButton` takes its mouse down from its superview: what
     /// holds it does not see it.
     pub swallows_press: bool,
@@ -55,6 +50,17 @@ pub struct ButtonStyle {
 pub(super) const COMMAND_BAR_CLOSE_SIZE: Pixels = px(24.);
 
 impl ButtonStyle {
+    fn content_scale(&self, effect: PressEffect, press: f32) -> f32 {
+        let target = if self.pressed_scale != 1. {
+            self.pressed_scale
+        } else if effect == PressEffect::Compress {
+            0.9
+        } else {
+            0.95
+        };
+        1. - (1. - target) * press
+    }
+
     fn base(theme: &Theme, size: Pixels, corner_radius: Pixels, symbol_size: f32, weight: Weight) -> Self {
         Self {
             size,
@@ -69,10 +75,8 @@ impl ButtonStyle {
             pressed_foreground: None,
             disabled_foreground: None,
             pressed_scale: 1.,
-            compresses_background: true,
             hover_curve: Curve::HOVER,
             press_curve: Curve::PRESS,
-            scale: 1.,
             swallows_press: false,
         }
     }
@@ -221,21 +225,6 @@ fn mix(from: Rgba, to: Rgba, fraction: f32) -> Rgba {
     }
 }
 
-/// How far the press of the button `id` pulls its picture in now: 1 at rest, `pressed_scale` held down. For a
-/// picture drawn over a button that shows none of its own.
-pub fn press_scale(id: impl Into<ElementId>, style: &ButtonStyle, window: &mut Window, cx: &mut App) -> f32 {
-    let motion = window.use_keyed_state(id.into(), cx, |_, _| ButtonMotion {
-        hover: Animated::new(0.),
-        press: Animated::new(0.),
-        symbol: String::new(),
-        previous_symbol: None,
-        dissolve: Animated::new(1.),
-        close_turn: Animated::new(0.),
-        armed: false,
-    });
-    1. - (1. - style.pressed_scale) * motion.read(cx).press.value()
-}
-
 /// A button showing `symbol_name`. Add `on_click` and the accessibility id to the result.
 #[allow(clippy::too_many_arguments)]
 pub fn chrome_button(
@@ -321,18 +310,9 @@ pub fn chrome_button_hovered(
     let hover_alpha = style.hover_background.a;
     let pressed_alpha = style.pressed_background.map_or(hover_alpha, |pressed| pressed.a);
     let fill = Rgba { a: (hover_alpha + (pressed_alpha - hover_alpha) * press) * hover, ..style.hover_background };
-    let compression = if !style.compresses_background {
-        0.
-    } else if style.pressed_scale == 1. {
-        0.05
-    } else {
-        1. - style.pressed_scale
-    };
-    let outer = style.scale;
-    let button_size = style.size * outer;
-    let button_width = style.width.unwrap_or(style.size) * outer;
-    let corner_radius = style.corner_radius * outer;
-    let inset = button_size * (compression / 2. * press);
+    let button_size = style.size;
+    let button_width = style.width.unwrap_or(button_size);
+    let corner_radius = style.corner_radius;
 
     let tint = if !enabled {
         // A disabled `NSButton` draws its tinted image at half its opacity again.
@@ -342,7 +322,6 @@ pub fn chrome_button_hovered(
         mix(style.foreground, style.pressed_foreground.unwrap_or(theme.chrome_button_pressed_foreground), press)
     };
     let glyph = symbol(&crate::ui::theme::themed_symbol(symbol_name), style.symbol_size, style.symbol_weight);
-    let mut scale = (1. - (1. - style.pressed_scale) * press) * outer;
     let mut transformation = Transformation::default();
     match effect {
         PressEffect::Up => transformation = transformation.with_translation(point(px(0.), px(-2. * press))),
@@ -352,10 +331,8 @@ pub fn chrome_button_hovered(
         PressEffect::RotateClockwise => {
             transformation = transformation.with_rotation(radians(std::f32::consts::FRAC_PI_2 * press))
         }
-        PressEffect::Compress => scale *= 1. - if style.pressed_scale == 1. { 0.1 } else { 0. } * press,
-        PressEffect::None => {}
+        PressEffect::Compress | PressEffect::None => {}
     }
-    transformation = transformation.with_scaling(size(scale, scale));
 
     let hovered = std::rc::Rc::new(hovered);
     let on_hover = {
@@ -458,14 +435,18 @@ pub fn chrome_button_hovered(
         }
     };
 
+    // Only children scale at paint time. Keep both fills inside, and the hitbox at its full size.
     div()
+        .scale_content(style.content_scale(effect, press))
         .id(id)
         .relative()
         .flex_none()
         .w(button_width)
         .h(button_size)
-        .when_some(style.resting_background, |button, resting| button.bg(resting).rounded(corner_radius))
-        .child(div().absolute().top(inset).left(inset).right(inset).bottom(inset).rounded(corner_radius).bg(fill))
+        .when_some(style.resting_background, |button, resting| {
+            button.child(div().absolute().size_full().rounded(corner_radius).bg(resting))
+        })
+        .child(div().absolute().size_full().rounded(corner_radius).bg(fill))
         .when_some(previous_symbol, |button, previous| {
             let (gone, _) = dissolve_amounts(symbol_name, dissolve);
             let old = symbol(&crate::ui::theme::themed_symbol(&previous), style.symbol_size, style.symbol_weight);
@@ -518,4 +499,22 @@ pub fn chrome_button_hovered(
                 .capture_any_mouse_up(release(motion.clone(), style.press_curve))
                 .on_mouse_up_out(MouseButton::Left, release(motion.clone(), style.press_curve))
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn press_uses_one_scale_even_when_the_style_and_effect_both_compress() {
+        let theme = Theme::light();
+        let dock = ButtonStyle::sidebar_dock_action(&theme);
+        assert_eq!(dock.content_scale(PressEffect::Compress, 0.), 1.);
+        assert_eq!(dock.content_scale(PressEffect::Compress, 1.), 0.95);
+        let close = ButtonStyle::sidebar_close(&theme);
+        assert_eq!(close.content_scale(PressEffect::Compress, 1.), theme::CLOSE_BUTTON_PRESSED_SCALE);
+        let nav = ButtonStyle::sidebar_navigation(&theme);
+        assert_eq!(nav.content_scale(PressEffect::Compress, 1.), 0.9);
+        assert_eq!(nav.content_scale(PressEffect::Left, 1.), 0.95);
+    }
 }

@@ -428,6 +428,17 @@ impl Path {
         }
     }
 
+    // Transform the outline before binning. Only the endpoints include the
+    // translation, since a and b are the quadratic and linear coefficients.
+    pub(crate) fn scale_content(&mut self, offset: Point<f32>, scale: f32) {
+        for curve in Arc::make_mut(&mut self.curves) {
+            curve.p0 = curve.p0 * scale + offset;
+            curve.p1 = curve.p1 * scale + offset;
+            curve.a = curve.a * scale;
+            curve.b = curve.b * scale;
+        }
+    }
+
     pub(crate) fn even_odd(&self) -> bool {
         self.even_odd
     }

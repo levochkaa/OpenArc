@@ -7,23 +7,21 @@ use gpui::{
     Style, TextRun, TruncateFrom, Window, px, relative,
 };
 
-/// The title `text` (its first line), cut with an ellipsis to `width` at the inherited text style's size, then drawn `scale` times as
-/// large on a line `line_height` tall (already scaled). Fills the box it is given.
+/// Fit the first line at its resting size. The parent scales the painted result.
 pub struct RowTitle {
     text: SharedString,
     width: Pixels,
-    scale: f32,
     line_height: Pixels,
 }
 
-pub fn row_title(text: SharedString, width: Pixels, scale: f32, line_height: Pixels) -> RowTitle {
+pub fn row_title(text: SharedString, width: Pixels, line_height: Pixels) -> RowTitle {
     // A title of several lines (an Easel's, typed with Return) shows its first, as the AppKit row's one-line label
     // does; a line shaped with its line breaks in it would abort.
     let text = match text.find(['\n', '\r']) {
         Some(end) => SharedString::from(text[..end].to_owned()),
         None => text,
     };
-    RowTitle { text, width, scale, line_height }
+    RowTitle { text, width, line_height }
 }
 
 /// The part of `text` that fits `width` at the style's size, with the ellipsis, and its runs: what GPUI's ellipsized
@@ -85,7 +83,7 @@ impl Element for RowTitle {
         let font_size = style.font_size.to_pixels(window.rem_size());
         let run = style.to_run(self.text.len());
         let (text, runs) = fitted(self.text.clone(), self.width.max(px(0.)), &run, font_size, window);
-        Some(window.text_system().shape_line(text, font_size * self.scale, &runs, None))
+        Some(window.text_system().shape_line(text, font_size, &runs, None))
     }
 
     fn paint(
@@ -110,7 +108,7 @@ mod tests {
 
     #[test]
     fn a_title_of_several_lines_shows_its_first() {
-        assert_eq!(super::row_title("Moodboard\n- eggs\nmilk".into(), px(100.), 1., px(13.)).text, "Moodboard");
-        assert_eq!(super::row_title("One line".into(), px(100.), 1., px(13.)).text, "One line");
+        assert_eq!(super::row_title("Moodboard\n- eggs\nmilk".into(), px(100.), px(13.)).text, "Moodboard");
+        assert_eq!(super::row_title("One line".into(), px(100.), px(13.)).text, "One line");
     }
 }

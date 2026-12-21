@@ -122,7 +122,7 @@ pub struct LibraryGlyph {
     hovered: bool,
     since: Option<Instant>,
     from: Frame,
-    /// The last image made, with what it shows, and the one before it, dropped once replaced.
+    /// The last image, keyed by hover frame, tint and display scale.
     image: Option<(Frame, Rgba, f32, Arc<RenderImage>)>,
 }
 
@@ -161,15 +161,8 @@ impl LibraryGlyph {
         self.since = Some(Instant::now());
     }
 
-    /// The picture now, `SIDE` points a side, in `color`, pulled in to `press_scale`; asks for the next frame
-    /// while it moves.
-    pub fn image(
-        &mut self,
-        color: Rgba,
-        glow: Rgba,
-        press_scale: f32,
-        window: &mut Window,
-    ) -> Option<Arc<RenderImage>> {
+    /// Draw at the display scale. The button scales the finished image with its background.
+    pub fn image(&mut self, color: Rgba, glow: Rgba, window: &mut Window) -> Option<Arc<RenderImage>> {
         let (frame, moving) = self.frame();
         if moving {
             window.request_animation_frame();
@@ -180,12 +173,12 @@ impl LibraryGlyph {
         if let Some((shown, shown_color, shown_scale, image)) = &self.image
             && *shown == frame
             && *shown_color == color
-            && *shown_scale == press_scale * scale
+            && *shown_scale == scale
         {
             return Some(image.clone());
         }
-        let image = draw(frame, color, glow, press_scale, scale)?;
-        if let Some((_, _, _, old)) = self.image.replace((frame, color, press_scale * scale, image.clone())) {
+        let image = draw(frame, color, glow, scale)?;
+        if let Some((_, _, _, old)) = self.image.replace((frame, color, scale, image.clone())) {
             window.drop_image(old).ok();
         }
         Some(image)
@@ -258,13 +251,11 @@ fn triangle_path() -> Path {
     path.finish().expect("a triangle")
 }
 
-fn draw(frame: Frame, color: Rgba, glow: Rgba, press_scale: f32, scale: f32) -> Option<Arc<RenderImage>> {
+fn draw(frame: Frame, color: Rgba, glow: Rgba, scale: f32) -> Option<Arc<RenderImage>> {
     let pixels = (SIDE * scale).round() as u32;
     let mut pixmap = Pixmap::new(pixels, pixels)?;
-    // The picture's middle sits 0.6 pt left of and half a point below the button's.
-    let base = Transform::from_scale(scale, scale)
-        .pre_translate(SIDE / 2. - 0.6, SIDE / 2. - 0.5)
-        .pre_scale(press_scale, press_scale);
+    // The picture's middle sits 0.6 pt left of and half a point above the button's.
+    let base = Transform::from_scale(scale, scale).pre_translate(SIDE / 2. - 0.6, SIDE / 2. - 0.5);
     let fill = paint(color);
     let outline = Stroke { width: 0.8, line_join: LineJoin::Round, line_cap: LineCap::Butt, ..Stroke::default() };
     pixmap.fill_path(&box_path(), &fill, FillRule::EvenOdd, base, None);
@@ -367,6 +358,6 @@ mod tests {
     #[test]
     fn the_picture_draws() {
         let white = Rgba { r: 1., g: 1., b: 1., a: 0.6 };
-        assert!(draw(hover_frame(Frame::REST, 0.5), white, white, 1., 2.).is_some());
+        assert!(draw(hover_frame(Frame::REST, 0.5), white, white, 2.).is_some());
     }
 }

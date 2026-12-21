@@ -4966,6 +4966,14 @@ impl Window {
     ) -> R {
         self.invalidator.debug_assert_paint_or_prepaint();
         if let Some(mask) = mask {
+            // Transform only clips introduced inside a scaled subtree. Ancestor
+            // clips, including the scroll viewport, stay in window coordinates.
+            let mut mask = mask;
+            if let Some((offset, scale)) = self.next_frame.scene.content_scale {
+                let origin = offset.map(|v| px(v.0 / self.scale_factor()));
+                mask.bounds.origin = mask.bounds.origin * scale + origin;
+                mask.bounds.size *= scale;
+            }
             let mask = mask.intersect(&self.content_mask());
             self.content_mask_stack.push(mask);
             let result = f(self);
@@ -5630,6 +5638,10 @@ impl Window {
         let content_mask = self.content_mask();
         let opacity = self.element_opacity();
         let color: Background = color.into();
+        let mut path = path;
+        if let Some((offset, scale)) = self.next_frame.scene.content_scale {
+            path.scale_content(offset.map(|v| v.0 / scale_factor), scale);
+        }
         self.next_frame.scene.insert_primitive(PaintedPath::new(
             path,
             scale_factor,

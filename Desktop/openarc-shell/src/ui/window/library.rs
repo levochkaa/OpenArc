@@ -1220,54 +1220,53 @@ impl BrowserWindow {
             let press = window.use_keyed_state(SharedString::from(format!("{id}.press")), cx, |_, _| {
                 crate::ui::motion::Animated::new(0.)
             });
-            let s = {
+            let scale = {
                 let press = press.read(cx);
                 if press.is_running() {
                     window.request_animation_frame();
                 }
                 1. - (1. - EASEL_CARD_PRESSED_SCALE) * press.value()
             };
-            let mark = symbol("scribble.variable", 18. * s, Weight::Bold);
+            let mark = symbol("scribble.variable", 18., Weight::Bold);
             // The panel inside the card, 8 pt in; the name sits on its bottom left, the mark just above it.
             let panel = side - 16.;
             let text_width = panel - 17.;
             let lines = theme::text_lines(title, 14., FontWeight::BOLD, text_width, window).clamp(1, 3);
             let text_height = (line(14.) * lines as f32).ceil();
             let title_top = 8. + panel - 10. - f32::from(text_height);
-            let inset = side * (1. - s) / 2.;
             let (press_down, press_up, press_out) = (press.clone(), press.clone(), press);
             row = row.child(
                 div()
+                    .scale_content(scale)
                     .id(id.clone())
                     .role(Role::Button)
                     .accessibility_id(id.clone())
                     .aria_label(SharedString::from(title.clone()))
                     .absolute()
-                    .left(px(12. + column as f32 * (side + TILE_GAP) + inset))
-                    .top(px(5.5 + inset))
-                    .size(px(side * s))
-                    .rounded(px(12. * s))
-                    .bg(theme.library_card_fill)
+                    .left(px(12. + column as f32 * (side + TILE_GAP)))
+                    .top(px(5.5))
+                    .size(px(side))
+                    .child(div().absolute().inset_0().rounded(px(12.)).bg(theme.library_card_fill))
                     .child(
                         div()
                             .absolute()
-                            .left(px(8. * s))
-                            .top(px(8. * s))
-                            .size(px(panel * s))
-                            .rounded(px(8. * s))
+                            .left(px(8.))
+                            .top(px(8.))
+                            .size(px(panel))
+                            .rounded(px(8.))
                             .bg(theme.library_easel_panel)
                             .border_1()
                             .border_color(theme.library_easel_panel_edge)
                             .when(hovered, |panel| {
-                                panel.child(div().absolute().inset_0().rounded(px(8. * s)).bg(theme.library_row_hover))
+                                panel.child(div().absolute().inset_0().rounded(px(8.)).bg(theme.library_row_hover))
                             }),
                     )
                     .child(
                         div()
                             .absolute()
-                            .left(px(16.5 * s))
-                            .top(px((title_top - 19.) * s))
-                            .size(px(22. * s))
+                            .left(px(16.5))
+                            .top(px(title_top - 19.))
+                            .size(px(22.))
                             .flex()
                             .items_center()
                             .justify_center()
@@ -1282,13 +1281,13 @@ impl BrowserWindow {
                     .child(
                         div()
                             .absolute()
-                            .left(px(16.5 * s))
-                            .top(px(title_top * s))
-                            .w(px(text_width * s))
-                            .h(text_height * s)
+                            .left(px(16.5))
+                            .top(px(title_top))
+                            .w(px(text_width))
+                            .h(text_height)
                             .overflow_hidden()
-                            .text_size(px(14. * s))
-                            .line_height(line(14.) * s)
+                            .text_size(px(14.))
+                            .line_height(line(14.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(theme.library_easel_title)
                             .line_clamp(3)
