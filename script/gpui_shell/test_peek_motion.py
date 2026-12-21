@@ -18,7 +18,30 @@ STEPS = {step["name"]: step for step in runner.PEEK_STEPS}
 RECORDING = os.getenv("OPENARC_PEEK_RECORDING")
 
 
+def recorded_steps(root: Path) -> list[dict]:
+    """Read both names used for the reference window without changing the recording."""
+    steps = json.loads((root / "results.json").read_text())
+    for step in steps:
+        for key in ("sent_ms", "motion"):
+            pair = step.get(key)
+            if isinstance(pair, dict) and "appkit" in pair and "peer" not in pair:
+                pair["peer"] = pair.pop("appkit")
+    return steps
+
+
 class PeekInputTests(unittest.TestCase):
+    def test_reference_input_and_motion_keep_the_same_window(self):
+        steps = [{"sent_ms": {"appkit": 1, "gpui": 2}, "motion": {"appkit": {"frames": 88}}},
+                 {"sent_ms": {"peer": 3, "gpui": 4}}, {"name": "no recording"}]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "results.json"
+            path.write_text(json.dumps(steps))
+            first, second, third = recorded_steps(path.parent)
+            self.assertEqual(first, {"sent_ms": {"peer": 1, "gpui": 2}, "motion": {"peer": {"frames": 88}}})
+            self.assertEqual(second, steps[1])
+            self.assertEqual(third, steps[2])
+            self.assertEqual(json.loads(path.read_text()), steps)
+
     def test_card_zoom_does_not_change_its_tab(self):
         copy = SimpleNamespace(kind="peer", debugging_port=lambda: 12345)
         steps = {s["name"]: s for s in runner.PEEK_ZOOM_STEPS}
@@ -270,7 +293,7 @@ class PeekMotionTests(unittest.TestCase):
     @unittest.skipUnless(os.getenv("OPENARC_PEEK_LATE_LABEL_RECORDING"), "set a recording with late GPUI Blue text")
     def test_recorded_opening_with_late_blue_text(self):
         root = Path(os.environ["OPENARC_PEEK_LATE_LABEL_RECORDING"])
-        results = {s["name"]: s for s in json.loads((root / "results.json").read_text())}
+        results = {s["name"]: s for s in recorded_steps(root)}
         for name in ("peek-open", "peek-second-open"):
             result = results[name]
             frames = root / "frames" / name
@@ -308,7 +331,7 @@ class PeekMotionTests(unittest.TestCase):
     def test_original_open_and_restore_curves(self):
         root = Path(RECORDING)
         checked = []
-        for result in json.loads((root / "results.json").read_text()):
+        for result in recorded_steps(root):
             name = result["name"]
             if "card_color" not in STEPS.get(name, {}):
                 continue
@@ -340,7 +363,7 @@ class PeekMotionTests(unittest.TestCase):
     def test_early_stop_in_original_recording(self):
         root = Path(RECORDING)
         checked = 0
-        for result in json.loads((root / "results.json").read_text()):
+        for result in recorded_steps(root):
             name = result["name"]
             if STEPS.get(name, {}).get("peek") != "keys":
                 continue
