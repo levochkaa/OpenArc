@@ -2675,6 +2675,7 @@ pub(crate) fn open_url_as_tab(url: &str, cx: &mut App) {
 pub(crate) fn open_url_as_tab_in(front: WindowHandle<BrowserWindow>, url: &str, cx: &mut App) -> bool {
     front
         .update(cx, |view, window, cx| {
+            view.dismiss_startup_bar(window, cx);
             view.session.open_tab(url);
             view.show_current_tab(window, cx);
             view.schedule_save(cx);
@@ -2771,6 +2772,7 @@ pub(super) fn open_url_in_window_space(
             if view.session.selected_space().id != space {
                 view.select_space(space, window, cx);
             }
+            view.dismiss_startup_bar(window, cx);
             view.session.open_tab(url);
             view.show_current_tab(window, cx);
             view.schedule_save(cx);

@@ -129,7 +129,7 @@ impl BrowserWindow {
 
     /// A foreground open or selection replaces the empty launch prompt. Background
     /// work, an explicit New Tab and text being composed must leave the field alone.
-    fn dismiss_startup_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn dismiss_startup_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.command_bar.as_ref().is_some_and(|open| open.startup && open.bar.read(cx).field(cx).is_empty()) {
             self.dismiss_command_bar(window, cx);
         }
