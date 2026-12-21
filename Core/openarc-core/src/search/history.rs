@@ -224,8 +224,16 @@ struct SessionPage {
 }
 
 #[derive(Default)]
+struct StoredPages {
+    documents: Vec<CoreSearchDocument>,
+    from_database: bool,
+}
+
+#[derive(Default)]
 struct State {
     index: Option<Arc<CoreSearchIndex>>,
+    /// Imported matches follow the actual profile rows in the search index.
+    profile_rows: usize,
     revision: Option<HistoryRevision>,
     generation: u64,
     building: bool,
@@ -633,14 +641,13 @@ impl CoreHistoryStore {
             (index.clone(), urls, state.generation)
         };
         let mut documents = index.documents().to_vec();
-        if self.include_prior_visits(&mut documents, &urls).is_none() {
-            // A lock without a cached index is transient. Retry on the next read.
-            return (Some(index), urls);
-        }
+        // The index may be capped. Retry a locked read even if some matches were cached.
+        let from_database = self.include_prior_visits(&mut documents, &urls);
         documents.sort_by(|a, b| a.last_visit.total_cmp(&b.last_visit));
         let resolved = Arc::new(CoreSearchIndex::build(documents));
         let mut state = self.lock();
-        if state.generation == generation
+        if from_database
+            && state.generation == generation
             && state.session_index.as_ref().is_some_and(|current| Arc::ptr_eq(current, &index))
         {
             state.resolved_session = Some(resolved.clone());
@@ -650,7 +657,7 @@ impl CoreHistoryStore {
 
     /// Match pending visits by address independently of the requested limit
     /// and query. The old title can differ from the one the page shows now.
-    fn include_prior_visits(&self, session: &mut [CoreSearchDocument], urls: &HashSet<String>) -> Option<()> {
+    fn include_prior_visits(&self, session: &mut [CoreSearchDocument], urls: &HashSet<String>) -> bool {
         // At most MAXIMUM_SESSION_PAGES bound parameters, even on an empty query.
         let placeholders = vec!["?"; urls.len()].join(",");
         let prior = self.stored_pages(
@@ -659,8 +666,9 @@ impl CoreHistoryStore {
             "last_visit_time DESC",
             urls.len(),
             |doc| urls.contains(&doc.url_string),
-        )?;
-        let prior: HashMap<_, _> = prior.iter().map(|doc| (doc.url_string.as_str(), doc)).collect();
+        );
+        let from_database = prior.from_database;
+        let prior: HashMap<_, _> = prior.documents.iter().map(|doc| (doc.url_string.as_str(), doc)).collect();
         // A commit may land between the revision check and this read. Count
         // only the session-only share if SQLite already has the Chromium visit.
         let state = self.lock();
@@ -686,7 +694,7 @@ impl CoreHistoryStore {
                 doc.typed_count = old.typed_count;
             }
         }
-        Some(())
+        from_database
     }
 
     /// Pages with their counts, from the database or, while it is locked, the index's latest.
@@ -697,8 +705,8 @@ impl CoreHistoryStore {
         order: &str,
         maximum: usize,
         include_locked: impl Fn(&CoreSearchDocument) -> bool,
-    ) -> Option<Vec<CoreSearchDocument>> {
-        let history = self.history_file()?;
+    ) -> StoredPages {
+        let Some(history) = self.history_file() else { return StoredPages::default() };
         let read = || -> rusqlite::Result<Vec<CoreSearchDocument>> {
             let connection = open_for_reading(&history)?;
             let sql = format!(
@@ -715,20 +723,25 @@ impl CoreHistoryStore {
             arguments.push((maximum as i64).into());
             documents(&connection, &sql, arguments)
         };
-        read().ok().or_else(|| {
-            let index = self.lock().index.clone()?;
-            let mut documents: Vec<CoreSearchDocument> = index
-                .documents()
-                .iter()
-                .filter(|doc| !doc.url_string.starts_with("chrome-extension://") && include_locked(doc))
-                .cloned()
-                .collect();
-            documents.sort_by(|left, right| {
-                right.last_visit.partial_cmp(&left.last_visit).unwrap_or(std::cmp::Ordering::Equal)
-            });
-            documents.truncate(maximum);
-            Some(documents)
-        })
+        if let Ok(documents) = read() {
+            return StoredPages { documents, from_database: true };
+        }
+        let (index, profile_rows) = {
+            let state = self.lock();
+            let Some(index) = state.index.clone() else { return StoredPages::default() };
+            (index, state.profile_rows)
+        };
+        let mut documents: Vec<CoreSearchDocument> = index
+            .documents()
+            .iter()
+            .take(profile_rows)
+            .filter(|doc| !doc.url_string.starts_with("chrome-extension://") && include_locked(doc))
+            .cloned()
+            .collect();
+        documents
+            .sort_by(|left, right| right.last_visit.partial_cmp(&left.last_visit).unwrap_or(std::cmp::Ordering::Equal));
+        documents.truncate(maximum);
+        StoredPages { documents, from_database: false }
     }
 }
 
@@ -895,20 +908,22 @@ impl CoreHistoryStore {
         std::thread::spawn(move || {
             let own = load_documents(&history, true).or_else(|| load_documents_from_copy(&history));
             let index = own.map(|own| {
+                let profile_rows = own.len();
                 let urls: HashSet<String> = own.iter().map(|document| canonical(&document.url_string)).collect();
                 let imported = imported.as_deref().and_then(read_imported).unwrap_or_default();
                 let documents: Vec<CoreSearchDocument> = own
                     .into_iter()
                     .chain(imported.into_iter().filter(|document| !urls.contains(&canonical(&document.url_string))))
                     .collect();
-                Arc::new(CoreSearchIndex::build(documents))
+                (Arc::new(CoreSearchIndex::build(documents)), profile_rows)
             });
             let mut state = state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             if state.generation != generation {
                 return;
             }
             state.building = false;
-            if let Some(index) = index {
+            if let Some((index, profile_rows)) = index {
+                state.profile_rows = profile_rows;
                 state.resolved_session = None;
                 state.index = Some(index);
                 state.icons.clear();
@@ -1039,7 +1054,7 @@ impl CoreHistoryStore {
         let (session, stored) = if trimmed.is_empty() {
             let session: Vec<CoreSearchDocument> =
                 session_index.iter().flat_map(|index| index.documents().iter().rev().cloned()).collect();
-            (session, self.stored_pages("1", Vec::new(), "last_visit_time DESC", maximum, |_| true).unwrap_or_default())
+            (session, self.stored_pages("1", Vec::new(), "last_visit_time DESC", maximum, |_| true).documents)
         } else {
             let session = match session_index {
                 Some(index) => index
@@ -1068,7 +1083,7 @@ impl CoreHistoryStore {
                                 || doc.url_string.to_lowercase().contains(&trimmed.to_lowercase())
                         },
                     )
-                    .unwrap_or_default()
+                    .documents
                 }
             };
             (session, stored)
@@ -1246,6 +1261,47 @@ mod tests {
         let rows = store.pages(String::new(), 10);
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].visit_count, 2);
+    }
+
+    #[test]
+    fn a_locked_database_does_not_turn_imported_matches_into_profile_visits() {
+        let dir = std::env::temp_dir().join(format!("openarc-locked-import-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let db = Connection::open(dir.join("History")).unwrap();
+        db.execute_batch(
+            "CREATE TABLE urls (url TEXT, title TEXT, visit_count INTEGER, typed_count INTEGER,
+             last_visit_time INTEGER, hidden INTEGER DEFAULT 0);
+             INSERT INTO urls VALUES ('https://example.test/own', 'Own', 4, 1, 13300000000000000, 0);",
+        )
+        .unwrap();
+        let url = "https://example.test/imported";
+        let store = CoreHistoryStore::new(vec![dir.to_string_lossy().into_owned()]);
+        store.import_documents(vec![CoreSearchDocument {
+            title: "Imported".into(),
+            url_string: url.into(),
+            visit_count: 7,
+            typed_count: 2,
+            last_visit: 1700000000.0,
+        }]);
+        store.wait_for_search_index();
+        assert!(store.has_search_index());
+        assert_eq!(store.suggestions("Imported".into(), 1, None).len(), 1);
+        let counts = || store.pages(String::new(), 10).into_iter().map(|p| p.visit_count).collect::<Vec<_>>();
+        let mut results = Vec::new();
+        for lock in [true, false] {
+            store.note_visit("WebKit".into(), url.into());
+            if lock {
+                db.execute_batch("BEGIN EXCLUSIVE").unwrap();
+            }
+            results.push(counts());
+            if lock {
+                db.execute_batch("COMMIT").unwrap();
+            }
+            results.push(counts());
+        }
+        drop(db);
+        fs::remove_dir_all(dir).unwrap();
+        assert_eq!(results, [vec![1, 4], vec![1, 4], vec![2, 4], vec![2, 4]]);
     }
 
     #[test]
