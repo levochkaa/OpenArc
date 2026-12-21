@@ -1778,8 +1778,12 @@ void oa_wv_page_set_bounds(oa_page_id id, int x, int y, int width, int height) {
   if (!page || width <= 0 || height <= 0) {
     return;
   }
-  F(gtk_window_move)((GtkWindow*)page->window, x, y);
-  F(gtk_window_resize)((GtkWindow*)page->window, width, height);
+  // The X11 holder is measured in device pixels. GTK takes logical coordinates and applies
+  // its own integer scale, which can differ from the shell's scale. Cover partial units at
+  // the right and bottom edges. The holder clips any excess.
+  const int scale = F(gtk_widget_get_scale_factor)(page->window);
+  F(gtk_window_move)((GtkWindow*)page->window, x / scale, y / scale);
+  F(gtk_window_resize)((GtkWindow*)page->window, 1 + (width - 1) / scale, 1 + (height - 1) / scale);
 }
 
 static void FreeList(char** list, size_t count);

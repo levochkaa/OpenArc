@@ -3237,6 +3237,7 @@ def webview_scenario(driver: Driver) -> list[Step]:
         ("window", lambda: None, dict(shown=lambda title: bool(title), sidebar=True)),
         ("webview-active", lambda: None, engines("webkit")),
         ("webview-page", open_location(f"{site}/article.html"), dict(shown=lambda title: (title or "").startswith("A Long"))),
+        *([("webview-geometry", lambda: None, driver.webview_geometry)] if driver.name == "linux" else []),
         ("find-matches", find("posuere"), dict(find_bar=True, find_matches=lambda count: (count or 0) >= 2)),
         ("find-matches-closed", lambda: driver.key("Escape"), dict(find_bar=False)),
         # The profile's Chromium extensions run in WebView2's pages (WebKitGTK runs none): the smoke test extension's

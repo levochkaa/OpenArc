@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from linux_check import Linux, ibus_engine
+from linux_check import Linux, ibus_engine, webview_bounds
 
 
 class LinuxCaptureTests(unittest.TestCase):
@@ -16,6 +16,20 @@ class LinuxCaptureTests(unittest.TestCase):
         self.driver.report = Path(directory.name)
         self.output = self.driver.report / "step.png"
         self.output.write_bytes(b"previous run")
+
+    def test_webview_covers_its_holder_without_scaling_twice(self):
+        tree = """     0x1 "openarc": ("openarc" "Openarc")  20x20+20+20  +20+20
+        0x2 (has no name): ()  1203x835+456+100  +456+144
+           1 child:
+           0x3 "openarc": ("openarc" "Openarc")  1204x836+0+0  +456+144
+"""
+        self.assertEqual(webview_bounds(tree, {3}, 2), [])
+        self.assertTrue(webview_bounds(tree.replace("1204x836", "2406x1670"), {3}, 2))
+        self.assertTrue(webview_bounds(tree.replace("1204x836", "1202x834"), {3}, 2))
+        self.assertTrue(webview_bounds(tree.replace("1204x836", "1203x835").replace("+0+0", "+1+0"), {3}, 1))
+        self.assertTrue(webview_bounds(tree, {1}, 2))
+        hidden = tree.replace("0x3", "0x4").replace("1203x835", "1x1")
+        self.assertEqual(webview_bounds(hidden + tree, {3}, 2), [])
 
     def test_failed_capture_never_reuses_a_previous_frame(self):
         for error in [subprocess.CalledProcessError(1, "ssh"), subprocess.TimeoutExpired("ssh", 60)]:

@@ -6,6 +6,7 @@ server as a person's do. Sign-ins go to a Secret Service of the run's own (oo7-d
 
   script/gpui_shell/linux_check.py            run every step; the report is ~/Library/Caches/OpenArcParity/linux
   script/gpui_shell/linux_check.py STEP...    run those steps only, in the scenario's order
+  script/gpui_shell/linux_check.py --engine=webkit --gtk-scale=2  check the scaled GTK child inside the X11 holder
   script/gpui_shell/linux_check.py --profile-extensions  check a closed profile before its first page opens
 
 Needs `script/gpui_shell.sh linux-build` with the Chrome engine laid out, and `parity.py prepare` for the fixture.
@@ -13,6 +14,7 @@ Needs `script/gpui_shell.sh linux-build` with the Chrome engine laid out, and `p
 
 from __future__ import annotations
 
+import re
 import secrets
 import shlex
 import subprocess
@@ -62,6 +64,33 @@ def x(command: str) -> str:
         raise RuntimeError("X11 command did not finish") from error
 
 
+def webview_bounds(tree: str, visible: set[int], scale: int) -> list[str]:
+    """Check the embedded GTK window, skipping its unrelated top-level helper windows."""
+    parents = {}
+    seen = 0
+    problems = []
+    for line in tree.splitlines():
+        match = re.match(r"^( +)(0x[0-9a-fA-F]+) (.+?) +(\d+)x(\d+)([+-]\d+)([+-]\d+)\s", line)
+        if not match:
+            continue
+        indent, xid, description, *geometry = match.groups()
+        width, height, left, top = map(int, geometry)
+        depth = len(indent)
+        # xwininfo -tree indents each level by three spaces.
+        parents[depth] = description, width, height
+        # Restored background tabs can keep an unmapped window in a placeholder holder.
+        if int(xid, 16) not in visible:
+            continue
+        parent = parents.get(depth - 3)
+        if not parent or '("openarc" "Openarc")' not in description or '(has no name)' not in parent[0]:
+            continue
+        seen += 1
+        # GTK sizes are whole logical units. Only the final partial unit may extend past the clip.
+        if left or top or not (0 <= width - parent[1] < scale and 0 <= height - parent[2] < scale):
+            problems.append(f"GTK page {width}x{height} at {left},{top} in {parent[1]}x{parent[2]} holder")
+    return problems if seen else ["no embedded WebKitGTK window"]
+
+
 class Linux(Driver):
     name = "linux"
     # Ladybird's process beside the Chrome engine (script/ladybird_linux.sh), laid out by linux-build.
@@ -78,6 +107,7 @@ class Linux(Driver):
 
     # Whether the run loads the side panel's extension instead of the smoke test's (`side-panel` asked for).
     side_panel = False
+    gtk_scale = 1
 
     def processes(self, action: str, *args) -> str:
         # The host need not have a checkout of the scenario scripts.
@@ -153,9 +183,18 @@ class Linux(Driver):
         self.sent = 0
         self.launch_browser("")
 
+    def webview_geometry(self, _state: dict) -> list[str]:
+        self.report.mkdir(parents=True, exist_ok=True)
+        tree = x("LC_ALL=C xwininfo -root -tree")
+        (self.report / "webview.tree").write_text(tree)
+        visible = x("xdotool search --onlyvisible --class '^openarc$'")
+        (self.report / "webview-visible.txt").write_text(visible)
+        return webview_bounds(tree, {int(w) for w in visible.split()}, self.gtk_scale)
+
     def launch_browser(self, engine_flag: str) -> None:
+        gtk = "GDK_SCALE=2 GDK_DPI_SCALE=0.5 " if self.gtk_scale == 2 and self.engine == "webkit" else ""
         ssh(f"export OPENARC_TEST_RUN={self.token}; "
-            f"cd {REMOTE}/linux && env DISPLAY={DISPLAY} NODEVICE_SELECT=1 OPENARC_DATA_DIR={DATA} "
+            f"cd {REMOTE}/linux && env {gtk}DISPLAY={DISPLAY} NODEVICE_SELECT=1 OPENARC_DATA_DIR={DATA} "
             f"GTK_IM_MODULE=ibus IBUS_ADDRESS=unix:path={IBUS} XMODIFIERS=@im=ibus "
             # Every engine finds the build host's sound server (WSLg's, which plays on the laptop) through the runtime
             # folder: pointed at none, the run makes no sound. WebKitGTK's GStreamer plays into its stand-in sink, in
@@ -466,6 +505,8 @@ if __name__ == "__main__":
     arguments = sys.argv[1:]
     driver.engine = next((argument.split("=", 1)[1] for argument in arguments if argument.startswith("--engine=")),
                          "chrome")
+    if "--gtk-scale=2" in arguments:
+        driver.gtk_scale = 2
     steps = None
     if "--profile-extensions" in arguments:
         steps = lambda d: profile_extension_steps(d, lambda: ssh(f'mkdir "{DATA}/Chrome/Profile 1"'))
