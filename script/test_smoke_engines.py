@@ -5,9 +5,24 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import smoke_test
+
+
+class CrashReportTests(unittest.TestCase):
+    def test_late_write_does_not_blame_the_next_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            app = directory / "OpenArcSmoke.app"
+            for name, capture in (("previous", "1970-01-01 03:59:59.9999 +0400"),
+                                  ("current", "1970-01-01 04:00:01.0010 +0400"),
+                                  ("unknown", "unknown")):
+                (directory / f"{name}.ips").write_text(
+                    f'  "captureTime" : "{capture}",\n  "procPath" : "{app}/Contents/Helpers/Renderer"')
+            with patch.object(smoke_test, "CRASH_DIRS", [directory]):
+                reports = smoke_test.new_crash_reports(0, app)
+            self.assertCountEqual([Path(report).stem for report in reports], ["current", "unknown"])
 
 
 @unittest.skipUnless(sys.platform == "darwin", "uses macOS lsof text mappings")

@@ -907,8 +907,18 @@ def new_crash_reports(since: float, app_path: Path) -> list[str]:
                 text = path.read_text(errors="replace")[:20000].replace("\\/", "/")
             except OSError:
                 continue
-            if any(marker in text for marker in markers):
-                found.append(str(path))
+            if not any(marker in text for marker in markers):
+                continue
+            # macOS may finish writing a previous run's report after the next
+            # copy starts. Keep the mtime fallback for unrecognised formats.
+            capture = re.search(r'^\s*"captureTime"\s*:\s*"([^"]+)"', text, re.MULTILINE)
+            if capture:
+                try:
+                    if dt.datetime.strptime(capture[1], "%Y-%m-%d %H:%M:%S.%f %z").timestamp() < since:
+                        continue
+                except ValueError:
+                    pass
+            found.append(str(path))
     return found
 
 
@@ -1823,8 +1833,11 @@ class SmokeTest:
         else:
             child = children[0]["id"]
             agent("use", child)
-            if agent("read", "h1").get("text") != "Results":
-                wrong["use"] = child
+            # Selecting a popup does not wait for its initial about:blank to navigate.
+            agent("wait", "h1")
+            heading = agent("read", "h1")
+            if heading.get("tab") != child or heading.get("text") != "Results":
+                wrong["use"] = {"expected": child, "read": heading}
             agent("handoff")
             tabs = {t["id"]: t for t in agent("tabs")}
             if tabs[child].get("yours") or not tabs[opened["tab"]].get("current") or not tabs[person].get("selected"):
@@ -3370,7 +3383,7 @@ class SmokeTest:
 
     def check_stability(self) -> dict:
         alive = self.instance.alive()
-        reports = new_crash_reports(self.instance.started_at - 5, self.instance.app)
+        reports = new_crash_reports(self.instance.started_at, self.instance.app)
         details = {"alive": alive, "crash_reports": reports,
                    "method": "crash reports in ~/Library/Logs/DiagnosticReports newer than the launch that name "
                              "the copy's path"}
