@@ -349,16 +349,26 @@ impl CoreHistoryStore {
         if maximum == 0 || prefix.is_empty() {
             return Vec::new();
         }
-        let stored = self.stored_recent_with_prefix(&prefix, maximum);
+        let removed = self.removed();
         let mut titles = HashSet::new();
-        let pages = self.with_session_pages(
-            stored,
-            |document| {
-                document.url_string.starts_with(&prefix)
-                    && titles.insert(canonical(&page_title(&document.title, &document.url_string)))
-            },
-            maximum,
-        );
+        let mut urls = HashSet::new();
+        // A hidden URL must not claim its title. Share the same filters across
+        // the session and the stored rows, in the order they are offered.
+        let mut include = |document: &CoreSearchDocument| {
+            if !document.url_string.starts_with(&prefix) {
+                return false;
+            }
+            let url = canonical(&document.url_string);
+            !removed.contains(&url)
+                && urls.insert(url)
+                && titles.insert(canonical(&page_title(&document.title, &document.url_string)))
+        };
+        let mut pages = self.with_session_pages(Vec::new(), &mut include, maximum);
+        if pages.len() < maximum {
+            let read_limit = (maximum + removed.len().min(EXCLUDED_PAGE_ALLOWANCE)) * 4;
+            let stored = self.stored_recent_with_prefix(&prefix, read_limit);
+            pages.extend(stored.iter().filter(|doc| include(doc)).take(maximum - pages.len()).map(suggestion));
+        }
         self.with_icons(pages)
     }
 
@@ -522,7 +532,7 @@ impl CoreHistoryStore {
         }
     }
 
-    fn stored_recent_with_prefix(&self, prefix: &str, maximum: usize) -> Vec<CoreHistorySuggestion> {
+    fn stored_recent_with_prefix(&self, prefix: &str, maximum: usize) -> Vec<CoreSearchDocument> {
         let Some(history) = self.history_file() else { return Vec::new() };
         let read = || -> rusqlite::Result<Vec<CoreSearchDocument>> {
             let connection = open_for_reading(&history)?;
@@ -532,33 +542,16 @@ impl CoreHistoryStore {
                 WHERE hidden = 0 AND url LIKE ? ESCAPE '\\'
                 ORDER BY last_visit_time DESC
                 LIMIT ?",
-                vec![format!("{}%", like_escaped(prefix)).into(), ((maximum * 4) as i64).into()],
+                vec![format!("{}%", like_escaped(prefix)).into(), (maximum as i64).into()],
             )
         };
-        match read() {
-            Ok(documents) => {
-                let mut titles = HashSet::new();
-                let unique: Vec<CoreHistorySuggestion> = documents
-                    .iter()
-                    // LIKE ignores case; a site's own address does not.
-                    .filter(|document| document.url_string.starts_with(prefix))
-                    .map(suggestion)
-                    .filter(|suggestion| titles.insert(canonical(&suggestion.title)))
-                    .take(maximum)
-                    .collect();
-                self.with_icons(unique)
-            }
-            Err(_) => {
-                let mut titles = HashSet::new();
-                self.indexed_pages(
-                    |document| {
-                        document.url_string.starts_with(prefix)
-                            && titles.insert(canonical(&page_title(&document.title, &document.url_string)))
-                    },
-                    maximum,
-                )
-            }
-        }
+        read().unwrap_or_else(|_| {
+            let Some(index) = self.lock().index.clone() else { return Vec::new() };
+            let mut documents: Vec<_> =
+                index.documents().iter().filter(|doc| doc.url_string.starts_with(prefix)).collect();
+            documents.sort_by(|a, b| b.last_visit.total_cmp(&a.last_visit));
+            documents.into_iter().take(maximum).cloned().collect()
+        })
     }
 
     fn stored_suggestions(
@@ -742,9 +735,7 @@ impl CoreHistoryStore {
     /// results.
     pub fn recent_suggestions_with_prefix(&self, prefix: String, maximum: u32) -> Vec<CoreHistorySuggestion> {
         self.refresh_if_cached();
-        self.without_removed(maximum as usize, |maximum| {
-            self.all_recent_suggestions_with_prefix(prefix, maximum as u32)
-        })
+        self.all_recent_suggestions_with_prefix(prefix, maximum)
     }
 
     /// Takes a page out of the command bar's suggestions, as Shift-Delete or a row's × does, until it is visited
@@ -1140,6 +1131,36 @@ mod tests {
         again.note_visit("Example gone".into(), "https://example.com/gone".into());
         assert!(urls(again.recent_suggestions(5)).contains(&"https://example.com/gone".to_owned()));
         let _ = fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn hidden_result_does_not_displace_an_older_result_with_the_same_title() {
+        let prefix = "https://www.google.com/search?";
+        let directory = std::env::temp_dir().join(format!("openarc-hidden-result-{}", std::process::id()));
+        fs::create_dir_all(&directory).unwrap();
+        let store = CoreHistoryStore::new(vec![directory.to_string_lossy().into_owned()]);
+        let engine = Connection::open(directory.join("History")).unwrap();
+        engine
+            .execute_batch(
+                "CREATE TABLE urls (url TEXT, title TEXT, visit_count INTEGER, typed_count INTEGER,
+                last_visit_time INTEGER, hidden INTEGER DEFAULT 0);
+             INSERT INTO urls VALUES ('https://www.google.com/search?q=a', 'Results', 1, 0, 13300000000000000, 0),
+                                     ('https://www.google.com/search?q=b', 'Results', 1, 0, 13300000000000001, 0);",
+            )
+            .unwrap();
+        store.remove_page(format!("{prefix}q=b"));
+        assert_eq!(store.recent_searches(CoreSearchEngine::Google, 1), ["a"]);
+        store.prepare_search_index();
+        store.wait_for_search_index();
+        engine.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        assert_eq!(store.recent_searches(CoreSearchEngine::Google, 1), ["a"]);
+        engine.execute_batch("ROLLBACK").unwrap();
+        store.note_visit("Results".into(), format!("{prefix}q=c"));
+        store.note_visit("Results".into(), format!("{prefix}q=d"));
+        store.remove_page(format!("{prefix}q=d"));
+        assert_eq!(store.recent_searches(CoreSearchEngine::Google, 5), ["c"]);
+        drop(engine);
+        let _ = fs::remove_dir_all(directory);
     }
 
     #[test]
