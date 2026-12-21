@@ -552,7 +552,7 @@ linux_build() {
   ssh "$DESKTOP_HOST" "set -e; export PATH=\$HOME/.cargo/bin:\$PATH
     cd \$HOME/$REMOTE_ROOT/src/Desktop
     # The program and the shell's library, which the Chrome engine loads.
-    nice cargo build -p openarc-desktop ${cargo_profile[*]:-}
+    nice python3 linux_cargo.py build -p openarc-desktop ${cargo_profile[*]:-}
     nice cargo build --manifest-path ../Core/Cargo.toml --locked -p openarc-plugin-host --target-dir target ${cargo_profile[*]:-}
     # A check can start during compilation. Verify again and reserve the layout before the first write.
     $(linux_guard idle)

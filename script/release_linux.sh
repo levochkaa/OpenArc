@@ -235,7 +235,7 @@ do_build() {
   # No debug information: the stage strips it anyway, and the target folder stays small.
   export CARGO_PROFILE_RELEASE_DEBUG=0
   # The program and the shell's library, which the Chrome engine loads.
-  nice cargo build --release --locked -p openarc-desktop --target-dir "$TARGET"
+  nice python3 linux_cargo.py build --release --locked -p openarc-desktop --target-dir "$TARGET"
   nice cargo build --release --locked --manifest-path ../Core/Cargo.toml -p openarc-plugin-host --target-dir "$TARGET"
 }
 

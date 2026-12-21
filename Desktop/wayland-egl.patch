@@ -1,0 +1,56 @@
+--- a/src/gles/egl.rs
++++ b/src/gles/egl.rs
+@@ -418,6 +418,7 @@
+         egl: Arc<EglInstance>,
+         display: khronos_egl::Display,
+         force_gles_minor_version: wgt::Gles3MinorVersion,
++        window_kind: WindowKind,
+     ) -> Result<Self, crate::InstanceError> {
+         let version = initialize_display(&egl, display)
+             .map_err(instance_err("failed to initialize EGL display connection"))?;
+@@ -481,7 +482,24 @@
+             }
+         }
+
+-        let (config, supports_native_window) = choose_config(&egl, display, srgb_kind)?;
++        let surfaceless = version >= (1, 5)
++            || display_extensions.contains("EGL_KHR_surfaceless_context");
++        let (config, supports_native_window) = choose_config(&egl, display, srgb_kind)
++            .or_else(|error| {
++                // Mesa Wayland can expose window configs without any PBUFFER configs.
++                // Only retry when make_current below can run without a dummy surface.
++                if window_kind != WindowKind::Wayland || !surfaceless {
++                    return Err(error);
++                }
++                let attrs = [
++                    khronos_egl::SURFACE_TYPE, khronos_egl::WINDOW_BIT,
++                    khronos_egl::RENDERABLE_TYPE, khronos_egl::OPENGL_ES2_BIT,
++                    khronos_egl::ALPHA_SIZE, 8,
++                    khronos_egl::NONE,
++                ];
++                egl.choose_first_config(display, &attrs)
++                    .ok().flatten().map(|config| (config, true)).ok_or(error)
++            })?;
+
+         let supports_opengl = if version >= (1, 4) {
+             let client_apis = egl
+@@ -642,10 +660,7 @@
+
+         // Testing if context can be binded without surface
+         // and creating dummy pbuffer surface if not.
+-        let pbuffer = if version >= (1, 5)
+-            || display_extensions.contains("EGL_KHR_surfaceless_context")
+-            || cfg!(Emscripten)
+-        {
++        let pbuffer = if surfaceless || cfg!(Emscripten) {
+             log::debug!("\tEGL context: +surfaceless");
+             None
+         } else {
+@@ -959,6 +974,7 @@
+             egl,
+             display,
+             desc.backend_options.gl.gles_minor_version,
++            wsi_kind,
+         )?;
+
+         Ok(Instance {
