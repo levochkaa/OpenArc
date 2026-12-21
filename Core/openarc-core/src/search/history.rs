@@ -755,16 +755,10 @@ impl CoreHistoryStore {
             return;
         }
         let mut removed = self.removed();
-        removed.insert(key.clone());
-        {
-            let mut state = self.lock();
-            state.removed = Some(removed.clone());
-            let before = state.session.len();
-            state.session.retain(|page| canonical(&page.document.url_string) != key);
-            if state.session.len() != before {
-                state.rebuild_session();
-            }
-        }
+        // Only suggestion queries consult this set. Keep session-only visits
+        // available in History, just like visits already committed to disk.
+        removed.insert(key);
+        self.lock().removed = Some(removed.clone());
         self.save_removed(&removed);
     }
 
@@ -1133,6 +1127,12 @@ mod tests {
         assert_eq!(urls(store.recent_suggestions(5)), ["https://example.com/kept"]);
         assert_eq!(urls(store.suggestions("example".into(), 5, None)), ["https://example.com/kept"]);
         assert!(store.suggestions("session".into(), 5, None).is_empty());
+        // Non-Chromium engines keep their visits only in the session.
+        assert_eq!(
+            store.pages("session".into(), 5).first().map(|page| page.url_string.as_str()),
+            Some("https://session.example/page")
+        );
+        assert_eq!(store.pages(String::new(), 5).len(), 3);
         // Kept in the profile, so the next launch still leaves them out.
         let again = CoreHistoryStore::new(paths);
         assert_eq!(urls(again.recent_suggestions(5)), ["https://example.com/kept"]);
