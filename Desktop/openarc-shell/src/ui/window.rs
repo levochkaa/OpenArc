@@ -1852,23 +1852,34 @@ impl BrowserWindow {
 
     /// The tab's page, at its new address or under its new title, goes into its profile's history for this session,
     /// whatever engine draws it; never from a private window.
-    fn note_visit(&self, tab: &str, page: PageId, title_only: bool) {
+    fn note_visit(&mut self, id: &str, page: PageId, address: Option<&str>) {
         if self.is_incognito() {
             return;
         }
-        if let Some(tab) = self.session.tab(tab) {
-            // Ladybird reports the next title before committing its address. It sends
-            // both again after loading, when the title belongs to the committed page.
-            let engine = self.engine.page_engine_name(page);
-            if tab.loading && engine == "ladybird" {
+        let Some(tab) = self.session.tab(id) else { return };
+        let engine = self.engine.page_engine_name(page);
+        // Ladybird repeats the address and title after committing the load.
+        // A provisional title may still be paired with the preceding URL.
+        if tab.loading && engine == "ladybird" {
+            return;
+        }
+        let Some(live) = self.pages.get_mut(id).filter(|live| live.page == page) else { return };
+        // The session can keep the requested URL while the engine reports
+        // about:blank. Only a real address from the engine records a visit.
+        if let Some(url) = address {
+            if !new_history_address(&mut live.history_address, url) {
                 return;
             }
-            if let Some(store) = favicons::profile_store(&self.page_profile(page)) {
-                if engine == "chrome" {
-                    store.note_chromium_visit(tab.display_title(), tab.url().to_owned(), title_only);
-                } else {
-                    store.note_visit(tab.display_title(), tab.url().to_owned());
-                }
+        } else if live.history_address != tab.url() {
+            return;
+        }
+        if let Some(store) = favicons::profile_store(&self.page_profile(page)) {
+            if address.is_none() {
+                store.update_visit_title(tab.display_title(), tab.url(), engine == "chrome");
+            } else if engine == "chrome" {
+                store.note_chromium_visit(tab.display_title(), tab.url().to_owned());
+            } else {
+                store.note_visit(tab.display_title(), tab.url().to_owned());
             }
         }
     }
@@ -2297,13 +2308,8 @@ impl BrowserWindow {
                     self.session.set_url(&tab, &url);
                     // An engine can repeat its previous URL while loading an internal page.
                     // Wait for the destination's title rather than saving the editor's title.
-                    let new_address = self.engine.page_engine_name(page) != "chrome"
-                        || (!self.is_incognito()
-                            && self.pages.get_mut(&tab).is_some_and(|live| {
-                                live.page == page && new_history_address(&mut live.history_address, &url)
-                            }));
-                    if !showed_editor && new_address {
-                        self.note_visit(&tab, page, false);
+                    if !showed_editor {
+                        self.note_visit(&tab, page, Some(&url));
                     }
                     // Even a reload at the same address needs a verdict for the new document.
                     if let Some(live) = self.pages.get_mut(&tab)
@@ -2347,7 +2353,7 @@ impl BrowserWindow {
                     tab_of(&page).filter(|tab| !self.editor_exits.contains_key(&page) && !self.shows_editor(tab))
                 {
                     self.session.set_title(&tab, &title);
-                    self.note_visit(&tab, page, true);
+                    self.note_visit(&tab, page, None);
                     self.schedule_save(cx);
                 }
             }

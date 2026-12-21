@@ -858,16 +858,17 @@ impl CoreHistoryStore {
         Some(HistoryRevision { path, modified, wal })
     }
 
-    /// Bridge the delay before Chromium writes a navigation. A later title change
-    /// can update this pending row, but must never recreate a deleted visit.
-    pub fn note_chromium_visit(&self, title: String, url_string: String, title_only: bool) {
-        if !title_only {
-            self.record_visit(title, url_string, true);
-            return;
-        }
+    /// Bridge the delay before Chromium writes a navigation.
+    pub fn note_chromium_visit(&self, title: String, url_string: String) {
+        self.record_visit(title, url_string, true);
+    }
+
+    /// A title notification is not a visit. It can only rename a matching
+    /// session row, without changing its rank, time, count or visibility.
+    pub fn update_visit_title(&self, title: String, url: &str, awaiting_chromium: bool) {
         let mut state = self.lock();
         if let Some(page) =
-            state.session.iter_mut().find(|p| p.awaiting_chromium && p.document.url_string == url_string)
+            state.session.iter_mut().find(|p| p.awaiting_chromium == awaiting_chromium && p.document.url_string == url)
             && page.document.title != title
         {
             page.document.title = title;
@@ -1024,8 +1025,8 @@ mod tests {
         let store = CoreHistoryStore::new(vec![directory.to_string_lossy().into_owned()]);
         let url = "https://example.test/forgotten";
         store.note_visit("Other engine".into(), "https://other.test/".into());
-        store.note_chromium_visit("Loading".into(), url.into(), false);
-        store.note_chromium_visit("Forgotten".into(), url.into(), true);
+        store.note_chromium_visit("Loading".into(), url.into());
+        store.update_visit_title("Forgotten".into(), url, true);
         assert_eq!(store.pages("forgotten".into(), 5).len(), 1);
         engine.execute("INSERT INTO urls VALUES (?1, 'Forgotten', 1, 0, 13300000000000001, 0)", [url]).unwrap();
         store.prepare_search_index();
@@ -1033,13 +1034,13 @@ mod tests {
         assert!(store.has_search_index());
         assert_eq!(store.pages("forgotten".into(), 5).len(), 1);
         // A new visit to the same page is pending when the user deletes the entire row.
-        store.note_chromium_visit("Forgotten again".into(), url.into(), false);
+        store.note_chromium_visit("Forgotten again".into(), url.into());
         std::thread::sleep(Duration::from_millis(20));
         engine.execute("DELETE FROM urls WHERE url = ?1", [url]).unwrap();
         assert!(store.pages("forgotten".into(), 5).is_empty());
         assert!(store.suggestions("forgotten".into(), 10, None).is_empty());
         store.wait_for_search_index();
-        store.note_chromium_visit("Forgotten again".into(), url.into(), true);
+        store.update_visit_title("Forgotten again".into(), url, true);
         assert!(store.pages("forgotten".into(), 5).is_empty());
         assert!(store.recent_suggestions_with_prefix(url.into(), 5).is_empty());
         assert_eq!(store.recent_suggestions(5).len(), 2);
@@ -1131,6 +1132,30 @@ mod tests {
         again.note_visit("Example gone".into(), "https://example.com/gone".into());
         assert!(urls(again.recent_suggestions(5)).contains(&"https://example.com/gone".to_owned()));
         let _ = fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn renaming_a_session_page_preserves_visit_order_count_time_and_dismissal() {
+        let store = CoreHistoryStore::new(Vec::new());
+        let url = "https://sample.test/green";
+        store.update_visit_title("Early".into(), url, false);
+        assert!(store.pages(String::new(), 2).is_empty());
+        store.note_visit("Waiting".into(), url.into());
+        let visit = store.pages(String::new(), 1).pop().unwrap();
+        store.note_visit("Blue".into(), "https://sample.test/blue".into());
+        store.remove_page(url.into());
+        store.update_visit_title("Green".into(), url, false);
+        store.update_visit_title("Other engine".into(), url, true);
+        let pages = store.pages(String::new(), 2);
+        assert_eq!(pages[0].title, "Blue");
+        assert_eq!(pages[1].title, "Green");
+        assert_eq!(pages[1].last_visit, visit.last_visit);
+        assert_eq!(pages[1].visit_count, 1);
+        assert!(store.suggestions("green".into(), 5, None).is_empty());
+        assert_eq!(store.pages("green".into(), 1)[0].title, "Green");
+        store.note_visit("Green".into(), url.into());
+        assert_eq!(store.suggestions("green".into(), 5, None).len(), 1);
+        assert_eq!(store.pages(String::new(), 1)[0].visit_count, 2);
     }
 
     #[test]
