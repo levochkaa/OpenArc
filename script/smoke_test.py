@@ -3098,7 +3098,10 @@ class SmokeTest:
                     and popup_id not in details.get("windows_after_escape", [])):
                 raise CheckFailed("the popup disappeared without receiving Escape", details)
             raise CheckFailed("Escape did not close the extension popup", details)
-        return {"evidence": f"a {popup['bounds']['width']:.0f}x{popup['bounds']['height']:.0f} popup opened; its "
+        viewport, content = report.get("viewport"), report.get("content")
+        if not viewport or not content or min(viewport) <= 0 or any(c > v for c, v in zip(content, viewport, strict=True)):
+            raise CheckFailed(f"the popup content {content} does not fit its viewport {viewport}", details)
+        return {"evidence": f"a {viewport[0]}x{viewport[1]} popup showed the complete fixture; its "
                             f"chrome.tabs.query saw the active tab {title!r}; Escape closed it", **details}
 
     def dismiss_notifications_off(self, window_id: int, details: dict) -> None:

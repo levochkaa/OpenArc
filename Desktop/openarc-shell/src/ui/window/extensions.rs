@@ -14,6 +14,22 @@ const POPUP_WIDTH: f32 = 320.;
 const POPUP_HEIGHT: f32 = 200.;
 const POPUP_OFFSET: (f32, f32) = (40., 10.);
 
+// The body's scroll box excludes borders and margins. In particular the first and last
+// child's vertical margins can collapse through the body. The root's laid-out height
+// includes those margins, unlike its scrollHeight which is at least the initial viewport.
+const POPUP_SIZE: &str = r#"(() => {
+    const body = document.body;
+    if (!body) return null;
+    const root = document.documentElement;
+    const style = getComputedStyle(body);
+    const px = name => parseFloat(style[name]) || 0;
+    const width = body.scrollWidth + px("borderLeftWidth") + px("borderRightWidth")
+        + px("marginLeft") + px("marginRight");
+    const height = Math.max(root.getBoundingClientRect().height,
+        body.offsetTop + body.scrollHeight + px("borderTopWidth") + px("borderBottomWidth") + px("marginBottom"));
+    return JSON.stringify([Math.ceil(width), Math.ceil(height)]);
+})()"#;
+
 impl BrowserWindow {
     /// The window profile's extensions, and which are pinned.
     pub(super) fn refresh_extensions(&mut self, cx: &mut Context<Self>) {
@@ -410,7 +426,7 @@ impl ExtensionPopup {
                     let (sender, receiver) = async_channel::bounded(1);
                     engine.evaluate(
                         page,
-                        "JSON.stringify([document.body ? document.body.scrollWidth : 0, document.body ? document.body.scrollHeight : 0])",
+                        POPUP_SIZE,
                         Box::new(move |value| {
                             sender.try_send(value).ok();
                         }),

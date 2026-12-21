@@ -7,7 +7,7 @@ import smoke_test
 
 class ExtensionPopupTests(unittest.TestCase):
     def check_popup(self, *, closed, owner=True, present=True, reported=False, escaped=True,
-                    reopened_at=2, reopened_url="http://localhost/page", delayed=False):
+                    reopened_at=2, reopened_url="http://localhost/page", delayed=False, clipped=False):
         smoke = object.__new__(smoke_test.SmokeTest)
         smoke.instance = Mock(pid=123)
         name = json.loads((smoke_test.FIXTURES / "extension/manifest.json").read_text())["name"]
@@ -17,8 +17,9 @@ class ExtensionPopupTests(unittest.TestCase):
             json.dumps({"extension_popup": reported, "extension_popup_escaped": escaped}),
         ] * 2
         url = "http://localhost/page"
-        first = json.dumps({"title": "Page", "count": 1, "url": url, "at": 1})
-        second = json.dumps({"title": "Page", "count": 1, "url": reopened_url, "at": reopened_at})
+        layout = {"viewport": [260, 25] if clipped else [276, 42], "content": [268, 42]}
+        first = json.dumps({"title": "Page", "count": 1, "url": url, "at": 1, **layout})
+        second = json.dumps({"title": "Page", "count": 1, "url": reopened_url, "at": reopened_at, **layout})
         smoke.instance.eval.side_effect = [
             "Page", url, None, True, first, first, True, first if delayed else second, True, second, True
         ]
@@ -33,6 +34,7 @@ class ExtensionPopupTests(unittest.TestCase):
         smoke.wait_new_window = Mock(return_value={"window_id": 2, "bounds": {"width": 320, "height": 200}})
         smoke.shot = Mock(return_value="popup.png")
         smoke.cua = Mock()
+
         def poll(read, *_):
             return (read() or read() or read()) if read.__name__ == "fresh_report" else read()
 
@@ -43,6 +45,10 @@ class ExtensionPopupTests(unittest.TestCase):
         smoke.select.assert_called_once_with("active")
         smoke.focus_extension_fixture.assert_called_once_with({"window_id": 1})
         return result
+
+    def test_clipped_status_fails_even_if_escape_works(self):
+        with self.assertRaisesRegex(smoke_test.CheckFailed, "does not fit"):
+            self.check_popup(closed=True, clipped=True)
 
     def test_reopened_popup_requires_a_fresh_report(self):
         with self.assertRaisesRegex(smoke_test.CheckFailed, "previous action"):
