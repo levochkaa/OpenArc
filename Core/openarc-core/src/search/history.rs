@@ -594,6 +594,47 @@ impl CoreHistoryStore {
         self.with_icons(pages)
     }
 
+    /// Match pending visits by address independently of the requested limit
+    /// and query. The old title can differ from the one the page shows now.
+    fn include_prior_visits(&self, session: &mut [CoreSearchDocument]) {
+        if session.is_empty() {
+            return;
+        }
+        let pending: HashSet<String> = self
+            .lock()
+            .session
+            .iter()
+            .filter(|page| page.awaiting_chromium)
+            .map(|page| page.document.url_string.clone())
+            .collect();
+        let urls: HashSet<String> = session
+            .iter()
+            .filter(|page| pending.contains(&page.url_string))
+            .map(|page| page.url_string.clone())
+            .collect();
+        if urls.is_empty() {
+            return;
+        }
+        // At most MAXIMUM_SESSION_PAGES bound parameters, even on an empty query.
+        let placeholders = vec!["?"; urls.len()].join(",");
+        let prior = self.stored_pages(
+            &format!("url IN ({placeholders})"),
+            urls.iter().cloned().map(Into::into).collect(),
+            "last_visit_time DESC",
+            urls.len(),
+            |doc| urls.contains(&doc.url_string),
+        );
+        let prior: HashMap<_, _> = prior.iter().map(|doc| (doc.url_string.as_str(), doc)).collect();
+        for doc in session {
+            if let Some(old) = prior.get(doc.url_string.as_str())
+                && old.last_visit < doc.last_visit
+            {
+                doc.visit_count = doc.visit_count.saturating_add(old.visit_count);
+                doc.typed_count = old.typed_count;
+            }
+        }
+    }
+
     /// Pages with their counts, from the database or, while it is locked, the index's latest.
     fn stored_pages(
         &self,
@@ -601,6 +642,7 @@ impl CoreHistoryStore {
         arguments: Vec<rusqlite::types::Value>,
         order: &str,
         maximum: usize,
+        include_locked: impl Fn(&CoreSearchDocument) -> bool,
     ) -> Vec<CoreSearchDocument> {
         let Some(history) = self.history_file() else { return Vec::new() };
         let read = || -> rusqlite::Result<Vec<CoreSearchDocument>> {
@@ -624,7 +666,7 @@ impl CoreHistoryStore {
             let mut documents: Vec<CoreSearchDocument> = index
                 .documents()
                 .iter()
-                .filter(|document| !document.url_string.starts_with("chrome-extension://"))
+                .filter(|doc| !doc.url_string.starts_with("chrome-extension://") && include_locked(doc))
                 .cloned()
                 .collect();
             documents.sort_by(|left, right| {
@@ -937,7 +979,7 @@ impl CoreHistoryStore {
         let (mut session, stored) = if trimmed.is_empty() {
             let session: Vec<CoreSearchDocument> =
                 self.lock().session.iter().rev().map(|page| page.document.clone()).collect();
-            (session, self.stored_pages("1", Vec::new(), "last_visit_time DESC", maximum))
+            (session, self.stored_pages("1", Vec::new(), "last_visit_time DESC", maximum, |_| true))
         } else {
             let session_index = self.lock().session_index.clone();
             let session = match session_index {
@@ -962,6 +1004,10 @@ impl CoreHistoryStore {
                         vec![pattern.clone().into(), pattern.into()],
                         "typed_count DESC, visit_count DESC, last_visit_time DESC",
                         maximum,
+                        |doc| {
+                            doc.title.to_lowercase().contains(&trimmed.to_lowercase())
+                                || doc.url_string.to_lowercase().contains(&trimmed.to_lowercase())
+                        },
                     )
                 }
             };
@@ -970,28 +1016,7 @@ impl CoreHistoryStore {
         // Pending Chromium rows count only the visits since the last
         // database write. Combine them at read time without copying saved
         // visits into the session (a deletion must still retire the row).
-        if !session.is_empty() && !stored.is_empty() {
-            let state = self.lock();
-            let pending: HashSet<_> = state
-                .session
-                .iter()
-                .filter(|page| page.awaiting_chromium)
-                .map(|page| page.document.url_string.as_str())
-                .collect();
-            let prior: HashMap<_, _> = stored
-                .iter()
-                .filter(|doc| pending.contains(doc.url_string.as_str()))
-                .map(|doc| (doc.url_string.as_str(), doc))
-                .collect();
-            for doc in &mut session {
-                if let Some(old) = prior.get(doc.url_string.as_str())
-                    && old.last_visit < doc.last_visit
-                {
-                    doc.visit_count = doc.visit_count.saturating_add(old.visit_count);
-                    doc.typed_count = old.typed_count;
-                }
-            }
-        }
+        self.include_prior_visits(&mut session);
         let urls: HashSet<String> = session.iter().map(|document| canonical(&document.url_string)).collect();
         let mut pages: Vec<CoreSearchDocument> = session
             .into_iter()
@@ -1174,18 +1199,23 @@ mod tests {
             .execute_batch(
                 "CREATE TABLE urls (url TEXT, title TEXT, visit_count INTEGER, typed_count INTEGER,
                 last_visit_time INTEGER, hidden INTEGER DEFAULT 0);
-             INSERT INTO urls VALUES ('https://example.test/green', 'Green', 7, 4, 13300000000000000, 0);",
+             INSERT INTO urls VALUES ('https://example.test/green', 'Green', 7, 4, 13300000000000000, 0),
+                ('https://example.test/blue', 'Blue', 1, 0, 13300000000000001, 0);",
             )
             .unwrap();
         let store = CoreHistoryStore::new(vec![directory.to_string_lossy().into_owned()]);
-        store.note_chromium_visit("Green".into(), "https://example.test/green".into());
-        for query in ["", "green"] {
-            let visit = &store.pages(query.into(), 10)[0];
+        store.note_chromium_visit("Reopened".into(), "https://example.test/green".into());
+        for (query, limit) in [("", 10), ("", 1), ("reopened", 1), ("green", 5)] {
+            let visit = &store.pages(query.into(), limit)[0];
             assert_eq!(visit.visit_count, 8);
             assert_eq!(visit.typed_count, 4);
         }
         std::thread::sleep(Duration::from_millis(15));
-        engine.execute_batch("UPDATE urls SET visit_count = 8, last_visit_time = 13400000000000000;").unwrap();
+        engine
+            .execute_batch(
+                "UPDATE urls SET visit_count = 8, last_visit_time = 13400000000000000 WHERE title = 'Green';",
+            )
+            .unwrap();
         assert_eq!(store.pages(String::new(), 10)[0].visit_count, 8);
         drop(engine);
         let _ = fs::remove_dir_all(directory);
