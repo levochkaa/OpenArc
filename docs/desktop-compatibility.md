@@ -1162,3 +1162,68 @@ docked tools, which own the frame corners along their edge.
   not establish a cause or a bound on time to first paint.
 * The Intel release cross-build at 7d5cd704f contained an x86_64 slice in
   all 118 Mach-O files. Intel acceptance here covers compilation only.
+
+### December 21, 2026 · WSL2 graphics and Intel runtime · 1f75e22e9
+
+On Ubuntu 22.04.5 x86_64 under WSL2, run an isolated KWin session
+with a local WebGL 2 page. Draw 60 animation frames, then read one
+pixel and inspect the window capture. Open the command bar with Ctrl+T
+and dismiss it with Escape. Verify the URL, process exit status and
+hashes of the launcher, shell and Chromium before and after each run.
+
+* With `MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA` set only on the test
+  process tree, GPUI selected the GL adapter backed by D3D12 on the
+  GeForce RTX 5090 Laptop GPU. Chromium's ANGLE reported the same GPU.
+  At 1× and 2× on Xvfb and 2× on Weston with XWayland, the pixel was
+  RGBA (64, 191, 255, 255) in WebGL and the matching color appeared in
+  the captured window. Keyboard, exit and hash checks passed.
+* With automatic adapter selection, these Xvfb sessions used llvmpipe
+  at both scales. The software-only control at 1× agreed. Chromium
+  reported WebGL 2 blocklisted in all three. GPUI still drew the UI.
+  The NVIDIA result tests GPU rendering through Windows. It does not
+  test a native Linux graphics driver or physical display output.
+* With only Weston's Wayland socket, the control client submitted frames.
+  The same OpenArc executable exited with status 1 requesting X11. The
+  Wayland session currently requires XWayland.
+
+The Mac x86_64 build contained all 118 required Mach-O slices. Test
+copies ran under Rosetta on Apple silicon with Chromium, WebKit and
+Ladybird. The cold launch in one repeat took 49 seconds. Chromium
+reported Rosetta as unsupported. A delayed popup reproduced a read of
+the initial blank document. The check now waits for the heading and
+verifies the tab ID. A later POST popup timeout and a translation timeout
+did not recur together on the last repeat. Keep the earlier failures.
+
+Opening a page after a plugin grouped, moved and closed two tabs crashed
+Ladybird on both architectures. After 017545473 the plugin check saw
+the next document on arm64 and translated x86_64. The full translated
+Ladybird run had 25 passes, one warning and six skips. The harness uses
+the crash capture time to distinguish late reports from a new crash.
+
+### December 21, 2026 · Press animations · 0461fabe6
+
+Press a tab and New Tab, hold through the spring, then release. Check
+the position of the icon, title, background and any trailing controls
+together. The row keeps its layout and hit targets. Check a long title
+with a mute button for a changed truncation point.
+
+* On macOS arm64 at 2×, the favicon center stayed at y = 36 across 60
+  captured frames. The plus sign varied by less than 0.1 device pixel in
+  63 frames. The long title kept the same ellipsis. The background test
+  copy reported activation and immediate deactivation during posted input.
+  Keep the visual results under review for focus behavior.
+* On Linux x86_64, recorded 130 frames per control at each of 1× and 2×
+  on Xvfb with KWin and Chromium on the NVIDIA adapter through WSL2.
+  The dashed localhost border followed the tab. Ctrl+T and Escape
+  returned to the same page. The shell suite passed 801 tests.
+* On Windows 11 x64, a WebView2 copy ran on a separate desktop at 150%.
+  Sending window coordinates as client coordinates missed both rows.
+  After conversion, the row and plus compressed, a short click opened
+  the command bar and a long press opened Recently Closed. Escape
+  returned to the same page. Windows ARM64 was cross-built only.
+
+The signed arm64 build passed 750 tests with 18 skips. Isolated copies
+passed the selected smoke checks for Chromium (6), WebKit (4) and
+Ladybird (5). WebKit and Ladybird loaded without Chromium. After local
+installation, the signature and all six executable and framework hashes
+matched the build. No release was published.
