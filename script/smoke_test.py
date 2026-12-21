@@ -101,7 +101,7 @@ What it does:
 
 Checks:
   architecture, chromium-engine, sandbox, no-notification-request-at-launch, engine-version, page-load-js-navigation,
-  webassembly, proprietary-codecs, agent-actions, extension-sees-tabs, passkeys, media-devices, history,
+  webassembly, proprietary-codecs, agent-actions, extension-sees-tabs, passkeys, media-devices, history, history-title,
   adaptive-dark-mode, webkit-engine, print-preview, cast-dialog, screen-share-picker, extension-popup,
   notification-after-site-permission, translate-in-place, background-launch,
   stability.
@@ -1059,6 +1059,7 @@ class SmokeTest:
         self.check("passkeys", self.check_passkeys, needs=("webauthn",))
         self.check("media-devices", self.check_media_devices)
         self.check("history", self.check_history)
+        self.check("history-title", self.check_history_title)
         self.check("adaptive-dark-mode", self.check_adaptive_dark_mode)
         self.check("built-in-blocker", self.check_content_blocking, needs=("built-in-blocker",))
         self.check("webkit-engine", self.check_webkit)
@@ -2101,6 +2102,27 @@ class SmokeTest:
         shown = f"getDisplayMedia left out ({display})" if display else "getDisplayMedia is a function"
         return {"evidence": f"navigator.mediaDevices present; getUserMedia is a function; {shown}; enumerateDevices "
                             f"listed {len(values['devices'])} device(s)", **values}
+
+    def check_history_title(self) -> dict:
+        """One navigation, even when a page updates its title several times."""
+        url = self.server.url("two.html?history-title")
+        tab = self.instance.cli("open", url, timeout=60)["tab"]
+        observed = []
+
+        def matches():
+            rows = self.instance.cli("history", "--limit", "100") or []
+            observed[:] = [row for row in rows if row.get("url") == url]
+            return len(observed) == 1 and observed[0].get("title") == title
+
+        try:
+            for title in ("Smoke Two", "Reading", "Finished"):
+                if title != "Smoke Two":
+                    self.instance.eval(f"document.title = {json.dumps(title)}", tab)
+                if not wait_until(matches, 15, 0.5) or observed[0].get("visits") != 1:
+                    raise CheckFailed(f"expected one visit titled {title!r}", {"url": url, "rows": observed})
+            return {"evidence": "one visit after two title changes", "row": observed[0]}
+        finally:
+            self.instance.cli("close", tab)
 
     def check_history(self) -> dict:
         """Visited pages come back in OpenArc's history on every engine; Chromium engines also keep them in History."""

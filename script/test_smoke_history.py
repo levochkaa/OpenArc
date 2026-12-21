@@ -28,6 +28,24 @@ class SmokeHistoryTests(unittest.TestCase):
         poll.start()
         self.addCleanup(poll.stop)
 
+    def test_title_changes_do_not_inflate_visits(self):
+        url = self.second + "?history-title"
+        for count in (1, 2):
+            with self.subTest(visits=count):
+                self.smoke.instance.cli.side_effect = [
+                    {"tab": "dynamic"},
+                    [{"url": url, "title": "Smoke Two", "visits": 1}],
+                    [{"url": url, "title": "Reading", "visits": 1}],
+                    [{"url": url, "title": "Finished", "visits": count}],
+                    {},
+                ]
+                if count == 1:
+                    self.smoke.check_history_title()
+                else:
+                    with self.assertRaises(smoke_test.CheckFailed):
+                        self.smoke.check_history_title()
+                self.smoke.instance.cli.assert_called_with("close", "dynamic")
+
     def test_history_alone_visits_both_pages_in_one_tab(self):
         self.smoke.check_history()
         self.assertEqual(self.smoke.instance.cli.call_args_list, [
