@@ -1874,12 +1874,17 @@ impl BrowserWindow {
             return;
         }
         if let Some(store) = favicons::profile_store(&self.page_profile(page)) {
-            if address.is_none() {
-                store.update_visit_title(tab.display_title(), tab.url(), engine == "chrome");
-            } else if engine == "chrome" {
-                store.note_chromium_visit(tab.display_title(), tab.url().to_owned());
+            if let Some(url) = address {
+                // A Forward navigation out of History can report its address
+                // only once. Keep the visit without carrying the editor title.
+                let title = if self.shows_editor(id) { String::new() } else { tab.display_title() };
+                if engine == "chrome" {
+                    store.note_chromium_visit(title, url.to_owned());
+                } else {
+                    store.note_visit(title, url.to_owned());
+                }
             } else {
-                store.note_visit(tab.display_title(), tab.url().to_owned());
+                store.update_visit_title(tab.display_title(), tab.url(), engine == "chrome");
             }
         }
     }
@@ -2305,12 +2310,8 @@ impl BrowserWindow {
                 }
                 if let Some(tab) = tab_of(&page) {
                     let showed_editor = self.shows_editor(&tab);
+                    self.note_visit(&tab, page, Some(&url));
                     self.session.set_url(&tab, &url);
-                    // An engine can repeat its previous URL while loading an internal page.
-                    // Wait for the destination's title rather than saving the editor's title.
-                    if !showed_editor {
-                        self.note_visit(&tab, page, Some(&url));
-                    }
                     // Even a reload at the same address needs a verdict for the new document.
                     if let Some(live) = self.pages.get_mut(&tab)
                         && live.page == page

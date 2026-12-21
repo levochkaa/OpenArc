@@ -906,14 +906,8 @@ impl CoreHistoryStore {
                 typed_count: 0,
                 last_visit: 0.0,
             });
-        let unchanged = crate::sync::text::same(&document.title, &title)
-            && state.session.last().is_some_and(|last| {
-                last.awaiting_chromium == awaiting_chromium
-                    && crate::sync::text::same(&last.document.url_string, &url_string)
-            });
-        if unchanged {
-            return;
-        }
+        // The shell filters repeated address notifications per live page.
+        // Different pages can visit the same URL with the same title.
         state.session.retain(|existing| !crate::sync::text::same(&existing.document.url_string, &url_string));
         document.title = title;
         document.visit_count += 1;
@@ -940,7 +934,7 @@ impl CoreHistoryStore {
         } else {
             self.prepare_search_index();
         }
-        let (session, stored) = if trimmed.is_empty() {
+        let (mut session, stored) = if trimmed.is_empty() {
             let session: Vec<CoreSearchDocument> =
                 self.lock().session.iter().rev().map(|page| page.document.clone()).collect();
             (session, self.stored_pages("1", Vec::new(), "last_visit_time DESC", maximum))
@@ -973,6 +967,31 @@ impl CoreHistoryStore {
             };
             (session, stored)
         };
+        // Pending Chromium rows count only the visits since the last
+        // database write. Combine them at read time without copying saved
+        // visits into the session (a deletion must still retire the row).
+        if !session.is_empty() && !stored.is_empty() {
+            let state = self.lock();
+            let pending: HashSet<_> = state
+                .session
+                .iter()
+                .filter(|page| page.awaiting_chromium)
+                .map(|page| page.document.url_string.as_str())
+                .collect();
+            let prior: HashMap<_, _> = stored
+                .iter()
+                .filter(|doc| pending.contains(doc.url_string.as_str()))
+                .map(|doc| (doc.url_string.as_str(), doc))
+                .collect();
+            for doc in &mut session {
+                if let Some(old) = prior.get(doc.url_string.as_str())
+                    && old.last_visit < doc.last_visit
+                {
+                    doc.visit_count = doc.visit_count.saturating_add(old.visit_count);
+                    doc.typed_count = old.typed_count;
+                }
+            }
+        }
         let urls: HashSet<String> = session.iter().map(|document| canonical(&document.url_string)).collect();
         let mut pages: Vec<CoreSearchDocument> = session
             .into_iter()
@@ -1028,6 +1047,7 @@ mod tests {
         store.note_chromium_visit("Loading".into(), url.into());
         store.update_visit_title("Forgotten".into(), url, true);
         assert_eq!(store.pages("forgotten".into(), 5).len(), 1);
+        store.wait_for_search_index();
         engine.execute("INSERT INTO urls VALUES (?1, 'Forgotten', 1, 0, 13300000000000001, 0)", [url]).unwrap();
         store.prepare_search_index();
         store.wait_for_search_index();
@@ -1132,6 +1152,43 @@ mod tests {
         again.note_visit("Example gone".into(), "https://example.com/gone".into());
         assert!(urls(again.recent_suggestions(5)).contains(&"https://example.com/gone".to_owned()));
         let _ = fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn separate_navigations_count_even_with_the_same_title_and_url() {
+        let store = CoreHistoryStore::new(Vec::new());
+        for _ in 0..2 {
+            store.note_visit("Green".into(), "https://test.example/green".into());
+        }
+        let rows = store.pages(String::new(), 10);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].visit_count, 2);
+    }
+
+    #[test]
+    fn pending_chromium_visit_includes_prior_visits_until_the_database_catches_up() {
+        let directory = std::env::temp_dir().join(format!("openarc-revisit-{}", std::process::id()));
+        fs::create_dir_all(&directory).unwrap();
+        let engine = Connection::open(directory.join("History")).unwrap();
+        engine
+            .execute_batch(
+                "CREATE TABLE urls (url TEXT, title TEXT, visit_count INTEGER, typed_count INTEGER,
+                last_visit_time INTEGER, hidden INTEGER DEFAULT 0);
+             INSERT INTO urls VALUES ('https://example.test/green', 'Green', 7, 4, 13300000000000000, 0);",
+            )
+            .unwrap();
+        let store = CoreHistoryStore::new(vec![directory.to_string_lossy().into_owned()]);
+        store.note_chromium_visit("Green".into(), "https://example.test/green".into());
+        for query in ["", "green"] {
+            let visit = &store.pages(query.into(), 10)[0];
+            assert_eq!(visit.visit_count, 8);
+            assert_eq!(visit.typed_count, 4);
+        }
+        std::thread::sleep(Duration::from_millis(15));
+        engine.execute_batch("UPDATE urls SET visit_count = 8, last_visit_time = 13400000000000000;").unwrap();
+        assert_eq!(store.pages(String::new(), 10)[0].visit_count, 8);
+        drop(engine);
+        let _ = fs::remove_dir_all(directory);
     }
 
     #[test]
