@@ -801,7 +801,13 @@ fn open(
 /// With none open (incognito windows alone), the profile's first window opens again, as at launch: on the session as
 /// saved, where the first window was left.
 pub(crate) fn new_window(cx: &mut App) {
-    open_new_window(None, cx);
+    let Some(source) = source(cx, true) else {
+        if let Err(error) = open_profile(DEFAULT_PROFILE_ID, cx) {
+            log::error!("cannot open a window: {error:#}");
+        }
+        return;
+    };
+    open_new_window(source, None, cx);
 }
 
 /// New Tab from the Dock, the taskbar's jump list or the desktop file: the profile window in front (or the one in front
@@ -819,18 +825,8 @@ pub(crate) fn new_tab_from_elsewhere(cx: &mut App) {
         .ok();
 }
 
-/// A page's Open Link in New Window: a new window of the profile, as File ▸ New Window opens it, showing `url`.
-pub(crate) fn new_window_at(url: &str, cx: &mut App) {
-    open_new_window(Some(url), cx);
-}
-
-fn open_new_window(url: Option<&str>, cx: &mut App) {
-    let Some(source) = source(cx, true) else {
-        if let Err(error) = open_profile(DEFAULT_PROFILE_ID, cx) {
-            log::error!("cannot open a window: {error:#}");
-        }
-        return;
-    };
+/// Use the window that owned the menu even if another profile has since come forward.
+pub(super) fn open_new_window(source: WindowHandle<BrowserWindow>, url: Option<&str>, cx: &mut App) {
     let Ok((profile, storage, snapshot, today, space, sidebar_width, bounds, visible)) =
         source.update(cx, |view, window, cx| {
             (
@@ -897,9 +893,15 @@ fn open_incognito_window(url: Option<&str>, cx: &mut App) {
 /// File ▸ Blank Window: a window of the profile outside its Spaces, placed as an incognito window, with a session of
 /// its own that nothing saves; the command bar asks where to go.
 pub(crate) fn new_blank_window(cx: &mut App) {
+    open_blank_window(None, cx);
+}
+
+pub(super) fn open_blank_window(url: Option<&str>, cx: &mut App) {
     let bounds = beside(source_frame(source(cx, false), cx), cx);
-    let opening = Opening { blank: true, ..Opening::default() };
-    if let Err(error) = open(Session::new(None), None, bounds, opening, cx) {
+    let mut session = Session::new(None);
+    let tab = url.map(|url| session.open_tab(url));
+    let opening = Opening { blank: true, tab, ..Opening::default() };
+    if let Err(error) = open(session, None, bounds, opening, cx) {
         log::error!("cannot open a blank window: {error:#}");
     }
 }

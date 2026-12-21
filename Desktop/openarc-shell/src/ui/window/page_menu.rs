@@ -13,6 +13,23 @@ use openarc_native::{MenuItem, modifiers};
 use super::BrowserWindow;
 use crate::engine::{ContextMenuParams, PageEngine, PageId};
 
+#[derive(Debug, PartialEq, Eq)]
+enum LinkWindow {
+    Incognito,
+    Blank,
+    Profile,
+}
+
+fn link_window(command: &str, private: bool, spaceless: bool) -> LinkWindow {
+    if private || command == "openLinkInIncognito" {
+        LinkWindow::Incognito
+    } else if spaceless {
+        LinkWindow::Blank
+    } else {
+        LinkWindow::Profile
+    }
+}
+
 /// What an item of the shell's own menu does.
 #[derive(Clone)]
 enum Choice {
@@ -276,11 +293,20 @@ impl BrowserWindow {
     ) {
         let link = context.link.clone();
         match command {
-            "openLinkInNewWindow" if !link.is_empty() => super::windows::new_window_at(&link, cx),
+            "openLinkInNewWindow" | "openLinkInIncognito" if !link.is_empty() => {
+                let destination = link_window(command, self.is_incognito(), self.is_spaceless());
+                let Some(source) = window.window_handle().downcast::<BrowserWindow>() else { return };
+                // Reading the source frame and session needs a second update of this window.
+                // Let the menu finish its update first.
+                cx.defer(move |cx| match destination {
+                    LinkWindow::Incognito => super::windows::new_incognito_window_at(&link, cx),
+                    LinkWindow::Blank => super::windows::open_blank_window(Some(&link), cx),
+                    LinkWindow::Profile => super::windows::open_new_window(source, Some(&link), cx),
+                });
+            }
             "openLinkInLittleWindow" if !link.is_empty() => {
                 crate::ui::small_window::open_from(Some(link), self.small_window_source(cx.entity_id()), cx);
             }
-            "openLinkInIncognito" if !link.is_empty() => super::windows::new_incognito_window_at(&link, cx),
             "openLinkInSplitView" if !link.is_empty() => {
                 let Some(anchor) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
                 let opened = self.session.open_tab(&link);
@@ -358,6 +384,16 @@ impl BrowserWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_link_never_leaves_its_private_or_temporary_session_for_a_saved_profile() {
+        for spaceless in [false, true] {
+            assert_eq!(link_window("openLinkInNewWindow", true, spaceless), LinkWindow::Incognito);
+            assert_eq!(link_window("openLinkInIncognito", false, spaceless), LinkWindow::Incognito);
+        }
+        assert_eq!(link_window("openLinkInNewWindow", false, true), LinkWindow::Blank);
+        assert_eq!(link_window("openLinkInNewWindow", false, false), LinkWindow::Profile);
+    }
 
     fn titles(items: &[(MenuItem, Choice)]) -> Vec<String> {
         items.iter().map(|(item, _)| item.title.clone().unwrap_or_else(|| "-".to_owned())).collect()
