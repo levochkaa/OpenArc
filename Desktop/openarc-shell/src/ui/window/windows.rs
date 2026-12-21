@@ -2210,7 +2210,15 @@ pub(crate) fn reveal_after_welcome(cx: &mut App) {
     for handle in browser_windows(cx) {
         handle
             .update(cx, |_, window, cx| {
-                #[cfg(any(windows, target_os = "linux"))]
+                #[cfg(target_os = "linux")]
+                if crate::platform::is_wayland() {
+                    if let Err(error) = window.map_window() {
+                        log::error!("cannot reveal the browser after setup: {error}");
+                    }
+                } else {
+                    openarc_native::overlay::set_visible(crate::platform::native_window(window) as usize as u64, true);
+                }
+                #[cfg(windows)]
                 openarc_native::overlay::set_visible(crate::platform::native_window(window) as usize as u64, true);
                 if activate {
                     window.activate_window();

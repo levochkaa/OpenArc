@@ -2879,6 +2879,14 @@ impl Window {
         self.visibility
     }
 
+    /// Map a window created with `show: false` without requesting focus.
+    #[cfg(target_os = "linux")]
+    pub fn map_window(&mut self) -> anyhow::Result<()> {
+        self.platform_window.map_window()?;
+        self.refresh();
+        Ok(())
+    }
+
     /// Whether frames drawn for this window will be shown.
     ///
     /// This is not the window's shown/hidden state: a shown window that is

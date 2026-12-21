@@ -489,6 +489,11 @@ in the compositor and unset `DISPLAY`. Launch `openarc --openarc-engine=chrome` 
 engine package, then repeat with `webkit` and `ladybird`. Verify that the compositor reports an
 xdg-shell window. Repeat at output scales 1 and 2, using the compositor's own input and screenshot
 tools. `Desktop/openarc-webview/tests/wayland.c` checks the GTK path in isolation.
+In a private headless Sway session with its own `OPENARC_DATA_DIR`, start a fresh copy with
+`--show-onboarding` and run `python3 script/gpui_shell/linux_wayland_setup_check.py "$pid" "$out"`.
+The check records the mapped windows, dismisses setup and verifies that the browser replaces it.
+Inspect the captures and open and dismiss the command bar in the newly visible window.
+
 For X11 or XWayland set `DISPLAY` and unset `WAYLAND_DISPLAY` and `WAYLAND_SOCKET`.
 The Xvfb helpers do this explicitly so they cannot open the app on an inherited Wayland session.
 

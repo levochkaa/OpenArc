@@ -1,0 +1,160 @@
+Defer Wayland presentation until a hidden window is mapped and honor fixed-size dialogs.
+
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index b513c652b..08be9a5e3 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -2879,6 +2879,14 @@ impl Window {
+         self.visibility
+     }
+
++    /// Map a window created with `show: false` without requesting focus.
++    #[cfg(target_os = "linux")]
++    pub fn map_window(&mut self) -> anyhow::Result<()> {
++        self.platform_window.map_window()?;
++        self.refresh();
++        Ok(())
++    }
++
+     /// Whether frames drawn for this window will be shown.
+     ///
+     /// This is not the window's shown/hidden state: a shown window that is
+diff --git a/gpui_platform_linux/src/linux/wayland/window.rs b/gpui_platform_linux/src/linux/wayland/window.rs
+index ec9f11d09..fb5d2c7dc 100644
+--- a/gpui_platform_linux/src/linux/wayland/window.rs
++++ b/gpui_platform_linux/src/linux/wayland/window.rs
+@@ -102,6 +102,8 @@ struct InProgressConfigure {
+ }
+
+ pub(super) struct WaylandWindowState {
++    // An xdg-toplevel is mapped on the first buffer commit, even without focus.
++    mapped: bool,
+     surface_state: WaylandSurfaceState,
+     parent: Option<WaylandWindowStatePtr>,
+     /// Child surfaces mapped to whether they block this window's input (dialogs
+@@ -299,6 +301,7 @@ impl WaylandSurfaceState {
+             xdg_surface,
+             toplevel,
+             decoration,
++            fixed_dialog: params.kind == WindowKind::Dialog && !params.is_resizable,
+             dialog,
+         }))
+     }
+@@ -309,6 +312,18 @@ pub(super) struct WaylandXdgSurfaceState {
+     toplevel: xdg_toplevel::XdgToplevel,
+     decoration: Option<zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1>,
+     dialog: Option<XdgDialogV1>,
++    fixed_dialog: bool,
++}
++
++impl WaylandXdgSurfaceState {
++    fn constrain_dialog(&self, size: Size<Pixels>, max_size: i32) {
++        // Tiling compositors use matching size hints to keep dialogs floating.
++        // An app can resize its own dialog when switching steps.
++        let size = size.map(|v| (f32::from(v).round() as i32).clamp(1, max_size));
++        self.toplevel.set_min_size(0, 0);
++        self.toplevel.set_max_size(size.width, size.height);
++        self.toplevel.set_min_size(size.width, size.height);
++    }
+ }
+
+ pub(super) struct WaylandLayerSurfaceState {
+@@ -553,8 +568,8 @@ impl WaylandSurfaceState {
+             WaylandSurfaceState::Xdg(WaylandXdgSurfaceState {
+                 xdg_surface,
+                 toplevel,
+-                decoration: _decoration,
+                 dialog,
++                ..
+             }) => {
+                 // drop the dialog before toplevel so compositor can explicitly unapply it's effects
+                 if let Some(dialog) = dialog {
+@@ -645,9 +660,13 @@ impl WaylandWindowState {
+             // Set max window size based on the GPU's maximum texture dimension.
+             // This prevents the window from being resized larger than what the GPU can render.
+             let max_texture_size = renderer.max_texture_size() as i32;
+-            xdg_state
+-                .toplevel
+-                .set_max_size(max_texture_size, max_texture_size);
++            if xdg_state.fixed_dialog {
++                xdg_state.constrain_dialog(bounds.size, max_texture_size);
++            } else {
++                xdg_state
++                    .toplevel
++                    .set_max_size(max_texture_size, max_texture_size);
++            }
+         }
+
+         Ok(Self {
+@@ -663,6 +682,7 @@ impl WaylandWindowState {
+             outputs: FxHashMap::default(),
+             display: None,
+             renderer: Some(renderer),
++            mapped: options.show,
+             bounds,
+             scale: 1.0,
+             input_handler: None,
+@@ -765,6 +785,9 @@ impl PresentationState {
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ enum FrameLoop {
+     Unconfigured,
++    // Configured, but waiting for map_window. Ignore ordinary frame requests
++    // from GPUI while the first presentation is still pending.
++    Unmapped,
+     Ticking,
+     RescheduleRequested,
+     PresentationFailed,
+@@ -958,6 +981,10 @@ impl WaylandWindowStatePtr {
+         self.frame_loop.set(FrameLoop::Ticking);
+         let mut state = self.state.borrow_mut();
+         state.resize_throttle = false;
++        if !state.mapped {
++            self.frame_loop.set(FrameLoop::Unmapped);
++            return;
++        }
+         // GPUI may throttle this tick without calling draw, so leave the request
+         // latched until a draw actually reaches the renderer.
+         let force_render = state.redraw_requested;
+@@ -1775,6 +1802,13 @@ impl PlatformWindow for WaylandWindow {
+             return;
+         }
+
++        if let WaylandSurfaceState::Xdg(xdg) = &state.surface_state
++            && xdg.fixed_dialog
++            && let Some(renderer) = &state.renderer
++        {
++            xdg.constrain_dialog(size, renderer.max_texture_size() as i32);
++        }
++
+         // Keep window geometry consistent with configure handling. On Wayland, window geometry is
+         // surface-local: resizing should not attempt to translate the window; the compositor
+         // controls placement. We also account for client-side decoration insets and tiling.
+@@ -1862,6 +1896,18 @@ impl PlatformWindow for WaylandWindow {
+         None
+     }
+
++    fn map_window(&mut self) -> anyhow::Result<()> {
++        if !self.borrow().mapped {
++            self.borrow_mut().mapped = true;
++            // Before the first configure the compositor still owns the wakeup.
++            if self.0.frame_loop.get() == FrameLoop::Unmapped {
++                self.0.frame_loop.set(FrameLoop::Parked);
++            }
++            self.0.request_redraw();
++        }
++        Ok(())
++    }
++
+     fn activate(&self) {
+         let state = self.borrow();
+         if let (Some(activation), Some(app_id)) = (&state.globals.activation, state.app_id.clone())
+@@ -2040,6 +2086,9 @@ impl PlatformWindow for WaylandWindow {
+
+     fn draw(&self, scene: &Scene) {
+         let mut state = self.borrow_mut();
++        if !state.mapped {
++            return;
++        }
+         let state = &mut *state;
+         let Some(renderer) = &mut state.renderer else {
+             return;

@@ -187,6 +187,8 @@ fn open(
             appears_transparent: true,
             traffic_light_position: None,
         }),
+        #[cfg(target_os = "linux")]
+        kind: if crate::platform::is_wayland() { gpui::WindowKind::Dialog } else { gpui::WindowKind::Normal },
         is_resizable: false,
         is_minimizable: false,
         // A launch in the background (`--no-activate`) shows the welcome behind other windows, as the browser's.
