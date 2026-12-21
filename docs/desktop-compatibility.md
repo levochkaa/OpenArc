@@ -819,3 +819,30 @@ The eight visual comparisons for the blocked page and site controls reported zer
 difference. The capture included 47 opening frames and 44 closing frames. Keep
 visual results in review. The executable, shell and Chromium framework hashes
 were unchanged across each run.
+
+### Windows update arguments · 21 December 2026
+
+In a clean Windows 11 ARM64 guest (26300.9457, QEMU/HVF, ACP 1252), install
+0.5.14 (35). Write a quoted log path containing spaces, Cyrillic and Japanese
+to the updater's UTF-8 file. Run setup with `/S /UPDATE /RELAUNCH`. Check the
+new process's command line and require a nonempty log at that exact path.
+
+The archived 0.5.15 (37) installer returned success but corrupted the path.
+The restored Chromium tab also crashed with code 7. Its archived layout fails
+the current preflight because it lacks `chrome_renderer.dll`.
+
+For the installer retest, package the 37 application files with NSIS from
+96766e9fe and the ARM64 VC runtime. Use WebView2 in both versions. Verify
+the engine of the restored tab and its saved local storage. Start a redundant
+`--after-update` process and count the windows again. Repeat setup with the
+executable held open, start the browser manually while setup waits, then
+release the file. Verify the queued UTF-16 arguments take precedence and
+the browser opens once without `--after-update`.
+
+All 12 checks passed in that guest. Both installer hashes matched before and
+after. On native Windows x64 (ACP 1251) all 14 argument tests passed, including
+1023 and 1024 UTF-16 units for the complete command. Run the focused
+`test_relaunch_keeps_utf8_switches_or_omits_the_whole_invalid_line` test in
+`script/test_windows_release_tools.py` with NSIS installed to repeat them.
+The packages were unsigned. A current signed Chromium upgrade on hardware
+still needs a separate run.
