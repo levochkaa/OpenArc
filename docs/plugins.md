@@ -223,7 +223,7 @@ signs it for releases).
 
 `core_plugin_launch_command(platform, request)` picks one.
 
-The [Windows isolation probe](windows-plugin-sandbox.md) tests a synthetic child. Windows plugins stay off.
+The [Windows isolation probe](windows-plugin-sandbox.md) tests a synthetic child and the QuickJS host’s fixed SDK and REPL diagnostics. Windows plugins stay off.
 
 ### The channel
 

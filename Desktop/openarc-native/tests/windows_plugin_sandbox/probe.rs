@@ -22,7 +22,7 @@ use windows_sys::Win32::{
             ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
         },
         FreeSid,
-        Isolation::DeriveAppContainerSidFromAppContainerName,
+        Isolation::{CreateAppContainerProfile, DeleteAppContainerProfile},
         PSID, SECURITY_ATTRIBUTES,
     },
     Storage::FileSystem::{CreateDirectoryW, FILE_TYPE_PIPE, GetFileType, WriteFile},
@@ -43,12 +43,12 @@ fn wide(value: impl AsRef<OsStr>) -> Vec<u16> {
     value.as_ref().encode_wide().chain([0]).collect()
 }
 
-struct Package(PSID);
+struct Package(PSID, Vec<u16>);
 
 impl Package {
     fn fresh() -> Self {
         let mut id = windows_sys::core::GUID::default();
-        // SAFETY: both functions fill out-parameters. Derive a fresh identity without creating a profile.
+        // SAFETY: both functions fill out-parameters. Use a fresh name and never reuse a registered identity.
         unsafe {
             assert_eq!(CoCreateGuid(&mut id), 0);
             let name = format!(
@@ -59,9 +59,13 @@ impl Package {
                 u64::from_be_bytes(id.data4)
             );
             let mut sid = null_mut();
-            assert_eq!(DeriveAppContainerSidFromAppContainerName(wide(name).as_ptr(), &mut sid), 0);
+            let name = wide(name);
+            assert_eq!(
+                CreateAppContainerProfile(name.as_ptr(), name.as_ptr(), name.as_ptr(), std::ptr::null(), 0, &mut sid),
+                0
+            );
             assert!(!sid.is_null());
-            Self(sid)
+            Self(sid, name)
         }
     }
 
@@ -80,8 +84,15 @@ impl Package {
 
 impl Drop for Package {
     fn drop(&mut self) {
-        // SAFETY: the SID returned by DeriveAppContainerSidFromAppContainerName is ours.
-        unsafe { FreeSid(self.0) };
+        // SAFETY: only a successful registration constructs Package. Never delete a pre-existing identity.
+        let result = unsafe {
+            FreeSid(self.0);
+            DeleteAppContainerProfile(self.1.as_ptr())
+        };
+        if result != 0 {
+            eprintln!("Failed to remove disposable AppContainer: {result:#x}");
+            assert!(std::thread::panicking());
+        }
     }
 }
 
@@ -133,16 +144,21 @@ fn extra_event() -> OwnedHandle {
 
 fn synthetic_child() {
     launch::require_container();
-    let mut request = [0; 10];
+    let mut request = [0; 2];
     io::stdin().read_exact(&mut request).unwrap();
-    let port = u16::from_le_bytes(request[..2].try_into().unwrap());
-    let event = u64::from_le_bytes(request[2..].try_into().unwrap()) as HANDLE;
+    let port = u16::from_le_bytes(request);
     let mut value = [0; 8];
     io::stdin().read_exact(&mut value).unwrap();
     let reply = u64::from_le_bytes(value) as HANDLE;
-    // SAFETY: the synthetic event must not have crossed the handle allowlist. An invalid handle is expected.
-    unsafe { SetEvent(event) };
-    for key in ["USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "PATH", "CARGO_MANIFEST_DIR"] {
+    // Windows constructs per-package environment values from the synthetic LOCALAPPDATA root.
+    let root = std::env::current_dir().unwrap().join("Packages");
+    let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap());
+    assert_eq!(local.parent().and_then(Path::parent), Some(root.as_path()));
+    assert!(local.ends_with("AC"));
+    for key in ["TEMP", "TMP"] {
+        assert_eq!(PathBuf::from(std::env::var_os(key).unwrap()), local.join("Temp"));
+    }
+    for key in ["USERPROFILE", "APPDATA", "PATH", "CARGO_MANIFEST_DIR"] {
         assert!(std::env::var_os(key).is_none(), "inherited {key}");
     }
     assert_eq!(fs::read("public").unwrap(), b"visible");
@@ -153,9 +169,21 @@ fn synthetic_child() {
         denied(fs::File::open(path).unwrap_err());
         write(path);
     }
-    let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-    let error = TcpStream::connect_timeout(&address, Duration::from_secs(2)).unwrap_err();
-    assert_eq!(error.raw_os_error(), Some(WSAEACCES), "expected WSAEACCES, got {error}");
+    if port != 0 {
+        // Explicit startup gives the actual error on Windows versions where LPAC cannot
+        // initialize Winsock. Neither that failure nor connection refusal proves denial.
+        let mut data = windows_sys::Win32::Networking::WinSock::WSADATA::default();
+        // SAFETY: data is a writable WSADATA, balanced on successful startup.
+        assert_eq!(
+            unsafe { windows_sys::Win32::Networking::WinSock::WSAStartup(0x0202, &mut data) },
+            0,
+            "Winsock unavailable inside LPAC"
+        );
+        let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+        let error = TcpStream::connect_timeout(&address, Duration::from_secs(2)).unwrap_err();
+        assert_eq!(error.raw_os_error(), Some(WSAEACCES), "expected WSAEACCES, got {error}");
+        assert_eq!(unsafe { windows_sys::Win32::Networking::WinSock::WSACleanup() }, 0);
+    }
     respond(reply);
 }
 
@@ -180,6 +208,30 @@ fn appcontainer() {
         return synthetic_child();
     }
 
+    run(image, Check::Network);
+}
+
+#[test]
+#[ignore = "requires a disposable Windows account and a local NTFS temp directory"]
+fn local_resources() {
+    run(std::env::current_exe().unwrap(), Check::Files);
+}
+
+#[test]
+#[ignore = "stage openarc-plugin-host.exe beside this test in an isolated Windows account"]
+fn quickjs() {
+    let image = std::env::current_exe().unwrap().with_file_name("openarc-plugin-host.exe");
+    run(image, Check::QuickJs);
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Check {
+    Files,
+    Network,
+    QuickJs,
+}
+
+fn run(image: PathBuf, mode: Check) {
     let package = Package::fresh();
     let other = Package::fresh();
     let root = std::env::temp_dir().join(format!("openarc-{}", package.text()));
@@ -207,11 +259,17 @@ fn appcontainer() {
         assert_eq!(fs::read(&marker).unwrap(), b"private");
     }
 
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-    let address = listener.local_addr().unwrap();
-    let control = TcpStream::connect_timeout(&address, Duration::from_secs(2)).unwrap();
-    drop(listener.accept().unwrap());
-    drop(control);
+    let listener = if mode == Check::Network {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let address = listener.local_addr().unwrap();
+        let control = TcpStream::connect_timeout(&address, Duration::from_secs(2)).unwrap();
+        drop(listener.accept().unwrap());
+        drop(control);
+        Some(listener)
+    } else {
+        None
+    };
+    let port = listener.as_ref().map(|listener| listener.local_addr().unwrap().port()).unwrap_or_default();
 
     let event = extra_event();
     // A control proves that signalling this handle would be observable in the parent.
@@ -220,12 +278,10 @@ fn appcontainer() {
         assert_eq!(WaitForSingleObject(event.as_raw_handle(), 0), WAIT_OBJECT_0);
         check(ResetEvent(event.as_raw_handle()));
     }
-    let mut request = [0; 10];
-    request[..2].copy_from_slice(&address.port().to_le_bytes());
-    request[2..].copy_from_slice(&(event.as_raw_handle() as u64).to_le_bytes());
-    let rejected = launch::Suspended::create(&staged, &package);
-    assert_eq!(rejected.run(&other, &request).unwrap_err(), "wrong package SID");
-    launch::Suspended::create(&staged, &package).run(&package, &request).unwrap();
+    let create = || launch::Suspended::create(&staged, &package, mode);
+    let rejected = create();
+    assert_eq!(rejected.run(&other, port, &event).unwrap_err(), "wrong package SID");
+    create().run(&package, port, &event).unwrap();
     // SAFETY: the parent still owns its private event.
     assert_eq!(unsafe { WaitForSingleObject(event.as_raw_handle(), 0) }, WAIT_TIMEOUT);
 }

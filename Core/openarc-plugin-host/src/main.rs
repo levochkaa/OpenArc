@@ -5,6 +5,10 @@
 //! request the browser checks against the plugin's manifest. A script that runs one job for more than five
 //! seconds is interrupted; memory is capped.
 
+// LPAC cannot initialize the console subsystem (STATUS_DLL_INIT_FAILED), even with
+// CREATE_NO_WINDOW. Explicit standard handles still work with the Windows subsystem.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 #[cfg(unix)]
 use std::{
     cell::RefCell,
@@ -26,7 +30,6 @@ use rquickjs::{CatchResultExt, Context, Ctx, Function, Runtime};
 
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg(unix)]
 mod repl;
 #[cfg(any(unix, test))]
 mod transport;

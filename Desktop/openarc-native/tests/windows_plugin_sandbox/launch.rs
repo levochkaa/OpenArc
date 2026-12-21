@@ -1,4 +1,4 @@
-//! Only the test executable can be staged. No caller-supplied command, environment or plugin.
+//! Stage only the test or a fixed QuickJS diagnostic. No plugin or script input.
 
 use std::io::{self, PipeReader, PipeWriter, Write};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
@@ -10,8 +10,8 @@ use windows_sys::Win32::{
         DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation, WAIT_OBJECT_0,
     },
     Security::{
-        EqualSid, GetTokenInformation, SECURITY_CAPABILITIES, TOKEN_APPCONTAINER_INFORMATION, TOKEN_INFORMATION_CLASS,
-        TOKEN_QUERY, TokenAppContainerSid, TokenCapabilities, TokenIsAppContainer, TokenIsLessPrivilegedAppContainer,
+        EqualSid, GetTokenInformation, SECURITY_CAPABILITIES, TOKEN_APPCONTAINER_INFORMATION, TOKEN_DUPLICATE,
+        TOKEN_INFORMATION_CLASS, TOKEN_QUERY, TokenAppContainerSid, TokenCapabilities, TokenIsAppContainer,
     },
     System::{
         JobObjects::{
@@ -36,7 +36,7 @@ use windows_sys::Win32::{
     },
 };
 
-use super::{Isolation, MEMORY_LIMIT, Package, check, check_reply, wide};
+use super::{Check, Isolation, MEMORY_LIMIT, Package, check, check_reply, wide};
 
 const JOB_FLAGS: u32 =
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS | JOB_OBJECT_LIMIT_PROCESS_MEMORY;
@@ -102,12 +102,20 @@ impl Drop for Attributes<'_> {
     }
 }
 
-fn environment() -> Vec<u16> {
+fn environment(staging: &Path) -> Vec<u16> {
     let mut directory = [0u16; 32768];
     // SAFETY: the buffer has the supplied number of UTF-16 code units.
     let length = unsafe { GetWindowsDirectoryW(directory.as_mut_ptr(), directory.len() as u32) } as usize;
     assert!((1..directory.len()).contains(&length));
-    "SystemRoot=".encode_utf16().chain(directory[..length].iter().copied()).chain([0, 0]).collect()
+    // Windows needs LOCALAPPDATA to construct an LPAC environment. Supply the
+    // read-only stage, never the desktop user's directory.
+    "LOCALAPPDATA="
+        .encode_utf16()
+        .chain(wide(staging))
+        .chain("SystemRoot=".encode_utf16())
+        .chain(directory[..length].iter().copied())
+        .chain([0, 0])
+        .collect()
 }
 
 /// Create a synchronous pipe with no inheritable ends. Only the verified process gets a writer.
@@ -146,6 +154,7 @@ fn round_trip_with_local_reply_handle() {
 
 pub(super) struct Suspended {
     job: OwnedHandle,
+    mode: Check,
     process: OwnedHandle,
     thread: OwnedHandle,
     input: PipeWriter,
@@ -153,7 +162,7 @@ pub(super) struct Suspended {
 }
 
 impl Suspended {
-    pub fn create(directory: &Path, package: &Package) -> Self {
+    pub fn create(directory: &Path, package: &Package, mode: Check) -> Self {
         let job = job();
         let (reader, input) = io::pipe().unwrap();
         let (output, writer) = io::pipe().unwrap();
@@ -181,7 +190,10 @@ impl Suspended {
         startup.StartupInfo.hStdError = handles[1];
         startup.lpAttributeList = attributes.0.as_mut_ptr().cast();
         let mut info = PROCESS_INFORMATION::default();
-        let mut command = wide("probe.exe --exact probe::appcontainer --ignored --nocapture");
+        let mut command = wide(match mode {
+            Check::QuickJs => "probe.exe --self-test",
+            _ => "probe.exe --exact probe::appcontainer --ignored --nocapture",
+        });
         // SAFETY: the full image name, working directory, environment, writable command and attribute storage
         // all live through creation. The job takes effect at creation, including on a later verification failure.
         check(unsafe {
@@ -192,7 +204,7 @@ impl Suspended {
                 null(),
                 1,
                 CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW,
-                environment().as_ptr().cast(),
+                environment(directory).as_ptr().cast(),
                 wide(directory).as_ptr(),
                 &startup.StartupInfo,
                 &mut info,
@@ -202,6 +214,7 @@ impl Suspended {
         unsafe {
             Self {
                 job,
+                mode,
                 process: OwnedHandle::from_raw_handle(info.hProcess),
                 thread: OwnedHandle::from_raw_handle(info.hThread),
                 input,
@@ -241,7 +254,7 @@ impl Suspended {
         let actual = unsafe { (*sid.as_ptr().cast::<TOKEN_APPCONTAINER_INFORMATION>()).TokenAppContainer };
         Isolation {
             container: query(TokenIsAppContainer)[0] as u32,
-            less_privileged: query(TokenIsLessPrivilegedAppContainer)[0] as u32,
+            less_privileged: lpac(token.as_raw_handle()),
             // TokenCapabilities is TOKEN_GROUPS, whose first DWORD is GroupCount.
             capabilities: query(TokenCapabilities)[0] as u32,
             child_policy,
@@ -253,7 +266,33 @@ impl Suspended {
         }
     }
 
-    pub fn run(mut self, expected: &Package, request: &[u8; 10]) -> Result<(), &'static str> {
+    fn check_event(&self, event: &OwnedHandle) {
+        use windows_sys::Win32::Foundation::{CompareObjectHandles, ERROR_INVALID_HANDLE};
+        // An inherited handle retains its index. Check before resume: after startup a
+        // recycled value can refer to an unrelated object, which must not be signalled.
+        let mut duplicate = null_mut();
+        // SAFETY: this process owns the process handle and the comparison event. Any
+        // returned duplicate belongs to the parent and is closed immediately.
+        unsafe {
+            if DuplicateHandle(
+                self.process.as_raw_handle(),
+                event.as_raw_handle(),
+                GetCurrentProcess(),
+                &mut duplicate,
+                0,
+                0,
+                DUPLICATE_SAME_ACCESS,
+            ) == 0
+            {
+                assert_eq!(io::Error::last_os_error().raw_os_error(), Some(ERROR_INVALID_HANDLE as i32));
+            } else {
+                let copy = OwnedHandle::from_raw_handle(duplicate);
+                assert_eq!(CompareObjectHandles(copy.as_raw_handle(), event.as_raw_handle()), 0);
+            }
+        }
+    }
+
+    pub fn run(mut self, expected: &Package, port: u16, event: &OwnedHandle) -> Result<(), &'static str> {
         if let Err(reason) = self.inspect(expected).check() {
             // Kill the rejected probe without sending it anything or letting it run.
             drop(self.job);
@@ -261,19 +300,30 @@ impl Suspended {
             assert_eq!(unsafe { WaitForSingleObject(self.process.as_raw_handle(), 10000) }, WAIT_OBJECT_0);
             return Err(reason);
         }
-        let (reply, remote) = reply_pipe(self.process.as_raw_handle());
-        self.input.write_all(request).unwrap();
-        self.input.write_all(&(remote as u64).to_le_bytes()).unwrap();
+        self.check_event(event);
+        let reply = if self.mode == Check::QuickJs {
+            // The real host accepts only a fixed diagnostic. It receives no input.
+            None
+        } else {
+            let (reply, remote) = reply_pipe(self.process.as_raw_handle());
+            self.input.write_all(&port.to_le_bytes()).unwrap();
+            self.input.write_all(&(remote as u64).to_le_bytes()).unwrap();
+            Some(reply)
+        };
         drop(self.input);
         let mut status = 0;
         // SAFETY: this is the sole resume site, after checking the actual suspended child's token and job.
         unsafe {
             assert_eq!(ResumeThread(self.thread.as_raw_handle()), 1);
-            assert_eq!(WaitForSingleObject(self.process.as_raw_handle(), 10000), WAIT_OBJECT_0);
+            if WaitForSingleObject(self.process.as_raw_handle(), 10000) != WAIT_OBJECT_0 {
+                drop(self.job);
+                assert_eq!(WaitForSingleObject(self.process.as_raw_handle(), 10000), WAIT_OBJECT_0);
+                return Err("LPAC child timed out");
+            }
             check(GetExitCodeProcess(self.process.as_raw_handle(), &mut status));
         }
         // The reply writer died with the child. Never wait for EOF on the inherited diagnostics pipe.
-        if status != 0 {
+        if status != 0 || self.mode == Check::QuickJs {
             let mut bytes = [0; 4096];
             let mut count = 0;
             // SAFETY: read at most the buffer length. Diagnostics are optional on a broken pipe.
@@ -287,9 +337,15 @@ impl Suspended {
                     null_mut(),
                 );
             }
-            panic!("probe exit {status:#x}: {}", String::from_utf8_lossy(&bytes[..count as usize]));
+            let output = String::from_utf8_lossy(&bytes[..count as usize]);
+            assert_eq!(status, 0, "probe exit {status:#x}: {output}");
+            // An old --self-test only evaluated a constant. Zero exit alone is insufficient.
+            assert_eq!(
+                output.trim(),
+                "QuickJS SDK and REPL self-test passed. Windows plugin execution remains disabled."
+            );
         }
-        check_reply(reply)
+        reply.map_or(Ok(()), check_reply)
     }
 }
 
@@ -297,7 +353,7 @@ fn query_token(process: HANDLE) -> OwnedHandle {
     let mut token = null_mut();
     // SAFETY: a live process and out pointer. OpenProcessToken transfers ownership on success.
     unsafe {
-        check(OpenProcessToken(process, TOKEN_QUERY, &mut token));
+        check(OpenProcessToken(process, TOKEN_QUERY | TOKEN_DUPLICATE, &mut token));
         OwnedHandle::from_raw_handle(token)
     }
 }
@@ -306,7 +362,7 @@ pub(super) fn require_container() {
     // Even a renamed copy of the test cannot run the child probes with a desktop token.
     let token = query_token(unsafe { GetCurrentProcess() });
     assert_eq!(information(token.as_raw_handle(), TokenIsAppContainer)[0] as u32, 1);
-    assert_eq!(information(token.as_raw_handle(), TokenIsLessPrivilegedAppContainer)[0] as u32, 1);
+    assert_eq!(lpac(token.as_raw_handle()), 1);
 }
 
 fn information(token: HANDLE, class: TOKEN_INFORMATION_CLASS) -> Box<[usize; 64]> {
@@ -321,4 +377,79 @@ fn information(token: HANDLE, class: TOKEN_INFORMATION_CLASS) -> Box<[usize; 64]
         bytes >= if class == TokenAppContainerSid { size_of::<TOKEN_APPCONTAINER_INFORMATION>() as u32 } else { 4 }
     );
     buffer
+}
+
+/// On Windows 11 GetTokenInformation(TokenIsLessPrivilegedAppContainer) can return
+/// ERROR_INVALID_PARAMETER. Always test the two effective permissions as well. Only a
+/// restricted package should get bit 2 and fail to get bit 1. Everyone grants both
+/// for the ordinary side of the token. Missing grants or API failures fail closed.
+fn lpac(token: HANDLE) -> u32 {
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::{
+        AccessCheck,
+        Authorization::{ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1},
+        DuplicateToken, SecurityIdentification,
+    };
+    let mut flag = 0u32;
+    let mut size = 0;
+    // SAFETY: DWORD storage with a live size out-parameter. Honor an explicit negative
+    // answer on systems that expose this query, even when the access checks succeed.
+    let supported = unsafe {
+        GetTokenInformation(
+            token,
+            windows_sys::Win32::Security::TokenIsLessPrivilegedAppContainer,
+            (&raw mut flag).cast(),
+            size_of_val(&flag) as u32,
+            &mut size,
+        )
+    };
+    if supported == 0 {
+        assert_eq!(
+            io::Error::last_os_error().raw_os_error(),
+            Some(windows_sys::Win32::Foundation::ERROR_INVALID_PARAMETER as i32)
+        );
+    } else if flag != 1 || size as usize != size_of_val(&flag) {
+        return 0;
+    }
+    let mut descriptor = null_mut();
+    let mut identification = null_mut();
+    // SAFETY: AccessCheck needs an impersonation token. Identification is sufficient.
+    // The synthetic descriptor names no real object and grants no access outside this check.
+    unsafe {
+        check(DuplicateToken(token, SecurityIdentification, &mut identification));
+        let identification = OwnedHandle::from_raw_handle(identification);
+        let acl = wide("O:SYG:SYD:P(A;;0x3;;;WD)(A;;0x1;;;AC)(A;;0x2;;;S-1-15-2-2)");
+        check(ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            acl.as_ptr(),
+            SDDL_REVISION_1,
+            &mut descriptor,
+            null_mut(),
+        ));
+        let mut granted = 0;
+        let mut status = 0;
+        let mut privileges = [0usize; 64];
+        let mut bytes = size_of_val(&privileges) as u32;
+        const MAXIMUM_ALLOWED: u32 = 0x02000000;
+        let result = AccessCheck(
+            descriptor,
+            identification.as_raw_handle(),
+            MAXIMUM_ALLOWED,
+            &Default::default(),
+            privileges.as_mut_ptr().cast(),
+            &mut bytes,
+            &mut granted,
+            &mut status,
+        );
+        let error = io::Error::last_os_error();
+        LocalFree(descriptor.cast());
+        assert_ne!(result, 0, "{error}");
+        u32::from(status != 0 && granted == 2)
+    }
+}
+
+#[test]
+fn desktop_token_cannot_pass_lpac_attestation() {
+    // SAFETY: a pseudo-handle for this process stays valid for the entire test.
+    let token = query_token(unsafe { GetCurrentProcess() });
+    assert_eq!(lpac(token.as_raw_handle()), 0);
 }

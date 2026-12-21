@@ -1,25 +1,31 @@
 //! One QuickJS global environment per conversation. The channel is synchronous on purpose:
 //! browser actions run in order and cannot outlive the snippet that requested them.
+#[cfg(unix)]
 use crate::transport::{next_message, write_message};
 use rquickjs::{CatchResultExt, Context, Function, Object, Runtime, Value as JsValue};
+#[cfg(any(unix, test))]
 use serde_json::{Value, json};
 use std::{
     cell::{Cell, RefCell},
-    fs::File,
-    io::{self, BufReader},
+    io,
     rc::Rc,
     time::{Duration, Instant},
 };
 
+#[cfg(unix)]
+use std::{fs::File, io::BufReader};
+
 const CPU_WINDOW: Duration = Duration::from_secs(3);
 const OUTPUT_LIMIT: usize = 256 * 1024;
 
+#[cfg(unix)]
 struct Channel {
     input: BufReader<File>,
     output: File,
     sequence: u64,
 }
 
+#[cfg(unix)]
 impl Channel {
     fn receive(&mut self) -> io::Result<Value> {
         let line = next_message(&mut self.input)?.ok_or(io::ErrorKind::UnexpectedEof)?;
@@ -112,6 +118,7 @@ impl Session {
     }
 }
 
+#[cfg(unix)]
 pub(super) fn run(channel: File) -> io::Result<()> {
     let reader = channel.try_clone()?;
     #[cfg(target_os = "linux")]
@@ -126,6 +133,7 @@ pub(super) fn run(channel: File) -> io::Result<()> {
     serve(reader, channel)
 }
 
+#[cfg(unix)]
 fn serve(reader: File, channel: File) -> io::Result<()> {
     let channel = Rc::new(RefCell::new(Channel { input: BufReader::new(reader), output: channel, sequence: 0 }));
     let calls = channel.clone();
@@ -142,6 +150,15 @@ fn serve(reader: File, channel: File) -> io::Result<()> {
         };
         write_message(&mut channel.borrow_mut().output, &reply.to_string())?;
     }
+}
+
+/// The Windows build diagnostic takes no script, channel, environment or browser input.
+#[cfg(any(windows, test))]
+pub(super) fn self_test() -> bool {
+    let Ok(session) = Session::new(|_, _| Err(io::ErrorKind::PermissionDenied.into())) else { return false };
+    session.eval("const x = await Promise.resolve(6)").is_ok()
+        && session.eval("x * 7").as_deref() == Ok("42")
+        && session.eval("typeof process + '/' + typeof require").as_deref() == Ok("undefined/undefined")
 }
 
 #[cfg(test)]
@@ -228,6 +245,7 @@ mod tests {
         assert_eq!(session.eval("3+4").unwrap(), "7");
     }
 
+    #[cfg(unix)]
     #[test]
     fn real_channel_handles_calls_and_eof() {
         use std::os::fd::OwnedFd;

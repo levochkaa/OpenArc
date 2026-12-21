@@ -1,5 +1,7 @@
-//! Windows launch experiment, deliberately outside the browser and the QuickJS host.
+//! Windows launch checks, deliberately outside the browser.
 //! See docs/windows-plugin-sandbox.md before running the ignored test.
+
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[cfg(windows)]
 #[path = "windows_plugin_sandbox/probe.rs"]
