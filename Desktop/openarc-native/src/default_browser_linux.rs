@@ -91,7 +91,15 @@ pub fn default_application(mime: &str) -> Option<String> {
 
 /// Whether web links open with OpenArc.
 pub fn is_default() -> bool {
-    default_application("x-scheme-handler/https").is_some_and(|name| name == DESKTOP_FILE)
+    if default_application("x-scheme-handler/https").as_deref() != Some(DESKTOP_FILE) {
+        return false;
+    }
+    let Some(program) = launcher() else { return false };
+    // A user entry takes precedence even if the AppImage it points at has since gone away.
+    std::iter::once(data_home())
+        .chain(dirs("XDG_DATA_DIRS", "/usr/local/share:/usr/share"))
+        .find_map(|dir| std::fs::read_to_string(dir.join("applications").join(DESKTOP_FILE)).ok())
+        .is_some_and(|entry| starts_program(&entry, &program))
 }
 
 /// `text` with `[Default Applications]` naming `desktop_file` for the given web types, the rest kept.
@@ -142,28 +150,47 @@ fn launcher_for(exe: &Path) -> Option<PathBuf> {
     if folder.ends_with("chrome-engine") { Some(folder.parent()?.join("openarc")) } else { Some(exe.to_owned()) }
 }
 
-/// Whether a system-wide desktop file starts this very program (a package's install).
+/// Only the main command handles incoming links. An action can still name a different binary.
+fn starts_program(text: &str, program: &Path) -> bool {
+    let mut main = false;
+    let mut exec = None;
+    for line in text.lines().map(str::trim) {
+        if line.starts_with('[') {
+            main = line == "[Desktop Entry]";
+        } else if main {
+            if let Some(value) = line.strip_prefix("Exec=") {
+                exec = Some(value);
+            }
+            if let Some(value) = line.strip_prefix("TryExec=")
+                && value != "openarc"
+                && value != crate::desktop_entry::value(&program.to_string_lossy())
+            {
+                return false;
+            }
+        }
+    }
+    let Some(exec) = exec else { return false };
+    if let Some(rest) = exec.strip_prefix(&crate::desktop_entry::command(program)) {
+        return rest.is_empty() || rest.starts_with(char::is_whitespace);
+    }
+    let Some(command) = exec.split_whitespace().next() else { return false };
+    let executable = if command.contains('/') {
+        PathBuf::from(command)
+    } else {
+        // Packages install Exec=openarc with a link on PATH.
+        let Some(path) = std::env::var_os("PATH") else { return false };
+        let Some(file) = std::env::split_paths(&path).map(|dir| dir.join(command)).find(|file| file.is_file()) else {
+            return false;
+        };
+        file
+    };
+    executable.canonicalize().is_ok_and(|exe| program.canonicalize().is_ok_and(|current| current == exe))
+}
+
 fn installed_system_wide(program: &Path) -> bool {
     dirs("XDG_DATA_DIRS", "/usr/local/share:/usr/share").iter().any(|dir| {
-        std::fs::read_to_string(dir.join("applications").join(DESKTOP_FILE)).is_ok_and(|text| {
-            text.lines().filter_map(|line| line.strip_prefix("Exec=")).any(|exec| {
-                let command = exec.split_whitespace().next().unwrap_or_default();
-                let command = if command.contains('/') {
-                    PathBuf::from(command)
-                } else {
-                    // `Exec=openarc`: the one on the PATH, a link to the installed program.
-                    std::env::var_os("PATH")
-                        .map(|path| std::env::split_paths(&path).map(|dir| dir.join(command)).collect::<Vec<_>>())
-                        .unwrap_or_default()
-                        .into_iter()
-                        .find(|candidate| candidate.is_file())
-                        .unwrap_or_default()
-                };
-                command
-                    .canonicalize()
-                    .is_ok_and(|command| program.canonicalize().is_ok_and(|program| program == command))
-            })
-        })
+        std::fs::read_to_string(dir.join("applications").join(DESKTOP_FILE))
+            .is_ok_and(|text| starts_program(&text, program))
     })
 }
 
@@ -499,6 +526,21 @@ mod tests {
     }
 
     #[test]
+    fn the_desktop_id_alone_cannot_identify_the_default_installation() {
+        let old = Path::new("/apps/old.AppImage");
+        let current = Path::new("/apps/100% App/openarc");
+        assert!(starts_program(&desktop_entry(current), current));
+        let stale = desktop_entry(old)
+            + &format!("[Desktop Action extra]\nExec={} --extra\n", crate::desktop_entry::command(current));
+        assert!(!starts_program(&stale, current));
+        assert!(starts_program(&redirect_entry(&stale, current), current));
+        assert!(!starts_program(
+            &desktop_entry(current).replace("Type=Application", "Type=Application\nTryExec=/apps/old.AppImage"),
+            current
+        ));
+    }
+
+    #[test]
     fn switching_from_an_appimage_redirects_the_user_entry_that_shadows_the_package() {
         let old = desktop_entry(Path::new("/opt/old.AppImage"))
             .replace("Name=OpenArc", "Name=My Browser\nTryExec=/opt/old.AppImage")
@@ -526,8 +568,8 @@ mod tests {
     #[test]
     fn the_main_launcher_and_all_actions_accept_percent_in_the_path() {
         let entry = desktop_entry(Path::new("/home/100%/Browser.AppImage"));
-        let exec = r#"Exec=/usr/bin/env "/home/100%%/Browser.AppImage" "#;
-        assert_eq!(entry.matches(exec).count(), 6);
+        let exec = format!("Exec={} ", crate::desktop_entry::command(Path::new("/home/100%/Browser.AppImage")));
+        assert_eq!(entry.matches(&exec).count(), 6);
         assert!(entry.contains(&format!("{exec}%U\n")));
     }
 

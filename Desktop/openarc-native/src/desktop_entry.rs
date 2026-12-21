@@ -24,8 +24,14 @@ pub(super) fn argument(text: &str) -> String {
 pub(super) fn command(program: &Path) -> String {
     let executable = argument(&program.to_string_lossy());
     // GIO checks the first token for existence before it expands %% into %.
-    // Keep the path as a single argument in that case. No shell interprets it.
-    if executable.contains('%') { format!("/usr/bin/env {executable}") } else { executable }
+    // Pass it as an argument to a fixed command. Neither the program nor the
+    // links form part of the script. env would read paths with '=' as assignments.
+    if executable.contains('%') {
+        let forward = argument(r#"exec "$@""#);
+        format!("/bin/sh -c {forward} openarc {executable}")
+    } else {
+        executable
+    }
 }
 
 #[cfg(test)]
@@ -34,7 +40,8 @@ mod tests {
 
     #[test]
     fn percent_in_a_program_or_argument_is_literal() {
-        assert_eq!(command(Path::new("/opt/100%/%U app")), r#"/usr/bin/env "/opt/100%%/%%U app""#);
+        let launch = command(Path::new("/opt/100%/%U app=1"));
+        assert_eq!(launch, format!(r#"/bin/sh -c {} openarc "/opt/100%%/%%U app=1""#, argument(r#"exec "$@""#)));
         assert_eq!(argument("100% %f"), r#""100%% %%f""#);
         assert_eq!(value("/opt/100%/%U app"), "/opt/100%/%U app");
     }
