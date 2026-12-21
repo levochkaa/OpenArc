@@ -44,6 +44,7 @@ actions!(
     command_bar,
     [
         DismissCommandBar,
+        RemoveSuggestion,
         AcceptCommandBarTab,
         SelectPreviousSuggestion,
         SelectNextSuggestion,
@@ -89,6 +90,11 @@ pub fn key_bindings() -> Vec<KeyBinding> {
     vec![
         KeyBinding::new("escape", DismissCommandBar, Some(KEY_CONTEXT)),
         KeyBinding::new("tab", AcceptCommandBarTab, Some(KEY_CONTEXT)),
+        // Use the modifiers of the keystroke itself. A posted key may arrive
+        // without a separate change of the window's modifier state.
+        KeyBinding::new("shift-backspace", RemoveSuggestion, Some("CommandBar > TextInput")),
+        #[cfg(not(target_os = "macos"))]
+        KeyBinding::new("shift-delete", RemoveSuggestion, Some("CommandBar > TextInput")),
         // Shift-Return on a search opens its top results (Instant Links).
         KeyBinding::new("shift-enter", ConfirmWithInstantLinks, Some(KEY_CONTEXT)),
         KeyBinding::new("up", SelectPreviousSuggestion, Some(KEY_CONTEXT)),
@@ -1707,14 +1713,15 @@ impl Render for CommandBar {
                 this.confirm(cx);
                 cx.stop_propagation();
             }))
-            // Shift-Delete over a selected visited page takes it out of the suggestions, before the field deletes.
-            .capture_action(cx.listener(|this, _: &text_input::Backspace, window, cx| {
-                if this.input.read(cx).has_marked_text() {
-                    return;
+            .on_action(cx.listener(|this, _: &RemoveSuggestion, _, cx| {
+                if this.input.read(cx).has_marked_text() || this.answer_selected() || !this.remove(this.selected, cx) {
+                    // Keep the field's ordinary Backspace or Cut when nothing was removed.
+                    cx.propagate();
                 }
-                if window.modifiers().shift && !this.answer_selected() && this.remove(this.selected, cx) {
-                    cx.stop_propagation();
-                } else if this.input.read(cx).text().is_empty()
+            }))
+            .capture_action(cx.listener(|this, _: &text_input::Backspace, _, cx| {
+                if !this.input.read(cx).has_marked_text()
+                    && this.input.read(cx).text().is_empty()
                     && let Some(trigger) = this.site.end(true)
                 {
                     this.change_scope(&trigger, cx);
@@ -2104,6 +2111,28 @@ mod group_tests {
         let ask = super::ask_suggestion(query, true, true, || panic!("chat takes priority")).unwrap();
         assert_eq!(super::ask_row(&ask, query), Suggestion::Ask { prompt: query.to_owned() });
         assert!(super::ask_suggestion("  ", true, true, || panic!("empty query")).is_none());
+    }
+
+    #[test]
+    fn shift_delete_offers_history_removal_before_the_field_edit() {
+        use crate::ui::text_input;
+        let mut bindings = text_input::key_bindings(super::super::primary_modifier());
+        bindings.extend(super::key_bindings());
+        let map = gpui::Keymap::new(bindings);
+        let stack = [super::KEY_CONTEXT, text_input::KEY_CONTEXT].map(|key| gpui::KeyContext::parse(key).unwrap());
+        let (shortcut, fallback): (_, &dyn gpui::Action) = if cfg!(target_os = "macos") {
+            ("shift-backspace", &text_input::Backspace)
+        } else {
+            ("shift-delete", &text_input::Cut)
+        };
+        let stroke = [gpui::Keystroke::parse(shortcut).unwrap()];
+        let actions = map.bindings_for_input(&stroke, &stack).0;
+        assert!(actions[0].action().partial_eq(&super::RemoveSuggestion));
+        assert!(actions[1].action().partial_eq(fallback));
+        let other = map.bindings_for_input(&stroke, &stack[1..]).0;
+        assert!(other[0].action().partial_eq(fallback));
+        let plain = [gpui::Keystroke::parse("backspace").unwrap()];
+        assert!(map.bindings_for_input(&plain, &stack).0[0].action().partial_eq(&text_input::Backspace));
     }
 
     #[test]
