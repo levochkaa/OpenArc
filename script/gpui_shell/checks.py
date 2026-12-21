@@ -2549,14 +2549,22 @@ def input_method_steps(driver: Driver, open_location) -> list[Step]:
     ]
     if driver.name == "linux":
         def candidates_at_caret(state: dict) -> list[str]:
-            # Where ibus was told the caret is, on the screen: inside the page's field, at the window's top left.
+            # engine-ime.html positions its border-box textarea relative to the page viewport.
             spot = driver.ime_spot()
-            left, top, width, height = driver.window()
+            state["ime_spot"] = spot
             if spot is None:
-                return ["ibus was told no caret place"]
-            x, y = spot
-            if not (left + width * 0.2 < x < left + width * 0.75 and top + height * 0.05 < y < top + height * 0.45):
-                return [f"ibus places its candidates at {spot}, outside the field (window {left},{top} {width}x{height})"]
+                return ["IBus reported no screen position for the caret"]
+            frame = state.get("page_frame")
+            if not frame or len(frame) != 4:
+                return ["no page frame for the IME field"]
+            left, top, _, _ = driver.window()
+            scale = float(driver.command("over-pages").partition(";")[0])
+            x, y, width, height = frame
+            x1, x2 = [left + (x + width * fraction) * scale for fraction in (0.10, 0.60)]
+            y1, y2 = [top + (y + height * fraction) * scale for fraction in (0.08, 0.38)]
+            state["ime_field_bounds"] = (x1, y1, x2, y2)
+            if not (x1 <= spot[0] < x2 and y1 <= spot[1] < y2):
+                return [f"IBus position {spot} outside the field {state['ime_field_bounds']}"]
             return []
 
         def composing(state: dict) -> list[str]:

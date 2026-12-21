@@ -3,8 +3,9 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
+from checks import input_method_steps
 from linux_check import Linux, ibus_engine, webview_bounds
 
 
@@ -30,6 +31,34 @@ class LinuxCaptureTests(unittest.TestCase):
         self.assertTrue(webview_bounds(tree, {1}, 2))
         hidden = tree.replace("0x3", "0x4").replace("1203x835", "1x1")
         self.assertEqual(webview_bounds(hidden + tree, {3}, 2), [])
+
+    def test_ime_spot_must_be_inside_the_page_field(self):
+        driver = Mock(site="test")
+        driver.name = "linux"
+        driver.window.return_value = (122, 35, 1360, 860)
+        driver.command.return_value = "1; 5 5 90 90 12"
+        check = next(check for name, _, check in input_method_steps(driver, lambda url: None)
+                     if name == "ime-pinyin-composing")
+        state = {"shown": "IME composing [한你好]", "page_frame": [228, 10, 1122, 840]}
+        # These points are inside the old window-relative bounds, outside the textarea.
+        for point in [(415, 121), (529, 100), (529, 400)]:
+            driver.ime_spot.return_value = point
+            self.assertTrue(check(state))
+        driver.ime_spot.return_value = (529, 121)
+        self.assertEqual(check(state), [])
+        self.assertEqual(state["ime_spot"], (529, 121))
+        driver.command.return_value = "2"
+        self.assertTrue(check(state))
+        driver.window.return_value = (122, 35, 2720, 1720)
+        driver.ime_spot.return_value = (936, 207)
+        self.assertEqual(check(state), [])
+        self.assertTrue(check({"shown": state["shown"]}))
+
+    def test_ime_relative_position_is_not_a_screen_point(self):
+        for member, expected in [("SetCursorLocation", (529, 121)), ("SetCursorLocationRelative", None)]:
+            log = f"method call time=1; member={member}\n   int32 529\n   int32 121\n   int32 0\n   int32 26"
+            with patch("linux_check.ssh", return_value=log):
+                self.assertEqual(self.driver.ime_spot(), expected)
 
     def test_failed_capture_never_reuses_a_previous_frame(self):
         for error in [subprocess.CalledProcessError(1, "ssh"), subprocess.TimeoutExpired("ssh", 60)]:

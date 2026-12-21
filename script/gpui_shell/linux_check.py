@@ -399,7 +399,8 @@ class Linux(Driver):
         """The last caret place ibus was told for its candidates, on the screen."""
         log = ssh(f"cat {IBUS_CURSOR_LOG}", check=False)
         calls = [call for call in log.split("method call") if "SetCursorLocation" in call]
-        if not calls:
+        # Relative coordinates cannot be compared directly with the field on screen.
+        if not calls or "member=SetCursorLocationRelative" in calls[-1]:
             return None
         numbers = [int(line.split()[-1]) for line in calls[-1].splitlines() if line.strip().startswith("int32")]
         return (numbers[0], numbers[1]) if len(numbers) >= 2 else None
