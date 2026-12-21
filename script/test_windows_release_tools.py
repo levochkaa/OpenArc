@@ -14,7 +14,7 @@ PREPARE = RELEASE.read_text(encoding="utf-8").split("build_installer() {", 1)[1]
 
 
 def payload_files(arch):
-    yield from ("openarc.exe", "chrome-engine/chrome.exe", "chrome-engine/chrome.dll",
+    yield from ("openarc.exe", "openarc-plugin-host.exe", "chrome-engine/chrome.exe", "chrome-engine/chrome.dll",
                 "chrome-engine/chrome_elf.dll", "chrome-engine/chrome_renderer.dll",
                 "chrome-engine/openarc_chrome_shell.dll")
     if arch == "x64":
@@ -240,7 +240,7 @@ build_installer() {
             for file in payload_files(arch):
                 with self.subTest(arch=arch, file=file):
                     self.assertEqual(self.prepare(arch, "pfx", "both", (file, "wrong CPU")), [])
-            for name in ("vcruntime140.dll", "chrome-engine/vcruntime140.dll"):
+            for name in ("openarc-plugin-host.exe", "vcruntime140.dll", "chrome-engine/vcruntime140.dll"):
                 with self.subTest(arch=arch, missing=name):
                     self.assertEqual(self.prepare(arch, "pfx", "both", (name, "missing")), [])
             self.assertEqual(self.prepare(arch, "pfx", "both", ("vcruntime140.dll", "truncated")), [])

@@ -84,7 +84,7 @@ def main():
     else:
         verify_engine_resources(layout / "chrome-engine")
         files.extend(layout / name for name in (
-            "openarc.exe", "chrome-engine/chrome.exe", "chrome-engine/chrome.dll",
+            "openarc.exe", "openarc-plugin-host.exe", "chrome-engine/chrome.exe", "chrome-engine/chrome.dll",
             "chrome-engine/chrome_elf.dll", "chrome-engine/chrome_renderer.dll",
             "chrome-engine/openarc_chrome_shell.dll"))
         ladybird = layout / "ladybird/bin/openarc-ladybird.exe"

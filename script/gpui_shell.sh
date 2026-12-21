@@ -494,7 +494,10 @@ windows_build() {
     [ -z '$package' ] || touch openarc-desktop/build.rs
     rustup target list --installed | grep -qx $WINDOWS_TARGET || rustup target add $WINDOWS_TARGET
     # The program and the shell's library, which the Chrome engine loads.
-    nice cargo xwin build -p openarc-desktop --target $WINDOWS_TARGET ${cargo_profile[*]:-}"
+    nice cargo xwin build -p openarc-desktop --target $WINDOWS_TARGET ${cargo_profile[*]:-}
+    # LPAC stages only the helper image. It cannot rely on the CRT shipped beside openarc.exe.
+    RUSTFLAGS='-C target-feature=+crt-static' nice cargo xwin build --manifest-path ../Core/Cargo.toml --locked \
+      -p openarc-plugin-host --target-dir target --target $WINDOWS_TARGET ${cargo_profile[*]:-}"
   [[ -z "$compile_only" ]] || return 0
   [[ -n "$package" ]] || windows_layout_idle
   ssh "$DESKTOP_HOST" "set -e
@@ -504,6 +507,7 @@ windows_build() {
     (cd '$WINDOWS_DIR' && rm -rf libcef.dll chrome_elf.dll d3dcompiler_47.dll dxcompiler.dll dxil.dll libEGL.dll \
       libGLESv2.dll vk_swiftshader.dll vulkan-1.dll vk_swiftshader_icd.json icudtl.dat ./*.pak ./*.bin locales)
     cp target/$WINDOWS_TARGET/$profile/openarc.exe '$WINDOWS_DIR/'
+    cp target/$WINDOWS_TARGET/$profile/openarc-plugin-host.exe '$WINDOWS_DIR/'
     # The built-in blocker's lists, beside the program (content_blocking.rs), for a launch on the system's web view.
     cp -u ../Sources/Browser/Resources/filter-list-*.txt '$WINDOWS_DIR/'
     cp ../Sources/Browser/Resources/Credits.html '$WINDOWS_DIR/'
