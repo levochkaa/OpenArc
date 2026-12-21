@@ -117,7 +117,11 @@ for p in "home/data/Chrome/Profile 1/fixture" home/data/Ladybird-second/data/Lad
     sha256sum "$p" >> sentinels
 done
 prompt() {
-    xdotool mousemove --window "$settings" 118 578 click 1
+    # Bare Xvfb has no window manager to restore focus after Cancel.
+    # Re-enter the row even when Return left the pointer over the button.
+    xdotool windowraise "$settings" windowfocus "$settings" \
+        mousemove --window "$settings" 183 549 sleep .25 \
+        mousemove --window "$settings" 118 578 sleep .25 click 1
     wait_window '^Clear Browsing Data$'
 }
 dialog=$(prompt)
