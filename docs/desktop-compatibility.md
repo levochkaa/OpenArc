@@ -846,3 +846,38 @@ after. On native Windows x64 (ACP 1251) all 14 argument tests passed, including
 `script/test_windows_release_tools.py` with NSIS installed to repeat them.
 The packages were unsigned. A current signed Chromium upgrade on hardware
 still needs a separate run.
+
+### History and private browsing · 21 December 2026
+
+On macOS 26.7.1 arm64, start a fresh window and visit Blue and Green in the
+same tab. Open History while the empty launch prompt is still present, then
+again with the page focused. Build b40903fff left the prompt on top. WebKit
+and Ladybird displayed an unavailable page. Ladybird also recorded Green as
+the title for Blue.
+
+On caadaa2cc, the signed Full build passed seven focused smoke checks per
+engine, including navigation and the two address/title pairs. The isolated
+copies kept Chromium's own History. WebKit and Ladybird displayed both
+entries in GPUI. Neither loaded Chromium during the smoke navigation.
+
+| Action | WebKit and Ladybird on macOS |
+| --- | --- |
+| Type a missing term, Escape, then Blue and Return | Empty list, both rows restored, Blue opens |
+| Back, Forward, Back, Down twice, Return | Same tab throughout. Green opens from the second row |
+| Enter the internal address and click Green | Green opens in that tab |
+| Send Command-Y directly to a focused page | History opens. Typing a query and Return together also works |
+| Visit Violet in a private window and open History there | No rows. After closing that window only Blue and Green appear in the ordinary list and CLI |
+| Use Russian and Light, navigate through the CLI, go back, search again | Localized search accepts input after traversal |
+
+These engines use the existing profile store. Their own visits last for the
+session. Two separate stores passed the Rust isolation test. Switching between
+two ordinary profiles in the UI still needs a live test. The new
+`history_view_steps` checks on Windows and Linux require a current build
+and the fixture server on WSL. SSH connections reset after an I/O failure,
+so this run gives no result on either platform.
+
+In the eight Chromium visual comparisons the largest reported difference
+was 0.02%. In three captures it was confined to the Blue tab's fallback
+favicon. Blue has no icon and the same fixture host serves two different
+icons. The reference was unchanged. The motion recordings contain 41 opening
+and 48 closing frames.
