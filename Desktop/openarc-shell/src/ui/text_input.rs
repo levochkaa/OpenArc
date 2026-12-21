@@ -113,6 +113,17 @@ enum Granularity {
 /// The bullet a secure field shows for each character.
 const BULLET: char = '\u{2022}';
 
+// The input method addresses the original string in UTF-16 code units. In particular,
+// a supplementary character needs two placeholders here but just one bullet on screen.
+fn ime_text(text: &str, secure: bool) -> String {
+    if secure { BULLET.to_string().repeat(text.encode_utf16().count()) } else { text.to_owned() }
+}
+
+// Ctrl-K deletes as usual in a secure field, without publishing its contents to Ctrl-Y in other fields.
+fn kill_to_end(edit: &mut TextEdit, secure: bool) -> bool {
+    if secure { edit.delete(Motion::LineEnd, WordEnd::PLATFORM) } else { edit.kill_to_end() }
+}
+
 impl EventEmitter<TextInputEvent> for TextInput {}
 
 impl TextInput {
@@ -359,7 +370,8 @@ impl TextInput {
                 this.apply_edit(EditKind::Deleting, TextEdit::delete_decomposing, window, cx)
             }))
             .on_action(cx.listener(|this, _: &KillToEnd, window, cx| {
-                this.apply_edit(EditKind::Cut, TextEdit::kill_to_end, window, cx)
+                let secure = this.secure;
+                this.apply_edit(EditKind::Cut, |edit| kill_to_end(edit, secure), window, cx)
             }))
             .on_action(
                 cx.listener(|this, _: &Yank, window, cx| this.apply_edit(EditKind::Other, TextEdit::yank, window, cx)),
@@ -498,6 +510,10 @@ impl TextInput {
         }
     }
 
+    fn shown_text(&self) -> SharedString {
+        if self.secure { BULLET.to_string().repeat(self.content.chars().count()).into() } else { self.content.clone() }
+    }
+
     /// The shown text's offset of the text's `offset`: a bullet's for each character before it in a secure field.
     fn shown_offset(&self, offset: usize) -> usize {
         if self.secure {
@@ -615,7 +631,7 @@ impl EntityInputHandler for TextInput {
     ) -> Option<String> {
         let range = self.range_from_utf16(&range_utf16);
         actual_range.replace(self.range_to_utf16(&range));
-        Some(self.content[range].to_string())
+        Some(ime_text(self.content.get(range)?, self.secure))
     }
 
     fn selected_text_range(
@@ -713,12 +729,14 @@ impl EntityInputHandler for TextInput {
         _: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
         let last_layout = self.last_layout.as_ref()?;
-        if last_layout.text != self.content {
+        if last_layout.text != self.shown_text() {
             return None;
         }
         let range = self.range_from_utf16(&range_utf16);
         let x = |index| {
-            (bounds.left() + last_layout.x_for_index(index) - self.scroll_x).max(bounds.left()).min(bounds.right())
+            (bounds.left() + last_layout.x_for_index(self.shown_offset(index)) - self.scroll_x)
+                .max(bounds.left())
+                .min(bounds.right())
         };
         Some(Bounds::from_corners(point(x(range.start), bounds.top()), point(x(range.end), bounds.bottom())))
     }
@@ -741,10 +759,10 @@ impl EntityInputHandler for TextInput {
     ) -> Option<usize> {
         let line_point = self.last_bounds?.localize(&point)?;
         let last_layout = self.last_layout.as_ref()?;
-        if last_layout.text != self.content {
+        if last_layout.text != self.shown_text() {
             return None;
         }
-        Some(self.offset_to_utf16(last_layout.closest_index_for_x(line_point.x + self.scroll_x)))
+        Some(self.offset_to_utf16(self.content_offset(last_layout.closest_index_for_x(line_point.x + self.scroll_x))))
     }
 }
 
@@ -800,11 +818,7 @@ impl Element for TextElement {
         cx: &mut App,
     ) -> Self::PrepaintState {
         let input = self.input.read(cx);
-        let content: SharedString = if input.secure {
-            BULLET.to_string().repeat(input.content.chars().count()).into()
-        } else {
-            input.content.clone()
-        };
+        let content = input.shown_text();
         let selected_range =
             input.shown_offset(input.selected_range.start)..input.shown_offset(input.selected_range.end);
         let cursor = input.shown_offset(input.cursor_offset());
@@ -1079,4 +1093,32 @@ fn one_line_fields_keep_the_caret_visible_when_narrowed_or_edited() {
     assert_eq!(scroll(83., 630., 507., 507.), px(0.));
     assert_eq!(scroll(83., 426., 0., 0.), px(0.));
     assert_eq!(scroll(0., 0., 507., 6.), px(6.));
+}
+
+#[test]
+fn secure_ime_queries_mask_composition_and_selection_without_moving_utf16_offsets() {
+    let input = "a🔑e\u{301}東京";
+    for selection in [input, &input[1..5], &input[5..8], &input[8..], ""] {
+        let surrounding = ime_text(selection, true);
+        assert!(surrounding.chars().all(|ch| ch == BULLET));
+        assert_eq!(surrounding.encode_utf16().count(), selection.encode_utf16().count());
+        assert_eq!(ime_text(selection, false), selection);
+    }
+    assert_eq!(ime_text(&input[1..5], true), "••");
+}
+
+#[test]
+fn secure_kills_delete_the_selection_or_suffix_without_sharing_it_with_yank() {
+    let sample = "🔑synthetic-test-data";
+    let mut suffix = TextEdit::new(&format!("a{sample}"), 1..1);
+    assert!(kill_to_end(&mut suffix, true));
+    assert_eq!(suffix.text, "a");
+    let mut selection = TextEdit::new(&format!("a{sample}b"), 1..1 + sample.len());
+    selection.reversed = true;
+    assert!(kill_to_end(&mut selection, true));
+    assert_eq!(selection.text, "ab");
+    assert_eq!(selection.selection, 1..1);
+    let mut other = TextEdit::new("", 0..0);
+    other.yank();
+    assert_ne!(other.text, sample);
 }
