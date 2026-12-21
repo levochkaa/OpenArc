@@ -82,7 +82,7 @@ for _ in {1..30}; do
     sleep .2
     if grep -q '"shown":"Link hovered"' control.out; then break; fi
 done
-grep -q '"shown":"Link hovered"' control.out
+grep -m1 '"shown":"Link hovered"' control.out > link-hover.out
 shot link-hover
 # Restore the fixture title before testing tab persistence.
 xdotool mousemove 10 12
@@ -118,7 +118,15 @@ state restored saved
 echo engines >> control
 sleep .5
 grep -q 'active=chrome;.*Unsaved tab=chrome' control.out
-xdotool windowfocus "$browser" key ctrl+q sleep 1 mousemove 951 523 click 1 sleep 2
-! window '^OpenArc$'
+# A failed xdotool search (e.g. BadWindow during teardown) cannot prove that the app exited.
+restored_pid=$(xdotool getwindowpid "$browser")
+[[ "$restored_pid" =~ ^[1-9][0-9]*$ ]] || exit 1
+kill -0 "$restored_pid"
+xdotool windowfocus "$browser" key ctrl+q sleep 1 mousemove 951 523 click 1
+for _ in {1..100}; do kill -0 "$restored_pid" 2>/dev/null || break; sleep .1; done
+if kill -0 "$restored_pid" 2>/dev/null; then echo "Still running: $restored_pid" >&2; exit 1; fi
+LC_ALL=C xwininfo -root -children > after-quit.tree
+grep -q 'root window' after-quit.tree
+if grep -q '"OpenArc":' after-quit.tree; then echo 'Browser window remains' >&2; exit 1; fi
 CHECK
 sha256sum -c before.sha256 > after.txt
