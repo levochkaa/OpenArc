@@ -1,10 +1,10 @@
 /*
  * openarc-ladybird: OpenArc's Ladybird engine on Linux (docs/ladybird-engine.md). A process of its own beside the GPUI
  * shell, which plays the part of Ladybird's Hub, as OpenArc's layer does inside the Mac app: it runs Ladybird's
- * application and a view for each of the shell's Ladybird pages, shows each page's frames in an X11 window inside the
- * shell's page holder and takes the page's input there. The shell drives it over a socket (`--openarc-fd=N`), one JSON
+ * application and a view for each page. On X11 a child window presents the page and receives input. On Wayland the
+ * shell presents the page and sends input. The shell drives it over a socket (`--openarc-fd=N`), one JSON
  * object per line each way: commands ("c") from the shell, events ("e") back (Desktop/openarc-shell/src/engine/
- * ladybird/host.rs has both sides of the protocol).
+ * ladybird_host.rs). On Wayland a frame event is followed by its packed BGRA pixels.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -81,6 +81,7 @@ static constexpr u64 LADYBIRD_PAGE_TAG = 2ull << 40;
 static constexpr u64 OPENED_PAGE_RANGE = 1ull << 32;
 
 static bool s_dark = false;
+static bool s_offscreen = false;
 static double s_scale = 1.0;
 // The folder downloads go to; empty for the Downloads folder.
 static ByteString s_download_directory;
@@ -130,7 +131,11 @@ public:
     void send(JsonObject const& object)
     {
         auto line = ByteString::formatted("{}\n", object.serialized());
-        auto bytes = line.bytes();
+        send_bytes(line.bytes());
+    }
+
+    void send_bytes(ReadonlyBytes bytes)
+    {
         size_t written = 0;
         while (written < bytes.size()) {
             auto result = channel_write(m_fd, bytes.data() + written, bytes.size() - written);
@@ -355,6 +360,12 @@ private:
         if (on_state_change)
             on_state_change();
     }
+    // ViewImplementation's default reads its cached item. GPUI owns the clipboard
+    // and may have copied something since the last write by a Ladybird page.
+    virtual void read_clipboard_item(Function<void(Web::Clipboard::SystemClipboardItem)> on_read) const override
+    {
+        WebView::Application::the().read_clipboard_item(move(on_read));
+    }
     virtual void did_request_context_menu(WebView::ContextMenuRequest request) override
     {
         if (on_context_menu)
@@ -385,6 +396,8 @@ struct Page {
     u64 id { 0 };
     NonnullOwnPtr<PageView> view;
     u64 window { 0 };
+    bool frame_dirty { true };
+    unsigned pressed_buttons { 0 };
     bool hidden { true };
     bool is_private { false };
     bool closed { false };
@@ -522,6 +535,10 @@ static JsonObject navigation_history(Page const& page)
 
 static void paint_page(Page& page)
 {
+    if (s_offscreen) {
+        page.frame_dirty = true;
+        return;
+    }
     if (!page.window || page.hidden)
         return;
     auto frame = page.view->frame();
@@ -535,6 +552,38 @@ static void paint_page(Page& page)
     auto height = min(frame->size.height(), bitmap.height());
     OpenArcX11::paint(page.window, bitmap.scanline_u8(0), width, height, static_cast<int>(bitmap.pitch()), background);
 }
+
+#ifndef AK_OS_WINDOWS
+// One GPUI readback at a time per visible page. Send only the displayed rectangle:
+// a reusable backing store can have larger rows and pixels from a previous document.
+static void send_frame(Page* page, u64 request)
+{
+    JsonObject reply;
+    reply.set("id"sv, id_value(request));
+    if (page && page->frame_dirty && !page->hidden) {
+        if (auto frame = page->view->frame(); frame.has_value()) {
+            auto const& bitmap = *frame->bitmap;
+            auto width = min(frame->size.width(), bitmap.width());
+            auto height = min(frame->size.height(), bitmap.height());
+            if (width > 0 && height > 0 && static_cast<u64>(width) * height <= 32 * 1024 * 1024) {
+                reply.set("w"sv, width);
+                reply.set("h"sv, height);
+                emit("frame"sv, move(reply));
+                auto row = static_cast<size_t>(width) * 4;
+                if (bitmap.pitch() == row) {
+                    s_channel->send_bytes({ bitmap.scanline_u8(0), row * height });
+                } else {
+                    for (int y = 0; y < height; ++y)
+                        s_channel->send_bytes({ bitmap.scanline_u8(y), row });
+                }
+                page->frame_dirty = false;
+                return;
+            }
+        }
+    }
+    emit("frame"sv, move(reply));
+}
+#endif
 
 static void report_navigation_state(Page& page)
 {
@@ -1250,7 +1299,7 @@ static void attach_window(Page& page, u64 parent)
         OpenArcX11::destroy_window(page.window);
         page.window = 0;
     }
-    if (!parent)
+    if (!parent || s_offscreen)
         return;
     page.window = OpenArcX11::create_window(parent, page.size.width(), page.size.height());
     if (!page.hidden)
@@ -1260,6 +1309,7 @@ static void attach_window(Page& page, u64 parent)
 static void set_hidden(Page& page, bool hidden)
 {
     page.hidden = hidden;
+    page.pressed_buttons = 0;
     if (page.window)
         OpenArcX11::set_visible(page.window, !hidden);
     page.view->set_system_visibility_state(hidden ? Web::HTML::VisibilityState::Hidden : Web::HTML::VisibilityState::Visible);
@@ -1402,7 +1452,7 @@ static Web::DragEvent drag_event(OpenArcX11::Event const& event)
 
 static void handle_window_event(OpenArcX11::Event const& event)
 {
-    auto* page = page_with_window(event.window);
+    auto* page = s_offscreen ? page_with_id(event.window) : page_with_window(event.window);
     if (!page)
         return;
     using Type = OpenArcX11::Event::Type;
@@ -1537,6 +1587,66 @@ static void handle_window_event(OpenArcX11::Event const& event)
         break;
     }
 }
+
+#ifndef AK_OS_WINDOWS
+// The shell has already converted local coordinates and scroll distances to device pixels.
+static void offscreen_input(Page& page, JsonObject const& command)
+{
+    if (page.hidden)
+        return;
+    using Type = OpenArcX11::Event::Type;
+    static constexpr Type types[] = { Type::MouseMove, Type::MouseDown, Type::MouseUp, Type::Leave, Type::Wheel, Type::KeyDown, Type::KeyUp, Type::InputMethod };
+    auto kind = get_id(command, "kind"sv);
+    if (kind >= sizeof(types) / sizeof(types[0]))
+        return;
+    OpenArcX11::Event event;
+    event.type = types[kind];
+    event.window = page.id;
+    event.x = event.root_x = static_cast<int>(get_number(command, "x"sv));
+    event.y = event.root_y = static_cast<int>(get_number(command, "y"sv));
+    event.button = static_cast<int>(get_id(command, "button"sv));
+    event.click_count = static_cast<int>(get_id(command, "clicks"sv));
+    event.wheel_pixels_x = -get_number(command, "dx"sv);
+    event.wheel_pixels_y = -get_number(command, "dy"sv);
+    event.wheel_precise = true;
+    auto modifiers = get_id(command, "mods"sv);
+    if (modifiers & 1)
+        event.state |= OpenArcX11::ShiftMask;
+    if (modifiers & 2)
+        event.state |= OpenArcX11::ControlMask;
+    if (modifiers & 4)
+        event.state |= OpenArcX11::AltMask;
+    if (modifiers & 8)
+        event.state |= OpenArcX11::SuperMask;
+    if (event.button >= 1 && event.button <= 3) {
+        auto mask = OpenArcX11::Button1Mask << (event.button - 1);
+        if (event.type == Type::MouseDown) {
+            page.pressed_buttons |= mask;
+            page.view->set_has_system_focus(true);
+        } else if (event.type == Type::MouseUp) {
+            page.pressed_buttons &= ~mask;
+        }
+    }
+    if (event.type == Type::Leave)
+        page.pressed_buttons = 0;
+    event.state |= page.pressed_buttons;
+    if (event.type == Type::KeyDown || event.type == Type::KeyUp || event.type == Type::InputMethod) {
+        auto text = get_text(command, "text"sv);
+        event.text.assign(text.characters(), text.length());
+        event.base_keysym = keysym_for_virtual_key(static_cast<unsigned>(get_id(command, "key"sv)));
+        event.keysym = event.base_keysym;
+        if (!text.is_empty() && static_cast<unsigned char>(text[0]) >= 32)
+            event.keysym = keysym_for_dom_code({}, text.view());
+    }
+    // A committed string follows earlier keys in the same queue. The input method's
+    // direct commit call would overtake keyboard events still in flight.
+    if (event.type == Type::InputMethod) {
+        event.type = Type::KeyDown;
+        event.keysym = 0;
+    }
+    handle_window_event(event);
+}
+#endif
 
 // MARK: - The agent's input
 
@@ -2184,6 +2294,17 @@ static void handle_command(JsonObject const& command)
     }
 
     auto* page = page_with_id(page_id);
+#ifndef AK_OS_WINDOWS
+    if (s_offscreen && name == "frame"sv) {
+        send_frame(page, get_id(command, "id"sv));
+        return;
+    }
+    if (s_offscreen && name == "page_input"sv) {
+        if (page)
+            offscreen_input(*page, command);
+        return;
+    }
+#endif
     if (name == "history"sv) {
         JsonObject answer;
         answer.set("id"sv, id_value(get_id(command, "id"sv)));
@@ -2381,6 +2502,10 @@ int main(int argc, char** argv)
             data_path = argument.substring_view(15);
         } else if (argument.starts_with("--openarc-scale="sv)) {
             s_scale = argument.substring_view(16).to_number<double>().value_or(1.0);
+#ifndef AK_OS_WINDOWS
+        } else if (argument == "--openarc-offscreen"sv) {
+            s_offscreen = true;
+#endif
         } else if (argument == "--openarc-dark"sv) {
             s_dark = true;
         } else {
@@ -2406,7 +2531,7 @@ int main(int argc, char** argv)
     }
     (void)fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
     (void)fcntl(fd, F_SETFD, FD_CLOEXEC);
-    if (!OpenArcX11::open_display()) {
+    if (!s_offscreen && !OpenArcX11::open_display()) {
         warnln("openarc-ladybird: no X display");
         return 1;
     }
@@ -2447,14 +2572,19 @@ int main(int argc, char** argv)
     // The shell went away: so does the host, and Ladybird's helpers with their connections.
     channel.on_closed = [] { Core::EventLoop::current().quit(0); };
 
-    auto x11_notifier = Core::Notifier::construct(Core::Notifier::Kind::Socket, static_cast<Core::Notifier::NativeHandle>(OpenArcX11::connection_fd()), Core::Notifier::Type::Read);
-    x11_notifier->on_activation = [] { OpenArcX11::process_events(handle_window_event); };
-    // Events Xlib read while the host was writing wait in its queue, not on the socket.
-    auto x11_timer = Core::Timer::create_repeating(AK::Duration::from_milliseconds(16), [] { OpenArcX11::process_events(handle_window_event); });
-    x11_timer->start();
+    RefPtr<Core::Notifier> x11_notifier;
+    RefPtr<Core::Timer> x11_timer;
+    if (!s_offscreen) {
+        x11_notifier = Core::Notifier::construct(Core::Notifier::Kind::Socket, static_cast<Core::Notifier::NativeHandle>(OpenArcX11::connection_fd()), Core::Notifier::Type::Read);
+        x11_notifier->on_activation = [] { OpenArcX11::process_events(handle_window_event); };
+        // Events Xlib read while the host was writing wait in its queue, not on the socket.
+        x11_timer = Core::Timer::create_repeating(AK::Duration::from_milliseconds(16), [] { OpenArcX11::process_events(handle_window_event); });
+        x11_timer->start();
+    }
 
     JsonObject ready;
     ready.set("history"sv, true);
+    ready.set("offscreen"sv, s_offscreen);
     ready.set("version"sv, StringView { OPENARC_LADYBIRD_VERSION "-" OPENARC_LADYBIRD_COMMIT, sizeof(OPENARC_LADYBIRD_VERSION "-" OPENARC_LADYBIRD_COMMIT) - 1 });
     emit("ready"sv, move(ready));
 

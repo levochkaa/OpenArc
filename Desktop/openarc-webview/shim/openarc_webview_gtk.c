@@ -1,5 +1,5 @@
-// WebKitGTK pages for the GPUI shell on Linux (docs/engine-switching.md): a WebKitWebView in a GTK pop-up window
-// that sits inside the shell's X11 page holder, as CEF's page window does. WebKitGTK 4.1 (GTK 3) is loaded with
+// WebKitGTK pages for the GPUI shell on Linux (docs/engine-switching.md): a WebKitWebView in an offscreen window
+// on Wayland or a GTK popup inside the shell's page holder on X11. WebKitGTK 4.1 (GTK 3) is loaded with
 // dlopen, so the shell starts without it; GTK 3 because GTK 4 cannot put a window into a foreign X11 window, and
 // Chrome's process loads GTK 3 for its own dialogs. GLib's main context runs on the launch engine's UI thread.
 // Chromium's UI loop on Linux is GLib's (MessagePumpGlib), which runs WebKitGTK's sources itself; where the loop
@@ -37,6 +37,35 @@ GtkPageSetup* gtk_print_unix_dialog_get_page_setup(GtkPrintUnixDialog* dialog);
 
 // The functions the layer calls, resolved from the loaded libraries.
 #define OA_FUNCTIONS(X)                                \
+  X(cairo_image_surface_get_data)                      \
+  X(cairo_image_surface_get_format)                    \
+  X(cairo_image_surface_get_stride)                    \
+  X(cairo_surface_flush)                               \
+  X(cairo_surface_get_type)                            \
+  X(g_strdup)                                          \
+  X(g_utf8_get_char)                                   \
+  X(gdk_display_get_default_seat)                      \
+  X(gdk_event_free)                                    \
+  X(gdk_event_new)                                     \
+  X(gdk_event_set_device)                              \
+  X(gdk_keymap_get_entries_for_keyval)                 \
+  X(gdk_keymap_get_for_display)                        \
+  X(gdk_seat_get_keyboard)                             \
+  X(gdk_seat_get_pointer)                              \
+  X(gdk_unicode_to_keyval)                             \
+  X(gtk_offscreen_window_get_surface)                  \
+  X(gtk_offscreen_window_new)                          \
+  X(gtk_widget_event)                                  \
+  X(gtk_widget_get_realized)                           \
+  X(gtk_widget_has_focus)                              \
+  X(gtk_widget_reparent)                               \
+  X(gtk_widget_send_focus_change)                      \
+  X(gtk_widget_set_size_request)                       \
+  X(webkit_web_view_execute_editing_command_with_argument)\
+  X(gdk_selection_owner_get)                           \
+  X(gtk_clipboard_get)                                 \
+  X(gtk_clipboard_set_text)                            \
+  X(gtk_clipboard_wait_for_text)                       \
   X(cairo_create)                                      \
   X(cairo_destroy)                                     \
   X(cairo_image_surface_create)                        \
@@ -378,6 +407,11 @@ typedef struct Page {
   bool closed;
   bool hidden;
   bool attached;
+  // The compositor on Wayland owns top-levels. GPUI hosts the page's backing image and forwards input.
+  bool dirty;
+  guint buttons;
+  int width, height;
+  double device_scale;
   // Picture in Picture: the window the page's video shows in, NULL while it shows in its holder.
   GtkWidget* pip;
   unsigned long holder;
@@ -450,6 +484,7 @@ typedef struct Filter {
 } Filter;
 
 static oa_wv_callbacks g_callbacks;
+static bool g_wayland;
 static int g_state;  // 0 not tried, 1 running, -1 unavailable
 static Page* g_pages;
 static Context* g_contexts;
@@ -540,7 +575,9 @@ static bool Load(void) {
     return g_state > 0;
   }
   g_state = -1;
-  if (!getenv("DISPLAY")) {
+  const char* socket = getenv("WAYLAND_DISPLAY");
+  g_wayland = socket && *socket;
+  if (!g_wayland && !getenv("DISPLAY")) {
     return false;
   }
   void* library = dlopen("libwebkit2gtk-4.1.so.0", RTLD_NOW | RTLD_GLOBAL);
@@ -561,18 +598,17 @@ static bool Load(void) {
 #if defined(__x86_64__)
   pthread_atfork(SaveCanary, NULL, RestoreCanary);
 #endif
-  // GTK and WebKit's processes (the Web Inspector's runs GTK) open this X server, where the pages' windows live in the
-  // shell's holders and the shell docks the inspector, not a Wayland compositor the session may also offer (WSLg's,
-  // which can leave them waiting forever, and whose windows cannot go into an X11 holder). Chrome's process opens GTK
-  // on X11 before this runs; on GPUI's own loop GTK would otherwise take the compositor.
-  setenv("GDK_BACKEND", "x11", 1);
+  // Use the same backend as GPUI even when both display variables are set. Offscreen windows
+  // have no native surface to import DMA-BUFs into.
+  setenv("GDK_BACKEND", g_wayland ? "wayland" : "x11", 1);
+  if (g_wayland) setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1", 1);
   if (!F(gtk_init_check)(NULL, NULL)) {
     fprintf(stderr, "openarc webview: GTK cannot open the display\n");
     return false;
   }
   // WebKitGTK's DMA-BUF renderer shares buffers with the X server through DRI3; a server without it (Xvfb, a remote
   // display) would show the pages blank, so they draw through shared memory there.
-  Display* display = XOpenDisplay(NULL);
+  Display* display = g_wayland ? NULL : XOpenDisplay(NULL);
   if (display) {
     int opcode = 0, event = 0, error = 0;
     if (!XQueryExtension(display, "DRI3", &opcode, &event, &error)) {
@@ -1474,7 +1510,7 @@ static gboolean DispatchKey(GdkEventKey* event, gpointer data, bool after) {
   // The shell binds Shift+2, not Shift+@. Resolve shifted number keys in the
   // current layout without changing the event WebKit receives for ordinary text.
   guint keyval = event->keyval;
-  if ((event->state & GDK_SHIFT_MASK) && event->window && event->hardware_keycode) {
+  if (!g_wayland && (event->state & GDK_SHIFT_MASK) && event->window && event->hardware_keycode) {
     Display* display = F(gdk_x11_display_get_xdisplay)(F(gdk_window_get_display)(event->window));
     const KeySym base = XkbKeycodeToKeysym(display, event->hardware_keycode, event->group, 0);
     if (base >= GDK_KEY_0 && base <= GDK_KEY_9) keyval = (guint)base;
@@ -1511,7 +1547,7 @@ static gboolean OnButtonPress(GtkWidget* widget, GdkEvent* event, gpointer data)
   }
   // No window manager focuses a window inside another app's window: the page takes the keyboard itself.
   GdkWindow* window = F(gtk_widget_get_window)(page->window);
-  if (window) {
+  if (window && !g_wayland) {
     Display* display = F(gdk_x11_display_get_xdisplay)(F(gdk_window_get_display)(window));
     XSetInputFocus(display, F(gdk_x11_window_get_xid)(window), RevertToParent, CurrentTime);
     XFlush(display);
@@ -1530,6 +1566,211 @@ static gboolean OnWebProcessTerminated(WebKitWebView* view, WebKitWebProcessTerm
   }
   return FALSE;
 }
+
+// GtkOffscreenWindow has no compositor surface of its own. Its backing image
+// stays valid until the next trip through GTK. Copy it only after a repaint.
+static gboolean OnDamage(GtkWidget* widget, GdkEventExpose* event, gpointer data) {
+  Page* page = FindPage((oa_page_id)(uintptr_t)data);
+  if (page) page->dirty = true;
+  return FALSE;
+}
+
+const uint8_t* oa_wv_page_frame(oa_page_id id, int* width, int* height) {
+  Page* page = FindPage(id);
+  if (!g_wayland || !page || !page->dirty || !page->attached || page->hidden || page->pip) return NULL;
+  cairo_surface_t* surface = F(gtk_offscreen_window_get_surface)((GtkOffscreenWindow*)page->window);
+  if (!surface || F(cairo_surface_get_type)(surface) != CAIRO_SURFACE_TYPE_IMAGE ||
+      F(cairo_image_surface_get_format)(surface) != CAIRO_FORMAT_ARGB32) return NULL;
+  *width = F(cairo_image_surface_get_width)(surface);
+  *height = F(cairo_image_surface_get_height)(surface);
+  if (*width <= 0 || *height <= 0 || F(cairo_image_surface_get_stride)(surface) != *width * 4) return NULL;
+  F(cairo_surface_flush)(surface);
+  page->dirty = false;
+  return F(cairo_image_surface_get_data)(surface);
+}
+
+static guint KeySymbol(int code, const char* text, bool shift) {
+  if (text && *text && (unsigned char)*text >= 32 && *text != 127)
+    return F(gdk_unicode_to_keyval)(F(g_utf8_get_char)(text));
+  if (code >= 'A' && code <= 'Z') return shift ? code : code + 'a' - 'A';
+  if (code >= '0' && code <= '9') return code;
+  if (code >= 0x70 && code <= 0x87) return GDK_KEY_F1 + code - 0x70;
+  switch (code) {
+    case 0x08: return GDK_KEY_BackSpace;
+    case 0x09: return shift ? GDK_KEY_ISO_Left_Tab : GDK_KEY_Tab;
+    case 0x0D: return GDK_KEY_Return;
+    case 0x1B: return GDK_KEY_Escape;
+    case 0x20: return GDK_KEY_space;
+    case 0x21: return GDK_KEY_Page_Up;
+    case 0x22: return GDK_KEY_Page_Down;
+    case 0x23: return GDK_KEY_End;
+    case 0x24: return GDK_KEY_Home;
+    case 0x25: return GDK_KEY_Left;
+    case 0x26: return GDK_KEY_Up;
+    case 0x27: return GDK_KEY_Right;
+    case 0x28: return GDK_KEY_Down;
+    case 0x2D: return GDK_KEY_Insert;
+    case 0x2E: return GDK_KEY_Delete;
+    case 0xBA: return GDK_KEY_semicolon;
+    case 0xBB: return GDK_KEY_equal;
+    case 0xBC: return GDK_KEY_comma;
+    case 0xBD: return GDK_KEY_minus;
+    case 0xBE: return GDK_KEY_period;
+    case 0xBF: return GDK_KEY_slash;
+    case 0xC0: return GDK_KEY_grave;
+    case 0xDB: return GDK_KEY_bracketleft;
+    case 0xDC: return GDK_KEY_backslash;
+    case 0xDD: return GDK_KEY_bracketright;
+    case 0xDE: return GDK_KEY_apostrophe;
+    default: return GDK_KEY_VoidSymbol;
+  }
+}
+
+static void OffscreenFocus(Page* page, bool focus) {
+  GtkWidget* view = (GtkWidget*)page->view;
+  if (!F(gtk_widget_get_realized)(view)) return;
+  if (focus) F(gtk_widget_grab_focus)(view);
+  if (F(gtk_widget_has_focus)(view) == focus) return;
+  GdkEvent* e = F(gdk_event_new)(GDK_FOCUS_CHANGE);
+  e->any.window = F(g_object_ref)(F(gtk_widget_get_window)(view));
+  e->focus_change.in = focus;
+  F(gtk_widget_send_focus_change)(view, e);
+  F(gdk_event_free)(e);
+}
+
+// A GtkOffscreenWindow never receives a compositor keyboard serial, so GTK's clipboard
+// can hold the result of Copy without notifying the Wayland client that owns the window.
+// Observe just the local selection, and only while a user-initiated Copy or Cut is in flight.
+static void (*g_clipboard_sink)(const char*);
+static char* g_before_copy;
+static gint64 g_copy_deadline;
+static guint g_copy_timer;
+
+void oa_wv_set_clipboard_sink(void (*sink)(const char*)) {
+  g_clipboard_sink = sink;
+}
+
+static char* LocalClipboardText(void) {
+  if (!F(gdk_selection_owner_get)(GDK_SELECTION_CLIPBOARD)) return NULL;
+  return F(gtk_clipboard_wait_for_text)(F(gtk_clipboard_get)(GDK_SELECTION_CLIPBOARD));
+}
+
+static gboolean CheckCopy(gpointer unused) {
+  char* text = g_copy_deadline ? LocalClipboardText() : NULL;
+  bool changed = text && (!g_before_copy || strcmp(text, g_before_copy));
+  if (!changed && F(g_get_monotonic_time)() < g_copy_deadline) {
+    F(g_free)(text);
+    return G_SOURCE_CONTINUE;
+  }
+  F(g_free)(g_before_copy);
+  g_before_copy = NULL;
+  g_copy_timer = 0;
+  g_copy_deadline = 0;
+  if (changed && g_clipboard_sink) g_clipboard_sink(text);
+  F(g_free)(text);
+  return G_SOURCE_REMOVE;
+}
+
+static void BeginCopy(void) {
+  if (!g_wayland || !g_clipboard_sink) return;
+  F(g_free)(g_before_copy);
+  g_before_copy = LocalClipboardText();
+  g_copy_deadline = F(g_get_monotonic_time)() + 500000;
+  if (!g_copy_timer) g_copy_timer = F(g_timeout_add)(16, CheckCopy, NULL);
+}
+
+void oa_wv_page_input(oa_page_id id, int kind, float x, float y, float dx, float dy, int button, int clicks,
+                      int modifiers, int key_code, const char* text) {
+  Page* page = FindPage(id);
+  if (!g_wayland || !page || !page->attached || page->hidden || page->pip) return;
+  GtkWidget* view = (GtkWidget*)page->view;
+  GdkWindow* window = F(gtk_widget_get_window)(view);
+  if (!window) return;
+  if (kind == 8) {
+    // The shell imports its clipboard only when the user requests Paste, never on focus.
+    g_copy_deadline = 0;
+    F(gtk_clipboard_set_text)(F(gtk_clipboard_get)(GDK_SELECTION_CLIPBOARD), text, -1);
+    return;
+  }
+  if (kind == 5 && ((modifiers == 2 && (key_code == 'C' || key_code == 'X' || key_code == 0x2D)) ||
+                    (modifiers == 1 && key_code == 0x2E))) BeginCopy();
+  if (kind == 7) {
+    if (*text) F(webkit_web_view_execute_editing_command_with_argument)(page->view, "InsertText", text);
+    return;
+  }
+  static const GdkEventType types[] = {GDK_MOTION_NOTIFY, GDK_BUTTON_PRESS, GDK_BUTTON_RELEASE, GDK_LEAVE_NOTIFY,
+                                       GDK_SCROLL, GDK_KEY_PRESS, GDK_KEY_RELEASE};
+  if (kind < 0 || kind >= (int)G_N_ELEMENTS(types)) return;
+  if (kind == 1) OffscreenFocus(page, true);
+  GdkDisplay* display = F(gdk_window_get_display)(window);
+  GdkSeat* seat = F(gdk_display_get_default_seat)(display);
+  GdkEvent* e = F(gdk_event_new)(types[kind]);
+  e->any.window = F(g_object_ref)(window);
+  e->any.send_event = TRUE;
+  GdkDevice* device = seat ? (kind >= 5 ? F(gdk_seat_get_keyboard)(seat) : F(gdk_seat_get_pointer)(seat)) : NULL;
+  if (device) F(gdk_event_set_device)(e, device);
+  guint state = page->buttons;
+  if (modifiers & 1) state |= GDK_SHIFT_MASK;
+  if (modifiers & 2) state |= GDK_CONTROL_MASK;
+  if (modifiers & 4) state |= GDK_MOD1_MASK;
+  if (modifiers & 8) state |= GDK_SUPER_MASK;
+  guint32 time = F(g_get_monotonic_time)() / 1000;
+  const int scale = F(gtk_widget_get_scale_factor)(view);
+  x /= scale;
+  y /= scale;
+  if (kind == 0) {
+    e->motion.time = time;
+    e->motion.state = state;
+    e->motion.x = e->motion.x_root = x;
+    e->motion.y = e->motion.y_root = y;
+  } else if (kind == 1 || kind == 2) {
+    e->button.time = time;
+    e->button.button = button;
+    e->button.state = state;
+    e->button.x = e->button.x_root = x;
+    e->button.y = e->button.y_root = y;
+    if (button >= 1 && button <= 3) {
+      guint mask = GDK_BUTTON1_MASK << (button - 1);
+      if (kind == 1) page->buttons |= mask;
+      else page->buttons &= ~mask;
+    }
+    if (kind == 1 && clicks > 1) e->type = clicks == 2 ? GDK_2BUTTON_PRESS : GDK_3BUTTON_PRESS;
+  } else if (kind == 3) {
+    page->buttons = 0;
+    e->crossing.time = time;
+    e->crossing.state = state;
+    e->crossing.x = e->crossing.x_root = x;
+    e->crossing.y = e->crossing.y_root = y;
+    e->crossing.mode = GDK_CROSSING_NORMAL;
+    e->crossing.detail = GDK_NOTIFY_NONLINEAR;
+  } else if (kind == 4) {
+    e->scroll.time = time;
+    e->scroll.state = state;
+    e->scroll.x = e->scroll.x_root = x;
+    e->scroll.y = e->scroll.y_root = y;
+    e->scroll.direction = GDK_SCROLL_SMOOTH;
+    // WebKitGTK treats a smooth-scroll unit as one 40-pixel wheel step.
+    e->scroll.delta_x = -dx / (40. * scale);
+    e->scroll.delta_y = -dy / (40. * scale);
+  } else {
+    e->key.time = time;
+    e->key.state = state;
+    e->key.keyval = KeySymbol(key_code, text, modifiers & 1);
+    e->key.string = F(g_strdup)(text);
+    e->key.length = strlen(text);
+    GdkKeymap* map = F(gdk_keymap_get_for_display)(display);
+    GdkKeymapKey* keys = NULL;
+    gint count = 0;
+    if (map && F(gdk_keymap_get_entries_for_keyval)(map, e->key.keyval, &keys, &count)) {
+      e->key.hardware_keycode = keys[0].keycode;
+      e->key.group = keys[0].group;
+      F(g_free)(keys);
+    }
+  }
+  F(gtk_widget_event)(view, e);
+  F(gdk_event_free)(e);
+}
+
 
 static void SetUp(Page* page) {
   WebKitWebView* view = page->view;
@@ -1563,11 +1804,19 @@ static void SetUp(Page* page) {
   ConnectSignal(view, "print", G_CALLBACK(OnPrintRequested), data);
   ConnectSignal(page->content, "script-message-received::openArc", G_CALLBACK(OnScriptMessage), data);
   F(webkit_user_content_manager_register_script_message_handler)(page->content, "openArc");
-  page->window = F(gtk_window_new)(GTK_WINDOW_POPUP);
+  page->device_scale = 1;
+  page->window = g_wayland ? F(gtk_offscreen_window_new)() : F(gtk_window_new)(GTK_WINDOW_POPUP);
+  if (g_wayland) ConnectSignal(page->window, "damage-event", G_CALLBACK(OnDamage), data);
   ConnectSignal(page->window, "key-press-event", G_CALLBACK(OnKeyPress), data);
   F(g_signal_connect_data)(page->window, "key-press-event", G_CALLBACK(OnUnhandledKey), data, NULL, G_CONNECT_AFTER);
   F(gtk_container_add)((GtkContainer*)page->window, (GtkWidget*)view);
-  F(gtk_window_resize)((GtkWindow*)page->window, 800, 600);
+  if (g_wayland) {
+    page->width = 800;
+    page->height = 600;
+    F(gtk_widget_set_size_request)((GtkWidget*)view, page->width, page->height);
+  } else {
+    F(gtk_window_resize)((GtkWindow*)page->window, 800, 600);
+  }
   F(gtk_widget_realize)(page->window);
 }
 
@@ -1585,6 +1834,12 @@ static gboolean RetryReparent(gpointer data) {
 // the server may take this connection's request before that one's to make the holder: the page then stays out of
 // sight and tries again shortly, rather than showing on the screen's corner.
 static void Reparent(Page* page, unsigned long holder) {
+  if (g_wayland) {
+    page->attached = true;
+    page->dirty = true;
+    if (!page->hidden) F(gtk_widget_show_all)(page->window);
+    return;
+  }
   GdkWindow* window = F(gtk_widget_get_window)(page->window);
   if (!window || !holder) {
     return;
@@ -1646,9 +1901,9 @@ void oa_wv_set_data_folder(const char* folder) {
   g_data_folder = Copy(folder);
 }
 
-// A page in `folder`'s context (NULL: private), inside the X11 window `holder`, loading `url`.
+// A page in `folder`'s context (NULL: private), in an X11 holder or offscreen (holder = 0), loading `url`.
 oa_page_id oa_wv_page_create(unsigned long holder, const char* url, bool hidden, const char* folder) {
-  if (!Load()) {
+  if (!Load() || (holder == 0) != g_wayland) {
     return 0;
   }
   WebKitWebContext* context = ContextFor(folder && *folder ? folder : NULL);
@@ -1693,7 +1948,7 @@ static GtkWidget* OnCreate(WebKitWebView* view, WebKitNavigationAction* action, 
 
 bool oa_wv_page_attach(oa_page_id id, unsigned long holder) {
   Page* page = FindPage(id);
-  if (!page) {
+  if (!page || (holder == 0) != g_wayland) {
     return false;
   }
   page->hidden = false;
@@ -1750,6 +2005,11 @@ void oa_wv_page_set_hidden(oa_page_id id, bool hidden) {
     return;
   }
   page->hidden = hidden;
+  if (g_wayland) {
+    page->buttons = 0;
+    page->dirty = true;
+    if (hidden) OffscreenFocus(page, false);
+  }
   if (hidden) {
     F(gtk_widget_hide)(page->window);
   } else if (page->attached) {
@@ -1759,7 +2019,12 @@ void oa_wv_page_set_hidden(oa_page_id id, bool hidden) {
 
 void oa_wv_page_set_focus(oa_page_id id, bool focus) {
   Page* page = FindPage(id);
-  if (!page || !focus) {
+  if (!page) return;
+  if (g_wayland) {
+    if (page->attached && !page->hidden && !page->pip) OffscreenFocus(page, focus);
+    return;
+  }
+  if (!focus) {
     return;
   }
   GdkWindow* window = F(gtk_widget_get_window)(page->window);
@@ -1776,6 +2041,13 @@ void oa_wv_page_set_focus(oa_page_id id, bool focus) {
 void oa_wv_page_set_bounds(oa_page_id id, int x, int y, int width, int height) {
   Page* page = FindPage(id);
   if (!page || width <= 0 || height <= 0) {
+    return;
+  }
+  if (g_wayland) {
+    const int scale = F(gtk_widget_get_scale_factor)(page->window);
+    page->width = 1 + (width - 1) / scale;
+    page->height = 1 + (height - 1) / scale;
+    if (!page->pip) F(gtk_widget_set_size_request)((GtkWidget*)page->view, page->width, page->height);
     return;
   }
   // The X11 holder is measured in device pixels. GTK takes logical coordinates and applies
@@ -1798,6 +2070,7 @@ void oa_wv_page_close(oa_page_id id) {
   if (page->pip) {
     GtkWidget* pip = page->pip;
     page->pip = NULL;
+    if (g_wayland) F(gtk_widget_reparent)((GtkWidget*)page->view, page->window);
     F(gtk_widget_destroy)(pip);
   }
   page->closed = true;
@@ -2331,6 +2604,7 @@ static const char kPipLeave[] =
     "video.removeAttribute('data-openarc-pip'); })()";
 
 static Display* DisplayOf(GtkWidget* widget) {
+  if (g_wayland) return NULL;
   GdkWindow* window = F(gtk_widget_get_window)(widget);
   return window ? F(gdk_x11_display_get_xdisplay)(F(gdk_window_get_display)(window)) : NULL;
 }
@@ -2390,7 +2664,12 @@ static void OnPipStyled(GObject* source, GAsyncResult* result, gpointer data) {
   F(gtk_widget_realize)(pip);
   page->pip = pip;
   gpointer data_id = (gpointer)(uintptr_t)page->id;
-  ConnectSignal(pip, "configure-event", G_CALLBACK(OnPipConfigure), data_id);
+  if (g_wayland) {
+    F(gtk_widget_set_size_request)((GtkWidget*)page->view, -1, -1);
+    F(gtk_widget_reparent)((GtkWidget*)page->view, pip);
+  } else {
+    ConnectSignal(pip, "configure-event", G_CALLBACK(OnPipConfigure), data_id);
+  }
   ConnectSignal(pip, "delete-event", G_CALLBACK(OnPipDelete), data_id);
   Display* display = DisplayOf(page->window);
   if (display) {
@@ -2399,8 +2678,10 @@ static void OnPipStyled(GObject* source, GAsyncResult* result, gpointer data) {
     XSync(display, False);
   }
   F(gtk_widget_show_all)(pip);
-  F(gtk_widget_show_all)(page->window);
-  F(gtk_window_resize)((GtkWindow*)page->window, 480, 270);
+  if (!g_wayland) {
+    F(gtk_widget_show_all)(page->window);
+    F(gtk_window_resize)((GtkWindow*)page->window, 480, 270);
+  }
   if (g_callbacks.picture_in_picture_changed) {
     g_callbacks.picture_in_picture_changed(g_callbacks.context, page->id, true);
   }
@@ -2422,7 +2703,11 @@ void oa_wv_page_set_pip(oa_page_id id, bool active) {
   F(g_signal_handlers_disconnect_matched)(pip, G_SIGNAL_MATCH_DATA, 0, 0, NULL, NULL, (gpointer)(uintptr_t)id);
   F(webkit_web_view_evaluate_javascript)(page->view, kPipLeave, -1, NULL, NULL, NULL, NULL, NULL);
   Display* display = DisplayOf(page->window);
-  if (display && page->holder) {
+  if (g_wayland) {
+    F(gtk_widget_reparent)((GtkWidget*)page->view, page->window);
+    F(gtk_widget_set_size_request)((GtkWidget*)page->view, page->width, page->height);
+    page->dirty = true;
+  } else if (display && page->holder) {
     XReparentWindow(display, F(gdk_x11_window_get_xid)(F(gtk_widget_get_window)(page->window)), (Window)page->holder,
                     0, 0);
     XSync(display, False);
@@ -2438,15 +2723,27 @@ void oa_wv_page_set_pip(oa_page_id id, bool active) {
 
 // MARK: Zoom, media, print, tools
 
+// GTK offscreen windows normally have scale 1 even on HiDPI. Keep user zoom independent of output changes.
+void oa_wv_page_set_device_scale(oa_page_id id, float scale) {
+  Page* page = FindPage(id);
+  if (!g_wayland || !page || !(scale > 0)) return;
+  double factor = scale / F(gtk_widget_get_scale_factor)(page->window);
+  if (factor == page->device_scale) return;
+  double zoom = F(webkit_web_view_get_zoom_level)(page->view) / page->device_scale;
+  page->device_scale = factor;
+  F(webkit_web_view_set_zoom_level)(page->view, zoom * factor);
+}
+
+
 double oa_wv_page_zoom(oa_page_id id) {
   Page* page = FindPage(id);
-  return page ? F(webkit_web_view_get_zoom_level)(page->view) : 1;
+  return page ? F(webkit_web_view_get_zoom_level)(page->view) / page->device_scale : 1;
 }
 
 void oa_wv_page_set_zoom(oa_page_id id, double zoom) {
   Page* page = FindPage(id);
   if (page) {
-    F(webkit_web_view_set_zoom_level)(page->view, zoom);
+    F(webkit_web_view_set_zoom_level)(page->view, zoom * page->device_scale);
   }
 }
 
@@ -2479,7 +2776,7 @@ static gboolean OnPrintDialogMapped(GtkWidget* dialog, GdkEvent* event, gpointer
   (void)event;
   (void)data;
   GdkWindow* window = F(gtk_widget_get_window)(dialog);
-  if (window) {
+  if (window && !g_wayland) {
     Display* display = F(gdk_x11_display_get_xdisplay)(F(gdk_window_get_display)(window));
     XSetInputFocus(display, F(gdk_x11_window_get_xid)(window), RevertToParent, CurrentTime);
     XFlush(display);
@@ -2520,7 +2817,7 @@ static gboolean OnInspectorClosed(WebKitWebInspector* inspector, gpointer data) 
   (void)inspector;
   Page* page = FindPage((oa_page_id)(uintptr_t)data);
   GdkWindow* window = page ? F(gtk_widget_get_window)(page->window) : NULL;
-  if (window) {
+  if (window && !g_wayland) {
     Display* display = F(gdk_x11_display_get_xdisplay)(F(gdk_window_get_display)(window));
     Window focus = 0;
     int revert = 0;
@@ -2576,6 +2873,7 @@ bool oa_wv_page_editing_command(oa_page_id id, const char* command) {
   if (!page) {
     return false;
   }
+  if (!strcmp(command, "Copy") || !strcmp(command, "Cut")) BeginCopy();
   F(webkit_web_view_execute_editing_command)(page->view, command);
   return true;
 }

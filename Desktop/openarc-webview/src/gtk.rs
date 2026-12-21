@@ -85,6 +85,22 @@ unsafe extern "C" {
     fn oa_wv_page_command(page: PageId, command: c_int);
     fn oa_wv_page_set_hidden(page: PageId, hidden: bool);
     fn oa_wv_page_set_focus(page: PageId, focus: bool);
+    fn oa_wv_set_clipboard_sink(sink: extern "C" fn(*const c_char));
+    fn oa_wv_page_set_device_scale(page: PageId, scale: f32);
+    fn oa_wv_page_frame(page: PageId, width: *mut c_int, height: *mut c_int) -> *const u8;
+    fn oa_wv_page_input(
+        page: PageId,
+        kind: c_int,
+        x: f32,
+        y: f32,
+        dx: f32,
+        dy: f32,
+        button: c_int,
+        clicks: c_int,
+        modifiers: c_int,
+        key_code: c_int,
+        text: *const c_char,
+    );
     fn oa_wv_page_set_bounds(page: PageId, x: c_int, y: c_int, width: c_int, height: c_int);
     fn oa_wv_page_close(page: PageId);
     fn oa_wv_page_set_scripts(
@@ -604,7 +620,7 @@ fn profile_folder(key: Option<&str>) -> Option<String> {
 
 /// # Safety
 ///
-/// `parent` is a live X11 window id.
+/// `parent` is a live X11 window id, or null on Wayland.
 pub unsafe fn create_page(
     parent: *mut c_void,
     url: &str,
@@ -628,7 +644,7 @@ pub unsafe fn create_page(
 
 /// # Safety
 ///
-/// `parent` is a live X11 window id.
+/// `parent` is a live X11 window id, or null on Wayland.
 pub unsafe fn attach_page(page: PageId, parent: *mut c_void) -> bool {
     // SAFETY: as above.
     unsafe { oa_wv_page_attach(page, parent as usize as u64) }
@@ -658,6 +674,64 @@ pub fn set_focus(page: PageId, focus: bool) {
 pub fn set_bounds(page: PageId, (x, y, width, height): (i32, i32, i32, i32)) {
     // SAFETY: plain values.
     unsafe { oa_wv_page_set_bounds(page, x, y, width, height) }
+}
+
+/// Report local WebKit copies to the GPUI window that owns the Wayland keyboard seat.
+pub fn set_clipboard_sink(sink: fn(&str)) {
+    thread_local! {
+        static SINK: std::cell::Cell<Option<fn(&str)>> = const { std::cell::Cell::new(None) };
+    }
+    extern "C" fn copied(value: *const c_char) {
+        if let Some(sink) = SINK.get() {
+            sink(&text(value));
+        }
+    }
+    SINK.set(Some(sink));
+    // SAFETY: the callback is static and GTK invokes it on this UI thread.
+    unsafe { oa_wv_set_clipboard_sink(copied) }
+}
+
+pub fn set_device_scale(page: PageId, scale: f32) {
+    // SAFETY: plain values.
+    unsafe { oa_wv_page_set_device_scale(page, scale) }
+}
+
+/// Take the latest repaint, in premultiplied BGRA. An unchanged page supplies no new frame.
+pub fn page_frame(page: PageId) -> Option<(u32, u32, Vec<u8>)> {
+    let (mut width, mut height) = (0, 0);
+    // SAFETY: GTK writes the dimensions to these two live integers.
+    let data = unsafe { oa_wv_page_frame(page, &mut width, &mut height) };
+    if data.is_null() || width <= 0 || height <= 0 {
+        return None;
+    }
+    let len = (width as usize).checked_mul(height as usize)?.checked_mul(4)?;
+    if len > isize::MAX as usize {
+        return None;
+    }
+    // SAFETY: the shim verifies a packed 32-bit Cairo surface. GTK retains its pixels until
+    // the next GTK call on this thread, so copy them before invoking any callback.
+    let bgra = unsafe { std::slice::from_raw_parts(data, len) }.to_vec();
+    Some((width as u32, height as u32, bgra))
+}
+
+pub fn page_input(page: PageId, event: crate::PageInput<'_>) {
+    let text = c_string(event.text);
+    // SAFETY: the event is delivered synchronously and GTK copies its text.
+    unsafe {
+        oa_wv_page_input(
+            page,
+            event.kind,
+            event.x,
+            event.y,
+            event.dx,
+            event.dy,
+            event.button,
+            event.clicks,
+            event.modifiers,
+            event.key_code,
+            text.as_ptr(),
+        )
+    }
 }
 
 pub fn close(page: PageId) {

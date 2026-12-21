@@ -260,6 +260,12 @@ process of its own there, `openarc-ladybird`, which takes the place of Ladybird'
 app's process: the shell runs Chromium's message loop, and Ladybird's application and views run on Ladybird's own
 loop in the host, with its helpers (WebContent, RequestServer, Compositor …) as its children.
 
+- **Wayland**. The shell starts the host with `--openarc-offscreen` and checks the
+  `offscreen` capability in its ready message. The host skips Xlib. On each frame request
+  it sends a JSON header with the request ID. When the page changed, the header includes
+  width and height and exactly width × height × 4 bytes of BGRA follow the newline.
+  The reader limits the frame size and consumes those bytes before reading the next line.
+  GPUI routes page input to the host over the same socket.
 - **The host** (`Ladybird/engine/linux`, the CMake target `openarc_ladybird_host`, built in place of the Mac's
   framework by `linux/host.cmake`): `host_main.cpp` runs `WebView::Application` and a view per page (`PageView`, the
   Mac's `WebViewBridge` for Linux), `x11_surface.cpp` makes each page's X11 window as a child of the shell's page

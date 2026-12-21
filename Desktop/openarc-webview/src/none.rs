@@ -35,6 +35,12 @@ pub fn command(_: PageId, _: i32) {}
 pub fn set_hidden(_: PageId, _: bool) {}
 pub fn set_focus(_: PageId, _: bool) {}
 pub fn set_bounds(_: PageId, _: (i32, i32, i32, i32)) {}
+pub fn set_clipboard_sink(_: fn(&str)) {}
+pub fn set_device_scale(_: PageId, _: f32) {}
+pub fn page_frame(_: PageId) -> Option<(u32, u32, Vec<u8>)> {
+    None
+}
+pub fn page_input(_: PageId, _: crate::PageInput<'_>) {}
 pub fn close(_: PageId) {}
 pub fn find(_: PageId, _: &str, _: bool) {}
 pub fn stop_finding(_: PageId) {}

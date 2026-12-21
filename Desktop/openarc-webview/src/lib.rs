@@ -42,6 +42,24 @@ use none as platform;
 
 pub type PageId = u64;
 
+#[cfg(target_os = "linux")]
+pub use platform::{page_frame, page_input, set_clipboard_sink, set_device_scale};
+
+/// Wayland input forwarded by the shell. Positions and scroll distances are device pixels.
+#[cfg(target_os = "linux")]
+pub struct PageInput<'a> {
+    pub kind: i32,
+    pub x: f32,
+    pub y: f32,
+    pub dx: f32,
+    pub dy: f32,
+    pub button: i32,
+    pub clicks: i32,
+    pub modifiers: i32,
+    pub key_code: i32,
+    pub text: &'a str,
+}
+
 /// The shell's permission prompts for the web view's pages carry this bit, so it tells them from other engines'.
 pub const PROMPT_TAG: u64 = 1 << 40;
 /// The web view's downloads carry this bit, so it tells them from other engines'.
@@ -493,13 +511,13 @@ pub fn pump() {
     gtk::pump();
 }
 
-/// A page filling `parent` (the page holder: an HWND on Windows, an X11 window id on Linux), loading `url`, with
+/// A page filling `parent` (an HWND on Windows, an XID on X11 or null on Wayland), loading `url`, with
 /// the website data of the profile kept at `profile_key`, or the window's own for `None`; [`PageEvent::Created`]
 /// follows.
 ///
 /// # Safety
 ///
-/// `parent` is a live page holder of this process.
+/// `parent` is a live page holder of this process, or null on Wayland for an offscreen page.
 pub unsafe fn create_page(
     parent: *mut std::ffi::c_void,
     url: &str,

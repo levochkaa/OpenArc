@@ -25,4 +25,9 @@ unsigned shell_modifiers(unsigned state);
 // The keysym of a DevTools key event's `code` ("KeyA", "Enter" …), else of its `key`.
 unsigned keysym_for_dom_code(StringView code, StringView key);
 
+#ifndef _WIN32
+// The virtual key sent by the GPUI page surface, without modifiers.
+unsigned keysym_for_virtual_key(unsigned key);
+#endif
+
 }

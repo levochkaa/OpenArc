@@ -345,6 +345,34 @@ unsigned shell_modifiers(unsigned state)
     return modifiers;
 }
 
+#ifndef _WIN32
+unsigned keysym_for_virtual_key(unsigned key)
+{
+    if (key >= 'A' && key <= 'Z')
+        return XK_a + key - 'A';
+    if (key >= '0' && key <= '9')
+        return key;
+    if (key >= 0x70 && key <= 0x87)
+        return XK_F1 + key - 0x70;
+    static constexpr struct {
+        unsigned key;
+        unsigned symbol;
+    } keys[] = {
+        { 8, XK_BackSpace }, { 9, XK_Tab }, { 13, XK_Return }, { 16, XK_Shift_L }, { 17, XK_Control_L },
+        { 18, XK_Alt_L }, { 27, XK_Escape }, { 32, XK_space }, { 33, XK_Page_Up }, { 34, XK_Page_Down },
+        { 35, XK_End }, { 36, XK_Home }, { 37, XK_Left }, { 38, XK_Up }, { 39, XK_Right }, { 40, XK_Down },
+        { 45, XK_Insert }, { 46, XK_Delete }, { 186, XK_semicolon }, { 187, XK_equal }, { 188, XK_comma },
+        { 189, XK_minus }, { 190, XK_period }, { 191, XK_slash }, { 192, XK_grave }, { 219, XK_bracketleft },
+        { 220, XK_backslash }, { 221, XK_bracketright }, { 222, XK_apostrophe },
+    };
+    for (auto const& entry : keys) {
+        if (entry.key == key)
+            return entry.symbol;
+    }
+    return 0;
+}
+#endif
+
 unsigned keysym_for_dom_code(StringView code, StringView key)
 {
     if (code.length() == 4 && code.starts_with("Key"sv) && code[3] >= 'A' && code[3] <= 'Z')
