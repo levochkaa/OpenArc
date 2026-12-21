@@ -97,6 +97,14 @@ impl PageShortcuts {
         self.actions.get(&id).map(|action| action.boxed_clone())
     }
 
+    /// Popup dismissal follows the physical shortcut, independent of the tab action bound to it.
+    pub(super) fn is_plain_escape(&self, id: u32) -> bool {
+        self.reserved
+            .iter()
+            .chain(&self.unhandled)
+            .any(|(key, assigned)| *assigned == id && key.key == "escape" && !key.modifiers.modified())
+    }
+
     pub(super) fn is_bound_to<T: Action>(&self, id: u32) -> bool {
         self.actions.get(&id).is_some_and(|action| action.as_any().is::<T>())
     }
@@ -108,6 +116,19 @@ mod tests {
 
     use super::*;
     use crate::ui::window::{GoToSidebarItem, SelectSpace, ViewDownloads};
+
+    #[test]
+    fn popup_escape_matches_only_the_current_unmodified_page_key() {
+        let mut page = PageShortcuts::default();
+        let plain = KeyBinding::new("escape", ViewDownloads, None);
+        let shifted = KeyBinding::new("shift-escape", ViewDownloads, None);
+        page.replace(vec![(plain, Keep::PageOnly), (shifted, Keep::Reserved)]);
+        let escape = page.ids[&Keystroke::parse("escape").unwrap()];
+        assert!(page.is_plain_escape(escape));
+        assert!(!page.is_plain_escape(page.ids[&Keystroke::parse("shift-escape").unwrap()]));
+        page.replace(vec![]);
+        assert!(!page.is_plain_escape(escape));
+    }
 
     #[test]
     fn native_panel_shortcuts_use_the_owner_and_keep_regular_tab_actions() {

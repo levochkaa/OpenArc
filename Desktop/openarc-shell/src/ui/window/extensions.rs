@@ -342,6 +342,24 @@ struct ExtensionPopup {
     engine: std::rc::Rc<dyn crate::engine::PageEngine>,
     _poll: Option<gpui::Task<()>>,
     _escape: gpui::Subscription,
+    dismiss: async_channel::Sender<PopupDismissal>,
+}
+
+/// With keyboard focus inside Chromium, the native child sends a page shortcut instead of
+/// a GPUI keystroke. Only the popup that owns this page may take it, even with multiple windows.
+pub(super) fn handle_page_escape(page: crate::engine::PageId, id: u32, cx: &App) -> bool {
+    if !cx.try_global::<crate::ui::page_shortcuts::PageShortcuts>().is_some_and(|keys| keys.is_plain_escape(id)) {
+        return false;
+    }
+    for handle in cx.windows().into_iter().filter_map(|w| w.downcast::<ExtensionPopup>()) {
+        if let Ok(popup) = handle.read(cx)
+            && popup.page == Some(page)
+        {
+            popup.dismiss.try_send(PopupDismissal::Escape).ok();
+            return true;
+        }
+    }
+    false
 }
 
 impl ExtensionPopup {
@@ -403,6 +421,7 @@ impl ExtensionPopup {
                 }
             }
         });
+        let dismiss = sender.clone();
         cx.observe_window_activation(window, move |_, popup, _| {
             if !popup.is_window_active() {
                 sender.try_send(PopupDismissal::LostFocus).ok();
@@ -447,7 +466,7 @@ impl ExtensionPopup {
                 }
             })
         });
-        Self { surface, page, engine, _poll: poll, _escape: escape }
+        Self { surface, page, engine, _poll: poll, _escape: escape, dismiss }
     }
 }
 

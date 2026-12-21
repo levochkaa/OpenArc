@@ -1402,6 +1402,11 @@ fn asks_agent_opener(opener: PageId, page: PageId, url: &str, foreground: bool, 
 /// panel, one closing as its window went) reports its coming and going to every window and the rest to the front
 /// one. A download goes to the browser window with the source page, including when another window is in front.
 fn route(event: PageEvent, cx: &mut App) {
+    if let PageEvent::ReservedKey(page, id) = &event
+        && super::extensions::handle_page_escape(*page, *id, cx)
+    {
+        return;
+    }
     // Sites' notifications belong to the app, not to a window.
     let event = match event {
         PageEvent::NotificationShown(notification) => return crate::ui::site_notifications::show(notification, cx),
