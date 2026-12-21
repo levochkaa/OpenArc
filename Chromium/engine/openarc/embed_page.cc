@@ -125,6 +125,18 @@
 #include "url/origin.h"
 
 #if BUILDFLAG(IS_LINUX)
+#include "base/auto_reset.h"
+#include "base/command_line.h"
+#include "base/numerics/safe_conversions.h"
+#include "base/task/bind_post_task.h"
+#include "components/viz/common/frame_sinks/copy_output_result.h"
+#include "content/browser/renderer_host/render_widget_host_view_base.h"
+#include "ui/base/clipboard/clipboard.h"
+#include "ui/base/clipboard/clipboard_monitor.h"
+#include "ui/base/clipboard/clipboard_observer.h"
+#include "ui/base/clipboard/scoped_clipboard_writer.h"
+#include "ui/base/ime/text_input_client.h"
+#include "ui/events/event.h"
 #include "ui/gfx/x/connection.h"
 #include "ui/gfx/x/xproto.h"
 #endif
@@ -143,6 +155,18 @@
 namespace openarc::embed {
 
 namespace {
+
+// With Ozone headless the engine owns an offscreen Aura root per page. GPUI composites
+// the resulting frame into its Wayland surface and routes page input back to Aura.
+bool OffscreenPages() {
+#if BUILDFLAG(IS_LINUX)
+  static const bool offscreen =
+      base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII("ozone-platform") == "headless";
+  return offscreen;
+#else
+  return false;
+#endif
+}
 
 oa_chrome_events g_events = {};
 
@@ -233,6 +257,64 @@ uint32_t ModifierOfKey(int windows_key_code) {
 void Later(base::OnceClosure task) {
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE, std::move(task));
 }
+
+#if BUILDFLAG(IS_LINUX)
+// Ozone headless uses ClipboardNonBacked. Only forward its ordinary clipboard
+// writes, never the primary selection. The shell imports text on explicit paste.
+class PageClipboard : public ui::ClipboardObserver {
+ public:
+  static PageClipboard& Get() {
+    static base::NoDestructor<PageClipboard> clipboard;
+    return *clipboard;
+  }
+
+  void SetSink(void (*sink)(const char*)) {
+    pending_.InvalidateWeakPtrs();
+    if (!sink_ && sink) {
+      ui::ClipboardMonitor::GetInstance()->AddObserver(this);
+    } else if (sink_ && !sink) {
+      ui::ClipboardMonitor::GetInstance()->RemoveObserver(this);
+    }
+    sink_ = sink;
+  }
+
+  void Import(const char* text) {
+    // ClipboardNonBacked notifies synchronously on Clear and on writer destruction.
+    pending_.InvalidateWeakPtrs();
+    base::AutoReset<bool> importing(&importing_, true);
+    if (!text || !*text) {
+      ui::Clipboard::GetForCurrentThread()->Clear(ui::ClipboardBuffer::kCopyPaste);
+      return;
+    }
+    ui::ScopedClipboardWriter writer(ui::ClipboardBuffer::kCopyPaste);
+    writer.WriteText(base::UTF8ToUTF16(text));
+  }
+
+  void OnClipboardDataChanged() override {
+    if (importing_ || !sink_) {
+      return;
+    }
+    // Leave Chrome's write stack before entering GPUI. A newer write, import
+    // or unregistration supersedes callbacks still queued on the UI thread.
+    pending_.InvalidateWeakPtrs();
+    ui::Clipboard::GetForCurrentThread()->ReadText(
+        ui::ClipboardBuffer::kCopyPaste, std::nullopt,
+        base::BindPostTaskToCurrentDefault(
+            base::BindOnce(&PageClipboard::Publish, pending_.GetWeakPtr())));
+  }
+
+ private:
+  void Publish(std::u16string text) {
+    if (!text.empty()) {
+      CallShell(sink_, base::UTF16ToUTF8(text).c_str());
+    }
+  }
+
+  bool importing_ = false;
+  void (*sink_)(const char*) = nullptr;
+  base::WeakPtrFactory<PageClipboard> pending_{this};
+};
+#endif
 
 // Closes the shell's beforeunload dialogs of a page that went (defined with the dialogs below).
 void CloseStandaloneDialogs(oa_chrome_page_id page);
@@ -541,16 +623,19 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
     return widget_ ? widget_->GetNativeWindow()->GetHost()->GetAcceleratedWidget() : gfx::kNullAcceleratedWidget;
   }
 
-  // Shows the page in a views widget that is a child window of `parent`.
+  // Ozone headless uses a separate Aura root. Other pages are children of `parent`.
   void Attach(gfx::AcceleratedWidget parent, const gfx::Size& size, bool hidden) {
     if (widget_ || !contents_) {
       return;
     }
     widget_ = std::make_unique<views::Widget>();
     views::Widget::InitParams params(views::Widget::InitParams::CLIENT_OWNS_WIDGET,
-                                     views::Widget::InitParams::TYPE_CONTROL);
-    params.parent_widget = parent;
-    params.child = true;
+                                     OffscreenPages() ? views::Widget::InitParams::TYPE_WINDOW_FRAMELESS
+                                                      : views::Widget::InitParams::TYPE_CONTROL);
+    if (!OffscreenPages()) {
+      params.parent_widget = parent;
+      params.child = true;
+    }
     params.native_widget = new views::DesktopNativeWidgetAura(widget_.get());
     params.bounds = gfx::Rect(size);
     params.opacity = views::Widget::InitParams::WindowOpacity::kOpaque;
@@ -635,7 +720,19 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
   }
 
   void SetFocus(bool focus) {
-    if (!focus || !widget_) {
+    if (!widget_) {
+      return;
+    }
+    if (OffscreenPages()) {
+      if (focus) {
+        widget_->Activate();
+        contents_->Focus();
+      } else {
+        widget_->Deactivate();
+      }
+      return;
+    }
+    if (!focus) {
       return;
     }
     g_focused_page = id_;
@@ -649,11 +746,56 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
     contents_->Focus();
   }
 
+#if BUILDFLAG(IS_LINUX)
+  // The Aura display is shared by all headless windows. Keep the screen's scale
+  // untouched so two pages on different Wayland outputs can render concurrently.
+  void SetPageScale(float scale) {
+    if (!OffscreenPages() || !(scale >= 0.5f && scale <= 8.f)) {
+      return;
+    }
+    page_scale_ = scale;
+    ApplyPageScale(contents_->GetRenderWidgetHostView());
+  }
+
+  // A cross-site navigation can swap in a new renderer. Give it this
+  // page's scale before the document starts, including a restored frame.
+  void RenderFrameCreated(content::RenderFrameHost* frame) override {
+    if (page_scale_ && !frame->GetParentOrOuterDocument()) {
+      ApplyPageScale(frame->GetView());
+    }
+  }
+
+  void RenderFrameHostChanged(content::RenderFrameHost*, content::RenderFrameHost* frame) override {
+    if (page_scale_ && frame && !frame->GetParentOrOuterDocument()) {
+      ApplyPageScale(frame->GetView());
+    }
+  }
+
+  void ApplyPageScale(content::RenderWidgetHostView* view) {
+    if (!view || !widget_) {
+      return;
+    }
+    auto* host = widget_->GetNativeWindow()->GetHost();
+    auto* renderer = static_cast<content::RenderWidgetHostViewBase*>(view);
+    const float factor = page_scale_ / host->device_scale_factor();
+    if (renderer->GetScaleOverrideForCapture() != factor) {
+      renderer->SetScaleOverrideForCapture(factor);
+    }
+  }
+#endif
+
   void SetBounds(int width, int height) {
     if (!widget_) {
       return;
     }
-    // Device pixels to the widget's DIPs; the widget is a child window at its parent's origin.
+    // Device pixels to the widget's DIPs.
+#if BUILDFLAG(IS_LINUX)
+    if (page_scale_) {
+      widget_->SetBounds(gfx::Rect(0, 0, base::ClampRound(width / page_scale_),
+                                   base::ClampRound(height / page_scale_)));
+      return;
+    }
+#endif
     float scale = widget_->GetNativeWindow()->GetHost()->device_scale_factor();
     if (scale <= 0) {
       scale = 1;
@@ -927,6 +1069,9 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
   bool reported_paused_ = false;
   bool reported_video_ = false;
   std::string reported_title_;
+#if BUILDFLAG(IS_LINUX)
+  float page_scale_ = 0;
+#endif
   std::unique_ptr<views::Widget> widget_;
   raw_ptr<views::WebView> web_view_ = nullptr;
   base::ScopedObservation<find_in_page::FindTabHelper, find_in_page::FindResultObserver> find_observation_{this};
@@ -2360,7 +2505,7 @@ void ReleaseIdlePrivateHost(base::WeakPtr<Profile> profile) {
 
 oa_chrome_page_id CreatePageWith(Profile* profile, uint64_t parent, int width, int height, const char* url,
                                  bool hidden) {
-  if (!profile || g_quitting || !parent) {
+  if (!profile || g_quitting || (!parent && !OffscreenPages())) {
     return 0;
   }
   // Downloads of every profile's pages are reported and go to the shell's folder.
@@ -2422,12 +2567,152 @@ oa_chrome_page_id CreatePageInProfile(uint64_t parent,
 
 bool AttachPage(oa_chrome_page_id page, uint64_t parent, int width, int height, bool hidden) {
   Page* found = Find(page);
-  if (!found || !parent) {
+  if (!found || (!parent && !OffscreenPages())) {
     return false;
   }
   found->Attach(ParentWidget(parent), gfx::Size(width, height), hidden);
   return true;
 }
+
+#if BUILDFLAG(IS_LINUX)
+void SetClipboardSink(void (*sink)(const char*)) {
+  if (OffscreenPages()) {
+    PageClipboard::Get().SetSink(sink);
+  }
+}
+
+void PageScale(oa_chrome_page_id page, float scale) {
+  if (Page* found = Find(page)) {
+    found->SetPageScale(scale);
+  }
+}
+
+void PageFrame(oa_chrome_page_id page, void (*done)(void*, const uint8_t*, int, int, int), void* context) {
+  auto* contents = OffscreenPages() ? ContentsOf(page) : nullptr;
+  auto* view = contents ? contents->GetRenderWidgetHostView() : nullptr;
+  if (!view || !view->IsShowing()) {
+    CallShell(done, context, nullptr, 0, 0, 0);
+    return;
+  }
+  // The copy can complete off the UI thread, including after a page has closed.
+  auto complete = base::BindOnce(
+      [](decltype(done) done, void* context, const content::CopyFromSurfaceResult& result) {
+        if (!result || result->bitmap.drawsNothing()) {
+          CallShell(done, context, nullptr, 0, 0, 0);
+          return;
+        }
+        const SkBitmap& bitmap = result->bitmap;
+        const SkBitmap* frame = &bitmap;
+        SkBitmap converted;
+        if (bitmap.colorType() != kBGRA_8888_SkColorType || bitmap.alphaType() == kUnpremul_SkAlphaType) {
+          if (!converted.tryAllocPixels(SkImageInfo::Make(bitmap.width(), bitmap.height(), kBGRA_8888_SkColorType,
+                                                          kPremul_SkAlphaType)) ||
+              !bitmap.readPixels(converted.pixmap())) {
+            CallShell(done, context, nullptr, 0, 0, 0);
+            return;
+          }
+          frame = &converted;
+        }
+        CallShell(done, context, static_cast<const uint8_t*>(frame->getPixels()), frame->width(), frame->height(),
+                  base::checked_cast<int>(frame->rowBytes()));
+      },
+      done, context);
+  view->CopyFromSurface({}, {}, base::Milliseconds(250), base::BindPostTaskToCurrentDefault(std::move(complete)));
+}
+
+void PageInput(oa_chrome_page_id page, int kind, float x, float y, float dx, float dy, int button,
+               int clicks, int modifiers, int key_code, const char* text) {
+  auto* contents = OffscreenPages() ? ContentsOf(page) : nullptr;
+  auto* view = contents ? contents->GetRenderWidgetHostView() : nullptr;
+  if (!view || !view->IsShowing() || !view->GetNativeView()) {
+    return;
+  }
+  auto* host = view->GetNativeView()->GetHost();
+  if (!host) {
+    return;
+  }
+  if (kind == 8) {
+    PageClipboard::Get().Import(text);
+    return;
+  }
+  int flags = 0;
+  if (modifiers & OA_CHROME_KEY_SHIFT) flags |= ui::EF_SHIFT_DOWN;
+  if (modifiers & OA_CHROME_KEY_CONTROL) flags |= ui::EF_CONTROL_DOWN;
+  if (modifiers & OA_CHROME_KEY_ALT) flags |= ui::EF_ALT_DOWN;
+  if (modifiers & OA_CHROME_KEY_COMMAND) flags |= ui::EF_COMMAND_DOWN;
+  const base::TimeTicks now = base::TimeTicks::Now();
+  if (kind >= 5 && kind <= 7) {
+    const auto value = text ? base::UTF8ToUTF16(text) : std::u16string();
+    if (kind == 7 || (kind == 5 && value.size() > 1)) {
+      auto* client = view->GetTextInputClient();
+      if (client && !value.empty() && client->GetTextInputType() != ui::TEXT_INPUT_TYPE_NONE) {
+        client->InsertText(value, ui::TextInputClient::InsertTextCursorBehavior::kMoveCursorAfterText);
+      }
+      return;
+    }
+    ui::KeyEvent event(kind == 5 ? ui::EventType::kKeyPressed : ui::EventType::kKeyReleased,
+                       static_cast<ui::KeyboardCode>(key_code), flags, now);
+    if (value.size() == 1) {
+      event.set_character(value.front());
+    }
+    host->SendEventToSink(&event);
+    return;
+  }
+  // CopyFromSurface composites HTML form popups. Their Aura roots need
+  // their own input, just as they would receive from a window manager.
+  const float scale = view->GetDeviceScaleFactor();
+  gfx::PointF point(x / scale, y / scale);
+  for (auto* popup : contents->GetPopupWidgets()) {
+    if (!popup->IsShowing() || !popup->GetNativeView()) {
+      continue;
+    }
+    auto* popup_host = popup->GetNativeView()->GetHost();
+    if (!popup_host || popup_host == host) {
+      continue;
+    }
+    const gfx::Rect bounds = popup->GetViewBounds();
+    const auto offset = view->GetViewBounds().origin() - bounds.origin();
+    gfx::PointF local(point.x() + offset.x(), point.y() + offset.y());
+    if (local.x() >= 0 && local.y() >= 0 && local.x() < bounds.width() && local.y() < bounds.height()) {
+      point = local;
+      host = popup_host;
+      break;
+    }
+  }
+  // The event sink expects host pixels and converts them back into DIPs.
+  point.Scale(host->device_scale_factor());
+  if (kind == 4) {
+    const gfx::Vector2d delta(base::ClampRound(dx / scale), base::ClampRound(dy / scale));
+    ui::MouseWheelEvent event(delta, point, point, now, flags, 0);
+    host->SendEventToSink(&event);
+    return;
+  }
+  int pressed = 0;
+  if (button == 1) pressed = ui::EF_LEFT_MOUSE_BUTTON;
+  if (button == 2) pressed = ui::EF_MIDDLE_MOUSE_BUTTON;
+  if (button == 3) pressed = ui::EF_RIGHT_MOUSE_BUTTON;
+  ui::EventType type;
+  switch (kind) {
+    case 0:
+      type = pressed ? ui::EventType::kMouseDragged : ui::EventType::kMouseMoved;
+      break;
+    case 1:
+      type = ui::EventType::kMousePressed;
+      break;
+    case 2:
+      type = ui::EventType::kMouseReleased;
+      break;
+    case 3:
+      type = ui::EventType::kMouseExited;
+      break;
+    default:
+      return;
+  }
+  ui::MouseEvent event(type, point, point, now, flags | pressed, kind == 1 || kind == 2 ? pressed : 0);
+  event.SetClickCount(std::clamp(clicks, 1, 3));
+  host->SendEventToSink(&event);
+}
+#endif  // BUILDFLAG(IS_LINUX)
 
 void LoadPage(oa_chrome_page_id page, const char* url) {
   if (Page* found = Find(page); found && url) {
@@ -2519,6 +2804,9 @@ void CloseAllPages(void (*done)()) {
     return;
   }
   g_quitting = true;
+#if BUILDFLAG(IS_LINUX)
+  SetClipboardSink(nullptr);
+#endif
   g_quit_done = done;
   std::vector<oa_chrome_page_id> pages;
   for (const auto& [id, page] : Pages()) {

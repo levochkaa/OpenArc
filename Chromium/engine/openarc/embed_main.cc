@@ -113,6 +113,11 @@ constexpr oa_chrome_api kApi = {
     &embed::CloseNotification, &embed::PictureInPictureCommand, &embed::PictureInPictureFrames,
     &embed::SetPictureInPictureFrame, &embed::ClearReservedKeys, &embed::AnswerDisplayMedia,
     &embed::ShareTabInstead, &embed::SetExtensionEnabled, &embed::DownloadPageImage, &embed::SetProfileRequestFilter,
+#if BUILDFLAG(IS_LINUX)
+    &embed::PageFrame, &embed::PageInput, &embed::PageScale, &embed::SetClipboardSink,
+#else
+    nullptr, nullptr, nullptr, nullptr,
+#endif
 };
 
 // An experimental shell would call its v13 slots on any engine >= 13 and send its

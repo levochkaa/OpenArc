@@ -6,7 +6,7 @@
 //! version has it (`member_available`), so an older engine keeps working as before.
 
 /// `OA_CHROME_EMBED_VERSION` this side speaks.
-pub const VERSION: u32 = 16;
+pub const VERSION: u32 = 19;
 
 /// Versions 8–12 are common to both experimental v13 layouts. Version 14
 /// appends the first unambiguous slots after v12 for both calls and events.

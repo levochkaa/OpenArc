@@ -17,7 +17,7 @@ extern "C" {
 
 // Two experimental v13 tables used different slots after v12 for both calls and events.
 // Only shells exporting this marker know the common v14 layout. Older shells get the v12 prefix.
-#define OA_CHROME_EMBED_VERSION 16u
+#define OA_CHROME_EMBED_VERSION 19u
 #define OA_CHROME_SHELL_V14 "openarc_shell_embed_v14"
 
 /// A page the engine made, numbered from 1. 0 is no page.
@@ -439,6 +439,24 @@ typedef struct oa_chrome_api {
                                                    int64_t type,
                                                    const char* profile),
                                      void* context);
+  /// Version 17. Linux Ozone headless pages for the Wayland shell. Both slots are NULL on Windows.
+  /// One callback on the UI thread with a borrowed premultiplied BGRA frame, or NULL if unavailable.
+  void (*page_frame)(oa_chrome_page_id page,
+                     void (*done)(void* context, const uint8_t* bgra, int width, int height, int stride),
+                     void* context);
+  /// Kind: 0 move, 1 down, 2 up, 3 leave, 4 wheel, 5 key down, 6 key up, 7 committed text.
+  /// Coordinates and wheel offsets in device pixels. Button: 0 none, 1 left, 2 middle, 3 right.
+  /// Modifiers as OA_CHROME_KEY_*, Windows virtual key code, optional text in UTF-8.
+  void (*page_input)(oa_chrome_page_id page, int kind, float x, float y, float dx, float dy, int button,
+                     int clicks, int modifiers, int key_code, const char* text);
+  /// Version 18. Offscreen page scale in device pixels per DIP. With Ozone
+  /// headless, create/attach with parent=0 and the initial size in DIPs, then
+  /// set this scale before page_set_bounds (which still takes device pixels).
+  void (*page_scale)(oa_chrome_page_id page, float scale);
+  /// Version 19. Receives UTF-8 text copied by Ozone headless (NULL unregisters).
+  /// Before a user paste, page_input kind 8 imports shell text without notifying
+  /// the sink. An empty string clears Chrome's private clipboard.
+  void (*set_clipboard_sink)(void (*sink)(const char* text));
 } oa_chrome_api;
 
 /// The shell library's entry: starts the shell on Chrome's UI thread and returns 0, or not 0 when it cannot run.

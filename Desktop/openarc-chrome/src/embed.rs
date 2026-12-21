@@ -179,6 +179,9 @@ type ProfileRequestFilterFunction =
 type DownloadUpdated =
     extern "C" fn(*mut c_void, PageId, u32, *const c_char, *const c_char, *const c_char, i64, i64, i64, c_int);
 
+type FrameCallback = extern "C" fn(*mut c_void, *const u8, i32, i32, i32);
+type SendInput = extern "C" fn(PageId, i32, f32, f32, f32, f32, i32, i32, i32, i32, *const c_char);
+
 /// The engine's table (`oa_chrome_api`).
 #[repr(C)]
 pub struct Api {
@@ -239,14 +242,24 @@ pub struct Api {
     page_download_image:
         Option<extern "C" fn(PageId, *const c_char, extern "C" fn(*mut c_void, *const u8, usize), *mut c_void)>,
     set_profile_request_filter: Option<extern "C" fn(Option<ProfileRequestFilterFunction>, *mut c_void)>,
+    page_frame: Option<extern "C" fn(PageId, FrameCallback, *mut c_void)>,
+    page_input: Option<SendInput>,
+    page_scale: Option<extern "C" fn(PageId, f32)>,
+    set_clipboard_sink: Option<extern "C" fn(extern "C" fn(*const c_char))>,
 }
 
 static API: OnceLock<Api> = OnceLock::new();
 
 fn api_size(version: u32) -> usize {
     use std::mem::offset_of;
-    if member_available(version, 16) {
+    if member_available(version, 19) {
         size_of::<Api>()
+    } else if member_available(version, 18) {
+        offset_of!(Api, set_clipboard_sink)
+    } else if member_available(version, 17) {
+        offset_of!(Api, page_scale)
+    } else if member_available(version, 16) {
+        offset_of!(Api, page_frame)
     } else if member_available(version, 15) {
         offset_of!(Api, set_profile_request_filter)
     } else if member_available(version, 14) {
@@ -1245,7 +1258,10 @@ mod tests {
             (14, 51, 12),
             (15, 53, 12),
             (16, 54, 12),
-            (91, 54, 12),
+            (17, 56, 12),
+            (18, 57, 12),
+            (19, 58, 12),
+            (91, 58, 12),
         ] {
             assert_eq!(api_size(version), calls * word);
             assert_eq!(more_events(version, std::ptr::null_mut()).size, events * word);
@@ -1257,6 +1273,10 @@ mod tests {
         assert_eq!(offset_of!(Api, extension_set_enabled), 51 * word);
         assert_eq!(offset_of!(Api, page_download_image), 52 * word);
         assert_eq!(offset_of!(Api, set_profile_request_filter), 53 * word);
+        assert_eq!(offset_of!(Api, page_frame), 54 * word);
+        assert_eq!(offset_of!(Api, page_input), 55 * word);
+        assert_eq!(offset_of!(Api, page_scale), 56 * word);
+        assert_eq!(offset_of!(Api, set_clipboard_sink), 57 * word);
         assert_eq!(offset_of!(MoreEvents, security_changed), 7 * word);
         assert_eq!(offset_of!(MoreEvents, display_media_requested), 8 * word);
         assert_eq!(offset_of!(MoreEvents, tab_share_changed), 9 * word);
@@ -1346,3 +1366,8 @@ mod tests {
         assert!(!is_sign_in_or_share("https://openarcbrowser.app/share/abc", true));
     }
 }
+
+#[cfg(target_os = "linux")]
+mod wayland;
+#[cfg(target_os = "linux")]
+pub use wayland::*;

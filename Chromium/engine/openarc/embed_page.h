@@ -37,6 +37,11 @@ void ClearReservedKeys();
 oa_chrome_page_id CreatePage(uint64_t parent, int width, int height, const char* url, bool hidden);
 void LoadPage(oa_chrome_page_id page, const char* url);
 void CommandPage(oa_chrome_page_id page, int command);
+void SetClipboardSink(void (*sink)(const char*));
+void PageScale(oa_chrome_page_id page, float scale);
+void PageFrame(oa_chrome_page_id page, void (*done)(void*, const uint8_t*, int, int, int), void* context);
+void PageInput(oa_chrome_page_id page, int kind, float x, float y, float dx, float dy, int button,
+               int clicks, int modifiers, int key_code, const char* text);
 void SetPageHidden(oa_chrome_page_id page, bool hidden);
 void SetPageFocus(oa_chrome_page_id page, bool focus);
 void SetPageBounds(oa_chrome_page_id page, int x, int y, int width, int height);
