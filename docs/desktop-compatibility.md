@@ -378,3 +378,21 @@ The signed arm64 Full app on Ladybird loaded a news page, scrolled, took text on
 downloaded the expected file, opened Print, delivered Copy and Cut to the page and returned a menu selection.
 The Intel engine was built on Apple silicon. No native Intel Mac, other macOS versions, Windows or Linux were
 exercised in this Mac update.
+
+## Chat with pi 1.11.0, OpenArc 0.5.15 (39)
+
+On 2026-12-22, each native Debug build ran with Chrome and a local stand-in for the model.
+The build IDs below start each executable's SHA-256. Reports, screenshots and the generated matrix
+are in `~/Library/Caches/OpenArcBuild/release-39`.
+
+| Platform | Interface and build | Result |
+| --- | --- | --- |
+| macOS 26.7.1 arm64 | AppKit, `458287517` | The isolated copy opened a background tab, showed the chart, ran a command after Allow and listed windows after Allow in This Chat. Chrome smoke passed 29 checks and reported two warnings. |
+| Ubuntu 22.04 x86_64 on WSL2 | GPUI on Xvfb, `0579b4b40` | All 10 chat steps passed, including archive installation and the Bash permission prompt. |
+| Windows 11 x86_64 | GPUI on the desktop, `58296db0e` | All 10 chat steps passed with PowerShell selected for the test profile. |
+
+The Mac copy had a prior notification decision and lacked the passkey access group after re-signing.
+The background run omitted the foreground plugin menu and Settings edits. The Mac used the staged archive.
+Windows and Linux used the sign-in page with a simulated callback. No personal account was used.
+The RPC check reopened a 1.10.0 conversation on 1.11.0 and continued it. No emulated runs.
+The Intel Mac slice is build-only. No native Intel Mac or ARM Windows or Linux host was available for these checks.
