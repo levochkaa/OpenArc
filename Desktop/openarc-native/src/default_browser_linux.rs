@@ -211,23 +211,71 @@ fn run(program: &str, args: &[&str]) -> bool {
         .is_ok_and(|status| status.success())
 }
 
-/// Makes OpenArc the default browser: its desktop file where no package installed one for this program, then the
-/// desktop's own tool (`xdg-settings`, which also tells KDE), and `mimeapps.list` itself where that is missing or
-/// did not take.
-pub fn make_default() {
-    if let Some(program) = launcher()
-        && !installed_system_wide(&program)
-    {
-        let applications = data_home().join("applications");
-        if std::fs::create_dir_all(&applications).is_ok() {
-            std::fs::write(applications.join(DESKTOP_FILE), desktop_entry(&program)).ok();
-            if let Some(dir) = program.parent() {
-                install_icons(dir);
-            }
-            run("update-desktop-database", &[&applications.to_string_lossy()]);
+/// A previous AppImage's user entry shadows the package with the same desktop id.
+/// Keep custom labels, icons and unrelated actions when redirecting it to this install.
+fn redirect_entry(text: &str, program: &Path) -> String {
+    let fresh = desktop_entry(program);
+    let mut commands = std::collections::HashMap::new();
+    let mut section = "";
+    for line in fresh.lines() {
+        if line.starts_with('[') {
+            section = line;
+        } else if line.starts_with("Exec=") {
+            commands.insert(section, line);
         }
     }
-    set_handlers(DESKTOP_FILE);
+    let mut entry = String::new();
+    let mut main = false;
+    section = "";
+    for line in text.lines() {
+        if line.starts_with('[') {
+            section = line;
+        }
+        if line.starts_with("Exec=")
+            && let Some(command) = commands.get(section)
+        {
+            main |= section == "[Desktop Entry]";
+            entry.push_str(command);
+        } else if section == "[Desktop Entry]" && line.starts_with("TryExec=") {
+            entry.push_str("TryExec=");
+            entry.push_str(&crate::desktop_entry::value(&program.to_string_lossy()));
+        } else {
+            entry.push_str(line);
+        }
+        entry.push('\n');
+    }
+    if main { entry } else { fresh }
+}
+
+fn register_launcher() -> std::io::Result<()> {
+    let program = launcher().ok_or(std::io::ErrorKind::NotFound)?;
+    let applications = data_home().join("applications");
+    let path = applications.join(DESKTOP_FILE);
+    let entry = match std::fs::read_to_string(&path) {
+        Ok(existing) if installed_system_wide(&program) => redirect_entry(&existing, &program),
+        Ok(_) => desktop_entry(&program),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            if installed_system_wide(&program) {
+                return Ok(());
+            }
+            desktop_entry(&program)
+        }
+        Err(err) => return Err(err),
+    };
+    std::fs::create_dir_all(&applications)?;
+    std::fs::write(path, entry)?;
+    if let Some(dir) = program.parent() {
+        install_icons(dir);
+    }
+    run("update-desktop-database", &[&applications.to_string_lossy()]);
+    Ok(())
+}
+
+/// Register the launcher before handing any links to it.
+pub fn make_default() {
+    if register_launcher().is_ok() {
+        set_handlers(DESKTOP_FILE);
+    }
 }
 
 /// Do not collapse distinct associations into one browser when switching back.
@@ -348,16 +396,8 @@ pub fn set_email_app(on: bool) {
         Err(_) => return,
     };
     if on {
-        if let Some(program) = launcher()
-            && !installed_system_wide(&program)
-        {
-            let applications = data_home().join("applications");
-            if std::fs::create_dir_all(&applications).is_err()
-                || std::fs::write(applications.join(DESKTOP_FILE), desktop_entry(&program)).is_err()
-            {
-                return;
-            }
-            run("update-desktop-database", &[&applications.to_string_lossy()]);
+        if register_launcher().is_err() {
+            return;
         }
     } else if default_in(&text, MAILTO).as_deref() != Some(DESKTOP_FILE) {
         return;
@@ -456,6 +496,20 @@ mod tests {
         assert_eq!(default_in(&with_email_default(&fresh, false), MAILTO), None);
         assert_eq!(default_in(&off, MAILTO).as_deref(), Some("mail.desktop"));
         assert_eq!(default_in(&off, "text/html").as_deref(), Some("other.desktop"));
+    }
+
+    #[test]
+    fn switching_from_an_appimage_redirects_the_user_entry_that_shadows_the_package() {
+        let old = desktop_entry(Path::new("/opt/old.AppImage"))
+            .replace("Name=OpenArc", "Name=My Browser\nTryExec=/opt/old.AppImage")
+            + "[Desktop Action custom]\nExec=custom --flag\n";
+        let program = Path::new("/opt/App 2/openarc");
+        let entry = redirect_entry(&old, program);
+        assert_eq!(entry.matches("Exec=\"/opt/App 2/openarc\" ").count(), 6);
+        assert!(entry.contains("Name=My Browser\nTryExec=/opt/App 2/openarc\n"));
+        assert!(entry.ends_with("Exec=custom --flag\n"));
+        assert!(!entry.contains("old.AppImage"));
+        assert_eq!(redirect_entry(&entry, program), entry);
     }
 
     #[test]
