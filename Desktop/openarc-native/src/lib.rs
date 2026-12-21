@@ -47,6 +47,8 @@ pub mod microphone;
 pub mod page_tools;
 #[cfg(target_os = "macos")]
 pub mod pip;
+#[cfg(windows)]
+pub mod plugin_sandbox;
 #[cfg(target_os = "macos")]
 pub mod plugins;
 pub mod processes;

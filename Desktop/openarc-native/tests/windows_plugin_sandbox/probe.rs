@@ -1,99 +1,30 @@
 #[path = "launch.rs"]
 mod launch;
 
+use super::{
+    REPLY, check_reply,
+    plugin_sandbox::{
+        self, Suspended,
+        stage::{Package, directory},
+    },
+};
 use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, Read};
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
-use std::os::windows::{
-    ffi::OsStrExt,
-    io::{AsRawHandle, FromRawHandle, OwnedHandle},
-};
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
 use std::time::Duration;
 use windows_sys::Win32::{
-    Foundation::{
-        ERROR_ACCESS_DENIED, GetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT, LocalFree, WAIT_OBJECT_0, WAIT_TIMEOUT,
-    },
-    Networking::WinSock::WSAEACCES,
-    Security::{
-        Authorization::{
-            ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
-        },
-        FreeSid,
-        Isolation::{CreateAppContainerProfile, DeleteAppContainerProfile},
-        PSID, SECURITY_ATTRIBUTES,
-    },
-    Storage::FileSystem::{CreateDirectoryW, FILE_TYPE_PIPE, GetFileType, WriteFile},
-    System::{
-        Com::CoCreateGuid,
-        Threading::{CreateEventW, ResetEvent, SetEvent, WaitForSingleObject},
-    },
+    Foundation::{ERROR_ACCESS_DENIED, GetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT, WAIT_OBJECT_0, WAIT_TIMEOUT},
+    Security::SECURITY_ATTRIBUTES,
+    Storage::FileSystem::{FILE_TYPE_PIPE, GetFileType, WriteFile},
+    System::Threading::{CreateEventW, ResetEvent, SetEvent, WaitForSingleObject},
 };
-
-use super::{Isolation, MEMORY_LIMIT, REPLY, check_reply};
-
 #[track_caller]
 fn check(result: i32) {
     assert_ne!(result, 0, "{}", io::Error::last_os_error());
-}
-
-fn wide(value: impl AsRef<OsStr>) -> Vec<u16> {
-    value.as_ref().encode_wide().chain([0]).collect()
-}
-
-struct Package(PSID, Vec<u16>);
-
-impl Package {
-    fn fresh() -> Self {
-        let mut id = windows_sys::core::GUID::default();
-        // SAFETY: both functions fill out-parameters. Use a fresh name and never reuse a registered identity.
-        unsafe {
-            assert_eq!(CoCreateGuid(&mut id), 0);
-            let name = format!(
-                "OpenArc.Test.{:08x}{:04x}{:04x}{:016x}",
-                id.data1,
-                id.data2,
-                id.data3,
-                u64::from_be_bytes(id.data4)
-            );
-            let mut sid = null_mut();
-            let name = wide(name);
-            assert_eq!(
-                CreateAppContainerProfile(name.as_ptr(), name.as_ptr(), name.as_ptr(), std::ptr::null(), 0, &mut sid),
-                0
-            );
-            assert!(!sid.is_null());
-            Self(sid, name)
-        }
-    }
-
-    fn text(&self) -> String {
-        let mut value = null_mut();
-        // SAFETY: the live package SID yields a NUL-terminated SID string owned until LocalFree.
-        unsafe {
-            check(ConvertSidToStringSidW(self.0, &mut value));
-            let length = (0..).take_while(|i| *value.add(*i) != 0).count();
-            let text = String::from_utf16(std::slice::from_raw_parts(value, length));
-            LocalFree(value.cast());
-            text.unwrap()
-        }
-    }
-}
-
-impl Drop for Package {
-    fn drop(&mut self) {
-        // SAFETY: only a successful registration constructs Package. Never delete a pre-existing identity.
-        let result = unsafe {
-            FreeSid(self.0);
-            DeleteAppContainerProfile(self.1.as_ptr())
-        };
-        if result != 0 {
-            eprintln!("Failed to remove disposable AppContainer: {result:#x}");
-            assert!(std::thread::panicking());
-        }
-    }
 }
 
 struct Fixture(PathBuf);
@@ -104,29 +35,6 @@ impl Drop for Fixture {
             eprintln!("Failed to remove {}: {error}", self.0.display());
             assert!(std::thread::panicking());
         }
-    }
-}
-
-fn directory(path: &Path, grant: &str) {
-    let acl = format!("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;OW){grant}");
-    let mut descriptor = null_mut();
-    // SAFETY: create a new directory with a protected DACL. Never modify an existing ACL.
-    unsafe {
-        check(ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            wide(acl).as_ptr(),
-            SDDL_REVISION_1,
-            &mut descriptor,
-            null_mut(),
-        ));
-        let security = SECURITY_ATTRIBUTES {
-            nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
-            lpSecurityDescriptor: descriptor,
-            bInheritHandle: 0,
-        };
-        let created = CreateDirectoryW(wide(path).as_ptr(), &security);
-        let error = io::Error::last_os_error();
-        LocalFree(descriptor);
-        assert_ne!(created, 0, "{error}");
     }
 }
 
@@ -142,8 +50,54 @@ fn extra_event() -> OwnedHandle {
     unsafe { OwnedHandle::from_raw_handle(event) }
 }
 
+/// Same synchronous call against the same numeric loopback endpoint in the
+/// parent and child. No proxy, redirects, DNS lookup, account or external traffic.
+fn loopback(port: u16) -> io::Result<()> {
+    use std::ptr::null;
+    use windows_sys::Win32::Networking::WinHttp::*;
+    struct Internet(HANDLE);
+    impl Internet {
+        fn new(handle: HANDLE) -> io::Result<Self> {
+            if handle.is_null() { Err(io::Error::last_os_error()) } else { Ok(Self(handle)) }
+        }
+    }
+    impl Drop for Internet {
+        fn drop(&mut self) {
+            // SAFETY: the probe owns one synchronous handle for this scope.
+            unsafe {
+                WinHttpCloseHandle(self.0);
+            }
+        }
+    }
+    // SAFETY: the wide strings are static, there is no payload, and the
+    // session and connection live until after the send has finished.
+    unsafe {
+        let session = Internet::new(WinHttpOpen(
+            windows_sys::w!("OpenArc isolation check"),
+            WINHTTP_ACCESS_TYPE_NO_PROXY,
+            null(),
+            null(),
+            0,
+        ))?;
+        check(WinHttpSetTimeouts(session.0, 1500, 1500, 1500, 1500));
+        let connection = Internet::new(WinHttpConnect(session.0, windows_sys::w!("127.0.0.1"), port, 0)).unwrap();
+        let request = Internet::new(WinHttpOpenRequest(
+            connection.0,
+            windows_sys::w!("GET"),
+            windows_sys::w!("/"),
+            null(),
+            null(),
+            null(),
+            0,
+        ))
+        .unwrap();
+        check(WinHttpSendRequest(request.0, null(), 0, null(), 0, 0, 0));
+    }
+    Ok(())
+}
+
 fn synthetic_child() {
-    launch::require_container();
+    plugin_sandbox::verify_current_process().unwrap();
     let mut request = [0; 2];
     io::stdin().read_exact(&mut request).unwrap();
     let port = u16::from_le_bytes(request);
@@ -170,19 +124,20 @@ fn synthetic_child() {
         write(path);
     }
     if port != 0 {
-        // Explicit startup gives the actual error on Windows versions where LPAC cannot
-        // initialize Winsock. Neither that failure nor connection refusal proves denial.
-        let mut data = windows_sys::Win32::Networking::WinSock::WSADATA::default();
-        // SAFETY: data is a writable WSADATA, balanced on successful startup.
-        assert_eq!(
-            unsafe { windows_sys::Win32::Networking::WinSock::WSAStartup(0x0202, &mut data) },
-            0,
-            "Winsock unavailable inside LPAC"
-        );
-        let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-        let error = TcpStream::connect_timeout(&address, Duration::from_secs(2)).unwrap_err();
-        assert_eq!(error.raw_os_error(), Some(WSAEACCES), "expected WSAEACCES, got {error}");
-        assert_eq!(unsafe { windows_sys::Win32::Networking::WinSock::WSACleanup() }, 0);
+        // The parent has already sent a request to the same listener.
+        // This additional check locates the failure at WinHttpOpen. An
+        // internal error alone does not establish denial. Require the token,
+        // catalog refusals and failed sockets both before and after the call.
+        use windows_sys::Win32::Networking::WinHttp::ERROR_WINHTTP_INTERNAL_ERROR;
+        assert_eq!(loopback(port).unwrap_err().raw_os_error(), Some(ERROR_WINHTTP_INTERNAL_ERROR as i32));
+        let payload = port.to_le_bytes();
+        plugin_sandbox::verify_current_process().unwrap();
+        let mut count = 0;
+        // SAFETY: reply is a duplicated synchronous pipe owned by the probe.
+        unsafe {
+            check(WriteFile(reply, payload.as_ptr(), payload.len() as u32, &mut count, null_mut()));
+        }
+        assert_eq!(count, payload.len() as u32);
     }
     respond(reply);
 }
@@ -232,28 +187,28 @@ enum Check {
 }
 
 fn run(image: PathBuf, mode: Check) {
-    let package = Package::fresh();
-    let other = Package::fresh();
-    let root = std::env::temp_dir().join(format!("openarc-{}", package.text()));
+    let package = Package::fresh().unwrap();
+    let other = Package::fresh().unwrap();
+    let root = std::env::temp_dir().join(format!("openarc-{}", package.text().unwrap()));
     assert!(
         matches!(root.components().next(), Some(std::path::Component::Prefix(p)) if matches!(p.kind(), std::path::Prefix::Disk(_)))
     );
     // Let the package traverse the parent. Each sibling has to deny access on its own.
-    directory(&root, &format!("(A;;0x20;;;{})", package.text()));
+    directory(&root, &format!("(A;;0x20;;;{})", package.text().unwrap())).unwrap();
     let fixture = Fixture(root);
     let staged = fixture.0.join("code");
-    directory(&staged, &format!("(A;OICI;GRGX;;;{})", package.text()));
+    directory(&staged, &format!("(A;OICI;GRGX;;;{})", package.text().unwrap())).unwrap();
     // Copy bytes only. The new image inherits the staging directory's ACL.
     io::copy(&mut fs::File::open(image).unwrap(), &mut fs::File::create_new(staged.join("probe.exe")).unwrap())
         .unwrap();
     fs::write(staged.join("public"), b"visible").unwrap();
     for (name, grant) in [
         ("profile", String::new()),
-        ("other", format!("(A;OICI;GRGX;;;{})", other.text())),
+        ("other", format!("(A;OICI;GRGX;;;{})", other.text().unwrap())),
         ("shared", "(A;OICI;GRGX;;;AC)".to_owned()),
     ] {
         let path = fixture.0.join(name);
-        directory(&path, &grant);
+        directory(&path, &grant).unwrap();
         let marker = path.join("marker");
         fs::write(&marker, b"private").unwrap();
         assert_eq!(fs::read(&marker).unwrap(), b"private");
@@ -265,6 +220,8 @@ fn run(image: PathBuf, mode: Check) {
         let control = TcpStream::connect_timeout(&address, Duration::from_secs(2)).unwrap();
         drop(listener.accept().unwrap());
         drop(control);
+        loopback(address.port()).unwrap();
+        drop(listener.accept().unwrap());
         Some(listener)
     } else {
         None
@@ -278,10 +235,106 @@ fn run(image: PathBuf, mode: Check) {
         assert_eq!(WaitForSingleObject(event.as_raw_handle(), 0), WAIT_OBJECT_0);
         check(ResetEvent(event.as_raw_handle()));
     }
-    let create = || launch::Suspended::create(&staged, &package, mode);
+    let command = match mode {
+        Check::QuickJs => "probe.exe --self-test",
+        _ => "probe.exe --exact probe::appcontainer --ignored --nocapture",
+    };
+    let create = || Suspended::create(&staged, &package, "probe.exe", command).unwrap();
     let rejected = create();
-    assert_eq!(rejected.run(&other, port, &event).unwrap_err(), "wrong package SID");
-    create().run(&package, port, &event).unwrap();
+    assert_eq!(rejected.run(mode, &other, port, &event).unwrap_err().to_string(), "wrong package SID");
+    create().run(mode, &package, port, &event).unwrap();
+    if let Some(listener) = listener {
+        listener.set_nonblocking(true).unwrap();
+        assert_eq!(listener.accept().unwrap_err().kind(), io::ErrorKind::WouldBlock);
+    }
     // SAFETY: the parent still owns its private event.
     assert_eq!(unsafe { WaitForSingleObject(event.as_raw_handle(), 0) }, WAIT_TIMEOUT);
+}
+
+#[test]
+#[ignore = "requires a local NTFS temp directory"]
+fn source_handle() {
+    let package = Package::fresh().unwrap();
+    let root = std::env::temp_dir().join(format!("source-{}", package.text().unwrap()));
+    directory(&root, "").unwrap();
+    let fixture = Fixture(root);
+    let path = fixture.0.join("plugin.json");
+    fs::write(&path, b"manifest").unwrap();
+    let mut file = plugin_sandbox::open_file(&path).unwrap();
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).unwrap();
+    assert_eq!(bytes, b"manifest");
+    assert!(fs::write(&path, b"changed").is_err());
+    assert!(fs::rename(&path, fixture.0.join("new.json")).is_err());
+    drop(file);
+    // Use a real alternate stream, so an ordinary missing-file error cannot pass.
+    let stream = fixture.0.join("plugin.json:stream");
+    fs::write(&stream, b"other").unwrap();
+    assert_eq!(fs::read(&stream).unwrap(), b"other");
+    for bad in ["plugin.json:stream", "plugin.json.", "plugin.json ", "..", "missing.json"] {
+        assert!(plugin_sandbox::open_file(&fixture.0.join(bad)).is_err());
+    }
+    // Junctions don't require Developer Mode. Only touch relative names in
+    // the fresh, private fixture and prove the target itself is readable.
+    use std::os::windows::process::CommandExt;
+    let target = fixture.0.join("ordinary");
+    fs::create_dir(&target).unwrap();
+    fs::write(target.join("main.js"), b"example").unwrap();
+    plugin_sandbox::open_file(&target.join("main.js")).unwrap();
+    let mklink = std::process::Command::new("cmd.exe")
+        .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
+        .current_dir(&fixture.0)
+        .args(["/d", "/c", "mklink", "/j", "junction", "ordinary"])
+        .output()
+        .unwrap();
+    assert!(mklink.status.success(), "{mklink:?}");
+    let redirected = fixture.0.join("junction").join("main.js");
+    assert_eq!(fs::read(&redirected).unwrap(), b"example");
+    assert!(plugin_sandbox::open_file(&redirected).is_err());
+    fs::hard_link(&path, fixture.0.join("copy.json")).unwrap();
+    assert!(plugin_sandbox::open_file(&path).is_err());
+}
+
+#[test]
+#[ignore = "stage openarc-plugin-host.exe beside this test in an isolated Windows account"]
+fn packaged_channel() {
+    use std::io::{BufRead, BufReader, Write};
+    let image = std::env::current_exe().unwrap().with_file_name("openarc-plugin-host.exe");
+    let start = |source: &[u8]| {
+        let (host, reader, mut writer) = plugin_sandbox::spawn(&image).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(reader).lines() {
+                if tx.send(line.unwrap()).is_err() {
+                    break;
+                }
+            }
+        });
+        let line = move || rx.recv_timeout(Duration::from_secs(8)).unwrap();
+        assert_eq!(line(), "openarc-lpac-v1");
+        writer.write_all(&(source.len() as u32).to_le_bytes()).unwrap();
+        writer.write_all(source).unwrap();
+        (host, writer, line)
+    };
+    let (repl, mut commands, repl_line) = start(b"");
+    assert_eq!(repl_line(), r#"{"ready":true}"#);
+    let (plugin, mut calls, plugin_line) = start(b"definePlugin({commands:{check:async()=>7*7}});");
+    let ready = plugin_line();
+    assert!(ready.contains(r#""commands":["check"]"#), "{ready}");
+    calls.write_all(b"{\"call\":7,\"command\":\"check\"}\n").unwrap();
+    commands.write_all(b"{\"call\":7,\"code\":\"6*7\"}\n").unwrap();
+    let reply = repl_line();
+    assert!(reply.contains(r#""text":"42""#), "{reply}");
+    let reply = plugin_line();
+    assert!(reply.contains(r#""result":49"#), "{reply}");
+    assert_eq!(repl.try_wait().unwrap(), None);
+    repl.kill().unwrap();
+    assert!(repl.try_wait().unwrap().is_some());
+    repl.kill().unwrap();
+    assert_eq!(plugin.try_wait().unwrap(), None);
+    calls.write_all(b"{\"call\":8,\"command\":\"check\"}\n").unwrap();
+    let reply = plugin_line();
+    assert!(reply.contains(r#""reply":8"#), "{reply}");
+    drop(plugin);
+    assert!(calls.write_all(b"{}\n").is_err());
 }

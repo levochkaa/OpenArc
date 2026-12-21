@@ -150,7 +150,25 @@ pub(super) fn verify_network_denied() -> io::Result<()> {
     if status == 0 {
         unsafe { WSACleanup() };
     }
-    require(status == WSASYSCALLFAILURE, "expected Winsock denial before provider initialization")
+    require(status == WSASYSCALLFAILURE, "expected Winsock denial before provider initialization")?;
+    use windows_sys::Win32::Networking::WinSock::{
+        AF_INET, AF_INET6, INVALID_SOCKET, SOCK_DGRAM, SOCK_STREAM, WSAGetLastError, WSANOTINITIALISED, closesocket,
+        socket,
+    };
+    for family in [AF_INET, AF_INET6] {
+        for protocol in [SOCK_STREAM, SOCK_DGRAM] {
+            // SAFETY: no pointers. Balance any unexpected successful socket call.
+            unsafe {
+                let handle = socket(family as i32, protocol, 0);
+                if handle != INVALID_SOCKET {
+                    closesocket(handle);
+                    return Err(io::Error::new(io::ErrorKind::PermissionDenied, "LPAC opened a socket"));
+                }
+                require(WSAGetLastError() == WSANOTINITIALISED, "unexpected Winsock provider state")?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Fail before reading any messages. The browser also verifies the exact package and private job.
