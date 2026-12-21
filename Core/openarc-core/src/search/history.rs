@@ -232,6 +232,7 @@ struct State {
     /// Pages shown in this session, newest last, searched before the index.
     session: Vec<SessionPage>,
     session_index: Option<Arc<CoreSearchIndex>>,
+    resolved_session: Option<Arc<CoreSearchIndex>>,
     session_urls: Arc<HashSet<String>>,
     /// Icons of pages shown recently, so typing doesn't reopen the icon database.
     icons: HashMap<String, Option<Vec<u8>>>,
@@ -241,6 +242,7 @@ struct State {
 
 impl State {
     fn rebuild_session(&mut self) {
+        self.resolved_session = None;
         // The same URL may be open in two engines. Keep both sources until
         // SQLite takes over Chromium's share, but expose one row per address.
         let mut documents: Vec<CoreSearchDocument> = Vec::new();
@@ -261,6 +263,7 @@ impl State {
     }
 
     fn invalidate_index(&mut self) {
+        self.resolved_session = None;
         self.generation += 1;
         self.index = None;
         self.building = false;
@@ -328,10 +331,7 @@ impl CoreHistoryStore {
         }
         let include = |url: &str| excluded_prefix.as_deref().is_none_or(|prefix| !url.starts_with(prefix));
         let read_count = if excluded_prefix.is_none() { maximum } else { maximum + EXCLUDED_PAGE_ALLOWANCE };
-        let (session_index, current) = {
-            let state = self.lock();
-            (state.session_index.clone(), state.session_urls.clone())
-        };
+        let (session_index, current) = self.session_snapshot(false);
         let session: Vec<CoreHistorySuggestion> = match session_index {
             Some(index) => index
                 .search_where(query, maximum, now(), |document| include(&document.url_string))
@@ -484,9 +484,8 @@ impl CoreHistoryStore {
         maximum: usize,
     ) -> Vec<CoreHistorySuggestion> {
         let session: Vec<CoreHistorySuggestion> = {
-            let state = self.lock();
-            state
-                .session_index
+            let (index, _) = self.session_snapshot(false);
+            index
                 .iter()
                 .flat_map(|index| index.documents().iter().rev())
                 .filter(|document| include(document))
@@ -614,13 +613,44 @@ impl CoreHistoryStore {
         self.with_icons(pages)
     }
 
+    /// Resolve the latest title before matching. A Chromium write can be newer
+    /// than the in-memory visit to the same address in another engine. Cache
+    /// only this view, so deleting the saved row restores the session title.
+    fn session_snapshot(&self, counts: bool) -> (Option<Arc<CoreSearchIndex>>, Arc<HashSet<String>>) {
+        let (index, urls, generation) = {
+            let state = self.lock();
+            let urls = state.session_urls.clone();
+            if let Some(resolved) = &state.resolved_session {
+                return (Some(resolved.clone()), urls);
+            }
+            let Some(index) = &state.session_index else { return (None, urls) };
+            if urls.is_empty()
+                || state.revision.is_none()
+                || (!counts && state.session.iter().all(|page| page.awaiting_chromium))
+            {
+                return (Some(index.clone()), urls);
+            }
+            (index.clone(), urls, state.generation)
+        };
+        let mut documents = index.documents().to_vec();
+        if self.include_prior_visits(&mut documents, &urls).is_none() {
+            // A lock without a cached index is transient. Retry on the next read.
+            return (Some(index), urls);
+        }
+        documents.sort_by(|a, b| a.last_visit.total_cmp(&b.last_visit));
+        let resolved = Arc::new(CoreSearchIndex::build(documents));
+        let mut state = self.lock();
+        if state.generation == generation
+            && state.session_index.as_ref().is_some_and(|current| Arc::ptr_eq(current, &index))
+        {
+            state.resolved_session = Some(resolved.clone());
+        }
+        (Some(resolved), urls)
+    }
+
     /// Match pending visits by address independently of the requested limit
     /// and query. The old title can differ from the one the page shows now.
-    fn include_prior_visits(&self, session: &mut [CoreSearchDocument]) {
-        if session.is_empty() {
-            return;
-        }
-        let urls: HashSet<String> = session.iter().map(|page| page.url_string.clone()).collect();
+    fn include_prior_visits(&self, session: &mut [CoreSearchDocument], urls: &HashSet<String>) -> Option<()> {
         // At most MAXIMUM_SESSION_PAGES bound parameters, even on an empty query.
         let placeholders = vec!["?"; urls.len()].join(",");
         let prior = self.stored_pages(
@@ -629,7 +659,7 @@ impl CoreHistoryStore {
             "last_visit_time DESC",
             urls.len(),
             |doc| urls.contains(&doc.url_string),
-        );
+        )?;
         let prior: HashMap<_, _> = prior.iter().map(|doc| (doc.url_string.as_str(), doc)).collect();
         // A commit may land between the revision check and this read. Count
         // only the session-only share if SQLite already has the Chromium visit.
@@ -656,6 +686,7 @@ impl CoreHistoryStore {
                 doc.typed_count = old.typed_count;
             }
         }
+        Some(())
     }
 
     /// Pages with their counts, from the database or, while it is locked, the index's latest.
@@ -666,8 +697,8 @@ impl CoreHistoryStore {
         order: &str,
         maximum: usize,
         include_locked: impl Fn(&CoreSearchDocument) -> bool,
-    ) -> Vec<CoreSearchDocument> {
-        let Some(history) = self.history_file() else { return Vec::new() };
+    ) -> Option<Vec<CoreSearchDocument>> {
+        let history = self.history_file()?;
         let read = || -> rusqlite::Result<Vec<CoreSearchDocument>> {
             let connection = open_for_reading(&history)?;
             let sql = format!(
@@ -684,8 +715,8 @@ impl CoreHistoryStore {
             arguments.push((maximum as i64).into());
             documents(&connection, &sql, arguments)
         };
-        read().unwrap_or_else(|_| {
-            let Some(index) = self.lock().index.clone() else { return Vec::new() };
+        read().ok().or_else(|| {
+            let index = self.lock().index.clone()?;
             let mut documents: Vec<CoreSearchDocument> = index
                 .documents()
                 .iter()
@@ -696,7 +727,7 @@ impl CoreHistoryStore {
                 right.last_visit.partial_cmp(&left.last_visit).unwrap_or(std::cmp::Ordering::Equal)
             });
             documents.truncate(maximum);
-            documents
+            Some(documents)
         })
     }
 }
@@ -878,6 +909,7 @@ impl CoreHistoryStore {
             }
             state.building = false;
             if let Some(index) = index {
+                state.resolved_session = None;
                 state.index = Some(index);
                 state.icons.clear();
             }
@@ -909,7 +941,7 @@ impl CoreHistoryStore {
     // Core callers can ask for rows without an explicit warmup.
     fn refresh_if_cached(&self) {
         let mut state = self.lock();
-        if state.revision.is_some() || state.session.iter().any(|page| page.awaiting_chromium) {
+        if state.revision.is_some() || !state.session.is_empty() {
             state.observe_history(self.history_revision());
         }
     }
@@ -1003,14 +1035,11 @@ impl CoreHistoryStore {
         } else {
             self.prepare_search_index();
         }
-        let (session_index, current) = {
-            let state = self.lock();
-            (state.session_index.clone(), state.session_urls.clone())
-        };
-        let (mut session, stored) = if trimmed.is_empty() {
+        let (session_index, current) = self.session_snapshot(true);
+        let (session, stored) = if trimmed.is_empty() {
             let session: Vec<CoreSearchDocument> =
                 session_index.iter().flat_map(|index| index.documents().iter().rev().cloned()).collect();
-            (session, self.stored_pages("1", Vec::new(), "last_visit_time DESC", maximum, |_| true))
+            (session, self.stored_pages("1", Vec::new(), "last_visit_time DESC", maximum, |_| true).unwrap_or_default())
         } else {
             let session = match session_index {
                 Some(index) => index
@@ -1039,14 +1068,11 @@ impl CoreHistoryStore {
                                 || doc.url_string.to_lowercase().contains(&trimmed.to_lowercase())
                         },
                     )
+                    .unwrap_or_default()
                 }
             };
             (session, stored)
         };
-        // Pending Chromium rows count only the visits since the last
-        // database write. Combine them at read time without copying saved
-        // visits into the session (a deletion must still retire the row).
-        self.include_prior_visits(&mut session);
         let urls: HashSet<String> = session.iter().map(|document| canonical(&document.url_string)).collect();
         let mut pages: Vec<CoreSearchDocument> = session
             .into_iter()
@@ -1250,14 +1276,27 @@ mod tests {
                 assert!(store.suggestions("ArchiveCamel".into(), 5, None).is_empty());
             }
             std::thread::sleep(Duration::from_millis(15));
-            db.execute_batch(
-                "UPDATE urls SET title = 'Chromium', visit_count = 8, last_visit_time = 13400000000000000",
-            )
-            .unwrap();
+            let committed = if chrome_first {
+                13400000000000000_i64
+            } else {
+                ((now() + WINDOWS_EPOCH_OFFSET) * 1_000_000.0) as i64
+            };
+            db.execute("UPDATE urls SET title = 'Chromium', visit_count = 8, last_visit_time = ?", [committed])
+                .unwrap();
+            db.execute_batch("BEGIN EXCLUSIVE").unwrap();
+            let _ = store.pages(String::new(), 10);
+            db.execute_batch("COMMIT").unwrap();
             let pages = store.pages(String::new(), 10);
             assert_eq!(pages.len(), 1);
             assert_eq!(pages[0].visit_count, 9);
             assert_eq!(pages[0].typed_count, 4);
+            let (new, old) = if chrome_first { ("WebKit", "Chromium") } else { ("Chromium", "WebKit") };
+            assert_eq!(pages[0].title, new);
+            assert_eq!(store.pages(new.into(), 1)[0].visit_count, 9);
+            assert!(store.pages(old.into(), 1).is_empty());
+            store.wait_for_search_index();
+            assert_eq!(store.suggestions(new.into(), 1, None).len(), 1);
+            assert!(store.suggestions(old.into(), 1, None).is_empty());
             std::thread::sleep(Duration::from_millis(15));
             db.execute_batch("DELETE FROM urls").unwrap();
             let pages = store.pages(String::new(), 10);
