@@ -302,17 +302,24 @@ pub fn open_window(
     // After an update the sidebar offers the new version's notes; asked before the welcome marks a new profile done.
     whats_new::record_launch();
     // The welcome, for someone new: a session of a tab at most.
-    let welcome = onboarding::should_open_at_launch(session.tabs().len() <= 1);
+    let (private, requests) = crate::instance::initial_requests(session.tabs().is_empty());
+    let welcome = !private && onboarding::should_open_at_launch(session.tabs().len() <= 1);
     if let Some(keys) = cx.try_global::<page_shortcuts::PageShortcuts>() {
         keys.install(engine.as_ref());
     }
-    window::windows::open_first(session, storage, engine, events, activate, welcome, cx)?;
+    let first = if private {
+        window::windows::FirstWindow::Incognito
+    } else {
+        window::windows::FirstWindow::Profile { welcome }
+    };
+    window::windows::open_first(session, storage, engine, events, activate, first, cx)?;
+    crate::instance::listen(requests, cx);
     // The plugins that are on start with the browser's windows.
     crate::plugins::start(cx);
     if welcome {
         onboarding::open_welcome(cx);
     }
-    if activate && crate::launch::may_change_system_handlers() {
+    if !private && activate && crate::launch::may_change_system_handlers() {
         default_browser_prompt::start(cx);
     }
     Ok(())

@@ -200,16 +200,35 @@ pub fn forward(args: &[String]) -> bool {
     }
 }
 
-/// Once the first window is up: opens the launch's own requests and serves later launches' from now on (Windows and Linux).
-pub(crate) fn listen(cx: &mut gpui::App) {
+/// The first window already satisfies one window request on a cold start. In
+/// particular, a private launch must not first expose the regular session.
+pub(crate) fn initial_requests(empty: bool) -> (bool, Vec<Request>) {
     #[cfg(any(target_os = "linux", windows))]
     {
         let arguments = crate::launch::args();
-        // The updater relaunches with this launch's switches, which the Chrome engine's process no longer shows.
         #[cfg(target_os = "linux")]
         openarc_update::set_arguments(arguments.clone());
-        let current_dir = std::env::current_dir().ok();
-        let launch = requests(&arguments, current_dir.as_deref());
+        first_window(requests(&arguments, std::env::current_dir().ok().as_deref()), empty)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = empty;
+        (false, Vec::new())
+    }
+}
+
+fn first_window(mut launch: Vec<Request>, empty: bool) -> (bool, Vec<Request>) {
+    let private = launch.first() == Some(&Request::NewIncognitoWindow);
+    if private || (empty && matches!(launch.first(), Some(Request::NewWindow | Request::NewTab))) {
+        launch.remove(0);
+    }
+    (private, launch)
+}
+
+/// Once the first window is up: opens the launch's own requests and serves later launches' from now on (Windows and Linux).
+pub(crate) fn listen(launch: Vec<Request>, cx: &mut gpui::App) {
+    #[cfg(any(target_os = "linux", windows))]
+    {
         let (sender, receiver) = async_channel::unbounded::<Request>();
         for request in launch {
             sender.try_send(request).ok();
@@ -223,7 +242,7 @@ pub(crate) fn listen(cx: &mut gpui::App) {
         .detach();
     }
     #[cfg(target_os = "macos")]
-    let _ = cx;
+    let _ = (launch, cx);
 }
 
 #[cfg(any(target_os = "linux", windows))]
@@ -367,6 +386,35 @@ mod tests {
                 [Request::Open(expected.into()), Request::Open("https://example.org".into())]
             );
         }
+    }
+
+    #[test]
+    fn only_the_cold_launch_uses_the_initial_empty_window() {
+        for task in ["--new-tab", "--new-window", "--incognito"] {
+            let args = strings(&["openarc", task]);
+            let mut chrome = strings(&["chrome"]);
+            chrome.extend(chrome_switches(&args));
+            for argv in [args, chrome] {
+                let requested = requests(&argv, None);
+                let private = task == "--incognito";
+                assert_eq!(first_window(requested.clone(), true), (private, vec![]));
+                let restored = if private { vec![] } else { requested.clone() };
+                assert_eq!(first_window(requested.clone(), false), (private, restored));
+                assert_eq!(handed_over(&argv, None), requested);
+            }
+        }
+    }
+
+    #[test]
+    fn a_cold_launch_keeps_later_requests_in_order() {
+        let later = vec![Request::Open("https://example.org".into()), Request::NewWindow];
+        for first in [Request::NewWindow, Request::NewIncognitoWindow] {
+            let private = first == Request::NewIncognitoWindow;
+            let mut all = vec![first];
+            all.extend(later.clone());
+            assert_eq!(first_window(all, true), (private, later.clone()));
+        }
+        assert_eq!(first_window(later.clone(), true), (false, later));
     }
 
     #[test]

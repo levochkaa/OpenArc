@@ -209,6 +209,8 @@ pub(crate) struct Windows {
     storage: Option<Rc<dyn SessionStorage>>,
     activate: bool,
     waiting_for_welcome: bool,
+    /// A private-only launch leaves saved regular windows untouched until their profile opens.
+    pending_restore: bool,
     entries: Vec<Entry>,
     small: Vec<SmallEntry>,
     panel_owners: HashMap<PageId, PanelOwner>,
@@ -230,6 +232,11 @@ thread_local! {
     static RECORDS_FILE: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
 }
 
+pub(crate) enum FirstWindow {
+    Profile { welcome: bool },
+    Incognito,
+}
+
 /// The app's first window, and the windows besides it that the last run left open. The app quits when its last
 /// window closes. With `activate` false the app stays in the background and the windows open behind other apps'.
 pub(crate) fn open_first(
@@ -238,14 +245,25 @@ pub(crate) fn open_first(
     engine: Rc<dyn PageEngine>,
     events: async_channel::Receiver<PageEvent>,
     activate: bool,
-    welcome: bool,
+    first: FirstWindow,
     cx: &mut App,
 ) -> anyhow::Result<()> {
     start(engine, storage.clone(), events, activate, cx);
-    // Imports, Space edits and incoming sync need a real owner even before the first window appears.
-    cx.global_mut::<Windows>().waiting_for_welcome = welcome;
-    open_profile_first(session, cx)?;
-    restore_additional(cx);
+    match first {
+        FirstWindow::Profile { welcome } => {
+            // Imports, Space edits and incoming sync need a real owner even before the first window appears.
+            cx.global_mut::<Windows>().waiting_for_welcome = welcome;
+            open_profile_first(session, cx)?;
+            restore_additional(cx);
+        }
+        FirstWindow::Incognito => {
+            anyhow::ensure!(cx.global::<Windows>().engine.has_private_pages(), "private browsing unavailable");
+            cx.global_mut::<Windows>().pending_restore = true;
+            let bounds = beside(None, cx);
+            let opening = Opening { incognito: true, ..Opening::default() };
+            open(Session::new_incognito(), None, bounds, opening, cx)?;
+        }
+    }
     // Pages can hand off links even without a sync server or an account.
     crate::protocol_handlers::start(cx);
     crate::ui::settings::accounts::take_handed_over_links(cx);
@@ -494,6 +512,7 @@ fn open_profile_with_storage(
     } else {
         WindowBounds::Windowed(bounds)
     };
+    let session_is_default = profile == DEFAULT_PROFILE_ID;
     let handle = open(session, storage, bounds, Opening { display, ..Opening::default() }, cx)?;
     handle
         .update(cx, |_, window, cx| {
@@ -504,6 +523,9 @@ fn open_profile_with_storage(
             .detach();
         })
         .ok();
+    if session_is_default && std::mem::take(&mut cx.global_mut::<Windows>().pending_restore) {
+        restore_additional(cx);
+    }
     Ok(handle)
 }
 
@@ -551,6 +573,7 @@ fn start(
         storage,
         activate,
         waiting_for_welcome: false,
+        pending_restore: false,
         entries: Vec::new(),
         small: Vec::new(),
         panel_owners: HashMap::new(),
@@ -784,14 +807,14 @@ pub(crate) fn new_window(cx: &mut App) {
 /// New Tab from the Dock, the taskbar's jump list or the desktop file: the profile window in front (or the one in front
 /// last) comes forward with the command bar open for a page; without one, a new window opens, which shows it too.
 pub(crate) fn new_tab_from_elsewhere(cx: &mut App) {
-    let Some(target) = source(cx, true) else {
-        new_window(cx);
+    let Some(target) = source(cx, true).or_else(|| open_profile(DEFAULT_PROFILE_ID, cx).ok()) else {
         return;
     };
     target
-        .update(cx, |_, window, cx| {
+        .update(cx, |view, window, cx| {
             window.activate_window();
-            window.dispatch_action(Box::new(super::NewTab), cx);
+            // Unlike the keyboard toggle, a second desktop request should keep the current text.
+            view.open_command_bar(super::CommandBarMode::NewTab, window, cx);
         })
         .ok();
 }
@@ -2872,6 +2895,9 @@ pub(crate) fn quit_for_update(cx: &mut App) {
 }
 
 fn record_additional(cx: &mut App) {
+    if cx.try_global::<Windows>().is_some_and(|windows| windows.pending_restore) {
+        return;
+    }
     let handles: Vec<WindowHandle<BrowserWindow>> = cx
         .try_global::<Windows>()
         .map(|windows| windows.entries.iter().map(|entry| entry.handle).collect())
