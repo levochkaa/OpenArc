@@ -175,7 +175,7 @@ OpenArcChromePage* PageFor(const content::WebContents* contents) {
   return it == PagesByContents().end() ? nil : it->second;
 }
 
-// The last focused page in each profile, for tabs opened by extensions.
+// The last page shown or focused in each profile, for extension actions and the tabs they open.
 std::map<content::BrowserContext*, OpenArcChromePage* __weak>& LastPages() {
   static auto* pages = new std::map<content::BrowserContext*, OpenArcChromePage* __weak>();
   return *pages;
@@ -1937,6 +1937,10 @@ void CancelDownload(NSString* downloadID) {
       return;
     }
     host->SetShown(contents);
+    // A foreground tab can be selected while the address field has the keyboard or the app
+    // is behind another app. Extension actions still target this page. Use the same profile,
+    // visibility and activation checks as the tab strip, without moving keyboard focus.
+    LastPages()[contents->GetBrowserContext()] = page;
     // The hidden window rides along from the moment the page shows, not only once the page takes the keyboard
     // (followFocus): what Chrome anchors to it (the print preview, a permission bubble) shows over OpenArc's
     // window also when the keyboard is elsewhere, in the sidebar or with OpenArc behind another app.
