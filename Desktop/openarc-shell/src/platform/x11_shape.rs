@@ -66,6 +66,30 @@ mod tests {
     }
 
     #[test]
+    fn extension_popup_keeps_four_clear_corners_before_and_after_fitting() {
+        for scale in [1., 1.5, 2.] {
+            let physical = |v: f32| (v * scale).round() as i32;
+            let radius = physical(f32::from(crate::ui::theme::CONTENT_RADIUS));
+            for (width, height) in [(320., 200.), (276., 56.)] {
+                let (w, h) = (physical(width), physical(height));
+                let mut rows = Vec::new();
+                rounded_rows(&mut rows, [0, 0, w, h], [radius; 4]);
+                for y in 0..h {
+                    let spans: Vec<_> = rows.iter().filter(|&&[_, t, _, n]| (t..t + n).contains(&y)).collect();
+                    assert_eq!(spans.len(), 1);
+                    let [x, _, width, _] = *spans[0];
+                    assert_eq!(2 * x + width, w);
+                    if y == 0 || y == h - 1 {
+                        assert!(x > 0 && x < radius);
+                    } else if (radius..h - radius).contains(&y) {
+                        assert_eq!(width, w);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn bare_x11_preserves_video_outside_the_controls() {
         let mut rows = Vec::new();
         rounded_rows(&mut rows, [154, 76, 48, 48], [24; 4]);

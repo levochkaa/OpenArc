@@ -340,6 +340,8 @@ struct ExtensionPopup {
     surface: crate::platform::PageSurface,
     page: Option<crate::engine::PageId>,
     engine: std::rc::Rc<dyn crate::engine::PageEngine>,
+    #[cfg(target_os = "linux")]
+    clipped_size: Option<(gpui::Size<gpui::Pixels>, f32)>,
     _poll: Option<gpui::Task<()>>,
     _escape: gpui::Subscription,
     dismiss: async_channel::Sender<PopupDismissal>,
@@ -466,7 +468,16 @@ impl ExtensionPopup {
                 }
             })
         });
-        Self { surface, page, engine, _poll: poll, _escape: escape, dismiss }
+        Self {
+            surface,
+            page,
+            engine,
+            #[cfg(target_os = "linux")]
+            clipped_size: None,
+            _poll: poll,
+            _escape: escape,
+            dismiss,
+        }
     }
 }
 
@@ -479,7 +490,20 @@ impl Drop for ExtensionPopup {
 }
 
 impl gpui::Render for ExtensionPopup {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl gpui::IntoElement {
+    fn render(&mut self, _window: &mut Window, _: &mut Context<Self>) -> impl gpui::IntoElement {
+        #[cfg(target_os = "linux")]
+        {
+            // Bare X11 shows the parent in black behind the rounded native page, including after auto-sizing.
+            let size = (_window.viewport_size(), _window.scale_factor());
+            if self.clipped_size != Some(size) {
+                crate::platform::x11_shape::clip_popup(
+                    _window,
+                    gpui::Bounds::new(gpui::Point::default(), size.0),
+                    [crate::ui::theme::CONTENT_RADIUS; 4],
+                );
+                self.clipped_size = Some(size);
+            }
+        }
         // The system's title bar sits above the content: the page fills the rest.
         gpui::div()
             .size_full()
