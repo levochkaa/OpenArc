@@ -22,7 +22,9 @@ use crate::engine::{PageEngine, PageId};
 /// after the window manager has added decorations or centered the window.
 pub fn popup_origin(window: &Window) -> gpui::Point<gpui::Pixels> {
     #[cfg(target_os = "linux")]
-    if let Some((x, y)) = openarc_native::client_origin(native_window(window) as usize as u64) {
+    if !is_wayland()
+        && let Some((x, y)) = openarc_native::client_origin(native_window(window) as usize as u64)
+    {
         let scale = window.scale_factor();
         return gpui::point(gpui::px(x as f32 / scale), gpui::px(y as f32 / scale));
     }
@@ -237,7 +239,8 @@ impl Focusable for PageSurface {
 
 #[cfg(target_os = "linux")]
 pub struct PageSurface {
-    holder: openarc_native::PageHolder,
+    holder: Option<openarc_native::PageHolder>,
+    frames: Rc<wayland::Frames>,
     passing_input: std::cell::Cell<bool>,
     focus_handle: FocusHandle,
     page: Rc<std::cell::RefCell<Option<(PageId, Rc<dyn PageEngine>)>>>,
@@ -258,12 +261,19 @@ pub struct PageSurface {
 impl PageSurface {
     pub fn new(window: &mut Window, cx: &mut App, reserve: impl FnOnce(&NativeView)) -> Result<Self> {
         let _ = reserve;
-        let parent = native_window(window);
-        anyhow::ensure!(!parent.is_null(), "pages need an X11 window (set DISPLAY; XWayland works)");
-        let holder = openarc_native::PageHolder::new(parent as usize as u64)
-            .ok_or_else(|| anyhow::anyhow!("no X11 display for the page holder"))?;
+        let holder = if is_wayland() {
+            None
+        } else {
+            let parent = native_window(window);
+            anyhow::ensure!(!parent.is_null(), "missing X11 parent for the page");
+            Some(
+                openarc_native::PageHolder::new(parent as usize as u64)
+                    .ok_or_else(|| anyhow::anyhow!("no X11 display for the page holder"))?,
+            )
+        };
         Ok(Self {
             holder,
+            frames: Rc::default(),
             passing_input: std::cell::Cell::new(false),
             focus_handle: cx.focus_handle(),
             page: Rc::default(),
@@ -278,7 +288,7 @@ impl PageSurface {
 
     /// The holder's X11 id: the engine makes the page a child window of it.
     pub fn parent(&self) -> *mut c_void {
-        self.holder.window() as usize as *mut c_void
+        self.holder.as_ref().map_or(std::ptr::null_mut(), |holder| holder.window() as usize as *mut c_void)
     }
 
     /// # Safety
@@ -293,7 +303,11 @@ impl PageSurface {
 
     /// Takes the page off the screen until its element is laid out again.
     pub fn hide(&self) {
-        self.holder.place((0, 0, 0, 0), 0, &[]);
+        if let Some(holder) = &self.holder {
+            holder.place((0, 0, 0, 0), 0, &[]);
+        } else {
+            self.frames.hide();
+        }
         self.placed.set(None);
     }
 
@@ -305,18 +319,25 @@ impl PageSurface {
 
     /// The page is about to close: the keyboard it holds goes to the window first.
     pub fn yield_focus(&self) {
-        self.holder.yield_focus();
+        if let Some(holder) = &self.holder {
+            holder.yield_focus();
+        }
     }
 
     /// The window is about to go while its page still closes: the holder leaves it, since X destroys a
     /// window's children with it and the engine could not finish closing the page.
     pub fn release(&self) {
-        self.holder.release();
+        if let Some(holder) = &self.holder {
+            holder.release();
+        }
     }
 
     /// The engine made the page's window, which now takes the holder's size.
     pub fn page_created(&self) {
         if let (Some(bounds), Some((page, engine))) = (self.placed.get(), self.page.borrow().as_ref()) {
+            if self.holder.is_none() {
+                self.frames.apply_scale(*page, &**engine);
+            }
             engine.set_bounds(*page, (0, 0, bounds.2, bounds.3));
         }
     }
@@ -325,7 +346,9 @@ impl PageSurface {
     /// A click outside the field returns focus to this surface and restores the page's input region.
     pub fn pass_input(&self, pass: bool) {
         if self.passing_input.replace(pass) != pass {
-            self.holder.pass_input(pass);
+            if let Some(holder) = &self.holder {
+                holder.pass_input(pass);
+            }
         }
     }
 
@@ -341,7 +364,10 @@ impl PageSurface {
         let cover = self.cover.clone();
         let corners = self.corners.clone();
         let placed_corners = self.placed_corners.clone();
-        let holder = self.holder.window();
+        let Some(holder) = &self.holder else {
+            return self.wayland_element();
+        };
+        let holder = holder.window();
         // Placed as the window paints, once everything drawn over the page has been laid out.
         let canvas = gpui::canvas(
             |_, _, _| {},
@@ -391,7 +417,7 @@ impl PageSurface {
     /// Where the page's holder stands in the window now, as the X server has it (x, y, width, height in device
     /// pixels), for a check; `None` while it is off the screen.
     pub fn placed_frame(&self) -> Option<(i32, i32, i32, i32)> {
-        self.holder.frame()
+        self.holder.as_ref().map_or_else(|| self.placed.get(), |holder| holder.frame())
     }
 
     pub fn set_background(&self, _color: gpui::Hsla, _cx: &mut App) {}
@@ -1019,10 +1045,23 @@ pub mod over_pages {
     }
 }
 
-/// Whether a page's native view covers whatever GPUI draws under it in the window. On macOS GPUI composites
-/// pages beneath its own content and draws popovers over them; elsewhere a page is a child window, so what
-/// shows over a page goes into a window of its own ([`own_popup`]).
-pub const PAGES_COVER_THE_WINDOW: bool = !cfg!(target_os = "macos");
+#[cfg(target_os = "linux")]
+pub(crate) mod wayland;
+
+#[cfg(target_os = "linux")]
+pub(crate) fn is_wayland() -> bool {
+    // Match GPUI's display selection, including sessions with XWayland.
+    std::env::var_os("WAYLAND_DISPLAY").is_some_and(|display| !display.is_empty())
+}
+
+/// X11 and Win32 child windows cover the shell. Composited pages can have
+/// overlays drawn in the same GPUI window.
+pub(crate) fn pages_cover_the_window() -> bool {
+    #[cfg(target_os = "linux")]
+    return !is_wayland();
+    #[cfg(not(target_os = "linux"))]
+    return cfg!(windows);
+}
 
 #[cfg(target_os = "linux")]
 thread_local! {

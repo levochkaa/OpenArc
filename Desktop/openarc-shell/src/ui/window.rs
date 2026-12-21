@@ -578,6 +578,10 @@ impl BrowserWindow {
         move |hovered, window, cx| {
             browser
                 .update(cx, |this, cx| {
+                    // A sliding button can pass under the pointer and unmount before hover-out.
+                    if *hovered && !this.sidebar_visible && this.sidebar_hidden.is_running() {
+                        return;
+                    }
                     crate::ui::tooltip::hover(
                         this,
                         id.clone(),
@@ -1533,7 +1537,7 @@ impl BrowserWindow {
         // A background restore can show a page after typing began in an empty window.
         // Move the same editor above the native child, preserving the query and selection.
         #[cfg(target_os = "linux")]
-        if crate::platform::PAGES_COVER_THE_WINDOW
+        if crate::platform::pages_cover_the_window()
             && let Some(open) = self.command_bar.as_ref().filter(|open| open.popup.is_none())
         {
             let position = self.command_bar_place(&open.bar, open.anchor, window, cx);
@@ -1640,7 +1644,7 @@ impl BrowserWindow {
             },
         )];
         let (x, y) = self.downloads_origin(view.read(cx).height(), window);
-        let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
+        let popup = if crate::platform::pages_cover_the_window() {
             let height = view.read(cx).height();
             let options = WindowOptions {
                 // On the browser window's display: GPUI places a window on the main one otherwise.
@@ -1758,7 +1762,7 @@ impl BrowserWindow {
             }
             this.close_password_prompt(cx);
         });
-        let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
+        let popup = if crate::platform::pages_cover_the_window() {
             let (content_left, content_width) = self.page_frame_at_rest(window.viewport_size().width);
             let x = content_left + content_width - password_prompt::INSET - password_prompt::WIDTH;
             let y = self.page_top() + password_prompt::INSET;
@@ -3628,7 +3632,7 @@ impl BrowserWindow {
                 }
             }
         });
-        let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
+        let popup = if crate::platform::pages_cover_the_window() {
             self.open_find_bar_popup(&bar, window, cx)
         } else {
             window.focus(&bar.focus_handle(cx), cx);
@@ -3880,7 +3884,7 @@ impl BrowserWindow {
         #[cfg(not(target_os = "linux"))]
         let managed_linux = false;
         let popup = if command_bar_needs_popup(
-            crate::platform::PAGES_COVER_THE_WINDOW,
+            crate::platform::pages_cover_the_window(),
             managed_linux,
             self.shown_page.is_some(),
         ) {
@@ -4762,7 +4766,7 @@ impl BrowserWindow {
         window_height: Pixels,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let shift = if crate::platform::PAGES_COVER_THE_WINDOW { px(0.) } else { left - frame_left };
+        let shift = if cfg!(target_os = "macos") { left - frame_left } else { px(0.) };
         // A note's editor fills the page's frame, clipped to its corners as a page is not.
         let height = window_height - self.page_top() - self.content_edge();
         // Behind a Peek card the page steps back about its middle, its view scaled by the compositor.
@@ -5332,7 +5336,7 @@ impl Render for BrowserWindow {
         // On Windows and Linux the page is a window of its own and each new width has its engine lay it out, so
         // there it keeps the wider place under the fingers too, not only on the spring.
         let library_moving_page = library_moving
-            || (crate::platform::PAGES_COVER_THE_WINDOW && !page_fullscreen && self.library_follows_fingers());
+            || (crate::platform::pages_cover_the_window() && !page_fullscreen && self.library_follows_fingers());
         let settled_edge = sidebar_content_left + (library_width_edge - sidebar_content_left) * library_shown;
         let wide_edge = if library_moving_page {
             Some(sidebar_content_left.min(library_width_edge))
@@ -5344,7 +5348,7 @@ impl Render for BrowserWindow {
         let panel = self.trailing_panel_reserve();
         let chat = if page_fullscreen { px(0.) } else { self.chat_reserve() };
         let page_width_left = page_width_edge(settled_edge, wide_edge, chat + panel);
-        let extra_width = if crate::platform::PAGES_COVER_THE_WINDOW || content_left != page_width_left {
+        let extra_width = if crate::platform::pages_cover_the_window() || content_left != page_width_left {
             px(0.)
         } else {
             (page_width_left - wide_edge.unwrap_or(page_width_left)).max(px(0.))
@@ -5518,6 +5522,7 @@ impl Render for BrowserWindow {
             // The tab switcher's Escape works while it is open.
             .key_context(if self.tab_switcher.is_some() { "BrowserWindow TabSwitcher" } else { "BrowserWindow" })
             .track_focus(&self.focus_handle)
+            .when(crate::ui::wayland_popups(), crate::ui::menu_owner)
             .size_full()
             .relative()
             .overflow_hidden()
@@ -5606,7 +5611,7 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::cancel_tab_switcher))
             .on_modifiers_changed(cx.listener(Self::tab_switcher_modifiers_changed))
             // macOS observes these through the app's event monitor.
-            .when(crate::platform::PAGES_COVER_THE_WINDOW, |root| {
+            .when(!cfg!(target_os = "macos"), |root| {
                 root.on_modifiers_changed(cx.listener(|this, event: &gpui::ModifiersChangedEvent, window, cx| {
                     let modifiers = crate::intelligence::InputEvent::Modifiers { shift: event.modifiers.shift };
                     this.max_input(modifiers, true, window, cx);
@@ -6219,6 +6224,9 @@ mod split_visibility_tests {
         assert!(command_bar_needs_popup(true, true, true));
         assert!(command_bar_needs_popup(true, false, false));
         assert!(!command_bar_needs_popup(false, false, true));
+        // A Wayland page is composited in GPUI, including after the first navigation.
+        assert!(!command_bar_needs_popup(false, true, false));
+        assert!(!command_bar_needs_popup(false, true, true));
     }
 
     #[test]

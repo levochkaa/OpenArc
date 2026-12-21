@@ -1,7 +1,7 @@
 //! Ladybird on Linux and Windows (docs/ladybird-engine.md): `openarc-ladybird`, a process of its own built from Ladybird
 //! with OpenArc's layer (`Ladybird/engine/linux`, and `windows` for its Win32 side), plays the part the layer plays
-//! inside the Mac app's process. It runs Ladybird's application, shows each page in a child window (X11's or Win32's)
-//! it makes inside the page's holder and takes the page's input there. The shell drives it over a socket (a socket pair
+//! inside the Mac app's process. On X11 and Win32 a child window presents the page and takes input. On Wayland the
+//! shell presents its frames and forwards input. The shell drives the host over a socket (a socket pair
 //! on Linux, a loopback TCP connection on Windows): one JSON object per line each way, commands (`"c"`) from here and
 //! events (`"e"`) back, which a thread reads and [`dispatch`] turns into the windows' [`PageEvent`]s on the main
 //! thread. Pages, permission prompts and dialogs carry [`PAGE_TAG`], downloads [`DOWNLOAD_TAG`], as on the Mac.
@@ -18,6 +18,8 @@ use std::{
     time::Duration,
 };
 
+#[cfg(target_os = "linux")]
+use openarc_chrome::embed::{PageFrame, PageInput};
 use serde_json::{Value, json};
 
 use super::{Download, DownloadState, MediaAction, PageCommand, PageEngine, PageEvent, PageId};
@@ -27,8 +29,36 @@ pub use super::ladybird::PAGE_TAG;
 pub const DOWNLOAD_TAG: u32 = 0x8000_0000;
 
 /// What the host sent, waiting for the main thread.
-fn replies() -> &'static (async_channel::Sender<Value>, async_channel::Receiver<Value>) {
-    static REPLIES: OnceLock<(async_channel::Sender<Value>, async_channel::Receiver<Value>)> = OnceLock::new();
+enum Reply {
+    Event(Value),
+    #[cfg(target_os = "linux")]
+    Frame(u64, Option<PageFrame>),
+}
+
+#[cfg(target_os = "linux")]
+type FrameDone = Box<dyn FnOnce(Option<PageFrame>)>;
+
+/// The frame header is an ordinary JSON line. The following packed bytes may include
+/// newlines, so consume them from the same buffered reader before parsing the next event.
+#[cfg(target_os = "linux")]
+fn read_frame(header: &Value, reader: &mut impl Read) -> std::io::Result<Reply> {
+    use std::io::ErrorKind::InvalidData;
+    let id = header["id"].as_u64().ok_or(InvalidData)?;
+    if header.get("w").is_none() && header.get("h").is_none() {
+        return Ok(Reply::Frame(id, None));
+    }
+    let dimension =
+        |key: &str| header[key].as_u64().and_then(|n| u32::try_from(n).ok()).filter(|&n| n > 0).ok_or(InvalidData);
+    let width = dimension("w")?;
+    let height = dimension("h")?;
+    let pixels = width.checked_mul(height).filter(|&n| n <= 32 * 1024 * 1024).ok_or(InvalidData)?;
+    let mut bgra = vec![0; pixels as usize * 4];
+    reader.read_exact(&mut bgra)?;
+    Ok(Reply::Frame(id, Some(PageFrame { width, height, bgra })))
+}
+
+fn replies() -> &'static (async_channel::Sender<Reply>, async_channel::Receiver<Reply>) {
+    static REPLIES: OnceLock<(async_channel::Sender<Reply>, async_channel::Receiver<Reply>)> = OnceLock::new();
     REPLIES.get_or_init(async_channel::unbounded)
 }
 
@@ -38,7 +68,16 @@ pub fn run_dispatcher(cx: &mut gpui::App) {
     let receiver = replies().1.clone();
     cx.spawn(async move |cx| {
         while let Ok(message) = receiver.recv().await {
-            cx.update(|cx| dispatch(message, cx));
+            match message {
+                Reply::Event(value) => cx.update(|cx| dispatch(value, cx)),
+                #[cfg(target_os = "linux")]
+                Reply::Frame(id, frame) => {
+                    let done = host().and_then(|host| host.frames.borrow_mut().remove(&id));
+                    if let Some(done) = done {
+                        done(frame);
+                    }
+                }
+            }
         }
     })
     .detach();
@@ -59,9 +98,13 @@ pub fn host_executable() -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
-/// Whether this build carries Ladybird and a display it can show pages on (an X server on Linux).
+/// Whether this build carries Ladybird and a display it can show pages on.
 pub fn available() -> bool {
-    (cfg!(windows) || std::env::var_os("DISPLAY").is_some()) && host_executable().is_some()
+    #[cfg(target_os = "linux")]
+    if !crate::platform::is_wayland() && std::env::var_os("DISPLAY").is_none_or(|d| d.is_empty()) {
+        return false;
+    }
+    host_executable().is_some()
 }
 
 type TextDone = Box<dyn FnOnce(Option<String>)>;
@@ -91,6 +134,10 @@ struct Host {
     created_private_page: Cell<bool>,
     texts: RefCell<HashMap<u64, TextDone>>,
     pictures: RefCell<HashMap<u64, BytesDone>>,
+    #[cfg(target_os = "linux")]
+    offscreen: Cell<bool>,
+    #[cfg(target_os = "linux")]
+    frames: RefCell<HashMap<u64, FrameDone>>,
     pages: RefCell<HashMap<PageId, PageState>>,
     /// The key each permission prompt's answer holds for (its kind and site).
     prompts: RefCell<HashMap<u64, String>>,
@@ -163,6 +210,10 @@ pub fn start(data: &Path, args: &[String], events: async_channel::Sender<PageEve
         }
         command.stderr(log);
     }
+    #[cfg(target_os = "linux")]
+    if crate::platform::is_wayland() {
+        command.arg("--openarc-offscreen");
+    }
     channel.pass_to(&mut command);
     let child = match command.spawn() {
         Ok(child) => child,
@@ -190,19 +241,35 @@ pub fn start(data: &Path, args: &[String], events: async_channel::Sender<PageEve
         .name("ladybird-events".into())
         .spawn(move || {
             let Some(reader) = channel.open(&writers) else {
-                sender.try_send(json!({ "e": "gone" })).ok();
+                sender.try_send(Reply::Event(json!({ "e": "gone" }))).ok();
                 return;
             };
-            for line in BufReader::new(reader).lines() {
-                let Ok(line) = line else { break };
+            let mut reader = BufReader::new(reader);
+            let mut line = String::new();
+            while let Ok(1..) = reader.read_line(&mut line) {
                 match serde_json::from_str::<Value>(&line) {
+                    #[cfg(target_os = "linux")]
+                    Ok(value) if value["e"] == "frame" => match read_frame(&value, &mut reader) {
+                        Ok(frame) => {
+                            sender.try_send(frame).ok();
+                        }
+                        Err(error) => {
+                            log::error!("Ladybird frame stream failed: {error}");
+                            break;
+                        }
+                    },
                     Ok(value) => {
-                        sender.try_send(value).ok();
+                        sender.try_send(Reply::Event(value)).ok();
                     }
                     Err(error) => log::warn!("Ladybird sent a line that is no JSON: {error}"),
                 }
+                line.clear();
             }
-            sender.try_send(json!({ "e": "gone" })).ok();
+            // A malformed binary reply can end the read loop while the writer still owns a
+            // descriptor. Signal EOF to the host before the main thread waits for it to exit.
+            #[cfg(target_os = "linux")]
+            let _ = reader.get_ref().shutdown(std::net::Shutdown::Both);
+            sender.try_send(Reply::Event(json!({ "e": "gone" }))).ok();
         })
         .ok();
     let host = Rc::new(Host {
@@ -215,6 +282,10 @@ pub fn start(data: &Path, args: &[String], events: async_channel::Sender<PageEve
         created_private_page: Cell::new(false),
         texts: RefCell::new(HashMap::new()),
         pictures: RefCell::new(HashMap::new()),
+        #[cfg(target_os = "linux")]
+        offscreen: Cell::new(false),
+        #[cfg(target_os = "linux")]
+        frames: RefCell::new(HashMap::new()),
         pages: RefCell::new(HashMap::new()),
         prompts: RefCell::new(HashMap::new()),
         opened: RefCell::new(Vec::new()),
@@ -288,11 +359,14 @@ impl Channel {
     }
 
     /// Once the host runs: hands the writing end to `writers` and returns the reading one.
-    fn open(mut self, writers: &std::sync::mpsc::Sender<Box<dyn Write + Send>>) -> Option<Box<dyn Read + Send>> {
+    fn open(
+        mut self,
+        writers: &std::sync::mpsc::Sender<Box<dyn Write + Send>>,
+    ) -> Option<std::os::unix::net::UnixStream> {
         // The host has its copy; the shell's would keep the socket open after the host ends.
         self.host_end = None;
         writers.send(Box::new(self.shell_end.try_clone().ok()?)).ok()?;
-        Some(Box::new(self.shell_end))
+        Some(self.shell_end)
     }
 }
 
@@ -500,7 +574,7 @@ fn later(delay: Duration, then: impl FnOnce() + 'static) {
     let sender = replies().0.clone();
     std::thread::spawn(move || {
         std::thread::sleep(delay);
-        sender.try_send(json!({ "e": "later", "id": id })).ok();
+        sender.try_send(Reply::Event(json!({ "e": "later", "id": id }))).ok();
     });
     fn run(id: u64) {
         if let Some(then) = LATER.with_borrow_mut(|later| later.remove(&id)) {
@@ -645,6 +719,15 @@ pub fn dispatch(message: Value, cx: &mut gpui::App) {
         "ready" => {
             // Older hosts silently ignore unknown commands.
             host.history_supported.set(flag("history"));
+            #[cfg(target_os = "linux")]
+            {
+                host.offscreen.set(flag("offscreen"));
+                if crate::platform::is_wayland() && !host.offscreen.get() {
+                    log::error!("Ladybird host lacks Wayland support. Update the Linux engine package.");
+                    host.send(json!({"c":"quit"}));
+                    return;
+                }
+            }
             log::info!("Ladybird {} is ready", text("version"));
         }
         "later" => {
@@ -665,6 +748,10 @@ pub fn dispatch(message: Value, cx: &mut gpui::App) {
             }
             let pictures: Vec<BytesDone> = host.pictures.borrow_mut().drain().map(|(_, done)| done).collect();
             for done in pictures {
+                done(None);
+            }
+            #[cfg(target_os = "linux")]
+            for (_, done) in host.frames.take() {
                 done(None);
             }
             if let Some(mut child) = host.child.borrow_mut().take() {
@@ -1200,6 +1287,30 @@ impl PageEngine for LadybirdHostEngine {
         send(json!({ "c": "bounds", "page": page, "x": x, "y": y, "w": width, "h": height }));
     }
 
+    #[cfg(target_os = "linux")]
+    fn set_device_scale(&self, page: PageId, scale: f32) {
+        send(json!({ "c": "scale", "page": page, "v": scale }));
+    }
+
+    #[cfg(target_os = "linux")]
+    fn request_frame(&self, page: PageId, done: FrameDone) {
+        let Some(host) = host().filter(|host| host.offscreen.get()) else {
+            return done(None);
+        };
+        let id = host.request();
+        host.frames.borrow_mut().insert(id, done);
+        host.send(json!({ "c": "frame", "page": page, "id": id }));
+    }
+
+    #[cfg(target_os = "linux")]
+    fn page_input(&self, page: PageId, input: &PageInput) {
+        send(json!({
+            "c": "page_input", "page": page, "kind": input.kind, "x": input.x, "y": input.y,
+            "dx": input.dx, "dy": input.dy, "button": input.button, "clicks": input.clicks,
+            "mods": input.modifiers, "key": input.key_code, "text": input.text,
+        }));
+    }
+
     fn close(&self, page: PageId) {
         send(json!({ "c": "close", "page": page }));
         if let Some(host) = host() {
@@ -1404,7 +1515,7 @@ impl PageEngine for LadybirdHostEngine {
     /// The page as Ladybird draws it whole, in a PDF the system's viewer prints.
     fn print(&self, page: PageId) {
         // The main thread's dispatcher has the app to write and open the file with.
-        replies().0.try_send(json!({ "e": "print", "page": page })).ok();
+        replies().0.try_send(Reply::Event(json!({ "e": "print", "page": page }))).ok();
     }
 
     fn zoom_level(&self, page: PageId) -> f64 {
@@ -1442,6 +1553,22 @@ fn picture(page: PageId, full: bool, fraction: [f64; 4], pixel_width: f64, done:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn frame_stream_is_binary_safe_and_length_checked() {
+        let mut stream = &b"\n\0\xff\x80{}\n"[..];
+        let header = json!({"id":5,"w":1,"h":1});
+        let Reply::Frame(5, Some(frame)) = read_frame(&header, &mut stream).unwrap() else { panic!() };
+        assert_eq!(frame.bgra, [10, 0, 255, 128]);
+        assert_eq!(stream, b"{}\n");
+        assert!(matches!(read_frame(&json!({"id":6}), &mut stream), Ok(Reply::Frame(6, None))));
+        for bad in [json!({"id":1,"w":0,"h":2}), json!({"id":2,"w":u32::MAX,"h":2}), json!({"id":3,"w":1})] {
+            assert!(read_frame(&bad, &mut stream).is_err());
+        }
+        assert_eq!(stream, b"{}\n");
+        assert!(read_frame(&header, &mut stream).is_err());
+    }
 
     #[test]
     fn new_tabs_use_the_same_history_document_as_existing_tabs() {

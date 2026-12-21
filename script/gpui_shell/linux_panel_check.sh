@@ -3,6 +3,7 @@
 # English OpenArcParity profile showing Green, and a directory for the screenshots. No window manager.
 # The pointer must stay on Chromium while the search field receives the keys.
 set -euo pipefail
+unset WAYLAND_DISPLAY WAYLAND_SOCKET
 export DISPLAY="${1:?private display required}"
 out=${2:?screenshot directory required}
 mkdir -p "$out"

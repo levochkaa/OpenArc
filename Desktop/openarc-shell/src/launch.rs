@@ -232,19 +232,17 @@ pub fn run(options: LaunchOptions) -> i32 {
         return 0;
     }
     // A link from a shell without DISPLAY can still reach an existing browser above.
-    // Starting a new GUI needs an X11 parent for every page. With no display GPUI
+    // With neither display server available GPUI
     // otherwise starts a headless loop and keeps the agent socket alive without a window.
     #[cfg(target_os = "linux")]
-    if std::env::var_os("DISPLAY").is_none_or(|display| display.is_empty()) {
-        log::error!(
-            "OpenArc needs an X11 display. Enable XWayland on Wayland or use 'openarc serve' for headless use."
-        );
+    if !crate::platform::is_wayland() && std::env::var_os("DISPLAY").is_none_or(|display| display.is_empty()) {
+        log::error!("OpenArc needs a Wayland or X11 display. Use 'openarc serve' for headless use.");
         return 1;
     }
     // Initialize before GPUI or GTK opens the display. The standalone Chromium
     // executable initializes its own process before attaching the shell.
     #[cfg(target_os = "linux")]
-    if !openarc_native::init_x11_threads() {
+    if !crate::platform::is_wayland() && !openarc_native::init_x11_threads() {
         log::error!("could not initialize Xlib threading");
         return 1;
     }
@@ -341,10 +339,19 @@ fn chrome_feature_switches() -> Vec<String> {
         cfg!(target_os = "linux") && std::env::var_os("XDG_CURRENT_DESKTOP").is_none_or(|desktop| desktop.is_empty());
     let mut switches =
         if bare_x_server { vec!["--disable-features=LinuxXdgPrintPortal".to_owned()] } else { Vec::new() };
-    // GPUI embeds each page in an X11 child window. On a Wayland desktop Chrome would otherwise select its
-    // native Wayland backend, which cannot draw into the XWayland window that owns the page.
+    // Only GPUI connects to the Wayland compositor. Each Chromium page renders
+    // offscreen instead of trying to parent a window across Wayland connections.
     #[cfg(target_os = "linux")]
-    switches.push("--ozone-platform=x11".to_owned());
+    if crate::platform::is_wayland() {
+        switches.push("--ozone-platform=headless".to_owned());
+        // Ozone headless otherwise gives menus only a 1×1 screen to fit into.
+        let (width, height, scale) = crate::platform::wayland::screen_size().unwrap_or((1920, 1080, 1));
+        switches.push(format!("--screen-info={{{width}x{height} devicePixelRatio={scale}}}"));
+        switches.push(format!("--ozone-override-screen-size={width},{height}"));
+        switches.push("--disable-backgrounding-occluded-windows".to_owned());
+    } else {
+        switches.push("--ozone-platform=x11".to_owned());
+    }
     // An AppImage cannot carry Chrome's setuid sandbox helper; its AppRun sets this where the system forbids the
     // user namespaces Chrome's own sandbox needs, which would stop Chrome at start (script/release_linux/AppRun).
     if cfg!(target_os = "linux") && std::env::var_os("OPENARC_CHROME_NO_SANDBOX").is_some_and(|value| value == "1") {
@@ -359,7 +366,7 @@ fn chrome_feature_switches() -> Vec<String> {
 fn chromium_uses_the_same_window_system_as_the_page_holder() {
     let switches = chrome_feature_switches();
     let backends: Vec<_> = switches.iter().filter_map(|arg| arg.strip_prefix("--ozone-platform=")).collect();
-    assert_eq!(backends, ["x11"]);
+    assert_eq!(backends, [if crate::platform::is_wayland() { "headless" } else { "x11" }]);
 }
 
 #[cfg(any(test, not(target_os = "macos")))]
@@ -490,6 +497,11 @@ pub fn attach_to_chrome(args: Vec<String>) -> i32 {
             return 1;
         }
     };
+    #[cfg(target_os = "linux")]
+    if crate::platform::is_wayland() && !openarc_chrome::embed::supports_frames() {
+        log::error!("Native Wayland requires OpenArc Chromium embedding API 18 or newer");
+        return 1;
+    }
     #[cfg(target_os = "linux")]
     let application = gpui_platform::attached_linux_application(quit);
     let (sender, receiver) = async_channel::unbounded();

@@ -78,6 +78,17 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   `over-pages` lists the parts, and `checks.py`'s `floating-*` steps look at the floating panels' corners in a
   picture of the screen. Context menus are pop-up windows the shell draws (`ui/popup_menu.rs`), and so
   are its alerts and questions and the pages' JavaScript dialogs (`ui/dialogs.rs`).
+- **Linux (Wayland)**. With a nonempty `WAYLAND_DISPLAY`, GPUI owns the Wayland window even when
+  `DISPLAY` is also set. The command bar renders in the window. Menus and tooltips anchor to their
+  owner with the Wayland popup protocol. The page occupies a rounded GPUI image in the same scene
+  (`platform/wayland.rs`). The engine receives its bounds and pointer positions in device pixels
+  and a separate per-page scale. The shell routes focus, wheel, key and committed text events
+  to that page. It requests one frame at a time, backs off on unchanged content and drops the
+  image on hide. Hide also invalidates any outstanding response.
+  Chromium uses Ozone headless for its offscreen page widgets. WebKitGTK uses a GTK offscreen
+  window. Ladybird sends the pixels from its page view over the private host socket. This path
+  copies frames through CPU memory. Video performance, file drops into sites, rich clipboard
+  formats and input-method composition need separate checks on a live desktop.
 - **Linux (X11):** the Chrome engine's message loop runs the thread. Chromium's loop there is its own epoll pump,
   which never iterates GLib or reads GPUI's event loop, so GPUI exposes its calloop descriptor
   (`patches/0004-linux-attached.patch`) and the Chrome engine's layer watches it on a thread and posts a task to the
@@ -92,8 +103,7 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   the window's shortcuts are kept from pages by the Chrome engine's layer (`openarc_chrome::embed::reserve_key`,
   reported as `PageEvent::ReservedKey` and dispatched as the window's actions). At quit, and when the window closes,
   the page holders leave the window first: X destroys a window's children with it, and the engine could not finish
-  closing its pages. Wayland sessions run
-  it through XWayland. Where Mesa's software
+  closing its pages. Where Mesa's software
   renderer is the only device (Xvfb, WSLg), GPUI draws with its GL device: Mesa 23's software Vulkan device
   presents nothing to an X11 window (`patches/0005-software-gl-first.patch`). From Mesa 24.2 the software GL hands
   every frame to the X server through MIT-SHM and shows nothing when the server cannot attach the program's
@@ -157,9 +167,9 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   `engine/ladybird.rs` gives its tabs the app's `openarc://` pages and runs the site's Boost and the userscripts once
   a page has loaded, as the Mac app's Ladybird tabs do ([ladybird-engine.md](ladybird-engine.md)).
 - **Ladybird on Linux:** a process of its own, `openarc-ladybird` (`Ladybird/engine/linux`, built and packaged on the
-  Linux build host by `script/ladybird_linux.sh`), beside the Chrome engine or the system's web view; each page is an
-  X11 window it makes inside the page's holder, showing the frames Ladybird paints in memory. `engine/ladybird_host.rs`
-  starts it and speaks its line protocol ([ladybird-engine.md](ladybird-engine.md#linux)).
+  Linux build host by `script/ladybird_linux.sh`), beside the Chrome engine or the system's web view. It presents each page in an
+  X11 child or sends its backing image to the Wayland shell. `engine/ladybird_host.rs`
+  starts it and speaks its socket protocol ([ladybird-engine.md](ladybird-engine.md#linux)).
 - **Ladybird on Windows:** the same process with Win32 child windows (`Ladybird/engine/windows`), built natively on
   the Windows machine by `script/ladybird_windows.sh` and laid out as `ladybird\` by `windows-build`
   ([ladybird-engine.md](ladybird-engine.md#windows)).
@@ -474,6 +484,14 @@ layout.
 
 ## Building and checking on Linux
 
+To check native Wayland use a separate compositor, profile and session bus. Disable XWayland
+in the compositor and unset `DISPLAY`. Launch `openarc --openarc-engine=chrome` with its matching
+engine package, then repeat with `webkit` and `ladybird`. Verify that the compositor reports an
+xdg-shell window. Repeat at output scales 1 and 2, using the compositor's own input and screenshot
+tools. `Desktop/openarc-webview/tests/wayland.c` checks the GTK path in isolation.
+For X11 or XWayland set `DISPLAY` and unset `WAYLAND_DISPLAY` and `WAYLAND_SOCKET`.
+The Xvfb helpers do this explicitly so they cannot open the app on an inherited Wayland session.
+
 The shell builds on the Linux build host (`wsl`, Ubuntu 22.04), the program and the library the Chrome engine loads in
 one build, and lands in `~/openarc-desktop/linux`: `openarc`, the Chrome engine in `chrome-engine/` (from
 `~/chrome-engine-linux/artifacts/dist`, with the library as `libopenarc_chrome_shell.so`) and Ladybird in
@@ -537,7 +555,7 @@ through its case-insensitive `ciopfs` mount, which needs `libfuse2` and `/dev/fu
 [Ardia](https://github.com/ardia-browser/ardia) (its own code Apache-2.0) runs a GPUI interface on Chromium the same
 way. OpenArc took the design, not code: the engine owning the loop with GPUI attached, pages as native views in
 GPUI's layout on macOS, and for the next platforms a child window per page on Windows with owned pop-up windows for
-anything over a page, and the page's X11 window reparented into GPUI's on Linux. Upstream GPUI now composites native
+anything over a page, and an X11 child or a texture on Linux. Upstream GPUI now composites native
 views on macOS itself, so the macOS patches are only attached mode. On Windows,
 `gpui_platform_windows/src/window/native_views.rs` is Ardia's (Apache-2.0, credited in `Credits.html`), adapted to this GPUI; attached mode there is written anew around a
 message hook, since Chrome's loop has no call for GPUI. Nothing of Helium's or under the GPL was taken.
@@ -547,7 +565,7 @@ message hook, since Chrome's loop has no call for GPUI. Nothing of Helium's or u
 | | macOS | Windows | Linux |
 | --- | --- | --- | --- |
 | GPUI attached to the Chrome engine's loop | done | done (message hook) | done (descriptor watched from Chrome's loop) |
-| Page in a GPUI slot, UI over it | done (`NativeView`) | done (child HWND, owned pop-up) | done (X11 holder, pop-up) |
+| Page in a GPUI slot, UI over it | done (`NativeView`) | done (child HWND, owned pop-up) | done (X11 holder or Wayland texture) |
 | Window: sidebar, Spaces, tabs, folders, address row, command bar | done | done | done |
 | Session from and to the profile database | done | done | done |
 | Keyboard between page and UI, scrolling, resizing | done | done (scrolling not checked) | done |
@@ -695,7 +713,7 @@ slot.
 
 ## Not done yet
 
-- Linux: native Wayland, and fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).
+- Linux: fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).
 - What of the earlier AppKit interface the shell still lacks or draws differently is listed feature by feature in
   [gpui-parity.md](gpui-parity.md) (its inventory, and **Where it stands** for the measured differences).
 - Custom builds that set a Sentry DSN used to send telemetry through `BrowserTelemetry`. The shell does not

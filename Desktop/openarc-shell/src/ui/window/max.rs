@@ -783,7 +783,7 @@ impl BrowserWindow {
             return;
         }
         // A child page may receive the key-up itself. Read Shift afresh on each new link.
-        if crate::platform::PAGES_COVER_THE_WINDOW {
+        if crate::platform::pages_cover_the_window() {
             self.max.shift_down = false;
         }
         self.max.hovered_link = link;
@@ -1577,7 +1577,7 @@ impl BrowserWindow {
             }])
             .font_family(theme::ui_font_family())
             .cursor_pointer()
-            .when(crate::platform::PAGES_COVER_THE_WINDOW, |card| {
+            .when(!cfg!(target_os = "macos"), |card| {
                 card.on_mouse_down_out(cx.listener(|this, _, _, cx| {
                     if !this.max.preview_menu_open {
                         this.clear_link_preview(cx);

@@ -7,8 +7,8 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc, time::Duration};
 
 use gpui::{
     AppContext as _, Bounds, Context, Font, FontWeight, IntoElement, Pixels, Point, Render, SharedString, Task,
-    TextRun, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions, canvas, div,
-    point, prelude::*, px, size,
+    TextRun, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowOptions, canvas, div, point,
+    prelude::*, px, size,
 };
 
 use super::{
@@ -179,8 +179,8 @@ pub fn hover<V: HasTooltips>(
             if view.tooltips().hovered.as_ref() != Some(&id) {
                 return;
             }
-            #[cfg(windows)]
-            if pointer_left(view.tooltips(), &id, super::window::link_status::pointer_in(window)) {
+            #[cfg(any(windows, target_os = "linux"))]
+            if track_pointer() && pointer_left(view.tooltips(), &id, super::window::link_status::pointer_in(window)) {
                 end(view, &id, cx);
                 return;
             }
@@ -189,8 +189,8 @@ pub fn hover<V: HasTooltips>(
         .ok();
         // A native page can take the pointer during the sidebar animation without sending
         // the parent another move. Only watch while this particular bubble is on screen.
-        #[cfg(windows)]
-        loop {
+        #[cfg(any(windows, target_os = "linux"))]
+        while track_pointer() {
             cx.background_executor().timer(Duration::from_millis(80)).await;
             let visible = this.update_in(cx, |view, window, cx| {
                 if !view.tooltips().shown.as_ref().is_some_and(|(shown, _)| *shown == id) {
@@ -209,7 +209,15 @@ pub fn hover<V: HasTooltips>(
     }));
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux"))]
+fn track_pointer() -> bool {
+    #[cfg(target_os = "linux")]
+    return crate::platform::is_wayland();
+    #[cfg(windows)]
+    true
+}
+
+#[cfg(any(windows, target_os = "linux", test))]
 fn pointer_left(tooltips: &Tooltips, id: &SharedString, pointer: Option<Point<Pixels>>) -> bool {
     pointer.is_some_and(|position| !tooltips.anchors.borrow().get(id).is_some_and(|anchor| anchor.contains(&position)))
 }
@@ -321,7 +329,7 @@ fn show<V: HasTooltips>(
             Placement::TrailingCapsule => point(anchor.right() + gap, anchor.center().y - bubble.height / 2.),
         };
     let mut mirrored = false;
-    if let Some(display) = window.display(cx) {
+    if let Some(display) = window.display(cx).filter(|_| !super::wayland_popups()) {
         let screen = display.visible_bounds();
         let padding = px(VIEWPORT_PADDING);
         if content.placement == Placement::BelowLeading {
@@ -344,7 +352,7 @@ fn show<V: HasTooltips>(
             size(bubble.width + margin * 2., bubble.height + margin * 2.),
         ))),
         titlebar: None,
-        kind: WindowKind::PopUp,
+        kind: super::popup_kind(window, anchor.center(), top_left - origin - point(margin, margin), None),
         focus: false,
         // A window that appears under the pointer, even for a moment, takes the hover from the one below: the Mac's
         // opens hidden and shows once it takes no pointer (`ignore_mouse`); elsewhere a window shows as it opens.
@@ -359,7 +367,9 @@ fn show<V: HasTooltips>(
     let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
     let opened = cx.open_window_sync(options, move |popup, cx| {
         #[cfg(target_os = "linux")]
-        {
+        if crate::platform::is_wayland() {
+            popup.set_input_region(Some(&[]));
+        } else {
             let mut corners = [bubble.height / 2.; 4];
             if content.placement == Placement::BelowLeading {
                 corners = [px(CORNER); 4];

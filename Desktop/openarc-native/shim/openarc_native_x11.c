@@ -18,6 +18,9 @@ static Display* g_display;
 
 static Display* HolderDisplay(void) {
   if (!g_display) {
+    // The Wayland shell can inherit DISPLAY from XWayland. It owns no X windows.
+    const char* wayland = getenv("WAYLAND_DISPLAY");
+    if (wayland && *wayland) return NULL;
     g_display = XOpenDisplay(NULL);
   }
   return g_display;

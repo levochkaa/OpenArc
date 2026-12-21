@@ -2,6 +2,7 @@
 # A fresh English parity profile on Green, two pinned tabs Green and Blue.
 # Use a private Xvfb display at 1600×1000 with no window manager.
 set -euo pipefail
+unset WAYLAND_DISPLAY WAYLAND_SOCKET
 export DISPLAY=${1:?private display required}
 control=${2:?path to the session control file}
 out=${3:?new report directory}

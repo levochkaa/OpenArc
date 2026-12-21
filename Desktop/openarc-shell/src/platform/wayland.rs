@@ -1,0 +1,553 @@
+//! A page is a texture inside the shell's Wayland surface. The engines have
+//! separate display connections, so a wl_surface cannot serve as a foreign
+//! child window handle. Keep one readback in flight per visible page.
+use super::*;
+use gpui::{
+    Bounds, Corners, ImageFrame, InteractiveElement as _, Keystroke, Modifiers, MouseButton, ParentElement as _,
+    Pixels, Point, RenderImage, StatefulInteractiveElement as _, div, px,
+};
+use openarc_chrome::embed::{PageFrame, PageInput};
+use std::{
+    cell::{Cell, RefCell},
+    sync::Arc,
+    time::Duration,
+};
+
+#[derive(Default)]
+pub(super) struct Frames {
+    image: RefCell<Option<Arc<RenderImage>>>,
+    pending: Cell<bool>,
+    idle: Cell<u8>,
+    scale: Cell<f32>,
+    pressed: Cell<Option<MouseButton>>,
+    generation: Cell<u64>,
+    focused: Cell<Option<bool>>,
+    marked: Cell<usize>,
+}
+
+impl Frames {
+    pub(super) fn hide(&self) {
+        self.generation.set(self.generation.get().wrapping_add(1));
+        self.pressed.take();
+        self.marked.set(0);
+        self.image.take();
+        self.focused.take();
+        self.pending.set(false);
+        self.idle.set(0);
+    }
+
+    pub(super) fn apply_scale(&self, page: PageId, engine: &dyn PageEngine) {
+        if self.scale.get() > 0. {
+            engine.set_device_scale(page, self.scale.get());
+        }
+    }
+
+    fn request(self: &Rc<Self>, page: PageId, engine: &dyn PageEngine, window: &Window, cx: &App) {
+        if self.pending.replace(true) {
+            return;
+        }
+        let (tx, rx) = async_channel::bounded(1);
+        engine.request_frame(
+            page,
+            Box::new(move |frame| {
+                let _ = tx.try_send(frame);
+            }),
+        );
+        let weak = Rc::downgrade(self);
+        let generation = self.generation.get();
+        window
+            .spawn(cx, async move |cx| {
+                let frame = rx.recv().await.ok().flatten();
+                let Some(state) = weak.upgrade() else {
+                    return;
+                };
+                if state.generation.get() != generation {
+                    return;
+                }
+                let changed = frame.and_then(|PageFrame { width, height, bgra }| {
+                    if state.image.borrow().as_ref().is_some_and(|image| {
+                        let size = image.size(0);
+                        size.width.0 == width as i32
+                            && size.height.0 == height as i32
+                            && image.as_bytes(0) == Some(&bgra)
+                    }) {
+                        return None;
+                    }
+                    ImageFrame::from_bgra(width, height, bgra, Duration::ZERO).ok()
+                });
+                if let Some(frame) = changed {
+                    state.idle.set(0);
+                    let image = Arc::new(RenderImage::from_frames([frame]));
+                    state.pending.set(false);
+                    let _ = cx.update(|window, _| {
+                        if let Some(old) = state.image.replace(Some(image)) {
+                            let _ = window.drop_image(old);
+                        }
+                        window.refresh();
+                    });
+                } else {
+                    let idle = state.idle.get().saturating_add(1);
+                    state.idle.set(idle);
+                    // Idle documents don't need a full-size readback on every refresh.
+                    cx.background_executor().timer(Duration::from_millis(if idle > 8 { 120 } else { 16 })).await;
+                    if state.generation.get() == generation {
+                        state.pending.set(false);
+                        let _ = cx.update(|window, _| window.refresh());
+                    }
+                }
+            })
+            .detach();
+    }
+}
+
+fn modifiers(m: Modifiers) -> i32 {
+    i32::from(m.shift) | i32::from(m.control) << 1 | i32::from(m.alt) << 2 | i32::from(m.platform) << 3
+}
+
+fn paste_key(k: &Keystroke) -> bool {
+    let m = k.modifiers;
+    !m.alt && !m.platform && ((m.control && k.key == "v") || (!m.control && m.shift && k.key == "insert"))
+}
+
+/// Only read the system clipboard in response to a paste action.
+pub(crate) fn import_clipboard(engine: &dyn PageEngine, page: PageId, cx: &mut App) {
+    if engine.page_engine_name(page) != "ladybird" {
+        let text = cx.read_from_clipboard().and_then(|item| item.text()).unwrap_or_default();
+        engine.page_input(page, &PageInput { kind: 8, text, ..Default::default() });
+    }
+}
+
+fn key_code(key: &str) -> i32 {
+    match key {
+        "backspace" => 8,
+        "tab" => 9,
+        "enter" | "return" => 13,
+        "shift" => 16,
+        "control" => 17,
+        "alt" => 18,
+        "escape" => 27,
+        "space" => 32,
+        "pageup" => 33,
+        "pagedown" => 34,
+        "end" => 35,
+        "home" => 36,
+        "left" => 37,
+        "up" => 38,
+        "right" => 39,
+        "down" => 40,
+        "insert" => 45,
+        "delete" => 46,
+        ";" => 186,
+        "=" => 187,
+        "," => 188,
+        "-" => 189,
+        "." => 190,
+        "/" => 191,
+        "`" => 192,
+        "[" => 219,
+        "\\" => 220,
+        "]" => 221,
+        "'" => 222,
+        k if k.len() == 1 && k.as_bytes()[0].is_ascii_alphanumeric() => i32::from(k.as_bytes()[0].to_ascii_uppercase()),
+        k => k
+            .strip_prefix('f')
+            .and_then(|n| n.parse::<i32>().ok())
+            .filter(|n| (1..=24).contains(n))
+            .map_or(0, |n| 111 + n),
+    }
+}
+
+#[derive(Clone)]
+struct Target {
+    page: PageId,
+    engine: Rc<dyn PageEngine>,
+    frames: Rc<Frames>,
+    bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+}
+
+impl Target {
+    fn pointer(
+        &self,
+        mut input: PageInput,
+        p: Point<Pixels>,
+        button: Option<MouseButton>,
+        m: Modifiers,
+        window: &Window,
+    ) {
+        let Some(bounds) = self.bounds.get() else {
+            return;
+        };
+        let local = p - bounds.origin;
+        input.x = f32::from(local.x) * window.scale_factor();
+        input.y = f32::from(local.y) * window.scale_factor();
+        input.modifiers = modifiers(m);
+        input.button = match button {
+            Some(MouseButton::Left) => 1,
+            Some(MouseButton::Middle) => 2,
+            Some(MouseButton::Right) => 3,
+            _ => 0,
+        };
+        self.frames.idle.set(0);
+        self.engine.page_input(self.page, &input);
+    }
+
+    fn key(&self, kind: i32, k: &Keystroke) {
+        let code = key_code(&k.key);
+        let text = if k.modifiers.control || k.modifiers.platform {
+            String::new()
+        } else {
+            k.key_char.clone().unwrap_or_else(|| match code {
+                32 => " ".into(),
+                13 => "\r".into(),
+                _ => String::new(),
+            })
+        };
+        self.frames.idle.set(0);
+        self.engine.page_input(
+            self.page,
+            &PageInput { kind, modifiers: modifiers(k.modifiers), key_code: code, text, ..Default::default() },
+        );
+    }
+}
+
+impl PageSurface {
+    pub(super) fn wayland_element(&self) -> AnyElement {
+        let Some((page, engine)) = self.page.borrow().clone() else {
+            return div().size_full().into_any_element();
+        };
+        let target = Target { page, engine, frames: self.frames.clone(), bounds: self.laid_out.clone() };
+        let placed = self.placed.clone();
+        let corners = self.corners.clone();
+        let paint = target.clone();
+        let focus_for_input = self.focus_handle.clone();
+        let pass = self.passing_input.get();
+        let canvas = gpui::canvas(
+            |_, _, _| {},
+            move |bounds, _, window, cx| {
+                let scale = window.scale_factor();
+                paint.bounds.set(Some(bounds));
+                let focused = !pass && window.is_window_active() && focus_for_input.is_focused(window);
+                if paint.frames.focused.replace(Some(focused)) != Some(focused) {
+                    paint.engine.set_focus(page, focused);
+                    if !focused {
+                        paint.frames.marked.set(0);
+                    }
+                }
+                if focused {
+                    window.handle_input(&focus_for_input, paint.clone(), cx);
+                }
+                let pxs = |v: Pixels| (f32::from(v) * scale).round() as i32;
+                let device =
+                    (pxs(bounds.origin.x), pxs(bounds.origin.y), pxs(bounds.size.width), pxs(bounds.size.height));
+                if device.2 <= 0 || device.3 <= 0 {
+                    return;
+                }
+                if paint.frames.scale.replace(scale) != scale {
+                    paint.engine.set_device_scale(page, scale);
+                }
+                if placed.replace(Some(device)).map(|v| (v.2, v.3)) != Some((device.2, device.3)) {
+                    paint.engine.set_bounds(page, (0, 0, device.2, device.3));
+                }
+                if let Some(image) = paint.frames.image.borrow().as_ref() {
+                    let (radius, mask) = corners.get();
+                    let r = |bit| if mask & bit != 0 { radius } else { px(0.) };
+                    let round = Corners { top_left: r(1), top_right: r(2), bottom_left: r(4), bottom_right: r(8) };
+                    let _ = window.paint_image(bounds, bounds, round, image.clone(), 0, false);
+                }
+                if window.is_visible() {
+                    paint.frames.request(page, &*paint.engine, window, cx);
+                }
+            },
+        )
+        .size_full();
+        let focus = self.focus_handle.clone();
+        let mut surface = div().id(("wayland-page", page)).track_focus(&focus).size_full().child(canvas);
+        if self.passing_input.get() {
+            return surface
+                .on_mouse_down(MouseButton::Left, move |_, window, cx| window.focus(&focus, cx))
+                .into_any_element();
+        }
+        for button in [MouseButton::Left, MouseButton::Middle, MouseButton::Right] {
+            let down = target.clone();
+            let up = target.clone();
+            let outside = target.clone();
+            let focus = focus.clone();
+            surface = surface
+                .on_mouse_down(button, move |ev, window, cx| {
+                    window.focus(&focus, cx);
+                    down.engine.set_focus(page, true);
+                    down.frames.focused.set(Some(true));
+                    down.frames.pressed.set(Some(button));
+                    down.pointer(
+                        PageInput { kind: 1, clicks: ev.click_count as i32, ..Default::default() },
+                        ev.position,
+                        Some(button),
+                        ev.modifiers,
+                        window,
+                    );
+                })
+                .on_mouse_up(button, move |ev, window, _| {
+                    if up.frames.pressed.take() == Some(button) {
+                        up.pointer(
+                            PageInput { kind: 2, clicks: ev.click_count as i32, ..Default::default() },
+                            ev.position,
+                            Some(button),
+                            ev.modifiers,
+                            window,
+                        );
+                    }
+                })
+                .on_mouse_up_out(button, move |ev, window, _| {
+                    if outside.frames.pressed.take() == Some(button) {
+                        outside.pointer(
+                            PageInput { kind: 2, ..Default::default() },
+                            ev.position,
+                            Some(button),
+                            ev.modifiers,
+                            window,
+                        );
+                    }
+                });
+        }
+        for (direction, forward) in
+            [(gpui::NavigationDirection::Back, false), (gpui::NavigationDirection::Forward, true)]
+        {
+            let nav = target.clone();
+            surface = surface.on_mouse_up(MouseButton::Navigate(direction), move |_, _, cx| {
+                use crate::engine::PageCommand;
+                nav.engine.command(page, if forward { PageCommand::Forward } else { PageCommand::Back });
+                cx.stop_propagation();
+            });
+        }
+        let movement = target.clone();
+        let wheel = target.clone();
+        let leave = target.clone();
+        let down = target.clone();
+        surface
+            .on_mouse_move(move |ev, window, _| {
+                movement.pointer(PageInput::default(), ev.position, ev.pressed_button, ev.modifiers, window);
+            })
+            .on_hover(move |hover, window, _| {
+                if !*hover {
+                    leave.pointer(
+                        PageInput { kind: 3, ..Default::default() },
+                        window.mouse_position(),
+                        None,
+                        Modifiers::default(),
+                        window,
+                    );
+                }
+            })
+            .on_scroll(move |ev, window, cx| {
+                let delta = ev.delta.pixel_delta(px(40.));
+                let scale = window.scale_factor();
+                wheel.pointer(
+                    PageInput {
+                        kind: 4,
+                        dx: f32::from(delta.x) * scale,
+                        dy: f32::from(delta.y) * scale,
+                        ..Default::default()
+                    },
+                    ev.position,
+                    None,
+                    ev.modifiers,
+                    window,
+                );
+                cx.stop_propagation();
+            })
+            .on_key_down(move |ev, _, cx| {
+                let k = &ev.keystroke;
+                if paste_key(k) {
+                    if down.engine.page_engine_name(page) == "ladybird" {
+                        // Ladybird reads the system clipboard through its existing host IPC.
+                        let command = if k.modifiers.shift && k.key == "v" { "paste_plain" } else { "paste" };
+                        down.engine.context_command(page, command, "", (0, 0));
+                        cx.stop_propagation();
+                        return;
+                    }
+                    import_clipboard(&*down.engine, page, cx);
+                }
+                down.key(5, k);
+                // The Wayland backend inserts printable keys again through InputHandler
+                // unless the key was consumed. Keep shortcut resolution in GPUI.
+                if k.key_char.is_some() && !k.modifiers.control && !k.modifiers.alt && !k.modifiers.platform {
+                    cx.stop_propagation();
+                }
+            })
+            .on_key_up(move |ev, _, _| target.key(6, &ev.keystroke))
+            .into_any_element()
+    }
+}
+
+#[test]
+fn page_keys_use_chromium_codes() {
+    assert_eq!(key_code("a"), 65);
+    assert_eq!(key_code("f12"), 123);
+    assert_eq!(key_code("left"), 37);
+    assert_eq!(key_code("enter"), 13);
+    assert_eq!(key_code("ж"), 0);
+}
+
+/// Ozone needs the initial screen geometry before the GPUI window exists.
+/// Observe the current mode of the first output over a short-lived connection.
+pub(crate) fn screen_size() -> Option<(i32, i32, i32)> {
+    use wayland_client::{
+        Connection, Dispatch, QueueHandle, WEnum,
+        globals::{GlobalListContents, registry_queue_init},
+        protocol::{wl_output, wl_registry},
+    };
+    #[derive(Default)]
+    struct Screen {
+        mode: Option<(i32, i32)>,
+        rotated: bool,
+        scale: i32,
+    }
+    impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Screen {
+        fn event(
+            _: &mut Self,
+            _: &wl_registry::WlRegistry,
+            _: wl_registry::Event,
+            _: &GlobalListContents,
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+        }
+    }
+    impl Dispatch<wl_output::WlOutput, ()> for Screen {
+        fn event(
+            s: &mut Self,
+            _: &wl_output::WlOutput,
+            event: wl_output::Event,
+            _: &(),
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+            match event {
+                wl_output::Event::Scale { factor } => s.scale = factor,
+                wl_output::Event::Mode { flags: WEnum::Value(flags), width, height, .. }
+                    if flags.contains(wl_output::Mode::Current) && width > 0 && height > 0 =>
+                {
+                    s.mode = Some((width, height))
+                }
+                wl_output::Event::Geometry { transform: WEnum::Value(transform), .. } => {
+                    s.rotated = matches!(
+                        transform,
+                        wl_output::Transform::_90
+                            | wl_output::Transform::_270
+                            | wl_output::Transform::Flipped90
+                            | wl_output::Transform::Flipped270
+                    )
+                }
+                _ => {}
+            }
+        }
+    }
+    // An inherited socket belongs to the application connection.
+    if std::env::var_os("WAYLAND_SOCKET").is_some() {
+        return None;
+    }
+    let conn = Connection::connect_to_env().ok()?;
+    let (globals, mut queue) = registry_queue_init::<Screen>(&conn).ok()?;
+    let _output: wl_output::WlOutput = globals.bind(&queue.handle(), 1..=2, ()).ok()?;
+    let mut screen = Screen::default();
+    queue.roundtrip(&mut screen).ok()?;
+    let (w, h) = screen.mode?;
+    let (w, h) = if screen.rotated { (h, w) } else { (w, h) };
+    Some((w, h, screen.scale.max(1)))
+}
+
+thread_local! {
+    static CLIPBOARD: RefCell<Option<async_channel::Sender<String>>> = const {RefCell::new(None)};
+}
+
+/// GTK and Chromium operate on the UI thread, sometimes during a page callback.
+/// Publish their writes on the next turn rather than re-entering the GPUI app.
+pub(crate) fn copied(text: &str) {
+    CLIPBOARD.with_borrow(|tx| {
+        if let Some(tx) = tx {
+            let _ = tx.force_send(text.into());
+        }
+    });
+}
+
+pub(crate) fn install_clipboard(cx: &mut App) {
+    let (tx, rx) = async_channel::bounded(1);
+    CLIPBOARD.set(Some(tx));
+    openarc_chrome::embed::set_clipboard_sink(copied);
+    cx.spawn(async move |cx| {
+        while let Ok(text) = rx.recv().await {
+            cx.update(|cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(text)));
+        }
+    })
+    .detach();
+}
+
+use std::ops::Range;
+
+// Web content owns the field and its selection. Don't expose document text
+// (especially password fields) to the compositor. Only forward committed text.
+impl gpui::InputHandler for Target {
+    fn selected_text_range(&mut self, _: bool, _: &mut Window, _: &mut App) -> Option<gpui::UTF16Selection> {
+        Some(gpui::UTF16Selection { range: 0..0, reversed: false })
+    }
+
+    fn marked_text_range(&mut self, _: &mut Window, _: &mut App) -> Option<Range<usize>> {
+        let count = self.frames.marked.get();
+        (count != 0).then_some(0..count)
+    }
+
+    fn text_for_range(
+        &mut self,
+        _: Range<usize>,
+        _: &mut Option<Range<usize>>,
+        _: &mut Window,
+        _: &mut App,
+    ) -> Option<String> {
+        None
+    }
+
+    fn replace_text_in_range(&mut self, _: Option<Range<usize>>, text: &str, _: &mut Window, _: &mut App) {
+        self.frames.marked.set(0);
+        if !text.is_empty() {
+            self.frames.idle.set(0);
+            self.engine.page_input(self.page, &PageInput { kind: 7, text: text.into(), ..Default::default() });
+        }
+    }
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        _: Option<Range<usize>>,
+        text: &str,
+        _: Option<Range<usize>>,
+        _: &mut Window,
+        _: &mut App,
+    ) {
+        self.frames.marked.set(text.encode_utf16().count());
+    }
+    fn unmark_text(&mut self, _: &mut Window, _: &mut App) {
+        self.frames.marked.set(0);
+    }
+    fn bounds_for_range(&mut self, _: Range<usize>, window: &mut Window, _: &mut App) -> Option<Bounds<Pixels>> {
+        let bounds = self.bounds.get()?;
+        let point = window.mouse_position();
+        let origin = if bounds.contains(&point) { point } else { bounds.origin };
+        Some(Bounds::new(origin, gpui::size(px(1.), px(18.))))
+    }
+    fn character_index_for_point(&mut self, _: Point<Pixels>, _: &mut Window, _: &mut App) -> Option<usize> {
+        None
+    }
+}
+
+#[test]
+fn hiding_a_page_discards_its_texture_and_invalidates_outstanding_reads() {
+    let state = Frames::default();
+    let frame = ImageFrame::from_bgra(1, 1, vec![0; 4], Duration::ZERO).unwrap();
+    state.image.replace(Some(Arc::new(RenderImage::from_frames([frame]))));
+    state.pending.set(true);
+    state.pressed.set(Some(MouseButton::Left));
+    let ticket = state.generation.get();
+    state.hide();
+    assert_ne!(ticket, state.generation.get());
+    assert!(state.image.borrow().is_none());
+    assert!(!state.pending.get());
+    assert_eq!(state.pressed.get(), None);
+}

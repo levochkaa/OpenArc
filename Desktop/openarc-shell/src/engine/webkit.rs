@@ -159,6 +159,10 @@ impl WebKitEngine {
                 log::error!("{} does not run here", display_name());
                 return None;
             }
+            #[cfg(target_os = "linux")]
+            if crate::platform::is_wayland() {
+                openarc_webkit::set_clipboard_sink(crate::platform::wayland::copied);
+            }
             openarc_webkit::set_data_directory(&crate::launch::data_directory().to_string_lossy());
             openarc_webkit::set_download_directory_resolver(|key| {
                 let profile = match key {
@@ -529,6 +533,39 @@ impl PageEngine for WebKitEngine {
     fn set_bounds(&self, _page: PageId, _bounds: (i32, i32, i32, i32)) {
         #[cfg(not(target_os = "macos"))]
         openarc_webkit::set_bounds(_page, _bounds);
+    }
+
+    #[cfg(target_os = "linux")]
+    fn set_device_scale(&self, page: PageId, scale: f32) {
+        openarc_webkit::set_device_scale(page, scale);
+    }
+
+    #[cfg(target_os = "linux")]
+    fn request_frame(&self, page: PageId, done: Box<dyn FnOnce(Option<openarc_chrome::embed::PageFrame>)>) {
+        done(openarc_webkit::page_frame(page).map(|(width, height, bgra)| openarc_chrome::embed::PageFrame {
+            width,
+            height,
+            bgra,
+        }));
+    }
+
+    #[cfg(target_os = "linux")]
+    fn page_input(&self, page: PageId, input: &openarc_chrome::embed::PageInput) {
+        openarc_webkit::page_input(
+            page,
+            openarc_webkit::PageInput {
+                kind: input.kind,
+                x: input.x,
+                y: input.y,
+                dx: input.dx,
+                dy: input.dy,
+                button: input.button,
+                clicks: input.clicks,
+                modifiers: input.modifiers,
+                key_code: input.key_code,
+                text: &input.text,
+            },
+        );
     }
 
     /// Windows and Linux: the window's shortcuts reach the shell before the page, as the Chrome engine keeps them; the

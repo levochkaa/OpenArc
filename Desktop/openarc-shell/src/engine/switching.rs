@@ -882,6 +882,22 @@ impl PageEngine for PageEngines {
         engine.set_focus(page, focus);
     }
 
+    #[cfg(target_os = "linux")]
+    fn set_device_scale(&self, page: PageId, scale: f32) {
+        let (engine, page) = self.route(page);
+        engine.set_device_scale(page, scale);
+    }
+    #[cfg(target_os = "linux")]
+    fn request_frame(&self, page: PageId, done: Box<dyn FnOnce(Option<openarc_chrome::embed::PageFrame>)>) {
+        let (engine, page) = self.route(page);
+        engine.request_frame(page, done);
+    }
+    #[cfg(target_os = "linux")]
+    fn page_input(&self, page: PageId, input: &openarc_chrome::embed::PageInput) {
+        let (engine, page) = self.route(page);
+        engine.page_input(page, input);
+    }
+
     fn set_bounds(&self, page: PageId, bounds: (i32, i32, i32, i32)) {
         let (engine, page) = self.route(page);
         engine.set_bounds(page, bounds);

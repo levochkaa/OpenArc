@@ -554,6 +554,15 @@ pub trait PageEngine {
     fn set_focus(&self, page: PageId, focus: bool);
     /// Places a page's own window inside its parent, in device pixels, where the platform needs it.
     fn set_bounds(&self, page: PageId, bounds: (i32, i32, i32, i32));
+    #[cfg(target_os = "linux")]
+    fn set_device_scale(&self, _page: PageId, _scale: f32) {}
+    #[cfg(target_os = "linux")]
+    fn request_frame(&self, _page: PageId, done: Box<dyn FnOnce(Option<openarc_chrome::embed::PageFrame>)>) {
+        done(None);
+    }
+    #[cfg(target_os = "linux")]
+    fn page_input(&self, _page: PageId, _input: &openarc_chrome::embed::PageInput) {}
+
     fn close(&self, page: PageId);
     /// Puts a page the engine opened itself ([`PageEvent::Opened`]) into `parent`.
     ///
@@ -1530,6 +1539,20 @@ impl PageEngine for EmbeddedChromeEngine {
         openarc_native::on_message_loop(move || openarc_chrome::embed::set_focus(page, focus));
         #[cfg(not(windows))]
         openarc_chrome::embed::set_focus(page, focus);
+    }
+
+    #[cfg(target_os = "linux")]
+    fn set_device_scale(&self, page: PageId, scale: f32) {
+        openarc_chrome::embed::page_scale(page, scale);
+    }
+
+    #[cfg(target_os = "linux")]
+    fn request_frame(&self, page: PageId, done: Box<dyn FnOnce(Option<openarc_chrome::embed::PageFrame>)>) {
+        openarc_chrome::embed::request_frame(page, done);
+    }
+    #[cfg(target_os = "linux")]
+    fn page_input(&self, page: PageId, input: &openarc_chrome::embed::PageInput) {
+        openarc_chrome::embed::page_input(page, input);
     }
 
     fn set_bounds(&self, page: PageId, bounds: (i32, i32, i32, i32)) {

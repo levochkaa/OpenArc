@@ -194,7 +194,7 @@ class Linux(Driver):
     def launch_browser(self, engine_flag: str) -> None:
         gtk = "GDK_SCALE=2 GDK_DPI_SCALE=0.5 " if self.gtk_scale == 2 and self.engine == "webkit" else ""
         ssh(f"export OPENARC_TEST_RUN={self.token}; "
-            f"cd {REMOTE}/linux && env {gtk}DISPLAY={DISPLAY} NODEVICE_SELECT=1 OPENARC_DATA_DIR={DATA} "
+            f"cd {REMOTE}/linux && env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET {gtk}DISPLAY={DISPLAY} NODEVICE_SELECT=1 OPENARC_DATA_DIR={DATA} "
             f"GTK_IM_MODULE=ibus IBUS_ADDRESS=unix:path={IBUS} XMODIFIERS=@im=ibus "
             # Every engine finds the build host's sound server (WSLg's, which plays on the laptop) through the runtime
             # folder: pointed at none, the run makes no sound. WebKitGTK's GStreamer plays into its stand-in sink, in

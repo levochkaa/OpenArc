@@ -99,7 +99,7 @@ impl BrowserWindow {
         })
         .detach();
         // A page's own window (Windows, Linux) keeps Control's release from the window: the keyboard's state tells.
-        if crate::platform::PAGES_COVER_THE_WINDOW && openarc_native::control_down().is_some() {
+        if crate::platform::pages_cover_the_window() && openarc_native::control_down().is_some() {
             cx.spawn_in(window, async move |this, cx| {
                 loop {
                     cx.background_executor().timer(std::time::Duration::from_millis(30)).await;

@@ -280,7 +280,13 @@ impl BrowserWindow {
             Choice::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
             Choice::CopyImage => engine.context_command(page, "copy_image", "", at),
             Choice::SaveImage(url) => engine.context_command(page, "save_image", &url, at),
-            Choice::Command(command) => engine.context_command(page, command, "", at),
+            Choice::Command(command) => {
+                #[cfg(target_os = "linux")]
+                if crate::platform::is_wayland() && matches!(command, "paste" | "paste_plain") {
+                    crate::platform::wayland::import_clipboard(engine, page, cx);
+                }
+                engine.context_command(page, command, "", at)
+            }
             Choice::Chrome(key) => engine.context_command(page, "menu_item", &key, at),
             Choice::Replace(word) => engine.context_command(page, "replace_misspelling", &word, at),
             Choice::AddToDictionary(word) => engine.context_command(page, "add_to_dictionary", &word, at),

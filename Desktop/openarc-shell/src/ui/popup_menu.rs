@@ -17,7 +17,7 @@ use gpui::{
     AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Context, FocusHandle, Font, FontWeight,
     InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, ParentElement as _, Pixels, Point, Render, Rgba,
     SharedString, StatefulInteractiveElement as _, Styled as _, TextRun, Window, WindowBackgroundAppearance,
-    WindowBounds, WindowHandle, WindowKind, WindowOptions, div, point, px, size,
+    WindowBounds, WindowHandle, WindowOptions, div, point, px, size,
 };
 use openarc_native::MenuItem;
 
@@ -212,12 +212,26 @@ fn text_width(text: &str, font_size: f32, weight: FontWeight, window: &mut Windo
 }
 
 thread_local! {
+    #[cfg(target_os = "linux")]
+    static WAYLAND_MENU: RefCell<std::rc::Weak<MenuRoot>> = const { RefCell::new(std::rc::Weak::new()) };
     /// The top level of the menu shown, by title, for the control file's `state`.
     static SHOWN: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
     /// How many menus have opened: the latest one's number.
     static OPENED: Cell<u64> = const { Cell::new(0) };
     /// The latest menu as a click outside it closes it: its place and when it lost the keyboard.
     static LEFT: Cell<Option<(MenuPlace, Instant)>> = const { Cell::new(None) };
+}
+
+/// An ungrabbed Wayland popup keeps mouse presses outside the menu in its owner.
+#[cfg(target_os = "linux")]
+pub(super) fn dismiss_menu(cx: &mut App) {
+    if let Some(root) = WAYLAND_MENU.take().upgrade() {
+        if root.answer.borrow().is_none() {
+            return;
+        }
+        LEFT.set(Some((root.place, Instant::now())));
+        root.finish(None, cx);
+    }
 }
 
 /// The titles of the menu shown (separators as "-"), if one is.
@@ -257,13 +271,15 @@ struct MenuRoot {
 impl MenuRoot {
     /// Gives the choice and closes every window of the menu once the update that chose has ended.
     fn finish(self: &Rc<Self>, choice: Option<usize>, cx: &mut App) {
-        SHOWN.with(|shown| shown.borrow_mut().take());
+        if self.number == OPENED.get() {
+            SHOWN.with(|shown| shown.borrow_mut().take());
+        }
         if let Some(answer) = self.answer.borrow_mut().take() {
             answer.try_send(choice).ok();
         }
         let windows = std::mem::take(&mut *self.windows.borrow_mut());
         cx.defer(move |cx| {
-            for handle in windows {
+            for handle in windows.into_iter().rev() {
                 handle.update(cx, |_, window, _| window.remove_window()).ok();
             }
         });
@@ -369,7 +385,9 @@ impl MenuPanel {
                         panel.highlighted = None;
                         panel.move_highlight(true);
                         window.focus(&panel.focus, cx);
-                        window.activate_window();
+                        if !super::wayland_popups() {
+                            window.activate_window();
+                        }
                         cx.notify();
                     })
                     .ok();
@@ -418,14 +436,15 @@ impl MenuPanel {
             .update(cx, |panel, window, cx| {
                 panel.close_child(cx);
                 window.focus(&panel.focus, cx);
-                window.activate_window();
+                if !super::wayland_popups() {
+                    window.activate_window();
+                }
                 cx.notify();
             })
             .ok();
     }
 
-    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let keystroke = &event.keystroke;
+    fn key_down(&mut self, keystroke: &gpui::Keystroke, window: &mut Window, cx: &mut Context<Self>) {
         match keystroke.key.as_str() {
             "down" => self.move_highlight(true),
             "up" => self.move_highlight(false),
@@ -492,7 +511,7 @@ impl MenuPanel {
         if self.highlighted != Some(position) {
             // The pointer back in a menu whose submenu has the keyboard: the keyboard comes back with it, so closing
             // the submenu leaves the menu active, not the window under it.
-            if self.child.is_some() && !window.is_window_active() {
+            if self.child.is_some() && !super::wayland_popups() && !window.is_window_active() {
                 window.activate_window();
                 window.focus(&self.focus, cx);
             }
@@ -606,7 +625,9 @@ impl Render for MenuPanel {
         div()
             .id("menu")
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(Self::key_down))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                this.key_down(&event.keystroke, window, cx);
+            }))
             .on_modifiers_changed(cx.listener(|this, event: &gpui::ModifiersChangedEvent, _, cx| {
                 if this.alt_held != event.modifiers.alt {
                     this.alt_held = event.modifiers.alt;
@@ -671,6 +692,8 @@ fn open_panel(
     };
     if let Some(screen) = screen {
         height = height.min(f32::from(screen.size.height) - 16.);
+    }
+    if let Some(screen) = screen.filter(|_| !super::wayland_popups()) {
         if selected.is_some() {
             origin.x = origin.x.min(screen.right() - px(width));
             origin.y = origin.y.min(screen.bottom() - px(height));
@@ -698,7 +721,7 @@ fn open_panel(
         display_id: display.map(|display| display.id()),
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, size(px(width), px(height))))),
         titlebar: None,
-        kind: WindowKind::PopUp,
+        kind: super::popup_kind(window, at, origin, parent_width),
         focus,
         show: true,
         is_movable: false,
@@ -707,6 +730,8 @@ fn open_panel(
         // Windows' menus stand on acrylic: the window clears to nothing and the system draws the backdrop.
         window_background: if cfg!(target_os = "windows") {
             WindowBackgroundAppearance::MicaBackdrop
+        } else if super::wayland_popups() {
+            WindowBackgroundAppearance::Transparent
         } else {
             WindowBackgroundAppearance::Opaque
         },
@@ -762,7 +787,7 @@ fn open_panel(
                 focus: focus_handle,
                 pressed: None,
                 opened: Instant::now(),
-                origin,
+                origin: if super::wayland_popups() { Point::default() } else { origin },
                 alt_held,
             };
             if focus && parent.is_some() {
@@ -774,7 +799,27 @@ fn open_panel(
     match opened {
         Ok(handle) => {
             listed.windows.borrow_mut().push(handle.into());
-            if focus {
+            #[cfg(target_os = "linux")]
+            if parent.is_none() && super::wayland_popups() {
+                WAYLAND_MENU.set(Rc::downgrade(&listed));
+                handle
+                    .update(cx, |_, _, cx| {
+                        cx.observe_window_activation(window, |panel, owner, cx| {
+                            if !owner.is_window_active() {
+                                panel.root.finish(None, cx);
+                            }
+                        })
+                        .detach();
+                        cx.on_release(|panel, cx| {
+                            if panel.root.answer.borrow().is_some() {
+                                panel.root.finish(None, cx);
+                            }
+                        })
+                        .detach();
+                    })
+                    .ok();
+            }
+            if focus && !super::wayland_popups() {
                 // The page a right click opened the menu from may take the keyboard back as it handles the click's
                 // release (Windows): the menu takes it again once that is done.
                 cx.spawn(async move |cx| {
@@ -816,6 +861,10 @@ pub(crate) async fn show(
     if closed_by_this_click(place) {
         return None;
     }
+    #[cfg(target_os = "linux")]
+    if let Some(previous) = WAYLAND_MENU.take().upgrade() {
+        cx.update(|cx| previous.finish(None, cx));
+    }
     let number = OPENED.get() + 1;
     OPENED.set(number);
     let (sender, receiver) = async_channel::bounded(1);
@@ -826,7 +875,7 @@ pub(crate) async fn show(
             .update(cx, |_, window, cx| {
                 let dark =
                     matches!(window.appearance(), gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark);
-                let origin = window.bounds().origin;
+                let origin = if super::wayland_popups() { Point::default() } else { window.bounds().origin };
                 let root = Rc::new(MenuRoot {
                     number,
                     place,
@@ -846,6 +895,24 @@ pub(crate) async fn show(
         SHOWN.with(|shown| shown.borrow_mut().take());
         return None;
     }
+    // Wayland keeps keyboard focus on the owner for popups opened after a click.
+    // Route its keys to the innermost panel for the lifetime of this menu only.
+    #[cfg(target_os = "linux")]
+    let _keys = super::wayland_popups().then(|| {
+        cx.update(|cx| {
+            cx.intercept_keystrokes(move |event, window, cx| {
+                if window.window_handle() != owner || OPENED.get() != number {
+                    return;
+                }
+                let Some(root) = WAYLAND_MENU.with_borrow(std::rc::Weak::upgrade) else { return };
+                let panel = root.windows.borrow().last().and_then(|handle| handle.downcast::<MenuPanel>());
+                if let Some(panel) = panel {
+                    panel.update(cx, |panel, window, cx| panel.key_down(&event.keystroke, window, cx)).ok();
+                    cx.stop_propagation();
+                }
+            })
+        })
+    });
     receiver.recv().await.ok().flatten()
 }
 

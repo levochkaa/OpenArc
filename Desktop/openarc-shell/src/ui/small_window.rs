@@ -1092,7 +1092,7 @@ impl SmallWindow {
                 popup.update(cx, |_, popup, _| popup.resize(size)).ok();
             }
         });
-        let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
+        let popup = if crate::platform::pages_cover_the_window() {
             BrowserWindow::open_command_bar_popup(&bar, (x, y, width), window, cx)
         } else {
             window.focus(&bar.focus_handle(cx), cx);
@@ -1741,6 +1741,7 @@ impl Render for SmallWindow {
         }
         div()
             .id("browser.peek")
+            .when(crate::ui::wayland_popups(), crate::ui::menu_owner)
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus_handle)
             .size_full()

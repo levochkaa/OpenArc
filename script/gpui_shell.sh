@@ -621,7 +621,7 @@ $(linux_guard smoke run "$display")
     test -S \$bus || { echo 'Private session bus did not start. Run linux-stop.' >&2; exit 1; }
     # Mesa's device-select Vulkan layer waits on WSLg's Wayland socket forever while GPUI picks its GPU for an X
     # display; GPUI needs no device selection.
-    env DISPLAY=$display NODEVICE_SELECT=1 DBUS_SESSION_BUS_ADDRESS=unix:path=\$bus \
+    env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET DISPLAY=$display NODEVICE_SELECT=1 DBUS_SESSION_BUS_ADDRESS=unix:path=\$bus \
       OPENARC_DATA_DIR=\$HOME/$REMOTE_ROOT/data setsid -f sh -c '$(cat "$ROOT_DIR/script/gpui_shell/linux_session.sh")' \
       sh ./openarc --no-activate \
       --openarc-shell-log=debug --openarc-shell-log-file=$LINUX_DIR/openarc-shell.log $forwarded >/dev/null 2>&1

@@ -586,6 +586,7 @@ impl Render for SettingsWindow {
         let scroll = self.scrolls.entry(pane).or_default().clone();
         div()
             .id("browser.settings")
+            .when(crate::ui::wayland_popups(), crate::ui::menu_owner)
             // Close Tab's and Close Window's keys close Settings, but while a shortcut is being recorded, which
             // takes the keys itself.
             .on_action(cx.listener(|this, _: &CloseTab, window, cx| this.close_by_key(window, cx)))

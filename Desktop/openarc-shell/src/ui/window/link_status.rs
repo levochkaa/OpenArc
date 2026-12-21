@@ -60,6 +60,10 @@ pub(in crate::ui) fn pointer_in(window: &Window) -> Option<gpui::Point<Pixels>> 
     }
     #[cfg(not(target_os = "macos"))]
     {
+        #[cfg(target_os = "linux")]
+        if crate::platform::is_wayland() {
+            return Some(window.mouse_position());
+        }
         let origin = window.bounds().origin;
         let scale = f64::from(window.scale_factor()).max(0.1);
         let (x, y) = openarc_native::overlay::pointer()?;

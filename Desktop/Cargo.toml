@@ -13,7 +13,7 @@ publish = false
 anyhow = "1.0.86"
 async-channel = "2.5.0"
 gpui = { path = "../ThirdParty/gpui/gpui" }
-gpui_platform = { path = "../ThirdParty/gpui/gpui_platform", features = ["font-kit", "x11"] }
+gpui_platform = { path = "../ThirdParty/gpui/gpui_platform", features = ["font-kit", "wayland", "x11"] }
 jiff = "0.2"
 log = "0.4"
 openarc-chrome = { path = "openarc-chrome" }

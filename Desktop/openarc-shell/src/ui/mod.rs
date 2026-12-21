@@ -92,6 +92,86 @@ pub(crate) fn keys(text: String) -> &'static str {
 /// The windows' application id: their X11 class on Linux, which the desktop file's `StartupWMClass` names.
 pub(crate) const APP_ID: &str = "openarc";
 
+fn wayland_popups() -> bool {
+    #[cfg(target_os = "linux")]
+    return crate::platform::is_wayland();
+    #[cfg(not(target_os = "linux"))]
+    false
+}
+
+/// A popup whose origin is in its immediate parent's coordinates. Wayland lets
+/// the compositor slide it back on screen, since clients have no global origin.
+fn popup_kind(
+    window: &gpui::Window,
+    at: gpui::Point<gpui::Pixels>,
+    origin: gpui::Point<gpui::Pixels>,
+    parent_width: Option<gpui::Pixels>,
+) -> gpui::WindowKind {
+    if !wayland_popups() {
+        return gpui::WindowKind::PopUp;
+    }
+    gpui::WindowKind::AnchoredPopup(wayland_popup(window.window_handle(), at, origin, parent_width))
+}
+
+fn wayland_popup(
+    parent: gpui::AnyWindowHandle,
+    at: gpui::Point<gpui::Pixels>,
+    origin: gpui::Point<gpui::Pixels>,
+    parent_width: Option<gpui::Pixels>,
+) -> gpui::popup::PopupOptions {
+    use gpui::popup::{PopupAnchor, PopupConstraintAdjustment, PopupGravity, PopupOptions};
+    use gpui::{Bounds, px, size};
+
+    let mut anchor_rect = Bounds::new(at, size(px(1.), px(1.)));
+    let mut anchor = PopupAnchor::TopLeft;
+    let mut constraint_adjustment = PopupConstraintAdjustment::SLIDE_X | PopupConstraintAdjustment::SLIDE_Y;
+    if let Some(width) = parent_width {
+        // Flip a submenu across the full width of its parent at the right screen edge.
+        anchor_rect.origin.x -= width;
+        anchor_rect.size.width = width;
+        anchor = PopupAnchor::TopRight;
+        constraint_adjustment |= PopupConstraintAdjustment::FLIP_X;
+    }
+    PopupOptions {
+        parent,
+        anchor_rect,
+        anchor,
+        gravity: PopupGravity::BottomRight,
+        constraint_adjustment,
+        offset: origin - at,
+        // These windows can open after mouse-up, when a grab is no longer valid.
+        grab: false,
+    }
+}
+
+#[test]
+fn wayland_places_popups_relative_to_the_control_and_flips_only_submenus() {
+    use gpui::{
+        WindowHandle, WindowId, point,
+        popup::{PopupAnchor, PopupConstraintAdjustment},
+        px,
+    };
+    let parent = WindowHandle::<window::BrowserWindow>::new(WindowId::from(1_u64)).into();
+    let at = point(px(200.), px(50.));
+    let origin = point(px(180.), px(-5.));
+    let picker = wayland_popup(parent, at, origin, None);
+    assert_eq!(picker.parent, parent);
+    assert_eq!(picker.anchor_rect.origin + picker.offset, origin);
+    assert!(!picker.grab);
+    assert!(!picker.constraint_adjustment.contains(PopupConstraintAdjustment::FLIP_X));
+    let submenu = wayland_popup(parent, at, at, Some(px(192.)));
+    assert_eq!(submenu.anchor, PopupAnchor::TopRight);
+    assert_eq!(submenu.anchor_rect.left(), px(8.));
+    assert_eq!(submenu.anchor_rect.right(), at.x);
+    assert!(submenu.constraint_adjustment.contains(PopupConstraintAdjustment::FLIP_X));
+}
+
+fn menu_owner<T: gpui::InteractiveElement>(element: T) -> T {
+    #[cfg(target_os = "linux")]
+    let element = element.capture_any_mouse_down(|_, _, cx| popup_menu::dismiss_menu(cx));
+    element
+}
+
 /// Some Linux window managers substitute "Unnamed Window" for an empty title.
 fn window_title(title: &str) -> &str {
     if cfg!(target_os = "linux") && title.trim().is_empty() { "OpenArc" } else { title }
@@ -99,6 +179,10 @@ fn window_title(title: &str) -> &str {
 
 /// Binds the shell's keys and sets its menus.
 pub fn install(cx: &mut App) {
+    #[cfg(target_os = "linux")]
+    if crate::platform::is_wayland() {
+        crate::platform::wayland::install_clipboard(cx);
+    }
     // Windows: the process and its windows take OpenArc's AppUserModelID before any window opens, so the taskbar
     // groups them with the installer's shortcuts and notifications carry the app's name and, from the release's
     // PNG beside the program, its icon (GPUI registers the AppUserModelID with both).

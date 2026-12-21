@@ -2,6 +2,7 @@
 # On an isolated, 1600×1000 1× desktop without a window manager, start a fresh English
 # parity session on Green. Opening Profiles must not reroute the next tab's native child.
 set -euo pipefail
+unset WAYLAND_DISPLAY WAYLAND_SOCKET
 export DISPLAY="${1:?private display required}"
 out=${2:?screenshot directory required}
 site=${3:-http://openarc-parity.localhost:47731}

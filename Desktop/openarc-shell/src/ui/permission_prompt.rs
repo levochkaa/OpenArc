@@ -297,7 +297,7 @@ impl Permissions {
             let view = cx.new(|_| {
                 PermissionPrompt::new(prompt, &request.origin, request.kinds.clone(), Theme::for_window(window))
             });
-            let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
+            let popup = if crate::platform::pages_cover_the_window() {
                 let (x, y) = (origin.x + INSET, origin.y + INSET);
                 let options = WindowOptions {
                     display_id: window.display(cx).map(|display| display.id()),
