@@ -805,6 +805,7 @@ impl BrowserWindow {
     }
 
     fn view_history(&mut self, _: &ViewHistory, window: &mut Window, cx: &mut Context<Self>) {
+        self.dismiss_startup_bar(window, cx);
         self.open_in_new_tab(HISTORY_URL, window, cx);
     }
 

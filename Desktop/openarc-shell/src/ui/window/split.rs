@@ -665,7 +665,9 @@ impl BrowserWindow {
             // A note's pane shows its editor under the pane's bar.
             let page = page.or_else(|| {
                 let size = gpui::size(page_width, page_height);
-                self.note_element(tab_id, size, cx).or_else(|| self.easel_element(tab_id, size, cx))
+                self.history_element(tab_id)
+                    .or_else(|| self.note_element(tab_id, size, cx))
+                    .or_else(|| self.easel_element(tab_id, size, cx))
             });
             let placeholder = is_placeholder(tab_id);
             // Pane frames start at the top left for either orientation. Only its bar makes room

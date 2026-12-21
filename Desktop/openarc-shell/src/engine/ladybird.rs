@@ -244,6 +244,22 @@ pub fn started() {
     content_blocker_changed();
 }
 
+// load_html loses the original scheme URL on traversal and reports about:srcdoc.
+// Keep a distinct, empty document in the back/forward list. Visits never reach it.
+const HISTORY_DOCUMENT: &str = "data:text/html,%3Cmeta%20name%3Dopenarc-history%3E";
+
+pub(super) fn document_url(url: &str) -> &str {
+    if super::history_url(url) { HISTORY_DOCUMENT } else { url }
+}
+
+pub(super) fn display_url(url: String) -> String {
+    if url == HISTORY_DOCUMENT {
+        "openarc://history/".into()
+    } else {
+        openarc_core::web::internal_urls::chrome_engine_display_url(url)
+    }
+}
+
 #[cfg(target_os = "macos")]
 pub struct LadybirdEngine;
 
@@ -258,12 +274,12 @@ impl PageEngine for LadybirdEngine {
         // A transfer can outlive the tab. Pass its explicit owner even for the primary store.
         let profile = crate::profiles::directory(crate::profiles::WINDOW_PROFILE);
         // SAFETY: the caller vouches for `parent`.
-        unsafe { openarc_chrome::create_ladybird_page(parent, url, hidden, profile.as_deref(), false) }
+        unsafe { openarc_chrome::create_ladybird_page(parent, document_url(url), hidden, profile.as_deref(), false) }
     }
 
     unsafe fn create_private_page(&self, parent: *mut c_void, url: &str, hidden: bool) -> Option<PageId> {
         // SAFETY: the caller vouches for `parent`.
-        let page = unsafe { openarc_chrome::create_ladybird_page(parent, url, hidden, None, true) };
+        let page = unsafe { openarc_chrome::create_ladybird_page(parent, document_url(url), hidden, None, true) };
         if let Some(page) = page {
             crate::userscripts::note_private_page(page);
         }
@@ -281,7 +297,7 @@ impl PageEngine for LadybirdEngine {
 
     /// Ladybird takes the address as it is: its layer answers `openarc://` itself.
     fn load(&self, page: PageId, url: &str) {
-        openarc_chrome::load_url(page, url);
+        openarc_chrome::load_url(page, document_url(url));
     }
 
     fn command(&self, page: PageId, command: PageCommand) {
@@ -414,6 +430,16 @@ mod tests {
         match page {
             SchemePage::Html(status, html) => (status, html),
             SchemePage::Taken => panic!("taken"),
+        }
+    }
+
+    #[test]
+    fn history_has_a_distinct_address_on_traversal() {
+        for url in ["openarc://history/", "chrome://history"] {
+            assert_eq!(display_url(document_url(url).to_owned()), "openarc://history/");
+        }
+        for url in ["about:srcdoc", "data:text/html,hello", "https://history/"] {
+            assert_eq!(display_url(document_url(url).to_owned()), url);
         }
     }
 

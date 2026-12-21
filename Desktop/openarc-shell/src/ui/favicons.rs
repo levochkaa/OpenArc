@@ -47,7 +47,7 @@ static PROFILE_STORES: std::sync::Mutex<Option<HashMap<String, Arc<CoreHistorySt
 
 /// The history of a profile: the window's own, or another profile's, made on first use. None for a profile that is
 /// unknown or retired, which must not fall back to the window's history.
-fn profile_store(profile: &str) -> Option<Arc<CoreHistoryStore>> {
+pub(super) fn profile_store(profile: &str) -> Option<Arc<CoreHistoryStore>> {
     if profile == crate::profiles::WINDOW_PROFILE {
         return STORE.get().cloned();
     }

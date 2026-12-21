@@ -2110,16 +2110,24 @@ class SmokeTest:
         if self.options.only and "page-load-js-navigation" not in self.options.only:
             self.instance.cli("navigate", "--tab", self.start_tab(), wanted[1])
 
+        # A renderer can announce the next title before the previous address changes.
+        # Matching just URLs would miss two entries both titled "Smoke Two".
+        expected = dict(zip(wanted, ["Smoke One", "Smoke Two"]))
+        observed = {}
+
         def listed():
-            urls = {page["url"] for page in self.instance.cli("history", "--limit", "100") or []}
-            return urls if all(url in urls for url in wanted) else None
+            nonlocal observed
+            rows = self.instance.cli("history", "--limit", "100") or []
+            observed = {page["url"]: page.get("title") for page in rows if page["url"] in expected}
+            return {page["url"] for page in rows} if observed == expected else None
 
         urls = wait_until(listed, 15, 1)
         details = {"method": "`openarc history` (OpenArc's history: this session's pages and the engine's History "
                              "database) lists both fixture pages; on the Chrome engine the copy's profile History "
                              "database, which the history page reads, has them too"}
+        details["fixture_titles"] = observed
         if not urls:
-            raise CheckFailed("`openarc history` does not list the visited fixture pages", details)
+            raise CheckFailed("`openarc history` does not pair each fixture address with its title", details)
         details["cli"] = sorted(url for url in urls if url.startswith(prefix))
         evidence = "`openarc history` lists index.html and two.html"
         if reason := self.lacks("chromium-history"):

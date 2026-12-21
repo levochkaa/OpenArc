@@ -2759,6 +2759,26 @@ def verify_engine(driver, state, wanted, previous=None):
     return problems
 
 
+def history_view_steps(driver: Driver, open_location, prefix: str) -> list[Step]:
+    """A matching URL or a placeholder title alone cannot prove that History is usable."""
+    site = driver.site
+
+    def visit():
+        driver.take_keyboard()
+        driver.type_text("blue.html")
+        driver.key("Return")
+
+    history = dict(shown="History", command_bar=False, url=lambda url: (url or "").rstrip("/") == "openarc://history")
+    return [
+        (prefix + "history-source", open_location(f"{site}/blue.html"), dict(shown="Blue")),
+        (prefix + "history-next", open_location(f"{site}/green.html"), dict(shown="Green")),
+        (prefix + "openarc-page", open_location("openarc://history"), history),
+        (prefix + "history-visit", visit, dict(shown="Blue", url=f"http://{site}/blue.html")),
+        (prefix + "history-back", lambda: driver.key("alt+Left"), history),
+        (prefix + "history-forward", lambda: driver.key("alt+Right"), dict(shown="Blue", url=f"http://{site}/blue.html")),
+    ]
+
+
 def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
     """Ladybird beside the Chrome engine (docs/engine-switching.md): the tabs move to it at their address and back, and
     its pages do what the Mac app's Ladybird pages do: the app's openarc:// pages, find, kept sign-ins, dialogs, the
@@ -2894,6 +2914,7 @@ def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
         ("ladybird-history", lambda: driver.command("page-devtools Page.getNavigationHistory {}"), history),
         ("ladybird-shortcut", lambda: driver.page_shortcut(0.6, 0.5, "ctrl+t"), dict(command_bar=True)),
         ("ladybird-shortcut-closed", lambda: (driver.key("Escape"), driver.release_front()), dict(command_bar=False)),
+        *history_view_steps(driver, open_location, "ladybird-"),
         ("ladybird-direct-download", direct_download, direct_download_finished),
         ("ladybird-internal-page", open_location("openarc://extensions"),
          shown_on_ladybird(lambda title: "Ladybird" in title)),
@@ -3246,8 +3267,7 @@ def webview_scenario(driver: Driver) -> list[Step]:
         ("shortcut-from-page", shortcut_from_page, dict(command_bar=True)),
         ("shortcut-closed", lambda: (driver.key("Escape"), driver.release_front()), dict(command_bar=False)),
         # The app's own pages, the page's source, zoom, and the agent's DevTools methods.
-        ("openarc-page", open_location("openarc://history"),
-         dict(shown=lambda title: "Not Available" in (title or ""))),
+        *history_view_steps(driver, open_location, ""),
         ("view-source", open_location(f"view-source:http://{site}/blue.html"),
          dict(url=lambda url: (url or "").startswith("view-source:"))),
         ("zoom-page", open_location(f"{site}/article.html"), dict(shown=lambda title: (title or "").startswith("A Long"))),

@@ -27,6 +27,12 @@ pub use webkit::WebKitEngine;
 
 pub type PageId = u64;
 
+pub(crate) fn history_url(url: &str) -> bool {
+    !url.starts_with("https:")
+        && !url.starts_with("http:")
+        && openarc_core::web::internal_urls::internal_url_host(url.to_owned()).as_deref() == Some("history")
+}
+
 pub use openarc_chrome::{Download, DownloadState, Notification};
 
 /// A script that answers the image at `url` as base64 (empty when it cannot): the page's own loaded picture drawn into
@@ -973,6 +979,9 @@ impl ChromeEngine {
         match event {
             Chrome::Created(page) => PageEvent::Created(page),
             // Chromium's own pages show under openarc://, as the AppKit interface's tabs show them.
+            Chrome::AddressChanged(page, url) if page & LADYBIRD_PAGE_TAG != 0 => {
+                PageEvent::AddressChanged(page, ladybird::display_url(url))
+            }
             Chrome::AddressChanged(page, url) => PageEvent::AddressChanged(page, chrome_display_url(url)),
             Chrome::TitleChanged(page, title) => PageEvent::TitleChanged(page, title),
             Chrome::FaviconChanged(page, url) => PageEvent::FaviconChanged(page, url),

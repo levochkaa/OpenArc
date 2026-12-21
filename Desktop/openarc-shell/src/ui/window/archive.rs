@@ -462,7 +462,7 @@ fn activate_owner(owner: WindowHandle<BrowserWindow>, cx: &mut gpui::App) {
     });
 }
 
-fn adjacent(selected: Option<usize>, count: usize, down: bool) -> Option<usize> {
+pub(super) fn adjacent(selected: Option<usize>, count: usize, down: bool) -> Option<usize> {
     let last = count.checked_sub(1)?;
     Some(match (selected, down) {
         (None, true) => 0,

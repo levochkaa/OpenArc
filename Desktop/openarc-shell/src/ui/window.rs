@@ -228,6 +228,8 @@ fn reserve_shortcuts(view: &NativeView) {
         view.reserve_action::<AddSplitView>();
         view.reserve_action::<CloseSplitPane>();
         view.reserve_action::<CaptureArea>();
+        // A focused Ladybird view otherwise consumes Command-Y on a plain page.
+        view.reserve_action::<menu_commands::ViewHistory>();
     }
     view.reserve_action::<crate::ui::tab_switcher::ShowNextTab>();
     view.reserve_action::<crate::ui::tab_switcher::ShowPreviousTab>();
@@ -431,6 +433,7 @@ mod floating_panel;
 mod folder_preview;
 mod gesture_check;
 mod header;
+mod history;
 mod import;
 mod issue;
 mod library;
@@ -835,6 +838,7 @@ pub struct BrowserWindow {
     /// The profile's notes, and the editors of the note tabs on screen (`window/notes.rs`).
     notes: crate::notes::NotesStore,
     notes_state: notes::NotesState,
+    history_tabs: HashMap<String, history::HistoryTab>,
     /// The app's Easels, and the editors of the Easel tabs on screen (`window/easels.rs`).
     easels: std::rc::Rc<std::cell::RefCell<crate::easels::EaselStore>>,
     easels_state: easels::EaselsState,
@@ -996,6 +1000,7 @@ impl BrowserWindow {
         let mut this = Self {
             notes,
             notes_state: Default::default(),
+            history_tabs: Default::default(),
             easels: std::rc::Rc::new(std::cell::RefCell::new(crate::easels::EaselStore::new(
                 if opening.incognito || opening.blank { None } else { crate::easels::directory() },
             ))),
@@ -1435,7 +1440,10 @@ impl BrowserWindow {
 
     fn show_pages(&mut self, selected: Option<PageId>, others: Vec<PageId>) {
         for (page, hidden) in page_visibility_changes(self.shown_page, &self.pane_pages, selected, &others) {
-            if let Some(live) = self.tabs_by_page.get(&page).and_then(|tab| self.pages.get(tab)) {
+            if let Some(tab) = self.tabs_by_page.get(&page)
+                && let Some(live) = self.pages.get(tab)
+            {
+                let hidden = hidden || self.shows_editor(tab);
                 self.engine.set_hidden(page, hidden);
                 if hidden {
                     live.surface.hide();
@@ -1472,6 +1480,7 @@ impl BrowserWindow {
             self.dismiss_find_bar(cx);
             self.clear_link_status(cx);
             self.show_pages(None, Vec::new());
+            self.history_tabs.clear();
             cx.notify();
             return;
         };
@@ -1518,6 +1527,7 @@ impl BrowserWindow {
             }
         }
         self.show_pages(page, pane_pages);
+        self.sync_history_tabs(window, cx);
         self.sync_note_editors(window, cx);
         self.sync_easel_editors(window, cx);
         self.sync_boost_editor(window, cx);
@@ -1831,6 +1841,11 @@ impl BrowserWindow {
             return;
         }
         if let Some(tab) = self.session.tab(tab) {
+            // Ladybird reports the next title before committing its address. It sends
+            // both again after loading, when the title belongs to the committed page.
+            if tab.loading && self.engine.page_engine_name(page) == "ladybird" {
+                return;
+            }
             favicons::note_visit(&self.page_profile(page), &tab.display_title(), tab.url());
         }
     }
@@ -1982,7 +1997,7 @@ impl BrowserWindow {
             return;
         }
         // A note or an Easel shows its editor in the page's place: no page loads for it.
-        if self.shows_editor(tab_id) {
+        if self.shows_inline_document(tab_id) {
             return;
         }
         // Another window's page for the tab comes here.
@@ -1990,11 +2005,30 @@ impl BrowserWindow {
             return;
         }
         let Some(url) = self.session.tab(tab_id).map(|tab| tab.url().to_owned()) else { return };
-        self.create_tab_page(tab_id, &url, hidden, window, cx);
+        self.create_tab_page(tab_id, &url, hidden || self.shows_history(tab_id), window, cx);
     }
 
-    /// Whether the tab shows a note's or an Easel's editor in its page's place, by its address now.
+    fn set_editor_visibility(&self, tab: &str) {
+        let Some(live) = self.pages.get(tab) else { return };
+        let hidden =
+            self.shows_editor(tab) || (self.shown_page != Some(live.page) && !self.pane_pages.contains(&live.page));
+        if hidden {
+            // On X11 an unmap can lose focus before the search field can claim it.
+            live.surface.yield_focus();
+        }
+        self.engine.set_hidden(live.page, hidden);
+        if hidden {
+            live.surface.hide();
+        }
+    }
+
+    /// Whether GPUI draws the contents of this tab in place of a native page.
     fn shows_editor(&self, tab_id: &str) -> bool {
+        self.shows_inline_document(tab_id) || self.shows_history(tab_id)
+    }
+
+    // History retains an empty native document so that Back and Forward work immediately.
+    fn shows_inline_document(&self, tab_id: &str) -> bool {
         self.session.tab(tab_id).is_some_and(|tab| crate::notes::note_id(tab.url()).is_some())
             || self.easel_of_tab(tab_id).is_some()
     }
@@ -2002,9 +2036,13 @@ impl BrowserWindow {
     /// Takes a tab to `url`. A note or an Easel without a page first gets the empty page the engine shows at its
     /// address, and goes on to `url` once that has loaded, so Back comes to the note or the Easel again.
     fn navigate_tab(&mut self, tab_id: &str, url: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let leaving = (!self.pages.contains_key(tab_id) && self.shows_editor(tab_id))
+        let leaving = (!self.pages.contains_key(tab_id) && self.shows_inline_document(tab_id))
             .then(|| self.session.tab(tab_id).map(|tab| tab.url().to_owned()))
             .flatten();
+        if self.shows_history(tab_id) && !crate::engine::history_url(url) {
+            // A slow response may commit its address long before sending a title.
+            self.session.set_title(tab_id, "");
+        }
         self.session.set_url(tab_id, url);
         #[cfg(not(target_os = "macos"))]
         if self.switch_for_address(tab_id, url, window, cx) {
@@ -2131,7 +2169,7 @@ impl BrowserWindow {
     }
 
     fn focus_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.focus_shown_note(window, cx) || self.focus_shown_easel(window, cx) {
+        if self.focus_history(window, cx) || self.focus_shown_note(window, cx) || self.focus_shown_easel(window, cx) {
             return;
         }
         // A crashed page's view has no renderer to take keys: the window keeps them.
@@ -2234,7 +2272,11 @@ impl BrowserWindow {
                 if let Some(tab) = tab_of(&page) {
                     let showed_editor = self.shows_editor(&tab);
                     self.session.set_url(&tab, &url);
-                    self.note_visit(&tab, page);
+                    // An engine can repeat its previous URL while loading an internal page.
+                    // Wait for the destination's title rather than saving the editor's title.
+                    if !showed_editor {
+                        self.note_visit(&tab, page);
+                    }
                     // Even a reload at the same address needs a verdict for the new document.
                     if let Some(live) = self.pages.get_mut(&tab)
                         && live.page == page
@@ -2242,9 +2284,12 @@ impl BrowserWindow {
                         live.security = None;
                     }
                     // Back to a note or an Easel, or on from one: its editor takes the page's place, or leaves it.
-                    if showed_editor != self.shows_editor(&tab) {
-                        let visible = self.shown_page == Some(page) || self.pane_pages.contains(&page);
-                        self.engine.set_hidden(page, !showed_editor || !visible);
+                    let visible = self.shown_page == Some(page) || self.pane_pages.contains(&page);
+                    if showed_editor != self.shows_editor(&tab)
+                        || (visible && self.history_tabs.contains_key(&tab) != self.shows_history(&tab))
+                    {
+                        self.sync_history_tabs(window, cx);
+                        self.set_editor_visibility(&tab);
                         self.sync_note_editors(window, cx);
                         self.sync_easel_editors(window, cx);
                         if self.session.shown_tab().is_some_and(|shown| shown.id() == tab) {
@@ -4689,10 +4734,9 @@ impl BrowserWindow {
         });
         let note = match &page {
             None => crashed.or_else(|| {
-                self.session
-                    .shown_tab()
-                    .map(|tab| tab.id().to_owned())
-                    .and_then(|tab| self.note_element(&tab, gpui::size(width, height), cx))
+                self.session.shown_tab().map(|tab| tab.id().to_owned()).and_then(|tab| {
+                    self.history_element(&tab).or_else(|| self.note_element(&tab, gpui::size(width, height), cx))
+                })
             }),
             Some(_) => None,
         };

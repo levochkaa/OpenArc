@@ -19,7 +19,7 @@ class SmokeHistoryTests(unittest.TestCase):
         def cli(command, *args, **kwargs):
             if command == "history":
                 return self.history
-            self.history.append({"url": args[-1]})
+            self.history.append({"url": args[-1], "title": "Smoke One" if args[-1] == self.start else "Smoke Two"})
             return {"tab": "fixture"}
 
         self.smoke.instance = Mock()
@@ -39,13 +39,19 @@ class SmokeHistoryTests(unittest.TestCase):
     def test_reuse_start_tab_from_engine_version(self):
         self.smoke.options.only.append("engine-version")
         self.smoke.tabs["start"] = "existing"
-        self.history.append({"url": self.start})
+        self.history.append({"url": self.start, "title": "Smoke One"})
         self.smoke.check_history()
         self.assertEqual(self.smoke.instance.cli.call_args_list[0],
                          call("navigate", "--tab", "existing", self.second))
 
+    def test_a_new_title_on_the_previous_address_fails(self):
+        self.smoke.options.only.append("page-load-js-navigation")
+        self.history.extend({"url": url, "title": "Smoke Two"} for url in (self.start, self.second))
+        with self.assertRaises(smoke_test.CheckFailed):
+            self.smoke.check_history()
+
     def test_full_and_navigation_runs_do_not_repair_missing_history(self):
-        self.history.append({"url": self.start})
+        self.history.append({"url": self.start, "title": "Smoke One"})
         for only in (None, ["page-load-js-navigation", "history"]):
             with self.subTest(only=only):
                 self.smoke.options.only = only

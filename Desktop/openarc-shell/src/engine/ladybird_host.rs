@@ -691,7 +691,7 @@ pub fn dispatch(message: Value, cx: &mut gpui::App) {
             }
         }
         "address" => {
-            let url = text("url");
+            let url = super::ladybird::display_url(text("url"));
             if let Some(state) = host.pages.borrow_mut().get_mut(&page) {
                 state.url = url.clone();
             }
@@ -1084,6 +1084,7 @@ fn load_command(page: PageId, url: &str) -> Option<Value> {
     if openarc_core::share::link_id(url).is_some() {
         return None;
     }
+    let url = super::ladybird::document_url(url);
     let lower = url.to_ascii_lowercase();
     if lower.starts_with("openarc://") || lower.starts_with("chrome://") {
         let host_name = lower.split("://").nth(1).unwrap_or_default().split(['/', '?', '#']).next().unwrap_or_default();

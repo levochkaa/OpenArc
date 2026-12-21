@@ -337,6 +337,10 @@ pub fn install_internal_pages(open_passwords: impl Fn() + 'static) {
 fn internal_page_for(url: &str, resources: &std::path::Path) -> InternalPage {
     use crate::ui::settings::strings::t;
     let not_found = || InternalPage::Html(404, internal_page_html(CoreInternalPageKind::NotFound).unwrap_or_default());
+    if super::history_url(url) {
+        // The enclosing GPUI window owns the profile. A frame requesting this URL gets no data.
+        return InternalPage::Html(200, "<!doctype html>".into());
+    }
     match internal_page(url.to_owned(), CoreInternalPageEngine::WebKit) {
         CoreInternalPageKind::Credits => ["ChromiumCredits.html", "Credits.html"]
             .iter()
@@ -758,12 +762,16 @@ mod tests {
     }
 
     #[test]
-    fn chromiums_pages_say_webkit_has_none() {
+    fn history_is_empty_in_the_renderer_and_other_chromium_pages_keep_their_message() {
         let resources = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Sources/Browser/Resources");
         let InternalPage::Html(200, history) = internal_page_for("openarc://history/", &resources) else {
             panic!("no page for history")
         };
-        assert!(history.contains(&crate::ui::settings::strings::t("browser.webkit_engine.internal_page.title")));
+        assert_eq!(history, "<!doctype html>");
+        let InternalPage::Html(200, extensions) = internal_page_for("openarc://extensions/", &resources) else {
+            panic!("no page for extensions")
+        };
+        assert!(extensions.contains(&crate::ui::settings::strings::t("browser.webkit_engine.internal_page.title")));
         assert!(matches!(internal_page_for("openarc://credits/", &resources), InternalPage::Html(200, _)));
     }
 
