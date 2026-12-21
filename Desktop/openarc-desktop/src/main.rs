@@ -32,12 +32,30 @@ fn attach_console() {}
 /// File associations and desktop links pass the address as the first argument. Decide before
 /// parsing commands, since the agent accepts arbitrary method names, including dotted ones.
 fn is_command(first: &str) -> bool {
+    is_command_in(first, std::path::Path::new("."))
+}
+
+fn is_command_in(first: &str, directory: &std::path::Path) -> bool {
     if first.starts_with('-') {
         return matches!(first, "--headless" | "--version" | "--help" | "-h" | "--json");
     }
+    // The CLI and agent service own these names even in a directory containing e.g. "tabs".
+    // Use ./tabs for the file. Unknown methods still reach the agent when no file matches.
+    #[rustfmt::skip]
+    const COMMANDS: &[&str] = &[
+        "help", "skill", "mcp", "batch", "computer", "serve", "service", "account", "scripts", "themes", "plugins",
+        "status", "tabs", "profiles", "open", "select", "use", "handoff", "close", "navigate", "back", "forward",
+        "reload", "read", "form", "find", "snapshot", "here", "click", "dblclick", "fill", "type", "press", "mouse",
+        "scroll", "hover", "choose", "check", "uncheck", "screenshot", "pdf", "viewport", "eval", "wait", "dialog",
+        "spaces", "space", "space.new", "space.select", "space.update", "pin", "repl", "history", "notes", "note",
+        "downloads", "download", "logins", "signin", "logins.add", "logins.remove", "bookmarks", "split", "commandbar",
+        "commands", "command", "upload", "account.status", "account.signin", "account.verify", "account.signout",
+        "scripts.list", "scripts.install", "scripts.uninstall", "scripts.test", "themes.list", "themes.use",
+        "plugins.list", "plugins.enable", "plugins.disable", "plugins.run",
+    ];
     !first.is_empty()
         && !first.contains([':', '/', '\\'])
-        && !(first.contains('.') && std::path::Path::new(first).is_file())
+        && (COMMANDS.contains(&first) || !directory.join(first).is_file())
 }
 
 fn main() {
@@ -98,6 +116,41 @@ mod tests {
         ] {
             assert!(!is_command(first), "{first}");
         }
+    }
+
+    #[test]
+    fn local_files_open_unless_named_after_a_command() {
+        let dir = std::env::temp_dir().join(format!("openarc-launcher-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        for name in ["README", "license", "tabs", "open", "mcp", "service", "space.new"] {
+            std::fs::write(dir.join(name), "sample").unwrap();
+        }
+        for name in ["README", "license", "./tabs", "./space.new"] {
+            assert!(!is_command_in(name, &dir), "{name}");
+        }
+        for name in ["tabs", "open", "mcp", "service", "space.new", "future.method"] {
+            assert!(is_command_in(name, &dir), "{name}");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn every_documented_command_wins_over_a_file() {
+        // Help indents commands by two spaces and wraps descriptions further in.
+        let help = include_str!("../../../Core/openarc-agent-cli/src/agent_cli/usage.txt");
+        let dir = std::env::temp_dir().join(format!("openarc-cli-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let mut names = std::collections::BTreeSet::new();
+        for line in help.lines().filter_map(|line| line.strip_prefix("  ")).filter(|line| !line.starts_with(' ')) {
+            for name in line.split(" | ").filter_map(|part| part.split_whitespace().next()) {
+                if !name.starts_with('-') && names.insert(name) {
+                    std::fs::write(dir.join(name), "sample").unwrap();
+                    assert!(is_command_in(name, &dir), "{name}");
+                }
+            }
+        }
+        assert!(names.contains("tabs") && names.contains("forward"));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
