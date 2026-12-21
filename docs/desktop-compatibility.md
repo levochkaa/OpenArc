@@ -1183,8 +1183,8 @@ hashes of the launcher, shell and Chromium before and after each run.
   The NVIDIA result tests GPU rendering through Windows. It does not
   test a native Linux graphics driver or physical display output.
 * With only Weston's Wayland socket, the control client submitted frames.
-  The same OpenArc executable exited with status 1 requesting X11. The
-  Wayland session currently requires XWayland.
+  The same OpenArc executable exited with status 1 requesting X11. That
+  revision required XWayland. See [Native Wayland](#native-wayland) for the new path.
 
 The Mac x86_64 build contained all 118 required Mach-O slices. Test
 copies ran under Rosetta on Apple silicon with Chromium, WebKit and
@@ -1227,3 +1227,40 @@ passed the selected smoke checks for Chromium (6), WebKit (4) and
 Ladybird (5). WebKit and Ladybird loaded without Chromium. After local
 installation, the signature and all six executable and framework hashes
 matched the build. No release was published.
+
+## Native Wayland
+
+Tested the code at `10e75efae` on Ubuntu 22.04 x86_64 under WSL2. The
+previous shell exited with status 1 when only the Wayland socket was
+available. On each run, Sway used a headless output, disabled XWayland
+and reported an OpenArc xdg-shell window with no DISPLAY in the session.
+Each engine started with a fresh profile. The output measured 1366 × 800
+at 1× and 2732 × 1600 at 2×. The shell, Chromium library and Chrome binary
+matched their SHA-256 checks before and after each run.
+
+| Engine | 1× | 2× | Build or additional check |
+| --- | --- | --- | --- |
+| Chromium | Pass | Pass | Linux embed API 19, Chrome SHA-256 prefix `be74bd9a6f42`. |
+| WebKitGTK | Pass | Pass | The standalone GTK frame and input test also passed at both scales. |
+| Ladybird | Pass | Pass | Linux host with libraries from `d43b0f6`. The host test confirmed that ordinary and plain-text paste both fetched fresh clipboard text. |
+
+In each run we used a virtual pointer and keyboard through Sway and
+inspected compositor captures. Click the test button, type in the page,
+copy into the command bar and paste different text back into the page.
+Open the page menu, the tab submenu and the reload tooltip. Scroll and
+press Home. Hide the sidebar and check that the page grows. Open the
+command bar, cancel it, then open a blank tab and close it. All six runs
+returned to the page with the edited text intact. For the setup see
+[Building and checking on Linux](gpui-shell.md#building-and-checking-on-linux).
+
+X11 controls on Xvfb with KWin loaded the page and opened and dismissed
+the command bar on Chromium and WebKitGTK. The Linux Rust suites passed
+805 shell, 12 Chrome and 24 webview tests. The runner passed 26 tests.
+The macOS shell passed 789 tests. The Mac debug build, test action and
+signed local release passed.
+
+GPUI selected llvmpipe in a separate Wayland renderer check. Page frames
+cross the engine boundary in CPU memory. These runs do not establish
+physical GPU performance or WebGL support. The full pinned Ladybird
+build, mixed fractional scales, IME preedit, external file drops and
+rich clipboard formats still need separate checks.
