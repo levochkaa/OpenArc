@@ -1015,7 +1015,7 @@ pub fn mcp_step(line: String) -> CoreAgentMcpStep {
                 .as_array()
                 .into_iter()
                 .flatten()
-                .filter(|tool| cfg!(any(target_os = "macos", target_os = "linux")) || tool["method"] != "repl")
+                .filter(|tool| cfg!(any(windows, target_os = "macos", target_os = "linux")) || tool["method"] != "repl")
                 .map(|tool| {
                     let mut properties = tool["properties"].as_object().cloned().unwrap_or_default();
                     if !matches!(tool["name"].as_str(), Some("browser_profiles" | "browser_logins")) {
@@ -1442,6 +1442,14 @@ mod tests {
         assert_eq!(method, "snapshot");
         assert!(show_diff);
         assert_eq!(arguments, r#"{"interactive":true}"#);
+    }
+
+    #[test]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+    fn desktop_catalog_lists_the_session_repl() {
+        let CoreAgentMcpStep::Reply { line } = mcp_step(r#"{"id":1,"method":"tools/list"}"#.into()) else { panic!() };
+        let response: Value = serde_json::from_str(&line).unwrap();
+        assert!(response["result"]["tools"].as_array().unwrap().iter().any(|tool| tool["name"] == "browser_repl"));
     }
 
     #[test]

@@ -18,7 +18,7 @@ then `openarc snapshot -i`. Switch targets with `use <tab>`. Reserve `select` fo
 to show a page. Use `signin` for a saved login. Never ask for a password in chat, put
 one in a command, read it back, or approve a prompt on the person's behalf.
 
-On macOS and Linux, use `openarc repl` or MCP `browser_repl` to keep JavaScript variables and run
+On macOS, Windows and Linux, use `openarc repl` or MCP `browser_repl` to keep JavaScript variables and run
 several page actions in your session's background tabs. Clear memory with `openarc repl --reset`.
 
 This file is only an entry point. Run `openarc skill` and follow the guide it prints before
