@@ -8,7 +8,7 @@ import smoke_test
 class ExtensionPopupTests(unittest.TestCase):
     def check_popup(self, *, closed, owner=True, present=True, reported=False, escaped=True,
                     reopened_at=2, reopened_url="http://localhost/page", delayed=False, clipped=False,
-                    provisional=False):
+                    provisional=False, partial=False, resizing=False):
         smoke = object.__new__(smoke_test.SmokeTest)
         smoke.instance = Mock(pid=123)
         name = json.loads((smoke_test.FIXTURES / "extension/manifest.json").read_text())["name"]
@@ -21,16 +21,30 @@ class ExtensionPopupTests(unittest.TestCase):
         layout = {"viewport": [260, 25] if clipped else [276, 42], "content": [268, 42]}
         if provisional:
             layout = {"viewport": [320, 200], "content": [320, 200]}
+        if partial:
+            layout = {"viewport": [320, 42], "content": [320, 42]}
         first = json.dumps({"title": "Page", "count": 1, "url": url, "at": 1, **layout})
         second = json.dumps({"title": "Page", "count": 1, "url": reopened_url, "at": reopened_at, **layout})
-        smoke.instance.eval.side_effect = (["Page", url] + [first, True] * 3 if provisional else [
-            "Page", url, None, True, first, first, True, first if delayed else second, True, second, True
-        ])
+        midway = json.dumps({**json.loads(first), "viewport": [276, 100], "content": [276, 100]})
+        answers = iter([None, midway if resizing else first, first, first] +
+                       ([first] if delayed else []) + [second] * 5)
+
+        def evaluate(script, _tab):
+            if script == "document.title":
+                return "Page"
+            if script == "location.href":
+                return url
+            if "getAttribute" in script:
+                return next(answers)
+            self.assertIn("smoke-popup-refresh", script)
+            return True
+
+        smoke.instance.eval.side_effect = evaluate
         smoke.require_window = Mock(return_value={"window_id": 1})
         smoke.start_tab = Mock(return_value="active")
         smoke.select = Mock()
         smoke.focus_extension_fixture = Mock()
-        opened = {1: {}, 2: {}}
+        opened = {1: {}, 2: {"window_id": 2, "bounds": {"width": 276, "height": 42}}}
         remaining = {1: {}} if owner else {}
         smoke.copy_windows = Mock(side_effect=[{1: {}}, opened if present else {1: {}},
                                                remaining if closed else opened] * 2)
@@ -39,7 +53,7 @@ class ExtensionPopupTests(unittest.TestCase):
         smoke.cua = Mock()
 
         def poll(read, *_):
-            return (read() or read() or read()) if read.__name__ == "fresh_report" else read()
+            return any(read() for _ in range(5)) if read.__name__ == "fresh_report" else read()
 
         with (patch.object(smoke_test.time, "sleep"), patch.object(smoke_test, "run") as send,
               patch.object(smoke_test, "wait_until", poll)):
@@ -52,6 +66,16 @@ class ExtensionPopupTests(unittest.TestCase):
     def test_the_initial_viewport_does_not_prove_the_panel_fits(self):
         with self.assertRaisesRegex(smoke_test.CheckFailed, "provisional size"):
             self.check_popup(closed=True, provisional=True)
+
+    def test_a_height_change_alone_is_not_a_fitted_panel(self):
+        with self.assertRaisesRegex(smoke_test.CheckFailed, "provisional size"):
+            self.check_popup(closed=True, partial=True)
+
+    def test_capture_uses_the_settled_native_window_and_content(self):
+        result = self.check_popup(closed=True, resizing=True)
+        for item in (result["first"], result):
+            self.assertEqual(item["window"]["bounds"], {"width": 276, "height": 42})
+            self.assertEqual(item["popup_report"]["viewport"], [276, 42])
 
     def test_clipped_status_fails_even_if_escape_works(self):
         with self.assertRaisesRegex(smoke_test.CheckFailed, "does not fit"):

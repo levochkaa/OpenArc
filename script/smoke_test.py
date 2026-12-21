@@ -3034,27 +3034,26 @@ class SmokeTest:
         if not popup:
             details["screenshots"] = [self.shot("extension-popup-missing" + suffix, window["window_id"])]
             raise CheckFailed("no popup window appeared within 10 s", details)
-        time.sleep(1)
-        details.update(window=popup, screenshots=[self.shot("extension-popup" + suffix, popup["window_id"])])
-        # The service worker can still be storing the new result. Refresh its
-        # answer until this press has produced a report or the deadline expires.
-        report = None
+        owner_id, popup_id = window["window_id"], popup["window_id"]
+        report = last = None
 
         def fresh_report():
-            nonlocal report
+            nonlocal report, last
             raw = self.instance.eval("document.documentElement.getAttribute('data-smoke-popup')", tab)
-            if raw:
-                report = json.loads(raw)
-                # The 260 px fixture with body margins must leave the provisional
-                # 320×200 panel. A large initial viewport can also appear to fit.
-                if report and report.get("at", 0) > previous and report.get("viewport") != [320, 200]:
+            report = json.loads(raw) if raw else None
+            # The fixture is 260 CSS px wide with two 8 px body margins. Width
+            # and height can settle in different frames. Refresh the worker's
+            # answer and require two consecutive readings for the same action.
+            if report and report.get("at", 0) > previous and report == last:
+                viewport = report.get("viewport")
+                if viewport and viewport[0] == 276 and viewport[1] != 200:
                     return True
+            last = report
             self.instance.eval("document.dispatchEvent(new Event('smoke-popup-refresh')); true", tab)
             return False
 
         fresh = wait_until(fresh_report, 10, 0.5)
         details["popup_report"] = report
-        owner_id, popup_id = window["window_id"], popup["window_id"]
 
         def panel_state():
             try:
@@ -3066,6 +3065,7 @@ class SmokeTest:
         live = self.copy_windows()
         if owner_id not in live or popup_id not in live or panel_state() != (True, False):
             raise CheckFailed("owner and extension popup must both be open before Escape", details)
+        details.update(window=live[popup_id], screenshots=[self.shot("extension-popup" + suffix, popup_id)])
         # Closing a sheet can leave the background process without a key window.
         # Address the popup directly. Asking AX for focus may dismiss it before Escape.
         details["escape_target"] = popup_id
@@ -3088,6 +3088,9 @@ class SmokeTest:
             details["screenshots"].append(self.shot("extension-after-escape" + suffix, owner_id))
         if not report or report.get("error"):
             raise CheckFailed(f"the popup's chrome.tabs.query gave no answer: {report}", details)
+        viewport, content = report.get("viewport"), report.get("content")
+        if not viewport or not content or min(viewport) <= 0 or any(c > v for c, v in zip(content, viewport, strict=True)):
+            raise CheckFailed(f"the popup content {content} does not fit its viewport {viewport}", details)
         if not fresh:
             if report.get("at", 0) <= previous:
                 raise CheckFailed("the popup did not replace the previous action's report", details)
@@ -3102,9 +3105,6 @@ class SmokeTest:
                     and popup_id not in details.get("windows_after_escape", [])):
                 raise CheckFailed("the popup disappeared without receiving Escape", details)
             raise CheckFailed("Escape did not close the extension popup", details)
-        viewport, content = report.get("viewport"), report.get("content")
-        if not viewport or not content or min(viewport) <= 0 or any(c > v for c, v in zip(content, viewport, strict=True)):
-            raise CheckFailed(f"the popup content {content} does not fit its viewport {viewport}", details)
         return {"evidence": f"a {viewport[0]}x{viewport[1]} popup showed the complete fixture; its "
                             f"chrome.tabs.query saw the active tab {title!r}; Escape closed it", **details}
 
