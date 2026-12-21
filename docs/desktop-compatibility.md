@@ -884,3 +884,29 @@ was 0.02%. In three captures it was confined to the Blue tab's fallback
 favicon. Blue has no icon and the same fixture host serves two different
 icons. The reference was unchanged. The motion recordings contain 41 opening
 and 48 closing frames.
+
+### History deletion and suggestion removal · 21 December 2026
+
+On macOS 26.7.1 arm64, visit three local pages in the same tab. Open
+History with Command-Y and select the middle page, Green. Cancel deletion
+once, then confirm it. Search for the exact filename twice, closing the
+command bar between searches. Look up the first page, Red, which is no
+longer open. Revisit Green, navigate away and repeat its search.
+
+| Build | Result |
+| --- | --- |
+| eea6cb41c, Chromium | After confirmation the engine had removed Green. Both command bar queries and both CLI reads still returned its URL. |
+| aa296310c, generated bindings in 7ae0be375, Chromium | Cancel preserved all three URLs in SQLite. Confirmation removed only Green from the database, CLI and history suggestions. Red stayed searchable. Revisiting Green restored one visit and the history row. |
+| Same signed bundle, WebKit and Ladybird | A private window did not list ordinary visits. Opening Violet there did not add it to the regular window. Both ordinary visits remained. |
+
+The shell retires pending Chromium rows when the profile database changes.
+An unrelated write can temporarily hide a pending visit until Chromium
+commits it. The core checks rollback journals, WAL and an exclusively locked
+database. These are fixture tests. Live checks of the changed code on Windows
+and Linux remain blocked by the WSL build and fixture host.
+
+Two of the previously skipped Peek motion tests failed when their original
+recordings were supplied. The input and motion dictionaries still used the
+old name for the reference window. With f173b1f2a all 124 GPUI harness tests
+passed using the original frames and measurements. This verifies offline
+analysis. Current-build frame timing needs a live recording.
