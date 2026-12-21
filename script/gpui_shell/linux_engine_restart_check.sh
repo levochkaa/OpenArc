@@ -122,7 +122,34 @@ grep -q 'active=chrome;.*Unsaved tab=chrome' control.out
 restored_pid=$(xdotool getwindowpid "$browser")
 [[ "$restored_pid" =~ ^[1-9][0-9]*$ ]] || exit 1
 kill -0 "$restored_pid"
-xdotool windowfocus "$browser" key ctrl+q sleep 1 mousemove 951 523 click 1
+# There is no window manager. On activation the shell transfers focus to the page.
+# An immediate Ctrl+Q can get lost. Give the restored tab a click and wait
+# for focus inside the embedded page, past the shell and its direct holders.
+xdotool windowfocus "$browser" mousemove --window "$browser" 650 320 click 1
+page_has_focus() {
+    local focus xid
+    focus=$(xdotool getwindowfocus -f) || return 1
+    [[ "$focus" =~ ^[1-9][0-9]*$ ]] && [ "$focus" != "$browser" ] || return 1
+    LC_ALL=C xwininfo -id "$browser" -tree > before-quit.tree || return 1
+    # xwininfo indents each generation three spaces beyond its parent.
+    printf -v xid '0x%x' "$focus"
+    awk -v id="$xid" '
+        $1 ~ /^0x/ {
+            depth = index($0, $1)
+            if (!holder) holder = depth
+            if ($1 == id && depth > holder) found = 1
+        }
+        END {exit !found}
+    ' before-quit.tree
+}
+for _ in {1..50}; do page_has_focus && break; sleep .1; done
+if ! page_has_focus; then shot no-page-focus; exit 1; fi
+xdotool getwindowfocus -f > before-quit.txt
+xdotool key ctrl+q
+quit=$(wait_window '^Quit OpenArc[?]$')
+test "$(xdotool getwindowpid "$quit")" = "$restored_pid"
+shot quit-prompt
+xdotool mousemove --window "$quit" 374 163 click 1
 for _ in {1..100}; do kill -0 "$restored_pid" 2>/dev/null || break; sleep .1; done
 if kill -0 "$restored_pid" 2>/dev/null; then echo "Still running: $restored_pid" >&2; exit 1; fi
 LC_ALL=C xwininfo -root -children > after-quit.tree
