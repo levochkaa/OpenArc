@@ -4709,10 +4709,21 @@ impl BrowserWindow {
         div().id("content").absolute().left(left).w(width).top(self.page_top()).bottom(self.content_edge())
     }
 
+    /// An attached bar owns the two upper corners. A separate toolbar leaves a gap above the page.
+    fn page_meets_toolbar(&self) -> bool {
+        self.bars.developer || (self.shows_site_toolbar() && self.page_toolbar())
+    }
+
     fn content_backdrop(&self, fill: Option<gpui::Rgba>) -> gpui::Div {
         div()
             .size_full()
-            .when(!self.windows.fills_screen, |frame| frame.rounded(theme::CONTENT_RADIUS))
+            .when(!self.windows.fills_screen, |frame| {
+                if self.page_meets_toolbar() {
+                    frame.rounded_b(theme::CONTENT_RADIUS)
+                } else {
+                    frame.rounded(theme::CONTENT_RADIUS)
+                }
+            })
             .when_some(fill, |frame, color| frame.bg(color))
             // The page's shadow: 25 % black, a Gaussian of 3 pt, offset 1 pt, upward as a layer of an unflipped
             // view takes it.
@@ -4767,6 +4778,7 @@ impl BrowserWindow {
         // Resizing the renderer at every step would expose its background until the next page paint.
         let clip_wide_page = extra_width > px(0.) && aside.is_none() && beside.is_none() && behind.is_none();
         let native_corners = aside.is_none() && !fills && !clip_wide_page;
+        let joined = self.page_meets_toolbar();
         let page = live.map(|live| {
             let (inset, scale) = behind.map_or((point(px(0.), px(0.)), 1.), |(inset, scale, _)| (inset, scale));
             // The card moves on its native layer. Fade the page on its layer too, instead of
@@ -4780,12 +4792,8 @@ impl BrowserWindow {
             live.surface.set_alpha(page_alpha);
             live.surface.set_scale(scale, cx);
             live.surface.set_offset(point(shift, px(0.)) + inset, cx);
-            let mut radii =
-                if native_corners { frame_corners(beside, width, height) } else { gpui::Corners::default() };
-            if self.shows_site_toolbar() && self.page_toolbar() {
-                radii.top_left = px(0.);
-                radii.top_right = px(0.);
-            }
+            let radii =
+                if native_corners { frame_corners(beside, width, height, joined) } else { gpui::Corners::default() };
             live.surface.set_corner_radii(radii, cx);
             live.surface.element()
         });
@@ -4886,7 +4894,14 @@ impl BrowserWindow {
                                 .bg(dim)
                                 .when(!fills, |page| page.child(rounded_corners([theme.content_background; 4])))
                         }))
-                        .when(!fills && !native_corners, |frame| frame.child(rounded_corners(corners))),
+                        .when(!fills && !native_corners, |frame| {
+                            // While sliding the sidebar, GPUI clips the wider page in place of its native view.
+                            let mut cover = corners;
+                            if joined {
+                                cover[..2].fill(gpui::transparent_black().into());
+                            }
+                            frame.child(rounded_corners(cover))
+                        }),
                     // No tab shown: the page's frame stays empty, as the AppKit window's does.
                     (None, None) => frame,
                 }),
@@ -6080,21 +6095,33 @@ fn sliding_the_sidebar_keeps_the_page_against_the_docked_panel() {
     }
 }
 
-/// The page's corners rounded where they are its frame's, `width` by `height`: all four, or beside docked tools
-/// (`beside`, in the frame) the ones away from them.
-fn frame_corners(beside: Option<gpui::Bounds<Pixels>>, width: Pixels, height: Pixels) -> gpui::Corners<Pixels> {
+/// Round only the outer corners of the page, keeping joins with a toolbar or docked tools square.
+fn frame_corners(
+    beside: Option<gpui::Bounds<Pixels>>,
+    width: Pixels,
+    height: Pixels,
+    joined: bool,
+) -> gpui::Corners<Pixels> {
     let radius = theme::CONTENT_RADIUS;
-    let Some(page) = beside else { return gpui::Corners::all(radius) };
+    let page = beside.unwrap_or_else(|| gpui::Bounds::new(point(px(0.), px(0.)), gpui::size(width, height)));
     let near = |a: Pixels, b: Pixels| (a - b).abs() < px(0.5);
     let corner = |x: Pixels, y: Pixels, frame_x: Pixels, frame_y: Pixels| {
         if near(x, frame_x) && near(y, frame_y) { radius } else { px(0.) }
     };
     gpui::Corners {
-        top_left: corner(page.left(), page.top(), px(0.), px(0.)),
-        top_right: corner(page.right(), page.top(), width, px(0.)),
+        top_left: if joined { px(0.) } else { corner(page.left(), page.top(), px(0.), px(0.)) },
+        top_right: if joined { px(0.) } else { corner(page.right(), page.top(), width, px(0.)) },
         bottom_right: corner(page.right(), page.bottom(), width, height),
         bottom_left: corner(page.left(), page.bottom(), px(0.), height),
     }
+}
+
+#[test]
+fn joining_a_toolbar_only_squares_the_top_of_the_page() {
+    let radius = theme::CONTENT_RADIUS;
+    let page = |joined| frame_corners(None, px(602.), px(418.), joined);
+    assert_eq!(page(false), gpui::Corners::all(radius));
+    assert_eq!(page(true), gpui::Corners { top_left: px(0.), top_right: px(0.), ..page(false) });
 }
 
 /// What covers the corners of what GPUI draws in the page's frame: the window's background color there, or over a

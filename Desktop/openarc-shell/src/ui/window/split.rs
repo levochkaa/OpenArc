@@ -46,7 +46,7 @@ pub(super) struct VacantSplit {
 
 /// The top edges meet the pane bar. A page beside docked tools rounds only the bottom corners it still reaches.
 fn pane_page_corners(beside: Option<Bounds<Pixels>>, width: Pixels, height: Pixels) -> gpui::Corners<Pixels> {
-    gpui::Corners { top_left: px(0.), top_right: px(0.), ..super::frame_corners(beside, width, height) }
+    super::frame_corners(beside, width, height, true)
 }
 
 const MINIMUM_PANE: f32 = 220.;
