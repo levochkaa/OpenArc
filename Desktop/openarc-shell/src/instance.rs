@@ -255,6 +255,15 @@ pub(crate) fn listen(launch: Vec<(Request, Destination)>, cx: &mut gpui::App) {
     #[cfg(any(target_os = "linux", windows))]
     {
         let (sender, receiver) = async_channel::unbounded::<(Request, Destination)>();
+        #[cfg(target_os = "linux")]
+        let mut launch = launch.into_iter().peekable();
+        #[cfg(target_os = "linux")]
+        if let Some((Request::NewTab, _)) = launch.peek() {
+            // Reserve the keyboard before the restored page's first frame can
+            // queue a focus request on the renderer's separate X11 connection.
+            crate::ui::window::windows::new_tab_from_elsewhere(cx);
+            launch.next();
+        }
         for request in launch {
             sender.try_send(request).ok();
         }

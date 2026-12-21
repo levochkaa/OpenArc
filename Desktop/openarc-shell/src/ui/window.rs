@@ -319,10 +319,12 @@ impl LivePage {
                 // after its confirm) opened and took the keyboard, which the page would then take from it.
                 let engine = this.engine.clone();
                 let owner = cx.weak_entity();
+                let focused = window.focused(cx);
                 window.on_next_frame(move |window, cx| {
                     if let Some(dialog) = crate::ui::dialogs::shown_title() {
                         log::debug!("the keyboard stays with the dialog {dialog:?}, not page {page}");
                     } else if window.is_window_active()
+                        && focused.is_some_and(|focus| focus.is_focused(window))
                         && owner.upgrade().is_some_and(|view| view.read(cx).command_bar.is_none())
                     {
                         engine.set_focus(page, true);
@@ -3776,6 +3778,15 @@ impl BrowserWindow {
             window.focus(&bar.focus_handle(cx), cx);
             None
         };
+        #[cfg(target_os = "linux")]
+        if !managed_linux && let Some(handle) = popup {
+            let owner = crate::platform::native_window(window) as u64;
+            handle
+                .update(cx, |_, popup, _| {
+                    openarc_native::stack_popup_owner(crate::platform::native_window(popup) as u64, owner);
+                })
+                .ok();
+        }
         let query = bar.read(cx).query(cx);
         let mode = bar.read(cx).mode.clone();
         self.command_bar_field = bar.read(cx).field(cx);

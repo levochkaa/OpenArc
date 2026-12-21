@@ -159,6 +159,17 @@ static int IsWithin(Display* display, Window window, Window ancestor) {
   return 0;
 }
 
+// With no window manager there is nobody to process _NET_ACTIVE_WINDOW.
+// Place the requested owner immediately behind its command bar.
+void oa_native_x11_stack_popup_owner(uint64_t popup, uint64_t owner) {
+  Display* display = HolderDisplay();
+  if (display && owner && popup) {
+    XWindowChanges changes = {.sibling = (Window)popup, .stack_mode = Below};
+    XConfigureWindow(display, (Window)owner, CWSibling | CWStackMode, &changes);
+    XFlush(display);
+  }
+}
+
 // Without a window manager, the popup may have taken focus from another
 // browser window. Only hand it to the owner if the popup still has it.
 void oa_native_x11_return_popup_focus(uint64_t popup, uint64_t owner) {

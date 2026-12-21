@@ -828,6 +828,7 @@ pub(crate) fn new_tab_from_elsewhere(cx: &mut App) {
                 && !window.is_window_active()
                 && let Some(page) = view.shown_page
             {
+                window.focus(&view.focus_handle, cx);
                 // Let a restored browser and its child map first. An incoming URL
                 // or a field the user has opened in the meantime takes precedence.
                 let owner = cx.weak_entity();

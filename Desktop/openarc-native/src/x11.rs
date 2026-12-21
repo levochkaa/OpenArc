@@ -25,6 +25,7 @@ unsafe extern "C" {
     fn oa_native_x11_holder_frame(holder: u64, frame: *mut i32) -> i32;
     fn oa_native_x11_holder_release(holder: u64);
     fn oa_native_x11_holder_pass_input(holder: u64, pass: i32);
+    fn oa_native_x11_stack_popup_owner(popup: u64, owner: u64);
     fn oa_native_x11_return_popup_focus(popup: u64, owner: u64);
     fn oa_native_x11_holder_yield_focus(holder: u64);
     fn oa_native_x11_holder_destroy(holder: u64);
@@ -147,6 +148,12 @@ pub fn set_blur_behind(window: u64, how: Option<BlurBehind>) {
             oa_native_x11_set_mutter_hints(window, std::ptr::null());
         }
     }
+}
+
+/// Keep the popup above the window that will receive the keys after dismissal.
+pub fn stack_popup_owner(popup: u64, owner: u64) {
+    // SAFETY: both XIDs are top-level windows of the calling thread.
+    unsafe { oa_native_x11_stack_popup_owner(popup, owner) }
 }
 
 /// Keep dismissal in the same window on an unmanaged X11 display.
