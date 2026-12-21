@@ -2458,6 +2458,33 @@ class SmokeTest:
         return {"evidence": f"smoke.json took (rows 48 pt, Courier New 17 pt, red row text); {hidden_note}; an edit "
                             "to 30 pt applied live; default restored 36 pt rows", **details}
 
+    def edit_plugin_greeting(self, window_id: int) -> None:
+        # GPUI exposes rows outside the visible area. Scroll the pane and measure the
+        # field again in each new capture before clicking it.
+        target = {"pid": self.instance.pid, "window_id": window_id}
+        for attempt in range(4):
+            image = self.cua.call("get_window_state", {**target, "tree_format": "elements", "max_elements": 1500})
+            width, height = image["screenshot_width"], image["screenshot_height"]
+            frame = next((el.get("screenshot_frame") for el in image["elements"]
+                          if el.get("label") == "Greeting" and el["role"] == "AXTextField"), None)
+            if not frame or frame["w"] <= 0 or frame["h"] <= 0:
+                raise RuntimeError("the plugin's Greeting field has no bounds")
+            x, y = frame["x"] + frame["w"] / 2, frame["y"] + frame["h"] / 2
+            if 0 < x < width and height * 0.17 < y < height:
+                self.cua.call("click", {**target, "x": x, "y": y})
+                break
+            if attempt == 3:
+                raise RuntimeError(f"Greeting is outside the Settings pane at {frame}")
+            self.cua.call("scroll", {**target, "direction": "down" if y >= height else "up", "amount": 17,
+                                     "x": width / 2, "y": height * 0.6})
+            time.sleep(1)
+        # Cua's type_text requires a native AX focused text input. Send real keys to
+        # the isolated process after the click and verify the plugin's answer below.
+        time.sleep(0.3)
+        ax = ROOT / "script/gpui_shell/parity/ax.swift"
+        keys = ["space" if c == " " else c for c in "Ahoy from Settings"]
+        run(["/usr/bin/xcrun", "swift", str(ax), "post", str(self.instance.pid), "cmd+a", *keys, "return"])
+
     def check_plugins(self) -> dict:
         """The fixture plugin, copied into the copy's config folder, runs only after its consent sheet is approved;
         then its command answers through the sandboxed host with storage and its setting, its view shows in a
@@ -2707,17 +2734,8 @@ class SmokeTest:
                 details["settings_row_count"] = len(tree_rows(state))
                 screenshots.append(self.shot("plugin-settings-window", settings["window_id"]))
                 if field:
-                    # Typed over the whole value, as a person's Select All and keys: the first key gives the field
-                    # the keyboard. Keys reach the app's key window only, and Settings is not that one in a copy
-                    # that never comes forward: then the field's presence is all this step tells.
                     try:
-                        self.cua.call("type_text", {"pid": pid, "window_id": settings["window_id"],
-                                                    "element_token": field[0], "text": "!"})
-                        self.cua.call("hotkey", {"pid": pid, "window_id": settings["window_id"],
-                                                 "keys": ["cmd", "a"]})
-                        self.cua.call("type_text", {"pid": pid, "window_id": settings["window_id"],
-                                                    "element_token": field[0], "text": "Ahoy from Settings"})
-                        self.cua.call("press_key", {"pid": pid, "window_id": settings["window_id"], "key": "return"})
+                        self.edit_plugin_greeting(settings["window_id"])
                     except RuntimeError as error:
                         details["settings_untyped"] = str(error)[:200]
                     time.sleep(0.5)
@@ -2731,10 +2749,7 @@ class SmokeTest:
             greeting = run_plugin("hello").get("greeting")
             give_front_back(settings_started, "plugins: Settings")
             details["settings_greeting"] = greeting
-            if field and "settings_untyped" in details:
-                details["settings_note"] = ("Settings shows the plugin's Greeting field; typing into it was not "
-                                            "checked: the keys of a copy in the background go to its key window")
-            elif not field or greeting != "Ahoy from Settings":
+            if not field or "settings_untyped" in details or greeting != "Ahoy from Settings":
                 details["screenshots"] = screenshots
                 raise CheckFailed(f"the Greeting setting didn't reach the plugin (field {bool(field)}, got {greeting!r})",
                                   details)
@@ -2779,10 +2794,7 @@ class SmokeTest:
         if details["toolbar_after_disable"]:
             raise CheckFailed("the plugin's toolbar button stayed after disable", details)
         menu = "its tab menu item ran it; its Settings field reached it; " if foreground else ""
-        note = details.get("settings_note")
-        if note:
-            menu = f"its tab menu item ran it; {note}; "
-        return {"status": "warn" if note else "pass",
+        return {"status": "pass",
                 "evidence": "the consent panel listed its reach and Turn On started it; hello answered with its "
                             "setting and a stored count (1, 2); the tabs view opened in a panel; its toolbar button "
                             "showed; the command bar listed it; tabs.open opened a tab and tab events reached it; a "
