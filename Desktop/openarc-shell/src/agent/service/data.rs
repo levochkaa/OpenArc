@@ -454,7 +454,7 @@ mod tests {
         let origin = "https://example.test";
         let logins = crate::saved_logins::logins_from_keys(
             "demo:",
-            vec![(format!("demo:{origin}"), "person".into()), (format!("other:{origin}"), "other".into())],
+            vec![(format!("demo:{origin}"), "demo-user".into()), (format!("other:{origin}"), "other".into())],
         );
         for site in [
             "http://example.test",
@@ -462,10 +462,10 @@ mod tests {
             "https://sub.example.test",
             "https://example.test.invalid",
         ] {
-            assert!(select_login(logins.clone(), site, Some("person")).is_err());
+            assert!(select_login(logins.clone(), site, Some("demo-user")).is_err());
         }
         assert!(select_login(logins.clone(), origin, Some("other")).is_err());
-        assert_eq!(select_login(logins, origin, None).unwrap().username, "person");
+        assert_eq!(select_login(logins, origin, None).unwrap().username, "demo-user");
     }
 
     #[test]
