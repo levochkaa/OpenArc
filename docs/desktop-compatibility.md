@@ -1076,3 +1076,42 @@ docked tools, which own the frame corners along their edge.
   page and after a click in the sidebar. The initial background keystrokes
   without a focus click left the menu and capture unchanged. Check the
   menu label and frame after every transition.
+
+### Restored profiles, approvals and site data · 8f1f06ea5
+
+* Use two restored tabs on the same loopback origin. Enable ad blocking
+  in Default and disable it in Work. Serve one test script and one element
+  targeted by a hiding rule. Check both the HTTP requests and computed
+  style at startup, after switching to each tab and after reload.
+  On Linux, the 237c798d7 shell with the new engine still blocked the script
+  and hid the element in Work. Passing the profile through the filter alone
+  left Chromium's first load wrong until it read the saved settings at startup.
+* On macOS 26.7.1 arm64 (isolated Full copy on a virtual display), Windows 11
+  build 26300 x64 (private desktop) and Ubuntu 22.04 x64 (WSL2, Xvfb with
+  KWin), Chromium and the respective system view all blocked and hid in
+  Default and allowed and showed in Work. On Linux a subsequent incognito
+  window on the same host still blocked and hid. Before and after each run,
+  hashes matched for the shell and bundled engine binaries under test.
+  The checks did not hash system WebKit, WebKitGTK or WebView2 binaries.
+  Windows ARM64 has a cross-built PE only for this revision.
+* Ladybird uses one persistent store, Default. On Linux Xvfb, run
+  `script/gpui_shell/linux_ladybird_clear_check.sh` against the packaged
+  host. Return on the confirmation kept both a cookie and a localStorage
+  value. Clicking Delete reopened the same tab with neither value, removed
+  the test cache entry and preserved three adjacent files. Bare Xvfb
+  needed explicit focus on Settings for the second click after Cancel.
+  The replay with that driver change (194e9f444) passed. On macOS a click
+  opened the Ladybird confirmation and Escape returned to Profiles with
+  no restart marker. Native Windows tests checked the running-host lock
+  and revocation after a failed restart. Full UI restart after deletion
+  was exercised only on Linux.
+* The desktop sign-in path requires a separate approval for the exact
+  origin and account in Default on Chromium or Ladybird. The checks
+  cover cancellation, profile selection and the first password field.
+  A request to fill a form does not establish that a site accepted it.
+  No real account was exercised.
+* The Windows x64 QuickJS self-test and local-resource checks ran inside
+  LPAC. The network check failed at WSAStartup with 10107 before the
+  connection attempt. Keep plugins and REPL off on Windows. See
+  [Windows isolation checks](windows-plugin-sandbox.md) for the remaining
+  production host and ARM64 requirements.
