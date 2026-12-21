@@ -116,7 +116,7 @@ impl BrowserWindow {
             let (sender, receiver) = async_channel::unbounded();
             // SAFETY: the window's own view, on the main thread.
             unsafe {
-                openarc_native::watch_page_escape(view, move |same_page| {
+                openarc_native::watch_page_escape(view, openarc_native::EscapeScope::Page, move |same_page| {
                     if !escape_is_exit() || !watch.can_exit.get() {
                         watch.last_escape.set(None);
                         return false;

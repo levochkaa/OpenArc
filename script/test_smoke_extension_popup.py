@@ -6,14 +6,22 @@ import smoke_test
 
 
 class ExtensionPopupTests(unittest.TestCase):
-    def check_popup(self, *, closed, owner=True, present=True, reported=False, escaped=True):
+    def check_popup(self, *, closed, owner=True, present=True, reported=False, escaped=True,
+                    reopened_at=2, reopened_url="http://localhost/page", delayed=False):
         smoke = object.__new__(smoke_test.SmokeTest)
         smoke.instance = Mock(pid=123)
         name = json.loads((smoke_test.FIXTURES / "extension/manifest.json").read_text())["name"]
-        smoke.instance.control.side_effect = [f"test-id {name}", "ok",
-                                              json.dumps({"extension_popup": True, "extension_popup_escaped": False}),
-                                              json.dumps({"extension_popup": reported, "extension_popup_escaped": escaped})]
-        smoke.instance.eval.side_effect = ["Page", True, json.dumps({"title": "Page"})]
+        smoke.instance.control.side_effect = [
+            f"test-id {name}", "ok",
+            json.dumps({"extension_popup": True, "extension_popup_escaped": False}),
+            json.dumps({"extension_popup": reported, "extension_popup_escaped": escaped}),
+        ] * 2
+        url = "http://localhost/page"
+        first = json.dumps({"title": "Page", "count": 1, "url": url, "at": 1})
+        second = json.dumps({"title": "Page", "count": 1, "url": reopened_url, "at": reopened_at})
+        smoke.instance.eval.side_effect = [
+            "Page", url, None, True, first, first, True, first if delayed else second, True, second, True
+        ]
         smoke.require_window = Mock(return_value={"window_id": 1})
         smoke.start_tab = Mock(return_value="active")
         smoke.select = Mock()
@@ -21,12 +29,31 @@ class ExtensionPopupTests(unittest.TestCase):
         opened = {1: {}, 2: {}}
         remaining = {1: {}} if owner else {}
         smoke.copy_windows = Mock(side_effect=[{1: {}}, opened if present else {1: {}},
-                                               remaining if closed else opened])
+                                               remaining if closed else opened] * 2)
         smoke.wait_new_window = Mock(return_value={"window_id": 2, "bounds": {"width": 320, "height": 200}})
         smoke.shot = Mock(return_value="popup.png")
         smoke.cua = Mock()
-        with patch.object(smoke_test.time, "sleep"), patch.object(smoke_test, "wait_until", lambda read, *_: read()):
-            return smoke.check_extension_popup()
+        def poll(read, *_):
+            return (read() or read() or read()) if read.__name__ == "fresh_report" else read()
+
+        with (patch.object(smoke_test.time, "sleep"), patch.object(smoke_test, "run") as send,
+              patch.object(smoke_test, "wait_until", poll)):
+            result = smoke.check_extension_popup()
+        self.assertEqual([call.args[0][-3:] for call in send.call_args_list], [["escape", "123", "2"]] * 2)
+        smoke.select.assert_called_once_with("active")
+        smoke.focus_extension_fixture.assert_called_once_with({"window_id": 1})
+        return result
+
+    def test_reopened_popup_requires_a_fresh_report(self):
+        with self.assertRaisesRegex(smoke_test.CheckFailed, "previous action"):
+            self.check_popup(closed=True, reopened_at=1)
+
+    def test_worker_can_publish_its_result_after_a_stale_reply(self):
+        self.assertEqual(self.check_popup(closed=True, delayed=True)["popup_report"]["at"], 2)
+
+    def test_same_title_on_another_page_does_not_count(self):
+        with self.assertRaisesRegex(smoke_test.CheckFailed, "expected just the active tab"):
+            self.check_popup(closed=True, reopened_url="http://localhost/other")
 
     def test_correct_active_tab_is_insufficient_if_escape_leaves_the_panel_open(self):
         with self.assertRaisesRegex(smoke_test.CheckFailed, "Escape did not close"):

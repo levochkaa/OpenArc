@@ -40,7 +40,18 @@ static bool ReceiveEscape(void* token, bool same) {
   return same;
 }
 
-void oa_native_watch_page_escape(void*, bool (*)(void*, bool), void*, void (*)(void*));
+void oa_native_watch_page_escape(void*, bool, bool (*)(void*, bool), void*, void (*)(void*));
+
+@interface GPUIView : NSView
+@end
+@implementation GPUIView
+@end
+
+static bool DismissPopup(void* token, bool same) {
+  assert(!same);
+  ++calls;
+  return true;
+}
 
 int main(void) {
   @autoreleasepool {
@@ -54,7 +65,7 @@ int main(void) {
         event.window = [StubWindow new];
         event.window.firstResponder = [NSView new];
         event.keyCode = 53;
-        oa_native_watch_page_escape((__bridge void*)event, ReceiveEscape, &calls, Release);
+        oa_native_watch_page_escape((__bridge void*)event, false, ReceiveEscape, &calls, Release);
         [NSNotificationCenter.defaultCenter postNotificationName:NSWindowWillCloseNotification object:event.window];
       }
     }
@@ -63,12 +74,12 @@ int main(void) {
     StubEvent* event = [StubEvent new];
     event.keyCode = 53;
     NSEvent* key = (NSEvent*)event;
-    oa_native_watch_page_escape((__bridge void*)event, ReceiveEscape, &calls, Release);
+    oa_native_watch_page_escape((__bridge void*)event, false, ReceiveEscape, &calls, Release);
     assert(releases == 51);
     event.window = [StubWindow new];
     assert(dispatch(key) == key && calls == 0);
     event.window.firstResponder = [NSView new];
-    oa_native_watch_page_escape((__bridge void*)event, ReceiveEscape, &calls, Release);
+    oa_native_watch_page_escape((__bridge void*)event, false, ReceiveEscape, &calls, Release);
     assert(dispatch(key) == key && !lastSame);
     assert(dispatch(key) == nil && lastSame);
     NSView* page = event.window.firstResponder;
@@ -86,6 +97,26 @@ int main(void) {
     assert(dispatch(key) == key && !lastSame && calls == 4);
     [NSNotificationCenter.defaultCenter postNotificationName:NSWindowWillCloseNotification object:event.window];
     assert(dispatch(key) == key && calls == 4 && releases == 52);
+    StubWindow* browser = event.window;
+    browser.firstResponder = [GPUIView new];
+    oa_native_watch_page_escape((__bridge void*)event, false, ReceiveEscape, &calls, Release);
+    assert(dispatch(key) == key && calls == 4);
+    StubWindow* popup = [StubWindow new];
+    popup.firstResponder = [GPUIView new];
+    event.window = popup;
+    oa_native_watch_page_escape((__bridge void*)event, true, DismissPopup, &calls, Release);
+    event.isARepeat = YES;
+    assert(dispatch(key) == key && calls == 4);
+    event.isARepeat = NO;
+    event.modifierFlags = NSEventModifierFlagShift;
+    assert(dispatch(key) == key && calls == 4);
+    event.modifierFlags = 0;
+    event.window = browser;
+    assert(dispatch(key) == key && calls == 4);
+    event.window = popup;
+    assert(dispatch(key) == nil && calls == 5);
+    [NSNotificationCenter.defaultCenter postNotificationName:NSWindowWillCloseNotification object:popup];
+    assert(dispatch(key) == key && calls == 5 && releases == 53);
   }
   return 0;
 }

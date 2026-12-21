@@ -223,6 +223,7 @@ mod ffi {
         pub fn oa_native_ignore_mouse(view: *mut c_void);
         pub fn oa_native_watch_page_escape(
             view: *mut c_void,
+            popup: bool,
             callback: extern "C" fn(*mut c_void, bool) -> bool,
             context: *mut c_void,
             destroy: extern "C" fn(*mut c_void),
@@ -1017,6 +1018,13 @@ pub unsafe fn popup_menu(
     usize::try_from(chosen).ok()
 }
 
+/// A browser only monitors its page. A transient extension panel owns Escape throughout the window.
+#[cfg(target_os = "macos")]
+pub enum EscapeScope {
+    Page,
+    ExtensionPopup,
+}
+
 /// macOS: offer plain Escape to `handle` before the page sees it. Its argument indicates that the
 /// previous press targeted the same page. Returning true consumes the event.
 ///
@@ -1024,7 +1032,11 @@ pub unsafe fn popup_menu(
 ///
 /// `view` must be a live NSView in a window, on the main thread.
 #[cfg(target_os = "macos")]
-pub unsafe fn watch_page_escape(view: *mut std::ffi::c_void, handle: impl Fn(bool) -> bool + 'static) {
+pub unsafe fn watch_page_escape(
+    view: *mut std::ffi::c_void,
+    scope: EscapeScope,
+    handle: impl Fn(bool) -> bool + 'static,
+) {
     type Handle = Box<dyn Fn(bool) -> bool>;
     extern "C" fn call(context: *mut std::ffi::c_void, same_page: bool) -> bool {
         // SAFETY: the window's handler owns the box and calls it only on the main thread.
@@ -1037,7 +1049,15 @@ pub unsafe fn watch_page_escape(view: *mut std::ffi::c_void, handle: impl Fn(boo
     }
     let handle: Box<Handle> = Box::new(Box::new(handle));
     // SAFETY: the caller vouches for the view. The shim takes ownership of the callback.
-    unsafe { ffi::oa_native_watch_page_escape(view, call, Box::into_raw(handle).cast(), destroy) }
+    unsafe {
+        ffi::oa_native_watch_page_escape(
+            view,
+            matches!(scope, EscapeScope::ExtensionPopup),
+            call,
+            Box::into_raw(handle).cast(),
+            destroy,
+        )
+    }
 }
 
 /// macOS: the window of `view` never takes the pointer, as a tooltip's panel.

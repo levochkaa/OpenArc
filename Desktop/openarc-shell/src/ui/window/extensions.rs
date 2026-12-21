@@ -372,7 +372,9 @@ impl ExtensionPopup {
             let sender = sender.clone();
             // SAFETY: this is the popup's own view on the main thread.
             unsafe {
-                openarc_native::watch_page_escape(view, move |_| sender.try_send(PopupDismissal::Escape).is_ok())
+                openarc_native::watch_page_escape(view, openarc_native::EscapeScope::ExtensionPopup, move |_| {
+                    sender.try_send(PopupDismissal::Escape).is_ok()
+                })
             };
         }
         let popup_id = window.window_handle().window_id();

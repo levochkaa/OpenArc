@@ -3000,6 +3000,21 @@ class SmokeTest:
         self.select(tab)
         self.focus_extension_fixture(window)
         title = self.instance.eval("document.title", tab)
+        url = self.instance.eval("location.href", tab)
+        first = self.check_popup_round(window, tab, title, url, "")
+        # Do not click or select the page again. Either would repair a lost active-tab
+        # association and hide a failure on the second press of the same action.
+        try:
+            second = self.check_popup_round(window, tab, title, url, "-reopened", first["popup_report"]["at"])
+        except CheckFailed as error:
+            error.details["first"] = first
+            raise
+        second["first"] = first
+        second["evidence"] += ". Reopening without refocusing the page gave a fresh matching URL and title."
+        return second
+
+    def check_popup_round(self, window: dict, tab: str, title: str, url: str, suffix: str,
+                          previous: int = 0) -> dict:
         before = set(self.copy_windows())
         extension_name = json.loads((FIXTURES / "extension" / "manifest.json").read_text())["name"]
         # The extension's action, as Extensions > its name and its pinned button run it.
@@ -3017,15 +3032,25 @@ class SmokeTest:
             raise CheckFailed("no extension popup after clicking the selected fixture page", details)
         popup = self.wait_new_window(before, 10)
         if not popup:
-            details["screenshots"] = [self.shot("extension-popup-missing", window["window_id"])]
+            details["screenshots"] = [self.shot("extension-popup-missing" + suffix, window["window_id"])]
             raise CheckFailed("no popup window appeared within 10 s", details)
         time.sleep(1)
-        details.update(window=popup, screenshots=[self.shot("extension-popup", popup["window_id"])])
-        self.instance.eval("document.documentElement.removeAttribute('data-smoke-popup');"
-                           " document.dispatchEvent(new Event('smoke-popup-refresh')); true", tab)
-        raw = wait_until(lambda: self.instance.eval(
-            "document.documentElement.getAttribute('data-smoke-popup')", tab), 10, 0.5)
-        report = json.loads(raw) if raw else None
+        details.update(window=popup, screenshots=[self.shot("extension-popup" + suffix, popup["window_id"])])
+        # The service worker can still be storing the new result. Refresh its
+        # answer until this press has produced a report or the deadline expires.
+        report = None
+
+        def fresh_report():
+            nonlocal report
+            raw = self.instance.eval("document.documentElement.getAttribute('data-smoke-popup')", tab)
+            if raw:
+                report = json.loads(raw)
+                if report and report.get("at", 0) > previous:
+                    return True
+            self.instance.eval("document.dispatchEvent(new Event('smoke-popup-refresh')); true", tab)
+            return False
+
+        fresh = wait_until(fresh_report, 10, 0.5)
         details["popup_report"] = report
         owner_id, popup_id = window["window_id"], popup["window_id"]
 
@@ -3039,12 +3064,12 @@ class SmokeTest:
         live = self.copy_windows()
         if owner_id not in live or popup_id not in live or panel_state() != (True, False):
             raise CheckFailed("owner and extension popup must both be open before Escape", details)
-        # Target this process without asking AX to focus either window. Changing focus
-        # dismisses a transient popup before the key arrives in a background copy.
-        details["escape_target"] = "process"
+        # Closing a sheet can leave the background process without a key window.
+        # Address the popup directly. Asking AX for focus may dismiss it before Escape.
+        details["escape_target"] = popup_id
         ax = ROOT / "script/gpui_shell/parity/ax.swift"
-        details["escape_sent"] = run(["/usr/bin/xcrun", "swift", str(ax), "post",
-                                      str(self.instance.pid), "escape"]).stdout.strip()
+        details["escape_sent"] = run(["/usr/bin/xcrun", "swift", str(ax), "escape",
+                                      str(self.instance.pid), str(popup_id)]).stdout.strip()
 
         def dismissed():
             live = self.copy_windows()
@@ -3058,9 +3083,13 @@ class SmokeTest:
         details["closed_on_escape"] = bool(closed)
         if not closed:
             details["owner_id"] = owner_id
-            details["screenshots"].append(self.shot("extension-after-escape", owner_id))
+            details["screenshots"].append(self.shot("extension-after-escape" + suffix, owner_id))
         if not report or report.get("error"):
             raise CheckFailed(f"the popup's chrome.tabs.query gave no answer: {report}", details)
+        if not fresh:
+            raise CheckFailed("the popup did not replace the previous action's report", details)
+        if report.get("count") != 1 or report.get("url") != url:
+            raise CheckFailed(f"expected just the active tab {url!r}, got {report}", details)
         if report.get("title") != title:
             raise CheckFailed(f"the popup saw the active tab {report.get('title')!r}, expected {title!r}", details)
         if not closed:

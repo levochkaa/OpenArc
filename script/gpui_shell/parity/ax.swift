@@ -13,6 +13,7 @@
 //   ax showmenu PID ID     AXShowMenu on it: its context menu, as a right click opens it
 //   ax key PID COMBO...    posts each combo (`cmd+s`, `escape`, `cmd+alt+right`) to the process; prints the time
 //                          of the first, in ms of CLOCK_UPTIME_RAW
+//   ax escape PID WINDOW   sends plain Escape to this window even when the background process has no key window
 //   ax keycode PID COMBO   posts by physical key and modifiers alone, so AppKit translates the key equivalent
 //   ax type PID TEXT       posts TEXT key by key
 //   ax flags PID [MODS]    posts a change of the modifier keys held to MODS (`ctrl`), or to none
@@ -29,6 +30,7 @@
 // no key events.
 //
 // Reads and presses go to the process, so the app stays in the background.
+import AppKit
 import ApplicationServices
 import Foundation
 
@@ -217,6 +219,21 @@ case "menu":
         exit(1)
     }
     exit(AXUIElementPerformAction(item, kAXPressAction as CFString) == .success ? 0 : 1)
+case "escape":
+    // A sheet can leave the inactive copy without a key window. Keep the real window
+    // number on both events without asking the window server to bring the app forward.
+    guard arguments.count == 4, pid > 0, let number = Int(arguments[3]), number > 0 else { exit(2) }
+    for type in [NSEvent.EventType.keyDown, .keyUp] {
+        guard let key = NSEvent.keyEvent(
+            with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: number, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+            isARepeat: false, keyCode: 53,
+        ), let event = key.cgEvent else { exit(1) }
+        if type == .keyDown { print(String(format: "%.2f", milliseconds())) }
+        event.postToPid(pid)
+        usleep(8000)
+    }
+    exit(0)
 case "keycode":
     // An explicit Unicode string suppresses some native key equivalents (Control-Command-J, for example).
     // The empty override leaves translation to the keyboard layout, without asking the menu to do the action.

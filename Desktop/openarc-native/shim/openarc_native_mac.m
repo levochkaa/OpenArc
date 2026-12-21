@@ -766,6 +766,7 @@ static char OpenArcEscapeKey;
   bool (*callback)(void*, bool);
   void* context;
   void (*destroy)(void*);
+  bool popup;
   __weak NSResponder* previous;
 }
 @end
@@ -780,13 +781,15 @@ static char OpenArcEscapeKey;
 }
 @end
 
-void oa_native_watch_page_escape(void* view, bool (*callback)(void*, bool), void* context, void (*destroy)(void*)) {
+void oa_native_watch_page_escape(void* view, bool popup, bool (*callback)(void*, bool), void* context,
+                                 void (*destroy)(void*)) {
   NSWindow* window = ((__bridge NSView*)view).window;
   if (!window) {
     destroy(context);
     return;
   }
   OpenArcPageEscape* watch = [OpenArcPageEscape new];
+  watch->popup = popup;
   watch->callback = callback;
   watch->context = context;
   watch->destroy = destroy;
@@ -809,6 +812,11 @@ void oa_native_watch_page_escape(void* view, bool (*callback)(void*, bool), void
           objc_getAssociatedObject(target, &OpenArcEscapeKey);
       if (!owner) {
         return event;
+      }
+      // An extension popup owns plain Escape even while focus is on its GPUI host.
+      // A page in a browser window must still leave native text and shell controls alone.
+      if (owner->popup) {
+        return owner->callback(owner->context, false) ? nil : event;
       }
       NSResponder* responder = target.firstResponder;
       if (![responder isKindOfClass:NSView.class] || [responder isKindOfClass:NSText.class] ||
