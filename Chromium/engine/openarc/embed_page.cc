@@ -122,6 +122,7 @@
 #include "ui/views/widget/widget_observer.h"
 #include "ui/gfx/codec/png_codec.h"
 #include "url/gurl.h"
+#include "url/origin.h"
 
 #if BUILDFLAG(IS_LINUX)
 #include "ui/gfx/x/connection.h"
@@ -2000,11 +2001,12 @@ void FillPassword(oa_chrome_page_id page,
   if (!frame || content::WebContents::FromRenderFrameHost(frame) != contents) {
     return;
   }
-  // The frame may have gone somewhere else since the question: it gets nothing then.
-  const std::string url = frame->GetLastCommittedURL().spec();
-  const std::string prefix = url_prefix;
-  if (prefix.empty() || url.rfind(prefix, 0) != 0 ||
-      (url.size() > prefix.size() && url[prefix.size()] != '/' && url[prefix.size()] != ':')) {
+  // Compare the frame's current security origin, including the effective port.
+  // A sandboxed frame with an opaque origin cannot receive a stored sign-in.
+  const GURL approved(url_prefix);
+  if (!approved.is_valid() || !approved.SchemeIsHTTPOrHTTPS() ||
+      !frame->GetLastCommittedURL().SchemeIsHTTPOrHTTPS() ||
+      frame->GetLastCommittedOrigin() != url::Origin::Create(approved)) {
     return;
   }
   base::ListValue arguments;

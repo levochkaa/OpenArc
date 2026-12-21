@@ -110,7 +110,9 @@ The browser tools include `browser_snapshot`, `browser_click`, `browser_history`
 
 ## Passwords
 
-The desktop agent supports saved sign-ins on macOS. Windows and Linux desktop builds report them as unavailable and leave sign-in to the user. The headless Linux service has its own profile store. `openarc logins` returns site and username only. `openarc signin` shows the person a prompt, then the browser fills the saved password into the page's main frame. The agent never receives it. The browser checks the URL, document and tab ownership after approval. Handing off the tab or stopping the agent server cancels a pending sign-in. A one-time grant to control the browser applies to the requesting process, including when another process asks at the same time. Scripts through `eval` stay refused on the filled document, including after a fragment change, and `open` and `navigate` refuse `javascript:` addresses.
+On macOS, Windows and Linux, desktop agents use the Default profile's saved sign-ins in the same store as Settings → Passwords. The headless Linux service keeps a separate profile store. `openarc logins` returns only sites and usernames. On Chromium and Ladybird, `openarc signin` checks for an editable password field in the main frame. Its `fillRequestedFor` result confirms dispatch to the engine. Only the site can confirm a successful sign-in. Each desktop `openarc signin` requires a separate decision for the account and exact origin, including the scheme and port. Return and Escape decline. A missing window or a timeout also declines.
+
+The browser checks the window, tab, profile, owner, address and document before reading a password and again before filling the main frame. Changing the page, handing off the tab or stopping the agent server cancels the request. Chromium and Ladybird check the current origin at the point of filling. The agent receives only the account name and origin. A one-time grant to control the browser applies to the requesting process, including when another process asks at the same time. Scripts through `eval` stay refused on the filled document, including after a fragment change, and `open` and `navigate` refuse `javascript:` addresses.
 
 The text outlines omit values of recognized sensitive fields, including passwords
 and inputs marked for one-time codes and card numbers. An input already seen as
@@ -122,7 +124,7 @@ Limits: a program that can already read this user's files can also talk to the s
 
 ## The GPUI shell
 
-The [shell](gpui-shell.md) serves the agent protocol from `Desktop/openarc-shell/src/agent`. It leaves a socket alone when another app answers on it. On macOS a copy with `--runtime-suffix=<suffix>` and no `--agent-socket` serves `agent-<suffix>.sock`, skips the command-line link and keeps saved sign-ins under its own key (`openarc-password.runtime-<suffix>:<origin>`).
+The [shell](gpui-shell.md) serves the agent protocol from `Desktop/openarc-shell/src/agent`. It leaves a socket alone when another app answers on it. On macOS a copy with `--runtime-suffix=<suffix>` and no `--agent-socket` serves `agent-<suffix>.sock`, skips the command-line link and keeps saved sign-ins in its own Keychain service (`com.levochkaa.OpenArc.passwords.Default.runtime-<suffix>`).
 
 The service routes history, notes, downloads and saved sign-ins through `service/data.rs`, and bookmarks, splits and commands through `service/browser.rs`. `service/customize.rs` handles scripts, themes and plugins, including enable, disable and run through the [plugin host](plugins.md) where available. [Headless mode](headless.md) reads sign-ins from the profile.
 

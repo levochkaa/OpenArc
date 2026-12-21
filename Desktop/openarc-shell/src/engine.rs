@@ -745,8 +745,7 @@ pub trait PageEngine {
     fn cancel_download(&self, id: u32) {
         let _ = id;
     }
-    /// Fills a kept sign-in into the frame [`PageEvent::PasswordFormFound`] named, while its address still starts
-    /// with `url_prefix`.
+    /// Fills a saved sign-in only while the frame still has the exact origin supplied in `url_prefix`.
     fn fill_password(&self, page: PageId, frame: &str, url_prefix: &str, username: &str, password: &str) {
         let _ = (page, frame, url_prefix, username, password);
     }

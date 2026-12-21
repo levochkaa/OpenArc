@@ -102,6 +102,8 @@ pub(super) struct Service {
     /// with the document they belong to.
     script_refs: HashMap<String, String>,
     focus_emulated: HashSet<String>,
+    /// Closing the socket invalidates outstanding sign-in approvals, even if it is immediately reopened.
+    signin_epoch: u64,
     sealed: HashMap<String, HashSet<String>>,
     sensitive_fields: HashMap<String, HashSet<i64>>,
     callers: HashMap<i32, Caller>,
@@ -217,6 +219,7 @@ pub(super) fn refresh_access(cx: &mut App) {
         (false, true) => {
             if let Some(server) = service.server.take() {
                 log::info!("agent socket at {} closed", server.path().display());
+                service.signin_epoch = service.signin_epoch.wrapping_add(1);
                 repl::stop_all(service);
             }
         }
@@ -358,18 +361,18 @@ async fn admit(caller: &Caller, pid: i32, cx: &AsyncApp) -> bool {
             #[cfg(not(target_os = "macos"))]
             let _ = activate;
             #[cfg(not(target_os = "macos"))]
-            ask_in_front_window(
+            ask_in_window(
+                cx.update(|cx| windows::agent_windows(cx).first().copied()),
                 &tf("browser.agent.consent_title", &[&caller.title]),
                 &t("browser.agent.consent_detail"),
-                [
-                    &t("browser.agent.consent_allow"),
-                    &t("browser.agent.consent_allow_once"),
+                &[
                     &t("browser.agent.consent_deny"),
+                    &t("browser.agent.consent_allow_once"),
+                    &t("browser.agent.consent_allow"),
                 ],
-                ANSWER_TIMEOUT,
                 cx,
                 move |choice| {
-                    answered.try_send(choice).ok();
+                    answered.try_send(consent_answer(choice)).ok();
                 },
             );
             #[cfg(target_os = "macos")]
@@ -453,58 +456,65 @@ fn consent_answer(choice: Option<usize>) -> openarc_native::agent::Answer {
     }
 }
 
-/// Windows and Linux: the consent question in the shell's own dialog over the front browser window.
-/// Return and Escape both refuse access. Unanswered after `timeout_seconds`, or with no window to ask over, the
-/// request is refused for now, as the Mac's alert times out; the question then stays up for the next request.
+/// Windows and Linux use the shell's dialog. The first button refuses access on Return or Escape.
+/// A timeout or missing window also refuses access. A late click cannot approve a timed-out request.
 #[cfg(not(target_os = "macos"))]
-fn ask_in_front_window(
+fn ask_in_window(
+    window: Option<WindowHandle<BrowserWindow>>,
     title: &str,
     detail: &str,
-    buttons: [&str; 3],
-    timeout_seconds: f64,
+    buttons: &[&str],
     cx: &AsyncApp,
-    done: impl FnOnce(openarc_native::agent::Answer) + 'static,
+    done: impl FnOnce(Option<usize>) + 'static,
 ) {
-    use openarc_native::agent::Answer;
-    let done = std::rc::Rc::new(std::cell::RefCell::new(Some(done)));
-    let finish = {
-        let done = done.clone();
-        move |answer: Answer| {
-            if let Some(done) = done.borrow_mut().take() {
-                done(answer);
-            }
-        }
-    };
-    let window = cx.update(|cx| windows::agent_windows(cx).first().copied());
     let Some(window) = window else {
-        finish(Answer::Unanswered);
+        done(None);
         return;
     };
     let (title, detail) = (title.to_owned(), detail.to_owned());
-    let [allow, once, deny] = buttons;
-    let buttons = [deny, once, allow].map(str::to_owned);
-    let ask = {
-        let finish = finish.clone();
-        move |_: &mut BrowserWindow, window: &mut gpui::Window, cx: &mut gpui::Context<BrowserWindow>| {
-            window
-                .spawn(cx, async move |cx| {
-                    let labels: Vec<&str> = buttons.iter().map(String::as_str).collect();
-                    let choice = crate::ui::dialogs::choose(cx, &title, &detail, &labels, 0).await;
-                    finish(consent_answer(choice));
-                })
-                .detach();
-        }
-    };
-    let asked = cx.update(|cx| window.update(cx, ask));
-    if asked.is_err() {
-        finish(Answer::Unanswered);
-        return;
-    }
-    cx.spawn(async move |cx| {
-        cx.background_executor().timer(Duration::from_secs_f64(timeout_seconds)).await;
-        finish(Answer::Unanswered);
+    let buttons: Vec<String> = buttons.iter().copied().map(str::to_owned).collect();
+    let task = cx.update(|cx| {
+        window.update(cx, |_, window, cx| {
+            window.spawn(cx, async move |cx| {
+                let labels: Vec<&str> = buttons.iter().map(String::as_str).collect();
+                let timeout = cx.background_executor().timer(Duration::from_secs_f64(ANSWER_TIMEOUT));
+                prompt_until(crate::ui::dialogs::choose(cx, &title, &detail, &labels, 0), timeout).await
+            })
+        })
+    });
+    cx.spawn(async move |_| {
+        done(match task {
+            Ok(task) => task.await,
+            Err(_) => None,
+        });
     })
     .detach();
+}
+
+// Dropping the pending dialog closes its own popup. Expiry wins even if a
+// late click arrived in the same turn of the event loop.
+#[cfg(not(target_os = "macos"))]
+async fn prompt_until(choice: impl Future<Output = Option<usize>>, timeout: impl Future<Output = ()>) -> Option<usize> {
+    let mut timeout = std::pin::pin!(timeout);
+    let mut choice = std::pin::pin!(choice);
+    std::future::poll_fn(|cx| {
+        if timeout.as_mut().poll(cx).is_ready() { std::task::Poll::Ready(None) } else { choice.as_mut().poll(cx) }
+    })
+    .await
+}
+
+#[cfg(all(test, not(target_os = "macos")))]
+#[test]
+fn expired_agent_prompt_closes_the_receiver_and_rejects_late_answers() {
+    use std::future::{pending, ready};
+    use std::task::{Context, Poll, Waker};
+    let mut cx = Context::from_waker(Waker::noop());
+    let (send, receive) = async_channel::bounded(1);
+    let choice = async move { receive.recv().await.ok() };
+    assert_eq!(std::pin::pin!(prompt_until(choice, ready(()))).poll(&mut cx), Poll::Ready(None));
+    assert!(send.is_closed());
+    assert_eq!(std::pin::pin!(prompt_until(ready(Some(1)), ready(()))).poll(&mut cx), Poll::Ready(None));
+    assert_eq!(std::pin::pin!(prompt_until(ready(Some(1)), pending())).poll(&mut cx), Poll::Ready(Some(1)));
 }
 
 /// Opens the chats' socket at `path` once, and answers it; its requests need no consent and the pill names "Chat",
@@ -666,7 +676,7 @@ fn handle<'a>(cx: &'a AsyncApp, method: String, params: Params, caller: Option<C
             "note" => data::note(cx, &params),
             "downloads" => data::downloads(cx, &params),
             "download" => data::download(cx, &params).await,
-            "logins" => data::logins(&params),
+            "logins" => data::logins(cx, &params).await,
             "signin" => data::sign_in(cx, &params).await,
             "logins.add" => data::add_login(cx, &params).await,
             "logins.remove" => data::remove_login(cx, &params).await,

@@ -309,7 +309,7 @@ typedef struct oa_chrome_api {
   /// Version 3. Answers permission_requested: 1 allows, 0 blocks, -1 closes the prompt without an answer.
   void (*permission_answer)(uint64_t prompt, int answer);
   /// Version 4. Fills a saved sign-in into `frame` (from password_form_found; empty is the main frame), only while
-  /// the frame's address still starts with `url_prefix`, the sign-in's origin.
+  /// the frame's security origin matches `url_prefix`, including scheme and effective port.
   void (*page_fill_password)(oa_chrome_page_id page,
                              const char* frame,
                              const char* url_prefix,

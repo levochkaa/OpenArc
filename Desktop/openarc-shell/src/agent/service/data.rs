@@ -4,7 +4,9 @@
 
 use serde_json::{Map, Value, json};
 
-use super::{Agents, Answer, Params, devtools, front, loaded_target, required, run, text, windows};
+use super::{Agents, Answer, Params, devtools, front, loaded_target, required, run, text};
+use crate::profiles::WINDOW_PROFILE;
+use crate::saved_logins::SavedLogin;
 use crate::ui::{
     password_prompt,
     settings::strings::{t, tf},
@@ -211,25 +213,13 @@ pub(super) async fn download(cx: &gpui::AsyncApp, params: &Params) -> Answer {
 // MARK: - Passwords
 
 /// The saved sign-ins: each one's site and username, never a password.
-fn saved_logins() -> Vec<(String, String)> {
-    let prefix = password_prompt::credential_prefix(crate::profiles::WINDOW_PROFILE);
-    // Headless: the sign-ins the profile's own file keeps (`crate::credentials`).
-    if let Some(kept) = kept_logins() {
-        return kept.into_iter().map(|login| (login.origin, login.username)).collect();
-    }
-    let mut logins: Vec<(String, String)> = openarc_native::agent::keychain_accounts(&prefix)
-        .into_iter()
-        .filter_map(|(server, account)| Some((server.strip_prefix(&prefix)?.to_owned(), account)))
-        .collect();
-    logins.sort_by(|left, right| {
-        (password_prompt::host_of(&left.0), &left.1).cmp(&(password_prompt::host_of(&right.0), &right.1))
-    });
-    logins
+async fn saved_logins(cx: &gpui::AsyncApp) -> Vec<SavedLogin> {
+    cx.update(|cx| crate::saved_logins::list(WINDOW_PROFILE, cx)).await
 }
 
 /// Headless: the saved sign-ins from the profile's file, with the key each is kept under; `None` elsewhere.
 fn kept_logins() -> Option<Vec<crate::saved_logins::SavedLogin>> {
-    let prefix = password_prompt::credential_prefix(crate::profiles::WINDOW_PROFILE);
+    let prefix = password_prompt::credential_prefix(WINDOW_PROFILE);
     crate::credentials::file_store().map(|store| crate::saved_logins::logins_from_keys(&prefix, store.names(&prefix)))
 }
 
@@ -257,7 +247,7 @@ pub(super) async fn add_login(cx: &gpui::AsyncApp, params: &Params) -> Answer {
             username: username.clone(),
             password: password.to_owned(),
         };
-        let kept = cx.update(|cx| crate::saved_logins::import(crate::profiles::WINDOW_PROFILE, vec![login], cx)).await;
+        let kept = cx.update(|cx| crate::saved_logins::import(WINDOW_PROFILE, vec![login], cx)).await;
         if kept == 1 {
             Ok(json!({"origin": origin, "username": username}))
         } else {
@@ -285,7 +275,7 @@ pub(super) async fn remove_login(cx: &gpui::AsyncApp, params: &Params) -> Answer
     match matching.as_slice() {
         [] => Err(format!("No saved sign-in for {origin}. See `openarc logins`.")),
         [login] => {
-            cx.update(|cx| crate::saved_logins::delete(login, crate::profiles::WINDOW_PROFILE, cx)).await;
+            cx.update(|cx| crate::saved_logins::delete(login, WINDOW_PROFILE, cx)).await;
             Ok(json!({"removed": {"origin": login.origin, "username": login.username}}))
         }
         several => Err(format!(
@@ -295,102 +285,134 @@ pub(super) async fn remove_login(cx: &gpui::AsyncApp, params: &Params) -> Answer
     }
 }
 
-/// A desktop without an agent approval flow cannot offer saved sign-ins. Report this
-/// separately from a supported store that has no matching entries.
-fn require_sign_in_support() -> Result<(), String> {
-    if cfg!(target_os = "macos") || crate::credentials::file_store().is_some() {
-        Ok(())
-    } else {
-        Err("Agent access to saved sign-ins is unavailable in this desktop build. Sign in in the browser.".into())
-    }
-}
-
 /// Names only: the saved sign-ins for a site, never their passwords.
-pub(super) fn logins(params: &Params) -> Answer {
-    require_sign_in_support()?;
+pub(super) async fn logins(cx: &gpui::AsyncApp, params: &Params) -> Answer {
     let host = text(params, "host").map(str::to_lowercase);
-    Ok(saved_logins()
+    Ok(saved_logins(cx)
+        .await
         .into_iter()
-        .filter(|(origin, _)| {
-            host.as_ref().is_none_or(|host| password_prompt::host_of(origin).to_lowercase().contains(host))
-        })
-        .map(|(origin, username)| json!({"origin": origin, "username": username}))
+        .filter(|login| host.as_ref().is_none_or(|host| login.host().to_lowercase().contains(host)))
+        .map(|login| json!({"origin": login.origin, "username": login.username}))
         .collect::<Vec<_>>()
         .into())
 }
 
-/// Asks the person before a sign-in, as the AppKit interface does, in an alert over every app.
-async fn approve(cx: &gpui::AsyncApp, username: &str, host: &str) -> bool {
-    // Headless with `--allow-agents`: the person allowed saved sign-ins when they started it, and cannot be asked.
-    if crate::headless::agents_allowed() {
-        return true;
+/// Keep the store's original key, including the per-account suffix for a site's additional sign-ins.
+fn select_login(saved: Vec<SavedLogin>, origin: &str, wanted: Option<&str>) -> Result<SavedLogin, String> {
+    let mut matching =
+        saved.into_iter().filter(|login| login.origin == origin && wanted.is_none_or(|name| login.username == name));
+    let Some(login) = matching.next() else {
+        return Err(format!("No saved sign-in for {origin}. See `openarc logins`."));
+    };
+    if matching.next().is_some() {
+        return Err(format!("Several sign-ins for {origin}. Pass one as username."));
     }
-    let activate = cx.update(|cx| windows::engine(cx).is_some_and(|(_, activate)| activate));
-    let (answered, answer) = async_channel::bounded(1);
-    openarc_native::agent::ask(
-        &tf("browser.agent.signin_prompt", &[username, host]),
-        &t("browser.agent.signin_detail"),
-        None,
-        [&t("browser.agent.signin_allow"), "", &t("browser.agent.signin_deny")],
-        super::ANSWER_TIMEOUT,
-        activate,
-        move |choice| {
-            answered.try_send(choice).ok();
-        },
-    );
-    answer.recv().await == Ok(openarc_native::agent::Answer::Always)
+    Ok(login)
 }
 
-/// Signs in on the page with its site's saved sign-in once the person allows it; the browser fills the password into
-/// the main frame, and scripts stay off on the page until it navigates.
+#[cfg(any(test, not(target_os = "macos")))]
+fn sign_in_approved(choice: Option<usize>) -> bool {
+    choice == Some(1)
+}
+
+/// Each desktop sign-in needs a separate decision, including when the agent itself has standing approval.
+async fn approve(cx: &gpui::AsyncApp, target: &super::Target, login: &SavedLogin) -> bool {
+    if crate::headless::enabled() {
+        return crate::headless::agents_allowed() && crate::credentials::file_store().is_some();
+    }
+    let title = tf("browser.agent.signin_prompt", &[&login.username, &login.origin]);
+    let detail = t("browser.agent.signin_detail");
+    let (answered, answer) = async_channel::bounded(1);
+    #[cfg(not(target_os = "macos"))]
+    super::ask_in_window(
+        Some(target.window),
+        &title,
+        &detail,
+        &[&t("browser.agent.signin_deny"), &t("browser.agent.signin_allow")],
+        cx,
+        move |choice| {
+            answered.try_send(sign_in_approved(choice)).ok();
+        },
+    );
+    #[cfg(target_os = "macos")]
+    {
+        let _ = target;
+        let activate = cx.update(|cx| super::windows::engine(cx).is_some_and(|(_, activate)| activate));
+        openarc_native::agent::ask(
+            &title,
+            &detail,
+            None,
+            [&t("browser.agent.signin_allow"), "", &t("browser.agent.signin_deny")],
+            super::ANSWER_TIMEOUT,
+            activate,
+            move |choice| {
+                answered.try_send(choice == openarc_native::agent::Answer::Always).ok();
+            },
+        );
+    }
+    answer.recv().await == Ok(true)
+}
+
+// Only check whether the main frame offers an editable sign-in field. No input values cross the bridge.
+const SIGN_IN_DOCUMENT: &str = r#"document.querySelector('input[type=password]:enabled:not([readonly]):not([autocomplete="new-password"])') ? performance.timeOrigin : null"#;
+
+fn sign_in_document(value: Value) -> Result<serde_json::Number, String> {
+    match value {
+        Value::Number(document) => Ok(document),
+        _ => Err("This page has no editable password field in its main frame.".into()),
+    }
+}
+
+/// The browser fills the password into the main frame after approval. The agent can no longer run scripts
+/// on the filled document.
 pub(super) async fn sign_in(cx: &gpui::AsyncApp, params: &Params) -> Answer {
-    require_sign_in_support()?;
     let (target, page) = loaded_target(cx, params).await?;
-    if !cx.update(|cx| target.window.read(cx).is_ok_and(|view| view.agent_can_sign_in(page))) {
+    let origin = password_prompt::origin_of(&target.tab.url).ok_or("Passwords are not available on this page.")?;
+    let scope = |cx: &gpui::App| {
+        let service = &cx.global::<Agents>().service;
+        (service.signin_epoch, service.owner_of_tab(&target.tab.id))
+    };
+    let initial = cx.update(|cx| scope(cx));
+    let still_current = || {
+        cx.update(|cx| {
+            scope(cx) == initial
+                && super::find(&target.tab.id, cx).is_some_and(|live| {
+                    live.window.window_id() == target.window.window_id()
+                        && live.tab.page == Some(page)
+                        && live.tab.url == target.tab.url
+                })
+                && target.window.read(cx).is_ok_and(|view| view.agent_can_sign_in(page))
+        })
+    };
+    if !still_current() {
         return Err("Passwords are not available on this page.".into());
     }
-    let origin = password_prompt::origin_of(&target.tab.url)
-        .filter(|origin| origin.starts_with("http"))
-        .ok_or("Passwords are not available on this page.")?;
-    let saved: Vec<String> =
-        saved_logins().into_iter().filter(|(site, _)| *site == origin).map(|(_, username)| username).collect();
-    let wanted = text(params, "username");
-    let username = match wanted {
-        Some(name) => saved.iter().find(|saved| saved.as_str() == name),
-        None => saved.first(),
+    let document = sign_in_document(run(cx, page, SIGN_IN_DOCUMENT).await?)?;
+    let login = select_login(saved_logins(cx).await, &origin, text(params, "username"))?;
+    let changed = "The page changed while waiting for sign-in approval.";
+    if !still_current() {
+        return Err(changed.into());
     }
-    .cloned()
-    .ok_or_else(|| format!("No saved sign-in for {origin}. See `openarc logins`."))?;
-    if saved.len() > 1 && wanted.is_none() {
-        return Err(format!("Several sign-ins for {origin}: {}. Pass one as username.", saved.join(", ")));
-    }
-    let owned = || cx.update(|cx| cx.global::<Agents>().service.sessions.is_agent_tab(&target.tab.id));
-    let initially_owned = owned();
-    let Value::Number(document) = run(cx, page, "performance.timeOrigin").await? else {
-        return Err("Could not verify the document for sign-in.".into());
-    };
-    if !approve(cx, &username, &password_prompt::host_of(&origin)).await {
+    if !approve(cx, &target, &login).await {
         return Err("The person declined this sign-in.".into());
     }
-    if initially_owned != owned() {
-        return Err("The tab was handed off while waiting for sign-in approval.".into());
-    }
-    // The site's first sign-in is kept under the site's key; headless knows each one's own key.
-    let key = kept_logins()
-        .and_then(|kept| kept.into_iter().find(|login| login.origin == origin && login.username == username))
-        .map(|login| login.key().to_owned())
-        .unwrap_or_else(|| password_prompt::credential_key(crate::profiles::WINDOW_PROFILE, &origin));
-    let read = cx.update(|cx| crate::credentials::read(&key, cx));
-    let password = match read.await {
-        Ok(Some((account, secret))) if account == username => String::from_utf8_lossy(&secret).into_owned(),
-        _ => return Err("The password could not be read.".into()),
+    // The prompt and the system store can both yield while the page navigates or the tab is handed off.
+    let same_document = async || {
+        still_current()
+            && matches!(run(cx, page, SIGN_IN_DOCUMENT).await, Ok(Value::Number(now)) if now == document)
+            && still_current()
     };
-    if !matches!(run(cx, page, "performance.timeOrigin").await, Ok(Value::Number(now)) if now == document)
-        || initially_owned != owned()
-        || !cx.update(|cx| super::find(&target.tab.id, cx).is_some_and(|live| live.tab.url == target.tab.url))
-    {
-        return Err("The page changed while waiting for sign-in approval.".into());
+    if !same_document().await {
+        return Err(changed.into());
     }
+    let password = cx
+        .update(|cx| crate::saved_logins::password(&login, WINDOW_PROFILE, cx))
+        .await
+        .ok_or("The password could not be read.")?;
+    if !same_document().await {
+        return Err(changed.into());
+    }
+    let username = login.username;
     let filled = cx.update(|cx| {
         target.window.read(cx).is_ok_and(|view| view.agent_fill_password(page, &origin, &username, &password))
     });
@@ -401,12 +423,58 @@ pub(super) async fn sign_in(cx: &gpui::AsyncApp, params: &Params) -> Answer {
     cx.update_global::<Agents, _>(|agents, _| {
         agents.service.sealed.entry(target.tab.id).or_default().insert(document.to_string())
     });
-    Ok(json!({"signedInAs": username, "origin": origin}))
+    Ok(json!({"fillRequestedFor": username, "origin": origin}))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_form_means_no_sign_in_prompt() {
+        assert!(sign_in_document(Value::Null).is_err());
+        assert!(sign_in_document(json!(false)).is_err());
+        assert_eq!(sign_in_document(json!(42)).unwrap().as_u64(), Some(42));
+    }
+
+    #[test]
+    fn desktop_sign_in_needs_an_explicit_allow() {
+        assert!(sign_in_approved(Some(1)));
+        for answer in [None, Some(0), Some(2), Some(usize::MAX)] {
+            assert!(!sign_in_approved(answer));
+        }
+    }
+
+    #[test]
+    fn sign_in_needs_the_approved_origin_and_profile() {
+        let origin = "https://example.test";
+        let logins = crate::saved_logins::logins_from_keys(
+            "demo:",
+            vec![(format!("demo:{origin}"), "person".into()), (format!("other:{origin}"), "other".into())],
+        );
+        for site in [
+            "http://example.test",
+            "https://example.test:8443",
+            "https://sub.example.test",
+            "https://example.test.invalid",
+        ] {
+            assert!(select_login(logins.clone(), site, Some("person")).is_err());
+        }
+        assert!(select_login(logins.clone(), origin, Some("other")).is_err());
+        assert_eq!(select_login(logins, origin, None).unwrap().username, "person");
+    }
+
+    #[test]
+    fn sign_in_keeps_the_selected_secondary_account_key() {
+        let origin = "https://example.test:8443";
+        let secondary = (format!("demo:{origin}#second"), "second".to_owned());
+        let expected = crate::saved_logins::logins_from_keys("demo:", vec![secondary.clone()]).remove(0);
+        let logins =
+            crate::saved_logins::logins_from_keys("demo:", vec![(format!("demo:{origin}"), "first".into()), secondary]);
+        assert!(select_login(logins.clone(), origin, None).is_err());
+        assert!(select_login(logins.clone(), origin, Some("missing")).is_err());
+        assert_eq!(select_login(logins, origin, Some("second")).unwrap(), expected);
+    }
 
     #[test]
     fn writes_times_as_utc() {

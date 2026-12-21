@@ -1,6 +1,6 @@
 //! macOS: the agent socket's native pieces: the process on the other end of a connection and the programs it runs
-//! under, the app it runs in, the question the person answers before an agent drives the browser, the saved sign-ins'
-//! names and a download with a page's cookies.
+//! under, the app it runs in, the question the person answers before an agent drives the browser, and a download
+//! with a page's cookies.
 
 use std::ffi::{CStr, CString, c_char, c_void};
 
@@ -28,7 +28,6 @@ mod ffi {
             done: extern "C" fn(*mut c_void, i32),
             context: *mut c_void,
         );
-        pub fn oa_agent_keychain_accounts(prefix: *const c_char) -> *mut c_char;
         pub fn oa_agent_download(
             url: *const c_char,
             cookie: *const c_char,
@@ -163,21 +162,6 @@ pub fn ask(
             Box::into_raw(done).cast(),
         );
     }
-}
-
-/// The login keychain's internet passwords whose server starts with `prefix`: each one's server and account. No
-/// password is read.
-pub fn keychain_accounts(prefix: &str) -> Vec<(String, String)> {
-    let prefix = c(prefix);
-    // SAFETY: a valid C string; the string comes back allocated.
-    take(unsafe { ffi::oa_agent_keychain_accounts(prefix.as_ptr()) })
-        .map(|text| {
-            text.lines()
-                .filter_map(|line| line.split_once('\t'))
-                .map(|(server, account)| (server.to_owned(), account.to_owned()))
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 /// Fetches `url` with these headers (empty ones left out) and none of the system's cookies, and writes the body to

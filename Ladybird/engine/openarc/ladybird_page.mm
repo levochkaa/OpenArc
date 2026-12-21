@@ -1145,8 +1145,7 @@ static void collect_accessible_nodes(JsonObject const& node, NSMutableArray* out
     if (frameID.length > 0)
         return;
     auto* script = [NSString stringWithFormat:
-                                 @"((prefix, u, p) => { const href = location.href;"
-                                  " if (!href.startsWith(prefix) || (href.length > prefix.length && !'/:'.includes(href[prefix.length]))) return false;"
+                                 @"((origin, u, p) => { if (location.origin !== origin) return false;"
                                   " const pass = [...document.querySelectorAll('input[type=password]')].find((i) => !i.disabled) ; if (!pass) return false;"
                                   " const inputs = [...(pass.form || document).querySelectorAll('input')];"
                                   " const user = inputs.slice(0, inputs.indexOf(pass)).reverse().find((i) => i.autocomplete === 'username' || /^(text|email|tel)$/.test(i.type));"

@@ -1,6 +1,5 @@
-//! Windows and Linux: the agent socket's native pieces where the platform has them (the socket's peer and the
-//! programs it runs under on Linux), and nothing where it does not yet (the person's question, which refuses, and
-//! the keychain). The chat's own socket needs none of the question (docs/chat.md).
+//! Platform helpers for the agent service on Windows and Linux. The shell prompts for consent and uses the
+//! same saved sign-ins as Settings.
 
 /// The process on the other end of the connected Unix socket `socket`, or 0.
 pub fn peer_pid(socket: i32) -> i32 {
@@ -181,25 +180,6 @@ pub enum Answer {
     Deny,
     /// Nobody answered in time: refused for now, asked again next time.
     Unanswered,
-}
-
-/// No question shows here yet: the request is refused for now.
-#[allow(clippy::too_many_arguments)]
-pub fn ask(
-    _title: &str,
-    _detail: &str,
-    _app_path: Option<&str>,
-    _buttons: [&str; 3],
-    _timeout_seconds: f64,
-    _activate: bool,
-    done: impl FnOnce(Answer) + 'static,
-) {
-    done(Answer::Unanswered);
-}
-
-/// No keychain here yet.
-pub fn keychain_accounts(_prefix: &str) -> Vec<(String, String)> {
-    Vec::new()
 }
 
 /// The name a download of `url` gets: the address's last path segment, without what a file name cannot hold;

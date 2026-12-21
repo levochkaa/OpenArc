@@ -242,7 +242,7 @@ typedef void (^BrowserPrivateDownloadHandler)(NSDictionary<NSString *, id> *info
 /// menu); nil when it does not load. `completion` runs on the main thread.
 - (void)downloadImageAtURLString:(NSString *)urlString completion:(void (^)(NSData *_Nullable png))completion;
 /// Fills a saved sign-in into the frame `frameID` named (an empty one is the main frame), only while the frame's
-/// address still starts with `urlPrefix`, the saved sign-in's origin.
+/// security origin matches `urlPrefix`, including its scheme and effective port.
 - (void)fillPasswordInFrame:(NSString *)frameID
                   urlPrefix:(NSString *)urlPrefix
                    username:(NSString *)username

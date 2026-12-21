@@ -1300,8 +1300,7 @@ impl PageEngine for LadybirdHostEngine {
         }
         let json = |text: &str| Value::String(text.to_owned()).to_string();
         let script = format!(
-            "((prefix, u, p) => {{ const href = location.href;\
-             if (!href.startsWith(prefix) || (href.length > prefix.length && !'/:'.includes(href[prefix.length]))) return false;\
+            "((origin, u, p) => {{ if (location.origin !== origin) return false;\
              const pass = [...document.querySelectorAll('input[type=password]')].find((i) => !i.disabled); if (!pass) return false;\
              const inputs = [...(pass.form || document).querySelectorAll('input')];\
              const user = inputs.slice(0, inputs.indexOf(pass)).reverse().find((i) => i.autocomplete === 'username' || /^(text|email|tel)$/.test(i.type));\

@@ -34,11 +34,6 @@ impl SavedLogin {
         }
     }
 
-    /// The credential store's key the sign-in is kept under.
-    pub(crate) fn key(&self) -> &str {
-        &self.key
-    }
-
     /// The site as the rows name it: the origin's host (`BrowserSavedLogin.host`).
     pub fn host(&self) -> String {
         host(&self.origin)

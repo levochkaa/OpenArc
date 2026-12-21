@@ -4,7 +4,6 @@
 
 #import <AppKit/AppKit.h>
 #import "openarc_native_alert_mac.h"
-#import <Security/Security.h>
 
 #include <libproc.h>
 #include <stdlib.h>
@@ -172,32 +171,6 @@ void oa_agent_ask(const char* title,
       done(context, answer);
     }
   });
-}
-
-/// The accounts of the login keychain's internet passwords whose server starts with `prefix`: a line each, the server
-/// and the account split by a tab. Attributes only: no password is read, so nothing asks the person.
-char* oa_agent_keychain_accounts(const char* prefix) {
-  @autoreleasepool {
-    NSString* start = OpenArcAgentString(prefix) ?: @"";
-    NSDictionary* query = @{
-      (__bridge id)kSecClass : (__bridge id)kSecClassInternetPassword,
-      (__bridge id)kSecMatchLimit : (__bridge id)kSecMatchLimitAll,
-      (__bridge id)kSecReturnAttributes : @YES,
-    };
-    CFTypeRef result = NULL;
-    NSMutableArray<NSString*>* lines = [NSMutableArray array];
-    if (SecItemCopyMatching((__bridge CFDictionaryRef)query, &result) == errSecSuccess) {
-      NSArray<NSDictionary*>* items = CFBridgingRelease(result);
-      for (NSDictionary* item in items) {
-        NSString* server = item[(__bridge id)kSecAttrServer];
-        NSString* account = item[(__bridge id)kSecAttrAccount];
-        if ([server isKindOfClass:NSString.class] && [server hasPrefix:start] && [account isKindOfClass:NSString.class]) {
-          [lines addObject:[NSString stringWithFormat:@"%@\t%@", server, account]];
-        }
-      }
-    }
-    return strdup([lines componentsJoinedByString:@"\n"].UTF8String ?: "");
-  }
 }
 
 /// Fetches `url` with the cookie, user agent and referrer given (each may be empty), without the system's own
