@@ -2975,6 +2975,33 @@ def shell_ui_steps(driver: Driver, open_location) -> list[Step]:
             time.sleep(0.2)
         driver.key("Return")
 
+    green_before = 0
+
+    def reopen_link_menu():
+        nonlocal green_before
+        green_before = (driver.state().get("tabs") or []).count("Green")
+        driver.right_click_page(0.6, 0.5)
+
+    def link_in_window(state: dict) -> list[str]:
+        windows = driver.command("windows").split("; ")
+        if len(windows) != 2:
+            return [f"expected the source and the new window, got {windows}"]
+        return expect(state, shown="Green", incognito=False, command_bar=False, menu=None)
+
+    def close_link_window():
+        problems = link_in_window(driver.state())
+        if problems:
+            raise RuntimeError(str(problems))
+        driver.command("action openarc::CloseWindow")
+
+    def link_in_source(state: dict) -> list[str]:
+        # The peer must receive the new tab before it can share its own snapshot.
+        # Loading Green in a second renderer alone does not prove the tab survived.
+        if len(driver.command("windows").split("; ")) != 1:
+            return ["the link window did not close"]
+        return expect(state, shown="Peek", incognito=False,
+                      tabs=lambda tabs: (tabs or []).count("Green") == green_before + 1)
+
     def right_click_row(title: str):
         def run():
             # The steps before may have loaded another page in that tab (a location opens in the tab shown): then a
@@ -3034,6 +3061,9 @@ def shell_ui_steps(driver: Driver, open_location) -> list[Step]:
          menu_has("Open Link in New Tab", "Open Link in New Window", "Open Link in Split View",
                   "Open Link in Small Window", "Copy Link Address")),
         ("page-menu-link-closed", lambda: driver.key("Escape"), dict(menu=None)),
+        ("page-menu-link-reopen", reopen_link_menu, menu_has("Open Link in New Window")),
+        ("page-menu-link-window", lambda: choose_in_menu("Open Link in New Window"), link_in_window),
+        ("page-menu-link-source", close_link_window, link_in_source),
         ("page-menu-video-page", open_location(f"{site}/video.html"), dict(shown="Video playing")),
         ("page-menu-video", lambda: driver.right_click_page(0.5, 0.5),
          menu_has("Loop", "Show All Controls", "Picture in Picture", "Copy Video Frame", "Save Video Frame As…")),
