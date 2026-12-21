@@ -1,0 +1,12 @@
+diff --git a/Libraries/LibWebView/ViewImplementation.cpp b/Libraries/LibWebView/ViewImplementation.cpp
+--- a/Libraries/LibWebView/ViewImplementation.cpp
++++ b/Libraries/LibWebView/ViewImplementation.cpp
+@@ -4869,5 +4869,7 @@
+     update_ui_overlays();
+
+-    if (previous_page && &previous_page->client() != &page.client() && on_web_content_process_change_for_cross_site_navigation)
++    // The outgoing page can outlive its WebContent process during a navigation.
++    if (previous_page && on_web_content_process_change_for_cross_site_navigation && page.routed_connection()
++        && previous_page->routed_connection() != page.routed_connection())
+         on_web_content_process_change_for_cross_site_navigation();
+     dump_session_history("display-page-changed"sv);

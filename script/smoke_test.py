@@ -2660,7 +2660,13 @@ class SmokeTest:
         heard = wait_until(lambda: (lambda value: value if "nav-b" in str(value) else None)(run_plugin("seen").get("lastNavigation")),
                            10, 0.5)
         details["navigation_event"] = heard
+        # Closing the arranged tabs during a load used to leave Ladybird with
+        # a disconnected page. A URL event alone does not prove the next page ran.
+        details["navigation_document"] = wait_until(
+            lambda: self.instance.eval("document.getElementById('sum')?.textContent === '42'", moving), 10)
         self.instance.cli("close", moving)
+        if not details["navigation_document"]:
+            raise CheckFailed("the page after closing the grouped tabs did not run its script", details)
         if not heard:
             raise CheckFailed("the plugin heard no navigation event for a tab that went to another page", details)
 

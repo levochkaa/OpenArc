@@ -1,0 +1,12 @@
+diff --git a/Libraries/LibWebView/CanonicalNavigable.cpp b/Libraries/LibWebView/CanonicalNavigable.cpp
+--- a/Libraries/LibWebView/CanonicalNavigable.cpp
++++ b/Libraries/LibWebView/CanonicalNavigable.cpp
+@@ -1135,5 +1135,7 @@
+ {
+     RefPtr<WebContentPage> page_holding_navigable = parent() ? reporting_page() : top_level_traversable().page_hosting(*this);
+-    RefPtr<WebContentClient> process_holding_navigable = page_holding_navigable ? &page_holding_navigable->client() : nullptr;
++    // A navigation response can arrive after the old page lost its process.
++    // Leave host selection to the normal isolation rules in that case.
++    RefPtr<WebContentClient> process_holding_navigable = page_holding_navigable ? page_holding_navigable->routed_connection() : nullptr;
+
+     // An agent runs in one process: its documents go where it is hosted.
