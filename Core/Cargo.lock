@@ -991,6 +991,7 @@ dependencies = [
  "libc",
  "rquickjs",
  "serde_json",
+ "windows-sys",
 ]
 
 [[package]]

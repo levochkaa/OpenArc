@@ -1,6 +1,5 @@
-//! On Windows only `--self-test` is available. It cannot load a plugin.
-//! On Unix, `openarc-plugin-host` runs one plugin's main in QuickJS. The browser starts it
-//! inside its platform's sandbox with the channel on descriptor 3, newline-delimited JSON both ways. The host has
+//! The browser starts QuickJS inside its platform sandbox. Unix uses descriptor 3, Windows uses
+//! private pipes after verifying LPAC. Both speak newline-delimited JSON. The host has
 //! no network, file or process API: QuickJS gets only the SDK in `prelude.js`, which turns every call into a
 //! request the browser checks against the plugin's manifest. A script that runs one job for more than five
 //! seconds is interrupted; memory is capped.
@@ -10,12 +9,12 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[cfg(unix)]
+use std::os::fd::FromRawFd;
 use std::{
     cell::RefCell,
     collections::BTreeMap,
     fs::File,
     io::Write,
-    os::fd::FromRawFd,
     rc::Rc,
     sync::{
         Arc,
@@ -25,13 +24,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-#[cfg(unix)]
 use rquickjs::{CatchResultExt, Context, Ctx, Function, Runtime};
 
 #[cfg(target_os = "linux")]
 mod linux;
 mod repl;
-#[cfg(any(unix, test))]
+#[cfg(windows)]
+#[path = "../../../Desktop/openarc-native/src/plugin_sandbox/token.rs"]
+mod token;
 mod transport;
 #[cfg(any(windows, test))]
 mod windows;
@@ -41,15 +41,12 @@ fn main() -> std::process::ExitCode {
     windows::run(std::env::args_os().skip(1))
 }
 
-#[cfg(unix)]
 const PRELUDE: &str = include_str!("prelude.js");
 #[cfg(unix)]
 const CHANNEL_FD: i32 = 3;
 /// The longest one job may run before it is stopped.
-#[cfg(unix)]
 const JOB_LIMIT: Duration = Duration::from_secs(5);
 /// The longest line either side may send.
-#[cfg(any(unix, test))]
 const LINE_LIMIT: usize = 8 << 20;
 
 #[cfg(unix)]
@@ -81,12 +78,10 @@ fn options() -> Result<Options, String> {
     })
 }
 
-#[cfg(unix)]
 fn now_ms(start: Instant) -> u64 {
     u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
-#[cfg(unix)]
 fn report(ctx: &Ctx<'_>, writer: &Rc<RefCell<File>>, what: &str, error: rquickjs::CaughtError<'_>) {
     let _ = ctx;
     let line = serde_json::json!({ "log": format!("{what}: {error}"), "level": "error" }).to_string();
@@ -130,12 +125,16 @@ fn main() {
             std::process::exit(2);
         }
     };
+    run_plugin(reader, channel, source, options.memory_mb);
+}
+
+fn run_plugin(reader: File, channel: File, source: String, memory_mb: usize) {
     #[cfg(target_os = "linux")]
     let reader_fd = std::os::fd::AsRawFd::as_raw_fd(&reader);
     let writer = Rc::new(RefCell::new(channel));
 
     // Lines from the browser, read on their own thread; `None` when the channel closes.
-    let (lines_in, lines) = mpsc::channel::<Option<String>>();
+    let (lines_in, lines) = mpsc::sync_channel::<Option<String>>(1);
     #[cfg(target_os = "linux")]
     let (reader_started, started) = mpsc::sync_channel(0);
     std::thread::spawn(move || {
@@ -154,7 +153,7 @@ fn main() {
     }
 
     let runtime = Runtime::new().expect("QuickJS starts");
-    runtime.set_memory_limit(options.memory_mb << 20);
+    runtime.set_memory_limit(memory_mb << 20);
     runtime.set_max_stack_size(1 << 20);
     let started = Instant::now();
     // When the running job began, in ms since `started`; 0 while idle.
@@ -202,13 +201,14 @@ fn main() {
             return false;
         }
         let main = ctx.eval::<(), _>(source.as_str()).catch(&ctx);
-        end(&job_began);
         if let Err(error) = main {
             report(&ctx, &writer, "the plugin's main threw", error);
+            end(&job_began);
             return false;
         }
         let ready: Function = ctx.globals().get("__openarc_ready").expect("SDK");
         let _ = ready.call::<_, ()>(());
+        end(&job_began);
         true
     });
     if !loaded {

@@ -1,31 +1,25 @@
 //! One QuickJS global environment per conversation. The channel is synchronous on purpose:
 //! browser actions run in order and cannot outlive the snippet that requested them.
-#[cfg(unix)]
 use crate::transport::{next_message, write_message};
 use rquickjs::{CatchResultExt, Context, Function, Object, Runtime, Value as JsValue};
-#[cfg(any(unix, test))]
 use serde_json::{Value, json};
 use std::{
     cell::{Cell, RefCell},
-    io,
+    fs::File,
+    io::{self, BufReader},
     rc::Rc,
     time::{Duration, Instant},
 };
 
-#[cfg(unix)]
-use std::{fs::File, io::BufReader};
-
 const CPU_WINDOW: Duration = Duration::from_secs(3);
 const OUTPUT_LIMIT: usize = 256 * 1024;
 
-#[cfg(unix)]
 struct Channel {
     input: BufReader<File>,
     output: File,
     sequence: u64,
 }
 
-#[cfg(unix)]
 impl Channel {
     fn receive(&mut self) -> io::Result<Value> {
         let line = next_message(&mut self.input)?.ok_or(io::ErrorKind::UnexpectedEof)?;
@@ -133,8 +127,7 @@ pub(super) fn run(channel: File) -> io::Result<()> {
     serve(reader, channel)
 }
 
-#[cfg(unix)]
-fn serve(reader: File, channel: File) -> io::Result<()> {
+pub(super) fn serve(reader: File, channel: File) -> io::Result<()> {
     let channel = Rc::new(RefCell::new(Channel { input: BufReader::new(reader), output: channel, sequence: 0 }));
     let calls = channel.clone();
     let session = Session::new(move |method, params| calls.borrow_mut().call(method, params))

@@ -4,7 +4,7 @@ use std::sync::mpsc;
 
 use super::LINE_LIMIT;
 
-pub(super) fn read_messages(reader: impl Read, lines_in: mpsc::Sender<Option<String>>) {
+pub(super) fn read_messages(reader: impl Read, lines_in: mpsc::SyncSender<Option<String>>) {
     let mut reader = BufReader::new(reader);
     while let Ok(Some(line)) = next_message(&mut reader) {
         if lines_in.send(Some(line)).is_err() {
@@ -97,7 +97,7 @@ mod tests {
         let answer = r#"{"reply":7,"result":42}"#;
         write_message(&mut request, question).unwrap();
         drop(request);
-        let (sender, receiver) = mpsc::channel();
+        let (sender, receiver) = mpsc::sync_channel(2);
         read_messages(input, sender);
         assert_eq!(receiver.recv().unwrap().as_deref(), Some(question));
         assert_eq!(receiver.recv().unwrap(), None);
