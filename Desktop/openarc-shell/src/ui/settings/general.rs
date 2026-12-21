@@ -1,7 +1,7 @@
 //! General: updates, appearance, previews and the browser's own behavior, plugins, privacy (the content blocker)
 //! and the sites allowed to show ads (`configureGeneral`).
 
-use std::path::PathBuf;
+use std::{cell::Cell, path::PathBuf, rc::Rc};
 
 use gpui::{
     AnyElement, App, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement, SharedString,
@@ -308,13 +308,134 @@ fn theme_row(colors: &Colors, window: &Window) -> AnyElement {
     )
 }
 
+/// A field is editable only after a successful read. A late result cannot replace
+/// typed text or attach to a field that has been removed and then recreated.
+#[derive(Default)]
+pub(super) struct SecretField {
+    generation: Rc<Cell<u64>>,
+    initial: Option<String>,
+    failed: bool,
+}
+
+fn save_plugin_secret(
+    name: &str,
+    key: &str,
+    id: &str,
+    generation: &Rc<Cell<u64>>,
+    text: &str,
+    cx: &mut Context<SettingsWindow>,
+) {
+    let revision = generation.get() + 1;
+    generation.set(revision);
+    let (id, generation, view) = (id.to_owned(), generation.clone(), cx.weak_entity());
+    crate::plugins::secrets::setting(name, key, Some(text), cx, move |result, cx| {
+        view.update(cx, |view, cx| {
+            if let Some(state) = view.plugin_secrets.get_mut(&id)
+                && Rc::ptr_eq(&state.generation, &generation)
+                && generation.get() == revision
+            {
+                state.failed = result.is_err();
+                cx.notify();
+            }
+        })
+        .ok();
+    });
+}
+
+fn plugin_secret(
+    view: &mut SettingsWindow,
+    name: &str,
+    key: &str,
+    title: &str,
+    colors: &Colors,
+    cx: &mut Context<SettingsWindow>,
+) -> AnyElement {
+    let id = format!("plugin-secret:{name}.{key}");
+    let label = controls::title_detail(format!("  {title}"), None, colors);
+    if !view.plugin_secrets.contains_key(&id) {
+        let state = SecretField::default();
+        let (generation, owner, field_id) = (state.generation.clone(), cx.weak_entity(), id.clone());
+        view.plugin_secrets.insert(id.clone(), state);
+        crate::plugins::secrets::setting(name, key, None, cx, move |result, cx| {
+            owner
+                .update(cx, |view, cx| {
+                    if let Some(state) = view.plugin_secrets.get_mut(&field_id)
+                        && Rc::ptr_eq(&state.generation, &generation)
+                    {
+                        match result {
+                            Ok(text) => state.initial = Some(text.unwrap_or_default()),
+                            Err(()) => state.failed = true,
+                        }
+                        cx.notify();
+                    }
+                })
+                .ok();
+        });
+    }
+    let state = view.plugin_secrets.get_mut(&id).unwrap();
+    let generation = state.generation.clone();
+    let mut control = div().flex().items_center().gap_2();
+    if state.failed {
+        let (owner, id, name, key) = (cx.weak_entity(), id.clone(), name.to_owned(), key.to_owned());
+        control = control.child(controls::button(
+            format!("{id}:retry"),
+            t("browser.onboarding.try_again"),
+            true,
+            colors,
+            move |_, cx| {
+                owner
+                    .update(cx, |view, cx| {
+                        if let Some(field) = view.fields.get(&id) {
+                            let text = field.read(cx).text().to_owned();
+                            let generation = view.plugin_secrets[&id].generation.clone();
+                            save_plugin_secret(&name, &key, &id, &generation, &text, cx);
+                        } else {
+                            view.plugin_secrets.remove(&id);
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+            },
+        ));
+    }
+    if let Some(text) = state.initial.as_mut() {
+        let initial = std::mem::take(text);
+        let field = view.field(
+            &id,
+            &initial,
+            "",
+            colors,
+            {
+                let (id, name, key) = (id.clone(), name.to_owned(), key.to_owned());
+                move |text, cx| save_plugin_secret(&name, &key, &id, &generation, text, cx)
+            },
+            cx,
+        );
+        field.update(cx, |field, _| field.secure = true);
+        let identifier = SharedString::from(format!("browser.settings.plugin-{name}.{key}"));
+        control = control.child(
+            div()
+                .id(identifier.clone())
+                .role(gpui::Role::TextInput)
+                .accessibility_id(identifier)
+                .aria_label(title.to_owned())
+                .child(super::links::field_box(field, Some(controls::PICKER_WIDTH), colors)),
+        );
+    } else if !state.failed {
+        control = control.child("…");
+    }
+    controls::row(label, control).into_any_element()
+}
+
 /// A switch per plugin in the config folder, then each plugin's own settings while it is on, or where to put
 /// plugins (`crate::plugins`). Turning one on asks the person to approve what it may do.
 fn plugin_rows(view: &mut SettingsWindow, colors: &Colors, cx: &mut Context<SettingsWindow>) -> Vec<AnyElement> {
-    // Linux probes the bundled host on reload. Its folder watcher refreshes Settings, outside render.
-    #[cfg(not(target_os = "linux"))]
+    // On Linux and Windows the folder watcher refreshes Settings. Reloading during
+    // render would queue another refresh and retry failed launches indefinitely.
+    #[cfg(not(any(windows, target_os = "linux")))]
     crate::plugins::reload(cx);
     let mut rows = Vec::new();
+    let mut secrets = Vec::new();
     for (name, manifest, problem) in crate::plugins::listed(cx) {
         let title = manifest.as_ref().map_or(name.clone(), |manifest| manifest.title.clone());
         let detail = problem.or_else(|| manifest.as_ref().map(|m| m.description.clone()).filter(|d| !d.is_empty()));
@@ -332,6 +453,11 @@ fn plugin_rows(view: &mut SettingsWindow, colors: &Colors, cx: &mut Context<Sett
         );
         let Some(manifest) = manifest.filter(|_| enabled) else { continue };
         for setting in manifest.settings.iter().filter(|setting| setting.kind != "toggle") {
+            if setting.kind == "secret" {
+                secrets.push(format!("plugin-secret:{name}.{}", setting.key));
+                rows.push(plugin_secret(view, &name, &setting.key, &setting.title, colors, cx));
+                continue;
+            }
             let value = crate::plugins::setting_value(&name, setting, cx);
             let field = view.field(
                 &format!("plugin-{name}.{}", setting.key),
@@ -350,8 +476,7 @@ fn plugin_rows(view: &mut SettingsWindow, colors: &Colors, cx: &mut Context<Sett
                 .accessibility_id(SharedString::from(format!("browser.settings.plugin-{name}.{}", setting.key)))
                 .aria_label(setting.title.clone())
                 .aria_value(value.as_str().unwrap_or_default().to_owned())
-                .w(px(controls::PICKER_WIDTH))
-                .child(field);
+                .child(super::links::field_box(field, Some(controls::PICKER_WIDTH), colors));
             rows.push(
                 controls::row(controls::title_detail(format!("  {}", setting.title), None, colors), field)
                     .into_any_element(),
@@ -373,6 +498,8 @@ fn plugin_rows(view: &mut SettingsWindow, colors: &Colors, cx: &mut Context<Sett
             );
         }
     }
+    view.plugin_secrets.retain(|id, _| secrets.contains(id));
+    view.drop_fields_except("plugin-secret:", &secrets);
     if rows.is_empty() {
         rows.push(
             controls::row(controls::title_detail(t("browser.settings.plugins.empty"), None, colors), div())

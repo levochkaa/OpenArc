@@ -1,12 +1,12 @@
 //! Plugins (docs/plugins.md): `<config>/plugins/<name>/plugin.json` and a JavaScript main, as the Mac app's
 //! `BrowserPlugins` runs them. A plugin starts only after the person approved what its manifest asks for, and again
-//! after any change to that; its main runs in `openarc-plugin-host`, confined by the sandbox the core gives for this
-//! system (Seatbelt on macOS, seccomp on Linux, unavailable on Windows), and
+//! after any change to that; its main runs in `openarc-plugin-host`, confined by the platform sandbox
+//! (Seatbelt on macOS, seccomp on Linux, LPAC on Windows), and
 //! the core checks every request against the manifest before the shell does anything. The registry (`plugins.json`:
 //! on, approved, values) and each plugin's `storage.json` are the Mac app's, beside the engine's profiles, so a
 //! person's approvals carry between the interfaces.
 //!
-//! The channel is descriptor 3 of the host, newline-delimited JSON both ways (`BrowserPluginHost`): the host's
+//! The channel uses descriptor 3 on Unix or private pipes on Windows, newline-delimited JSON both ways (`BrowserPluginHost`): the host's
 //! requests and logs come to the main thread, answers to the shell's calls are matched on the reading thread.
 
 use std::{
@@ -27,13 +27,13 @@ use serde_json::{Map, Value, json};
 use crate::ui::window::{BrowserWindow, windows};
 
 /// How much memory a plugin's main may use.
+#[cfg(not(windows))]
 const MEMORY_MB: u32 = 128;
 /// At most this many plugins are read.
 const MAX_PLUGINS: usize = 64;
 /// A plugin's storage holds at most this much.
 const MAX_STORAGE: usize = 2 << 20;
 /// An answer `net.fetch` hands back is at most this large.
-#[cfg_attr(not(unix), allow(dead_code))]
 const MAX_FETCH: usize = 8 << 20;
 /// How often the folder is looked at for changes, and the tabs for the events plugins asked for.
 const WATCH_INTERVAL: Duration = Duration::from_millis(500);
@@ -154,15 +154,45 @@ fn host_binary() -> Option<PathBuf> {
     plugins::linux_host()
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(windows)]
+fn host_binary() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    let root = if dir.file_name()?.eq_ignore_ascii_case("chrome-engine") { dir.parent()? } else { dir };
+    let file = root.join("openarc-plugin-host.exe");
+    openarc_native::plugin_sandbox::open_file(&file).ok()?;
+    Some(file)
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 fn host_binary() -> Option<PathBuf> {
     let executable = std::env::current_exe().ok()?;
     let directory = executable.parent()?;
-    let name = if cfg!(windows) { "openarc-plugin-host.exe" } else { "openarc-plugin-host" };
+    let name = "openarc-plugin-host";
     [directory.join("../Resources/bin").join(name), directory.join(name), directory.join("bin").join(name)]
         .into_iter()
         .find(|path| path.is_file())
         .and_then(|path| path.canonicalize().ok())
+}
+
+// Imported Mac approvals and records from builds without LPAC never grant Windows access.
+fn approval_key(manifest: &CorePluginManifest, platform: CorePluginPlatform) -> String {
+    match platform {
+        CorePluginPlatform::Windows => format!("lpac-v1:{}", manifest.approval_key),
+        _ => manifest.approval_key.clone(),
+    }
+}
+
+#[cfg(windows)]
+pub(crate) fn read_plugin_file(path: &std::path::Path, limit: usize) -> std::io::Result<String> {
+    use std::io::Read;
+    let file = openarc_native::plugin_sandbox::open_file(path)?;
+    let mut text = String::new();
+    file.take(limit as u64 + 1).read_to_string(&mut text)?;
+    if text.is_empty() || text.len() > limit {
+        return Err(std::io::ErrorKind::InvalidData.into());
+    }
+    Ok(text)
 }
 
 fn platform() -> CorePluginPlatform {
@@ -177,6 +207,7 @@ fn platform() -> CorePluginPlatform {
 
 /// A keychain service name as the Mac app's `BrowserRuntimeIdentity.keychainService` makes it: a copy with a
 /// runtime suffix keeps its own items.
+#[cfg(any(target_os = "macos", test))]
 fn keychain_service(service: &str) -> String {
     match crate::session::runtime_suffix(crate::launch::args()) {
         Some(suffix) => format!("{service}.runtime-{suffix}"),
@@ -252,20 +283,24 @@ impl Plugins {
 
     fn should_run_on(&self, entry: &Entry, platform: CorePluginPlatform) -> bool {
         self.can_start(entry, platform)
-            && (platform != CorePluginPlatform::Linux
-                || entry.manifest.as_ref().is_some_and(|manifest| manifest.main.is_none())
-                || self.hosts.get(&entry.name).is_some_and(|host| host.is_running()))
+            && match platform {
+                CorePluginPlatform::Mac => true,
+                CorePluginPlatform::Linux => {
+                    entry.manifest.as_ref().is_some_and(|manifest| manifest.main.is_none())
+                        || self.hosts.get(&entry.name).is_some_and(|host| host.is_running())
+                }
+                CorePluginPlatform::Windows => self.hosts.get(&entry.name).is_some_and(|host| host.is_ready()),
+            }
     }
 
     fn can_start(&self, entry: &Entry, platform: CorePluginPlatform) -> bool {
         let (Some(manifest), Some(record)) = (&entry.manifest, self.registry.get(&entry.name)) else { return false };
         record.enabled
-            && record.approved.as_deref() == Some(manifest.approval_key.as_str())
-            // read_folder probes Linux once per reload, including for plugins without a main.
-            && if platform == CorePluginPlatform::Linux {
-                cfg!(target_os = "linux") && entry.problem.is_none()
-            } else {
-                plugins::sandbox(platform).unavailable_reason().is_none()
+            && record.approved.as_ref() == Some(&approval_key(manifest, platform))
+            && match platform {
+                CorePluginPlatform::Linux => cfg!(target_os = "linux") && entry.problem.is_none(),
+                CorePluginPlatform::Windows => cfg!(windows) && entry.problem.is_none(),
+                CorePluginPlatform::Mac => plugins::sandbox(platform).unavailable_reason().is_none(),
             }
     }
 
@@ -297,9 +332,13 @@ impl Plugins {
                     .filter_map(|entry| entry.file_name().to_str().map(str::to_owned))
                     .filter(|name| !name.starts_with('.'))
                     .map(|name| {
-                        let modified = std::fs::metadata(folder.join(&name).join("plugin.json"))
-                            .and_then(|metadata| metadata.modified())
-                            .ok();
+                        let path = folder.join(&name).join("plugin.json");
+                        #[cfg(windows)]
+                        let metadata =
+                            openarc_native::plugin_sandbox::open_file(&path).and_then(|file| file.metadata());
+                        #[cfg(not(windows))]
+                        let metadata = std::fs::metadata(path);
+                        let modified = metadata.and_then(|metadata| metadata.modified()).ok();
                         (name, modified)
                     })
                     .collect()
@@ -315,24 +354,48 @@ impl Plugins {
         Self::folder_signature()
             .into_iter()
             .take(MAX_PLUGINS)
-            .filter(|(name, _)| folder.join(name).is_dir())
+            .filter(|(name, _)| {
+                let dir = folder.join(name);
+                #[cfg(windows)]
+                {
+                    dir.symlink_metadata().is_ok_and(|m| m.is_dir())
+                }
+                #[cfg(not(windows))]
+                {
+                    dir.is_dir()
+                }
+            })
             .map(|(name, _)| {
                 let path = folder.join(&name);
                 let manifest_path = path.join("plugin.json");
+                #[cfg(windows)]
+                let read = read_plugin_file(&manifest_path, 1 << 20)
+                    .map_err(|_| "Invalid or inaccessible plugin.json".to_owned());
+                #[cfg(not(windows))]
                 let read = match std::fs::metadata(&manifest_path) {
                     Ok(metadata) if metadata.is_file() && metadata.len() <= 1 << 20 => {
                         std::fs::read_to_string(&manifest_path).map_err(|_| "plugin.json is missing".to_owned())
                     }
                     _ => Err("plugin.json is missing".to_owned()),
-                }
-                .and_then(|json| plugins::read_manifest(name.clone(), json).map_err(|error| error.to_string()));
+                };
+                let read =
+                    read.and_then(|json| plugins::read_manifest(name.clone(), json).map_err(|error| error.to_string()));
                 match read {
                     Ok(manifest) => Entry {
                         name,
                         folder: path,
                         manifest: Some(manifest),
                         problem: sandbox_problem
-                            .get_or_init(|| plugins::sandbox(platform()).unavailable_reason())
+                            .get_or_init(|| {
+                                #[cfg(windows)]
+                                {
+                                    host_binary().is_none().then(|| "No trusted JavaScript host in this build.".into())
+                                }
+                                #[cfg(not(windows))]
+                                {
+                                    plugins::sandbox(platform()).unavailable_reason()
+                                }
+                            })
                             .clone(),
                     },
                     Err(problem) => Entry { name, folder: path, manifest: None, problem: Some(problem) },
@@ -349,6 +412,8 @@ pub fn start(cx: &mut App) {
         return;
     }
     let mut plugins = Plugins { started: true, ..Plugins::default() };
+    #[cfg(windows)]
+    cx.on_app_quit(|_| host::shutdown()).detach();
     plugins.load_registry();
     cx.set_global(plugins);
     crate::session::set_tab_opening_hook(Some(Box::new(|url| match decide("tab.opening", url) {
@@ -416,7 +481,7 @@ pub fn reload(cx: &mut App) {
         start_host(&name, cx);
     }
     refresh_additions(cx);
-    #[cfg(target_os = "linux")]
+    #[cfg(any(windows, target_os = "linux"))]
     crate::ui::settings::refresh(cx);
 }
 
@@ -438,9 +503,17 @@ fn additions_changed(cx: &mut App) {
         .iter()
         .filter(|entry| active.contains(&entry.name))
         .flat_map(|entry| {
+            #[cfg(windows)]
+            let folder = entry.folder.clone();
+            #[cfg(not(windows))]
             let folder = entry.folder.canonicalize().unwrap_or_else(|_| entry.folder.clone());
             entry.manifest.iter().flat_map(|manifest| manifest.themes.clone()).filter_map(move |theme| {
                 // A theme's file stays inside its plugin's folder.
+                #[cfg(windows)]
+                let file = folder.join(&theme.file);
+                #[cfg(windows)]
+                openarc_native::plugin_sandbox::open_file(&file).ok()?;
+                #[cfg(not(windows))]
                 let file = folder.join(&theme.file).canonicalize().ok().filter(|file| file.starts_with(&folder))?;
                 Some((format!("plugin:{}/{}", entry.name, theme.id), file))
             })
@@ -485,7 +558,18 @@ fn stop_host(name: &str, cx: &mut App) {
 
 fn start_host(name: &str, cx: &mut App) {
     let Some(entry) = cx.global::<Plugins>().entries.iter().find(|entry| entry.name == name).cloned() else { return };
+    #[cfg(windows)]
+    let started = (|| {
+        let binary = host_binary().ok_or("No trusted JavaScript host in this build.")?;
+        let launch = match entry.manifest.as_ref().ok_or("Invalid manifest")?.main.as_ref() {
+            Some(main) => host::Launch::Plugin(entry.folder.join(main)),
+            None => host::Launch::Probe,
+        };
+        host::Host::spawn_windows(name, binary, launch)
+    })();
+    #[cfg(not(windows))]
     let Some(main) = entry.manifest.as_ref().and_then(|manifest| manifest.main.clone()) else { return };
+    #[cfg(not(windows))]
     let started = (|| {
         let host = host_binary().ok_or_else(|| "openarc-plugin-host isn't in this build".to_owned())?;
         // Linux opens the folder itself with O_NOFOLLOW. Do not resolve an untrusted symlink here.
@@ -536,7 +620,7 @@ fn host_event(name: &str, host: &Rc<host::Host>, event: host::Event, cx: &mut Ap
         return;
     }
     match event {
-        #[cfg(target_os = "linux")]
+        #[cfg(any(windows, target_os = "linux"))]
         host::Event::Confined => {
             refresh_additions(cx);
             crate::ui::settings::refresh(cx);
@@ -551,7 +635,7 @@ fn host_event(name: &str, host: &Rc<host::Host>, event: host::Event, cx: &mut Ap
                 plugins.set_problem(name, Some(format!("its host stopped (status {status})")));
             });
             sync_deciders(cx);
-            #[cfg(target_os = "linux")]
+            #[cfg(any(windows, target_os = "linux"))]
             {
                 refresh_additions(cx);
                 crate::ui::settings::refresh(cx);
@@ -626,6 +710,7 @@ pub fn list(cx: &mut App) -> Value {
 /// Turns a plugin on. The person approves its reach first in the consent panel, unless they approved this manifest
 /// already; waits for its main to run.
 pub async fn enable(name: &str, cx: &AsyncApp) -> Result<(), String> {
+    #[cfg(not(windows))]
     if let Some(reason) = plugins::sandbox(platform()).unavailable_reason() {
         return Err(reason);
     }
@@ -640,12 +725,13 @@ pub async fn enable(name: &str, cx: &AsyncApp) -> Result<(), String> {
         ));
     };
     let approved = cx.update(|cx| cx.global::<Plugins>().registry.get(name).and_then(|record| record.approved.clone()));
-    if approved.as_deref() != Some(manifest.approval_key.as_str()) {
+    let key = approval_key(&manifest, platform());
+    if approved.as_ref() != Some(&key) {
         if !ask_consent(&manifest, cx).await {
             return Err(format!("{} wasn't approved.", manifest.title));
         }
         cx.update_global::<Plugins, _>(|plugins, _| {
-            plugins.registry.entry(name.to_owned()).or_default().approved = Some(manifest.approval_key.clone());
+            plugins.registry.entry(name.to_owned()).or_default().approved = Some(key);
         });
     }
     cx.update(|cx| {
@@ -656,11 +742,14 @@ pub async fn enable(name: &str, cx: &AsyncApp) -> Result<(), String> {
         reload(cx);
     });
     if let Some(host) = cx.update(|cx| cx.global::<Plugins>().hosts.get(name).cloned()) {
-        host.wait_until_ready(Duration::from_secs(5), cx).await;
+        let ready = host.wait_until_ready(Duration::from_secs(5), cx).await;
+        if cfg!(windows) && !ready {
+            host.stop();
+        }
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(any(windows, target_os = "linux"))]
     if !cx.update(|cx| is_enabled(name, cx)) {
-        return Err(format!("{name} could not start in the Linux sandbox."));
+        return Err(format!("{name} could not start in the system sandbox."));
     }
     Ok(())
 }
@@ -674,7 +763,7 @@ pub fn disable(name: &str, cx: &mut App) {
     reload(cx);
 }
 
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(windows, target_os = "linux", test))]
 const PLUGIN_CONSENT: openarc_native::settings::AlertActions =
     openarc_native::settings::AlertActions { cancel: 0, destructive: None };
 
@@ -701,7 +790,7 @@ async fn ask_consent(manifest: &CorePluginManifest, cx: &AsyncApp) -> bool {
             };
             true
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(any(windows, target_os = "linux"))]
         {
             use crate::ui::settings::t;
             // Dismissal, no window and the default button all leave the plugin off.
@@ -717,7 +806,7 @@ async fn ask_consent(manifest: &CorePluginManifest, cx: &AsyncApp) -> bool {
             );
             true
         }
-        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
         {
             let _ = (cx, &title, &lines, sender);
             false
@@ -971,6 +1060,8 @@ fn tab_info(id: &str, cx: &App) -> Option<Value> {
     all_tabs(cx).as_array()?.iter().find(|tab| tab["id"].as_str() == Some(id)).cloned()
 }
 
+pub(crate) mod secrets;
+
 /// A setting's value: what the person set in Settings ▸ Plugins, else the manifest's default.
 pub fn setting_value(name: &str, setting: &CorePluginSetting, cx: &App) -> Value {
     let record = cx.try_global::<Plugins>().and_then(|plugins| plugins.registry.get(name));
@@ -978,13 +1069,8 @@ pub fn setting_value(name: &str, setting: &CorePluginSetting, cx: &App) -> Value
         "toggle" => {
             record.and_then(|record| record.toggles.get(&setting.key).copied()).unwrap_or(setting.default_on).into()
         }
-        "secret" => openarc_native::settings::keychain_data(
-            &keychain_service(&format!("OpenArc plugin setting {name}")),
-            &setting.key,
-        )
-        .and_then(|data| String::from_utf8(data).ok())
-        .unwrap_or_default()
-        .into(),
+        // Secret settings are read asynchronously and never enter plugins.json.
+        "secret" => Value::Null,
         _ => record
             .and_then(|record| record.values.get(&setting.key).cloned())
             .or_else(|| setting.default_text.clone())
@@ -995,13 +1081,6 @@ pub fn setting_value(name: &str, setting: &CorePluginSetting, cx: &App) -> Value
 
 pub fn set_setting_value(name: &str, setting: &CorePluginSetting, value: Value, cx: &mut App) {
     if setting.kind == "secret" {
-        let text = value.as_str().unwrap_or_default();
-        openarc_native::settings::set_keychain_data(
-            &keychain_service(&format!("OpenArc plugin setting {name}")),
-            &setting.key,
-            &format!("OpenArc plugin setting {name}"),
-            (!text.is_empty()).then_some(text.as_bytes()),
-        );
         return;
     }
     cx.update_global::<Plugins, _>(|plugins, _| {
@@ -1019,7 +1098,14 @@ pub fn set_setting_value(name: &str, setting: &CorePluginSetting, value: Value, 
 
 /// Answers a request of the plugin's main, after the core held it to the manifest.
 fn answer(name: &str, host: Rc<host::Host>, id: Value, method: String, params: String, cx: &mut App) {
-    let Some(manifest) = cx.global::<Plugins>().active().into_iter().find(|manifest| manifest.name == name) else {
+    // A main may request a setting during initialization, before its contributions become visible.
+    let plugins = cx.global::<Plugins>();
+    let Some(manifest) = plugins
+        .entries
+        .iter()
+        .find(|entry| entry.name == name && plugins.can_start(entry, platform()))
+        .and_then(|entry| entry.manifest.clone())
+    else {
         return;
     };
     let verdict = plugins::check_request(manifest.clone(), method.clone(), params.clone());
@@ -1029,6 +1115,9 @@ fn answer(name: &str, host: Rc<host::Host>, id: Value, method: String, params: S
         return;
     }
     let params: Map<String, Value> = serde_json::from_str(&params).unwrap_or_default();
+    if secrets::answer(name, &host, &manifest, &id, &method, &params, cx) {
+        return;
+    }
     if method == "net.fetch" {
         let name = name.to_owned();
         cx.spawn(async move |cx| {
@@ -1161,25 +1250,6 @@ fn perform(
             }
             save_storage(name, &all)?;
             Ok(json!({ "ok": true }))
-        }
-        "secrets.get" | "secrets.set" | "secrets.delete" => {
-            let service = keychain_service(&format!("OpenArc plugin {name}"));
-            match method {
-                "secrets.get" => Ok(json!({
-                    "value": openarc_native::settings::keychain_data(&service, &key)
-                        .and_then(|data| String::from_utf8(data).ok())
-                })),
-                _ => {
-                    let value = params.get("value").and_then(Value::as_str).filter(|_| method == "secrets.set");
-                    openarc_native::settings::set_keychain_data(
-                        &service,
-                        &key,
-                        &service,
-                        value.filter(|value| !value.is_empty()).map(str::as_bytes),
-                    );
-                    Ok(json!({ "ok": true }))
-                }
-            }
         }
         _ => Err(format!("{method} isn't available.")),
     }
@@ -1332,15 +1402,18 @@ pub(crate) struct ReplHost(Rc<host::Host>);
 impl ReplHost {
     /// Starts an interpreter; what it asks for comes on the channel, which closes when it exits.
     pub(crate) fn start() -> Result<(Self, async_channel::Receiver<ReplRequest>), String> {
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         {
             let binary = host_binary().ok_or("This build has no JavaScript host.")?;
             #[cfg(target_os = "linux")]
             let argv = vec![binary.to_str().ok_or("Invalid host path.")?.to_owned(), "--agent-repl".to_owned()];
             #[cfg(target_os = "macos")]
             let argv = plugins::agent_repl_launch_command(binary.to_string_lossy().into_owned());
+            #[cfg(windows)]
+            let (host, events) = host::Host::spawn_windows("agent", binary, host::Launch::Repl)?;
+            #[cfg(not(windows))]
             let (host, events) = host::Host::spawn("agent", &argv)?;
-            let (sender, requests) = async_channel::unbounded();
+            let (sender, requests) = async_channel::bounded(8);
             // The host's reading thread sends its events; another hands the requests on.
             std::thread::spawn(move || {
                 while let Ok(event) = events.recv_blocking() {
@@ -1350,7 +1423,7 @@ impl ReplHost {
                                 break;
                             }
                         }
-                        #[cfg(target_os = "linux")]
+                        #[cfg(any(windows, target_os = "linux"))]
                         host::Event::Confined => {}
                         host::Event::Exit(_) => break,
                         host::Event::Log { .. } => {}
@@ -1359,7 +1432,7 @@ impl ReplHost {
             });
             Ok((Self(Rc::new(host)), requests))
         }
-        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
         Err("This platform has no isolated JavaScript host.".into())
     }
 
@@ -1398,10 +1471,14 @@ impl ReplHost {
 mod host {
     use super::*;
 
-    /// What a host tells the main thread. Windows starts no host yet.
-    #[cfg_attr(not(unix), allow(dead_code))]
+    #[cfg(any(windows, test))]
+    mod lpac;
+    #[cfg(windows)]
+    pub(super) use lpac::{Launch, shutdown};
+
+    /// What a host tells the main thread.
     pub(super) enum Event {
-        #[cfg(target_os = "linux")]
+        #[cfg(any(windows, target_os = "linux"))]
         Confined,
         Request {
             id: Value,
@@ -1419,7 +1496,7 @@ mod host {
     struct Shared {
         next_call: u64,
         waiting: HashMap<u64, async_channel::Sender<Result<Value, String>>>,
-        #[cfg(target_os = "linux")]
+        #[cfg(any(windows, target_os = "linux"))]
         confined: bool,
         ready: bool,
         closed: bool,
@@ -1431,7 +1508,10 @@ mod host {
         shared: Arc<Mutex<Shared>>,
         #[cfg(unix)]
         writer: Mutex<std::os::unix::net::UnixStream>,
+        #[cfg(unix)]
         pid: u32,
+        #[cfg(windows)]
+        connection: lpac::Connection,
     }
 
     #[cfg(any(target_os = "linux", test))]
@@ -1442,7 +1522,6 @@ mod host {
     }
 
     /// Stop at the first full frame or the size limit, even if the peer never sends a newline.
-    #[cfg(any(unix, test))]
     fn read_reply(reader: &mut impl std::io::BufRead, line: &mut Vec<u8>) -> bool {
         use std::io::{BufRead as _, Read as _};
         line.clear();
@@ -1560,17 +1639,7 @@ mod host {
                         let Ok(message) = serde_json::from_slice::<Value>(&line) else { continue };
                         handle(&thread_shared, &events, message);
                     }
-                    let (waiting, ready_waiters) = {
-                        let mut shared = thread_shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-                        shared.closed = true;
-                        (std::mem::take(&mut shared.waiting), std::mem::take(&mut shared.ready_waiters))
-                    };
-                    for (_, waiter) in waiting {
-                        waiter.try_send(Err("The plugin isn't running.".into())).ok();
-                    }
-                    for waiter in ready_waiters {
-                        waiter.try_send(false).ok();
-                    }
+                    mark_closed(&thread_shared);
                     let _ = unsafe_kill(pid);
                     let status = child.wait().ok().and_then(|status| status.code()).unwrap_or(-1);
                     events.try_send(Event::Exit(status)).ok();
@@ -1579,14 +1648,23 @@ mod host {
             Ok((Self { shared, writer: Mutex::new(mine), pid }, receiver))
         }
 
-        #[cfg(not(unix))]
+        #[cfg(not(any(unix, windows)))]
         pub(super) fn spawn(_name: &str, _argv: &[String]) -> Result<(Self, async_channel::Receiver<Event>), String> {
             Err("Plugins don't run on this system yet.".into())
         }
 
+        pub(super) fn is_ready(&self) -> bool {
+            let shared = self.lock();
+            shared.ready && !shared.closed
+        }
+
         pub(super) fn is_running(&self) -> bool {
             let shared = self.lock();
-            #[cfg(target_os = "linux")]
+            #[cfg(windows)]
+            if self.connection.probe {
+                return false;
+            }
+            #[cfg(any(windows, target_os = "linux"))]
             if !shared.confined {
                 return false;
             }
@@ -1610,7 +1688,11 @@ mod host {
                     let _ = writer.write_all(&line);
                 }
             }
-            #[cfg(not(unix))]
+            #[cfg(windows)]
+            if !self.lock().closed && !self.connection.send(message) {
+                self.stop();
+            }
+            #[cfg(not(any(unix, windows)))]
             let _ = message;
         }
 
@@ -1620,7 +1702,7 @@ mod host {
             {
                 let mut shared = self.lock();
                 if shared.ready || shared.closed {
-                    return shared.ready;
+                    return shared.ready && !shared.closed;
                 }
                 shared.ready_waiters.push(sender.clone());
             }
@@ -1653,11 +1735,18 @@ mod host {
             self.send(&payload);
             let shared = self.shared.clone();
             let timer = cx.background_executor().timer(timeout);
+            #[cfg(windows)]
+            let control = Arc::downgrade(&self.connection.control);
             cx.background_executor()
                 .spawn(async move {
                     timer.await;
-                    shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).waiting.remove(&id);
-                    sender.try_send(Err("The plugin didn't answer in time.".into())).ok();
+                    if shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).waiting.remove(&id).is_some() {
+                        #[cfg(windows)]
+                        if let Some(control) = control.upgrade() {
+                            control.stop();
+                        }
+                        sender.try_send(Err("The plugin didn't answer in time.".into())).ok();
+                    }
                 })
                 .detach();
             receiver.recv().await.unwrap_or_else(|_| Err("The plugin isn't running.".into()))
@@ -1686,6 +1775,8 @@ mod host {
                     Err(async_channel::TryRecvError::Closed) => return None,
                     Err(async_channel::TryRecvError::Empty) if Instant::now() >= deadline => {
                         self.lock().waiting.remove(&id);
+                        #[cfg(windows)]
+                        self.stop();
                         return None;
                     }
                     Err(async_channel::TryRecvError::Empty) => std::thread::sleep(Duration::from_millis(1)),
@@ -1694,26 +1785,36 @@ mod host {
         }
 
         pub(super) fn stop(&self) {
-            let (waiting, ready_waiters) = {
-                let mut shared = self.lock();
-                if shared.closed {
-                    return;
-                }
-                shared.closed = true;
-                (std::mem::take(&mut shared.waiting), std::mem::take(&mut shared.ready_waiters))
-            };
+            if !mark_closed(&self.shared) {
+                return;
+            }
             #[cfg(unix)]
             if let Ok(writer) = self.writer.lock() {
                 let _ = writer.shutdown(std::net::Shutdown::Both);
             }
+            #[cfg(unix)]
             let _ = unsafe_kill(self.pid);
-            for (_, waiter) in waiting {
-                waiter.try_send(Err("The plugin isn't running.".into())).ok();
-            }
-            for waiter in ready_waiters {
-                waiter.try_send(false).ok();
-            }
+            #[cfg(windows)]
+            self.connection.stop();
         }
+    }
+
+    fn mark_closed(shared: &Mutex<Shared>) -> bool {
+        let (waiting, ready_waiters) = {
+            let mut shared = shared.lock().unwrap_or_else(|p| p.into_inner());
+            if shared.closed {
+                return false;
+            }
+            shared.closed = true;
+            (std::mem::take(&mut shared.waiting), std::mem::take(&mut shared.ready_waiters))
+        };
+        for (_, waiter) in waiting {
+            waiter.try_send(Err("The plugin isn't running.".into())).ok();
+        }
+        for waiter in ready_waiters {
+            waiter.try_send(false).ok();
+        }
+        true
     }
 
     impl Drop for Host {
@@ -1723,24 +1824,47 @@ mod host {
     }
 
     /// Ends the host's process.
+    #[cfg(unix)]
     fn unsafe_kill(pid: u32) -> bool {
-        #[cfg(unix)]
-        {
-            unsafe extern "C" {
-                fn kill(pid: i32, signal: i32) -> i32;
-            }
-            // SAFETY: a plain system call on the host's process id.
-            unsafe { kill(pid as i32, 9) == 0 }
+        unsafe extern "C" {
+            fn kill(pid: i32, signal: i32) -> i32;
         }
-        #[cfg(not(unix))]
-        {
-            let _ = pid;
-            false
+        // SAFETY: a plain system call on the host's process id.
+        unsafe { kill(pid as i32, 9) == 0 }
+    }
+
+    fn mark_ready(shared: &Mutex<Shared>) {
+        let waiters = {
+            let mut shared = shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            if shared.closed {
+                return;
+            }
+            shared.ready = true;
+            std::mem::take(&mut shared.ready_waiters)
+        };
+        for waiter in waiters {
+            waiter.try_send(true).ok();
         }
     }
 
+    #[test]
+    fn disconnect_rejects_pending_calls_and_cannot_be_undone_by_a_late_ready() {
+        let (call, response) = async_channel::bounded(1);
+        let (ready, status) = async_channel::bounded(1);
+        let shared = Mutex::new(Shared {
+            waiting: HashMap::from([(7, call)]),
+            ready_waiters: vec![ready],
+            ..Default::default()
+        });
+        assert!(mark_closed(&shared));
+        assert!(!mark_closed(&shared));
+        mark_ready(&shared);
+        assert!(!status.try_recv().unwrap());
+        assert!(response.try_recv().unwrap().is_err());
+        assert!(!shared.lock().unwrap().ready);
+    }
+
     /// A line from the host: an answer to a call, the main having run, a log line or a request.
-    #[cfg_attr(not(unix), allow(dead_code))]
     fn handle(shared: &Arc<Mutex<Shared>>, events: &async_channel::Sender<Event>, message: Value) {
         if let Some(reply) = message.get("reply").and_then(Value::as_u64) {
             let waiter = shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).waiting.remove(&reply);
@@ -1752,14 +1876,7 @@ mod host {
                 waiter.try_send(answer).ok();
             }
         } else if message.get("ready").and_then(Value::as_bool) == Some(true) {
-            let waiters = {
-                let mut shared = shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-                shared.ready = true;
-                std::mem::take(&mut shared.ready_waiters)
-            };
-            for waiter in waiters {
-                waiter.try_send(true).ok();
-            }
+            mark_ready(shared);
         } else if let Some(text) = message.get("log").and_then(Value::as_str) {
             let level = message.get("level").and_then(Value::as_str).unwrap_or("log").to_owned();
             events.try_send(Event::Log { level, text: text.to_owned() }).ok();
@@ -1822,6 +1939,10 @@ mod tests {
         theme.manifest.as_mut().unwrap().main = None;
         theme.problem = Some("sandbox unavailable".into());
         assert!(!plugins.should_run_on(&theme, CorePluginPlatform::Linux));
+        assert!(!plugins.should_run_on(&theme, CorePluginPlatform::Windows));
+        theme.problem = None;
+        assert!(!plugins.can_start(&theme, CorePluginPlatform::Windows));
+        assert_ne!(approval_key(theme.manifest.as_ref().unwrap(), CorePluginPlatform::Windows), approval);
         // Reading the same record on another platform leaves the approval intact.
         assert_eq!(plugins.registry[&name].approved.as_ref(), Some(&approval));
         plugins.registry.get_mut(&name).unwrap().approved = Some("previous".into());

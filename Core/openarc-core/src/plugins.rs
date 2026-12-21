@@ -445,14 +445,22 @@ pub fn consent_lines(manifest: CorePluginManifest) -> Vec<String> {
         lines.push(format!("Connects to {}", permissions.network.join(", ")));
     }
     if permissions.secrets {
-        lines.push("Keeps secrets of its own in your Keychain".to_owned());
+        let store = if cfg!(windows) {
+            "Windows Credential Manager"
+        } else if cfg!(target_os = "linux") {
+            "the system keyring"
+        } else {
+            "your Keychain"
+        };
+        lines.push(format!("Keeps its own secrets in {store}"));
     }
     if permissions.storage {
         lines.push("Stores its own data".to_owned());
     }
     let mut adds = Vec::new();
     if !manifest.commands.is_empty() {
-        adds.push(format!("{} command(s)", manifest.commands.len()));
+        let count = manifest.commands.len();
+        adds.push(if count == 1 { "1 command".to_owned() } else { format!("{count} commands") });
     }
     if !manifest.toolbar.is_empty() {
         adds.push("toolbar buttons".to_owned());
@@ -967,6 +975,14 @@ mod tests {
         let lines = consent_lines(manifest).join("\n");
         assert!(lines.starts_with("Can stop or redirect"));
         assert!(lines.contains("Connects to api.github.com, *.example.org"));
+        let single = read_manifest("one".into(), r#"{"manifest":1,"name":"one","main":"main.js","permissions":{"secrets":true},"contributes":{"commands":[{"name":"hello","title":"Hello"}]}}"#.into()).unwrap();
+        let lines = consent_lines(single);
+        assert!(lines.iter().any(|line| line == "Adds 1 command"));
+        if cfg!(windows) {
+            assert!(lines.iter().any(|line| line.contains("Credential Manager")));
+        } else if cfg!(target_os = "linux") {
+            assert!(lines.iter().any(|line| line.contains("system keyring")));
+        }
     }
 
     #[test]

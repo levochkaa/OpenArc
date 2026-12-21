@@ -87,7 +87,15 @@ pub fn current() -> Option<Rc<CoreChromeTheme>> {
         let config_time = modified(&config);
         let name = std::fs::read_to_string(&config).ok().and_then(config_theme_name);
         // A plugin's theme counts only while the plugin is on.
-        let file = name.as_deref().and_then(theme_file).map(|path| (modified(&path), path));
+        let file = name.as_deref().and_then(theme_file).map(|path| {
+            #[cfg(windows)]
+            if name.as_deref().is_some_and(|key| key.starts_with("plugin:")) {
+                let time =
+                    openarc_native::plugin_sandbox::open_file(&path).and_then(|file| file.metadata()?.modified()).ok();
+                return (time, path);
+            }
+            (modified(&path), path)
+        });
         let source = (config_time, file.as_ref().and_then(|(time, _)| *time));
         if cached.source == Some(source) && cached.file == file.as_ref().map(|(_, path)| path.clone()) {
             return cached.theme.clone();
@@ -95,6 +103,13 @@ pub fn current() -> Option<Rc<CoreChromeTheme>> {
         cached.source = Some(source);
         cached.file = file.as_ref().map(|(_, path)| path.clone());
         cached.theme = name.zip(file).and_then(|(name, (_, path))| {
+            #[cfg(windows)]
+            let json = if name.starts_with("plugin:") {
+                crate::plugins::read_plugin_file(&path, 1 << 20).ok()?
+            } else {
+                std::fs::read_to_string(&path).ok()?
+            };
+            #[cfg(not(windows))]
             let json = std::fs::read_to_string(&path).ok()?;
             match parse(name.clone(), json) {
                 Ok(theme) => {

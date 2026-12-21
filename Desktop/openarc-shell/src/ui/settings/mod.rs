@@ -299,6 +299,7 @@ pub struct SettingsWindow {
     language: language::Popover,
     /// Text fields by their place, kept across renders so typing survives a refresh.
     fields: HashMap<String, Entity<TextInput>>,
+    plugin_secrets: HashMap<String, general::SecretField>,
     /// Pictures by name (app icons), drawn once.
     pictures: HashMap<String, Option<Arc<gpui::Image>>>,
     /// The command whose shortcut is being recorded, and what the last recording said.
@@ -363,6 +364,7 @@ impl SettingsWindow {
             scrolls: HashMap::new(),
             language: Default::default(),
             fields: HashMap::new(),
+            plugin_secrets: HashMap::new(),
             pictures: HashMap::new(),
             recording: None,
             shortcut_message: None,
@@ -399,6 +401,8 @@ impl SettingsWindow {
         self.pane = pane;
         self.language.close(cx);
         self.recording = None;
+        self.plugin_secrets.clear();
+        self.drop_fields_except("plugin-secret:", &[]);
         // Leaving the tab locks the passwords again.
         self.passwords_unlocked = false;
         if pane == Pane::Passwords {
