@@ -246,6 +246,59 @@ Function HoldLaunches
   Delete "${LAUNCH_REQUEST}"
 FunctionEnd
 
+; The updater writes UTF-8 without a BOM, including on systems whose ANSI code page is not UTF-8.
+; Read the whole command line or none of it. A partial switch could select a different profile.
+Function ReadRelaunch
+  StrCpy $R1 ""
+  ClearErrors
+  FileOpen $R0 "$EXEDIR\relaunch.txt" r
+  IfErrors done
+  FileSeek $R0 0 END $R2
+  FileSeek $R0 0 SET
+  IfErrors close
+  ; At most three UTF-8 bytes per UTF-16 code unit.
+  IntOp $R3 ${NSIS_MAX_STRLEN} * 3
+  ${If} $R2 > 0
+  ${AndIf} $R2 <= $R3
+    System::Alloc $R2
+    Pop $R3
+    ${If} $R3 != 0
+      System::Call 'kernel32::ReadFile(p R0, p R3, i R2, *i .R4, p 0) i .R5'
+      ${If} $R5 != 0
+      ${AndIf} $R4 == $R2
+        ; CP_UTF8 and MB_ERR_INVALID_CHARS. The count excludes the terminator.
+        System::Call 'kernel32::MultiByteToWideChar(i 65001, i 8, p R3, i R2, w .R1, i ${NSIS_MAX_STRLEN}) i .R5'
+        ${If} $R5 > 0
+        ${AndIf} $R5 < ${NSIS_MAX_STRLEN}
+          StrCpy $R1 $R1 $R5
+          StrLen $R4 $R1
+          ${If} $R4 == $R5
+            ${TrimNewLines} $R1 $R1
+          ${Else}
+            StrCpy $R1 ""
+          ${EndIf}
+        ${Else}
+          StrCpy $R1 ""
+        ${EndIf}
+      ${EndIf}
+      System::Free $R3
+    ${EndIf}
+  ${EndIf}
+close:
+  FileClose $R0
+done:
+FunctionEnd
+
+; Prefix in $R0 (including the trailing space), arguments in $R1. As in the updater, omit oversized arguments.
+Function BuildLaunchCommand
+  StrLen $R2 $R0
+  StrLen $R3 $R1
+  IntOp $R2 $R2 + $R3
+  ${If} $R2 < ${NSIS_MAX_STRLEN}
+    StrCpy $R0 "$R0$R1"
+  ${EndIf}
+FunctionEnd
+
 ; The files are whole again, replaced or left as they were: lets the app start, and a silent run starts it when a
 ; launch was held meanwhile (with that launch's arguments), or as the update's own relaunch. The wizard's last page
 ; offers to open the app instead.
@@ -259,19 +312,18 @@ Function StartAppAgain
     FileClose $R0
     ${TrimNewLines} $R1 $R1
     Delete "${LAUNCH_REQUEST}"
-    ${If} ${Silent}
-      Exec '"$INSTDIR\${EXE}" $R1'
+    ${IfNot} ${Silent}
+      Return
     ${EndIf}
+    StrCpy $R0 '"$INSTDIR\${EXE}" '
   ${ElseIf} $Relaunch == 1
-    ClearErrors
-    FileOpen $R0 "$EXEDIR\relaunch.txt" r
-    ${IfNot} ${Errors}
-      FileRead $R0 $R1
-      FileClose $R0
-      ${TrimNewLines} $R1 $R1
-    ${EndIf}
-    Exec '"$INSTDIR\${EXE}" --after-update $R1'
+    Call ReadRelaunch
+    StrCpy $R0 '"$INSTDIR\${EXE}" --after-update '
+  ${Else}
+    Return
   ${EndIf}
+  Call BuildLaunchCommand
+  Exec $R0
 FunctionEnd
 
 Function .onInit

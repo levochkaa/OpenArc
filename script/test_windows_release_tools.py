@@ -10,7 +10,7 @@ import unittest
 
 RELEASE = Path(__file__).with_name("release_windows.sh")
 # Run the actual layout and signing steps, stopping before the version resources and installer.
-PREPARE = RELEASE.read_text().split("build_installer() {", 1)[1].split("  # About's version", 1)[0]
+PREPARE = RELEASE.read_text(encoding="utf-8").split("build_installer() {", 1)[1].split("  # About's version", 1)[0]
 
 
 def payload_files(arch):
@@ -26,10 +26,54 @@ def payload_files(arch):
             yield prefix + "vcruntime140_1.dll"
 
 
+def build_relaunch_check(root):
+    """Run the installer's own argument reader and final command assembly without installing anything."""
+    source = (RELEASE.parent / "windows/installer.nsi").read_text(encoding="utf-8")
+    functions = source[source.index("Function ReadRelaunch"):source.index("Function StartAppAgain")]
+    prefix = r'"C:\Program Files\OpenArc\openarc.exe" --after-update '
+    switches = r'--runtime-suffix=test "--openarc-shell-log-file=C:\Тест обновления 東京.log"'
+    # NSIS stores 1024 UTF-16 units including the final NUL. A non-BMP character takes two.
+    longest = "東" * (1023 - len(prefix) - 2) + "😀"
+    cases = [
+        (None, ""), (b"", ""), (b"--no-activate", "--no-activate"),
+        (switches.encode(), switches), ("😀".encode(), "😀"),
+        (b"--bad-utf8=\xff", ""), (b"x" * 1024, ""), (b"x" * 4096, ""),
+        (b"--runtime-suffix=test\0unexpected", ""), (b"x" * 990, ""),
+        (b"--no-activate\r\n", "--no-activate"), ("東".encode() * 800, "東" * 800),
+        (longest.encode(), longest), ((longest + "x").encode(), ""),
+    ]
+    code = ["Unicode true", "Target amd64-unicode", "RequestExecutionLevel user", "SilentInstall silent",
+            'OutFile "check.exe"', "!include LogicLib.nsh", "!include TextFunc.nsh", functions, "Section",
+            'SetOutPath "$EXEDIR"']
+    for index, (data, _) in enumerate(cases):
+        code.append(r'Delete "$EXEDIR\relaunch.txt"')
+        if data is not None:
+            (root / f"case{index}.bin").write_bytes(data)
+            code.append(f"File /oname=relaunch.txt case{index}.bin")
+        code.extend(["Call ReadRelaunch", f"StrCpy $R0 '{prefix}'", "Call BuildLaunchCommand",
+                     fr'FileOpen $0 "$EXEDIR\case{index}.log" w', 'FileWriteUTF16LE $0 "$R0"', "FileClose $0"])
+    code.extend([r'Delete "$EXEDIR\relaunch.txt"', "SectionEnd"])
+    (root / "check.nsi").write_text("\n".join(code), encoding="utf-8")
+    subprocess.run(["makensis", "-V2", "check.nsi"], cwd=root, check=True)
+    return [prefix + expected for _, expected in cases]
+
+
 class WindowsReleaseTools(unittest.TestCase):
     @unittest.skipUnless(shutil.which("makensis"), "needs NSIS")
+    def test_relaunch_keeps_utf8_switches_or_omits_the_whole_invalid_line(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            expected = build_relaunch_check(root)
+            if sys.platform != "win32":
+                self.skipTest("compiled the NSIS probe, execution needs Windows")
+            subprocess.run([str(root / "check.exe")], cwd=root, check=True, timeout=30)
+            for i, command in enumerate(expected):
+                with self.subTest(case=i):
+                    self.assertEqual((root / f"case{i}.log").read_bytes().decode("utf-16le"), command)
+
+    @unittest.skipUnless(shutil.which("makensis"), "needs NSIS")
     def test_installer_requires_both_signatures(self):
-        source = (RELEASE.parent / "windows/installer.nsi").read_text()
+        source = (RELEASE.parent / "windows/installer.nsi").read_text(encoding="utf-8")
         hooks = [line for line in source.splitlines() if line.strip().startswith(("!finalize ", "!uninstfinalize "))]
         for fail_at in (1, 2, 0):
             with self.subTest(fail_at=fail_at), tempfile.TemporaryDirectory() as directory:

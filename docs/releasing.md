@@ -211,6 +211,12 @@ the app itself, with `--after-update`: where the person already started the app 
 window (`instance.rs`). An installer that gives up after a minute of busy files (another copy still runs, such as
 a site installed as an app) replaces nothing and starts the app the same way.
 
+The update switches in `relaunch.txt` are UTF-8 without a BOM, including when Windows uses
+a legacy code page. A manual launch during setup takes precedence. Its separate
+`launch-after-install.txt` uses UTF-16LE. If the executable path and switches together exceed
+the NSIS string limit, setup starts the app without the extra switches. This keeps a truncated
+path or runtime suffix out of the new process.
+
 `--app-id ID --app-name NAME` builds a copy that lives beside a real install: its own folder, profile
 (`%LOCALAPPDATA%\<ID>`), registry entries and Start shortcut. Checks use it with a throwaway key:
 
