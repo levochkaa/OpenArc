@@ -355,6 +355,30 @@ fn chromium_uses_the_same_window_system_as_the_page_holder() {
     assert_eq!(backends, ["x11"]);
 }
 
+#[cfg(any(test, not(target_os = "macos")))]
+fn chrome_shell_argument(arg: &str) -> bool {
+    (arg.starts_with("--openarc-shell-")
+        && !arg.starts_with("--openarc-shell-open=")
+        && !arg.starts_with("--openarc-shell-task="))
+        || arg.starts_with("--openarc-engine=")
+        || arg.starts_with("--ladybird-")
+        || arg == "--no-activate"
+        || arg == "--show-onboarding"
+        || arg.starts_with("--runtime-suffix=")
+        || arg.starts_with("--agent-socket=")
+        || arg.starts_with("--web-app-bundle=")
+        || arg.starts_with("--load-extension=")
+        || arg == "--disable-audio-output"
+}
+
+#[test]
+fn chrome_keeps_the_explicit_agent_socket_alongside_the_runtime_suffix() {
+    assert!(chrome_shell_argument("--agent-socket=C:\\test profile\\agent.sock"));
+    assert!(chrome_shell_argument("--runtime-suffix=test"));
+    assert!(!chrome_shell_argument("--openarc-shell-open=https://example.test/"));
+    assert!(!chrome_shell_argument("--openarc-shell-task=new-window"));
+}
+
 /// Windows and Linux: Chrome owns the process, so the shell hands it over: Chrome's executable starts with the
 /// shell's library (`--openarc-shell`), which it loads once its browser runs ([`attach_to_chrome`]).
 #[cfg(not(target_os = "macos"))]
@@ -373,19 +397,7 @@ fn run_on_chrome(options: LaunchOptions, executable: &str, arguments: &[String])
         // The shell's own switches (logging, --no-activate, a copy's --runtime-suffix, which keeps its sign-ins
         // apart, the engine pages open on) reach it through Chrome's command line, and so do unpacked extensions to
         // load and a check's silent output (pages play into a stand-in stream, which still measures their sound).
-        .args(options.args.iter().skip(1).filter(|arg| {
-            (arg.starts_with("--openarc-shell-")
-                && !arg.starts_with("--openarc-shell-open=")
-                && !arg.starts_with("--openarc-shell-task="))
-                || arg.starts_with("--openarc-engine=")
-                || arg.starts_with("--ladybird-")
-                || *arg == "--no-activate"
-                || *arg == "--show-onboarding"
-                || arg.starts_with("--runtime-suffix=")
-                || arg.starts_with("--web-app-bundle=")
-                || arg.starts_with("--load-extension=")
-                || *arg == "--disable-audio-output"
-        }));
+        .args(options.args.iter().skip(1).filter(|arg| chrome_shell_argument(arg)));
     // Chrome on Linux keeps its crash reports beside its default profile (~/.config/chromium), whatever
     // --user-data-dir says; they stay in the engine's profile instead, as the Mac engine keeps them.
     #[cfg(target_os = "linux")]
