@@ -757,3 +757,65 @@ task creates a regular window, verify both the owner behind the field and the pa
 receiving the next key after Escape. A popup can appear above a different window.
 Expect an external URL to replace an untouched startup prompt. A background agent
 opening a page must leave an in-progress query editable.
+
+## Upgrading a profile and opening links on Linux · 21 December 2026
+
+Use an isolated bundle identifier and keep it and the runtime suffix across versions.
+Quit the old browser with the selected page visible. Compare the saved tab IDs from
+SQLite, since a running AppKit window exposes a different set of IDs to the CLI.
+Check the selected document itself, then repeat after quitting the new version.
+
+| Environment | Scenario | Observation |
+| --- | --- | --- |
+| macOS 26.7.1 arm64, 0.5.14 (36) to 9a37e9275 (37) | Open a profile from the Full or WebKit edition in the corresponding engine in the new Full app. | Both retained six tab records in order, two pinned tabs, an empty Reading folder, both Spaces and the Work theme. Orange stayed selected and readable on both launches. Work opened Gray. The source packages passed Developer ID verification. The test copies were re-signed. This exercises profile reuse, not Sparkle installation. |
+| Windows 11 ARM64, QEMU/HVF, published preview 35 to 37 | Run NSIS with /S, create a test profile, quit, run /S /UPDATE and launch without a URL. | With the VC runtime on the process path, 483 installed files matched each payload. All 441 regular profile files retained their hashes. The restored page read its old localStorage value. WebView2 was requested and chrome.exe owned the window. The active page engine was not recorded. |
+| Same guest without the VC runtime | Start 35 and run 37 with --version. | Both failed with 0xC0000135. These packages predate the app-local runtime in adf24d5b7. The earlier clean installation of 1eb286e3e above tested that fix. A cross-version installation ending on that branch build remains untested. |
+| Ubuntu 22.04 x64 in WSL2, 70708a2a1 to b1645190a | In Xvfb load Xcursor.size and Xft.dpi with xrdb before starting WebKitGTK. Move the pointer over a link. | The old process crashed in Xcursor during the first resource lookup. The same link worked on an empty X server. The new build initializes Xlib before GTK. Hover changed the page title and the unsaved-session test restored both tabs in Chromium. |
+| b1645190a, headless Weston with XWayland, with and without KWin | On Chromium and WebKitGTK at 1× and 2× use Ctrl+T, type a URL, press Escape, repeat with Return and open a link in a second window from the page menu. | All eight runs kept Red in the original window and loaded Blue in the new one. At 2× both engines reported 602×418 CSS pixels under KWin and 602×440 without a window manager. Chromium reported devicePixelRatio 2 and WebKitGTK reported 1. |
+| b1645190a, Weston without DISPLAY | Request each graphical engine and verify exit 1. Run the standalone headless service separately. | A new GUI exits with code 1 and reports the XWayland requirement. Before 70708a2a1 the WebKitGTK process stayed alive without a window. A separate check found Preferences unchanged and no agent.sock after a GUI launch without a display. The headless suite completed 14 checks, including starting its own Xvfb. Account tests were skipped. Native Wayland rendering remains open. |
+
+Keep the first cursor change in `script/gpui_shell/linux_engine_restart_check.sh`.
+An empty X resource database can hide the failure. On macOS, run the plugins smoke
+check with the Settings step enabled. After 6087454ba the check scrolls the field into
+view, clicks it and sends keys to the isolated app. Require the plugin to return the
+edited greeting. An accessibility row alone cannot prove the field accepts input.
+
+### Link menu position at 2×
+
+Check the location independently of the selected command. Use a full-page link on a
+1680×1000 screen with Xft.dpi set to 192. With the page at (456, 144), right-click
+at (1008, 397). A 448×560 menu fits below the pointer and to its right. Compare
+the popup's screen origin with the pointer, allowing one device pixel for rounding.
+Then choose Open Link in New Window and check both documents.
+
+On b1645190a, Chromium opened at (1008, 398). WebKitGTK opened at (1112, 90)
+under both KWin on XWayland and KWin on Xvfb. The same error occurred without a
+window manager on XWayland. At 1× both engines opened at the pointer. The link
+opened in the correct window in all these cases.
+
+In b40903fff the GTK bridge converts widget coordinates to device pixels and the
+shell converts those pixels to points using the owning window's scale. The Rust
+test covers 1×, 1.5× and 2×. A live rerun is pending after a WSL disk I/O error.
+Repeat with GDK_SCALE=2 as well and check the child window against the page
+holder, including the lower right corner.
+
+The engine restart test on b1645190a logged BadWindow. Its final assertion
+could pass on a failed X11 query. After a4ba3909d require the restored PID
+to exit and a successful query of the root window's children. Shell tests simulated
+a live process, a lingering window and a failed query. Each failed the check.
+The original X11 error remains unattributed.
+
+### Signed local macOS builds · 21 December 2026
+
+On macOS 26.7.1 arm64 the complete smoke suite on b1645190a recorded 29 passes
+on Chromium, 22 on WebKit and 24 on Ladybird. There were five warnings. All
+three engines lacked a conclusive notification permission control. The two passkey
+checks ran in re-signed copies without the required keychain group. Seven WebKit
+checks and six Ladybird checks were skipped. No assertion failed.
+
+On b40903fff the signed Full app passed six focused checks per engine, covering
+architecture, engine loading, sandboxing, navigation, plugin settings and stability.
+The eight visual comparisons for the blocked page and site controls reported zero
+difference. The capture included 47 opening frames and 44 closing frames. Keep
+visual results in review. The executable, shell and Chromium framework hashes
+were unchanged across each run.
