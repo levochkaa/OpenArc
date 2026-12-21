@@ -902,11 +902,64 @@ longer open. Revisit Green, navigate away and repeat its search.
 The shell retires pending Chromium rows when the profile database changes.
 An unrelated write can temporarily hide a pending visit until Chromium
 commits it. The core checks rollback journals, WAL and an exclusively locked
-database. These are fixture tests. Live checks of the changed code on Windows
-and Linux remain blocked by the WSL build and fixture host.
+database. These are fixture tests. The isolated Windows checks below exercise suggestion removal and navigation.
+Deletion through Chromium's own History interface still needs a rerun on
+Windows and Linux.
 
 Two of the previously skipped Peek motion tests failed when their original
 recordings were supplied. The input and motion dictionaries still used the
 old name for the reference window. With f173b1f2a all 124 GPUI harness tests
 passed using the original frames and measurements. This verifies offline
 analysis. Current-build frame timing needs a live recording.
+
+### Counting visits and finding renamed pages · 21 December 2026
+
+Use a separate profile per engine. Visit Green, then Blue. Type the Green
+filename in the command bar, press Down and Shift-Delete and reopen the bar.
+The suggestion should disappear while the History page still lists Green.
+Revisit Green. In a new History tab, choose its row, go Back, then Forward.
+Record the active engine, title, URL and visit count at each step. A change
+of title on its own must leave both the count and visit time intact.
+
+| Target and build | Observation |
+| --- | --- |
+| macOS 26.7.1 arm64, WebKit and Ladybird, 132e47c10 → e761dab13 | Both engines now record one visit on leaving History and one on Forward. Changing the title after Forward preserves the third visit. |
+| Windows 11 26300 x64, Chromium, e761dab13 | The CLI now gets two visits on the first revisit and after SQLite catches up, with an explicit agent socket and with the runtime suffix alone. |
+| Windows x64, Ladybird, e761dab13 → 99c16ba37 | Back used to work only if History opened in the existing tab. With the resolved document in the new tab, Ctrl+H, row selection, Back and Forward show History, Green, History and Green. |
+| macOS arm64, Chromium, e761dab13 → 99c16ba37 | A provisional blank between identical address events doubled the initial count. Six distinct fixture URLs each returned one visit before and after a rename with limits 1 and 100. Reopening the first returned two, including after SQLite wrote its row. |
+| macOS arm64, WebKit and Ladybird, b418a8dfe | Start with seven dated visits in a test History database. The first visit now gives eight and the next gives nine. A search for the old title returns no rows. The existing fixture with 22 undated visits continues to count only the two local visits. |
+| Windows x64, WebView2 and Ladybird, b82e74199 | The seed query confirmed seven visits. Two visits and Forward raised this to ten. Giving the saved row one more visit and a later title made the new title searchable with eleven visits. Removing the saved row restored the local title and three visits. |
+
+The database changes are fixture writes. The engines used separate runs.
+These checks do not establish simultaneous operation of two live engines
+or clear-all behavior. The Windows tests used a private desktop, posted
+keys at 150% and PrintWindow. A black margin around a separately captured
+popup needs inspection on a composited desktop. WSL reset the SSH connection
+before login. Earlier Linux results do not cover the new shared history code.
+
+### Imported search results with a locked History database · 21 December 2026
+
+Seed a fresh profile with a dated row for one URL and an import-only row
+for another. Give each seven visits. Confirm both are searchable. Hold
+`BEGIN EXCLUSIVE` on the test database, navigate to the import-only URL
+and read its visit count. Release the lock and read again. Both reads should
+give one local visit. A title change should leave the count unchanged.
+
+| Environment | Observed result |
+| --- | --- |
+| macOS 26.7.1 arm64, WebKit, b82e74199 | Eight visits at both reads. The Rust reproduction also returned eight. |
+| macOS 26.7.1 arm64, WebKit and Ladybird, 86106347f | One visit throughout. The separate dated row still reached eight and then nine visits. A newer saved title replaced the local match, and deleting the saved row restored the local match. |
+| Windows 11 26300 x64, native debug, WebView2 and Ladybird, 86106347f | Both returned one during the lock and one after release. The first WebView2 attempt omitted the initial import query and the post-release read. A fresh profile passed both on replay. |
+| Chromium on macOS arm64 and Windows x64, 86106347f | Separate fresh-profile controls returned two on revisit. These runs did not hold an external write lock. |
+
+The macOS tests used isolated copies of a signed Full build. The Windows
+tests used a private desktop. The original binaries matched their SHA-256
+records after the runs. This covers a synthetic lock in one profile.
+Concurrent live engines, the latest Linux build, Windows ARM64, Intel Macs
+and earlier macOS versions still need separate checks.
+
+On macOS 26.7.1 arm64 all three engines passed the eight selected smoke
+checks each, including navigation, title changes, isolation and stability.
+The initial window matched the saved image. The eight suggestion steps
+had no reference. Inspect selection and removal visually when replaying
+them. No reference was replaced.
