@@ -267,6 +267,8 @@ struct LivePage {
     surface: PageSurface,
     /// Scoped to the engine page and the exact address whose connection the engine checked.
     security: Option<(String, i32)>,
+    /// Last navigation reported by this engine page, independent of the tab's requested address.
+    history_address: String,
     /// Linux: gives the page the keyboard when the window focuses its slot. A native view does that itself
     /// on macOS and Windows.
     _focus: Option<Subscription>,
@@ -305,6 +307,19 @@ fn page_visibility_changes<'a>(
     leaving.map(|id| (id, true)).chain(entering.map(|id| (id, false)))
 }
 
+// A repeated address or the blank page beneath a tab is not a new visit.
+fn new_history_address(previous: &mut String, address: &str) -> bool {
+    if !address.starts_with("https://") && !address.starts_with("http://") {
+        previous.clear();
+        return false;
+    }
+    if previous == address {
+        return false;
+    }
+    address.clone_into(previous);
+    true
+}
+
 impl LivePage {
     fn new(
         page: PageId,
@@ -338,6 +353,7 @@ impl LivePage {
             page,
             surface,
             security: None,
+            history_address: String::new(),
             _focus: focus,
             #[cfg(target_os = "macos")]
             _colors: colors.attach(page),
@@ -1836,17 +1852,24 @@ impl BrowserWindow {
 
     /// The tab's page, at its new address or under its new title, goes into its profile's history for this session,
     /// whatever engine draws it; never from a private window.
-    fn note_visit(&self, tab: &str, page: PageId) {
+    fn note_visit(&self, tab: &str, page: PageId, title_only: bool) {
         if self.is_incognito() {
             return;
         }
         if let Some(tab) = self.session.tab(tab) {
             // Ladybird reports the next title before committing its address. It sends
             // both again after loading, when the title belongs to the committed page.
-            if tab.loading && self.engine.page_engine_name(page) == "ladybird" {
+            let engine = self.engine.page_engine_name(page);
+            if tab.loading && engine == "ladybird" {
                 return;
             }
-            favicons::note_visit(&self.page_profile(page), &tab.display_title(), tab.url());
+            if let Some(store) = favicons::profile_store(&self.page_profile(page)) {
+                if engine == "chrome" {
+                    store.note_chromium_visit(tab.display_title(), tab.url().to_owned(), title_only);
+                } else {
+                    store.note_visit(tab.display_title(), tab.url().to_owned());
+                }
+            }
         }
     }
 
@@ -2274,8 +2297,13 @@ impl BrowserWindow {
                     self.session.set_url(&tab, &url);
                     // An engine can repeat its previous URL while loading an internal page.
                     // Wait for the destination's title rather than saving the editor's title.
-                    if !showed_editor {
-                        self.note_visit(&tab, page);
+                    let new_address = self.engine.page_engine_name(page) != "chrome"
+                        || (!self.is_incognito()
+                            && self.pages.get_mut(&tab).is_some_and(|live| {
+                                live.page == page && new_history_address(&mut live.history_address, &url)
+                            }));
+                    if !showed_editor && new_address {
+                        self.note_visit(&tab, page, false);
                     }
                     // Even a reload at the same address needs a verdict for the new document.
                     if let Some(live) = self.pages.get_mut(&tab)
@@ -2319,7 +2347,7 @@ impl BrowserWindow {
                     tab_of(&page).filter(|tab| !self.editor_exits.contains_key(&page) && !self.shows_editor(tab))
                 {
                     self.session.set_title(&tab, &title);
-                    self.note_visit(&tab, page);
+                    self.note_visit(&tab, page, true);
                     self.schedule_save(cx);
                 }
             }
@@ -6154,6 +6182,16 @@ mod split_visibility_tests {
             [(3, true), (1, false), (2, false)]
         );
     }
+}
+
+#[test]
+fn repeated_address_events_do_not_restore_a_deleted_visit() {
+    let mut previous = String::new();
+    let url = "https://example.test/page";
+    assert!(new_history_address(&mut previous, url));
+    assert!(!new_history_address(&mut previous, url));
+    assert!(!new_history_address(&mut previous, "about:blank"));
+    assert!(new_history_address(&mut previous, url));
 }
 
 #[cfg(test)]

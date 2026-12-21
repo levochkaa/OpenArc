@@ -129,7 +129,7 @@ fn documents(
 fn load_documents(history: &Path, read_only: bool) -> Option<Vec<CoreSearchDocument>> {
     let flags = if read_only { OpenFlags::SQLITE_OPEN_READ_ONLY } else { OpenFlags::SQLITE_OPEN_READ_WRITE };
     let connection = Connection::open_with_flags(history, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX).ok()?;
-    connection.busy_timeout(Duration::from_secs(1)).ok()?;
+    connection.busy_timeout(Duration::ZERO).ok()?;
     let sql = format!(
         "SELECT url, title, visit_count, typed_count, last_visit_time
         FROM urls
@@ -156,6 +156,11 @@ fn load_documents_from_copy(history: &Path) -> Option<Vec<CoreSearchDocument>> {
         let journal = history.with_file_name(&journal_name);
         if f::exists(&journal) {
             let _ = fs::copy(&journal, directory.join(&journal_name));
+        }
+        // Never read the main file alone when newer commits live in the WAL.
+        let wal = history.with_file_name("History-wal");
+        if wal.exists() {
+            fs::copy(&wal, directory.join("History-wal")).ok()?;
         }
         load_documents(&copy, false)
     })();
@@ -205,18 +210,60 @@ fn write_imported(path: &Path, documents: &[CoreSearchDocument]) -> Option<()> {
     fs::rename(&temporary, path).ok()
 }
 
+#[derive(Clone, PartialEq)]
+struct HistoryRevision {
+    path: PathBuf,
+    modified: SystemTime,
+    wal: Option<(SystemTime, u64)>,
+}
+
+struct SessionPage {
+    document: CoreSearchDocument,
+    /// Chromium's own database takes over on the next write. Other engines never write it.
+    awaiting_chromium: bool,
+}
+
 #[derive(Default)]
 struct State {
     index: Option<Arc<CoreSearchIndex>>,
-    indexed_modified: Option<f64>,
+    revision: Option<HistoryRevision>,
+    generation: u64,
     building: bool,
     /// Pages shown in this session, newest last, searched before the index.
-    session: Vec<CoreSearchDocument>,
+    session: Vec<SessionPage>,
     session_index: Option<Arc<CoreSearchIndex>>,
     /// Icons of pages shown recently, so typing doesn't reopen the icon database.
     icons: HashMap<String, Option<Vec<u8>>>,
     /// Pages taken out of the suggestions, by canonical address; read from their file when first needed.
     removed: Option<HashSet<String>>,
+}
+
+impl State {
+    fn rebuild_session(&mut self) {
+        let documents = self.session.iter().map(|page| page.document.clone()).collect();
+        self.session_index = Some(Arc::new(CoreSearchIndex::build(documents)));
+    }
+
+    fn invalidate_index(&mut self) {
+        self.generation += 1;
+        self.index = None;
+        self.building = false;
+    }
+
+    // A new History file or a write can be a deletion. Never answer from the old
+    // index while a new one is being built, or let an older reader put it back.
+    fn observe_history(&mut self, revision: Option<HistoryRevision>) {
+        if self.revision == revision {
+            return;
+        }
+        self.revision = revision;
+        self.invalidate_index();
+        let before = self.session.len();
+        self.session.retain(|page| !page.awaiting_chromium);
+        if before != self.session.len() {
+            self.rebuild_session();
+        }
+    }
 }
 
 /// A profile's history.
@@ -407,7 +454,14 @@ impl CoreHistoryStore {
     ) -> Vec<CoreHistorySuggestion> {
         let session: Vec<CoreHistorySuggestion> = {
             let state = self.lock();
-            state.session.iter().rev().filter(|document| include(document)).map(suggestion).collect()
+            state
+                .session
+                .iter()
+                .rev()
+                .map(|page| &page.document)
+                .filter(|document| include(document))
+                .map(suggestion)
+                .collect()
         };
         let urls: HashSet<String> = session.iter().map(|suggestion| canonical(&suggestion.url_string)).collect();
         session
@@ -674,17 +728,20 @@ impl CoreHistoryStore {
         maximum: u32,
         excluded_prefix: Option<String>,
     ) -> Vec<CoreHistorySuggestion> {
+        self.refresh_if_cached();
         self.without_removed(maximum as usize, |maximum| self.all_suggestions(query, maximum as u32, excluded_prefix))
     }
 
     /// The pages to offer before anything is typed, latest first.
     pub fn recent_suggestions(&self, maximum: u32) -> Vec<CoreHistorySuggestion> {
+        self.refresh_if_cached();
         self.without_removed(maximum as usize, |maximum| self.all_recent_suggestions(maximum as u32))
     }
 
     /// Recent pages whose address starts with `prefix`, latest first, one per title: a site search's earlier
     /// results.
     pub fn recent_suggestions_with_prefix(&self, prefix: String, maximum: u32) -> Vec<CoreHistorySuggestion> {
+        self.refresh_if_cached();
         self.without_removed(maximum as usize, |maximum| {
             self.all_recent_suggestions_with_prefix(prefix, maximum as u32)
         })
@@ -703,9 +760,9 @@ impl CoreHistoryStore {
             let mut state = self.lock();
             state.removed = Some(removed.clone());
             let before = state.session.len();
-            state.session.retain(|document| canonical(&document.url_string) != key);
+            state.session.retain(|page| canonical(&page.document.url_string) != key);
             if state.session.len() != before {
-                state.session_index = Some(Arc::new(CoreSearchIndex::build(state.session.clone())));
+                state.rebuild_session();
             }
         }
         self.save_removed(&removed);
@@ -735,22 +792,23 @@ impl CoreHistoryStore {
         if write_imported(&file, &documents).is_none() {
             return;
         }
-        self.lock().indexed_modified = None;
+        self.lock().invalidate_index();
         self.prepare_search_index();
     }
 
     /// Reads the newest pages on another thread, so typing doesn't wait for the disk. A file that hasn't
     /// changed since the last read keeps the index it has.
     pub fn prepare_search_index(&self) {
-        let Some(history) = self.history_file() else { return };
-        let modified = f::modification_date(&history).unwrap_or(f64::MIN);
-        {
+        let (history, generation) = {
             let mut state = self.lock();
-            if state.building || state.indexed_modified == Some(modified) {
+            state.observe_history(self.history_revision());
+            let Some(history) = state.revision.as_ref().map(|revision| revision.path.clone()) else { return };
+            if state.building || state.index.is_some() {
                 return;
             }
             state.building = true;
-        }
+            (history, state.generation)
+        };
         let imported = self.imported_file();
         let state = Arc::clone(&self.state);
         std::thread::spawn(move || {
@@ -765,10 +823,12 @@ impl CoreHistoryStore {
                 Arc::new(CoreSearchIndex::build(documents))
             });
             let mut state = state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            if state.generation != generation {
+                return;
+            }
             state.building = false;
             if let Some(index) = index {
                 state.index = Some(index);
-                state.indexed_modified = Some(modified);
                 state.icons.clear();
             }
         });
@@ -789,8 +849,48 @@ impl CoreHistoryStore {
         }
     }
 
-    /// A page this session showed: the engine writes its history database only now and then.
+    /// A visit kept in memory for the session, including engines without a History file.
     pub fn note_visit(&self, title: String, url_string: String) {
+        self.record_visit(title, url_string, false);
+    }
+}
+
+impl CoreHistoryStore {
+    // Core callers can ask for rows without an explicit warmup.
+    fn refresh_if_cached(&self) {
+        let mut state = self.lock();
+        if state.revision.is_some() || state.session.iter().any(|page| page.awaiting_chromium) {
+            state.observe_history(self.history_revision());
+        }
+    }
+
+    fn history_revision(&self) -> Option<HistoryRevision> {
+        let path = self.history_file()?;
+        let modified = fs::metadata(&path).ok()?.modified().ok()?;
+        let wal = fs::metadata(path.with_file_name("History-wal"))
+            .ok()
+            .and_then(|meta| Some((meta.modified().ok()?, meta.len())));
+        Some(HistoryRevision { path, modified, wal })
+    }
+
+    /// Bridge the delay before Chromium writes a navigation. A later title change
+    /// can update this pending row, but must never recreate a deleted visit.
+    pub fn note_chromium_visit(&self, title: String, url_string: String, title_only: bool) {
+        if !title_only {
+            self.record_visit(title, url_string, true);
+            return;
+        }
+        let mut state = self.lock();
+        if let Some(page) =
+            state.session.iter_mut().find(|p| p.awaiting_chromium && p.document.url_string == url_string)
+            && page.document.title != title
+        {
+            page.document.title = title;
+            state.rebuild_session();
+        }
+    }
+
+    fn record_visit(&self, title: String, url_string: String, awaiting_chromium: bool) {
         let scheme = f::url_scheme(&url_string).map(|scheme| f::lowercased(&scheme));
         if !matches!(scheme.as_deref(), Some("https" | "http")) {
             return;
@@ -804,9 +904,13 @@ impl CoreHistoryStore {
             self.save_removed(&removed);
         }
         let mut state = self.lock();
+        if awaiting_chromium {
+            state.observe_history(self.history_revision());
+        }
         let mut document = state
             .session
             .iter()
+            .map(|page| &page.document)
             .find(|document| crate::sync::text::same(&document.url_string, &url_string))
             .cloned()
             .unwrap_or(CoreSearchDocument {
@@ -817,20 +921,26 @@ impl CoreHistoryStore {
                 last_visit: 0.0,
             });
         let unchanged = crate::sync::text::same(&document.title, &title)
-            && state.session.last().is_some_and(|last| crate::sync::text::same(&last.url_string, &url_string));
+            && state.session.last().is_some_and(|last| {
+                last.awaiting_chromium == awaiting_chromium
+                    && crate::sync::text::same(&last.document.url_string, &url_string)
+            });
         if unchanged {
             return;
         }
-        state.session.retain(|existing| !crate::sync::text::same(&existing.url_string, &url_string));
+        state.session.retain(|existing| !crate::sync::text::same(&existing.document.url_string, &url_string));
         document.title = title;
         document.visit_count += 1;
         document.last_visit = now();
-        state.session.push(document);
+        state.session.push(SessionPage { document, awaiting_chromium });
         let overflow = state.session.len().saturating_sub(MAXIMUM_SESSION_PAGES);
         state.session.drain(..overflow);
-        state.session_index = Some(Arc::new(CoreSearchIndex::build(state.session.clone())));
+        state.rebuild_session();
     }
+}
 
+#[uniffi::export]
+impl CoreHistoryStore {
     /// Visited pages with their visit counts and times, for agents: the best matches of `query`, or the
     /// latest pages when it is empty.
     pub fn pages(&self, query: String, maximum: u32) -> Vec<CoreSearchDocument> {
@@ -839,8 +949,14 @@ impl CoreHistoryStore {
             return Vec::new();
         }
         let trimmed = f::trim(&query);
+        if trimmed.is_empty() {
+            self.refresh_if_cached();
+        } else {
+            self.prepare_search_index();
+        }
         let (session, stored) = if trimmed.is_empty() {
-            let session: Vec<CoreSearchDocument> = self.lock().session.iter().rev().cloned().collect();
+            let session: Vec<CoreSearchDocument> =
+                self.lock().session.iter().rev().map(|page| page.document.clone()).collect();
             (session, self.stored_pages("1", Vec::new(), "last_visit_time DESC", maximum))
         } else {
             let session_index = self.lock().session_index.clone();
@@ -852,9 +968,7 @@ impl CoreHistoryStore {
                     .collect(),
                 None => Vec::new(),
             };
-            // The index read now is the one there before this call starts reading a newer one.
             let index = self.lock().index.clone();
-            self.prepare_search_index();
             let stored = match index {
                 Some(index) => index
                     .search_where(trimmed, maximum, now(), |_| true)
@@ -903,6 +1017,56 @@ mod tests {
     use super::*;
 
     #[test]
+    fn chromium_deletion_reaches_the_session_and_the_search_index() {
+        for journal in ["DELETE", "WAL"] {
+            check_deletion(journal);
+        }
+    }
+
+    fn check_deletion(journal: &str) {
+        let directory = std::env::temp_dir().join(crate::sync::uuid::random());
+        fs::create_dir(&directory).unwrap();
+        let history = directory.join("History");
+        let engine = Connection::open(&history).unwrap();
+        engine.pragma_update(None, "journal_mode", journal).unwrap();
+        engine
+            .execute_batch(
+                "CREATE TABLE urls (url TEXT, title TEXT, visit_count INTEGER, typed_count INTEGER,
+                                last_visit_time INTEGER, hidden INTEGER DEFAULT 0);
+             INSERT INTO urls VALUES ('https://example.test/kept', 'Kept', 1, 0, 13300000000000000, 0);",
+            )
+            .unwrap();
+        let store = CoreHistoryStore::new(vec![directory.to_string_lossy().into_owned()]);
+        let url = "https://example.test/forgotten";
+        store.note_visit("Other engine".into(), "https://other.test/".into());
+        store.note_chromium_visit("Loading".into(), url.into(), false);
+        store.note_chromium_visit("Forgotten".into(), url.into(), true);
+        assert_eq!(store.pages("forgotten".into(), 5).len(), 1);
+        engine.execute("INSERT INTO urls VALUES (?1, 'Forgotten', 1, 0, 13300000000000001, 0)", [url]).unwrap();
+        store.prepare_search_index();
+        store.wait_for_search_index();
+        assert!(store.has_search_index());
+        assert_eq!(store.pages("forgotten".into(), 5).len(), 1);
+        // A new visit to the same page is pending when the user deletes the entire row.
+        store.note_chromium_visit("Forgotten again".into(), url.into(), false);
+        std::thread::sleep(Duration::from_millis(20));
+        engine.execute("DELETE FROM urls WHERE url = ?1", [url]).unwrap();
+        assert!(store.pages("forgotten".into(), 5).is_empty());
+        assert!(store.suggestions("forgotten".into(), 10, None).is_empty());
+        store.wait_for_search_index();
+        store.note_chromium_visit("Forgotten again".into(), url.into(), true);
+        assert!(store.pages("forgotten".into(), 5).is_empty());
+        assert!(store.recent_suggestions_with_prefix(url.into(), 5).is_empty());
+        assert_eq!(store.recent_suggestions(5).len(), 2);
+        let pages = store.pages(String::new(), 5);
+        assert_eq!(pages.len(), 2);
+        assert!(pages.iter().any(|p| p.title == "Kept"));
+        assert!(pages.iter().any(|p| p.title == "Other engine"));
+        drop(engine);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
     fn recent_pages_read_a_copy_while_the_engine_holds_the_file_and_no_index_is_built() {
         let directory = std::env::temp_dir().join(format!("openarc-locked-history-{}", std::process::id()));
         fs::create_dir_all(&directory).unwrap();
@@ -927,6 +1091,15 @@ mod tests {
         let store = CoreHistoryStore::new(vec![directory.to_string_lossy().into_owned()]);
         let titles: Vec<String> = store.recent_suggestions(5).into_iter().map(|page| page.title).collect();
         assert_eq!(titles, ["Newer", "Older"]);
+        store.prepare_search_index();
+        store.wait_for_search_index();
+        std::thread::sleep(Duration::from_millis(20));
+        engine.execute("DELETE FROM urls WHERE title = 'Older'", []).unwrap();
+        assert!(store.suggestions("older".into(), 5, None).is_empty());
+        store.prepare_search_index();
+        store.wait_for_search_index();
+        assert_eq!(store.suggestions("newer".into(), 5, None).len(), 1);
+        assert_eq!(store.pages(String::new(), 5).len(), 1);
         drop(engine);
         let _ = fs::remove_dir_all(&directory);
     }

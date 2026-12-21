@@ -64,14 +64,6 @@ pub(super) fn profile_store(profile: &str) -> Option<Arc<CoreHistoryStore>> {
     Some(store)
 }
 
-/// A page a tab showed, with its title, for the profile's history: the engine writes its history database only now
-/// and then, and WebKit and Ladybird pages never reach it, so `openarc history` and the command bar would miss
-/// them. The core keeps only web addresses.
-pub fn note_visit(profile: &str, title: &str, url: &str) {
-    if let Some(store) = profile_store(profile) {
-        store.note_visit(title.to_owned(), url.to_owned());
-    }
-}
 /// How long a page's missing icon is not asked for again.
 const MISS_RETRY: std::time::Duration = std::time::Duration::from_secs(3);
 
@@ -125,6 +117,8 @@ pub(super) struct CommandHistory {
 impl CommandHistory {
     pub(super) fn open(profile: String) -> Option<Self> {
         let store = profile_store(&profile)?;
+        // Rebuild a locked profile's index while the bar opens, before its first keystroke.
+        store.prepare_search_index();
         Some(Self { profile, store })
     }
 
