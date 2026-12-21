@@ -7,7 +7,8 @@ import smoke_test
 
 class ExtensionPopupTests(unittest.TestCase):
     def check_popup(self, *, closed, owner=True, present=True, reported=False, escaped=True,
-                    reopened_at=2, reopened_url="http://localhost/page", delayed=False, clipped=False):
+                    reopened_at=2, reopened_url="http://localhost/page", delayed=False, clipped=False,
+                    provisional=False):
         smoke = object.__new__(smoke_test.SmokeTest)
         smoke.instance = Mock(pid=123)
         name = json.loads((smoke_test.FIXTURES / "extension/manifest.json").read_text())["name"]
@@ -18,11 +19,13 @@ class ExtensionPopupTests(unittest.TestCase):
         ] * 2
         url = "http://localhost/page"
         layout = {"viewport": [260, 25] if clipped else [276, 42], "content": [268, 42]}
+        if provisional:
+            layout = {"viewport": [320, 200], "content": [320, 200]}
         first = json.dumps({"title": "Page", "count": 1, "url": url, "at": 1, **layout})
         second = json.dumps({"title": "Page", "count": 1, "url": reopened_url, "at": reopened_at, **layout})
-        smoke.instance.eval.side_effect = [
+        smoke.instance.eval.side_effect = (["Page", url] + [first, True] * 3 if provisional else [
             "Page", url, None, True, first, first, True, first if delayed else second, True, second, True
-        ]
+        ])
         smoke.require_window = Mock(return_value={"window_id": 1})
         smoke.start_tab = Mock(return_value="active")
         smoke.select = Mock()
@@ -45,6 +48,10 @@ class ExtensionPopupTests(unittest.TestCase):
         smoke.select.assert_called_once_with("active")
         smoke.focus_extension_fixture.assert_called_once_with({"window_id": 1})
         return result
+
+    def test_the_initial_viewport_does_not_prove_the_panel_fits(self):
+        with self.assertRaisesRegex(smoke_test.CheckFailed, "provisional size"):
+            self.check_popup(closed=True, provisional=True)
 
     def test_clipped_status_fails_even_if_escape_works(self):
         with self.assertRaisesRegex(smoke_test.CheckFailed, "does not fit"):

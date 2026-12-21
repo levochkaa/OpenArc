@@ -3045,7 +3045,9 @@ class SmokeTest:
             raw = self.instance.eval("document.documentElement.getAttribute('data-smoke-popup')", tab)
             if raw:
                 report = json.loads(raw)
-                if report and report.get("at", 0) > previous:
+                # The 260 px fixture with body margins must leave the provisional
+                # 320×200 panel. A large initial viewport can also appear to fit.
+                if report and report.get("at", 0) > previous and report.get("viewport") != [320, 200]:
                     return True
             self.instance.eval("document.dispatchEvent(new Event('smoke-popup-refresh')); true", tab)
             return False
@@ -3087,7 +3089,9 @@ class SmokeTest:
         if not report or report.get("error"):
             raise CheckFailed(f"the popup's chrome.tabs.query gave no answer: {report}", details)
         if not fresh:
-            raise CheckFailed("the popup did not replace the previous action's report", details)
+            if report.get("at", 0) <= previous:
+                raise CheckFailed("the popup did not replace the previous action's report", details)
+            raise CheckFailed("the popup kept its provisional size", details)
         if report.get("count") != 1 or report.get("url") != url:
             raise CheckFailed(f"expected just the active tab {url!r}, got {report}", details)
         if report.get("title") != title:
