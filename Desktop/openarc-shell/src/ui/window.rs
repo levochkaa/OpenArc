@@ -268,7 +268,7 @@ struct LivePage {
     /// Scoped to the engine page and the exact address whose connection the engine checked.
     security: Option<(String, i32)>,
     /// Last navigation reported by this engine page, independent of the tab's requested address.
-    history_address: String,
+    history: PageHistory,
     /// Linux: gives the page the keyboard when the window focuses its slot. A native view does that itself
     /// on macOS and Windows.
     _focus: Option<Subscription>,
@@ -307,17 +307,36 @@ fn page_visibility_changes<'a>(
     leaving.map(|id| (id, true)).chain(entering.map(|id| (id, false)))
 }
 
-// A repeated address or the blank page beneath a tab is not a new visit.
-fn new_history_address(previous: &mut String, address: &str) -> bool {
-    if !address.starts_with("https://") && !address.starts_with("http://") {
-        previous.clear();
-        return false;
+#[derive(Default)]
+struct PageHistory {
+    address: String,
+    provisional_blank: bool,
+}
+
+impl PageHistory {
+    fn visit(&mut self, address: &str, chromium_loading: bool) -> bool {
+        // Chromium on macOS can report the requested URL, about:blank,
+        // then the same URL during a single load.
+        self.provisional_blank = chromium_loading && address == "about:blank";
+        if self.provisional_blank {
+            return false;
+        }
+        if !address.starts_with("https://") && !address.starts_with("http://") {
+            self.address.clear();
+            return false;
+        }
+        if self.address == address {
+            return false;
+        }
+        address.clone_into(&mut self.address);
+        true
     }
-    if previous == address {
-        return false;
+
+    fn finish(&mut self) {
+        if std::mem::take(&mut self.provisional_blank) {
+            self.address.clear();
+        }
     }
-    address.clone_into(previous);
-    true
 }
 
 impl LivePage {
@@ -353,7 +372,7 @@ impl LivePage {
             page,
             surface,
             security: None,
-            history_address: String::new(),
+            history: PageHistory::default(),
             _focus: focus,
             #[cfg(target_os = "macos")]
             _colors: colors.attach(page),
@@ -1867,10 +1886,10 @@ impl BrowserWindow {
         // The session can keep the requested URL while the engine reports
         // about:blank. Only a real address from the engine records a visit.
         if let Some(url) = address {
-            if !new_history_address(&mut live.history_address, url) {
+            if !live.history.visit(url, engine == "chrome" && tab.loading) {
                 return;
             }
-        } else if live.history_address != tab.url() {
+        } else if live.history.provisional_blank || live.history.address != tab.url() {
             return;
         }
         if let Some(store) = favicons::profile_store(&self.page_profile(page)) {
@@ -2403,6 +2422,9 @@ impl BrowserWindow {
                         self.engine.set_focus(page, true);
                     }
                     if !loading {
+                        if let Some(live) = self.pages.get_mut(&tab).filter(|live| live.page == page) {
+                            live.history.finish();
+                        }
                         if !self.is_incognito()
                             && let Some(page_tab) = self.session.tab(&tab)
                         {
@@ -6193,12 +6215,30 @@ mod split_visibility_tests {
 
 #[test]
 fn repeated_address_events_do_not_restore_a_deleted_visit() {
-    let mut previous = String::new();
+    let mut history = PageHistory::default();
     let url = "https://example.test/page";
-    assert!(new_history_address(&mut previous, url));
-    assert!(!new_history_address(&mut previous, url));
-    assert!(!new_history_address(&mut previous, "about:blank"));
-    assert!(new_history_address(&mut previous, url));
+    assert!(history.visit(url, false));
+    assert!(!history.visit(url, false));
+    assert!(!history.visit("about:blank", false));
+    assert!(history.visit(url, false));
+}
+
+#[test]
+fn a_provisional_chromium_blank_is_not_a_second_visit() {
+    let mut history = PageHistory::default();
+    let url = "https://example.test/page";
+    assert!(history.visit(url, true));
+    assert!(!history.visit("about:blank", true));
+    assert!(!history.visit(url, true));
+    history.finish();
+    assert!(!history.visit(url, false));
+
+    // A blank document that actually finishes loading breaks the sequence.
+    assert!(!history.visit("about:blank", true));
+    history.finish();
+    assert!(history.visit(url, true));
+    assert!(!history.visit("openarc://history/", true));
+    assert!(history.visit(url, true));
 }
 
 #[cfg(test)]
