@@ -354,7 +354,11 @@ async fn approve(cx: &gpui::AsyncApp, target: &super::Target, login: &SavedLogin
 }
 
 // Only check whether the main frame offers an editable sign-in field. No input values cross the bridge.
-const SIGN_IN_DOCUMENT: &str = r#"document.querySelector('input[type=password]:enabled:not([readonly]):not([autocomplete="new-password"])') ? performance.timeOrigin : null"#;
+const SIGN_IN_DOCUMENT: &str = r#"(() => {
+    const field = document.querySelector('input[type=password]');
+    if (!field || !field.matches(':enabled') || field.readOnly) return null;
+    return field.autocomplete.toLowerCase().split(/\s+/).includes('new-password') ? null : performance.timeOrigin;
+})()"#;
 
 fn sign_in_document(value: Value) -> Result<serde_json::Number, String> {
     match value {

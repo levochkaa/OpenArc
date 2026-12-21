@@ -54,3 +54,21 @@ test("a language sample never splits a Unicode character at its limit", () => {
     assert.equal(sample.lang, "de");
     assert.ok(sample.text.endsWith("😀"));
 });
+
+test("sign-in checks the first password field even when a later field is editable", () => {
+    const script = read("../../Desktop/openarc-shell/src/agent/service/data.rs")
+        .split('const SIGN_IN_DOCUMENT: &str = r#"')[1].split('"#;')[0];
+    const check = (...fields) => runInNewContext(script, {
+        performance: { timeOrigin: 42 },
+        document: { querySelector: selector => {
+            assert.equal(selector, "input[type=password]");
+            return fields[0] ?? null;
+        } },
+    });
+    const field = { matches: selector => selector === ":enabled", autocomplete: "current-password" };
+    assert.equal(check(), null);
+    assert.equal(check(field), 42);
+    assert.equal(check({ ...field, readOnly: true }, field), null);
+    assert.equal(check({ ...field, matches: () => false }, field), null);
+    assert.equal(check({ ...field, autocomplete: "section-a NEW-PASSWORD" }, field), null);
+});
