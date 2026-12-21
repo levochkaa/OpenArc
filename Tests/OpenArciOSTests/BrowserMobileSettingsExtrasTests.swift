@@ -750,3 +750,27 @@ private func scratchDefaults() throws -> UserDefaults {
     #expect(notices[2].html.contains("<pre>Last</pre>"))
     #expect(notices.allSatisfy { $0.html.contains("<style>") && $0.html.hasSuffix("</body></html>") })
 }
+
+@MainActor @Test func chatAccountShowsStatusAndSeparatesSignOutFromSignIn() {
+    typealias Screen = BrowserMobileSummarySettings
+    #expect(Screen.sections(accountOnly: true, signedIn: true, registered: true) == [
+        [.status(connected: true)], [.switchAccount, .signOut],
+    ])
+    #expect(Screen.sections(accountOnly: true, signedIn: false, registered: false) == [
+        [.status(connected: false)], [.signIn],
+    ])
+    #expect(Screen.sections(accountOnly: false, signedIn: false, registered: true) == [
+        [.apple, .cloud], [.signIn, .switchAccount],
+    ])
+}
+
+@MainActor @Test func pagePanelReservesSpaceOnlyForVisibleAccessories() throws {
+    let row = BrowserMobilePagePanelRow(frame: CGRect(x: 0, y: 0, width: 320, height: 48))
+    row.configure(title: "Desktop-Website anfordern", symbol: "desktopcomputer", identifier: "test")
+    row.layoutIfNeeded()
+    let label = try #require(row.subviews.compactMap { $0 as? UILabel }.first)
+    #expect(label.frame.maxX == 304)
+    row.trailingInset = 110
+    row.layoutIfNeeded()
+    #expect(label.frame.maxX == 210)
+}

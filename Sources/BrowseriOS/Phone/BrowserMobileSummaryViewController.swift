@@ -8,50 +8,79 @@ import UIKit
 final class BrowserMobileSummarySettings: UITableViewController, @preconcurrency SFSafariViewControllerDelegate {
     typealias Service = BrowserMobileSummaries
 
+    enum Row: Equatable {
+        case status(connected: Bool)
+        case apple, cloud, signIn, switchAccount, signOut
+    }
+
     var accountOnly = false
     var onSignedIn: (() -> Void)?
 
     private var registration: String?
     private var login: Task<Void, Never>?
 
+    private var rows = [[Row]]()
+
     override func viewDidLoad() {
         super.viewDidLoad()
         title = accountOnly ? "ChatGPT" : String(mobile: "Page Summaries")
         Service.shareRegistrationIfNeeded()
-        registration = Service.registeredClient
+        reloadAccount()
     }
 
-    override func numberOfSections(in _: UITableView) -> Int { 2 }
-    override func tableView(
-        _: UITableView,
-        numberOfRowsInSection section: Int,
-    ) -> Int { if accountOnly && section == 0 { return 0 }
-        return section == 0 || (registration != nil && !Service.signedIn)
-            ? 2
-            : 1
+    override func numberOfSections(in _: UITableView) -> Int { rows.count }
+    override func tableView(_: UITableView, numberOfRowsInSection section: Int) -> Int {
+        rows[section].count
     }
 
     override func tableView(_: UITableView, titleForFooterInSection section: Int) -> String? {
-        if section == 1, registration != nil {
-            return String(mobile: "iCloud Keychain shares the ChatGPT registration. Confirm sign-in on each device.")
+        if section == 1 {
+            return registration == nil
+                ? nil
+                : String(mobile: "iCloud Keychain shares the ChatGPT registration. Confirm sign-in on each device.")
         }
-        return section == 0 && !accountOnly
-            ?
-            String(
-                mobile: "Apple Intelligence processes text on your device. Choosing ChatGPT sends page text to OpenAI only when you tap Summarize. Private tabs always use Apple Intelligence.",
-            )
-            : nil
+        if accountOnly { return nil }
+        return String(
+            mobile: "Apple Intelligence processes text on your device. Choosing ChatGPT sends page text to OpenAI only when you tap Summarize. Private tabs always use Apple Intelligence.",
+        )
     }
 
     override func tableView(_: UITableView, cellForRowAt path: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
-        if path.section == 1 {
-            cell.textLabel?.text = Service.signedIn
-                ? String(mobile: "Sign Out of ChatGPT")
-                : (path.row == 1 ? String(mobile: "Use Another Account") : BrowserStrings.chatSignInButton)
-            cell.textLabel?.textColor = Service.signedIn ? .systemRed : .systemBlue
-        } else {
-            let cloud = path.row == 1
+        let row = rows[path.section][path.row]
+        switch row {
+        case .status(let connected):
+            var content = UIListContentConfiguration.subtitleCell()
+            content.image = UIImage(systemName: connected
+                ? "person.crop.circle.fill.badge.checkmark"
+                : "person.crop.circle.fill")
+            content.imageProperties.preferredSymbolConfiguration = .init(pointSize: 38)
+            content.imageProperties.tintColor = .systemTeal
+            content.text = connected ? String(mobile: "Signed In") : "ChatGPT"
+            content.textProperties.font = .preferredFont(forTextStyle: .headline)
+            content
+                .secondaryText =
+                String(mobile: "Chat with ChatGPT in an OpenArc tab. Conversations are saved on this device.")
+            content.secondaryTextProperties.color = .secondaryLabel
+            content.secondaryTextProperties.font = .preferredFont(forTextStyle: .subheadline)
+            content.textToSecondaryTextVerticalPadding = 4
+            content.directionalLayoutMargins.top = 16
+            content.directionalLayoutMargins.bottom = 16
+            cell.contentConfiguration = content
+            cell.selectionStyle = .none
+        case .signIn, .signOut, .switchAccount:
+            var content = UIListContentConfiguration.cell()
+            content.text =
+                switch row {
+                case .signOut: String(mobile: "Sign Out of ChatGPT")
+                case .switchAccount: String(mobile: "Use Another Account")
+                default: BrowserStrings.chatSignInButton
+                }
+            content.textProperties.color = row == .signOut ? .systemRed : .systemBlue
+            cell.contentConfiguration = content
+            cell.accessibilityTraits.insert(.button)
+        case .apple, .cloud:
+            let cloud = row == .cloud
             cell.textLabel?.text = cloud ? "ChatGPT" : "Apple Intelligence"
             if !cloud && !Service
                 .hasAppleModel { cell.detailTextLabel?.text = String(mobile: "Unavailable on this device") }
@@ -63,15 +92,35 @@ final class BrowserMobileSummarySettings: UITableViewController, @preconcurrency
 
     override func tableView(_ tableView: UITableView, didSelectRowAt path: IndexPath) {
         tableView.deselectRow(at: path, animated: true)
-        if path.section == 0, path.row == 0 || Service.signedIn {
-            UserDefaults.standard.set(path.row == 1, forKey: Service.preference)
-        } else if Service.signedIn {
+        switch rows[path.section][path.row] {
+        case .status: return
+        case .cloud where !Service.signedIn: signIn(select: true, client: registration)
+        case .apple, .cloud: UserDefaults.standard.set(path.row == 1, forKey: Service.preference)
+        case .signOut:
             do { try Service.signOut() } catch { failed() }
-        } else { signIn(select: path.section == 0, client: path.section == 1 && path.row == 1 ? nil : registration) }
-        tableView.reloadData()
+        case .signIn: signIn(select: false, client: registration)
+        case .switchAccount: signIn(select: false, client: nil)
+        }
+        reloadAccount()
+    }
+
+    static func sections(accountOnly: Bool, signedIn: Bool, registered: Bool) -> [[Row]] {
+        var result: [[Row]] = accountOnly ? [[.status(connected: signedIn)]] : [[.apple, .cloud]]
+        if signedIn {
+            result.append(accountOnly ? [.switchAccount, .signOut] : [.signOut])
+        } else {
+            result.append(registered ? [.signIn, .switchAccount] : [.signIn])
+        }
+        return result
     }
 
     func safariViewControllerDidFinish(_: SFSafariViewController) { login?.cancel() }
+
+    private func reloadAccount() {
+        registration = Service.registeredClient
+        rows = Self.sections(accountOnly: accountOnly, signedIn: Service.signedIn, registered: registration != nil)
+        tableView.reloadData()
+    }
 
     private func failed() {
         let alert = UIAlertController(
@@ -109,8 +158,7 @@ final class BrowserMobileSummarySettings: UITableViewController, @preconcurrency
                     clientID: result.clientID,
                 )
                 if select { UserDefaults.standard.set(true, forKey: Service.preference) }
-                self?.registration = Service.registeredClient
-                self?.tableView.reloadData()
+                self?.reloadAccount()
                 browser.dismiss(animated: true) { self?.onSignedIn?() }
             } catch {
                 if !Task.isCancelled { browser.dismiss(animated: true) { self?.failed() } }

@@ -520,6 +520,8 @@ final class BrowserMobilePagePanel: UIView {
         displayGroup.layer.borderWidth = 1 / 3
         displayGroup.clipsToBounds = true
         body.addSubview(displayGroup)
+        displayHeader.trailingInset = 46
+        zoomRow.trailingInset = 110
         displayHeader.configure(
             title: String(mobile: "Display Options"), symbol: "doc.richtext",
             identifier: "browser.displayOptions",
@@ -646,6 +648,8 @@ final class BrowserMobilePagePanelRow: UIControl {
         : UIColor(white: 0, alpha: 0.06)
     }
 
+    var trailingInset: CGFloat = 16 { didSet { setNeedsLayout() } }
+
     private let icon = UIImageView()
     private let label = UILabel()
 
@@ -664,6 +668,8 @@ final class BrowserMobilePagePanelRow: UIControl {
         icon.contentMode = .center
         label.font = .systemFont(ofSize: 17)
         addSubview(icon)
+        label.adjustsFontSizeToFitWidth = true
+        label.minimumScaleFactor = 0.75
         addSubview(label)
         isAccessibilityElement = true
         accessibilityTraits = .button
@@ -675,7 +681,7 @@ final class BrowserMobilePagePanelRow: UIControl {
         super.layoutSubviews()
         backgroundColorOverlay.frame = bounds
         icon.frame = CGRect(x: 14, y: 0, width: 30, height: bounds.height)
-        label.frame = CGRect(x: 52, y: 0, width: bounds.width - 52 - 110, height: bounds.height)
+        label.frame = CGRect(x: 52, y: 0, width: max(0, bounds.width - 52 - trailingInset), height: bounds.height)
     }
 
     override func tintColorDidChange() {
