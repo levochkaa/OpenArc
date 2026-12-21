@@ -8,7 +8,16 @@ pub fn client_origin(owner: u64) -> Option<(i32, i32)> {
     (found != 0).then_some((x, y))
 }
 
+/// Xlib needs its locks before GTK creates its first display and resource database.
+/// Enabling them later, at the first page holder, leaves Xcursor reading an
+/// unlocked database with a null mutex on older libX11.
+pub fn init_x11_threads() -> bool {
+    // SAFETY: XInitThreads takes no arguments and returns nonzero on success.
+    unsafe { XInitThreads() != 0 }
+}
+
 unsafe extern "C" {
+    fn XInitThreads() -> i32;
     fn oa_native_x11_client_origin(owner: u64, x: *mut i32, y: *mut i32) -> i32;
     fn oa_native_x11_holder_create(parent: u64) -> u64;
     fn oa_native_x11_holder_place(

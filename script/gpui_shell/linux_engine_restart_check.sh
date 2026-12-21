@@ -19,14 +19,22 @@ export XDG_SESSION_TYPE=x11 PULSE_SERVER=unix:/nonexistent
 unset WAYLAND_DISPLAY
 mkdir -p "$HOME"/{run,tmp,config,share,data,chat,cache}
 printf 'browser.settings.onboardingCompleted\tflag\t1\nbrowser.settings.appLanguage\ttext\ten\n' > "$OPENARC_DATA_DIR/Preferences"
-echo '<!doctype html><title>Stored tab</title><h1>Stored tab</h1>' > stored.html
+cat > stored.html <<'PAGE'
+<!doctype html><title>Stored tab</title>
+<a href="#link" style="position:fixed;inset:0" onmouseenter="document.title='Link hovered'"
+   onmouseleave="document.title='Stored tab'">Stored tab</a>
+PAGE
 echo '<!doctype html><title>Unsaved tab</title><h1>Unsaved tab</h1>' > unsaved.html
 touch control
-xvfb-run -a -n 384 -s "-screen 0 1600x1000x24 -nolisten tcp" dbus-run-session -- bash -seu <<'CHECK'
+xvfb-run -a -n 384 -s "-screen 0 1600x1000x24 -nolisten tcp -noreset" dbus-run-session -- bash -seu <<'CHECK'
 printf 'parity\n' | "$CHECK_KEYRING" --login > keyring.log 2>&1 &
 keyring=$!
 trap 'kill "$keyring" 2>/dev/null || true' EXIT
 sleep 1
+# Populate the X resource database before GTK connects. With empty defaults
+# older libX11 hides a crash on the first cursor change over a WebKitGTK link.
+printf 'Xcursor.size: 24\nXft.dpi: 96\n' | xrdb -merge
+xdotool mousemove 10 12
 # Desktop associations pass the URL first. A leading switch would mask routing it to the agent CLI.
 "$BROWSER_BIN" "file://$PWD/stored.html" --no-activate --openarc-engine=webkit --runtime-suffix=restart-safety \
     --openarc-shell-log=debug --openarc-shell-log-file="$PWD/shell.log" > app.log 2>&1 &
@@ -67,6 +75,18 @@ change_engine() {
 }
 browser=$(wait_window '^OpenArc$')
 sleep 2
+xdotool mousemove --window "$browser" 620 320
+for _ in {1..30}; do
+    kill -0 "$pid"
+    echo state >> control
+    sleep .2
+    if grep -q '"shown":"Link hovered"' control.out; then break; fi
+done
+grep -q '"shown":"Link hovered"' control.out
+shot link-hover
+# Restore the fixture title before testing tab persistence.
+xdotool mousemove 10 12
+sleep .5
 printf 'engine webkit\nsave-failure on\n' >> control
 sleep .6
 xdotool windowfocus "$browser" key ctrl+t sleep .6

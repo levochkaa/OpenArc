@@ -18,7 +18,6 @@ static Display* g_display;
 
 static Display* HolderDisplay(void) {
   if (!g_display) {
-    XInitThreads();
     g_display = XOpenDisplay(NULL);
   }
   return g_display;

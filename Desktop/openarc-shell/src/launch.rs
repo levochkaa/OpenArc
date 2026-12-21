@@ -234,6 +234,13 @@ pub fn run(options: LaunchOptions) -> i32 {
         );
         return 1;
     }
+    // Initialize before GPUI or GTK opens the display. The standalone Chromium
+    // executable initializes its own process before attaching the shell.
+    #[cfg(target_os = "linux")]
+    if !openarc_native::init_x11_threads() {
+        log::error!("could not initialize Xlib threading");
+        return 1;
+    }
     // Windows: an installer is replacing the program's files, so this launch would run a program half old and half
     // new. The installer starts the app with the launch's arguments when it is done.
     #[cfg(windows)]
