@@ -185,10 +185,15 @@ mod tests {
                 })
         }
         let (send, receive) = std::sync::mpsc::channel();
+        // As in run_plugin, let Rust and libc initialize the reader before TSYNC.
+        // Keep the second rendezvous so both probes run only after confinement.
+        let (ready, started) = std::sync::mpsc::sync_channel(0);
         let worker = std::thread::spawn(move || {
+            ready.send(()).unwrap();
             receive.recv().unwrap();
             denied()
         });
+        started.recv().unwrap();
         assert_eq!(unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) }, 0);
         assert!(confine(4));
         send.send(()).unwrap();
