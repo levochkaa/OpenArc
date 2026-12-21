@@ -296,7 +296,7 @@ impl ContextCommand {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ContextMenuParams {
     pub commands: Vec<ContextCommand>,
-    /// The point, in points from the page's top-left.
+    /// Offset from the page's top-left in logical points, except WebKitGTK reports device pixels.
     pub x: i32,
     pub y: i32,
     pub link_url: String,

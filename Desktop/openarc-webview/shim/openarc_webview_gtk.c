@@ -91,6 +91,7 @@ GtkPageSetup* gtk_print_unix_dialog_get_page_setup(GtkPrintUnixDialog* dialog);
   X(gtk_container_add)                                 \
   X(gtk_init_check)                                    \
   X(gtk_widget_destroy)                                \
+  X(gtk_widget_get_scale_factor)                       \
   X(gtk_widget_get_window)                             \
   X(gtk_widget_grab_focus)                             \
   X(gtk_widget_hide)                                   \
@@ -930,7 +931,6 @@ static void ForgetMenu(oa_page_id page) {
 
 static gboolean OnContextMenu(WebKitWebView* view, WebKitContextMenu* menu, GdkEvent* event, WebKitHitTestResult* hit,
                               gpointer data) {
-  (void)view;
   Page* page = FindPage((oa_page_id)(uintptr_t)data);
   if (!page || !g_callbacks.context_menu) {
     return FALSE;
@@ -943,8 +943,10 @@ static gboolean OnContextMenu(WebKitWebView* view, WebKitContextMenu* menu, GdkE
   g_menus = entry;
   int x = 0, y = 0;
   if (event && (event->type == GDK_BUTTON_PRESS || event->type == GDK_BUTTON_RELEASE)) {
-    x = (int)event->button.x;
-    y = (int)event->button.y;
+    // GTK and the GPUI window can use different logical scales. Pass device pixels across the bridge.
+    const int scale = F(gtk_widget_get_scale_factor)((GtkWidget*)view);
+    x = (int)(event->button.x * scale);
+    y = (int)(event->button.y * scale);
   }
   const bool link = F(webkit_hit_test_result_context_is_link)(hit);
   const bool image = F(webkit_hit_test_result_context_is_image)(hit);

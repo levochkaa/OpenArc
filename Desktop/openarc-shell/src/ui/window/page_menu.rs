@@ -208,6 +208,13 @@ pub(super) struct MenuContext {
     selection: String,
 }
 
+/// Only the WebKitGTK bridge reports device pixels. Keep subpoints until GPUI positions the popup.
+#[cfg(any(target_os = "linux", test))]
+fn linux_menu_offset(engine: &str, (x, y): (i32, i32), window_scale: f32) -> (f32, f32) {
+    let scale = if engine == "webkit" { window_scale } else { 1.0 };
+    (x as f32 / scale, y as f32 / scale)
+}
+
 impl BrowserWindow {
     /// The engine asked for a page's context menu: it shows at the point it names, in the page's frame.
     pub(super) fn show_page_context_menu(
@@ -231,8 +238,12 @@ impl BrowserWindow {
             source: params.src_url.clone(),
             selection: params.selection_text.trim().to_owned(),
         };
-        let position = origin + point(px(params.x as f32), px(params.y as f32));
         let at = (params.x, params.y);
+        #[cfg(target_os = "linux")]
+        let (x, y) = linux_menu_offset(self.engine.page_engine_name(page), at, window.scale_factor());
+        #[cfg(not(target_os = "linux"))]
+        let (x, y) = (params.x as f32, params.y as f32);
+        let position = origin + point(px(x), px(y));
         let engine = self.engine.clone();
         cx.spawn_in(window, async move |this, cx| {
             let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
@@ -385,6 +396,17 @@ impl BrowserWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn linux_link_menu_stays_at_the_pointer_when_the_page_and_window_use_different_units() {
+        // Page origin (456, 144), right click (1008, 397) in the 2x XWayland run.
+        assert_eq!(linux_menu_offset("webkit", (552, 253), 2.0), (276., 126.5));
+        assert_eq!(linux_menu_offset("webkit", (552, 253), 1.0), (552., 253.));
+        assert_eq!(linux_menu_offset("webkit", (375, 150), 1.5), (250., 100.));
+        for engine in ["chrome", "ladybird"] {
+            assert_eq!(linux_menu_offset(engine, (276, 126), 2.0), (276., 126.));
+        }
+    }
 
     #[test]
     fn a_link_never_leaves_its_private_or_temporary_session_for_a_saved_profile() {
