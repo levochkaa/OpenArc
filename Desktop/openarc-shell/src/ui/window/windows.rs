@@ -861,8 +861,16 @@ pub(super) fn open_new_window(source: WindowHandle<BrowserWindow>, url: Option<&
         blank: false,
         display: None,
     };
-    if let Err(error) = open(session, storage, bounds, opening, cx) {
-        log::error!("cannot open a window: {error:#}");
+    match open(session, storage, bounds, opening, cx) {
+        Ok(handle) if url.is_some() => {
+            // Only a registered window has peers. Publish the new tab before the
+            // previous window loses focus and shares its older list of tabs.
+            if let Err(error) = handle.update(cx, |view, _, cx| view.schedule_save(cx)) {
+                log::error!("cannot share the new window's tab: {error:#}");
+            }
+        }
+        Ok(_) => {}
+        Err(error) => log::error!("cannot open a window: {error:#}"),
     }
 }
 
@@ -895,14 +903,18 @@ fn open_incognito_window(url: Option<&str>, cx: &mut App) {
 /// File ▸ Blank Window: a window of the profile outside its Spaces, placed as an incognito window, with a session of
 /// its own that nothing saves; the command bar asks where to go.
 pub(crate) fn new_blank_window(cx: &mut App) {
-    open_blank_window(None, cx);
+    open_blank_window(DEFAULT_PROFILE_ID, None, cx);
 }
 
-pub(super) fn open_blank_window(url: Option<&str>, cx: &mut App) {
-    let bounds = beside(source_frame(source(cx, false), cx), cx);
-    let mut session = Session::new(None);
+fn blank_session(profile: &str, url: Option<&str>) -> (Session, Opening) {
+    let mut session = Session::for_profile(profile, None);
     let tab = url.map(|url| session.open_tab(url));
-    let opening = Opening { blank: true, tab, ..Opening::default() };
+    (session, Opening { blank: true, tab, ..Opening::default() })
+}
+
+pub(super) fn open_blank_window(profile: &str, url: Option<&str>, cx: &mut App) {
+    let bounds = beside(source_frame(source(cx, false), cx), cx);
+    let (session, opening) = blank_session(profile, url);
     if let Err(error) = open(session, None, bounds, opening, cx) {
         log::error!("cannot open a blank window: {error:#}");
     }
@@ -2568,14 +2580,13 @@ fn settings_space(session: &Session, directory: &str) -> Option<String> {
 fn blank_settings(owner: &Session, directory: &str, url: &str) -> anyhow::Result<(Session, Opening)> {
     anyhow::ensure!(owner.window_profile() == directory, "wrong profile owner");
     anyhow::ensure!(settings_space(owner, directory).is_none(), "profile already has a Space");
-    let mut session = Session::for_profile(directory, None);
-    let tab = session.open_tab(url);
+    let (session, opening) = blank_session(directory, Some(url));
     anyhow::ensure!(
-        session.shown_tab().is_some_and(|shown| shown.id() == tab && shown.url() == url)
+        session.shown_tab().is_some_and(|shown| Some(shown.id()) == opening.tab.as_deref() && shown.url() == url)
             && session.shown_page_profile() == directory,
         "settings tab unavailable"
     );
-    Ok((session, Opening { blank: true, tab: Some(tab), ..Opening::default() }))
+    Ok((session, opening))
 }
 
 fn settings_window(directory: &str, url: &str, cx: &mut App) -> anyhow::Result<WindowHandle<BrowserWindow>> {

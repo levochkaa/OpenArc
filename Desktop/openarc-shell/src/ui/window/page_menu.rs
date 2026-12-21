@@ -296,11 +296,12 @@ impl BrowserWindow {
             "openLinkInNewWindow" | "openLinkInIncognito" if !link.is_empty() => {
                 let destination = link_window(command, self.is_incognito(), self.is_spaceless());
                 let Some(source) = window.window_handle().downcast::<BrowserWindow>() else { return };
+                let profile = self.session.window_profile().to_owned();
                 // Reading the source frame and session needs a second update of this window.
                 // Let the menu finish its update first.
                 cx.defer(move |cx| match destination {
                     LinkWindow::Incognito => super::windows::new_incognito_window_at(&link, cx),
-                    LinkWindow::Blank => super::windows::open_blank_window(Some(&link), cx),
+                    LinkWindow::Blank => super::windows::open_blank_window(&profile, Some(&link), cx),
                     LinkWindow::Profile => super::windows::open_new_window(source, Some(&link), cx),
                 });
             }
