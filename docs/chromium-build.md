@@ -107,6 +107,15 @@ grows: when C: filled, WSL's disk returned I/O errors and the host stopped. Run 
   `V8_ENABLE_CONTROL_FLOW_INTEGRITY` in the two generated Ninja files. After a cross-build change run
   `prepare`, `build` and `package` for both Mac architectures, then use `OPENARC_CHROME_ENGINE_ARCHS=universal`
   with `pull`. Verify a local page with JavaScript on Ventura as well as the current Mac.
+- Windows arm64 needs an arm64 V8 startup snapshot even though the Linux build host runs an
+  x86_64 generator. In `snapshot_toolchain.gni`, keep the native Windows shortcut specific to Windows
+  hosts. The Linux cross-build must invoke `clang_x64_v8_arm64/mksnapshot`. Its return PC convention
+  must match Windows. Both build and package check the generated Ninja rules. A snapshot identical
+  to the x64 one crashed arm64 renderers in V8 read-only heap setup before the first page loaded.
+- Package `chrome_renderer.dll` alongside `chrome.dll` on **both** Windows targets. Test both states of
+  `SeparateRendererBinary` on separate profiles. Verify the loaded module in the renderer, reload a
+  local script that draws on a canvas, close the browser and check the restored page on the next run.
+  A working browser process alone does not exercise renderer startup.
 - The GN arguments are a shipped Chrome's (official, PGO, ThinLTO, Chrome's codecs, Widevine, no DCHECKs, no field
   trial testing config), with `target_os="mac" use_system_xcode=false` against the hermetic SDK.
 - Windows cross-builds with Visual Studio's C++ tools and the Windows SDK that `script/chromium_host/win_toolchain.sh`
