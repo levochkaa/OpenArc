@@ -343,6 +343,12 @@ typedef void (^BrowserPrivateDownloadHandler)(NSDictionary<NSString *, id> *info
                                    NSString *_Nullable sourceURLString,
                                    NSString *documentURLString,
                                    NSInteger resourceType))filter;
+/// The requesting profile's directory name, nil for private browsing.
++ (void)setProfileRequestFilter:(BOOL (^)(NSString *urlString,
+                                          NSString *_Nullable sourceURLString,
+                                          NSString *documentURLString,
+                                          NSInteger resourceType,
+                                          NSString *_Nullable profile))filter;
 @end
 
 #ifdef __cplusplus

@@ -169,8 +169,15 @@ impl WebKitEngine {
             });
             // The built-in blocker's settings and lists, which a launch on GPUI's own loop has not read yet; WebView2
             // has no content rules, so the blocker filters its requests.
+            openarc_webkit::set_request_filter(move |page, url, source, document, kind| {
+                crate::content_blocking::with_profile(page | tag, |profile| {
+                    crate::content_blocking::should_block(url, source, document, kind, profile)
+                })
+            });
+        }
+        // A standalone system web view starts before any Chromium setup.
+        if tag == 0 {
             crate::content_blocking::reload_settings();
-            openarc_webkit::set_request_filter(crate::content_blocking::should_block);
         }
         Some(Self::start(tag, cache_root, events))
     }
@@ -190,8 +197,8 @@ impl WebKitEngine {
             &t("browser.webkit.dialog.cancel"),
             &t("browser.webkit.dialog.title"),
         );
-        openarc_webkit::set_content_rule_lists(|_, url| {
-            crate::content_blocking::enabled_kinds_for(url)
+        openarc_webkit::set_content_rule_lists(move |page, url| {
+            crate::content_blocking::enabled_kinds_for(page | tag, url)
                 .into_iter()
                 .map(|kind| kind.raw_value().to_owned())
                 .collect()
@@ -430,20 +437,20 @@ fn webkit_document_scripts(
     main_frame: bool,
     provider: &dyn Fn(&str) -> Vec<String>,
 ) -> Vec<String> {
-    if crate::userscripts::is_private_page(page) {
-        return Vec::new();
+    let mut scripts = Vec::new();
+    if !crate::userscripts::is_private_page(page) {
+        scripts.extend(provider(frame_url));
+        if main_frame {
+            #[cfg(target_os = "macos")]
+            scripts.extend(crate::ui::space_theme::sharing::script(page));
+            scripts.push(crate::protocol_handlers::page_script());
+        }
+        scripts.extend(crate::userscripts::page_scripts(page, main_frame));
     }
-    let mut scripts = provider(frame_url);
-    if main_frame {
-        #[cfg(target_os = "macos")]
-        scripts.extend(crate::ui::space_theme::sharing::script(page));
-        scripts.push(crate::protocol_handlers::page_script());
-    }
-    scripts.extend(crate::userscripts::page_scripts(page, main_frame));
     // WebView2 has no content rules: the blocker's hiding style comes as a script, as in Chromium's pages.
     #[cfg(not(target_os = "macos"))]
     if !openarc_webkit::uses_content_rules() {
-        scripts.extend(crate::content_blocking::hiding_script(frame_url, _document_url, main_frame));
+        scripts.extend(crate::content_blocking::hiding_script(page, frame_url, _document_url, main_frame));
     }
     scripts
 }
@@ -474,6 +481,7 @@ impl PageEngine for WebKitEngine {
         }
         // SAFETY: the caller vouches for `parent`.
         unsafe { openarc_webkit::create_page(parent, url, hidden, profile) }
+            .inspect(|page| crate::content_blocking::note_page(*page | self.tag, profile))
     }
 
     unsafe fn create_private_page(&self, parent: *mut c_void, url: &str, hidden: bool) -> Option<PageId> {
@@ -722,6 +730,19 @@ mod tests {
                         main,
                         &|_| panic!("private Boost lookup"),
                     );
+                    #[cfg(windows)]
+                    assert_eq!(
+                        scripts,
+                        crate::content_blocking::hiding_script(
+                            page | mask,
+                            "https://frame.test/",
+                            "https://site.test/",
+                            main
+                        )
+                        .into_iter()
+                        .collect::<Vec<_>>()
+                    );
+                    #[cfg(not(windows))]
                     assert!(scripts.is_empty());
                 }
             }

@@ -1035,26 +1035,31 @@ pub fn capture_region(page: PageId, fraction: [f64; 4], done: impl FnOnce(Option
     unsafe { oa_chrome_page_capture_region(page, x, y, width, height, finish, Box::into_raw(done).cast()) }
 }
 
-type RequestFilterFunction = extern "C" fn(*mut c_void, *const c_char, *const c_char, *const c_char, i64) -> bool;
+type RequestFilterFunction =
+    extern "C" fn(*mut c_void, *const c_char, *const c_char, *const c_char, i64, *const c_char) -> bool;
 
 /// Whether a page's request should not load: from its address, the asking frame's address (`None` off the web), the
 /// page's address and its resource type as CEF's `cef_resource_type_t` numbers it.
-type RequestFilter = dyn Fn(&str, Option<&str>, &str, i64) -> bool + Send + Sync;
+type RequestFilter = dyn Fn(&str, Option<&str>, &str, i64, Option<&str>) -> bool + Send + Sync;
 
 /// Sets the built-in blocker every page's requests go past, as the Mac app's; call it before [`run`]. The engine may
 /// ask from any thread. An engine built before the blocker blocks nothing.
-pub fn set_request_filter(filter: impl Fn(&str, Option<&str>, &str, i64) -> bool + Send + Sync + 'static) {
+pub fn set_request_filter(
+    filter: impl Fn(&str, Option<&str>, &str, i64, Option<&str>) -> bool + Send + Sync + 'static,
+) {
     extern "C" fn trampoline(
         context: *mut c_void,
         url: *const c_char,
         source_url: *const c_char,
         document_url: *const c_char,
         resource_type: i64,
+        profile: *const c_char,
     ) -> bool {
         // SAFETY: the box `set_request_filter` leaked for the process.
         let filter = unsafe { &*context.cast::<Box<RequestFilter>>() };
         let source = (!source_url.is_null()).then(|| text(source_url));
-        filter(&text(url), source.as_deref(), &text(document_url), resource_type)
+        let profile = (!profile.is_null()).then(|| text(profile));
+        filter(&text(url), source.as_deref(), &text(document_url), resource_type, profile.as_deref())
     }
     let filter: Box<Box<RequestFilter>> = Box::new(Box::new(filter));
     // SAFETY: the box lives for the rest of the process.

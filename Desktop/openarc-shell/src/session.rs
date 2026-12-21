@@ -1352,15 +1352,6 @@ impl Session {
         if tab.is_favorite() { self.page_profile(None) } else { self.space_profile(tab.space_id()) }
     }
 
-    pub(crate) fn blocker_pages(
-        &self,
-    ) -> impl Iterator<Item = openarc_core::content_blocking::profiles::CoreProfilePage> + '_ {
-        self.tabs().iter().map(|tab| openarc_core::content_blocking::profiles::CoreProfilePage {
-            profile: self.tab_profile(tab).unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned()),
-            url: tab.url().to_owned(),
-        })
-    }
-
     /// The Library and links opened in a small window follow the page. An empty Space uses its own profile.
     pub fn shown_page_profile(&self) -> String {
         match self.shown_tab() {
@@ -3928,18 +3919,16 @@ mod tests {
     }
 
     #[test]
-    fn favorite_blocker_exemptions_follow_the_window_even_in_another_profile() {
-        use openarc_core::content_blocking::profiles::exempt_hosts;
+    fn favorites_keep_the_window_profile_even_on_the_same_site_as_a_space_tab() {
         let mut session = sample();
         assert!(session.set_space_profile("work", "Profile 1"));
-        let hosts = |session: &Session, off: &str| exempt_hosts(session.blocker_pages().collect(), vec![off.into()]);
-        assert_eq!(hosts(&session, "Profile 1"), ["a.example", "b.example", "c.example"]);
-        assert_eq!(hosts(&session, "Default"), ["d.example", "f.example"]);
-
         let mut second = Session::for_profile("Profile 2", Some(session.snapshot()));
-        assert_eq!(hosts(&second, "Profile 2"), ["d.example", "f.example"]);
         second.set_url("a", "https://f.example/elsewhere");
-        assert_eq!(hosts(&second, "Profile 2"), ["d.example"]);
+        for (id, folder) in
+            [("a", "Profile 1"), ("b", "Profile 1"), ("c", "Profile 1"), ("d", "Profile 2"), ("f", "Profile 2")]
+        {
+            assert_eq!(second.tab_profile(second.tab(id).unwrap()).as_deref(), Some(folder));
+        }
     }
 
     #[test]

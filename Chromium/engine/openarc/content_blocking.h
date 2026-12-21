@@ -23,6 +23,9 @@ using RequestFilter = BOOL (^)(NSString* _Nonnull url_string,
 
 // The app's filter; nothing is blocked until it sets one.
 void SetRequestFilter(RequestFilter _Nullable filter);
+using ProfileRequestFilter = BOOL (^)(NSString* _Nonnull, NSString* _Nullable, NSString* _Nonnull, NSInteger,
+                                      NSString* _Nullable);
+void SetProfileRequestFilter(ProfileRequestFilter _Nullable filter);
 
 // The user agent a request goes out with instead of Chrome's, without Chrome's client hints, or nil: Safari's for
 // the video sites whose protected video the bridge plays. `frame_url_string` is the requesting frame's address.

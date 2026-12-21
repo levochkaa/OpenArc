@@ -111,6 +111,7 @@ pub fn remove_profile_settings(profile: &str) {
     if off.iter().any(|directory| directory == profile) {
         off.retain(|directory| directory != profile);
         openarc_native::set_defaults_strings(crate::content_blocking::AD_BLOCKER_OFF_PROFILES, &off);
+        crate::content_blocking::reload_settings();
     }
     if active_profile() == profile {
         set_active_profile(crate::profiles::WINDOW_PROFILE);

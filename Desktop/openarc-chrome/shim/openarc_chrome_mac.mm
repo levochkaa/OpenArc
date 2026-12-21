@@ -903,7 +903,8 @@ typedef bool (*oa_request_filter)(void* context,
                                   const char* url,
                                   const char* source_url,
                                   const char* document_url,
-                                  int64_t resource_type);
+                                  int64_t resource_type,
+                                  const char* profile);
 static oa_request_filter g_request_filter;
 static void* g_request_filter_context;
 
@@ -918,15 +919,26 @@ void oa_chrome_set_request_filter(oa_request_filter filter, void* context) {
 /// Hands the blocker to the engine before it starts; an engine built before the blocker blocks nothing.
 static void InstallRequestFilter(void) {
   Class<BrowserChromeEngine> engine = Engine();
-  if (!g_request_filter || ![(Class)engine respondsToSelector:@selector(setRequestFilter:)]) {
+  if (!g_request_filter) {
     return;
   }
   oa_request_filter filter = g_request_filter;
   void* context = g_request_filter_context;
+  if ([(Class)engine respondsToSelector:@selector(setProfileRequestFilter:)]) {
+    [engine setProfileRequestFilter:^BOOL(NSString* url, NSString* source, NSString* document,
+                                         NSInteger type, NSString* profile) {
+      return filter(context, Text(url), source ? Text(source) : NULL, Text(document), type,
+                    profile ? Text(profile) : NULL);
+    }];
+    return;
+  }
+  if (![(Class)engine respondsToSelector:@selector(setRequestFilter:)]) {
+    return;
+  }
   [engine setRequestFilter:^BOOL(NSString* urlString, NSString* sourceURLString, NSString* documentURLString,
                                  NSInteger resourceType) {
     return filter(context, Text(urlString), sourceURLString ? Text(sourceURLString) : NULL, Text(documentURLString),
-                  resourceType);
+                  resourceType, NULL);
   }];
 }
 

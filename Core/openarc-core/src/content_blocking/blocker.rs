@@ -291,13 +291,15 @@ struct State {
     generation: u64,
     /// Hosts where all open profiles opted out of the Ads list (`profiles::exempt_hosts`).
     exempt_hosts: Vec<String>,
+    ads_off_profiles: Vec<String>,
 }
 
 impl State {
-    fn kinds_for(&self, document_url: &str) -> Vec<CoreFilterListKind> {
+    fn kinds_for(&self, document_url: &str, profile: Option<&str>) -> Vec<CoreFilterListKind> {
         let mut kinds = self.settings.kinds_for(document_url);
-        if !self.exempt_hosts.is_empty()
-            && url_host(document_url).is_some_and(|host| self.exempt_hosts.contains(&lowercased(&host)))
+        if profile.is_some_and(|name| self.ads_off_profiles.iter().any(|p| p == name))
+            || !self.exempt_hosts.is_empty()
+                && url_host(document_url).is_some_and(|host| self.exempt_hosts.contains(&lowercased(&host)))
         {
             kinds.retain(|kind| *kind != CoreFilterListKind::Ads);
         }
@@ -322,9 +324,13 @@ impl CoreContentBlocker {
     }
 
     /// The engines of the lists that apply to the page.
-    fn engines(&self, document_url: &str) -> Vec<Arc<CoreFilterEngine>> {
+    fn engines(&self, document_url: &str, profile: Option<&str>) -> Vec<Arc<CoreFilterEngine>> {
         let state = self.state();
-        state.kinds_for(document_url).into_iter().filter_map(|kind| state.engines.get(&kind).cloned()).collect()
+        state
+            .kinds_for(document_url, profile)
+            .into_iter()
+            .filter_map(|kind| state.engines.get(&kind).cloned())
+            .collect()
     }
 }
 
@@ -373,7 +379,48 @@ impl CoreContentBlocker {
     /// Whether a page's request should not load. `document_url` is the tab's page, whose site may be
     /// allowed; requests of pages that are not on the web, such as the browser's own, always load.
     pub fn should_block(&self, url: String, source_url: Option<String>, document_url: String, kind: u16) -> bool {
-        let engines = self.engines(&document_url);
+        self.should_block_in_profile(url, source_url, document_url, kind, None)
+    }
+
+    /// CSS that hides the lists' elements in a frame. A frame inside a page gets only the rules written for
+    /// its site.
+    pub fn hiding_style_sheet(&self, frame_url: String, document_url: String, is_main_frame: bool) -> String {
+        self.hiding_style_sheet_in_profile(frame_url, document_url, is_main_frame, None)
+    }
+
+    /// The key a frame's hiding script is kept under: the frame's kind and host, the lists that apply, and
+    /// the settings and lists it was made with. `None` when the frame gets no script. A caller may keep
+    /// scripts by this key instead of asking for them again.
+    pub fn hiding_script_key(&self, frame_url: String, document_url: String, is_main_frame: bool) -> Option<String> {
+        self.hiding_script_key_in_profile(frame_url, document_url, is_main_frame, None)
+    }
+
+    /// A script that adds the hiding CSS to a new document, or `None` when it hides nothing.
+    pub fn hiding_script(&self, frame_url: String, document_url: String, is_main_frame: bool) -> Option<String> {
+        self.hiding_script_in_profile(frame_url, document_url, is_main_frame, None)
+    }
+}
+
+// The desktop engines supply the profile folder. Private and unattributed requests
+// never inherit an extension's exception, even if the same URL is open elsewhere.
+impl CoreContentBlocker {
+    pub fn set_ads_off_profiles(&self, profiles: Vec<String>) {
+        self.state().ads_off_profiles = profiles;
+    }
+
+    pub fn kinds_in_profile(&self, url: &str, profile: Option<&str>) -> Vec<CoreFilterListKind> {
+        self.state().kinds_for(url, profile)
+    }
+
+    pub fn should_block_in_profile(
+        &self,
+        url: String,
+        source_url: Option<String>,
+        document_url: String,
+        kind: u16,
+        profile: Option<&str>,
+    ) -> bool {
+        let engines = self.engines(&document_url, profile);
         if engines.is_empty() || url_host(&document_url).is_none() {
             return false;
         }
@@ -383,21 +430,28 @@ impl CoreContentBlocker {
         engines.iter().any(|engine| engine.engine.blocks(&request, Some(&document_url)))
     }
 
-    /// CSS that hides the lists' elements in a frame. A frame inside a page gets only the rules written for
-    /// its site.
-    pub fn hiding_style_sheet(&self, frame_url: String, document_url: String, is_main_frame: bool) -> String {
-        self.engines(&document_url)
+    pub fn hiding_style_sheet_in_profile(
+        &self,
+        frame_url: String,
+        document_url: String,
+        is_main_frame: bool,
+        profile: Option<&str>,
+    ) -> String {
+        self.engines(&document_url, profile)
             .iter()
             .map(|engine| engine.engine.hiding_style_sheet(&frame_url, is_main_frame))
             .collect()
     }
 
-    /// The key a frame's hiding script is kept under: the frame's kind and host, the lists that apply, and
-    /// the settings and lists it was made with. `None` when the frame gets no script. A caller may keep
-    /// scripts by this key instead of asking for them again.
-    pub fn hiding_script_key(&self, frame_url: String, document_url: String, is_main_frame: bool) -> Option<String> {
+    pub fn hiding_script_key_in_profile(
+        &self,
+        frame_url: String,
+        document_url: String,
+        is_main_frame: bool,
+        profile: Option<&str>,
+    ) -> Option<String> {
         let state = self.state();
-        let kinds = state.kinds_for(&document_url);
+        let kinds = state.kinds_for(&document_url, profile);
         let host = url_host(&frame_url)?;
         if kinds.is_empty() {
             return None;
@@ -412,13 +466,18 @@ impl CoreContentBlocker {
         ))
     }
 
-    /// A script that adds the hiding CSS to a new document, or `None` when it hides nothing.
-    pub fn hiding_script(&self, frame_url: String, document_url: String, is_main_frame: bool) -> Option<String> {
-        let key = self.hiding_script_key(frame_url.clone(), document_url.clone(), is_main_frame)?;
+    pub fn hiding_script_in_profile(
+        &self,
+        frame_url: String,
+        document_url: String,
+        is_main_frame: bool,
+        profile: Option<&str>,
+    ) -> Option<String> {
+        let key = self.hiding_script_key_in_profile(frame_url.clone(), document_url.clone(), is_main_frame, profile)?;
         if let Some(cached) = self.state().hiding_scripts.get(&key) {
             return (!cached.is_empty()).then(|| cached.clone());
         }
-        let css = self.hiding_style_sheet(frame_url, document_url, is_main_frame);
+        let css = self.hiding_style_sheet_in_profile(frame_url, document_url, is_main_frame, profile);
         let script = if css.is_empty() { String::new() } else { style_sheet_script(&css) };
         let mut state = self.state();
         if state.hiding_scripts.len() > 64 {

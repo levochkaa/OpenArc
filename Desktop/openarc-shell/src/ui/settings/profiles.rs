@@ -541,6 +541,8 @@ fn ad_blocker_row(directory: &str, colors: &Colors, window: &Window, cx: &App) -
                 if settings.blocks_ads != ads {
                     settings.blocks_ads = ads;
                     super::general::save_blocking(settings.clone(), cx);
+                } else {
+                    crate::content_blocking::reload_settings();
                 }
             };
             if change.builtin_on {

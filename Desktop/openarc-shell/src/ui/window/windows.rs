@@ -2799,37 +2799,6 @@ pub(crate) fn link_handed_over(page: PageId, url: &str, cx: &mut App) {
     }
 }
 
-/// Keeps the built-in blocker off the sites only profiles that keep another ad blocker show, looked at again each
-/// second while any profile does (the Mac app's `refreshAdBlockerExemptions`).
-pub(crate) fn watch_ad_blocker_exemptions(cx: &mut App) {
-    cx.spawn(async move |cx| {
-        let mut exempting = false;
-        loop {
-            cx.background_executor().timer(std::time::Duration::from_secs(1)).await;
-            let off = crate::content_blocking::ad_blocker_off_profiles();
-            if off.is_empty() {
-                if std::mem::take(&mut exempting) {
-                    crate::content_blocking::set_exempt_hosts(Vec::new());
-                }
-                continue;
-            }
-            exempting = true;
-            let pages = cx.update(|cx| {
-                let mut pages = Vec::new();
-                for handle in handles(cx) {
-                    let Ok(view) = handle.read(cx) else { continue };
-                    pages.extend(view.session.blocker_pages());
-                }
-                pages
-            });
-            crate::content_blocking::set_exempt_hosts(openarc_core::content_blocking::profiles::exempt_hosts(
-                pages, off,
-            ));
-        }
-    })
-    .detach();
-}
-
 /// The browser windows, oldest first.
 pub(crate) fn handles(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
     cx.try_global::<Windows>()

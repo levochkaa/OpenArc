@@ -10,6 +10,7 @@
 #include "base/compiler_specific.h"
 #include "base/functional/bind.h"
 #include "base/memory/self_deleting.h"
+#include "content/public/browser/browser_context.h"
 #include "content/public/browser/global_routing_id.h"
 #include "content/public/browser/render_frame_host.h"
 #include "mojo/public/cpp/bindings/pending_receiver.h"
@@ -29,6 +30,7 @@ namespace openarc::embed {
 namespace {
 
 RequestFilter g_filter = nullptr;
+ProfileRequestFilter g_profile_filter = nullptr;
 void* g_filter_context = nullptr;
 
 // blink::mojom::ResourceType's kMainFrame and kNavigationPreloadMainFrame: the page itself, never blocked.
@@ -54,7 +56,13 @@ std::string OriginOfURL(const std::string& url) {
 DISABLE_CFI_ICALL bool RunFilter(const std::string& url,
                                  const std::string* source,
                                  const std::string& document,
-                                 int64_t type) {
+                                 int64_t type,
+                                 content::BrowserContext* browser) {
+  if (g_profile_filter) {
+    const std::string profile = browser->IsOffTheRecord() ? std::string() : browser->GetPath().BaseName().AsUTF8Unsafe();
+    return g_profile_filter(g_filter_context, url.c_str(), source ? source->c_str() : nullptr, document.c_str(), type,
+                            profile.empty() ? nullptr : profile.c_str());
+  }
   return g_filter(g_filter_context, url.c_str(), source ? source->c_str() : nullptr, document.c_str(), type);
 }
 
@@ -93,7 +101,7 @@ class BlockingURLLoaderFactory : public network::SelfDeletingURLLoaderFactory {
   // The engine updates a frame's URL after its page commits, while the new page's first requests may already be
   // here, so the request's initiator, which the page itself names, wins over a frame URL of another origin.
   bool ShouldBlock(const network::ResourceRequest& request) {
-    if (!g_filter) {
+    if (!g_filter && !g_profile_filter) {
       return false;
     }
     if (request.resource_type == kMainFrameType || request.resource_type == kNavigationPreloadMainFrameType) {
@@ -121,7 +129,8 @@ class BlockingURLLoaderFactory : public network::SelfDeletingURLLoaderFactory {
     if (!IsWeb(document)) {
       return false;
     }
-    return RunFilter(request.url.spec(), IsWeb(source) ? &source : nullptr, document, request.resource_type);
+    return RunFilter(request.url.spec(), IsWeb(source) ? &source : nullptr, document, request.resource_type,
+                     frame->GetBrowserContext());
   }
 
   ~BlockingURLLoaderFactory() override = default;
@@ -134,14 +143,21 @@ class BlockingURLLoaderFactory : public network::SelfDeletingURLLoaderFactory {
 }  // namespace
 
 void SetRequestFilter(RequestFilter filter, void* context) {
+  g_profile_filter = nullptr;
   g_filter = filter;
+  g_filter_context = context;
+}
+
+void SetProfileRequestFilter(ProfileRequestFilter filter, void* context) {
+  g_filter = nullptr;
+  g_profile_filter = filter;
   g_filter_context = context;
 }
 
 void ProxyURLLoaderFactory(content::RenderFrameHost* frame,
                            bool navigation,
                            network::URLLoaderFactoryBuilder& builder) {
-  if (!g_filter || !frame) {
+  if ((!g_filter && !g_profile_filter) || !frame) {
     return;
   }
   // A child frame's navigation is its parent's request; a page's own navigation is never blocked.

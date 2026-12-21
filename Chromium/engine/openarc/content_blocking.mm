@@ -14,6 +14,7 @@
 #include "base/memory/self_deleting.h"
 #include "base/strings/string_util.h"
 #include "base/strings/sys_string_conversions.h"
+#include "content/public/browser/browser_context.h"
 #include "content/public/browser/global_routing_id.h"
 #include "content/public/browser/render_frame_host.h"
 #include "mojo/public/cpp/bindings/pending_receiver.h"
@@ -33,7 +34,7 @@ namespace openarc {
 
 namespace {
 
-RequestFilter g_filter = nil;
+ProfileRequestFilter g_filter = nil;
 UserAgentProvider g_user_agent = nil;
 
 // blink::mojom::ResourceType's kMainFrame and kNavigationPreloadMainFrame: the page itself, never blocked.
@@ -152,8 +153,11 @@ class BlockingURLLoaderFactory : public network::SelfDeletingURLLoaderFactory {
       return false;
     }
     @autoreleasepool {
+      content::BrowserContext* browser = frame->GetBrowserContext();
+      NSString* profile = browser->IsOffTheRecord() ? nil
+          : base::SysUTF8ToNSString(browser->GetPath().BaseName().AsUTF8Unsafe());
       return g_filter(base::SysUTF8ToNSString(request.url.spec()), IsWeb(source) ? base::SysUTF8ToNSString(source) : nil,
-                      base::SysUTF8ToNSString(document), request.resource_type);
+                      base::SysUTF8ToNSString(document), request.resource_type, profile);
     }
   }
 
@@ -167,6 +171,16 @@ class BlockingURLLoaderFactory : public network::SelfDeletingURLLoaderFactory {
 }  // namespace
 
 void SetRequestFilter(RequestFilter filter) {
+  if (!filter) {
+    g_filter = nil;
+    return;
+  }
+  g_filter = ^BOOL(NSString* url, NSString* source, NSString* document, NSInteger type, NSString*) {
+    return filter(url, source, document, type);
+  };
+}
+
+void SetProfileRequestFilter(ProfileRequestFilter filter) {
   g_filter = [filter copy];
 }
 

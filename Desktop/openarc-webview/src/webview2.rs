@@ -1867,7 +1867,7 @@ fn resource_requested(id: PageId, args: ICoreWebView2WebResourceRequestedEventAr
             filter
                 .borrow()
                 .as_ref()
-                .is_some_and(|filter| filter(&url, source.as_deref(), &page_url, resource_type(context)))
+                .is_some_and(|filter| filter(id, &url, source.as_deref(), &page_url, resource_type(context)))
         });
         if blocked {
             respond(403, "Blocked", None);

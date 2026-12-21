@@ -173,6 +173,8 @@ type AddScript = extern "C" fn(*mut c_void, *const c_char);
 type DocumentScripts = extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char, bool, AddScript, *mut c_void);
 type Evaluated = extern "C" fn(*mut c_void, *const c_char);
 type RequestFilterFunction = extern "C" fn(*mut c_void, *const c_char, *const c_char, *const c_char, i64) -> bool;
+type ProfileRequestFilterFunction =
+    extern "C" fn(*mut c_void, *const c_char, *const c_char, *const c_char, i64, *const c_char) -> bool;
 
 type DownloadUpdated =
     extern "C" fn(*mut c_void, PageId, u32, *const c_char, *const c_char, *const c_char, i64, i64, i64, c_int);
@@ -236,14 +238,17 @@ pub struct Api {
     extension_set_enabled: Option<extern "C" fn(*const c_char, *const c_char, bool) -> bool>,
     page_download_image:
         Option<extern "C" fn(PageId, *const c_char, extern "C" fn(*mut c_void, *const u8, usize), *mut c_void)>,
+    set_profile_request_filter: Option<extern "C" fn(Option<ProfileRequestFilterFunction>, *mut c_void)>,
 }
 
 static API: OnceLock<Api> = OnceLock::new();
 
 fn api_size(version: u32) -> usize {
     use std::mem::offset_of;
-    if member_available(version, 15) {
+    if member_available(version, 16) {
         size_of::<Api>()
+    } else if member_available(version, 15) {
+        offset_of!(Api, set_profile_request_filter)
     } else if member_available(version, 14) {
         offset_of!(Api, extension_set_enabled)
     } else if member_available(version, 12) {
@@ -1165,22 +1170,41 @@ pub fn cast(page: PageId) {
 
 /// The built-in blocker every page's requests go past: `filter(url, source_url, document_url, resource_type)`,
 /// true to block. Called on Chrome's UI thread.
-pub fn set_request_filter(filter: impl Fn(&str, Option<&str>, &str, i64) -> bool + Send + Sync + 'static) {
-    type Filter = dyn Fn(&str, Option<&str>, &str, i64) -> bool + Send + Sync;
+pub fn set_request_filter(
+    filter: impl Fn(&str, Option<&str>, &str, i64, Option<&str>) -> bool + Send + Sync + 'static,
+) {
+    type Filter = dyn Fn(&str, Option<&str>, &str, i64, Option<&str>) -> bool + Send + Sync;
     extern "C" fn trampoline(
         context: *mut c_void,
         url: *const c_char,
         source_url: *const c_char,
         document_url: *const c_char,
         resource_type: i64,
+        profile: *const c_char,
     ) -> bool {
         // SAFETY: the box `set_request_filter` leaked for the process.
         let filter = unsafe { &*(context as *const Box<Filter>) };
         let source = (!source_url.is_null()).then(|| text(source_url));
-        filter(&text(url), source.as_deref(), &text(document_url), resource_type)
+        let profile = (!profile.is_null()).then(|| text(profile));
+        filter(&text(url), source.as_deref(), &text(document_url), resource_type, profile.as_deref())
     }
     let filter: Box<Box<Filter>> = Box::new(Box::new(filter));
-    (api().set_request_filter)(Some(trampoline), Box::into_raw(filter) as *mut c_void);
+    let context = Box::into_raw(filter).cast();
+    if let Some(install) = api().set_profile_request_filter {
+        install(Some(trampoline), context);
+    } else {
+        // Older engines cannot attribute a request. Never grant a site-wide exception.
+        extern "C" fn legacy(
+            ctx: *mut c_void,
+            url: *const c_char,
+            source: *const c_char,
+            doc: *const c_char,
+            kind: i64,
+        ) -> bool {
+            trampoline(ctx, url, source, doc, kind, std::ptr::null())
+        }
+        (api().set_request_filter)(Some(legacy), context);
+    }
 }
 
 /// Closes every page ([`PageEvent::AllClosed`] follows) and ends the process.
@@ -1220,7 +1244,8 @@ mod tests {
             (13, 48, 7),
             (14, 51, 12),
             (15, 53, 12),
-            (16, 53, 12),
+            (16, 54, 12),
+            (91, 54, 12),
         ] {
             assert_eq!(api_size(version), calls * word);
             assert_eq!(more_events(version, std::ptr::null_mut()).size, events * word);
@@ -1231,6 +1256,7 @@ mod tests {
         assert_eq!(offset_of!(Api, page_share_tab_instead), 50 * word);
         assert_eq!(offset_of!(Api, extension_set_enabled), 51 * word);
         assert_eq!(offset_of!(Api, page_download_image), 52 * word);
+        assert_eq!(offset_of!(Api, set_profile_request_filter), 53 * word);
         assert_eq!(offset_of!(MoreEvents, security_changed), 7 * word);
         assert_eq!(offset_of!(MoreEvents, display_media_requested), 8 * word);
         assert_eq!(offset_of!(MoreEvents, tab_share_changed), 9 * word);

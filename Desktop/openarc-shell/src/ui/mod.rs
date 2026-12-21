@@ -208,7 +208,6 @@ pub fn install(cx: &mut App) {
     window::start_addon_updates(cx);
     app_menu::set(&app_menu::MenuState { sidebar_visible: true, ..Default::default() }, cx);
     pip::start(cx);
-    window::windows::watch_ad_blocker_exemptions(cx);
     window::watch_unrequested_devtools(cx);
     // Preferences another thread changes reach their observers here, on the main thread (Windows, Linux).
     let (sender, receiver) = async_channel::unbounded::<Box<dyn FnOnce() + Send>>();

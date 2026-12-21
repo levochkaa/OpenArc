@@ -377,10 +377,13 @@ impl PageEvent {
     /// A new document may ask for scripts before the window reads its event channel.
     /// Register the child on the engine callback, with both ids in the shell's namespace.
     pub(crate) fn inherit_page_privacy(&self) {
-        if let Self::Opened { opener, page, .. } = self
-            && crate::userscripts::is_private_page(*opener)
-        {
-            crate::userscripts::note_private_page(*page);
+        match self {
+            Self::Opened { opener, page, .. } if crate::userscripts::is_private_page(*opener) => {
+                crate::userscripts::note_private_page(*page);
+            }
+            Self::Opened { opener, page, .. } => crate::content_blocking::inherit_profile(*opener, *page),
+            Self::Closed(page) => crate::content_blocking::forget_page(*page),
+            _ => {}
         }
     }
 
@@ -904,7 +907,7 @@ fn chrome_document_scripts(
     boosts: &dyn Fn(&str) -> Vec<String>,
 ) -> Vec<String> {
     let mut scripts: Vec<String> =
-        crate::content_blocking::hiding_script(frame_url, document_url, main_frame).into_iter().collect();
+        crate::content_blocking::hiding_script(page, frame_url, document_url, main_frame).into_iter().collect();
     #[cfg(target_os = "macos")]
     if main_frame {
         scripts.extend(chrome_product_script(frame_url, || crate::ui::assets::application_icon_png(128., 2.)));
@@ -1015,7 +1018,10 @@ impl ChromeEngine {
             }
             Chrome::PasswordFormFound { page, frame, url } => PageEvent::PasswordFormFound { page, frame, url },
             Chrome::DownloadUpdated(download) => PageEvent::DownloadUpdated(download),
-            Chrome::Closed(page) => PageEvent::Closed(page),
+            Chrome::Closed(page) => {
+                crate::content_blocking::forget_page(page);
+                PageEvent::Closed(page)
+            }
             Chrome::AllClosed => PageEvent::AllClosed,
             Chrome::ReservedKey(page, id) => PageEvent::ReservedKey(page, id),
             Chrome::FullscreenChanged { page, fullscreen } => PageEvent::FullscreenChanged { page, fullscreen },
@@ -1074,6 +1080,7 @@ impl PageEngine for ChromeEngine {
         crate::extensions::prepare_profile(profile_path);
         // SAFETY: the caller vouches for `parent`.
         unsafe { openarc_chrome::create_page(parent, &chrome_load_url(url), hidden, profile_path) }
+            .inspect(|page| crate::content_blocking::note_page(*page, profile_path))
     }
 
     unsafe fn create_private_page(&self, parent: *mut c_void, url: &str, hidden: bool) -> Option<PageId> {
@@ -1328,7 +1335,10 @@ impl EmbeddedChromeEngine {
             }
             Chrome::PasswordFormFound { page, frame, url } => PageEvent::PasswordFormFound { page, frame, url },
             Chrome::DownloadUpdated(download) => PageEvent::DownloadUpdated(download),
-            Chrome::Closed(page) => PageEvent::Closed(page),
+            Chrome::Closed(page) => {
+                crate::content_blocking::forget_page(page);
+                PageEvent::Closed(page)
+            }
             Chrome::AllClosed => PageEvent::AllClosed,
             Chrome::ReservedKey(page, id) => PageEvent::ReservedKey(page, id),
             Chrome::FullscreenChanged { page, fullscreen } => PageEvent::FullscreenChanged { page, fullscreen },
@@ -1441,7 +1451,7 @@ impl PageEngine for EmbeddedChromeEngine {
     }
 
     unsafe fn create_page(&self, parent: *mut c_void, size: (i32, i32), url: &str, hidden: bool) -> Option<PageId> {
-        openarc_chrome::embed::create_page(parent as usize as u64, size, &chrome_load_url(url), hidden)
+        unsafe { self.create_page_in_profile(parent, size, url, hidden, None) }
     }
 
     /// A Space's pages keep the data of its profile, from an engine that has profiles (a version 10 table).
@@ -1456,10 +1466,12 @@ impl PageEngine for EmbeddedChromeEngine {
         let parent = parent as usize as u64;
         let url = chrome_load_url(url);
         // An older engine table returns None here. Never retry the URL in Default.
-        if profile_path.is_some() {
-            return openarc_chrome::embed::create_page_in_profile(parent, size, &url, hidden, profile_path, false);
-        }
-        openarc_chrome::embed::create_page(parent, size, &url, hidden)
+        let page = if profile_path.is_some() {
+            openarc_chrome::embed::create_page_in_profile(parent, size, &url, hidden, profile_path, false)
+        } else {
+            openarc_chrome::embed::create_page(parent, size, &url, hidden)
+        };
+        page.inspect(|page| crate::content_blocking::note_page(*page, profile_path))
     }
 
     /// An incognito window's pages: the off-the-record profile's, which keeps nothing.
@@ -1792,7 +1804,8 @@ mod tests {
         let document = "https://private.example.test/";
         crate::userscripts::note_private_page(page);
         for (url, main) in [(document, true), ("https://frame.example.test/", false)] {
-            let expected: Vec<_> = crate::content_blocking::hiding_script(url, document, main).into_iter().collect();
+            let expected: Vec<_> =
+                crate::content_blocking::hiding_script(page, url, document, main).into_iter().collect();
             let scripts =
                 super::chrome_document_scripts(page, url, document, main, &|_| panic!("private Boost lookup"));
             assert_eq!(scripts, expected);

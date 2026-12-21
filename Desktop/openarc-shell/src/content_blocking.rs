@@ -52,12 +52,13 @@ pub fn enabled_kinds_of(settings: &CoreContentBlockingSettings) -> Vec<CoreFilte
 }
 
 /// The lists that block on a page at `url`: those turned on, less those its site is allowed.
-pub fn enabled_kinds_for(url: &str) -> Vec<CoreFilterListKind> {
-    BLOCKER.settings().kinds_for(url)
+pub fn enabled_kinds_for(page: u64, url: &str) -> Vec<CoreFilterListKind> {
+    with_profile(page, |profile| BLOCKER.kinds_in_profile(url, profile))
 }
 
 fn apply(settings: CoreContentBlockingSettings) {
     let enabled = enabled_kinds_of(&settings);
+    BLOCKER.set_ads_off_profiles(ad_blocker_off_profiles());
     BLOCKER.update(settings);
     // WebKit's pages block with the same lists, compiled as its content rules, and Ladybird's with its own blocker.
     #[cfg(target_os = "macos")]
@@ -95,17 +96,68 @@ fn apply(settings: CoreContentBlockingSettings) {
 }
 
 /// Whether a page's request should not load; `resource_type` numbers resources as CEF's `cef_resource_type_t`.
-pub fn should_block(url: &str, source_url: Option<&str>, document_url: &str, resource_type: i64) -> bool {
+pub fn should_block(
+    url: &str,
+    source_url: Option<&str>,
+    document_url: &str,
+    resource_type: i64,
+    profile: Option<&str>,
+) -> bool {
     let Some(kind) = i32::try_from(resource_type).ok().and_then(openarc_core::content_blocking::blocker::resource_type)
     else {
         return false;
     };
-    BLOCKER.should_block(url.to_owned(), source_url.map(str::to_owned), document_url.to_owned(), kind)
+    BLOCKER.should_block_in_profile(
+        url.to_owned(),
+        source_url.map(str::to_owned),
+        document_url.to_owned(),
+        kind,
+        profile,
+    )
 }
 
-/// The sites only profiles that keep another ad blocker show: the blocker leaves their pages alone.
-pub fn set_exempt_hosts(hosts: Vec<String>) {
-    BLOCKER.set_exempt_hosts(hosts);
+// Document scripts and system web views identify their page, not its browser context.
+// Record the folder when the engine creates it, including popups before the first navigation.
+thread_local! {
+    static PAGE_PROFILES: std::cell::RefCell<std::collections::HashMap<u64, String>> = Default::default();
+}
+
+pub fn note_page(page: u64, path: Option<&str>) {
+    let name =
+        path.map_or(Some(crate::profiles::WINDOW_PROFILE), |path| std::path::Path::new(path).file_name()?.to_str());
+    if let Some(name) = name {
+        PAGE_PROFILES.with_borrow_mut(|pages| pages.insert(page, name.to_owned()));
+    }
+}
+
+pub fn inherit_profile(opener: u64, page: u64) {
+    PAGE_PROFILES.with_borrow_mut(|pages| {
+        if let Some(name) = pages.get(&opener).cloned() {
+            pages.insert(page, name);
+        }
+    });
+}
+
+pub fn forget_page(page: u64) {
+    PAGE_PROFILES.with_borrow_mut(|pages| pages.remove(&page));
+}
+
+pub fn with_profile<T>(page: u64, apply: impl FnOnce(Option<&str>) -> T) -> T {
+    PAGE_PROFILES.with_borrow(|pages| apply(pages.get(&page).map(String::as_str)))
+}
+
+#[test]
+fn popup_inherits_the_folder_and_reused_ids_have_no_exemption() {
+    note_page(100, Some("profiles/Work"));
+    note_page(101, None);
+    inherit_profile(100, 102);
+    let folder = |id| with_profile(id, |profile| profile.map(str::to_owned));
+    assert_eq!(folder(101).as_deref(), Some("Default"));
+    assert_eq!(folder(102).as_deref(), Some("Work"));
+    for id in 100..=102 {
+        forget_page(id);
+        assert_eq!(folder(id), None);
+    }
 }
 
 /// The profiles that keep an ad-blocking extension instead of the built-in blocker, by folder (the Mac app's
@@ -117,8 +169,10 @@ pub fn ad_blocker_off_profiles() -> Vec<String> {
 }
 
 /// The script that hides the lists' elements in a frame's new document, or `None` when it hides nothing.
-pub fn hiding_script(frame_url: &str, document_url: &str, main_frame: bool) -> Option<String> {
-    BLOCKER.hiding_script(frame_url.to_owned(), document_url.to_owned(), main_frame)
+pub fn hiding_script(page: u64, frame_url: &str, document_url: &str, main_frame: bool) -> Option<String> {
+    with_profile(page, |profile| {
+        BLOCKER.hiding_script_in_profile(frame_url.to_owned(), document_url.to_owned(), main_frame, profile)
+    })
 }
 
 /// Adblock Plus lists open with their syntax header; an error page does not.

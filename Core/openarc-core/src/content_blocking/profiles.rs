@@ -1,8 +1,8 @@
 //! An ad blocker per profile: the built-in blocker, or one of the ad-blocking extensions installed in the profile.
 //! Several blockers in one profile slow pages down, so the person keeps one there: choosing the built-in blocker
 //! turns the profile's ad-blocking extensions off, and choosing an extension turns the others and the built-in blocker
-//! off for that profile's pages. The built-in blocker is the engines' one for every profile, so it skips the Ads list
-//! for those profiles by site ([`exempt_hosts`]).
+//! off for that profile's pages. Desktop engines pass the requesting profile to the blocker.
+//! Legacy callers without a profile use [`exempt_hosts`].
 
 use std::collections::BTreeSet;
 
@@ -250,6 +250,53 @@ mod tests {
         blocker.set_exempt_hosts(vec!["news.example.com".into()]);
         assert!(!blocks("https://news.example.com/"));
         assert!(blocks("https://other.example.com/"));
+    }
+
+    #[test]
+    fn same_document_in_two_profiles_and_private_browsing_keeps_separate_rules() {
+        use crate::content_blocking::{
+            CoreFilterEngine,
+            blocker::{CoreContentBlocker, CoreFilterListKind as List},
+        };
+        let blocker = CoreContentBlocker::new();
+        let page = "https://news.example.com/";
+        for (kind, rules) in [
+            (List::Ads, "||ads.example.net^\n##.advert"),
+            (List::Trackers, "||tracker.example.net^"),
+            (List::CookieBanners, "##.consent"),
+        ] {
+            blocker.install(kind, Some(CoreFilterEngine::from_text(rules.into())));
+        }
+        let check = |profile: Option<&str>, ads: bool| {
+            let blocks = |host: &str| {
+                blocker.should_block_in_profile(
+                    format!("https://{host}.example.net/a.js"),
+                    None,
+                    page.into(),
+                    4,
+                    profile,
+                )
+            };
+            assert_eq!(blocks("ads"), ads);
+            assert!(blocks("tracker"));
+            assert_eq!(blocker.kinds_in_profile(page, profile).contains(&List::Ads), ads);
+            let script = blocker.hiding_script_in_profile(page.into(), page.into(), true, profile).unwrap();
+            assert!(script.contains(".consent"));
+            assert_eq!(script.contains(".advert"), ads);
+        };
+        blocker.set_ads_off_profiles(vec!["Work".into()]);
+        check(Some("Work"), false);
+        check(Some("Default"), true);
+        check(None, true);
+        check(Some("Work"), false);
+        blocker.set_ads_off_profiles(vec!["Default".into()]);
+        check(Some("Work"), true);
+        check(Some("Default"), false);
+        check(None, true);
+        let mut settings = blocker.settings();
+        settings.set_kind_allowed(true, List::Ads, page);
+        blocker.update(settings);
+        check(Some("Work"), false);
     }
 
     #[test]

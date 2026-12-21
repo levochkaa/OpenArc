@@ -180,6 +180,10 @@ __attribute__((visibility("default")))
   openarc::SetRequestFilter(filter);
 }
 
++ (void)setProfileRequestFilter:(BOOL (^)(NSString*, NSString*, NSString*, NSInteger, NSString*))filter {
+  openarc::SetProfileRequestFilter(filter);
+}
+
 + (void)setUserAgentProvider:(NSString* _Nullable (^)(NSString*, NSString*))provider {
   openarc::SetUserAgentProvider(provider);
 }

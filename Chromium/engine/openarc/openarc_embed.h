@@ -17,7 +17,7 @@ extern "C" {
 
 // Two experimental v13 tables used different slots after v12 for both calls and events.
 // Only shells exporting this marker know the common v14 layout. Older shells get the v12 prefix.
-#define OA_CHROME_EMBED_VERSION 15u
+#define OA_CHROME_EMBED_VERSION 16u
 #define OA_CHROME_SHELL_V14 "openarc_shell_embed_v14"
 
 /// A page the engine made, numbered from 1. 0 is no page.
@@ -431,6 +431,14 @@ typedef struct oa_chrome_api {
                               const char* url,
                               void (*done)(void* context, const uint8_t* bytes, size_t size),
                               void* context);
+  /// Version 16. The profile directory name comes from the requesting frame, null for private browsing.
+  void (*set_profile_request_filter)(bool (*filter)(void* context,
+                                                   const char* url,
+                                                   const char* source_url,
+                                                   const char* document_url,
+                                                   int64_t type,
+                                                   const char* profile),
+                                     void* context);
 } oa_chrome_api;
 
 /// The shell library's entry: starts the shell on Chrome's UI thread and returns 0, or not 0 when it cannot run.

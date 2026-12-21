@@ -23,6 +23,8 @@ using RequestFilter = bool (*)(void* context,
 
 // The shell's filter; nothing is blocked until it sets one.
 void SetRequestFilter(RequestFilter filter, void* context);
+using ProfileRequestFilter = bool (*)(void*, const char*, const char*, const char*, int64_t, const char*);
+void SetProfileRequestFilter(ProfileRequestFilter filter, void* context);
 
 // openarc_engine_hooks.h's g_url_loader_factory: puts the filter in front of a frame's loaders.
 void ProxyURLLoaderFactory(content::RenderFrameHost* frame, bool navigation, network::URLLoaderFactoryBuilder& builder);

@@ -487,6 +487,9 @@ pub fn attach_to_chrome(args: Vec<String>) -> i32 {
     let application = gpui_platform::attached_linux_application(quit);
     let (sender, receiver) = async_channel::unbounded();
     let engine_sender = sender.clone();
+    // The engine process does not inherit the launcher's in-memory preferences.
+    // Open the store before installing any callback that reads profile settings.
+    let startup = Startup::new(&options);
     openarc_chrome::embed::set_download_directory_resolver(|profile| ui::downloads::folder_of(profile).0);
     openarc_chrome::embed::set_events(move |event| {
         sender.try_send(EmbeddedChromeEngine::event(event)).ok();
@@ -495,12 +498,8 @@ pub fn attach_to_chrome(args: Vec<String>) -> i32 {
     crate::content_blocking::reload_settings();
     openarc_chrome::embed::set_request_filter(crate::content_blocking::should_block);
     openarc_chrome::embed::set_hands_over(|page, url, _main_frame| crate::app_links::hand_over(page, url));
-    let handle = Startup::new(&options).open(
-        application,
-        (Rc::new(EmbeddedChromeEngine), EngineKind::Chrome),
-        engine_sender,
-        receiver,
-    );
+    let handle =
+        startup.open(application, (Rc::new(EmbeddedChromeEngine), EngineKind::Chrome), engine_sender, receiver);
     follow_download_folder();
     #[cfg(target_os = "linux")]
     match gpui_platform::attached_event_loop_fd() {
