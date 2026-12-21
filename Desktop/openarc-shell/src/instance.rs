@@ -248,6 +248,10 @@ pub(crate) fn listen(launch: Vec<Request>, cx: &mut gpui::App) {
 #[cfg(any(target_os = "linux", windows))]
 fn perform(request: Request, cx: &mut gpui::App) {
     use crate::ui::window::windows;
+    // A new browser window takes focus itself. Under X11 the WM can still
+    // report the previous window until it has handled the activation request.
+    #[cfg(target_os = "linux")]
+    let activate_front = matches!(request, Request::Open(_));
     match request {
         Request::Open(url) => crate::ui::window::page_extras::open_link_from_elsewhere(url, cx),
         Request::NewWindow => windows::new_window(cx),
@@ -261,6 +265,10 @@ fn perform(request: Request, cx: &mut gpui::App) {
             crate::ui::small_window::close_all(cx);
             return;
         }
+    }
+    #[cfg(target_os = "linux")]
+    if !activate_front {
+        return;
     }
     // The window comes forward for the person who asked from another app.
     let front =

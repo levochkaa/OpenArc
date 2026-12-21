@@ -818,7 +818,9 @@ pub(crate) fn new_tab_from_elsewhere(cx: &mut App) {
     };
     target
         .update(cx, |view, window, cx| {
-            window.activate_window();
+            if !cfg!(target_os = "linux") || !view.command_bar.as_ref().is_some_and(|open| open.popup.is_some()) {
+                window.activate_window();
+            }
             // Unlike the keyboard toggle, a second desktop request should keep the current text.
             view.open_command_bar(super::CommandBarMode::NewTab, window, cx);
         })

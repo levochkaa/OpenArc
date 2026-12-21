@@ -270,6 +270,12 @@ struct LivePage {
     _focus: Option<Subscription>,
 }
 
+// X11 may focus a newly mapped owner after its popup. Without a native page
+// there is nothing to cover the field, so keep it in the owner until needed.
+fn command_bar_needs_popup(native_pages: bool, linux: bool, showing_page: bool) -> bool {
+    native_pages && (!linux || showing_page)
+}
+
 /// A visible Chromium widget on Windows takes activation inside its constructor.
 /// Show it on the message loop instead, where the popup's focus can be preserved.
 fn defer_page_show(windows: bool, engine: &str, command_popup: bool) -> bool {
@@ -1465,6 +1471,19 @@ impl BrowserWindow {
         let tab_id = tab.id().to_owned();
         for pane in self.session.shown_split_panes(&tab_id).into_iter().chain([tab_id.clone()]) {
             self.wake_tab(&pane);
+        }
+        // A background restore can show a page after typing began in an empty window.
+        // Move the same editor above the native child, preserving the query and selection.
+        #[cfg(target_os = "linux")]
+        if crate::platform::PAGES_COVER_THE_WINDOW
+            && let Some(open) = self.command_bar.as_ref().filter(|open| open.popup.is_none())
+        {
+            let position = self.command_bar_place(&open.bar, open.anchor, window, cx);
+            let popup = Self::open_command_bar_popup(&open.bar, position, window, cx);
+            if let Some(open) = self.command_bar.as_mut() {
+                open.popup = popup;
+            }
+            self.fit_command_bar_popup(cx);
         }
         let command_popup = self.command_bar.as_ref().is_some_and(|open| open.popup.is_some());
         let defer_show = defer_page_show(cfg!(windows), self.engine.name(), command_popup);
@@ -3729,7 +3748,11 @@ impl BrowserWindow {
         // Dismissing that field should send keys back to the shown pane. A shortcut still
         // restores the original control, including a text field elsewhere in the window.
         let focus_before = if anchor.is_some() { None } else { window.focused(cx) };
-        let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
+        let popup = if command_bar_needs_popup(
+            crate::platform::PAGES_COVER_THE_WINDOW,
+            cfg!(target_os = "linux"),
+            self.shown_page.is_some(),
+        ) {
             Self::open_command_bar_popup(&bar, position, window, cx)
         } else {
             window.focus(&bar.focus_handle(cx), cx);
@@ -6012,7 +6035,15 @@ pub(crate) fn rounded_corners(backgrounds: [gpui::Rgba; 4]) -> impl IntoElement 
 
 #[cfg(test)]
 mod split_visibility_tests {
-    use super::{defer_page_show, page_visibility_changes};
+    use super::{command_bar_needs_popup, defer_page_show, page_visibility_changes};
+
+    #[test]
+    fn linux_keeps_the_first_field_in_its_owner_until_a_native_page_appears() {
+        assert!(!command_bar_needs_popup(true, true, false));
+        assert!(command_bar_needs_popup(true, true, true));
+        assert!(command_bar_needs_popup(true, false, false));
+        assert!(!command_bar_needs_popup(false, false, true));
+    }
 
     #[test]
     fn a_windows_command_popup_keeps_focus_while_new_chromium_panes_are_attached() {
