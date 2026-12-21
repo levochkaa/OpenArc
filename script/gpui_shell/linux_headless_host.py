@@ -252,6 +252,20 @@ def scenario(first, second, refused, service):
         shown = [name for name in ("DISPLAY", "WAYLAND_DISPLAY") if first.environment().get(name)]
         return f"the environment names {shown}" if shown else None
 
+    @step("a graphical launch without XWayland exits before opening the profile")
+    def _():
+        first.prepare()
+        prefs = first.data / "Preferences"
+        for value in ("0", "1"):
+            prefs.write_text(f"BrowserWebKitEngine\tflag\t{value}\n")
+            before = prefs.read_bytes()
+            result = first.run("--new-tab", "about:blank", extra={"WAYLAND_DISPLAY": "wayland-test"}, timeout=8)
+            if result.returncode != 1 or "XWayland" not in result.stderr:
+                return f"WebKit {value}, exit {result.returncode}: {result.stderr.strip()[:300]}"
+            if prefs.read_bytes() != before or (first.data / "agent.sock").exists():
+                return f"WebKit {value} changed preferences or left an agent socket"
+        return None
+
     @step("a machine without Xvfb is told what to install")
     def _():
         first.prepare()

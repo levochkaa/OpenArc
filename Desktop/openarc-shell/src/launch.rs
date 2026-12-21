@@ -224,6 +224,16 @@ pub fn run(options: LaunchOptions) -> i32 {
     if crate::instance::forward(&options.args) {
         return 0;
     }
+    // A link from a shell without DISPLAY can still reach an existing browser above.
+    // Starting a new GUI needs an X11 parent for every page. With no display GPUI
+    // otherwise starts a headless loop and keeps the agent socket alive without a window.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("DISPLAY").is_none_or(|display| display.is_empty()) {
+        log::error!(
+            "OpenArc needs an X11 display. Enable XWayland on Wayland or use 'openarc serve' for headless use."
+        );
+        return 1;
+    }
     // Windows: an installer is replacing the program's files, so this launch would run a program half old and half
     // new. The installer starts the app with the launch's arguments when it is done.
     #[cfg(windows)]
