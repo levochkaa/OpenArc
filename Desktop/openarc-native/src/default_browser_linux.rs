@@ -169,10 +169,7 @@ fn installed_system_wide(program: &Path) -> bool {
 
 /// A desktop file quoting `program` as the spec's `Exec` key needs.
 fn desktop_entry(program: &Path) -> String {
-    let quoted = format!(
-        "\"{}\"",
-        program.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"").replace('$', "\\$").replace('`', "\\`")
-    );
+    let quoted = crate::desktop_entry::command(program);
     format!(
         "[Desktop Entry]\nVersion=1.5\nType=Application\nName=OpenArc\nGenericName=Web Browser\nComment=Browse the web\n\
          Exec={quoted} %U\nIcon=openarc\nTerminal=false\nCategories=Network;WebBrowser;\n\
@@ -412,12 +409,20 @@ mod tests {
     #[test]
     fn the_desktop_entry_quotes_its_program() {
         let entry = desktop_entry(Path::new("/home/a b/Web \"Browser\"$.AppImage"));
-        assert!(entry.contains("Exec=\"/home/a b/Web \\\"Browser\\\"\\$.AppImage\" %U\n"), "{entry}");
+        assert!(entry.contains(r#"Exec="/home/a b/Web \\"Browser\\"\\$.AppImage" %U"#), "{entry}");
         assert!(entry.contains("StartupWMClass=openarc"));
         assert!(entry.contains(
             "MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;application/xhtml+xml;application/pdf;\
              x-scheme-handler/openarc;x-scheme-handler/mailto;\n"
         ));
+    }
+
+    #[test]
+    fn the_main_launcher_and_all_actions_accept_percent_in_the_path() {
+        let entry = desktop_entry(Path::new("/home/100%/Browser.AppImage"));
+        let exec = r#"Exec=/usr/bin/env "/home/100%%/Browser.AppImage" "#;
+        assert_eq!(entry.matches(exec).count(), 6);
+        assert!(entry.contains(&format!("{exec}%U\n")));
     }
 
     #[test]

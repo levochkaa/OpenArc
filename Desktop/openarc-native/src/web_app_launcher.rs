@@ -75,6 +75,7 @@ pub fn remove(identifier: &str, name: &str) {
 #[cfg(not(windows))]
 mod linux {
     use super::*;
+    use crate::desktop_entry::{argument, command, value};
 
     fn applications() -> Option<PathBuf> {
         let data = std::env::var_os("XDG_DATA_HOME")
@@ -88,37 +89,18 @@ mod linux {
         Some(applications()?.join(format!("{}.desktop", window_class(identifier))))
     }
 
-    /// An argument of `Exec`, quoted as the desktop entry specification asks.
-    fn quoted(argument: &str) -> String {
-        let mut out = String::from("\"");
-        for c in argument.chars() {
-            if matches!(c, '"' | '`' | '$' | '\\') {
-                out.push('\\');
-            }
-            out.push(c);
-        }
-        out.push('"');
-        // `%` is a field code in `Exec`.
-        out.replace('%', "%%")
-    }
-
-    /// A value of another key: one line, its backslashes escaped.
-    fn value(text: &str) -> String {
-        text.replace('\\', "\\\\").replace('\n', " ").replace('\r', " ")
-    }
-
     pub(super) fn entry(launcher: &Launcher) -> String {
         let mut entry = String::from("[Desktop Entry]\nType=Application\nVersion=1.0\n");
-        entry.push_str(&format!("Name={}\n", value(launcher.name)));
+        entry.push_str(&format!("Name={}\n", value(&launcher.name.replace(['\n', '\r'], " "))));
         if let Some(description) = launcher.description.filter(|text| !text.trim().is_empty()) {
-            entry.push_str(&format!("Comment={}\n", value(description)));
+            entry.push_str(&format!("Comment={}\n", value(&description.replace(['\n', '\r'], " "))));
         }
         // A desktop hides the entry once the browser's program is gone (its package removed).
         entry.push_str(&format!("TryExec={}\n", value(&launcher.program.to_string_lossy())));
         entry.push_str(&format!(
             "Exec={} {}\n",
-            quoted(&launcher.program.to_string_lossy()),
-            quoted(&bundle_argument(launcher.folder))
+            command(launcher.program),
+            argument(&bundle_argument(launcher.folder))
         ));
         match launcher.icon_png {
             Some(icon) => entry.push_str(&format!("Icon={}\n", value(&icon.to_string_lossy()))),
@@ -253,7 +235,7 @@ mod tests {
         assert!(entry.contains("Name=Sound Cloud\n"));
         assert!(entry.contains("Comment=Music and more\n"));
         assert!(entry.contains(
-            "Exec=\"/opt/OpenArc/openarc\" \"--web-app-bundle=/home/me/.local/share/openarc/Web Apps/Sound \\$Cloud.webapp\"\n"
+            "Exec=\"/opt/OpenArc/openarc\" \"--web-app-bundle=/home/me/.local/share/openarc/Web Apps/Sound \\\\$Cloud.webapp\"\n"
         ));
         assert!(entry.contains("StartupWMClass=openarc-webapp-app-0123456789abcdef\n"));
         assert!(entry.contains("TryExec=/opt/OpenArc/openarc\n"));

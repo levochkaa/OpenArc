@@ -16,6 +16,8 @@ mod credentials_windows;
 mod default_browser_linux;
 #[cfg(windows)]
 mod default_browser_windows;
+#[cfg(target_os = "linux")]
+mod desktop_entry;
 #[cfg(any(windows, target_os = "linux", test))]
 mod file_previews;
 #[cfg(windows)]
