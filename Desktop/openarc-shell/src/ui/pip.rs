@@ -55,6 +55,7 @@ const FADE: Curve = Curve::EaseInOut(0.2);
 /// The band along the edges that resizes the window.
 const RESIZE_BAND: f32 = 6.;
 const ICON_WIDTH: f32 = 14.;
+const BAR_KEY: f32 = 28.;
 const TITLE_GAP: f32 = 6.;
 /// A pressed key shrinks to this share of its size, about its middle, on CSS's ease over 0.3 s.
 const PRESSED_SCALE: f32 = 0.95;
@@ -406,6 +407,24 @@ fn needs_overlay(state: &State, existing: bool) -> bool {
     state.visible && !state.closed && (existing || !state.prompt_shown)
 }
 
+fn is_call(state: &State) -> bool {
+    state.microphone || state.camera || state.hang_up
+}
+
+fn can_seek(state: &State) -> bool {
+    !state.live && state.duration > 0. && !is_call(state)
+}
+
+// A site's name can stay in the top bar on its own. A permission prompt,
+// on the other hand, takes the place of the whole controls window.
+fn playing_with_controls(state: &State, controls_shown: bool) -> bool {
+    controls_shown && state.visible && !state.prompt_shown && state.playing && !state.ended
+}
+
+fn needs_clock(state: &State, controls_shown: bool) -> bool {
+    playing_with_controls(state, controls_shown) && can_seek(state) && state.rate > 0.
+}
+
 fn changed(video: usize, state: State, cx: &mut App) {
     let existing = cx.global::<Overlays>().0.get(&video).copied();
     if !needs_overlay(&state, existing.is_some()) {
@@ -573,17 +592,9 @@ impl PipOverlay {
         self.epoch.elapsed().as_secs_f64()
     }
 
-    fn is_call(&self) -> bool {
-        self.state.microphone || self.state.camera || self.state.hang_up
-    }
-
-    fn can_seek(&self) -> bool {
-        !self.state.live && self.state.duration > 0. && !self.is_call()
-    }
-
     /// Where playback is now, carried on from the last report.
     fn position(&self) -> f64 {
-        if !self.can_seek() {
+        if !can_seek(&self.state) {
             return 0.;
         }
         let elapsed = if self.state.playing {
@@ -604,6 +615,7 @@ impl PipOverlay {
 
     fn set_state(&mut self, state: State, window: &mut Window, cx: &mut Context<Self>) {
         let appeared = state.visible && !self.state.visible;
+        let was_attached = self.attached;
         self.state = state;
         self.received = Instant::now();
         // The engine's own prompt is in the window: the controls step aside for it.
@@ -622,12 +634,17 @@ impl PipOverlay {
             self.show_controls_briefly(cx);
             native::send(self.video, "refresh", None);
         }
-        if self.state.title_required || self.state.prompt_shown {
+        if !playing_with_controls(&self.state, self.controls_shown) {
             self.idle_hide = None;
+        } else if self.idle_hide.is_none() {
+            // Resuming playback or dismissing a prompt can leave the mouse stationary.
+            self.schedule_idle_hide(cx);
         }
         self.update_clock(cx);
         self.apply_visibility(false);
-        cx.notify();
+        if self.attached || was_attached {
+            cx.notify();
+        }
     }
 
     fn send(&mut self, command: &str, value: Option<f64>) {
@@ -666,11 +683,15 @@ impl PipOverlay {
     }
 
     fn schedule_idle_hide(&mut self, cx: &mut Context<Self>) {
+        if !playing_with_controls(&self.state, self.controls_shown) {
+            return;
+        }
         self.idle_hide = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(IDLE_HIDE).await;
             this.update(cx, |this, cx| {
+                this.idle_hide = None;
                 if !this.state.playing
-                    || this.press.as_ref().is_some_and(|press| press.dragging)
+                    || this.press.as_ref().is_some_and(|press| press.dragging || !press.edges.is_empty())
                     || this.progress_drag.is_some()
                     || this.volume_drag
                     || this.pointer_over_control()
@@ -691,6 +712,9 @@ impl PipOverlay {
             return;
         }
         self.controls_shown = shown;
+        if !shown {
+            self.idle_hide = None;
+        }
         self.update_clock(cx);
         self.apply_visibility(true);
         cx.notify();
@@ -704,15 +728,18 @@ impl PipOverlay {
             self.controls.set(controls, FADE);
             self.top.set(top, FADE);
         } else {
-            self.controls.jump(controls);
-            self.top.jump(top);
+            if prompt || self.controls.target() != controls {
+                self.controls.jump(controls);
+            }
+            if prompt || self.top.target() != top {
+                self.top.jump(top);
+            }
         }
     }
 
-    /// The time ticks four times a second while the controls show a playing video.
+    /// The time ticks four times a second while the controls show an advancing seekable video.
     fn update_clock(&mut self, cx: &mut Context<Self>) {
-        let runs = self.controls_shown && self.state.playing && !self.state.live;
-        if !runs {
+        if !needs_clock(&self.state, self.controls_shown) {
             self.clock = None;
             return;
         }
@@ -739,13 +766,13 @@ impl PipOverlay {
     }
 
     fn seek_by(&mut self, seconds: f64) {
-        if self.can_seek() {
+        if can_seek(&self.state) {
             self.send("seekBy", Some(seconds));
         }
     }
 
     fn progress_changed(&mut self, value: f64, ended: bool) {
-        if !self.can_seek() {
+        if !can_seek(&self.state) {
             return;
         }
         self.progress_drag = (!ended).then_some(value);
@@ -1052,13 +1079,18 @@ impl PipOverlay {
         if let Some((id, _)) = self.pressed_key.take() {
             self.set_key_pressed(id, false, cx);
         }
-        if let Some(rect) = self.progress_rect.filter(|_| self.progress_drag.is_some()) {
-            self.progress_changed(slider_value(rect, event.position.x), true);
+        if self.progress_drag.is_some() {
+            if let Some(rect) = self.progress_rect {
+                self.progress_changed(slider_value(rect, event.position.x), true);
+            }
+            self.progress_drag = None;
+            self.finish_control_drag(event.position, window, cx);
             cx.notify();
             return;
         }
         if self.volume_drag {
             self.volume_drag = false;
+            self.finish_control_drag(event.position, window, cx);
             cx.notify();
             return;
         }
@@ -1070,6 +1102,7 @@ impl PipOverlay {
                 (frame.width, frame.height) != (self.gesture.frame.width, self.gesture.frame.height)
             });
             self.exit_unseen = resized && self.pointer_inside;
+            self.schedule_idle_hide(cx);
             return;
         }
         if press.dragging {
@@ -1091,6 +1124,16 @@ impl PipOverlay {
         let (x, y) = native::mouse_location();
         native::frames(self.video)
             .is_some_and(|(frame, _)| x >= frame.0 && x < frame.0 + frame.2 && y >= frame.1 && y < frame.1 + frame.3)
+    }
+
+    fn finish_control_drag(&mut self, position: Point<Pixels>, window: &Window, cx: &mut Context<Self>) {
+        if !self.pointer_inside || !Bounds::new(point(px(0.), px(0.)), window.viewport_size()).contains(&position) {
+            self.pointer_inside = false;
+            self.mouse = point(px(-1.), px(-1.));
+            self.set_controls_shown(false, cx);
+        } else {
+            self.schedule_idle_hide(cx);
+        }
     }
 
     fn pointer_left(&mut self, cx: &mut Context<Self>) {
@@ -1206,11 +1249,23 @@ impl Key {
             Style::Bar if self.shows_title => {
                 // A label's cell keeps 2 pt on each side of its text.
                 let text = text_width(self.title, 12., FontWeight::MEDIUM, window) + 0.1 * self.title.len() as f32 + 4.;
-                ((self.padding() + ICON_WIDTH + TITLE_GAP + text + self.padding()).ceil(), 28.)
+                ((self.padding() + ICON_WIDTH + TITLE_GAP + text + self.padding()).ceil(), BAR_KEY)
             }
-            Style::Bar => (28., 28.),
+            Style::Bar => (BAR_KEY, BAR_KEY),
             Style::Round { size, .. } | Style::Plain { size, .. } => (size, size),
         }
+    }
+}
+
+/// Reserve the site's name before optional button labels. Back loses its
+/// label first, then Minimize and Close together, including in longer locales.
+fn top_bar_widths(available: f32, [back, minimize, close]: [f32; 3]) -> [f32; 3] {
+    if back + minimize + close <= available {
+        [back, minimize, close]
+    } else if BAR_KEY + minimize + close <= available {
+        [BAR_KEY, minimize, close]
+    } else {
+        [BAR_KEY; 3]
     }
 }
 
@@ -1323,6 +1378,16 @@ impl Render for PipOverlay {
             b: 0.,
             a: 0.33 * controls,
         }));
+
+        // Keep the required top bar legible over light videos once the full dim fades.
+        if top > controls {
+            let shadow = gpui::Rgba { r: 0., g: 0., b: 0., a: 0.65 * (top - controls) };
+            root = root.child(div().absolute().left_0().top_0().w_full().h(px(72.)).bg(gpui::linear_gradient(
+                180.,
+                gpui::linear_color_stop(shadow, 0.4),
+                gpui::linear_color_stop(gpui::transparent_black(), 1.),
+            )));
+        }
 
         // Faded controls stay laid out and take presses, as AppKit's stay in their window at no opacity: assistive
         // technology still lists and presses them.
@@ -1461,18 +1526,13 @@ impl PipOverlay {
             fill: None,
             command: Command::Send(command),
         };
-        let close = bar("close", "xmark", ts("browser.picture_in_picture.close"), width >= LABELED_WIDTH, "close");
-        let minimize =
+        let mut close = bar("close", "xmark", ts("browser.picture_in_picture.close"), width >= LABELED_WIDTH, "close");
+        let mut minimize =
             bar("minimize", "minus", ts("browser.picture_in_picture.minimize"), width >= LABELED_WIDTH, "minimize");
-        let close_size = close.size(window);
-        let minimize_size = minimize.size(window);
-        let close_x = width - inset - close_size.0;
-        let minimize_x = close_x - gap - minimize_size.0;
         // The site's name sits in the middle, between the buttons. When it does not fit, Back to Tab gives up its
         // title first: the arrow and the name go back too.
         let host = display_host(&self.state.source_title);
         let site_width = (8. + text_width(&host, 13., FontWeight::SEMIBOLD, window) + 4. + 8.).ceil();
-        let right = minimize_x - gap;
         let mut back = bar(
             "back",
             "arrow.up.left",
@@ -1480,15 +1540,21 @@ impl PipOverlay {
             width >= LABELED_BACK_WIDTH,
             "backToTab",
         );
-        if back.shows_title && right - (inset + back.size(window).0 + gap) < site_width {
-            back.shows_title = false;
-        }
-        let back_size = back.size(window);
-        let left = inset + back_size.0 + gap;
+        let [back_width, minimize_width, close_width] = top_bar_widths(
+            width - 2. * inset - 3. * gap - site_width,
+            [back.size(window).0, minimize.size(window).0, close.size(window).0],
+        );
+        back.shows_title = back_width > BAR_KEY;
+        minimize.shows_title = minimize_width > BAR_KEY;
+        close.shows_title = close_width > BAR_KEY;
+        let close_x = width - inset - close_width;
+        let minimize_x = close_x - gap - minimize_width;
+        let right = minimize_x - gap;
+        let left = inset + back_width + gap;
         let shown_width = site_width.min((right - left).max(0.));
         let centered = (width - shown_width) / 2.;
         let site_x = centered.max(left).min(right - shown_width).round();
-        let site_y = inset + (back_size.1 - 24.) / 2.;
+        let site_y = inset + (BAR_KEY - 24.) / 2.;
 
         let mut elements = vec![
             self.render_key(back, (inset, inset), window, cx),
@@ -1551,7 +1617,7 @@ impl PipOverlay {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let center = (width / 2., height / 2.);
-        let call = self.is_call();
+        let call = is_call(&self.state);
         let playback = !call && self.state.playback_controls;
         let sliding = self.progress_drag.is_some();
         let roomy = width >= 300.;
@@ -1602,7 +1668,7 @@ impl PipOverlay {
                 0.,
             ));
         }
-        if playback && self.can_seek() && !sliding {
+        if playback && can_seek(&self.state) && !sliding {
             placed.push((
                 key(
                     "replay",
@@ -1708,7 +1774,7 @@ impl PipOverlay {
         let inset = 12.;
         let row_height = 28.;
         let row_y = height - 8. - row_height;
-        let call = self.is_call();
+        let call = is_call(&self.state);
         let mut elements = Vec::new();
         // Sound on the right: the speaker, and the level beside it when there is room.
         let volume = self.state.volume.unwrap_or(1.);
@@ -1752,7 +1818,7 @@ impl PipOverlay {
                 elements.push(self.render_slider("volume", ts("browser.mini_player.volume"), rect, value, active));
             }
         }
-        let can_seek = self.can_seek();
+        let can_seek = can_seek(&self.state);
         if !call && (can_seek || self.state.live) {
             let text = if self.state.live {
                 "LIVE".to_owned()
@@ -1917,6 +1983,48 @@ mod tests {
         assert!(needs_overlay(&state, false));
         state.closed = true;
         assert!(!needs_overlay(&state, true));
+    }
+
+    #[test]
+    fn the_site_takes_priority_over_top_bar_captions() {
+        let labels = [108., 97., 78.];
+        assert_eq!(top_bar_widths(283., labels), labels);
+        assert_eq!(top_bar_widths(203., labels), [BAR_KEY, 97., 78.]);
+        // A 373 pt player with a required 118 pt origin and three 8 pt gaps.
+        assert_eq!(top_bar_widths(373. - 32. - 24. - 118., [BAR_KEY, 97., 78.]), [BAR_KEY; 3]);
+        assert_eq!(top_bar_widths(0., labels), [BAR_KEY; 3]);
+        assert_eq!(top_bar_widths(900., [BAR_KEY; 3]), [BAR_KEY; 3]);
+    }
+
+    #[test]
+    fn an_origin_label_keeps_neither_playback_controls_nor_the_clock_alive() {
+        let mut state =
+            State { visible: true, playing: true, title_required: true, duration: 120., rate: 1., ..State::default() };
+        assert!(playing_with_controls(&state, true));
+        assert!(needs_clock(&state, true));
+        assert!(!needs_clock(&state, false));
+        state.playing = false;
+        assert!(!playing_with_controls(&state, true));
+        state.playing = true;
+        state.prompt_shown = true;
+        assert!(!playing_with_controls(&state, true));
+        assert!(!needs_clock(&state, true));
+        state.prompt_shown = false;
+        assert!(playing_with_controls(&state, true));
+        state.live = true;
+        assert!(!needs_clock(&state, true));
+        state.live = false;
+        state.microphone = true;
+        assert!(!needs_clock(&state, true));
+        state.microphone = false;
+        state.ended = true;
+        assert!(!needs_clock(&state, true));
+        state.ended = false;
+        state.rate = 0.;
+        assert!(!needs_clock(&state, true));
+        state.rate = 1.;
+        state.duration = 0.;
+        assert!(!needs_clock(&state, true));
     }
 
     #[test]
