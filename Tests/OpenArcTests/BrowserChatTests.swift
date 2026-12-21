@@ -342,6 +342,11 @@ struct BrowserChatTranscriptTests {
         #expect(kinds == ["user", "assistant:Hello!", "tool:done", "question:Allow"])
     }
 
+    @Test(arguments: ["bash", "powershell"]) func shellCallsShowTheCommand(_ shell: String) {
+        #expect(BrowserChatTranscript.title(toolName: shell, arguments: ["command": "echo hello"])
+            == "\(BrowserStrings.chatToolCommand) echo hello")
+    }
+
     @Test func aFileReadIsToldFromAPageRead() {
         #expect(BrowserChatTranscript.title(toolName: "read", arguments: ["path": "/tmp/notes.txt"])
             == "\(BrowserStrings.chatToolReadFile) /tmp/notes.txt")

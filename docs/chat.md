@@ -59,7 +59,7 @@ The app does not carry pi, a 99 MB Bun program. `BrowserChatAgentInstaller` down
 - On `before_provider_request` it adds `service_tier: "priority"` to a Responses request while `OPENARC_CHAT_FAST_FILE` exists (Fast, above).
 - With `OPENARC_CHAT_COMPUTER` set, it registers Cua Driver as the `computer` MCP server (Other apps, below).
 - When its input closes or it gets SIGTERM, it ends pi after 3 s. pi exits on its own otherwise, but waits forever while a question is open and an MCP server is connected, and would outlive a browser that crashed.
-- On `tool_call` it asks the person (`ctx.ui.select`, an `extension_ui_request` the chat shows as a card) before `bash`, `write` and `edit`, before `read` outside `OPENARC_CHAT_READ_ROOTS` (the chat's `Files` folder and the skills folder), and before Cua Driver's calls. Allow in This Chat stops asking about that kind of call for the rest of the process. A refusal blocks the call with a reason the model reads.
+- On `tool_call` it asks the person (`ctx.ui.select`, an `extension_ui_request` the chat shows as a card) before a command (`bash` or, when configured on Windows, `powershell`), `write` and `edit`, before `read` outside `OPENARC_CHAT_READ_ROOTS` (the chat's `Files` folder and the skills folder), and before Cua Driver's calls. Allow in This Chat stops asking about that kind of call for the rest of the process. A refusal blocks the call with a reason the model reads.
 
 ## Other apps
 

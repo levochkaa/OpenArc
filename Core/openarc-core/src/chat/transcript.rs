@@ -410,7 +410,7 @@ pub fn title(tool_name: &str, arguments: &Map<String, Value>) -> (Text, String) 
         "note" | "notes" => key("browser.chat.tool.notes", String::new()),
         "tabs" => key("browser.chat.tool.tabs", String::new()),
         "here" => key("browser.chat.tool.here", String::new()),
-        "bash" => key("browser.chat.tool.command", argument(&["command"])),
+        "bash" | "powershell" => key("browser.chat.tool.command", argument(&["command"])),
         "edit" | "write" => key("browser.chat.tool.write", argument(&["path"])),
         "read" => key("browser.chat.tool.read_file", argument(&["path"])),
         _ => (Text::Plain(capitalized(&name.replace('_', " "))), String::new()),
@@ -564,7 +564,12 @@ mod tests {
         );
         assert_eq!(computer("mcp__computer__run_steps", json!({"steps": []})).0, Text::Key("browser.chat.tool.app"));
         let long = "x".repeat(80);
-        assert_eq!(title("bash", &args(json!({"command": long}))).1.chars().count(), 60);
+        for shell in ["bash", "powershell"] {
+            assert_eq!(
+                title(shell, &args(json!({"command": long}))),
+                (Text::Key("browser.chat.tool.command"), format!("{}…", "x".repeat(59)))
+            );
+        }
         let confirm = Question {
             id: "q".into(),
             title: String::new(),

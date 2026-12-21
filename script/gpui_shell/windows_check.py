@@ -190,11 +190,13 @@ class Windows(Driver):
             ssh(WSL, f"mkdir -p '{library}' && printf '%s' {shlex.quote(json.dumps(record))} > '{library}/extensions.json'")
         # The chat starts signed out on the stand-in model, which answers on the shared loopback.
         chat = f"{MOUNT}/{CHAT}/Chat"
+        # Exercise pi's native Windows shell even on hosts that also have Git Bash.
+        settings = dict(CHAT_SETTINGS, defaultTools=["-bash", "+powershell"])
         subprocess.run(["scp", "-q", str(HERE / "chat_stub.py"), f"{WSL}:openarc-desktop/chat_stub.py"], check=True)
         ssh(WSL, f"export OPENARC_TEST_RUN={self.server_run}; "
                  f"rm -rf {chat}; mkdir -p {chat}/Agent; "
                  f"printf '%s' {shlex.quote(json.dumps(CHAT_MODELS))} > {chat}/Agent/models.json; "
-                 f"printf '%s' {shlex.quote(json.dumps(CHAT_SETTINGS))} > {chat}/Agent/settings.json; "
+                 f"printf '%s' {shlex.quote(json.dumps(settings))} > {chat}/Agent/settings.json; "
                  f"setsid -f python3 $HOME/openarc-desktop/chat_stub.py {CHAT_STUB_PORT} >/dev/null 2>&1")
         downloads = self.downloads_folder.replace("\\", "\\\\")
         ssh(WSL, f"export OPENARC_TEST_RUN={self.server_run}; "

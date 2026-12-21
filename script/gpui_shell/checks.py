@@ -1373,8 +1373,7 @@ def chat_steps(driver: Driver) -> list[Step]:
 
     def asked(state: dict) -> list[str]:
         items = chat(state).get("items") or []
-        if not any(item.startswith(("question: Run a command on this", "question: Create or replace a file"))
-                   for item in items):
+        if not any(item.startswith("question: Run a command on this") for item in items):
             return [f"no question in {items!r}"]
         return []
 

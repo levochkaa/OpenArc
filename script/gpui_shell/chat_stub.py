@@ -5,8 +5,8 @@ streams from, and the Responses endpoint Max's tasks stream from (`OPENARC_MAX_O
 lightest model of its list (`gpt-6-luna`) at low reasoning with the sign-in's token, as Max must send them: Tidy Tabs
 sorts the tabs by what their titles end with, and other tasks answer in their shape (a summary after a lead-in Max
 drops). The first answer to a conversation calls the browser's `browser_open` tool with the address after
-"open " in the person's message, `show_html` with a small chart for "show ", or `bash` with the command after "run " (`write` where the agent has no shell, as
-on Windows without one), or, for "apps", `tool_search` for Cua Driver's window list and then
+"open " in the person's message, `show_html` with a small chart for "show ", the shell with the command after
+"run ", or, for "apps", `tool_search` for Cua Driver's window list and then
 `mcp__computer__list_windows` once loaded; once the tool's result is in, it answers
 in words, quoting the result's first line. Nothing here reaches the network.
 
@@ -173,10 +173,9 @@ class Handler(BaseHTTPRequestHandler):
                 "function": {"name": "show_html", "arguments": json.dumps({"title": "Parity bars", "html": page})},
             }]})
             chunk({}, "tool_calls")
-        elif "run " in content and ({"bash", "write"} & tools) and not tool_results:
-            command = content.split("run ", 1)[1].strip()
-            name, arguments = (("bash", {"command": command}) if "bash" in tools
-                               else ("write", {"path": "parity.txt", "content": command}))
+        elif "run " in content and ({"bash", "powershell"} & tools) and not tool_results:
+            arguments = {"command": content.split("run ", 1)[1].strip()}
+            name = "powershell" if "powershell" in tools else "bash"
             chunk({"role": "assistant", "content": None, "tool_calls": [{
                 "index": 0, "id": "call_stub_run", "type": "function",
                 "function": {"name": name, "arguments": json.dumps(arguments)},

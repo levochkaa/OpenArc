@@ -76,6 +76,7 @@ function question(toolName: string, input: Record<string, unknown>, roots: strin
 	const path = typeof input.path === "string" ? input.path : "";
 	switch (toolName) {
 		case "bash":
+		case "powershell":
 			return { kind: "command", title: `Run a command on this ${MACHINE}?`, detail: String(input.command ?? "") };
 		case "write":
 			return { kind: "write", title: "Create or replace a file?", detail: path };
