@@ -105,15 +105,17 @@ impl CoreProfileStore {
             .unwrap_or_default()
     }
 
-    /// Profile folders on disk, in the folder's order.
+    /// Folders absent from Local State should appear in the same order on every filesystem.
     fn existing_directories(&self) -> Vec<String> {
         let Ok(entries) = fs::read_dir(&self.root) else { return Vec::new() };
-        entries
+        let mut directories: Vec<_> = entries
             .filter_map(Result::ok)
             .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
             .filter_map(|entry| entry.file_name().into_string().ok())
             .filter(|name| !name.starts_with('.') && is_profile_directory(name))
-            .collect()
+            .collect();
+        directories.sort_by(|left, right| crate::sync::text::order(left, right).then_with(|| left.cmp(right)));
+        directories
     }
 
     /// Names given in OpenArc, by folder.
@@ -866,6 +868,34 @@ mod tests {
         assert!(store.rename_profile(DEFAULT_DIRECTORY.into(), name(), "Ваш Chromium".into()));
         store.refresh();
         assert_eq!(name(), "Ваш Chromium");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn disk_only_profiles_follow_saved_profiles_in_a_stable_order() {
+        let root = std::env::temp_dir().join(format!("openarc-profile-order-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let mut folders = ["Profile 10", "Profile 2", "Profile B", "Profile Z", "Profile a", "Profile Я", "Profile ю"];
+        for pass in 0..2 {
+            let root = root.join(pass.to_string());
+            fs::create_dir(&root).unwrap();
+            for folder in folders {
+                fs::create_dir(root.join(folder)).unwrap();
+            }
+            let store = CoreProfileStore { root: root.clone(), profiles: Mutex::new(Vec::new()) };
+            let state = json!({"profile": {
+                "profiles_order": ["Profile Я", "Default"],
+                "info_cache": {"Profile B": {}}
+            }});
+            store.write_local_state(state.as_object().unwrap().clone());
+            store.refresh();
+            let names: Vec<_> = store.profiles().into_iter().map(|p| p.directory_name).collect();
+            assert_eq!(
+                names,
+                ["Profile Я", "Default", "Profile B", "Profile 10", "Profile 2", "Profile Z", "Profile a", "Profile ю"]
+            );
+            folders.reverse();
+        }
         fs::remove_dir_all(root).unwrap();
     }
 
