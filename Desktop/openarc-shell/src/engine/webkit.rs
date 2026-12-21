@@ -771,7 +771,21 @@ mod tests {
         let InternalPage::Html(200, extensions) = internal_page_for("openarc://extensions/", &resources) else {
             panic!("no page for extensions")
         };
-        assert!(extensions.contains(&crate::ui::settings::strings::t("browser.webkit_engine.internal_page.title")));
+        let engine = match std::env::consts::OS {
+            "windows" => "Edge WebView2",
+            "linux" => "WebKitGTK",
+            _ => "WebKit",
+        };
+        let localized = |key| crate::ui::settings::strings::t(key).replace("WebKit", engine);
+        assert_eq!(
+            extensions,
+            openarc_core::web::internal_pages::message_page_html(
+                localized("browser.webkit_engine.internal_page.title"),
+                localized("browser.webkit_engine.internal_page"),
+                None,
+                None,
+            )
+        );
         assert!(matches!(internal_page_for("openarc://credits/", &resources), InternalPage::Html(200, _)));
     }
 

@@ -1380,11 +1380,14 @@ mod tests {
 
     #[test]
     fn ladybird_keeps_its_profile_beside_chromiums() {
-        let path = |root: &str| ladybird_data_path(Path::new(root)).to_string_lossy().into_owned();
-        assert_eq!(path("/data/OpenArc/CEF"), "/data/OpenArc/Ladybird");
-        assert_eq!(path("/data/OpenArc/CEF-gpui-shell"), "/data/OpenArc/Ladybird-gpui-shell");
-        assert_eq!(path("/data/openarc/Chrome"), "/data/openarc/Ladybird");
-        assert_eq!(path("/data/OpenArc/Other"), "/data/OpenArc/Ladybird-Other");
+        for (root, expected) in [
+            ("/data/OpenArc/CEF", "/data/OpenArc/Ladybird"),
+            ("/data/OpenArc/CEF-gpui-shell", "/data/OpenArc/Ladybird-gpui-shell"),
+            ("/data/openarc/Chrome", "/data/openarc/Ladybird"),
+            ("/data/OpenArc/Other", "/data/OpenArc/Ladybird-Other"),
+        ] {
+            assert_eq!(ladybird_data_path(Path::new(root)), Path::new(expected));
+        }
     }
 
     #[test]
