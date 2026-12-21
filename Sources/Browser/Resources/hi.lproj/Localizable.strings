@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "डिफ़ॉल्ट";
 "browser.settings.profiles.default_profile.detail" = "Chromium प्रोफ़ाइल";
 "browser.settings.profiles.current_profile" = "वर्तमान विंडो";
+"browser.settings.profiles.clear_failed" = "ब्राउज़िंग डेटा पूरी तरह मिटाया नहीं जा सका। फिर कोशिश करें।";
 "browser.settings.profiles.open_failed" = "यह प्रोफ़ाइल नहीं खुल सकी. जांचें कि इसका डेटा उपलब्ध है और पुनः प्रयास करें।";
 "browser.settings.engine.other_profiles" = "इस इंजन पर स्विच करने से पहले अन्य प्रोफ़ाइल बंद करें.";
 "browser.settings.profiles.open_profile" = "खोलें";

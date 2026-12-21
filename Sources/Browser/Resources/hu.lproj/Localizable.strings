@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "Alapértelmezett";
 "browser.settings.profiles.default_profile.detail" = "Chromium profil";
 "browser.settings.profiles.current_profile" = "Aktuális ablak";
+"browser.settings.profiles.clear_failed" = "Nem sikerült az összes böngészési adatot törölni. Próbálja újra.";
 "browser.settings.profiles.open_failed" = "Nem sikerült megnyitni ezt a profilt. Ellenőrizze, hogy rendelkezésre állnak-e az adatok, és próbálja újra.";
 "browser.settings.engine.other_profiles" = "Zárja be a többi profilt, mielőtt erre a motorra váltana.";
 "browser.settings.profiles.open_profile" = "Megnyitás";

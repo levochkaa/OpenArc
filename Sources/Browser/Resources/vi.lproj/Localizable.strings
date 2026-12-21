@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "Mặc định";
 "browser.settings.profiles.default_profile.detail" = "Hồ sơ Chromium";
 "browser.settings.profiles.current_profile" = "Cửa sổ hiện tại";
+"browser.settings.profiles.clear_failed" = "Không thể xoá hết dữ liệu duyệt web. Hãy thử lại.";
 "browser.settings.profiles.open_failed" = "Không thể mở hồ sơ này. Kiểm tra xem dữ liệu của nó có sẵn không và thử lại.";
 "browser.settings.engine.other_profiles" = "Đóng các cấu hình khác trước khi chuyển sang công cụ này.";
 "browser.settings.profiles.open_profile" = "Mở";

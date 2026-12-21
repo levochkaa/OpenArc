@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "Bawaan";
 "browser.settings.profiles.default_profile.detail" = "Profil Chromium";
 "browser.settings.profiles.current_profile" = "Jendela saat ini";
+"browser.settings.profiles.clear_failed" = "Tidak semua data penjelajahan dapat dihapus. Coba lagi.";
 "browser.settings.profiles.open_failed" = "Tidak dapat membuka profil ini. Periksa apakah datanya tersedia dan coba lagi.";
 "browser.settings.engine.other_profiles" = "Tutup profil lain sebelum beralih ke mesin ini.";
 "browser.settings.profiles.open_profile" = "Buka";

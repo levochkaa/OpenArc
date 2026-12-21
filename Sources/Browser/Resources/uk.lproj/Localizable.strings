@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "За замовчуванням";
 "browser.settings.profiles.default_profile.detail" = "Профіль Chromium";
 "browser.settings.profiles.current_profile" = "Поточне вікно";
+"browser.settings.profiles.clear_failed" = "Не вдалося повністю очистити дані перегляду. Повторіть спробу.";
 "browser.settings.profiles.open_failed" = "Не вдалося відкрити цей профіль. Перевірте, чи доступні його дані, і повторіть спробу.";
 "browser.settings.engine.other_profiles" = "Закрийте інші профілі перед переходом на цю систему.";
 "browser.settings.profiles.open_profile" = "Відкрити";

@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "ডিফল্ট";
 "browser.settings.profiles.default_profile.detail" = "Chromium প্রোফাইল";
 "browser.settings.profiles.current_profile" = "বর্তমান উইন্ডো";
+"browser.settings.profiles.clear_failed" = "ব্রাউজিং ডেটা পুরোপুরি মোছা যায়নি। আবার চেষ্টা করুন।";
 "browser.settings.profiles.open_failed" = "এই প্রোফাইল খুলতে পারেনি. এটির ডেটা উপলব্ধ আছে কিনা পরীক্ষা করুন এবং আবার চেষ্টা করুন৷";
 "browser.settings.engine.other_profiles" = "এই ইঞ্জিনে স্যুইচ করার আগে অন্যান্য প্রোফাইলগুলি বন্ধ করুন৷";
 "browser.settings.profiles.open_profile" = "খুলুন";

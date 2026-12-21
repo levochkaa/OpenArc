@@ -114,6 +114,7 @@ struct Startup {
     activate: bool,
     /// The engines the bundle carries and where Ladybird keeps its profile.
     engines: EngineSetup,
+    ladybird_clear_failed: bool,
 }
 
 impl Startup {
@@ -161,7 +162,11 @@ impl Startup {
             &user_data.to_string_lossy(),
             &options.args,
         );
-        Self { web_app, storage, snapshot, activate, engines }
+        let ladybird_clear_failed = web_app.is_none()
+            && crate::engine::switching::ladybird_store::on_start(&user_data, &options.args)
+                .map_err(|error| log::error!("cannot clear Ladybird site data: {error:#}"))
+                .is_err();
+        Self { web_app, storage, snapshot, activate, engines, ladybird_clear_failed }
     }
 
     /// The process's engines: `launch`, of `kind`, whose events go to `sender`, as those of the engines that start
@@ -211,6 +216,8 @@ impl Startup {
         if let Err(error) = ui::open_window(session, self.storage, engine, events, self.activate, cx) {
             log::error!("cannot open a window: {error:#}");
             cx.quit();
+        } else if self.ladybird_clear_failed {
+            cx.defer(ui::settings::advanced::clear_ladybird_failed);
         }
     }
 }

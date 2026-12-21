@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "По умолчанию";
 "browser.settings.profiles.default_profile.detail" = "Профиль Chromium";
 "browser.settings.profiles.current_profile" = "Текущее окно";
+"browser.settings.profiles.clear_failed" = "Не удалось полностью очистить данные браузера. Повторите попытку.";
 "browser.settings.profiles.open_failed" = "Не удалось открыть этот профиль. Убедитесь, что его данные доступны, и повторите попытку.";
 "browser.settings.engine.other_profiles" = "Закройте другие профили, прежде чем переключаться на этот движок.";
 "browser.settings.profiles.open_profile" = "Открыть";

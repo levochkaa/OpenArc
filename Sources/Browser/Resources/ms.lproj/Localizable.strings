@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "Lalai";
 "browser.settings.profiles.default_profile.detail" = "Profil Chromium";
 "browser.settings.profiles.current_profile" = "Tetingkap semasa";
+"browser.settings.profiles.clear_failed" = "Tidak semua data penyemakan imbas dapat dipadamkan. Cuba lagi.";
 "browser.settings.profiles.open_failed" = "Tidak dapat membuka profil ini. Semak sama ada datanya tersedia dan cuba lagi.";
 "browser.settings.engine.other_profiles" = "Tutup profil lain sebelum beralih kepada enjin ini.";
 "browser.settings.profiles.open_profile" = "Buka";

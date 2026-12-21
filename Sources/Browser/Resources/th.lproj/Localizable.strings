@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "ค่าเริ่มต้น";
 "browser.settings.profiles.default_profile.detail" = "โปรไฟล์ Chromium";
 "browser.settings.profiles.current_profile" = "หน้าต่างปัจจุบัน";
+"browser.settings.profiles.clear_failed" = "ล้างข้อมูลการท่องเว็บได้ไม่ครบ โปรดลองอีกครั้ง";
 "browser.settings.profiles.open_failed" = "ไม่สามารถเปิดโปรไฟล์นี้ได้ ตรวจสอบว่ามีข้อมูลแล้วลองอีกครั้ง";
 "browser.settings.engine.other_profiles" = "ปิดโปรไฟล์อื่นก่อนที่จะเปลี่ยนมาใช้กลไกนี้";
 "browser.settings.profiles.open_profile" = "เปิด";

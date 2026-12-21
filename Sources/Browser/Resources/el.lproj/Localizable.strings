@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "Προεπιλογή";
 "browser.settings.profiles.default_profile.detail" = "Προφίλ Chromium";
 "browser.settings.profiles.current_profile" = "Τρέχον παράθυρο";
+"browser.settings.profiles.clear_failed" = "Δεν ήταν δυνατή η πλήρης διαγραφή των δεδομένων περιήγησης. Δοκιμάστε ξανά.";
 "browser.settings.profiles.open_failed" = "Δεν ήταν δυνατό το άνοιγμα αυτού του προφίλ. Ελέγξτε ότι τα δεδομένα του είναι διαθέσιμα και δοκιμάστε ξανά.";
 "browser.settings.engine.other_profiles" = "Κλείστε άλλα προφίλ πριν μεταβείτε σε αυτόν τον κινητήρα.";
 "browser.settings.profiles.open_profile" = "Άνοιγμα";

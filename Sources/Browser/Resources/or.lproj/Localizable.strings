@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "ଡିଫଲ୍ଟ";
 "browser.settings.profiles.default_profile.detail" = "କ୍ରୋମିୟମ୍ ପ୍ରୋଫାଇଲ୍";
 "browser.settings.profiles.current_profile" = "ସାମ୍ପ୍ରତିକ ୱିଣ୍ଡୋ";
+"browser.settings.profiles.clear_failed" = "ସମସ୍ତ ବ୍ରାଉଜିଂ ଡାଟା ସଫା ହୋଇପାରିଲା ନାହିଁ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।";
 "browser.settings.profiles.open_failed" = "ଏହି ପ୍ରୋଫାଇଲ୍ ଖୋଲିପାରିବ ନାହିଁ | ଏହାର ତଥ୍ୟ ଉପଲବ୍ଧ ଅଛି କି ନାହିଁ ଯାଞ୍ଚ କରନ୍ତୁ ଏବଂ ପୁନର୍ବାର ଚେଷ୍ଟା କରନ୍ତୁ";
 "browser.settings.engine.other_profiles" = "ଏହି ଇଞ୍ଜିନ୍ କୁ ପରିବର୍ତ୍ତନ କରିବା ପୂର୍ବରୁ ଅନ୍ୟ ପ୍ରୋଫାଇଲ୍ ବନ୍ଦ କରନ୍ତୁ";
 "browser.settings.profiles.open_profile" = "ଖୋଲନ୍ତୁ";

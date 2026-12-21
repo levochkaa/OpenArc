@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "Standard";
 "browser.settings.profiles.default_profile.detail" = "Chromium-profil";
 "browser.settings.profiles.current_profile" = "Aktuellt fönster";
+"browser.settings.profiles.clear_failed" = "Det gick inte att rensa alla webbdata. Försök igen.";
 "browser.settings.profiles.open_failed" = "Det gick inte att öppna den här profilen. Kontrollera att dess data är tillgänglig och försök igen.";
 "browser.settings.engine.other_profiles" = "Stäng andra profiler innan du byter till denna motor.";
 "browser.settings.profiles.open_profile" = "Öppna";

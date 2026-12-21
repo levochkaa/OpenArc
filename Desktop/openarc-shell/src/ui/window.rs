@@ -669,6 +669,13 @@ pub(crate) enum QuitIntent {
     #[cfg(not(target_os = "macos"))]
     InstallUpdate,
     ChangeEngine,
+    ClearLadybird,
+}
+
+impl QuitIntent {
+    fn restarts(self) -> bool {
+        matches!(self, Self::ChangeEngine | Self::ClearLadybird)
+    }
 }
 
 pub struct BrowserWindow {
@@ -3699,7 +3706,7 @@ impl BrowserWindow {
         // Quitting asks while tabs are open. One sheet on the window, as the Mac app's quit warning.
         let warning = quit_warning(
             // The engine dialog already asked to restart. Downloads still need a separate warning.
-            intent != QuitIntent::ChangeEngine && prefs::flag(prefs::key::WARN_BEFORE_QUITTING, true),
+            !intent.restarts() && prefs::flag(prefs::key::WARN_BEFORE_QUITTING, true),
             self.session.tabs().len() as u64,
             u64::from(self.download_history.read(cx).has_active_downloads() || windows::downloads_active(cx)),
         );
@@ -3744,7 +3751,9 @@ impl BrowserWindow {
                     crate::ui::updates::mark_relaunch(cx);
                     self.quit_now(cx);
                 }
-                QuitIntent::ChangeEngine => crate::ui::settings::advanced::relaunch_engine(cx),
+                QuitIntent::ChangeEngine | QuitIntent::ClearLadybird => {
+                    crate::ui::settings::advanced::relaunch_engine(intent, cx)
+                }
             }
         }
     }

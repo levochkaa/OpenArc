@@ -219,10 +219,16 @@ server on that port, `--ladybird-debug-process=WebContent` waits for a debugger.
 
 ## Data
 
-Ladybird keeps its own cookies, storage, history and caches, apart from Chromium's and WebKit's, so sites ask to sign
-in again after the switch; Import ▸ cookies from another browser writes into Ladybird's cookie jar. Ladybird keeps
-one profile for the process: OpenArc's profiles share it on this engine, and private windows use Ladybird's private
-sessions. OpenArc's own data (Spaces, tabs, notes, Easels, boosts, bookmarks, sync) stays the same on every engine.
+Ladybird keeps cookies, storage and caches separately from Chromium and the system web view. Its single
+persistent store belongs to the Default profile. Named profiles cannot open in this engine. Private windows
+use Ladybird's private sessions.
+
+Settings → Profiles → Clear Browsing Data asks to restart. The new process consumes a one-use marker
+in the selected runtime directory and locks Ladybird's file system store before loading the engine.
+It clears cookies, HSTS, local storage, IndexedDB, service workers, origin files and HTTP caches.
+Downloads, history, permissions, filter lists and other profiles stay intact. When updating Ladybird,
+check the supported LibWebView schema versions in `Core/openarc-core/src/ladybird_store.rs` and run
+`script/gpui_shell/linux_ladybird_clear_check.sh` against the packaged host.
 
 ## Not on Ladybird
 

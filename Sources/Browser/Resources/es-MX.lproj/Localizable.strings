@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "Predeterminado";
 "browser.settings.profiles.default_profile.detail" = "Perfil de Chromium";
 "browser.settings.profiles.current_profile" = "Ventana actual";
+"browser.settings.profiles.clear_failed" = "No se pudieron borrar todos los datos de navegación. Inténtalo de nuevo.";
 "browser.settings.profiles.open_failed" = "No se pudo abrir este perfil. Comprueba que sus datos estén disponibles y vuelve a intentarlo.";
 "browser.settings.engine.other_profiles" = "Cierre otros perfiles antes de cambiar a este motor.";
 "browser.settings.profiles.open_profile" = "Abrir";

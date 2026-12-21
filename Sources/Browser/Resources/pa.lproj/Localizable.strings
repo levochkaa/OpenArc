@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "ਡਿਫਾਲਟ";
 "browser.settings.profiles.default_profile.detail" = "Chromium ਪ੍ਰੋਫਾਈਲ";
 "browser.settings.profiles.current_profile" = "ਮੌਜੂਦਾ ਵਿੰਡੋ";
+"browser.settings.profiles.clear_failed" = "ਸਾਰਾ ਬ੍ਰਾਊਜ਼ਿੰਗ ਡਾਟਾ ਮਿਟਾਇਆ ਨਹੀਂ ਜਾ ਸਕਿਆ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।";
 "browser.settings.profiles.open_failed" = "ਇਸ ਪ੍ਰੋਫਾਈਲ ਨੂੰ ਖੋਲ੍ਹਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ। ਜਾਂਚ ਕਰੋ ਕਿ ਇਸਦਾ ਡੇਟਾ ਉਪਲਬਧ ਹੈ ਅਤੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।";
 "browser.settings.engine.other_profiles" = "ਇਸ ਇੰਜਣ 'ਤੇ ਜਾਣ ਤੋਂ ਪਹਿਲਾਂ ਹੋਰ ਪ੍ਰੋਫਾਈਲਾਂ ਨੂੰ ਬੰਦ ਕਰੋ।";
 "browser.settings.profiles.open_profile" = "ਖੋਲ੍ਹੋ";

@@ -17,6 +17,8 @@ use openarc_webview as openarc_webkit;
 
 use super::{MediaAction, PageCommand, PageEngine, PageEvent, PageId};
 
+pub(crate) mod ladybird_store;
+
 /// The ids of WebKit's pages when WebKit is not the engine the process launched on: its layer numbers them from 1,
 /// as the launch engine does. Ladybird's carry [`super::ladybird::PAGE_TAG`], set by its layer or its host. Ids stay
 /// below 2^53, so they keep their value in JSON.

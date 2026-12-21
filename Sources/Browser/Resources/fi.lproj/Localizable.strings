@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "Oletus";
 "browser.settings.profiles.default_profile.detail" = "Chromium-profiili";
 "browser.settings.profiles.current_profile" = "Nykyinen ikkuna";
+"browser.settings.profiles.clear_failed" = "Kaikkia selaustietoja ei voitu poistaa. Yritä uudelleen.";
 "browser.settings.profiles.open_failed" = "Tätä profiilia ei voitu avata. Tarkista, että sen tiedot ovat saatavilla, ja yritä uudelleen.";
 "browser.settings.engine.other_profiles" = "Sulje muut profiilit ennen kuin vaihdat tähän moottoriin.";
 "browser.settings.profiles.open_profile" = "Avaa";

@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "സ്ഥിരസ്ഥിതി";
 "browser.settings.profiles.default_profile.detail" = "Chromium പ്രൊഫൈൽ";
 "browser.settings.profiles.current_profile" = "നിലവിലെ വിൻഡോ";
+"browser.settings.profiles.clear_failed" = "എല്ലാ ബ്രൗസിങ് ഡാറ്റയും മായ്‌ക്കാനായില്ല. വീണ്ടും ശ്രമിക്കുക.";
 "browser.settings.profiles.open_failed" = "ഈ പ്രൊഫൈൽ തുറക്കാനായില്ല. അതിൻ്റെ ഡാറ്റ ലഭ്യമാണോയെന്ന് പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.";
 "browser.settings.engine.other_profiles" = "ഈ എഞ്ചിനിലേക്ക് മാറുന്നതിന് മുമ്പ് മറ്റ് പ്രൊഫൈലുകൾ അടയ്ക്കുക.";
 "browser.settings.profiles.open_profile" = "തുറക്കുക";

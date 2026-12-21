@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "Standaard";
 "browser.settings.profiles.default_profile.detail" = "Chromium-profiel";
 "browser.settings.profiles.current_profile" = "Huidig venster";
+"browser.settings.profiles.clear_failed" = "Niet alle browsegegevens konden worden gewist. Probeer het opnieuw.";
 "browser.settings.profiles.open_failed" = "Kan dit profiel niet openen. Controleer of de gegevens beschikbaar zijn en probeer het opnieuw.";
 "browser.settings.engine.other_profiles" = "Sluit andere profielen voordat u overschakelt naar deze engine.";
 "browser.settings.profiles.open_profile" = "Openen";

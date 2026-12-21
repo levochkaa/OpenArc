@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "طے شدہ";
 "browser.settings.profiles.default_profile.detail" = "Chromium پروفائل";
 "browser.settings.profiles.current_profile" = "موجودہ ونڈو";
+"browser.settings.profiles.clear_failed" = "براؤزنگ کا تمام ڈیٹا صاف نہیں ہو سکا۔ دوبارہ کوشش کریں۔";
 "browser.settings.profiles.open_failed" = "یہ پروفائل نہیں کھول سکا۔ چیک کریں کہ اس کا ڈیٹا دستیاب ہے اور دوبارہ کوشش کریں۔";
 "browser.settings.engine.other_profiles" = "اس انجن پر جانے سے پہلے دوسرے پروفائلز بند کر دیں۔";
 "browser.settings.profiles.open_profile" = "کھولیں";

@@ -1171,7 +1171,7 @@ fn confirm_deletion(window: &mut Window, cx: &mut App) {
                 confirm: ts("browser.sync.account.delete_confirm"),
                 cancel: ts("browser.sync.account.delete_cancel"),
                 suppression: super::profiles::DataPages::current()
-                    .can_clear()
+                    .can_clear(crate::profiles::WINDOW_PROFILE)
                     .then(|| ts("browser.settings.profiles.clear_browsing_data")),
             };
             let style =

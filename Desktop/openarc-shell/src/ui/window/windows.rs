@@ -2857,15 +2857,15 @@ pub(crate) fn request_quit(intent: super::QuitIntent, cx: &mut App) {
     if let Some(handle) = front {
         handle
             .update(cx, |view, window, cx| {
-                if intent == super::QuitIntent::ChangeEngine {
+                if intent.restarts() {
                     // Settings may cover the browser that owns the download and recovery prompts.
                     window.activate_window();
                 }
                 view.request_quit(intent, window, cx);
             })
             .ok();
-    } else if intent == super::QuitIntent::ChangeEngine {
-        crate::ui::settings::advanced::relaunch_engine(cx);
+    } else if intent.restarts() {
+        crate::ui::settings::advanced::relaunch_engine(intent, cx);
     } else if let Some(window) = stack.first() {
         window.update(cx, |_, window, cx| window.dispatch_action(Box::new(super::Quit), cx)).ok();
     } else {

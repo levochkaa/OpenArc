@@ -8,6 +8,9 @@ use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, Styled, 
 use gpui::{InteractiveElement, StatefulInteractiveElement};
 use openarc_core::import::{CoreImportEngine, CoreImportLocations, CoreImportSource};
 
+use crate::engine::switching::ladybird_store;
+use crate::ui::window::QuitIntent;
+
 use super::{SettingsWindow, controls, controls::Colors, prefs, prefs::key, refresh, t, tf, toggle};
 
 /// `BrowserSettingsRoute`: the engine's own settings pages.
@@ -282,25 +285,53 @@ pub(crate) fn relaunch(cx: &mut gpui::App) {
 
 /// The setting that prompted a relaunch. Restoring a session keeps the launch's engine override.
 #[derive(Clone, Copy)]
-enum RelaunchSetting {
+enum RelaunchSetting<'a> {
     Engine,
+    ClearLadybird(&'a str),
+}
+
+fn restart_flags(setting: Option<RelaunchSetting<'_>>) -> Vec<&str> {
+    match setting {
+        Some(RelaunchSetting::ClearLadybird(marker)) => vec!["--openarc-engine=ladybird", marker],
+        _ => Vec::new(),
+    }
+}
+
+pub(crate) fn clear_ladybird_failed(cx: &mut gpui::App) {
+    crate::ui::dialogs::alert_then(
+        cx,
+        &format!("Ladybird · {}", t("browser.settings.profiles.clear_browsing_data")),
+        &t("browser.settings.profiles.clear_failed"),
+        &[&t("browser.js_dialog.ok")],
+        |_, _| {},
+    );
 }
 
 /// Called only once the browser has finished its download and session checks.
-pub(crate) fn relaunch_engine(cx: &mut gpui::App) {
-    relaunch_with(Some(RelaunchSetting::Engine), cx);
+pub(crate) fn relaunch_engine(intent: QuitIntent, cx: &mut gpui::App) {
+    if intent == QuitIntent::ClearLadybird {
+        let Some(root) =
+            crate::engine::engines().and_then(|engines| engines.ladybird_store(crate::profiles::WINDOW_PROFILE))
+        else {
+            return clear_ladybird_failed(cx);
+        };
+        match ladybird_store::restart(&root, |marker| start_relaunch(Some(RelaunchSetting::ClearLadybird(marker)))) {
+            Ok(()) => cx.quit(),
+            Err(error) => {
+                log::error!("cannot restart for Ladybird cleanup: {error:#}");
+                clear_ladybird_failed(cx);
+            }
+        }
+    } else {
+        relaunch_with(Some(RelaunchSetting::Engine), cx);
+    }
 }
 
-fn relaunch_with(setting: Option<RelaunchSetting>, cx: &mut gpui::App) {
-    #[cfg(not(target_os = "macos"))]
-    {
-        match relaunch_program(setting) {
-            Ok(()) => cx.quit(),
-            Err(error) => log::error!("cannot relaunch: {error}"),
-        }
+fn relaunch_with(setting: Option<RelaunchSetting<'_>>, cx: &mut gpui::App) {
+    match start_relaunch(setting) {
+        Ok(()) => cx.quit(),
+        Err(error) => log::error!("cannot relaunch: {error}"),
     }
-    #[cfg(target_os = "macos")]
-    relaunch_mac(setting, cx);
 }
 
 /// Windows and Linux: starts the `openarc` program again once this process has gone. From inside Chrome's process
@@ -308,7 +339,7 @@ fn relaunch_with(setting: Option<RelaunchSetting>, cx: &mut gpui::App) {
 /// switches Chrome was given. The launch engine is the one Settings pick (`openarc-desktop`'s `main`), so a
 /// `--openarc-engine=` of this launch stays behind.
 #[cfg(not(target_os = "macos"))]
-fn relaunch_program(setting: Option<RelaunchSetting>) -> std::io::Result<()> {
+fn start_relaunch(setting: Option<RelaunchSetting<'_>>) -> std::io::Result<()> {
     let program = std::env::current_exe()?;
     let name = if cfg!(windows) { "openarc.exe" } else { "openarc" };
     let folder = program.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
@@ -319,8 +350,8 @@ fn relaunch_program(setting: Option<RelaunchSetting>) -> std::io::Result<()> {
         .skip(1)
         .filter(|argument| {
             let keep = match setting {
-                Some(RelaunchSetting::Engine) => engine_restart_argument(argument),
-                None => !argument.starts_with("--openarc-engine="),
+                Some(_) => engine_restart_argument(argument),
+                None => !argument.starts_with("--openarc-engine=") && !argument.starts_with(ladybird_store::CLEAR_ARG),
             };
             keep && (!in_chrome
                 || argument.starts_with("--openarc-shell-")
@@ -328,6 +359,7 @@ fn relaunch_program(setting: Option<RelaunchSetting>) -> std::io::Result<()> {
                 || argument.starts_with("--runtime-suffix=")
                 || argument.starts_with("--load-extension="))
         })
+        .chain(restart_flags(setting).into_iter().map(str::to_owned))
         .collect();
     let pid = std::process::id().to_string();
     #[cfg(windows)]
@@ -361,6 +393,7 @@ fn relaunch_program(setting: Option<RelaunchSetting>) -> std::io::Result<()> {
 fn engine_restart_argument(arg: &str) -> bool {
     arg.starts_with('-')
         && !arg.starts_with("--openarc-engine=")
+        && !arg.starts_with(ladybird_store::CLEAR_ARG)
         && crate::instance::launch_request(arg, None).is_none()
 }
 
@@ -368,14 +401,21 @@ fn engine_restart_argument(arg: &str) -> bool {
 fn relaunch_arguments(
     command: &mut std::process::Command,
     arguments: impl Iterator<Item = std::ffi::OsString>,
-    setting: Option<RelaunchSetting>,
+    setting: Option<RelaunchSetting<'_>>,
 ) {
-    command.args(arguments.filter(|arg| setting.is_none() || arg.to_str().is_some_and(engine_restart_argument)));
+    command.args(arguments.filter(|arg| {
+        if setting.is_some() {
+            arg.to_str().is_some_and(engine_restart_argument)
+        } else {
+            !arg.to_str().is_some_and(|s| s.starts_with(ladybird_store::CLEAR_ARG))
+        }
+    }));
+    command.args(restart_flags(setting));
 }
 
 #[cfg(target_os = "macos")]
-fn relaunch_mac(setting: Option<RelaunchSetting>, cx: &mut gpui::App) {
-    let Ok(program) = std::env::current_exe() else { return };
+fn start_relaunch(setting: Option<RelaunchSetting<'_>>) -> std::io::Result<()> {
+    let program = std::env::current_exe()?;
     // A Mac app opens again through LaunchServices; elsewhere the program starts itself.
     let bundle = program.ancestors().find(|folder| folder.extension().is_some_and(|extension| extension == "app"));
     // A launch kept in the background (`--no-activate`) comes back there.
@@ -390,11 +430,7 @@ fn relaunch_mac(setting: Option<RelaunchSetting>, cx: &mut gpui::App) {
     let mut command = std::process::Command::new("/bin/sh");
     command.args(["-c", &script, "sh", &std::process::id().to_string()]).arg(target);
     relaunch_arguments(&mut command, std::env::args_os().skip(1), setting);
-    let started = command.spawn();
-    match started {
-        Ok(_) => cx.quit(),
-        Err(error) => log::error!("cannot relaunch: {error}"),
-    }
+    command.spawn().map(|_| ())
 }
 
 /// The agents the person allowed (`BrowserAgentApproval`), one row each with Forget.
@@ -935,6 +971,7 @@ fn engine_restart_keeps_runtime_flags_but_does_not_repeat_window_requests() {
         "file:///tmp/test",
         "https://example.test",
         "--openarc-engine=webkit",
+        "--openarc-shell-clear-ladybird=stale",
     ] {
         assert!(!engine_restart_argument(arg), "{arg}");
     }

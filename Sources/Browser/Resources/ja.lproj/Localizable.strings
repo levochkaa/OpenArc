@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "デフォルト";
 "browser.settings.profiles.default_profile.detail" = "Chromium プロファイル";
 "browser.settings.profiles.current_profile" = "現在のウィンドウ";
+"browser.settings.profiles.clear_failed" = "閲覧データをすべて消去できませんでした。もう一度お試しください。";
 "browser.settings.profiles.open_failed" = "このプロフィールを開けませんでした。データが利用可能であることを確認して、再試行してください。";
 "browser.settings.engine.other_profiles" = "このエンジンに切り替える前に、他のプロファイルを閉じてください。";
 "browser.settings.profiles.open_profile" = "開く";

@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "இயல்புநிலை";
 "browser.settings.profiles.default_profile.detail" = "குரோமியம் சுயவிவரம்";
 "browser.settings.profiles.current_profile" = "தற்போதைய சாளரம்";
+"browser.settings.profiles.clear_failed" = "உலாவல் தரவு அனைத்தையும் அழிக்க முடியவில்லை. மீண்டும் முயலவும்.";
 "browser.settings.profiles.open_failed" = "இந்தச் சுயவிவரத்தைத் திறக்க முடியவில்லை. அதன் தரவு உள்ளதா எனச் சரிபார்த்து மீண்டும் முயலவும்.";
 "browser.settings.engine.other_profiles" = "இந்த இன்ஜினுக்கு மாறுவதற்கு முன் மற்ற சுயவிவரங்களை மூடவும்.";
 "browser.settings.profiles.open_profile" = "திற";

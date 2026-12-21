@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "ಡೀಫಾಲ್ಟ್";
 "browser.settings.profiles.default_profile.detail" = "Chromium ಪ್ರೊಫೈಲ್";
 "browser.settings.profiles.current_profile" = "ಪ್ರಸ್ತುತ ವಿಂಡೋ";
+"browser.settings.profiles.clear_failed" = "ಎಲ್ಲಾ ಬ್ರೌಸಿಂಗ್ ಡೇಟಾವನ್ನು ತೆರವುಗೊಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.";
 "browser.settings.profiles.open_failed" = "ಈ ಪ್ರೊಫೈಲ್ ತೆರೆಯಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಅದರ ಡೇಟಾ ಲಭ್ಯವಿದೆಯೇ ಎಂದು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.";
 "browser.settings.engine.other_profiles" = "ಈ ಎಂಜಿನ್‌ಗೆ ಬದಲಾಯಿಸುವ ಮೊದಲು ಇತರ ಪ್ರೊಫೈಲ್‌ಗಳನ್ನು ಮುಚ್ಚಿ.";
 "browser.settings.profiles.open_profile" = "ತೆರೆಯಿರಿ";

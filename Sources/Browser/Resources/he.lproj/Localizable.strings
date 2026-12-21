@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "ברירת מחדל";
 "browser.settings.profiles.default_profile.detail" = "פרופיל Chromium";
 "browser.settings.profiles.current_profile" = "חלון נוכחי";
+"browser.settings.profiles.clear_failed" = "לא ניתן היה להשלים את ניקוי נתוני הגלישה. נסו שוב.";
 "browser.settings.profiles.open_failed" = "לא ניתן היה לפתוח את הפרופיל הזה. בדוק שהנתונים שלו זמינים ונסה שוב.";
 "browser.settings.engine.other_profiles" = "סגור פרופילים אחרים לפני המעבר למנוע זה.";
 "browser.settings.profiles.open_profile" = "פתח";

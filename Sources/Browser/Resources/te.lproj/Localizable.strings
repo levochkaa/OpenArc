@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "డిఫాల్ట్";
 "browser.settings.profiles.default_profile.detail" = "Chromium ప్రొఫైల్";
 "browser.settings.profiles.current_profile" = "ప్రస్తుత విండో";
+"browser.settings.profiles.clear_failed" = "బ్రౌజింగ్ డేటా మొత్తాన్ని తొలగించలేకపోయాము. మళ్లీ ప్రయత్నించండి.";
 "browser.settings.profiles.open_failed" = "ఈ ప్రొఫైల్‌ను తెరవడం సాధ్యపడలేదు. దాని డేటా అందుబాటులో ఉందో లేదో తనిఖీ చేసి, మళ్లీ ప్రయత్నించండి.";
 "browser.settings.engine.other_profiles" = "ఈ ఇంజిన్‌కు మారడానికి ముందు ఇతర ప్రొఫైల్‌లను మూసివేయండి.";
 "browser.settings.profiles.open_profile" = "తెరవండి";

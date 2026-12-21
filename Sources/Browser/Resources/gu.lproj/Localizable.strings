@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "ડિફૉલ્ટ";
 "browser.settings.profiles.default_profile.detail" = "ક્રોમિયમ પ્રોફાઇલ";
 "browser.settings.profiles.current_profile" = "વર્તમાન વિન્ડો";
+"browser.settings.profiles.clear_failed" = "બ્રાઉઝિંગનો બધો ડેટા સાફ થઈ શક્યો નથી. ફરી પ્રયાસ કરો.";
 "browser.settings.profiles.open_failed" = "આ પ્રોફાઇલ ખોલી શકાઈ નથી. તપાસો કે તેનો ડેટા ઉપલબ્ધ છે અને ફરી પ્રયાસ કરો.";
 "browser.settings.engine.other_profiles" = "આ એન્જિન પર સ્વિચ કરતા પહેલા અન્ય પ્રોફાઇલ બંધ કરો.";
 "browser.settings.profiles.open_profile" = "ખોલો";

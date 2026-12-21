@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "Výchozí";
 "browser.settings.profiles.default_profile.detail" = "Profil Chromium";
 "browser.settings.profiles.current_profile" = "Aktuální okno";
+"browser.settings.profiles.clear_failed" = "Nepodařilo se vymazat všechna data prohlížení. Zkuste to znovu.";
 "browser.settings.profiles.open_failed" = "Tento profil se nepodařilo otevřít. Zkontrolujte, zda jsou jeho data dostupná, a zkuste to znovu.";
 "browser.settings.engine.other_profiles" = "Před přepnutím na tento engine zavřete ostatní profily.";
 "browser.settings.profiles.open_profile" = "Otevřít";

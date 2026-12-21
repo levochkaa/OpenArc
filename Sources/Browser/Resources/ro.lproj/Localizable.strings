@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "Implicit";
 "browser.settings.profiles.default_profile.detail" = "Profil Chromium";
 "browser.settings.profiles.current_profile" = "Fereastra curentă";
+"browser.settings.profiles.clear_failed" = "Nu s-au putut șterge toate datele de navigare. Încearcă din nou.";
 "browser.settings.profiles.open_failed" = "Nu s-a putut deschide acest profil. Verificați dacă datele sale sunt disponibile și încercați din nou.";
 "browser.settings.engine.other_profiles" = "Închideți alte profiluri înainte de a trece la acest motor.";
 "browser.settings.profiles.open_profile" = "Deschide";

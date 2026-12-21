@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "Varsayılan";
 "browser.settings.profiles.default_profile.detail" = "Chromium profili";
 "browser.settings.profiles.current_profile" = "Geçerli pencere";
+"browser.settings.profiles.clear_failed" = "Tüm tarama verileri temizlenemedi. Tekrar deneyin.";
 "browser.settings.profiles.open_failed" = "Bu profil açılamadı. Verilerinin mevcut olup olmadığını kontrol edin ve tekrar deneyin.";
 "browser.settings.engine.other_profiles" = "Bu motora geçmeden önce diğer profilleri kapatın.";
 "browser.settings.profiles.open_profile" = "Aç";

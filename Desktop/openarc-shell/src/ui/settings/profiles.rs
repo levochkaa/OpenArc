@@ -25,6 +25,7 @@ const SITE_SEARCH_KEYWORD_WIDTH: f32 = 120.;
 pub(super) enum DataPages {
     Chromium,
     SystemView,
+    Ladybird,
     ShellOnly,
 }
 
@@ -33,7 +34,8 @@ impl DataPages {
         match engine {
             EngineKind::Chrome => Self::Chromium,
             EngineKind::WebKit => Self::SystemView,
-            EngineKind::Ladybird | EngineKind::None => Self::ShellOnly,
+            EngineKind::Ladybird => Self::Ladybird,
+            EngineKind::None => Self::ShellOnly,
         }
     }
 
@@ -41,13 +43,23 @@ impl DataPages {
         Self::for_engine(crate::engine::engines().map_or(EngineKind::None, |engines| engines.active()))
     }
 
-    pub(super) fn can_clear(self) -> bool {
-        matches!(self, Self::Chromium | Self::SystemView)
+    pub(super) fn can_clear(self, directory: &str) -> bool {
+        match self {
+            Self::Chromium | Self::SystemView => true,
+            Self::Ladybird => EngineKind::Ladybird.supports_window_profile(directory),
+            Self::ShellOnly => false,
+        }
     }
 }
 
-fn system_store(directory: &str) -> Option<String> {
-    if DataPages::current() != DataPages::SystemView {
+fn clear_store(pages: DataPages, directory: &str) -> Option<String> {
+    if DataPages::current() != pages {
+        return None;
+    }
+    if pages == DataPages::Ladybird {
+        return Some(crate::engine::engines()?.ladybird_store(directory)?.to_str()?.to_owned());
+    }
+    if pages != DataPages::SystemView {
         return None;
     }
     if directory != crate::profiles::WINDOW_PROFILE && !crate::profiles::registered(directory) {
@@ -66,10 +78,10 @@ fn approved_store<Id: Eq>(
     profile_reply(owner, current, reply) == Some(1) && !prompted.is_empty() && registered == Some(prompted)
 }
 
-/// WebKit, WebView2 and WebKitGTK have no Chromium settings page. Only the named regular
-/// profile's site storage and caches are in scope. Passwords and history stay untouched.
-fn confirm_clear_site_data(directory: String, cx: &mut App) {
-    let Some(key) = system_store(&directory) else { return };
+/// The system view can clear each regular store live. Ladybird can clear
+/// Default only, on restart. Neither operation includes passwords or history.
+fn confirm_clear_site_data(pages: DataPages, directory: String, cx: &mut App) {
+    let Some(key) = clear_store(pages, &directory) else { return };
     let Some(handle) = cx.try_global::<super::OpenWindow>().and_then(|open| open.0) else { return };
     let Some(profile) = crate::profiles::profiles().into_iter().find(|p| p.directory_name == directory) else { return };
     handle
@@ -78,17 +90,20 @@ fn confirm_clear_site_data(directory: String, cx: &mut App) {
                 return;
             }
             let title = t("browser.settings.profiles.clear_browsing_data");
+            let ladybird = pages == DataPages::Ladybird;
+            let mut confirm = t("browser.settings.profiles.delete");
+            if ladybird {
+                confirm = format!("{confirm} · {}", t("browser.settings.engine.relaunch"));
+            }
             let message = format!(
                 "{} · {}\n{}\n{}",
                 crate::profiles::name(&profile),
-                crate::engine::webkit::display_name(),
+                if ladybird { "Ladybird" } else { crate::engine::webkit::display_name() },
                 t("browser.site_setting.cookies"),
                 t("browser.site_control.clear_cache"),
             );
-            let buttons = [
-                gpui::PromptButton::cancel(t("browser.action.cancel")),
-                gpui::PromptButton::destructive(t("browser.settings.profiles.delete")),
-            ];
+            let buttons =
+                [gpui::PromptButton::cancel(t("browser.action.cancel")), gpui::PromptButton::destructive(confirm)];
             let answer = window.prompt(gpui::PromptLevel::Warning, &title, Some(&message), &buttons, cx);
             window
                 .spawn(cx, async move |cx| {
@@ -101,8 +116,13 @@ fn confirm_clear_site_data(directory: String, cx: &mut App) {
                                 current_settings(cx),
                                 reply,
                                 &key,
-                                system_store(&directory).as_deref(),
+                                clear_store(pages, &directory).as_deref(),
                             ) {
+                                return false;
+                            }
+                            if ladybird {
+                                use crate::ui::window::{QuitIntent, windows};
+                                cx.defer(|cx| windows::request_quit(QuitIntent::ClearLadybird, cx));
                                 return false;
                             }
                             crate::engine::webkit::clear_site_data(&key, move |ok| {
@@ -117,7 +137,7 @@ fn confirm_clear_site_data(directory: String, cx: &mut App) {
                                 let _ = window.prompt(
                                     gpui::PromptLevel::Warning,
                                     &title,
-                                    Some(&t("browser.settings.profiles.open_failed")),
+                                    Some(&t("browser.settings.profiles.clear_failed")),
                                     &[gpui::PromptButton::ok(t("browser.js_dialog.ok"))],
                                     cx,
                                 );
@@ -133,10 +153,16 @@ fn confirm_clear_site_data(directory: String, cx: &mut App) {
 
 /// Keep the selected directory across the deferred open, including after the Settings window closes.
 pub(super) fn open_data_page(profile: String, url: &'static str, cx: &mut App) {
+    let pages = DataPages::current();
     cx.defer(move |cx| {
-        match DataPages::current() {
+        if pages != DataPages::current() {
+            return;
+        }
+        match pages {
             DataPages::Chromium => {}
-            DataPages::SystemView if url == CLEAR_DATA_URL => return confirm_clear_site_data(profile, cx),
+            DataPages::SystemView | DataPages::Ladybird if url == CLEAR_DATA_URL => {
+                return confirm_clear_site_data(pages, profile, cx);
+            }
             _ => return,
         }
         if let Err(error) = crate::ui::window::windows::open_profile_settings(&profile, url, cx) {
@@ -273,7 +299,7 @@ pub(super) fn render(
             .into_any_element(),
         );
     }
-    if pages.can_clear() {
+    if pages.can_clear(&profile) {
         data.push(controls::link_row(
             "browser.settings.clear-browsing-data",
             t("browser.settings.profiles.clear_browsing_data"),
@@ -1370,11 +1396,12 @@ mod tests {
         let system = DataPages::for_engine(EngineKind::WebKit);
         assert_eq!(chromium, DataPages::Chromium);
         assert_eq!(system, DataPages::SystemView);
-        assert!(chromium.can_clear() && system.can_clear());
-        for engine in [EngineKind::Ladybird, EngineKind::None] {
-            let pages = DataPages::for_engine(engine);
-            assert_eq!(pages, DataPages::ShellOnly);
-            assert!(!pages.can_clear());
+        let ladybird = DataPages::for_engine(EngineKind::Ladybird);
+        let none = DataPages::for_engine(EngineKind::None);
+        for directory in ["Default", "Profile 1"] {
+            assert!(chromium.can_clear(directory) && system.can_clear(directory));
+            assert_eq!(ladybird.can_clear(directory), directory == "Default");
+            assert!(!none.can_clear(directory));
         }
     }
 

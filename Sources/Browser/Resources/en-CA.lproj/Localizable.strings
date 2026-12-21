@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "Default";
 "browser.settings.profiles.default_profile.detail" = "Chromium profile";
 "browser.settings.profiles.current_profile" = "Current window";
+"browser.settings.profiles.clear_failed" = "Couldn’t finish clearing browsing data. Try again.";
 "browser.settings.profiles.open_failed" = "Couldn’t open this profile. Check that its data is available and try again.";
 "browser.settings.engine.other_profiles" = "Close other profiles before switching to this engine.";
 "browser.settings.profiles.open_profile" = "Open";

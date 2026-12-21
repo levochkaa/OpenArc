@@ -32,6 +32,7 @@ pub mod idle_install;
 use openarc_foundation_json as foundation_json;
 pub mod import;
 pub mod instant_answers;
+pub mod ladybird_store;
 pub mod library;
 pub mod link_routing;
 pub mod link_status;

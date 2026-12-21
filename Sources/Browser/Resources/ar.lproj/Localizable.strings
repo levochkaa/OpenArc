@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "الافتراضي";
 "browser.settings.profiles.default_profile.detail" = "ملف Chromium الشخصي";
 "browser.settings.profiles.current_profile" = "النافذة الحالية";
+"browser.settings.profiles.clear_failed" = "تعذّر إكمال محو بيانات التصفّح. حاول مرة أخرى.";
 "browser.settings.profiles.open_failed" = "تعذر فتح هذا الملف الشخصي. تأكد من توفر بياناته ثم حاول مرة أخرى.";
 "browser.settings.engine.other_profiles" = "أغلق الملفات الشخصية الأخرى قبل التبديل إلى هذا المحرك.";
 "browser.settings.profiles.open_profile" = "فتح";

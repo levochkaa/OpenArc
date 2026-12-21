@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "Standard";
 "browser.settings.profiles.default_profile.detail" = "Chromium-profil";
 "browser.settings.profiles.current_profile" = "Nåværende vindu";
+"browser.settings.profiles.clear_failed" = "Kunne ikke slette alle nettleserdataene. Prøv igjen.";
 "browser.settings.profiles.open_failed" = "Kunne ikke åpne denne profilen. Sjekk at dataene er tilgjengelige og prøv igjen.";
 "browser.settings.engine.other_profiles" = "Lukk andre profiler før du bytter til denne motoren.";
 "browser.settings.profiles.open_profile" = "Åpne";

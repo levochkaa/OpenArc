@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "Privzeto";
 "browser.settings.profiles.default_profile.detail" = "Chromium profil";
 "browser.settings.profiles.current_profile" = "Trenutno okno";
+"browser.settings.profiles.clear_failed" = "Vseh podatkov brskanja ni bilo mogoče izbrisati. Poskusite znova.";
 "browser.settings.profiles.open_failed" = "Tega profila ni bilo mogoče odpreti. Preverite, ali so njegovi podatki na voljo, in poskusite znova.";
 "browser.settings.engine.other_profiles" = "Zaprite druge profile, preden preklopite na ta motor.";
 "browser.settings.profiles.open_profile" = "Odpri";

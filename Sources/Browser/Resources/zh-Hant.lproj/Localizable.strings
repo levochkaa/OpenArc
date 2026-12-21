@@ -696,6 +696,7 @@
 "browser.settings.profiles.default_profile" = "預設";
 "browser.settings.profiles.default_profile.detail" = "Chromium 設定檔";
 "browser.settings.profiles.current_profile" = "目前視窗";
+"browser.settings.profiles.clear_failed" = "無法清除所有瀏覽資料。請再試一次。";
 "browser.settings.profiles.open_failed" = "无法打开此配置文件。檢查其數據是否可用，然後重試。";
 "browser.settings.engine.other_profiles" = "在切换到该引擎之前关闭其他配置文件。";
 "browser.settings.profiles.open_profile" = "打開";
