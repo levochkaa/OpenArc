@@ -803,7 +803,27 @@ pub(crate) fn open_link_from_elsewhere(url: String, cx: &mut gpui::App) {
     route_link(url, BrowserWindow::front_window(cx), cx);
 }
 
+#[cfg(any(target_os = "linux", windows))]
+pub(crate) fn open_launch_link(url: String, destination: crate::instance::Destination, cx: &mut gpui::App) {
+    use crate::instance::Destination;
+    if destination == Destination::External {
+        return open_link_from_elsewhere(url, cx);
+    }
+    let target = BrowserWindow::front_window(cx).filter(|handle| {
+        handle.read(cx).is_ok_and(|view| match destination {
+            Destination::Incognito => view.is_incognito(),
+            Destination::Profile => !view.is_spaceless(),
+            Destination::External => false,
+        })
+    });
+    route_link_to(url, target, true, cx);
+}
+
 pub(super) fn route_link(url: String, target: Option<gpui::WindowHandle<BrowserWindow>>, cx: &mut gpui::App) {
+    route_link_to(url, target, false, cx);
+}
+
+fn route_link_to(url: String, target: Option<gpui::WindowHandle<BrowserWindow>>, explicit: bool, cx: &mut gpui::App) {
     use crate::ui::settings::prefs::{self, key};
     use openarc_core::preferences::CoreLinkRouteDestination;
     if let Some(id) = openarc_core::share::link_id(&url) {
@@ -838,9 +858,15 @@ pub(super) fn route_link(url: String, target: Option<gpui::WindowHandle<BrowserW
             _ => {}
         }
     }
+    let activate = super::windows::engine(cx).is_some_and(|(_, activate)| activate);
+    if explicit {
+        // An explicit window takes priority over external routing and the small window preference.
+        front.update(cx, |this, window, cx| this.open_link_in_new_tab(&url, window, cx)).ok();
+        bring_forward(front, activate, cx);
+        return;
+    }
     let spaces: Vec<String> = view.session.spaces().iter().map(|space| space.id.clone()).collect();
     let small_window = !view.is_incognito();
-    let activate = super::windows::engine(cx).is_some_and(|(_, activate)| activate);
     let routes = crate::ui::settings::links::stored_routes();
     let rules = routes
         .iter()

@@ -200,9 +200,31 @@ pub fn forward(args: &[String]) -> bool {
     }
 }
 
+/// A window switch applies to the URLs following it in the same launch only.
+/// Keep that choice even if the first window has already fulfilled the switch.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Destination {
+    #[default]
+    External,
+    Profile,
+    Incognito,
+}
+
+impl Destination {
+    fn with_request(&mut self, request: Request) -> (Request, Self) {
+        *self = match request {
+            Request::NewWindow | Request::NewTab => Self::Profile,
+            Request::NewIncognitoWindow => Self::Incognito,
+            Request::Open(_) => *self,
+            _ => Self::External,
+        };
+        (request, *self)
+    }
+}
+
 /// The first window already satisfies one window request on a cold start. In
 /// particular, a private launch must not first expose the regular session.
-pub(crate) fn initial_requests(empty: bool) -> (bool, Vec<Request>) {
+pub(crate) fn initial_requests(empty: bool) -> (bool, Vec<(Request, Destination)>) {
     #[cfg(any(target_os = "linux", windows))]
     {
         let arguments = crate::launch::args();
@@ -217,19 +239,22 @@ pub(crate) fn initial_requests(empty: bool) -> (bool, Vec<Request>) {
     }
 }
 
-fn first_window(mut launch: Vec<Request>, empty: bool) -> (bool, Vec<Request>) {
+fn first_window(launch: Vec<Request>, empty: bool) -> (bool, Vec<(Request, Destination)>) {
     let private = launch.first() == Some(&Request::NewIncognitoWindow);
-    if private || (empty && matches!(launch.first(), Some(Request::NewWindow | Request::NewTab))) {
-        launch.remove(0);
+    let consumed = private || (empty && matches!(launch.first(), Some(Request::NewWindow | Request::NewTab)));
+    let mut target = Destination::default();
+    let mut commands = launch.into_iter().map(|request| target.with_request(request));
+    if consumed {
+        commands.next();
     }
-    (private, launch)
+    (private, commands.collect())
 }
 
 /// Once the first window is up: opens the launch's own requests and serves later launches' from now on (Windows and Linux).
-pub(crate) fn listen(launch: Vec<Request>, cx: &mut gpui::App) {
+pub(crate) fn listen(launch: Vec<(Request, Destination)>, cx: &mut gpui::App) {
     #[cfg(any(target_os = "linux", windows))]
     {
-        let (sender, receiver) = async_channel::unbounded::<Request>();
+        let (sender, receiver) = async_channel::unbounded::<(Request, Destination)>();
         for request in launch {
             sender.try_send(request).ok();
         }
@@ -246,12 +271,12 @@ pub(crate) fn listen(launch: Vec<Request>, cx: &mut gpui::App) {
 }
 
 #[cfg(any(target_os = "linux", windows))]
-fn perform(request: Request, cx: &mut gpui::App) {
+fn perform((request, destination): (Request, Destination), cx: &mut gpui::App) {
     use crate::ui::window::windows;
     // Each request activates its own destination. Asking for the active window
     // here can still return the old owner and dismiss the newly opened field.
     match request {
-        Request::Open(url) => crate::ui::window::page_extras::open_link_from_elsewhere(url, cx),
+        Request::Open(url) => crate::ui::window::page_extras::open_launch_link(url, destination, cx),
         Request::NewWindow => windows::new_window(cx),
         Request::NewIncognitoWindow => windows::new_incognito_window(cx),
         Request::NewTab => windows::new_tab_from_elsewhere(cx),
@@ -261,7 +286,7 @@ fn perform(request: Request, cx: &mut gpui::App) {
 }
 
 #[cfg(any(target_os = "linux", windows))]
-fn serve(sender: async_channel::Sender<Request>) {
+fn serve(sender: async_channel::Sender<(Request, Destination)>) {
     use std::io::BufRead;
     #[cfg(target_os = "linux")]
     use std::os::unix::{
@@ -288,9 +313,10 @@ fn serve(sender: async_channel::Sender<Request>) {
         .name("openarc-instance".into())
         .spawn(move || {
             for stream in listener.incoming().flatten() {
+                let mut target = Destination::default();
                 for line in std::io::BufReader::new(stream).lines().map_while(Result::ok) {
                     if let Some(request) = Request::parse(&line) {
-                        sender.try_send(request).ok();
+                        sender.try_send(target.with_request(request)).ok();
                     }
                 }
             }
@@ -388,7 +414,7 @@ mod tests {
                 let requested = requests(&argv, None);
                 let private = task == "--incognito";
                 assert_eq!(first_window(requested.clone(), true), (private, vec![]));
-                let restored = if private { vec![] } else { requested.clone() };
+                let restored = if private { vec![] } else { vec![(requested[0].clone(), Destination::Profile)] };
                 assert_eq!(first_window(requested.clone(), false), (private, restored));
                 assert_eq!(handed_over(&argv, None), requested);
             }
@@ -402,9 +428,40 @@ mod tests {
             let private = first == Request::NewIncognitoWindow;
             let mut all = vec![first];
             all.extend(later.clone());
-            assert_eq!(first_window(all, true), (private, later.clone()));
+            let where_to = if private { Destination::Incognito } else { Destination::Profile };
+            assert_eq!(
+                first_window(all, true),
+                (private, vec![(later[0].clone(), where_to), (Request::NewWindow, Destination::Profile)])
+            );
         }
-        assert_eq!(first_window(later.clone(), true), (false, later));
+        assert_eq!(
+            first_window(later.clone(), true),
+            (false, vec![(later[0].clone(), Destination::External), (Request::NewWindow, Destination::Profile)])
+        );
+    }
+
+    #[test]
+    fn explicit_destinations_apply_to_one_launch_including_chrome_handoffs() {
+        let url = "https://example.org/";
+        for switch in ["--new-tab", "--new-window", "--incognito"] {
+            let expected = if switch == "--incognito" { Destination::Incognito } else { Destination::Profile };
+            let args = strings(&["openarc", switch, url, url]);
+            let mut chrome = strings(&["chrome"]);
+            chrome.extend(chrome_switches(&args));
+            for launch in [args, chrome] {
+                let requests = handed_over(&launch, None);
+                let mut target = Destination::default();
+                let forwarded: Vec<_> =
+                    requests.iter().map(|r| target.with_request(Request::parse(&r.line()).unwrap())).collect();
+                assert_eq!(forwarded.len(), 3);
+                assert_eq!(
+                    forwarded[1..],
+                    [(Request::Open(url.into()), expected), (Request::Open(url.into()), expected)]
+                );
+                assert_eq!(first_window(requests, true).1, forwarded[1..]);
+            }
+        }
+        assert_eq!(Destination::default().with_request(Request::Open(url.into())).1, Destination::External);
     }
 
     #[test]

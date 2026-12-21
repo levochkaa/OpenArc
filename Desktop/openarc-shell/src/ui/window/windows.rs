@@ -818,6 +818,8 @@ pub(crate) fn new_tab_from_elsewhere(cx: &mut App) {
     };
     target
         .update(cx, |view, window, cx| {
+            // A URL can follow immediately, before the OS reports activation.
+            view.came_forward(cx);
             if cfg!(target_os = "macos") || !view.command_bar.as_ref().is_some_and(|open| open.popup.is_some()) {
                 window.activate_window();
             }
