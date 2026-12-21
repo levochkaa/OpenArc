@@ -105,12 +105,10 @@ mod runtime {
     }
 
     impl Connection {
-        pub(in crate::plugins::host) fn send(&self, message: &Value) -> bool {
-            let mut line = message.to_string().into_bytes();
-            if line.len() >= MAX_FETCH {
+        pub(in crate::plugins::host) fn send(&self, line: Vec<u8>) -> bool {
+            if line.len() > MAX_FETCH {
                 return false;
             }
-            line.push(b'\n');
             self.queue.try_send(line).is_ok()
         }
 

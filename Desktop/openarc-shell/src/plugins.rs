@@ -1195,19 +1195,25 @@ fn answer(name: &str, host: Rc<host::Host>, id: Value, method: String, params: S
             if !cx.update(|cx| current_host(&name, &host, cx)) || !host.is_running() {
                 return;
             }
-            let request = params.clone();
-            let answer = cx.background_executor().spawn(async move { fetch(&request, &manifest) }).await;
+            let Some(id) = id.as_u64() else { return };
+            let live = host.request_guard();
+            let answer = cx
+                .background_executor()
+                .spawn(async move {
+                    let result = fetch(&params, &manifest, live)?;
+                    encode_fetch_reply(id, result, MAX_FETCH)
+                })
+                .await;
             if !cx.update(|cx| current_host(&name, &host, cx)) || !host.is_running() {
                 return;
             }
-            let reply = match answer {
-                Ok(result) => json!({ "id": id, "result": result }),
+            match answer {
+                Ok(line) => host.send_line(line),
                 Err(error) => {
                     cx.update_global::<Plugins, _>(|plugins, _| plugins.log(&name, format!("net.fetch: {error}")));
-                    json!({ "id": id, "error": error })
+                    host.send(&json!({ "id": id, "error": error }));
                 }
-            };
-            host.send(&reply);
+            }
         })
         .detach();
         return;
@@ -1407,9 +1413,24 @@ fn allows_fetch(manifest: &CorePluginManifest, url: &str) -> bool {
     plugins::check_request(manifest.clone(), "net.fetch".into(), json!({ "url": url }).to_string()).allowed
 }
 
+/// Count the actual wire bytes, including JSON escapes, response headers, the id and LF.
+/// Serialize once, off the UI thread. A large reply rejects only the corresponding promise.
+fn encode_fetch_reply(id: u64, result: Value, limit: usize) -> Result<Vec<u8>, String> {
+    let mut line = serde_json::to_vec(&json!({ "id": id, "result": result })).map_err(|error| error.to_string())?;
+    if line.len() >= limit {
+        return Err("The encoded answer is over 8 MB.".into());
+    }
+    line.push(b'\n');
+    Ok(line)
+}
+
 /// `net.fetch`, off the main thread: the answer's status, headers and body, refused when a redirect took it off the
 /// manifest's hosts.
-fn fetch(params: &Map<String, Value>, manifest: &CorePluginManifest) -> Result<Value, String> {
+fn fetch(
+    params: &Map<String, Value>,
+    manifest: &CorePluginManifest,
+    live: impl Fn() -> bool + Send + Sync + 'static,
+) -> Result<Value, String> {
     let url = params.get("url").and_then(Value::as_str).ok_or("Bad address.")?;
     let method = params.get("method").and_then(Value::as_str).unwrap_or("GET").to_ascii_uppercase();
     let headers: Vec<(String, String)> = params
@@ -1422,12 +1443,13 @@ fn fetch(params: &Map<String, Value>, manifest: &CorePluginManifest) -> Result<V
     {
         use openarc_native::plugins::RequestError;
         let policy = manifest.clone();
-        let answer =
-            openarc_native::plugins::request(&method, url, &headers, body, move |target| allows_fetch(&policy, target))
-                .map_err(|error| match error {
-                    RequestError::Refused => "refused: outside permissions.network".to_owned(),
-                    RequestError::NoAnswer => format!("{url} didn't answer."),
-                })?;
+        let answer = openarc_native::plugins::request(&method, url, &headers, body, move |target| {
+            live() && allows_fetch(&policy, target)
+        })
+        .map_err(|error| match error {
+            RequestError::Refused => "refused: outside permissions.network".to_owned(),
+            RequestError::NoAnswer => format!("{url} didn't answer."),
+        })?;
         if answer.body.len() > MAX_FETCH {
             return Err("The answer is over 8 MB.".into());
         }
@@ -1442,10 +1464,23 @@ fn fetch(params: &Map<String, Value>, manifest: &CorePluginManifest) -> Result<V
             "body": String::from_utf8_lossy(&answer.body),
         }))
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(any(windows, target_os = "linux"))]
     {
-        let _ = (method, headers, body, manifest);
-        Err(format!("net.fetch isn't available on this system: {url}"))
+        let (status, fields, data) = plugins::fetch::request(
+            &manifest.permissions.network,
+            url,
+            &method,
+            headers,
+            body,
+            |method, url, fields, data| {
+                if !live() {
+                    return None;
+                }
+                openarc_native::plugin_request(method, url, fields, data, MAX_FETCH)
+            },
+        )?;
+        let headers: Map<String, Value> = fields.into_iter().map(|(name, value)| (name, value.into())).collect();
+        Ok(json!({ "status": status, "headers": headers, "body": String::from_utf8_lossy(&data) }))
     }
 }
 
@@ -1745,25 +1780,37 @@ mod host {
             self.shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
         }
 
+        pub(super) fn request_guard(&self) -> impl Fn() -> bool + Send + Sync + 'static + use<> {
+            let shared = self.shared.clone();
+            let start = Instant::now();
+            move || {
+                start.elapsed() < Duration::from_secs(30) && !shared.lock().unwrap_or_else(|p| p.into_inner()).closed
+            }
+        }
+
         pub(super) fn send(&self, message: &Value) {
+            let mut line = message.to_string().into_bytes();
+            line.push(b'\n');
+            self.send_line(line);
+        }
+
+        pub(super) fn send_line(&self, line: Vec<u8>) {
+            if self.lock().closed {
+                return;
+            }
             #[cfg(unix)]
             {
                 use std::io::Write as _;
-                if self.lock().closed {
-                    return;
-                }
-                let mut line = message.to_string().into_bytes();
-                line.push(b'\n');
                 if let Ok(mut writer) = self.writer.lock() {
                     let _ = writer.write_all(&line);
                 }
             }
             #[cfg(windows)]
-            if !self.lock().closed && !self.connection.send(message) {
+            if !self.connection.send(line) {
                 self.stop();
             }
             #[cfg(not(any(unix, windows)))]
-            let _ = message;
+            let _ = line;
         }
 
         /// Waits until the plugin's main has run, or `timeout` passes.
@@ -1968,6 +2015,54 @@ mod tests {
         assert_eq!(PLUGIN_CONSENT.resolve(Some(0), 2), 0, "Return");
         assert_eq!(PLUGIN_CONSENT.resolve(Some(2), 2), 0, "unknown answer");
         assert_eq!(PLUGIN_CONSENT.resolve(Some(1), 2), 1, "Turn On");
+    }
+
+    #[cfg(any(windows, target_os = "linux"))]
+    #[test]
+    fn plugin_transport_returns_one_hop_and_caps_the_body() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::TcpListener;
+        fn exchange(method: &str, reply: &'static str) -> Option<plugins::fetch::Response> {
+            let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+            let url = format!("http://{}/fixture", listener.local_addr().unwrap());
+            listener.set_nonblocking(true).unwrap();
+            let server = std::thread::spawn(move || {
+                let deadline = Instant::now() + Duration::from_secs(5);
+                let mut stream = loop {
+                    if let Ok((stream, _)) = listener.accept() {
+                        break stream;
+                    }
+                    assert!(Instant::now() < deadline);
+                    std::thread::sleep(Duration::from_millis(10));
+                };
+                stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+                let mut reader = BufReader::new(&stream);
+                let mut line = String::new();
+                while reader.read_line(&mut line).unwrap() > 0 && line != "\r\n" {
+                    line.clear();
+                }
+                stream.write_all(reply.as_bytes()).unwrap();
+            });
+            let result = openarc_native::plugin_request(method, &url, &[], None, 4);
+            server.join().unwrap();
+            result
+        }
+        let (status, headers, _) =
+            exchange("GET", "HTTP/1.1 302 Found\r\nLocation: /next\r\nContent-Length: 0\r\n\r\n").unwrap();
+        assert_eq!(status, 302);
+        assert!(headers.contains(&("location".into(), "/next".into())));
+        assert!(exchange("HEAD", "HTTP/1.1 200 OK\r\nContent-Length: 99\r\n\r\n").unwrap().2.is_empty());
+        assert_eq!(exchange("GET", "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\ntest").unwrap().2, b"test");
+        assert!(exchange("GET", "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\ntests").is_none());
+    }
+
+    #[test]
+    fn encoded_fetch_result_must_fit_one_complete_line() {
+        let data = json!({"body": "\n".repeat(15), "headers":{"x":"test"}});
+        let line = encode_fetch_reply(23, data.clone(), 512).unwrap();
+        assert!(line.ends_with(b"\n"));
+        assert!(encode_fetch_reply(23, data.clone(), line.len()).is_ok());
+        assert!(encode_fetch_reply(23, data, line.len() - 1).is_err());
     }
 
     #[test]

@@ -23,6 +23,8 @@
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
+pub mod fetch;
+
 /// Events a plugin may decide on before the browser acts: cancel, or open another address.
 pub const DECIDE_HOOKS: &[&str] = &["tab.opening", "link.opening"];
 pub const STATE_EVENTS: &[&str] = &["tabs", "navigation"];
@@ -551,21 +553,8 @@ pub fn check_request(manifest: CorePluginManifest, method: String, params: Strin
         }
         "net.fetch" => {
             let url = params.get("url").and_then(Value::as_str).unwrap_or_default();
-            let host = url
-                .strip_prefix("https://")
-                .or_else(|| url.strip_prefix("http://"))
-                .map(|rest| rest.split(['/', '?', '#']).next().unwrap_or(""))
-                .map(|authority| authority.rsplit_once('@').map_or(authority, |(_, host)| host))
-                .map(|authority| authority.split(':').next().unwrap_or(""))
-                .unwrap_or_default();
-            if host.is_empty() {
-                verdict(false, "net.fetch takes an http or https address")
-            } else {
-                verdict(
-                    host_allowed(&permissions.network, host),
-                    &format!("net.fetch: {host} isn't in permissions.network"),
-                )
-            }
+            let allowed = url::Url::parse(url).is_ok_and(|url| fetch::allowed(&permissions.network, &url));
+            verdict(allowed, "net.fetch needs an HTTP(S) address in permissions.network")
         }
         _ => verdict(false, &format!("{method} isn't something a plugin can ask for")),
     }

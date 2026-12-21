@@ -94,6 +94,8 @@ pub fn control_down() -> Option<bool> {
     None
 }
 mod http;
+#[cfg(any(windows, target_os = "linux"))]
+pub use http::plugin_request;
 pub use http::{download, stream_request};
 #[cfg(windows)]
 pub use windows::{is_active_popup, reclaim_activation, show_page_preserving_popup, take_keyboard};

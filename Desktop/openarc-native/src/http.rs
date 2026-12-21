@@ -9,8 +9,53 @@
 const CONNECT_TIMEOUT_SECONDS: i32 = 20;
 const TOTAL_TIMEOUT_SECONDS: i32 = 30;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
+type Response = (u16, Vec<(String, String)>, Vec<u8>);
+
+#[cfg(any(windows, target_os = "linux"))]
 pub fn request(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&[u8]>) -> Option<(u16, Vec<u8>)> {
+    exchange(method, url, headers, body, None).map(|(status, _, data)| (status, data))
+}
+
+/// One HTTP exchange for the plugin broker. Never follow a redirect inside the transport.
+/// Only the browser can approve the next address against the manifest.
+#[cfg(any(windows, target_os = "linux"))]
+pub fn plugin_request(
+    method: &str,
+    url: &str,
+    headers: &[(String, String)],
+    body: Option<&[u8]>,
+    limit: usize,
+) -> Option<Response> {
+    let fields: Vec<_> = headers.iter().map(|(name, value)| (name.as_str(), value.as_str())).collect();
+    exchange(method, url, &fields, body, Some(limit))
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+const HEADER_LIMIT: usize = 64 * 1024;
+
+#[cfg(any(windows, target_os = "linux"))]
+fn response_fields(raw: &str) -> Vec<(String, String)> {
+    let mut fields = Vec::new();
+    for line in raw.lines() {
+        if line.starts_with("HTTP/") {
+            // Interim responses and proxy handshakes precede the final status line.
+            fields.clear();
+        } else if let Some((name, value)) = line.split_once(':') {
+            fields.push((name.trim().to_ascii_lowercase(), value.trim().to_owned()));
+        }
+    }
+    fields
+}
+
+#[cfg(windows)]
+fn exchange(
+    method: &str,
+    url: &str,
+    headers: &[(&str, &str)],
+    body: Option<&[u8]>,
+    limit: Option<usize>,
+) -> Option<Response> {
     use std::ffi::c_void;
 
     use windows_sys::Win32::Networking::WinHttp::*;
@@ -99,6 +144,12 @@ pub fn request(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&
         if request.0.is_null() {
             return None;
         }
+        if limit.is_some() {
+            let disabled = WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_AUTHENTICATION | WINHTTP_DISABLE_COOKIES;
+            if WinHttpSetOption(request.0, WINHTTP_OPTION_DISABLE_FEATURE, (&disabled as *const u32).cast(), 4) == 0 {
+                return None;
+            }
+        }
         let lines: String = headers.iter().map(|(name, value)| format!("{name}: {value}\r\n")).collect();
         let lines = wide(&lines);
         let (data, length) = body.map_or((std::ptr::null(), 0), |body| (body.as_ptr().cast(), body.len() as u32));
@@ -120,6 +171,24 @@ pub fn request(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&
         {
             return None;
         }
+        let fields = if limit.is_some() {
+            let mut raw = vec![0u16; HEADER_LIMIT / 2];
+            let mut bytes = HEADER_LIMIT as u32;
+            if WinHttpQueryHeaders(
+                request.0,
+                WINHTTP_QUERY_RAW_HEADERS_CRLF,
+                std::ptr::null(),
+                raw.as_mut_ptr().cast(),
+                &mut bytes,
+                std::ptr::null_mut(),
+            ) == 0
+            {
+                return None;
+            }
+            response_fields(&String::from_utf16_lossy(&raw[..bytes as usize / 2]))
+        } else {
+            Vec::new()
+        };
         let mut answer = Vec::new();
         loop {
             let mut available = 0u32;
@@ -130,19 +199,29 @@ pub fn request(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&
                 break;
             }
             let start = answer.len();
-            answer.resize(start + available as usize, 0);
+            let end = start.checked_add(available as usize)?;
+            if limit.is_some_and(|max| end > max) {
+                return None;
+            }
+            answer.resize(end, 0);
             let mut read = 0u32;
             if WinHttpReadData(request.0, answer[start..].as_mut_ptr().cast(), available, &mut read) == 0 {
                 return None;
             }
             answer.truncate(start + read as usize);
         }
-        Some((status as u16, answer))
+        Some((status as u16, fields, answer))
     }
 }
 
 #[cfg(target_os = "linux")]
-pub fn request(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&[u8]>) -> Option<(u16, Vec<u8>)> {
+fn exchange(
+    method: &str,
+    url: &str,
+    headers: &[(&str, &str)],
+    body: Option<&[u8]>,
+    limit: Option<usize>,
+) -> Option<Response> {
     use std::ffi::{CString, c_char, c_int, c_long, c_void};
 
     let curl = curl::library()?;
@@ -151,13 +230,21 @@ pub fn request(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&
         headers.iter().filter_map(|(name, value)| CString::new(format!("{name}: {value}")).ok()).collect();
     // An empty value asks for every encoding libcurl decodes.
     let encodings = c"";
-    let mut answer: Vec<u8> = Vec::new();
-
-    extern "C" fn write(data: *const c_char, size: usize, count: usize, answer: *mut c_void) -> usize {
-        let length = size * count;
-        // SAFETY: libcurl hands `length` readable bytes and the `Vec` given as its write data.
+    struct Sink {
+        bytes: Vec<u8>,
+        max: usize,
+    }
+    let mut answer = Sink { bytes: Vec::new(), max: limit.unwrap_or(usize::MAX) };
+    let mut raw = Sink { bytes: Vec::new(), max: HEADER_LIMIT };
+    extern "C" fn write(data: *const c_char, size: usize, count: usize, context: *mut c_void) -> usize {
+        let Some(length) = size.checked_mul(count) else { return 0 };
+        // SAFETY: libcurl supplies readable bytes and the matching, live Sink for this callback.
         unsafe {
-            (*answer.cast::<Vec<u8>>()).extend_from_slice(std::slice::from_raw_parts(data.cast::<u8>(), length));
+            let sink = &mut *context.cast::<Sink>();
+            if length == 0 || length > sink.max - sink.bytes.len() {
+                return 0;
+            }
+            sink.bytes.extend_from_slice(std::slice::from_raw_parts(data.cast::<u8>(), length));
         }
         length
     }
@@ -182,7 +269,19 @@ pub fn request(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&
         set(handle, curl::OPT_TIMEOUT, TOTAL_TIMEOUT_SECONDS as c_long);
         set(handle, curl::OPT_ACCEPT_ENCODING, encodings.as_ptr());
         set(handle, curl::OPT_WRITEFUNCTION, write as extern "C" fn(*const c_char, usize, usize, *mut c_void) -> usize);
-        set(handle, curl::OPT_WRITEDATA, (&mut answer as *mut Vec<u8>).cast::<c_void>());
+        set(handle, curl::OPT_WRITEDATA, (&mut answer as *mut Sink).cast::<c_void>());
+        if limit.is_some() {
+            // A fresh easy handle has no cookie store, auth credentials or redirect following.
+            set(
+                handle,
+                curl::OPT_HEADERFUNCTION,
+                write as extern "C" fn(*const c_char, usize, usize, *mut c_void) -> usize,
+            );
+            set(handle, curl::OPT_HEADERDATA, (&mut raw as *mut Sink).cast::<c_void>());
+            if method.as_bytes() == b"HEAD" {
+                set(handle, curl::OPT_NOBODY, 1 as c_long);
+            }
+        }
         if let Some(body) = body {
             set(handle, curl::OPT_POSTFIELDSIZE_LARGE, body.len() as i64);
             set(handle, curl::OPT_POSTFIELDS, body.as_ptr());
@@ -193,7 +292,8 @@ pub fn request(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&
         (curl.slist_free_all)(list);
         (curl.easy_cleanup)(handle);
         let status: c_int = status as c_int;
-        (performed == 0 && status > 0).then(|| (status as u16, answer))
+        (performed == 0 && status > 0)
+            .then(|| (status as u16, response_fields(&String::from_utf8_lossy(&raw.bytes)), answer.bytes))
     }
 }
 
@@ -614,6 +714,9 @@ mod curl {
     use std::ffi::{c_char, c_int, c_long, c_void};
     use std::sync::OnceLock;
 
+    pub const OPT_NOBODY: c_int = 44;
+    pub const OPT_HEADERDATA: c_int = 10029;
+    pub const OPT_HEADERFUNCTION: c_int = 20079;
     pub const OPT_WRITEDATA: c_int = 10001;
     pub const OPT_URL: c_int = 10002;
     pub const OPT_TIMEOUT: c_int = 13;
