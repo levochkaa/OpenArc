@@ -795,9 +795,10 @@ opened in the correct window in all these cases.
 
 In b40903fff the GTK bridge converts widget coordinates to device pixels and the
 shell converts those pixels to points using the owning window's scale. The Rust
-test covers 1×, 1.5× and 2×. A live rerun is pending after a WSL disk I/O error.
-Repeat with GDK_SCALE=2 as well and check the child window against the page
-holder, including the lower right corner.
+test covers 1×, 1.5× and 2×. After the WSL restart, all nine WebKitGTK
+runs on da65fae34 put the menu at the pointer. A separate test with
+`GDK_SCALE=2` exposed clipping of the right and bottom edges. See the
+scaled page checks below.
 
 The engine restart test on b1645190a logged BadWindow. Its final assertion
 could pass on a failed X11 query. After a4ba3909d require the restored PID
@@ -902,9 +903,8 @@ longer open. Revisit Green, navigate away and repeat its search.
 The shell retires pending Chromium rows when the profile database changes.
 An unrelated write can temporarily hide a pending visit until Chromium
 commits it. The core checks rollback journals, WAL and an exclusively locked
-database. These are fixture tests. The isolated Windows checks below exercise suggestion removal and navigation.
-Deletion through Chromium's own History interface still needs a rerun on
-Windows and Linux.
+database. The later Chromium History checks below include confirmation,
+cancellation and a new visit after reopening the browser on all three systems.
 
 Two of the previously skipped Peek motion tests failed when their original
 recordings were supplied. The input and motion dictionaries still used the
@@ -935,7 +935,7 @@ These checks do not establish simultaneous operation of two live engines
 or clear-all behavior. The Windows tests used a private desktop, posted
 keys at 150% and PrintWindow. A black margin around a separately captured
 popup needs inspection on a composited desktop. WSL reset the SSH connection
-before login. Earlier Linux results do not cover the new shared history code.
+before login on this run. See the subsequent Linux checks below.
 
 ### Imported search results with a locked History database · 21 December 2026
 
@@ -955,11 +955,89 @@ give one local visit. A title change should leave the count unchanged.
 The macOS tests used isolated copies of a signed Full build. The Windows
 tests used a private desktop. The original binaries matched their SHA-256
 records after the runs. This covers a synthetic lock in one profile.
-Concurrent live engines, the latest Linux build, Windows ARM64, Intel Macs
-and earlier macOS versions still need separate checks.
+Concurrent live engines, Windows ARM64, Intel Macs and earlier macOS
+versions still need separate checks.
 
 On macOS 26.7.1 arm64 all three engines passed the eight selected smoke
 checks each, including navigation, title changes, isolation and stability.
 The initial window matched the saved image. The eight suggestion steps
 had no reference. Inspect selection and removal visually when replaying
 them. No reference was replaced.
+
+### Scaled pages and input · 21 December 2026
+
+Run `script/gpui_shell/linux_check.py --engine=webkit --gtk-scale=2 window webview-active webview-page webview-geometry find-matches find-matches-closed`
+and repeat at the default scale. Only compare visible GTK pages. Unmapped
+tabs can retain a large window inside a 1×1 placeholder. That caused a
+false failure in the first geometry check.
+
+| System and build | Reproduction | Observation |
+| --- | --- | --- |
+| Ubuntu 22.04 x86_64, WSL2, da65fae34, KWin over Xvfb and headless Weston with XWayland | Set Xft.dpi to 192, GDK_SCALE to 2 and GDK_DPI_SCALE to 0.5. Open a page with a border and click near the lower right. | GTK created a 2408×1672 page inside a 1204×836 holder. Two borders and the corner event were missing. |
+| Same environments, 85d3dd142 | Repeat on WebKitGTK, then use the link menu to open a second window. | The page reported 602×418 CSS pixels at 2×. All borders and the corner event returned. Menu and pointer were both at (1008, 397). Red stayed in the original window and Blue opened in the new one. Both six-step driver runs passed. Chromium opened its menu one device pixel below the click. |
+| Xvfb, Chromium, 85d3dd142 | Open, type into and dismiss the command bar. Compose Korean with DevTools and enter nihao through IBus Pinyin. Press Space. | All nine steps passed. The first run checked the caret against approximate window bounds. The committed text was 한你好. |
+| Xvfb, Chromium, 215f02115 with driver 9cf4846f1 | Repeat with the textarea bounds calculated from the page frame, display scale and window origin. | All nine steps passed. During composition IBus reported (529, 121) inside the field (462.2–1023.2, 112.2–364.2). Input committed as 한你好. |
+
+The driver rejects relative coordinates and records the last absolute
+position during composition. This checks that the reported position is
+inside the field. Exact placement after each keystroke, a physical IME
+and native Wayland remain untested here.
+
+In two trials on unmanaged Xvfb, sending Ctrl+Q immediately on focus
+left the restored process running. Neither trial recorded a quit dialog. On 215f02115
+the test clicks the restored fixture, waits for focus below the window's
+direct children, checks the prompt's PID and clicks Quit inside it.
+Three consecutive runs restored both tabs exactly once and confirmed
+that the PID and window disappeared. One still logged an X11 BadWindow.
+Four more runs with per-command diagnostics did not reproduce that message.
+The exit code of the relaunched process is unknown. The test checks its absence.
+
+### Profiles and History after reopening · 21 December 2026
+
+* 672a2daaf keeps the saved profile order and consistently sorts additional
+  folders discovered on disk. Before the fix, APFS and Linux tmpfs produced
+  different orders. All 613 regular core tests and two separate 50,000-URL
+  measurements passed on each. Windows 11 x64 ran all six profile tests
+  across two filesystems. Two SQLite tests failed with SQLITE_BUSY on the
+  WSL share and passed on local NTFS.
+* On Chromium, visit Green and Blue, select Green in History, cancel once
+  and confirm on the second attempt. Quit, inspect SQLite, reopen and
+  search for both entries. Visit Green again and quit. On Windows 11 x64
+  at 150% (da65fae34 and 85d3dd142), KWin on Xvfb (85d3dd142) and macOS 26.7.1
+  arm64 (85d3dd142), Green was absent after the first exit and had one
+  visit after the second. Blue remained. Windows used a private desktop
+  with posted input. Linux used xdotool. Both recorded exit code zero
+  twice. On macOS the background test waited for both PIDs to disappear.
+* On WebKitGTK at 85d3dd142, query the import-only title explicitly before
+  taking the exclusive lock. The unfiltered list omits it. One visit
+  was counted during and after the lock. The dated control reached eight
+  and then nine visits. The original SQLite row still held seven after exit.
+  The process mapped WebKitGTK and did not load the Chromium shell.
+
+### Signed Full build 85d3dd142 · macOS 26.7.1 arm64
+
+The original bundle passed strict signature verification. The smoke
+copies were re-signed under separate bundle IDs. SHA-256 checks covered
+the launcher, shell and both bundled engines before and after each run.
+
+| Engine | Pass | Warn | Skip | Fail |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium | 30 | 2 | 0 | 0 |
+| WebKit | 23 | 2 | 7 | 0 |
+| Ladybird | 25 | 1 | 6 | 0 |
+
+No launch prompt was seen. Each run lacked a later system prompt that
+would establish a first decision. Chromium delivered the test notification
+after site consent. Passkeys on Chromium and WebKit still require a copy
+with the keychain group. The skipped cases cover extension access and
+popups, the built-in blocker fixture, Cast, screen sharing and translation,
+plus site notification consent on WebKit.
+
+In two separate upgrades from 0.5.14 (36), start on the matching Full
+or WebKit edition. Create two Spaces, six tabs including two pins, and
+an empty Reading folder. Select Orange. Quit, replace the isolated app
+with the new Full build and open the same profile twice. The Chromium
+and WebKit runs each passed 21 checks. Tab IDs and order, placement,
+folder records, Space identities and colors survived both launches.
+Orange stayed readable and Work showed Gray. This tests profile migration.
+The updater and the user's installation were outside these two runs.
