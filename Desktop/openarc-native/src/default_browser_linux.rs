@@ -94,8 +94,8 @@ pub fn is_default() -> bool {
     default_application("x-scheme-handler/https").is_some_and(|name| name == DESKTOP_FILE)
 }
 
-/// `text` with `[Default Applications]` naming `desktop_file` for each of [`TYPES`], the rest kept.
-fn with_defaults(text: &str, desktop_file: &str) -> String {
+/// `text` with `[Default Applications]` naming `desktop_file` for the given web types, the rest kept.
+fn with_defaults(text: &str, desktop_file: &str, types: &[&str]) -> String {
     let mut lines: Vec<String> = Vec::new();
     let mut section: Option<usize> = None;
     let mut in_defaults = false;
@@ -106,12 +106,12 @@ fn with_defaults(text: &str, desktop_file: &str) -> String {
             if in_defaults {
                 section = Some(lines.len());
             }
-        } else if in_defaults && trimmed.split_once('=').is_some_and(|(key, _)| TYPES.contains(&key.trim())) {
+        } else if in_defaults && trimmed.split_once('=').is_some_and(|(key, _)| types.contains(&key.trim())) {
             continue;
         }
         lines.push(line.to_owned());
     }
-    let entries = TYPES.iter().map(|mime| format!("{mime}={desktop_file};"));
+    let entries = types.iter().map(|mime| format!("{mime}={desktop_file};"));
     match section {
         Some(index) => {
             lines.splice(index + 1..index + 1, entries);
@@ -256,14 +256,41 @@ pub fn make_default_to(desktop_file: &str) {
 fn set_handlers(desktop_file: &str) {
     run("xdg-settings", &["set", "default-web-browser", desktop_file]);
     if current_browser().as_deref() != Some(desktop_file) {
-        let file = config_home().join("mimeapps.list");
-        let text = match std::fs::read_to_string(&file) {
+        set_user_handlers(&config_home(), mimeapps_files(), desktop_file);
+    }
+}
+
+/// A desktop-specific default wins over the generic file. Change each association in
+/// the first user file that controls it, leaving other desktops and system files alone.
+fn set_user_handlers(config: &Path, files: Vec<PathBuf>, desktop_file: &str) {
+    let generic = config.join("mimeapps.list");
+    let mut remaining = TYPES.to_vec();
+    for path in files {
+        if path.parent() != Some(config) || remaining.is_empty() {
+            break;
+        }
+        let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
             Err(_) => return,
         };
-        std::fs::create_dir_all(config_home()).ok();
-        std::fs::write(&file, with_defaults(&text, desktop_file)).ok();
+        let mut changes = Vec::new();
+        remaining.retain(|&mime| {
+            let current = default_in(&text, mime);
+            if current.is_none() && path != generic {
+                return true;
+            }
+            if current.as_deref() != Some(desktop_file) {
+                changes.push(mime);
+            }
+            false
+        });
+        if !changes.is_empty() && std::fs::create_dir_all(config).is_ok() {
+            std::fs::write(&path, with_defaults(&text, desktop_file, &changes)).ok();
+        }
+        if path == generic {
+            break;
+        }
     }
 }
 
@@ -380,15 +407,40 @@ mod tests {
     fn defaults_replace_the_types_and_keep_the_rest() {
         let text = "[Default Applications]\nx-scheme-handler/https=firefox.desktop;\nimage/png=eog.desktop;\n\n\
                     [Added Associations]\ntext/html=firefox.desktop;\n";
-        let written = with_defaults(text, "openarc.desktop");
+        let written = with_defaults(text, "openarc.desktop", TYPES);
         for mime in TYPES {
             assert_eq!(default_in(&written, mime).as_deref(), Some("openarc.desktop"), "{mime}");
         }
         assert_eq!(default_in(&written, "image/png").as_deref(), Some("eog.desktop"));
         assert!(written.contains("[Added Associations]\ntext/html=firefox.desktop;"));
         assert_eq!(written.matches("x-scheme-handler/https=").count(), 1, "{written}");
-        let fresh = with_defaults("", "openarc.desktop");
+        let fresh = with_defaults("", "openarc.desktop", TYPES);
         assert!(fresh.starts_with("[Default Applications]\n"), "{fresh}");
+    }
+
+    #[test]
+    fn a_desktop_override_wins_even_after_setting_the_generic_default() {
+        let config = std::env::temp_dir().join(format!("openarc-mime-{}", std::process::id()));
+        std::fs::create_dir(&config).unwrap();
+        let gnome = config.join("gnome-mimeapps.list");
+        let kde = config.join("kde-mimeapps.list");
+        let generic = config.join("mimeapps.list");
+        let old = "[Default Applications]\nx-scheme-handler/https=other.desktop;\nimage/png=viewer.desktop;\n";
+        std::fs::write(&gnome, old).unwrap();
+        std::fs::write(&kde, old).unwrap();
+        let files = vec![gnome.clone(), kde.clone(), generic.clone()];
+        for handler in [DESKTOP_FILE, "other.desktop"] {
+            set_user_handlers(&config, files.clone(), handler);
+            for mime in TYPES {
+                let actual = files.iter().find_map(|file| default_in(&std::fs::read_to_string(file).unwrap(), mime));
+                assert_eq!(actual.as_deref(), Some(handler));
+            }
+            let text = std::fs::read_to_string(&gnome).unwrap();
+            assert_eq!(default_in(&text, "image/png").as_deref(), Some("viewer.desktop"));
+            assert_eq!(default_in(&text, "text/html"), None);
+            assert_eq!(std::fs::read_to_string(&kde).unwrap(), old);
+        }
+        std::fs::remove_dir_all(config).unwrap();
     }
 
     #[test]
@@ -428,9 +480,9 @@ mod tests {
     #[test]
     fn becoming_the_default_browser_keeps_the_pdf_viewer() {
         let old = "[Default Applications]\napplication/pdf=viewer.desktop;\n";
-        let written = with_defaults(old, DESKTOP_FILE);
+        let written = with_defaults(old, DESKTOP_FILE, TYPES);
         assert_eq!(default_in(&written, "application/pdf").as_deref(), Some("viewer.desktop"));
-        assert!(!with_defaults("", DESKTOP_FILE).contains("application/pdf"));
+        assert!(!with_defaults("", DESKTOP_FILE, TYPES).contains("application/pdf"));
         assert!(!TYPES.contains(&MAILTO));
     }
 }
