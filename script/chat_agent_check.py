@@ -6,6 +6,7 @@ Support/ChatAgent/extensions/openarc-chat.ts), against script/gpui_shell/chat_st
 
   answer    a message the stand-in answers in words
   page      show_html, the extension's own tool
+  path      read a file whose name begins with @ and contains a Unicode space
   command   bash, which waits for the extension's question; the check answers Allow
   apps      Cua Driver, when installed: tool_search loads its window list, the question comes, the check answers
             Allow in This Chat, and the driver lists the windows (only their titles reach the stand-in)
@@ -172,10 +173,14 @@ def main() -> int:
         raise SystemExit(f"error: no pi at {pi}; install it from the chat, or pass --pi")
     version = subprocess.run([str(pi), "--version"], capture_output=True, text=True, timeout=60).stdout.strip()
     computer = None if args.no_computer else args.computer or cua_driver()
-    folder = Path(tempfile.mkdtemp(prefix="openarc-chat-check-"))
+    folder = Path(tempfile.mkdtemp(prefix="openarc-chat-check-")).resolve()
     port = free_port()
     for name in ("Agent", "Conversations", "Files"):
         (folder / name).mkdir()
+    literal = "@meeting\u3000notes.txt"
+    (folder / "Files" / literal).write_text("literal file")
+    (folder / "Files" / "@meeting notes.txt").write_text("plain space")
+    (folder / "Files" / "meeting notes.txt").write_text("plain name")
     (folder / "Agent/models.json").write_text(json.dumps({"providers": {"stub": {
         "baseUrl": f"http://127.0.0.1:{port}/v1", "api": "openai-completions", "apiKey": "stub",
         "models": [{"id": "stub-model", "name": "Stub Model"}],
@@ -208,6 +213,9 @@ def main() -> int:
             scenario("page", "Please show the bars", "Allow", lambda seen: (
                 [] if "show_html" in seen["tools"] and seen["results"] and "Shown" in seen["results"][-1]
                 else [f"tools {seen['tools']}, results {seen['results']}"])),
+            scenario("path", f"Please read {literal}", "Don't Allow", lambda seen: (
+                [] if seen["tools"] == ["read"] and not seen["questions"] and seen["results"] == ["literal file"]
+                else [f"tools {seen['tools']}, questions {seen['questions']}, results {seen['results']}"])),
             scenario("command", "Please run echo parity", "Allow", lambda seen: [
                 *([] if any(q.startswith(f"Run a command on this {MACHINE}?") for q in seen["questions"])
                   else [f"no command question in {seen['questions']}"]),

@@ -27,7 +27,7 @@ The agent's tools:
 
 - `script/pi_watch.py pin <version>` moves a checkout to a release: `VERSION` and the six archives in `release.rs`, the Mac's two in `BrowserChatAgentRelease.current`, and pi's and Bun's versions in `Credits.html`. Checksums come from the release's `SHA256SUMS`, checked against GitHub's digests.
 - `script/pi_watch.py stage <version>` puts the Mac build in `~/Library/Application Support/OpenArc/ChatAgent/pi-<version>` beside the installed releases, as the app installs it, for an isolated copy to run. Downloads are kept in `~/Library/Caches/OpenArc-Automation/pi`.
-- `script/chat_agent_check.py` runs a pi release with the worktree's extension against `script/gpui_shell/chat_stub.py`, without the app: an answer, `show_html`, a command behind its question and, with Cua Driver installed, its window list behind its question.
+- `script/chat_agent_check.py` runs a pi release with the worktree's extension against `script/gpui_shell/chat_stub.py`, without the app: an answer, `show_html`, a file read that preserves a leading `@` and a Unicode space, a command that asks for permission and, with Cua Driver installed, a request to list windows.
 
 The state, with the current update, its thread and every attempt, is `~/Library/Application Support/OpenArc-Automation/pi-update.json`; a lock keeps two ticks from starting two threads. The log is `~/Library/Logs/OpenArc-Automation/pi-update.log`.
 

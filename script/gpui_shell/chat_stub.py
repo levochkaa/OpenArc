@@ -6,7 +6,7 @@ lightest model of its list (`gpt-6-luna`) at low reasoning with the sign-in's to
 sorts the tabs by what their titles end with, and other tasks answer in their shape (a summary after a lead-in Max
 drops). The first answer to a conversation calls the browser's `browser_open` tool with the address after
 "open " in the person's message, `show_html` with a small chart for "show ", the shell with the command after
-"run ", or, for "apps", `tool_search` for Cua Driver's window list and then
+"run ", `read` for "read ", or, for "apps", `tool_search` for Cua Driver's window list and then
 `mcp__computer__list_windows` once loaded; once the tool's result is in, it answers
 in words, quoting the result's first line. Nothing here reaches the network.
 
@@ -171,6 +171,13 @@ class Handler(BaseHTTPRequestHandler):
             chunk({"role": "assistant", "content": None, "tool_calls": [{
                 "index": 0, "id": "call_stub_show", "type": "function",
                 "function": {"name": "show_html", "arguments": json.dumps({"title": "Parity bars", "html": page})},
+            }]})
+            chunk({}, "tool_calls")
+        elif content.startswith("Please read ") and "read" in tools and not tool_results:
+            path = content.removeprefix("Please read ")
+            chunk({"role": "assistant", "content": None, "tool_calls": [{
+                "index": 0, "id": "call_stub_read", "type": "function",
+                "function": {"name": "read", "arguments": json.dumps({"path": path})},
             }]})
             chunk({}, "tool_calls")
         elif "run " in content and ({"bash", "powershell"} & tools) and not tool_results:

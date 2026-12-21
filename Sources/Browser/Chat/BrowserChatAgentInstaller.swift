@@ -11,18 +11,18 @@ import Foundation
 struct BrowserChatAgentRelease: Equatable {
     /// The build for the slice that runs: the app is universal, and an Intel Mac cannot run the arm64 build.
     static let current: BrowserChatAgentRelease = {
-        let version = "1.10.0"
+        let version = "1.11.0"
         #if arch(arm64)
         let (asset, sha256, size) = (
             "pi-darwin-arm64.tar.gz",
-            "f62b267c3f5a47b5cf2c560f883b599f530be1729e5a33b4df4769e9b32b1f8f",
-            Int64(48_220_918),
+            "44628583b354ea6ed3652befc8fbedffdea637086cd845d2e10e8347f2436621",
+            Int64(48_239_450),
         )
         #else
         let (asset, sha256, size) = (
             "pi-darwin-x64.tar.gz",
-            "ef00212bb6347f81c9c0ab1fde4d07ba958ffb26078e07e6c6202ab1907fe4e6",
-            Int64(50_728_611),
+            "7a3dd4a2cc6ff92cca33553004b7137ed085c014eb6df0e902f9d0fe046f72ef",
+            Int64(50_744_902),
         )
         #endif
         return BrowserChatAgentRelease(
