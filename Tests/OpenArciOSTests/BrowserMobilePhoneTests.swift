@@ -1052,6 +1052,24 @@ private func barHidden(
     #expect(!commits(115, 810))
 }
 
+@MainActor @Test func tabMenuBelongsOnlyToTheGridAndKeepsItsCloseGlyph() throws {
+    let view = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+    view.setEntries([.init(id: "one", title: "Page", urlString: "")], focus: 0)
+    let scroll = try #require(view.subviews.compactMap { $0 as? UIScrollView }.first)
+    func menus() -> [UIContextMenuInteraction] { scroll.interactions.compactMap { $0 as? UIContextMenuInteraction } }
+    #expect(menus().isEmpty)
+    view.setGrid(true, animated: false)
+    #expect(menus().count == 1)
+    let card = try #require(view.card(for: "one"))
+    let preview = card.previewCopy()
+    #expect(preview.showsClose)
+    #expect(!card.previewCopy(movingLivePicture: true).showsClose)
+    view.setGrid(false, animated: false)
+    #expect(menus().isEmpty)
+    view.setGrid(true, animated: false)
+    #expect(menus().count == 1)
+}
+
 @MainActor @Test func gridCloseRetainsSurvivingPreviewsAndFillsTheGap() throws {
     let view = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
     let entries = (0..<5).map { BrowserMobileTabSwitcherView.Entry(id: String($0), title: "", urlString: "") }

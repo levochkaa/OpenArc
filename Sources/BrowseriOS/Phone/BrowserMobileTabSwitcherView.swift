@@ -1,5 +1,6 @@
 // BrowserMobileTabSwitcherView.swift
 
+import CoreImage
 import UIKit
 
 // MARK: - BrowserMobileTabSwitcherView
@@ -80,6 +81,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     private var revealFocus = false
     private let cardsLayer = UIView()
     private let scroller = UIScrollView()
+    private lazy var gridMenu = UIContextMenuInteraction(delegate: self)
     private var cards = [String: Card]()
     private weak var liftGesture: UIPanGestureRecognizer?
     private var liftedCard: Card?
@@ -136,7 +138,6 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         scroller.backgroundColor = .clear
         scroller.isAccessibilityElement = false
         addSubview(scroller)
-        scroller.addInteraction(UIContextMenuInteraction(delegate: self))
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
         scroller.addGestureRecognizer(tap)
         let lift = UIPanGestureRecognizer(target: self, action: #selector(lifted(_:)))
@@ -433,6 +434,8 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             liftGesture?.isEnabled = true
         }
         isGrid = enabled
+        if enabled { scroller.addInteraction(gridMenu) }
+        else { scroller.removeInteraction(gridMenu) }
         revealFocus = enabled
         scroller.alwaysBounceHorizontal = !enabled
         scroller.alwaysBounceVertical = enabled
@@ -897,6 +900,25 @@ extension BrowserMobileTabSwitcherView {
         /// The icon's distance from the card's left edge.
         private static let headerInset: CGFloat = 18
         private static let shadowOpacity: Float = 0.22
+        private static let closeGlyph = UIImage(
+            systemName: "xmark.circle.fill",
+            withConfiguration:
+            UIImage.SymbolConfiguration(paletteColors: [.white, UIColor.black.withAlphaComponent(0.66)]),
+        )
+
+        /// Blur just the symbol, leaving the page sharp. Render once with room
+        /// for the blur to extend past the circle.
+        private static let blurredCloseGlyph: UIImage? = {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 2
+            let size = CGSize(width: 55, height: 55)
+            let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                closeGlyph?.draw(in: CGRect(x: 14, y: 14, width: 27, height: 27))
+            }
+            guard let source = CIImage(image: image) else { return closeGlyph }
+            let blurred = source.applyingGaussianBlur(sigma: 5 * image.scale).cropped(to: source.extent)
+            return UIImage(ciImage: blurred, scale: image.scale, orientation: .up)
+        }()
 
         // MARK: Internal
 
@@ -963,7 +985,7 @@ extension BrowserMobileTabSwitcherView {
 
         fileprivate let clip = UIView()
 
-        fileprivate let closeIcon = UIImageView(image: UIImage(systemName: "xmark.circle.fill"))
+        fileprivate let closeIcon = UIImageView(image: Card.closeGlyph)
 
         /// White for a card without a picture. The clip itself stays clear: a
         /// white clip shows as a hairline along the picture's edge when it
@@ -1016,13 +1038,9 @@ extension BrowserMobileTabSwitcherView {
             privateGlyph.tintColor = UIColor(white: 1, alpha: 0.75)
             privateGlyph.contentMode = .center
             privateGlyph.isHidden = true
-            closeIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(paletteColors: [
-                .white,
-                UIColor.black.withAlphaComponent(0.66),
-            ])
             closeIcon.alpha = 0
             closeIcon.contentMode = .scaleAspectFit
-            addSubview(closeIcon)
+            clip.addSubview(closeIcon)
             header.addSubview(icon)
             header.addSubview(privateGlyph)
             header.addSubview(titleLabel)
@@ -1110,7 +1128,14 @@ extension BrowserMobileTabSwitcherView {
         func previewCopy(movingLivePicture: Bool = false) -> Card {
             let copy = Card()
             if let entry { copy.show(entry) }
-            copy.titleAlpha = 0
+            // The caption stays in the grid. The close glyph travels with the
+            // preview, except during a page zoom which animates it separately.
+            copy.header.isHidden = true
+            if !movingLivePicture {
+                copy.gridShare = gridShare
+                copy.closeIcon.image = Self.blurredCloseGlyph
+                copy.closeIcon.contentMode = .center
+            }
             copy.crop = crop
             copy.picture = picture
             if let livePicture {
@@ -1145,7 +1170,6 @@ extension BrowserMobileTabSwitcherView {
 
         fileprivate func setPreviewHidden(_ hidden: Bool) {
             clip.isHidden = hidden
-            closeIcon.isHidden = hidden
             setShadowShown(!hidden)
         }
 
@@ -1204,7 +1228,7 @@ extension BrowserMobileTabSwitcherView: UIContextMenuInteractionDelegate {
     func contextMenuInteraction(
         _ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint,
     ) -> UIContextMenuConfiguration? {
-        guard !holdsCards, let point = interaction.view?.convert(location, to: self),
+        guard isGrid, !holdsCards, let point = interaction.view?.convert(location, to: self),
               let index = entryIndex(at: point),
               cardFrame(index: index, position: position).contains(point) else { return nil }
         stopSettle()
@@ -1235,13 +1259,35 @@ extension BrowserMobileTabSwitcherView: UIContextMenuInteractionDelegate {
         _: UIContextMenuInteraction, configuration: UIContextMenuConfiguration,
         highlightPreviewForItemWithIdentifier _: any NSCopying,
     ) -> UITargetedPreview? {
-        guard let id = configuration.identifier as? String, let card = cards[id] else { return nil }
+        menuTarget(configuration)
+    }
+
+    func contextMenuInteraction(
+        _: UIContextMenuInteraction, configuration: UIContextMenuConfiguration,
+        dismissalPreviewForItemWithIdentifier _: any NSCopying,
+    ) -> UITargetedPreview? {
+        menuTarget(configuration)
+    }
+
+    func contextMenuInteraction(
+        _: UIContextMenuInteraction,
+        previewForHighlightingMenuWithConfiguration configuration: UIContextMenuConfiguration,
+    ) -> UITargetedPreview? {
+        menuTarget(configuration)
+    }
+
+    func contextMenuInteraction(
+        _: UIContextMenuInteraction,
+        previewForDismissingMenuWithConfiguration configuration: UIContextMenuConfiguration,
+    ) -> UITargetedPreview? {
+        menuTarget(configuration)
+    }
+
+    private func menuTarget(_ configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
+        guard isGrid, let id = configuration.identifier as? String, let card = cards[id] else { return nil }
         let parameters = UIPreviewParameters()
         parameters.visiblePath = UIBezierPath(
-            roundedRect: card.clip.bounds,
-            cornerRadius: isGrid
-                ? 16
-                : Self.cornerRadius,
+            roundedRect: card.clip.bounds, cornerRadius: card.clip.layer.cornerRadius,
         )
         return UITargetedPreview(view: card.clip, parameters: parameters)
     }
