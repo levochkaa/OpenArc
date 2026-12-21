@@ -272,8 +272,8 @@ struct LivePage {
 
 // X11 may focus a newly mapped owner after its popup. Without a native page
 // there is nothing to cover the field, so keep it in the owner until needed.
-fn command_bar_needs_popup(native_pages: bool, linux: bool, showing_page: bool) -> bool {
-    native_pages && (!linux || showing_page)
+fn command_bar_needs_popup(native_pages: bool, managed_linux: bool, showing_page: bool) -> bool {
+    native_pages && (!managed_linux || showing_page)
 }
 
 /// A visible Chromium widget on Windows takes activation inside its constructor.
@@ -312,16 +312,19 @@ impl LivePage {
         #[cfg(target_os = "macos")] colors: &space_theme::sharing::WindowColors,
     ) -> Self {
         let focus = cfg!(target_os = "linux").then(|| {
-            cx.on_focus(&surface.focus_handle(cx), window, move |this, window, _| {
+            cx.on_focus(&surface.focus_handle(cx), window, move |this, window, cx| {
                 // After the frame that shows the page's window, which takes no focus before; and only while the
                 // window is active, since a page taking focus can activate its window. Not while one of the
                 // shell's dialogs shows: that frame can come late, after a page's next dialog (a prompt right
                 // after its confirm) opened and took the keyboard, which the page would then take from it.
                 let engine = this.engine.clone();
-                window.on_next_frame(move |window, _| {
+                let owner = cx.weak_entity();
+                window.on_next_frame(move |window, cx| {
                     if let Some(dialog) = crate::ui::dialogs::shown_title() {
                         log::debug!("the keyboard stays with the dialog {dialog:?}, not page {page}");
-                    } else if window.is_window_active() {
+                    } else if window.is_window_active()
+                        && owner.upgrade().is_some_and(|view| view.read(cx).command_bar.is_none())
+                    {
                         engine.set_focus(page, true);
                     }
                 });
@@ -3748,9 +3751,15 @@ impl BrowserWindow {
         // Dismissing that field should send keys back to the shown pane. A shortcut still
         // restores the original control, including a text field elsewhere in the window.
         let focus_before = if anchor.is_some() { None } else { window.focused(cx) };
+        // With no X11 window manager the popup itself must request keyboard focus.
+        #[cfg(target_os = "linux")]
+        let managed_linux =
+            crate::platform::native_window(window).is_null() || openarc_native::x11_has_window_manager();
+        #[cfg(not(target_os = "linux"))]
+        let managed_linux = false;
         let popup = if command_bar_needs_popup(
             crate::platform::PAGES_COVER_THE_WINDOW,
-            cfg!(target_os = "linux"),
+            managed_linux,
             self.shown_page.is_some(),
         ) {
             Self::open_command_bar_popup(&bar, position, window, cx)

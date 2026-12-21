@@ -248,33 +248,15 @@ pub(crate) fn listen(launch: Vec<Request>, cx: &mut gpui::App) {
 #[cfg(any(target_os = "linux", windows))]
 fn perform(request: Request, cx: &mut gpui::App) {
     use crate::ui::window::windows;
-    // A new browser window takes focus itself. Under X11 the WM can still
-    // report the previous window until it has handled the activation request.
-    #[cfg(target_os = "linux")]
-    let activate_front = matches!(request, Request::Open(_));
+    // Each request activates its own destination. Asking for the active window
+    // here can still return the old owner and dismiss the newly opened field.
     match request {
         Request::Open(url) => crate::ui::window::page_extras::open_link_from_elsewhere(url, cx),
         Request::NewWindow => windows::new_window(cx),
         Request::NewIncognitoWindow => windows::new_incognito_window(cx),
         Request::NewTab => windows::new_tab_from_elsewhere(cx),
-        Request::ShowSmallWindows => {
-            crate::ui::small_window::show_all(cx);
-            return;
-        }
-        Request::CloseSmallWindows => {
-            crate::ui::small_window::close_all(cx);
-            return;
-        }
-    }
-    #[cfg(target_os = "linux")]
-    if !activate_front {
-        return;
-    }
-    // The window comes forward for the person who asked from another app.
-    let front =
-        cx.active_window().or_else(|| windows::handles(cx).last().map(|handle| gpui::AnyWindowHandle::from(*handle)));
-    if let Some(window) = front {
-        window.update(cx, |_, window, _| window.activate_window()).ok();
+        Request::ShowSmallWindows => crate::ui::small_window::show_all(cx),
+        Request::CloseSmallWindows => crate::ui::small_window::close_all(cx),
     }
 }
 

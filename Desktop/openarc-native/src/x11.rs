@@ -148,6 +148,11 @@ pub fn set_blur_behind(window: u64, how: Option<BlurBehind>) {
     }
 }
 
+/// Whether an X11 window manager has identified itself to clients.
+pub fn x11_has_window_manager() -> bool {
+    !window_manager_name().is_empty()
+}
+
 /// The running window manager's name ("KWin", "GNOME Shell"), empty without one.
 fn window_manager_name() -> String {
     let mut name = [0u8; 128];

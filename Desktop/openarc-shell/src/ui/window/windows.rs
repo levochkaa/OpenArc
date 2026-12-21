@@ -818,8 +818,27 @@ pub(crate) fn new_tab_from_elsewhere(cx: &mut App) {
     };
     target
         .update(cx, |view, window, cx| {
-            if !cfg!(target_os = "linux") || !view.command_bar.as_ref().is_some_and(|open| open.popup.is_some()) {
+            if cfg!(target_os = "macos") || !view.command_bar.as_ref().is_some_and(|open| open.popup.is_some()) {
                 window.activate_window();
+            }
+            #[cfg(target_os = "linux")]
+            if view.command_bar.is_none()
+                && !window.is_window_active()
+                && let Some(page) = view.shown_page
+            {
+                // Let a restored browser and its child map first. An incoming URL
+                // or a field the user has opened in the meantime takes precedence.
+                let owner = cx.weak_entity();
+                window.on_next_frame(move |window, cx| {
+                    owner
+                        .update(cx, |view, cx| {
+                            if view.command_bar.is_none() && view.shown_page == Some(page) {
+                                view.open_command_bar(super::CommandBarMode::NewTab, window, cx);
+                            }
+                        })
+                        .ok();
+                });
+                return;
             }
             // Unlike the keyboard toggle, a second desktop request should keep the current text.
             view.open_command_bar(super::CommandBarMode::NewTab, window, cx);
