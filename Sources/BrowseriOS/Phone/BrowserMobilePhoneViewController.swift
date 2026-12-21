@@ -133,9 +133,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     private let contentView: UIView
     private let pageContainer = UIView()
-    /// Covers the page under the status bar in the page's theme color, or
-    /// its background, so scrolled content never shows there.
-    private let statusBand = UIView()
+    private let statusBand = BrowserMobileStatusBand()
     /// Cuts the status bar's band off the page while it is a card, so the
     /// card starts at the top of the safe area with the page in place under it.
     private let pageCardMask = UIView()
@@ -445,8 +443,6 @@ final class BrowserMobilePhoneViewController: UIViewController {
         view.addSubview(homeLogo)
         view.addSubview(pageContainer)
         pageContainer.addSubview(contentView)
-        statusBand.isUserInteractionEnabled = false
-        statusBand.backgroundColor = .white
         pageContainer.addSubview(statusBand)
         for band in sideBands {
             band.isUserInteractionEnabled = false
@@ -626,6 +622,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
         guard isViewLoaded else { return }
         updateDownloadToasts()
         let tab = workspace.selectedTab
+        if renderedTabID == tab?.id, let id = tab?.id, observedScrollView !== workspace.scrollView(tabID: id) {
+            observeScrolling()
+        }
         if renderedTabID != tab?.id {
             if let previous = renderedTabID, mode == .browsing {
                 capturePageIfFullScreen(previous)
@@ -735,10 +734,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let safe = pageSafeArea
         let collapsed = BrowserMobilePhoneBarView.height(safeBottom: safeBottom, collapsed: true)
         let bottom = (expandedBarHeight - (expandedBarHeight - collapsed) * barHidden).rounded()
-        let insets = UIEdgeInsets(top: 0, left: safe.left, bottom: bottom, right: safe.right)
+        let insets = UIEdgeInsets(top: safe.top, left: safe.left, bottom: bottom, right: safe.right)
         let viewport = (
-            minimum: UIEdgeInsets(top: 0, left: safe.left, bottom: collapsed, right: safe.right),
-            maximum: UIEdgeInsets(top: 0, left: safe.left, bottom: expandedBarHeight, right: safe.right),
+            minimum: UIEdgeInsets(top: safe.top, left: safe.left, bottom: collapsed, right: safe.right),
+            maximum: UIEdgeInsets(top: safe.top, left: safe.left, bottom: expandedBarHeight, right: safe.right),
         )
         if viewport.minimum != appliedViewportInsets?.minimum || viewport.maximum != appliedViewportInsets?.maximum {
             appliedViewportInsets = viewport
@@ -776,13 +775,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
             // The search card scales a screen-sized page; any other size is mid-animation.
             return
         }
-        // Pages start below the status bar, which the band covers, so the
-        // viewport units of a page leave it out.
-        let top = pageSafeArea.top
-        contentView.frame = pageContainer.bounds.inset(by: UIEdgeInsets(top: top, left: 0, bottom: 0, right: 0))
-        thumbnails.statusBarShare = top / max(view.bounds.width, 1)
-        statusBand.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: top)
+        // WebKit leaves the status area clear at rest and scrolls content behind it.
         let safe = pageSafeArea
+        contentView.frame = pageContainer.bounds
+        statusBand.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: safe.top)
+        updateStatusScroll()
         sideBands[0].frame = CGRect(x: 0, y: 0, width: safe.left, height: pageContainer.bounds.height)
         sideBands[1].frame = CGRect(
             x: pageContainer.bounds.width - safe.right, y: 0, width: safe.right, height: pageContainer.bounds.height,
@@ -883,6 +880,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private func updateStatusBand() {
         let state = workspace.selectedTab?.state
         statusBand.isHidden = contentView.isHidden
+        updateStatusScroll()
         let sideColor = state?.backgroundColor ?? state?.themeColor
         for band in sideBands {
             band.isHidden = contentView.isHidden || sideColor == nil
@@ -894,8 +892,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
             // background, black in dark mode; the picture is what shows.
             dark = pictureDark
         } else if let color = state?.statusColor {
-            statusBand.backgroundColor = color
             dark = BrowserMobileBackdrop.luminance(of: color).map(BrowserMobileBackdrop.isDark) ?? false
+            statusBand.setColor(color, dark: dark)
         } else {
             // Before the page reports its colors, the top of its last picture
             // stands in, or the bar's reading of it, rather than the last page's.
@@ -1136,8 +1134,15 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     // MARK: Bar collapse
 
+    private func updateStatusScroll() {
+        let offset = observedScrollView.map { $0.contentOffset.y + $0.adjustedContentInset.top } ?? 0
+        statusBand.setScrollDistance(offset)
+    }
+
     private func observeScrolling() {
         scrollObservation = nil
+        observedScrollView?.panGestureRecognizer.removeTarget(self, action: #selector(pagePanned(_:)))
+        observedScrollView = nil
         guard let id = workspace.selectedTabID, let scrollView = workspace.scrollView(tabID: id) else {
             // The page's view may appear after the selection; look again shortly.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
@@ -1149,8 +1154,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
             return
         }
         barScrolling.reset(offset: scrollView.contentOffset.y + scrollView.adjustedContentInset.top)
-        observedScrollView?.panGestureRecognizer.removeTarget(self, action: #selector(pagePanned(_:)))
         observedScrollView = scrollView
+        updateStatusScroll()
         scrollView.panGestureRecognizer.addTarget(self, action: #selector(pagePanned(_:)))
         scrollObservation = scrollView.observe(\.contentOffset, options: [.new]) { [weak self] scrollView, _ in
             MainActor.assumeIsolated { self?.scrolled(scrollView) }
@@ -1162,6 +1167,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         // Taken before the bar moves: moving it sets the page's obscured
         // insets, and WebKit reports the same offset again from inside that.
         let delta = barScrolling.offsetChanged(to: y)
+        statusBand.setScrollDistance(y)
         sampleBackdrop()
         guard mode == .browsing, scrollView.isTracking || scrollView.isDecelerating else { return }
         guard BrowserMobileSiteSettings.collapsesBar(onPage: workspace.selectedTab?.urlString) else {

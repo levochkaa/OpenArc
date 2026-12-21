@@ -69,6 +69,62 @@ enum BrowserMobileBackdrop {
     }
 }
 
+// MARK: - BrowserMobileStatusBand
+
+/// The page's chosen color at the top, giving way to the page itself as it scrolls under the clock.
+final class BrowserMobileStatusBand: UIView {
+    private final class Fade: UIView {
+        override static var layerClass: AnyClass { CAGradientLayer.self }
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            guard let gradient = layer as? CAGradientLayer else { return }
+            gradient.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
+            gradient.locations = [0, 0.55, 1]
+        }
+
+        @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
+    }
+
+    private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
+    private let solid = UIView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        blur.isHidden = true
+        solid.backgroundColor = .white
+        addSubview(blur)
+        addSubview(solid)
+    }
+
+    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard blur.bounds.size != bounds.size else { return }
+        blur.frame = bounds
+        blur.mask = Fade(frame: bounds)
+        solid.frame = bounds
+    }
+
+    func setColor(_ color: UIColor, dark: Bool) {
+        let style: UIUserInterfaceStyle = dark ? .dark : .light
+        guard color != solid.backgroundColor || blur.overrideUserInterfaceStyle != style else { return }
+        solid.backgroundColor = color
+        blur.overrideUserInterfaceStyle = style
+        // White status glyphs need a stronger tint when light content scrolls under a dark header.
+        blur.contentView.backgroundColor = color.withAlphaComponent(dark ? 0.35 : 0.16)
+    }
+
+    func setScrollDistance(_ distance: CGFloat) {
+        let opacity = bounds.height > 0 ? 1 - min(max(distance / bounds.height, 0), 1) : 1
+        guard solid.alpha != opacity else { return }
+        blur.isHidden = opacity == 1
+        solid.alpha = opacity
+    }
+}
+
 // MARK: - BrowserMobileBarMaterial
 
 /// The bar's surface: the page blurred under a thin light or thin dark
