@@ -1041,3 +1041,38 @@ and WebKit runs each passed 21 checks. Tab IDs and order, placement,
 folder records, Space identities and colors survived both launches.
 Orange stayed readable and Work showed Gray. This tests profile migration.
 The updater and the user's installation were outside these two runs.
+
+### Page corners below Developer Mode · 22b213626
+
+Serve the same solid-color page on 127.0.0.1 (Developer Mode) and
+127.0.0.2 (ordinary). In one tab, navigate to the first host, then the
+second, then back to the first. Expect square upper page corners exactly
+where the developer bar meets the page. All four corners round without
+the bar. The two lower corners stay rounded throughout. Repeat with
+docked tools, which own the frame corners along their edge.
+
+* Ubuntu 22.04 x86_64 on WSL2. On 20baffcac at 2×, 32 pixels of the
+  window background showed through each upper 12×12 corner in Chromium
+  on Xvfb and WebKitGTK on Weston/XWayland. The same checks on 22b213626
+  found zero with the bar and 32 without. Lower corners retained 32.
+  The three navigations passed on Chromium at 1.5× on Xvfb and at 2× on
+  XWayland, and WebKitGTK at 2× on XWayland. WebKitGTK at 1× also passed
+  the attached case. These were KWin sessions on virtual displays.
+* Windows 11 26300 x64, Chromium, private desktop, 150%. The visible
+  page holder's Win32 region included both upper corner points with the
+  bar, excluded both without it and included both on return. Neither
+  lower point was included. The process exited with code zero. This
+  checks geometry and PrintWindow output. It does not test a physical
+  desktop compositor.
+* Rust tests cover attached and standalone page geometry and split
+  panes beside docked tools. The docked cases were geometry tests only.
+* macOS 26.7.1 arm64, Chromium, isolated copy on a virtual display.
+  Navigate with Command-L between 127.0.0.1 and a test subdomain of
+  localhost serving the same blue page. The upper edge moved by 40 pt
+  as the developer bar disappeared and returned. Both upper corners
+  filled with blue under the bar and rounded without it. Lower corners
+  stayed rounded. The tab ID did not change.
+  Control-D also toggled the bar off and back on after a click in the
+  page and after a click in the sidebar. The initial background keystrokes
+  without a focus click left the menu and capture unchanged. Check the
+  menu label and frame after every transition.
