@@ -31,6 +31,9 @@ use crate::ui::window::{BrowserWindow, windows};
 const MEMORY_MB: u32 = 128;
 /// At most this many plugins are read.
 const MAX_PLUGINS: usize = 64;
+#[cfg(windows)]
+const MISSING_HOST: &str = "No trusted JavaScript host in this build.";
+
 /// A plugin's storage holds at most this much.
 const MAX_STORAGE: usize = 2 << 20;
 /// An answer `net.fetch` hands back is at most this large.
@@ -429,7 +432,7 @@ impl Plugins {
                             .get_or_init(|| {
                                 #[cfg(windows)]
                                 {
-                                    host_binary().is_none().then(|| "No trusted JavaScript host in this build.".into())
+                                    host_binary().is_none().then(|| MISSING_HOST.into())
                                 }
                                 #[cfg(not(windows))]
                                 {
@@ -506,6 +509,11 @@ pub fn reload(cx: &mut App) {
                 && !to_start.contains(&entry.name)
                 && let Some(found) = plugins.entries.iter_mut().find(|found| found.name == entry.name)
             {
+                #[cfg(windows)]
+                if old.problem.as_deref() == Some(MISSING_HOST) {
+                    // The fresh folder read has already found the helper again.
+                    continue;
+                }
                 found.problem = old.problem.clone();
             }
         }
@@ -600,7 +608,7 @@ fn start_host(name: &str, cx: &mut App) {
     let Some(entry) = cx.global::<Plugins>().entries.iter().find(|entry| entry.name == name).cloned() else { return };
     #[cfg(windows)]
     let started = (|| {
-        let binary = host_binary().ok_or("No trusted JavaScript host in this build.")?;
+        let binary = host_binary().ok_or(MISSING_HOST)?;
         let launch = match entry.manifest.as_ref().ok_or("Invalid manifest")?.main.as_ref() {
             Some(main) => host::Launch::Plugin(entry.folder.join(main)),
             None => host::Launch::Probe,
