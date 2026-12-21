@@ -870,8 +870,11 @@ entries in GPUI. Neither loaded Chromium during the smoke navigation.
 | Use Russian and Light, navigate through the CLI, go back, search again | Localized search accepts input after traversal |
 
 These engines use the existing profile store. Their own visits last for the
-session. Two separate stores passed the Rust isolation test. Switching between
-two ordinary profiles in the UI still needs a live test. The new
+session. Two separate stores passed the Rust isolation test. In WebKit, create
+a second ordinary profile from Settings and open Violet. Its history showed
+only Violet. The default profile still showed Blue and Green. Ladybird supports
+one persistent profile per process, so the two-profile test covers WebKit only.
+The new
 `history_view_steps` checks on Windows and Linux require a current build
 and the fixture server on WSL. SSH connections reset after an I/O failure,
 so this run gives no result on either platform.
