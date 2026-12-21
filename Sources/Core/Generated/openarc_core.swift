@@ -2188,7 +2188,7 @@ public protocol CoreHistoryStoreProtocol: AnyObject, Sendable {
     func importDocuments(documents: [CoreSearchDocument]) 
     
     /**
-     * A page this session showed: the engine writes its history database only now and then.
+     * A visit kept in memory for the session, including engines without a History file.
      */
     func noteVisit(title: String, urlString: String) 
     
@@ -2338,7 +2338,7 @@ open func importDocuments(documents: [CoreSearchDocument])  {try! rustCall() {
 }
     
     /**
-     * A page this session showed: the engine writes its history database only now and then.
+     * A visit kept in memory for the session, including engines without a History file.
      */
 open func noteVisit(title: String, urlString: String)  {try! rustCall() {
         uniffiCallStatus in
@@ -58428,7 +58428,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_method_corehistorystore_import_documents() != 17641) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_method_corehistorystore_note_visit() != 22272) {
+    if (uniffi_openarc_core_checksum_method_corehistorystore_note_visit() != 26981) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_corehistorystore_page_icons() != 14397) {
