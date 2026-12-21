@@ -134,14 +134,19 @@ fn run_plugin(reader: File, channel: File, source: String, memory_mb: usize) {
     let writer = Rc::new(RefCell::new(channel));
 
     // Lines from the browser, read on their own thread; `None` when the channel closes.
+    #[cfg(windows)]
     let (lines_in, lines) = mpsc::sync_channel::<Option<String>>(1);
+    // Unix still writes from the browser's UI thread. Keep draining the socket
+    // while QuickJS is running a command so that a burst of replies cannot block it.
+    #[cfg(unix)]
+    let (lines_in, lines) = mpsc::channel::<Option<String>>();
     #[cfg(target_os = "linux")]
     let (reader_started, started) = mpsc::sync_channel(0);
     std::thread::spawn(move || {
         // Finish libc and Rust thread initialization before TSYNC removes startup-only syscalls.
         #[cfg(target_os = "linux")]
         reader_started.send(()).unwrap();
-        transport::read_messages(reader, lines_in);
+        transport::read_messages(reader, |line| lines_in.send(line).is_ok());
     });
 
     #[cfg(target_os = "linux")]

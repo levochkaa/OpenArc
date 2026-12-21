@@ -496,7 +496,9 @@ windows_build() {
     # The program and the shell's library, which the Chrome engine loads.
     nice cargo xwin build -p openarc-desktop --target $WINDOWS_TARGET ${cargo_profile[*]:-}
     # LPAC stages only the helper image. It cannot rely on the CRT shipped beside openarc.exe.
-    RUSTFLAGS='-C target-feature=+crt-static' nice cargo xwin build --manifest-path ../Core/Cargo.toml --locked \
+    # xwin ships the static CRT without Microsoft's private PDB files. Only
+    # the isolated helper links this runtime; keep shell debug symbols intact.
+    RUSTFLAGS='-C target-feature=+crt-static -C link-arg=/DEBUG:NONE' nice cargo xwin build --manifest-path ../Core/Cargo.toml --locked \
       -p openarc-plugin-host --target-dir target --target $WINDOWS_TARGET ${cargo_profile[*]:-}"
   [[ -z "$compile_only" ]] || return 0
   [[ -n "$package" ]] || windows_layout_idle

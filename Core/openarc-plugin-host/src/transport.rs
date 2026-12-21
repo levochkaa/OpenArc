@@ -1,17 +1,18 @@
 //! The two directions can be separate pipes. The caller owns the platform handles and sandbox.
 use std::io::{self, BufRead, BufReader, Read, Write};
+#[cfg(test)]
 use std::sync::mpsc;
 
 use super::LINE_LIMIT;
 
-pub(super) fn read_messages(reader: impl Read, lines_in: mpsc::SyncSender<Option<String>>) {
+pub(super) fn read_messages(reader: impl Read, send: impl Fn(Option<String>) -> bool) {
     let mut reader = BufReader::new(reader);
     while let Ok(Some(line)) = next_message(&mut reader) {
-        if lines_in.send(Some(line)).is_err() {
+        if !send(Some(line)) {
             return;
         }
     }
-    let _ = lines_in.send(None);
+    send(None);
 }
 
 pub(super) fn write_message(writer: &mut impl Write, line: &str) -> io::Result<()> {
@@ -98,7 +99,7 @@ mod tests {
         write_message(&mut request, question).unwrap();
         drop(request);
         let (sender, receiver) = mpsc::sync_channel(2);
-        read_messages(input, sender);
+        read_messages(input, |line| sender.send(line).is_ok());
         assert_eq!(receiver.recv().unwrap().as_deref(), Some(question));
         assert_eq!(receiver.recv().unwrap(), None);
         write_message(&mut response, answer).unwrap();
