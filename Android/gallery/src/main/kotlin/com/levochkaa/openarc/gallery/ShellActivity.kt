@@ -1,0 +1,58 @@
+package com.levochkaa.openarc.gallery
+
+import android.graphics.Color
+import android.os.Bundle
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
+import com.levochkaa.openarc.ui.Services
+import com.levochkaa.openarc.ui.ShellScreen
+import com.levochkaa.openarc.ui.ToastAction
+import com.levochkaa.openarc.ui.shell.BrowserWindow
+import kotlinx.coroutines.launch
+
+/**
+ * The browser window over painted pages. `--es url https://…` opens an address, one with `fail` in it as an error;
+ * `--ez blank true` a new tab, `--ez private true` a private one; `--es show search|menu|find|tabs|toast|settings` goes on.
+ */
+class ShellActivity : ComponentActivity() {
+    private var window: BrowserWindow? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // The first frame waits for the tabs, as nothing but the backdrop would show.
+        super.getWindow().setBackgroundDrawable(null)
+        super.getWindow().decorView.setBackgroundColor(Color.BLACK)
+        val services = services ?: fakeServices(this).also { services = it }
+        lifecycleScope.launch {
+            val workspace = FakeWorkspace.create(this@ShellActivity, services.engine, services)
+            val window = BrowserWindow(this@ShellActivity, services, workspace)
+            this@ShellActivity.window = window
+            val isPrivate = intent.getBooleanExtra("private", false)
+            val url = intent.getStringExtra("url")
+            when {
+                url != null -> workspace.openLink(url, inBackground = false, isPrivate)
+                isPrivate -> workspace.newPrivateTab()
+                intent.getBooleanExtra("blank", false) -> workspace.newTab()
+            }
+            setContentView(window.view)
+            intent.getStringExtra("show")?.let { window.view.postDelayed({ show(window, it) }, 700) }
+        }
+    }
+
+    private fun show(window: BrowserWindow, name: String) = when (name) {
+        "search" -> window.show(ShellScreen.Search())
+        "menu" -> window.show(ShellScreen.PageMenu)
+        "find" -> window.show(ShellScreen.Find)
+        "tabs" -> window.show(ShellScreen.Tabs)
+        "settings" -> window.show(ShellScreen.Settings)
+        else -> window.toast("Tab Closed", "xmark", ToastAction("Undo") {})
+    }
+
+    override fun onKeyShortcut(keyCode: Int, event: KeyEvent): Boolean =
+        window?.onShortcut(keyCode) == true || super.onKeyShortcut(keyCode, event)
+
+    private companion object {
+        var services: Services? = null
+    }
+}

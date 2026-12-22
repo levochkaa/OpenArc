@@ -314,13 +314,16 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
     companion object {
         const val CONTROL_TOP = 12f
         const val CONTROL_HEIGHT = 40f
+
+        /** A taller strip at the bottom holds the system's buttons, which the controls must not reach into. */
+        private const val BUTTONS = 34f
         const val PLUS_WIDTH = 76f
         const val ROUND_SIDE = 34f
         private const val TARGET = 48
 
         /** Room for the controls and the system's navigation, or only the navigation's strip, in dp. */
         fun height(bottom: Float, isCollapsed: Boolean): Float =
-            if (isCollapsed) max(bottom, 12f) else CONTROL_TOP + CONTROL_HEIGHT + max(bottom - 10, 12f)
+            if (isCollapsed) max(bottom, 12f) else CONTROL_TOP + CONTROL_HEIGHT + if (bottom > BUTTONS) bottom else max(bottom - 10, 12f)
     }
 }
 

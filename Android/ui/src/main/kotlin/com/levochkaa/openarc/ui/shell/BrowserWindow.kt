@@ -65,6 +65,7 @@ import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -259,17 +260,18 @@ class BrowserWindow(
     }
 
     private fun follow() {
+        // Not at once: the window is still being made.
         val scope = activity.lifecycleScope
-        scope.launch { workspace.state.collect { render() } }
-        scope.launch {
+        scope.launch(Dispatchers.Main) { workspace.state.collect { render() } }
+        scope.launch(Dispatchers.Main) {
             services.thumbnails.changes.collect { id ->
                 val stack = stackTabs()
                 if (id == stack.front?.id || id == stack.back?.id) updateStack()
                 if (id == tab?.id) look.update()
             }
         }
-        scope.launch { services.settings.fullWidth.flow.collect { edgesChanged(view.edges) } }
-        scope.launch {
+        scope.launch(Dispatchers.Main) { services.settings.fullWidth.flow.collect { edgesChanged(view.edges) } }
+        scope.launch(Dispatchers.Main) {
             WindowInfoTracker.getOrCreate(activity).windowLayoutInfo(activity)
                 .map { info -> info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull { it.isSeparating } }
                 .collect {
@@ -773,10 +775,18 @@ class BrowserWindow(
     // What the activity passes on
 
     private var pendingLink: AppLink? = null
+    private var pendingSearch: String? = null
 
     /** A link of the app's own: a widget's, a shortcut's or an icon chooser's. */
     fun open(link: AppLink) {
         pendingLink = link
+        didOpenSearch = true
+        opened(tab)
+    }
+
+    /** Words or an address from another app, in a new tab once the tabs are here. */
+    fun search(text: String) {
+        pendingSearch = text
         didOpenSearch = true
         opened(tab)
     }
@@ -792,6 +802,13 @@ class BrowserWindow(
         pendingLink?.let { link ->
             pendingLink = null
             view.post { follow(link) }
+        }
+        pendingSearch?.let { text ->
+            pendingSearch = null
+            view.post {
+                showPage()
+                workspace.submitInNewTab(text)
+            }
         }
         updateBack()
         if (didOpenSearch) return
