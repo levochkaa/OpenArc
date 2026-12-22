@@ -1,6 +1,13 @@
 // Answers the content script: "smoke-tabs" with every tab chrome.tabs can see,
 // "smoke-popup" with what the popup last reported.
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message === "smoke-open-popup") {
+    chrome.action.openPopup().then(
+      () => sendResponse({ opened: true }),
+      (error) => sendResponse({ opened: false, error: error.message }),
+    );
+    return true;
+  }
   if (message === "smoke-tabs") {
     chrome.tabs.query({}).then(
       (tabs) => sendResponse({ count: tabs.length, urls: tabs.map((tab) => tab.url || tab.pendingUrl || "") }),

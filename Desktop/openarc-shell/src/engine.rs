@@ -108,6 +108,12 @@ pub enum PageEvent {
         foreground: bool,
     },
     Focused(PageId),
+    #[cfg(target_os = "macos")]
+    ActionPopup {
+        page: PageId,
+        url: String,
+        request: u64,
+    },
     /// The page started or stopped making sound.
     AudibleChanged {
         page: PageId,
@@ -407,6 +413,8 @@ impl PageEvent {
                 Self::Opened { opener: map(opener), page: map(page), url, foreground }
             }
             Self::Focused(page) => Self::Focused(map(page)),
+            #[cfg(target_os = "macos")]
+            Self::ActionPopup { page, url, request } => Self::ActionPopup { page: map(page), url, request },
             Self::AudibleChanged { page, audible } => Self::AudibleChanged { page: map(page), audible },
             Self::MediaChanged { page, audible, playing, paused, video, title } => {
                 Self::MediaChanged { page: map(page), audible, playing, paused, video, title }
@@ -1014,6 +1022,7 @@ impl ChromeEngine {
                 opened
             }
             Chrome::Focused(page) => PageEvent::Focused(page),
+            Chrome::ActionPopup { page, url, request } => PageEvent::ActionPopup { page, url, request },
             Chrome::AudibleChanged { page, audible } => PageEvent::AudibleChanged { page, audible },
             Chrome::MediaChanged { page, audible, playing, paused, video, title } => {
                 PageEvent::MediaChanged { page, audible, playing, paused, video, title }

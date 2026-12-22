@@ -95,6 +95,12 @@ inline NavigationThrottlesHook g_navigation_throttles = nullptr;
 using IsPageHook = bool (*)(const content::WebContents* contents);
 inline IsPageHook g_is_page = nullptr;
 
+// The foreground window and popup belong to the shell. An API request is
+// distinct from a toolbar click, which may grant temporary tab permissions.
+inline bool (*g_action_window_active)(content::WebContents*) = nullptr;
+using ActionPopupHook = void (*)(content::WebContents*, const GURL&, base::OnceCallback<void(bool)>);
+inline ActionPopupHook g_action_popup = nullptr;
+
 // A link one of OpenArc's pages opens somewhere other than itself (a shift-click, an Option-Command-click): true
 // when OpenArc opened it (in Peek, in a small window) and Chrome drops it
 // (chrome/browser/ui/browser_web_contents_delegate).

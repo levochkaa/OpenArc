@@ -1,0 +1,72 @@
+diff --git a/chrome/browser/extensions/api/extension_action/extension_action_api.cc b/chrome/browser/extensions/api/extension_action/extension_action_api.cc
+--- a/chrome/browser/extensions/api/extension_action/extension_action_api.cc
++++ b/chrome/browser/extensions/api/extension_action/extension_action_api.cc
+@@ -21,6 +21,7 @@
+ #include "chrome/browser/extensions/browser_window_util.h"
+ #include "chrome/browser/extensions/extension_action_dispatcher.h"
+ #include "chrome/browser/extensions/extension_tab_util.h"
++#include "chrome/browser/openarc_engine_hooks.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/tab_list/tab_list_interface.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+@@ -539,8 +540,10 @@
+   BrowserWindowInterface* browser = nullptr;
+   Profile* profile = Profile::FromBrowserContext(browser_context());
+   if (window_id == extension_misc::kCurrentWindowId) {
+-    browser =
+-        FindActiveBrowserWindow(*profile, include_incognito_information());
++    // OpenArc: test the visible page's window below, after resolving either
++    // kind of window ID. The BrowserWindow hosting the tab strip is hidden.
++    browser = GetLastActiveBrowserWithProfile(
++        *profile, include_incognito_information());
+     if (!browser) {
+       return RespondNow(Error(kNoActiveWindowFound));
+     }
+@@ -562,12 +565,45 @@
+     }
+   }
+ 
+-  if (!browser->GetWindow()->IsActive()) {
+-    return RespondNow(Error(kOpenPopupInactiveWindow));
++  auto* tabs = TabListInterface::From(browser);
++  auto* tab = tabs ? tabs->GetActiveTab() : nullptr;
++  auto* contents = tab ? tab->GetContents() : nullptr;
++  const bool hosted = contents && openarc::g_is_page &&
++                      openarc::g_is_page(contents);
++  if (!contents || (hosted ? (!openarc::g_action_window_active ||
++                              !openarc::g_action_window_active(contents))
++                           : !browser->GetWindow()->IsActive())) {
++    return RespondNow(Error(window_id == extension_misc::kCurrentWindowId
++                                ? kNoActiveWindowFound
++                                : kOpenPopupInactiveWindow));
+   }
+ 
+   if (!HasPopupOnActiveTab(*browser, browser_context(), *extension())) {
+     return RespondNow(Error(kNoActivePopup));
++  }
++
++  if (hosted) {
++    // Resolve the action for this tab without running its click handler or
++    // granting activeTab. Only an extension's own popup can be presented.
++    auto* action = ExtensionActionManager::Get(browser_context())
++                       ->GetExtensionAction(*extension());
++    const GURL url = action->GetPopupUrl(ExtensionTabUtil::GetTabId(contents));
++    if (!openarc::g_action_popup || !url.is_valid() ||
++        !url.SchemeIs(kExtensionScheme) || url.host() != extension()->id()) {
++      return RespondNow(Error(kFailedToOpenPopupGenericError));
++    }
++    openarc::g_action_popup(
++        contents, url,
++        base::BindOnce(
++            [](scoped_refptr<ActionOpenPopupFunction> request, bool shown) {
++              if (shown) {
++                request->Respond(request->NoArguments());
++              } else {
++                request->Respond(request->Error(kFailedToOpenPopupGenericError));
++              }
++            },
++            base::WrapRefCounted(this)));
++    return did_respond() ? AlreadyResponded() : RespondLater();
+   }
+ 
+   std::string error;

@@ -751,7 +751,7 @@ impl SmallWindow {
                 this.extension_popup = crate::ui::window::extensions::open_popup_in_profile(
                     this.engine.clone(),
                     &this.profile,
-                    &extension.id,
+                    crate::ui::window::extensions::PopupSource::Toolbar(&extension.id),
                     Some((this.url.clone(), this.title.clone())),
                     window,
                     cx,

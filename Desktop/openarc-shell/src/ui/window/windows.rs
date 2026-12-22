@@ -1367,6 +1367,8 @@ fn event_page(event: &PageEvent) -> Option<PageId> {
     match event {
         #[cfg(windows)]
         PageEvent::WebViewCreationFailed(page) => Some(*page),
+        #[cfg(target_os = "macos")]
+        PageEvent::ActionPopup { page, .. } => Some(*page),
         PageEvent::Created(page)
         | PageEvent::AddressChanged(page, _)
         | PageEvent::TitleChanged(page, _)

@@ -77,13 +77,27 @@ typedef struct oa_chrome_callbacks {
   /// The page's connection as Chromium's security_state::SecurityLevel numbers it (0 none, 3 secure, 5 dangerous,
   /// 6 warning), -1 where the engine can't say.
   void (*security_changed)(void* context, oa_page_id page, const char* url, int level);
+  void (*action_popup)(void* context, oa_page_id page, const char* url, uint64_t request);
 } oa_chrome_callbacks;
 
-// Keep the two different signatures in the same slots as mac.rs.
+// Keep the callback signatures in the same slots as mac.rs.
 static_assert(offsetof(oa_chrome_callbacks, key_offered) == 25 * sizeof(void*));
 static_assert(offsetof(oa_chrome_callbacks, security_changed) == 26 * sizeof(void*));
+static_assert(offsetof(oa_chrome_callbacks, action_popup) == 27 * sizeof(void*));
 
 static oa_chrome_callbacks g_callbacks;
+// Page events cross the GPUI queue. A page can close before a window consumes
+// its request, so keep replies on the main thread and expire orphaned ones.
+static uint64_t g_next_popup;
+static NSMutableDictionary<NSNumber*, void (^)(BOOL)>* g_popup_replies;
+
+static void FinishPopup(uint64_t request, BOOL shown) {
+  void (^reply)(BOOL) = g_popup_replies[@(request)];
+  if (reply) {
+    [g_popup_replies removeObjectForKey:@(request)];
+    reply(shown);
+  }
+}
 // The answers the shell's permission prompts give, by prompt.
 static NSMutableDictionary<NSNumber*, void (^)(NSNumber* _Nullable)>* g_permission_decisions;
 static BrowserChromeEngineMainFunction g_main;
@@ -564,6 +578,22 @@ static BOOL OpenArcSiteHandlesScheme(NSString* scheme) {
 }
 
 - (void)webKitPage:(id)page didFindMatch:(BOOL)found {
+}
+
+- (void)chromePage:(id)page showActionPopup:(NSString*)url completion:(void (^)(BOOL))completion {
+  if (!g_callbacks.action_popup) {
+    completion(NO);
+    return;
+  }
+  if (!g_popup_replies) {
+    g_popup_replies = [NSMutableDictionary dictionary];
+  }
+  const uint64_t request = ++g_next_popup;
+  g_popup_replies[@(request)] = [completion copy];
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    FinishPopup(request, NO);
+  });
+  g_callbacks.action_popup(g_callbacks.context, self.pageID, Text(url), request);
 }
 
 - (void)webKitPageDidBecomeFocused:(id)page {
@@ -1722,6 +1752,14 @@ void oa_chrome_download_cancel(uint32_t download) {
     return;
   }
   [Engine() cancelDownloadWithID:[NSString stringWithFormat:@"chrome-%u", download]];
+}
+
+bool oa_chrome_popup_pending(uint64_t request) {
+  return g_popup_replies[@(request)] != nil;
+}
+
+void oa_chrome_popup_reply(uint64_t request, bool shown) {
+  FinishPopup(request, shown);
 }
 
 /// Answers a permission prompt the shell showed: 1 allows, 0 blocks, -1 closes it without an answer.

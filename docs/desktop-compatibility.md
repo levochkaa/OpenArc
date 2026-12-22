@@ -1418,3 +1418,15 @@ WSL2, with virtual displays and software composition.
 | Windows trust, x64 host | Check each installer's executable files and libraries, including its uninstaller | Windows accepted 115/115 x64 and 21/21 ARM64 files. Certum signed and timestamped 107 and 18 respectively. Dependencies retained their valid signatures. |
 | Ubuntu 22.04.5 x86_64, Xvfb, extracted AppImage | Open `openarc://settings/help` through Ctrl+L | The About page showed OpenArc 0.6.0. |
 | Ubuntu 22.04.5 x86_64, Sway headless, pixman | Click New Tab, press Escape, then Ctrl+T with the mixed display environment | The compositor reported xdg_shell. Both inputs opened search and the process stayed alive. This does not cover a physical GPU. |
+
+### Extension actions after 0.6.0 (40) · 22 December 2026
+
+These checks used a local Developer ID build on macOS 26.7.1 arm64 with Chromium 160.0.8195.45.
+The application, shell and engine hashes were unchanged after the run. They do not describe the published build.
+
+| Action in an isolated profile | Result |
+| --- | --- |
+| Click a page button that asks an MV3 service worker to call `chrome.action.openPopup()` | The installed version rejected the request even in the foreground. The local build opened the panel in the foreground and rejected the same request in the background. |
+| Open a popup without a doctype, wait for the last size measurement and press Escape | The window stayed at 320 × 229 points. The popup did not receive the shell's fallback tab details. Escape closed it and left the page open. |
+| Run `extension-popup` in a background copy | The extension API rejected the inactive window. The toolbar action opened twice, reported the selected page each time and dismissed on Escape. |
+| Install Google Docs Offline and 1Password from the Chrome Web Store | Both confirmations named OpenArc. 1Password opened its setup page. A signed-in vault and the inline Unlock button were not exercised. |

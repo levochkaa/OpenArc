@@ -115,6 +115,11 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
     The blank tab that holds a hidden window open is left out of `chrome.tabs.query`
     (`patches/extension-tabs-placeholder.patch`), and the hidden windows keep the title `OpenArc Engine Host`,
     whatever Chrome sets, so tools that list windows tell them from OpenArc's;
+  - on macOS, `chrome.action.openPopup()` checks the visible page's key window. Chromium resolves the
+    extension's own popup for the active tab. The shell rechecks the page, profile and focus when it receives
+    the request. It cannot replace an open panel, run the toolbar action, grant `activeTab` or supply a fallback
+    tab URL or title. Closing the page before delivery leaves a request that expires after five seconds.
+    See `patches/extension-action-popup.patch` and `chromePage:showActionPopup:completion:`.
   - the extension calls the app makes (`OpenArcCopyInstalledExtensionsJSON`, `OpenArcSetExtensionEnabled`,
     `OpenArcRunExtensionAction`, `OpenArcRemoveExtension`) are this framework's exports
     (`openarc/extension_bridge.mm`), so the Extensions menu, toolbar buttons and action popups work; a

@@ -23,12 +23,38 @@ const POPUP_SIZE: &str = r#"(() => {
     const root = document.documentElement;
     const style = getComputedStyle(body);
     const px = name => parseFloat(style[name]) || 0;
+    // In quirks mode the body's scroll box is the viewport. Adding the
+    // margins to it on each pass would keep growing the panel.
+    if (document.scrollingElement === body) {
+        return JSON.stringify([
+            Math.ceil(body.offsetWidth + px("marginLeft") + px("marginRight")),
+            Math.ceil(body.offsetTop + body.offsetHeight + px("marginBottom"))
+        ]);
+    }
     const width = body.scrollWidth + px("borderLeftWidth") + px("borderRightWidth")
         + px("marginLeft") + px("marginRight");
     const height = Math.max(root.getBoundingClientRect().height,
         body.offsetTop + body.scrollHeight + px("borderTopWidth") + px("borderBottomWidth") + px("marginBottom"));
     return JSON.stringify([Math.ceil(width), Math.ceil(height)]);
 })()"#;
+
+/// Only a toolbar press may run the action and grant activeTab. A request from
+/// chrome.action.openPopup already carries the popup URL resolved by Chromium.
+#[derive(Clone, Copy)]
+pub(crate) enum PopupSource<'a> {
+    Toolbar(&'a str),
+    #[cfg(target_os = "macos")]
+    Programmatic(&'a str),
+}
+
+#[cfg(target_os = "macos")]
+fn popup_owner(url: &str, page: u64, shown: Option<u64>, active: bool, occupied: bool) -> Option<&str> {
+    if !active || occupied || shown != Some(page) {
+        return None;
+    }
+    let (id, _) = url.strip_prefix("chrome-extension://")?.split_once('/')?;
+    (id.len() == 32 && id.bytes().all(|b| (b'a'..=b'p').contains(&b))).then_some(id)
+}
 
 impl BrowserWindow {
     /// The window profile's extensions, and which are pinned.
@@ -52,18 +78,47 @@ impl BrowserWindow {
     /// A pinned extension's button: its action runs; a popup opens in its panel.
     pub(super) fn open_extension(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.close_extension_popup(cx);
+        self.present_extension(id, PopupSource::Toolbar(id), window, cx);
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(super) fn requested_popup(
+        &mut self,
+        page: u64,
+        url: &str,
+        request: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // Delivery is asynchronous. Re-check the original page and window before
+        // opening a panel in the current profile. Never replace an existing panel.
+        let owner =
+            popup_owner(url, page, self.shown_page(), window.is_window_active(), self.extension_popup.is_some());
+        let shown = openarc_chrome::popup_pending(request)
+            && !self.is_incognito()
+            && owner.is_some_and(|id| self.present_extension(id, PopupSource::Programmatic(url), window, cx));
+        openarc_chrome::popup_reply(request, shown);
+    }
+
+    fn present_extension(
+        &mut self,
+        id: &str,
+        source: PopupSource<'_>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         // The engine's list as it is now, as the Mac app reads it when its Extensions menu opens: one just loaded
         // has no row yet.
         self.refresh_extensions(cx);
         if !self.extensions.iter().any(|extension| extension.id == id && extension.enabled) {
-            return;
+            return false;
         }
         let active = self.session.shown_tab().map(|tab| (tab.url().to_owned(), tab.display_title()));
         let browser = cx.entity().downgrade();
         match open_popup_in_profile(
             self.engine.clone(),
             &self.session.shown_page_profile(),
-            id,
+            source,
             active,
             window,
             cx,
@@ -82,13 +137,17 @@ impl BrowserWindow {
             Ok(popup) => {
                 self.extension_popup_escaped = false;
                 self.extension_popup = Some((id.to_owned(), popup));
+                true
             }
             // The side panel the action asked for; one that ran by itself or failed opens the extension's side
             // panel too, if it has one (`BrowserChromeModel.openExtension`).
             Err(ActionResult::SidePanel | ActionResult::Handled | ActionResult::Failed) => {
-                self.open_extension_side_panel(id, window, cx);
+                if matches!(source, PopupSource::Toolbar(_)) {
+                    self.open_extension_side_panel(id, window, cx);
+                }
+                false
             }
-            Err(ActionResult::Popup(_)) => {}
+            Err(ActionResult::Popup(_)) => false,
         }
     }
 
@@ -210,7 +269,15 @@ pub(crate) fn open_popup(
     cx: &mut App,
     dismiss: impl Fn(&mut App) + 'static,
 ) -> Result<gpui::AnyWindowHandle, ActionResult> {
-    open_popup_in_profile(engine, crate::profiles::WINDOW_PROFILE, id, active, window, cx, move |_, cx| dismiss(cx))
+    open_popup_in_profile(
+        engine,
+        crate::profiles::WINDOW_PROFILE,
+        PopupSource::Toolbar(id),
+        active,
+        window,
+        cx,
+        move |_, cx| dismiss(cx),
+    )
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -223,7 +290,7 @@ pub(crate) enum PopupDismissal {
 pub(crate) fn open_popup_in_profile(
     engine: std::rc::Rc<dyn crate::engine::PageEngine>,
     directory: &str,
-    id: &str,
+    source: PopupSource<'_>,
     active: Option<(String, String)>,
     window: &Window,
     cx: &mut App,
@@ -231,9 +298,17 @@ pub(crate) fn open_popup_in_profile(
 ) -> Result<gpui::AnyWindowHandle, ActionResult> {
     let profile = crate::profiles::directory(directory).ok_or(ActionResult::Failed)?;
     let popup_profile = (directory != crate::profiles::WINDOW_PROFILE).then_some(profile.as_str());
-    let url = match extensions::action_result(engine.run_extension_action(&profile, id).as_deref()) {
-        ActionResult::Popup(url) => url,
-        other => return Err(other),
+    let (url, active) = match source {
+        PopupSource::Toolbar(id) => {
+            match extensions::action_result(engine.run_extension_action(&profile, id).as_deref()) {
+                ActionResult::Popup(url) => (url, active),
+                other => return Err(other),
+            }
+        }
+        #[cfg(target_os = "macos")]
+        // Do not inject the toolbar's URL/title fallback into a popup opened
+        // without a user gesture. Chromium controls which tab details it sees.
+        PopupSource::Programmatic(url) => (url.to_owned(), None),
     };
     let origin = window.bounds().origin + point(px(POPUP_OFFSET.0), px(POPUP_OFFSET.1));
     let options = WindowOptions {
@@ -264,7 +339,11 @@ pub(crate) fn open_popup_in_profile(
         }
         view
     }) {
-        Ok(handle) => Ok(handle.into()),
+        Ok(handle) if handle.read(cx).is_ok_and(|view| view.page.is_some()) => Ok(handle.into()),
+        Ok(handle) => {
+            close_popup(handle.into(), cx);
+            Err(ActionResult::Failed)
+        }
         Err(error) => {
             log::error!("no window for the extension's popup: {error:#}");
             Err(ActionResult::Failed)
@@ -560,5 +639,20 @@ mod tests {
         assert!(!pressed_popup_button(button, Left, point(px(51.), px(20.))));
         assert!(!pressed_popup_button(button, Right, inside));
         assert!(!pressed_popup_button(None, Left, inside));
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn programmatic_popup_requires_the_same_visible_page_and_an_unoccupied_window() {
+    let id = "abcdefghijklmnopabcdefghijklmnop";
+    let url = format!("chrome-extension://{id}/popup.html");
+    assert_eq!(popup_owner(&url, 4, Some(4), true, false), Some(id));
+    assert_eq!(popup_owner(&url, 4, Some(9), true, false), None);
+    assert_eq!(popup_owner(&url, 4, None, true, false), None);
+    assert_eq!(popup_owner(&url, 4, Some(4), false, false), None);
+    assert_eq!(popup_owner(&url, 4, Some(4), true, true), None);
+    for bad in ["https://example.test/", "chrome-extension:///x", "chrome-extension://malformed/x"] {
+        assert_eq!(popup_owner(bad, 4, Some(4), true, false), None);
     }
 }

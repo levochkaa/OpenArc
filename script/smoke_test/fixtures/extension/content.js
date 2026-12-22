@@ -9,3 +9,7 @@ function ask(message, attribute) {
 ask("smoke-tabs", "data-smoke-tabs");
 document.addEventListener("smoke-tabs-refresh", () => ask("smoke-tabs", "data-smoke-tabs"));
 document.addEventListener("smoke-popup-refresh", () => ask("smoke-popup", "data-smoke-popup"));
+document.addEventListener("smoke-open-popup", () => {
+  document.documentElement.removeAttribute("data-smoke-open-popup");
+  ask("smoke-open-popup", "data-smoke-open-popup");
+});

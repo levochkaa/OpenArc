@@ -118,6 +118,12 @@ pub enum PageEvent {
         foreground: bool,
     },
     Focused(PageId),
+    #[cfg(target_os = "macos")]
+    ActionPopup {
+        page: PageId,
+        url: String,
+        request: u64,
+    },
     /// The page started or stopped making sound.
     AudibleChanged {
         page: PageId,

@@ -2662,6 +2662,8 @@ impl BrowserWindow {
                     self.tab_media.tab_share_changed(capturer, shared.map(|page| tab_of(&page).unwrap_or_default()));
                 }
             }
+            #[cfg(target_os = "macos")]
+            PageEvent::ActionPopup { page, url, request } => self.requested_popup(page, &url, request, window, cx),
             PageEvent::Focused(page) => {
                 let tab = tab_of(&page);
                 // A click in a tab's page closes an extension's popup, as a click anywhere else in the window does.

@@ -3085,7 +3085,16 @@ class SmokeTest:
         self.focus_extension_fixture(window)
         title = self.instance.eval("document.title", tab)
         url = self.instance.eval("location.href", tab)
+        # The copy always runs in the background. An extension can ask the
+        # foreground browser to show a panel, but cannot steal focus from it.
+        self.instance.eval("document.dispatchEvent(new Event('smoke-open-popup')); true", tab)
+        reply = wait_until(lambda: self.instance.eval(
+            "document.documentElement.getAttribute('data-smoke-open-popup')", tab), 7)
+        denial = json.loads(reply) if reply else None
+        if denial != {"opened": False, "error": "Could not find an active browser window."}:
+            raise CheckFailed("chrome.action.openPopup must reject a background window", {"reply": denial})
         first = self.check_popup_round(window, tab, title, url, "")
+        first["background_open_popup"] = denial
         # Do not click or select the page again. Either would repair a lost active-tab
         # association and hide a failure on the second press of the same action.
         try:

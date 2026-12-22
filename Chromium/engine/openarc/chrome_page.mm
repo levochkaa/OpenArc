@@ -827,6 +827,29 @@ bool IsPage(const content::WebContents* contents) {
   return PageFor(contents) != nil;
 }
 
+bool ActionWindowActive(content::WebContents* contents) {
+  OpenArcChromePage* page = PageFor(contents);
+  NSWindow* window = page.view.window;
+  return page && !page.isExtensionPage && NSApp.isActive && window.isKeyWindow && window.isVisible &&
+         !window.isMiniaturized && !page.view.isHiddenOrHasHiddenAncestor &&
+         contents->GetVisibility() == content::Visibility::VISIBLE;
+}
+
+void ShowActionPopup(content::WebContents* contents, const GURL& url, base::OnceCallback<void(bool)> callback) {
+  OpenArcChromePage* page = PageFor(contents);
+  id<BrowserChromePageDelegate> delegate = page.delegate;
+  if (![delegate respondsToSelector:@selector(chromePage:showActionPopup:completion:)]) {
+    std::move(callback).Run(false);
+    return;
+  }
+  auto reply = std::make_shared<base::OnceCallback<void(bool)>>(std::move(callback));
+  [delegate chromePage:page showActionPopup:NS(url.spec()) completion:^(BOOL shown) {
+    if (*reply) {
+      std::move(*reply).Run(shown);
+    }
+  }];
+}
+
 // window.focus() from another page, a notification click: the app shows the page's tab.
 bool PageActivate(content::WebContents* contents) {
   OpenArcChromePage* page = PageFor(contents);
@@ -1427,6 +1450,8 @@ void StartPages() {
   g_page_is_fullscreen = &PageIsFullscreen;
   g_target_url = &TargetURL;
   g_is_page = &IsPage;
+  g_action_window_active = &ActionWindowActive;
+  g_action_popup = &ShowActionPopup;
   g_page_activate = &PageActivate;
   g_page_navigation_state = &PageNavigationState;
   g_page_before_unload = &PageBeforeUnload;

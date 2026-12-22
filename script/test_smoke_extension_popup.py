@@ -8,7 +8,7 @@ import smoke_test
 class ExtensionPopupTests(unittest.TestCase):
     def check_popup(self, *, closed, owner=True, present=True, reported=False, escaped=True,
                     reopened_at=2, reopened_url="http://localhost/page", delayed=False, clipped=False,
-                    provisional=False, partial=False, resizing=False):
+                    provisional=False, partial=False, resizing=False, background_opened=False):
         smoke = object.__new__(smoke_test.SmokeTest)
         smoke.instance = Mock(pid=123)
         name = json.loads((smoke_test.FIXTURES / "extension/manifest.json").read_text())["name"]
@@ -34,6 +34,11 @@ class ExtensionPopupTests(unittest.TestCase):
                 return "Page"
             if script == "location.href":
                 return url
+            if "data-smoke-open-popup" in script:
+                return json.dumps({"opened": True} if background_opened else
+                                  {"opened": False, "error": "Could not find an active browser window."})
+            if "smoke-open-popup" in script:
+                return True
             if "getAttribute" in script:
                 return next(answers)
             self.assertIn("smoke-popup-refresh", script)
@@ -95,6 +100,10 @@ class ExtensionPopupTests(unittest.TestCase):
     def test_correct_active_tab_is_insufficient_if_escape_leaves_the_panel_open(self):
         with self.assertRaisesRegex(smoke_test.CheckFailed, "Escape did not close"):
             self.check_popup(closed=False)
+
+    def test_background_extension_cannot_open_a_window(self):
+        with self.assertRaisesRegex(smoke_test.CheckFailed, "must reject a background window"):
+            self.check_popup(closed=True, background_opened=True)
 
     def test_escape_closes_the_extension_popup(self):
         self.assertTrue(self.check_popup(closed=True)["closed_on_escape"])

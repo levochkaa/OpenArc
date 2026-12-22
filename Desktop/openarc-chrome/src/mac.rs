@@ -36,6 +36,7 @@ struct Callbacks {
     fullscreen_changed: extern "C" fn(*mut c_void, PageId, bool),
     key_offered: extern "C" fn(*mut c_void, PageId, u16, *const c_char, u64, bool),
     security_changed: extern "C" fn(*mut c_void, PageId, *const c_char, i32),
+    action_popup: extern "C" fn(*mut c_void, PageId, *const c_char, u64),
 }
 
 type DocumentScripts = extern "C" fn(
@@ -221,6 +222,8 @@ unsafe extern "C" {
     fn oa_chrome_follow_battery(enabled: bool, changed: extern "C" fn(bool)) -> bool;
     fn oa_chrome_enable_battery_saver(enabled: bool);
     fn oa_chrome_quit();
+    fn oa_chrome_popup_pending(request: u64) -> bool;
+    fn oa_chrome_popup_reply(request: u64, shown: bool);
     fn oa_chrome_permission_answer(prompt: u64, answer: c_int);
     fn oa_chrome_download_cancel(download: u32);
     fn oa_chrome_page_fill_password(
@@ -285,6 +288,20 @@ extern "C" fn loading_changed(context: *mut c_void, page: PageId, loading: bool,
 extern "C" fn open_requested(context: *mut c_void, opener: PageId, url: *const c_char, foreground: bool) {
     sink(context)(PageEvent::OpenRequested { opener, url: text(url), foreground });
 }
+extern "C" fn action_popup(context: *mut c_void, page: PageId, url: *const c_char, request: u64) {
+    sink(context)(PageEvent::ActionPopup { page, url: text(url), request });
+}
+
+pub fn popup_pending(request: u64) -> bool {
+    // SAFETY: the shim owns the reply until completion or expiry on this thread.
+    unsafe { oa_chrome_popup_pending(request) }
+}
+
+pub fn popup_reply(request: u64, shown: bool) {
+    // SAFETY: the main-thread lookup ignores a request already answered.
+    unsafe { oa_chrome_popup_reply(request, shown) }
+}
+
 extern "C" fn page_focused(context: *mut c_void, page: PageId) {
     sink(context)(PageEvent::Focused(page));
 }
@@ -475,6 +492,7 @@ fn callbacks(sink: impl Fn(PageEvent) + 'static) -> Callbacks {
         fullscreen_changed,
         key_offered,
         security_changed,
+        action_popup,
     }
 }
 
@@ -1303,5 +1321,6 @@ mod tests {
         let word = size_of::<*mut c_void>();
         assert_eq!(offset_of!(Callbacks, key_offered), 25 * word);
         assert_eq!(offset_of!(Callbacks, security_changed), 26 * word);
+        assert_eq!(offset_of!(Callbacks, action_popup), 27 * word);
     }
 }
