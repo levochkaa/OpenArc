@@ -28,6 +28,7 @@ import com.levochkaa.openarc.data.ai.OnDeviceModel
 import com.levochkaa.openarc.data.ai.OnDeviceState
 import com.levochkaa.openarc.data.ai.SecretStore
 import com.levochkaa.openarc.data.downloads.Downloads
+import com.levochkaa.openarc.data.downloads.PublicFolder
 import com.levochkaa.openarc.data.privacy.Privacy
 import com.levochkaa.openarc.data.privacy.SiteChoices
 import com.levochkaa.openarc.data.search.SiteSearches
@@ -85,7 +86,7 @@ fun fakeServices(context: Context, ai: ((Settings) -> AiServices)? = null): Serv
         ),
         privacy = Privacy(application, settings, engine, MainScope()),
         sites = SiteChoices(settings, engine, MainScope()),
-        downloads = Downloads(application, engine.downloads, MainScope()),
+        downloads = Downloads(application, engine.downloads, MainScope(), FakeFolder(application)),
         favicons = fakeFavicons(application),
         thumbnails = Thumbnails(application),
     )
@@ -257,6 +258,24 @@ class FakeDownloads(context: Context) : EngineDownloads {
         transfers[id] = download
         listener?.onChanged(download)
     }
+}
+
+/** Stands in for the public Downloads folder, which apksim's media store does not have. */
+class FakeFolder(context: Context) : PublicFolder {
+    private val folder = File(context.filesDir, "Downloads").apply { mkdirs() }
+
+    override fun save(file: File, fileName: String, mimeType: String): PublicFolder.Saved {
+        val copy = file.copyTo(File(folder, fileName), overwrite = true)
+        return PublicFolder.Saved(Uri.parse("content://gallery/${Uri.encode(fileName)}"), fileName, copy.length())
+    }
+
+    private fun file(uri: Uri) = File(folder, checkNotNull(uri.lastPathSegment))
+
+    override fun exists(uri: Uri) = file(uri).exists()
+
+    override fun delete(uri: Uri): Boolean = file(uri).delete()
+
+    override fun removeUnfinished() {}
 }
 
 /** An account whose server says yes to everything after a moment. [state] can be set to any other state to look at. */

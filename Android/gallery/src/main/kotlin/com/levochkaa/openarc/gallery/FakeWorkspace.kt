@@ -102,19 +102,20 @@ class FakeWorkspace private constructor(private val real: Workspace) : Workspace
             "stripe.com/docs", "nytimes.com", "airbnb.com/s/Lisbon", "openarc.app",
         )
 
-        /** Call [restore] on the result, once, before showing it. */
+        /** `--es state empty` leaves out the Spaces, the tabs and the archive. Call [restore] on the result, once, before showing it. */
         suspend fun create(activity: ComponentActivity, engine: BrowserEngine, services: Services): FakeWorkspace {
             val folder = File(activity.filesDir, "MobileProfile")
+            val isEmpty = activity.intent.getStringExtra("state") == "empty"
             if (!isWritten) {
                 isWritten = true
                 folder.deleteRecursively()
                 folder.mkdirs()
-                writeArchive(File(folder, "OpenArc.sqlite").path)
+                if (!isEmpty) writeArchive(File(folder, "OpenArc.sqlite").path)
             }
             val real = BrowserWorkspace.create(activity, null, engine, services.settings)
             return FakeWorkspace(real).apply {
                 restore()
-                if (state.value.spaces.size < 2) fill()
+                if (!isEmpty && state.value.spaces.size < 2) fill()
                 setActive(true)
             }
         }
