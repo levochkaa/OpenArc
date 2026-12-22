@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.VelocityTracker
@@ -477,7 +479,13 @@ private class SheetBar(context: Context, color: Int?) : FrameLayout(context) {
     private val title: TextView = context.text(TextStyle.HEADLINE).apply {
         gravity = Gravity.CENTER
         maxLines = 2
+        ellipsize = TextUtils.TruncateAt.END
         ViewCompat.setAccessibilityHeading(this, true)
+        // The bar keeps its height at every font size, so a title of two lines grows only as far as it fits.
+        themed {
+            val most = context.sp(TextStyle.HEADLINE.size).toInt()
+            setAutoSizeTextTypeUniformWithConfiguration(dp(13), max(most, dp(14)), dp(1), TypedValue.COMPLEX_UNIT_PX)
+        }
     }
     private val leading = context.row()
     private val trailing = context.row()
