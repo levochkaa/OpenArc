@@ -1,0 +1,165 @@
+package com.levochkaa.openarc.engine.page
+
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
+import com.levochkaa.openarc.engine.PageDialog
+import com.levochkaa.openarc.engine.PageDialogResponse
+import com.levochkaa.openarc.engine.PageEngine
+import java.lang.reflect.Proxy
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29, 36])
+class OtherAppsTest {
+    private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    private val texts = PageTexts("Normal", "Another app?", { "Open in $it?" })
+    private val apps = OtherApps(activity, texts)
+    private val dialogs = mutableListOf<PageDialog>()
+    private val loaded = mutableListOf<String>()
+    private var selectedId = "a"
+    private var isOn = true
+
+    private val questions = PageQuestions(activity, texts, object : PageQuestions.Owner {
+        override val listener = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(PageEngine.Listener::class.java)) { _, method, args ->
+            if (method.name == "onDialog") dialogs += args[0] as PageDialog
+            null
+        } as PageEngine.Listener
+        override val opensAppLinks get() = isOn
+        override fun isSelected(pageId: String) = pageId == selectedId
+        override fun load(id: String, url: String) {
+            loaded += url
+        }
+    })
+
+    @Before
+    fun failUnknownIntents() = shadowOf(activity.application).checkActivities(true)
+
+    private fun install(name: String, scheme: String, host: String? = null) {
+        val component = ComponentName("app.$name", "app.$name.Main")
+        val packages = shadowOf(activity.packageManager)
+        packages.addOrUpdateActivity(ActivityInfo().apply {
+            packageName = component.packageName
+            this.name = component.className
+            nonLocalizedLabel = name
+            exported = true
+            applicationInfo = ApplicationInfo().apply { packageName = component.packageName }
+        })
+        packages.addIntentFilterForActivity(component, IntentFilter(Intent.ACTION_VIEW).apply {
+            addCategory(Intent.CATEGORY_DEFAULT)
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            addDataScheme(scheme)
+            host?.let { addDataAuthority(it, null) }
+        })
+    }
+
+    private val started: Intent? get() = shadowOf(activity).nextStartedActivity
+
+    @Test
+    fun `only a tap that leaves the site may leave the browser`() {
+        val page = "https://a.com/x"
+        assertTrue(OtherApps.mayLeave("https://b.com/", page, isUserAction = true, isMainFrame = true))
+        assertTrue(OtherApps.mayLeave("https://b.com/", null, isUserAction = true, isMainFrame = true))
+        assertFalse(OtherApps.mayLeave("https://A.com/y", page, isUserAction = true, isMainFrame = true))
+        assertFalse(OtherApps.mayLeave("https://b.com/", page, isUserAction = false, isMainFrame = true))
+        assertFalse(OtherApps.mayLeave("https://b.com/", page, isUserAction = true, isMainFrame = false))
+        assertFalse(OtherApps.mayLeave("http://b.com/", page, isUserAction = true, isMainFrame = true))
+    }
+
+    @Test
+    fun `a page cannot reach private parts of apps, files or the browser itself`() {
+        install("maps", "geo")
+        val url = "intent:1,2#Intent;scheme=geo;component=app.maps/.Secret;category=android.intent.category.LAUNCHER;" +
+            "launchFlags=0x3;SEL;action=x;end"
+        assertTrue(apps.open(url))
+        val intent = checkNotNull(started)
+        assertNull(intent.component)
+        assertNull(intent.selector)
+        assertEquals(setOf(Intent.CATEGORY_BROWSABLE), intent.categories)
+        assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK, intent.flags)
+        assertFalse(apps.open("intent:///etc/hosts#Intent;scheme=file;end"))
+        assertFalse(apps.open("intent://x#Intent;scheme=content;end"))
+        assertFalse(apps.open("intent://x#Intent;scheme=geo;package=${activity.packageName};end"))
+        assertNull(started)
+    }
+
+    @Test
+    fun `an app is named and asked about, a tapped call is not`() {
+        install("Dialer", "tel")
+        install("Maps", "geo")
+        questions.openInOtherApp("a", null, "geo:1,2", isUserAction = true)
+        assertEquals("Open in Maps?", dialogs.single().message)
+        assertNull(started)
+        questions.answer(dialogs.single().id, PageDialogResponse.Accept())
+        assertEquals("geo:1,2", started?.dataString)
+        questions.openInOtherApp("a", null, "tel:1", isUserAction = true)
+        assertEquals("tel:1", started?.dataString)
+        questions.openInOtherApp("a", null, "tel:1", isUserAction = false)
+        assertEquals("Open in Dialer?", dialogs.last().message)
+        assertEquals(2, dialogs.size)
+    }
+
+    @Test
+    fun `two in a row ask once and the second stands in for the first`() {
+        install("Store", "market")
+        questions.openInOtherApp("a", null, "game://1", isUserAction = true)
+        questions.cancel("a", keepsOpenApp = true)
+        questions.openInOtherApp("a", null, "market://details?id=game", isUserAction = false)
+        assertEquals("Another app?", dialogs.single().message)
+        questions.answer(dialogs.single().id, PageDialogResponse.Accept())
+        assertEquals("market://details?id=game", started?.dataString)
+    }
+
+    @Test
+    fun `an address without its app goes to the page it brings`() {
+        questions.openInOtherApp("a", null, "intent://x#Intent;scheme=game;package=app.game;S.browser_fallback_url=https%3A%2F%2Fg.com%2F;end", true)
+        questions.openInOtherApp("a", null, "intent://b.com/x#Intent;scheme=https;end", true)
+        questions.openInOtherApp("a", null, "intent://x#Intent;scheme=game;S.browser_fallback_url=javascript%3A1;end", true)
+        assertEquals(listOf("https://g.com/", "https://b.com/x"), loaded)
+        assertEquals(1, dialogs.size)
+    }
+
+    @Test
+    fun `a tab in the background never asks`() {
+        install("Maps", "geo")
+        selectedId = "b"
+        questions.openInOtherApp("a", null, "geo:1,2", isUserAction = true)
+        assertFalse(questions.openLinkInApp("a", null, "https://b.com/", isUserAction = true, isMainFrame = true))
+        assertTrue(dialogs.isEmpty())
+        assertNull(started)
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun `a site's app takes its links, a browser does not`() {
+        install("Browser", "https")
+        assertFalse(questions.openLinkInApp("a", "https://a.com/", "https://b.com/", isUserAction = true, isMainFrame = true))
+        assertNull(started)
+        install("Tube", "https", "tube.com")
+        shadowOf(activity.packageManager).setShouldShowActivityChooser(false)
+        isOn = false
+        assertFalse(questions.openLinkInApp("a", "https://a.com/", "https://tube.com/1", isUserAction = true, isMainFrame = true))
+    }
+
+    @Test
+    @Config(sdk = [36])
+    fun `the system is told to leave browsers and choosers out`() {
+        install("Tube", "https", "tube.com")
+        assertTrue(questions.openLinkInApp("a", "https://a.com/", "https://tube.com/1", isUserAction = true, isMainFrame = true))
+        val expected = Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER or Intent.FLAG_ACTIVITY_REQUIRE_DEFAULT or Intent.FLAG_ACTIVITY_NEW_TASK
+        assertEquals(expected, checkNotNull(started).flags)
+    }
+}

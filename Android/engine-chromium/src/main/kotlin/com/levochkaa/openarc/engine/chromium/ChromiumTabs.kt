@@ -103,7 +103,8 @@ internal class ChromiumTabDelegates(private val activity: ChromiumActivity, priv
 internal class ChromiumNavigationHandler(delegate: ExternalNavigationDelegate, private val page: () -> ChromiumPage?) :
     ExternalNavigationHandler(delegate) {
     override fun shouldOverrideUrlLoading(params: ExternalNavigationParams): OverrideUrlLoadingResult {
-        val isTaken = page()?.takesNavigation(params.url.spec, params.isMainFrame, params.hasUserGesture()) == true
+        val isTaken = page()
+            ?.takesNavigation(params.url.spec, params.isMainFrame, params.hasUserGesture(), params.isRendererInitiated) == true
         return if (isTaken) OverrideUrlLoadingResult.forExternalIntent() else OverrideUrlLoadingResult.forNoOverride()
     }
 }

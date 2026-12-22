@@ -11,4 +11,6 @@ dependencies {
     implementation(project(":core"))
     implementation(libs.core.ktx)
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }

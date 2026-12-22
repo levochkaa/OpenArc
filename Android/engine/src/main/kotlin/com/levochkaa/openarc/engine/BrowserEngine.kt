@@ -34,6 +34,9 @@ interface BrowserEngine {
     /** Refuses the windows a page opens without a tap. */
     fun setPopupsBlocked(isOn: Boolean) {}
 
+    /** Whether a tapped link to another site opens in the app that claims it. A private page's never does. */
+    fun setAppLinksAllowed(allowed: Boolean) {}
+
     /**
      * Sites that open in private tabs alone. An ordinary page's own GET of one goes to
      * [PageEngine.Listener.onOpenInNewTab] as private instead. [matches] is quick and may run on any thread.

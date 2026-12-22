@@ -59,6 +59,7 @@ internal class WebViewPageEngine(val engine: WebViewEngine, val activity: Activi
         engine.texts,
         object : PageQuestions.Owner {
             override val listener get() = this@WebViewPageEngine.listener
+            override val opensAppLinks get() = engine.opensAppLinks
 
             override fun isSelected(pageId: String) = selected?.id == pageId
 

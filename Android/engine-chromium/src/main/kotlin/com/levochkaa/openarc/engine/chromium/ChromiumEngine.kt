@@ -43,6 +43,8 @@ class ChromiumEngine(context: Context, internal val texts: PageTexts) : BrowserE
     internal val rules by lazy { BlockerRules(RequestFilter.blocker) }
     internal var allowsElementFullscreen = true
         private set
+    internal var opensAppLinks = true
+        private set
     internal var opensPrivately: (String) -> Boolean = { false }
         private set
 
@@ -97,8 +99,21 @@ class ChromiumEngine(context: Context, internal val texts: PageTexts) : BrowserE
             .updatePrefs(if (isOn) HttpsFirstModeSetting.ENABLED_FULL else HttpsFirstModeSetting.DISABLED)
     }
 
+    /** One choice for all windows: Chromium keeps it in the profile. */
+    internal var isDesktopByDefault = false
+        private set
+
+    internal fun setDesktopSitesByDefault(isDefault: Boolean) {
+        isDesktopByDefault = isDefault
+        whenStarted { WebsitePreferenceBridge.setContentSettingEnabled(it, ContentSettingsType.REQUEST_DESKTOP_SITE, isDefault) }
+    }
+
     override fun setPopupsBlocked(isOn: Boolean) = whenStarted { profile ->
         WebsitePreferenceBridge.setContentSettingEnabled(profile, ContentSettingsType.POPUPS, !isOn)
+    }
+
+    override fun setAppLinksAllowed(allowed: Boolean) {
+        opensAppLinks = allowed
     }
 
     override fun setPrivateSites(matches: (url: String) -> Boolean) {

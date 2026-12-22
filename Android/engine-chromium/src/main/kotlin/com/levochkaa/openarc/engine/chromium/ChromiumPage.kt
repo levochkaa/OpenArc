@@ -51,8 +51,9 @@ internal class ChromiumPage(
         private set
     var textZoom = 1f
         private set
-    var prefersDesktop = false
-        private set
+    val prefersDesktop: Boolean
+        get() = tab?.let { DesktopSiteUtils.shouldOverrideDesktopSite(it.profile, it.url, owner.activity) }
+            ?: owner.engine.isDesktopByDefault
 
     /** Told to load while Chromium was not running yet. */
     var loadsHidden = false
@@ -182,8 +183,8 @@ internal class ChromiumPage(
         return tab
     }
 
-    /** Whether the browser handles this address in place of the page. */
-    fun takesNavigation(url: String, isMainFrame: Boolean, hasUserGesture: Boolean): Boolean {
+    /** Whether the browser handles this address in place of the page. [isByPage]: not typed or opened by the browser. */
+    fun takesNavigation(url: String, isMainFrame: Boolean, hasUserGesture: Boolean, isByPage: Boolean): Boolean {
         if (OtherApps.matches(url) && OtherApps.scheme(url) !in OWN_SCHEMES) {
             if (isMainFrame || hasUserGesture) owner.questions.openInOtherApp(id, state.url, url, hasUserGesture)
             return true
@@ -193,6 +194,7 @@ internal class ChromiumPage(
             owner.listener?.onOpenInNewTab(url, inBackground = false, isPrivate = true)
             return true
         }
+        if (!isPrivate && owner.questions.openLinkInApp(id, documentUrl, url, hasUserGesture && isByPage, isMainFrame = true)) return true
         owner.questions.cancel(id, keepsOpenApp = true)
         return false
     }
@@ -217,7 +219,6 @@ internal class ChromiumPage(
 
     fun setPrefersDesktop(prefersDesktop: Boolean) {
         if (this.prefersDesktop == prefersDesktop) return
-        this.prefersDesktop = prefersDesktop
         val tab = tab ?: return
         // Chrome remembers the choice for the site and would undo one made for the tab alone.
         DesktopSiteUtils.setRequestDesktopSiteContentSettingsForUrl(tab.profile, tab.url, prefersDesktop)

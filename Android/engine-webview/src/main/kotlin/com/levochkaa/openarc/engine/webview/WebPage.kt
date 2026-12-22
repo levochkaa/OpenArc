@@ -331,6 +331,11 @@ internal class WebPage(
                 if (request.isForMainFrame) owner.openInOtherApp(this@WebPage, url, request.hasGesture())
                 return true
             }
+            if (!isPrivate && owner.questions.openLinkInApp(id, documentUrl, url, request.hasGesture(), request.isForMainFrame)) {
+                // The link made this tab, and no page comes into it now.
+                if (documentUrl == null) owner.closeByPage(this@WebPage)
+                return true
+            }
             if (request.isForMainFrame) owner.cancelQuestions(this@WebPage, keepsOpenApp = true)
             return false
         }

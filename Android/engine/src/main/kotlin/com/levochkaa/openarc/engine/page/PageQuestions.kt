@@ -20,6 +20,9 @@ class PageQuestions(activity: Activity, texts: PageTexts, private val owner: Own
     interface Owner {
         val listener: PageEngine.Listener?
 
+        /** [com.levochkaa.openarc.engine.BrowserEngine.setAppLinksAllowed] */
+        val opensAppLinks: Boolean
+
         fun isSelected(pageId: String): Boolean
 
         fun load(id: String, url: String)
@@ -127,7 +130,9 @@ class PageQuestions(activity: Activity, texts: PageTexts, private val owner: Own
             ?.let { answer(it.request.id, PageAuthenticationResponse.Cancel) }
     }
 
+    /** An address no page can show. A web page it brings loads when no app takes the address. */
     fun openInOtherApp(pageId: String, pageUrl: String?, url: String, isUserAction: Boolean) {
+        otherApps.webPage(url)?.let { return owner.load(pageId, it) }
         if (otherApps.opensWithoutAsking(url, isUserAction)) return openFirst(pageId, listOf(url))
         pendingDialog?.takeIf { it.dialog.pageId == pageId && it.dialog.kind == PageDialog.Kind.OpenApp }?.let {
             it.otherAppUrls = listOf(it.otherAppUrls.first(), url)
@@ -136,10 +141,13 @@ class PageQuestions(activity: Activity, texts: PageTexts, private val owner: Own
         ask(pageId, PageDialog.Kind.OpenApp, displayOrigin(pageUrl), otherApps.question(url), listOf(url)) {}
     }
 
+    /** True when a tapped web link went to the app that claims it, without a question; the page stays as it is then. */
+    fun openLinkInApp(pageId: String, pageUrl: String?, url: String, isUserAction: Boolean, isMainFrame: Boolean): Boolean =
+        owner.opensAppLinks && canAsk(pageId) && OtherApps.mayLeave(url, pageUrl, isUserAction, isMainFrame) &&
+            otherApps.openWebLink(url)
+
     private fun openFirst(pageId: String, urls: List<String>) {
-        for (url in urls) {
-            val fallback = otherApps.open(url) ?: return
-            owner.load(pageId, fallback)
-        }
+        if (urls.any(otherApps::open)) return
+        urls.firstNotNullOfOrNull(otherApps::fallback)?.let { owner.load(pageId, it) }
     }
 }

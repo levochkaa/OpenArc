@@ -44,6 +44,8 @@ class WebViewEngine(
         private set
     internal var blocksPopups = true
         private set
+    internal var opensAppLinks = true
+        private set
     internal val userAgents by lazy { UserAgents(WebSettings.getDefaultUserAgent(this.context)) }
 
     override val capabilities =
@@ -86,6 +88,10 @@ class WebViewEngine(
 
     override fun setPopupsBlocked(isOn: Boolean) {
         blocksPopups = isOn
+    }
+
+    override fun setAppLinksAllowed(allowed: Boolean) {
+        opensAppLinks = allowed
     }
 
     override fun clearWebsiteData(completion: () -> Unit) = clearWebsiteData(WebsiteDataKind.entries.toSet(), completion)
