@@ -1576,6 +1576,10 @@ mod tests {
             hitbox_id: HitboxId::placeholder(),
             bounds: square(0.),
             content_mask: ContentMask { bounds: square(0.) },
+            offset: Point::default(),
+            scale: 1.,
+            corner_radii: Corners::default(),
+            eraser: None,
             background: Hsla::default(),
         });
         scene.insert_primitive(quad(0.));
@@ -1596,6 +1600,10 @@ mod tests {
             hitbox_id,
             bounds: square(x),
             content_mask: ContentMask { bounds: square(x) },
+            offset: Point::default(),
+            scale: 1.,
+            corner_radii: Corners::default(),
+            eraser: None,
             background: Hsla::default(),
         };
         let first_hitbox = HitboxId::placeholder();
@@ -1719,6 +1727,10 @@ mod tests {
             hitbox_id: HitboxId::placeholder(),
             bounds: square(0.),
             content_mask: ContentMask { bounds: square(0.) },
+            offset: Point::default(),
+            scale: 1.,
+            corner_radii: Corners::default(),
+            eraser: None,
             background: Hsla::default(),
         });
         first.insert_primitive(quad(0.));
