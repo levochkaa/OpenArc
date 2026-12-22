@@ -1,32 +1,56 @@
-(function(){
-if(window.__openArcWebStore)return;window.__openArcWebStore=true;
-var names=[[/Add to Chrome/g,'Add to OpenArc'],[/Remove from Chrome/g,'Remove from OpenArc']];
-function hide(element){
-  while(element.parentElement&&element.parentElement!==document.body&&element.parentElement.textContent.length<140)element=element.parentElement;
-  element.style.setProperty('display','none','important');
-}
-function fix(root){
-  var walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),node;
-  while(node=walker.nextNode()){
-    var text=node.nodeValue;
-    if(text.indexOf('Chrome')<0)continue;
-    if(text.indexOf('Switch to Chrome')>=0){hide(node.parentElement);continue;}
-    for(var i=0;i<names.length;i++)text=text.replace(names[i][0],names[i][1]);
-    if(text!==node.nodeValue)node.nodeValue=text;
-  }
-}
-function start(){
-  fix(document.documentElement);
-  new MutationObserver(function(list){
-    for(var i=0;i<list.length;i++){
-      var m=list[i];
-      if(m.type==='characterData'){fix(m.target.parentNode||document.documentElement);}
-      else for(var j=0;j<m.addedNodes.length;j++){
-        var n=m.addedNodes[j];
-        fix(n.nodeType===1?n:(n.parentNode||document.documentElement));
-      }
+(() => {
+  if (window.__openArcWebStore) return;
+  window.__openArcWebStore = true;
+
+  // Only the store's controls. Extension names, descriptions and reviews are user content.
+  const controls = 'button,[role="button"],iframe[name="callout"][role="presentation"]';
+  function update(el) {
+    if (el.tagName === 'IFRAME') {
+      // The store also creates a floating browser-download promotion.
+      const wrapper = el.parentElement;
+      if (wrapper?.childElementCount === 1 && wrapper.style.position === 'absolute')
+        wrapper.style.setProperty('display', 'none', 'important');
+      return;
     }
-  }).observe(document,{childList:true,subtree:true,characterData:true});
-}
-if(document.documentElement)start();else document.addEventListener('readystatechange',start,{once:true});
+    const name = el.getAttribute('jsname');
+    const label = el.textContent.trim();
+    if ((name === 'oGfC5c' && label.includes('Chrome')) ||
+        /^(Switch to Chrome|Install Chrome|Установить Chrome|Перейти на Chrome)$/.test(label)) {
+      let banner = el;
+      while (banner.parentElement?.tagName === 'DIV' &&
+             banner.parentElement.querySelectorAll('button,a,[role="button"]').length === 1 &&
+             banner.parentElement.textContent.length < 300) banner = banner.parentElement;
+      banner.style.setProperty('display', 'none', 'important');
+      return;
+    }
+    if (name !== 'ajZLRd' && name !== 'wQO0od' && !/^(Add to Chrome|Remove from Chrome|Удалить из Chrome|Добавить в Chrome)$/.test(label)) return;
+    function brand(text) {
+      return text.replace('Add to Chrome', 'Add to OpenArc')
+                 .replace('Remove from Chrome', 'Remove from OpenArc')
+                 .replace(/\bChrome\b/g, 'OpenArc')
+                 .replace(/^(\s*)Установить(\s*)$/, '$1Установить в OpenArc$2');
+    }
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node; (node = walker.nextNode()); ) {
+      const value = brand(node.data);
+      if (value !== node.data) node.data = value;
+    }
+    for (const attr of ['aria-label', 'title']) {
+      const text = el.getAttribute(attr);
+      if (text && text !== brand(text)) el.setAttribute(attr, brand(text));
+    }
+  }
+  function scan(node) {
+    const el = node.nodeType === 1 ? node : node.parentElement;
+    const control = el?.closest(controls);
+    if (control) update(control);
+    else node.querySelectorAll?.(controls).forEach(update);
+  }
+  new MutationObserver(records => {
+    for (const record of records) {
+      if (record.type === 'childList') record.addedNodes.forEach(scan);
+      else scan(record.target);
+    }
+  }).observe(document, {subtree: true, childList: true, characterData: true, attributeFilter: ['aria-label', 'title']});
+  scan(document);
 })();

@@ -901,11 +901,12 @@ fn windows_key_code(key: &str) -> Option<i32> {
 }
 
 /// The store's extension actions and the icon in Chromium's own pages.
-#[cfg(target_os = "macos")]
 fn chrome_product_script(url: &str, icon: impl FnOnce() -> Option<Vec<u8>>) -> Option<String> {
     if url.starts_with("chrome://") {
         return Some(
-            include_str!("engine/product_logo.js").replace("__ICON__", &openarc_core::share::png_data_url(&icon()?)),
+            include_str!("engine/product_logo.js")
+                .replace("__VERSION__", &serde_json::to_string(&crate::ui::whats_new::current_version().0).ok()?)
+                .replace("__ICON__", &openarc_core::share::png_data_url(&icon()?)),
         );
     }
     if url.starts_with("https://chromewebstore.google.com/") {
@@ -925,7 +926,6 @@ fn chrome_document_scripts(
 ) -> Vec<String> {
     let mut scripts: Vec<String> =
         crate::content_blocking::hiding_script(page, frame_url, document_url, main_frame).into_iter().collect();
-    #[cfg(target_os = "macos")]
     if main_frame {
         scripts.extend(chrome_product_script(frame_url, || crate::ui::assets::application_icon_png(128., 2.)));
     }
@@ -1821,7 +1821,6 @@ mod tests {
         }
     }
 
-    #[cfg(target_os = "macos")]
     #[test]
     fn internal_icon_and_store_button_are_scoped_to_their_documents() {
         let script = super::chrome_product_script("chrome://history/", || Some(vec![0])).unwrap();

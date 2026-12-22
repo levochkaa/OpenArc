@@ -1,13 +1,67 @@
-(function(){var logo='__ICON__';
-function swap(root,depth){if(!root||depth>8)return 0;var n=0;
-root.querySelectorAll('img#product-logo').forEach(function(img){if(img.dataset.openarcLogo)return;
-var r=img.getBoundingClientRect();if(!r.width||!r.height)return;
-img.style.width=r.width+'px';img.style.height=r.height+'px';img.style.objectFit='contain';
-var p=img.parentNode;if(p&&p.tagName==='PICTURE'){p.querySelectorAll('source').forEach(function(s){s.remove();});}
-img.removeAttribute('srcset');img.src=logo;img.dataset.openarcLogo='1';n++;});
-var all=root.querySelectorAll('*');for(var i=0;i<all.length;i++){if(all[i].shadowRoot)n+=swap(all[i].shadowRoot,depth+1);}
-return n;}
-var settings=location.host==='settings';var swapped=0;var tries=0;
-var timer=setInterval(function(){swapped+=swap(document,0);tries++;
-if(!settings&&(swapped>0||tries>100)){clearInterval(timer);}
-else if(settings&&tries===100){clearInterval(timer);setInterval(function(){swap(document,0);},500);}},50);})();
+(() => {
+  const logo = '__ICON__';
+  const version = __VERSION__;
+  const settings = location.host === 'settings';
+  const brand = text => text.replace(/Chromium|Google Chrome/g, 'OpenArc');
+  const title = () => {
+    if (settings && location.pathname === '/help' && brand(document.title) !== document.title)
+      document.title = brand(document.title);
+  };
+  function update(el) {
+    if (el.matches('img#product-logo, img#productLogo') && el.src !== logo) {
+      const size = el.getBoundingClientRect();
+      if (size.width && size.height) {
+        el.style.width = size.width + 'px';
+        el.style.height = size.height + 'px';
+      }
+      el.style.objectFit = 'contain';
+      if (el.parentElement?.tagName === 'PICTURE')
+        el.parentElement.querySelectorAll('source').forEach(source => source.remove());
+      el.removeAttribute('srcset');
+      el.src = logo;
+      el.alt = 'OpenArc';
+    }
+    if (!settings) return;
+    if (el.matches('#about-menu .menu-label, .product-title, #footerProductTitle')) {
+      const name = el.matches('#about-menu .menu-label') ? brand(el.textContent) : ('OpenArc ' + version).trim();
+      if (name !== el.textContent) el.textContent = name;
+    }
+    if (el.matches('settings-section[page-title]')) {
+      const text = el.getAttribute('page-title');
+      if (brand(text) !== text) el.setAttribute('page-title', brand(text));
+    }
+    // Keep the engine's own version, help destination, licence and credits intact.
+    if (el.matches('#updateStatusMessage ~ .secondary:not(a)') && !el.textContent.includes('Chromium'))
+      el.prepend('Chromium · ');
+  }
+  // Settings lazy-loads sections into nested shadow roots. Observe each root
+  // once instead of walking every element twice a second for the life of a tab.
+  const seen = new WeakSet();
+  const observer = new MutationObserver(records => {
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        if (node.nodeType === 1) visit(node);
+        else if (node.parentElement) update(node.parentElement);
+      }
+    }
+    title();
+  });
+  function watch(root) {
+    if (!root || seen.has(root)) return;
+    seen.add(root);
+    observer.observe(root, {childList: true, subtree: true});
+    root.querySelectorAll('*').forEach(inspect);
+  }
+  function inspect(el) {
+    update(el);
+    if (el.shadowRoot) watch(el.shadowRoot);
+    else if (el.localName.startsWith('settings-') && !customElements.get(el.localName))
+      customElements.whenDefined(el.localName).then(() => watch(el.shadowRoot));
+  }
+  function visit(el) {
+    inspect(el);
+    el.querySelectorAll('*').forEach(inspect);
+  }
+  watch(document);
+  title();
+})();
