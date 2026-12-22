@@ -158,6 +158,8 @@ internal class SuggestionList(context: Context, private val favicons: Favicons) 
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
             includeFontPadding = false
+            // A Latin title keeps beside its icon in a right-to-left window.
+            textAlignment = TEXT_ALIGNMENT_VIEW_START
             setTextColor(color)
             themed { font(size, weight) }
         }

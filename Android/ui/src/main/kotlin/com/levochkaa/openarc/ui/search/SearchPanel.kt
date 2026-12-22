@@ -382,7 +382,7 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
             archived = archived.filter { it.url != url }
             refresh(completes = false)
         }
-        Menus.show(row, listOf(remove))
+        Menus.show(row, listOf(MenuItem(url.substringAfter("://").removeSuffix("/"), isEnabled = false), remove))
     }
 
     private fun choose(index: Int) {

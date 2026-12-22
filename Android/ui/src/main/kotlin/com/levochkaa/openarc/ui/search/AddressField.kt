@@ -88,8 +88,13 @@ internal class AddressField(context: Context) : EditText(context) {
      * a candidate. A Latin or Cyrillic keyboard composes what it means to type.
      */
     val isConverting: Boolean
-        get() = BaseInputConnection.getComposingSpanStart(text) >= 0 && convertsText
+        get() {
+            val start = BaseInputConnection.getComposingSpanStart(text)
+            val end = BaseInputConnection.getComposingSpanEnd(text)
+            return start in 0..<end && (convertsText || text.substring(start, end).any { it.code in EAST_ASIAN })
+        }
 
+    /** Not every keyboard names its language, and pinyin composes in Latin letters. */
     private val convertsText: Boolean
         get() = keyboard?.currentInputMethodSubtype?.languageTag?.substringBefore('-') in CONVERTING
 
@@ -253,6 +258,8 @@ internal class AddressField(context: Context) : EditText(context) {
         private const val OPTIONS =
             EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
         private val CONVERTING = setOf("zh", "ja", "ko", "yue")
+        /** Kana, bopomofo, hangul and the characters between them. */
+        private val EAST_ASIAN = 0x2E80..0xD7FF
         private val LINES = Regex("[\\r\\n]+")
     }
 }

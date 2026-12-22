@@ -10,7 +10,6 @@ import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
-import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
@@ -86,7 +85,7 @@ class FindBar(context: Context, private val shell: Shell) : FrameLayout(context)
     }
     private val count = TextView(context).apply {
         maxLines = 1
-        ViewCompat.setAccessibilityLiveRegion(this, ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE)
+        accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
         themed {
             font(14f)
             setTextColor(it.secondaryLabel)

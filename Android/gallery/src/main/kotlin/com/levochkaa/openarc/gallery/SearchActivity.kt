@@ -10,6 +10,9 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import com.levochkaa.openarc.ui.ShellScreen
 import com.levochkaa.openarc.ui.kit.GlassStyle
@@ -36,7 +39,8 @@ import kotlin.math.max
 
 /**
  * `--es show search|menu|find|sites`, `--es text QUERY`, `--ez private true`, `--ez light true` for a light bar,
- * `--es copied TEXT` puts a text on the clipboard first, `--ef share 0.5` stops the opening there.
+ * `--es copied TEXT` puts a text on the clipboard first, `--ef share 0.5` stops the opening there, `--ei keyboard 300` is
+ * the room a keyboard would take, in dp.
  */
 class SearchActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -111,6 +115,12 @@ private class PanelStage(private val activity: SearchActivity, private val shell
         val intent = activity.intent
         intent.getStringExtra("copied")?.let {
             activity.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", it))
+        }
+        val keyboard = activity.dp(intent.getIntExtra("keyboard", 0))
+        if (keyboard > 0) {
+            val insets = WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboard))
+                .setVisible(WindowInsetsCompat.Type.ime(), true).build()
+            stage.postDelayed({ ViewCompat.dispatchApplyWindowInsets(window, insets) }, 1000)
         }
         stage.postDelayed({
             when (intent.getStringExtra("show")) {

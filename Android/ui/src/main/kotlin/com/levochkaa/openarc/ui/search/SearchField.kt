@@ -59,7 +59,7 @@ internal class SearchField(context: Context, shell: Shell) : ViewGroup(context) 
         onListening = { update(isAnimated = false) }
     }
     private val eyes = button("eyes.inverse", R.string.incognito) { onIncognito() }
-    private val clear = button("xmark.circle.fill", R.string.clear_text) { onClear() }
+    private val clear = button("xmark.circle.fill", R.string.clear_text) { onClear() }.apply { imageTintList = tintOf(0xBFFFFFFF.toInt()) }
     private val chip = TextView(context).apply {
         gravity = Gravity.CENTER
         maxLines = 1

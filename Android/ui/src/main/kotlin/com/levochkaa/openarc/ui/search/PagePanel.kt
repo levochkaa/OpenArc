@@ -9,6 +9,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.LayerDrawable
@@ -159,8 +160,8 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         context.window.onEdges(this) { scroll.setPadding(0, 0, 0, bottomRoom()) }
     }
 
-    /** The menu keeps its rows clear of the window's bottom edge where no system bar does. */
-    private fun bottomRoom(): Int = max(context.window.edges.bars.bottom, dp(16))
+    /** The menu keeps its rows clear of the system bar, or of the window's bottom edge without one. */
+    private fun bottomRoom(): Int = max(context.window.edges.bars.bottom + dp(8), dp(16))
 
     // Layout
 
@@ -189,6 +190,8 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         val x = (width - capsule.measuredWidth) / 2
         capsule.layout(x, dp(TOP), x + capsule.measuredWidth, dp(TOP) + capsule.measuredHeight)
         scroll.layout(x, scrollTop, x + scroll.measuredWidth, scrollTop + scroll.measuredHeight)
+        // The panel does not clip its children, and the rows must not pass over the address.
+        scroll.clipBounds = Rect(0, 0, scroll.measuredWidth, scroll.measuredHeight)
     }
 
     // The seam
@@ -350,10 +353,10 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         }
 
         override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-            val side = min(dp(TILE), MeasureSpec.getSize(widthSpec) - dp(2))
+            val side = min(dp(TILE), MeasureSpec.getSize(widthSpec) - dp(8))
             square.layoutParams = linear(side, side)
             // The titles take two lines at most, and all four tiles room for two.
-            label.minimumHeight = max(dp(32), (context.sp(12f) * 2.5f).roundToInt())
+            label.minimumHeight = max(dp(32), (context.sp(12f) * 2.5f).roundToInt() + dp(6))
             super.onMeasure(widthSpec, heightSpec)
         }
 

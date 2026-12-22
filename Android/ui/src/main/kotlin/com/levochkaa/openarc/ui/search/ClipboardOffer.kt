@@ -22,14 +22,15 @@ internal class ClipboardOffer private constructor(private val clipboard: Clipboa
         private const val FRESH = 10 * 60_000L
 
         /** When the clip that was already opened from the row was copied. */
-        private var usedAt = 0L
+        private var usedAt = -1L
 
         fun find(context: Context, now: Long = System.currentTimeMillis()): ClipboardOffer? {
             val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return null
             // Null as well while the window has no focus.
             val clip = clipboard.primaryClipDescription ?: return null
             if (!clip.hasMimeType("text/*") || isSecret(clip)) return null
-            if (clip.timestamp == usedAt || now - clip.timestamp > FRESH) return null
+            // 0 says that the time is not known.
+            if (clip.timestamp == usedAt || clip.timestamp != 0L && now - clip.timestamp > FRESH) return null
             return ClipboardOffer(clipboard, clip.timestamp, isLink(clip))
         }
 

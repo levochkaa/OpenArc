@@ -2,6 +2,7 @@ package com.levochkaa.openarc.ui.search
 
 import android.content.Context
 import android.text.InputType
+import android.view.inputmethod.EditorInfo
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.kit.BarAction
@@ -18,8 +19,9 @@ import uniffi.openarc_core.coreSiteSearchNormalizedKeyword
 class SiteSearchScreen(context: Context, private val shell: Shell) : ListScreen(context) {
     override val title: CharSequence = context.getString(R.string.browser_settings_site_search)
 
+    override val searchHint: CharSequence = context.getString(R.string.search)
+
     private val searches = shell.services.siteSearches
-    private var filter = ""
 
     override fun onShow() {
         // The editor below this screen saved, or an account sent its sites.
@@ -35,14 +37,6 @@ class SiteSearchScreen(context: Context, private val shell: Shell) : ListScreen(
                     symbol = "arrow.counterclockwise", role = ListRow.Role.ACTION, isEnabled = searches.hidden.value.isNotEmpty(),
                 ) {
                     searches.hidden.value = emptySet()
-                    reload()
-                },
-            )
-        }
-        section("filter") {
-            add(
-                ListRow.Field("filter", context.getString(R.string.search), filter, inputType = PLAIN) {
-                    filter = it.trim()
                     reload()
                 },
             )
@@ -65,7 +59,7 @@ class SiteSearchScreen(context: Context, private val shell: Shell) : ListScreen(
     }
 
     private fun matches(site: CoreSiteSearch) =
-        site.name.contains(filter, ignoreCase = true) || site.keyword.contains(filter, ignoreCase = true)
+        site.name.contains(query, ignoreCase = true) || site.keyword.contains(query, ignoreCase = true)
 
     private fun row(site: CoreSiteSearch, isCustom: Boolean, remove: () -> Unit) = ListRow.Item(
         (if (isCustom) "custom:" else "built-in:") + site.id, site.name, value = site.keyword, accessory = ListRow.Accessory.CHEVRON,
@@ -105,7 +99,7 @@ private class SiteSearchEditor(context: Context, shell: Shell, private val origi
 
     override fun ListBuilder.build() {
         section(
-            "site", footer = context.getString(R.string.use_a_unique_shortcut_without_spaces_and_replace_the_query_in_the_url_wi),
+            "site", footer = context.getString(R.string.use_a_unique_shortcut_without_spaces_and_replace_the_query_in_the_url_wi, "%s"),
         ) {
             add(field("name", R.string.browser_settings_site_search_name, name, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS, original == null) { name = it })
             add(field("keyword", R.string.browser_settings_site_search_keyword, keyword, SiteSearchScreen.PLAIN) { keyword = it })
@@ -115,8 +109,10 @@ private class SiteSearchEditor(context: Context, shell: Shell, private val origi
 
     private fun field(id: String, hint: Int, text: String, type: Int, takesFocus: Boolean = false, onChange: (String) -> Unit) =
         ListRow.Field(
-            id, context.getString(hint), text, inputType = type, takesFocus = takesFocus,
-            onSubmit = { if (canSave) save() },
+            // Only the address's hint has a place in it, for the %s to type.
+            id, context.getString(hint, "%s"), text, inputType = type, takesFocus = takesFocus,
+            imeAction = if (id == "url") EditorInfo.IME_ACTION_DONE else EditorInfo.IME_ACTION_NEXT,
+            onSubmit = if (id == "url") ({ if (canSave) save() }) else null,
         ) {
             onChange(it)
             updateBar()
