@@ -23,9 +23,10 @@ function releaseNotes(): Plugin {
     name: "openarc-release-notes",
     // Embed the same navigation as the landing page, including when JavaScript is off.
     async transformIndexHtml(html, context) {
-      if (!context.path.startsWith("/releases/")) return html;
+      const notesPage = context.path.startsWith("/releases/");
+      if (!notesPage && !process.env.OPENARC_RELEASES_JSON) return html;
       let releases: ReleasesResponse["releases"] = [];
-      if (context.server) return withTopbar(html, releases);
+      if (context.server) return notesPage ? withTopbar(html, releases) : html;
       try {
         const source = process.env.OPENARC_RELEASES_JSON;
         const fs = "node:fs/promises";
@@ -34,10 +35,17 @@ function releaseNotes(): Plugin {
           : await (await fetch(releasesApiUrl)).json();
         html = html.replace("<!--releases-->", () => renderReleases(payload.releases));
         releases = payload.releases;
+        const installers = releases.filter((r) => r.channel === "stable").slice(0, 3).map((r) => ({
+          ...r, notes: "", assets: r.assets?.filter((a) =>
+            /\.(exe|AppImage|deb|rpm)$/i.test(a.name) || (a.edition === "chrome" && /\.dmg$/i.test(a.name)),
+          ),
+        }));
+        const data = JSON.stringify(installers).replaceAll("<", "\\u003c");
+        html = html.replace("</head>", () => `<script type="application/json" id="download-assets">${data}</script></head>`);
       } catch (error) {
         this.warn?.(`release notes not built in: ${error}`);
       }
-      return withTopbar(html, releases);
+      return notesPage ? withTopbar(html, releases) : html;
     },
   };
 }

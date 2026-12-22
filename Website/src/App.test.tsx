@@ -330,7 +330,7 @@ describe("App", () => {
     });
   });
 
-  it("falls back to the cef edition's DMG in a release without the chrome edition", async () => {
+  it("keeps the last Chrome installer when newer releases only ship other editions", async () => {
     mockFetchResponse({
       releases: [
         {
@@ -341,6 +341,11 @@ describe("App", () => {
             editionAsset("OpenArc-CEF-1.4.0-9.dmg", 208, "cef"),
           ],
         },
+        {
+          ...releaseResponse.releases[0],
+          id: 100,
+          assets: [editionAsset("OpenArc-Chrome-1.3.0-7.dmg", 209, "chrome")],
+        },
       ],
     });
 
@@ -349,7 +354,7 @@ describe("App", () => {
     await waitFor(() => {
       expect(screen.getByRole("link", { name: /download for macos/i })).toHaveAttribute(
         "href",
-        "https://api.openarcbrowser.app/downloads/OpenArc-CEF-1.4.0-9.dmg",
+        "https://api.openarcbrowser.app/downloads/OpenArc-Chrome-1.3.0-7.dmg",
       );
     });
   });
@@ -401,4 +406,36 @@ describe("App", () => {
     });
     expect(screen.queryByRole("heading", { name: /what’s new/i })).not.toBeInTheDocument();
   });
+});
+
+it("lists only Chrome on Mac and uses the Windows ARM download in every primary link", async () => {
+  const release = releaseResponse.releases[0];
+  const names = [
+    "OpenArc-Windows-0.6.0-40-arm64-setup.exe", "OpenArc-Windows-0.6.0-40-x64-setup.exe",
+    "OpenArc-Linux-0.6.0-40-x86_64.AppImage", "openarc_0.6.0.40-1_amd64.deb", "openarc-0.6.0.40-1.x86_64.rpm",
+    ...["Chrome", "WebKit", "Full", "Ladybird"].map((edition) => `OpenArc-${edition}-0.6.0-40.dmg`),
+  ];
+  const assets = names.map((name) => ({
+    name, contentType: "application/octet-stream", downloadURL: "/" + name,
+    edition: name.endsWith(".dmg") ? name.split("-")[1].toLowerCase() : null,
+  }));
+  vi.stubGlobal("navigator", {
+    userAgent: "Windows NT 10.0; Win64; x64",
+    userAgentData: { getHighEntropyValues: async () => ({ architecture: "arm" }) },
+  });
+  mockFetchResponse({ releases: [{ ...release, assets }] });
+  try {
+    render(<App />);
+    const primary = await screen.findByRole("link", { name: "Download for Windows ARM64" });
+    expect(primary).toHaveAttribute("href", assets[0].downloadURL);
+    for (const name of ["Download", "Download latest"]) {
+      expect(screen.getByRole("link", { name })).toHaveAttribute("href", assets[0].downloadURL);
+    }
+    const links = within(screen.getByRole("navigation", { name: "All downloads" })).getAllByRole("link");
+    expect(links.map((a) => a.getAttribute("href")).sort()).toEqual(
+      [...assets.slice(0, 6).map((asset) => asset.downloadURL), "https://apps.apple.com/app/openarc/id6832347016"].sort(),
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

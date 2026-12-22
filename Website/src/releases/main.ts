@@ -1,7 +1,7 @@
 import { releaseUrl } from "./url";
 import "./releases.css";
-import { primaryDownload } from "./download";
-import { type ReleasesResponse, releasesApiUrl, renderReleases } from "./render";
+import { bundledDownloads, deviceArchitecture, primaryDownload } from "./download";
+import { type Release, type ReleasesResponse, releasesApiUrl, renderReleases } from "./render";
 
 const list = document.getElementById("release-list");
 const status = document.getElementById("release-status");
@@ -22,14 +22,22 @@ function revealTarget() {
   location.replace(`#${encodeURIComponent(id)}`);
 }
 
+const architecture = deviceArchitecture(navigator);
+async function updateDownload(releases: Release[]) {
+  const link = document.querySelector<HTMLAnchorElement>(".topbar [data-download]");
+  if (link) {
+    const download = primaryDownload(releases, navigator.userAgent, await architecture, navigator.maxTouchPoints);
+    link.href = releaseUrl(download.url);
+  }
+}
+
 async function refresh() {
   if (!list) return;
   try {
     const response = await fetch(releaseUrl(releasesApiUrl));
     if (!response.ok) throw new Error(`Release lookup failed with ${response.status}`);
     const payload = (await response.json()) as ReleasesResponse;
-    const download = document.querySelector<HTMLAnchorElement>(".topbar [data-download]");
-    if (download) download.href = releaseUrl(primaryDownload(payload.releases, navigator.userAgent).url);
+    void updateDownload(payload.releases);
     const html = renderReleases(payload.releases);
     const template = document.createElement("template");
     template.innerHTML = html;
@@ -57,4 +65,5 @@ if (list && !list.children.length && status) {
   status.removeAttribute("hidden");
 }
 revealTarget();
+void updateDownload(bundledDownloads());
 void refresh();

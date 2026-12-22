@@ -1,7 +1,7 @@
 import { releaseUrl } from "./releases/url";
 import { useEffect, useMemo, useState } from "react";
 import { appStoreUrl, LogoMark, sourceUrl, Topbar } from "./Topbar";
-import { latestMacDownload, desktopDownloads, primaryDownload } from "./releases/download";
+import { appStoreDevice, bundledDownloads, desktopDownloads, deviceArchitecture, latestMacDownload, primaryDownload } from "./releases/download";
 import type { Release, ReleasesResponse } from "./releases/render";
 
 const releasesApiUrl = import.meta.env.VITE_RELEASES_API_URL ?? "https://api.openarcbrowser.app/v1/releases";
@@ -12,13 +12,7 @@ const releaseDateFormatter = new Intl.DateTimeFormat(undefined, {
 });
 const shownReleaseCount = 3;
 
-/// iPhone and iPad visitors get the App Store as the main action. iPadOS asks for
-/// desktop sites and reports a Mac, which only a touch screen tells apart.
-export function appStoreDevice(nav: Pick<Navigator, "userAgent" | "maxTouchPoints">): "iPhone" | "iPad" | null {
-  if (/iPhone|iPod/.test(nav.userAgent)) return "iPhone";
-  if (/iPad/.test(nav.userAgent) || (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1)) return "iPad";
-  return null;
-}
+export { appStoreDevice } from "./releases/download";
 
 const importItems = [
   "Spaces and pinned tabs",
@@ -119,11 +113,17 @@ function App() {
 
   // Betas are for people who opt in from the app; the page lists and downloads stable releases only.
   const stableReleases = useMemo(() => releases.filter((release) => release.channel === "stable"), [releases]);
-  const primary = primaryDownload(releases, navigator.userAgent);
+  const [architecture, setArchitecture] = useState("");
+  useEffect(() => {
+    void deviceArchitecture(navigator).then(setArchitecture);
+  }, []);
+  const mobileDevice = appStoreDevice(navigator);
+  const bundled = useMemo(bundledDownloads, []);
+  const downloads = stableReleases.length ? stableReleases : bundled;
+  const primary = primaryDownload(downloads, navigator.userAgent, architecture, navigator.maxTouchPoints);
   const latestDownloadUrl = releaseUrl(primary.url);
-  const packages = desktopDownloads(releases);
+  const packages = desktopDownloads(downloads);
   const hasReleases = stableReleases.length > 0;
-  const mobileDevice = useMemo(() => appStoreDevice(navigator), []);
 
   return (
     <main>
@@ -148,21 +148,13 @@ function App() {
           </h1>
           <p className="hero-byline">Free · Open source · Mac, Windows, Linux, iPhone and iPad</p>
           <div className="hero-actions" aria-label="Download actions">
-            {mobileDevice ? (
-              <>
-                <a className="button" href={appStoreUrl}>
-                  Download for {mobileDevice}
-                </a>
-                <a className="text-action" href={latestDownloadUrl}>
-                  Download for macOS
-                </a>
-              </>
-            ) : (
-              <a className="button" href={latestDownloadUrl}>
-                Download for {primary.label}
-              </a>
+            <a className="button" href={latestDownloadUrl}>
+              {primary.label ? `Download for ${primary.label}` : "Choose a download"}
+            </a>
+            {mobileDevice && !packages.length && (
+              <a className="text-action" href={releaseUrl(latestMacDownload(downloads))}>Download for macOS</a>
             )}
-            {packages.length > 0 && <a className="text-action" href="#downloads">All downloads</a>}
+            {packages.length > 0 && primary.label && <a className="text-action" href="#downloads">All downloads</a>}
           </div>
         </div>
         <svg className="stamp" viewBox="0 0 220 120" aria-hidden="true">
@@ -302,7 +294,7 @@ function App() {
           <ReleaseList releases={stableReleases} />
           <div className="release-more">
             <a className="text-link" href="/releases/">
-              Every release and beta →
+              All releases →
             </a>
           </div>
         </section>
@@ -314,14 +306,27 @@ function App() {
           <h2 id="download-title">
             Make yourself at <em>home</em> again.
           </h2>
-          <a className="button" href={latestDownloadUrl}>
-            Download latest
-          </a>
+          {primary.label && <a className="button" href={latestDownloadUrl}>Download latest</a>}
           {packages.length > 0 && (
-            <div className="packages" aria-label="Desktop installers">
-              <a href={releaseUrl(latestMacDownload(releases))}>macOS</a>
-              {packages.map(({ label, url }) => <a href={releaseUrl(url)} key={label}>{label}</a>)}
-            </div>
+            <nav className="packages" aria-label="All downloads">
+              <div>
+                <h3>macOS</h3>
+                <a href={releaseUrl(latestMacDownload(downloads))}>Apple silicon &amp; Intel</a>
+              </div>
+              {["Windows", "Linux x64"].map((platform) => {
+                const group = packages.filter((item) => item.platform === platform);
+                return group.length > 0 && (
+                  <div key={platform}>
+                    <h3>{platform}</h3>
+                    {group.map(({ label, url }) => <a href={releaseUrl(url)} key={label}>{label}</a>)}
+                  </div>
+                );
+              })}
+              <div>
+                <h3>iPhone &amp; iPad</h3>
+                <a href={appStoreUrl}>Get on the App Store</a>
+              </div>
+            </nav>
           )}
         </section>
         <div className="footer-row">

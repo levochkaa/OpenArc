@@ -1,5 +1,7 @@
+import { appStoreUrl } from "./releases/download";
+
 export const sourceUrl = "https://github.com/levochkaa/OpenArc";
-export const appStoreUrl = "https://apps.apple.com/app/openarc/id6832347016";
+export { appStoreUrl };
 
 export function Topbar({ downloadUrl, onReleases = false }: { downloadUrl: string; onReleases?: boolean }) {
   return (

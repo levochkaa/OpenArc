@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { desktopDownloads, primaryDownload } from "./download";
+import { desktopDownloads, primaryDownload, deviceArchitecture } from "./download";
 import type { Release } from "./render";
 
 const releases = ["beta", "stable"].map((channel) => ({
@@ -16,4 +16,25 @@ it("offers stable installers and ignores update metadata", () => {
   expect(primaryDownload(releases, "Windows ARM64").label).toBe("Windows ARM64");
   expect(primaryDownload(releases, "X11; Linux x86_64").label).toBe("Linux AppImage");
   expect(primaryDownload(releases, "Macintosh").url).toBe("stable.dmg");
+});
+
+it("prefers the native CPU even with a reduced Windows user agent", async () => {
+  const userAgent = "Windows NT 10.0; Win64; x64";
+  const architecture = await deviceArchitecture({
+    userAgent, userAgentData: { getHighEntropyValues: async () => ({ architecture: "arm" }) },
+  });
+  expect(primaryDownload(releases, userAgent, architecture).url).toBe("stable-arm64-setup.exe");
+  const fallback = await deviceArchitecture({
+    userAgent, userAgentData: { getHighEntropyValues: async () => { throw new Error("disabled"); } },
+  });
+  expect(primaryDownload(releases, userAgent, fallback).url).toBe("stable-x64-setup.exe");
+});
+
+it("does not pick an incompatible installer and handles desktop-mode iPads", () => {
+  for (const ua of ["Linux aarch64", "Linux; Android", "CrOS"]) {
+    expect(primaryDownload(releases, ua).url).toBe("/#downloads");
+  }
+  expect(primaryDownload(releases, "Linux x86_64", "arm").url).toBe("/#downloads");
+  expect(primaryDownload(releases, "Macintosh", "", 5).url).toContain("apps.apple.com");
+  expect(primaryDownload(releases, "iPhone").url).toContain("apps.apple.com");
 });

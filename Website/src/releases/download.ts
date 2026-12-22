@@ -1,5 +1,7 @@
 import type { Release, ReleaseAsset } from "./render";
 
+export const appStoreUrl = "https://apps.apple.com/app/openarc/id6832347016";
+
 const ancillaryAssetNamePattern = /(^|[.\-_\s])(blockmap|checksum|checksums|debug|dsym|manifest|metadata|sha256|sha512|signature|symbols?)([.\-_\s]|$)/i;
 
 // A newer stable release may contain only Windows or Linux installers.
@@ -33,16 +35,16 @@ function macOSAssetScore(asset: ReleaseAsset) {
 
   if (
     (asset.platform && asset.platform !== "macos") ||
-    /^openarc-(windows|linux)-/.test(assetName) ||
+    (asset.edition && asset.edition !== "chrome") ||
+    /^openarc-(windows|linux|webkit|full|ladybird|cef)-/.test(assetName) ||
     ancillaryAssetNamePattern.test(assetName)
   ) {
     return 0;
   }
 
-  // A release carries several editions; the page offers chrome, the default one, and in a release from before it
-  // existed, cef, which was.
+  // Only the default Chromium edition is offered on the website.
   if (assetName.endsWith(".dmg") || contentType === "application/x-apple-diskimage") {
-    return asset.edition === "chrome" ? 42 : asset.edition === "cef" ? 41 : 40;
+    return asset.edition === "chrome" ? 42 : 40;
   }
 
   if (assetName.endsWith(".pkg") || assetName.endsWith(".mpkg")) {
@@ -60,26 +62,68 @@ function macOSAssetScore(asset: ReleaseAsset) {
   return 0;
 }
 
+// Keep the download buttons functional before the live API answers, or if it is offline.
+export function bundledDownloads(): Release[] {
+  const data = document.getElementById("download-assets")?.textContent;
+  return data ? JSON.parse(data) : [];
+}
+
 const packages = [
-  ["Windows x64", /-x64-setup\.exe$/i],
-  ["Windows ARM64", /-arm64-setup\.exe$/i],
-  ["Linux AppImage", /-x86_64\.AppImage$/i],
-  ["Debian / Ubuntu", /_amd64\.deb$/i],
-  ["Fedora", /\.x86_64\.rpm$/i],
+  ["Windows", "x64", /-x64-setup\.exe$/i],
+  ["Windows", "ARM64", /-arm64-setup\.exe$/i],
+  ["Linux x64", "AppImage", /-x86_64\.AppImage$/i],
+  ["Linux x64", "Debian / Ubuntu (.deb)", /_amd64\.deb$/i],
+  ["Linux x64", "Fedora (.rpm)", /\.x86_64\.rpm$/i],
 ] as const;
 
 export function desktopDownloads(releases: Release[]) {
   const stable = releases.filter((release) => release.channel === "stable").flatMap((release) => release.assets ?? []);
-  return packages.flatMap(([label, pattern]) => {
+  return packages.flatMap(([platform, label, pattern]) => {
     const asset = stable.find(({ name }) => pattern.test(name));
-    return asset ? [{ label, url: asset.downloadURL }] : [];
+    return asset ? [{ platform, label, url: asset.downloadURL }] : [];
   });
 }
 
-export function primaryDownload(releases: Release[], agent: string) {
+/// iPhone and iPad visitors get the App Store as the main action. iPadOS asks for
+/// desktop sites and reports a Mac, which only a touch screen tells apart.
+export function appStoreDevice(nav: Pick<Navigator, "userAgent" | "maxTouchPoints">): "iPhone" | "iPad" | null {
+  if (/iPhone|iPod/.test(nav.userAgent)) return "iPhone";
+  if (/iPad/.test(nav.userAgent) || (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1)) return "iPad";
+  return null;
+}
+
+type Device = Pick<Navigator, "userAgent"> & {
+  userAgentData?: { getHighEntropyValues(keys: string[]): Promise<{ architecture?: string }> };
+};
+
+// Chromium can advertise Win64/x64 on an Arm PC. Only request the CPU family,
+// on platforms where it changes the installer, and keep the hint on device.
+export async function deviceArchitecture(nav: Device): Promise<string> {
+  if (!/Windows|Linux/.test(nav.userAgent) || /Android/.test(nav.userAgent)) return "";
+  try {
+    const hints = await nav.userAgentData?.getHighEntropyValues(["architecture"]);
+    return hints?.architecture?.toLowerCase() ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function primaryDownload(releases: Release[], agent: string, architecture = "", maxTouchPoints = 0) {
+  const mobile = appStoreDevice({ userAgent: agent, maxTouchPoints });
+  if (mobile) return { label: mobile, url: appStoreUrl };
   const choices = desktopDownloads(releases);
+  const arm = /^(arm|arm64|aarch64)$/i.test(architecture) || /ARM64|aarch64/i.test(agent);
   const preferred = /Windows/.test(agent)
-    ? (/ARM64|aarch64/i.test(agent) ? "Windows ARM64" : "Windows x64")
-    : /Linux x86_64/.test(agent) && !/Android/.test(agent) ? "Linux AppImage" : undefined;
-  return choices.find(({ label }) => label === preferred) ?? { label: "macOS", url: latestMacDownload(releases) };
+    ? (arm ? "ARM64" : "x64")
+    : !arm && /Linux/.test(agent) && !/Android/.test(agent) && (/x86_64|amd64/i.test(agent) || architecture === "x86")
+      ? "AppImage" : undefined;
+  const installer = choices.find(({ label }) => label === preferred);
+  if (installer) return {
+    label: installer.platform === "Windows" ? `Windows ${installer.label}` : "Linux AppImage",
+    url: installer.url,
+  };
+  if (/Windows|Android|Linux|CrOS/.test(agent)) {
+    return { label: "", url: choices.length ? "/#downloads" : "https://github.com/levochkaa/OpenArc/releases/latest" };
+  }
+  return { label: "macOS", url: latestMacDownload(releases) };
 }
