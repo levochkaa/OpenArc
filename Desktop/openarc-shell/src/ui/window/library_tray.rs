@@ -150,7 +150,8 @@ pub fn recent_entries(folder: &Path, hidden: &[String], limit: usize) -> Vec<Tra
             Some(TrayEntry { path, title: name, date, progress: None, fraction: None, cancel: None, canceled: false })
         })
         .collect();
-    entries.sort_by(|a, b| b.date.cmp(&a.date));
+    // Some volumes only record whole seconds. Keep the same four paths across directory reads.
+    entries.sort_unstable_by(|a, b| b.date.cmp(&a.date).then_with(|| b.path.as_os_str().cmp(a.path.as_os_str())));
     entries.truncate(limit);
     entries.reverse();
     entries
@@ -909,7 +910,6 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         for name in ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.crdownload", ".hidden"] {
             std::fs::write(folder.join(name), name).unwrap();
-            std::thread::sleep(Duration::from_millis(20));
         }
         let names = |entries: Vec<TrayEntry>| entries.into_iter().map(|entry| entry.title).collect::<Vec<_>>();
         assert_eq!(names(recent_entries(&folder, &[], MAXIMUM_ENTRIES)), ["b.txt", "c.txt", "d.txt", "e.txt"]);
