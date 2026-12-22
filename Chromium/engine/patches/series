@@ -45,3 +45,6 @@ wayland-frame-damage.patch linux
 
 # Offscreen Aura uses the captured page scale for the popup offset.
 wayland-popup-scale.patch linux
+
+# Only retry headless Wayland displays which cannot create a pbuffer.
+wayland-headless-display.patch linux

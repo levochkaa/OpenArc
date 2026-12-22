@@ -85,7 +85,10 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   and a separate per-page scale. The shell routes focus, wheel, key and committed text events
   to that page. It requests one frame at a time, backs off on unchanged content and drops the
   image on hide. Hide also invalidates any outstanding response.
-  Chromium uses Ozone headless for its offscreen page widgets. WebKitGTK uses a GTK offscreen
+  Chromium uses Ozone headless for its offscreen page widgets. Some Wayland EGL
+  displays expose only window configurations. If ANGLE's GL or GLES backend
+  cannot find an RGBA8 pbuffer, Chromium retries it once on a surfaceless
+  display, even when XWayland is present. WebKitGTK uses a GTK offscreen
   window. Ladybird sends the pixels from its page view over the private host socket. This path
   copies frames through CPU memory. Video performance, file drops into sites, rich clipboard
   formats and input-method composition need separate checks on a live desktop.
@@ -500,6 +503,14 @@ or 2732×1600 (2×). With the page focused and both controls visible, run
 `python3 script/gpui_shell/linux_wayland_forms_check.py "$pid" "$out"`.
 It uses `wtype` and `grim` to check both popup positions, cancellation, selection and the
 logical screen size seen by the page. Keep the profile and Wayland socket private.
+
+On the same private display, open `script/gpui_shell/fixtures/wayland-webgl.html`.
+Check that the counter advances and the yellow block moves on blue. The page
+checks the two pixel values with WebGL 2. Record the renderer shown by the page
+separately from the one used by GPUI. Click **Open another tab**, wait five
+seconds and press Ctrl+W. The original counter and drawing must resume, with
+at most one frame between the hidden and visible events. Repeat with an
+isolated X11 display also available and confirm that the window is still native Wayland.
 
 For X11 or XWayland set `DISPLAY` and unset `WAYLAND_DISPLAY` and `WAYLAND_SOCKET`.
 The Xvfb helpers do this explicitly so they cannot open the app on an inherited Wayland session.

@@ -1,0 +1,66 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>WebGL initialization</title>
+<style>
+  body { margin: 32px; background: #122839; color: white; font: 18px system-ui; }
+  a { display: inline-block; padding: 12px; background: white; color: #122839; }
+  canvas { display: block; margin: 24px 0; }
+  output { white-space: pre-wrap; }
+</style>
+<a target="_blank" rel="noopener" href="wayland-forms.html">Open another tab</a>
+<canvas width="720" height="280"></canvas>
+<output></output>
+<script>
+  const canvas = document.querySelector("canvas");
+  const result = document.querySelector("output");
+  const gl = canvas.getContext("webgl2", { antialias: false });
+  const state = { frames: 0, transitions: [], failures: [] };
+  function fail(reason) {
+    state.failures.push(reason);
+    document.title = "WebGL failed";
+    result.textContent = reason;
+  }
+  document.addEventListener("visibilitychange", () => {
+    state.transitions.push([document.visibilityState, state.frames]);
+  });
+  canvas.addEventListener("webglcontextlost", () => fail("Lost WebGL context"));
+
+  function paint() {
+    if (state.failures.length) return;
+    const x = state.frames * 5 % 600;
+    gl.disable(gl.SCISSOR_TEST);
+    gl.clearColor(0.125, 0.5, 0.75, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(x, 60, 120, 160);
+    gl.clearColor(1, 0.85, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    if (state.frames++ % 60 === 0) {
+      // Verify the actual framebuffer, including a point that moves with the stripe.
+      const pixel = new Uint8Array(4);
+      const read = (x, y) => {
+        gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        return Array.from(pixel);
+      };
+      state.background = read(1, 1);
+      state.stripe = read(x + 10, 80);
+      const near = (got, want) => want.every((v, i) => Math.abs(got[i] - v) <= 1);
+      if (gl.getError() || !near(state.background, [32, 128, 191, 255]) ||
+          !near(state.stripe, [255, 217, 0, 255])) return fail("Incorrect WebGL pixels");
+      document.title = "WebGL pixels verified";
+      result.textContent = [state.renderer, `Frame ${state.frames}`,
+        `Background ${state.background}   Stripe ${state.stripe}`,
+        state.transitions.map(([visibility, frame]) => `${visibility} at ${frame}`).join(", ")
+      ].join("\n");
+    }
+    requestAnimationFrame(paint);
+  }
+
+  if (gl) {
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    state.renderer = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+    requestAnimationFrame(paint);
+  } else {
+    fail("No WebGL 2 context");
+  }
+</script>

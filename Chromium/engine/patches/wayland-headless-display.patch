@@ -1,0 +1,145 @@
+diff --git a/ui/gl/gl_display.cc b/ui/gl/gl_display.cc
+--- a/ui/gl/gl_display.cc
++++ b/ui/gl/gl_display.cc
+@@ -6,10 +6,12 @@
+
+ #include <string>
+ #include <type_traits>
++#include <utility>
+ #include <vector>
+
+ #include "base/command_line.h"
+ #include "base/debug/crash_logging.h"
++#include "base/environment.h"
+ #include "base/export_template.h"
+ #include "base/logging.h"
+ #include "base/metrics/histogram_macros.h"
+@@ -127,6 +129,45 @@
+                                &display_attribs[0]);
+ }
+
++#if BUILDFLAG(IS_LINUX)
++bool IsHeadlessAngleGL(DisplayType type) {
++  if (type != ANGLE_OPENGL && type != ANGLE_OPENGL_EGL &&
++      type != ANGLE_OPENGLES && type != ANGLE_OPENGLES_EGL) {
++    return false;
++  }
++  return base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
++             "ozone-platform") == "headless";
++}
++
++// Ozone headless draws every page into a pbuffer. ANGLE picks its native
++// platform from WAYLAND_DISPLAY alone, and a Wayland EGL display can initialize
++// with window configs only. Ask for what ChooseConfig() in gl_surface_egl.cc
++// will ask for; an EGL error is left to the ordinary path.
++bool MissingHeadlessPbufferConfigs(EGLDisplay display, DisplayType type) {
++  if (!IsHeadlessAngleGL(type)) {
++    return false;
++  }
++  if (base::Environment::Create()->GetVar("WAYLAND_DISPLAY").value_or("").empty()) {
++    return false;
++  }
++  for (EGLint renderable : {EGL_OPENGL_ES3_BIT, EGL_OPENGL_ES2_BIT}) {
++    const EGLint attrs[] = {EGL_BUFFER_SIZE,  32,
++                            EGL_ALPHA_SIZE,   8,
++                            EGL_BLUE_SIZE,    8,
++                            EGL_GREEN_SIZE,   8,
++                            EGL_RED_SIZE,     8,
++                            EGL_RENDERABLE_TYPE, renderable,
++                            EGL_SURFACE_TYPE, EGL_PBUFFER_BIT,
++                            EGL_NONE};
++    EGLint count = 0;
++    if (!eglChooseConfig(display, attrs, nullptr, 0, &count) || count > 0) {
++      return false;
++    }
++  }
++  return true;
++}
++#endif  // BUILDFLAG(IS_LINUX)
++
+ EGLDisplay GetDisplayFromType(
+     DisplayType display_type,
+     EGLDisplayPlatform native_display,
+@@ -135,6 +176,13 @@
+     uint64_t system_device_id,
+     DisplayKey display_key) {
+   std::vector<EGLAttrib> extra_display_attribs;
++#if BUILDFLAG(IS_LINUX)
++  if (native_display.GetPlatform() == EGL_PLATFORM_SURFACELESS_MESA &&
++      IsHeadlessAngleGL(display_type)) {
++    extra_display_attribs.push_back(EGL_PLATFORM_ANGLE_NATIVE_PLATFORM_TYPE_ANGLE);
++    extra_display_attribs.push_back(EGL_PLATFORM_SURFACELESS_MESA);
++  }
++#endif
+   if (system_device_id != 0 &&
+       g_driver_egl.client_ext.b_EGL_ANGLE_platform_angle_device_id) {
+     uint32_t low_part = system_device_id & 0xffffffff;
+@@ -553,10 +601,12 @@
+       base::CommandLine::ForCurrentProcess(), enabled_angle_features,
+       disabled_angle_features);
+
+-  for (size_t disp_index = 0; disp_index < init_displays.size(); ++disp_index) {
+-    DisplayType display_type = init_displays[disp_index];
++  EGLDisplayPlatform candidate = native_display;
++  for (size_t disp_index = 0; disp_index < init_displays.size();) {
++    DisplayType display_type = init_displays[disp_index++];
++    const auto platform = std::exchange(candidate, native_display);
+     EGLDisplay display = GetDisplayFromType(
+-        display_type, native_display, enabled_angle_features,
++        display_type, platform, enabled_angle_features,
+         disabled_angle_features, system_device_id_, display_key_);
+     if (display == EGL_NO_DISPLAY) {
+       // Assume this is not an error, so don't verbosely report it;
+@@ -588,7 +638,7 @@
+     {
+       TRACE_EVENT("gpu,startup", "eglInitializeFn display");
+       if (!eglInitialize(display, nullptr, nullptr)) {
+-        bool is_last = disp_index == init_displays.size() - 1;
++        bool is_last = disp_index == init_displays.size();
+
+         LOG(ERROR) << "eglInitialize " << DisplayTypeString(display_type)
+                    << " failed with error " << GetLastEGLErrorString()
+@@ -596,6 +646,34 @@
+         continue;
+       }
+     }
++
++#if BUILDFLAG(IS_LINUX)
++    if (!existing_display && supports_angle &&
++        platform.GetDisplay() == EGL_DEFAULT_DISPLAY &&
++        (!platform.GetPlatform() ||
++         platform.GetPlatform() == EGL_PLATFORM_SURFACELESS_MESA) &&
++        MissingHeadlessPbufferConfigs(display, display_type)) {
++      // No context is using this display. Retry once on surfaceless, and drop
++      // a surfaceless display that still lacks RGBA8 pbuffers.
++      const bool can_retry = !platform.GetPlatform();
++      angle::ResetPlatform(display, g_driver_egl.fn.eglGetProcAddressFn);
++      if (!eglTerminate(display)) {
++        LOG(ERROR) << "eglTerminate " << DisplayTypeString(display_type)
++                   << " failed with error " << GetLastEGLErrorString();
++      } else if (can_retry) {
++        VLOG(1) << "No headless pbuffer configs on "
++                << DisplayTypeString(display_type)
++                << ", retrying surfaceless";
++        candidate = EGLDisplayPlatform(EGL_DEFAULT_DISPLAY,
++                                       EGL_PLATFORM_SURFACELESS_MESA);
++        --disp_index;
++      } else {
++        VLOG(1) << "No headless pbuffer configs on surfaceless "
++                << DisplayTypeString(display_type);
++      }
++      continue;
++    }
++#endif
+
+     if (!existing_display) {
+       std::ostringstream display_type_string;
+@@ -613,6 +691,8 @@
+       UMA_HISTOGRAM_ENUMERATION("GPU.EGLDisplayType", display_type,
+                                 DISPLAY_TYPE_MAX);
+     }
++    // A secondary display must use the same platform as the first.
++    native_display_ = platform;
+     display_ = display;
+     display_type_ = display_type;
+     if (!existing_display) {
