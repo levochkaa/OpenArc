@@ -1095,8 +1095,12 @@ pub(crate) mod wayland;
 
 #[cfg(target_os = "linux")]
 pub(crate) fn is_wayland() -> bool {
-    // Match GPUI's display selection, including sessions with XWayland.
-    std::env::var_os("WAYLAND_DISPLAY").is_some_and(|display| !display.is_empty())
+    // Launch picks the backend before opening the display. A library can later set
+    // WAYLAND_DISPLAY when it finds wayland-0 (e.g. WSLg), but GPUI and its popup
+    // state stay on the original backend for the lifetime of the process.
+    static WAYLAND: std::sync::LazyLock<bool> =
+        std::sync::LazyLock::new(|| std::env::var_os("WAYLAND_DISPLAY").is_some_and(|display| !display.is_empty()));
+    *WAYLAND
 }
 
 /// X11 and Win32 child windows cover the shell. Composited pages can have
