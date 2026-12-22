@@ -108,7 +108,7 @@ pub fn groups(tabs: Vec<CoreSyncMobileTabEntry>) -> Vec<CoreMobileTabGroup> {
     let mut models: HashMap<String, Vec<String>> = HashMap::new();
     for tab in tabs {
         let (id, name) = match device(&tab.id) {
-            Some(device) => (device.id, Some(model_name(&device.model).to_owned())),
+            Some(device) => (device.id, Some(model_name(&device.model))),
             None => (String::new(), None),
         };
         if let Some(group) = groups.iter_mut().find(|group| group.id == id) {
@@ -136,8 +136,9 @@ pub fn groups(tabs: Vec<CoreSyncMobileTabEntry>) -> Vec<CoreMobileTabGroup> {
     groups
 }
 
-fn model_name(model: &str) -> &'static str {
-    match model {
+/// Android devices publish the name their maker gave them.
+fn model_name(model: &str) -> String {
+    let name = match model {
         "iPad11,3" | "iPad11,4" | "iPad13,1" | "iPad13,16" | "iPad13,17" | "iPad13,2" => "iPad Air",
         "iPad14,8" | "iPad14,9" | "iPad15,3" | "iPad15,4" | "iPad16,8" | "iPad16,9" => "iPad Air 11″",
         "iPad14,10" | "iPad14,11" | "iPad15,5" | "iPad15,6" | "iPad16,10" | "iPad16,11" => "iPad Air 13″",
@@ -187,8 +188,10 @@ fn model_name(model: &str) -> &'static str {
         "iPhone12,8" => "iPhone SE (2nd generation)",
         "iPhone14,6" => "iPhone SE (3rd generation)",
         _ if model.starts_with("iPad") => "iPad",
-        _ => "iPhone",
-    }
+        _ if model.starts_with("iPhone") => "iPhone",
+        _ => model,
+    };
+    name.to_owned()
 }
 
 #[cfg(test)]
@@ -237,6 +240,12 @@ mod tests {
         state.deleted = vec![id.clone(), other];
         assert!(feed(state.clone()).is_empty());
         assert_ne!(publication(phone, vec![tab()], Some(state)).entries[0].id, id);
+    }
+
+    #[test]
+    fn a_device_shows_its_name() {
+        assert_eq!(model_name("iPhone99,1"), "iPhone");
+        assert_eq!(model_name("Pixel 10 Pro Fold"), "Pixel 10 Pro Fold");
     }
 
     #[test]
