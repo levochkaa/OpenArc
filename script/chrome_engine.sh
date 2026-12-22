@@ -9,11 +9,12 @@ COMMAND="${1:-help}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REMOTE_HOST="${OPENARC_BUILD_HOST:-wsl}"
 # mac (the app's framework for arm64, the default) or mac-x64 (its x86_64 build, which pull merges in), or linux,
-# win or win-arm64: the GPUI shell's Chrome engine (docs/gpui-shell.md), kept on the host.
+# win or win-arm64: the GPUI shell's Chrome engine (docs/gpui-shell.md), kept on the host. android: the Android app's
+# engine (docs/android-engine.md).
 ENGINE_TARGET="${OPENARC_CHROME_ENGINE_TARGET:-mac}"
 case "$ENGINE_TARGET" in
-  mac | mac-x64 | linux | win | win-arm64) ;;
-  *) echo "error: OPENARC_CHROME_ENGINE_TARGET is mac, mac-x64, linux, win or win-arm64, not $ENGINE_TARGET" >&2; exit 2 ;;
+  mac | mac-x64 | linux | win | win-arm64 | android) ;;
+  *) echo "error: OPENARC_CHROME_ENGINE_TARGET is mac, mac-x64, linux, win, win-arm64 or android, not $ENGINE_TARGET" >&2; exit 2 ;;
 esac
 SUFFIX=""
 [[ "$ENGINE_TARGET" == mac ]] || SUFFIX="-$ENGINE_TARGET"

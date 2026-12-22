@@ -1,0 +1,2 @@
+# OpenArc's changes to Chromium for the Android app, applied in this order by Chromium/engine/apply.sh.
+webview-toolchain-timestamp.patch

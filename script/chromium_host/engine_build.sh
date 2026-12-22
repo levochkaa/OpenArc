@@ -3,7 +3,8 @@
 # Chromium/engine for macOS arm64 (CHROME_ENGINE_TARGET=mac, the default) or macOS x86_64 (mac-x64, merged with the
 # arm64 one into a universal framework by the Mac's pull), or for the GPUI shell the chrome executable
 # (Linux x64) or chrome.exe and chrome.dll (Windows x64 or arm64) with OpenArc's embedding layer
-# (Chromium/engine/openarc/openarc_embed.h).
+# (Chromium/engine/openarc/openarc_embed.h), or for the Android app Chromium's Android browser for arm64-v8a
+# (docs/android-engine.md).
 #
 # Runs on the build host. script/chrome_engine.sh on the Mac copies this directory, Chromium/ and the headers
 # apply.sh takes to the host and calls these commands in tmux; chromium_watch.py calls them for a new stable. See
@@ -13,10 +14,11 @@
 #   ENGINE_TOOLS_ROOT (~/chrome-engine-tools): depot_tools/, xcode_binaries/ (the macOS SDK, from the Mac's
 #     `chrome_engine.sh xcode`), win-toolchain/ (Microsoft's toolchain packed for depot_tools, win_toolchain.sh)
 #   CHROME_ENGINE_ROOT (one per target: ~/chrome-engine, ~/chrome-engine-mac-x64, ~/chrome-engine-linux,
-#     ~/chrome-engine-win, ~/chrome-engine-win-arm64):
+#     ~/chrome-engine-win, ~/chrome-engine-win-arm64, ~/chrome-engine-android):
 #     chromium/        the gclient checkout (.gclient, src/). Linux and Windows share one checkout
 #                      (target_os linux and win): the Windows roots' chromium/ links to the Linux root's. The two
-#                      macOS targets share the mac root's the same way, each with its own out dir.
+#                      macOS targets share the mac root's the same way, each with its own out dir. Android has a
+#                      checkout of its own, without the desktop targets' dependencies.
 #     openarc/tools/   this directory; openarc/repo/ Chromium/ and the headers apply.sh copies, at their
 #                      repository paths
 #     artifacts/dist/  the last packaged engine; logs/ one log per step
@@ -46,14 +48,18 @@ case "$TARGET" in
   linux) OUT="out/OpenArc_x64" TARGET_OS="'linux', 'win'" LAYER_TARGET=linux ;;
   win) OUT="out/OpenArc_win_x64" TARGET_OS="'linux', 'win'" LAYER_TARGET=win ;;
   win-arm64) OUT="out/OpenArc_win_arm64" TARGET_OS="'linux', 'win'" LAYER_TARGET=win ;;
-  *) echo "error: CHROME_ENGINE_TARGET is mac, mac-x64, linux, win or win-arm64, not $TARGET" >&2; exit 1 ;;
+  android) OUT="out/OpenArc_android_arm64" TARGET_OS="'android'" LAYER_TARGET=android ;;
+  *) echo "error: CHROME_ENGINE_TARGET is mac, mac-x64, linux, win, win-arm64 or android, not $TARGET" >&2; exit 1 ;;
 esac
 is_mac() { [[ "$LAYER_TARGET" == mac ]]; }
+is_android() { [[ "$LAYER_TARGET" == android ]]; }
 CHECKOUT="$ROOT/chromium"
 SRC="$CHECKOUT/src"
 FRAMEWORK="OpenArc Framework.framework"
 BASE_MARKER="$SRC/.openarc-engine-base"
 CHROMIUM_TAG="${CHROMIUM_TAG:-}"
+# What the Android target builds: Chromium's browser until OpenArc's own APK target is in the layer.
+read -r -a ANDROID_TARGETS <<< "${ENGINE_ANDROID_TARGETS:-chrome_public_apk}"
 # chromium.googlesource.com answers 429 (anonymous short-term quota) when many DEPS repositories fetch at once; fewer
 # jobs and a retry with a pause get past it.
 GCLIENT_JOBS="${GCLIENT_JOBS:-8}"
@@ -180,8 +186,11 @@ fetch() {
     return
   fi
   step "Chromium $CHROMIUM_TAG in $CHECKOUT (target_os $TARGET_OS)"
+  # Benchmarks and test corpora no build reads, 3 GB of the Android checkout.
+  local custom_deps=""
+  is_android && custom_deps="'src/third_party/jetstream/main': None, 'src/third_party/jetstream/v2.2': None, 'src/third_party/jetstream/v3.0': None, 'src/third_party/speedometer/main': None, 'src/third_party/speedometer/v2.0': None, 'src/third_party/speedometer/v2.1': None, 'src/third_party/speedometer/v3.0': None, 'src/third_party/speedometer/v3.1': None, "
   cat > "$CHECKOUT/.gclient" <<GCLIENT
-solutions = [{'managed': False, 'name': 'src', 'url': 'https://chromium.googlesource.com/chromium/src.git@$CHROMIUM_TAG', 'custom_vars': {'checkout_pgo_profiles': True, 'source_tarball': False, 'siso_version': 'latest', }, 'custom_deps': {}, 'deps_file': 'DEPS', 'safesync_url': ''}]
+solutions = [{'managed': False, 'name': 'src', 'url': 'https://chromium.googlesource.com/chromium/src.git@$CHROMIUM_TAG', 'custom_vars': {'checkout_pgo_profiles': True, 'source_tarball': False, 'siso_version': 'latest', }, 'custom_deps': {$custom_deps}, 'deps_file': 'DEPS', 'safesync_url': ''}]
 target_os = [$TARGET_OS]
 GCLIENT
   if [[ -d "$SRC/.git" ]]; then
@@ -193,7 +202,7 @@ GCLIENT
   fi
   step "gclient sync"
   gclient_sync
-  if ! is_mac; then
+  if ! is_mac && ! is_android; then
     win_toolchain_current || win_toolchain
     win_env
   fi
@@ -241,6 +250,9 @@ gen() {
     linux) platform=$'target_os = "linux"\ntarget_cpu = "x64"\nuse_sysroot = true' ;;
     win) platform=$'target_os = "win"\ntarget_cpu = "x64"' ;;
     win-arm64) platform=$'target_os = "win"\ntarget_cpu = "arm64"' ;;
+    # Desktop-class Android brings the extension system. 64-bit only, and without lint and Error Prone, which check
+    # Chromium's own code.
+    android) platform=$'target_os = "android"\ntarget_cpu = "arm64"\nis_desktop_android = true\nenable_android_secondary_abi = false\nandroid_static_analysis = "off"' ;;
   esac
   [[ "$LAYER_TARGET" == win ]] && win_env
   mkdir -p "$SRC/$OUT"
@@ -297,7 +309,7 @@ prepare() {
   if is_mac; then
     link_xcode
   fi
-  if [[ "$TARGET" != linux ]]; then
+  if [[ "$TARGET" != linux ]] && ! is_android; then
     step "cross-build fixes"
     python3 "$TOOLS_DIR/crossfix.py" "$SRC" "${TARGET%-x64}"
   fi
@@ -318,6 +330,7 @@ build() {
   is_mac && link_xcode
   local -a targets=(chrome_framework)
   is_mac || targets=(chrome)
+  is_android && targets=("${ANDROID_TARGETS[@]}")
   # Linux: Chrome's setuid sandbox helper, for systems that keep unprivileged user namespaces from Chrome's own
   # sandbox (docs/gpui-shell.md).
   [[ "$TARGET" == linux ]] && targets+=(chrome_sandbox)
@@ -384,9 +397,30 @@ package_files() {
   echo "package exit 0"
 }
 
+# Android: the APKs and Chromium's credits page.
+package_android() {
+  local out="$SRC/$OUT" apk
+  step "package the Android APKs"
+  rm -rf "$ARTIFACTS/dist"
+  mkdir -p "$ARTIFACTS/dist"
+  for apk in "$out"/apks/*.apk; do
+    [[ -f "$apk" ]] || die "no built APK in $out/apks"
+    cp "$apk" "$ARTIFACTS/dist/"
+  done
+  [[ -f "$out/gen/components/resources/about_credits.html" ]] && package_credits
+  printf '%s\n' "$CHROMIUM_TAG" > "$ARTIFACTS/dist/.chromium-version"
+  cp "$out/.openarc-layer" "$ARTIFACTS/dist/.openarc-layer" 2>/dev/null || true
+  du -sh "$ARTIFACTS/dist"
+  echo "package exit 0"
+}
+
 package() {
   require_checkout
   check_snapshot_abi
+  if is_android; then
+    package_android
+    return
+  fi
   if ! is_mac; then
     package_files
     return

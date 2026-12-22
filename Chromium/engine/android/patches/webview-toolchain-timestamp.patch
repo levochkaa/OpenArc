@@ -1,0 +1,14 @@
+diff --git a/build/timestamp.gni b/build/timestamp.gni
+index 5bb7ccc743..0a083a4b02 100644
+--- a/build/timestamp.gni
++++ b/build/timestamp.gni
+@@ -13,7 +13,8 @@ if (is_android) {
+   # minimize "gn gen" overhead.
+   if (!enable_android_secondary_abi) {
+     assert(
+-        current_toolchain == default_toolchain,
++        current_toolchain == default_toolchain ||
++            current_toolchain == default_toolchain + "_webview",
+         "Trying to run compute_build_timestamp.py in toolchain: $current_toolchain")
+   }
+ }
