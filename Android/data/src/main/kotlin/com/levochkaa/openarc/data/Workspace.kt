@@ -247,7 +247,8 @@ interface Workspace {
 
     fun removePage(id: String): Boolean
 
-    fun sidebar(spaceId: String): Sidebar
+    /** The folders in [expanded] show their rows too, such as one a drag is held over. */
+    fun sidebar(spaceId: String, expanded: Set<String> = emptySet()): Sidebar
 
     /** Every folder of a Space with its level, for Move To and Pin menus. */
     fun folders(spaceId: String): List<SidebarRow.Folder>
@@ -288,7 +289,9 @@ interface Workspace {
 
     suspend fun clearArchive(): Boolean
 
-    /** Marks the archive as it is now. Take it before asking, so tabs archived meanwhile stay. */
+    /**
+     * Marks the archive as it is now. Take it before asking, so tabs archived meanwhile stay. Throws [ArchiveException].
+     */
     suspend fun archiveBoundary(): Long = Long.MAX_VALUE
 
     suspend fun clearArchive(boundary: Long): Boolean = clearArchive()
