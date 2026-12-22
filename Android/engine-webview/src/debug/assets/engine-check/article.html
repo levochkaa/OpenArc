@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#204080">
+  <title>Der Apfelbaum</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/touch.png" sizes="180x180">
+  <style>
+    html { background: rgb(250, 240, 220); }
+    body { margin: 0; font: 18px/1.5 sans-serif; }
+    header { position: sticky; top: 0; background: rgb(180, 30, 60); color: white; padding: 16px; }
+    main { padding: 16px; }
+    footer { position: fixed; bottom: 0; left: 0; right: 0; background: #0a0; padding-bottom: env(safe-area-inset-bottom); }
+  </style>
+</head>
+<body>
+  <header>Garten</header>
+  <main>
+    <article>
+      <h1>Der Apfelbaum</h1>
+      <p><a id="link" href="/second.html">Ein Verweis auf die zweite Seite</a></p>
+      <div id="paragraphs"></div>
+    </article>
+    <p id="ad" class="ad-banner">Werbung</p>
+    <img id="tracker" src="/ads/pixel.png" onload="window.adLoaded = true" onerror="window.adLoaded = false">
+  </main>
+  <footer></footer>
+  <script>
+    const text = "Der Apfelbaum steht seit vielen Jahren im Garten, und jeden Herbst trägt er so viele Früchte, " +
+      "dass die ganze Straße davon backen kann, wenn das Wetter im Frühling gut war.";
+    for (let i = 1; i <= 30; i++) {
+      const p = document.createElement("p");
+      p.textContent = i + ". " + text;
+      document.getElementById("paragraphs").append(p);
+    }
+  </script>
+</body>
+</html>

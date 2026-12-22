@@ -1,6 +1,10 @@
 plugins { alias(libs.plugins.android.library) }
 
-android { namespace = "com.levochkaa.openarc.engine" }
+android {
+    namespace = "com.levochkaa.openarc.engine"
+    // The page scripts of the iOS app (`engine.page`).
+    sourceSets["main"].assets.directories += rootDir.resolve("../Sources/BrowseriOS/Resources/Reader").path
+}
 
 dependencies {
     api(libs.coroutines.android)

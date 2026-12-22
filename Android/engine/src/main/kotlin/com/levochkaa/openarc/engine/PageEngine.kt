@@ -94,7 +94,7 @@ interface PageEngine {
     /** Holds page dialogs back while the browser shows something of its own over the page. */
     fun setDialogsAllowed(allowed: Boolean)
 
-    // Find on Page. Matches come through [find]'s callback until [stopFinding].
+    // Find on Page. Matches come through [find]'s callback until [stopFinding]; `current` counts from 1.
     fun find(id: String, query: String, onResult: (current: Int, total: Int, isFinal: Boolean) -> Unit)
 
     fun findNext(forward: Boolean)
