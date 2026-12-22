@@ -1,0 +1,54 @@
+package com.levochkaa.openarc.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** The app's own choices, kept on this device under the names the iOS app keeps them under. Main thread only. */
+class Settings(context: Context) {
+    val preferences: SharedPreferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    val searchEngine = text("BrowserMobileSettings.searchEngine", "google")
+    val aiSearch = text("BrowserMobileSettings.aiSearch", "off")
+    val askAIFirst = flag("BrowserMobileSettings.askAIFirst", false)
+    val autoOpenKeyboard = flag("BrowserMobileSettings.autoOpenKeyboard", true)
+    val alwaysSystemPlayer = flag("BrowserMobileSettings.alwaysSystemPlayer", false)
+    val opensAppLinksInApps = flag("BrowserMobileSettings.opensAppLinksInApps", true)
+    val blockPopups = flag("BrowserMobileSettings.blockPopups", true)
+    val httpsOnly = flag("BrowserMobileSettings.httpsOnly", false)
+
+    /** The app's language as a BCP 47 tag; empty follows the system. */
+    val appLanguage = text("BrowserAppLanguage", "")
+
+    /** A choice others watch. Setting [value] saves it. */
+    class Setting<T>(initial: T, private val save: (T) -> Unit) {
+        private val state = MutableStateFlow(initial)
+
+        val flow: StateFlow<T> = state.asStateFlow()
+
+        var value: T
+            get() = state.value
+            set(new) {
+                if (new == state.value) return
+                save(new)
+                state.value = new
+            }
+    }
+
+    fun flag(key: String, default: Boolean): Setting<Boolean> =
+        Setting(preferences.getBoolean(key, default)) { preferences.edit { putBoolean(key, it) } }
+
+    fun text(key: String, default: String): Setting<String> =
+        Setting(preferences.getString(key, null) ?: default) { preferences.edit { putString(key, it) } }
+
+    fun number(key: String, default: Int): Setting<Int> =
+        Setting(preferences.getInt(key, default)) { preferences.edit { putInt(key, it) } }
+
+    fun texts(key: String): Setting<Set<String>> =
+        Setting(preferences.getStringSet(key, null)?.toSet() ?: emptySet()) {
+            preferences.edit { putStringSet(key, it.toSet()) }
+        }
+}

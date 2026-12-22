@@ -1,0 +1,44 @@
+package com.levochkaa.openarc.engine
+
+/** What a tab's page shows, as the last event of its engine reported it. Colors are opaque ARGB. */
+data class PageState(
+    val url: String? = null,
+    val title: String = "",
+    val isLoading: Boolean = false,
+    /** 0 to 1. */
+    val progress: Float = 0f,
+    val canGoBack: Boolean = false,
+    val canGoForward: Boolean = false,
+    val error: PageError? = null,
+    /** The color the page asks the browser's chrome to take (`theme-color`). */
+    val themeColor: Int? = null,
+    /** The page's own background, which decides whether the bar around it is light or dark. */
+    val backgroundColor: Int? = null,
+    /** The background of a header the page pins to its top edge, while it is there. */
+    val topColor: Int? = null,
+    /** The loaded page reads like an article. Reader Mode is offered on every web page; extensions ask for this. */
+    val canRead: Boolean = false,
+    val isReading: Boolean = false,
+    val isTranslated: Boolean = false,
+    /** The page plays sound, so its tab must not be put to sleep. */
+    val isPlayingAudio: Boolean = false,
+) {
+    /** The color of the status bar above the page. */
+    val statusColor: Int? get() = topColor ?: themeColor ?: backgroundColor
+}
+
+/** Why the page did not load. [message] is the engine's own text in the app's language. */
+data class PageError(val kind: Kind, val message: String, val code: Int = 0) {
+    enum class Kind { OFFLINE, NAME_NOT_RESOLVED, TIMED_OUT, CONNECTION, CERTIFICATE, CRASHED, OTHER }
+}
+
+/** The page's text for translation, one string per text node, and the document's declared language. */
+data class PageText(val texts: List<String>, val language: String)
+
+/** Room the browser's own bars cover at the page's edges, in pixels. */
+data class PageInsets(val left: Int = 0, val top: Int = 0, val right: Int = 0, val bottom: Int = 0)
+
+/** Where the page is scrolled, in pixels. [overscroll] is how far it is pulled down past its top. */
+data class PageScroll(val offset: Int, val range: Int, val extent: Int, val isTouching: Boolean) {
+    val atTop: Boolean get() = offset <= 0
+}

@@ -1,0 +1,146 @@
+package com.levochkaa.openarc.engine
+
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.view.View
+
+/**
+ * One window's pages. The shell and its model talk to the web only through this interface, so they build and run
+ * without Chromium (docs/android-app.md). Page ids belong to one engine; the workspace owns the stable tab ids. Every
+ * call and every event is on the main thread. Creating and navigating may send events before they return, so register
+ * the id first. A closed id is never used again.
+ */
+interface PageEngine {
+    /** Fills the window behind the browser's bars and shows the selected page. */
+    val view: View
+
+    var listener: Listener?
+
+    interface Listener {
+        fun onState(pageId: String, state: PageState)
+
+        /** The page closed itself. */
+        fun onClosed(pageId: String)
+
+        /** A page opened a window of its own; the engine already holds its page under [pageId]. */
+        fun onPopupCreated(pageId: String, url: String?, openerId: String?)
+
+        fun onDialog(dialog: PageDialog)
+
+        fun onDialogGone(id: String)
+
+        fun onAuthentication(request: PageAuthentication)
+
+        fun onAuthenticationGone(id: String)
+
+        /** The link menu or an extension asked for an address in another tab. */
+        fun onOpenInNewTab(url: String, inBackground: Boolean, isPrivate: Boolean)
+
+        /** An extension asked to show this page's tab. */
+        fun onActivate(pageId: String)
+
+        fun onLongPress(hit: PageHit)
+
+        fun onPermissionRequest(request: PagePermissionRequest)
+
+        fun onPermissionRequestGone(id: String)
+
+        /** The page took the whole screen for one of its elements, or gave it back. */
+        fun onFullscreen(pageId: String, isFullscreen: Boolean)
+
+        /** Each scroll of the selected page, before the frame it shows in where the engine can tell. */
+        fun onScroll(pageId: String, scroll: PageScroll)
+
+        /** The page follows the finger past its top by this many pixels; [released] when the finger lifts. */
+        fun onPull(pageId: String, distance: Float, released: Boolean)
+    }
+
+    fun createPage(id: String, url: String, isPrivate: Boolean = false)
+
+    /**
+     * Brings a page back with the session history [saveState] returned, without loading it until it is selected.
+     * Falls back to loading [url].
+     */
+    fun restorePage(id: String, url: String, title: String, state: ByteArray?)
+
+    /** The page's session history and scroll position, for the next launch; null for a private page. */
+    fun saveState(id: String): ByteArray?
+
+    fun isPrivate(id: String): Boolean
+
+    fun select(id: String?)
+
+    fun load(id: String, url: String)
+
+    fun goBack(id: String)
+
+    fun goForward(id: String)
+
+    fun reload(id: String)
+
+    fun stop(id: String)
+
+    fun close(id: String)
+
+    fun shutdown()
+
+    /** Answers a dialog; ignored once it is gone. */
+    fun answer(dialogId: String, response: PageDialogResponse)
+
+    fun answer(authenticationId: String, response: PageAuthenticationResponse)
+
+    fun answerPermission(requestId: String, granted: Set<PagePermission>, remember: Boolean)
+
+    /** Holds page dialogs back while the browser shows something of its own over the page. */
+    fun setDialogsAllowed(allowed: Boolean)
+
+    // Find on Page. Matches come through [find]'s callback until [stopFinding].
+    fun find(id: String, query: String, onResult: (current: Int, total: Int, isFinal: Boolean) -> Unit)
+
+    fun findNext(forward: Boolean)
+
+    fun stopFinding()
+
+    /** A picture of the page as it last drew, scaled to [width] pixels; null without one. */
+    fun snapshot(id: String, area: Rect?, width: Int, completion: (Bitmap?) -> Unit)
+
+    /** The icons the loaded page declares, best first. */
+    fun iconUrls(id: String, completion: (List<String>) -> Unit)
+
+    /** Room the bars cover now; it moves while the bottom bar slides. */
+    fun setInsets(insets: PageInsets)
+
+    /** The least and the most room the bars take, which size the page's `lvh` and `svh`. */
+    fun setInsetRange(minimum: PageInsets, maximum: PageInsets)
+
+    /** How far the browser draws the page down while it is pulled to refresh. */
+    fun setPullOffset(offset: Float)
+
+    /** 1 is the site's own size. */
+    fun textZoom(id: String): Float
+
+    fun setTextZoom(id: String, zoom: Float)
+
+    fun prefersDesktopSite(id: String): Boolean
+
+    /** Switches the layout the tab asks for and reloads the page. */
+    fun setPrefersDesktopSite(id: String, prefersDesktop: Boolean)
+
+    /** Shows the page's article in place of the page, or the page again. */
+    fun setReading(id: String, isReading: Boolean)
+
+    fun pageText(id: String, completion: (PageText?) -> Unit)
+
+    /** Puts translated strings in place of the ones [pageText] returned, from [start] on. */
+    fun applyTranslation(id: String, start: Int, texts: List<String>)
+
+    fun restoreOriginalText(id: String)
+
+    /** Up to [limit] characters of the page's readable text, for a summary or a question the person asked. */
+    fun readableText(id: String, limit: Int, completion: (String?) -> Unit)
+
+    /** Ends fullscreen if the page has it. */
+    fun exitFullscreen(): Boolean
+
+    fun print(id: String)
+}

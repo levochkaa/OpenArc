@@ -1,0 +1,43 @@
+import com.android.build.api.dsl.ApplicationExtension
+import com.android.build.api.dsl.CommonExtension
+import com.android.build.api.dsl.LibraryExtension
+
+buildscript {
+    dependencies {
+        // The Android plugin's built-in Kotlin takes this version.
+        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:${libs.versions.kotlin.get()}")
+    }
+}
+
+plugins {
+    alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.android.library) apply false
+    alias(libs.plugins.kotlin.serialization) apply false
+    alias(libs.plugins.roborazzi) apply false
+}
+
+fun CommonExtension.openArcDefaults() {
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
+    defaultConfig.minSdk = 29
+    compileOptions.sourceCompatibility = JavaVersion.VERSION_17
+    compileOptions.targetCompatibility = JavaVersion.VERSION_17
+    testOptions.unitTests.isIncludeAndroidResources = true
+    lint.warningsAsErrors = true
+    // Versions are moved on purpose; a new one must not fail an unrelated build.
+    lint.disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
+}
+
+subprojects {
+    plugins.withId("com.android.library") { extensions.configure<LibraryExtension> { openArcDefaults() } }
+    plugins.withId("com.android.application") { extensions.configure<ApplicationExtension> { openArcDefaults() } }
+    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+        // The generated bindings are the core's, not ours to clean.
+        compilerOptions.allWarningsAsErrors = project.name != "core"
+    }
+    tasks.withType<Test>().configureEach {
+        maxParallelForks = 2
+        maxHeapSize = "2g"
+    }
+}

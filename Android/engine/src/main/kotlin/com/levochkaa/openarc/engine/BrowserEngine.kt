@@ -1,0 +1,159 @@
+package com.levochkaa.openarc.engine
+
+import android.app.Activity
+import android.content.Context
+import android.net.Uri
+import android.view.View
+import kotlinx.coroutines.flow.StateFlow
+
+/** The process's engine: what all windows share. */
+interface BrowserEngine {
+    val capabilities: Set<EngineCapability>
+
+    /** Shown in About and Licenses, such as "Chromium 160.0.8195.45". */
+    val versionName: String
+
+    fun createPageEngine(activity: Activity): PageEngine
+
+    val downloads: EngineDownloads
+
+    /** Null when the engine runs no extensions. */
+    val extensions: EngineExtensions?
+
+    /** Replaces what is blocked, on pages that load from now on. */
+    fun setContentBlocking(rules: ContentBlockingRules)
+
+    fun setAdaptiveDarkMode(settings: AdaptiveDarkMode)
+
+    /** Whether a page may fill the screen with its own element. */
+    fun setElementFullscreenAllowed(allowed: Boolean)
+
+    fun clearWebsiteData(completion: () -> Unit)
+
+    /** A site's remembered permissions; a missing one asks. */
+    fun permissions(origin: String): Map<PagePermission, Boolean>
+
+    fun setPermission(origin: String, permission: PagePermission, allowed: Boolean?)
+}
+
+enum class EngineCapability {
+    EXTENSIONS,
+    PROTECTED_MEDIA,
+    BACKGROUND_AUDIO,
+    PICTURE_IN_PICTURE,
+
+    /** The page draws its own pull past the top; otherwise the shell moves the view. */
+    OVERSCROLL,
+}
+
+/** The blocker's lists as Adblock Plus text, parsed by the core, and where each is off. */
+data class ContentBlockingRules(
+    val lists: List<FilterList>,
+    /** Hosts where nothing is blocked. */
+    val allowedSites: Set<String>,
+    /** Hosts that let one kind of list through. */
+    val allowedSitesByKind: Map<Kind, Set<String>>,
+) {
+    enum class Kind { ADS, TRACKERS, COOKIE_BANNERS }
+
+    /** [path] is a file of filter lines; [version] changes with its contents. */
+    data class FilterList(val id: String, val kind: Kind, val path: String, val version: String)
+}
+
+data class AdaptiveDarkMode(val isOn: Boolean, val exceptions: Set<String>)
+
+/** Transfers, which outlive the window and page that started them. */
+interface EngineDownloads {
+    var listener: Listener?
+
+    interface Listener {
+        /**
+         * A transfer knows its file name; nothing is written until [answer] says true, and false drops it.
+         */
+        fun onAsk(download: EngineDownload, answer: (Boolean) -> Unit)
+
+        fun onChanged(download: EngineDownload)
+    }
+
+    fun start(url: String, referrer: String?, suggestedName: String?, isPrivate: Boolean)
+
+    fun pause(id: String)
+
+    fun resume(id: String)
+
+    fun cancel(id: String)
+}
+
+data class EngineDownload(
+    val id: String,
+    val url: String,
+    val fileName: String,
+    val mimeType: String?,
+    val receivedBytes: Long,
+    val totalBytes: Long?,
+    val status: Status,
+    /** Where the bytes are; the browser moves a finished file to its own folder. */
+    val path: String?,
+    val error: String? = null,
+) {
+    enum class Status { ASKING, RUNNING, PAUSED, COMPLETED, CANCELLED, FAILED }
+}
+
+interface EngineExtensions {
+    val installed: StateFlow<List<EngineExtension>>
+
+    /** Installs from the store after the person agreed to [EngineExtensionPrompt.permissions]. */
+    fun install(storeId: String, confirm: (EngineExtensionPrompt, (Boolean) -> Unit) -> Unit, completion: (Result<Unit>) -> Unit)
+
+    /** An unpacked folder or a .crx the person picked. */
+    fun install(context: Context, file: Uri, completion: (Result<Unit>) -> Unit)
+
+    fun uninstall(id: String)
+
+    fun setEnabled(id: String, isEnabled: Boolean)
+
+    fun setAllowedInPrivate(id: String, isAllowed: Boolean)
+
+    fun checkForUpdates(completion: (updated: Int) -> Unit)
+
+    /** The toolbar buttons for a page, with their badge and icon there. */
+    fun actions(pageId: String): List<EngineExtensionAction>
+
+    /** Runs the action; the engine calls [showPopup] when it has a popup, with a view that sizes itself. */
+    fun perform(extensionId: String, pageId: String, showPopup: (EngineExtensionPopup) -> Unit)
+
+    /** The options page's address, or null. */
+    fun optionsUrl(id: String): String?
+}
+
+data class EngineExtension(
+    val id: String,
+    val name: String,
+    val version: String,
+    val description: String,
+    val isEnabled: Boolean,
+    val isAllowedInPrivate: Boolean,
+    val permissions: List<String>,
+    val icon: ByteArray?,
+    val hasOptions: Boolean,
+    val error: String? = null,
+)
+
+data class EngineExtensionPrompt(val name: String, val icon: ByteArray?, val permissions: List<String>)
+
+data class EngineExtensionAction(
+    val extensionId: String,
+    val title: String,
+    val icon: ByteArray?,
+    val badge: String?,
+    val badgeColor: Int?,
+    val isEnabled: Boolean,
+)
+
+interface EngineExtensionPopup {
+    val view: View
+
+    var onClosed: (() -> Unit)?
+
+    fun close()
+}

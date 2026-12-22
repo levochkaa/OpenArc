@@ -1,0 +1,55 @@
+# Android app
+
+The Android app is OpenArc's phone and tablet browser on its own Chromium. It does what the iOS app does
+([mobile-phone-shell.md](mobile-phone-shell.md)); [android-parity.md](android-parity.md) lists every feature and its state.
+Android 10 (API 29) and up, arm64 only.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `Android/core` | `openarc-core` for Android: `libopenarc_core_android.so` and its UniFFI Kotlin bindings (`uniffi.openarc_core`), written by `script/rust_core_android.sh`. |
+| `Android/engine` | The engine's interface: `BrowserEngine` (the process) and `PageEngine` (one window's pages). No Chromium and no WebView here. |
+| `Android/engine-webview` | A debug engine on the system's WebView, to check the UI without Chromium. Never in a release. |
+| `Android/data` | The model: tabs, Spaces, sync, account, settings, downloads, AI services. No views. |
+| `Android/ui` | The shell and every screen. |
+| `Android/app` | The Gradle app: activities, manifest, the WebView build of the UI. |
+| `Chromium/engine/android` | The engine on Chromium and the APK people install ([android-engine.md](android-engine.md)). |
+
+`ui` and `data` never import `org.chromium` or `android.webkit`. The Chromium build compiles the same sources.
+
+## UI
+
+The UI is Android Views built in Kotlin. There is no Compose, and no XML layout or view binding. XML is only what Android
+reads itself: the manifest, themes, strings, vector icons, and the widget's `RemoteViews` layout.
+
+- A screen is a class that builds its views in `init`, reads a model and listens to its `StateFlow`s while attached.
+- `ui/kit` holds what screens share. Look there before writing a control:
+  `Units` (dp, sp), `Spring` and `SpringValue` (iOS spring terms), `animate` and `Curves`, `PressFeedback`, `Haptics`,
+  `Glass` (every translucent surface), `Sheet`, `ListScreen`, `Menus`, `Alerts`, `Icons`.
+- iOS points are dp, one to one. Timings and curves are the iOS ones.
+- Geometry comes from the window's size, insets and hinge. No check of a model, maker or "is tablet".
+- Configuration changes do not recreate the activity: views take the new size in `onSizeChanged` and `onConfigurationChanged`.
+- Every control has a 48 dp touch target, a content description and works right to left.
+- Back closes the topmost thing first through `OnBackPressedDispatcher`, with predictive progress where it moves something.
+
+## Strings
+
+Code names strings as `R.string.close_other_tabs`: the English text of a key in the iOS and Mac tables, in lower case with
+underscores (`%@` reads `arg`). `script/android_strings.py find TEXT` prints the name. The Gradle build writes the
+resources for the languages of those tables. A text only Android needs goes to `Android/strings/android.json` with all
+its translations, and `script/android_strings.py check` finds a missing one.
+
+## Building and checking
+
+```sh
+script/android.sh core            # the Rust core, after a change in Core/
+script/android.sh build           # the debug app on WebView
+script/android.sh test            # unit tests on the JVM
+script/android.sh run oa-panel --profile foldable
+script/android.sh sim screenshot oa-panel /tmp/panel.png
+script/android.sh sim ctl oa-panel quit
+```
+
+`run` starts the app in Android CLI's `apksim`: one process, no window and no sound. It runs API 37 only, and says nothing
+about older Android versions, Chromium, or a phone's own firmware.
