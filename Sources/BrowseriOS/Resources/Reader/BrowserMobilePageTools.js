@@ -114,7 +114,7 @@
       readerSheet = new CSSStyleSheet();
       readerSheet.replaceSync(readerCSS);
     }
-    saved = { root: document.documentElement, sheets: document.adoptedStyleSheets, y: window.scrollY };
+    saved = { root: document.documentElement, sheets: [...document.adoptedStyleSheets], y: window.scrollY };
     html.style.setProperty("--oa-text-size", textSize || "100%");
     document.replaceChild(html, document.documentElement);
     document.adoptedStyleSheets = [readerSheet];
