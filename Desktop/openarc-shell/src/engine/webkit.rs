@@ -541,11 +541,11 @@ impl PageEngine for WebKitEngine {
     }
 
     #[cfg(target_os = "linux")]
-    fn request_frame(&self, page: PageId, done: Box<dyn FnOnce(Option<openarc_chrome::embed::PageFrame>)>) {
+    fn request_frame(&self, page: PageId, done: openarc_chrome::embed::FrameDone) {
         done(openarc_webkit::page_frame(page).map(|(width, height, bgra)| openarc_chrome::embed::PageFrame {
             width,
             height,
-            bgra,
+            bgra: bgra.into(),
         }));
     }
 

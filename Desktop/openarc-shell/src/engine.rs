@@ -557,7 +557,7 @@ pub trait PageEngine {
     #[cfg(target_os = "linux")]
     fn set_device_scale(&self, _page: PageId, _scale: f32) {}
     #[cfg(target_os = "linux")]
-    fn request_frame(&self, _page: PageId, done: Box<dyn FnOnce(Option<openarc_chrome::embed::PageFrame>)>) {
+    fn request_frame(&self, _page: PageId, done: openarc_chrome::embed::FrameDone) {
         done(None);
     }
     #[cfg(target_os = "linux")]
@@ -1547,7 +1547,7 @@ impl PageEngine for EmbeddedChromeEngine {
     }
 
     #[cfg(target_os = "linux")]
-    fn request_frame(&self, page: PageId, done: Box<dyn FnOnce(Option<openarc_chrome::embed::PageFrame>)>) {
+    fn request_frame(&self, page: PageId, done: openarc_chrome::embed::FrameDone) {
         openarc_chrome::embed::request_frame(page, done);
     }
     #[cfg(target_os = "linux")]

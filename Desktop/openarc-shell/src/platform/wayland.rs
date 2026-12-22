@@ -90,40 +90,48 @@ impl Frames {
         }
     }
 
+    // WebKitGTK and Ladybird hand over each repaint once. Keep it even if the page has
+    // left the element tree since the request. Only hide() makes the reply obsolete.
+    fn changed_frame(&self, generation: u64, PageFrame { width, height, bgra }: PageFrame<'_>) -> Option<ImageFrame> {
+        if self.generation.get() != generation {
+            return None;
+        }
+        if self.image.borrow().as_ref().is_some_and(|image| {
+            let size = image.size(0);
+            size.width.0 == width as i32 && size.height.0 == height as i32 && image.as_bytes(0) == Some(bgra.as_ref())
+        }) {
+            return None;
+        }
+        ImageFrame::from_bgra(width, height, bgra.into_owned(), Duration::ZERO).ok()
+    }
+
     fn request(self: &Rc<Self>, page: PageId, engine: &Rc<dyn PageEngine>, window: &Window, cx: &App) {
         if self.pending.replace(true) {
             return;
         }
+        let generation = self.generation.get();
+        let weak = Rc::downgrade(self);
         let (tx, rx) = async_channel::bounded(1);
+        // Compare while the engine still owns the buffer. Only a changed
+        // image needs to cross the asynchronous hand-off to the window.
         engine.request_frame(
             page,
             Box::new(move |frame| {
-                let _ = tx.try_send(frame);
+                let changed = frame.and_then(|frame| weak.upgrade()?.changed_frame(generation, frame));
+                let _ = tx.try_send(changed);
             }),
         );
         let weak = Rc::downgrade(self);
         let engine = Rc::downgrade(engine);
-        let generation = self.generation.get();
         window
             .spawn(cx, async move |cx| {
-                let frame = rx.recv().await.ok().flatten();
+                let changed = rx.recv().await.ok().flatten();
                 let Some(state) = weak.upgrade() else {
                     return;
                 };
                 if state.generation.get() != generation {
                     return;
                 }
-                let changed = frame.and_then(|PageFrame { width, height, bgra }| {
-                    if state.image.borrow().as_ref().is_some_and(|image| {
-                        let size = image.size(0);
-                        size.width.0 == width as i32
-                            && size.height.0 == height as i32
-                            && image.as_bytes(0) == Some(&bgra)
-                    }) {
-                        return None;
-                    }
-                    ImageFrame::from_bgra(width, height, bgra, Duration::ZERO).ok()
-                });
                 if let Some(frame) = changed {
                     state.idle.set(0);
                     let image = Arc::new(RenderImage::from_frames([frame]));
@@ -693,4 +701,37 @@ fn a_page_kept_alive_outside_the_element_tree_does_not_keep_polling() {
     state.hide();
     assert!(!state.can_poll(generation));
     assert!(!state.can_poll(state.generation.get()));
+}
+
+#[test]
+fn compare_borrowed_pixels_before_copying_and_move_owned_frames() {
+    let state = Frames::default();
+    let mut pixels = vec![23_u8; 8];
+    let frame = state.changed_frame(0, PageFrame { width: 2, height: 1, bgra: pixels.as_slice().into() }).unwrap();
+    pixels[7] = 42;
+    assert_eq!(frame.as_bytes()[7], 23);
+    state.image.replace(Some(Arc::new(RenderImage::from_frames([frame]))));
+    let same = PageFrame { width: 2, height: 1, bgra: [23; 8].as_slice().into() };
+    assert!(state.changed_frame(0, same).is_none());
+    let reshaped = PageFrame { width: 1, height: 2, bgra: [23; 8].as_slice().into() };
+    assert!(state.changed_frame(0, reshaped).is_some());
+    let address = pixels.as_ptr();
+    let changed = state.changed_frame(0, PageFrame { width: 2, height: 1, bgra: pixels.into() }).unwrap();
+    assert_eq!(changed.as_bytes().as_ptr(), address);
+    assert_eq!(changed.as_bytes()[7], 42);
+}
+
+#[test]
+fn a_late_reply_survives_leaving_the_tree_but_not_hiding() {
+    let state = Frames::default();
+    let generation = state.generation.get();
+    let token = Rc::new(());
+    state.painted.replace(Rc::downgrade(&token));
+    drop(token);
+    assert!(!state.can_poll(generation));
+    let reply = || PageFrame { width: 1, height: 1, bgra: vec![9; 4].into() };
+    // The engine has already cleared its dirty flag and will not send these pixels again.
+    assert_eq!(state.changed_frame(generation, reply()).unwrap().as_bytes(), [9; 4]);
+    state.hide();
+    assert!(state.changed_frame(generation, reply()).is_none());
 }

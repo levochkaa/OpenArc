@@ -888,7 +888,7 @@ impl PageEngine for PageEngines {
         engine.set_device_scale(page, scale);
     }
     #[cfg(target_os = "linux")]
-    fn request_frame(&self, page: PageId, done: Box<dyn FnOnce(Option<openarc_chrome::embed::PageFrame>)>) {
+    fn request_frame(&self, page: PageId, done: openarc_chrome::embed::FrameDone) {
         let (engine, page) = self.route(page);
         engine.request_frame(page, done);
     }

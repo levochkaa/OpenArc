@@ -19,7 +19,7 @@ use std::{
 };
 
 #[cfg(target_os = "linux")]
-use openarc_chrome::embed::{PageFrame, PageInput};
+use openarc_chrome::embed::{FrameDone, PageFrame, PageInput};
 use serde_json::{Value, json};
 
 use super::{Download, DownloadState, MediaAction, PageCommand, PageEngine, PageEvent, PageId};
@@ -32,11 +32,8 @@ pub const DOWNLOAD_TAG: u32 = 0x8000_0000;
 enum Reply {
     Event(Value),
     #[cfg(target_os = "linux")]
-    Frame(u64, Option<PageFrame>),
+    Frame(u64, Option<PageFrame<'static>>),
 }
-
-#[cfg(target_os = "linux")]
-type FrameDone = Box<dyn FnOnce(Option<PageFrame>)>;
 
 /// The frame header is an ordinary JSON line. The following packed bytes may include
 /// newlines, so consume them from the same buffered reader before parsing the next event.
@@ -54,7 +51,7 @@ fn read_frame(header: &Value, reader: &mut impl Read) -> std::io::Result<Reply> 
     let pixels = width.checked_mul(height).filter(|&n| n <= 32 * 1024 * 1024).ok_or(InvalidData)?;
     let mut bgra = vec![0; pixels as usize * 4];
     reader.read_exact(&mut bgra)?;
-    Ok(Reply::Frame(id, Some(PageFrame { width, height, bgra })))
+    Ok(Reply::Frame(id, Some(PageFrame { width, height, bgra: bgra.into() })))
 }
 
 fn replies() -> &'static (async_channel::Sender<Reply>, async_channel::Receiver<Reply>) {
@@ -1560,7 +1557,7 @@ mod tests {
         let mut stream = &b"\n\0\xff\x80{}\n"[..];
         let header = json!({"id":5,"w":1,"h":1});
         let Reply::Frame(5, Some(frame)) = read_frame(&header, &mut stream).unwrap() else { panic!() };
-        assert_eq!(frame.bgra, [10, 0, 255, 128]);
+        assert_eq!(frame.bgra.as_ref(), [10, 0, 255, 128]);
         assert_eq!(stream, b"{}\n");
         assert!(matches!(read_frame(&json!({"id":6}), &mut stream), Ok(Reply::Frame(6, None))));
         for bad in [json!({"id":1,"w":0,"h":2}), json!({"id":2,"w":u32::MAX,"h":2}), json!({"id":3,"w":1})] {
