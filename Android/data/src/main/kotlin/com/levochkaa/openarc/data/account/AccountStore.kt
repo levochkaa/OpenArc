@@ -10,7 +10,7 @@ import com.levochkaa.openarc.data.AccountProvider
 import com.levochkaa.openarc.data.AccountState
 import com.levochkaa.openarc.data.SyncState
 import com.levochkaa.openarc.data.ai.SecretStore
-import com.levochkaa.openarc.data.sync.SiteSearchStorage
+import com.levochkaa.openarc.data.search.SiteSearches
 import com.levochkaa.openarc.data.sync.SiteSearchSync
 import com.levochkaa.openarc.data.sync.SyncProfile
 import com.levochkaa.openarc.data.sync.SyncService
@@ -48,7 +48,7 @@ class AccountStore(
     private val context: Context,
     private val secrets: SecretStore,
     private val openProfile: suspend () -> SyncProfile,
-    private val sites: SiteSearchStorage? = null,
+    private val sites: SiteSearches? = null,
     /** Clears every cookie, cache and site's storage in the engine. */
     private val eraseWebsiteData: suspend () -> Unit = {},
     private val packagedServer: String = OFFICIAL_SERVER,

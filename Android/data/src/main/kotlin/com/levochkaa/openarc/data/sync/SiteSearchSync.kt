@@ -3,6 +3,7 @@ package com.levochkaa.openarc.data.sync
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.levochkaa.openarc.data.account.ServerClient
+import com.levochkaa.openarc.data.search.SiteSearches
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -14,18 +15,11 @@ import uniffi.openarc_core.coreSiteSearchCustom
 import uniffi.openarc_core.coreSiteSearchesRead
 import uniffi.openarc_core.coreSiteSearchesWrite
 
-/** The person's own site searches, read and written on the main thread. */
-interface SiteSearchStorage {
-    fun read(): List<CoreSiteSearch>
-
-    fun write(sites: List<CoreSiteSearch>)
-}
-
 /** Keeps the custom site searches in step with the account, beside the main sync. */
-class SiteSearchSync(private val storage: SiteSearchStorage, private val preferences: SharedPreferences) {
+class SiteSearchSync(private val searches: SiteSearches, private val preferences: SharedPreferences) {
     suspend fun run(client: ServerClient, session: CoreAuthSession, isCurrent: () -> Boolean) {
         val owner = "${client.baseUrl}/${session.userId}"
-        val sent = coreSiteSearchCustom(withContext(Dispatchers.Main) { listOf(owner) })
+        val sent = coreSiteSearchCustom(withContext(Dispatchers.Main) { sites(owner) })
         val remote = try {
             client.syncSites(coreSiteSearchChanges(saved(REMOTE + owner), sent), session)
         } catch (cancellation: CancellationException) {
@@ -37,23 +31,23 @@ class SiteSearchSync(private val storage: SiteSearchStorage, private val prefere
         if (!isCurrent()) return
         withContext(Dispatchers.Main) {
             if (preferences.getString(OWNER, null) != owner) return@withContext
-            val latest = storage.read()
+            val latest = searches.custom.value
             val updated = coreSiteSearchApply(sent, latest, remote)
-            if (updated != latest) storage.write(updated)
+            if (updated != latest) searches.store(updated)
             save(REMOTE + owner, remote)
         }
     }
 
     /** This account's list. Another account's is put away under its own name first. */
-    private fun listOf(owner: String): List<CoreSiteSearch> {
-        val current = storage.read()
+    private fun sites(owner: String): List<CoreSiteSearch> {
+        val current = searches.custom.value
         val last = preferences.getString(OWNER, null)
         if (last == owner) return current
         preferences.edit { putString(OWNER, owner) }
         if (last == null) return current
         val custom = coreSiteSearchCustom(current)
         save(LOCAL + last, custom)
-        return coreSiteSearchApply(custom, current, saved(LOCAL + owner)).also(storage::write)
+        return coreSiteSearchApply(custom, current, saved(LOCAL + owner)).also(searches::store)
     }
 
     private fun saved(key: String): List<CoreSiteSearch> =

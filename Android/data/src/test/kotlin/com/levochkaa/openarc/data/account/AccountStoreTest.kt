@@ -12,7 +12,8 @@ import com.levochkaa.openarc.data.sync.TestServer
 import com.levochkaa.openarc.data.sync.TestServer.Companion.text
 import java.util.concurrent.CountDownLatch
 import kotlin.time.Duration.Companion.milliseconds
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.serialization.json.jsonArray
@@ -43,7 +44,7 @@ class AccountStoreTest {
     private val secrets = TestSecrets()
     private lateinit var profile: TestProfile
     private lateinit var account: AccountStore
-    private val main = kotlinx.coroutines.MainScope()
+    private val main = MainScope()
 
     @Before
     fun start() {
@@ -60,14 +61,14 @@ class AccountStoreTest {
     }
 
     /** What the process does as it starts, with a window in front. */
-    private fun launchAccount(scope: CoroutineScope = main): AccountStore {
+    private fun launchAccount(): AccountStore {
         val account = AccountStore(
             context = ApplicationProvider.getApplicationContext<Context>(),
             secrets = secrets,
             openProfile = { profile },
             packagedServer = server.url,
             timing = SyncTiming(pushDelay = 10.milliseconds, poll = 100.milliseconds, retry = 20.milliseconds),
-            scope = scope,
+            scope = main,
         )
         account.setActive(true)
         wait { account.start() }
@@ -77,7 +78,7 @@ class AccountStoreTest {
     private fun <T> wait(block: suspend () -> T): T {
         val result = main.async { block() }
         waitUntil { result.isCompleted }
-        @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+        @OptIn(ExperimentalCoroutinesApi::class)
         return result.getCompleted()
     }
 
