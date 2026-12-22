@@ -2604,8 +2604,12 @@ class SmokeTest:
             raise CheckFailed(f"the tabs view's panel floats over other apps (window layer {panel.get('layer')})",
                               details)
 
-        # The tree lists a row by its buttons, one Open again for each tab.
-        rows = [text for _, text in tree_rows(self.cua.state(pid, panel["window_id"])) if "(Open again)" in text]
+        # The tree lists a row by its buttons, one Open again for each tab. A new panel's first tree may hold only its
+        # window's own buttons.
+        def tab_rows() -> list:
+            return [text for _, text in tree_rows(self.cua.state(pid, panel["window_id"])) if "(Open again)" in text]
+
+        rows = wait_until(lambda: (lambda found: found if len(found) >= 3 else None)(tab_rows()), 5, 0.3) or tab_rows()
         details["view_rows"] = len(rows)
         if len(rows) < 3:
             raise CheckFailed(f"the tabs view lists {len(rows)} tabs, not the fixture's and two of one title", details)
