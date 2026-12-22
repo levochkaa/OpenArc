@@ -1264,3 +1264,72 @@ cross the engine boundary in CPU memory. These runs do not establish
 physical GPU performance or WebGL support. The full pinned Ladybird
 build, mixed fractional scales, IME preedit, external file drops and
 rich clipboard formats still need separate checks.
+
+## Desktop performance checks, 2026-12-22
+
+The last application revision tested was `45278e5e0`. The HTTP fixture
+and test executable lookup changed in `5d53977e0`. These results cover
+isolated copies and synthetic profiles. They do not establish release
+readiness across all architectures.
+
+### macOS 26.7.1, Apple Silicon
+
+The signed arm64 build passed 15 selected Chromium smoke checks, nine
+WebKit checks and nine Ladybird checks. The latter two ran without
+loading Chromium. The GPUI shell passed 807 tests. The main test action
+passed 750 and skipped 18 opt-in tests. Separate runs of those suites
+completed all 19 Swift HTTP scenarios and all 26 applicable SQLite cases.
+The database ran on loopback in a disposable container with tmpfs storage.
+
+* With 500 tabs and 5,000 bookmarks, the first results after typing in
+  the command bar took 98.4/115.1 ms before and 62.9/71.0 ms after
+  (median/p95, 62 warm samples each). Events targeted the background
+  copy. ScreenCaptureKit sampled the result at 60 Hz. Opening with
+  Command-T alone did not show a consistent change.
+* With 400 pinned tabs sharing two images, median main process footprint
+  after restoring the session fell from 416 to 300 MiB over five launches
+  per build. Automatic video PiP retained the site label and dropped the
+  playback overlay. Its main process footprint fell from 483 to 300 MiB
+  over three 60-second intervals. CPU ranges overlapped.
+* With another writer holding the database, clearing Today left all nine
+  tabs intact. Once the writer released the lock, clear, undo and restart
+  preserved the active tab. The test pressed Undo via Accessibility.
+* Opening and closing groups of 49 pages still increased process
+  footprint after 60 seconds of rest. The test extension was present.
+  These observations cannot distinguish retained allocations from
+  allocator behavior.
+
+### Linux x86_64, Ubuntu 22.04 under WSL2
+
+The Rust suites passed 831 shell tests, 52 native tests, 13 Chromium
+tests and 24 webview tests. The shell HTTP suite completed 19 scenarios
+against the local Rust server. The observer decodes the response for
+assertions and forwards the original bytes.
+
+Xvfb with XTEST exercised tab transfer and command bar and sidebar input
+on Chromium, WebKitGTK and Ladybird. The generic runs for the latter two
+did not include the engine activation step. Keep their matrix cells under
+review. A separate WebKitGTK run at 2× verified activation, geometry,
+find and Ctrl-T from page content. In Chromium and WebKitGTK, Ctrl-Z
+returned four archived tabs after leaving the editor. On Ladybird the
+Undo button worked but the engine still consumed Ctrl-Z over the page.
+
+An isolated Sway compositor without DISPLAY exercised the Wayland path
+at 1.25×. Chromium reported ANGLE on D3D12 with the NVIDIA GeForce RTX
+5090 Laptop GPU through WSL. Two test pixels matched after reveal.
+Covering the page for three minutes stopped the WebGL frame counter.
+A visible neighbour continued without focus. Three 1.9-second compositor
+pauses caused no false visibility changes. With the same shell and the
+two engine versions, a visible static page used 9.65% and 1.44% of one
+core respectively (medians of three 60-second process-tree samples).
+Repeat on a native Linux driver before drawing hardware conclusions.
+
+### Windows 11 x64
+
+The stock x64 shell was cross-built and checked for PE architecture and
+hashes. In the isolated service session its swap chain failed with
+`0x887A0022`. A test-only offscreen D3D11 build at `037dcddfa` passed
+window creation and sidebar hide/show. After WM_CLOSE, all eight
+instrumented documents released their streams and the job emptied.
+These checks do not verify DWM presentation, page acceleration, real
+pointer input or final-build latency. No ARM64 timing run was made.
