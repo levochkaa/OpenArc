@@ -1,14 +1,13 @@
-package com.levochkaa.openarc.engine.webview
+package com.levochkaa.openarc.engine.page
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.core.net.toUri
-import com.levochkaa.openarc.engine.page.PageTexts
 import java.net.URISyntaxException
 
 /** Addresses no page can show, such as `tel:` or `intent://`: they go to the app that registered them. */
-internal class OtherApps(private val activity: Activity, private val texts: PageTexts) {
+class OtherApps(private val activity: Activity, private val texts: PageTexts) {
     /** Whether the address opens without a question: a tap on a call, mail or message link. */
     fun opensWithoutAsking(url: String, isUserAction: Boolean) = isUserAction && scheme(url) in TAP_OPENS
 

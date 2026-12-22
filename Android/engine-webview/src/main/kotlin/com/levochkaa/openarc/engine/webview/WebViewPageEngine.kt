@@ -28,6 +28,7 @@ import com.levochkaa.openarc.engine.PagePermission
 import com.levochkaa.openarc.engine.PagePermissionRequest
 import com.levochkaa.openarc.engine.PageScroll
 import com.levochkaa.openarc.engine.PageText
+import com.levochkaa.openarc.engine.page.OtherApps
 import com.levochkaa.openarc.engine.page.PageTools
 import java.util.UUID
 import kotlin.math.roundToInt

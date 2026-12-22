@@ -37,6 +37,7 @@ import com.levochkaa.openarc.engine.PageError
 import com.levochkaa.openarc.engine.PageHit
 import com.levochkaa.openarc.engine.PagePermission
 import com.levochkaa.openarc.engine.PageState
+import com.levochkaa.openarc.engine.page.OtherApps
 import com.levochkaa.openarc.engine.page.PageScripts
 import org.json.JSONObject
 

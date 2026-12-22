@@ -4,6 +4,7 @@ import android.net.Uri
 import android.webkit.WebResourceRequest
 import android.webkit.WebViewClient
 import com.levochkaa.openarc.engine.PageError
+import com.levochkaa.openarc.engine.page.OtherApps
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
