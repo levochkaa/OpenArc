@@ -18,6 +18,46 @@ enum { OpenArcDevToolsClosed = 0, OpenArcDevToolsDragged = 1, OpenArcDevToolsRes
 
 static const CGFloat OpenArcDevToolsHandleWidth = 5;
 static char OpenArcDevToolsObserversKey;
+// Views draws its own heading in fixed-size full-content dialogs, including both
+// stages of extension installation. They have no native window controls.
+static BOOL OpenArcChromeDialog(NSWindow* window) {
+  if (![window isKindOfClass:NSWindow.class]) return NO;
+  NSWindowStyleMask mask = NSWindowStyleMaskTitled | NSWindowStyleMaskFullSizeContentView;
+  NSWindowStyleMask controls = NSWindowStyleMaskClosable | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable;
+  return (window.styleMask & (mask | controls)) == mask &&
+         [window isKindOfClass:NSClassFromString(@"NativeWidgetMacNSWindow")];
+}
+
+static void OpenArcFitChromeDialog(NSWindow* window) {
+  if (!window.titlebarAppearsTransparent || window.titleVisibility != NSWindowTitleHidden) {
+    window.titleVisibility = NSWindowTitleHidden;
+    window.titlebarAppearsTransparent = YES;
+    window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+  }
+  if (!window.isVisible || window.isSheet || window.parentWindow) return;
+  NSRect frame = window.frame;
+  if (window.screen && NSContainsRect(window.screen.visibleFrame, frame)) return;
+  // A bubble anchored to Chromium's missing toolbar can end up centred on
+  // the display origin. Use the front browser window, including on a second screen.
+  NSWindow* owner = nil;
+  for (NSWindow* candidate in NSApp.orderedWindows) {
+    if ([candidate isKindOfClass:NSClassFromString(@"GPUIWindow")] && candidate.screen &&
+        candidate.level == NSNormalWindowLevel && !candidate.parentWindow) {
+      owner = candidate;
+      break;
+    }
+  }
+  NSScreen* screen = owner.screen ?: window.screen ?: NSScreen.mainScreen;
+  if (!screen) return;
+  NSRect area = screen.visibleFrame;
+  NSRect anchor = owner ? owner.frame : area;
+  CGFloat x = round(NSMidX(anchor) - NSWidth(frame) / 2);
+  CGFloat y = NSMaxY(anchor) - NSHeight(frame) - 16;
+  NSPoint origin = NSMakePoint(MAX(NSMinX(area), MIN(x, NSMaxX(area) - NSWidth(frame))),
+                               MAX(NSMinY(area), MIN(y, NSMaxY(area) - NSHeight(frame))));
+  if (!NSEqualPoints(frame.origin, origin)) [window setFrameOrigin:origin];
+}
+
 /// The frame the shell laid the tools at, which they keep: the engine sets its window's saved bounds after it shows.
 static char OpenArcDevToolsFrameKey;
 
@@ -110,7 +150,7 @@ void oa_devtools_expect(void (*found)(void* context, void* window), void* contex
       if ([before containsObject:window] || !window.isVisible) continue;
       BOOL tools = (cef && [window isKindOfClass:cef]) ||
                    (chrome && [window isKindOfClass:chrome] && (window.styleMask & NSWindowStyleMaskTitled));
-      if (!tools) continue;
+      if (!tools || OpenArcChromeDialog(window)) continue;
       found(context, (__bridge void*)window);
       retained = nil;
       return;
@@ -147,7 +187,7 @@ static BOOL OpenArcDevToolsUndocked(NSWindow* window) {
 /// Hands a tools window to the shell with its title, then again as the title changes, for up to 3 s: the frontend
 /// names the page in it once it has loaded.
 static void OpenArcDevToolsConsider(NSWindow* window, int attempt, NSString* told) {
-  if (!OpenArcDevToolsSeen || !OpenArcDevToolsUndocked(window)) {
+  if (!OpenArcDevToolsSeen || !OpenArcDevToolsUndocked(window) || OpenArcChromeDialog(window)) {
     [OpenArcDevToolsWatched removeObject:window];
     return;
   }
@@ -179,9 +219,21 @@ void oa_devtools_watch(void (*seen)(void* context, void* window, const char* tit
   OpenArcDevToolsSeenContext = context;
   OpenArcDevToolsWatched = [NSHashTable weakObjectsHashTable];
   void (^shown)(NSNotification*) = ^(NSNotification* note) {
+    if (OpenArcChromeDialog(note.object)) {
+      OpenArcFitChromeDialog(note.object);
+      return;
+    }
     OpenArcDevToolsConsider(note.object, 0, nil);
   };
   NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
+  // Chromium can move a bubble again after ordering it. A background dialog
+  // might never become key or change occlusion state.
+  void (^arranged)(NSNotification*) = ^(NSNotification* note) {
+    if (OpenArcChromeDialog(note.object)) OpenArcFitChromeDialog(note.object);
+  };
+  [center addObserverForName:NSWindowDidMoveNotification object:nil queue:nil usingBlock:arranged];
+  [center addObserverForName:NSWindowDidResizeNotification object:nil queue:nil usingBlock:arranged];
+  [center addObserverForName:NSWindowDidUpdateNotification object:nil queue:nil usingBlock:arranged];
   // The engine shows them as the key window, or behind others (a copy started with --no-activate).
   [center addObserverForName:NSWindowDidBecomeKeyNotification object:nil queue:nil usingBlock:shown];
   [center addObserverForName:NSWindowDidChangeOcclusionStateNotification object:nil queue:nil usingBlock:shown];
