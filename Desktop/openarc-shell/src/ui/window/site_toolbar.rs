@@ -46,8 +46,14 @@ pub(super) const TITLE_SIZE: Pixels = px(13.);
 pub(super) const TITLE_LINE_HEIGHT: Pixels = px(17.);
 pub(super) const BAR_GAP: Pixels = px(6.);
 /// The toolbar's padding at its ends and between its items (`bookmarksBarHorizontalPadding`, `chromeButtonSpacing`).
-pub(super) const PADDING: f32 = openarc_core::toolbar::TOOLBAR_PADDING;
-pub(super) const SPACING: f32 = openarc_core::toolbar::TOOLBAR_SPACING;
+pub(super) fn padding(page_style: bool) -> f32 {
+    if page_style { openarc_core::toolbar::PAGE_TOOLBAR_PADDING } else { 6. }
+}
+
+pub(super) fn spacing(page_style: bool) -> f32 {
+    if page_style { openarc_core::toolbar::PAGE_BUTTON_SPACING } else { 6. }
+}
+
 /// The address stops at this width when a flexible space takes the rest (`siteToolbarURLButtonMaximumWidth`).
 const ADDRESS_MAXIMUM: f32 = 420.;
 /// A flexible space keeps this much while the toolbar is customized, so it can be taken.
@@ -439,10 +445,13 @@ impl BrowserWindow {
         }
         let has_slot = stored_items().iter().any(|item| item == PINNED_EXTENSIONS);
         let shown_extensions = if has_slot { self.pinned_extensions.len() } else { 0 };
-        let size = f32::from(theme::CHROME_BUTTON_SIZE);
+        let style = ButtonStyle::toolbar(theme, adaptive);
+        let size = f32::from(style.width());
+        let spacing = spacing(adaptive);
+        let padding = padding(adaptive);
         let slots = shown_extensions + plugin_buttons.len();
         let extensions_width =
-            (slots as f32 * size + slots.saturating_sub(1) as f32 * SPACING).max(if customizing { size } else { 0. });
+            (slots as f32 * size + slots.saturating_sub(1) as f32 * spacing).max(if customizing { size } else { 0. });
         let fixed: f32 = items
             .iter()
             .map(|item| match item.as_str() {
@@ -451,12 +460,12 @@ impl BrowserWindow {
                 _ => size,
             })
             .sum();
-        let gaps = SPACING * items.len().saturating_sub(1) as f32;
+        let gaps = spacing * items.len().saturating_sub(1) as f32;
         // The Chat button stays at the far end, past every item, and is not one of them.
         let shows_chat = self.shows_chat_button(cx) && !customizing;
-        let chat_width = if shows_chat { size + SPACING } else { 0. };
+        let chat_width = if shows_chat { size + spacing } else { 0. };
         let length = f32::from(width) - chat_width;
-        let free = (length - PADDING * 2. - fixed - gaps).max(0.);
+        let free = (length - padding * 2. - fixed - gaps).max(0.);
         let has_flexible = items.iter().any(|item| item == FLEXIBLE_SPACE);
         let address_width = if has_flexible { free.min(ADDRESS_MAXIMUM) } else { free };
         let widths = items
@@ -478,8 +487,8 @@ impl BrowserWindow {
         } else {
             toolbar_spans(
                 widths,
-                SPACING as f64,
-                PADDING as f64,
+                spacing as f64,
+                padding as f64,
                 length as f64,
                 if customizing { FLEXIBLE_MINIMUM as f64 } else { 0. },
             )
@@ -491,7 +500,7 @@ impl BrowserWindow {
             }
         }
         let height = if adaptive { PAGE_BAR_HEIGHT } else { BAR_HEIGHT };
-        let offset = (height - BAR_HEIGHT) / 2.;
+        let offset = (height - style.size) / 2.;
         self.bars.laid_out = items
             .iter()
             .zip(&spans)
@@ -500,7 +509,7 @@ impl BrowserWindow {
                     item.clone(),
                     gpui::Bounds::new(
                         point(left + px(span.start as f32), top + offset),
-                        gpui::size(px(span.width as f32), BAR_HEIGHT),
+                        gpui::size(px(span.width as f32), style.size),
                     ),
                 )
             })
@@ -512,7 +521,7 @@ impl BrowserWindow {
             match item.as_str() {
                 FLEXIBLE_SPACE => {}
                 PINNED_EXTENSIONS => {
-                    let step = theme::CHROME_BUTTON_SIZE + px(SPACING);
+                    let step = style.width() + px(spacing);
                     let pinned = if has_slot { self.pinned_extensions.clone() } else { Vec::new() };
                     for (index, extension) in pinned.into_iter().enumerate() {
                         children.push(
@@ -531,7 +540,7 @@ impl BrowserWindow {
                             chrome_button_hovered(
                                 id.clone(),
                                 &button.symbol,
-                                ButtonStyle::chrome(theme),
+                                style,
                                 PressEffect::Compress,
                                 true,
                                 theme,
@@ -570,7 +579,6 @@ impl BrowserWindow {
         if shows_chat {
             let id = "browser.site.chat";
             let tip = self.button_tooltip(id, TooltipContent::new(ts("browser.menu.show_chat")).keys(&["⌘", "B"]), cx);
-            let style = ButtonStyle::chrome(theme);
             children.push(
                 chrome_button_hovered(id, "text.bubble", style, PressEffect::Compress, true, theme, window, cx, tip)
                     .child(tooltip::anchor(&self.tooltips.anchors, id.into()))
@@ -578,7 +586,7 @@ impl BrowserWindow {
                     .accessibility_id(id)
                     .aria_label(crate::ui::settings::strings::t("browser.menu.show_chat"))
                     .absolute()
-                    .left(self.from_sidebar_edge(width - px(PADDING + size), px(size), width))
+                    .left(self.from_sidebar_edge(width - px(padding + size), px(size), width))
                     .top(offset)
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_chat(window, cx)))
                     .into_any_element(),
@@ -669,6 +677,7 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let adaptive = self.page_toolbar();
+        let height = ButtonStyle::toolbar(theme, adaptive).size;
         let tab = self.session.shown_tab();
         let text = self.toolbar_title();
         let has_tab = tab.is_some();
@@ -688,7 +697,7 @@ impl BrowserWindow {
             .left(x)
             .top(offset)
             .w(width)
-            .h(BAR_HEIGHT)
+            .h(height)
             .when(!adaptive, |button| button.rounded(theme::row_radius()).bg(theme.current_url_row))
             .when(adaptive && has_tab && width > px(0.), |button| {
                 // Paint past the title without moving it or taking clicks from Copy Link.
@@ -731,7 +740,7 @@ impl BrowserWindow {
                     .absolute()
                     .left(leading)
                     .right(leading)
-                    .top((BAR_HEIGHT - TITLE_LINE_HEIGHT) / 2.)
+                    .top((height - TITLE_LINE_HEIGHT) / 2.)
                     .h(TITLE_LINE_HEIGHT)
                     .flex()
                     .justify_center()
@@ -774,10 +783,7 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<gpui::Stateful<gpui::Div>> {
-        let mut style = ButtonStyle::chrome(theme);
-        if self.page_toolbar() {
-            style.disabled_foreground = Some(theme.sidebar_chrome_disabled_foreground);
-        }
+        let style = ButtonStyle::toolbar(theme, self.page_toolbar());
         let tab = self.session.shown_tab();
         let has_tab = tab.is_some();
         let customizing = self.bars.customizing;
@@ -974,7 +980,7 @@ impl BrowserWindow {
         let id: gpui::SharedString = format!("browser.extensions.pinned.{}", extension.id).into();
         let tip = self.button_tooltip(id.clone(), TooltipContent::new(extension.name.clone()), cx);
         let icon = extension_icon(extension.icon.clone(), theme);
-        let style = ButtonStyle::chrome(theme);
+        let style = ButtonStyle::toolbar(theme, self.page_toolbar());
         let open = extension.id.clone();
         let menu = extension.id.clone();
         let customizing = self.bars.customizing;

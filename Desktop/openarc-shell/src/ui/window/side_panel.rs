@@ -311,25 +311,17 @@ impl BrowserWindow {
             None => theme,
         };
         let icon = site_toolbar::extension_icon(panel.icon.clone(), header);
+        let style = ButtonStyle::toolbar(header, !detached);
         let close_id = "browser.extension-panel.close";
         let close_title = crate::ui::settings::strings::t("browser.extensions.close_side_panel");
         let tip = self.button_tooltip(close_id, TooltipContent::new(close_title.clone()), cx);
-        let close = chrome_button_hovered(
-            close_id,
-            "xmark",
-            ButtonStyle::chrome(header),
-            PressEffect::Compress,
-            true,
-            header,
-            window,
-            cx,
-            tip,
-        )
-        .child(tooltip::anchor(&self.tooltips.anchors, close_id.into()))
-        .role(gpui::Role::Button)
-        .accessibility_id(close_id)
-        .aria_label(close_title)
-        .on_click(cx.listener(|this, _, _, cx| this.close_extension_side_panel(cx)));
+        let close =
+            chrome_button_hovered(close_id, "xmark", style, PressEffect::Compress, true, header, window, cx, tip)
+                .child(tooltip::anchor(&self.tooltips.anchors, close_id.into()))
+                .role(gpui::Role::Button)
+                .accessibility_id(close_id)
+                .aria_label(close_title)
+                .on_click(cx.listener(|this, _, _, cx| this.close_extension_side_panel(cx)));
         let page_height = (bottom - page_top).max(px(0.));
         // The integrated header meets the page flush. A standalone page rounds all four corners.
         let radius = if detached { theme::CONTENT_RADIUS } else { px(0.) };
@@ -359,13 +351,14 @@ impl BrowserWindow {
                 .child(
                     div()
                         .h(header_height)
-                        .px(px(site_toolbar::PADDING))
+                        .px(px(site_toolbar::padding(!detached)))
                         .flex()
                         .items_center()
-                        .gap(px(site_toolbar::SPACING))
+                        .gap(px(site_toolbar::spacing(!detached)))
                         .child(
                             div()
-                                .size(theme::CHROME_BUTTON_SIZE)
+                                .w(style.width())
+                                .h(style.size)
                                 .flex_none()
                                 .flex()
                                 .items_center()

@@ -27,6 +27,7 @@ pub enum PressEffect {
 #[derive(Clone, Copy, Debug)]
 pub struct ButtonStyle {
     pub size: Pixels,
+    pub width: Option<Pixels>,
     pub corner_radius: Pixels,
     pub symbol_size: f32,
     pub symbol_weight: Weight,
@@ -63,6 +64,7 @@ impl ButtonStyle {
     fn base(theme: &Theme, size: Pixels, corner_radius: Pixels, symbol_size: f32, weight: Weight) -> Self {
         Self {
             size,
+            width: None,
             corner_radius,
             symbol_size,
             symbol_weight: weight,
@@ -148,6 +150,21 @@ impl ButtonStyle {
     /// A toolbar's buttons, as an installed site's window has them.
     pub fn chrome(theme: &Theme) -> Self {
         Self::base(theme, theme::CHROME_BUTTON_SIZE, px(9.), 13.5, Weight::Semibold)
+    }
+
+    /// The page-colored toolbar has wider, shorter targets. The icon keeps its own aspect ratio.
+    pub fn toolbar(theme: &Theme, page_style: bool) -> Self {
+        let mut style = Self::chrome(theme);
+        if page_style {
+            style.width = Some(px(openarc_core::toolbar::PAGE_BUTTON_WIDTH));
+            style.size = px(24.);
+            style.disabled_foreground = Some(theme.sidebar_chrome_disabled_foreground);
+        }
+        style
+    }
+
+    pub fn width(&self) -> Pixels {
+        self.width.unwrap_or(self.size)
     }
 
     /// The address row's actions.
@@ -332,7 +349,8 @@ pub fn chrome_button_with_icon(
     let hover_alpha = style.hover_background.a;
     let pressed_alpha = style.pressed_background.map_or(hover_alpha, |pressed| pressed.a);
     let fill = Rgba { a: (hover_alpha + (pressed_alpha - hover_alpha) * press) * hover, ..style.hover_background };
-    let button_size = style.size;
+    let button_height = style.size;
+    let button_width = style.width();
     let corner_radius = style.corner_radius;
 
     let tint = if !enabled {
@@ -461,7 +479,8 @@ pub fn chrome_button_with_icon(
         .id(id)
         .relative()
         .flex_none()
-        .size(button_size)
+        .w(button_width)
+        .h(button_height)
         .when_some(style.resting_background, |button, resting| {
             button.child(div().absolute().size_full().rounded(corner_radius).bg(resting))
         })
@@ -473,8 +492,8 @@ pub fn chrome_button_with_icon(
                 svg()
                     .path(old.path)
                     .absolute()
-                    .left((button_size - old.size.width) / 2.)
-                    .top((button_size - old.size.height) / 2.)
+                    .left((button_width - old.size.width) / 2.)
+                    .top((button_height - old.size.height) / 2.)
                     .w(old.size.width)
                     .h(old.size.height)
                     .text_color(tint)
@@ -493,8 +512,8 @@ pub fn chrome_button_with_icon(
                     svg()
                         .path(bar.path.clone())
                         .absolute()
-                        .left((button_size - bar.size.width) / 2.)
-                        .top((button_size - bar.size.height) / 2.)
+                        .left((button_width - bar.size.width) / 2.)
+                        .top((button_height - bar.size.height) / 2.)
                         .w(bar.size.width)
                         .h(bar.size.height)
                         .text_color(tint)
@@ -507,8 +526,8 @@ pub fn chrome_button_with_icon(
                 svg()
                     .path(glyph.path)
                     .absolute()
-                    .left((button_size - glyph.size.width) / 2.)
-                    .top((button_size - glyph.size.height) / 2. + px(glyph_offset(&name, cfg!(target_os = "macos"))))
+                    .left((button_width - glyph.size.width) / 2.)
+                    .top((button_height - glyph.size.height) / 2. + px(glyph_offset(&name, cfg!(target_os = "macos"))))
                     .w(glyph.size.width)
                     .h(glyph.size.height)
                     .text_color(tint)
@@ -534,6 +553,17 @@ fn glyph_offset(name: &str, macos: bool) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn toolbar_changes_the_target_without_stretching_the_symbol() {
+        for theme in [Theme::light(), Theme::dark()] {
+            let page = ButtonStyle::toolbar(&theme, true);
+            let standard = ButtonStyle::toolbar(&theme, false);
+            assert_eq!((page.width(), page.size), (px(32.), px(24.)));
+            assert_eq!((standard.width(), standard.size), (px(28.), px(28.)));
+            assert_eq!(page.symbol_size, standard.symbol_size);
+        }
+    }
 
     #[test]
     fn only_the_mac_compose_symbol_has_an_optical_offset() {
