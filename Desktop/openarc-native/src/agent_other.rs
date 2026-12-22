@@ -82,12 +82,12 @@ pub fn umask(mask: u32) -> u32 {
 #[cfg(windows)]
 pub fn process_chain(pid: i32) -> Vec<String> {
     use windows_sys::Win32::{
-        Foundation::{CloseHandle, INVALID_HANDLE_VALUE},
+        Foundation::{CloseHandle, FILETIME, INVALID_HANDLE_VALUE},
         System::{
             Diagnostics::ToolHelp::{
                 CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
             },
-            Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW},
+            Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW},
         },
     };
     // SAFETY: a snapshot of the processes, closed below.
@@ -111,7 +111,8 @@ pub fn process_chain(pid: i32) -> Vec<String> {
     }
     // SAFETY: the snapshot's own handle.
     unsafe { CloseHandle(snapshot) };
-    let image = |pid: u32| -> Option<String> {
+    // The image's path and when the process started.
+    let image = |pid: u32| -> Option<(String, u64)> {
         // SAFETY: a query-only handle, closed below; a process that is gone or protected answers null.
         let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
         if process.is_null() {
@@ -121,17 +122,34 @@ pub fn process_chain(pid: i32) -> Vec<String> {
         let mut length = buffer.len() as u32;
         // SAFETY: the buffer holds `length` units; the call writes the path's length back.
         let read = unsafe { QueryFullProcessImageNameW(process, 0, buffer.as_mut_ptr(), &mut length) };
+        // SAFETY: zeroed times, which the call fills in.
+        let mut times: [FILETIME; 4] = unsafe { std::mem::zeroed() };
+        let [created, exited, kernel, user] = &mut times;
+        // SAFETY: the handle opened above and four times of our own.
+        let timed = unsafe { GetProcessTimes(process, created, exited, kernel, user) };
         // SAFETY: the handle opened above.
         unsafe { CloseHandle(process) };
-        (read != 0).then(|| String::from_utf16_lossy(&buffer[..length as usize]))
+        let started = (u64::from(times[0].dwHighDateTime) << 32) | u64::from(times[0].dwLowDateTime);
+        (read != 0 && timed != 0).then(|| (String::from_utf16_lossy(&buffer[..length as usize]), started))
     };
     let mut chain = Vec::new();
     let mut seen = std::collections::HashSet::new();
     let mut current = pid as u32;
-    // A parent id may have been reused by a younger process; the walk ends at a loop, a gap or 32 steps.
+    // Windows gives an ended parent's id to a younger process, which is nobody's parent here: the walk ends there, at a
+    // loop, a gap or 32 steps.
+    let mut child_started = u64::MAX;
     while current > 4 && chain.len() < 32 && seen.insert(current) {
-        let Some(path) = image(current).or_else(|| names.get(&current).cloned()) else { break };
-        chain.push(path);
+        match image(current) {
+            Some((_, started)) if started > child_started => break,
+            Some((path, started)) => {
+                chain.push(path);
+                child_started = started;
+            }
+            None => match names.get(&current) {
+                Some(name) => chain.push(name.clone()),
+                None => break,
+            },
+        }
         match parents.get(&current) {
             Some(&parent) if parent != current => current = parent,
             _ => break,
