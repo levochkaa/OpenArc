@@ -12,6 +12,7 @@ Android 10 (API 29) and up, arm64 only.
 | `Android/engine` | The engine's interface: `BrowserEngine` (the process) and `PageEngine` (one window's pages). No Chromium and no WebView here. |
 | `Android/engine-webview` | A debug engine on the system's WebView, to check the UI without Chromium. Never in a release. |
 | `Android/data` | The model: tabs, Spaces, sync, account, settings, downloads, AI services. No views. |
+| `Android/device-ai` | Google's on-device models (Gemini Nano, translation) behind interfaces of `data`. |
 | `Android/ui` | The shell and every screen. |
 | `Android/app` | The Gradle app: activities, manifest, the WebView build of the UI. |
 | `Chromium/engine/android` | The engine on Chromium and the APK people install ([android-engine.md](android-engine.md)). |

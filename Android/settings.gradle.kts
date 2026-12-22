@@ -16,4 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "OpenArc"
 
-include(":core", ":engine", ":engine-webview", ":data", ":ui", ":app")
+include(":core", ":engine", ":engine-webview", ":data", ":device-ai", ":ui", ":app")

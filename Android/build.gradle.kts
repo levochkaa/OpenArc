@@ -39,5 +39,7 @@ subprojects {
     tasks.withType<Test>().configureEach {
         maxParallelForks = 2
         maxHeapSize = "2g"
+        // The core built for this computer (`script/rust_core_android.sh host`).
+        systemProperty("java.library.path", rootDir.resolve("../.build/rust-core/target/release").path)
     }
 }
