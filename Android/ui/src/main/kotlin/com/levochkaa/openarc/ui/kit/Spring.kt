@@ -91,7 +91,8 @@ class SpringValue(initial: Float = 0f, private val onChange: (Float) -> Unit) {
                 if (start == 0L) start = now - FRAME
                 val (left, speed) = spring.at((now - start) / 1e9f / Motion.scale, distance, velocity)
                 this@SpringValue.velocity = speed
-                if (abs(left) < threshold && abs(speed) < threshold * 20) {
+                // Motion can be turned off midway, by the very switch that is moving: then the time above is no number.
+                if (!Motion.isOn || abs(left) < threshold && abs(speed) < threshold * 20) {
                     frame = null
                     value = target
                     this@SpringValue.velocity = 0f
