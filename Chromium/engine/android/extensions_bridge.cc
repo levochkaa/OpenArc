@@ -26,6 +26,7 @@
 #include "extensions/browser/extension_registrar.h"
 #include "extensions/browser/extension_util.h"
 #include "extensions/browser/install/crx_install_error.h"
+#include "extensions/browser/install_prompt_data.h"
 #include "extensions/browser/permissions/scripting_permissions_modifier.h"
 #include "extensions/browser/permissions_manager.h"
 #include "extensions/browser/uninstall_reason.h"
@@ -246,7 +247,8 @@ static void JNI_ExtensionsBridge_Install(JNIEnv* env,
   base::android::ScopedJavaGlobalRef<jobject> callback(on_done);
   const base::FilePath file(path);
   if (file.MatchesExtension(".crx")) {
-    auto installer = extensions::CrxInstaller::Create(profile, std::make_unique<ExtensionInstallPrompt>(web_contents));
+    auto installer = extensions::CrxInstaller::Create(profile, std::make_unique<ExtensionInstallPrompt>(
+        web_contents, std::make_unique<extensions::InstallPromptData>(extensions::InstallPromptData::UNSET_PROMPT_TYPE)));
     installer->set_error_on_unsupported_requirements(true);
     installer->set_off_store_install_allow_reason(
         extensions::CrxInstaller::OffStoreInstallAllowedFromSettingsPage);
