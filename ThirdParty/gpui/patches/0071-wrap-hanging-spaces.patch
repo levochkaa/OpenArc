@@ -1,0 +1,505 @@
+Keep unindented wrapping and truncation in step with shaping when trailing spaces hang. Check both wrapping modes, last-row affixes and Unicode boundaries.
+
+diff --git a/gpui/src/text_system/line_layout.rs b/gpui/src/text_system/line_layout.rs
+index d4dc8c36f..f3f5ee9ad 100644
+--- a/gpui/src/text_system/line_layout.rs
++++ b/gpui/src/text_system/line_layout.rs
+@@ -2044,6 +2044,35 @@ mod tests {
+         }
+     }
+
++    // Pack whole words, then split an overlong word into pieces. The separator only
++    // costs a column when another word lands on the same row.
++    fn hanging_word_rows(words: &[Vec<u8>], width: u16, limit: Option<usize>) -> Vec<usize> {
++        let mut rows = Vec::new();
++        let mut offset = 0;
++        let mut used = 0;
++        for word in words {
++            let word_width = word.iter().copied().map(u16::from).sum::<u16>();
++            if used > 0 && used + word_width > width {
++                rows.push(offset);
++                used = 0;
++            }
++            for &advance in word {
++                if used > 0 && used + u16::from(advance) > width {
++                    rows.push(offset);
++                    used = 0;
++                }
++                used += u16::from(advance);
++                offset += 1;
++            }
++            used += 1;
++            offset += 1;
++        }
++        if let Some(limit) = limit {
++            rows.truncate(limit.saturating_sub(1));
++        }
++        rows
++    }
++
+     proptest! {
+         #[test]
+         fn wrapping_matches_greedy_word_fit(
+@@ -2060,6 +2089,18 @@ mod tests {
+             }).collect());
+             line.len = text.len();
+             line.width = px(x);
++            // Indented wrapping counts every space. NoopTextSystem's advance is
++            // 600/1000 em, so a space here has the same unit width as in advances.
++            use crate::{IndentAdjustment, LineFragment};
++            let system = Arc::new(TextSystem::new(Arc::new(NoopTextSystem::new())));
++            let mut wrapper = LineWrapper::new(FontId(0), px(1000. / 600.), system, Default::default());
++            let fragments = text.bytes().zip(&advances).map(|(c, &advance)| {
++                if c == b' ' {
++                    LineFragment::text(" ")
++                } else {
++                    LineFragment::element(px(f32::from(advance)), 1)
++                }
++            }).collect_vec();
+             let mut scratch = WrapScratch::default();
+             for (width, limit) in widths {
+                 let mut expected = Vec::new();
+@@ -2075,7 +2116,14 @@ mod tests {
+                     start = end;
+                 }
+                 let breaks = line.compute_wrap_boundaries(&text, px(f32::from(width)), limit, &mut scratch);
+-                let actual = breaks.iter().map(|at| at.glyph_ix).collect_vec();
++                let shaped = breaks.iter().map(|at| at.glyph_ix).collect_vec();
++                let hanging = hanging_word_rows(&words, width, limit);
++                prop_assert_eq!(shaped, hanging, "text={:?}, width={}, limit={:?}", text, width, limit);
++
++                // Exercise the counted reference through the production column wrapper.
++                let actual = wrapper.wrap_line(&fragments, px(f32::from(width)), IndentAdjustment::SameIndent)
++                    .take(limit.unwrap_or(usize::MAX).saturating_sub(1))
++                    .map(|item| item.ix).collect_vec();
+                 prop_assert_eq!(actual, expected, "text={:?}, width={}, limit={:?}", text, width, limit);
+             }
+         }
+diff --git a/gpui/src/text_system/line_wrapper.rs b/gpui/src/text_system/line_wrapper.rs
+index 1074614e3..71a107e8f 100644
+--- a/gpui/src/text_system/line_wrapper.rs
++++ b/gpui/src/text_system/line_wrapper.rs
+@@ -17,7 +17,8 @@ pub enum TruncateFrom {
+ /// Controls how soft-wrapped continuation lines are indented.
+ #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+ pub enum IndentAdjustment {
+-    /// No indent - continuation lines start at column 0.
++    /// No indent - continuation lines start at column 0, on the rows shaped text wraps into:
++    /// a space hangs past the wrap width. The other adjustments count every space.
+     NoIndent,
+     /// Match the original line's leading whitespace.
+     #[default]
+@@ -154,6 +155,9 @@ impl LineWrapper {
+             width_for_char(char_widths, character, text_system, *font_id, *font_size)
+         };
+         let mut grapheme_start = (0, Pixels::ZERO);
++        let spaces_hang = indent_adjustment == IndentAdjustment::NoIndent;
++        let mut hanging = false;
++        let mut can_break = false;
+         let mut measured_item = false;
+         let mut candidates = fragments
+             .iter()
+@@ -210,12 +214,13 @@ impl LineWrapper {
+                 let is_grapheme_boundary = grapheme_indices.next_if_eq(&ix).is_some();
+                 if is_grapheme_boundary {
+                     grapheme_start = (ix, width);
++                    hanging = spaces_hang
++                        && matches!(candidate, WrapBoundaryCandidate::Char { character: ' ' });
+                 }
+                 while break_indices.next_if(|position| *position < ix).is_some() {}
+-                if break_indices.next_if_eq(&ix).is_some()
+-                    && is_grapheme_boundary
+-                    && first_non_whitespace_ix.is_some()
+-                {
++                can_break |= break_indices.next_if_eq(&ix).is_some() && is_grapheme_boundary;
++                // A break before a hanging space (as after U+2028) moves to the word behind it.
++                if !hanging && std::mem::take(&mut can_break) && first_non_whitespace_ix.is_some() {
+                     wrapping.prefer((ix, width));
+                 }
+                 let item_width = match candidate {
+@@ -225,7 +230,8 @@ impl LineWrapper {
+                             continue;
+                         }
+
+-                        if c != ' ' && first_non_whitespace_ix.is_none() {
++                        // A combining mark on a hanging space is part of that same grapheme.
++                        if !hanging && c != ' ' && first_non_whitespace_ix.is_none() {
+                             first_non_whitespace_ix = Some(ix);
+                         }
+
+@@ -244,7 +250,7 @@ impl LineWrapper {
+                 };
+
+                 width += item_width;
+-                measured_item = true;
++                measured_item = !hanging;
+             }
+         })
+     }
+@@ -289,7 +295,8 @@ impl LineWrapper {
+                     width += self.width_for_grapheme(grapheme);
+
+                     if width.floor() > truncate_width {
+-                        return Some(trim_truncation_end(&line[..truncate_ix]).len()..line.len());
++                        let prefix = trim_truncation_end(&line[..truncate_ix]);
++                        return Some(prefix.len()..line.len());
+                     }
+                 }
+             }
+@@ -414,6 +421,7 @@ impl LineWrapper {
+         let mut saw_content = false;
+         let mut wrapping = WrapState::new(0);
+         let mut truncate_ix = 0usize;
++        let mut can_break = false;
+
+         let mut break_indices = Self::break_indices(&text).peekable();
+         let mut needs_truncation = false;
+@@ -421,7 +429,7 @@ impl LineWrapper {
+             // Consume boundaries on newlines too, so skipping an empty line does not
+             // leave the iterator stuck before subsequent text.
+             while break_indices.next_if(|index| *index < ix).is_some() {}
+-            let is_break = break_indices.next_if_eq(&ix).is_some();
++            can_break |= break_indices.next_if_eq(&ix).is_some();
+             if grapheme == "\n" || grapheme == "\r\n" {
+                 if line == max_lines - 1 {
+                     if text[ix + grapheme.len()..].trim().is_empty() {
+@@ -437,19 +445,19 @@ impl LineWrapper {
+                 width = px(0.);
+                 saw_content = false;
+                 wrapping = WrapState::new(ix + grapheme.len());
+-                truncate_ix = ix + grapheme.len();
+                 continue;
+             }
+
+-            if is_break && saw_content {
++            // A space hangs past the row's end, as `LineLayout::wrap` lets it.
++            let hangs = grapheme.starts_with(' ');
++            if !hangs && std::mem::take(&mut can_break) && saw_content {
+                 wrapping.prefer((ix, width));
+             }
+-
+-            saw_content |= !grapheme.starts_with(' ');
++            saw_content |= !hangs;
+
+             let mut item_start = (ix, width);
+             width += self.width_for_grapheme(grapheme);
+-            while let Some((start, x)) = wrapping.next_break(item_start, width, wrap_width) {
++            while !hangs && let Some((_, x)) = wrapping.next_break(item_start, width, wrap_width) {
+                 if line == max_lines - 1 {
+                     needs_truncation = true;
+                     break 'graphemes;
+@@ -458,36 +466,37 @@ impl LineWrapper {
+                 width -= x;
+                 item_start.1 -= x;
+                 wrapping.start.1 = Pixels::ZERO;
+-                if line == max_lines - 1 {
+-                    // A preferred break can carry already-measured graphemes onto
+-                    // the last row. Recover its fitting prefix before retrying.
+-                    truncate_ix = start;
+-                    let mut prefix_width = Pixels::ZERO;
+-                    for (offset, carried) in text[start..ix].grapheme_indices(true) {
+-                        prefix_width += self.width_for_grapheme(carried);
+-                        if prefix_width + affix_width > wrap_width {
+-                            break;
+-                        }
+-                        truncate_ix = start + offset + carried.len();
+-                    }
+-                }
+             }
+-            if line == max_lines - 1 {
+-                // Wrapping leaves an oversized grapheme intact, but the
+-                // final row still has to fit the truncation width.
+-                if width > wrap_width {
+-                    needs_truncation = true;
+-                    break;
+-                }
+-                if width + affix_width <= wrap_width {
+-                    truncate_ix = ix + grapheme.len();
+-                }
++            // Wrapping leaves an oversized grapheme intact, but the
++            // final row still has to fit the truncation width.
++            if line == max_lines - 1 && width > wrap_width && !hangs {
++                needs_truncation = true;
++                break;
++            }
++
++            // Keep the last cut that leaves room for the affix. Usually no break is allowed
++            // between them, so an affix that overflows this row takes the last word along
++            // (中|W, but 中…), and that pair can need a second extra row.
++            let fits = width + affix_width <= wrap_width
++                || match max_lines - 1 - line {
++                    0 => false,
++                    1 => {
++                        wrapping
++                            .preferred
++                            .is_none_or(|(_, x)| width - x + affix_width <= wrap_width)
++                            || width + self.unbroken_affix_width(grapheme, truncation_affix)
++                                <= wrap_width
++                    }
++                    _ => true,
++                };
++            if fits && !trims_before_affix(grapheme, true) {
++                truncate_ix = ix + grapheme.len();
+             }
+         }
+
+         drop(break_indices);
+         if needs_truncation {
+-            let truncated = trim_truncation_end(&text[..truncate_ix]);
++            let truncated = &text[..truncate_ix];
+             let result = SharedString::from(format!("{truncated}{truncation_affix}"));
+             let runs = truncate_runs(
+                 runs,
+@@ -501,6 +510,15 @@ impl LineWrapper {
+         }
+     }
+
++    /// The width of the part of `affix` that must stay on the row of the `grapheme` before it.
++    fn unbroken_affix_width(&mut self, grapheme: &str, affix: &str) -> Pixels {
++        let joined = format!("{grapheme}{affix}");
++        let end = Self::break_indices(&joined)
++            .find(|&ix| ix >= grapheme.len())
++            .unwrap_or(joined.len());
++        self.width_for_grapheme(joined[grapheme.len()..end].trim_end_matches(' '))
++    }
++
+     /// The byte offsets in `text` at which a line break is allowed.
+     pub(crate) fn break_indices(text: &str) -> impl Iterator<Item = usize> {
+         icu_segmenter::LineSegmenter::new_for_non_complex_scripts(Default::default())
+@@ -556,15 +574,18 @@ impl LineWrapper {
+     }
+ }
+
++fn trims_before_affix(grapheme: &str, hang_spaces: bool) -> bool {
++    hang_spaces && grapheme.starts_with(' ')
++        || grapheme
++            .chars()
++            .all(|character| character.is_whitespace() || character.is_ascii_punctuation())
++}
++
+ fn trim_truncation_end(text: &str) -> &str {
+     let end = text
+         .grapheme_indices(true)
+         .rev()
+-        .find(|(_, grapheme)| {
+-            !grapheme
+-                .chars()
+-                .all(|character| character.is_whitespace() || character.is_ascii_punctuation())
+-        })
++        .find(|(_, grapheme)| !trims_before_affix(grapheme, false))
+         .map_or(0, |(index, grapheme)| index + grapheme.len());
+     &text[..end]
+ }
+@@ -923,6 +944,212 @@ mod tests {
+         }
+     }
+
++    #[test]
++    fn shaped_labels_hang_spaces_and_indented_text_counts_them() {
++        let (mut wrapper, system) = fixed_width_system();
++        for (text, width, expected) in [
++            ("ab cd ef", 30., &[6][..]),
++            ("ab cd  ", 30., &[]),
++            ("    abc", 18., &[4]),
++            (" \u{301}中!", 18., &[6]),
++            (" \u{301}🦀）", 24., &[7]),
++        ] {
++            let runs = generate_test_runs(&[text.len()]);
++            let shaped = system
++                .shape_text(text.into(), px(10.), &runs, Some(px(width)), None)
++                .unwrap();
++            assert_eq!(
++                shaped[0].source_breaks().collect_vec(),
++                expected,
++                "{text:?}"
++            );
++            let fragments = text
++                .char_indices()
++                .map(|(ix, c)| LineFragment::text(&text[ix..ix + c.len_utf8()]))
++                .collect_vec();
++            let wrapped = wrapper
++                .wrap_line(&fragments, px(width), IndentAdjustment::NoIndent)
++                .map(|b| b.ix)
++                .collect_vec();
++            assert_eq!(wrapped, expected, "{text:?}");
++        }
++        for indent in [
++            IndentAdjustment::SameIndent,
++            IndentAdjustment::ExtraColumns(0),
++        ] {
++            let fragments = [LineFragment::text("ab cd ef")];
++            assert_eq!(
++                wrapper.wrap_line(&fragments, px(30.), indent).collect_vec(),
++                [Boundary::new(3, 0)]
++            );
++        }
++    }
++
++    #[test]
++    fn wrapped_truncation_keeps_the_last_fitting_word_and_its_spaces() {
++        let (mut wrapper, _) = fixed_width_system();
++        for (text, limit, expected) in [
++            ("ab cd  ", 1, "ab cd  "),
++            ("ab cd efghi ", 2, "ab cd efghi "),
++            ("ab cd efghij", 2, "ab cd efgh…"),
++            ("ab cd \nefghi", 2, "ab cd \nefghi"),
++        ] {
++            let runs = generate_test_runs(&[text.len()]);
++            let (result, styles) = wrapper.truncate_wrapped_line(
++                text.into(),
++                px(30.),
++                limit,
++                "…",
++                &runs,
++                TruncateFrom::End,
++            );
++            assert_eq!(result.as_ref(), expected, "{text:?}");
++            assert_eq!(
++                styles.iter().map(|run| run.len).sum::<usize>(),
++                result.len()
++            );
++        }
++        // The combining mark on the hanging space must not push the affix onto a third row.
++        let text = "!a \u{301}🦀b";
++        let runs = generate_test_runs(&[text.len()]);
++        let (result, _) =
++            wrapper.truncate_wrapped_line(text.into(), px(12.), 2, "…", &runs, TruncateFrom::End);
++        assert_eq!(result.as_ref(), "!a…");
++    }
++
++    #[test]
++    fn a_break_before_hanging_spaces_applies_to_the_next_word() {
++        let (mut wrapper, system) = fixed_width_system();
++        // U+2028 and U+0085 allow a break right after themselves, U+2060 forbids one after the space.
++        for (text, width, expected) in [
++            ("a\u{2028} !", 12., &[5][..]),
++            ("a\u{2028} )bc", 24., &[5]),
++            ("a\u{2028}  )b", 12., &[6]),
++            ("a\u{85}  )bc", 30., &[5]),
++            ("a\u{2028} \u{2060}bc", 24., &[5]),
++            ("a\u{2028} )bc", 36., &[]),
++        ] {
++            let runs = generate_test_runs(&[text.len()]);
++            let shaped = system
++                .shape_text(text.into(), px(10.), &runs, Some(px(width)), None)
++                .unwrap();
++            assert_eq!(
++                shaped[0].source_breaks().collect_vec(),
++                expected,
++                "{text:?}"
++            );
++            let wrapped = wrapper
++                .wrap_line(
++                    &[LineFragment::text(text)],
++                    px(width),
++                    IndentAdjustment::NoIndent,
++                )
++                .map(|boundary| boundary.ix)
++                .collect_vec();
++            assert_eq!(wrapped, expected, "{text:?}");
++            let (kept, _) = wrapper.truncate_wrapped_line(
++                text.into(),
++                px(width),
++                2,
++                "…",
++                &runs,
++                TruncateFrom::End,
++            );
++            assert_eq!(kept.as_ref(), text);
++        }
++    }
++
++    #[test]
++    fn an_affix_can_undo_the_break_before_the_last_row() {
++        let (mut wrapper, _) = fixed_width_system();
++        wrapper.char_widths.ascii[b'i' as usize] = Some(px(2.));
++        wrapper.char_widths.ascii[b'W' as usize] = Some(px(10.));
++        wrapper.char_widths.other.insert('中', px(11.));
++        // 中|W may break, 中… may not: "i中…" would take the rows i|中|….
++        for (text, width, limit, affix, expected) in [
++            ("i中W!", 15., 2, "…", "i…"),
++            ("i中W!", 16., 2, "…", "i中W!"),
++            ("i中WW", 13., 2, "…", "i…"),
++            ("iWi中WW", 13., 3, "…", "iWi…"),
++            ("i\r\ni中WW", 13., 3, "…", "i\r\ni…"),
++            // Dropping the last paragraph puts the affix on the row before the hard break.
++            ("i中\nWW", 13., 2, "…", "i…"),
++            ("i中\r\n(WW", 13., 2, "…", "i…"),
++            ("i中\n🦀🦀", 17., 2, "…", "i中…"),
++            // An affix that may break after the text needs no room beside it.
++            ("i中WWWW", 32., 2, " more", "i中W more"),
++        ] {
++            let runs = generate_test_runs(&text.chars().map(char::len_utf8).collect_vec());
++            let (actual, styles) = wrapper.truncate_wrapped_line(
++                text.into(),
++                px(width),
++                limit,
++                affix,
++                &runs,
++                TruncateFrom::End,
++            );
++            assert_eq!(actual.as_ref(), expected, "{text:?}, {width}");
++            assert_eq!(
++                styles.iter().map(|run| run.len).sum::<usize>(),
++                actual.len()
++            );
++        }
++    }
++
++    #[test]
++    fn wrapped_truncation_keeps_the_longest_text_that_leaves_room_for_the_affix() {
++        let (mut wrapper, system) = fixed_width_system();
++        let mut check = |text: &str, columns: usize, limit: usize, affix: &str| {
++            let width = px(6.) * columns;
++            let rows = |value: &str| {
++                let runs = generate_test_runs(&[value.len()]);
++                system
++                    .shape_text(value.to_owned().into(), px(10.), &runs, Some(width), None)
++                    .unwrap()
++                    .iter()
++                    .map(|line| line.row_count())
++                    .sum::<usize>()
++            };
++            let expected = if rows(text) <= limit {
++                text.to_owned()
++            } else {
++                text.char_indices()
++                    .rev()
++                    .filter(|(_, c)| !matches!(c, ' ' | '\n' | '!'))
++                    .map(|(ix, c)| format!("{}{affix}", &text[..ix + c.len_utf8()]))
++                    .find(|cut| rows(cut) <= limit)
++                    .unwrap_or_else(|| affix.to_owned())
++            };
++            let runs = generate_test_runs(&[text.len()]);
++            let (actual, _) = wrapper.truncate_wrapped_line(
++                text.to_owned().into(),
++                width,
++                limit,
++                affix,
++                &runs,
++                TruncateFrom::End,
++            );
++            assert_eq!(
++                actual.as_ref(),
++                expected,
++                "{text:?}, {columns} columns, {limit} rows"
++            );
++        };
++        for len in 0..=4 {
++            for parts in iter::repeat_n(["a", "中", " ", "\n"], len).multi_cartesian_product() {
++                let text = parts.concat() + "!b";
++                for affix in ["…", "...", " .."] {
++                    for columns in affix.chars().count()..=4 {
++                        check(&text, columns, 2, affix);
++                    }
++                }
++            }
++        }
++        // Every 中 on the row is too wide to share the next one with this affix.
++        check(&"中".repeat(16), 6, 2, "......");
++        check("中中中中中中中中中\n中中中中中中中", 6, 2, "......");
++    }
++
+     #[test]
+     fn truncation_respects_hard_breaks() {
+         let (mut wrapper, _) = fixed_width_system();

@@ -2044,6 +2044,35 @@ mod tests {
         }
     }
 
+    // Pack whole words, then split an overlong word into pieces. The separator only
+    // costs a column when another word lands on the same row.
+    fn hanging_word_rows(words: &[Vec<u8>], width: u16, limit: Option<usize>) -> Vec<usize> {
+        let mut rows = Vec::new();
+        let mut offset = 0;
+        let mut used = 0;
+        for word in words {
+            let word_width = word.iter().copied().map(u16::from).sum::<u16>();
+            if used > 0 && used + word_width > width {
+                rows.push(offset);
+                used = 0;
+            }
+            for &advance in word {
+                if used > 0 && used + u16::from(advance) > width {
+                    rows.push(offset);
+                    used = 0;
+                }
+                used += u16::from(advance);
+                offset += 1;
+            }
+            used += 1;
+            offset += 1;
+        }
+        if let Some(limit) = limit {
+            rows.truncate(limit.saturating_sub(1));
+        }
+        rows
+    }
+
     proptest! {
         #[test]
         fn wrapping_matches_greedy_word_fit(
@@ -2060,6 +2089,18 @@ mod tests {
             }).collect());
             line.len = text.len();
             line.width = px(x);
+            // Indented wrapping counts every space. NoopTextSystem's advance is
+            // 600/1000 em, so a space here has the same unit width as in advances.
+            use crate::{IndentAdjustment, LineFragment};
+            let system = Arc::new(TextSystem::new(Arc::new(NoopTextSystem::new())));
+            let mut wrapper = LineWrapper::new(FontId(0), px(1000. / 600.), system, Default::default());
+            let fragments = text.bytes().zip(&advances).map(|(c, &advance)| {
+                if c == b' ' {
+                    LineFragment::text(" ")
+                } else {
+                    LineFragment::element(px(f32::from(advance)), 1)
+                }
+            }).collect_vec();
             let mut scratch = WrapScratch::default();
             for (width, limit) in widths {
                 let mut expected = Vec::new();
@@ -2075,7 +2116,14 @@ mod tests {
                     start = end;
                 }
                 let breaks = line.compute_wrap_boundaries(&text, px(f32::from(width)), limit, &mut scratch);
-                let actual = breaks.iter().map(|at| at.glyph_ix).collect_vec();
+                let shaped = breaks.iter().map(|at| at.glyph_ix).collect_vec();
+                let hanging = hanging_word_rows(&words, width, limit);
+                prop_assert_eq!(shaped, hanging, "text={:?}, width={}, limit={:?}", text, width, limit);
+
+                // Exercise the counted reference through the production column wrapper.
+                let actual = wrapper.wrap_line(&fragments, px(f32::from(width)), IndentAdjustment::SameIndent)
+                    .take(limit.unwrap_or(usize::MAX).saturating_sub(1))
+                    .map(|item| item.ix).collect_vec();
                 prop_assert_eq!(actual, expected, "text={:?}, width={}, limit={:?}", text, width, limit);
             }
         }
