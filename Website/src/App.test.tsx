@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import App, { appStoreDevice } from "./App";
+import { DownloadPage } from "./download/DownloadPage";
 import { Topbar } from "./Topbar";
 
 const releasesApiUrl = "https://api.openarcbrowser.app/v1/releases";
@@ -100,7 +101,7 @@ describe("App", () => {
     expect(within(landing).queryByRole("link", { current: "page" })).toBeNull();
   });
 
-  it("makes the App Store the main download on iPhone and keeps the Mac download beside it", () => {
+  it("makes the App Store the main download on iPhone and links every download under it", () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     vi.stubGlobal("navigator", {
       userAgent:
@@ -111,13 +112,13 @@ describe("App", () => {
     render(<App />);
 
     const actions = screen.getByLabelText("Download actions");
-    const [primary, mac] = within(actions).getAllByRole("link");
+    const [primary, all] = within(actions).getAllByRole("link");
     expect(primary).toHaveTextContent("Download for iPhone");
     expect(primary).toHaveClass("button");
     expect(primary).toHaveAttribute("href", "https://apps.apple.com/app/openarc/id6832347016");
-    expect(mac).toHaveTextContent("Download for macOS");
-    expect(mac).not.toHaveClass("button");
-    expect(mac).toHaveAttribute("href", "https://github.com/levochkaa/OpenArc/releases/latest");
+    expect(all).toHaveTextContent("All downloads");
+    expect(all).not.toHaveClass("button");
+    expect(all).toHaveAttribute("href", "/download/");
   });
 
   it("tells iPhone and iPad from a Mac", () => {
@@ -408,7 +409,7 @@ describe("App", () => {
   });
 });
 
-it("lists only Chrome on Mac and uses the Windows ARM download in every primary link", async () => {
+it("uses the Windows ARM download in every primary link and lists every installer on the download page", async () => {
   const release = releaseResponse.releases[0];
   const names = [
     "OpenArc-Windows-0.6.0-40-arm64-setup.exe", "OpenArc-Windows-0.6.0-40-x64-setup.exe",
@@ -425,16 +426,43 @@ it("lists only Chrome on Mac and uses the Windows ARM download in every primary 
   });
   mockFetchResponse({ releases: [{ ...release, assets }] });
   try {
-    render(<App />);
+    const landing = render(<App />);
     const primary = await screen.findByRole("link", { name: "Download for Windows ARM64" });
     expect(primary).toHaveAttribute("href", assets[0].downloadURL);
     for (const name of ["Download", "Download latest"]) {
       expect(screen.getByRole("link", { name })).toHaveAttribute("href", assets[0].downloadURL);
     }
-    const links = within(screen.getByRole("navigation", { name: "All downloads" })).getAllByRole("link");
+    for (const link of screen.getAllByRole("link", { name: "All downloads" })) {
+      expect(link).toHaveAttribute("href", "/download/");
+    }
+    landing.unmount();
+
+    // Of the Mac editions, the page offers Chrome alone.
+    render(<DownloadPage />);
+    const windows = await screen.findByRole("region", { name: "Windows" });
+    expect(await within(windows).findByText("Matches this device")).toBeInTheDocument();
+    const links = within(screen.getByRole("main")).getAllByRole("link");
     expect(links.map((a) => a.getAttribute("href")).sort()).toEqual(
       [...assets.slice(0, 6).map((asset) => asset.downloadURL), "https://apps.apple.com/app/openarc/id6832347016"].sort(),
     );
+    expect(links.filter((a) => a.classList.contains("is-primary")).map((a) => a.getAttribute("href"))).toEqual([
+      assets[0].downloadURL,
+    ]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("points the download page to GitHub when the release list does not load", async () => {
+  mockFetchResponse({}, false);
+  try {
+    render(<DownloadPage />);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading");
+    expect(await screen.findByRole("link", { name: "GitHub" })).toHaveAttribute(
+      "href",
+      "https://github.com/levochkaa/OpenArc/releases/latest",
+    );
+    expect(screen.getByRole("link", { name: "Open App Store" })).toBeInTheDocument();
   } finally {
     vi.unstubAllGlobals();
   }

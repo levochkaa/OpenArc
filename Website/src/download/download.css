@@ -1,0 +1,233 @@
+/* The download page: one blue screen with a cream ticket for each platform. */
+
+.download-page {
+  /* Where the ticket is torn: the notches and the dashed line share it. */
+  --tear: 92px;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: 0 16px;
+  color: var(--cream);
+  background: var(--blue) var(--noise);
+}
+
+.download-page main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 0;
+}
+
+.download-page h1 {
+  font: 700 56px/52px var(--display);
+  letter-spacing: -2.8px;
+  text-align: center;
+}
+
+.download-lead,
+.download-status {
+  margin-top: 14px;
+  font: 500 17px/25.5px var(--body);
+  text-align: center;
+}
+
+.download-page a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.download-tickets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 285px));
+  justify-content: center;
+  gap: 16px;
+  width: 100%;
+  max-width: 1188px;
+  margin-top: 40px;
+}
+
+.download-ticket {
+  color: var(--blue);
+  background: var(--cream-light);
+  border-radius: 14px;
+  -webkit-mask:
+    radial-gradient(circle at 0 var(--tear), transparent 9px, #000 9.5px) left / 51% 100% no-repeat,
+    radial-gradient(circle at 100% var(--tear), transparent 9px, #000 9.5px) right / 51% 100% no-repeat;
+  mask:
+    radial-gradient(circle at 0 var(--tear), transparent 9px, #000 9.5px) left / 51% 100% no-repeat,
+    radial-gradient(circle at 100% var(--tear), transparent 9px, #000 9.5px) right / 51% 100% no-repeat;
+}
+
+.download-stub {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: var(--tear);
+  padding: 0 20px;
+}
+
+.download-stub h2 {
+  margin: 0;
+  font: 700 26px/28px var(--display);
+  letter-spacing: -0.9px;
+}
+
+.download-stub p {
+  margin-top: 4px;
+  font: 500 14px/20px var(--body);
+  color: #5b5b6b;
+}
+
+.download-ticket ul {
+  display: grid;
+  gap: 8px;
+  margin: 0 16px;
+  padding: 16px 0;
+  list-style: none;
+  border-top: 2px dashed rgb(49 57 251 / 35%);
+}
+
+.download-ticket a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 12px;
+  border: 2px solid var(--blue);
+  border-radius: 12px;
+  font: 700 14px/1.2 var(--body);
+  text-decoration: none;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.download-ticket small {
+  flex: none;
+  font: 500 13px/1 var(--body);
+}
+
+.download-ticket a:hover {
+  color: var(--cream-light);
+  background: var(--blue);
+}
+
+.download-ticket a.is-primary {
+  color: #fff;
+  border-color: var(--red);
+  background: var(--red);
+}
+
+.download-ticket a.is-primary:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.download-ticket a.is-primary:focus-visible {
+  outline-color: var(--blue);
+}
+
+.download-page footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 32px;
+  padding-bottom: 16px;
+  font: 700 12px var(--mono);
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.download-page footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+}
+
+.download-page footer a:hover {
+  text-decoration: underline;
+}
+
+/* Two by two while four tickets do not fit in a row. */
+@media (max-width: 1160px) {
+  .download-tickets {
+    max-width: 640px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* On a phone the tickets lie down, torn between the name on the left and the installers on the right, so all four
+   stay on one screen. */
+@media (max-width: 640px) {
+  .download-page {
+    --tear: 38%;
+  }
+
+  .download-page main {
+    padding: 20px 0 12px;
+  }
+
+  .download-page h1 {
+    font-size: 42px;
+    line-height: 40px;
+    letter-spacing: -2px;
+  }
+
+  .download-lead {
+    margin-top: 8px;
+  }
+
+  .download-tickets {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    margin-top: 22px;
+  }
+
+  .download-ticket {
+    display: grid;
+    grid-template-columns: var(--tear) minmax(0, 1fr);
+    -webkit-mask:
+      radial-gradient(circle at var(--tear) 0, transparent 7px, #000 7.5px) top / 100% 51% no-repeat,
+      radial-gradient(circle at var(--tear) 100%, transparent 7px, #000 7.5px) bottom / 100% 51% no-repeat;
+    mask:
+      radial-gradient(circle at var(--tear) 0, transparent 7px, #000 7.5px) top / 100% 51% no-repeat,
+      radial-gradient(circle at var(--tear) 100%, transparent 7px, #000 7.5px) bottom / 100% 51% no-repeat;
+  }
+
+  .download-stub {
+    height: auto;
+    padding: 10px 8px 10px 14px;
+  }
+
+  .download-stub h2 {
+    font-size: 20px;
+    line-height: 22px;
+    letter-spacing: -0.6px;
+  }
+
+  .download-stub p {
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .download-ticket ul {
+    gap: 6px;
+    margin: 12px 0;
+    padding: 0 12px;
+    align-content: center;
+    border-top: 0;
+    border-left: 2px dashed rgb(49 57 251 / 35%);
+  }
+
+  .download-ticket a {
+    min-height: 44px;
+  }
+
+  .download-page footer {
+    gap: 0 20px;
+    padding-bottom: 8px;
+  }
+}

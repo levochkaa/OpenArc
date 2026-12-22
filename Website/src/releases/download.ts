@@ -1,17 +1,23 @@
-import type { Release, ReleaseAsset } from "./render";
+import { type Release, type ReleaseAsset, versionOf } from "./render";
 
 export const appStoreUrl = "https://apps.apple.com/app/openarc/id6832347016";
+
+/** Not `/downloads/`: the site proxies that path to the API, which serves release files there. */
+export const downloadPageUrl = "/download/";
 
 const ancillaryAssetNamePattern = /(^|[.\-_\s])(blockmap|checksum|checksums|debug|dsym|manifest|metadata|sha256|sha512|signature|symbols?)([.\-_\s]|$)/i;
 
 // A newer stable release may contain only Windows or Linux installers.
-export function latestMacDownload(releases: Release[]) {
+function latestMacInstaller(releases: Release[]) {
   for (const release of releases) {
     if (release.channel !== "stable") continue;
     const asset = getPrimaryMacOSAsset(release.assets ?? []);
-    if (asset) return asset.downloadURL;
+    if (asset) return { release, asset };
   }
-  return "https://github.com/levochkaa/OpenArc/releases/latest";
+}
+
+export function latestMacDownload(releases: Release[]) {
+  return latestMacInstaller(releases)?.asset.downloadURL ?? "https://github.com/levochkaa/OpenArc/releases/latest";
 }
 
 function getPrimaryMacOSAsset(assets: ReleaseAsset[]) {
@@ -77,10 +83,35 @@ const packages = [
 ] as const;
 
 export function desktopDownloads(releases: Release[]) {
-  const stable = releases.filter((release) => release.channel === "stable").flatMap((release) => release.assets ?? []);
+  const stable = releases
+    .filter((release) => release.channel === "stable")
+    .flatMap((release) => (release.assets ?? []).map((asset) => ({ release, asset })));
   return packages.flatMap(([platform, label, pattern]) => {
-    const asset = stable.find(({ name }) => pattern.test(name));
-    return asset ? [{ platform, label, url: asset.downloadURL }] : [];
+    const found = stable.find(({ asset }) => pattern.test(asset.name));
+    return found
+      ? [{ platform, label, url: found.asset.downloadURL, size: found.asset.size, version: versionOf(found.release).version }]
+      : [];
+  });
+}
+
+/** The newest stable installers by platform, for the download page; a platform without one is left out. */
+export function downloadGroups(releases: Release[]) {
+  const mac = latestMacInstaller(releases);
+  const installers = [
+    ...(mac
+      ? [{
+          platform: "macOS",
+          label: "Apple silicon & Intel",
+          url: mac.asset.downloadURL,
+          size: mac.asset.size,
+          version: versionOf(mac.release).version,
+        }]
+      : []),
+    ...desktopDownloads(releases),
+  ];
+  return ["macOS", "Windows", "Linux x64"].flatMap((platform) => {
+    const items = installers.filter((installer) => installer.platform === platform);
+    return items.length ? [{ platform, version: items[0].version, items }] : [];
   });
 }
 
@@ -123,7 +154,7 @@ export function primaryDownload(releases: Release[], agent: string, architecture
     url: installer.url,
   };
   if (/Windows|Android|Linux|CrOS/.test(agent)) {
-    return { label: "", url: choices.length ? "/#downloads" : "https://github.com/levochkaa/OpenArc/releases/latest" };
+    return { label: "", url: downloadPageUrl };
   }
   return { label: "macOS", url: latestMacDownload(releases) };
 }

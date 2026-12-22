@@ -1,10 +1,10 @@
 import { releaseUrl } from "./releases/url";
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { appStoreUrl, LogoMark, sourceUrl, Topbar } from "./Topbar";
-import { appStoreDevice, bundledDownloads, desktopDownloads, deviceArchitecture, latestMacDownload, primaryDownload } from "./releases/download";
-import type { Release, ReleasesResponse } from "./releases/render";
+import { downloadPageUrl } from "./releases/download";
+import type { Release } from "./releases/render";
+import { useReleases } from "./releases/useReleases";
 
-const releasesApiUrl = import.meta.env.VITE_RELEASES_API_URL ?? "https://api.openarcbrowser.app/v1/releases";
 const releaseDateFormatter = new Intl.DateTimeFormat(undefined, {
   month: "short",
   day: "numeric",
@@ -88,41 +88,8 @@ function Clip({ name, label, className = "clip" }: { name: string; label: string
 }
 
 function App() {
-  const [releases, setReleases] = useState<Release[]>([]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    fetch(releaseUrl(releasesApiUrl), { signal: controller.signal })
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error(`Release lookup failed with ${response.status}`);
-        }
-
-        return response.json() as Promise<ReleasesResponse>;
-      })
-      .then((payload) => {
-        setReleases(payload.releases);
-      })
-      .catch(() => {});
-
-    return () => {
-      controller.abort();
-    };
-  }, []);
-
-  // Betas are for people who opt in from the app; the page lists and downloads stable releases only.
-  const stableReleases = useMemo(() => releases.filter((release) => release.channel === "stable"), [releases]);
-  const [architecture, setArchitecture] = useState("");
-  useEffect(() => {
-    void deviceArchitecture(navigator).then(setArchitecture);
-  }, []);
-  const mobileDevice = appStoreDevice(navigator);
-  const bundled = useMemo(bundledDownloads, []);
-  const downloads = stableReleases.length ? stableReleases : bundled;
-  const primary = primaryDownload(downloads, navigator.userAgent, architecture, navigator.maxTouchPoints);
+  const { stableReleases, primary } = useReleases();
   const latestDownloadUrl = releaseUrl(primary.url);
-  const packages = desktopDownloads(downloads);
   const hasReleases = stableReleases.length > 0;
 
   return (
@@ -151,10 +118,7 @@ function App() {
             <a className="button" href={latestDownloadUrl}>
               {primary.label ? `Download for ${primary.label}` : "Choose a download"}
             </a>
-            {mobileDevice && !packages.length && (
-              <a className="text-action" href={releaseUrl(latestMacDownload(downloads))}>Download for macOS</a>
-            )}
-            {packages.length > 0 && primary.label && <a className="text-action" href="#downloads">All downloads</a>}
+            {primary.label && <a className="text-action" href={downloadPageUrl}>All downloads</a>}
           </div>
         </div>
         <svg className="stamp" viewBox="0 0 220 120" aria-hidden="true">
@@ -302,32 +266,14 @@ function App() {
 
       <footer className="site-footer">
         <div className="zigzag zigzag-blue-top" aria-hidden="true" />
-        <section id="downloads" className="download" aria-labelledby="download-title">
+        <section className="download" aria-labelledby="download-title">
           <h2 id="download-title">
             Make yourself at <em>home</em> again.
           </h2>
-          {primary.label && <a className="button" href={latestDownloadUrl}>Download latest</a>}
-          {packages.length > 0 && (
-            <nav className="packages" aria-label="All downloads">
-              <div>
-                <h3>macOS</h3>
-                <a href={releaseUrl(latestMacDownload(downloads))}>Apple silicon &amp; Intel</a>
-              </div>
-              {["Windows", "Linux x64"].map((platform) => {
-                const group = packages.filter((item) => item.platform === platform);
-                return group.length > 0 && (
-                  <div key={platform}>
-                    <h3>{platform}</h3>
-                    {group.map(({ label, url }) => <a href={releaseUrl(url)} key={label}>{label}</a>)}
-                  </div>
-                );
-              })}
-              <div>
-                <h3>iPhone &amp; iPad</h3>
-                <a href={appStoreUrl}>Get on the App Store</a>
-              </div>
-            </nav>
-          )}
+          <div className="download-actions">
+            {primary.label && <a className="button" href={latestDownloadUrl}>Download latest</a>}
+            <a className="text-action" href={downloadPageUrl}>All downloads</a>
+          </div>
         </section>
         <div className="footer-row">
           <LogoMark />

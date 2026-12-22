@@ -57,6 +57,7 @@ export default defineConfig({
       input: {
         main: page("./index.html"),
         releases: page("./releases/index.html"),
+        download: page("./download/index.html"),
       },
     },
   },

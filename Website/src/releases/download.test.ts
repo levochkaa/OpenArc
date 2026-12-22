@@ -1,9 +1,10 @@
 import { expect, it } from "vitest";
-import { desktopDownloads, primaryDownload, deviceArchitecture } from "./download";
+import { desktopDownloads, downloadGroups, primaryDownload, deviceArchitecture } from "./download";
 import type { Release } from "./render";
 
 const releases = ["beta", "stable"].map((channel) => ({
   channel,
+  tagName: "v1.4.0-9",
   assets: ["-x64-setup.exe", "-arm64-setup.exe", "-x86_64.AppImage.zsync", "-x86_64.AppImage", "_amd64.deb", ".x86_64.rpm", ".dmg"]
     .map((suffix) => ({ name: "OpenArc" + suffix, contentType: "application/octet-stream", downloadURL: channel + suffix })),
 })) as Release[];
@@ -32,9 +33,18 @@ it("prefers the native CPU even with a reduced Windows user agent", async () => 
 
 it("does not pick an incompatible installer and handles desktop-mode iPads", () => {
   for (const ua of ["Linux aarch64", "Linux; Android", "CrOS"]) {
-    expect(primaryDownload(releases, ua).url).toBe("/#downloads");
+    expect(primaryDownload(releases, ua).url).toBe("/download/");
   }
-  expect(primaryDownload(releases, "Linux x86_64", "arm").url).toBe("/#downloads");
+  expect(primaryDownload(releases, "Linux x86_64", "arm").url).toBe("/download/");
   expect(primaryDownload(releases, "Macintosh", "", 5).url).toContain("apps.apple.com");
   expect(primaryDownload(releases, "iPhone").url).toContain("apps.apple.com");
+});
+
+it("groups the installers by platform with each one's own version", () => {
+  const older = { ...releases[1], tagName: "v1.3.0-8" };
+  const newer = { ...releases[1], assets: releases[1].assets?.filter(({ name }) => !name.endsWith(".dmg")) };
+  expect(downloadGroups([newer, older]).map(({ platform, version, items }) => [platform, version, items.length])).toEqual([
+    ["macOS", "1.3.0", 1], ["Windows", "1.4.0", 2], ["Linux x64", "1.4.0", 3],
+  ]);
+  expect(downloadGroups([])).toEqual([]);
 });
