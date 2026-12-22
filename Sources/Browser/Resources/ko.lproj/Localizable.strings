@@ -85,12 +85,13 @@
 "browser.bookmarks.add_current_page" = "북마크 추가";
 "browser.bookmarks.remove_current_page" = "북마크 제거";
 "browser.settings.agent_access" = "에이전트가 OpenArc를 제어하도록 허용";
-"browser.settings.agent_access_detail" = "이 Mac에서 실행하는 프로그램은 `openarc` 명령이나 해당 MCP 서버를 통해 페이지를 열고 읽고 클릭할 수 있습니다. OpenArc는 각 에이전트가 처음 연결할 때 사용자에게 확인을 요청합니다. 저장된 비밀번호는 매번 사용자의 승인이 필요하며 프로그램에는 절대 표시되지 않습니다. 이 기능을 켜면 명령이 ~/.local/bin에 연결됩니다.";
-"browser.settings.agent_access_detail.windows" = "이 컴퓨터에서 실행하는 프로그램은 `openarc` 명령이나 해당 MCP 서버를 통해 페이지를 열고 읽고 클릭할 수 있습니다. OpenArc는 각 에이전트가 처음 연결할 때 사용자에게 확인을 요청합니다. 저장된 비밀번호는 매번 사용자의 승인이 필요하며 프로그램에는 절대 표시되지 않습니다.";
-"browser.settings.agent_access_detail.linux" = "이 컴퓨터에서 실행하는 프로그램은 `openarc` 명령이나 해당 MCP 서버를 통해 페이지를 열고 읽고 클릭할 수 있습니다. OpenArc는 각 에이전트가 처음 연결할 때 사용자에게 확인을 요청합니다. 저장된 비밀번호는 매번 사용자의 승인이 필요하며 프로그램에는 절대 표시되지 않습니다.";
+"browser.settings.agent_access_detail" = "이 Mac에서 실행하는 프로그램은 `openarc` 명령이나 해당 MCP 서버를 통해 페이지를 열고 읽고 클릭할 수 있습니다. OpenArc는 각 에이전트가 처음 연결할 때 사용자에게 확인을 요청합니다. 저장된 비밀번호는 OpenArc가 에이전트마다 24시간에 한 번 사용자에게 확인하며 프로그램에는 절대 표시되지 않습니다. 1Password는 직접 사용자에게 확인합니다. 이 기능을 켜면 명령이 ~/.local/bin에 연결됩니다.";
+"browser.settings.agent_access_detail.windows" = "이 컴퓨터에서 실행하는 프로그램은 `openarc` 명령이나 해당 MCP 서버를 통해 페이지를 열고 읽고 클릭할 수 있습니다. OpenArc는 각 에이전트가 처음 연결할 때 사용자에게 확인을 요청합니다. 저장된 비밀번호는 OpenArc가 에이전트마다 24시간에 한 번 사용자에게 확인하며 프로그램에는 절대 표시되지 않습니다. 1Password는 직접 사용자에게 확인합니다.";
+"browser.settings.agent_access_detail.linux" = "이 컴퓨터에서 실행하는 프로그램은 `openarc` 명령이나 해당 MCP 서버를 통해 페이지를 열고 읽고 클릭할 수 있습니다. OpenArc는 각 에이전트가 처음 연결할 때 사용자에게 확인을 요청합니다. 저장된 비밀번호는 OpenArc가 에이전트마다 24시간에 한 번 사용자에게 확인하며 프로그램에는 절대 표시되지 않습니다. 1Password는 직접 사용자에게 확인합니다.";
 "browser.settings.agents_section" = "에이전트";
 "browser.agent.signin_prompt" = "%2$@에 %1$@로 로그인하시겠습니까?";
-"browser.agent.signin_detail" = "상담원이 저장된 비밀번호로 로그인하라고 요청하고 있습니다. OpenArc가 이를 채우고 에이전트는 이를 볼 수 없습니다.";
+"browser.agent.signin_detail" = "상담원이 저장된 비밀번호로 로그인하라고 요청하고 있습니다. OpenArc가 이를 채우고 에이전트는 이를 볼 수 없습니다. 그 후 %@은(는) 24시간 동안 다시 묻지 않고 저장된 비밀번호를 사용할 수 있습니다.";
+"browser.agent.signin_reason" = "%1$@의 %2$@ 로그인 및 24시간 동안 저장된 비밀번호 사용 허용";
 "browser.agent.signin_allow" = "로그인";
 "browser.agent.presence_stop" = "중지";
 "browser.agent.presence_title" = "%@ OpenArc를 사용하고 있습니다";

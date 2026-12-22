@@ -85,12 +85,13 @@
 "browser.bookmarks.add_current_page" = "新增書籤";
 "browser.bookmarks.remove_current_page" = "刪除書籤";
 "browser.settings.agent_access" = "讓代理控制 OpenArc";
-"browser.settings.agent_access_detail" = "您在這台 Mac 上執行的程式可以透過 `openarc` 指令或其 MCP 伺服器開啟頁面、讀取頁面並進行點按。每個代理程式首次連線時，OpenArc 都會詢問您。使用已儲存的密碼每次都需要您確認，而且密碼絕不會顯示給程式。開啟此選項會將該指令連結到 ~/.local/bin。";
-"browser.settings.agent_access_detail.windows" = "您在這台電腦上執行的程式可以透過 `openarc` 指令或其 MCP 伺服器開啟頁面、讀取頁面並進行點按。每個代理程式首次連線時，OpenArc 都會詢問您。使用已儲存的密碼每次都需要您確認，而且密碼絕不會顯示給程式。";
-"browser.settings.agent_access_detail.linux" = "您在這台電腦上執行的程式可以透過 `openarc` 指令或其 MCP 伺服器開啟頁面、讀取頁面並進行點按。每個代理程式首次連線時，OpenArc 都會詢問您。使用已儲存的密碼每次都需要您確認，而且密碼絕不會顯示給程式。";
+"browser.settings.agent_access_detail" = "您在這台 Mac 上執行的程式可以透過 `openarc` 指令或其 MCP 伺服器開啟頁面、讀取頁面並進行點按。每個代理程式首次連線時，OpenArc 都會詢問您。對於已儲存的密碼，OpenArc 會就每個代理每 24 小時詢問您一次，而且密碼絕不會顯示給程式。1Password 會自行詢問您。開啟此選項會將該指令連結到 ~/.local/bin。";
+"browser.settings.agent_access_detail.windows" = "您在這台電腦上執行的程式可以透過 `openarc` 指令或其 MCP 伺服器開啟頁面、讀取頁面並進行點按。每個代理程式首次連線時，OpenArc 都會詢問您。對於已儲存的密碼，OpenArc 會就每個代理每 24 小時詢問您一次，而且密碼絕不會顯示給程式。1Password 會自行詢問您。";
+"browser.settings.agent_access_detail.linux" = "您在這台電腦上執行的程式可以透過 `openarc` 指令或其 MCP 伺服器開啟頁面、讀取頁面並進行點按。每個代理程式首次連線時，OpenArc 都會詢問您。對於已儲存的密碼，OpenArc 會就每個代理每 24 小時詢問您一次，而且密碼絕不會顯示給程式。1Password 會自行詢問您。";
 "browser.settings.agents_section" = "代理";
 "browser.agent.signin_prompt" = "以 %2$@ 身分登入 %1$@？";
-"browser.agent.signin_detail" = "代理要求使用此已儲存的密碼登入。 OpenArc 填充了它，而代理卻看不到它。";
+"browser.agent.signin_detail" = "代理要求使用此已儲存的密碼登入。 OpenArc 填充了它，而代理卻看不到它。之後 24 小時內，%@ 可以使用您已儲存的密碼，無需再次詢問。";
+"browser.agent.signin_reason" = "允許 %1$@ 登入 %2$@，並在 24 小時內使用您已儲存的密碼";
 "browser.agent.signin_allow" = "登入";
 "browser.agent.presence_stop" = "停止";
 "browser.agent.presence_title" = "%@ 使用OpenArc";

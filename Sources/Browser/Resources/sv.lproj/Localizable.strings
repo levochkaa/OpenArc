@@ -85,12 +85,13 @@
 "browser.bookmarks.add_current_page" = "Lägg till bokmärke";
 "browser.bookmarks.remove_current_page" = "Ta bort bokmärke";
 "browser.settings.agent_access" = "Låt agenter styra OpenArc";
-"browser.settings.agent_access_detail" = "Program som du kör på den här Macen kan öppna sidor, läsa dem och klicka på dem via kommandot `openarc` eller dess MCP-server. OpenArc frågar dig första gången en agent ansluter. Sparade lösenord kräver ditt godkännande varje gång, och de visas aldrig för programmet. När du aktiverar detta skapas en länk till kommandot i ~/.local/bin.";
-"browser.settings.agent_access_detail.windows" = "Program som du kör på den här datorn kan öppna sidor, läsa dem och klicka på dem via kommandot `openarc` eller dess MCP-server. OpenArc frågar dig första gången en agent ansluter. Sparade lösenord kräver ditt godkännande varje gång, och de visas aldrig för programmet.";
-"browser.settings.agent_access_detail.linux" = "Program som du kör på den här datorn kan öppna sidor, läsa dem och klicka på dem via kommandot `openarc` eller dess MCP-server. OpenArc frågar dig första gången en agent ansluter. Sparade lösenord kräver ditt godkännande varje gång, och de visas aldrig för programmet.";
+"browser.settings.agent_access_detail" = "Program som du kör på den här Macen kan öppna sidor, läsa dem och klicka på dem via kommandot `openarc` eller dess MCP-server. OpenArc frågar dig första gången en agent ansluter. För sparade lösenord frågar OpenArc dig en gång per dygn för varje agent, och de visas aldrig för programmet. 1Password frågar dig själv. När du aktiverar detta skapas en länk till kommandot i ~/.local/bin.";
+"browser.settings.agent_access_detail.windows" = "Program som du kör på den här datorn kan öppna sidor, läsa dem och klicka på dem via kommandot `openarc` eller dess MCP-server. OpenArc frågar dig första gången en agent ansluter. För sparade lösenord frågar OpenArc dig en gång per dygn för varje agent, och de visas aldrig för programmet. 1Password frågar dig själv.";
+"browser.settings.agent_access_detail.linux" = "Program som du kör på den här datorn kan öppna sidor, läsa dem och klicka på dem via kommandot `openarc` eller dess MCP-server. OpenArc frågar dig första gången en agent ansluter. För sparade lösenord frågar OpenArc dig en gång per dygn för varje agent, och de visas aldrig för programmet. 1Password frågar dig själv.";
 "browser.settings.agents_section" = "Agenter";
 "browser.agent.signin_prompt" = "Logga in på %2$@ som %1$@?";
-"browser.agent.signin_detail" = "En agent ber att få logga in med detta sparade lösenord. OpenArc fyller i det, och agenten ser det aldrig.";
+"browser.agent.signin_detail" = "En agent ber att få logga in med detta sparade lösenord. OpenArc fyller i det, och agenten ser det aldrig. Därefter kan %@ använda dina sparade lösenord i 24 timmar utan att fråga igen.";
+"browser.agent.signin_reason" = "låta %1$@ logga in på %2$@ och använda dina sparade lösenord i 24 timmar";
 "browser.agent.signin_allow" = "Logga in";
 "browser.agent.presence_stop" = "Stoppa";
 "browser.agent.presence_title" = "%@ använder OpenArc";

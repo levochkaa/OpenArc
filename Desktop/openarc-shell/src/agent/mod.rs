@@ -145,6 +145,13 @@ pub(crate) fn stop_from_pill(cx: &mut App) {
     service::refresh_access(cx);
 }
 
+/// The person forgot this agent in Settings: its day of sign-ins with saved passwords ends too.
+pub(crate) fn forget_signins(key: &str, cx: &mut App) {
+    if let Some(agents) = agents_mut(cx) {
+        agents.service.forget_signins(key);
+    }
+}
+
 /// Shows `caller` acting in the window whose view is `window`, or keeps its pill up while it goes on acting.
 pub(crate) fn show_presence(window: EntityId, caller: &Caller, cx: &mut App) {
     let Some(agents) = agents_mut(cx) else { return };

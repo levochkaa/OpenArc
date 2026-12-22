@@ -85,12 +85,13 @@
 "browser.bookmarks.add_current_page" = "Adicionar marcador";
 "browser.bookmarks.remove_current_page" = "Remover marcador";
 "browser.settings.agent_access" = "Deixe os agentes controlarem o OpenArc";
-"browser.settings.agent_access_detail" = "Os programas que você executa neste Mac podem abrir páginas, lê-las e clicar nelas pelo comando `openarc` ou pelo servidor MCP dele. O OpenArc pergunta na primeira vez que cada agente se conecta. As senhas salvas precisam do seu OK todas as vezes e nunca são mostradas ao programa. Ativar isso vincula o comando a ~/.local/bin.";
-"browser.settings.agent_access_detail.windows" = "Os programas que você executa neste computador podem abrir páginas, lê-las e clicar nelas pelo comando `openarc` ou pelo servidor MCP dele. O OpenArc pergunta a você na primeira vez que cada agente se conecta. As senhas salvas precisam do seu OK todas as vezes e nunca são mostradas ao programa.";
-"browser.settings.agent_access_detail.linux" = "Os programas que você executa neste computador podem abrir páginas, lê-las e clicar nelas pelo comando `openarc` ou pelo servidor MCP dele. O OpenArc pergunta a você na primeira vez que cada agente se conecta. As senhas salvas precisam do seu OK todas as vezes e nunca são mostradas ao programa.";
+"browser.settings.agent_access_detail" = "Os programas que você executa neste Mac podem abrir páginas, lê-las e clicar nelas pelo comando `openarc` ou pelo servidor MCP dele. O OpenArc pergunta na primeira vez que cada agente se conecta. Para senhas salvas, o OpenArc pergunta a você uma vez a cada 24 horas para cada agente, e elas nunca são mostradas ao programa. O 1Password pergunta por conta própria. Ativar isso vincula o comando a ~/.local/bin.";
+"browser.settings.agent_access_detail.windows" = "Os programas que você executa neste computador podem abrir páginas, lê-las e clicar nelas pelo comando `openarc` ou pelo servidor MCP dele. O OpenArc pergunta a você na primeira vez que cada agente se conecta. Para senhas salvas, o OpenArc pergunta a você uma vez a cada 24 horas para cada agente, e elas nunca são mostradas ao programa. O 1Password pergunta por conta própria.";
+"browser.settings.agent_access_detail.linux" = "Os programas que você executa neste computador podem abrir páginas, lê-las e clicar nelas pelo comando `openarc` ou pelo servidor MCP dele. O OpenArc pergunta a você na primeira vez que cada agente se conecta. Para senhas salvas, o OpenArc pergunta a você uma vez a cada 24 horas para cada agente, e elas nunca são mostradas ao programa. O 1Password pergunta por conta própria.";
 "browser.settings.agents_section" = "Agentes";
 "browser.agent.signin_prompt" = "Entrar em %2$@ como %1$@?";
-"browser.agent.signin_detail" = "Um agente está solicitando login com esta senha salva. OpenArc preenche e o agente nunca vê.";
+"browser.agent.signin_detail" = "Um agente está solicitando login com esta senha salva. OpenArc preenche e o agente nunca vê. Depois disso, %@ poderá usar suas senhas salvas por 24 horas sem perguntar de novo.";
+"browser.agent.signin_reason" = "permitir que %1$@ inicie sessão em %2$@ e use suas senhas salvas por 24 horas";
 "browser.agent.signin_allow" = "Entrar";
 "browser.agent.presence_stop" = "Parar";
 "browser.agent.presence_title" = "%@ está usando OpenArc";

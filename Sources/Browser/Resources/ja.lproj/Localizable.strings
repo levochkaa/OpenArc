@@ -85,12 +85,13 @@
 "browser.bookmarks.add_current_page" = "ブックマークを追加";
 "browser.bookmarks.remove_current_page" = "ブックマークを削除";
 "browser.settings.agent_access" = "エージェントに OpenArc を制御させる";
-"browser.settings.agent_access_detail" = "この Mac で実行するプログラムは、`openarc` コマンドまたはその MCP サーバーを通じて、ページを開いたり、読んだり、クリックしたりできます。各エージェントが初めて接続するときに、OpenArc が確認を求めます。保存したパスワードの使用には毎回あなたの許可が必要で、パスワードがプログラムに表示されることはありません。これをオンにすると、コマンドが ~/.local/bin にリンクされます。";
-"browser.settings.agent_access_detail.windows" = "このコンピュータで実行するプログラムは、`openarc` コマンドまたはその MCP サーバーを通じて、ページを開いたり、読んだり、クリックしたりできます。各エージェントが初めて接続するときに、OpenArc が確認を求めます。保存したパスワードの使用には毎回あなたの許可が必要で、パスワードがプログラムに表示されることはありません。";
-"browser.settings.agent_access_detail.linux" = "このコンピュータで実行するプログラムは、`openarc` コマンドまたはその MCP サーバーを通じて、ページを開いたり、読んだり、クリックしたりできます。各エージェントが初めて接続するときに、OpenArc が確認を求めます。保存したパスワードの使用には毎回あなたの許可が必要で、パスワードがプログラムに表示されることはありません。";
+"browser.settings.agent_access_detail" = "この Mac で実行するプログラムは、`openarc` コマンドまたはその MCP サーバーを通じて、ページを開いたり、読んだり、クリックしたりできます。各エージェントが初めて接続するときに、OpenArc が確認を求めます。保存したパスワードについては、OpenArcがエージェントごとに24時間に1回確認し、パスワードがプログラムに表示されることはありません。1Passwordは独自に確認を求めます。これをオンにすると、コマンドが ~/.local/bin にリンクされます。";
+"browser.settings.agent_access_detail.windows" = "このコンピュータで実行するプログラムは、`openarc` コマンドまたはその MCP サーバーを通じて、ページを開いたり、読んだり、クリックしたりできます。各エージェントが初めて接続するときに、OpenArc が確認を求めます。保存したパスワードについては、OpenArcがエージェントごとに24時間に1回確認し、パスワードがプログラムに表示されることはありません。1Passwordは独自に確認を求めます。";
+"browser.settings.agent_access_detail.linux" = "このコンピュータで実行するプログラムは、`openarc` コマンドまたはその MCP サーバーを通じて、ページを開いたり、読んだり、クリックしたりできます。各エージェントが初めて接続するときに、OpenArc が確認を求めます。保存したパスワードについては、OpenArcがエージェントごとに24時間に1回確認し、パスワードがプログラムに表示されることはありません。1Passwordは独自に確認を求めます。";
 "browser.settings.agents_section" = "エージェント";
 "browser.agent.signin_prompt" = "%2$@ として %1$@ にサインインしますか?";
-"browser.agent.signin_detail" = "エージェントは、この保存されたパスワードを使用してサインインするように求めています。 OpenArc がそれを埋めますが、エージェントがそれを見ることはありません。";
+"browser.agent.signin_detail" = "エージェントは、この保存されたパスワードを使用してサインインするように求めています。 OpenArc がそれを埋めますが、エージェントがそれを見ることはありません。その後24時間、%@は再確認なしで保存したパスワードを使用できます。";
+"browser.agent.signin_reason" = "%1$@による%2$@へのサインインと、保存したパスワードの24時間の使用を許可";
 "browser.agent.signin_allow" = "サインイン";
 "browser.agent.presence_stop" = "停止";
 "browser.agent.presence_title" = "%@ OpenArcを使用しています";

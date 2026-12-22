@@ -19,6 +19,7 @@ pub mod intelligence;
 mod launch;
 pub mod media;
 pub mod notes;
+mod one_password;
 pub mod page_watches;
 pub mod platform;
 pub mod plugins;

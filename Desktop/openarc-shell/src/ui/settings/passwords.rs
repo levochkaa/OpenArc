@@ -57,7 +57,7 @@ pub(super) fn refresh(view: &mut SettingsWindow, cx: &mut Context<SettingsWindow
 
 /// `OPENARC_PARITY_AUTHENTICATION=allow` in a check's copy (a runtime suffix, a debug build): the question is taken
 /// as answered, so a check never puts Touch ID, Windows Hello or a password dialog on the person's screen.
-fn check_answers_authentication() -> bool {
+pub(crate) fn check_answers_authentication() -> bool {
     cfg!(debug_assertions)
         && std::env::var("OPENARC_PARITY_AUTHENTICATION").is_ok_and(|value| value == "allow")
         && crate::session::runtime_suffix(crate::launch::args()).is_some()

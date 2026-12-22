@@ -85,12 +85,13 @@
 "browser.bookmarks.add_current_page" = "Thêm dấu trang";
 "browser.bookmarks.remove_current_page" = "Xóa dấu trang";
 "browser.settings.agent_access" = "Hãy để các đại lý kiểm soát OpenArc";
-"browser.settings.agent_access_detail" = "Các chương trình bạn chạy trên máy Mac này có thể mở trang, đọc trang và nhấp chuột thông qua lệnh `openarc` hoặc máy chủ MCP của lệnh đó. OpenArc sẽ hỏi bạn khi mỗi tác nhân kết nối lần đầu. Mật khẩu đã lưu cần bạn đồng ý mỗi lần và không bao giờ được hiển thị cho chương trình. Bật tùy chọn này sẽ liên kết lệnh vào ~/.local/bin.";
-"browser.settings.agent_access_detail.windows" = "Các chương trình bạn chạy trên máy tính này có thể mở trang, đọc trang và nhấp chuột thông qua lệnh `openarc` hoặc máy chủ MCP của lệnh đó. OpenArc sẽ hỏi bạn khi mỗi tác nhân kết nối lần đầu. Mật khẩu đã lưu cần bạn đồng ý mỗi lần và không bao giờ được hiển thị cho chương trình.";
-"browser.settings.agent_access_detail.linux" = "Các chương trình bạn chạy trên máy tính này có thể mở trang, đọc trang và nhấp chuột thông qua lệnh `openarc` hoặc máy chủ MCP của lệnh đó. OpenArc sẽ hỏi bạn khi mỗi tác nhân kết nối lần đầu. Mật khẩu đã lưu cần bạn đồng ý mỗi lần và không bao giờ được hiển thị cho chương trình.";
+"browser.settings.agent_access_detail" = "Các chương trình bạn chạy trên máy Mac này có thể mở trang, đọc trang và nhấp chuột thông qua lệnh `openarc` hoặc máy chủ MCP của lệnh đó. OpenArc sẽ hỏi bạn khi mỗi tác nhân kết nối lần đầu. Với mật khẩu đã lưu, OpenArc hỏi bạn một lần mỗi 24 giờ cho từng tác nhân và mật khẩu không bao giờ được hiển thị cho chương trình. 1Password sẽ tự hỏi bạn. Bật tùy chọn này sẽ liên kết lệnh vào ~/.local/bin.";
+"browser.settings.agent_access_detail.windows" = "Các chương trình bạn chạy trên máy tính này có thể mở trang, đọc trang và nhấp chuột thông qua lệnh `openarc` hoặc máy chủ MCP của lệnh đó. OpenArc sẽ hỏi bạn khi mỗi tác nhân kết nối lần đầu. Với mật khẩu đã lưu, OpenArc hỏi bạn một lần mỗi 24 giờ cho từng tác nhân và mật khẩu không bao giờ được hiển thị cho chương trình. 1Password sẽ tự hỏi bạn.";
+"browser.settings.agent_access_detail.linux" = "Các chương trình bạn chạy trên máy tính này có thể mở trang, đọc trang và nhấp chuột thông qua lệnh `openarc` hoặc máy chủ MCP của lệnh đó. OpenArc sẽ hỏi bạn khi mỗi tác nhân kết nối lần đầu. Với mật khẩu đã lưu, OpenArc hỏi bạn một lần mỗi 24 giờ cho từng tác nhân và mật khẩu không bao giờ được hiển thị cho chương trình. 1Password sẽ tự hỏi bạn.";
 "browser.settings.agents_section" = "Tác nhân";
 "browser.agent.signin_prompt" = "Đăng nhập vào %2$@ bằng %1$@?";
-"browser.agent.signin_detail" = "Một nhân viên đang yêu cầu đăng nhập bằng mật khẩu đã lưu này. OpenArc điền nó vào và tác nhân không bao giờ nhìn thấy nó.";
+"browser.agent.signin_detail" = "Một nhân viên đang yêu cầu đăng nhập bằng mật khẩu đã lưu này. OpenArc điền nó vào và tác nhân không bao giờ nhìn thấy nó. Sau đó, %@ có thể sử dụng mật khẩu đã lưu của bạn trong 24 giờ mà không hỏi lại.";
+"browser.agent.signin_reason" = "cho phép %1$@ đăng nhập vào %2$@ và sử dụng mật khẩu đã lưu của bạn trong 24 giờ";
 "browser.agent.signin_allow" = "Đăng nhập";
 "browser.agent.presence_stop" = "Dừng lại";
 "browser.agent.presence_title" = "%@ đang sử dụng OpenArc";

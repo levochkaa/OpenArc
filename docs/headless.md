@@ -104,6 +104,8 @@ machine has its own:
   read from standard input; it is never an argument. `openarc logins` lists sites and usernames, `openarc signin`
   fills one into the page, and `openarc logins remove <url> [username]` forgets one. No page prompt offers to save
   here, as nobody could answer it.
+- **1Password**: with `op` installed and a service account's `OP_SERVICE_ACCOUNT_TOKEN` in the service's environment,
+  `signin` also takes sign-ins from the vaults that token opens ([agent-access.md](agent-access.md#1password)).
 - **Sites' sign-ins**: sign in on this machine, through the agent with `signin`, or by hand on a display
   (`--display`). Cookies are not copied between machines.
 - **History** starts empty and is this machine's.

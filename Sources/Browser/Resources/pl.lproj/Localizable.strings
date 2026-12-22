@@ -85,12 +85,13 @@
 "browser.bookmarks.add_current_page" = "Dodaj zakładkę";
 "browser.bookmarks.remove_current_page" = "Usuń zakładkę";
 "browser.settings.agent_access" = "Pozwól agentom kontrolować OpenArc";
-"browser.settings.agent_access_detail" = "Programy uruchamiane na tym Macu mogą otwierać strony, czytać je i klikać na nich za pomocą polecenia `openarc` lub jego serwera MCP. OpenArc pyta o zgodę, gdy dany agent łączy się po raz pierwszy. Zapisane hasła wymagają za każdym razem Twojej zgody i nigdy nie są pokazywane programowi. Włączenie tej opcji tworzy dowiązanie do polecenia w ~/.local/bin.";
-"browser.settings.agent_access_detail.windows" = "Programy uruchamiane na tym komputerze mogą otwierać strony, czytać je i klikać na nich za pomocą polecenia `openarc` lub jego serwera MCP. OpenArc pyta o zgodę, gdy dany agent łączy się po raz pierwszy. Zapisane hasła wymagają za każdym razem Twojej zgody i nigdy nie są pokazywane programowi.";
-"browser.settings.agent_access_detail.linux" = "Programy uruchamiane na tym komputerze mogą otwierać strony, czytać je i klikać na nich za pomocą polecenia `openarc` lub jego serwera MCP. OpenArc pyta o zgodę, gdy dany agent łączy się po raz pierwszy. Zapisane hasła wymagają za każdym razem Twojej zgody i nigdy nie są pokazywane programowi.";
+"browser.settings.agent_access_detail" = "Programy uruchamiane na tym Macu mogą otwierać strony, czytać je i klikać na nich za pomocą polecenia `openarc` lub jego serwera MCP. OpenArc pyta o zgodę, gdy dany agent łączy się po raz pierwszy. W przypadku zapisanych haseł OpenArc pyta Cię raz na 24 godziny dla każdego agenta, a hasła nigdy nie są pokazywane programowi. 1Password pyta Cię sam. Włączenie tej opcji tworzy dowiązanie do polecenia w ~/.local/bin.";
+"browser.settings.agent_access_detail.windows" = "Programy uruchamiane na tym komputerze mogą otwierać strony, czytać je i klikać na nich za pomocą polecenia `openarc` lub jego serwera MCP. OpenArc pyta o zgodę, gdy dany agent łączy się po raz pierwszy. W przypadku zapisanych haseł OpenArc pyta Cię raz na 24 godziny dla każdego agenta, a hasła nigdy nie są pokazywane programowi. 1Password pyta Cię sam.";
+"browser.settings.agent_access_detail.linux" = "Programy uruchamiane na tym komputerze mogą otwierać strony, czytać je i klikać na nich za pomocą polecenia `openarc` lub jego serwera MCP. OpenArc pyta o zgodę, gdy dany agent łączy się po raz pierwszy. W przypadku zapisanych haseł OpenArc pyta Cię raz na 24 godziny dla każdego agenta, a hasła nigdy nie są pokazywane programowi. 1Password pyta Cię sam.";
 "browser.settings.agents_section" = "Agenci";
 "browser.agent.signin_prompt" = "Zaloguj się do %2$@ jako %1$@?";
-"browser.agent.signin_detail" = "Agent prosi o zalogowanie się przy użyciu tego zapisanego hasła. OpenArc wypełnia go, a agent go nie widzi.";
+"browser.agent.signin_detail" = "Agent prosi o zalogowanie się przy użyciu tego zapisanego hasła. OpenArc wypełnia go, a agent go nie widzi. Potem %@ może przez 24 godziny używać Twoich zapisanych haseł bez ponownego pytania.";
+"browser.agent.signin_reason" = "zezwolić, aby %1$@ zalogował się w %2$@ i przez 24 godziny używał Twoich zapisanych haseł";
 "browser.agent.signin_allow" = "Zaloguj się";
 "browser.agent.presence_stop" = "Zatrzymaj";
 "browser.agent.presence_title" = "%@ używa OpenArc";

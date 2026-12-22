@@ -85,12 +85,13 @@
 "browser.bookmarks.add_current_page" = "Lesezeichen hinzufügen";
 "browser.bookmarks.remove_current_page" = "Lesezeichen entfernen";
 "browser.settings.agent_access" = "Lassen Sie Agenten OpenArc steuern";
-"browser.settings.agent_access_detail" = "Programme, die Sie auf diesem Mac ausführen, können über den Befehl `openarc` oder dessen MCP-Server Seiten öffnen, lesen und darin klicken. OpenArc fragt nach, wenn sich ein Agent zum ersten Mal verbindet. Gespeicherte Passwörter erfordern jedes Mal Ihre Zustimmung und werden dem Programm nie angezeigt. Wenn Sie dies aktivieren, wird in ~/.local/bin eine Verknüpfung zum Befehl angelegt.";
-"browser.settings.agent_access_detail.windows" = "Programme, die Sie auf diesem Computer ausführen, können über den Befehl `openarc` oder dessen MCP-Server Seiten öffnen, lesen und darin klicken. OpenArc fragt nach, wenn sich ein Agent zum ersten Mal verbindet. Gespeicherte Passwörter erfordern jedes Mal Ihre Zustimmung und werden dem Programm nie angezeigt.";
-"browser.settings.agent_access_detail.linux" = "Programme, die Sie auf diesem Computer ausführen, können über den Befehl `openarc` oder dessen MCP-Server Seiten öffnen, lesen und darin klicken. OpenArc fragt nach, wenn sich ein Agent zum ersten Mal verbindet. Gespeicherte Passwörter erfordern jedes Mal Ihre Zustimmung und werden dem Programm nie angezeigt.";
+"browser.settings.agent_access_detail" = "Programme, die Sie auf diesem Mac ausführen, können über den Befehl `openarc` oder dessen MCP-Server Seiten öffnen, lesen und darin klicken. OpenArc fragt nach, wenn sich ein Agent zum ersten Mal verbindet. Bei gespeicherten Passwörtern fragt OpenArc Sie für jeden Agenten einmal alle 24 Stunden, und sie werden dem Programm nie angezeigt. 1Password fragt Sie selbst. Wenn Sie dies aktivieren, wird in ~/.local/bin eine Verknüpfung zum Befehl angelegt.";
+"browser.settings.agent_access_detail.windows" = "Programme, die Sie auf diesem Computer ausführen, können über den Befehl `openarc` oder dessen MCP-Server Seiten öffnen, lesen und darin klicken. OpenArc fragt nach, wenn sich ein Agent zum ersten Mal verbindet. Bei gespeicherten Passwörtern fragt OpenArc Sie für jeden Agenten einmal alle 24 Stunden, und sie werden dem Programm nie angezeigt. 1Password fragt Sie selbst.";
+"browser.settings.agent_access_detail.linux" = "Programme, die Sie auf diesem Computer ausführen, können über den Befehl `openarc` oder dessen MCP-Server Seiten öffnen, lesen und darin klicken. OpenArc fragt nach, wenn sich ein Agent zum ersten Mal verbindet. Bei gespeicherten Passwörtern fragt OpenArc Sie für jeden Agenten einmal alle 24 Stunden, und sie werden dem Programm nie angezeigt. 1Password fragt Sie selbst.";
 "browser.settings.agents_section" = "Agenten";
 "browser.agent.signin_prompt" = "Bei %2$@ als %1$@ anmelden?";
-"browser.agent.signin_detail" = "Ein Agent möchte sich mit diesem gespeicherten Passwort anmelden. OpenArc füllt es aus und der Agent sieht es nie.";
+"browser.agent.signin_detail" = "Ein Agent möchte sich mit diesem gespeicherten Passwort anmelden. OpenArc füllt es aus und der Agent sieht es nie. Danach kann %@ Ihre gespeicherten Passwörter 24 Stunden lang ohne erneute Nachfrage verwenden.";
+"browser.agent.signin_reason" = "%1$@ die Anmeldung bei %2$@ und 24 Stunden lang die Verwendung Ihrer gespeicherten Passwörter zu erlauben";
 "browser.agent.signin_allow" = "Anmelden";
 "browser.agent.presence_stop" = "Stoppen";
 "browser.agent.presence_title" = "%@ verwendet OpenArc";

@@ -85,12 +85,13 @@
 "browser.bookmarks.add_current_page" = "Přidat záložku";
 "browser.bookmarks.remove_current_page" = "Odebrat záložku";
 "browser.settings.agent_access" = "Nechte agenty ovládat OpenArc";
-"browser.settings.agent_access_detail" = "Programy, které na tomto Macu spustíte, mohou pomocí příkazu `openarc` nebo jeho serveru MCP otevírat stránky, číst je a klikat na nich. OpenArc se vás zeptá, když se některý agent připojí poprvé. Uložená hesla vyžadují pokaždé váš souhlas a programu se nikdy nezobrazí. Zapnutím této volby se příkaz propojí do ~/.local/bin.";
-"browser.settings.agent_access_detail.windows" = "Programy, které na tomto počítači spustíte, mohou pomocí příkazu `openarc` nebo jeho serveru MCP otevírat stránky, číst je a klikat na nich. OpenArc se vás zeptá, když se některý agent připojí poprvé. Uložená hesla vyžadují pokaždé váš souhlas a programu se nikdy nezobrazí.";
-"browser.settings.agent_access_detail.linux" = "Programy, které na tomto počítači spustíte, mohou pomocí příkazu `openarc` nebo jeho serveru MCP otevírat stránky, číst je a klikat na nich. OpenArc se vás zeptá, když se některý agent připojí poprvé. Uložená hesla vyžadují pokaždé váš souhlas a programu se nikdy nezobrazí.";
+"browser.settings.agent_access_detail" = "Programy, které na tomto Macu spustíte, mohou pomocí příkazu `openarc` nebo jeho serveru MCP otevírat stránky, číst je a klikat na nich. OpenArc se vás zeptá, když se některý agent připojí poprvé. U uložených hesel se vás OpenArc ptá jednou za 24 hodin pro každého agenta a programu se nikdy nezobrazí. 1Password se vás ptá sám. Zapnutím této volby se příkaz propojí do ~/.local/bin.";
+"browser.settings.agent_access_detail.windows" = "Programy, které na tomto počítači spustíte, mohou pomocí příkazu `openarc` nebo jeho serveru MCP otevírat stránky, číst je a klikat na nich. OpenArc se vás zeptá, když se některý agent připojí poprvé. U uložených hesel se vás OpenArc ptá jednou za 24 hodin pro každého agenta a programu se nikdy nezobrazí. 1Password se vás ptá sám.";
+"browser.settings.agent_access_detail.linux" = "Programy, které na tomto počítači spustíte, mohou pomocí příkazu `openarc` nebo jeho serveru MCP otevírat stránky, číst je a klikat na nich. OpenArc se vás zeptá, když se některý agent připojí poprvé. U uložených hesel se vás OpenArc ptá jednou za 24 hodin pro každého agenta a programu se nikdy nezobrazí. 1Password se vás ptá sám.";
 "browser.settings.agents_section" = "Agenti";
 "browser.agent.signin_prompt" = "Přihlásit se do %2$@ jako %1$@?";
-"browser.agent.signin_detail" = "Zástupce žádá o přihlášení pomocí tohoto uloženého hesla. OpenArc to vyplní a agent to nikdy neuvidí.";
+"browser.agent.signin_detail" = "Zástupce žádá o přihlášení pomocí tohoto uloženého hesla. OpenArc to vyplní a agent to nikdy neuvidí. Potom může %@ 24 hodin používat vaše uložená hesla bez dalšího dotazu.";
+"browser.agent.signin_reason" = "povolit, aby se %1$@ přihlásil k %2$@ a 24 hodin používal vaše uložená hesla";
 "browser.agent.signin_allow" = "Přihlásit se";
 "browser.agent.presence_stop" = "Zastavit";
 "browser.agent.presence_title" = "%@ používá OpenArc";

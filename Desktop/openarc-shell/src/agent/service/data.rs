@@ -1,17 +1,20 @@
 //! The person's own data for agents, as the AppKit interface's `BrowserAgentService` serves it: visited pages, notes
 //! and downloads to read, a download with the page's cookies, and the saved sign-ins: their names, and a sign-in
-//! the browser fills itself after the person allows it, so the agent never sees the password.
+//! the browser fills itself after the person allows it, so the agent never sees the password. Sign-ins come from
+//! OpenArc's own store, else from the person's 1Password (`crate::one_password`), which asks for itself.
+
+use std::{
+    future::Future as _,
+    time::{Duration, SystemTime},
+};
 
 use serde_json::{Map, Value, json};
 
-use super::{Agents, Answer, Params, devtools, front, loaded_target, required, run, text};
+use super::{Agents, Answer, Caller, Params, devtools, front, loaded_target, required, run, text};
+use crate::one_password::{self, Failure};
 use crate::profiles::WINDOW_PROFILE;
 use crate::saved_logins::SavedLogin;
-use crate::ui::{
-    password_prompt,
-    settings::strings::{t, tf},
-    window::BrowserWindow,
-};
+use crate::ui::{password_prompt, settings::strings::tf, window::BrowserWindow};
 
 /// How many entries a list holds when the agent asks for no number, and at most.
 fn limit(params: &Params, fallback: usize) -> usize {
@@ -285,16 +288,60 @@ pub(super) async fn remove_login(cx: &gpui::AsyncApp, params: &Params) -> Answer
     }
 }
 
-/// Names only: the saved sign-ins for a site, never their passwords.
+/// Where a request wants its sign-in from: `--from openarc|1password`, else OpenArc's store and then 1Password.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Source {
+    Either,
+    OpenArc,
+    OnePassword,
+}
+
+fn source(params: &Params) -> Result<Source, String> {
+    match text(params, "from").map(str::to_lowercase).as_deref() {
+        None => Ok(Source::Either),
+        Some("openarc") => Ok(Source::OpenArc),
+        Some("1password") => Ok(Source::OnePassword),
+        Some(_) => Err("--from takes openarc or 1password.".into()),
+    }
+}
+
+const NO_ONE_PASSWORD: &str = "1Password's command line, op, is not here. Ask the person to install it: \
+                               https://www.1password.dev/cli/get-started";
+
+/// Names only: the saved sign-ins for a site, never their passwords. 1Password is asked about one site at a time, and
+/// only when OpenArc keeps nothing for it or the agent names it.
 pub(super) async fn logins(cx: &gpui::AsyncApp, params: &Params) -> Answer {
+    let source = source(params)?;
     let host = text(params, "host").map(str::to_lowercase);
-    Ok(saved_logins(cx)
-        .await
-        .into_iter()
-        .filter(|login| host.as_ref().is_none_or(|host| login.host().to_lowercase().contains(host)))
-        .map(|login| json!({"origin": login.origin, "username": login.username}))
-        .collect::<Vec<_>>()
-        .into())
+    let mut found: Vec<Value> = Vec::new();
+    if source != Source::OnePassword {
+        found = saved_logins(cx)
+            .await
+            .into_iter()
+            .filter(|login| host.as_ref().is_none_or(|host| login.host().to_lowercase().contains(host)))
+            .map(|login| json!({"origin": login.origin, "username": login.username}))
+            .collect();
+    }
+    let ask = match source {
+        Source::OpenArc => false,
+        Source::Either => found.is_empty() && host.is_some() && one_password::available(),
+        Source::OnePassword if !one_password::available() => return Err(NO_ONE_PASSWORD.into()),
+        Source::OnePassword => true,
+    };
+    if ask {
+        let host = host.ok_or("Name a site: openarc logins <host> --from 1password.")?;
+        match cx.update(|cx| one_password::for_host(&host, cx)).await {
+            Ok(logins) => found.extend(logins.into_iter().map(|login| {
+                let item = login.item;
+                json!({"origin": item.sites.first(), "username": item.username, "title": item.title,
+                       "vault": item.vault_name, "id": item.id, "from": "1Password"})
+            })),
+            // Someone with `op` for other work alone: as without it.
+            Err(Failure::NotConnected) if source == Source::Either => {}
+            Err(failure) => return Err(failure.message()),
+        }
+    }
+    Ok(found.into())
 }
 
 /// Keep the store's original key, including the per-account suffix for a site's additional sign-ins.
@@ -310,47 +357,138 @@ fn select_login(saved: Vec<SavedLogin>, origin: &str, wanted: Option<&str>) -> R
     Ok(login)
 }
 
-#[cfg(any(test, not(target_os = "macos")))]
-fn sign_in_approved(choice: Option<usize>) -> bool {
-    choice == Some(1)
+/// A page's sign-in from 1Password: one, or what to pass as the username to pick one.
+fn select_one_password(mut found: Vec<one_password::Login>, origin: &str) -> Result<one_password::Login, String> {
+    match found.len() {
+        0 => Err(format!("No saved sign-in for {origin}, in OpenArc or in 1Password. See `openarc logins`.")),
+        1 => Ok(found.remove(0)),
+        _ => {
+            let several: Vec<String> = found
+                .iter()
+                .map(|login| {
+                    let item = &login.item;
+                    format!("{} ({} in {}, {})", item.username, item.title, item.vault_name, item.id)
+                })
+                .collect();
+            Err(format!(
+                "Several 1Password sign-ins for {origin}: {}. Pass a username, or the id in brackets.",
+                several.join("; ")
+            ))
+        }
+    }
 }
 
-/// Each desktop sign-in needs a separate decision, including when the agent itself has standing approval.
-async fn approve(cx: &gpui::AsyncApp, target: &super::Target, login: &SavedLogin) -> bool {
+/// How long an agent goes on using OpenArc's saved passwords after the person proved it is them.
+const SIGN_IN_GRANT: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Whether a grant given at `at` stands. Wall time, since a clock that stops in sleep would stretch the day; one set
+/// back before the grant ends it.
+fn grant_stands(at: SystemTime, now: SystemTime) -> bool {
+    now.duration_since(at).is_ok_and(|passed| passed < SIGN_IN_GRANT)
+}
+
+/// Whether `caller` may use OpenArc's saved passwords: once a day the person proves it is them for each agent, with
+/// Touch ID or the Mac's password, Windows Hello, or on Linux, which has neither, a dialog. A sign-in waits for the
+/// answer for a while and is then refused; the question stays, the agent's next sign-ins join it, and a late yes
+/// counts for them.
+async fn approve(cx: &gpui::AsyncApp, target: &super::Target, login: &SavedLogin, caller: Option<&Caller>) -> bool {
     if crate::headless::enabled() {
         return crate::headless::agents_allowed() && crate::credentials::file_store().is_some();
     }
-    let title = tf("browser.agent.signin_prompt", &[&login.username, &login.origin]);
-    let detail = t("browser.agent.signin_detail");
+    let Some(caller) = caller else { return false };
+    let (sender, receiver) = async_channel::bounded(1);
+    let first = cx.update_global::<Agents, _>(|agents, _| {
+        let service = &mut agents.service;
+        if service.signin_grants.get(&caller.key).is_some_and(|at| grant_stands(*at, SystemTime::now())) {
+            sender.try_send(true).ok();
+            return None;
+        }
+        let waiting = service.signin_asking.entry(caller.key.clone()).or_default();
+        waiting.push(sender);
+        (waiting.len() == 1).then_some(service.signin_epoch)
+    });
+    if let Some(epoch) = first {
+        let (window, login, caller) = (target.window, login.clone(), caller.clone());
+        cx.spawn(async move |cx| {
+            let allowed = ask(cx, window, &login, &caller).await;
+            cx.update_global::<Agents, _>(|agents, _| {
+                let service = &mut agents.service;
+                // Access turned off while the question was up: the answer came for nothing.
+                let allowed = allowed && service.signin_epoch == epoch;
+                if allowed {
+                    service.signin_grants.insert(caller.key.clone(), SystemTime::now());
+                }
+                for waiting in service.signin_asking.remove(&caller.key).unwrap_or_default() {
+                    waiting.try_send(allowed).ok();
+                }
+            });
+        })
+        .detach();
+    }
+    let timer = cx.background_executor().timer(Duration::from_secs_f64(super::ANSWER_TIMEOUT));
+    let (mut timer, mut answer) = (std::pin::pin!(timer), std::pin::pin!(receiver.recv()));
+    std::future::poll_fn(|cx| {
+        if timer.as_mut().poll(cx).is_ready() {
+            std::task::Poll::Ready(false)
+        } else {
+            answer.as_mut().poll(cx).map(|answer| answer == Ok(true))
+        }
+    })
+    .await
+}
+
+/// The question itself. The system's stays up until it is answered.
+#[cfg(any(target_os = "macos", windows))]
+async fn ask(
+    cx: &gpui::AsyncApp,
+    window: gpui::WindowHandle<BrowserWindow>,
+    login: &SavedLogin,
+    caller: &Caller,
+) -> bool {
+    if crate::ui::settings::passwords::check_answers_authentication() {
+        return true;
+    }
+    let reason = tf("browser.agent.signin_reason", &[&caller.title, &login.host()]);
     let (answered, answer) = async_channel::bounded(1);
-    #[cfg(not(target_os = "macos"))]
+    let asked = cx.update(|cx| {
+        window.update(cx, |_, window, _| {
+            let native = crate::platform::native_window(window);
+            openarc_native::settings::authenticate(&reason, native, move |ok| {
+                answered.try_send(ok).ok();
+            });
+        })
+    });
+    if asked.is_err() {
+        return false;
+    }
+    answer.recv().await == Ok(true)
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+async fn ask(
+    cx: &gpui::AsyncApp,
+    window: gpui::WindowHandle<BrowserWindow>,
+    login: &SavedLogin,
+    caller: &Caller,
+) -> bool {
+    use crate::ui::settings::strings::t;
+    let (answered, answer) = async_channel::bounded(1);
     super::ask_in_window(
-        Some(target.window),
-        &title,
-        &detail,
+        Some(window),
+        &tf("browser.agent.signin_prompt", &[&login.username, &login.origin]),
+        &tf("browser.agent.signin_detail", &[&caller.title]),
         &[&t("browser.agent.signin_deny"), &t("browser.agent.signin_allow")],
         cx,
         move |choice| {
             answered.try_send(sign_in_approved(choice)).ok();
         },
     );
-    #[cfg(target_os = "macos")]
-    {
-        let _ = target;
-        let activate = cx.update(|cx| super::windows::engine(cx).is_some_and(|(_, activate)| activate));
-        openarc_native::agent::ask(
-            &title,
-            &detail,
-            None,
-            [&t("browser.agent.signin_allow"), "", &t("browser.agent.signin_deny")],
-            super::ANSWER_TIMEOUT,
-            activate,
-            move |choice| {
-                answered.try_send(choice == openarc_native::agent::Answer::Always).ok();
-            },
-        );
-    }
     answer.recv().await == Ok(true)
+}
+
+#[cfg(any(test, not(any(target_os = "macos", windows))))]
+fn sign_in_approved(choice: Option<usize>) -> bool {
+    choice == Some(1)
 }
 
 // Only check whether the main frame offers an editable sign-in field. No input values cross the bridge.
@@ -369,7 +507,8 @@ fn sign_in_document(value: Value) -> Result<serde_json::Number, String> {
 
 /// The browser fills the password into the main frame after approval. The agent can no longer run scripts
 /// on the filled document.
-pub(super) async fn sign_in(cx: &gpui::AsyncApp, params: &Params) -> Answer {
+pub(super) async fn sign_in(cx: &gpui::AsyncApp, params: &Params, caller: Option<&Caller>) -> Answer {
+    let source = source(params)?;
     let (target, page) = loaded_target(cx, params).await?;
     let origin = password_prompt::origin_of(&target.tab.url).ok_or("Passwords are not available on this page.")?;
     let scope = |cx: &gpui::App| {
@@ -392,31 +531,54 @@ pub(super) async fn sign_in(cx: &gpui::AsyncApp, params: &Params) -> Answer {
         return Err("Passwords are not available on this page.".into());
     }
     let document = sign_in_document(run(cx, page, SIGN_IN_DOCUMENT).await?)?;
-    let login = select_login(saved_logins(cx).await, &origin, text(params, "username"))?;
     let changed = "The page changed while waiting for sign-in approval.";
-    if !still_current() {
-        return Err(changed.into());
-    }
-    if !approve(cx, &target, &login).await {
-        return Err("The person declined this sign-in.".into());
-    }
-    // The prompt and the system store can both yield while the page navigates or the tab is handed off.
+    // The prompt and the stores can all yield while the page navigates or the tab is handed off.
     let same_document = async || {
         still_current()
             && matches!(run(cx, page, SIGN_IN_DOCUMENT).await, Ok(Value::Number(now)) if now == document)
             && still_current()
     };
+    let wanted = text(params, "username");
+    let saved = if source == Source::OnePassword { Vec::new() } else { saved_logins(cx).await };
+    let kept = saved.iter().any(|login| login.origin == origin && wanted.is_none_or(|name| login.username == name));
+    if source == Source::OnePassword && !one_password::available() {
+        return Err(NO_ONE_PASSWORD.into());
+    }
+    let elsewhere = source == Source::OnePassword || (source == Source::Either && !kept && one_password::available());
+    let (username, password) = if elsewhere {
+        // 1Password asks the person itself when it wants to.
+        let found = cx.update(|cx| one_password::for_page(&origin, wanted, cx)).await;
+        let found = found.map_err(|failure| match failure {
+            Failure::NotConnected if source == Source::Either => {
+                format!("No saved sign-in for {origin} in OpenArc. {}", failure.message())
+            }
+            _ => failure.message(),
+        })?;
+        let login = select_one_password(found, &origin)?;
+        if !same_document().await {
+            return Err(changed.into());
+        }
+        cx.update(|cx| one_password::secret(&login, cx)).await.map_err(|failure| failure.message())?
+    } else {
+        let login = select_login(saved, &origin, wanted)?;
+        if !still_current() {
+            return Err(changed.into());
+        }
+        if !approve(cx, &target, &login, caller).await {
+            return Err("The person declined this sign-in.".into());
+        }
+        if !same_document().await {
+            return Err(changed.into());
+        }
+        let password = cx
+            .update(|cx| crate::saved_logins::password(&login, WINDOW_PROFILE, cx))
+            .await
+            .ok_or("The password could not be read.")?;
+        (login.username, password)
+    };
     if !same_document().await {
         return Err(changed.into());
     }
-    let password = cx
-        .update(|cx| crate::saved_logins::password(&login, WINDOW_PROFILE, cx))
-        .await
-        .ok_or("The password could not be read.")?;
-    if !same_document().await {
-        return Err(changed.into());
-    }
-    let username = login.username;
     let filled = cx.update(|cx| {
         target.window.read(cx).is_ok_and(|view| view.agent_fill_password(page, &origin, &username, &password))
     });
@@ -427,7 +589,11 @@ pub(super) async fn sign_in(cx: &gpui::AsyncApp, params: &Params) -> Answer {
     cx.update_global::<Agents, _>(|agents, _| {
         agents.service.sealed.entry(target.tab.id).or_default().insert(document.to_string())
     });
-    Ok(json!({"fillRequestedFor": username, "origin": origin}))
+    let mut answer = json!({"fillRequestedFor": username, "origin": origin});
+    if elsewhere {
+        answer["from"] = "1Password".into();
+    }
+    Ok(answer)
 }
 
 #[cfg(test)]
@@ -447,6 +613,24 @@ mod tests {
         for answer in [None, Some(0), Some(2), Some(usize::MAX)] {
             assert!(!sign_in_approved(answer));
         }
+    }
+
+    #[test]
+    fn a_grant_lasts_a_day_and_not_past_a_clock_set_back() {
+        let at = SystemTime::UNIX_EPOCH + Duration::from_secs(1_798_000_000);
+        assert!(grant_stands(at, at));
+        assert!(grant_stands(at, at + SIGN_IN_GRANT - Duration::from_secs(1)));
+        assert!(!grant_stands(at, at + SIGN_IN_GRANT));
+        assert!(!grant_stands(at, at - Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn names_where_a_sign_in_comes_from() {
+        let of = |from: Value| source(&Params::from_iter([("from".to_owned(), from)]));
+        assert_eq!(source(&Params::new()), Ok(Source::Either));
+        assert_eq!(of(json!("1Password")), Ok(Source::OnePassword));
+        assert_eq!(of(json!("openarc")), Ok(Source::OpenArc));
+        assert!(of(json!("chrome")).is_err());
     }
 
     #[test]

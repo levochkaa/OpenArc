@@ -104,6 +104,11 @@ pub(super) struct Service {
     focus_emulated: HashSet<String>,
     /// Closing the socket invalidates outstanding sign-in approvals, even if it is immediately reopened.
     signin_epoch: u64,
+    /// When the person last let each agent (`Caller::key`) use their saved passwords, for `data::SIGN_IN_GRANT`.
+    /// Kept in memory alone, so it ends with the app.
+    signin_grants: HashMap<String, std::time::SystemTime>,
+    /// Sign-ins waiting for one answer about the same agent.
+    signin_asking: HashMap<String, Vec<async_channel::Sender<bool>>>,
     sealed: HashMap<String, HashSet<String>>,
     sensitive_fields: HashMap<String, HashSet<i64>>,
     callers: HashMap<i32, Caller>,
@@ -124,6 +129,11 @@ impl Service {
 
     pub(super) fn owned_tabs(&self) -> HashSet<String> {
         self.sessions.owned_tabs()
+    }
+
+    /// Asks again before the agent's next sign-in with a saved password.
+    pub(super) fn forget_signins(&mut self, key: &str) {
+        self.signin_grants.remove(key);
     }
 }
 
@@ -220,6 +230,7 @@ pub(super) fn refresh_access(cx: &mut App) {
             if let Some(server) = service.server.take() {
                 log::info!("agent socket at {} closed", server.path().display());
                 service.signin_epoch = service.signin_epoch.wrapping_add(1);
+                service.signin_grants.clear();
                 repl::stop_all(service);
             }
         }
@@ -677,7 +688,7 @@ fn handle<'a>(cx: &'a AsyncApp, method: String, params: Params, caller: Option<C
             "downloads" => data::downloads(cx, &params),
             "download" => data::download(cx, &params).await,
             "logins" => data::logins(cx, &params).await,
-            "signin" => data::sign_in(cx, &params).await,
+            "signin" => data::sign_in(cx, &params, caller).await,
             "logins.add" => data::add_login(cx, &params).await,
             "logins.remove" => data::remove_login(cx, &params).await,
             method if method.starts_with("account.") => account(cx, method, &params).await,

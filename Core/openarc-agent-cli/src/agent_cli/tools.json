@@ -756,10 +756,18 @@
       ]
     },
     {
-      "description" : "Saved sign-ins, names only. Passwords are never returned.",
+      "description" : "Saved sign-ins, names only, from OpenArc or for one site from 1Password. Passwords are never returned.",
       "method" : "logins",
       "name" : "browser_logins",
       "properties" : {
+        "from" : {
+          "description" : "Where to look: openarc or 1password. By default OpenArc's own, then 1Password when it keeps nothing for the site.",
+          "enum" : [
+            "openarc",
+            "1password"
+          ],
+          "type" : "string"
+        },
         "host" : {
           "description" : "Part of a site's name.",
           "type" : "string"
@@ -770,16 +778,24 @@
       ]
     },
     {
-      "description" : "Fill this page's sign-in form with a saved password. The person is asked first, and you never receive the password.",
+      "description" : "Fill this page's sign-in form with a password saved in OpenArc or 1Password. The person may be asked first, and you never receive the password.",
       "method" : "signin",
       "name" : "browser_sign_in",
       "properties" : {
+        "from" : {
+          "description" : "Where to look: openarc or 1password. By default OpenArc's own, then 1Password when it keeps nothing for the site.",
+          "enum" : [
+            "openarc",
+            "1password"
+          ],
+          "type" : "string"
+        },
         "tab" : {
           "description" : "Tab id from browser_tabs. Defaults to your tab: the last you opened or took with browser_here.",
           "type" : "string"
         },
         "username" : {
-          "description" : "Which sign-in, if the site has several.",
+          "description" : "Which sign-in, if the site has several: a username, or a 1Password item's id.",
           "type" : "string"
         }
       },

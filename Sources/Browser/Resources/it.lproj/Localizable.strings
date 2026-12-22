@@ -85,12 +85,13 @@
 "browser.bookmarks.add_current_page" = "Aggiungi segnalibro";
 "browser.bookmarks.remove_current_page" = "Rimuovi segnalibro";
 "browser.settings.agent_access" = "Consenti agli agenti di controllare OpenArc";
-"browser.settings.agent_access_detail" = "I programmi che esegui su questo Mac possono aprire pagine, leggerle e fare clic tramite il comando `openarc` o il suo server MCP. OpenArc te lo chiede la prima volta che ciascun agente si connette. Le password salvate necessitano ogni volta del tuo OK e non vengono mai mostrate al programma. Attivandolo si collega il comando a ~/.local/bin.";
-"browser.settings.agent_access_detail.windows" = "I programmi che esegui su questo computer possono aprire pagine, leggerle e fare clic tramite il comando `openarc` o il suo server MCP. OpenArc ti chiede conferma la prima volta che un agente si connette. Le password salvate richiedono ogni volta il tuo OK e non vengono mai mostrate al programma.";
-"browser.settings.agent_access_detail.linux" = "I programmi che esegui su questo computer possono aprire pagine, leggerle e fare clic tramite il comando `openarc` o il suo server MCP. OpenArc ti chiede conferma la prima volta che un agente si connette. Le password salvate richiedono ogni volta il tuo OK e non vengono mai mostrate al programma.";
+"browser.settings.agent_access_detail" = "I programmi che esegui su questo Mac possono aprire pagine, leggerle e fare clic tramite il comando `openarc` o il suo server MCP. OpenArc te lo chiede la prima volta che ciascun agente si connette. Per le password salvate, OpenArc ti chiede conferma una volta ogni 24 ore per ciascun agente e non vengono mai mostrate al programma. 1Password te lo chiede da sé. Attivandolo si collega il comando a ~/.local/bin.";
+"browser.settings.agent_access_detail.windows" = "I programmi che esegui su questo computer possono aprire pagine, leggerle e fare clic tramite il comando `openarc` o il suo server MCP. OpenArc ti chiede conferma la prima volta che un agente si connette. Per le password salvate, OpenArc ti chiede conferma una volta ogni 24 ore per ciascun agente e non vengono mai mostrate al programma. 1Password te lo chiede da sé.";
+"browser.settings.agent_access_detail.linux" = "I programmi che esegui su questo computer possono aprire pagine, leggerle e fare clic tramite il comando `openarc` o il suo server MCP. OpenArc ti chiede conferma la prima volta che un agente si connette. Per le password salvate, OpenArc ti chiede conferma una volta ogni 24 ore per ciascun agente e non vengono mai mostrate al programma. 1Password te lo chiede da sé.";
 "browser.settings.agents_section" = "Agenti";
 "browser.agent.signin_prompt" = "Accedi a %2$@ come %1$@?";
-"browser.agent.signin_detail" = "Un agente chiede di accedere con questa password salvata. OpenArc lo compila e l'agente non lo vede mai.";
+"browser.agent.signin_detail" = "Un agente chiede di accedere con questa password salvata. OpenArc lo compila e l'agente non lo vede mai. Dopodiché, %@ potrà usare le tue password salvate per 24 ore senza chiedere di nuovo.";
+"browser.agent.signin_reason" = "consentire a %1$@ di accedere a %2$@ e di usare le tue password salvate per 24 ore";
 "browser.agent.signin_allow" = "Accedi";
 "browser.agent.presence_stop" = "Interrompi";
 "browser.agent.presence_title" = "%@ sta usando OpenArc";

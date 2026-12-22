@@ -85,12 +85,13 @@
 "browser.bookmarks.add_current_page" = "Dodaj zaznamek";
 "browser.bookmarks.remove_current_page" = "Odstrani zaznamek";
 "browser.settings.agent_access" = "Naj agenti nadzorujejo OpenArc";
-"browser.settings.agent_access_detail" = "Programi, ki jih zaženete na tem Macu, lahko z ukazom `openarc` ali njegovim strežnikom MCP odpirajo strani, jih berejo in klikajo po njih. OpenArc vas vpraša, ko se posamezen agent prvič poveže. Shranjena gesla vsakič potrebujejo vašo odobritev in programu niso nikoli prikazana. Ko to vklopite, se ukaz poveže v ~/.local/bin.";
-"browser.settings.agent_access_detail.windows" = "Programi, ki jih zaženete v tem računalniku, lahko z ukazom `openarc` ali njegovim strežnikom MCP odpirajo strani, jih berejo in klikajo po njih. OpenArc vas vpraša, ko se posamezen agent prvič poveže. Shranjena gesla vsakič potrebujejo vašo odobritev in programu niso nikoli prikazana.";
-"browser.settings.agent_access_detail.linux" = "Programi, ki jih zaženete v tem računalniku, lahko z ukazom `openarc` ali njegovim strežnikom MCP odpirajo strani, jih berejo in klikajo po njih. OpenArc vas vpraša, ko se posamezen agent prvič poveže. Shranjena gesla vsakič potrebujejo vašo odobritev in programu niso nikoli prikazana.";
+"browser.settings.agent_access_detail" = "Programi, ki jih zaženete na tem Macu, lahko z ukazom `openarc` ali njegovim strežnikom MCP odpirajo strani, jih berejo in klikajo po njih. OpenArc vas vpraša, ko se posamezen agent prvič poveže. Za shranjena gesla vas OpenArc vpraša enkrat na 24 ur za vsakega agenta in programu niso nikoli prikazana. 1Password vas vpraša sam. Ko to vklopite, se ukaz poveže v ~/.local/bin.";
+"browser.settings.agent_access_detail.windows" = "Programi, ki jih zaženete v tem računalniku, lahko z ukazom `openarc` ali njegovim strežnikom MCP odpirajo strani, jih berejo in klikajo po njih. OpenArc vas vpraša, ko se posamezen agent prvič poveže. Za shranjena gesla vas OpenArc vpraša enkrat na 24 ur za vsakega agenta in programu niso nikoli prikazana. 1Password vas vpraša sam.";
+"browser.settings.agent_access_detail.linux" = "Programi, ki jih zaženete v tem računalniku, lahko z ukazom `openarc` ali njegovim strežnikom MCP odpirajo strani, jih berejo in klikajo po njih. OpenArc vas vpraša, ko se posamezen agent prvič poveže. Za shranjena gesla vas OpenArc vpraša enkrat na 24 ur za vsakega agenta in programu niso nikoli prikazana. 1Password vas vpraša sam.";
 "browser.settings.agents_section" = "Agenti";
 "browser.agent.signin_prompt" = "Prijavite se v %2$@ kot %1$@?";
-"browser.agent.signin_detail" = "Agent zahteva prijavo s tem shranjenim geslom. OpenArc ga izpolni in agent ga nikoli ne vidi.";
+"browser.agent.signin_detail" = "Agent zahteva prijavo s tem shranjenim geslom. OpenArc ga izpolni in agent ga nikoli ne vidi. Nato lahko %@ 24 ur uporablja vaša shranjena gesla brez ponovnega vprašanja.";
+"browser.agent.signin_reason" = "dovoliti, da se %1$@ prijavi v %2$@ in 24 ur uporablja vaša shranjena gesla";
 "browser.agent.signin_allow" = "Prijava";
 "browser.agent.presence_stop" = "Ustavi";
 "browser.agent.presence_title" = "%@ uporablja OpenArc";

@@ -85,12 +85,13 @@
 "browser.bookmarks.add_current_page" = "Afegeix un marcador";
 "browser.bookmarks.remove_current_page" = "Elimina el marcador";
 "browser.settings.agent_access" = "Deixeu que els agents controlin OpenArc";
-"browser.settings.agent_access_detail" = "Els programes que executeu en aquest Mac poden obrir pàgines, llegir-les i fer-hi clic mitjançant l'ordre `openarc` o el seu servidor MCP. OpenArc us demana permís la primera vegada que es connecta cada agent. Les contrasenyes desades necessiten el vostre permís cada vegada i no es mostren mai al programa. Activar-ho enllaça l'ordre a ~/.local/bin.";
-"browser.settings.agent_access_detail.windows" = "Els programes que executeu en aquest ordinador poden obrir pàgines, llegir-les i fer-hi clic mitjançant l'ordre `openarc` o el seu servidor MCP. OpenArc us demana permís la primera vegada que es connecta cada agent. Les contrasenyes desades necessiten el vostre permís cada vegada i no es mostren mai al programa.";
-"browser.settings.agent_access_detail.linux" = "Els programes que executeu en aquest ordinador poden obrir pàgines, llegir-les i fer-hi clic mitjançant l'ordre `openarc` o el seu servidor MCP. OpenArc us demana permís la primera vegada que es connecta cada agent. Les contrasenyes desades necessiten el vostre permís cada vegada i no es mostren mai al programa.";
+"browser.settings.agent_access_detail" = "Els programes que executeu en aquest Mac poden obrir pàgines, llegir-les i fer-hi clic mitjançant l'ordre `openarc` o el seu servidor MCP. OpenArc us demana permís la primera vegada que es connecta cada agent. Per a les contrasenyes desades, l'OpenArc us demana permís un cop cada 24 hores per a cada agent, i no es mostren mai al programa. L'1Password us ho demana ell mateix. Activar-ho enllaça l'ordre a ~/.local/bin.";
+"browser.settings.agent_access_detail.windows" = "Els programes que executeu en aquest ordinador poden obrir pàgines, llegir-les i fer-hi clic mitjançant l'ordre `openarc` o el seu servidor MCP. OpenArc us demana permís la primera vegada que es connecta cada agent. Per a les contrasenyes desades, l'OpenArc us demana permís un cop cada 24 hores per a cada agent, i no es mostren mai al programa. L'1Password us ho demana ell mateix.";
+"browser.settings.agent_access_detail.linux" = "Els programes que executeu en aquest ordinador poden obrir pàgines, llegir-les i fer-hi clic mitjançant l'ordre `openarc` o el seu servidor MCP. OpenArc us demana permís la primera vegada que es connecta cada agent. Per a les contrasenyes desades, l'OpenArc us demana permís un cop cada 24 hores per a cada agent, i no es mostren mai al programa. L'1Password us ho demana ell mateix.";
 "browser.settings.agents_section" = "Agents";
 "browser.agent.signin_prompt" = "Inicieu la sessió a %2$@ com a %1$@?";
-"browser.agent.signin_detail" = "Un agent demana que iniciï la sessió amb aquesta contrasenya desada. L'OpenArc l'omple i l'agent mai el veu.";
+"browser.agent.signin_detail" = "Un agent demana que iniciï la sessió amb aquesta contrasenya desada. L'OpenArc l'omple i l'agent mai el veu. Després, %@ podrà utilitzar les contrasenyes desades durant 24 hores sense tornar a preguntar.";
+"browser.agent.signin_reason" = "permetre que %1$@ iniciï la sessió a %2$@ i utilitzi les contrasenyes desades durant 24 hores";
 "browser.agent.signin_allow" = "Inicia la sessió";
 "browser.agent.presence_stop" = "Atura";
 "browser.agent.presence_title" = "%@ està utilitzant OpenArc";

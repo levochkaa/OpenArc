@@ -85,12 +85,13 @@
 "browser.bookmarks.add_current_page" = "Tilføj bogmærke";
 "browser.bookmarks.remove_current_page" = "Fjern bogmærke";
 "browser.settings.agent_access" = "Lad agenter styre OpenArc";
-"browser.settings.agent_access_detail" = "Programmer, du kører på denne Mac, kan åbne sider, læse dem og klikke på dem via kommandoen `openarc` eller dens MCP-server. OpenArc spørger dig, første gang en agent opretter forbindelse. Gemte adgangskoder kræver din godkendelse hver gang, og de vises aldrig for programmet. Når du slår dette til, oprettes der et link til kommandoen i ~/.local/bin.";
-"browser.settings.agent_access_detail.windows" = "Programmer, du kører på denne computer, kan åbne sider, læse dem og klikke på dem via kommandoen `openarc` eller dens MCP-server. OpenArc spørger dig, første gang en agent opretter forbindelse. Gemte adgangskoder kræver din godkendelse hver gang, og de vises aldrig for programmet.";
-"browser.settings.agent_access_detail.linux" = "Programmer, du kører på denne computer, kan åbne sider, læse dem og klikke på dem via kommandoen `openarc` eller dens MCP-server. OpenArc spørger dig, første gang en agent opretter forbindelse. Gemte adgangskoder kræver din godkendelse hver gang, og de vises aldrig for programmet.";
+"browser.settings.agent_access_detail" = "Programmer, du kører på denne Mac, kan åbne sider, læse dem og klikke på dem via kommandoen `openarc` eller dens MCP-server. OpenArc spørger dig, første gang en agent opretter forbindelse. Ved gemte adgangskoder spørger OpenArc dig én gang i døgnet for hver agent, og de vises aldrig for programmet. 1Password spørger dig selv. Når du slår dette til, oprettes der et link til kommandoen i ~/.local/bin.";
+"browser.settings.agent_access_detail.windows" = "Programmer, du kører på denne computer, kan åbne sider, læse dem og klikke på dem via kommandoen `openarc` eller dens MCP-server. OpenArc spørger dig, første gang en agent opretter forbindelse. Ved gemte adgangskoder spørger OpenArc dig én gang i døgnet for hver agent, og de vises aldrig for programmet. 1Password spørger dig selv.";
+"browser.settings.agent_access_detail.linux" = "Programmer, du kører på denne computer, kan åbne sider, læse dem og klikke på dem via kommandoen `openarc` eller dens MCP-server. OpenArc spørger dig, første gang en agent opretter forbindelse. Ved gemte adgangskoder spørger OpenArc dig én gang i døgnet for hver agent, og de vises aldrig for programmet. 1Password spørger dig selv.";
 "browser.settings.agents_section" = "Agenter";
 "browser.agent.signin_prompt" = "Vil du logge ind på %2$@ som %1$@?";
-"browser.agent.signin_detail" = "En agent beder om at logge ind med denne gemte adgangskode. OpenArc udfylder det, og agenten ser det aldrig.";
+"browser.agent.signin_detail" = "En agent beder om at logge ind med denne gemte adgangskode. OpenArc udfylder det, og agenten ser det aldrig. Derefter kan %@ bruge dine gemte adgangskoder i 24 timer uden at spørge igen.";
+"browser.agent.signin_reason" = "lade %1$@ logge ind på %2$@ og bruge dine gemte adgangskoder i 24 timer";
 "browser.agent.signin_allow" = "Log ind";
 "browser.agent.presence_stop" = "Stop";
 "browser.agent.presence_title" = "%@ bruger OpenArc";

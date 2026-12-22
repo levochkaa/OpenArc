@@ -85,12 +85,13 @@
 "browser.bookmarks.add_current_page" = "Lisää kirjanmerkki";
 "browser.bookmarks.remove_current_page" = "Poista kirjanmerkki";
 "browser.settings.agent_access" = "Anna agenttien hallita OpenArcia";
-"browser.settings.agent_access_detail" = "Tässä Macissa suorittamasi ohjelmat voivat avata sivuja, lukea niitä ja napsauttaa niitä `openarc`-komennon tai sen MCP-palvelimen kautta. OpenArc kysyy sinulta, kun agentti muodostaa yhteyden ensimmäisen kerran. Tallennetut salasanat vaativat hyväksyntäsi joka kerta, eikä niitä koskaan näytetä ohjelmalle. Tämän ottaminen käyttöön linkittää komennon kansioon ~/.local/bin.";
-"browser.settings.agent_access_detail.windows" = "Tällä tietokoneella suorittamasi ohjelmat voivat avata sivuja, lukea niitä ja napsauttaa niitä `openarc`-komennon tai sen MCP-palvelimen kautta. OpenArc kysyy sinulta, kun agentti muodostaa yhteyden ensimmäisen kerran. Tallennetut salasanat vaativat hyväksyntäsi joka kerta, eikä niitä koskaan näytetä ohjelmalle.";
-"browser.settings.agent_access_detail.linux" = "Tällä tietokoneella suorittamasi ohjelmat voivat avata sivuja, lukea niitä ja napsauttaa niitä `openarc`-komennon tai sen MCP-palvelimen kautta. OpenArc kysyy sinulta, kun agentti muodostaa yhteyden ensimmäisen kerran. Tallennetut salasanat vaativat hyväksyntäsi joka kerta, eikä niitä koskaan näytetä ohjelmalle.";
+"browser.settings.agent_access_detail" = "Tässä Macissa suorittamasi ohjelmat voivat avata sivuja, lukea niitä ja napsauttaa niitä `openarc`-komennon tai sen MCP-palvelimen kautta. OpenArc kysyy sinulta, kun agentti muodostaa yhteyden ensimmäisen kerran. Tallennetuista salasanoista OpenArc kysyy sinulta kerran 24 tunnissa jokaisen agentin kohdalla, eikä niitä koskaan näytetä ohjelmalle. 1Password kysyy sinulta itse. Tämän ottaminen käyttöön linkittää komennon kansioon ~/.local/bin.";
+"browser.settings.agent_access_detail.windows" = "Tällä tietokoneella suorittamasi ohjelmat voivat avata sivuja, lukea niitä ja napsauttaa niitä `openarc`-komennon tai sen MCP-palvelimen kautta. OpenArc kysyy sinulta, kun agentti muodostaa yhteyden ensimmäisen kerran. Tallennetuista salasanoista OpenArc kysyy sinulta kerran 24 tunnissa jokaisen agentin kohdalla, eikä niitä koskaan näytetä ohjelmalle. 1Password kysyy sinulta itse.";
+"browser.settings.agent_access_detail.linux" = "Tällä tietokoneella suorittamasi ohjelmat voivat avata sivuja, lukea niitä ja napsauttaa niitä `openarc`-komennon tai sen MCP-palvelimen kautta. OpenArc kysyy sinulta, kun agentti muodostaa yhteyden ensimmäisen kerran. Tallennetuista salasanoista OpenArc kysyy sinulta kerran 24 tunnissa jokaisen agentin kohdalla, eikä niitä koskaan näytetä ohjelmalle. 1Password kysyy sinulta itse.";
 "browser.settings.agents_section" = "Agentit";
 "browser.agent.signin_prompt" = "Kirjaudu sisään %2$@ nimellä %1$@?";
-"browser.agent.signin_detail" = "Edustaja pyytää kirjautumaan sisään tällä tallennetulla salasanalla. OpenArc täyttää sen, eikä agentti koskaan näe sitä.";
+"browser.agent.signin_detail" = "Edustaja pyytää kirjautumaan sisään tällä tallennetulla salasanalla. OpenArc täyttää sen, eikä agentti koskaan näe sitä. Sen jälkeen %@ voi käyttää tallennettuja salasanojasi 24 tunnin ajan kysymättä uudelleen.";
+"browser.agent.signin_reason" = "antaa agentin %1$@ kirjautua sivustolle %2$@ ja käyttää tallennettuja salasanojasi 24 tunnin ajan";
 "browser.agent.signin_allow" = "Kirjaudu sisään";
 "browser.agent.presence_stop" = "Pysäytä";
 "browser.agent.presence_title" = "%@ käyttää OpenArcia";

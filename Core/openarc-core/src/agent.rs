@@ -884,6 +884,7 @@ pub fn maximum_length() -> u32 {
 pub mod caller;
 pub mod html_read;
 pub mod input;
+pub mod one_password;
 pub mod report;
 pub mod sessions;
 

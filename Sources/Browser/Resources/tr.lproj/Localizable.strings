@@ -85,12 +85,13 @@
 "browser.bookmarks.add_current_page" = "Yer İşareti Ekle";
 "browser.bookmarks.remove_current_page" = "Yer İşaretini Kaldır";
 "browser.settings.agent_access" = "Temsilcilerin OpenArc'ı kontrol etmesine izin verin";
-"browser.settings.agent_access_detail" = "Bu Mac'te çalıştırdığınız programlar, `openarc` komutu veya onun MCP sunucusu aracılığıyla sayfaları açabilir, okuyabilir ve tıklayabilir. OpenArc, her aracı ilk kez bağlandığında size sorar. Kayıtlı şifreler için her seferinde onayınız gerekir ve bunlar programa asla gösterilmez. Bunu açmak, komutu ~/.local/bin klasörüne bağlar.";
-"browser.settings.agent_access_detail.windows" = "Bu bilgisayarda çalıştırdığınız programlar, `openarc` komutu veya onun MCP sunucusu aracılığıyla sayfaları açabilir, okuyabilir ve tıklayabilir. OpenArc, her aracı ilk kez bağlandığında size sorar. Kayıtlı şifreler için her seferinde onayınız gerekir ve bunlar programa asla gösterilmez.";
-"browser.settings.agent_access_detail.linux" = "Bu bilgisayarda çalıştırdığınız programlar, `openarc` komutu veya onun MCP sunucusu aracılığıyla sayfaları açabilir, okuyabilir ve tıklayabilir. OpenArc, her aracı ilk kez bağlandığında size sorar. Kayıtlı şifreler için her seferinde onayınız gerekir ve bunlar programa asla gösterilmez.";
+"browser.settings.agent_access_detail" = "Bu Mac'te çalıştırdığınız programlar, `openarc` komutu veya onun MCP sunucusu aracılığıyla sayfaları açabilir, okuyabilir ve tıklayabilir. OpenArc, her aracı ilk kez bağlandığında size sorar. Kayıtlı şifreler için OpenArc size her aracı için 24 saatte bir kez sorar ve bunlar programa asla gösterilmez. 1Password size kendisi sorar. Bunu açmak, komutu ~/.local/bin klasörüne bağlar.";
+"browser.settings.agent_access_detail.windows" = "Bu bilgisayarda çalıştırdığınız programlar, `openarc` komutu veya onun MCP sunucusu aracılığıyla sayfaları açabilir, okuyabilir ve tıklayabilir. OpenArc, her aracı ilk kez bağlandığında size sorar. Kayıtlı şifreler için OpenArc size her aracı için 24 saatte bir kez sorar ve bunlar programa asla gösterilmez. 1Password size kendisi sorar.";
+"browser.settings.agent_access_detail.linux" = "Bu bilgisayarda çalıştırdığınız programlar, `openarc` komutu veya onun MCP sunucusu aracılığıyla sayfaları açabilir, okuyabilir ve tıklayabilir. OpenArc, her aracı ilk kez bağlandığında size sorar. Kayıtlı şifreler için OpenArc size her aracı için 24 saatte bir kez sorar ve bunlar programa asla gösterilmez. 1Password size kendisi sorar.";
 "browser.settings.agents_section" = "Aracılar";
 "browser.agent.signin_prompt" = "%2$@'de %1$@ olarak oturum açılsın mı?";
-"browser.agent.signin_detail" = "Bir temsilci bu kayıtlı şifreyle oturum açmak istiyor. OpenArc onu doldurur ve temsilci onu asla görmez.";
+"browser.agent.signin_detail" = "Bir temsilci bu kayıtlı şifreyle oturum açmak istiyor. OpenArc onu doldurur ve temsilci onu asla görmez. Bundan sonra %@, 24 saat boyunca yeniden sormadan kayıtlı şifrelerinizi kullanabilir.";
+"browser.agent.signin_reason" = "%1$@ için %2$@ oturumu açmaya ve kayıtlı şifrelerinizi 24 saat kullanmaya izin vermek";
 "browser.agent.signin_allow" = "Oturum aç";
 "browser.agent.presence_stop" = "Durdur";
 "browser.agent.presence_title" = "%@ OpenArc kullanıyor";

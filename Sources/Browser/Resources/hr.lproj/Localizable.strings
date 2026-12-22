@@ -85,12 +85,13 @@
 "browser.bookmarks.add_current_page" = "Dodaj oznaku";
 "browser.bookmarks.remove_current_page" = "Ukloni oznaku";
 "browser.settings.agent_access" = "Let agents control OpenArc";
-"browser.settings.agent_access_detail" = "Programi koje pokrećete na ovom Macu mogu otvarati stranice, čitati ih i klikati po njima putem naredbe `openarc` ili njezina MCP poslužitelja. OpenArc vas pita kada se pojedini agent prvi put poveže. Spremljene lozinke svaki put trebaju vaše odobrenje i nikad se ne prikazuju programu. Uključivanjem ove opcije naredba se povezuje u ~/.local/bin.";
-"browser.settings.agent_access_detail.windows" = "Programi koje pokrećete na ovom računalu mogu otvarati stranice, čitati ih i klikati po njima putem naredbe `openarc` ili njezina MCP poslužitelja. OpenArc vas pita kada se pojedini agent prvi put poveže. Spremljene lozinke svaki put trebaju vaše odobrenje i nikad se ne prikazuju programu.";
-"browser.settings.agent_access_detail.linux" = "Programi koje pokrećete na ovom računalu mogu otvarati stranice, čitati ih i klikati po njima putem naredbe `openarc` ili njezina MCP poslužitelja. OpenArc vas pita kada se pojedini agent prvi put poveže. Spremljene lozinke svaki put trebaju vaše odobrenje i nikad se ne prikazuju programu.";
+"browser.settings.agent_access_detail" = "Programi koje pokrećete na ovom Macu mogu otvarati stranice, čitati ih i klikati po njima putem naredbe `openarc` ili njezina MCP poslužitelja. OpenArc vas pita kada se pojedini agent prvi put poveže. Za spremljene lozinke OpenArc vas pita jednom u 24 sata za svakog agenta i nikad se ne prikazuju programu. 1Password vas pita sam. Uključivanjem ove opcije naredba se povezuje u ~/.local/bin.";
+"browser.settings.agent_access_detail.windows" = "Programi koje pokrećete na ovom računalu mogu otvarati stranice, čitati ih i klikati po njima putem naredbe `openarc` ili njezina MCP poslužitelja. OpenArc vas pita kada se pojedini agent prvi put poveže. Za spremljene lozinke OpenArc vas pita jednom u 24 sata za svakog agenta i nikad se ne prikazuju programu. 1Password vas pita sam.";
+"browser.settings.agent_access_detail.linux" = "Programi koje pokrećete na ovom računalu mogu otvarati stranice, čitati ih i klikati po njima putem naredbe `openarc` ili njezina MCP poslužitelja. OpenArc vas pita kada se pojedini agent prvi put poveže. Za spremljene lozinke OpenArc vas pita jednom u 24 sata za svakog agenta i nikad se ne prikazuju programu. 1Password vas pita sam.";
 "browser.settings.agents_section" = "Agenti";
 "browser.agent.signin_prompt" = "Prijavite se na %2$@ kao %1$@?";
-"browser.agent.signin_detail" = "Agent traži prijavu s ovom spremljenom lozinkom. OpenArc ga ispunjava, a agent ga nikad ne vidi.";
+"browser.agent.signin_detail" = "Agent traži prijavu s ovom spremljenom lozinkom. OpenArc ga ispunjava, a agent ga nikad ne vidi. Nakon toga %@ može 24 sata koristiti vaše spremljene lozinke bez ponovnog pitanja.";
+"browser.agent.signin_reason" = "dopustiti da se %1$@ prijavi na %2$@ i 24 sata koristi vaše spremljene lozinke";
 "browser.agent.signin_allow" = "Prijava";
 "browser.agent.presence_stop" = "Zaustavi";
 "browser.agent.presence_title" = "%@ koristi OpenArc";

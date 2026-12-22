@@ -85,12 +85,13 @@
 "browser.bookmarks.add_current_page" = "Voeg bladwijzer toe";
 "browser.bookmarks.remove_current_page" = "Bladwijzer verwijderen";
 "browser.settings.agent_access" = "Laat agenten OpenArc besturen";
-"browser.settings.agent_access_detail" = "Programma's die u op deze Mac uitvoert, kunnen via de opdracht `openarc` of de bijbehorende MCP-server pagina's openen, lezen en erop klikken. OpenArc vraagt het u de eerste keer dat een agent verbinding maakt. Voor opgeslagen wachtwoorden is elke keer uw toestemming nodig, en ze worden nooit aan het programma getoond. Als u dit inschakelt, wordt in ~/.local/bin een koppeling naar de opdracht gemaakt.";
-"browser.settings.agent_access_detail.windows" = "Programma's die u op deze computer uitvoert, kunnen via de opdracht `openarc` of de bijbehorende MCP-server pagina's openen, lezen en erop klikken. OpenArc vraagt het u de eerste keer dat een agent verbinding maakt. Voor opgeslagen wachtwoorden is elke keer uw toestemming nodig, en ze worden nooit aan het programma getoond.";
-"browser.settings.agent_access_detail.linux" = "Programma's die u op deze computer uitvoert, kunnen via de opdracht `openarc` of de bijbehorende MCP-server pagina's openen, lezen en erop klikken. OpenArc vraagt het u de eerste keer dat een agent verbinding maakt. Voor opgeslagen wachtwoorden is elke keer uw toestemming nodig, en ze worden nooit aan het programma getoond.";
+"browser.settings.agent_access_detail" = "Programma's die u op deze Mac uitvoert, kunnen via de opdracht `openarc` of de bijbehorende MCP-server pagina's openen, lezen en erop klikken. OpenArc vraagt het u de eerste keer dat een agent verbinding maakt. Voor opgeslagen wachtwoorden vraagt OpenArc u per agent eens per 24 uur om toestemming, en ze worden nooit aan het programma getoond. 1Password vraagt het u zelf. Als u dit inschakelt, wordt in ~/.local/bin een koppeling naar de opdracht gemaakt.";
+"browser.settings.agent_access_detail.windows" = "Programma's die u op deze computer uitvoert, kunnen via de opdracht `openarc` of de bijbehorende MCP-server pagina's openen, lezen en erop klikken. OpenArc vraagt het u de eerste keer dat een agent verbinding maakt. Voor opgeslagen wachtwoorden vraagt OpenArc u per agent eens per 24 uur om toestemming, en ze worden nooit aan het programma getoond. 1Password vraagt het u zelf.";
+"browser.settings.agent_access_detail.linux" = "Programma's die u op deze computer uitvoert, kunnen via de opdracht `openarc` of de bijbehorende MCP-server pagina's openen, lezen en erop klikken. OpenArc vraagt het u de eerste keer dat een agent verbinding maakt. Voor opgeslagen wachtwoorden vraagt OpenArc u per agent eens per 24 uur om toestemming, en ze worden nooit aan het programma getoond. 1Password vraagt het u zelf.";
 "browser.settings.agents_section" = "Agenten";
 "browser.agent.signin_prompt" = "Aanmelden bij %2$@ als %1$@?";
-"browser.agent.signin_detail" = "Een agent vraagt om in te loggen met dit opgeslagen wachtwoord. OpenArc vult het in en de agent ziet het nooit.";
+"browser.agent.signin_detail" = "Een agent vraagt om in te loggen met dit opgeslagen wachtwoord. OpenArc vult het in en de agent ziet het nooit. Daarna kan %@ 24 uur lang uw opgeslagen wachtwoorden gebruiken zonder het opnieuw te vragen.";
+"browser.agent.signin_reason" = "%1$@ te laten inloggen bij %2$@ en 24 uur uw opgeslagen wachtwoorden te laten gebruiken";
 "browser.agent.signin_allow" = "Inloggen";
 "browser.agent.presence_stop" = "Stop";
 "browser.agent.presence_title" = "%@ gebruikt OpenArc";

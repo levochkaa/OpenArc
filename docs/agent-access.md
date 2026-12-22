@@ -16,8 +16,8 @@ An agent's commands carry its session: `OPENARC_SESSION`, else its coding agent'
 
 The first time a program connects, OpenArc asks the person: "Let “Claude Code in Terminal” use OpenArc?" with Allow, Allow Once and Don't Allow, naming the agent and the app it runs in as the pill below does. Allow is remembered by the agent and its app's bundle id and listed in Settings > Advanced > Agents, each with Forget; Allow Once lasts while that process runs, and Don't Allow refuses that process until it exits. Requests wait for the answer; one left unanswered for 2 minutes is refused and asked again next time. The AppKit question sits over an existing browser window without activating the app or taking keyboard focus. If no window is available, the request fails. Let agents in without asking skips it, as `script/smoke_test.sh` presets.
 
-The AppKit prompt has no keyboard focus. Choose Allow or Allow Once explicitly to grant access. On macOS, using a
-saved login also requires an explicit choice.
+The AppKit prompt has no keyboard focus. Choose Allow or Allow Once explicitly to grant access. Using a saved login is
+a separate question ([Passwords](#passwords)).
 
 While an agent clicks, types or otherwise acts in a page, that window shows a pill beside the address when there is room, or over the page, naming it, such as "Claude Code in Terminal is using OpenArc", with the app's icon and Stop. It fades 4 seconds after the last action; reading pages and listing tabs don't show it. Stop turns Settings > Let agents control OpenArc off, which closes the socket and every agent's connection until the person turns it on again. The name comes from the processes between the socket's client (`LOCAL_PEERPID`) and launchd: the first known coding agent among them (`Core/openarc-core/src/agent/caller.rs`) and the outermost app bundle, skipping the `openarc` tool itself, which lives in OpenArc's bundle.
 
@@ -110,9 +110,32 @@ The browser tools include `browser_snapshot`, `browser_click`, `browser_history`
 
 ## Passwords
 
-On macOS, Windows and Linux, desktop agents use the Default profile's saved sign-ins in the same store as Settings → Passwords. The headless Linux service keeps a separate profile store. `openarc logins` returns only sites and usernames. On Chromium and Ladybird, `openarc signin` checks for an editable password field in the main frame. Its `fillRequestedFor` result confirms dispatch to the engine. Only the site can confirm a successful sign-in. Each desktop `openarc signin` requires a separate decision for the account and exact origin, including the scheme and port. Return and Escape decline. A missing window or a timeout also declines.
+On macOS, Windows and Linux, desktop agents use the Default profile's saved sign-ins in the same store as Settings → Passwords. The headless Linux service keeps a separate profile store. `openarc logins` returns only sites and usernames. On Chromium and Ladybird, `openarc signin` checks for an editable password field in the main frame. Its `fillRequestedFor` result confirms dispatch to the engine. Only the site can confirm a successful sign-in. An agent's first `openarc signin` with a password OpenArc keeps asks the person to prove it is them: Touch ID or the Mac's password, or Windows Hello; Linux shows a dialog instead, where Return and Escape decline. The question names the agent and the site. After it that agent, remembered as for its first connection, fills OpenArc's saved passwords for 24 hours without another question. Each agent is asked about on its own. The day ends early when OpenArc quits, when agent access or the pill's Stop turns agents off, and with Forget in Settings. A missing window or 2 minutes without an answer declines; the system's question stays on screen, the agent's next tries join it, and a late yes counts for them (`approve` in `agent/service/data.rs`). A saved sign-in still goes only to its exact origin, including the scheme and port.
 
 The browser checks the window, tab, profile, owner, address and document before reading a password and again before filling the main frame. Changing the page, handing off the tab or stopping the agent server cancels the request. Chromium and Ladybird check the current origin at the point of filling. The agent receives only the account name and origin. A one-time grant to control the browser applies to the requesting process, including when another process asks at the same time. Scripts through `eval` stay refused on the filled document, including after a fragment change, and `open` and `navigate` refuse `javascript:` addresses.
+
+### 1Password
+
+When OpenArc keeps nothing for a site, `signin` and `logins <host>` look in the person's 1Password; `--from 1password`
+goes there at once and `--from openarc` never does. `logins` without a host lists OpenArc's own alone. This needs
+1Password's command line, [`op`](https://www.1password.dev/cli/get-started), and Integrate with 1Password CLI turned on
+in the 1Password app under Settings > Developer. A build without either behaves as before.
+
+1Password asks for approval itself, naming OpenArc, and OpenArc adds no question and remembers nothing. By
+[its rules](https://www.1password.dev/cli/app-integration-security) an approval lasts until 10 minutes pass without use,
+12 hours at most, and ends when 1Password locks. It covers OpenArc as a whole: while it lasts, every agent the person
+let into OpenArc can sign in from 1Password. With several accounts each is asked about on its own, those approved
+already first, and the search stops at the first with a match.
+
+An item goes to a page on the host of one of its websites, or below it: `example.com` covers `login.example.com`, not
+the other way round, and a public suffix covers nothing (`core::agent::one_password`). The port must match, and a page
+without TLS needs a website saved as `http://`, or localhost. `op` does not say when an item is limited to its exact
+domain, so keep that in mind for sites whose subdomains belong to others. Several matches are listed with their ids,
+and `signin <id>` picks one. The checks of the page before the fill are the same as for OpenArc's own passwords. The
+password passes through OpenArc's memory from `op` to the page and is kept nowhere.
+
+On a machine without a display nobody can answer 1Password, so there it is used only with a service account's token in
+the service's environment, `OP_SERVICE_ACCOUNT_TOKEN`, limited to the vaults the token was given.
 
 The text outlines omit values of recognized sensitive fields, including passwords
 and inputs marked for one-time codes and card numbers. An input already seen as

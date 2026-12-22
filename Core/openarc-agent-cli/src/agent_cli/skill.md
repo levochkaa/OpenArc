@@ -51,7 +51,9 @@ enough. Refs stay valid on the same page.
   For repeated entries, map one full record to the live fields, then batch its edits.
   Verify the saved result and read `form` again before starting the next record.
 - Passwords: `openarc logins example.com` lists names only. `openarc signin [username]`
-  asks the person, then OpenArc types the password. You never receive it, and `eval`
+  has OpenArc type the password, its own or the one in the person's 1Password. The person
+  may have to confirm with Touch ID first: tell them, and don't repeat a declined request.
+  You never receive the password, and `eval`
   stays off on the filled document. Never pass a password through the shell or clipboard.
   For a passkey, CAPTCHA, Touch ID or a one-time code, stop for the person. Never use
   computer controls to approve access or sign-in. Check the account after they finish.

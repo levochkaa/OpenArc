@@ -254,7 +254,8 @@ fn parse(arguments: &[String]) -> Result<(String, Map<String, Value>, bool), Str
             "--no-changes" => {
                 params.insert("changes".into(), false.into());
             }
-            "--color" | "--element" | "--format" | "--icon" | "--limit" | "--profile" | "--quality" | "--title" => {
+            "--color" | "--element" | "--format" | "--from" | "--icon" | "--limit" | "--profile" | "--quality"
+            | "--title" => {
                 index += 1;
                 let value = arguments.get(index).ok_or_else(|| format!("{argument} needs a value."))?;
                 match argument {
@@ -1411,6 +1412,16 @@ mod tests {
         );
         let reply: Value = serde_json::from_str(&mcp_tool_reply("1".into(), steps.to_string(), false)).unwrap();
         assert!(reply["result"]["content"][0]["text"].as_str().unwrap().starts_with("[1] click @e1"));
+    }
+
+    #[test]
+    fn a_sign_in_may_name_its_source() {
+        let (method, params, _) = parse(&["signin".into(), "ada".into(), "--from".into(), "1password".into()]).unwrap();
+        assert_eq!(
+            (method.as_str(), &params["username"], &params["from"]),
+            ("signin", &"ada".into(), &"1password".into())
+        );
+        assert!(parse(&["logins".into(), "--from".into()]).is_err());
     }
 
     #[test]

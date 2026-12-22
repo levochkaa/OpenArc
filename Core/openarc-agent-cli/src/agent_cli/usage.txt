@@ -59,7 +59,11 @@ the new page's controls after a navigation; --no-changes leaves that out
 
 Sign-ins
   logins [host]            Saved sign-ins, without passwords
-  signin [username]        Fill the saved password for this page; OpenArc asks you first
+  signin [username]        Fill the saved password for this page; OpenArc asks you once a day
+                           for each agent
+                           Both look in 1Password (its `op` command) when OpenArc keeps
+                           nothing for the site; 1Password asks you itself.
+                           --from openarc|1password picks one
 
 Several at once
   batch [--keep-going]     Run command lines from standard input in order, on one

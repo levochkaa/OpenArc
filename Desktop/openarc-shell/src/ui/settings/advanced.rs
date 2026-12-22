@@ -459,6 +459,7 @@ fn agent_approvals(colors: &Colors) -> Vec<AnyElement> {
                 approvals.retain(|approval| approval.get("key").and_then(|value| value.as_str()) != Some(&key_of));
                 let data = serde_json::to_vec(&approvals).unwrap_or_default();
                 prefs::set_data(key::AGENT_APPROVALS, Some(&data));
+                crate::agent::forget_signins(&key_of, cx);
                 refresh(cx);
             },
         );
