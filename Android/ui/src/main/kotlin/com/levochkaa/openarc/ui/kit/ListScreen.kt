@@ -1,0 +1,594 @@
+package com.levochkaa.openarc.ui.kit
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.text.InputType
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
+import androidx.core.widget.doAfterTextChanged
+import androidx.recyclerview.widget.DefaultItemAnimator
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.levochkaa.openarc.ui.R
+import kotlin.math.abs
+import kotlin.math.min
+
+/** One row of a [ListScreen]. Rows with the same [id] are the same row across [ListScreen.reload]. */
+sealed class ListRow {
+    abstract val id: String
+
+    /** The usual row: an icon, a title over a subtitle, a value and an accessory. */
+    data class Item(
+        override val id: String,
+        val title: CharSequence,
+        val subtitle: CharSequence? = null,
+        val value: CharSequence? = null,
+        val symbol: String? = null,
+        /** A colored tile behind a white [symbol], as in Settings; null draws the glyph in the accent. */
+        val tile: Int? = null,
+        val image: Drawable? = null,
+        /** A round or square picture's corner radius, dp. */
+        val imageRadius: Float = 6f,
+        val accessory: Accessory = Accessory.NONE,
+        val role: Role = Role.NORMAL,
+        val isEnabled: Boolean = true,
+        /** How many lines the title may take; 0 for as many as it needs. */
+        val titleLines: Int = 0,
+        /** Folder levels before the row, 20 dp each. */
+        val depth: Int = 0,
+        /** Swiping toward the start shows the first one; all are actions of the row for TalkBack. */
+        val swipe: List<SwipeAction> = emptyList(),
+        val onLongClick: ((View) -> Unit)? = null,
+        val onClick: ((View) -> Unit)? = null,
+    ) : ListRow()
+
+    data class Switch(
+        override val id: String,
+        val title: CharSequence,
+        val isOn: Boolean,
+        val subtitle: CharSequence? = null,
+        val symbol: String? = null,
+        val tile: Int? = null,
+        val isEnabled: Boolean = true,
+        val onChange: (Boolean) -> Unit,
+    ) : ListRow()
+
+    /** A text field. The row keeps the text; read it from [onChange]. */
+    data class Field(
+        override val id: String,
+        val hint: CharSequence,
+        val text: String,
+        val title: CharSequence? = null,
+        val inputType: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
+        val imeAction: Int = EditorInfo.IME_ACTION_DONE,
+        val takesFocus: Boolean = false,
+        val onSubmit: (() -> Unit)? = null,
+        val onChange: (String) -> Unit,
+    ) : ListRow()
+
+    /** Any view, made once for the [id]. [isPlain] drops the row's background. */
+    class Custom(
+        override val id: String,
+        val isPlain: Boolean = false,
+        val make: (Context) -> View,
+    ) : ListRow()
+
+    enum class Accessory { NONE, CHEVRON, CHECK, EXTERNAL }
+
+    enum class Role { NORMAL, ACTION, DESTRUCTIVE }
+}
+
+class SwipeAction(val title: CharSequence, val symbol: String, val isDestructive: Boolean = false, val onClick: () -> Unit)
+
+class ListSection(
+    val id: String,
+    val rows: List<ListRow>,
+    val header: CharSequence? = null,
+    val footer: CharSequence? = null,
+)
+
+/** Collects a [ListScreen]'s sections. */
+class ListBuilder {
+    internal val sections = mutableListOf<ListSection>()
+
+    fun section(
+        id: String = "section${sections.size}",
+        header: CharSequence? = null,
+        footer: CharSequence? = null,
+        rows: MutableList<ListRow>.() -> Unit,
+    ) {
+        sections += ListSection(id, buildList(rows), header, footer)
+    }
+}
+
+/** A grouped list, as iOS settings are: [build] says what it shows now, and [reload] shows the difference. */
+abstract class ListScreen(context: Context) : Screen(context) {
+    protected abstract fun ListBuilder.build()
+
+    /** Shown over an empty list. */
+    protected open val emptyText: CharSequence? get() = null
+
+    private val list by lazy(LazyThreadSafetyMode.NONE) { GroupedList(context) }
+
+    protected val recycler: RecyclerView get() = list.recycler
+
+    override fun createView(): View {
+        reload(animated = false)
+        return list
+    }
+
+    fun reload(animated: Boolean = true) {
+        list.emptyText = emptyText
+        list.set(ListBuilder().apply { build() }.sections, animated)
+    }
+}
+
+/** The list of a [ListScreen], for a screen with more than a list. */
+class GroupedList(context: Context) : FrameLayout(context) {
+    private sealed interface Entry {
+        val id: String
+
+        data class Header(override val id: String, val text: CharSequence?) : Entry
+
+        data class Footer(override val id: String, val text: CharSequence) : Entry
+
+        class Cell(val row: ListRow, val isFirst: Boolean, val isLast: Boolean) : Entry {
+            override val id get() = "row:" + row.id
+        }
+    }
+
+    private var entries: List<Entry> = emptyList()
+    private val adapter = Adapter()
+    private val empty = context.text(TextStyle.BODY) { it.secondaryLabel }.apply {
+        gravity = Gravity.CENTER
+        padding(dp(32), dp(32))
+        isVisible = false
+    }
+
+    var emptyText: CharSequence? = null
+
+    val recycler = RecyclerView(context).apply {
+        layoutManager = LinearLayoutManager(context)
+        adapter = this@GroupedList.adapter
+        clipToPadding = false
+        itemAnimator = DefaultItemAnimator().apply { supportsChangeAnimations = false }
+        isVerticalScrollBarEnabled = true
+    }
+
+    init {
+        addView(recycler, frame())
+        addView(empty, frame())
+        ItemTouchHelper(Swipe()).attachToRecyclerView(recycler)
+        themed { adapter.refresh() }
+    }
+
+    /** The sheet insets the screen; the rows scroll under its bars. */
+    override fun setPadding(left: Int, top: Int, right: Int, bottom: Int) {
+        super.setPadding(0, 0, 0, 0)
+        recycler.setPadding(left, top, right, bottom + dp(24))
+        empty.setPadding(dp(32), top, dp(32), bottom)
+    }
+
+    override fun getPaddingTop() = if (childCount == 0) 0 else recycler.paddingTop
+
+    override fun getPaddingBottom() = if (childCount == 0) 0 else recycler.paddingBottom - dp(24)
+
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        // FrameLayout would take the padding it reports off its children.
+        val width = MeasureSpec.getSize(widthSpec)
+        val height = MeasureSpec.getSize(heightSpec)
+        setMeasuredDimension(width, height)
+        for (index in 0 until childCount) {
+            getChildAt(index).measure(
+                MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
+            )
+        }
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        for (index in 0 until childCount) getChildAt(index).layout(0, 0, right - left, bottom - top)
+    }
+
+    fun set(sections: List<ListSection>, animated: Boolean) {
+        val old = entries
+        val new = buildList {
+            for (section in sections) {
+                add(Entry.Header("header:${section.id}", section.header))
+                section.rows.forEachIndexed { index, row ->
+                    add(Entry.Cell(row, index == 0, index == section.rows.lastIndex))
+                }
+                section.footer?.let { add(Entry.Footer("footer:${section.id}", it)) }
+            }
+        }
+        entries = new
+        empty.text = emptyText
+        empty.isVisible = emptyText != null && sections.all { it.rows.isEmpty() }
+        if (!animated || old.isEmpty()) {
+            @SuppressLint("NotifyDataSetChanged")
+            adapter.notifyDataSetChanged()
+            return
+        }
+        DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize() = old.size
+
+            override fun getNewListSize() = new.size
+
+            override fun areItemsTheSame(before: Int, after: Int) = old[before].id == new[after].id
+
+            // Rows hold closures, so a row that stays is bound again rather than compared.
+            override fun areContentsTheSame(before: Int, after: Int) = old[before] !is Entry.Cell && old[before] == new[after]
+        }).dispatchUpdatesTo(adapter)
+    }
+
+    private inner class Holder(val content: View) : RecyclerView.ViewHolder(content)
+
+    private inner class Adapter : RecyclerView.Adapter<Holder>() {
+        /** Custom rows keep their view; each has a type of its own. */
+        private val customTypes = mutableMapOf<String, Int>()
+
+        @SuppressLint("NotifyDataSetChanged")
+        fun refresh() = notifyDataSetChanged()
+
+        override fun getItemCount() = entries.size
+
+        override fun getItemViewType(position: Int): Int = when (val entry = entries[position]) {
+            is Entry.Header -> 0
+            is Entry.Footer -> 1
+            is Entry.Cell -> when (entry.row) {
+                is ListRow.Item -> 2
+                is ListRow.Switch -> 3
+                is ListRow.Field -> 4
+                is ListRow.Custom -> customTypes.getOrPut(entry.row.id) { 100 + customTypes.size }
+            }
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, type: Int): Holder {
+            val view: View = when (type) {
+                0, 1 -> context.text(TextStyle.FOOTNOTE) { it.secondaryLabel }
+                2, 3 -> ItemCell(context)
+                4 -> FieldCell(context)
+                else -> {
+                    val id = customTypes.entries.first { it.value == type }.key
+                    val row = entries.firstNotNullOf { ((it as? Entry.Cell)?.row as? ListRow.Custom)?.takeIf { row -> row.id == id } }
+                    CellFrame(context).apply {
+                        isPlain = row.isPlain
+                        addView(row.make(context), linear())
+                    }
+                }
+            }
+            view.layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
+            return Holder(view)
+        }
+
+        override fun onBindViewHolder(holder: Holder, position: Int) {
+            when (val entry = entries[position]) {
+                is Entry.Header -> (holder.content as TextView).apply {
+                    text = entry.text
+                    val isHeading = entry.text != null
+                    ViewCompat.setAccessibilityHeading(this, isHeading)
+                    importantForAccessibility =
+                        if (isHeading) IMPORTANT_FOR_ACCESSIBILITY_YES else IMPORTANT_FOR_ACCESSIBILITY_NO
+                    setPaddingRelative(dp(32), dp(if (position == 0) 8 else 24), dp(32), if (isHeading) dp(7) else 0)
+                }
+                is Entry.Footer -> (holder.content as TextView).apply {
+                    text = entry.text
+                    movementMethod = if (entry.text is android.text.Spanned) android.text.method.LinkMovementMethod.getInstance() else null
+                    setPaddingRelative(dp(32), dp(7), dp(32), 0)
+                }
+                is Entry.Cell -> {
+                    (holder.content as CellFrame).setPlace(entry.isFirst, entry.isLast)
+                    when (val row = entry.row) {
+                        is ListRow.Item -> (holder.content as ItemCell).bind(row)
+                        is ListRow.Switch -> (holder.content as ItemCell).bind(row)
+                        is ListRow.Field -> (holder.content as FieldCell).bind(row)
+                        is ListRow.Custom -> {}
+                    }
+                }
+            }
+        }
+    }
+
+    /** A swipe toward the start runs the row's first action past a third of the width, or on a fling. */
+    private inner class Swipe : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.START) {
+        private val fill = Paint()
+
+        private fun action(holder: RecyclerView.ViewHolder): SwipeAction? {
+            val entry = entries.getOrNull(holder.bindingAdapterPosition) as? Entry.Cell
+            return (entry?.row as? ListRow.Item)?.swipe?.firstOrNull()
+        }
+
+        override fun getSwipeDirs(recycler: RecyclerView, holder: RecyclerView.ViewHolder) =
+            if (action(holder) == null) 0 else super.getSwipeDirs(recycler, holder)
+
+        override fun onMove(list: RecyclerView, from: RecyclerView.ViewHolder, to: RecyclerView.ViewHolder) = false
+
+        override fun getSwipeThreshold(holder: RecyclerView.ViewHolder) = 0.35f
+
+        override fun onSwiped(holder: RecyclerView.ViewHolder, direction: Int) {
+            val position = holder.bindingAdapterPosition
+            action(holder)?.onClick?.invoke()
+            // The action takes the row away by reloading; one that keeps it gets it back.
+            if (position != RecyclerView.NO_POSITION) recycler.post { if (position < entries.size) adapter.notifyItemChanged(position) }
+        }
+
+        override fun onChildDraw(
+            canvas: Canvas, list: RecyclerView, holder: RecyclerView.ViewHolder, dx: Float, dy: Float, state: Int, isActive: Boolean,
+        ) {
+            val action = action(holder)
+            if (action != null && dx != 0f) {
+                val palette = Palette.of(context)
+                val row = holder.itemView
+                val inset = dp(16f)
+                fill.color = if (action.isDestructive) palette.red else palette.blue
+                val left = if (dx < 0) row.right - inset + dx else inset
+                val right = if (dx < 0) row.right - inset else inset + dx
+                canvas.save()
+                canvas.clipRect(left, row.top.toFloat(), right, row.bottom.toFloat())
+                canvas.drawRoundRect(left, row.top.toFloat(), right, row.bottom.toFloat(), dp(12f), dp(12f), fill)
+                val icon = Symbols.drawable(context, action.symbol, 20f, SymbolWeight.MEDIUM).apply { setTint(Color.WHITE) }
+                val center = if (dx < 0) right - min(abs(dx) / 2, dp(32f)) else left + min(abs(dx) / 2, dp(32f))
+                val half = icon.intrinsicWidth / 2
+                val middle = (row.top + row.bottom) / 2
+                icon.setBounds(center.toInt() - half, middle - half, center.toInt() + half, middle + half)
+                icon.draw(canvas)
+                canvas.restore()
+            }
+            super.onChildDraw(canvas, list, holder, dx, dy, state, isActive)
+        }
+    }
+}
+
+/** A row's rounded place in its group, 16 dp from the list's edges, with the hairline above every row but the first. */
+private open class CellFrame(context: Context) : LinearLayout(context) {
+    private var isFirst = true
+    private var isLast = true
+    protected var hairlineInset = dp(16)
+    private val line = Paint()
+    var isPlain = false
+
+    init {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setWillNotDraw(false)
+        padding(dp(16))
+    }
+
+    fun setPlace(isFirst: Boolean, isLast: Boolean) {
+        this.isFirst = isFirst
+        this.isLast = isLast
+        val palette = Palette.of(context)
+        line.color = palette.separator
+        if (isPlain) return
+        fun shape(color: Int) = GradientDrawable().apply {
+            setColor(color)
+            val top = if (isFirst) dp(12f) else 0f
+            val bottom = if (isLast) dp(12f) else 0f
+            cornerRadii = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
+        }
+        val margin = dp(16)
+        background = android.graphics.drawable.InsetDrawable(shape(palette.groupedRow), margin, 0, margin, 0)
+        foreground = android.graphics.drawable.InsetDrawable(pressable(palette.pressed, shape(Color.WHITE)), margin, 0, margin, 0)
+        // Setting an inset background takes its padding.
+        padding(margin)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (isFirst || isPlain) return
+        val start = dp(16) + hairlineInset
+        val left = if (isRtl) dp(16) else start
+        val right = width - if (isRtl) start else dp(16)
+        canvas.drawRect(left.toFloat(), 0f, right.toFloat(), maxOf(1f, dp(0.5f)), line)
+    }
+}
+
+private class ItemCell(context: Context) : CellFrame(context) {
+    private val icon = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER }
+    private val title = context.text(TextStyle.BODY)
+    private val subtitle = context.text(TextStyle.FOOTNOTE) { it.secondaryLabel }
+    private val value = context.text(TextStyle.BODY) { it.secondaryLabel }.apply {
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        textAlignment = TEXT_ALIGNMENT_VIEW_END
+    }
+    private val accessory = ImageView(context)
+    private val toggle = Toggle(context)
+    private var switchState: Boolean? = null
+
+    init {
+        addView(icon, linear(dp(30), dp(30)).apply { marginStart = dp(14) })
+        addView(
+            context.column {
+                addView(title, linear())
+                addView(subtitle, linear().apply { topMargin = dp(2) })
+            },
+            linear(0, WRAP, 1f).apply {
+                marginStart = dp(16)
+                marginEnd = dp(8)
+                topMargin = dp(11)
+                bottomMargin = dp(11)
+            },
+        )
+        addView(value, linear(WRAP, WRAP).apply { marginEnd = dp(8) })
+        addView(toggle, linear(WRAP, WRAP).apply { marginEnd = dp(16) })
+        addView(accessory, linear(dp(20), dp(20)).apply { marginEnd = dp(12) })
+        minimumHeight = dp(48)
+        value.maxWidth = dp(170)
+    }
+
+    fun bind(row: ListRow.Item) {
+        switchState = null
+        val palette = Palette.of(context)
+        val color = when {
+            row.role == ListRow.Role.DESTRUCTIVE -> palette.red
+            row.role == ListRow.Role.ACTION -> palette.blue
+            else -> palette.label
+        }
+        common(row.title, row.subtitle, row.symbol, row.tile, row.image, row.imageRadius, row.isEnabled, color)
+        title.maxLines = if (row.titleLines == 0) Int.MAX_VALUE else row.titleLines
+        title.ellipsize = if (row.titleLines == 0) null else TextUtils.TruncateAt.END
+        (icon.layoutParams as LayoutParams).marginStart = dp(14 + 20 * row.depth)
+        value.text = row.value
+        value.isVisible = row.value != null
+        toggle.isVisible = false
+        val glyph = when (row.accessory) {
+            ListRow.Accessory.NONE -> null
+            ListRow.Accessory.CHEVRON -> "chevron.forward"
+            ListRow.Accessory.CHECK -> "checkmark"
+            ListRow.Accessory.EXTERNAL -> "arrow.up.right"
+        }
+        accessory.isVisible = glyph != null
+        if (glyph != null) {
+            val isCheck = row.accessory == ListRow.Accessory.CHECK
+            accessory.setImageDrawable(Symbols.drawable(context, glyph, if (isCheck) 17f else 13f, SymbolWeight.SEMIBOLD))
+            accessory.imageTintList = tintOf(if (isCheck) palette.blue else palette.tertiaryLabel)
+            accessory.scaleX = if (glyph == "chevron.forward" && isRtl) -1f else 1f
+            accessory.scaleType = ImageView.ScaleType.CENTER
+        }
+        isSelected = row.accessory == ListRow.Accessory.CHECK
+        setOnClickListener(row.onClick.takeIf { row.isEnabled })
+        isClickable = row.onClick != null && row.isEnabled
+        val hold = row.onLongClick
+        setOnLongClickListener(
+            if (hold == null) null else OnLongClickListener {
+                Haptics.medium(it)
+                hold(it)
+                true
+            },
+        )
+        isLongClickable = hold != null
+        for (id in actionIds) ViewCompat.removeAccessibilityAction(this, id)
+        actionIds = row.swipe.map { action ->
+            ViewCompat.addAccessibilityAction(this, action.title) { _, _ ->
+                action.onClick()
+                true
+            }
+        }
+    }
+
+    private var actionIds = emptyList<Int>()
+
+    fun bind(row: ListRow.Switch) {
+        val isSameRow = switchState != null && title.text.toString() == row.title.toString()
+        switchState = row.isOn
+        common(row.title, row.subtitle, row.symbol, row.tile, null, 6f, row.isEnabled, Palette.of(context).label)
+        value.isVisible = false
+        accessory.isVisible = false
+        toggle.isVisible = true
+        toggle.set(row.isOn, animated = isSameRow && toggle.isOn != row.isOn)
+        setOnClickListener {
+            val new = !toggle.isOn
+            toggle.set(new, animated = true)
+            switchState = new
+            Haptics.light(this)
+            row.onChange(new)
+        }
+        isClickable = row.isEnabled
+    }
+
+    private fun common(
+        title: CharSequence, subtitle: CharSequence?, symbol: String?, tile: Int?, image: Drawable?, radius: Float,
+        isEnabled: Boolean, color: Int,
+    ) {
+        this.title.text = title
+        this.title.setTextColor(color)
+        this.subtitle.text = subtitle
+        this.subtitle.isVisible = !subtitle.isNullOrEmpty()
+        icon.isVisible = symbol != null || image != null
+        hairlineInset = if (icon.isVisible) dp(60) else dp(16)
+        icon.background = null
+        icon.imageTintList = null
+        icon.clipToOutline = false
+        if (symbol != null) {
+            val isTile = tile != null
+            icon.setImageDrawable(Symbols.drawable(context, symbol, if (isTile) 16f else 20f, SymbolWeight.MEDIUM))
+            icon.scaleType = ImageView.ScaleType.CENTER
+            if (!symbol.startsWith(Symbols.EMOJI)) {
+                icon.imageTintList = tintOf(if (isTile) Color.WHITE else if (color == Palette.of(context).red) color else Palette.of(context).blue)
+            }
+            if (tile != null) icon.background = rounded(tile, dp(7f))
+        } else if (image != null) {
+            icon.setImageDrawable(image)
+            icon.scaleType = ImageView.ScaleType.FIT_CENTER
+            icon.roundCorners(dp(radius))
+        }
+        this.isEnabled = isEnabled
+        alpha = if (isEnabled) 1f else 0.4f
+    }
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        switchState?.let { Toggle.describe(info, it) }
+    }
+}
+
+private class FieldCell(context: Context) : CellFrame(context) {
+    private val title = context.text(TextStyle.BODY)
+    private val field = EditText(context).apply {
+        background = null
+        textStyle(TextStyle.BODY)
+        themed {
+            setTextColor(it.label)
+            setHintTextColor(it.placeholder)
+        }
+        setSingleLine()
+        padding(0, dp(12))
+    }
+    private var row: ListRow.Field? = null
+    private var isBinding = false
+
+    init {
+        addView(title, linear(WRAP, WRAP).apply { marginStart = dp(16) })
+        addView(field, linear(0, WRAP, 1f).apply {
+            marginStart = dp(16)
+            marginEnd = dp(16)
+        })
+        minimumHeight = dp(48)
+        field.doAfterTextChanged { if (!isBinding) row?.onChange?.invoke(it.toString()) }
+        field.setOnEditorActionListener { _, _, _ ->
+            row?.onSubmit?.invoke()
+            row?.onSubmit != null
+        }
+        isClickable = false
+    }
+
+    fun bind(row: ListRow.Field) {
+        val isNew = this.row?.id != row.id
+        this.row = row
+        isBinding = true
+        title.text = row.title
+        title.isVisible = row.title != null
+        field.hint = row.hint
+        field.contentDescription = row.title
+        if (field.inputType != row.inputType) {
+            field.inputType = row.inputType
+            field.font(TextStyle.BODY.size)
+        }
+        field.imeOptions = row.imeAction or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        // Typing goes on while the list reloads under it.
+        if (field.text.toString() != row.text) {
+            field.setText(row.text)
+            field.setSelection(field.length())
+        }
+        isBinding = false
+        if (isNew && row.takesFocus) field.showKeyboard()
+    }
+}

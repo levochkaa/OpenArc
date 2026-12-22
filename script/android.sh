@@ -14,7 +14,8 @@ usage() {
 Usage: script/android.sh COMMAND [ARGUMENTS]
 
   core                 Build openarc-core for arm64-v8a, its Kotlin bindings, and the host library unit tests load.
-  strings              Write Android/ui's string resources from the iOS tables.
+  gallery INSTANCE [ARGS]  Build and run the gallery of screens on made-up data in apksim; it needs no engine.
+  strings              Write Android/data's string resources from the iOS tables.
   build                Build the debug app.
   test [ARGS]          Run the unit tests (ARGS go to Gradle, such as :data:testDebugUnitTest --tests '*Sync*').
   gradle ARGS          Run Gradle under the checkout's lock.
@@ -76,6 +77,13 @@ case "$command" in
     instance="${1:?an instance name}"
     shift
     apksim "$APK" --instance "$instance" --headless --renderer gpu --audio null "$@"
+    ;;
+  gallery)
+    instance="${1:?an instance name}"
+    shift
+    (gradle :gallery:assembleDebug)
+    apksim "$ROOT_DIR/Android/gallery/build/outputs/apk/debug/gallery-debug.apk" --instance "$instance" --headless \
+      --renderer gpu --audio null "$@"
     ;;
   sim) apksim "$@" ;;
   -h | --help | "") usage ;;

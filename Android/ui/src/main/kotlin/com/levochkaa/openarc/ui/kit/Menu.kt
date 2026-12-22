@@ -1,0 +1,360 @@
+package com.levochkaa.openarc.ui.kit
+
+import android.content.Context
+import android.graphics.RectF
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import androidx.core.view.isVisible
+import com.levochkaa.openarc.ui.R
+import kotlin.math.max
+import kotlin.math.min
+
+/** One line of a menu. [isDivider] items split groups. */
+class MenuItem(
+    val title: CharSequence,
+    val symbol: String? = null,
+    val subtitle: CharSequence? = null,
+    val isChecked: Boolean? = null,
+    val isDestructive: Boolean = false,
+    val isEnabled: Boolean = true,
+    /** Opens in place of the menu. */
+    val submenu: List<MenuItem> = emptyList(),
+    val onClick: () -> Unit = {},
+) {
+    var isDivider = false
+        private set
+
+    companion object {
+        fun divider() = MenuItem("").apply { isDivider = true }
+    }
+}
+
+/** A glass menu growing out of the control it belongs to, inside the window. */
+object Menus {
+    fun show(anchor: View, items: List<MenuItem>, onDismiss: () -> Unit = {}) {
+        val at = IntArray(2)
+        anchor.getLocationInWindow(at)
+        val area = RectF(at[0].toFloat(), at[1].toFloat(), at[0] + anchor.width * anchor.scaleX, at[1] + anchor.height * anchor.scaleY)
+        show(anchor.context, area, items, onDismiss)
+    }
+
+    /** [area] is in the window, in pixels; a point is an empty one. */
+    fun show(context: Context, area: RectF, items: List<MenuItem>, onDismiss: () -> Unit = {}) {
+        if (items.isEmpty()) return
+        context.window.show(MenuOverlay(context, area, items, onDismiss))
+    }
+}
+
+private class MenuOverlay(context: Context, private val area: RectF, items: List<MenuItem>, private val onDismiss: () -> Unit) :
+    FrameLayout(context), WindowView.Overlay {
+    private val window = context.window
+    private val pane = GlassView(context).apply {
+        backdrop = window.content
+        setCorners(dp(18f))
+        elevation = dp(12f)
+        themed { style = GlassStyle.floating(it.isDark) }
+        isClickable = true
+    }
+    private val lines = context.column { padding(0, dp(6)) }
+    private val stack = mutableListOf(items)
+    private var isClosing = false
+    private val growth = SpringValue(0f) {
+        pane.scaleX = lerp(0.3f, 1f, it)
+        pane.scaleY = lerp(0.3f, 1f, it)
+        pane.alpha = (it * 2).coerceIn(0f, 1f)
+    }
+
+    override val view: View get() = this
+
+    init {
+        contentDescription = null
+        setOnClickListener { close() }
+        pane.addView(ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            addView(lines)
+        }, frame(height = WRAP))
+        addView(pane)
+        fill()
+        window.onEdges(this) { requestLayout() }
+        growth.snapTo(0f)
+        post { growth.animateTo(1f, Spring(0.3f, 0.12f), threshold = 0.001f) }
+    }
+
+    private fun fill() {
+        lines.removeAllViews()
+        if (stack.size > 1) {
+            lines.addView(line(MenuItem(context.getString(R.string.back), "chevron.backward") {}) {
+                stack.removeAt(stack.lastIndex)
+                fill()
+            })
+            lines.addView(divider())
+        }
+        for (item in stack.last()) {
+            lines.addView(
+                if (item.isDivider) divider() else line(item) {
+                    if (item.submenu.isNotEmpty()) {
+                        stack += item.submenu
+                        fill()
+                    } else {
+                        close()
+                        item.onClick()
+                    }
+                },
+            )
+        }
+    }
+
+    private fun divider() = View(context).apply {
+        themed { setBackgroundColor(it.separator) }
+        layoutParams = linear(height = max(1, dp(0.5f).toInt())).apply {
+            topMargin = dp(6)
+            bottomMargin = dp(6)
+            marginStart = dp(18)
+            marginEnd = dp(18)
+        }
+    }
+
+    private fun line(item: MenuItem, onClick: () -> Unit) = context.row {
+        val color = { palette: Palette -> if (item.isDestructive) palette.red else palette.label }
+        minimumHeight = dp(48)
+        padding(dp(18), dp(8))
+        themed { background = pressable(it.pressed) }
+        // A menu with a checked line leaves room for the mark in every line.
+        if (stack.last().any { it.isChecked != null }) {
+            addView(context.symbol("checkmark", 14f, SymbolWeight.SEMIBOLD, color).apply {
+                isVisible = item.isChecked == true
+                if (!isVisible) visibility = INVISIBLE
+            }, linear(dp(20), dp(20)).apply { marginEnd = dp(8) })
+        }
+        addView(context.column {
+            addView(context.text(TextStyle.BODY, item.title, color))
+            item.subtitle?.let { addView(context.text(TextStyle.FOOTNOTE, it) { palette -> palette.secondaryLabel }) }
+        }, linear(0, WRAP, 1f))
+        val symbol = item.symbol ?: "chevron.forward".takeIf { item.submenu.isNotEmpty() }
+        symbol?.let {
+            addView(context.symbol(it, 18f, color = color), linear(dp(24), dp(24)).apply { marginStart = dp(16) })
+        }
+        alpha = if (item.isEnabled) 1f else 0.4f
+        isEnabled = item.isEnabled
+        isSelected = item.isChecked == true
+        asButton()
+        setOnClickListener { onClick() }
+        layoutParams = LinearLayout.LayoutParams(MATCH, WRAP)
+    }
+
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val width = MeasureSpec.getSize(widthSpec)
+        val height = MeasureSpec.getSize(heightSpec)
+        setMeasuredDimension(width, height)
+        val edges = window.edges
+        val room = height - edges.bars.top - edges.bottom - dp(24)
+        lines.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        val wide = lines.measuredWidth.coerceIn(dp(230), max(dp(230), min(dp(320), width - dp(32))))
+        pane.measure(MeasureSpec.makeMeasureSpec(wide, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(max(0, room), MeasureSpec.AT_MOST))
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        val gap = dp(8)
+        val edges = window.edges
+        val lowest = height - edges.bottom - dp(12) - pane.measuredHeight
+        val below = area.bottom + gap
+        val above = area.top - gap - pane.measuredHeight
+        val y = (if (below <= lowest) below else if (above >= edges.bars.top + dp(12)) above else lowest.toFloat())
+        val alignsStart = area.centerX() < width / 2f
+        val x = (if (alignsStart) area.left else area.right - pane.measuredWidth)
+            .coerceIn(dp(12f), max(dp(12f), width - dp(12f) - pane.measuredWidth))
+        pane.layout(x.toInt(), y.toInt(), x.toInt() + pane.measuredWidth, y.toInt() + pane.measuredHeight)
+        pane.pivotX = (area.centerX() - x).coerceIn(0f, pane.measuredWidth.toFloat())
+        pane.pivotY = if (y >= area.centerY()) 0f else pane.measuredHeight.toFloat()
+    }
+
+    private fun close() {
+        if (isClosing) return
+        isClosing = true
+        growth.animateTo(0f, Spring(0.22f), threshold = 0.01f) { window.remove(this) }
+        onDismiss()
+    }
+
+    override fun onBack(): Boolean {
+        if (stack.size > 1) {
+            stack.removeAt(stack.lastIndex)
+            fill()
+        } else {
+            close()
+        }
+        return true
+    }
+}
+
+/** A button of an [Alert]. */
+class AlertAction(
+    val title: CharSequence,
+    val role: Role = Role.NORMAL,
+    /** Gets the fields' texts. */
+    val onClick: (List<String>) -> Unit = {},
+) {
+    enum class Role { NORMAL, PREFERRED, CANCEL, DESTRUCTIVE }
+}
+
+class AlertField(val hint: CharSequence, val text: String = "", val isSecret: Boolean = false)
+
+/** A question in the middle of the window that waits for an answer. Back takes the Cancel action when there is one. */
+class Alert(
+    private val context: Context,
+    private val title: CharSequence?,
+    private val message: CharSequence? = null,
+    private val fields: List<AlertField> = emptyList(),
+    private val actions: List<AlertAction>,
+) {
+    private var overlay: AlertOverlay? = null
+
+    fun show(): Alert = apply {
+        overlay = AlertOverlay(context, title, message, fields, actions).also { context.window.show(it) }
+    }
+
+    /** Takes the alert away without an answer. */
+    fun dismiss() {
+        overlay?.close()
+    }
+}
+
+private class AlertOverlay(
+    context: Context,
+    title: CharSequence?,
+    message: CharSequence?,
+    fields: List<AlertField>,
+    private val actions: List<AlertAction>,
+) : FrameLayout(context), WindowView.Overlay {
+    private val window = context.window
+    private val pane = GlassView(context).apply {
+        backdrop = window.content
+        setCorners(dp(28f))
+        elevation = dp(16f)
+        themed { style = GlassStyle.floating(it.isDark) }
+        isClickable = true
+    }
+    private val inputs = fields.map { field ->
+        android.widget.EditText(context).apply {
+            hint = field.hint
+            setText(field.text)
+            setSelection(length())
+            setSingleLine()
+            if (field.isSecret) {
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
+            textStyle(TextStyle.BODY)
+            themed {
+                setTextColor(it.label)
+                setHintTextColor(it.placeholder)
+                background = rounded(it.tertiaryFill, dp(12f))
+            }
+            padding(dp(14), dp(11))
+        }
+    }
+    private var isClosing = false
+    private val share = SpringValue(0f) {
+        pane.scaleX = lerp(1.12f, 1f, it)
+        pane.scaleY = lerp(1.12f, 1f, it)
+        pane.alpha = it.coerceIn(0f, 1f)
+        background?.alpha = (it.coerceIn(0f, 1f) * 0.28f * 255).toInt()
+    }
+
+    override val view: View get() = this
+
+    init {
+        setBackgroundColor(0xFF000000.toInt())
+        isClickable = true
+        val content = context.column {
+            padding(dp(20), dp(22))
+            title?.let { addView(context.text(TextStyle.HEADLINE, it).apply { androidx.core.view.ViewCompat.setAccessibilityHeading(this, true) }) }
+            message?.let {
+                addView(context.text(TextStyle.SUBHEADLINE, it) { palette -> palette.secondaryLabel }, linear().apply { topMargin = dp(6) })
+            }
+            inputs.forEach { addView(it, linear().apply { topMargin = dp(12) }) }
+        }
+        content.addView(buttons(), linear().apply { topMargin = dp(18) })
+        content.setPadding(dp(20), dp(22), dp(20), dp(18))
+        pane.addView(ScrollView(context).apply { addView(content) }, frame(height = WRAP))
+        addView(pane)
+        androidx.core.view.ViewCompat.setAccessibilityPaneTitle(pane, title ?: message)
+        inputs.lastOrNull()?.setOnEditorActionListener { _, _, _ ->
+            answer(actions.firstOrNull { it.role == AlertAction.Role.PREFERRED } ?: return@setOnEditorActionListener false)
+            true
+        }
+        window.onEdges(this) { requestLayout() }
+        share.snapTo(0f)
+        post {
+            share.animateTo(1f, Spring(0.3f), threshold = 0.001f)
+            inputs.firstOrNull()?.showKeyboard()
+        }
+    }
+
+    /** Two short answers share a line; more, or long ones, stack with Cancel last. */
+    private fun buttons(): View {
+        val isPair = actions.size == 2 && actions.all { it.title.length <= 14 }
+        val ordered = if (isPair) actions.sortedBy { it.role != AlertAction.Role.CANCEL } else actions.sortedBy { it.role == AlertAction.Role.CANCEL }
+        return LinearLayout(context).apply {
+            orientation = if (isPair) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            ordered.forEachIndexed { index, action ->
+                val button = context.text(if (action.role == AlertAction.Role.CANCEL) TextStyle.BODY else TextStyle.HEADLINE, action.title) {
+                    when (action.role) {
+                        AlertAction.Role.PREFERRED -> 0xFFFFFFFF.toInt()
+                        AlertAction.Role.DESTRUCTIVE -> it.red
+                        else -> it.label
+                    }
+                }.apply {
+                    gravity = Gravity.CENTER
+                    minimumHeight = dp(48)
+                    padding(dp(12), dp(8))
+                    themed { background = rounded(if (action.role == AlertAction.Role.PREFERRED) it.blue else it.tertiaryFill, dp(24f)) }
+                    asButton()
+                    setOnClickListener { answer(action) }
+                    PressFeedback(this, 0.97f)
+                }
+                addView(button, if (isPair) linear(0, MATCH, 1f).apply { if (index > 0) marginStart = dp(10) }
+                else linear().apply { if (index > 0) topMargin = dp(8) })
+            }
+        }
+    }
+
+    private fun answer(action: AlertAction) {
+        if (isClosing) return
+        val texts = inputs.map { it.text.toString() }
+        close()
+        action.onClick(texts)
+    }
+
+    fun close() {
+        if (isClosing) return
+        isClosing = true
+        window.hideKeyboard()
+        share.animateTo(0f, Spring(0.2f), threshold = 0.01f) { window.remove(this) }
+    }
+
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val width = MeasureSpec.getSize(widthSpec)
+        val height = MeasureSpec.getSize(heightSpec)
+        setMeasuredDimension(width, height)
+        val room = height - window.edges.bars.top - window.edges.bottom - dp(32)
+        pane.measure(
+            MeasureSpec.makeMeasureSpec(min(dp(320), width - dp(32)), MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(max(0, room), MeasureSpec.AT_MOST),
+        )
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        val edges = window.edges
+        val x = (width - pane.measuredWidth) / 2
+        val y = edges.bars.top + (height - edges.bars.top - edges.bottom - pane.measuredHeight) / 2
+        pane.layout(x, y, x + pane.measuredWidth, y + pane.measuredHeight)
+    }
+
+    override fun onBack(): Boolean {
+        val cancel = actions.firstOrNull { it.role == AlertAction.Role.CANCEL } ?: actions.singleOrNull()
+        cancel?.let { answer(it) }
+        return true
+    }
+}

@@ -1,0 +1,496 @@
+package com.levochkaa.openarc.ui.kit
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Color
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.VelocityTracker
+import android.view.View
+import android.view.ViewConfiguration
+import android.widget.FrameLayout
+import android.widget.TextView
+import androidx.core.view.NestedScrollingParent3
+import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
+import com.levochkaa.openarc.ui.R
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** One screen of a [Sheet]: a title, bar buttons and a view. Its view is made once and kept while it is on the stack. */
+abstract class Screen(val context: Context) {
+    open val title: CharSequence = ""
+
+    /** Bar buttons at the trailing edge, first one outermost. Call [updateBar] after a change. */
+    open val actions: List<BarAction> get() = emptyList()
+
+    /** False hides the round close button of the first screen. */
+    open val showsClose: Boolean get() = true
+
+    internal var sheet: Sheet? = null
+
+    val view: View by lazy(LazyThreadSafetyMode.NONE) { createView() }
+
+    protected abstract fun createView(): View
+
+    open fun onShow() {}
+
+    open fun onHide() {}
+
+    /** Back or a pull down asks; false keeps the screen. */
+    open fun canClose(): Boolean = true
+
+    fun push(screen: Screen) = checkNotNull(sheet).push(screen)
+
+    fun pop() {
+        sheet?.pop()
+    }
+
+    fun dismiss(onEnd: (() -> Unit)? = null) {
+        sheet?.dismiss(onEnd)
+    }
+
+    fun updateBar() {
+        sheet?.updateBar(this)
+    }
+}
+
+/** A bar button with a [symbol] or a [title]. A [isProminent] one is the step that finishes the screen. */
+class BarAction(
+    val title: CharSequence,
+    val symbol: String? = null,
+    val isProminent: Boolean = false,
+    val isEnabled: Boolean = true,
+    val onClick: (View) -> Unit,
+)
+
+/**
+ * A sheet over the window: from the bottom edge on a narrow window, a card in the middle of a wide one. A finger pulls
+ * it down from its bar or from a list at its top. Screens push onto it with the system's Back between them.
+ */
+@SuppressLint("ViewConstructor")
+class Sheet(
+    context: Context,
+    root: Screen,
+    /** Share of the window's height it opens at; the sheet can be pulled up to full from there. Null opens it full. */
+    private val detent: Float? = null,
+    /** Runs once the sheet is gone, however it closed. */
+    private val onDismiss: (() -> Unit)? = null,
+) : FrameLayout(context), NestedScrollingParent3, WindowView.Overlay {
+    private val window = context.window
+    private val screens = mutableListOf<Screen>()
+    private val dim = View(context).apply { setBackgroundColor(Color.BLACK) }
+    private val card = FrameLayout(context).apply {
+        themed { setBackgroundColor(it.groupedBackground) }
+        isClickable = true
+    }
+    private val pages = FrameLayout(context)
+    private val bar = SheetBar(context)
+    private val grabber = View(context).apply { themed { background = rounded(it.tertiaryLabel, dp(2.5f)) } }
+    private var isClosing = false
+    private var isShown = false
+    private var edges = WindowEdges()
+    private var pushMotion: SpringValue? = null
+
+    /** How far the card is below its place, in pixels. */
+    private val offset = SpringValue { place(it) }
+
+    override val view: View get() = this
+
+    val topScreen: Screen get() = screens.last()
+
+    init {
+        addView(dim, frame())
+        addView(card, frame())
+        card.addView(pages, frame())
+        card.addView(bar, frame(height = WRAP, gravity = Gravity.TOP))
+        card.addView(grabber, frame(dp(36), dp(5), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(5) })
+        dim.setOnClickListener { requestClose() }
+        dim.contentDescription = null
+        dim.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        ViewCompat.setAccessibilityPaneTitle(card, root.title)
+        window.onEdges(this) {
+            edges = it
+            requestLayout()
+        }
+        root.sheet = this
+        screens += root
+        pages.addView(root.view, frame())
+        updateBar(root)
+    }
+
+    fun show() {
+        window.show(this)
+        window.hideKeyboard()
+        dim.alpha = 0f
+        card.visibility = INVISIBLE
+        post {
+            card.visibility = VISIBLE
+            isShown = true
+            offset.snapTo(closedOffset)
+            offset.animateTo(restOffset, OPEN)
+            topScreen.onShow()
+        }
+    }
+
+    // Geometry
+
+    private val isCard: Boolean get() = width >= dp(600) && height >= dp(480)
+
+    private val closedOffset: Float get() = (height - card.top).toFloat()
+
+    private var isExpanded = detent == null
+
+    private val restOffset: Float
+        get() = if (isExpanded || detent == null || isCard) 0f else max(0f, card.height - height * detent)
+
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val width = MeasureSpec.getSize(widthSpec)
+        val height = MeasureSpec.getSize(heightSpec)
+        setMeasuredDimension(width, height)
+        dim.measure(exactly(width), exactly(height))
+        val asCard = width >= dp(600) && height >= dp(480)
+        val cardWidth = if (asCard) min(dp(560), width - dp(48)) else width - if (width > dp(480)) dp(32) else 0
+        val room = height - edges.bars.top - dp(10)
+        val cardHeight = if (asCard) min(dp(720), room - max(edges.bottom, dp(24))) else room
+        card.measure(exactly(cardWidth), exactly(cardHeight))
+        val bottom = if (asCard) 0 else edges.bottom
+        for (screen in screens) {
+            if (screen.view.paddingBottom != bottom || screen.view.paddingTop != bar.contentHeight) {
+                screen.view.setPadding(screen.view.paddingLeft, bar.contentHeight, screen.view.paddingRight, bottom)
+            }
+        }
+    }
+
+    private fun exactly(size: Int) = MeasureSpec.makeMeasureSpec(max(0, size), MeasureSpec.EXACTLY)
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        dim.layout(0, 0, width, height)
+        val x = (width - card.measuredWidth) / 2
+        val y = if (isCard) {
+            edges.bars.top + (height - edges.bars.top - edges.bottom - card.measuredHeight) / 2
+        } else {
+            height - card.measuredHeight
+        }
+        card.layout(x, y, x + card.measuredWidth, y + card.measuredHeight)
+        // The bottom corners hang below the window on a narrow one, where the screen's own corners show.
+        card.roundCorners(dp(if (isCard) 28f else 24f))
+        grabber.isVisible = !isCard
+        if (isShown && !isClosing && !offset.isRunning && !isDragging) offset.snapTo(restOffset)
+    }
+
+    private fun place(offset: Float) {
+        card.translationY = offset
+        if (closedOffset > 0) dim.alpha = 0.32f * (1 - (offset / closedOffset).coerceIn(0f, 1f))
+    }
+
+    // Screens
+
+    fun push(screen: Screen) {
+        val from = topScreen
+        screen.sheet = this
+        screens += screen
+        pages.addView(screen.view, frame())
+        from.onHide()
+        screen.view.setPadding(0, bar.contentHeight, 0, if (isCard) 0 else edges.bottom)
+        updateBar(screen)
+        move(from.view, screen.view, forward = true)
+        screen.onShow()
+        ViewCompat.setAccessibilityPaneTitle(card, screen.title)
+    }
+
+    fun pop() {
+        if (screens.size < 2) {
+            dismiss()
+            return
+        }
+        val from = screens.removeAt(screens.lastIndex)
+        from.onHide()
+        window.hideKeyboard()
+        updateBar(topScreen)
+        move(from.view, topScreen.view, forward = false)
+        topScreen.onShow()
+    }
+
+    private fun move(from: View, to: View, forward: Boolean) {
+        pushMotion?.stop()
+        val direction = (if (forward) 1 else -1) * if (isRtl) -1 else 1
+        val distance = pages.width.toFloat()
+        to.isVisible = true
+        if (forward) to.bringToFront() else from.bringToFront()
+        pushMotion = SpringValue(0f) { share ->
+            // The one below moves a third of the way, as a navigation stack does.
+            if (forward) {
+                to.translationX = distance * direction * (1 - share)
+                from.translationX = -distance * direction * share / 3
+            } else {
+                from.translationX = -distance * direction * share
+                to.translationX = distance * direction * (1 - share) / 3
+            }
+        }.also {
+            it.snapTo(0f)
+            it.animateTo(1f, PUSH, threshold = 0.001f) {
+                from.translationX = 0f
+                if (forward) from.isVisible = false else pages.removeView(from)
+            }
+        }
+    }
+
+    internal fun updateBar(screen: Screen) {
+        if (screen !== screens.lastOrNull()) return
+        bar.set(
+            title = screen.title,
+            actions = screen.actions,
+            back = if (screens.size > 1) ({ if (screen.canClose()) pop() }) else null,
+            close = if (screens.size == 1 && screen.showsClose) ({ requestClose() }) else null,
+        )
+    }
+
+    // Closing
+
+    private fun requestClose() {
+        if (screens.all { it.canClose() }) dismiss()
+    }
+
+    fun dismiss(onEnd: (() -> Unit)? = null) = close(offset.velocity, onEnd)
+
+    private fun close(velocity: Float, onEnd: (() -> Unit)? = null) {
+        if (isClosing) return
+        isClosing = true
+        window.hideKeyboard()
+        topScreen.onHide()
+        offset.animateTo(closedOffset, CLOSE, velocity) {
+            window.remove(this)
+            onEnd?.invoke()
+            onDismiss?.invoke()
+        }
+    }
+
+    override fun onBack(): Boolean {
+        if (isClosing) return true
+        if (topScreen.canClose()) if (screens.size > 1) pop() else dismiss()
+        return true
+    }
+
+    override fun onBackProgress(progress: Float?) {
+        val share = progress ?: 0f
+        if (screens.size > 1) {
+            topScreen.view.translationX = (if (isRtl) -1 else 1) * pages.width * 0.12f * share
+            screens[screens.lastIndex - 1].view.isVisible = share > 0f
+        } else if (!isClosing && isShown) {
+            offset.snapTo(restOffset + dp(56f) * share)
+        }
+    }
+
+    // Pulling. The bar and empty parts pull at once; a list pulls once it is at its top.
+
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private var downX = 0f
+    private var downY = 0f
+    private var lastY = 0f
+    private var isDragging = false
+    private var isNested = false
+    private var tracker: VelocityTracker? = null
+
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            downX = event.x
+            downY = event.y
+            lastY = event.rawY
+            isDragging = false
+            isNested = false
+        }
+        if (isClosing) return true
+        val startsOnBar = downY < card.y + bar.contentHeight && downY >= card.y
+        if (event.actionMasked == MotionEvent.ACTION_MOVE && startsOnBar) {
+            val dy = event.y - downY
+            if (abs(dy) > slop && abs(dy) > abs(event.x - downX)) {
+                isDragging = true
+                lastY = event.rawY
+                return true
+            }
+        }
+        return false
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!isDragging) return isClosing
+        val tracker = tracker ?: VelocityTracker.obtain().also { tracker = it }
+        tracker.addMovement(MotionEvent.obtain(event).apply { setLocation(event.rawX, event.rawY) })
+        when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> {
+                pull(event.rawY - lastY)
+                lastY = event.rawY
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                tracker.computeCurrentVelocity(1000)
+                isDragging = false
+                settle(tracker.yVelocity)
+                tracker.recycle()
+                this.tracker = null
+            }
+        }
+        return true
+    }
+
+    private fun pull(distance: Float) {
+        val next = offset.value + distance
+        offset.snapTo(if (next < 0) next / 3 else next)
+    }
+
+    private fun settle(velocity: Float) {
+        val range = closedOffset
+        val landing = offset.value + velocity * 0.15f
+        val rest = if (detent == null || isCard) 0f else max(0f, card.height - height * detent)
+        when {
+            landing > rest + (range - rest) * 0.4f && screens.all { it.canClose() } -> close(velocity)
+            else -> {
+                if (detent != null) isExpanded = landing < rest / 2
+                offset.animateTo(restOffset, OPEN, velocity)
+            }
+        }
+    }
+
+    override fun onStartNestedScroll(child: View, target: View, axes: Int, type: Int): Boolean =
+        axes and ViewCompat.SCROLL_AXIS_VERTICAL != 0 && !isClosing
+
+    override fun onNestedScrollAccepted(child: View, target: View, axes: Int, type: Int) {
+        if (type == ViewCompat.TYPE_TOUCH) nestedVelocity = 0f
+    }
+
+    private var nestedVelocity = 0f
+
+    override fun onNestedPreScroll(target: View, dx: Int, dy: Int, consumed: IntArray, type: Int) {
+        if (type != ViewCompat.TYPE_TOUCH || dy <= 0 || offset.value <= 0f) return
+        val used = min(dy.toFloat(), offset.value)
+        pull(-used)
+        isNested = true
+        consumed[1] += used.roundToInt()
+    }
+
+    override fun onNestedScroll(
+        target: View, dxConsumed: Int, dyConsumed: Int, dxUnconsumed: Int, dyUnconsumed: Int, type: Int, consumed: IntArray,
+    ) {
+        if (type != ViewCompat.TYPE_TOUCH || dyUnconsumed >= 0) return
+        pull(-dyUnconsumed.toFloat())
+        isNested = true
+        consumed[1] += dyUnconsumed
+    }
+
+    override fun onNestedScroll(target: View, dxConsumed: Int, dyConsumed: Int, dxUnconsumed: Int, dyUnconsumed: Int, type: Int) =
+        onNestedScroll(target, dxConsumed, dyConsumed, dxUnconsumed, dyUnconsumed, type, IntArray(2))
+
+    override fun onNestedPreFling(target: View, velocityX: Float, velocityY: Float): Boolean {
+        nestedVelocity = -velocityY
+        return offset.value > restOffset
+    }
+
+    override fun onStopNestedScroll(target: View, type: Int) {
+        if (type != ViewCompat.TYPE_TOUCH || !isNested) return
+        isNested = false
+        settle(nestedVelocity)
+    }
+
+    override fun getNestedScrollAxes() = ViewCompat.SCROLL_AXIS_VERTICAL
+
+    companion object {
+        private val OPEN = Spring(0.42f)
+        private val CLOSE = Spring(0.32f)
+        private val PUSH = Spring(0.38f)
+
+        fun show(context: Context, root: Screen, detent: Float? = null, onDismiss: (() -> Unit)? = null): Sheet =
+            Sheet(context, root, detent, onDismiss).also { it.show() }
+    }
+}
+
+/** The bar over a sheet's screen: Back or Close, the title and the screen's buttons. */
+@SuppressLint("ViewConstructor")
+private class SheetBar(context: Context) : FrameLayout(context) {
+    val contentHeight = dp(64)
+    private val title: TextView = context.text(TextStyle.HEADLINE).apply {
+        gravity = Gravity.CENTER
+        maxLines = 2
+        ViewCompat.setAccessibilityHeading(this, true)
+    }
+    private val leading = context.row()
+    private val trailing = context.row()
+
+    init {
+        minimumHeight = contentHeight
+        themed { setBackgroundColor(it.groupedBackground and 0xFFFFFF or (0xF0 shl 24)) }
+        addView(title, frame(height = contentHeight))
+        addView(leading, frame(WRAP, contentHeight, Gravity.START))
+        addView(trailing, frame(WRAP, contentHeight, Gravity.END))
+        leading.setPaddingRelative(dp(10), dp(6), 0, 0)
+        trailing.setPaddingRelative(0, dp(6), dp(10), 0)
+        title.padding(0, dp(6))
+    }
+
+    fun set(title: CharSequence, actions: List<BarAction>, back: (() -> Unit)?, close: (() -> Unit)?) {
+        this.title.text = title
+        leading.removeAllViews()
+        trailing.removeAllViews()
+        if (back != null) leading.addView(round("chevron.backward", context.getString(R.string.back)) { back() })
+        if (close != null) {
+            val button = round("xmark", context.getString(R.string.close)) { close() }
+            // One button is enough where the screen's own finishes it.
+            if (actions.any { it.isProminent }) leading.addView(button) else trailing.addView(button)
+        }
+        for (action in actions) trailing.addView(button(action), 0)
+        // The title keeps clear of the wider side, so it stays in the middle.
+        val measure = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        leading.measure(measure, measure)
+        trailing.measure(measure, measure)
+        val side = max(leading.measuredWidth, trailing.measuredWidth) + dp(4)
+        this.title.setPadding(side, dp(6), side, 0)
+    }
+
+    private fun button(action: BarAction): View {
+        val view = if (action.symbol != null) {
+            round(action.symbol, action.title, action.isProminent, action.onClick)
+        } else {
+            context.text(if (action.isProminent) TextStyle.HEADLINE else TextStyle.BODY, action.title) { it.blue }.apply {
+                gravity = Gravity.CENTER
+                minimumWidth = dp(48)
+                minimumHeight = dp(48)
+                padding(dp(8))
+                asButton()
+                setOnClickListener(action.onClick)
+                PressFeedback(this, 0.94f)
+            }
+        }
+        view.isEnabled = action.isEnabled
+        view.alpha = if (action.isEnabled) 1f else 0.35f
+        return view
+    }
+
+    /** A 34 dp disc in a 48 dp target. */
+    private fun round(symbol: String, label: CharSequence, isProminent: Boolean = false, onClick: (View) -> Unit) =
+        context.symbolButton(symbol, 15f, label, SymbolWeight.BOLD, { if (isProminent) Color.WHITE else it.secondaryLabel }, onClick)
+            .apply {
+                themed {
+                    background = android.graphics.drawable.InsetDrawable(
+                        rounded(if (isProminent) it.blue else it.tertiaryFill, dp(17f)), dp(7),
+                    )
+                }
+            }
+}
+
+/** Hides the keyboard of whatever field has it. */
+fun WindowView.hideKeyboard() {
+    val field = findFocus() ?: return
+    context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+        .hideSoftInputFromWindow(windowToken, 0)
+    field.clearFocus()
+}
+
+fun View.showKeyboard() {
+    requestFocus()
+    post {
+        context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            .showSoftInput(this, 0)
+    }
+}
