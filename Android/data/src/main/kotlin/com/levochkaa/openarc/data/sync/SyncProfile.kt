@@ -1,5 +1,6 @@
 package com.levochkaa.openarc.data.sync
 
+import kotlinx.coroutines.CoroutineDispatcher
 import uniffi.openarc_core.CoreSessionSnapshot
 import uniffi.openarc_core.CoreSessionStore
 import uniffi.openarc_core.CoreSyncExpirySchedulingState
@@ -8,23 +9,29 @@ import uniffi.openarc_core.CoreSyncSpaceRename
 
 /**
  * What sync needs from the profile document: the iOS app's `BrowserSyncSnapshotApplying`, `BrowserSyncMobileTabApplying`
- * and `BrowserSyncExpiryScheduling`. Main thread only; the core calls it while it runs a pull or a push.
+ * and `BrowserSyncExpiryScheduling`. The core calls most of it while it runs a pull or a push, on the store's thread. The
+ * main thread and the store's never wait for each other.
  */
 interface SyncProfile {
-    /** The open profile database. Sync and the document share this one. */
+    /** The open profile database. Sync and the document share this one, always on [storeDispatcher]. */
     val store: CoreSessionStore
 
-    /** Writes that failed and wait for Retry, or a full write buffer. Sync stands still meanwhile. */
+    /** One thread. The core's sync service runs here too; HTTP does not. */
+    val storeDispatcher: CoroutineDispatcher
+
+    /** Writes that failed and wait for Retry, or a full write buffer. Sync stands still meanwhile. Any thread. */
     val hasUncommittedWrites: Boolean
 
-    /** Writes them again; false when they fail again or can no longer be saved. */
-    fun retryPersistence(): Boolean
+    /** Writes them again; false when they fail again or can no longer be saved. Main thread. */
+    suspend fun retryPersistence(): Boolean
 
     /**
      * Sync starts, or a new server replaces the old [ProfileSync]. The document keeps [sync] and tells it at once about
-     * [hasUncommittedWrites], then publishes its tab list as [mobileTabsDidChange] does.
+     * [hasUncommittedWrites], then publishes its tab list as [mobileTabsDidChange] does. Main thread.
      */
     fun attachSync(sync: ProfileSync)
+
+    // The rest is called on the store's thread.
 
     /**
      * The store already has this state. The document only shows it, and drops it while [hasUncommittedWrites] or when
@@ -51,7 +58,7 @@ interface SyncProfile {
     fun refreshExpiryActivity(): Boolean
 }
 
-/** What the document tells sync. Main thread only. */
+/** What the document tells sync, from the main thread or the store's. Nothing here waits. */
 interface ProfileSync {
     /** The store has new queued changes. Sync sends them after a pause without another call. */
     fun schedulePush()
