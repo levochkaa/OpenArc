@@ -1,0 +1,118 @@
+Retire a top-level X11 window when the server destroys it first, without treating child or synthetic notifications as a close request.
+
+diff --git a/gpui_platform_linux/src/linux/x11/client.rs b/gpui_platform_linux/src/linux/x11/client.rs
+index 92ffc5794..ad91a4dab 100644
+--- a/gpui_platform_linux/src/linux/x11/client.rs
++++ b/gpui_platform_linux/src/linux/x11/client.rs
+@@ -1182,6 +1182,11 @@ impl X11Client {
+                 }
+                 handle_visibility_changed(state, event.window);
+             }
++            Event::DestroyNotify(event) if own_window_destroyed(&event) => {
++                // A normal close already removed the window from the client. If the server
++                // removed it first, it is too late for a veto or another DestroyWindow.
++                self.get_window(event.window)?.server_destroyed();
++            }
+             Event::VisibilityNotify(event) => {
+                 let mut state = self.0.borrow_mut();
+                 if let Some(window_ref) = state.windows.get_mut(&event.window) {
+@@ -2592,6 +2597,11 @@ pub(crate) fn mode_refresh_rate(mode: &randr::ModeInfo) -> Duration {
+     Duration::from_micros(micros)
+ }
+
++fn own_window_destroyed(event: &xproto::DestroyNotifyEvent) -> bool {
++    // Synthetic events and notifications about a child do not retire this window.
++    event.response_type & 0x80 == 0 && event.event == event.window
++}
++
+ /// Applies a mapped/obscured change to the refresh loop and reports the
+ /// resulting visibility to the window. Consumes the client borrow because the
+ /// visibility callback re-enters GPUI.
+@@ -3412,6 +3422,21 @@ fn xkb_state_for_key_event(xkb: &xkbc::State, event_state: xproto::KeyButMask) -
+ mod tests {
+     use super::*;
+
++    #[test]
++    fn only_a_real_destroy_of_the_window_itself_bypasses_a_close_request() {
++        let mut event = xproto::DestroyNotifyEvent {
++            response_type: xproto::DESTROY_NOTIFY_EVENT,
++            sequence: 8,
++            event: 18,
++            window: 19,
++        };
++        assert!(!own_window_destroyed(&event));
++        event.window = event.event;
++        assert!(own_window_destroyed(&event));
++        event.response_type |= 0x80;
++        assert!(!own_window_destroyed(&event));
++    }
++
+     #[test]
+     fn xdnd_enter_prefers_uri_list_for_inline_and_property_offers() {
+         let source = 100;
+diff --git a/gpui_platform_linux/src/linux/x11/window.rs b/gpui_platform_linux/src/linux/x11/window.rs
+index 1a7b9bc98..67d395e71 100644
+--- a/gpui_platform_linux/src/linux/x11/window.rs
++++ b/gpui_platform_linux/src/linux/x11/window.rs
+@@ -355,7 +355,8 @@ pub(crate) struct X11WindowState {
+     visibility: WindowVisibility,
+     /// Mirrors `WindowRef::is_mapped` so `set_bounds` only sends EWMH
+     /// `_NET_MOVERESIZE_WINDOW` messages while the window manager manages it.
+-    is_mapped: bool,
++    /// None until the first map event, so initial pointer queries still work.
++    is_mapped: Option<bool>,
+     hovered: bool,
+     redraw_requested: bool,
+     client_side_decorations_supported: bool,
+@@ -941,7 +942,7 @@ impl X11WindowState {
+                 wm_state: WmState::default(),
+                 // The window is not mapped until the client sees `MapNotify`.
+                 visibility: WindowVisibility::Hidden,
+-                is_mapped: false,
++                is_mapped: None,
+                 hovered: false,
+                 redraw_requested: false,
+                 appearance,
+@@ -1272,6 +1273,13 @@ impl X11WindowStatePtr {
+         !state.children.is_empty()
+     }
+
++    pub(crate) fn server_destroyed(&self) {
++        if let Some(server) = self.state.borrow_mut().server.as_mut() {
++            server.window.take();
++        }
++        self.close();
++    }
++
+     pub(crate) fn close(&self) {
+         let state = self.state.borrow();
+         let client = state.client.clone();
+@@ -1512,7 +1520,7 @@ impl X11WindowStatePtr {
+     }
+
+     pub(crate) fn set_mapped(&self, is_mapped: bool) {
+-        self.state.borrow_mut().is_mapped = is_mapped;
++        self.state.borrow_mut().is_mapped = Some(is_mapped);
+     }
+
+     pub(crate) fn set_visibility(&self, visibility: WindowVisibility) {
+@@ -1633,7 +1641,7 @@ impl PlatformWindow for X11Window {
+                 bounds.origin.y.0,
+                 bounds.size.width.0.max(1) as u32,
+                 bounds.size.height.0.max(1) as u32,
+-                state.supports_net_moveresize_window && state.is_mapped,
++                state.supports_net_moveresize_window && state.is_mapped == Some(true),
+                 state.x_root_window,
+                 state.atoms._NET_MOVERESIZE_WINDOW,
+             )
+@@ -1701,6 +1709,10 @@ impl PlatformWindow for X11Window {
+     }
+
+     fn mouse_position(&self) -> Point<Pixels> {
++        // UnmapNotify can precede DestroyNotify. No pointer is inside an unmapped window.
++        if self.0.state.borrow().is_mapped == Some(false) {
++            return Point::new(px(-1.), px(-1.));
++        }
+         get_reply(
+             || "X11 QueryPointer failed.",
+             self.0.xcb.query_pointer(self.0.x_window),

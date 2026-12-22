@@ -355,7 +355,8 @@ pub(crate) struct X11WindowState {
     visibility: WindowVisibility,
     /// Mirrors `WindowRef::is_mapped` so `set_bounds` only sends EWMH
     /// `_NET_MOVERESIZE_WINDOW` messages while the window manager manages it.
-    is_mapped: bool,
+    /// None until the first map event, so initial pointer queries still work.
+    is_mapped: Option<bool>,
     hovered: bool,
     redraw_requested: bool,
     client_side_decorations_supported: bool,
@@ -941,7 +942,7 @@ impl X11WindowState {
                 wm_state: WmState::default(),
                 // The window is not mapped until the client sees `MapNotify`.
                 visibility: WindowVisibility::Hidden,
-                is_mapped: false,
+                is_mapped: None,
                 hovered: false,
                 redraw_requested: false,
                 appearance,
@@ -1272,6 +1273,13 @@ impl X11WindowStatePtr {
         !state.children.is_empty()
     }
 
+    pub(crate) fn server_destroyed(&self) {
+        if let Some(server) = self.state.borrow_mut().server.as_mut() {
+            server.window.take();
+        }
+        self.close();
+    }
+
     pub(crate) fn close(&self) {
         let state = self.state.borrow();
         let client = state.client.clone();
@@ -1512,7 +1520,7 @@ impl X11WindowStatePtr {
     }
 
     pub(crate) fn set_mapped(&self, is_mapped: bool) {
-        self.state.borrow_mut().is_mapped = is_mapped;
+        self.state.borrow_mut().is_mapped = Some(is_mapped);
     }
 
     pub(crate) fn set_visibility(&self, visibility: WindowVisibility) {
@@ -1633,7 +1641,7 @@ impl PlatformWindow for X11Window {
                 bounds.origin.y.0,
                 bounds.size.width.0.max(1) as u32,
                 bounds.size.height.0.max(1) as u32,
-                state.supports_net_moveresize_window && state.is_mapped,
+                state.supports_net_moveresize_window && state.is_mapped == Some(true),
                 state.x_root_window,
                 state.atoms._NET_MOVERESIZE_WINDOW,
             )
@@ -1701,6 +1709,10 @@ impl PlatformWindow for X11Window {
     }
 
     fn mouse_position(&self) -> Point<Pixels> {
+        // UnmapNotify can precede DestroyNotify. No pointer is inside an unmapped window.
+        if self.0.state.borrow().is_mapped == Some(false) {
+            return Point::new(px(-1.), px(-1.));
+        }
         get_reply(
             || "X11 QueryPointer failed.",
             self.0.xcb.query_pointer(self.0.x_window),

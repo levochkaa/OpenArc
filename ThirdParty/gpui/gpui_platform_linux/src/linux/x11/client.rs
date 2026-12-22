@@ -1182,6 +1182,11 @@ impl X11Client {
                 }
                 handle_visibility_changed(state, event.window);
             }
+            Event::DestroyNotify(event) if own_window_destroyed(&event) => {
+                // A normal close already removed the window from the client. If the server
+                // removed it first, it is too late for a veto or another DestroyWindow.
+                self.get_window(event.window)?.server_destroyed();
+            }
             Event::VisibilityNotify(event) => {
                 let mut state = self.0.borrow_mut();
                 if let Some(window_ref) = state.windows.get_mut(&event.window) {
@@ -2592,6 +2597,11 @@ pub(crate) fn mode_refresh_rate(mode: &randr::ModeInfo) -> Duration {
     Duration::from_micros(micros)
 }
 
+fn own_window_destroyed(event: &xproto::DestroyNotifyEvent) -> bool {
+    // Synthetic events and notifications about a child do not retire this window.
+    event.response_type & 0x80 == 0 && event.event == event.window
+}
+
 /// Applies a mapped/obscured change to the refresh loop and reports the
 /// resulting visibility to the window. Consumes the client borrow because the
 /// visibility callback re-enters GPUI.
@@ -3411,6 +3421,21 @@ fn xkb_state_for_key_event(xkb: &xkbc::State, event_state: xproto::KeyButMask) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_real_destroy_of_the_window_itself_bypasses_a_close_request() {
+        let mut event = xproto::DestroyNotifyEvent {
+            response_type: xproto::DESTROY_NOTIFY_EVENT,
+            sequence: 8,
+            event: 18,
+            window: 19,
+        };
+        assert!(!own_window_destroyed(&event));
+        event.window = event.event;
+        assert!(own_window_destroyed(&event));
+        event.response_type |= 0x80;
+        assert!(!own_window_destroyed(&event));
+    }
 
     #[test]
     fn xdnd_enter_prefers_uri_list_for_inline_and_property_offers() {
