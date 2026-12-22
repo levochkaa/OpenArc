@@ -376,6 +376,22 @@ extension BrowserMobileUITests {
     #expect(bar.more.isHidden)
 }
 
+@available(iOS 26, *)
+@MainActor @Test(arguments: [CGSize(width: 404, height: 62), CGSize(width: 80, height: 422)])
+func moreStaysSeparateFromTheSpaceStrip(size: CGSize) throws {
+    let bar = BrowserMobileSpaceBar(frame: CGRect(origin: .zero, size: size))
+    let spaces = (0..<10).map { BrowserSpaceSessionSnapshot(
+        id: String($0), title: "Space \($0)", systemImageName: "globe",
+    ) }
+    bar.update(spaces, selectedID: "0")
+    bar.layoutIfNeeded()
+    #expect(!bar.more.isHidden)
+    let ancestors = sequence(first: bar.more as UIView, next: { $0.superview })
+    let effects = ancestors.compactMap { ($0 as? UIVisualEffectView)?.effect as? UIGlassContainerEffect }
+    let container = try #require(effects.first)
+    #expect(container.spacing == 0)
+}
+
 @MainActor @Test func horizontalSpacesShowTitlesAcrossSizes() {
     let spaces = (0..<5).map { BrowserSpaceSessionSnapshot(
         id: String($0),

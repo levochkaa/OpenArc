@@ -81,8 +81,8 @@ import UIKit
     private let group: UIVisualEffectView = {
         guard #available(iOS 26,*) else { return UIVisualEffectView() }
         let effect = UIGlassContainerEffect()
-        // The separate More button sits 12 points beyond the strip.
-        effect.spacing = 30
+        // Keep the strip and More separate even as a held vertical strip grows toward the button.
+        effect.spacing = 0
         return UIVisualEffectView(effect: effect)
     }()
 
