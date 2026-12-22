@@ -1430,3 +1430,7 @@ The application, shell and engine hashes were unchanged after the run. They do n
 | Open a popup without a doctype, wait for the last size measurement and press Escape | The window stayed at 320 × 229 points. The popup did not receive the shell's fallback tab details. Escape closed it and left the page open. |
 | Run `extension-popup` in a background copy | The extension API rejected the inactive window. The toolbar action opened twice, reported the selected page each time and dismissed on Escape. |
 | Install Google Docs Offline and 1Password from the Chrome Web Store | Both confirmations named OpenArc. 1Password opened its setup page. A signed-in vault and the inline Unlock button were not exercised. |
+
+The Intel Mac, Linux x64 and Windows x64 Chromium engines compiled and packaged on the Linux build
+host. These are build checks only. On Windows ARM64, the changed install dialog compiled with
+`target_cpu = "arm64"`. The Windows volume had 7.9 GiB free, so the ARM64 engine was not linked or packaged.
