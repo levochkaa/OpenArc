@@ -33,6 +33,7 @@
 #include "openarc/page_bridge.mojom.h"
 #include "openarc/shared/BrowserFairPlayBridgeScript.h"
 #include "openarc/shared/BrowserFormObserverScript.h"
+#include "openarc/shared/BrowserPasskeyBridgeScript.h"
 #include "openarc/shared/BrowserProtectedMediaObserverScript.h"
 #include "openarc/shared/BrowserProtectedVideoBridgeScript.h"
 #include "third_party/blink/public/common/associated_interfaces/associated_interface_provider.h"
@@ -60,6 +61,7 @@ constexpr char kFormsChannel[] = "forms";
 constexpr char kProtectedMediaChannel[] = "protectedMedia";
 constexpr char kFairPlayChannel[] = "fairPlay";
 constexpr char kProtectedVideoChannel[] = "protectedVideo";
+constexpr char kPasskeysChannel[] = "passkeys";
 
 mojom::PageBridgeSettingsPtr& Settings() {
   static base::NoDestructor<mojom::PageBridgeSettingsPtr> settings(mojom::PageBridgeSettings::New());
@@ -180,6 +182,27 @@ class FrameScripts : public content::RenderFrameObserver, public mojom::PageBrid
     }
   }
 
+  // Still before the page's scripts. Blink adds the interfaces of secure contexts, PublicKeyCredential among them,
+  // only after DidCreateScriptContext.
+  void DidClearWindowObject() override {
+    blink::WebLocalFrame* frame = render_frame()->GetWebFrame();
+    if (!Settings()->passkey_bridge || !frame->IsOutermostMainFrame() ||
+        !GURL(frame->GetDocument().Url()).SchemeIsHTTPOrHTTPS()) {
+      return;
+    }
+    v8::Isolate* isolate = frame->GetAgentGroupScheduler()->Isolate();
+    v8::HandleScope handle_scope(isolate);
+    // As a document commits this comes before its context, and Blink does not call again once there is one: make it
+    // now, which runs DidCreateScriptContext.
+    v8::Local<v8::Context> context = frame->MainWorldScriptContext();
+    if (context_.IsEmpty() || !passkeys_receive_.IsEmpty()) {
+      return;
+    }
+    v8::Context::Scope context_scope(context);
+    v8::Local<v8::Value> arguments[] = {Function(isolate, context, &FrameScripts::SendPasskeys)};
+    Install(isolate, shared::kPasskeyBridgeScript, "openarc://page-scripts/passkeys", arguments, &passkeys_receive_);
+  }
+
   // The page left: its native players stop, as on CEF.
   void WillReleaseScriptContext(v8::Local<v8::Context> context, int32_t world_id) override {
     if (world_id != content::ISOLATED_WORLD_ID_GLOBAL) {
@@ -191,6 +214,9 @@ class FrameScripts : public content::RenderFrameObserver, public mojom::PageBrid
     if (!fair_play_receive_.IsEmpty()) {
       Post(kFairPlayChannel, "{\"op\":\"stop\"}", std::nullopt);
     }
+    if (passkeys_asked_) {
+      Post(kPasskeysChannel, "{\"op\":\"reset\"}", std::nullopt);
+    }
     Forget();
   }
 
@@ -199,6 +225,7 @@ class FrameScripts : public content::RenderFrameObserver, public mojom::PageBrid
     v8::Global<v8::Function>* function = channel == kFormsChannel            ? &fill_
                                          : channel == kFairPlayChannel       ? &fair_play_receive_
                                          : channel == kProtectedVideoChannel ? &protected_video_receive_
+                                         : channel == kPasskeysChannel       ? &passkeys_receive_
                                                                               : nullptr;
     if (!function || function->IsEmpty() || context_.IsEmpty()) {
       return;
@@ -222,6 +249,8 @@ class FrameScripts : public content::RenderFrameObserver, public mojom::PageBrid
     fill_.Reset();
     fair_play_receive_.Reset();
     protected_video_receive_.Reset();
+    passkeys_receive_.Reset();
+    passkeys_asked_ = false;
     context_.Reset();
   }
 
@@ -325,6 +354,13 @@ class FrameScripts : public content::RenderFrameObserver, public mojom::PageBrid
     }
   }
 
+  void SendPasskeys(gin::Arguments* args) {
+    if (std::optional<std::string> json = NextString(args)) {
+      passkeys_asked_ = true;
+      Post(kPasskeysChannel, *json, std::nullopt);
+    }
+  }
+
   // JSON, and for a fragment its bytes.
   void SendProtectedVideo(gin::Arguments* args) {
     std::optional<std::string> json = NextString(args);
@@ -383,6 +419,8 @@ class FrameScripts : public content::RenderFrameObserver, public mojom::PageBrid
   v8::Global<v8::Function> fill_;
   v8::Global<v8::Function> fair_play_receive_;
   v8::Global<v8::Function> protected_video_receive_;
+  v8::Global<v8::Function> passkeys_receive_;
+  bool passkeys_asked_ = false;
   std::vector<Held> held_;
   base::WeakPtrFactory<FrameScripts> weak_factory_{this};
 };

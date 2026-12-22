@@ -131,6 +131,7 @@ source_set("core") {
     "scheme.mm",
     "shared/BrowserFairPlayBridgeScript.h",
     "shared/BrowserFormObserverScript.h",
+    "shared/BrowserPasskeyBridgeScript.h",
     "shared/BrowserProtectedMediaObserverScript.h",
     "shared/BrowserProtectedVideoBridgeScript.h",
     "tab_pages.cc",

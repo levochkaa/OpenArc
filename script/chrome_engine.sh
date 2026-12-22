@@ -65,6 +65,7 @@ push_tools() {
   rsync -a --delete "$ROOT_DIR/script/chromium_host/" "$REMOTE_HOST:$repo/script/chromium_host/"
   rsync -a "$ROOT_DIR/Sources/Browser/ChromeEngine/BrowserChromeEngine.h" "$REMOTE_HOST:$repo/Sources/Browser/ChromeEngine/"
   rsync -a "$ROOT_DIR/Sources/Shared/BrowserFairPlayBridgeScript.h" "$ROOT_DIR/Sources/Shared/BrowserFormObserverScript.h" \
+    "$ROOT_DIR/Sources/Shared/BrowserPasskeyBridgeScript.h" \
     "$ROOT_DIR/Sources/Shared/BrowserProtectedMediaObserverScript.h" \
     "$ROOT_DIR/Sources/Shared/BrowserProtectedVideoBridgeScript.h" \
     "$REMOTE_HOST:$repo/Sources/Shared/"

@@ -26,6 +26,9 @@ void StartPageBridge();
 // The app's settings for the scripts (BrowserChromeEngine.h, setPageBridgeSettings:).
 void SetPageBridgeSettings(BOOL protectedVideoBridge, NSArray<NSString*>* testOrigins, NSString* safariUserAgent);
 
+// Whether pages' passkey requests go to the app (BrowserChromeEngine.h, setPasskeyBridge:).
+void SetPasskeyBridge(BOOL on);
+
 // Hands `json` to the script of `channel` in the frame's current document.
 void DeliverToFrame(content::RenderFrameHost* frame, const std::string& channel, const std::string& json);
 

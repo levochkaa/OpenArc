@@ -30,8 +30,8 @@ for file in "$HERE/openarc/"*; do
 done
 copy_if_changed "$ROOT/Sources/Browser/ChromeEngine/BrowserChromeEngine.h" "$SRC/openarc/BrowserChromeEngine.h"
 # The page scripts CEF's renderer installs, which the engine's renderer installs too (openarc/page_bridge_renderer.cc).
-for script in BrowserFairPlayBridgeScript.h BrowserFormObserverScript.h BrowserProtectedMediaObserverScript.h \
-  BrowserProtectedVideoBridgeScript.h; do
+for script in BrowserFairPlayBridgeScript.h BrowserFormObserverScript.h BrowserPasskeyBridgeScript.h \
+  BrowserProtectedMediaObserverScript.h BrowserProtectedVideoBridgeScript.h; do
   copy_if_changed "$ROOT/Sources/Shared/$script" "$SRC/openarc/shared/$script"
 done
 copy_if_changed "$HERE/hooks/openarc_engine_hooks.h" "$SRC/chrome/browser/openarc_engine_hooks.h"

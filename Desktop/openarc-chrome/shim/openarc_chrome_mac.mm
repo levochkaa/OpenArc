@@ -163,6 +163,13 @@ static void CancelDisplayRequests(oa_page_id page) {
   }
 }
 
+/// The app's passkey requests through Google Chrome (BrowserGPUIPasskeys.swift).
+@protocol OpenArcPasskeysHost <NSObject>
+@property(class, nonatomic, readonly) BOOL isOn;
+- (void)receive:(NSString*)json address:(NSString*)address window:(NSWindow*)window send:(void (^)(NSString*))send;
+- (void)stop;
+@end
+
 @protocol OpenArcFairPlayHost <NSObject>
 - (instancetype)initWithSend:(void (^)(NSString*))send failure:(void (^)(void))failure;
 @property(nonatomic) BOOL muted;
@@ -173,6 +180,7 @@ static void CancelDisplayRequests(oa_page_id page) {
 @end
 
 static bool g_fairplay;
+static bool g_passkeys;
 static NSArray<NSString*>* g_test_origins;
 static void (*g_form)(oa_page_id, const char*, const char*, const char*);
 static void (*g_media_failed)(oa_page_id, const char*, const char*, const char*, bool);
@@ -196,6 +204,7 @@ static NSString* MediaOrigin(NSString* url) {
 @property(nonatomic) BOOL muted;
 @property(nonatomic) BOOL hidden;
 @property(nonatomic, strong) id<OpenArcFairPlayHost> player;
+@property(nonatomic, strong) id<OpenArcPasskeysHost> passkeys;
 @property(nonatomic, copy) NSString* playerFrame;
 @property(nonatomic, copy) NSString* playerOrigin;
 - (void)stopPlayer;
@@ -214,6 +223,7 @@ static NSString* MediaOrigin(NSString* url) {
 
 - (void)dealloc {
   [_player stop];
+  [_passkeys stop];
 }
 
 - (void)chromePage:(id)page
@@ -242,6 +252,22 @@ static NSString* MediaOrigin(NSString* url) {
         [message[@"reason"] isKindOfClass:NSString.class]) {
       g_media_failed(self.pageID, Text(url), Text(message[@"keySystem"]), Text(message[@"reason"]), false);
     }
+    return;
+  }
+  if ([channel isEqualToString:@"passkeys"]) {
+    // The browser's address of the frame names the site. Never take an origin from the script.
+    NSString* site = MediaOrigin(url);
+    if (!g_passkeys || !site) {
+      return;
+    }
+    if (!self.passkeys) {
+      self.passkeys = [[NSClassFromString(@"OpenArcPasskeys") alloc] init];
+    }
+    __weak id<BrowserChromePage> asking = page;
+    NSView* view = asking.view;
+    [self.passkeys receive:json address:url window:self.hidden ? nil : view.window send:^(NSString* answer) {
+      [asking deliverBridgeMessage:answer channel:channel frameID:frameID urlPrefix:site];
+    }];
     return;
   }
   const BOOL audio = [channel isEqualToString:@"fairPlay"];
@@ -577,6 +603,7 @@ static void AddDocumentScript(void* list, const char* script) {
 
 - (void)chromePage:(id)page renderProcessTerminatedWithErrorCode:(NSInteger)errorCode {
   [self stopPlayer];
+  [self.passkeys stop];
   if (g_callbacks.render_process_gone) {
     g_callbacks.render_process_gone(g_callbacks.context, self.pageID, (int)errorCode);
   }
@@ -1206,6 +1233,11 @@ int oa_chrome_main(int argc,
       return g_fairplay && (shared::NeedsSafariUserAgent(Text(url)) || shared::NeedsSafariUserAgent(Text(frame)))
                  ? @(shared::SafariUserAgent().c_str()) : nil;
     }];
+  }
+  if ([(Class)chrome respondsToSelector:@selector(setPasskeyBridge:)]) {
+    Class<OpenArcPasskeysHost> passkeys = (Class<OpenArcPasskeysHost>)NSClassFromString(@"OpenArcPasskeys");
+    g_passkeys = [passkeys isOn];
+    [chrome setPasskeyBridge:g_passkeys];
   }
   return g_main(argc, argv, ^{
     ObserveProfileDownloads(@"OpenArcChromeProfileDownload", @"chrome-");

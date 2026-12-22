@@ -46,6 +46,23 @@ void SendSettings(content::RenderProcessHost* host) {
   config->Configure(Settings().Clone());
 }
 
+// Every running renderer gets the settings when they change.
+void UseSettings(mojom::PageBridgeSettingsPtr settings) {
+  if (Settings()->Equals(*settings)) {
+    return;
+  }
+  Settings() = std::move(settings);
+  if (!g_started) {
+    return;
+  }
+  for (auto it = content::RenderProcessHost::AllHostsIterator(); !it.IsAtEnd(); it.Advance()) {
+    content::RenderProcessHost* host = it.GetCurrentValue();
+    if (host->IsInitializedAndNotDead()) {
+      SendSettings(host);
+    }
+  }
+}
+
 class SettingsSender : public content::RenderProcessHostCreationObserver {
  public:
   void OnRenderProcessHostCreated(content::RenderProcessHost* host) override { SendSettings(host); }
@@ -100,19 +117,14 @@ void SetPageBridgeSettings(BOOL protectedVideoBridge, NSArray<NSString*>* testOr
     settings->protected_video_test_origins.push_back(base::SysNSStringToUTF8(origin));
   }
   settings->safari_user_agent = base::SysNSStringToUTF8(safariUserAgent ?: @"");
-  if (Settings()->Equals(*settings)) {
-    return;
-  }
-  Settings() = std::move(settings);
-  if (!g_started) {
-    return;
-  }
-  for (auto it = content::RenderProcessHost::AllHostsIterator(); !it.IsAtEnd(); it.Advance()) {
-    content::RenderProcessHost* host = it.GetCurrentValue();
-    if (host->IsInitializedAndNotDead()) {
-      SendSettings(host);
-    }
-  }
+  settings->passkey_bridge = Settings()->passkey_bridge;
+  UseSettings(std::move(settings));
+}
+
+void SetPasskeyBridge(BOOL on) {
+  mojom::PageBridgeSettingsPtr settings = Settings().Clone();
+  settings->passkey_bridge = on;
+  UseSettings(std::move(settings));
 }
 
 void DeliverToFrame(content::RenderFrameHost* frame, const std::string& channel, const std::string& json) {

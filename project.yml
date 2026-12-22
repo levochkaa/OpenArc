@@ -337,8 +337,11 @@ targets:
           - Intelligence/*.swift
           - Chat/*.swift
           - FairPlay/*.swift
+          - GPUIShell/BrowserChromePasskeyWindow.swift
+          - GPUIShell/BrowserDevToolsPipe.swift
           - GPUIShell/BrowserGPUIFairPlay.swift
           - GPUIShell/BrowserGPUIGlobalHotKey.swift
+          - GPUIShell/BrowserGPUIPasskeys.swift
           - OpenAPI/**
           - Resources/filter-list-*.txt
           - Resources/OpenArcToolbarColor.js

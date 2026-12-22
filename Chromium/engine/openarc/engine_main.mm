@@ -156,6 +156,10 @@ __attribute__((visibility("default")))
   openarc::SetPageBridgeSettings(on, origins, agent);
 }
 
++ (void)setPasskeyBridge:(BOOL)on {
+  openarc::SetPasskeyBridge(on);
+}
+
 + (void)setDownloadDirectory:(NSString*)path {
   openarc::SetDownloadDirectory(path);
 }

@@ -75,6 +75,7 @@ REPO_PATHS = (
     "Sources/Browser/ChromeEngine/BrowserChromeEngine.h",
     "Sources/Shared/BrowserFairPlayBridgeScript.h",
     "Sources/Shared/BrowserFormObserverScript.h",
+    "Sources/Shared/BrowserPasskeyBridgeScript.h",
     "Sources/Shared/BrowserProtectedMediaObserverScript.h",
     "Sources/Shared/BrowserProtectedVideoBridgeScript.h",
 )

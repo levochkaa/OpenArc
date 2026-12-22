@@ -167,7 +167,7 @@ typedef void (^BrowserPrivateDownloadHandler)(NSDictionary<NSString *, id> *info
 /// The page is about to load or be redirected to an address (not Back or Forward, not a form post): YES when the
 /// app moves the tab to WebKit for it, a site that plays its protected video there, and Chrome cancels the load.
 - (BOOL)chromePage:(id)page movesToWebKitURLString:(NSString *)urlString;
-/// What one of the app's scripts in a frame's main world posted over the page bridge: `channel` names the script ("forms", "protectedMedia", "fairPlay", "protectedVideo"),
+/// What one of the app's scripts in a frame's main world posted over the page bridge: `channel` names the script ("forms", "protectedMedia", "fairPlay", "protectedVideo", "passkeys"),
 /// `json` the message, `data` a media fragment's bytes. `frameID` names the frame for
 /// `deliverBridgeMessage:channel:frameID:urlPrefix:`; `frameURLString` is its own address.
 - (void)chromePage:(id)page
@@ -311,6 +311,9 @@ typedef void (^BrowserPrivateDownloadHandler)(NSDictionary<NSString *, id> *info
 + (void)setProtectedVideoBridge:(BOOL)on
                     testOrigins:(NSArray<NSString *> *)testOrigins
                 safariUserAgent:(NSString *)safariUserAgent;
+/// Pages' passkey requests go to the app as bridge messages of the channel "passkeys", which answers through Google
+/// Chrome (docs/passkeys.md). Every renderer gets it, also after a change.
++ (void)setPasskeyBridge:(BOOL)on;
 /// Records a performance trace of every process (Help ▸ Record Trace); NO when one runs.
 + (BOOL)beginTracingWithCategories:(NSString *)categories;
 /// Ends the trace and writes it to `path`; `completion` runs on the main thread once the file is written.

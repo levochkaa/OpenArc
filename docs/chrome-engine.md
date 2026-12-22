@@ -191,6 +191,7 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
     - address and card forms are OpenArc's: it offers and fills its saved addresses and cards and asks to
       save an address that was sent; Chrome's own address and card autofill stays out
       (`patches/autofill-off.patch`). Password forms stay with Chrome's password manager (`password-prompts.patch`);
+    - passkey requests can go through Google Chrome (`setPasskeyBridge:`, off by default; `docs/passkeys.md`);
     - protected video moves to WebKit: the protected media observer reports a failure, a page that leaves
       for a site that plays its video in WebKit moves (`chromePage:movesToWebKitURLString:`), and the site's sign-in
       cookies come along from the Chrome profile (`copyCookiesOfProfilePath:ephemeral:completion:`);
