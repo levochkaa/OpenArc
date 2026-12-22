@@ -20,9 +20,9 @@ CREDITS = ROOT / "Sources/Browser/Resources/Credits.html"
 APACHE_URL = "https://www.apache.org/licenses/LICENSE-2.0.txt"
 CORE = {
     "workspace": ROOT / "Core",
-    # The core library, the openarc tool and the plugin host: what the app ships.
-    "packages": ["openarc-core", "openarc-agent-cli", "openarc-plugin-host"],
-    "targets": ["aarch64-apple-darwin", "x86_64-apple-darwin"],
+    # The core library, its Android build, the openarc tool and the plugin host: what the apps ship.
+    "packages": ["openarc-core", "openarc-core-android", "openarc-agent-cli", "openarc-plugin-host"],
+    "targets": ["aarch64-apple-darwin", "x86_64-apple-darwin", "aarch64-linux-android"],
     "marker": "rust-core-credits",
     "heading": "Rust crates",
     "intro": "The Rust core of OpenArc links these crates from",
