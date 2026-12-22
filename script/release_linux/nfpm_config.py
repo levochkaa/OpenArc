@@ -65,10 +65,11 @@ def main() -> None:
         # GTK draws Chrome's print and file dialogs; WebKitGTK is the system web view engine, loaded when present.
         # and Mesa's EGL and drivers give GPUI's window a renderer where the GPU's own driver has none. Mesa's
         # software Vulkan device draws where its software GL cannot hand frames to the X server (MIT-SHM refused).
+        # libcurl handles updates and shell HTTP requests. Web pages use the engine’s own network stack.
         # The capture sound and dictation load libpulse-simple.so.0 at runtime.
-        "recommends": (["xdg-utils", "libpulse0", "libgtk-3-0 | libgtk-3-0t64", "libegl-mesa0", "libgl1-mesa-dri",
+        "recommends": (["xdg-utils", "libcurl4 | libcurl4t64", "libpulse0", "libgtk-3-0 | libgtk-3-0t64", "libegl-mesa0", "libgl1-mesa-dri",
                         "mesa-vulkan-drivers"]
-                       if args.format == "deb" else ["xdg-utils", "pulseaudio-libs", "gtk3", "mesa-libEGL",
+                       if args.format == "deb" else ["xdg-utils", "libcurl", "pulseaudio-libs", "gtk3", "mesa-libEGL",
                                                      "mesa-dri-drivers", "mesa-vulkan-drivers"]),
         "suggests": ["libwebkit2gtk-4.1-0"] if args.format == "deb" else ["webkit2gtk4.1"],
         "contents": contents,

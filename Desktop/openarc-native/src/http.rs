@@ -467,7 +467,7 @@ pub fn stream_request(
         }
     }
 
-    let curl = curl::library().ok_or("no libcurl")?;
+    let curl = curl::library().ok_or(curl::MISSING)?;
     let [Ok(method), Ok(url)] = [method, url].map(CString::new) else { return Err("invalid request".into()) };
     let lines: Vec<CString> =
         headers.iter().filter_map(|(name, value)| CString::new(format!("{name}: {value}")).ok()).collect();
@@ -675,7 +675,7 @@ fn transfer(url: &str, file: &mut std::fs::File, progress: &mut dyn FnMut(u64) -
         if (sink.progress)(sink.written) { length } else { 0 }
     }
 
-    let curl = curl::library().ok_or("no libcurl")?;
+    let curl = curl::library().ok_or(curl::MISSING)?;
     let url = CString::new(url).map_err(|error| error.to_string())?;
     let mut sink = Sink { file, progress, written: 0, failed: false };
     // SAFETY: the functions come from libcurl with their documented signatures; every option's value outlives
@@ -734,6 +734,10 @@ mod curl {
     pub const OPT_LOW_SPEED_TIME: c_int = 20;
     pub const OPT_USERAGENT: c_int = 10018;
     pub const INFO_RESPONSE_CODE: c_int = 0x200002;
+    #[cfg(target_os = "linux")]
+    pub const MISSING: &str = "Install libcurl (libcurl4 on Debian or Ubuntu), then retry.";
+    #[cfg(target_os = "macos")]
+    pub const MISSING: &str = "The system libcurl library could not be loaded.";
     const GLOBAL_DEFAULT: c_long = 3;
     const RTLD_NOW: c_int = 2;
 
@@ -752,16 +756,26 @@ mod curl {
         pub slist_free_all: unsafe extern "C" fn(*mut c_void),
     }
 
-    /// libcurl, loaded and set up once; `None` where the system has none.
+    /// Cache a loaded library, but retry a missing package on the next request.
+    /// A user can install libcurl while OpenArc is running.
     pub fn library() -> Option<&'static Curl> {
         static CURL: OnceLock<Option<Curl>> = OnceLock::new();
+        static LOADING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        if let Some(cached) = CURL.get() {
+            return cached.as_ref();
+        }
+        let _guard = LOADING.lock().ok()?;
+        if let Some(cached) = CURL.get() {
+            return cached.as_ref();
+        }
+        let handle = [c"libcurl.so.4", c"libcurl-gnutls.so.4", c"/usr/lib/libcurl.4.dylib"]
+            .iter()
+            // SAFETY: each name is NUL-terminated. The library stays loaded for the process lifetime.
+            .map(|name| unsafe { dlopen(name.as_ptr(), RTLD_NOW) })
+            .find(|handle| !handle.is_null())?;
         CURL.get_or_init(|| {
-            // SAFETY: dlopen and dlsym with NUL-terminated names; each symbol is cast to its documented signature.
+            // SAFETY: dlsym with NUL-terminated names; each symbol is cast to its documented signature.
             unsafe {
-                let handle = [c"libcurl.so.4", c"libcurl-gnutls.so.4", c"/usr/lib/libcurl.4.dylib"]
-                    .iter()
-                    .map(|name| dlopen(name.as_ptr(), RTLD_NOW))
-                    .find(|handle| !handle.is_null())?;
                 let symbol = |name: &std::ffi::CStr| {
                     let pointer = dlsym(handle, name.as_ptr());
                     (!pointer.is_null()).then_some(pointer)
