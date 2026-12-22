@@ -17,9 +17,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.core.graphics.createBitmap
-import com.levochkaa.openarc.engine.PageAuthentication
 import com.levochkaa.openarc.engine.PageAuthenticationResponse
-import com.levochkaa.openarc.engine.PageDialog
 import com.levochkaa.openarc.engine.PageDialogResponse
 import com.levochkaa.openarc.engine.PageEngine
 import com.levochkaa.openarc.engine.PageHit
@@ -28,27 +26,15 @@ import com.levochkaa.openarc.engine.PagePermission
 import com.levochkaa.openarc.engine.PagePermissionRequest
 import com.levochkaa.openarc.engine.PageScroll
 import com.levochkaa.openarc.engine.PageText
-import com.levochkaa.openarc.engine.page.OtherApps
+import com.levochkaa.openarc.engine.page.PageQuestions
 import com.levochkaa.openarc.engine.page.PageTools
+import com.levochkaa.openarc.engine.page.displayOrigin
 import java.util.UUID
 import kotlin.math.roundToInt
 import uniffi.openarc_core.coreFaviconRankedUrls
 
 /** One window's pages, each a WebView in [view]. */
 internal class WebViewPageEngine(val engine: WebViewEngine, val activity: Activity) : PageEngine {
-    private class PendingDialog(
-        val page: WebPage,
-        val dialog: PageDialog,
-        /** The app address behind an [PageDialog.Kind.OpenApp], or the page's later one. */
-        var otherAppUrls: List<String>,
-        val finish: (PageDialogResponse) -> Unit,
-    )
-
-    private class PendingAuthentication(
-        val request: PageAuthentication,
-        val finish: (PageAuthenticationResponse) -> Unit,
-    )
-
     private class PendingPermission(
         val request: PagePermissionRequest,
         /** WebView's own request, which it may take back. */
@@ -68,16 +54,24 @@ internal class WebViewPageEngine(val engine: WebViewEngine, val activity: Activi
         { id, change -> pages[id]?.update(change) },
     )
 
+    val questions = PageQuestions(
+        activity,
+        engine.texts,
+        object : PageQuestions.Owner {
+            override val listener get() = this@WebViewPageEngine.listener
+
+            override fun isSelected(pageId: String) = selected?.id == pageId
+
+            override fun load(id: String, url: String) = this@WebViewPageEngine.load(id, url)
+        },
+    )
+
     private val pages = LinkedHashMap<String, WebPage>()
     private var selected: WebPage? = null
-    private var allowsDialogs = true
-    private var pendingDialog: PendingDialog? = null
-    private var pendingAuthentication: PendingAuthentication? = null
     private val pendingPermissions = HashMap<String, PendingPermission>()
     private var finding: WebView? = null
     private var fullscreen: Pair<WebPage, WebChromeClient.CustomViewCallback>? = null
     private var maximumInsets = PageInsets()
-    private val otherApps = OtherApps(activity, engine.texts)
     private var onFiles: ((Array<Uri>?) -> Unit)? = null
     private val fileChooser: ActivityResultLauncher<Intent>? = (activity as? ComponentActivity)
         ?.activityResultRegistry?.register("openarc-files-${UUID.randomUUID()}", StartActivityForResult()) { result ->
@@ -190,89 +184,23 @@ internal class WebViewPageEngine(val engine: WebViewEngine, val activity: Activi
 
     fun clearCache() = pages.values.firstNotNullOfOrNull { it.webView }?.clearCache(true)
 
-    // Questions. One stands at a time, over the page it came from; a hidden page's is answered for the person.
+    // Questions
 
-    override fun setDialogsAllowed(allowed: Boolean) {
-        allowsDialogs = allowed
-        if (!allowed) selected?.let { cancelQuestions(it) }
-    }
+    override fun setDialogsAllowed(allowed: Boolean) = questions.setAllowed(allowed, selected?.id)
 
-    fun askDialog(
-        page: WebPage,
-        kind: PageDialog.Kind,
-        origin: String,
-        message: String,
-        otherAppUrl: String? = null,
-        finish: (PageDialogResponse) -> Unit,
-    ) {
-        if (!canAsk(page)) {
-            // A page nobody looks at may leave.
-            return finish(if (kind == PageDialog.Kind.BeforeUnload) PageDialogResponse.Accept() else PageDialogResponse.Cancel)
-        }
-        val dialog = PageDialog(UUID.randomUUID().toString(), page.id, origin, message, kind)
-        pendingDialog = PendingDialog(page, dialog, listOfNotNull(otherAppUrl), finish)
-        listener?.onDialog(dialog)
-    }
+    override fun answer(dialogId: String, response: PageDialogResponse) = questions.answer(dialogId, response)
 
-    override fun answer(dialogId: String, response: PageDialogResponse) {
-        val pending = pendingDialog?.takeIf { it.dialog.id == dialogId } ?: return
-        finish(pending, response)
-    }
+    override fun answer(authenticationId: String, response: PageAuthenticationResponse) =
+        questions.answer(authenticationId, response)
 
-    private fun finish(pending: PendingDialog, response: PageDialogResponse) {
-        pendingDialog = null
-        listener?.onDialogGone(pending.dialog.id)
-        if (pending.dialog.kind == PageDialog.Kind.OpenApp && response is PageDialogResponse.Accept) {
-            openFirst(pending.page, pending.otherAppUrls)
-        }
-        pending.finish(response)
-    }
-
-    fun askAuthentication(
-        page: WebPage, origin: String, realm: String?, failures: Int, finish: (PageAuthenticationResponse) -> Unit,
-    ) {
-        if (!canAsk(page)) return finish(PageAuthenticationResponse.Cancel)
-        val request = PageAuthentication(UUID.randomUUID().toString(), page.id, origin, realm?.ifEmpty { null }, failures)
-        pendingAuthentication = PendingAuthentication(request, finish)
-        listener?.onAuthentication(request)
-    }
-
-    override fun answer(authenticationId: String, response: PageAuthenticationResponse) {
-        val pending = pendingAuthentication?.takeIf { it.request.id == authenticationId } ?: return
-        pendingAuthentication = null
-        listener?.onAuthenticationGone(authenticationId)
-        pending.finish(response)
-    }
-
-    private fun canAsk(page: WebPage) = allowsDialogs && listener != null && isSelected(page) &&
-        pendingDialog == null && pendingAuthentication == null
-
-    /** The page left. [keepsOpenApp]: a page tries an app, then its store page, and the question covers both. */
+    /** The page left. [keepsOpenApp] as in [PageQuestions.cancel]. */
     fun cancelQuestions(page: WebPage, keepsOpenApp: Boolean = false) {
-        pendingDialog
-            ?.takeIf { it.page === page && !(keepsOpenApp && it.dialog.kind == PageDialog.Kind.OpenApp) }
-            ?.let { finish(it, PageDialogResponse.Cancel) }
-        pendingAuthentication?.takeIf { it.request.pageId == page.id }
-            ?.let { answer(it.request.id, PageAuthenticationResponse.Cancel) }
+        questions.cancel(page.id, keepsOpenApp)
         pendingPermissions.values.filter { it.request.pageId == page.id }.forEach { finish(it, emptySet()) }
     }
 
-    fun openInOtherApp(page: WebPage, url: String, isUserAction: Boolean) {
-        if (otherApps.opensWithoutAsking(url, isUserAction)) return openFirst(page, listOf(url))
-        pendingDialog?.takeIf { it.page === page && it.dialog.kind == PageDialog.Kind.OpenApp }?.let {
-            it.otherAppUrls = listOf(it.otherAppUrls.first(), url)
-            return
-        }
-        val question = otherApps.question(url)
-        askDialog(page, PageDialog.Kind.OpenApp, displayOrigin(page.state.url), question, url) {}
-    }
-
-    private fun openFirst(page: WebPage, urls: List<String>) {
-        for (url in urls) {
-            val fallback = otherApps.open(url) ?: return
-            page.load(fallback)
-        }
-    }
+    fun openInOtherApp(page: WebPage, url: String, isUserAction: Boolean) =
+        questions.openInOtherApp(page.id, page.state.url, url, isUserAction)
 
     // Permissions
 

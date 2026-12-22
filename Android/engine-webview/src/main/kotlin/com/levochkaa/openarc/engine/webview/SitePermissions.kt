@@ -22,7 +22,3 @@ internal class SitePermissions(context: Context) {
 
     private fun key(origin: String, permission: PagePermission) = "$origin ${permission.name}"
 }
-
-/** The site as a question names it: its host on https, the whole origin on anything else. */
-internal fun displayOrigin(url: String?): String =
-    url?.let { coreSitePermissionOrigin(it) }.orEmpty().removePrefix("https://")

@@ -1,0 +1,145 @@
+package com.levochkaa.openarc.engine.page
+
+import android.app.Activity
+import com.levochkaa.openarc.engine.PageAuthentication
+import com.levochkaa.openarc.engine.PageAuthenticationResponse
+import com.levochkaa.openarc.engine.PageDialog
+import com.levochkaa.openarc.engine.PageDialogResponse
+import com.levochkaa.openarc.engine.PageEngine
+import java.util.UUID
+import uniffi.openarc_core.coreSitePermissionOrigin
+
+/** The site as a question names it, without its scheme on https. */
+fun displayOrigin(url: String?): String = url?.let { coreSitePermissionOrigin(it) }.orEmpty().removePrefix("https://")
+
+/**
+ * What a window's pages ask: dialogs, passwords and other apps. One question stands at a time, over the page it came
+ * from; a hidden page's is answered for the person.
+ */
+class PageQuestions(activity: Activity, texts: PageTexts, private val owner: Owner) {
+    interface Owner {
+        val listener: PageEngine.Listener?
+
+        fun isSelected(pageId: String): Boolean
+
+        fun load(id: String, url: String)
+    }
+
+    private class PendingDialog(
+        val dialog: PageDialog,
+        /** The app address behind an [PageDialog.Kind.OpenApp], and the page's later one. */
+        var otherAppUrls: List<String>,
+        val finish: (PageDialogResponse) -> Unit,
+    )
+
+    private class PendingAuthentication(
+        val request: PageAuthentication,
+        val finish: (PageAuthenticationResponse) -> Unit,
+    )
+
+    private val otherApps = OtherApps(activity, texts)
+    private var isAllowed = true
+    private var pendingDialog: PendingDialog? = null
+    private var pendingAuthentication: PendingAuthentication? = null
+
+    /** Holds questions back while the browser shows something of its own over the page [selectedId]. */
+    fun setAllowed(allowed: Boolean, selectedId: String?) {
+        isAllowed = allowed
+        if (!allowed) selectedId?.let { cancel(it) }
+    }
+
+    /** The id of the question, or null when it was answered at once. */
+    fun ask(
+        pageId: String, kind: PageDialog.Kind, origin: String, message: String, finish: (PageDialogResponse) -> Unit,
+    ): String? = ask(pageId, kind, origin, message, emptyList(), finish)
+
+    private fun ask(
+        pageId: String,
+        kind: PageDialog.Kind,
+        origin: String,
+        message: String,
+        otherAppUrls: List<String>,
+        finish: (PageDialogResponse) -> Unit,
+    ): String? {
+        if (!canAsk(pageId)) {
+            // A page nobody looks at may leave.
+            finish(if (kind == PageDialog.Kind.BeforeUnload) PageDialogResponse.Accept() else PageDialogResponse.Cancel)
+            return null
+        }
+        val dialog = PageDialog(UUID.randomUUID().toString(), pageId, origin, message, kind)
+        pendingDialog = PendingDialog(dialog, otherAppUrls, finish)
+        owner.listener?.onDialog(dialog)
+        return dialog.id
+    }
+
+    fun answer(dialogId: String, response: PageDialogResponse) {
+        pendingDialog?.takeIf { it.dialog.id == dialogId }?.let { finish(it, response) }
+    }
+
+    private fun finish(pending: PendingDialog, response: PageDialogResponse) {
+        pendingDialog = null
+        owner.listener?.onDialogGone(pending.dialog.id)
+        if (response is PageDialogResponse.Accept) openFirst(pending.dialog.pageId, pending.otherAppUrls)
+        pending.finish(response)
+    }
+
+    fun askAuthentication(
+        pageId: String, origin: String, realm: String?, failures: Int, finish: (PageAuthenticationResponse) -> Unit,
+    ): String? {
+        if (!canAsk(pageId)) {
+            finish(PageAuthenticationResponse.Cancel)
+            return null
+        }
+        val request = PageAuthentication(UUID.randomUUID().toString(), pageId, origin, realm?.ifEmpty { null }, failures)
+        pendingAuthentication = PendingAuthentication(request, finish)
+        owner.listener?.onAuthentication(request)
+        return request.id
+    }
+
+    fun answer(authenticationId: String, response: PageAuthenticationResponse) {
+        val pending = pendingAuthentication?.takeIf { it.request.id == authenticationId } ?: return
+        pendingAuthentication = null
+        owner.listener?.onAuthenticationGone(authenticationId)
+        pending.finish(response)
+    }
+
+    /** The engine took a question back and wants no answer. */
+    fun withdraw(id: String) {
+        if (pendingDialog?.dialog?.id == id) {
+            pendingDialog = null
+            owner.listener?.onDialogGone(id)
+        }
+        if (pendingAuthentication?.request?.id == id) {
+            pendingAuthentication = null
+            owner.listener?.onAuthenticationGone(id)
+        }
+    }
+
+    private fun canAsk(pageId: String) = isAllowed && owner.listener != null && owner.isSelected(pageId) &&
+        pendingDialog == null && pendingAuthentication == null
+
+    /** The page left. [keepsOpenApp]: a page tries an app, then its store page, and the question covers both. */
+    fun cancel(pageId: String, keepsOpenApp: Boolean = false) {
+        pendingDialog
+            ?.takeIf { it.dialog.pageId == pageId && !(keepsOpenApp && it.dialog.kind == PageDialog.Kind.OpenApp) }
+            ?.let { finish(it, PageDialogResponse.Cancel) }
+        pendingAuthentication?.takeIf { it.request.pageId == pageId }
+            ?.let { answer(it.request.id, PageAuthenticationResponse.Cancel) }
+    }
+
+    fun openInOtherApp(pageId: String, pageUrl: String?, url: String, isUserAction: Boolean) {
+        if (otherApps.opensWithoutAsking(url, isUserAction)) return openFirst(pageId, listOf(url))
+        pendingDialog?.takeIf { it.dialog.pageId == pageId && it.dialog.kind == PageDialog.Kind.OpenApp }?.let {
+            it.otherAppUrls = listOf(it.otherAppUrls.first(), url)
+            return
+        }
+        ask(pageId, PageDialog.Kind.OpenApp, displayOrigin(pageUrl), otherApps.question(url), listOf(url)) {}
+    }
+
+    private fun openFirst(pageId: String, urls: List<String>) {
+        for (url in urls) {
+            val fallback = otherApps.open(url) ?: return
+            owner.load(pageId, fallback)
+        }
+    }
+}

@@ -39,6 +39,7 @@ import com.levochkaa.openarc.engine.PagePermission
 import com.levochkaa.openarc.engine.PageState
 import com.levochkaa.openarc.engine.page.OtherApps
 import com.levochkaa.openarc.engine.page.PageScripts
+import com.levochkaa.openarc.engine.page.displayOrigin
 import org.json.JSONObject
 
 /** One tab's page. Its WebView exists from the first load on, so a restored tab costs nothing until it shows. */
@@ -381,7 +382,7 @@ internal class WebPage(
         override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String, realm: String?) {
             val server = "$host $realm"
             val failures = authenticationFailures[server] ?: 0
-            owner.askAuthentication(this@WebPage, host, realm, failures) { response ->
+            owner.questions.askAuthentication(id, host, realm, failures) { response ->
                 when (response) {
                     is PageAuthenticationResponse.Credentials -> {
                         authenticationFailures[server] = failures + 1
@@ -443,14 +444,14 @@ internal class WebPage(
             view: WebView, url: String?, message: String?, defaultValue: String?, result: JsPromptResult,
         ): Boolean {
             val kind = PageDialog.Kind.Prompt(defaultValue.orEmpty())
-            owner.askDialog(this@WebPage, kind, displayOrigin(url), message.orEmpty()) { response ->
+            owner.questions.ask(id, kind, displayOrigin(url), message.orEmpty()) { response ->
                 if (response is PageDialogResponse.Accept) result.confirm(response.text.orEmpty()) else result.cancel()
             }
             return true
         }
 
         private fun ask(kind: PageDialog.Kind, url: String?, message: String?, result: JsResult) =
-            owner.askDialog(this@WebPage, kind, displayOrigin(url), message.orEmpty()) { response ->
+            owner.questions.ask(id, kind, displayOrigin(url), message.orEmpty()) { response ->
                 if (response is PageDialogResponse.Accept) result.confirm() else result.cancel()
             }
 
