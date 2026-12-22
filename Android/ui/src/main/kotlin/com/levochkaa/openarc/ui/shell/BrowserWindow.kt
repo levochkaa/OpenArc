@@ -206,7 +206,13 @@ class BrowserWindow(
         wireBar()
         wirePage()
         view.shellBack = back
-        view.onOverlays = { look.updateIcons() }
+        view.onOverlays = {
+            look.updateIcons()
+            if (!view.hasOverlays) afterOverlays?.let {
+                afterOverlays = null
+                view.post(it)
+            }
+        }
         view.onEdges(chrome, ::edgesChanged)
         view.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) view.post(::sizeChanged)
@@ -825,6 +831,9 @@ class BrowserWindow(
     private var pendingLink: AppLink? = null
     private var pendingSearch: String? = null
 
+    /** Waits until the last sheet is gone: search cannot rise before. */
+    private var afterOverlays: (() -> Unit)? = null
+
     /** A link of the app's own: a widget's, a shortcut's or an icon chooser's. */
     fun open(link: AppLink) {
         pendingLink = link
@@ -877,14 +886,13 @@ class BrowserWindow(
 
     private fun follow(link: AppLink) {
         showPage()
-        when (link) {
-            AppLink.APP_ICON -> sheet(AppIconScreen(activity))
-            AppLink.VOICE_SEARCH -> {
-                newTab()
-                panels.dictate()
-            }
-            AppLink.SEARCH, AppLink.NEW_TAB -> newTab()
+        afterOverlays = null
+        if (link == AppLink.APP_ICON) return sheet(AppIconScreen(activity))
+        val search = {
+            newTab()
+            if (link == AppLink.VOICE_SEARCH) panels.dictate()
         }
+        if (view.hasOverlays) afterOverlays = search else search()
     }
 
     /** Ctrl with a letter on a hardware keyboard. */
