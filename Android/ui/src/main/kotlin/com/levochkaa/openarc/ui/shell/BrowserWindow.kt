@@ -41,6 +41,7 @@ import com.levochkaa.openarc.ui.ai.AnswerScreen
 import com.levochkaa.openarc.ui.ai.ChatView
 import com.levochkaa.openarc.ui.ai.SummaryScreen
 import com.levochkaa.openarc.ui.ai.VoiceAssistantView
+import com.levochkaa.openarc.ui.extensions.WindowExtensions
 import com.levochkaa.openarc.ui.kit.Haptics
 import com.levochkaa.openarc.ui.kit.Screen
 import com.levochkaa.openarc.ui.kit.Sheet
@@ -52,6 +53,7 @@ import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.frame
 import com.levochkaa.openarc.ui.kit.isNight
 import com.levochkaa.openarc.ui.kit.themed
+import com.levochkaa.openarc.ui.onboarding.Onboarding
 import com.levochkaa.openarc.ui.search.FindBar
 import com.levochkaa.openarc.ui.settings.AppIconScreen
 import com.levochkaa.openarc.ui.settings.SettingsScreen
@@ -61,6 +63,7 @@ import com.levochkaa.openarc.ui.spaces.ArchiveScreen
 import com.levochkaa.openarc.ui.spaces.DownloadsScreen
 import com.levochkaa.openarc.ui.spaces.SpacesScreen
 import com.levochkaa.openarc.ui.switcher.AppBackdrop
+import com.levochkaa.openarc.ui.tips.Tips
 import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
@@ -111,6 +114,8 @@ class BrowserWindow(
     private val downloads: WindowDownloads
     private val find: FindBar
     private val refresh: PullToRefresh
+    private val extensions: WindowExtensions
+    private val tips: Tips
     private val back = WindowBack(this)
 
     internal var mode = Mode.BROWSING
@@ -130,6 +135,16 @@ class BrowserWindow(
         private set
     internal val showsWebPage: Boolean get() = stage.showsPage
     internal val isNight: Boolean get() = activity.isNight
+
+    /** The tab whose web page is in front. */
+    private val frontTab: Tab?
+        get() = tab?.takeIf { mode == Mode.BROWSING && showsWebPage && voice == null && !find.isVisible }
+
+    /** The same while the person only reads it, with the whole bar under it. */
+    private val tippedTab: Tab?
+        get() = frontTab?.takeIf {
+            canAct && !panels.isOpen && !flights.isActive && motion.hidden == 0f && it.url.startsWith("http", ignoreCase = true)
+        }
 
     /** The whole bar's height. */
     internal var barHeight = 0
@@ -184,6 +199,9 @@ class BrowserWindow(
         chrome.addView(find, frame(height = WRAP, gravity = Gravity.BOTTOM))
         refresh = PullToRefresh(stage.refresh, workspace.engine::setPullOffset, workspace::reload)
         Prompts(activity, workspace)
+        extensions = WindowExtensions(activity, this, bar.more) { frontTab }
+        chrome.addView(extensions.storeButton, chrome.indexOfChild(bar), frame(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        tips = Tips(services.settings.preferences, chrome, bar) { tippedTab?.id }
 
         wireBar()
         wirePage()
@@ -355,6 +373,7 @@ class BrowserWindow(
         swipes.pageLoaded(tab.id)
         // A page that finished loading is worth a fresh picture.
         view.postDelayed({ if (this.tab?.id == tab.id && mode == Mode.BROWSING) capture() }, 600)
+        tips.pageLoaded()
     }
 
     private fun updateStage(state: WorkspaceState, tab: Tab?) {
@@ -561,6 +580,7 @@ class BrowserWindow(
     internal fun barMoved(height: Int) {
         workspace.engine.setInsets(if (isFullscreen) PageInsets() else pageInsets(view.edges).copy(bottom = height))
         downloads.place()
+        extensions.place(height)
     }
 
     internal fun panelMoved() = downloads.place()
@@ -698,7 +718,10 @@ class BrowserWindow(
     internal val hasSomethingOpen: Boolean
         get() = isFullscreen || voice != null || mode != Mode.BROWSING || find.isVisible
 
-    private fun updateBack() = back.update()
+    private fun updateBack() {
+        back.update()
+        extensions.update()
+    }
 
     // Shell
 
@@ -760,8 +783,9 @@ class BrowserWindow(
             is ShellScreen.Answer -> panels.close { AnswerScreen(activity, this, screen.question).show() }
             is ShellScreen.Chat -> showChat(screen)
             ShellScreen.Voice -> startVoice()
-            // Nobody has made these two yet.
-            ShellScreen.Onboarding, ShellScreen.Extensions -> {}
+            ShellScreen.Onboarding -> Onboarding.show(activity, this)
+            // The page menu asks for the page's actions, and Settings for the extensions themselves.
+            ShellScreen.Extensions -> if (panels.isUp) panels.close { extensions.showActions() } else extensions.showSettings()
         }
     }
 
@@ -837,11 +861,17 @@ class BrowserWindow(
         updateBack()
         if (didOpenSearch) return
         didOpenSearch = true
-        if (tab != null && !tab.isBlank && !services.settings.autoOpenKeyboard.value) return
+        val opensSearch = tab == null || tab.isBlank || services.settings.autoOpenKeyboard.value
+        val isFirstLaunch = Onboarding.isNeeded(services.settings.preferences)
+        if (!opensSearch && !isFirstLaunch) return
         val links = workspace.state.value.openedLinkCount
         // A link that launched the app may open right after the tabs.
         view.post {
-            if (mode == Mode.BROWSING && canAct && workspace.state.value.openedLinkCount == links) newTab()
+            when {
+                mode != Mode.BROWSING || !canAct || workspace.state.value.openedLinkCount != links -> {}
+                isFirstLaunch -> Onboarding.show(activity, this) { if (opensSearch) newTab() }
+                else -> newTab()
+            }
         }
     }
 
