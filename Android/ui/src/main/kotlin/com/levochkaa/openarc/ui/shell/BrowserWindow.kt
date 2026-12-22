@@ -163,6 +163,11 @@ class BrowserWindow(
         activity.enableEdgeToEdge()
         // The bar's own material is behind the system's buttons.
         activity.window.isNavigationBarContrastEnforced = false
+        // Android 10 tells a window the keyboard's height only in this mode. The window keeps its size all the same.
+        @Suppress("DEPRECATION")
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
         view = WindowView(activity)
         backdrop = View(activity).apply { background = AppBackdrop() }
         behind = CardLayer(activity)
