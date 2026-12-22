@@ -89,6 +89,12 @@ fn origin_prefix(url: &str) -> Option<String> {
     let components = UrlComponents::parse(url)?;
     let scheme = components.scheme()?;
     let host = components.host().filter(|host| !host.is_empty())?;
+    // A percent-decoded delimiter must not turn part of the host into a path, userinfo or port.
+    if host.contains(['/', '\\', '?', '#', '@'])
+        || (host.contains(':') && !components.percent_encoded_host().is_some_and(|host| host.starts_with('[')))
+    {
+        return None;
+    }
     let port = components.port().map(|port| format!(":{port}")).unwrap_or_default();
     Some(format!("{scheme}://{host}{port}/"))
 }
@@ -475,8 +481,9 @@ impl CoreHistoryStore {
         }
         let Ok(connection) = open_for_reading(&path) else { return };
         let mut found = Vec::new();
+        let mut sites = HashMap::new();
         for url in missing {
-            match icon(&connection, &url) {
+            match icon(&connection, &url, &mut sites) {
                 Ok(icon) => found.push((url, icon)),
                 Err(_) => break,
             }
@@ -745,34 +752,79 @@ impl CoreHistoryStore {
     }
 }
 
-/// The page's own favicon before touch icons, which are larger but drawn on a plate; a page never visited
-/// takes its site's icon.
-fn icon(connection: &Connection, url: &str) -> rusqlite::Result<Option<Vec<u8>>> {
-    let own = own_icon(connection, url)?;
-    if own.is_some() {
-        return Ok(own);
+/// A page with an exact mapping always wins, even after a fallback on the same site.
+/// The caller only shares site results across a single read of one profile.
+fn icon(
+    connection: &Connection,
+    url: &str,
+    sites: &mut HashMap<String, Option<Vec<u8>>>,
+) -> rusqlite::Result<Option<Vec<u8>>> {
+    if let Some(own) = own_icon(connection, url)? {
+        return Ok(Some(own));
     }
+    site_icon(connection, url, sites)
+}
+
+/// Probe only the URL index. The highest rowid estimates table size. A sparse rowid space can only
+/// change the query plan, never which favicon wins. Avoid random table lookups for a dominant site.
+const DENSE_SITE: &str = "SELECT 1 FROM icon_mapping WHERE page_url >= ?1 AND page_url < ?2
+    LIMIT 1 OFFSET (SELECT COALESCE(MAX(rowid) / 4, 0) FROM icon_mapping)";
+
+/// '/' and '0' are consecutive in Chromium's UTF-8 index. Keep the exact prefix check inside the
+/// range for other collations and encodings. A tie goes to the first mapping, then the first bitmap.
+const SITE_ICON: &str = "SELECT b.image_data
+    FROM (SELECT icon_id, MIN(rowid) AS first FROM icon_mapping
+          WHERE page_url >= ?1 AND page_url < ?2 AND substr(page_url, 1, length(?1)) = ?1
+          GROUP BY icon_id) m
+    JOIN favicons f ON f.id = m.icon_id
+    JOIN favicon_bitmaps b ON b.icon_id = f.id
+    WHERE f.icon_type = 1
+    ORDER BY b.width DESC, m.first, b.rowid LIMIT 1";
+
+const DENSE_SITE_ICON: &str = "SELECT b.image_data
+    FROM icon_mapping m NOT INDEXED
+    JOIN favicons f ON f.id = m.icon_id
+    JOIN favicon_bitmaps b ON b.icon_id = f.id
+    WHERE substr(m.page_url, 1, length(?1)) = ?1 AND f.icon_type = 1
+    ORDER BY b.width DESC, m.rowid, b.rowid LIMIT 1";
+
+fn site_icon(
+    connection: &Connection,
+    url: &str,
+    sites: &mut HashMap<String, Option<Vec<u8>>>,
+) -> rusqlite::Result<Option<Vec<u8>>> {
     let Some(prefix) = origin_prefix(url) else { return Ok(None) };
-    Ok(connection
-        .query_row(
-            "SELECT b.image_data
-            FROM favicon_bitmaps b
-            JOIN icon_mapping m ON m.icon_id = b.icon_id
-            JOIN favicons f ON f.id = b.icon_id
-            WHERE substr(m.page_url, 1, length(?)) = ? AND f.icon_type = 1
-            ORDER BY b.width DESC
-            LIMIT 1",
-            [&prefix, &prefix],
-            |row| Ok(f::blob(row, "image_data")),
-        )
-        .optional()?
-        .flatten())
+    if let Some(icon) = sites.get(&prefix) {
+        return Ok(icon.clone());
+    }
+    let lookup = |prefix: &str| {
+        let end = format!("{}0", prefix.strip_suffix('/').unwrap_or(prefix));
+        let range = [prefix, end.as_str()];
+        let read = |row: &rusqlite::Row<'_>| Ok(f::blob(row, "image_data"));
+        let result = if connection.prepare_cached(DENSE_SITE)?.exists(range)? {
+            connection.prepare_cached(DENSE_SITE_ICON)?.query_row([prefix], read)
+        } else {
+            connection.prepare_cached(SITE_ICON)?.query_row(range, read)
+        };
+        result.optional().map(Option::flatten)
+    };
+    let mut image = lookup(&prefix)?;
+    // Preserve an existing Unicode mapping. Chromium usually records IDNs in Punycode.
+    if image.is_none()
+        && !prefix.is_ascii()
+        && let Some(encoded) = UrlComponents::parse(&prefix).and_then(|site| site.string())
+        && encoded != prefix
+    {
+        image = lookup(&encoded)?;
+    }
+    sites.insert(prefix, image.clone());
+    Ok(image)
 }
 
 /// The page's own favicon before touch icons, and nothing for a page without one.
 fn own_icon(connection: &Connection, url: &str) -> rusqlite::Result<Option<Vec<u8>>> {
     Ok(connection
-        .query_row(
+        .prepare_cached(
             "SELECT b.image_data
             FROM favicon_bitmaps b
             JOIN icon_mapping m ON m.icon_id = b.icon_id
@@ -780,9 +832,8 @@ fn own_icon(connection: &Connection, url: &str) -> rusqlite::Result<Option<Vec<u
             WHERE m.page_url = ?
             ORDER BY f.icon_type = 1 DESC, b.width DESC
             LIMIT 1",
-            [url],
-            |row| Ok(f::blob(row, "image_data")),
-        )
+        )?
+        .query_row([url], |row| Ok(f::blob(row, "image_data")))
         .optional()?
         .flatten())
 }
@@ -1118,6 +1169,63 @@ impl CoreHistoryStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn test_icon_db() -> Connection {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE favicons(id INTEGER PRIMARY KEY, icon_type INTEGER);
+             CREATE TABLE icon_mapping(page_url TEXT, icon_id INTEGER);
+             CREATE INDEX icon_mapping_page_url_idx ON icon_mapping(page_url);
+             CREATE TABLE favicon_bitmaps(icon_id INTEGER, width INTEGER, image_data BLOB);
+             CREATE INDEX favicon_bitmaps_icon_id ON favicon_bitmaps(icon_id);
+             INSERT INTO favicons VALUES (1,1), (2,1), (3,4), (4,1), (5,1);
+             INSERT INTO favicon_bitmaps VALUES (1,16,X'01'), (2,32,X'02'), (3,180,X'03'), (4,32,X'04'), (5,64,X'05');
+             INSERT INTO icon_mapping VALUES ('https://a_b.test/z',2), ('https://a_b.test/a',4),
+                ('https://a_b.test/one',1), ('https://a_b.test/one',3), ('https://a_b.test/touch',3),
+                ('https://axb.test/',5), ('https://a_b.test:80/',5), ('https://a_b.test.evil/',5),
+                ('http://a_b.test/',5), ('https://a_b.test0/',5), ('https://xn--e1afmkfd.test/p',1);",
+        )
+        .unwrap();
+        db
+    }
+
+    #[test]
+    fn site_lookup_uses_the_exact_origin_and_matches_both_read_plans() {
+        let db = test_icon_db();
+        let get = |url: &str| site_icon(&db, url, &mut HashMap::new()).unwrap();
+        assert_eq!(get("https://a_b.test/new"), Some(vec![2]));
+        assert_eq!(get("https://a_b.test:8080/new"), None);
+        assert_eq!(get("https://a_b.test%3A80/new"), None);
+        assert_eq!(get("https://a_b.test%2Fz/new"), None);
+        assert_eq!(get("https://пример.test/новая"), Some(vec![1]));
+        assert_eq!(get("https://xn--e1afmkfd.test/new"), Some(vec![1]));
+        assert_eq!(get("https://пример.test:443/"), None);
+        db.execute("INSERT INTO icon_mapping VALUES ('https://пример.test/u',4)", []).unwrap();
+        assert_eq!(get("https://пример.test/new"), Some(vec![4]));
+        let range = ["https://a_b.test/", "https://a_b.test0"];
+        let read = |row: &rusqlite::Row<'_>| row.get::<_, Vec<u8>>(0);
+        assert_eq!(db.query_row(SITE_ICON, range, read).unwrap(), vec![2]);
+        assert_eq!(db.query_row(DENSE_SITE_ICON, [range[0]], read).unwrap(), vec![2]);
+        let sql = format!("EXPLAIN QUERY PLAN {SITE_ICON}");
+        let mut plan = db.prepare(&sql).unwrap();
+        assert!(
+            plan.query_map(range, |row| row.get::<_, String>(3))
+                .unwrap()
+                .any(|line| line.unwrap().contains("icon_mapping_page_url_idx"))
+        );
+    }
+
+    #[test]
+    fn repeated_site_read_still_honors_an_exact_icon() {
+        let db = test_icon_db();
+        let mut sites = HashMap::new();
+        let mut read = |url: &str| icon(&db, url, &mut sites).unwrap();
+        assert_eq!(read("https://a_b.test/missing"), Some(vec![2]));
+        assert_eq!(read("https://a_b.test/one"), Some(vec![1]));
+        assert_eq!(read("https://a_b.test/second"), Some(vec![2]));
+        assert_eq!(read("https://a_b.test/touch"), Some(vec![3]));
+        assert_eq!(sites.len(), 1);
+    }
 
     #[test]
     fn chromium_deletion_reaches_the_session_and_the_search_index() {
