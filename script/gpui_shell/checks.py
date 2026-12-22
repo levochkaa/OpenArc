@@ -3343,6 +3343,9 @@ def run(driver: Driver, names: set[str], steps: Callable[[Driver], list[Step]] |
     or those `names` names."""
     switches = {"ladybird-switch", "ladybird-back", "switch-to-chromium", "switch-back"}
     driver.switching_engines = driver.engine == "webkit" or bool(switches & names) or (steps is None and not names)
+    if steps is None and driver.name == "linux" and names == {"x11-tab-transfer"}:
+        driver.switching_engines = True  # Use the fixture's local starter page on every engine.
+        steps = lambda d: [d.x11_tab_transfer()]
     driver.start()
     results = []
     missing = names.copy()

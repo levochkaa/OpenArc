@@ -7,6 +7,7 @@ server as a person's do. Sign-ins go to a Secret Service of the run's own (oo7-d
   script/gpui_shell/linux_check.py            run every step; the report is ~/Library/Caches/OpenArcParity/linux
   script/gpui_shell/linux_check.py STEP...    run those steps only, in the scenario's order
   script/gpui_shell/linux_check.py --engine=webkit --gtk-scale=2  check the scaled GTK child inside the X11 holder
+  script/gpui_shell/linux_check.py x11-tab-transfer    run the X11 Today-tab drag alone on a private Xvfb
   script/gpui_shell/linux_check.py --profile-extensions  check a closed profile before its first page opens
 
 Needs `script/gpui_shell.sh linux-build` with the Chrome engine laid out, and `parity.py prepare` for the fixture.
@@ -182,6 +183,114 @@ class Linux(Driver):
         ssh(f": > {CONTROL}; rm -f {CONTROL}.out")
         self.sent = 0
         self.launch_browser("")
+
+    def x11_tab_transfer(self):
+        """Move a real Today tab onto empty desktop. Both the JS realm and its embedded X windows must move."""
+        name, title, nonce = "x11-tab-transfer", "Test tab move", secrets.token_hex(6)
+        url = f"http://{self.local_site}/{name}.html?{nonce}"
+        key = f"window.__oa_drag_{nonce}"
+        before = None
+
+        def need(ok, message):
+            if not ok:
+                raise RuntimeError(message)
+
+        def marker(expression, expected):
+            args = json.dumps(dict(expression=expression, returnByValue=True))
+            need(self.command(f"page-devtools Runtime.evaluate {args}") == "ok", "DevTools unavailable")
+            for _ in range(20):
+                reply = self.command("page-devtools-answer")
+                if reply != "pending":
+                    answer = json.loads(reply)
+                    need("exceptionDetails" not in answer and answer["result"]["value"] == expected,
+                         "JS marker missing, stale or evaluated in another tab")
+                    return
+                time.sleep(0.15)
+            raise RuntimeError("no JS marker reply")
+
+        def surface(after):
+            rows = [line.split(" ", 7) for line in self.command("windows").split("; ")]
+            roles = [["0", "back"], ["1", "front"]] if after else [["0", "front"]]
+            need([row[:2] for row in rows] == roles and all(len(row) == 8 for row in rows),
+                 f"unexpected windows: {rows}")
+            frame = tuple(round(float(v)) for v in rows[-1][3:7])
+            session = json.loads(self.command("engine-session"))
+            tab = next((t for t in session["tabs"] if t["id"] == session["selected"]), {})
+            need(tab.get("url") == url and tab["engine"] == self.engine and tab["placement"] == "Temporary",
+                 "wrong page, engine or tab placement")
+            tree = x("LC_ALL=C xwininfo -root -tree")
+            (self.report / f"{name}-{'after' if after else 'before'}.tree").write_text(tree)
+            # Bare Xvfb: top-level, page holder, engine child. The title can be identical on both windows.
+            parents = {}
+            for line in tree.splitlines():
+                match = re.match(r"^( +)(0x[\da-fA-F]+) .+? +(\d+)x(\d+)\S+ +\+(-?\d+)\+(-?\d+)\s*$", line)
+                if not match:
+                    continue
+                indent, xid, *geometry = match.groups()
+                w, h, left, top = map(int, geometry)
+                parents[len(indent)] = xid, (left, top, w, h)
+                if len(indent) != 11 or w < 200 or h < 140:
+                    continue
+                parent, bounds = parents[5]
+                if max(abs(a - b) for a, b in zip(frame, bounds)) > 2:
+                    continue
+                if "Map State: IsViewable" not in x(f"LC_ALL=C xwininfo -id {xid}"):
+                    continue
+                rgb = x(f"import -window root -crop 1x1+{left + 80}+{top + 120} -depth 8 rgb:- | od -An -tu1")
+                need(rgb.split() == ["22", "84", "144"], f"page pixel is {rgb.strip()!r}")
+                return frame, parent, parents[8][0], xid
+            raise RuntimeError("no viewable embedded page under the front window")
+
+        def drag():
+            nonlocal before
+            need(self.started and re.fullmatch(r":[1-9]\d*", DISPLAY), "private fixture Xvfb required")
+            html = f'<!doctype html><title>{title}</title><body style="background:#165490">Local page</body>'
+            ssh(f"printf %s {shlex.quote(html)} > {REMOTE}/parity-pages/{name}.html")
+            for line in (f"set-check-clipboard {url}", "action openarc::PasteUrlAsNewTab"):
+                need(self.command(line) == "ok", f"failed: {line}")
+            need(wait(lambda: self.state().get("shown") == title, 10), "local page did not open")
+            self.shot(name + "-before")
+            origin = surface(False)
+            marker(f'{key}="{nonce}"', nonce)
+            left, top, w, h = origin[0]
+            ax, ay, aw, ah, scale = map(float, self.command(f"tab-anchor {title}").split())
+            sx, sy = round(left + ax + aw * .48), round(top + ay + ah / 2)
+            sw, sh = map(int, x("xdotool getdisplaygeometry").split())
+            need(scale == 1 and ah > 0 and left < sx < sx + 14 < min(left + w, left + ax + aw)
+                 and top < sy < top + h, "invalid tab anchor")
+            ends = [(left + w + 42, sy), (left - 42, sy), (sx, top + h + 42), (sx, top - 42)]
+            end = next(((a, b) for a, b in ends if 0 < a < sw - 1 and 0 < b < sh - 1), None)
+            need(end and 0 < sx < sx + 14 < sw and 0 < sy < sh, "no room for a safe drag")
+            # Start the drag inside the row before crossing a native child window.
+            path = [(sx + 6, sy), (sx + 14, sy)]
+            path += [(round(sx + 14 + (end[0] - sx - 14) * i / 12), round(sy + (end[1] - sy) * i / 12))
+                     for i in range(1, 13)]
+            moves = " ".join(f"mousemove {a} {b} sleep 0.085" for a, b in path)
+            x(f"timeout 5 xdotool windowfocus --sync {origin[1]} && sleep 0.3")
+            try:
+                x(f"trap 'xdotool mouseup 1 || exit 1' EXIT; timeout 10 xdotool mousemove {sx} {sy} "
+                  f"sleep 0.3 mousedown 1 sleep 0.22 {moves} sleep 0.12")
+            except BaseException:
+                x("xdotool mouseup 1")
+                raise
+            before = origin
+
+        def check(state):
+            need(before and state.get("url") == url, "missing transfer or wrong destination URL")
+            marker(f'String({key})+"-after"', nonce + "-after")
+            after = surface(True)
+            need(after[1] != before[1] and after[2:] == before[2:], f"wrong X11 ancestry: {before} -> {after}")
+            return []
+
+        def checked(step):
+            def run_step(*args):
+                try:
+                    return step(*args)
+                except (ValueError, OverflowError, LookupError, AttributeError, TypeError, OSError) as error:
+                    raise RuntimeError(f"invalid transfer data: {error}") from error
+            return run_step
+
+        return name, checked(drag), checked(check)
 
     def webview_geometry(self, _state: dict) -> list[str]:
         self.report.mkdir(parents=True, exist_ok=True)
