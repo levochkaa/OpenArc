@@ -89,6 +89,29 @@ impl PageShortcuts {
         }
     }
 
+    /// An installed site runs alone. Reserve only the commands its window handles, leaving
+    /// other browser shortcuts to the site. Keep IDs stable when a contextual binding wins.
+    pub(super) fn restrict_to_web_app(&mut self, primary: &str, overrides: &[KeyBinding]) {
+        self.panel_actions.clear();
+        self.actions.retain(|_, action| super::web_app::handles_page_key(action.as_ref()));
+        for binding in super::web_app::key_bindings(primary) {
+            let [stroke] = binding.keystrokes() else { continue };
+            if overrides.iter().any(|item| item.keystrokes() == binding.keystrokes()) {
+                continue;
+            }
+            let next = self.ids.len() as u32;
+            let id = *self.ids.entry(stroke.inner().clone()).or_insert(next);
+            self.actions.insert(id, binding.action().boxed_clone());
+        }
+        self.unhandled.clear();
+        self.reserved = self
+            .ids
+            .iter()
+            .filter(|(_, id)| self.actions.contains_key(*id))
+            .map(|(key, id)| (key.clone(), *id))
+            .collect();
+    }
+
     pub(super) fn install(&self, engine: &dyn PageEngine) {
         engine.replace_page_shortcuts(&self.reserved, &self.unhandled);
     }
@@ -128,6 +151,31 @@ mod tests {
         assert!(!page.is_plain_escape(page.ids[&Keystroke::parse("shift-escape").unwrap()]));
         page.replace(vec![]);
         assert!(!page.is_plain_escape(escape));
+    }
+
+    #[test]
+    fn installed_site_only_reserves_its_own_commands() {
+        use crate::ui::{web_app::PrintWebAppPage, window::CloseTab};
+
+        let mut keys = PageShortcuts::default();
+        let close = KeyBinding::new("ctrl-w", CloseTab, None);
+        let outside = KeyBinding::new("ctrl-b", ViewDownloads, None);
+        let print = KeyBinding::new("ctrl-p", ViewDownloads, None);
+        keys.replace(vec![(close, Keep::Reserved), (outside, Keep::Reserved), (print.clone(), Keep::Unhandled)]);
+        keys.add_panels("ctrl", &[]);
+        let id = |s: &'static str| keys.ids[&Keystroke::parse(s).unwrap()];
+        let (w, b, p) = (id("ctrl-w"), id("ctrl-b"), id("ctrl-p"));
+        keys.restrict_to_web_app("ctrl", &[]);
+        assert!(keys.is_bound_to::<CloseTab>(w));
+        assert!(keys.is_bound_to::<PrintWebAppPage>(p));
+        assert!(keys.action(b).is_none());
+        assert!(keys.unhandled.is_empty() && keys.panel_actions.is_empty());
+        assert_eq!(keys.reserved.iter().filter(|(_, key)| *key == w).count(), 1);
+        assert!(keys.reserved.iter().all(|(_, key)| *key != b));
+        keys.replace(vec![(print.clone(), Keep::Reserved)]);
+        keys.restrict_to_web_app("ctrl", &[print]);
+        assert!(keys.action(p).is_none());
+        assert!(keys.reserved.iter().all(|(_, key)| *key != p && *key != w));
     }
 
     #[test]

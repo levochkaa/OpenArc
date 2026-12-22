@@ -158,10 +158,24 @@ pub fn open(configuration: WebAppConfiguration, engine: Rc<dyn PageEngine>, acti
             let entity = cx.entity();
             window.on_window_should_close(cx, move |_, cx| {
                 entity.update(cx, |view, cx| view.close_pages(cx));
-                // The app quits with its window, as the AppKit interface's does, once the window has gone.
-                cx.defer(|cx| cx.quit());
                 true
             });
+            // A programmatic close or an external destroy can bypass should_close.
+            // GPUI still holds the root view while it notifies the close observers.
+            let owner = cx.entity().downgrade();
+            let id = window.window_handle().window_id();
+            cx.on_window_closed(move |cx, closed| {
+                if closed == id {
+                    owner.update(cx, |view, cx| view.close_pages(cx)).ok();
+                    cx.defer(|cx| cx.quit());
+                }
+            })
+            .detach();
+            cx.on_app_quit(|view, cx| {
+                view.close_pages(cx);
+                std::future::ready(())
+            })
+            .detach();
             crate::platform::hide_system_window_buttons(window);
             crate::platform::allow_full_screen(window);
             crate::platform::exclude_from_windows_menu(window);
@@ -271,6 +285,7 @@ pub struct WebApp {
     engine: Rc<dyn PageEngine>,
     /// The pages, the one shown last.
     pages: Vec<Page>,
+    closing: bool,
     focus_handle: FocusHandle,
     /// Redraws once a load has gone on long enough for Stop.
     stop_timer: Option<Task<()>>,
@@ -310,6 +325,7 @@ impl WebApp {
             permissions: crate::ui::permission_prompt::Permissions::new(cx, |owner| &mut owner.permissions),
             engine,
             pages: Vec::new(),
+            closing: false,
             focus_handle: cx.focus_handle(),
             stop_timer: None,
             find_bar: None,
@@ -430,6 +446,10 @@ impl WebApp {
                 {
                     bar.update(cx, |bar, cx| bar.set_matches(matches, active, cx));
                 }
+            }
+            PageEvent::ReservedKey(page, id) if self.shown().is_some_and(|shown| shown.id == page) => {
+                super::window::dispatch_reserved_key(id, window, cx);
+                return;
             }
             PageEvent::OpenRequested { url, .. } => self.create_page(&url, window, cx),
             PageEvent::Opened { page, url, .. } => match self.surface(window, cx) {
@@ -571,6 +591,9 @@ impl WebApp {
 
     /// The window is closing: its pages go with it, and the panels it opened beside it.
     fn close_pages(&mut self, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.closing, true) {
+            return;
+        }
         self.permissions.clear(cx);
         self.close_site_panels(cx);
         for page in self.pages.drain(..) {
@@ -903,6 +926,20 @@ impl WebApp {
             .child(more)
             .into_any_element()
     }
+}
+
+/// The global subset of the installed site's shortcuts. Its four contextual bindings
+/// are applied separately because they can replace an unrelated browser command.
+pub(super) fn handles_page_key(action: &dyn gpui::Action) -> bool {
+    let action = action.as_any();
+    action.is::<CloseTab>()
+        || action.is::<CloseWindow>()
+        || action.is::<Reload>()
+        || action.is::<GoBack>()
+        || action.is::<GoForward>()
+        || action.is::<Quit>()
+        || action.is::<CopyUrl>()
+        || action.is::<FindInPage>()
 }
 
 /// Keeps the app's shortcuts from its pages.

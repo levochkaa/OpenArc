@@ -416,6 +416,12 @@ pub fn open_web_app(
     activate: bool,
     cx: &mut App,
 ) {
+    if cx.has_global::<page_shortcuts::PageShortcuts>() {
+        let overrides = shortcut_overrides::bindings(cx);
+        let keys = cx.global_mut::<page_shortcuts::PageShortcuts>();
+        keys.restrict_to_web_app(primary_modifier(), &overrides);
+        keys.install(engine.as_ref());
+    }
     window::windows::open_web_app(configuration, engine, events, activate, cx);
 }
 
