@@ -62,15 +62,19 @@ REMOVED = ALIASES + [
     )
 ]
 
-# Accounts, installed shortcuts and Google's own services: nothing in the app uses them.
+# Accounts, ad measurement, installing apps and Google's own services: nothing in the app uses them.
 REMOVED_PERMISSIONS = [
+    "android.permission.ACCESS_ADSERVICES_ATTRIBUTION",
     "android.permission.GET_ACCOUNTS",
     "android.permission.MANAGE_ACCOUNTS",
     "android.permission.QUERY_ALL_PACKAGES",
+    "android.permission.REQUEST_INSTALL_PACKAGES",
     "android.permission.USE_CREDENTIALS",
     "com.android.launcher.permission.INSTALL_SHORTCUT",
     "com.chrome.permission.DEVICE_EXTRAS",
     "com.google.android.apps.now.CURRENT_ACCOUNT_ACCESS",
+    PACKAGE + ".TOS_ACKED",
+    PACKAGE + ".permission.READ_WRITE_BOOKMARK_FOLDERS",
 ]
 
 
@@ -132,10 +136,13 @@ def app_manifest(text):
     # something, this one wins.
     application.set(attribute("name"), PACKAGE + ".OpenArcApplication")
     application.set(attribute("label"), "OpenArc")
+    # What the system shows where no launcher entry is meant; those are the aliases of the app's manifest.
+    application.set(attribute("icon"), "@mipmap/app_icon_original")
+    application.attrib.pop(attribute("roundIcon"), None)
     application.set(attribute("theme"), "@style/Theme.OpenArc.Browser")
     application.set(attribute("usesCleartextTraffic"), "true")
     application.attrib.pop(attribute("manageSpaceActivity"), None)
-    application.set(f"{{{TOOLS}}}replace", "android:name,android:label,android:theme,android:allowBackup")
+    application.set(f"{{{TOOLS}}}replace", "android:name,android:label,android:icon,android:theme,android:allowBackup")
     activity = ElementTree.SubElement(application, "activity")
     activity.set(attribute("name"), PACKAGE + ".MainActivity")
     activity.set(attribute("exported"), "true")
