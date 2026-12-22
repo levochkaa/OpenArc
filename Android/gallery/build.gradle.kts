@@ -19,4 +19,5 @@ androidComponents {
 dependencies {
     implementation(project(":ui"))
     implementation(libs.core.ktx)
+    implementation(libs.okhttp)
 }
