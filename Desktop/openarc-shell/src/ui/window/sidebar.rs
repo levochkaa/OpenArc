@@ -4026,6 +4026,36 @@ impl BrowserWindow {
     }
 }
 
+/// A second Clear may take the shown tab only while no other row has appeared. An Undo,
+/// a newly opened background tab or a failed close makes the next Clear keep it again.
+pub(super) struct KeptAfterClear {
+    shown: String,
+    agents: std::collections::HashSet<String>,
+}
+
+fn clear_includes_shown(kept: Option<&KeptAfterClear>, temporary: &[String], shown: Option<&String>) -> bool {
+    temporary.len() == 1
+        || kept.is_some_and(|kept| {
+            shown == Some(&kept.shown) && temporary.iter().all(|id| id == &kept.shown || kept.agents.contains(id))
+        })
+}
+
+#[cfg(test)]
+mod clear_tests {
+    use super::{KeptAfterClear, clear_includes_shown};
+
+    #[test]
+    fn undo_or_a_new_row_cancels_the_second_clear() {
+        let kept = KeptAfterClear { shown: "shown".into(), agents: ["agent".to_owned()].into() };
+        let rows = ["shown".to_owned(), "agent".to_owned(), "restored".to_owned()];
+        assert!(clear_includes_shown(None, &rows[..1], Some(&rows[0])));
+        assert!(!clear_includes_shown(None, &rows[..2], Some(&rows[0])));
+        assert!(clear_includes_shown(Some(&kept), &rows[..2], Some(&rows[0])));
+        assert!(!clear_includes_shown(Some(&kept), &rows[..2], Some(&rows[1])));
+        assert!(!clear_includes_shown(Some(&kept), &rows, Some(&rows[0])));
+    }
+}
+
 impl BrowserWindow {
     /// The divider, and Clear at its end as AppKit's `BrowserNativeSidebarClearDivider` shows it: the line stops short
     /// of it as it fades in; the first Clear archives the other tabs and keeps the one shown, and an arrow then drops
@@ -4044,7 +4074,7 @@ impl BrowserWindow {
             && !temporary.is_empty()
             && self.session.selected_space().id == space_id;
         let shown = self.session.shown_tab().map(|tab| tab.id().to_owned()).filter(|id| temporary.contains(id));
-        let includes_active = temporary.len() == 1 || (shown.is_some() && self.clear_kept == shown);
+        let includes_active = clear_includes_shown(self.clear_kept.as_ref(), temporary, shown.as_ref());
         let is_selected_space = self.session.selected_space().id == space_id;
         if is_selected_space {
             self.clear_shown.set(if shows { 1. } else { 0. }, Curve::HOVER);
@@ -4262,13 +4292,50 @@ impl BrowserWindow {
     pub(super) fn clear_temporary_tabs(&mut self, space_id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let temporary = self.session.rows(space_id).temporary;
         let shown = self.session.shown_tab().map(|tab| tab.id().to_owned()).filter(|id| temporary.contains(id));
-        let includes_active = temporary.len() == 1 || (shown.is_some() && self.clear_kept == shown);
+        let includes_active = clear_includes_shown(self.clear_kept.as_ref(), &temporary, shown.as_ref());
         // One Undo brings them all back.
         let agents = crate::agent::owned_tabs(cx);
-        let closing =
-            temporary.iter().filter(|id| !agents.contains(*id) && (includes_active || Some(*id) != shown.as_ref()));
-        self.archive_batch(crate::session::CLEAR, closing, window, cx);
-        self.clear_kept = if includes_active { None } else { shown };
+        let closing: Vec<_> = temporary
+            .into_iter()
+            .filter(|id| !agents.contains(id) && (includes_active || Some(id) != shown.as_ref()))
+            .collect();
+        // Other windows own their part of the snapshot. A selected tab or split pane also needs
+        // the ordinary close path to choose and display its successor.
+        if closing.len() > 1
+            && !includes_active
+            && !self.is_spaceless()
+            && !self.windows.additional
+            && super::windows::peers(cx.entity_id(), cx).is_empty()
+            && let Some(store) = self.storage.as_ref().and_then(|storage| storage.core_store())
+            && self.session.shown_tab_in(space_id).is_none_or(|tab| !closing.iter().any(|id| id == tab.id()))
+            && closing.iter().all(|id| {
+                !crate::ui::settings::accounts::is_sign_in_tab(id, cx)
+                    && !self.is_empty_note_tab(id)
+                    && self.session.split_group_of(id).is_none()
+            })
+        {
+            let token = self.session.archive_undo_token();
+            if (self.save_task.is_some() || self.save_watch.failed()) && !self.save_for_closure(cx) {
+                return;
+            }
+            if !self.session.archive_background_tabs(&store, space_id, &closing) {
+                self.show_page_tool_note(t("browser.archive.action_failed"), cx);
+                return;
+            }
+            for tab in &closing {
+                self.note_event(super::issue::Event::TabClosed, None);
+                self.remove_peek(tab, cx);
+                self.unload_page(tab);
+                self.muted.remove(tab);
+            }
+            self.show_current_tab(window, cx);
+            self.schedule_save(cx);
+            super::windows::archive_edited(cx);
+            self.note_archive_edit(token, "browser.toast.cleared_tabs", cx);
+        } else {
+            self.archive_batch(crate::session::CLEAR, &closing, window, cx);
+        }
+        self.clear_kept = shown.filter(|_| !includes_active).map(|shown| KeptAfterClear { shown, agents });
         cx.notify();
     }
 }

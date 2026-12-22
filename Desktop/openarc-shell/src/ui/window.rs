@@ -750,7 +750,7 @@ pub struct BrowserWindow {
     clear_shown: Animated,
     clear_arrow: Animated,
     clear_hover: Animated,
-    clear_kept: Option<TabId>,
+    clear_kept: Option<sidebar::KeptAfterClear>,
     /// The pinned tab away from its page whose icon the pointer is over, and each row's caption.
     pinned_icon_hovered: Option<TabId>,
     /// The tab a plain press showed at once, whose release then does nothing more (`select_on_press`).

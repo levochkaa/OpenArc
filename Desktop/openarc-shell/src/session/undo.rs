@@ -407,6 +407,76 @@ impl Session {
         self.undo.changed();
     }
 
+    /// Clear's background rows, in sidebar order. Keep each next sibling as the Undo anchor, including
+    /// rows we also close. Undo restores them in reverse order and remaps their ids as it goes.
+    pub fn archive_background_tabs(
+        &mut self,
+        store: &openarc_core::store::CoreSessionStore,
+        space: &str,
+        closing: &[TabId],
+    ) -> bool {
+        use openarc_core::sync::model::{CoreTabArchiveCloseKind, CoreTabArchiveEntry};
+
+        let mut rows = self
+            .tabs
+            .iter()
+            .filter(|tab| tab.record.placement == CoreTabPlacement::Temporary && tab.space_id() == space)
+            .peekable();
+        let mut entries = Vec::with_capacity(closing.len());
+        let mut places = Vec::with_capacity(closing.len());
+        while let Some(tab) = rows.next() {
+            if closing.get(entries.len()).map(String::as_str) != Some(tab.id()) {
+                continue;
+            }
+            if self.shown.get(space).is_some_and(|shown| shown == tab.id()) || self.split_group_of(tab.id()).is_some() {
+                return false;
+            }
+            places.push(Place {
+                container: CoreSidebarContainer {
+                    section: CoreSidebarSection::Temporary,
+                    space_id: Some(space.to_owned()),
+                    folder_id: None,
+                },
+                before: rows.peek().map(|next| CoreSidebarItem::Tab { id: next.id().to_owned() }),
+                shown: false,
+            });
+            entries.push(CoreTabArchiveEntry {
+                id: super::new_id(),
+                tab: tab.record.clone(),
+                archived_at: super::now(),
+                title: Some(tab.display_title()),
+                closed_by: Some(CoreTabArchiveCloseKind::Manual),
+                group: None,
+            });
+        }
+        if entries.len() != closing.len() || entries.is_empty() {
+            return false;
+        }
+        if self
+            .commit_container_edit(|next| {
+                next.remove_container_tabs(closing);
+                next.prune_today_groups();
+                // A reader can briefly block COMMIT. The write has rolled back in full, so retry
+                // the same receipts once without changing the busy timeout for the whole profile.
+                let archive = || store.archive_temporary_tabs(next.snapshot(), &entries);
+                let result = match archive() {
+                    Err(openarc_core::store::CoreStoreError::Database { code: 5, .. }) => archive(),
+                    other => other,
+                };
+                result.inspect_err(|error| log::error!("archiving the tabs failed: {error}")).ok()
+            })
+            .is_none()
+        {
+            return false;
+        }
+        self.begin_undo_batch(CLEAR);
+        for (entry, place) in entries.into_iter().zip(places) {
+            self.record_closed(entry.tab, place, Some(entry.id));
+        }
+        self.end_undo_batch();
+        true
+    }
+
     /// A Today tab the window just closed goes to the Archive (`BrowserWindow::close_tab_id_with`): the session
     /// without it and the Archive's entry are stored in one write, and Undo brings it back out of the Archive when
     /// the person closed it (`by_person`; a tab that expired has no Undo). When the write fails the tab goes back

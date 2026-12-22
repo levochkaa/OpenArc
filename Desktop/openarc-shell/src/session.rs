@@ -1477,6 +1477,7 @@ impl Session {
     fn remove_container_tabs(&mut self, removed: &[TabId]) {
         let gone: std::collections::HashSet<&str> = removed.iter().map(String::as_str).collect();
         self.tabs.retain(|tab| !gone.contains(tab.id()));
+        self.first_navigations.retain(|id| !gone.contains(id.as_str()));
         self.unloaded.retain(|id| !gone.contains(id.as_str()));
         self.revealed_pins.retain(|id, _| !gone.contains(id.as_str()));
         self.shown.retain(|_, id| !gone.contains(id.as_str()));
@@ -2752,6 +2753,60 @@ mod tests {
             page_title: None,
             system_image_name: None,
         }
+    }
+
+    #[test]
+    fn one_clear_undo_recovers_each_same_url_tab_around_the_rows_we_kept() {
+        let storage = ProfileStorage {
+            store: CoreSessionStore::new(":memory:".into(), DEFAULT_SPACE_TITLE.into()).unwrap(),
+            path: PathBuf::new(),
+            today_groups: TodayGroupsPlace::File(PathBuf::new()),
+        };
+        let mut session = Session::new(None);
+        let ids = ["A", "B", "Keep", "C", "Agent", "D"].map(|title| {
+            let id = session.open_page_tab("https://same.example/", true);
+            session.set_title(&id, title);
+            id
+        });
+        session.select_tab(&ids[2]);
+        assert!(session.set_user_title(&ids[2], "Selected"));
+        let earlier = session.undo_name(false);
+        storage.save(session.snapshot()).unwrap();
+        let close = [0, 1, 3, 5].map(|i| ids[i].clone());
+
+        let space = session.selected_space().id.clone();
+        assert!(!session.archive_background_tabs(&storage.store, &space, &[ids[0].clone(), ids[2].clone()]));
+        assert_eq!(session.undo_name(false), earlier);
+        assert_eq!(session.selected_rows().temporary, ids);
+        assert!(storage.archived("", 10).is_empty());
+        assert!(session.archive_background_tabs(&storage.store, &space, &close));
+
+        assert_eq!(session.selected_rows().temporary, [ids[2].clone(), ids[4].clone()]);
+        assert_eq!(storage.archived("", 10).len(), close.len());
+        assert!(session.archive_undo_token().is_some());
+
+        let entry = session.take_undo(false).unwrap();
+        assert_eq!(entry.name, CLEAR);
+        let UndoStep::Steps(steps) = entry.step.clone() else { panic!() };
+        assert_eq!(steps.len(), close.len());
+        let inverse = UndoStep::perform_batch(steps, |step| {
+            let UndoStep::Reopen(closed) = step else { panic!() };
+            let archive_id = closed.archive_id.clone().unwrap();
+            let saved = storage.store.load_archive_entry(archive_id).unwrap().unwrap();
+            assert_eq!(saved.tab.id, closed.record.id);
+            let tab = session.reopen_closed(Some(&storage), &closed).unwrap().unwrap();
+            assert!(!ids.contains(&tab));
+            Some(UndoStep::Close { tab, archives: true })
+        });
+        session.finish_undo(false, &entry, inverse);
+        assert_eq!(session.undo_name(false), earlier);
+        assert_eq!(session.undo_name(true), Some(CLEAR));
+        assert_eq!(session.shown_tab().unwrap().id(), ids[2]);
+        assert_eq!(session.selected_rows().temporary[4], ids[4]);
+        assert!(storage.archived("", 10).is_empty());
+        let saved = storage.load().unwrap().unwrap();
+        let titles: Vec<_> = saved.tabs.iter().map(|tab| tab.page_title.as_deref().unwrap()).collect();
+        assert_eq!(titles, ["A", "B", "Keep", "C", "Agent", "D"]);
     }
 
     fn archived_fixture() -> (Session, ProfileStorage, CoreTabArchiveEntry) {

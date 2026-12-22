@@ -327,6 +327,78 @@ fn validate_write(write: &CoreSessionWrite) -> Result<()> {
 }
 
 impl CoreSessionStore {
+    /// Closes several background tabs in one local edit. Each has its own Archive receipt, but
+    /// other windows and sync must see only the final session. A stale row or receipt cancels them all.
+    pub fn archive_temporary_tabs(&self, mut next: CoreSessionSnapshot, entries: &[CoreTabArchiveEntry]) -> Result<()> {
+        use crate::sync::text::canonical;
+        use std::collections::HashMap;
+
+        let invalid = || CoreStoreError::InvalidArchiveTransition;
+        let mut closing = HashMap::with_capacity(entries.len());
+        for entry in entries {
+            archive::validate(entry).map_err(|_| CoreStoreError::InvalidArchiveEntry)?;
+            let id = entry.tab.id.as_deref().ok_or_else(invalid)?;
+            if entry.group.is_some()
+                || entry.tab.placement != CoreTabPlacement::Temporary
+                || closing.insert(canonical(id), &entry.tab).is_some()
+            {
+                return Err(invalid());
+            }
+        }
+        if closing.is_empty() {
+            return Err(invalid());
+        }
+        self.write(|db| {
+            let mut expected = session_rows::read(db)?.ok_or_else(invalid)?;
+            if expected
+                .split_groups
+                .iter()
+                .flatten()
+                .flat_map(|group| &group.tab_ids)
+                .any(|id| closing.contains_key(canonical(id).as_ref()))
+            {
+                return Err(invalid());
+            }
+            let mut kept = Vec::with_capacity(expected.tabs.len());
+            for tab in expected.tabs {
+                if let Some(record) = tab.id.as_deref().and_then(|id| closing.remove(canonical(id).as_ref())) {
+                    if !session_rows::same_tab(&tab, record)
+                        || tab.page_title != record.page_title
+                        || tab.system_image_name != record.system_image_name
+                    {
+                        return Err(invalid());
+                    }
+                } else {
+                    kept.push(tab);
+                }
+            }
+            expected.tabs = kept;
+            // An active window can advance its shown tab's activity before the next autosave.
+            // Accept only forward progress. In particular, do not write over a newer stored tab.
+            for (old, new) in expected.tabs.iter_mut().zip(&next.tabs) {
+                if new.last_activity_timestamp > old.last_activity_timestamp {
+                    old.last_activity_timestamp = new.last_activity_timestamp;
+                }
+            }
+            // Removing rows can shift selection indices. Empty lists have no rows in SQLite.
+            for (old, new) in expected.spaces.iter_mut().flatten().zip(next.spaces.iter().flatten()) {
+                old.selected_tab_index = new.selected_tab_index;
+            }
+            next.pinned_tab_folders = next.pinned_tab_folders.filter(|rows| !rows.is_empty());
+            next.split_groups = next.split_groups.filter(|rows| !rows.is_empty());
+            if !closing.is_empty()
+                || expected.split_groups.is_some() != next.split_groups.is_some()
+                || !session_rows::is_stored_unchanged(&expected, &next)
+            {
+                return Err(invalid());
+            }
+            for entry in entries {
+                archive_rows::insert_entry(db, entry)?;
+            }
+            sync_rows::save_local_snapshot(db, &next, None, &self.default_space_title)
+        })
+    }
+
     /// Whether storing an empty pull that ended at `cursor` would change nothing. The stored session is computed
     /// from the database alone, so this holds while nobody wrote to it since an empty pull last changed nothing.
     pub(crate) fn empty_pull_is_settled(

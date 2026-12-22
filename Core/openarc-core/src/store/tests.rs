@@ -714,3 +714,166 @@ fn restoring_a_space_with_a_selected_tab_and_a_nested_folder_keeps_all_pages() {
     assert_eq!(snapshot.tabs[0].pinned_folder_id.as_deref(), Some("F"));
     assert_eq!(snapshot.spaces.unwrap()[0].selected_tab_index, Some(1));
 }
+
+#[test]
+fn a_reader_blocking_clear_leaves_all_the_tabs_and_no_archive_receipts() {
+    let path = temporary("busy-clear");
+    {
+        let store = CoreSessionStore::new(path.to_string_lossy().into_owned(), "Space 1".into()).unwrap();
+        let mut next = CoreSessionSnapshot {
+            tabs: vec![
+                tab("a", "https://a.example/"),
+                tab("b", "https://b.example/"),
+                tab("keep", "https://kept.example/"),
+            ],
+            ..session()
+        };
+        next.spaces.as_mut().unwrap()[0].selected_tab_index = Some(2);
+        let mut before = next.clone();
+        store.write_session_batch(vec![local(before.clone())]).unwrap();
+        let entries: Vec<_> = next
+            .tabs
+            .drain(..2)
+            .enumerate()
+            .map(|(i, tab)| CoreTabArchiveEntry {
+                id: format!("blocked-{i}"),
+                tab,
+                archived_at: 1_800_000_001.,
+                title: None,
+                closed_by: Some(CoreTabArchiveCloseKind::Manual),
+                group: None,
+            })
+            .collect();
+        next.split_groups = None;
+        next.spaces.as_mut().unwrap()[0].selected_tab_index = Some(0);
+        assert!(matches!(
+            store.archive_temporary_tabs(next.clone(), &entries),
+            Err(CoreStoreError::InvalidArchiveTransition)
+        ));
+        before.split_groups = Some(Vec::new());
+        store.write_session_batch(vec![local(before)]).unwrap();
+        let reader = Connection::open(&path).unwrap();
+        reader.execute_batch("BEGIN; SELECT id FROM browser_tabs;").unwrap();
+        let result = store.archive_temporary_tabs(next.clone(), &entries);
+        assert!(matches!(result, Err(CoreStoreError::Database { code: 5, .. })), "{result:?}");
+        reader.execute_batch("ROLLBACK").unwrap();
+        assert_eq!(store.load_snapshot().unwrap().unwrap().tabs.len(), 3);
+        assert!(store.load_archive_entry("blocked-0".into()).unwrap().is_none());
+        // A retry with the same receipt ids can commit once the reader leaves.
+        store.archive_temporary_tabs(next, &entries).unwrap();
+        assert_eq!(store.load_snapshot().unwrap().unwrap().tabs.len(), 1);
+        assert_eq!(store.load_archive_page(String::new(), None, 10).unwrap().entries.len(), 2);
+    }
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn clearing_today_commits_the_tabs_receipts_and_sync_deletes_together() {
+    for version in [2, 3, 4] {
+        let store = CoreSessionStore::new(":memory:".into(), "Space 1".into()).unwrap();
+        let owner = CoreSyncOwner { base_url: "https://sync.example".into(), user_id: "user".into() };
+        store.bind_sync_owner(owner.clone()).unwrap();
+        store
+            .connection()
+            .execute("UPDATE browser_sync_state SET new_mutation_version=? WHERE id=1", [version])
+            .unwrap();
+
+        // The shell sends empty lists. Reading empty lists from the store gives None.
+        let mut before = CoreSessionSnapshot {
+            pinned_tab_folders: Some(vec![]),
+            split_groups: Some(vec![]),
+            tabs: vec![
+                tab("a", "https://same.example/"),
+                tab("b", "https://same.example/"),
+                tab("keep", "https://keep.example/"),
+            ],
+            ..session()
+        };
+        before.spaces.as_mut().unwrap()[0].selected_tab_index = Some(2);
+        store.write_session_batch(vec![local(before.clone())]).unwrap();
+        let original = store.load_snapshot().unwrap().unwrap();
+        let queued = || store.pending_sync_queue(owner.clone(), 100).unwrap().len();
+        let previous = queued();
+        let mut after = before.clone();
+        after.tabs.drain(..2);
+        after.spaces.as_mut().unwrap()[0].selected_tab_index = Some(0);
+        let entries: Vec<_> = before.tabs[..2]
+            .iter()
+            .enumerate()
+            .map(|(index, tab)| CoreTabArchiveEntry {
+                id: format!("entry-{index}"),
+                tab: tab.clone(),
+                archived_at: 1_800_000_010. + index as f64,
+                title: Some("local archive title".into()),
+                closed_by: Some(CoreTabArchiveCloseKind::Manual),
+                group: None,
+            })
+            .collect();
+        after.tabs[0].last_activity_timestamp = Some(1_800_000_002.);
+        let clear = |entries: Vec<CoreTabArchiveEntry>| store.archive_temporary_tabs(after.clone(), &entries);
+        let mut changed = entries.clone();
+        changed[1].tab.page_title = Some("not the saved tab".into());
+        assert!(clear(changed).is_err());
+        let mut stale = after.clone();
+        stale.tabs[0].last_activity_timestamp = None;
+        assert!(store.archive_temporary_tabs(stale, &entries).is_err());
+
+        let mut repeated = entries.clone();
+        repeated[1].tab = repeated[0].tab.clone();
+        assert!(clear(repeated).is_err());
+        let mut collision = entries.clone();
+        collision[1].id = collision[0].id.clone();
+        assert!(clear(collision).is_err());
+        // A peer changed a survivor. Matching only the closing tabs would erase that change.
+        let mut newer = before.clone();
+        newer.tabs[2].page_title = Some("changed by a peer".into());
+        store.write_session_batch(vec![local(newer)]).unwrap();
+        assert!(clear(entries.clone()).is_err());
+        assert_eq!(store.load_snapshot().unwrap().unwrap().tabs[2].page_title.as_deref(), Some("changed by a peer"));
+        store.write_session_batch(vec![local(before.clone())]).unwrap();
+
+        store.connection().execute_batch(
+            "CREATE TRIGGER fail_clear BEFORE INSERT ON browser_sync_outbox BEGIN SELECT RAISE(ABORT,'injected'); END;"
+        ).unwrap();
+        assert!(clear(entries.clone()).is_err());
+        store.connection().execute_batch("DROP TRIGGER fail_clear").unwrap();
+        assert!(session_rows::is_stored_unchanged(&original, &store.load_snapshot().unwrap().unwrap()));
+        assert_eq!(queued(), previous);
+        assert_eq!(store.archive_clear_boundary().unwrap(), 0);
+        assert!(sync_rows::read_baseline(&store.connection()).unwrap().deleted.is_empty());
+
+        // A receipt outlives a removed entry. Skipping just that insert would lose tab b.
+        let mut replay = entries.clone();
+        replay[1].id = "used".into();
+        store.archive_page(replay[1].clone()).unwrap();
+        assert!(store.remove_archive_entry("used".into()).unwrap());
+        assert!(clear(replay).is_err());
+        assert!(store.load_archive_entry("entry-0".into()).unwrap().is_none());
+        assert!(session_rows::is_stored_unchanged(&original, &store.load_snapshot().unwrap().unwrap()));
+        assert_eq!(queued(), previous);
+
+        // Reusing the same receipt IDs also verifies that a failed write left no receipts behind.
+        clear(entries.clone()).unwrap();
+        let saved = store.load_snapshot().unwrap().unwrap();
+        assert_eq!(saved.tabs.len(), 1);
+        assert_eq!(saved.tabs[0].id.as_deref(), Some("keep"));
+        assert_eq!(saved.spaces.unwrap()[0].selected_tab_index, Some(0));
+        assert_eq!(queued(), previous + 1);
+        let deleted = sync_rows::read_baseline(&store.connection()).unwrap().deleted;
+        assert_eq!(deleted, ["tab:a".to_string(), "tab:b".to_string()].into_iter().collect());
+        let leaked: i64 = store
+            .connection()
+            .query_row(
+                "SELECT count(*) FROM browser_sync_outbox WHERE instr(payload, 'local archive title') > 0",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(leaked, 0);
+        let archived = store.load_archive_page("local archive title".into(), None, 10).unwrap().entries;
+        assert_eq!(archived.len(), 2);
+        for (entry, expected) in archived.iter().zip(entries.iter().rev()) {
+            assert_eq!(archive::fingerprint(entry), archive::fingerprint(expected));
+        }
+    }
+}

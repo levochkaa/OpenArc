@@ -3900,7 +3900,7 @@ impl BrowserWindow {
         stored
     }
 
-    fn save_for_closure(&mut self, cx: &mut Context<Self>) -> bool {
+    pub(super) fn save_for_closure(&mut self, cx: &mut Context<Self>) -> bool {
         self.save_now();
         if self.save_watch.failed() {
             self.schedule_save_retry(cx);
