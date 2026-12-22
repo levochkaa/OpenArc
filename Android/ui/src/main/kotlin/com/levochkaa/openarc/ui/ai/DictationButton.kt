@@ -79,6 +79,10 @@ class DictationButton(
 
     fun start() {
         if (isListening || isAsking) return
+        if (!dictation.isAvailable()) {
+            onError(context.getString(R.string.speech_recognition_isnt_available_on_this_phone))
+            return
+        }
         isAsking = true
         Microphone.request(context) { isAllowed ->
             isAsking = false
@@ -94,10 +98,6 @@ class DictationButton(
     }
 
     private fun listen() {
-        if (!dictation.isAvailable()) {
-            onError(context.getString(R.string.speech_recognition_isnt_available_on_this_phone))
-            return
-        }
         typed = field.text.trim().let { if (it.isEmpty()) "" else "$it " }
         isListening = true
         dictation.start(
@@ -112,7 +112,7 @@ class DictationButton(
 
                 override fun onEnd(failure: AiFailure?) {
                     isListening = false
-                    if (failure != null) onError(reason(failure))
+                    if (failure != null) onError(dictationFailure(context, failure))
                 }
             },
         )
@@ -123,13 +123,6 @@ class DictationButton(
         field.setText(text)
         field.setSelection(field.length())
         isWriting = false
-    }
-
-    private fun reason(failure: AiFailure) = when (failure.reason) {
-        AiFailure.Reason.WRONG_KEY -> context.getString(R.string.openai_didnt_accept_the_key)
-        AiFailure.Reason.NO_NETWORK -> context.getString(R.string.browser_max_chatgpt_unreachable)
-        AiFailure.Reason.LIMIT_REACHED -> context.getString(R.string.arg_has_reached_its_limit_try_again_later, "Whisper")
-        else -> context.getString(R.string.whisper_couldnt_hear_that)
     }
 
     private fun update() {
@@ -156,4 +149,12 @@ class DictationButton(
         stop()
         super.onDetachedFromWindow()
     }
+}
+
+/** Why nothing was heard, for a toast. */
+internal fun dictationFailure(context: Context, failure: AiFailure) = when (failure.reason) {
+    AiFailure.Reason.WRONG_KEY -> context.getString(R.string.openai_didnt_accept_the_key)
+    AiFailure.Reason.NO_NETWORK -> context.getString(R.string.browser_max_chatgpt_unreachable)
+    AiFailure.Reason.LIMIT_REACHED -> context.getString(R.string.arg_has_reached_its_limit_try_again_later, "Whisper")
+    else -> context.getString(R.string.whisper_couldnt_hear_that)
 }

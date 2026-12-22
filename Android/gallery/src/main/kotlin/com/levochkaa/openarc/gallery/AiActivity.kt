@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.ai.AiException
 import com.levochkaa.openarc.data.ai.AiFailure
 import com.levochkaa.openarc.data.ai.AiProviderKind
@@ -17,6 +18,7 @@ import com.levochkaa.openarc.data.ai.OnDeviceModel
 import com.levochkaa.openarc.data.ai.OnDeviceState
 import com.levochkaa.openarc.data.ai.VoiceInput
 import com.levochkaa.openarc.data.ai.VoiceOutput
+import com.levochkaa.openarc.ui.ShellScreen
 import com.levochkaa.openarc.ui.ai.AiProvidersScreen
 import com.levochkaa.openarc.ui.ai.AnswerScreen
 import com.levochkaa.openarc.ui.ai.ChatView
@@ -27,6 +29,7 @@ import com.levochkaa.openarc.ui.ai.WhisperKeyScreen
 import com.levochkaa.openarc.ui.kit.Sheet
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.frame
+import com.levochkaa.openarc.ui.shell.BrowserWindow
 import java.util.UUID
 import kotlin.math.sin
 import kotlinx.coroutines.Job
@@ -45,7 +48,8 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 /**
  * The AI screens over scripted providers; nothing leaves the process.
  *
- *     --es show chat|answer|summary|providers|voice|dictation
+ *     --es show chat|answer|summary|providers|whisper|voice|dictation
+ *     --es show window|windowVoice        a chat or the assistant in the browser window
  *     --es answer short|long|html|rtl     what the on-device model says
  *     --es fail LIMIT_REACHED             an `AiFailure.Reason` in place of the answer, or `ALL` in turn
  *     --es device unavailable|downloadable|downloading
@@ -59,6 +63,8 @@ class AiActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val isPrivate = intent.getBooleanExtra("private", false)
+        val show = intent.getStringExtra("show").orEmpty()
+        if (show.startsWith("window")) return window(if (show == "window") ShellScreen.Chat(null, QUESTION) else ShellScreen.Voice)
         FakeShell.start(this, ::services) { shell ->
             intent.getIntExtra("keyboard", 0).takeIf { it > 0 }?.let { height ->
                 val insets = WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, dp(height)))
@@ -68,7 +74,7 @@ class AiActivity : ComponentActivity() {
             shell.services.ai.chatProvider.value = intent.getStringExtra("provider") ?: AiProviderKind.ON_DEVICE.key
             shell.services.ai.summaryProvider.value = shell.services.ai.chatProvider.value
             if (isPrivate) shell.workspace.submitInNewTab("https://example.com/private", true)
-            when (intent.getStringExtra("show")) {
+            when (show) {
                 "answer" -> AnswerScreen(this, shell, "How many hearts does an octopus have?").show()
                 "summary" -> shell.window.postDelayed({ SummaryScreen(this, shell).show() }, 700)
                 "providers" -> Sheet.show(this, AiProvidersScreen(this, shell))
@@ -84,9 +90,20 @@ class AiActivity : ComponentActivity() {
                     shell.window.content.addView(chat, frame())
                     if (intent.getStringExtra("fail") == "ALL") {
                         AiFailure.Reason.entries.forEachIndexed { index, it -> chat.postDelayed({ chat.ask(it.name) }, 1500L * index) }
-                    } else if (intent.getStringExtra("show") != "empty") chat.ask("Tell me about octopuses, with a table and some code.")
+                    } else if (show != "empty") chat.ask(QUESTION)
                 }
             }
+        }
+    }
+
+    private fun window(screen: ShellScreen) {
+        val services = services(this)
+        services.ai.chatProvider.value = AiProviderKind.ON_DEVICE.key
+        services.settings.autoOpenKeyboard.value = false
+        lifecycleScope.launch {
+            val window = BrowserWindow(this@AiActivity, services, FakeWorkspace.create(this@AiActivity, services.engine, services))
+            setContentView(window.view)
+            window.view.postDelayed({ window.show(screen) }, 700)
         }
     }
 
@@ -132,6 +149,8 @@ class AiActivity : ComponentActivity() {
         val MODELS = listOf("gemini-helium" to "Gemini Helium", "gemini-3-pro" to "Gemini 3 Pro", "gemini-3-flash" to "Gemini 3 Flash")
     }
 }
+
+private const val QUESTION = "Tell me about octopuses, with a table and some code."
 
 private class ScriptedModel(private val script: Bundle) : OnDeviceModel {
     private var count = 0

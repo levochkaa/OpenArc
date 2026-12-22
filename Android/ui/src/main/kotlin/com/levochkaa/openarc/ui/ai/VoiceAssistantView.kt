@@ -20,6 +20,7 @@ import androidx.core.view.ViewCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.levochkaa.openarc.data.Tab
+import com.levochkaa.openarc.data.ai.AiFailure
 import com.levochkaa.openarc.data.ai.AiPage
 import com.levochkaa.openarc.data.ai.VoiceAssistant
 import com.levochkaa.openarc.ui.R
@@ -91,6 +92,15 @@ class VoiceAssistantView(context: Context, private val shell: Shell) : FrameLayo
 
     /** Asks for the microphone if it must, comes in and listens. [page] is the page on screen, null for none. */
     fun start(page: Tab?) {
+        // Later, as it can end at once and the caller is still setting up.
+        post { if (!isOver) begin(page) }
+    }
+
+    private fun begin(page: Tab?) {
+        if (!assistant.isAvailable()) {
+            shell.toast(context.getString(R.string.speech_recognition_isnt_available_on_this_phone), "mic")
+            return end()
+        }
         Microphone.request(context) { isAllowed ->
             if (isOver) return@request
             if (!isAllowed) return@request end()
@@ -125,7 +135,10 @@ class VoiceAssistantView(context: Context, private val shell: Shell) : FrameLayo
                 shell.workspace.submitInNewTab(question)
             }
 
-            override fun onFinish() = end()
+            override fun onFinish(failure: AiFailure?) {
+                end()
+                failure?.let { shell.toast(dictationFailure(context, it), "mic") }
+            }
         })
     }
 

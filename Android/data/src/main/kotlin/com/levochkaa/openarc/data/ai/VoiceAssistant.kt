@@ -50,8 +50,8 @@ class VoiceAssistant internal constructor(
         /** Nothing here can answer: search the web for what was said. The conversation is over. */
         fun onSearch(question: String)
 
-        /** Listening ended with nothing heard, or could not start. */
-        fun onFinish()
+        /** Listening ended with nothing heard. [failure] says why when it was not silence. */
+        fun onFinish(failure: AiFailure?)
     }
 
     private var listener: Listener? = null
@@ -77,6 +77,9 @@ class VoiceAssistant internal constructor(
         talk = emptyList()
         listen()
     }
+
+    /** False when nothing on this phone can hear a question. */
+    fun isAvailable(): Boolean = input.isAvailable()
 
     /** Ends listening, thinking and speaking. Call it when the app leaves the screen, too. */
     fun stop() {
@@ -113,18 +116,18 @@ class VoiceAssistant internal constructor(
                     listener?.onLevel(level)
                 }
 
-                override fun onEnd(failure: AiFailure?) = ask()
+                override fun onEnd(failure: AiFailure?) = ask(failure)
             },
         )
     }
 
-    private fun ask() {
+    private fun ask(failure: AiFailure? = null) {
         if (listener == null || phase != Phase.LISTENING) return
         val question = heard.trim()
         enter(Phase.THINKING)
         silence?.cancel()
         input.stop()
-        if (question.isEmpty()) return finish { it.onFinish() }
+        if (question.isEmpty()) return finish { it.onFinish(failure) }
         answer = scope.launch {
             val provider = provider() ?: return@launch finish { it.onSearch(question) }
             val messages = talk + AiMessage(true, question)

@@ -51,8 +51,8 @@ class VoiceTest {
         override fun onSearch(question: String) {
             events += "search $question"
         }
-        override fun onFinish() {
-            events += "finish"
+        override fun onFinish(failure: AiFailure?) {
+            events += listOfNotNull("finish", failure?.reason).joinToString(" ")
         }
     }
 
@@ -105,6 +105,11 @@ class VoiceTest {
         assistant(FakeProvider(), FakeProvider()).start(null, null, "", log)
         input.listener!!.onEnd(null)
         assertEquals("finish", log.events.last())
+
+        val refused = Log()
+        assistant(FakeProvider(), FakeProvider()).start(null, null, "", refused)
+        input.listener!!.onEnd(AiFailure(Reason.WRONG_KEY))
+        assertEquals("finish WRONG_KEY", refused.events.last())
     }
 
     @Test(timeout = 10_000)
