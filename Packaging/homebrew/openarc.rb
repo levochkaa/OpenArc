@@ -2,8 +2,7 @@ cask "openarc" do
   version "0.6.0,40"
   sha256 "3dd36d08c7a9e0aea60ce7f69e34a23bdcb4fa03541c46010592655883b64a60"
 
-  url "https://github.com/levochkaa/OpenArc/releases/download/v#{version.csv.first}-#{version.csv.second}/OpenArc-Chrome-#{version.csv.first}-#{version.csv.second}.dmg",
-      verified: "github.com/levochkaa/OpenArc/"
+  url "https://github.com/levochkaa/OpenArc/releases/download/v#{version.csv.first}-#{version.csv.second}/OpenArc-Chrome-#{version.csv.first}-#{version.csv.second}.dmg"
   name "OpenArc"
   desc "Web browser with a sidebar of Spaces and tabs"
   homepage "https://openarcbrowser.app/"
