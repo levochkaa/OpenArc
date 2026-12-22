@@ -2588,6 +2588,8 @@ class SmokeTest:
                               details)
         details["toast"] = listed().get("lastToast")
 
+        # Two tabs of one title: each keeps its row in the view.
+        twins = [self.instance.cli("open", "--background", self.server.url(f"two.html?twin-{n}"))["tab"] for n in "ab"]
         before_windows = set(self.copy_windows())
         view = self.instance.cli("plugins", "run", "example", "tabs")
         details["view"] = view
@@ -2601,6 +2603,14 @@ class SmokeTest:
         if panel.get("layer") != 0:
             raise CheckFailed(f"the tabs view's panel floats over other apps (window layer {panel.get('layer')})",
                               details)
+
+        # The tree lists a row by its buttons, one Open again for each tab.
+        rows = [text for _, text in tree_rows(self.cua.state(pid, panel["window_id"])) if "(Open again)" in text]
+        details["view_rows"] = len(rows)
+        if len(rows) < 3:
+            raise CheckFailed(f"the tabs view lists {len(rows)} tabs, not the fixture's and two of one title", details)
+        for tab in twins:
+            self.instance.cli("close", tab)
 
         # A local page defaults to Developer Mode, whose toolbar replaces the site toolbar.
         # Use the fixture tab even if an earlier check left another page selected.
@@ -2847,7 +2857,8 @@ class SmokeTest:
         menu = "its tab menu item ran it; its Settings field reached it; " if foreground else ""
         return {"status": "pass",
                 "evidence": "the consent panel listed its reach and Turn On started it; hello answered with its "
-                            "setting and a stored count (1, 2); the tabs view opened in a panel; its toolbar button "
+                            "setting and a stored count (1, 2); the tabs view opened in a panel with a row for each "
+                            "tab, two of one title too; its toolbar button "
                             "showed; the command bar listed it; tabs.open opened a tab and tab events reached it; a "
                             "Keychain secret round-tripped; net.fetch reached its host and was refused another; group "
                             "and move took; a navigation event arrived; link.opening redirected one link from another "

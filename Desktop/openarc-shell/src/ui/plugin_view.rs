@@ -225,8 +225,10 @@ impl PluginView {
         }
     }
 
+    /// An action's button; `place` tells apart actions of one title in one row or panel.
     fn button(
         &self,
+        place: usize,
         action: &CorePluginNode,
         with_values: bool,
         colors: &Colors,
@@ -242,7 +244,7 @@ impl PluginView {
         let icon = action.icon.clone();
         let action = action.clone();
         let entity = cx.entity().downgrade();
-        small_button(id, icon.as_deref(), title, colors, move |_, cx| {
+        small_button(place, id, icon.as_deref(), title, colors, move |_, cx| {
             entity.update(cx, |panel, cx| panel.perform(&action, with_values, cx)).ok();
         })
         .into_any_element()
@@ -294,11 +296,13 @@ impl PluginView {
                     .iter()
                     .filter(|panel| panel.kind == "ActionPanel")
                     .flat_map(|panel| panel.children.iter().filter(|action| action.kind == "Action"))
-                    .map(|action| self.button(action, false, colors, cx))
+                    .enumerate()
+                    .map(|(place, action)| self.button(place, action, false, colors, cx))
                     .collect();
                 rows.push(
                     div()
-                        .id(SharedString::from(format!("browser.plugin.item.{}", node.title)))
+                        // By its place, not its title: two tabs of one title are two rows.
+                        .id(("browser.plugin.item", rows.len()))
                         .role(gpui::Role::Row)
                         .aria_label(node.title.clone())
                         .flex()
@@ -333,7 +337,7 @@ impl PluginView {
                 }
                 for panel in node.children.iter().filter(|child| child.kind == "ActionPanel") {
                     for action in panel.children.iter().filter(|action| action.kind == "Action") {
-                        rows.push(self.button(action, true, colors, cx));
+                        rows.push(self.button(rows.len(), action, true, colors, cx));
                     }
                 }
             }
@@ -385,11 +389,12 @@ impl PluginView {
                     .children
                     .iter()
                     .filter(|action| action.kind == "Action")
-                    .map(|action| self.button(action, false, colors, cx))
+                    .enumerate()
+                    .map(|(place, action)| self.button(place, action, false, colors, cx))
                     .collect();
-                rows.push(div().flex().flex_row().items_center().gap(px(8.)).children(buttons).into_any_element());
+                rows.push(div().id(("browser.plugin.actions", rows.len())).flex().flex_row().items_center().gap(px(8.)).children(buttons).into_any_element());
             }
-            "Action" => rows.push(self.button(node, false, colors, cx)),
+            "Action" => rows.push(self.button(rows.len(), node, false, colors, cx)),
             _ => rows.push(
                 div()
                     .max_w_full()
@@ -451,6 +456,7 @@ fn inline_markdown(text: &str) -> String {
 
 /// AppKit's small rounded push button (`.rounded`, `.small`), with its symbol before its title.
 fn small_button(
+    place: usize,
     id: SharedString,
     icon: Option<&str>,
     title: String,
@@ -463,7 +469,7 @@ fn small_button(
     });
     let pressed = colors.control_fill_pressed;
     div()
-        .id(id.clone())
+        .id((id.clone(), place))
         .role(gpui::Role::Button)
         .accessibility_id(id)
         .aria_label(SharedString::from(title.clone()))
