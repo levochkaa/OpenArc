@@ -1,22 +1,28 @@
 #!/bin/bash
 # Exercise both choices in the actual Restart prompt. Use a locally built AppImage with the
-# test feed's public key and a newer, signed AppImage next to its desktop-linux.json.
+# test feed's public key and a newer, signed AppImage next to its desktop-linux.json. With EDITION (chrome, full,
+# ladybird, webkit), Settings already names that edition: it installs from a release of the same build too.
 set -euo pipefail
 umask 077
-if [[ $# != 3 ]]; then
-    echo "usage: $0 OLD.AppImage desktop-linux.json NEW_REPORT_DIRECTORY" >&2
+if [[ $# != 3 && $# != 4 ]]; then
+    echo "usage: $0 OLD.AppImage desktop-linux.json NEW_REPORT_DIRECTORY [EDITION]" >&2
     exit 2
 fi
 old=$(realpath "$1")
 feed=$(realpath "$2")
+export CHECK_EDITION=${4:-}
 mkdir "$3"
 cd "$3"
 mkdir feed
 python3 - "$feed" <<'PY' >http.log 2>&1 &
-import http.server, json, pathlib, sys
+import http.server, json, os, pathlib, sys
 source = pathlib.Path(sys.argv[1])
 feed = json.loads(source.read_text())
-asset, = [a for a in feed["assets"] if a["kind"] == "appimage" and a["arch"] == "x86_64"]
+edition = os.environ["CHECK_EDITION"]
+images = [a for a in feed["assets"] if a["kind"] == "appimage" and a["arch"] == "x86_64"]
+if edition:
+    images = [a for a in images if a.get("edition") == edition]
+asset, = images
 name = asset["name"]
 assert pathlib.Path(name).name == name and name.endswith(".AppImage")
 pathlib.Path("feed", name).symlink_to(source.with_name(name).resolve(strict=True))
@@ -51,6 +57,7 @@ for mode in cancel restart; do
         export OPENARC_DATA_DIR=$HOME/data OPENARC_CHAT_ROOT=$HOME/chat XDG_CACHE_HOME=$HOME/cache
         mkdir -p "$HOME"/{run,tmp,config,share,data,chat,cache}
         printf 'browser.settings.onboardingCompleted\tflag\t1\nbrowser.settings.appLanguage\ttext\ten\n' > "$OPENARC_DATA_DIR/Preferences"
+        [[ -z "$CHECK_EDITION" ]] || printf 'browser.settings.updateEdition\ttext\t%s\n' "$CHECK_EDITION" >> "$OPENARC_DATA_DIR/Preferences"
         echo '<!doctype html><title>Retained tab</title><style>body{background:#e1eae9;font:22px sans-serif;color:#173938;text-align:center;padding:18vh 5%}small{letter-spacing:3px}</style><small>OPENARC</small><h1>Retained tab</h1><p>Local update test</p>' > fixture.html
         xvfb-run -a -n 357 -s "-screen 0 1440x960x24 -nolisten tcp" dbus-run-session -- bash -seu <<'CHECK'
 windows() { xdotool search --onlyvisible --class openarc || true; }
@@ -119,6 +126,9 @@ if [[ ${PWD##*/} == cancel ]]; then
     capture quit
     check_dialog quit
 fi
+# Another edition of the same build logs the same version at each launch, so count the launches.
+launches() { grep -Fc "updates: version $version," shell.log || true; }
+launched=$(launches)
 xdotool mousemove 871 512 click 1
 wait_log "installed update $version"
 sha256sum OpenArc.AppImage > after.sha256
@@ -126,12 +136,13 @@ sha256sum -c ../expected.sha256
 if [[ ${PWD##*/} == cancel ]]; then
     sleep 6
     capture stopped
-    if [[ -n $(windows) ]] || grep -Fq "updates: version $version," shell.log; then
+    if [[ -n $(windows) ]] || [[ $(launches) != "$launched" ]]; then
         echo "An ordinary Quit restarted the app after cancellation" >&2
         exit 1
     fi
 else
-    wait_log "updates: version $version,"
+    for _ in {1..180}; do [[ $(launches) == "$launched" ]] || break; sleep .5; done
+    [[ $(launches) != "$launched" ]] || { echo "The new version did not start" >&2; capture timeout; exit 1; }
     sleep 5
     capture restored
     [[ $(windows | wc -l) == 1 ]]
