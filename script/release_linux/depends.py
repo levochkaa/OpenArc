@@ -29,25 +29,32 @@ def elf_files(root: str):
                     yield path
 
 
+def missing_libraries(path: str, dynamic: str) -> set[str]:
+    """The libraries `path` loads that its own search path does not hold, from `readelf -d`'s output. A library of the
+    same name elsewhere in the app does not count: Ladybird does not see the Vulkan loader in Chromium's folder."""
+    folders = []
+    for run_path in re.findall(r"\((?:RUNPATH|RPATH)\)\s+Library r(?:un)?path: \[([^\]]+)\]", dynamic):
+        folders += [re.sub(r"\$ORIGIN|\$\{ORIGIN\}", lambda _: os.path.dirname(path), folder)
+                    for folder in run_path.split(":")]
+    needed = re.findall(r"\(NEEDED\)\s+Shared library: \[([^\]]+)\]", dynamic)
+    return {name for name in needed if not any(os.path.exists(os.path.join(folder, name)) for folder in folders)}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--format", choices=["deb", "rpm"], required=True)
     parser.add_argument("root")
     args = parser.parse_args()
 
-    carried = set()
     needed = set()
     glibc = (2, 17)
     for path in elf_files(args.root):
-        carried.add(os.path.basename(path))
         dynamic = subprocess.run(["readelf", "-dW", path], capture_output=True, text=True).stdout
-        needed.update(re.findall(r"\(NEEDED\)\s+Shared library: \[([^\]]+)\]", dynamic))
+        needed |= missing_libraries(path, dynamic)
         versions = subprocess.run(["readelf", "-VW", path], capture_output=True, text=True).stdout
         for major, minor in re.findall(r"GLIBC_(\d+)\.(\d+)", versions):
             glibc = max(glibc, (int(major), int(minor)))
-    for folder, _, names in os.walk(args.root):
-        carried.update(names)
-    system = sorted((needed | DLOPENED) - carried - GLIBC)
+    system = sorted((needed | DLOPENED) - GLIBC)
 
     if args.format == "rpm":
         requirements = [f"{soname}()(64bit)" for soname in system]

@@ -2,10 +2,20 @@
 <component type="desktop-application">
   <id>su.openarc.OpenArc</id>
   <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
   <name>OpenArc</name>
   <summary>A web browser with a sidebar of Spaces and tabs</summary>
+  <developer id="app.openarcbrowser">
+    <name>OpenArc</name>
+  </developer>
+  <description>
+    <p>OpenArc is an open-source browser that keeps tabs in a sidebar and groups them into Spaces.</p>
+    <p>Pages open in Chromium or in Ladybird, both bundled.</p>
+  </description>
   <launchable type="desktop-id">openarc.desktop</launchable>
   <url type="homepage">https://openarcbrowser.app</url>
+  <url type="bugtracker">https://github.com/levochkaa/OpenArc/issues</url>
+  <url type="vcs-browser">https://github.com/levochkaa/OpenArc</url>
   <provides>
     <binary>openarc</binary>
   </provides>

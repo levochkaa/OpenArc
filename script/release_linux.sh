@@ -294,8 +294,8 @@ do_stage() {
     tr -d '[:space:]' < "$SRC/Chromium/VERSION" > "$APP/chromium-version"
   fi
   echo >> "$APP/chromium-version"
-  # Packages take the files' modes as they are: nothing writable but by the owner.
-  chmod -R go-w "$APP"
+  # Packages take the files' modes as they are: anyone reads them, only the owner writes.
+  chmod -R go+rX,go-w "$APP"
   du -sh "$APP"
 }
 
