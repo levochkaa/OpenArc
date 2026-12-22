@@ -63,8 +63,8 @@ Things to know when changing it:
 - The release build strips resource names. Look Chrome's views up by class.
 - `androidx.startup` is not in Chrome's manifest: nothing of the app may rely on it.
 - `androidx.window` comes from the app. Chrome leaves it out of its APK on purpose.
-- Chrome's own services that send data (metrics, field trials, sign-in, Safe Browsing reports) stay off without Google's
-  API keys, which the build does not have.
+- The build takes the same Safe Browsing key as the desktop's ([chrome-engine.md](chrome-engine.md#safe-browsing)).
+  Metrics, crash reports and field trials are for Google's own Chrome builds and send nothing here.
 
 ## Updating Chromium
 
