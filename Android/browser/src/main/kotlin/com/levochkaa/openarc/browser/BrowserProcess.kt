@@ -1,4 +1,4 @@
-package com.levochkaa.openarc
+package com.levochkaa.openarc.browser
 
 import android.app.Application
 import com.levochkaa.openarc.data.Settings
@@ -13,6 +13,7 @@ import com.levochkaa.openarc.data.search.SiteSearches
 import com.levochkaa.openarc.data.sync.ProcessGlue
 import com.levochkaa.openarc.deviceai.GeminiNano
 import com.levochkaa.openarc.deviceai.MlKitTranslation
+import com.levochkaa.openarc.engine.BrowserEngine
 import com.levochkaa.openarc.engine.page.PageTexts
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Services
@@ -24,23 +25,21 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 
-class OpenArcApplication : Application() {
-    /** For as long as the process lives. */
+/**
+ * What lives as long as the app's process: the engine, the profile and everything the windows share. An app creates one
+ * in its [Application] and brings the engine.
+ */
+class BrowserProcess(app: Application, createEngine: (PageTexts) -> BrowserEngine) {
     val scope = MainScope()
+    val services: Services
 
-    lateinit var services: Services
-        private set
-
-    override fun onCreate() {
-        super.onCreate()
-        // An engine's page and helper processes start this class too.
-        if (getProcessName() != packageName) return
-        val settings = Settings(this)
-        val engine = createEngine(this, pageTexts())
+    init {
+        val settings = Settings(app)
+        val engine = createEngine(app.pageTexts())
         val searches = SiteSearches(settings)
-        val secrets = KeystoreSecrets(this)
+        val secrets = KeystoreSecrets(app)
         val account = AccountStore(
-            this, secrets, { ProfileDocument.shared(this) }, searches,
+            app, secrets, { ProfileDocument.shared(app) }, searches,
             eraseWebsiteData = { suspendCancellableCoroutine { done -> engine.clearWebsiteData { done.resume(Unit) } } },
         )
         services = Services(
@@ -48,21 +47,21 @@ class OpenArcApplication : Application() {
             account = account,
             engine = engine,
             siteSearches = searches,
-            ai = AiServices(this, settings, scope, GeminiNano(), MlKitTranslation(), secrets),
-            privacy = Privacy(this, settings, engine, scope),
+            ai = AiServices(app, settings, scope, GeminiNano(), MlKitTranslation(), secrets),
+            privacy = Privacy(app, settings, engine, scope),
             sites = SiteChoices(settings, engine, scope),
-            downloads = Downloads(this, engine.downloads, scope),
-            favicons = Favicons(this),
-            thumbnails = Thumbnails(this),
+            downloads = Downloads(app, engine.downloads, scope),
+            favicons = Favicons(app),
+            thumbnails = Thumbnails(app),
         )
         services.privacy.start()
         services.sites.start()
         Appearance.start(settings, scope)
         scope.launch { settings.alwaysSystemPlayer.flow.collect { engine.setElementFullscreenAllowed(!it) } }
-        ProcessGlue(this, account).start()
+        ProcessGlue(app, account).start()
     }
 
-    private fun pageTexts() = PageTexts(
+    private fun Application.pageTexts() = PageTexts(
         normalPage = getString(R.string.view_normal_page),
         openInAnotherApp = getString(R.string.open_this_page_in_another_app),
         openInApp = { getString(R.string.open_this_page_in_arg, it) },

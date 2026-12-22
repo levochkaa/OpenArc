@@ -73,6 +73,8 @@ class BlockerRules(val blocker: CoreContentBlocker) {
         isOn = rules.lists.isNotEmpty()
     }
 
+    val isReady get() = ready.count == 0L
+
     /** Waits for the rules set last; for the engine's own threads. */
     fun awaitRules() = ready.await()
 
@@ -81,12 +83,12 @@ class BlockerRules(val blocker: CoreContentBlocker) {
         fun answer() {
             if (isOn) blocker.hidingScript(url, pageUrl, isMainFrame)?.let(run)
         }
-        if (ready.count == 0L) answer() else loader.execute { main.post(::answer) }
+        if (isReady) answer() else loader.execute { main.post(::answer) }
     }
 
     /** The same, or null while the rules are not in place. */
     fun hidingScript(url: String, pageUrl: String, isMainFrame: Boolean): String? =
-        if (isOn && ready.count == 0L) blocker.hidingScript(url, pageUrl, isMainFrame) else null
+        if (isOn && isReady) blocker.hidingScript(url, pageUrl, isMainFrame) else null
 
     private val Kind.core
         get() = when (this) {

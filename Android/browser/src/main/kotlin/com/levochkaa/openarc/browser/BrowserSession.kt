@@ -1,0 +1,94 @@
+package com.levochkaa.openarc.browser
+
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.view.KeyEvent
+import android.view.View
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
+import com.levochkaa.openarc.data.workspace.BrowserWorkspace
+import com.levochkaa.openarc.ui.settings.AppLanguage
+import com.levochkaa.openarc.ui.shell.BrowserWindow
+import kotlinx.coroutines.launch
+
+/**
+ * One browser window. Several share the process's services and one profile, each with its own tabs. Its activity is the
+ * engine's own kind and passes its events on.
+ */
+class BrowserSession private constructor(
+    private val activity: ComponentActivity,
+    private val process: BrowserProcess,
+    private val workspace: BrowserWorkspace,
+) {
+    private val window = BrowserWindow(activity, process.services, workspace)
+
+    /** Fills the activity. */
+    val view: View get() = window.view
+
+    private fun start(savedInstanceState: Bundle?) {
+        // A window that comes back must not open its first link again.
+        val flags = activity.intent.flags
+        val isBack = savedInstanceState != null || flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!isBack) handle(activity.intent)
+        activity.lifecycleScope.launch { workspace.restore() }
+    }
+
+    fun onNewIntent(intent: Intent) {
+        // Leaving the app depends on what started it last.
+        activity.intent = intent
+        handle(intent)
+    }
+
+    private fun handle(intent: Intent) {
+        when (val request = AppRequest.from(intent)) {
+            is AppRequest.Link -> workspace.openLinkFromAnotherApp(request.url)
+            is AppRequest.Search -> window.search(request.text)
+            is AppRequest.Action -> window.open(request.link)
+            is AppRequest.SignIn -> process.scope.launch { process.services.account.finishWebSignIn(request.callback) }
+            AppRequest.Downloads -> window.showDownloads()
+            null -> {}
+        }
+    }
+
+    fun onStart() = workspace.setActive(true)
+
+    fun onStop() {
+        workspace.setActive(false)
+        process.scope.launch { workspace.flush() }
+    }
+
+    fun onSaveInstanceState(outState: Bundle) = workspace.save(outState)
+
+    fun onDestroy() = workspace.shutdown()
+
+    /** Before the activity passes the change on. */
+    fun onConfigurationChanged() = AppLanguage.apply(activity, process.services.settings)
+
+    fun onKeyShortcut(keyCode: Int, event: KeyEvent): Boolean =
+        event.hasModifiers(KeyEvent.META_CTRL_ON) && window.onShortcut(keyCode)
+
+    companion object {
+        fun create(activity: ComponentActivity, process: BrowserProcess, savedInstanceState: Bundle?): BrowserSession {
+            val services = process.services
+            AppLanguage.apply(activity, services.settings)
+            val workspace = BrowserWorkspace.create(
+                activity, savedInstanceState, services.engine, services.settings, services.privacy::opensPrivately,
+            )
+            return BrowserSession(activity, process, workspace).apply { start(savedInstanceState) }
+        }
+
+        /**
+         * Before Android 12 the system does not know the launch mode that keeps one window per task, and puts a link's
+         * window into the task of the app it came from or over the browser's own window. True when [activity] is such a
+         * window: it has finished, and one in the right task opens.
+         */
+        fun movesToOwnTask(activity: ComponentActivity): Boolean {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S || activity.isTaskRoot) return false
+            activity.finish()
+            val flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            activity.startActivity(Intent(activity.intent).setClass(activity, activity.javaClass).setFlags(flags))
+            return true
+        }
+    }
+}

@@ -1,4 +1,4 @@
-package com.levochkaa.openarc
+package com.levochkaa.openarc.browser
 
 import android.app.SearchManager
 import android.content.Intent

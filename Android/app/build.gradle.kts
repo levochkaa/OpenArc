@@ -21,9 +21,6 @@ androidComponents {
 }
 
 dependencies {
-    implementation(project(":ui"))
-    implementation(project(":device-ai"))
+    implementation(project(":browser"))
     debugImplementation(project(":engine-webview"))
-    implementation(libs.core.ktx)
-    testImplementation(libs.junit)
 }

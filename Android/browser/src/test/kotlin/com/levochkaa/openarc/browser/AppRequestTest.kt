@@ -1,4 +1,4 @@
-package com.levochkaa.openarc
+package com.levochkaa.openarc.browser
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
