@@ -1,0 +1,66 @@
+package com.levochkaa.openarc.ui
+
+import android.graphics.Rect
+import android.view.View
+import com.levochkaa.openarc.data.Workspace
+
+/** What a screen asks of the window it is in. `ui.shell` implements it, the gallery fakes it. */
+interface Shell {
+    val services: Services
+
+    val workspace: Workspace
+
+    /** Closes every sheet and panel and shows [url] in a new tab, or in the selected one when it is blank. */
+    fun open(url: String, isPrivate: Boolean = false)
+
+    fun openInBackground(url: String)
+
+    /** Closes every sheet and panel, so the page shows. */
+    fun showPage()
+
+    fun show(screen: ShellScreen)
+
+    /** A short message above the bar; [action] is its button, such as Undo. */
+    fun toast(text: String, symbol: String? = null, action: ToastAction? = null)
+
+    /** The system's share sheet; [anchor] is where a large window points it. */
+    fun share(url: String, title: String?, anchor: View? = null)
+
+    /** The page's area in the window, in pixels, for what flies out of it or into it. */
+    val pageFrame: Rect
+}
+
+class ToastAction(val title: String, val run: () -> Unit)
+
+/** The places a screen, a shortcut, a widget or a link can lead to. */
+sealed interface ShellScreen {
+    data class Search(val text: String = "", val isNewTab: Boolean = false, val isPrivate: Boolean = false) : ShellScreen
+
+    data object PageMenu : ShellScreen
+
+    data object Find : ShellScreen
+
+    data object Tabs : ShellScreen
+
+    data object Spaces : ShellScreen
+
+    data object Archive : ShellScreen
+
+    data object Downloads : ShellScreen
+
+    data object Account : ShellScreen
+
+    data object Settings : ShellScreen
+
+    data object SiteSettings : ShellScreen
+
+    data object Extensions : ShellScreen
+
+    data object Summary : ShellScreen
+
+    data class Answer(val question: String) : ShellScreen
+
+    data class Chat(val id: String? = null, val question: String? = null) : ShellScreen
+
+    data object Voice : ShellScreen
+}
