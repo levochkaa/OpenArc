@@ -18,7 +18,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 32px 0;
+  padding: 24px 0;
 }
 
 .download-page h1 {
@@ -151,11 +151,97 @@
   text-decoration: underline;
 }
 
+/* The same app from a package manager: names as keycaps, one command under them. */
+
+.packages {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px 20px;
+  width: 100%;
+  max-width: 1188px;
+  margin-top: 28px;
+}
+
+.packages h2 {
+  margin: 0;
+  font: 700 20px/24px var(--display);
+  letter-spacing: -0.5px;
+}
+
+.packages button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  font: 700 14px/1 var(--body);
+  color: var(--blue);
+  background: var(--cream-light);
+  cursor: pointer;
+}
+
+.packages button:focus-visible {
+  outline: 2px solid var(--cream);
+  outline-offset: 3px;
+}
+
+.packages-names {
+  display: flex;
+  gap: 8px;
+}
+
+/* A keycap: raised on its side until it is the chosen one. */
+.packages-names button {
+  box-shadow: 0 4px 0 #c9c29a;
+}
+
+.packages-names button[aria-pressed="true"] {
+  color: var(--cream-light);
+  background: #1b1d3a;
+  box-shadow: none;
+  transform: translateY(4px);
+}
+
+.packages-command {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 20px;
+  border-radius: 14px;
+  background: #1b1d3a;
+}
+
+.packages-command code {
+  flex: 1;
+  min-width: 0;
+  font: 700 14px/19px var(--mono);
+  /* The longest command takes two lines and the bar keeps its height. */
+  word-break: break-all;
+}
+
+.packages-command button {
+  flex: none;
+  min-width: 84px;
+}
+
 /* Two by two while four tickets do not fit in a row. */
 @media (max-width: 1160px) {
   .download-tickets {
     max-width: 640px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .packages {
+    max-width: 640px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .packages h2 {
+    text-align: center;
+  }
+
+  .packages-names {
+    justify-content: center;
   }
 }
 
@@ -224,6 +310,29 @@
 
   .download-ticket a {
     min-height: 44px;
+  }
+
+  .packages {
+    margin-top: 20px;
+  }
+
+  .packages-names {
+    gap: 6px;
+  }
+
+  .packages-names button {
+    padding: 0 9px;
+    font-size: 13px;
+  }
+
+  .packages-command {
+    padding-left: 14px;
+  }
+
+  .packages-command code {
+    font-size: 13px;
+    word-break: normal;
+    overflow-wrap: anywhere;
   }
 
   .download-page footer {

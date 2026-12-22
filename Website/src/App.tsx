@@ -1,5 +1,5 @@
 import { releaseUrl } from "./releases/url";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { appStoreUrl, LogoMark, sourceUrl, Topbar } from "./Topbar";
 import { downloadPageUrl } from "./releases/download";
 import type { Release } from "./releases/render";
@@ -52,38 +52,75 @@ const stayCards = [
     name: "peek",
     title: "Peek",
     text: "Shift-click a link to open a card. Escape closes it, ⌘O keeps the tab.",
-    label: "Shift-clicking Jupiter on Wikipedia's Saturn page opens it in a scrolling card, then Escape closes it",
+    label: "A Shift-click on Cascais in a Lisbon travel guide opens its page in a card, which scrolls and closes again",
   },
   {
     name: "boost",
     title: "Boosts",
     text: "Change a site's colors and fonts, and it stays that way next time.",
-    label: "On GitHub, the Boost panel switches the font to Futura, inverts colors, then picks American Typewriter",
+    label: "The Boost panel gives a Wikipedia article a new font, drags its color from sand through pink to blue, turns it dark, then resets it",
   },
   {
     name: "pip",
     title: "Picture in Picture",
     text: "Leave a playing video and it pops out. Return to put it back.",
-    label: "Switching from a YouTube video to Lonely Planet pops the video to the corner, then returns it",
+    label: "Switching to another tab lifts a playing video of an aurora out of the window, and switching back puts it in its page",
   },
 ];
 
-/** A clip recorded from OpenArc itself. Motion stays still for people who ask for less. */
-function Clip({ name, label, className = "clip" }: { name: string; label: string; className?: string }) {
+/** A clip staged from captures of OpenArc itself. It plays only while in view, and not at all for people who ask for less motion. */
+function Clip({ name, label }: { name: string; label: string }) {
   const reduced = usePrefersReducedMotion();
+  const video = useRef<HTMLVideoElement>(null);
+  const [stopped, setStopped] = useState(false);
+  useEffect(() => {
+    const element = video.current;
+    if (!element || reduced || stopped || typeof IntersectionObserver === "undefined") {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          // Low Power Mode may refuse to play; the poster stays then.
+          element.play().catch(() => {});
+        } else {
+          element.pause();
+        }
+      },
+      { threshold: 0.25 },
+    );
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      element.pause();
+    };
+  }, [reduced, stopped]);
+
   return (
-    <video
-      className={className}
-      aria-label={label}
-      autoPlay={!reduced}
-      controls={reduced}
-      loop
-      muted
-      playsInline
-      poster={`/videos/${name}.jpg`}
-      preload="metadata"
-      src={`/videos/${name}.mp4`}
-    />
+    <div className={`clip clip-${name}`}>
+      <video
+        aria-label={label}
+        controls={reduced}
+        loop
+        muted
+        playsInline
+        poster={`/videos/${name}.jpg`}
+        preload="none"
+        ref={video}
+        src={`/videos/${name}.mp4`}
+      />
+      {!reduced && (
+        <button
+          aria-label={stopped ? "Play this clip" : "Pause this clip"}
+          type="button"
+          onClick={() => setStopped(!stopped)}
+        >
+          <svg aria-hidden="true" viewBox="0 0 16 16">
+            <path d={stopped ? "M4 2.5v11l9-5.5z" : "M4 3h3v10H4zM9 3h3v10H9z"} />
+          </svg>
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -128,10 +165,11 @@ function App() {
         </svg>
         <div className="hero-shot">
           <img
-            alt="OpenArc with a Work Space open: a sidebar of tabs beside a page"
-            height={860}
+            alt="Three OpenArc windows, one for each Space: Travel in orange, Work in blue and Reading in green"
+            fetchPriority="high"
+            height={1382}
             src="/videos/hero.webp"
-            width={1360}
+            width={2160}
           />
         </div>
         <a className="more" href="#spaces">
@@ -147,7 +185,7 @@ function App() {
         <p className="sub">
           A <strong>sidebar</strong> instead of a tab strip, and nothing on screen but the page you came for.
         </p>
-        <Clip name="sidebar" label="OpenArc hides its sidebar so the page fills the window, then brings it back" />
+        <Clip name="sidebar" label="⌘S hides the sidebar so the page fills the OpenArc window, then brings it back" />
       </section>
 
       <section className="feature" aria-labelledby="spaces-title">
@@ -156,7 +194,7 @@ function App() {
           Work, study and everything else in one window, each with its own pins, color and profile, using{" "}
           <strong>Spaces</strong>.
         </p>
-        <Clip name="spaces" label="Switching between Work, Personal and Study Spaces, each in its own color" />
+        <Clip name="spaces" label="A swipe moves from the orange Travel Space to blue Work, then to green Reading, each with its own tabs" />
       </section>
 
       <section className="feature" aria-labelledby="command-title">
@@ -167,7 +205,7 @@ function App() {
         </p>
         <Clip
           name="command"
-          label="Command bar opens over Linear, finds Split View, then switches to the Saturn tab in Study Space"
+          label="⌘T opens the command bar, three letters find a tab in another Space, and Return switches to it"
         />
       </section>
 
@@ -177,7 +215,7 @@ function App() {
           Arrange pages with <strong>Split View</strong>, color each Space, and drag only the buttons you want onto the{" "}
           <strong>toolbar</strong>.
         </p>
-        <Clip name="split" label="Opening a second page beside the first in Split View" />
+        <Clip name="split" label="A page about Belém Tower flies in beside a Lisbon travel guide and docks as a Split View" />
       </section>
 
       <section className="feature" aria-labelledby="stay-title">
@@ -186,7 +224,7 @@ function App() {
         <ul className="cards">
           {stayCards.map(({ name, title, text, label }) => (
             <li key={name}>
-              <Clip className="card-clip" label={label} name={name} />
+              <Clip label={label} name={name} />
               <h3>{title}</h3>
               <p>{text}</p>
             </li>

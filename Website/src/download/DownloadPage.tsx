@@ -2,6 +2,7 @@ import { appStoreUrl, downloadGroups } from "../releases/download";
 import { releaseUrl } from "../releases/url";
 import { useReleases } from "../releases/useReleases";
 import { sourceUrl, Topbar } from "../Topbar";
+import { PackageManagers } from "./PackageManagers";
 
 /** Every installer on one screen, for people the main download button guessed wrong. */
 export function DownloadPage() {
@@ -45,6 +46,7 @@ export function DownloadPage() {
             primaryUrl={primary.url}
           />
         </div>
+        <PackageManagers />
       </main>
       <footer>
         <a href="/">Home</a>

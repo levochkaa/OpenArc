@@ -189,8 +189,8 @@ a {
 }
 
 .hero-shot {
-  max-width: 1080px;
-  margin: 56px auto 0;
+  max-width: 1160px;
+  margin: 40px auto 0;
 }
 
 .more {
@@ -263,6 +263,7 @@ a {
   max-width: 600px;
   margin: 14px auto 0;
   font: 500 17px/25.5px var(--body);
+  text-wrap: balance;
   color: var(--gray);
 }
 
@@ -292,70 +293,133 @@ a {
   margin: 48px auto 0;
 }
 
-/* Clips and stills recorded from OpenArc */
+/* Clips staged from captures of OpenArc: flat panels of color, the window tilted inside. */
 
-.clip,
+.clip {
+  position: relative;
+  max-width: 1200px;
+  margin: 48px auto 0;
+  aspect-ratio: 1600 / 1000;
+  border-radius: 28px;
+  overflow: hidden;
+  /* The stage's own color shows until the poster loads. */
+  background: var(--blue);
+}
+
+.clip video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* A keycap, like the ones in the clips. */
+.clip button {
+  position: absolute;
+  right: 16px;
+  bottom: 20px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  color: var(--blue);
+  background: var(--cream);
+  box-shadow: 0 4px 0 #c9c29a;
+  cursor: pointer;
+}
+
+.clip button:active {
+  box-shadow: none;
+  transform: translateY(4px);
+}
+
+.clip button:focus-visible {
+  outline: 3px solid #1b1d3a;
+  outline-offset: 3px;
+}
+
+.clip button svg {
+  width: 18px;
+  fill: currentColor;
+}
+
+/* A pointer can uncover the button; a finger cannot. */
+@media (hover: hover) {
+  .clip button {
+    opacity: 0;
+    transition: opacity 140ms ease;
+  }
+
+  .clip:hover button,
+  .clip button:focus-visible {
+    opacity: 1;
+  }
+}
+
+.clip-spaces,
+.clip-command,
+.clip-peek {
+  background: #ff8b4a;
+}
+
+.clip-split {
+  background: #ffcb3d;
+}
+
+.clip-boost {
+  background: #fff3b8;
+}
+
+.clip-pip {
+  background: #15173b;
+}
+
 .hero-shot img {
   display: block;
   width: 100%;
   height: auto;
-  /* The recorded window's own corner: 34 px of a 2720 x 1720 frame. */
-  border-radius: 1.25% / 1.977%;
 }
 
-.clip {
-  background: #e9e9f2;
-  max-width: 1100px;
-  margin: 48px auto 0;
-  aspect-ratio: 1360 / 860;
-  box-shadow: 0 24px 60px rgb(20 20 90 / 18%);
-}
-
-.hero-shot img {
-  box-shadow: 0 30px 70px rgb(10 10 80 / 35%);
-}
-
-/* Small loops in blue-bordered cards, three across. */
+/* Two squarish clips side by side, then a wide one across both. */
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 16px;
-  max-width: 1100px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 48px 24px;
+  max-width: 1200px;
   margin: 48px auto 0;
   padding: 0;
   list-style: none;
-  text-align: left;
 }
 
-.cards li {
-  display: flex;
-  flex-direction: column;
-  padding: 10px 10px 20px;
-  border: 2px solid var(--blue);
-  border-radius: 16px;
-  background: #fff;
+.cards li:last-child {
+  grid-column: 1 / -1;
 }
 
-.card-clip {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 1040 / 650;
-  border-radius: 8px;
-  background: #fff;
+.cards .clip {
+  margin: 0;
+  aspect-ratio: 1040 / 1000;
+}
+
+.cards .clip-pip {
+  aspect-ratio: 1600 / 800;
 }
 
 .cards h3 {
-  margin: 14px 10px 0;
-  font: 700 22px/24px var(--display);
-  letter-spacing: -0.6px;
+  margin: 22px 0 0;
+  font: 700 26px/28px var(--display);
+  letter-spacing: -0.8px;
   color: var(--blue);
 }
 
 .cards p {
-  margin: 6px 10px 0;
-  font: 500 15px/22px var(--body);
+  max-width: 420px;
+  margin: 6px auto 0;
+  text-wrap: balance;
+  font: 500 17px/25.5px var(--body);
   color: var(--gray);
 }
 
@@ -399,7 +463,7 @@ a {
   text-align: left;
   color: var(--cream);
   background: var(--blue) var(--noise);
-  overflow-x: auto;
+  white-space: pre-wrap;
 }
 
 .terminal-output {
@@ -640,6 +704,22 @@ a {
 
   .ticket strong {
     font-size: 14px;
+  }
+
+  /* A phone shows the front window at a readable size; the other two run off the edge. */
+  .hero-shot img {
+    width: 165%;
+    max-width: none;
+    margin-left: -7%;
+  }
+
+  .clip {
+    border-radius: 18px;
+  }
+
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
   }
 
   .facts-grid {

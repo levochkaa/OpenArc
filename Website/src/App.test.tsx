@@ -165,6 +165,44 @@ describe("App", () => {
     ]);
   });
 
+  it("plays a clip only while it is in view", () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    let report: (entries: { isIntersecting: boolean }[]) => void = () => {};
+    const watched: Element[] = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(private callback: (entries: { isIntersecting: boolean }[]) => void) {}
+        observe(element: Element) {
+          watched.push(element);
+          if (element.getAttribute("src") === "/videos/pip.mp4") {
+            report = this.callback;
+          }
+        }
+        disconnect() {}
+      },
+    );
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+    const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockReturnValue();
+
+    render(<App />);
+
+    expect(watched).toHaveLength(7);
+    expect(play).not.toHaveBeenCalled();
+    report([{ isIntersecting: true }]);
+    expect(play.mock.contexts).toEqual([watched[6]]);
+    report([{ isIntersecting: false }]);
+    expect(pause.mock.contexts).toEqual([watched[6]]);
+
+    const pip = watched[6].closest(".clip") as HTMLElement;
+    fireEvent.click(within(pip).getByRole("button", { name: "Pause this clip" }));
+    expect(watched).toHaveLength(7);
+    fireEvent.click(within(pip).getByRole("button", { name: "Play this clip" }));
+    expect(watched).toHaveLength(8);
+    play.mockRestore();
+    pause.mockRestore();
+  });
+
   it("never downloads a beta and hides the release list until a stable release ships", async () => {
     mockFetchResponse({
       releases: [
@@ -392,6 +430,25 @@ describe("App", () => {
       );
     });
     expect(screen.getByRole("link", { name: /download latest/i })).toHaveAttribute("href", stable.assets[1].downloadURL);
+  });
+
+  it("shows one package manager's command at a time and copies it", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (X11; Linux x86_64)", maxTouchPoints: 0, clipboard: { writeText } });
+
+    render(<DownloadPage />);
+
+    const packages = within(screen.getByRole("region", { name: "Or install from a terminal" }));
+    expect(packages.getByRole("button", { pressed: true })).toHaveTextContent("Arch & Omarchy");
+    fireEvent.click(packages.getByRole("button", { name: "Homebrew" }));
+    expect(packages.getByRole("button", { pressed: true })).toHaveTextContent("Homebrew");
+    expect(packages.queryByText(/openarc-browser-bin/)).not.toBeInTheDocument();
+    fireEvent.click(packages.getByRole("button", { name: "Copy" }));
+    expect(await packages.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith("brew install levochkaa/tap/openarc");
+    fireEvent.click(packages.getByRole("button", { name: "Nix" }));
+    expect(packages.getByRole("button", { name: "Copy" })).toBeInTheDocument();
   });
 
   it("keeps the download working when the releases API fails", async () => {
