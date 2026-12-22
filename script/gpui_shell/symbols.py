@@ -390,7 +390,6 @@ theatermasks.fill masks-theater
 timer stopwatch
 touchid fingerprint
 tram.fill train
-transform.rotation.z rotate-3d
 translate language
 trash trash
 tray.2.fill inbox
