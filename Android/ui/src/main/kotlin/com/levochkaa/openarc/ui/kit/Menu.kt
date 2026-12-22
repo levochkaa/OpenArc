@@ -293,11 +293,12 @@ private class AlertOverlay(
         android.widget.EditText(context).apply {
             hint = field.hint
             setText(field.text)
-            setSelection(length())
             setSingleLine()
             if (field.isSecret) {
                 inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             }
+            // Last: the lines above put the cursor back at the start.
+            setSelection(length())
             textStyle(TextStyle.BODY)
             themed {
                 setTextColor(it.label)
