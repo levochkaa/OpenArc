@@ -36,18 +36,18 @@ import uniffi.openarc_core.coreTrimmedTitle
 
 // The Spaces of the account's computers: what their sidebar shows, and its edits. The core decides both.
 
-internal fun ProfileDocument.sidebar(spaceId: String?): Sidebar {
+internal fun ProfileDocument.sidebar(spaceId: String?, expanded: Set<String> = emptySet()): Sidebar {
     val pages = snapshot.tabs.associateBy { it.id }
     val folders = snapshot.pinnedTabFolders.orEmpty().associateBy { it.id }
     val listed = snapshot.tabs.filter { it.placement == CoreTabPlacement.APP || it.spaceId == spaceId }.mapNotNull { it.id }
-    val sections = coreIpadSidebarRows(snapshot, defaultSpaceTitle, spaceId, listed, emptyList()).map { rows ->
+    val sections = coreIpadSidebarRows(snapshot, defaultSpaceTitle, spaceId, listed, expanded.toList()).map { rows ->
         rows.mapNotNull { row ->
             when (row) {
                 is CoreIpadSidebarRow.Tab -> pages[row.id]?.let {
                     SidebarRow.Page(row.id, row.depth.toInt(), pageTitle(it), it.urlString, it.pinnedFolderId)
                 }
                 is CoreIpadSidebarRow.Folder -> folders[row.id]?.let {
-                    SidebarRow.Folder(row.id, row.depth.toInt(), it.title, it.systemImageName, it.isExpanded, it.parentFolderId)
+                    SidebarRow.Folder(row.id, row.depth.toInt(), it.title, it.systemImageName, it.isExpanded || it.id in expanded, it.parentFolderId)
                 }
             }
         }

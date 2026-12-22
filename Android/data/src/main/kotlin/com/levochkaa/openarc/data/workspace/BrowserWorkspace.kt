@@ -782,7 +782,7 @@ class BrowserWorkspace internal constructor(
 
     override fun removePage(id: String): Boolean = edit { removePage(id) } == true
 
-    override fun sidebar(spaceId: String): Sidebar = document?.sidebar(spaceId) ?: Sidebar()
+    override fun sidebar(spaceId: String, expanded: Set<String>): Sidebar = document?.sidebar(spaceId, expanded) ?: Sidebar()
 
     override fun folders(spaceId: String): List<SidebarRow.Folder> = document?.folders(spaceId).orEmpty()
 
