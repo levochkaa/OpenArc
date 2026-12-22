@@ -380,6 +380,8 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         keepsPage = false
         window.look.update()
         window.updateBackdrop()
+        // A keyboard's arrows scroll the page and do not walk the bar.
+        if (window.mode == BrowserWindow.Mode.BROWSING && window.showsWebPage) window.workspace.engine.view.requestFocus()
         afterClose.also { afterClose = null }?.invoke()
     }
 

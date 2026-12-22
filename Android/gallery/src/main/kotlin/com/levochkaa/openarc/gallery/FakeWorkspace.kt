@@ -411,6 +411,8 @@ class FakePageEngine(private val context: Context) : PageEngine {
         pages[id]?.zoom = zoom
     }
 
+    override fun isZoomedIn(id: String) = false
+
     override fun prefersDesktopSite(id: String) = pages[id]?.prefersDesktop == true
 
     override fun setPrefersDesktopSite(id: String, prefersDesktop: Boolean) {
