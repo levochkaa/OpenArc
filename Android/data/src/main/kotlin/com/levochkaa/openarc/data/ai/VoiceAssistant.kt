@@ -84,6 +84,7 @@ class VoiceAssistant internal constructor(
         silence?.cancel()
         answer?.cancel()
         input.stop()
+        output.release()
     }
 
     private fun enter(phase: Phase) {
@@ -152,6 +153,7 @@ class VoiceAssistant internal constructor(
     private fun finish(tell: (Listener) -> Unit) {
         val listener = listener ?: return
         this.listener = null
+        output.release()
         tell(listener)
     }
 

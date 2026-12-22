@@ -44,6 +44,9 @@ interface VoiceInput {
         fun onEnd(failure: AiFailure?)
     }
 
+    /** Whether anything here can turn speech into text. */
+    fun isAvailable(): Boolean = true
+
     /** Starts listening in a BCP 47 [language], or the system's. The app must hold `RECORD_AUDIO` already. */
     fun start(language: String?, listener: Listener)
 
@@ -72,8 +75,7 @@ class Dictation internal constructor(
     private var recording: Job? = null
     private var isRecording = false
 
-    /** Whether anything here can turn speech into text. */
-    fun isAvailable(): Boolean = whisper.key.hint.value != null || isOnDevice() || SpeechRecognizer.isRecognitionAvailable(context)
+    override fun isAvailable(): Boolean = whisper.key.hint.value != null || isOnDevice() || SpeechRecognizer.isRecognitionAvailable(context)
 
     override fun start(language: String?, listener: VoiceInput.Listener) {
         if (this.listener != null) return

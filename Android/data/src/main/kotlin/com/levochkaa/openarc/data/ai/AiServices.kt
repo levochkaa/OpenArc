@@ -20,6 +20,9 @@ class AiServices(
     translation: TranslationEngine = NoTranslationEngine,
     secrets: SecretStore = KeystoreSecrets(context),
     client: OkHttpClient = aiHttpClient(),
+    /** Made-up ears and voice for the gallery. */
+    private val voiceInput: (() -> VoiceInput)? = null,
+    private val voiceOutput: (() -> VoiceOutput)? = null,
 ) {
     val chatGpt = ChatGpt(ChatGptAccount(secrets, client), client)
     val gemini = Gemini(secrets, settings, client)
@@ -33,7 +36,7 @@ class AiServices(
     val chatProvider = settings.text("BrowserMobileSettings.chatProvider", AiProviderKind.CHATGPT.key)
 
     val summaries = PageSummaries(device) { provider(summaryProvider.value) }
-    val chats = ChatStore(ChatFiles(context), scope) { provider(chatProvider.value) }
+    val chats = ChatStore(ChatFiles(context), scope, device) { provider(chatProvider.value) }
 
     init {
         chatGpt.account.onSignOut = {
@@ -56,11 +59,11 @@ class AiServices(
     }
 
     /** Dictation for one field. */
-    fun dictation(): Dictation = Dictation(context, whisper, scope)
+    fun dictation(): VoiceInput = voiceInput?.invoke() ?: Dictation(context, whisper, scope)
 
     /** The voice assistant for one window. */
     fun voiceAssistant(): VoiceAssistant =
-        VoiceAssistant(dictation(), SystemVoice(context), scope, device) { provider(chatProvider.value) }
+        VoiceAssistant(dictation(), voiceOutput?.invoke() ?: SystemVoice(context), scope, device) { provider(chatProvider.value) }
 
     private fun provider(key: String) = provider(AiProviderKind.of(key) ?: AiProviderKind.ON_DEVICE)
 }

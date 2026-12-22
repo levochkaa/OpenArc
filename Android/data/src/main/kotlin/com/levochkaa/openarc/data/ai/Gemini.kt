@@ -42,6 +42,9 @@ class Gemini internal constructor(
     /** The models the key can chat with, once [loadModels] or [saveKey] read them. */
     val models: StateFlow<List<GeminiModel>> = loaded.asStateFlow()
 
+    /** The person's choice; empty while OpenArc picks. */
+    val chosenModel: String get() = chosen.value
+
     /** The model that answers: the person's choice, else [DEFAULT_MODEL] or the nearest the key has. */
     val model: String get() = chosen.value.ifEmpty { defaultModel(loaded.value) }
 

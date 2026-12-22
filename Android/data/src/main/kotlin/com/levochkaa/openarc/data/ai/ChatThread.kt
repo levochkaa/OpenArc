@@ -180,6 +180,8 @@ class ChatThread internal constructor(
 class ChatStore internal constructor(
     val files: ChatFiles,
     private val scope: CoroutineScope,
+    /** Who answers in a private chat: only the model on the phone. */
+    private val privateProvider: AiProvider = NoOnDeviceModel,
     private val provider: () -> AiProvider,
 ) {
     private val open = mutableMapOf<String, ChatThread>()
@@ -189,7 +191,15 @@ class ChatStore internal constructor(
 
     /** The chat a tab shows, from memory or its file. */
     fun open(id: String, isPrivate: Boolean = false): ChatThread =
-        open.getOrPut(id) { ChatThread(id, isPrivate, files, scope, provider) }
+        open.getOrPut(id) {
+            ChatThread(id, isPrivate, files, scope, if (isPrivate) ({ privateProvider }) else provider)
+        }
+
+    /** Stops a chat no tab ever showed and deletes it. */
+    fun discard(id: String) {
+        open.remove(id)?.stop()
+        files.delete(id)
+    }
 
     /** Stops and forgets the chats no tab shows any more; their files stay for the archive. */
     fun keepOnly(tabs: List<Tab>) {
