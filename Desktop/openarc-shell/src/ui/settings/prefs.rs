@@ -151,6 +151,11 @@ pub fn ai_search_color(provider: CoreAiSearchProvider) -> [u8; 3] {
         CoreAiSearchProvider::Gemini => [66, 133, 244],
         CoreAiSearchProvider::Perplexity => [32, 128, 141],
         CoreAiSearchProvider::DeepSeek => [77, 107, 254],
+        // These providers currently appear only in the mobile picker.
+        CoreAiSearchProvider::GoogleAi
+        | CoreAiSearchProvider::DuckAi
+        | CoreAiSearchProvider::Brave
+        | CoreAiSearchProvider::Kagi => [66, 133, 244],
     }
 }
 

@@ -160,6 +160,11 @@ impl OpenKind {
                 CoreAiSearchProvider::Gemini => "drawn.ask-gemini",
                 CoreAiSearchProvider::Perplexity => "drawn.ask-perplexity",
                 CoreAiSearchProvider::DeepSeek => "drawn.ask-deepseek",
+                // These providers currently appear only in the mobile picker.
+                CoreAiSearchProvider::GoogleAi
+                | CoreAiSearchProvider::DuckAi
+                | CoreAiSearchProvider::Brave
+                | CoreAiSearchProvider::Kagi => "magnifyingglass",
             },
             Self::Bookmark => "star",
             Self::Search | Self::SearchSuggestion => "magnifyingglass",
