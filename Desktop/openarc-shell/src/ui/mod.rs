@@ -258,7 +258,7 @@ pub fn install(cx: &mut App) {
     cx.on_action(|_: &window::windows::NewBlankWindow, cx| cx.defer(window::windows::new_blank_window));
     cx.on_action(|action: &app_menu::OpenMobileTab, cx| {
         let url = action.0.clone();
-        cx.defer(move |cx| window::windows::open_url_as_tab(&url, cx));
+        cx.defer(move |cx| window::windows::open_mobile_tab(&url, cx));
     });
     cx.on_action(|_: &Quit, cx| {
         // A Settings or small window may have the keyboard while a browser window downloads a file.

@@ -2696,6 +2696,16 @@ pub(crate) fn open_url_as_tab(url: &str, cx: &mut App) {
     open_url_as_tab_in(front, url, cx);
 }
 
+/// A menu can outlive the account or front window that supplied it.
+pub(crate) fn open_mobile_tab(url: &str, cx: &mut App) {
+    let Some(front) = front(cx) else { return };
+    let Ok(view) = front.read(cx) else { return };
+    let tabs = crate::ui::sync::mobile_tabs(view.session.window_profile(), view.is_incognito());
+    if tabs.iter().any(|tab| tab.record.url_string == url) {
+        open_url_as_tab_in(front, url, cx);
+    }
+}
+
 pub(crate) fn open_url_as_tab_in(front: WindowHandle<BrowserWindow>, url: &str, cx: &mut App) -> bool {
     front
         .update(cx, |view, window, cx| {

@@ -509,6 +509,23 @@ impl CoreSyncService {
         Ok(if self.store.is_sync_paused(owner)? { CoreSyncBindingState::Paused } else { CoreSyncBindingState::Enabled })
     }
 
+    /// The desktop can show its signed-in account's tabs even while the polling timer is inactive.
+    pub fn visible_mobile_tabs(&self) -> Result<Vec<CoreSyncMobileTabEntry>, CoreStoreError> {
+        let (session, generation) = {
+            let state = self.state();
+            let Some(session) = state.active_session.clone() else { return Ok(Vec::new()) };
+            (session, state.generation)
+        };
+        if !self.belongs(&session) || !self.is_saved(&session) {
+            return Ok(Vec::new());
+        }
+        let tabs = self.store.mobile_tab_state(Some(&self.owner(&session)))?;
+        if self.state().generation != generation {
+            return Ok(Vec::new());
+        }
+        Ok(tabs.map(super::mobile_tabs::devices::feed).unwrap_or_default())
+    }
+
     fn context(&self) -> Option<CoreSyncContext> {
         let (session, generation) = {
             let state = self.state();
@@ -872,6 +889,11 @@ impl CoreSyncService {
                 // The server stopped carrying mobile tabs: the rest keeps syncing at v6 from the same
                 // cursor, and mobile tabs start again from zero once the server offers v7 again.
                 self.store.suspend_mobile_tab_sync(owner.clone())?;
+                if !self.current(context) {
+                    return Ok(());
+                }
+                // The next page may fail. Its revision check starts after this write.
+                self.host.mobile_tabs_did_change();
                 if !self.current(context) {
                     return Ok(());
                 }

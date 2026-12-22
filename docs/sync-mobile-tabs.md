@@ -52,6 +52,8 @@ The Space snapshot still syncs on v4 and feeds the Spaces sheet. Tapping a Space
 
 ### Computers
 
+The desktop shell keeps a feed for the primary profile's signed-in account. It clears the cache when the account session changes and checks ownership before reading the replacement. If the server stops offering v7, the sync service notifies the shell as soon as the suspension is stored, even if the next pull fails. Private windows and other profiles do not receive the feed. A menu action checks the destination and the current feed again before opening a tab.
+
 Library › Mobile shows one section per device. The most recently used tabs appear first within each section. Device selects one list. The Archive menu and command bar also open a copy of a page. AppKit and GPUI use the same feed.
 
 Until the first device publishes, computers show the legacy shared list. Once a device-scoped entry exists, even a tombstone, the feed hides legacy rows to avoid duplicates and stale tabs. A device still running the old version needs to upgrade before its own list appears.

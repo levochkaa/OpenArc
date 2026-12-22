@@ -3216,7 +3216,7 @@ impl BrowserWindow {
             can_edit_boost: self.current_boost_host().is_some(),
             site_has_boost: self.current_site_has_boost(),
             recently_closed: self.recently_closed(),
-            mobile_tabs: crate::ui::sync::mobile_groups(self.session.window_profile())
+            mobile_tabs: crate::ui::sync::mobile_groups(self.session.window_profile(), self.is_incognito())
                 .into_iter()
                 .flat_map(|group| {
                     group.tabs.into_iter().take(50).map(move |tab| {
@@ -4215,7 +4215,7 @@ impl BrowserWindow {
         let mut details = std::collections::HashMap::<String, String>::new();
         // Then the tabs open on the account's phones and tablets, three at most, matched by the Rust core.
         if !self.is_incognito() {
-            let mobile = crate::ui::sync::mobile_tabs(self.session.window_profile());
+            let mobile = crate::ui::sync::mobile_tabs(self.session.window_profile(), self.is_incognito());
             let texts = mobile
                 .iter()
                 .map(|tab| openarc_core::command_bar::CoreMobileTabText {

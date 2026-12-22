@@ -777,7 +777,7 @@ impl BrowserWindow {
             }
         }
         if section == LibrarySection::Mobile {
-            let groups = crate::ui::sync::mobile_groups(self.session.window_profile());
+            let groups = crate::ui::sync::mobile_groups(self.session.window_profile(), self.is_incognito());
             if !groups.iter().any(|group| Some(&group.id) == self.library.filter.as_ref()) {
                 self.library.filter = None;
             }
@@ -902,7 +902,7 @@ impl BrowserWindow {
         let shows_filter = !section.filters().is_empty()
             || section == LibrarySection::Archive
             || (section == LibrarySection::Mobile
-                && crate::ui::sync::mobile_groups(self.session.window_profile()).len() > 1);
+                && crate::ui::sync::mobile_groups(self.session.window_profile(), self.is_incognito()).len() > 1);
         let trailing = WIDTH - 8.;
         let filter = shows_filter.then(|| {
             let label =
@@ -1939,7 +1939,7 @@ impl BrowserWindow {
         if section == LibrarySection::Mobile {
             options.push((t("browser.library.filter_all"), None));
             options.extend(
-                crate::ui::sync::mobile_groups(self.session.window_profile())
+                crate::ui::sync::mobile_groups(self.session.window_profile(), self.is_incognito())
                     .into_iter()
                     .filter_map(|group| Some((group.name?, Some(group.id)))),
             );

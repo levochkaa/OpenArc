@@ -91,6 +91,8 @@ pub(crate) struct RuntimeBinding(CoreSyncBinding);
 
 impl RuntimeBinding {
     fn session_changed(signed_in: bool) {
+        // The command runs on a later turn. Drop the old session's feed before any menu can read it.
+        MOBILE_TABS.with(|tabs| tabs.borrow_mut().clear());
         transport::send(SyncCommand::SessionChanged { signed_in });
     }
 }
@@ -217,7 +219,7 @@ pub(crate) fn start(storage: Option<&Rc<dyn SessionStorage>>, cx: &mut App) {
     })
     .detach();
     reconcile_boosts(cx);
-    reload_mobile_tabs(cx);
+    // SessionChanged loads the feed after credentials are available.
     let Some(key) = account::credential_key() else {
         crate::ui::settings::accounts::load_account(cx);
         return;
@@ -258,28 +260,28 @@ thread_local! {
 }
 
 /// The account's mobile tabs, the latest used first; none while the profile does not sync them.
-pub(crate) fn mobile_tabs(profile: &str) -> Vec<CoreSyncMobileTabEntry> {
-    if profile != crate::profiles::WINDOW_PROFILE {
+pub(crate) fn mobile_tabs(profile: &str, incognito: bool) -> Vec<CoreSyncMobileTabEntry> {
+    if incognito || profile != crate::profiles::WINDOW_PROFILE {
         return Vec::new();
     }
     MOBILE_TABS.with(|tabs| tabs.borrow().clone())
 }
 
-pub(crate) fn mobile_groups(profile: &str) -> Vec<openarc_core::sync::mobile_tabs::devices::CoreMobileTabGroup> {
-    openarc_core::sync::mobile_tabs::devices::groups(mobile_tabs(profile))
+pub(crate) fn mobile_groups(
+    profile: &str,
+    incognito: bool,
+) -> Vec<openarc_core::sync::mobile_tabs::devices::CoreMobileTabGroup> {
+    openarc_core::sync::mobile_tabs::devices::groups(mobile_tabs(profile, incognito))
 }
 
-/// Reads the mobile tabs again after sync changed them; the windows and menus show them.
-fn reload_mobile_tabs(cx: &mut App) {
+/// Refresh only from the account this profile can show. A failed read cannot retain the old feed.
+fn reload_mobile_tabs(cx: &mut App, session_changed: bool) {
     let Some(runtime) = cx.try_global::<SyncRuntime>() else { return };
-    let tabs = match runtime.store.load_sync_mobile_tab_state() {
-        Ok(state) => state.map(openarc_core::sync::mobile_tabs::devices::feed).unwrap_or_default(),
-        Err(error) => {
-            log::error!("cannot read the mobile tabs: {error:#}");
-            return;
-        }
-    };
-    if MOBILE_TABS.with(|known| *known.borrow() == tabs) {
+    let tabs = runtime.service.visible_mobile_tabs().unwrap_or_else(|error| {
+        log::error!("cannot read the mobile tabs: {error:#}");
+        Vec::new()
+    });
+    if !session_changed && MOBILE_TABS.with(|known| *known.borrow() == tabs) {
         return;
     }
     MOBILE_TABS.with(|known| *known.borrow_mut() = tabs);
@@ -299,6 +301,8 @@ fn handle(command: SyncCommand, cx: &mut App) {
                 runtime.last_sync = None;
                 runtime.failures = Default::default();
             }
+            // The binding cleared the old feed synchronously, including on a pause.
+            reload_mobile_tabs(cx, true);
             if signed_in {
                 schedule_pull(cx);
                 start_polling(cx);
@@ -553,7 +557,7 @@ fn perform(event: HostEvent, cx: &mut App) {
             crate::ui::settings::shortcuts::spaces_renamed(&renames, cx);
         }
         HostEvent::ArchiveChanged => super::window::windows::archive_did_change(cx),
-        HostEvent::MobileTabsChanged => reload_mobile_tabs(cx),
+        HostEvent::MobileTabsChanged => reload_mobile_tabs(cx, false),
         HostEvent::BoostsChanged => apply_synced_boosts(cx),
         HostEvent::Succeeded(phase) => {
             if let Some(runtime) = sync_runtime(cx) {
@@ -670,6 +674,18 @@ mod tests {
         assert!(!failures.failed(Push));
         failures.succeeded(Push);
         assert!(failures.failed(Pull));
+    }
+
+    #[test]
+    fn private_windows_and_other_profiles_never_get_the_default_mobile_feed() {
+        let profile = crate::profiles::WINDOW_PROFILE;
+        MOBILE_TABS.with(|known| *known.borrow_mut() = vec![tab("phone", 10., None)]);
+        assert_eq!(mobile_tabs(profile, false).len(), 1);
+        assert!(mobile_tabs(profile, true).is_empty());
+        assert!(mobile_groups(profile, true).is_empty());
+        assert!(mobile_groups("Other Profile", false).is_empty());
+        MOBILE_TABS.with(|known| known.borrow_mut().clear());
+        assert!(mobile_tabs(profile, false).is_empty());
     }
 
     #[test]

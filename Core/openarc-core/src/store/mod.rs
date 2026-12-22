@@ -184,6 +184,27 @@ pub struct CoreSessionStore {
 }
 
 impl CoreSessionStore {
+    /// A desktop feed needs a signed-in owner in this same read. The phone's local publication
+    /// still reads its own baseline while offline.
+    pub(crate) fn mobile_tab_state(&self, owner: Option<&CoreSyncOwner>) -> Result<Option<CoreSyncMobileTabState>> {
+        self.read(|db| {
+            let Some(stored) = sync_rows::stored_owner(db)? else { return Ok(None) };
+            if let Some(owner) = owner
+                && (!sync_rows::same_owner(&stored, owner)
+                    || sync_rows::requires_sign_in(db)?
+                    || sync_rows::flag(db, "paused")?)
+            {
+                return Ok(None);
+            }
+            if !sync_rows::flag(db, "mobile_tab_sync_enabled")? {
+                return Ok(None);
+            }
+            let pending: Vec<CoreQueuedMutation> =
+                sync_rows::read_queue(db, None)?.into_iter().map(|row| row.0).collect();
+            Ok(Some(CoreSyncMobileTabState::new(&sync_rows::read_mobile_tab_baseline(db)?, &pending)))
+        })
+    }
+
     fn connection(&self) -> MutexGuard<'_, Connection> {
         self.connection.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -985,14 +1006,7 @@ WHERE id = 1",
 
     /// The synced mobile tabs with queued writes on top; `None` until the account's server carries them.
     pub fn load_sync_mobile_tab_state(&self) -> Result<Option<CoreSyncMobileTabState>> {
-        self.read(|db| {
-            if sync_rows::stored_owner(db)?.is_none() || !sync_rows::flag(db, "mobile_tab_sync_enabled")? {
-                return Ok(None);
-            }
-            let pending: Vec<CoreQueuedMutation> =
-                sync_rows::read_queue(db, None)?.into_iter().map(|row| row.0).collect();
-            Ok(Some(CoreSyncMobileTabState::new(&sync_rows::read_mobile_tab_baseline(db)?, &pending)))
-        })
+        self.mobile_tab_state(None)
     }
 
     /// This device's own mobile tabs; `None` before the first save.

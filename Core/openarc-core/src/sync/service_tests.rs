@@ -82,7 +82,9 @@ impl CoreSyncHost for Host {
 
     fn boosts_did_change(&self) {}
 
-    fn mobile_tabs_did_change(&self) {}
+    fn mobile_tabs_did_change(&self) {
+        self.note("mobile");
+    }
 
     fn local_boosts(&self) -> Vec<CoreSyncBoostEntry> {
         Vec::new()
@@ -510,6 +512,51 @@ fn a_first_join_reads_the_log_once_at_version_2_and_once_at_the_newest_version()
 
     // The profile as it was before the join is kept.
     assert_eq!(CoreSessionSnapshots::new(path.to_string_lossy().into_owned()).snapshots().len(), 1);
+}
+
+#[test]
+fn the_mobile_feed_follows_the_signed_in_owner_and_server_capabilities() {
+    let (store, host, service, _) = joining("mobile-feed");
+    let mut server = Server::new(&[2, 3, 4, 5, 6, 7]);
+    server.log.truncate(1);
+    run(&service, &store, &mut server);
+    let data = CoreSyncEventMobileTabData {
+        id: "phone".into(),
+        url_string: Some("https://phone.example/".into()),
+        title: Some("Phone".into()),
+        created_at: Some("2026-11-28T00:00:00Z".into()),
+        last_activity_at: None,
+    };
+    server.log.push(event(server.log.len() as i64 + 1, "mobileTab", "phone", CoreSyncEventData::MobileTab { data }));
+    let poll = |server: &mut Server| {
+        service.request_pull(service.current_context().unwrap());
+        run(&service, &store, server);
+    };
+    poll(&mut server);
+    assert_eq!(service.visible_mobile_tabs().unwrap()[0].id, "phone");
+    let other = CoreSyncOwner { base_url: SERVER.into(), user_id: "other".into() };
+    assert!(store.mobile_tab_state(Some(&other)).unwrap().is_none());
+    let other = CoreSyncOwner { base_url: "https://other.example".into(), user_id: "user".into() };
+    assert!(store.mobile_tab_state(Some(&other)).unwrap().is_none());
+    let changes = || host.calls.lock().unwrap().iter().filter(|call| *call == "mobile").count();
+    let before = changes();
+    server.versions.retain(|v| *v != 7);
+    poll(&mut server);
+    assert_eq!(changes(), before + 1);
+    assert!(service.visible_mobile_tabs().unwrap().is_empty());
+    server.versions.push(7);
+    poll(&mut server);
+    assert_eq!(service.visible_mobile_tabs().unwrap()[0].id, "phone");
+    let owner = store.sync_owner().unwrap().unwrap();
+    store.pause_sync().unwrap();
+    assert!(service.visible_mobile_tabs().unwrap().is_empty());
+    store.resume_sync(owner).unwrap();
+    service.account_session_did_change(None);
+    assert!(service.visible_mobile_tabs().unwrap().is_empty());
+    service.account_session_did_change(Some(session()));
+    assert_eq!(service.visible_mobile_tabs().unwrap().len(), 1);
+    store.forget_sync_account().unwrap();
+    assert!(service.visible_mobile_tabs().unwrap().is_empty());
 }
 
 #[test]
