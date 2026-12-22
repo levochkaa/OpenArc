@@ -1662,6 +1662,7 @@ impl WaylandWindowStatePtr {
     }
 
     pub(crate) fn set_hovered(&self, focus: bool) {
+        self.state.borrow_mut().hovered = focus;
         let callback = self.callbacks.borrow_mut().hover_status_change.take();
         if let Some(mut fun) = callback {
             fun(focus);
@@ -1921,12 +1922,14 @@ impl PlatformWindow for WaylandWindow {
     }
 
     fn mouse_position(&self) -> Point<Pixels> {
-        self.borrow()
-            .client
-            .get_client()
-            .borrow()
-            .mouse_location
-            .unwrap_or_default()
+        // wl_pointer coordinates belong only to the entered surface. New
+        // popups otherwise hit-test the owner's last position before Enter.
+        if self.is_hovered()
+            && let Some(position) = self.borrow().client.get_client().borrow().mouse_location
+        {
+            return position;
+        }
+        gpui::point(px(-1.), px(-1.))
     }
 
     fn modifiers(&self) -> Modifiers {
