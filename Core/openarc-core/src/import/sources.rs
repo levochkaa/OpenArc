@@ -49,6 +49,13 @@ thread_local! {
     static TEST_PLATFORM: std::cell::Cell<Option<ImportPlatform>> = const { std::cell::Cell::new(None) };
 }
 
+/// Firefox's folder on Linux: since 147 a new install keeps its profiles in the config folder, and one that has the
+/// hidden folder in the home stays there.
+fn linux_firefox_directory(old: PathBuf, new: PathBuf) -> PathBuf {
+    let holds_profiles = |folder: &Path| f::exists(&folder.join("profiles.ini"));
+    if !holds_profiles(&old) && holds_profiles(&new) { new } else { old }
+}
+
 /// The Microsoft Store package of `family` (`Name_publisherhash`) under `local`'s `Packages`; the first found, or
 /// the bare prefix's path when none is installed.
 fn windows_package(local: &Path, family: &str) -> PathBuf {
@@ -279,7 +286,8 @@ impl CoreImportSource {
 
     /// The browser's data folder on `platform`, from that system's [`CoreImportLocations`]: on macOS under
     /// Application Support; on Windows under `%LOCALAPPDATA%`, or `%APPDATA%` beside it for the browsers that roam;
-    /// on Linux under `$XDG_CONFIG_HOME`, or a hidden folder in the home for the Firefox family.
+    /// on Linux under `$XDG_CONFIG_HOME`, or a hidden folder in the home for the Firefox family. The Flatpak's
+    /// manifest (`Packaging/flatpak`) lists the Linux folders too: its sandbox shows no others.
     pub fn data_directory_on(self, platform: ImportPlatform, locations: &CoreImportLocations) -> Option<PathBuf> {
         match platform {
             ImportPlatform::Mac => self.mac_data_directory(locations),
@@ -366,9 +374,9 @@ impl CoreImportSource {
             Self::Yandex => config.join("yandex-browser"),
             Self::Helium => config.join("net.imput.helium"),
             Self::Chromium => config.join("chromium"),
-            Self::Firefox => home.join(".mozilla/firefox"),
+            Self::Firefox => linux_firefox_directory(home.join(".mozilla/firefox"), config.join("mozilla/firefox")),
             Self::Zen => home.join(".zen"),
-            Self::Librewolf => home.join(".librewolf"),
+            Self::Librewolf => linux_firefox_directory(home.join(".librewolf"), config.join("librewolf/librewolf")),
             Self::Floorp => home.join(".floorp"),
             Self::Waterfox => home.join(".waterfox"),
             Self::Arc
@@ -709,6 +717,29 @@ mod tests {
         assert_eq!(on(CoreImportSource::Firefox), Some(home.join(".mozilla/firefox")));
         assert_eq!(on(CoreImportSource::Zen), Some(home.join(".zen")));
         assert_eq!(on(CoreImportSource::Arc), None);
+    }
+
+    #[test]
+    fn a_new_firefox_on_linux_is_found_in_the_config_folder() {
+        let home = folder("firefox-linux");
+        let at = locations(&home, &home.join(".config"));
+        let on = |source: CoreImportSource| source.data_directory_on(ImportPlatform::Linux, &at).unwrap();
+        for (source, old, new) in [
+            (CoreImportSource::Firefox, ".mozilla/firefox", ".config/mozilla/firefox"),
+            (CoreImportSource::Librewolf, ".librewolf", ".config/librewolf/librewolf"),
+        ] {
+            let (old, new) = (home.join(old), home.join(new));
+            assert_eq!(on(source), old);
+            // An empty old folder, which other programs still make, does not hide the profiles.
+            std::fs::create_dir_all(&old).unwrap();
+            std::fs::create_dir_all(&new).unwrap();
+            std::fs::write(new.join("profiles.ini"), "").unwrap();
+            assert_eq!(on(source), new);
+            // The browser itself keeps to an old folder that has profiles.
+            std::fs::write(old.join("profiles.ini"), "").unwrap();
+            assert_eq!(on(source), old);
+        }
+        std::fs::remove_dir_all(&home).ok();
     }
 
     #[test]
