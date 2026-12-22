@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 
 /**
  * The browser window over painted pages. `--es url https://…` opens an address, one with `fail` in it as an error;
- * `--ez blank true` a new tab, `--ez private true` a private one; `--es show search|menu|find|tabs|toast|settings` goes on.
+ * `--ez blank true` a new tab, `--ez private true` a private one; `--es show search|menu|find|tabs|toast|download|settings` goes on.
  */
 class ShellActivity : ComponentActivity() {
     private var window: BrowserWindow? = null
@@ -45,6 +45,7 @@ class ShellActivity : ComponentActivity() {
         "menu" -> window.show(ShellScreen.PageMenu)
         "find" -> window.show(ShellScreen.Find)
         "tabs" -> window.show(ShellScreen.Tabs)
+        "download" -> window.services.downloads.start("https://example.com/a-long-name-of-a-file-to-save-for-later.zip")
         "settings" -> window.show(ShellScreen.Settings)
         else -> window.toast("Tab Closed", "xmark", ToastAction("Undo") {})
     }
