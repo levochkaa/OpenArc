@@ -1,0 +1,138 @@
+package com.levochkaa.openarc.ui.shell
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Rect
+import android.os.SystemClock
+import androidx.core.view.WindowInsetsControllerCompat
+import com.levochkaa.openarc.data.Tab
+import com.levochkaa.openarc.ui.kit.dp
+import kotlin.math.roundToInt
+
+/**
+ * The colors around the page: the bar and the system's icons turn light or dark with what is under them. A page that
+ * just showed reports colors that still change, so for a moment its last picture decides.
+ */
+internal class PageLook(private val window: BrowserWindow) {
+    private val bar = window.bar
+    private val controller = WindowInsetsControllerCompat(window.activity.window, window.view)
+    private val picture = Rect()
+    private var settlingId: String? = null
+    private var settlingUntil = 0L
+    private val settled = Runnable(::update)
+    private var isSampling = false
+    private val sampling = Runnable { sample() }
+
+    /** The page's bottom as last read from its pixels, for a page that reports no color. */
+    private var sampledId: String? = null
+    private var sampledDark = false
+
+    /** Another tab shows. */
+    fun shown(tab: Tab?) {
+        settlingId = tab?.id
+        settlingUntil = SystemClock.uptimeMillis() + SETTLE
+    }
+
+    /** While the page loads it goes on changing. */
+    fun loading(tab: Tab) {
+        if (settlingId == tab.id) settlingUntil = SystemClock.uptimeMillis() + SETTLE
+    }
+
+    fun update() {
+        val tab = window.tab
+        updateBar(tab)
+        val color = tab?.page?.statusColor
+        window.stage.setColors(
+            color ?: if ((tab?.let { isTopDark(it.id) } ?: window.isNight)) Color.BLACK else Color.WHITE,
+            tab?.page?.run { backgroundColor ?: themeColor },
+        )
+        updateIcons(tab)
+    }
+
+    private fun updateBar(tab: Tab?) {
+        if (window.mode == BrowserWindow.Mode.SWITCHER) return bar.setDark(true)
+        if (tab == null || !window.showsWebPage) {
+            return bar.setDark(window.isHome || tab?.chatId != null || window.isNight)
+        }
+        if (settlingId == tab.id) {
+            val wait = settlingUntil - SystemClock.uptimeMillis()
+            val dark = if (wait > 0) isBottomDark(tab.id) else null
+            if (dark != null) {
+                bar.removeCallbacks(settled)
+                bar.postDelayed(settled, wait + 20)
+                return bar.setDark(dark)
+            }
+            if (wait <= 0) settlingId = null
+        }
+        val background = tab.page.backgroundColor
+        if (background != null) return bar.setDark(isDark(background))
+        if (sampledId == tab.id) bar.setDark(sampledDark)
+        if (isSampling) return
+        isSampling = true
+        bar.postDelayed(sampling, 150)
+    }
+
+    private fun sample() {
+        isSampling = false
+        val tab = window.tab ?: return
+        if (window.mode == BrowserWindow.Mode.SWITCHER || !window.showsWebPage || tab.page.backgroundColor != null) return
+        val view = window.view
+        window.workspace.snapshot(tab.id, Rect(0, view.height - window.barHeight, view.width, view.height), 32) { strip ->
+            if (window.tab?.id != tab.id || strip == null) return@snapshot
+            strip.isDark(Rect(0, 0, strip.width, strip.height))?.let {
+                sampledId = tab.id
+                sampledDark = it
+                bar.setDark(it)
+            }
+        }
+    }
+
+    /** Turns the bar with the way to a tab instead of after it. */
+    fun match(tabId: String, usesPicture: Boolean) {
+        val background = window.workspace.state.value.tabs.firstOrNull { it.id == tabId }?.page?.backgroundColor
+        val dark = (if (usesPicture) null else background?.let(::isDark)) ?: isBottomDark(tabId) ?: background?.let(::isDark)
+        dark?.let(bar::setDark)
+    }
+
+    fun updateIcons(tab: Tab? = window.tab) {
+        val isDark = when (window.mode) {
+            BrowserWindow.Mode.SWITCHER -> true
+            BrowserWindow.Mode.SEARCH -> !window.panels.keepsPage || isStatusDark(tab)
+            else -> window.swipes.isRow || isStatusDark(tab)
+        }
+        val isBottomDark = if (window.view.hasOverlays) window.isNight else window.panels.isOpen || bar.isDark
+        controller.isAppearanceLightStatusBars = !isDark
+        controller.isAppearanceLightNavigationBars = !isBottomDark
+    }
+
+    private fun isStatusDark(tab: Tab?): Boolean {
+        if (tab == null || window.isHome || tab.chatId != null) return true
+        if (!window.showsWebPage) return window.isNight
+        // A page still loading under its picture reports an empty background; the picture is what shows.
+        if (window.swipes.covers(tab.id)) isTopDark(tab.id)?.let { return it }
+        return tab.page.statusColor?.let(::isDark) ?: isTopDark(tab.id) ?: bar.isDark
+    }
+
+    private fun image(tabId: String): Bitmap? = window.services.thumbnails.image(tabId)?.takeIf { window.view.width > 0 }
+
+    /** The page just below the status bar in a tab's last picture. */
+    fun isTopDark(tabId: String): Boolean? {
+        val image = image(tabId) ?: return null
+        val scale = image.width.toFloat() / window.view.width
+        val top = (window.view.edges.bars.top * scale).roundToInt()
+        picture.set(0, top, image.width, top + (window.view.dp(16f) * scale).roundToInt().coerceAtLeast(1))
+        return if (picture.bottom > image.height) null else image.isDark(picture)
+    }
+
+    private fun isBottomDark(tabId: String): Boolean? {
+        val image = image(tabId) ?: return null
+        val scale = image.width.toFloat() / window.view.width
+        val bottom = minOf(image.height, (window.view.height * scale).roundToInt())
+        picture.set(0, (bottom - window.barHeight * scale).roundToInt().coerceAtLeast(0), image.width, bottom)
+        return if (picture.isEmpty) null else image.isDark(picture)
+    }
+
+    private companion object {
+        const val SETTLE = 600L
+    }
+}

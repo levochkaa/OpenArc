@@ -1,0 +1,205 @@
+package com.levochkaa.openarc.ui.shell
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.levochkaa.openarc.data.downloads.Download
+import com.levochkaa.openarc.data.downloads.DownloadService
+import com.levochkaa.openarc.ui.R
+import com.levochkaa.openarc.ui.ToastAction
+import com.levochkaa.openarc.ui.kit.Curves
+import com.levochkaa.openarc.ui.kit.MATCH
+import com.levochkaa.openarc.ui.kit.Spring
+import com.levochkaa.openarc.ui.kit.SpringValue
+import com.levochkaa.openarc.ui.kit.SymbolWeight
+import com.levochkaa.openarc.ui.kit.WRAP
+import com.levochkaa.openarc.ui.kit.animate
+import com.levochkaa.openarc.ui.kit.asButton
+import com.levochkaa.openarc.ui.kit.column
+import com.levochkaa.openarc.ui.kit.dp
+import com.levochkaa.openarc.ui.kit.font
+import com.levochkaa.openarc.ui.kit.frame
+import com.levochkaa.openarc.ui.kit.lerp
+import com.levochkaa.openarc.ui.kit.linear
+import com.levochkaa.openarc.ui.kit.padding
+import com.levochkaa.openarc.ui.kit.roundCorners
+import com.levochkaa.openarc.ui.kit.row
+import com.levochkaa.openarc.ui.kit.symbol
+import com.levochkaa.openarc.ui.kit.themed
+import com.levochkaa.openarc.ui.kit.Symbols
+import kotlin.math.min
+
+private fun violet(top: Int, bottom: Int, radius: Float) =
+    GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom)).apply { cornerRadius = radius }
+
+/** The violet tiles glow in their own color. */
+private fun View.glow(size: Float) {
+    elevation = dp(size)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        outlineAmbientShadowColor = 0xFF3C46FF.toInt()
+        outlineSpotShadowColor = 0xFF3C46FF.toInt()
+    }
+}
+
+/** A short message in a blue tile above the bar. It pops in, stays a little under three seconds and drops into the bar. */
+@SuppressLint("ViewConstructor")
+internal class ToastView(context: Context, text: String, symbol: String?, action: ToastAction?) : LinearLayout(context) {
+    private val share = SpringValue(0f) {
+        alpha = it.coerceIn(0f, 1f)
+        scaleX = lerp(0.6f, 1f, it)
+        scaleY = scaleX
+        translationY = dp(18f) * (1 - it)
+    }
+    private var isHiding = false
+    private val leave = Runnable { hide() }
+
+    init {
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(49)
+        background = violet(0xFF4A54FF.toInt(), 0xFF2E34CD.toInt(), dp(14f))
+        glow(10f)
+        padding(dp(15), dp(6))
+        symbol?.let { addView(context.symbol(it, 16f, SymbolWeight.SEMIBOLD) { Color.WHITE }, linear(WRAP).apply { marginEnd = dp(8) }) }
+        addView(TextView(context).apply {
+            this.text = text
+            themed { font(17f, 500) }
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            maxLines = 3
+            ellipsize = TextUtils.TruncateAt.END
+        }, linear(WRAP, WRAP, 1f))
+        action?.let {
+            addView(TextView(context).apply {
+                this.text = it.title
+                themed { font(17f, 700) }
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                minHeight = dp(48)
+                padding(dp(12))
+                asButton()
+                setOnClickListener { _ ->
+                    hide()
+                    it.run()
+                }
+            }, linear(WRAP).apply { marginEnd = -dp(12) })
+        }
+        accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+        // A person who needs longer to read or to reach a button sets how much in the system's settings.
+        val content = AccessibilityManager.FLAG_CONTENT_TEXT or if (action == null) 0 else AccessibilityManager.FLAG_CONTENT_CONTROLS
+        val stay = context.getSystemService(AccessibilityManager::class.java)
+            .getRecommendedTimeoutMillis(if (action == null) 2800 else 4500, content)
+        share.snapTo(0f)
+        post {
+            share.animateTo(1f, Spring(0.3f, 0.25f), threshold = 0.002f)
+            postDelayed(leave, stay.toLong())
+        }
+    }
+
+    fun hide() {
+        if (isHiding) return
+        isHiding = true
+        removeCallbacks(leave)
+        share.stop()
+        val from = alpha
+        animate(0.12f, Curves.easeIn, onEnd = { (parent as? ViewGroup)?.removeView(this) }) {
+            alpha = from * (1 - it)
+            scaleX = 1 - 0.1f * it
+            scaleY = scaleX
+            translationY = dp(16f) * it
+        }
+    }
+}
+
+/** One row per download this window started, the newest on top, above the bar until closed. */
+@SuppressLint("ViewConstructor")
+internal class DownloadToasts(context: Context, private val open: () -> Unit, private val close: (Download) -> Unit) :
+    FrameLayout(context) {
+    private class Row(val view: View, val mark: ImageView, val title: TextView, val subtitle: TextView, val cross: View)
+
+    private val rows = mutableListOf<Row>()
+    private val pill = context.column { background = violet(0xFF5B63FF.toInt(), 0xFF3B38D6.toInt(), dp(16f)) }
+    private var shown = emptyList<Download>()
+
+    init {
+        pill.roundCorners(dp(16f))
+        pill.glow(8f)
+        addView(pill, frame(height = WRAP))
+        clipToPadding = false
+        visibility = GONE
+    }
+
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val width = min(MeasureSpec.getSize(widthSpec) - dp(40), dp(362))
+        super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightSpec)
+    }
+
+    fun show(downloads: List<Download>) {
+        if (downloads == shown) return
+        shown = downloads
+        while (rows.size > downloads.size) pill.removeView(rows.removeAt(rows.lastIndex).view)
+        while (rows.size < downloads.size) rows += makeRow().also { pill.addView(it.view, linear()) }
+        for ((row, download) in rows.zip(downloads)) {
+            val isRunning = download.status == Download.Status.DOWNLOADING || download.status == Download.Status.PAUSED
+            row.mark.setImageDrawable(
+                Symbols.drawable(context, if (isRunning) "arrow.down.circle.fill" else "checkmark.circle.fill", 17f),
+            )
+            row.title.text = download.fileName
+            row.subtitle.text = subtitle(download)
+            row.view.contentDescription = "${download.fileName}, ${row.subtitle.text}"
+            row.view.setOnClickListener { open() }
+            row.cross.setOnClickListener { close(download) }
+        }
+        visibility = if (downloads.isEmpty()) GONE else VISIBLE
+    }
+
+    private fun subtitle(download: Download): String = when (download.status) {
+        Download.Status.COMPLETED, Download.Status.SAVING -> context.getString(R.string.downloads_toast_open)
+        Download.Status.CANCELLED -> context.getString(R.string.downloads_toast_cancelled)
+        Download.Status.FAILED -> download.error ?: context.getString(R.string.downloads_error_transfer)
+        else -> DownloadService.amount(context, download)
+    }
+
+    private fun makeRow(): Row {
+        val mark = ImageView(context).apply {
+            imageTintList = com.levochkaa.openarc.ui.kit.tintOf(0xB3FFFFFF.toInt())
+            scaleType = ImageView.ScaleType.CENTER
+        }
+        val title = line(17f, 600, Color.WHITE).apply { ellipsize = TextUtils.TruncateAt.MIDDLE }
+        val subtitle = line(15f, 400, 0x99FFFFFF.toInt()).apply { ellipsize = TextUtils.TruncateAt.END }
+        val cross = FrameLayout(context).apply {
+            addView(View(context).apply { background = violet(0x26FFFFFF, 0x26FFFFFF, dp(10f)) }, frame(dp(36), dp(36), Gravity.CENTER))
+            addView(context.symbol("xmark", 15f, SymbolWeight.BOLD) { Color.WHITE }, frame(MATCH, MATCH, Gravity.CENTER))
+            contentDescription = context.getString(R.string.close)
+            asButton()
+        }
+        val view = context.row {
+            minimumHeight = dp(51)
+            setPaddingRelative(dp(14), dp(5), dp(2), dp(5))
+            addView(mark, linear(dp(24), dp(24)))
+            addView(context.column {
+                addView(title, linear())
+                addView(subtitle, linear())
+            }, linear(0, WRAP, 1f).apply { marginStart = dp(4) })
+            addView(cross, linear(dp(48), dp(48)))
+            asButton()
+        }
+        return Row(view, mark, title, subtitle, cross)
+    }
+
+    private fun line(size: Float, weight: Int, color: Int) = TextView(context).apply {
+        themed { font(size, weight) }
+        setTextColor(color)
+        maxLines = 1
+    }
+}

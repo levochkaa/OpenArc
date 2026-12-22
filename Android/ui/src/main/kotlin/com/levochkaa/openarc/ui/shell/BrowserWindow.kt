@@ -1,0 +1,858 @@
+package com.levochkaa.openarc.ui.shell
+
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Rect
+import android.os.Build
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.lifecycleScope
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowInfoTracker
+import com.levochkaa.openarc.data.Tab
+import com.levochkaa.openarc.data.Workspace
+import com.levochkaa.openarc.data.WorkspaceState
+import com.levochkaa.openarc.data.workspace.AppLink
+import com.levochkaa.openarc.engine.PageHit
+import com.levochkaa.openarc.engine.PageInsets
+import com.levochkaa.openarc.engine.PageScroll
+import com.levochkaa.openarc.ui.R
+import com.levochkaa.openarc.ui.Services
+import com.levochkaa.openarc.ui.Shell
+import com.levochkaa.openarc.ui.ShellScreen
+import com.levochkaa.openarc.ui.ToastAction
+import com.levochkaa.openarc.ui.ai.AiSetup
+import com.levochkaa.openarc.ui.ai.AnswerScreen
+import com.levochkaa.openarc.ui.ai.ChatView
+import com.levochkaa.openarc.ui.ai.SummaryScreen
+import com.levochkaa.openarc.ui.ai.VoiceAssistantView
+import com.levochkaa.openarc.ui.kit.Haptics
+import com.levochkaa.openarc.ui.kit.Screen
+import com.levochkaa.openarc.ui.kit.Sheet
+import com.levochkaa.openarc.ui.kit.WRAP
+import com.levochkaa.openarc.ui.kit.WindowEdges
+import com.levochkaa.openarc.ui.kit.WindowView
+import com.levochkaa.openarc.ui.kit.animate
+import com.levochkaa.openarc.ui.kit.dp
+import com.levochkaa.openarc.ui.kit.frame
+import com.levochkaa.openarc.ui.kit.isNight
+import com.levochkaa.openarc.ui.kit.themed
+import com.levochkaa.openarc.ui.search.FindBar
+import com.levochkaa.openarc.ui.settings.AppIconScreen
+import com.levochkaa.openarc.ui.settings.SettingsScreen
+import com.levochkaa.openarc.ui.settings.SiteSettingsScreen
+import com.levochkaa.openarc.ui.spaces.AccountScreen
+import com.levochkaa.openarc.ui.spaces.ArchiveScreen
+import com.levochkaa.openarc.ui.spaces.DownloadsScreen
+import com.levochkaa.openarc.ui.spaces.SpacesScreen
+import com.levochkaa.openarc.ui.switcher.AppBackdrop
+import java.util.UUID
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+/**
+ * One browser window: the page, the bar over it and everything that comes and goes between them. The parts each own one
+ * kind of motion ([Panels], [Swipes], [Flights], [Switching], [BarMotion]); this class puts them together, follows the
+ * workspace and answers what screens ask of their window.
+ */
+class BrowserWindow(
+    internal val activity: ComponentActivity, override val services: Services, override val workspace: Workspace,
+) : Shell {
+    internal enum class Mode { BROWSING, SEARCH, PAGE_MENU, SWITCHER }
+
+    val view: WindowView
+
+    // From the back to the front, first in the content, which the glass sees, then over it.
+    private val backdrop: View
+    internal val behind: CardLayer
+    internal val shade: View
+    private val logo: HomeLogo
+    internal val stage: PageStage
+    internal val cards: CardLayer
+    internal val veil: View
+    internal val catcher: View
+    internal val bar: BarView
+    internal val flightLayer: FrameLayout
+    internal val flightCards: CardLayer
+    internal val chrome: FrameLayout get() = view.chrome
+
+    internal val motion: BarMotion
+    internal val look: PageLook
+    internal val flights: Flights
+    internal val swipes: Swipes
+    internal val switching: Switching
+    internal val panels: Panels
+    private val menus: PageMenus
+    private val downloads: WindowDownloads
+    private val find: FindBar
+    private val refresh: PullToRefresh
+    private val back = WindowBack(this)
+
+    internal var mode = Mode.BROWSING
+        set(value) {
+            if (field == value) return
+            field = value
+            workspace.engine.setDialogsAllowed(value == Mode.BROWSING)
+            fadeLogo()
+            downloads.place()
+            updateBack()
+        }
+
+    internal val tab: Tab? get() = workspace.state.value.selectedTab
+
+    /** No page is open: the backdrop with the logo fills the window. */
+    internal var isHome = false
+        private set
+    internal val showsWebPage: Boolean get() = stage.showsPage
+    internal val isNight: Boolean get() = activity.isNight
+
+    /** The whole bar's height. */
+    internal var barHeight = 0
+        private set
+    internal val barTop: Float get() = (view.height - barHeight).toFloat()
+
+    /** Nothing else has the window: a sheet, the assistant, a page's full screen or a card on its way. */
+    internal val canAct: Boolean
+        get() = !view.hasOverlays && voice == null && !isFullscreen && !swipes.isActive
+
+    internal var isFullscreen = false
+        private set
+    private var voice: VoiceAssistantView? = null
+
+    init {
+        activity.enableEdgeToEdge()
+        // The bar's own material is behind the system's buttons.
+        activity.window.isNavigationBarContrastEnforced = false
+        view = WindowView(activity)
+        backdrop = View(activity).apply { background = AppBackdrop() }
+        behind = CardLayer(activity)
+        shade = black()
+        logo = HomeLogo(activity)
+        stage = PageStage(activity, workspace.engine.view)
+        cards = CardLayer(activity)
+        veil = black()
+        catcher = View(activity).apply {
+            isVisible = false
+            contentDescription = activity.getString(R.string.close)
+        }
+        bar = BarView(activity, view.content)
+        flightLayer = FrameLayout(activity)
+        flightCards = CardLayer(activity)
+        view.content.setBackgroundColor(BASE)
+        for (child in listOf(backdrop, behind, shade, logo, stage, cards, veil)) view.content.addView(child, frame())
+        chrome.clipChildren = false
+        chrome.addView(catcher, frame())
+        chrome.addView(bar, frame(height = 0, gravity = Gravity.BOTTOM))
+        chrome.addView(flightLayer, frame())
+        chrome.addView(flightCards, frame())
+
+        // Each needs the ones before it.
+        menus = PageMenus(this)
+        downloads = WindowDownloads(this)
+        motion = BarMotion(this)
+        look = PageLook(this)
+        flights = Flights(this)
+        swipes = Swipes(this)
+        switching = Switching(this)
+        panels = Panels(this)
+        find = FindBar(activity, this)
+        chrome.addView(find, frame(height = WRAP, gravity = Gravity.BOTTOM))
+        refresh = PullToRefresh(stage.refresh, workspace.engine::setPullOffset, workspace::reload)
+        Prompts(activity, workspace)
+
+        wireBar()
+        wirePage()
+        view.shellBack = back
+        view.onOverlays = { look.updateIcons() }
+        view.onEdges(chrome, ::edgesChanged)
+        view.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) view.post(::sizeChanged)
+        }
+        follow()
+    }
+
+    private fun black() = View(activity).apply {
+        setBackgroundColor(Color.BLACK)
+        alpha = 0f
+        isVisible = false
+    }
+
+    private fun wireBar() {
+        bar.drag = swipes
+        bar.onExpand = motion::expand
+        bar.newTab.setOnClickListener { newTab() }
+        bar.tabStack.setOnClickListener { switching.open() }
+        bar.more.setOnClickListener { panels.openMenu() }
+        bar.spaces.setOnClickListener { show(ShellScreen.Spaces) }
+        bar.settings.setOnClickListener { show(ShellScreen.Settings) }
+        bar.onHold(bar.newTab) { if (mode == Mode.BROWSING) startVoice() }
+        bar.onHold(bar.more) { tab?.let { menus.share(it.url, it.title) } }
+        bar.onHold(bar.tabStack) { show(ShellScreen.Spaces) }
+        bar.themed {
+            bar.refreshTexts()
+            stage.loadError.refreshTexts()
+            look.update()
+        }
+    }
+
+    private fun wirePage() {
+        workspace.listener = object : Workspace.Listener {
+            override fun onPageOpensTab() {
+                opensPopup = true
+                val tab = tab ?: return
+                if (mode == Mode.BROWSING && canAct && !panels.isOpen && showsWebPage) picture(tab) { taken ->
+                    taken?.let { keep(tab, it) }
+                    flights.intoStack(taken ?: lastPicture(tab))
+                }
+            }
+
+            override fun onTabOpensInBackground() {
+                bar.tabStack.fanOutBack()
+                Haptics.light(bar)
+            }
+
+            override fun onLongPress(hit: PageHit) {
+                if (mode == Mode.BROWSING && canAct) menus.show(hit)
+            }
+
+            override fun onFullscreen(pageId: String, isFullscreen: Boolean) = setFullscreen(isFullscreen)
+
+            override fun onScroll(pageId: String, scroll: PageScroll) = motion.scrolled(scroll)
+
+            override fun onPull(pageId: String, distance: Float, released: Boolean) =
+                refresh.pull(distance, released, tab?.page?.backgroundColor?.let(::isDark) ?: isNight)
+        }
+        stage.onTouchEnd = motion::touchEnded
+        stage.pinch = object : PageStage.Pinch {
+            override fun begin(x: Float, y: Float): Boolean {
+                val tab = tab ?: return false
+                val isPageAtRest = !showsWebPage || !workspace.engine.isZoomedIn(tab.pageId)
+                return mode == Mode.BROWSING && isPageAtRest && switching.beginPinch(x, y)
+            }
+
+            override fun move(scale: Float, x: Float, y: Float) = switching.pinch(scale, x, y)
+
+            override fun end(isCancelled: Boolean) = switching.endPinch(isCancelled)
+        }
+        find.onClosed = {
+            bar.isVisible = true
+            updateBack()
+        }
+    }
+
+    private fun follow() {
+        val scope = activity.lifecycleScope
+        scope.launch { workspace.state.collect { render() } }
+        scope.launch {
+            services.thumbnails.changes.collect { id ->
+                val stack = stackTabs()
+                if (id == stack.front?.id || id == stack.back?.id) updateStack()
+                if (id == tab?.id) look.update()
+            }
+        }
+        scope.launch { services.settings.fullWidth.flow.collect { edgesChanged(view.edges) } }
+        scope.launch {
+            WindowInfoTracker.getOrCreate(activity).windowLayoutInfo(activity)
+                .map { info -> info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull { it.isSeparating } }
+                .collect {
+                    fold = it
+                    placeAroundFold()
+                }
+        }
+        activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    find.close()
+                    if (mode == Mode.BROWSING) capture()
+                }
+                Lifecycle.Event.ON_STOP -> panels.forgetText()
+                else -> {}
+            }
+        })
+    }
+
+    // Following the workspace
+
+    private var renderedId: String? = null
+    private var renderedTab: Tab? = null
+    private var wasLoading = false
+    private var openedLinks = 0
+    private var shownError: String? = null
+    private var didOpenSearch = false
+    private var opensPopup = false
+
+    /** Tabs a page or another app opened: Back past their first page closes them. */
+    internal val popups = HashSet<String>()
+    internal val fromApps = HashSet<String>()
+
+    /** Brings the window up to date. Safe to call at any time; the state's own changes do it too. */
+    internal fun render() {
+        val state = workspace.state.value
+        val tab = state.selectedTab
+        if (renderedId != tab?.id) {
+            // The page is still in the engine, as whole as it was.
+            renderedTab?.let { old -> if (mode == Mode.BROWSING && state.tabs.any { it.id == old.id }) capture(old) }
+            renderedId = tab?.id
+            wasLoading = false
+            if (opensPopup) tab?.let { popups += it.id }
+            opensPopup = false
+            swipes.uncover()
+            refresh.reset()
+            motion.reset()
+            look.shown(tab)
+            endFullscreen()
+        }
+        renderedTab = tab
+        if (tab != null) {
+            if (tab.page.isLoading) look.loading(tab)
+            if (wasLoading && !tab.page.isLoading) loaded(tab)
+            wasLoading = tab.page.isLoading
+        }
+        val error = tab?.page?.error
+        bar.loadingLine.update(tab?.pageId, tab?.page?.isLoading == true, tab?.page?.progress ?: 0f)
+        bar.more.showsInsecure = error == null && tab?.url?.startsWith("http://", ignoreCase = true) == true
+        services.favicons.request(state, workspace.engine)
+        updateStack()
+        updateStage(state, tab)
+        look.update()
+        updateErrors(state)
+        if (openedLinks != state.openedLinkCount) {
+            openedLinks = state.openedLinkCount
+            didOpenSearch = true
+            tab?.let { fromApps += it.id }
+            showPage()
+        }
+        if (state.isReady) opened(tab)
+    }
+
+    private fun loaded(tab: Tab) {
+        swipes.pageLoaded(tab.id)
+        // A page that finished loading is worth a fresh picture.
+        view.postDelayed({ if (this.tab?.id == tab.id && mode == Mode.BROWSING) capture() }, 600)
+    }
+
+    private fun updateStage(state: WorkspaceState, tab: Tab?) {
+        val error = tab?.page?.error
+        val isBlank = tab == null || tab.isBlank
+        val home = state.isReady && error == null && isBlank
+        showChat(state, tab)
+        stage.showsPage = state.isReady && error == null && !isBlank && tab.chatId == null
+        stage.loadError.isVisible = state.isReady && error != null
+        error?.let { stage.loadError.setMessage(it.message) }
+        if (home != isHome) {
+            isHome = home
+            if (mode == Mode.BROWSING) motion.show()
+        }
+        if (mode != Mode.SWITCHER) bar.setSwitcherShare(if (home) 1f else 0f, keepsMaterial = true)
+        updateBackdrop()
+    }
+
+    /** What shows behind the bar: the page, or the backdrop while there is none or it is a card on its way. */
+    internal fun updateBackdrop() {
+        val isSwitching = switching.isOpen && switching.landingId == null
+        backdrop.isVisible = isHome || swipes.isActive || flights.isActive
+        logo.isVisible = isHome && !swipes.isActive
+        val isHidden = isHome || swipes.isActive || flights.hidesPage || isSwitching
+        stage.visibility = if (isHidden) View.INVISIBLE else View.VISIBLE
+    }
+
+    private fun fadeLogo() {
+        val target = if (mode == Mode.BROWSING) 1f else 0f
+        val from = logo.alpha
+        animate(if (target == 0f) 0.15f else 0.25f) { logo.alpha = from + (target - from) * it }
+    }
+
+    private val restoring = Runnable {
+        if (!workspace.state.value.isReady) showsRestoring = true
+        updateErrors(workspace.state.value)
+    }
+    private var showsRestoring = false
+
+    private fun updateErrors(state: WorkspaceState) {
+        val notice = stage.notice
+        if (!state.isReady) {
+            if (state.sessionError == null && !showsRestoring) {
+                view.removeCallbacks(restoring)
+                view.postDelayed(restoring, 1000)
+                return
+            }
+            val message = state.sessionError ?: activity.getString(R.string.restoring_this_windows_session)
+            return notice.show(R.string.opening_your_tabs, message, R.string.retry.takeIf { state.sessionError != null }) {
+                activity.lifecycleScope.launch { workspace.restore() }
+            }
+        }
+        notice.isVisible = false
+        // The page stays in use while its changes wait; the toast comes again with each new failure.
+        val error = state.sessionError ?: state.navigationError
+        if (error == shownError) return
+        shownError = error
+        if (state.sessionError != null) {
+            toast(
+                activity.getString(R.string.changes_could_not_be_saved), "exclamationmark.triangle",
+                ToastAction(activity.getString(R.string.retry)) { activity.lifecycleScope.launch { workspace.retryPersistence() } },
+            )
+        } else if (error != null) {
+            toast(error, "exclamationmark.triangle")
+        }
+    }
+
+    // The tab stack
+
+    internal class StackTabs(val front: Tab?, val back: Tab?)
+
+    /** The two tabs before the open one in the switcher's order. */
+    internal fun stackTabs(): StackTabs {
+        val state = workspace.state.value
+        val others = state.switcherTabs.filter { it.id != state.selectedTabId }
+        return StackTabs(others.lastOrNull(), others.getOrNull(others.size - 2))
+    }
+
+    private fun updateStack() {
+        val stack = stackTabs()
+        bar.tabStack.setPictures(stack.front?.let(::lastPicture), stack.back?.let(::lastPicture))
+    }
+
+    internal fun stackCard(slot: Int): StackPose {
+        val stack = bar.tabStack
+        val pose = stack.pose(slot)
+        return StackPose(pose.x + bar.left + stack.left, pose.y + barTop + stack.top, pose.width, pose.height, pose.angle, pose.radius)
+    }
+
+    internal fun geometry() = SwipeGeometry(
+        view.width.toFloat(), view.height.toFloat(), view.edges.bars.top.toFloat(), barTop, view.resources.displayMetrics.density,
+        stackCard(0), stackCard(1),
+    )
+
+    // Pictures
+
+    internal fun lastPicture(tab: Tab): Bitmap? = services.thumbnails.image(tab.id)
+
+    private val thumbnailWidth: Int get() = (view.width * 0.66f).roundToInt()
+
+    /** The open tab as it shows now, as wide as the window; null when the engine has none within a few frames. */
+    internal fun picture(tab: Tab, completion: (Bitmap?) -> Unit) {
+        if (view.width == 0) return completion(null)
+        drawn(tab)?.let { return completion(draw(it, 1f)) }
+        if (!showsWebPage) return completion(null)
+        var isAnswered = false
+        val answer = { picture: Bitmap? ->
+            if (!isAnswered) {
+                isAnswered = true
+                completion(picture)
+            }
+        }
+        workspace.snapshot(tab.id, null, view.width, answer)
+        if (!isAnswered) view.postDelayed({ answer(null) }, 100)
+    }
+
+    /** What stands in the page's place, when it is a view of ours. */
+    private fun drawn(tab: Tab): View? =
+        tab.chatId?.let(chats::get) ?: stage.loadError.takeIf { it.isVisible && tab.id == this.tab?.id }
+
+    private fun draw(source: View, scale: Float): Bitmap? {
+        if (source.width == 0 || source.height == 0) return null
+        val bitmap = createBitmap((source.width * scale).roundToInt(), (source.height * scale).roundToInt())
+        Canvas(bitmap).apply { scale(scale, scale) }.let(source::draw)
+        return bitmap
+    }
+
+    /** Takes the open tab's picture for the switcher and the stack, unless the page is a card just now. */
+    internal fun capture(tab: Tab? = this.tab) {
+        if (tab == null || !stage.isWhole || view.width == 0 || swipes.isActive || swipes.covers(tab.id) || tab.isBlank) return
+        val source = drawn(tab)
+        if (source != null) draw(source, 0.66f)?.let { services.thumbnails.store(tab.id, it, persists = false) }
+        else if (tab.page.error == null) services.thumbnails.capture(tab, workspace, thumbnailWidth)
+    }
+
+    /** A full picture just taken for a flight serves as the tab's. */
+    internal fun keep(tab: Tab, picture: Bitmap) {
+        val small = picture.scale(thumbnailWidth, (picture.height.toFloat() * thumbnailWidth / picture.width).roundToInt())
+        services.thumbnails.store(tab.id, small, persists = !tab.isPrivate && tab.chatId == null)
+    }
+
+    /** Under a tab's picture, where it has none. */
+    internal fun pageColor(tab: Tab?, id: String): Int = when {
+        tab?.chatId != null -> CHAT
+        tab?.isBlank == true -> BASE
+        else -> tab?.page?.statusColor ?: if (look.isTopDark(id) ?: isNight) Color.BLACK else Color.WHITE
+    }
+
+    // The page as a card behind search
+
+    /** [share] 0 is the whole page, 1 the card above search; [lift] is how far a finger holds the panel past its place. */
+    internal fun placeCard(share: Float, lift: Float) {
+        val pose = CardShape.of(view.width.toFloat(), view.height.toFloat(), view.edges.bars.top.toFloat(), view.dp(1f), share, lift)
+        stage.setCard(pose.scale, 0f, pose.y - view.height / 2f, pose.radius, pose.cut)
+        if (flights.isActive) return
+        stage.dim = 0.2f * share.coerceIn(0f, 1f)
+    }
+
+    /** The same card for a picture of the page. */
+    internal fun cardPose(into: CardPose, share: Float, lift: Float) {
+        val pose = CardShape.of(view.width.toFloat(), view.height.toFloat(), view.edges.bars.top.toFloat(), view.dp(1f), share, lift)
+        into.content(0f, pose.cut, view.width.toFloat(), view.height - pose.cut)
+            .place(view.width / 2f, pose.y + pose.cut / 2 * pose.scale, pose.scale, radius = pose.radius)
+    }
+
+    // Layout
+
+    private var fold: FoldingFeature? = null
+    private val isFoldable = activity.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
+
+    /** The page reaches under the system's bars, by the person's choice on a foldable. */
+    private val isFullWidth: Boolean get() = isFoldable && services.settings.fullWidth.value
+
+    private fun edgesChanged(edges: WindowEdges) {
+        val density = view.resources.displayMetrics.density
+        val bottom = edges.bars.bottom / density
+        val height = (BarView.height(bottom, isCollapsed = false) * density).roundToInt()
+        if (height != barHeight) {
+            barHeight = height
+            bar.layoutParams = frame(height = height, gravity = Gravity.BOTTOM)
+            for (chat in chats.values) chat.barHeight = height
+        }
+        bar.sideInsets = edges.bars.left to edges.bars.right
+        val page = pageInsets(edges)
+        val collapsed = (BarView.height(bottom, isCollapsed = true) * density).roundToInt()
+        workspace.engine.setInsetRange(page.copy(bottom = collapsed), page.copy(bottom = height))
+        motion.setHeights(height, collapsed)
+        find.translationY = -edges.keyboard.toFloat()
+        if (view.width > 0) {
+            val width = view.width.toFloat()
+            bar.tabStack.setCrop(edges.bars.left / width, edges.bars.top / width, edges.bars.right / width)
+        }
+        placeAroundFold()
+        panels.edgesChanged()
+        look.updateIcons()
+    }
+
+    private fun pageInsets(edges: WindowEdges): PageInsets = when {
+        isFullscreen || isFullWidth -> PageInsets()
+        else -> PageInsets(edges.bars.left, edges.bars.top, edges.bars.right, 0)
+    }
+
+    /** The bar takes this many pixels of the page now. */
+    internal fun barMoved(height: Int) {
+        workspace.engine.setInsets(if (isFullscreen) PageInsets() else pageInsets(view.edges).copy(bottom = height))
+        downloads.place()
+    }
+
+    internal fun panelMoved() = downloads.place()
+
+    private fun sizeChanged() {
+        swipes.abandon()
+        if (!flights.isActive && !panels.isOpen) stage.setCard(1f)
+        edgesChanged(view.edges)
+        panels.sizeChanged()
+        look.update()
+    }
+
+    /** On a half-open device what stands in the middle keeps to the half before the fold, and New Tab off it. */
+    private fun placeAroundFold() {
+        val bounds = fold?.bounds
+        val isBook = bounds != null && fold?.orientation == FoldingFeature.Orientation.VERTICAL
+        val isTable = bounds != null && !isBook
+        bar.hinge = if (isBook) bounds.left..bounds.right else null
+        val bars = view.edges.bars
+        val right = if (isBook) max(view.width - bounds.left, bars.right) else bars.right
+        val bottom = if (isTable) max(view.height - bounds.top, barHeight) else barHeight
+        val page = pageInsets(view.edges)
+        stage.setInsets(page.left, page.top, page.right, Rect(bars.left, bars.top, right, bottom))
+        val middle = if (isBook) bounds.left / 2f else view.width / 2f
+        logo.place(middle, if (isTable) bounds.top / 2f else view.height / 2f)
+    }
+
+    private fun setFullscreen(isOn: Boolean) {
+        if (isFullscreen == isOn) return
+        isFullscreen = isOn
+        if (isOn) {
+            panels.closeInstantly()
+            find.close()
+        }
+        chrome.isVisible = !isOn
+        val controller = WindowInsetsControllerCompat(activity.window, view)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        val bars = WindowInsetsCompat.Type.systemBars()
+        if (isOn) controller.hide(bars) else controller.show(bars)
+        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        if (isOn) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
+        edgesChanged(view.edges)
+    }
+
+    private fun endFullscreen() {
+        if (isFullscreen && !workspace.engine.exitFullscreen()) setFullscreen(false)
+    }
+
+    /** Whether the open page's site lets the bar shrink, and a screen reader does not need it whole. */
+    internal val collapsesBar: Boolean
+        get() = tab?.let { services.sites.collapsesBar(it.url) } == true && !isExploredByTouch
+
+    private val isExploredByTouch: Boolean
+        get() = activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java).isTouchExplorationEnabled
+
+    // Chats
+
+    private val chats = HashMap<String, ChatView>()
+    private var shownChat: ChatView? = null
+    private var question: Pair<String, String>? = null
+
+    private fun showChat(state: WorkspaceState, tab: Tab?) {
+        if (chats.isNotEmpty()) {
+            val open = state.tabs.mapNotNullTo(HashSet()) { it.chatId }
+            chats.keys.retainAll(open)
+        }
+        val id = tab?.chatId
+        if (shownChat?.chatId == id) return
+        shownChat?.onHide()
+        val chat = id?.let { chats.getOrPut(it) { ChatView(activity, this, it) } }
+        chat?.barHeight = barHeight
+        shownChat = chat
+        stage.showChat(chat)
+        question?.takeIf { it.first == id }?.let {
+            question = null
+            chat?.ask(it.second)
+        }
+    }
+
+    internal fun openChat(id: String?, question: String?) {
+        val chatId = id ?: UUID.randomUUID().toString()
+        question?.let { this.question = chatId to it }
+        workspace.openChat(chatId)
+        render()
+    }
+
+    // The voice assistant
+
+    private fun startVoice() {
+        if (voice != null || view.hasOverlays) return
+        panels.closeInstantly()
+        val assistant = VoiceAssistantView(activity, this)
+        voice = assistant
+        chrome.addView(assistant, frame())
+        assistant.onFinished = ::voiceEnded
+        assistant.start(tab?.takeUnless { it.isBlank })
+        fadeBar(0f)
+        updateBack()
+    }
+
+    private fun voiceEnded() {
+        if (voice == null) return
+        voice = null
+        fadeBar(1f)
+        updateBack()
+    }
+
+    private fun fadeBar(alpha: Float) {
+        val from = bar.alpha
+        animate(0.2f) { bar.alpha = from + (alpha - from) * it }
+    }
+
+    // Back
+
+    internal fun closeTopmost(): Boolean {
+        when {
+            isFullscreen -> endFullscreen()
+            voice != null -> voice?.dismiss()
+            panels.isUp -> panels.close()
+            mode == Mode.SWITCHER -> switching.close()
+            find.isVisible -> find.close()
+            else -> return false
+        }
+        return true
+    }
+
+    internal val hasSomethingOpen: Boolean
+        get() = isFullscreen || voice != null || mode != Mode.BROWSING || find.isVisible
+
+    private fun updateBack() = back.update()
+
+    // Shell
+
+    override fun open(url: String, isPrivate: Boolean) {
+        showPage()
+        val tab = tab
+        if (tab?.isBlank == true && tab.isPrivate == isPrivate) workspace.submit(url)
+        else workspace.openLink(url, inBackground = false, isPrivate)
+    }
+
+    override fun openInBackground(url: String) = workspace.openLink(url, inBackground = true, tab?.isPrivate == true)
+
+    override fun showPage() {
+        view.closeForPage()
+        voice?.dismiss()
+        if (panels.isUp) panels.close()
+        switching.closeInstantly()
+    }
+
+    internal fun closeFind() = find.close()
+
+    private fun newTab() {
+        panels.openSearch("", replacesPage = false)
+    }
+
+    override fun show(screen: ShellScreen) {
+        when (screen) {
+            is ShellScreen.Search -> {
+                view.closeForPage()
+                panels.openSearch(screen.text, replacesPage = !screen.isNewTab, screen.isPrivate)
+            }
+            ShellScreen.PageMenu -> panels.openMenu()
+            ShellScreen.Find -> panels.close {
+                bar.isVisible = false
+                find.open()
+                updateBack()
+            }
+            ShellScreen.Tabs -> {
+                showPage()
+                switching.open()
+            }
+            ShellScreen.Spaces -> sheet(SpacesScreen(activity, this))
+            ShellScreen.Archive -> sheet(ArchiveScreen(activity, this))
+            ShellScreen.Downloads -> sheet(DownloadsScreen(activity, this))
+            ShellScreen.Account -> sheet(AccountScreen(activity, this))
+            ShellScreen.Settings -> sheet(SettingsScreen(activity, this))
+            ShellScreen.SiteSettings -> sheet(SiteSettingsScreen(activity, this))
+            ShellScreen.Summary -> panels.close { SummaryScreen(activity, this).show() }
+            is ShellScreen.Answer -> panels.close { AnswerScreen(activity, this, screen.question).show() }
+            is ShellScreen.Chat -> showChat(screen)
+            ShellScreen.Voice -> startVoice()
+            // Nobody has made these two yet.
+            ShellScreen.Onboarding, ShellScreen.Extensions -> {}
+        }
+    }
+
+    private fun sheet(screen: Screen) {
+        if (panels.isUp) panels.close()
+        Sheet.show(activity, screen)
+    }
+
+    private fun showChat(screen: ShellScreen.Chat) {
+        val open = {
+            showPage()
+            openChat(screen.id, screen.question)
+        }
+        if (screen.question == null) open() else AiSetup.whenChatReady(activity, this, open)
+    }
+
+    private var toast: ToastView? = null
+
+    override fun toast(text: String, symbol: String?, action: ToastAction?) {
+        toast?.hide()
+        val new = ToastView(activity, text, symbol, action)
+        toast = new
+        val top = panels.top ?: barTop
+        view.top.addView(new, frame(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = (view.height - top + activity.dp(24.5f)).roundToInt().coerceAtMost(max(view.height - activity.dp(120), 0))
+            leftMargin = activity.dp(16)
+            rightMargin = leftMargin
+        })
+    }
+
+    override fun share(url: String, title: String?, anchor: View?) = menus.share(url, title)
+
+    override val pageFrame: Rect get() = Rect(0, 0, view.width, view.height)
+
+    // What the activity passes on
+
+    private var pendingLink: AppLink? = null
+
+    /** A link of the app's own: a widget's, a shortcut's or an icon chooser's. */
+    fun open(link: AppLink) {
+        pendingLink = link
+        didOpenSearch = true
+        opened(tab)
+    }
+
+    fun showDownloads() {
+        didOpenSearch = true
+        show(ShellScreen.Downloads)
+    }
+
+    /** The tabs are here: goes where a link asked, or opens search over them as the person set. */
+    private fun opened(tab: Tab?) {
+        if (!workspace.state.value.isReady) return
+        pendingLink?.let { link ->
+            pendingLink = null
+            view.post { follow(link) }
+        }
+        updateBack()
+        if (didOpenSearch) return
+        didOpenSearch = true
+        if (tab != null && !tab.isBlank && !services.settings.autoOpenKeyboard.value) return
+        val links = workspace.state.value.openedLinkCount
+        // A link that launched the app may open right after the tabs.
+        view.post {
+            if (mode == Mode.BROWSING && canAct && workspace.state.value.openedLinkCount == links) newTab()
+        }
+    }
+
+    private fun follow(link: AppLink) {
+        showPage()
+        when (link) {
+            AppLink.APP_ICON -> sheet(AppIconScreen(activity))
+            AppLink.VOICE_SEARCH -> {
+                newTab()
+                panels.dictate()
+            }
+            AppLink.SEARCH, AppLink.NEW_TAB -> newTab()
+        }
+    }
+
+    /** Ctrl with a letter on a hardware keyboard. */
+    fun onShortcut(keyCode: Int): Boolean {
+        if (view.hasOverlays || isFullscreen) return false
+        when (keyCode) {
+            KeyEvent.KEYCODE_F -> show(ShellScreen.Find)
+            KeyEvent.KEYCODE_L -> if (mode == Mode.BROWSING) panels.editAddress()
+            KeyEvent.KEYCODE_T -> newTab()
+            KeyEvent.KEYCODE_W -> tab?.let { workspace.closeTab(it.id) }
+            KeyEvent.KEYCODE_R -> workspace.reload()
+            else -> return false
+        }
+        return true
+    }
+
+    internal val opensHome: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && activity.isTaskRoot && activity.intent.action == Intent.ACTION_MAIN
+
+    internal companion object {
+        /** Behind everything. */
+        const val BASE = 0xFF161625.toInt()
+        private const val CHAT = 0xFF1C1C1E.toInt()
+    }
+}
+
+/** The page's shape while search is up: a card a little inside the window, without the status bar's strip at its top. */
+internal class CardShape private constructor(val scale: Float, val y: Float, val radius: Float, val cut: Float) {
+    companion object {
+        private const val INSET = 10.5f
+
+        fun of(width: Float, height: Float, safeTop: Float, dp: Float, share: Float, lift: Float): CardShape {
+            val card = 1 - 2 * INSET * dp / width
+            val part = share.coerceIn(0f, 1f)
+            // Held above its place, the card shrinks further about its middle.
+            val scale = max(1 - (1 - card) * part - lift * 0.045f / width, card * 0.85f)
+            // The strip of the status bar stays where it is.
+            val y = height / 2 + (safeTop * (1 - card) + height * card / 2 - height / 2) * part
+            return CardShape(scale, y, 24 * dp * min(part * 4, 1f), safeTop * part)
+        }
+    }
+}

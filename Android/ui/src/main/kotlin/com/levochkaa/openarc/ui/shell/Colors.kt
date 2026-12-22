@@ -38,17 +38,4 @@ internal fun Bitmap.isDark(area: Rect): Boolean? {
     return sum / max(count, 1) < DARK_BELOW
 }
 
-/** Whether the clock and the icons, which stand at the sides, need to be light over this strip of the page. */
-internal fun Bitmap.isDarkUnderStatusIcons(): Boolean? {
-    if (config == Bitmap.Config.HARDWARE || width < 4) return null
-    var dark = 0
-    var count = 0
-    for (y in 0 until height) for (x in 0 until width) {
-        if (x >= width / 4 && x < width * 3 / 4) continue
-        count++
-        if (isDark(this[x, y])) dark++
-    }
-    return if (count == 0) null else dark * 4 > count
-}
-
 private const val SAMPLES = 8

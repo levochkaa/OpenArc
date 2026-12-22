@@ -205,6 +205,9 @@ internal class WebPage(
         applyDarkMode()
     }
 
+    @Suppress("DEPRECATION") // The replacement counts the scale itself and not whether it can still shrink.
+    val isZoomedIn: Boolean get() = webView?.canZoomOut() == true
+
     fun setTextZoom(zoom: Float) {
         textZoom = zoom
         applySettings()

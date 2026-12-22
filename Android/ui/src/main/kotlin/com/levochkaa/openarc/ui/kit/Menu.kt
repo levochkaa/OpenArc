@@ -217,6 +217,8 @@ private class MenuOverlay(
         pane.pivotY = 0f
     }
 
+    override fun onShowPage() = close()
+
     fun close() {
         if (isClosing) return
         isClosing = true

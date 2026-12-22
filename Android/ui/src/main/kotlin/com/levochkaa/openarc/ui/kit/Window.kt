@@ -41,6 +41,9 @@ class WindowView(context: Context) : FrameLayout(context) {
 
         /** The person is pulling the edge: 0 to 1, and null when they let go without going back. */
         fun onBackProgress(progress: Float?) {}
+
+        /** The page is asked for: a sheet or a menu over it leaves. A question stays. */
+        fun onShowPage() {}
     }
 
     val content = GlassBackdrop(context)
@@ -150,13 +153,20 @@ class WindowView(context: Context) : FrameLayout(context) {
         overlays += overlay
         layer.addView(overlay.view, frame())
         updateBack()
+        if (overlays.size == 1) onOverlays()
     }
 
     fun remove(overlay: Overlay) {
         if (!overlays.remove(overlay)) return
         layer.removeView(overlay.view)
         updateBack()
+        if (overlays.isEmpty()) onOverlays()
     }
+
+    /** The first overlay came or the last one left. */
+    var onOverlays: () -> Unit = {}
+
+    fun closeForPage() = overlays.reversed().forEach { it.onShowPage() }
 
     val hasOverlays: Boolean get() = overlays.isNotEmpty()
 

@@ -1,0 +1,450 @@
+package com.levochkaa.openarc.ui.shell
+
+import android.graphics.Rect
+import android.graphics.RectF
+import android.os.SystemClock
+import android.view.View
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
+import com.levochkaa.openarc.data.Tab
+import com.levochkaa.openarc.ui.ai.AiSetup
+import com.levochkaa.openarc.ui.kit.Curves
+import com.levochkaa.openarc.ui.kit.Motion
+import com.levochkaa.openarc.ui.kit.Spring
+import com.levochkaa.openarc.ui.kit.animate
+import com.levochkaa.openarc.ui.kit.dp
+import com.levochkaa.openarc.ui.kit.frame
+import com.levochkaa.openarc.ui.kit.hideKeyboard
+import com.levochkaa.openarc.ui.search.PagePanel
+import com.levochkaa.openarc.ui.search.SearchPanel
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Search and the page menu: the panels that rise out of the bar, one at a time. Search stands on the keyboard and turns
+ * the page behind it into a card; the page menu is as tall as its rows and only dims the page.
+ */
+internal class Panels(private val window: BrowserWindow) : SearchHost {
+    private val view = window.view
+    private val bar = window.bar
+    private val search = SearchPanel(window.activity, window).also { it.host = this }
+    private val menu = PagePanel(window.activity, window).also { it.onHeightChange = ::resizeMenu }
+
+    private var surface: PanelSurface? = null
+    private var isClosing = false
+    private var afterClose: (() -> Unit)? = null
+
+    /** A finger on the bar is lifting search out of it. */
+    private var isLifted = false
+    private var replacesPage = false
+    private var overSwitcher = false
+
+    /** Search came out of the page menu, over the whole page. */
+    var keepsPage = false
+        private set
+
+    /** What was typed for a new tab, for the next search that opens one. */
+    private var leftText = ""
+
+    val isOpen: Boolean get() = surface != null
+    val isUp: Boolean get() = surface != null && !isClosing
+
+    /** The top edge of what stands at the window's bottom, for a toast. */
+    val top: Float? get() = surface?.takeIf { !isClosing }?.restTop
+
+    // The keyboard
+
+    /** By window width: where the panel goes before the keyboard says how tall it is. */
+    private val keyboards = HashMap<Int, Int>()
+    private var keyboard = 0
+    private var isKeyboardGone = false
+    private var sizeChanged = 0L
+    private val noKeyboard = Runnable {
+        // A hardware keyboard brings none.
+        if (keyboard == 0 && window.mode == BrowserWindow.Mode.SEARCH && isUp) {
+            isKeyboardGone = true
+            settle()
+        }
+    }
+
+    private val keyboardTop: Int
+        get() = view.height - when {
+            keyboard > 0 -> keyboard
+            isKeyboardGone -> 0
+            else -> keyboards[view.width] ?: (view.height * 0.345f).roundToInt()
+        }
+
+    /** 301 dp above the keyboard; on a short window up to the top, so the rows still have room. */
+    private val searchTop: Int get() = max(view.edges.bars.top, keyboardTop - view.dp(301))
+
+    fun edgesChanged() {
+        // The end of the keyboard's way, not a step of it.
+        val insets = ViewCompat.getRootWindowInsets(view) ?: return
+        val height = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+        if (height == keyboard) return
+        val hides = height == 0
+        keyboard = height
+        if (!hides) {
+            keyboards[view.width] = height
+            isKeyboardGone = false
+        }
+        if (window.mode != BrowserWindow.Mode.SEARCH || !isUp || isLifted) return
+        if (hides) {
+            // The keyboard goes with the field's focus and takes search along, unless the app or a sheet took it.
+            val isInFront = window.activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !view.hasOverlays
+            if (isInFront && SystemClock.uptimeMillis() - sizeChanged > 1000) return close()
+            isKeyboardGone = true
+        }
+        settle()
+    }
+
+    private fun settle() {
+        val surface = surface ?: return
+        surface.restTop = searchTop.toFloat()
+        val height = keyboardTop - searchTop
+        // Its rows are cut only once the panel stands.
+        surface.contentHeight = max(surface.contentHeight, height)
+        surface.open(Spring(0.42f, 0.1f)) { surface.contentHeight = height }
+    }
+
+    fun sizeChanged() {
+        sizeChanged = SystemClock.uptimeMillis()
+        val surface = surface ?: return
+        if (isClosing) return finish()
+        surface.barTop = window.barTop
+        if (window.mode == BrowserWindow.Mode.SEARCH) {
+            surface.restTop = searchTop.toFloat()
+            surface.contentHeight = keyboardTop - searchTop
+        } else {
+            val height = menuHeight
+            surface.restTop = (view.height - height).toFloat()
+            surface.contentHeight = height
+        }
+        surface.place { top = surface.restTop }
+    }
+
+    // Opening
+
+    private val capsule = Rect()
+    private val capsuleFrame = RectF()
+
+    private fun raise(panel: BarPanel, isSearch: Boolean): PanelSurface {
+        window.motion.show()
+        bar.capsule(capsule)
+        capsuleFrame.set(capsule)
+        panel.setCapsule(capsuleFrame, bar.isDark)
+        val surface = PanelSurface(window.activity, panel, bar, view.content, isSearch) { moved(it, isSearch) }
+        surface.barTop = window.barTop
+        surface.host = object : PanelSurface.Host {
+            override fun released(closes: Boolean, velocity: Float) {
+                if (closes) close(velocity)
+                else surface.open(if (isSearch) Spring(0.32f, 0.1f) else Spring(0.3f))
+            }
+
+            override val highest: Float get() = view.edges.bars.top.toFloat()
+        }
+        this.surface = surface
+        isClosing = false
+        window.chrome.addView(surface, window.chrome.indexOfChild(bar) + 1, frame())
+        bar.isCovered = true
+        showCatcher()
+        return surface
+    }
+
+    private fun showCatcher() {
+        window.catcher.visibility = View.VISIBLE
+        window.catcher.setOnClickListener { close() }
+    }
+
+    private fun canRaise(): Boolean {
+        if (surface != null) {
+            if (!isClosing) return false
+            finish()
+        }
+        return window.canAct && window.workspace.state.value.isReady
+    }
+
+    /** With [replacesPage] what is typed loads in the open tab, otherwise in a new one. */
+    fun openSearch(text: String, replacesPage: Boolean, isPrivate: Boolean = false): Boolean {
+        if (window.mode == BrowserWindow.Mode.PAGE_MENU && isUp) return turnMenuIntoSearch(text)
+        beginSearch(text, replacesPage, isPrivate) ?: return false
+        finishOpening(Spring(0.3f))
+        return true
+    }
+
+    private fun beginSearch(text: String, replacesPage: Boolean, isPrivate: Boolean): PanelSurface? {
+        val overSwitcher = window.mode == BrowserWindow.Mode.SWITCHER && window.switching.isSteady
+        if (window.mode == BrowserWindow.Mode.SWITCHER && !overSwitcher) window.switching.closeInstantly()
+        if (!canRaise() || window.mode != BrowserWindow.Mode.BROWSING && !overSwitcher) return null
+        // The page is whole for the last time before it becomes a card.
+        if (!overSwitcher && window.tab?.page?.isLoading != true) window.capture()
+        window.closeFind()
+        this.overSwitcher = overSwitcher
+        this.replacesPage = replacesPage
+        keepsPage = false
+        isKeyboardGone = false
+        window.mode = BrowserWindow.Mode.SEARCH
+        val isTabPrivate = replacesPage && window.tab?.isPrivate == true
+        search.prepare(if (text.isEmpty() && !replacesPage) leftText else text, replacesPage, isPrivate || isTabPrivate)
+        val surface = raise(search, isSearch = true)
+        surface.restTop = searchTop.toFloat()
+        surface.contentHeight = keyboardTop - searchTop
+        surface.place {
+            top = surface.barTop
+            controls = 1f
+        }
+        window.look.updateIcons()
+        return surface
+    }
+
+    /** The capsule widens into the field over the rising keyboard. */
+    private fun finishOpening(spring: Spring) {
+        isLifted = false
+        window.updateBackdrop()
+        search.focus()
+        view.postDelayed(noKeyboard, 700)
+        surface?.open(spring)
+    }
+
+    fun dictate() {
+        if (window.mode == BrowserWindow.Mode.SEARCH && isUp) search.startDictation()
+    }
+
+    fun openMenu() {
+        if (window.mode != BrowserWindow.Mode.BROWSING || window.isHome || !canRaise()) return
+        window.closeFind()
+        window.mode = BrowserWindow.Mode.PAGE_MENU
+        val surface = raise(menu, isSearch = false)
+        val height = menuHeight
+        surface.restTop = (view.height - height).toFloat()
+        surface.contentHeight = height
+        surface.place {
+            top = surface.barTop
+            controls = 1f
+        }
+        surface.open(0.42f, Curves.cubic(0.3f, 1f, 0.3f, 1f))
+        dimPage(0.2f)
+        window.look.updateIcons()
+    }
+
+    /** Its rows and the strip of the system's bar; taller than the window, it scrolls. */
+    private val menuHeight: Int
+        get() = min(menu.contentHeight(view.width) + view.edges.bars.bottom, view.height - view.edges.bars.top)
+
+    private fun resizeMenu() {
+        val surface = surface ?: return
+        if (window.mode != BrowserWindow.Mode.PAGE_MENU || isClosing) return
+        val height = menuHeight
+        surface.restTop = (view.height - height).toFloat()
+        surface.contentHeight = max(surface.contentHeight, height)
+        surface.open(Spring(0.25f)) { surface.contentHeight = height }
+    }
+
+    private fun dimPage(share: Float) {
+        val veil = window.veil
+        val from = veil.alpha
+        if (share > 0) veil.visibility = View.VISIBLE
+        veil.animate().cancel()
+        animate(0.25f, onEnd = { if (share == 0f && !isUp) veil.visibility = View.GONE }) {
+            veil.alpha = from + (share - from) * it
+        }
+    }
+
+    /** The menu fades where it is, and search comes up out of it instead of out of the bar. */
+    private fun turnMenuIntoSearch(text: String): Boolean {
+        val menuSurface = surface ?: return false
+        val from = menuSurface.state.top
+        menuSurface.place {}
+        surface = null
+        window.mode = BrowserWindow.Mode.BROWSING
+        val surface = beginSearch(text, replacesPage = true, isPrivate = false)
+        if (surface == null) {
+            this.surface = menuSurface
+            window.mode = BrowserWindow.Mode.PAGE_MENU
+            close()
+            return false
+        }
+        keepsPage = true
+        window.look.updateIcons()
+        surface.place {
+            top = from
+            share = 1f
+            rounding = 1f
+            glass = 1f
+            controls = 0f
+        }
+        surface.alpha = 0f
+        animate(0.1f, Curves.easeOut) { surface.alpha = it }
+        animate(0.15f, Curves.easeOut, onEnd = {
+            menuSurface.removeAllViews()
+            window.chrome.removeView(menuSurface)
+            menu.onClosed()
+        }) { menuSurface.alpha = 1 - it }
+        finishOpening(Spring(0.3f))
+        return true
+    }
+
+    // Under a finger
+
+    private var liftTop = 0f
+
+    /** A finger on the bar begins to lift search out of it. */
+    fun beginLift(): Boolean {
+        val surface = beginSearch("", replacesPage = false, isPrivate = false) ?: return false
+        isLifted = true
+        liftTop = surface.state.top
+        return true
+    }
+
+    /** The panel keeps up with the finger to just above the keyboard's place and gives harder past that. */
+    fun lift(dy: Float) {
+        val surface = surface ?: return
+        if (!isLifted) return
+        val up = max(-dy, 0f)
+        val reach = max(liftTop - keyboardTop + view.dp(13f), 1f)
+        val travel = if (up <= reach) up else reach + Motion.rubberBand(up - reach, view.dp(300f))
+        val progress = min(travel / reach, 1f)
+        surface.place {
+            top = liftTop - travel
+            rounding = min(progress * 3, 1f)
+            glass = min(progress * 2, 1f)
+            controls = 1 - min(travel / view.dp(60f), 1f)
+            card = progress
+            lift = max(travel - reach, 0f)
+        }
+    }
+
+    fun endLift(velocity: Float, isCancelled: Boolean) {
+        val surface = surface ?: return
+        if (!isLifted) return
+        val density = view.resources.displayMetrics.density
+        val travel = (liftTop - surface.state.top) / density
+        if (!isCancelled && SwipeRules.liftOpensSearch(travel, velocity / density)) return finishOpening(Spring(0.3f))
+        isLifted = false
+        close()
+    }
+
+    // The page behind
+
+    private fun moved(state: PanelState, isSearch: Boolean) {
+        if (isSearch && !keepsPage && !overSwitcher) window.placeCard(state.card, state.lift)
+        window.panelMoved()
+    }
+
+    // Closing
+
+    /** [velocity] is the finger's, downward, when it closes the panel. */
+    fun close(velocity: Float? = null, onEnd: () -> Unit = {}) {
+        val surface = surface
+        if (surface == null || isClosing) return onEnd()
+        isClosing = true
+        isLifted = false
+        afterClose = onEnd
+        view.removeCallbacks(noKeyboard)
+        val isSearch = window.mode == BrowserWindow.Mode.SEARCH
+        window.mode = if (isSearch && overSwitcher) BrowserWindow.Mode.SWITCHER else BrowserWindow.Mode.BROWSING
+        if (isSearch) {
+            keepText()
+            view.hideKeyboard()
+        }
+        if (!isSearch || keepsPage) dimPage(0f)
+        window.catcher.visibility = View.GONE
+        surface.barTop = window.barTop
+        val density = view.resources.displayMetrics.density
+        val seconds = when {
+            velocity == null -> 0.3f
+            isSearch -> 0.26f
+            else -> PanelRules.closingTime((surface.barTop - surface.state.top) / density, velocity / density)
+        }
+        if (!isSearch && velocity == null) surface.close(0.5f, Curves.cubic(0.25f, 1f, 0.2f, 1f), ::finish)
+        else surface.close(Spring(seconds), velocity ?: 0f, ::finish)
+        window.look.update()
+    }
+
+    private fun keepText() {
+        if (!replacesPage) leftText = search.typedText.takeIf { it.isNotBlank() }.orEmpty()
+    }
+
+    fun forgetText() {
+        leftText = ""
+    }
+
+    private fun finish() {
+        val surface = surface ?: return
+        isClosing = false
+        release(surface)
+        if (!overSwitcher) window.placeCard(0f, 0f)
+        overSwitcher = false
+        keepsPage = false
+        window.look.update()
+        window.updateBackdrop()
+        afterClose.also { afterClose = null }?.invoke()
+    }
+
+    /** Takes the panel out of the window; its contents go to the next surface. */
+    private fun release(surface: PanelSurface) {
+        this.surface = null
+        surface.host = null
+        surface.place { }
+        surface.removeAllViews()
+        window.chrome.removeView(surface)
+        bar.isCovered = false
+        window.catcher.visibility = View.GONE
+        surface.panel.onClosed()
+    }
+
+    fun closeInstantly() {
+        if (surface == null) return
+        if (!isClosing) close()
+        finish()
+    }
+
+    // What search found
+
+    private fun closeForPage() {
+        val overSwitcher = overSwitcher && window.mode == BrowserWindow.Mode.SEARCH
+        close()
+        if (overSwitcher) window.switching.closeInstantly()
+    }
+
+    override fun submit(text: String, isPrivate: Boolean) {
+        val surface = surface ?: return
+        // A page loads in the open tab only when that keeps it as private as the search.
+        val replaces = replacesPage && window.tab?.isPrivate == isPrivate
+        if (replaces || overSwitcher || isClosing) {
+            closeForPage()
+            if (replaces) window.workspace.submit(text) else window.workspace.submitInNewTab(text, isPrivate)
+            return
+        }
+        // The panel flies away with what it shows, and the page comes up after it.
+        window.mode = BrowserWindow.Mode.BROWSING
+        keepText()
+        view.removeCallbacks(noKeyboard)
+        view.hideKeyboard()
+        this.surface = null
+        window.catcher.visibility = View.GONE
+        if (keepsPage) dimPage(0f)
+        keepsPage = false
+        surface.host = null
+        window.flights.newTab(surface, onGone = {
+            surface.removeAllViews()
+            window.chrome.removeView(surface)
+            surface.panel.onClosed()
+        }) { window.workspace.submitInNewTab(text, isPrivate) }
+    }
+
+    override fun openCandidate(id: String) {
+        closeForPage()
+        window.workspace.openSearchCandidate(id)
+    }
+
+    override fun startChat(question: String) = AiSetup.whenChatReady(window.activity, window) {
+        closeForPage()
+        window.openChat(null, question)
+    }
+
+    /** The address in the search field: the open page's, or nothing on the home. */
+    fun editAddress() = openSearch(window.tab?.url?.takeIf { it != Tab.BLANK_URL }.orEmpty(), replacesPage = true)
+}

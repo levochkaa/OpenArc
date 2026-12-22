@@ -417,6 +417,8 @@ internal class WebViewPageEngine(val engine: WebViewEngine, val activity: Activi
 
     // Settings and text of one page
 
+    override fun isZoomedIn(id: String): Boolean = pages[id]?.isZoomedIn != false
+
     override fun textZoom(id: String): Float = pages[id]?.textZoom ?: 1f
 
     override fun setTextZoom(id: String, zoom: Float) {

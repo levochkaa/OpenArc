@@ -116,6 +116,9 @@ interface PageEngine {
     /** How far the browser draws the page down while it is pulled to refresh. */
     fun setPullOffset(offset: Float)
 
+    /** Whether two fingers closing would make the page smaller. If not, they open the tab switcher. */
+    fun isZoomedIn(id: String): Boolean = true
+
     /** 1 is the site's own size. */
     fun textZoom(id: String): Float
 
