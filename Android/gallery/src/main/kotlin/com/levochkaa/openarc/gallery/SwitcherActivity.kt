@@ -21,10 +21,13 @@ import com.levochkaa.openarc.ui.shell.StackPose
 import com.levochkaa.openarc.ui.shell.SwitcherStage
 import com.levochkaa.openarc.ui.switcher.TabSwitcher
 import com.levochkaa.openarc.ui.switcher.Thumbnails
+import java.util.UUID
 
 /**
  * The tab switcher over painted pages with the real bar. `--ei tabs 40` sets how many tabs, `--es layout grid|cards`,
  * `--ez private true` adds a private one, `--ez open true` opens the switcher at once, `--ei slow 10` slows it down.
+ * `--ei pinch 70 --ei shift 200` holds the page pinched to 70 percent and moved by 200 pixels, `--ez release true` lets go of it,
+ * `--ez chat true` adds a chat.
  */
 class SwitcherActivity : ComponentActivity(), SwitcherStage {
     private lateinit var shell: FakeShell
@@ -89,6 +92,11 @@ class SwitcherActivity : ComponentActivity(), SwitcherStage {
         val sites = FakePage.TITLES.keys.toList()
         repeat(count) { workspace.submitInNewTab("https://" + if (it == 1 && count > 3) "fail.example" else sites[(it * 5) % sites.size]) }
         if (intent.getBooleanExtra("private", false)) workspace.submitInNewTab("https://weather.com", isPrivate = true)
+        if (intent.getBooleanExtra("chat", false)) {
+            val chat = UUID.randomUUID().toString()
+            shell.services.ai.chats.open(chat).ask("How many hearts does an octopus have?")
+            workspace.openChat(chat)
+        }
         workspace.state.value.tabs.getOrNull(count - 2)?.let { workspace.selectTab(it.id) }
         pages.isInstant = false
         // Without pictures the cards show how they look before the first one is drawn.
@@ -98,6 +106,7 @@ class SwitcherActivity : ComponentActivity(), SwitcherStage {
         flights.postDelayed({
             showStack()
             if (intent.getBooleanExtra("open", false)) open()
+            if (intent.hasExtra("pinch")) pinch(intent.getIntExtra("pinch", 100) / 100f, intent.getIntExtra("shift", 0).toFloat())
         }, 600)
     }
 
@@ -107,15 +116,28 @@ class SwitcherActivity : ComponentActivity(), SwitcherStage {
         bar.tabStack.setPictures(others.getOrNull(0)?.let { thumbnails.image(it.id) }, others.getOrNull(1)?.let { thumbnails.image(it.id) })
     }
 
+    private fun pinch(scale: Float, shift: Float) {
+        show()
+        val (x, y) = switcher.rootView.let { it.width / 2f to it.height / 2f }
+        switcher.beginPinch(x, y)
+        // The page may not have its size yet.
+        switcher.postDelayed({ switcher.pinch(scale, x + shift, y) }, 300)
+        if (intent.getBooleanExtra("release", false)) switcher.postDelayed({ switcher.endPinch(cancelled = false) }, 1200)
+    }
+
     private fun open() {
         if (switcher.parent != null) return
+        show()
+        switcher.open()
+    }
+
+    private fun show() {
         val state = shell.workspace.state.value
         picture = null
         state.selectedTab?.let { shell.workspace.snapshot(it.id, null, shell.window.width) { bitmap -> picture = bitmap } }
         shell.window.content.addView(switcher, frame())
         shell.window.shellBack = back
         bar.setDark(true)
-        switcher.open()
     }
 
     private var picture: Bitmap? = null

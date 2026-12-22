@@ -195,6 +195,9 @@ class ChatStore internal constructor(
             ChatThread(id, isPrivate, files, scope, if (isPrivate) ({ privateProvider }) else provider)
         }
 
+    /** The title of a chat this process has shown; the others are not read for it. */
+    fun title(id: String): String? = open[id]?.title
+
     /** Stops a chat no tab ever showed and deletes it. */
     fun discard(id: String) {
         open.remove(id)?.stop()

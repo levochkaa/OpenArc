@@ -374,7 +374,8 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     // Tabs
 
     private fun entries(state: WorkspaceState): List<TabEntry> = state.switcherTabs.map { tab ->
-        val title = if (tab.page.error == null) tab.title else context.getString(R.string.cannot_load_page)
+        val name = tab.chatId?.let(shell.services.ai.chats::title) ?: tab.title
+        val title = if (tab.page.error == null) name else context.getString(R.string.cannot_load_page)
         TabEntry(
             tab.id, title.ifBlank { Favicons.host(tab.url) ?: context.getString(R.string.new_tab) }, tab.url, tab.isPrivate,
             tab.chatId != null,
