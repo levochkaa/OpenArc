@@ -560,6 +560,11 @@ pub trait PageEngine {
     fn request_frame(&self, _page: PageId, done: openarc_chrome::embed::FrameDone) {
         done(None);
     }
+    /// Asked right before [`Self::request_frame`]: the same answer means the same pixels, 0 that only a read can tell.
+    #[cfg(target_os = "linux")]
+    fn frame_serial(&self, _page: PageId) -> u64 {
+        0
+    }
     #[cfg(target_os = "linux")]
     fn page_input(&self, _page: PageId, _input: &openarc_chrome::embed::PageInput) {}
 
@@ -1549,6 +1554,10 @@ impl PageEngine for EmbeddedChromeEngine {
     #[cfg(target_os = "linux")]
     fn request_frame(&self, page: PageId, done: openarc_chrome::embed::FrameDone) {
         openarc_chrome::embed::request_frame(page, done);
+    }
+    #[cfg(target_os = "linux")]
+    fn frame_serial(&self, page: PageId) -> u64 {
+        openarc_chrome::embed::frame_serial(page)
     }
     #[cfg(target_os = "linux")]
     fn page_input(&self, page: PageId, input: &openarc_chrome::embed::PageInput) {

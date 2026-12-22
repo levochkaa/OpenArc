@@ -893,6 +893,11 @@ impl PageEngine for PageEngines {
         engine.request_frame(page, done);
     }
     #[cfg(target_os = "linux")]
+    fn frame_serial(&self, page: PageId) -> u64 {
+        let (engine, page) = self.route(page);
+        engine.frame_serial(page)
+    }
+    #[cfg(target_os = "linux")]
     fn page_input(&self, page: PageId, input: &openarc_chrome::embed::PageInput) {
         let (engine, page) = self.route(page);
         engine.page_input(page, input);

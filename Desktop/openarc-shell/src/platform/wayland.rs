@@ -26,6 +26,8 @@ pub(super) struct Frames {
     generation: Cell<u64>,
     focused: Cell<Option<bool>>,
     marked: Cell<usize>,
+    /// The engine's serial for `image`, 0 when only a read can tell whether the page changed.
+    seen: Cell<u64>,
 }
 
 /// Keep reading quickly for the first few unchanged frames after input.
@@ -39,6 +41,7 @@ impl Frames {
         self.image.take();
         self.painted.take();
         self.focused.take();
+        self.seen.set(0);
         self.pending.set(false);
         self.wake();
     }
@@ -90,9 +93,24 @@ impl Frames {
         }
     }
 
+    // A real request consumes the previous confirmation. A failed, malformed or
+    // superseded reply must never let the next poll reuse an unconfirmed image.
+    fn reuse_image(&self, serial: u64) -> bool {
+        if self.idle.get() > FAST_READS && serial != 0 && self.seen.get() == serial && self.image.borrow().is_some() {
+            return true;
+        }
+        self.seen.set(0);
+        false
+    }
+
     // WebKitGTK and Ladybird hand over each repaint once. Keep it even if the page has
     // left the element tree since the request. Only hide() makes the reply obsolete.
-    fn changed_frame(&self, generation: u64, PageFrame { width, height, bgra }: PageFrame<'_>) -> Option<ImageFrame> {
+    fn changed_frame(
+        &self,
+        generation: u64,
+        serial: u64,
+        PageFrame { width, height, bgra }: PageFrame<'_>,
+    ) -> Option<ImageFrame> {
         if self.generation.get() != generation {
             return None;
         }
@@ -100,6 +118,9 @@ impl Frames {
             let size = image.size(0);
             size.width.0 == width as i32 && size.height.0 == height as i32 && image.as_bytes(0) == Some(bgra.as_ref())
         }) {
+            // Only confirm pixels already displayed. Changed pixels are delivered
+            // asynchronously and go through the fast polling path again.
+            self.seen.set(serial);
             return None;
         }
         ImageFrame::from_bgra(width, height, bgra.into_owned(), Duration::ZERO).ok()
@@ -110,22 +131,34 @@ impl Frames {
             return;
         }
         let generation = self.generation.get();
-        let weak = Rc::downgrade(self);
-        let (tx, rx) = async_channel::bounded(1);
-        // Compare while the engine still owns the buffer. Only a changed
-        // image needs to cross the asynchronous hand-off to the window.
-        engine.request_frame(
-            page,
-            Box::new(move |frame| {
-                let changed = frame.and_then(|frame| weak.upgrade()?.changed_frame(generation, frame));
-                let _ = tx.try_send(changed);
-            }),
-        );
+        // Arm damage tracking before the last fast read, so a change during that
+        // read invalidates its serial. Engines without damage tracking return zero.
+        let serial = if self.idle.get() >= FAST_READS { engine.frame_serial(page) } else { 0 };
+        let skipped = self.reuse_image(serial);
+        let receiver = if skipped {
+            None
+        } else {
+            let weak = Rc::downgrade(self);
+            let (tx, rx) = async_channel::bounded(1);
+            // Compare while the engine owns the buffer. Only a changed image
+            // needs to cross the asynchronous hand-off to the window.
+            engine.request_frame(
+                page,
+                Box::new(move |frame| {
+                    let changed = frame.and_then(|frame| weak.upgrade()?.changed_frame(generation, serial, frame));
+                    let _ = tx.try_send(changed);
+                }),
+            );
+            Some(rx)
+        };
         let weak = Rc::downgrade(self);
         let engine = Rc::downgrade(engine);
         window
             .spawn(cx, async move |cx| {
-                let changed = rx.recv().await.ok().flatten();
+                let changed = match receiver {
+                    Some(rx) => rx.recv().await.ok().flatten(),
+                    None => None,
+                };
                 let Some(state) = weak.upgrade() else {
                     return;
                 };
@@ -153,9 +186,9 @@ impl Frames {
                     state.idle.set(idle);
                     // Idle documents don't need a full-size readback on every refresh.
                     if idle > FAST_READS {
-                        state
-                            .wait_for_input(generation, cx.background_executor().timer(Duration::from_millis(120)))
-                            .await;
+                        // Check again sooner when a round trip to the compositor was avoided.
+                        let wait = Duration::from_millis(if skipped { 110 } else { 120 });
+                        state.wait_for_input(generation, cx.background_executor().timer(wait)).await;
                     } else {
                         cx.background_executor().timer(Duration::from_millis(16)).await;
                     }
@@ -707,18 +740,55 @@ fn a_page_kept_alive_outside_the_element_tree_does_not_keep_polling() {
 fn compare_borrowed_pixels_before_copying_and_move_owned_frames() {
     let state = Frames::default();
     let mut pixels = vec![23_u8; 8];
-    let frame = state.changed_frame(0, PageFrame { width: 2, height: 1, bgra: pixels.as_slice().into() }).unwrap();
+    let frame = state.changed_frame(0, 0, PageFrame { width: 2, height: 1, bgra: pixels.as_slice().into() }).unwrap();
     pixels[7] = 42;
     assert_eq!(frame.as_bytes()[7], 23);
     state.image.replace(Some(Arc::new(RenderImage::from_frames([frame]))));
     let same = PageFrame { width: 2, height: 1, bgra: [23; 8].as_slice().into() };
-    assert!(state.changed_frame(0, same).is_none());
+    assert!(state.changed_frame(0, 0, same).is_none());
     let reshaped = PageFrame { width: 1, height: 2, bgra: [23; 8].as_slice().into() };
-    assert!(state.changed_frame(0, reshaped).is_some());
+    assert!(state.changed_frame(0, 0, reshaped).is_some());
     let address = pixels.as_ptr();
-    let changed = state.changed_frame(0, PageFrame { width: 2, height: 1, bgra: pixels.into() }).unwrap();
+    let changed = state.changed_frame(0, 0, PageFrame { width: 2, height: 1, bgra: pixels.into() }).unwrap();
     assert_eq!(changed.as_bytes().as_ptr(), address);
     assert_eq!(changed.as_bytes()[7], 42);
+}
+
+#[test]
+fn only_unchanged_confirmed_idle_pixels_can_skip_a_readback() {
+    let state = Frames::default();
+    let reply = |v| PageFrame { width: 1, height: 1, bgra: vec![v; 4].into() };
+    let image = state.changed_frame(0, 1, reply(7)).unwrap();
+    state.idle.set(FAST_READS + 1);
+    assert!(!state.reuse_image(1));
+    state.image.replace(Some(Arc::new(RenderImage::from_frames([image]))));
+    assert!(!state.reuse_image(1));
+    assert!(state.changed_frame(0, 1, reply(7)).is_none());
+    assert!(state.reuse_image(1) && state.reuse_image(1));
+    assert!(!state.reuse_image(2));
+    // If the read fails, a return to the old number must still read.
+    assert!(!state.reuse_image(1));
+    assert!(state.changed_frame(0, 2, reply(7)).is_none());
+    assert!(state.reuse_image(2));
+    assert!(!state.reuse_image(0));
+    assert!(!state.reuse_image(2));
+    assert!(state.changed_frame(0, 2, reply(8)).is_some());
+    assert!(!state.reuse_image(2));
+
+    assert!(state.changed_frame(0, 2, reply(7)).is_none());
+    state.wake();
+    assert!(!state.reuse_image(2));
+    state.idle.set(FAST_READS);
+    assert!(!state.reuse_image(2));
+    assert!(state.changed_frame(0, 2, reply(7)).is_none());
+    state.idle.set(FAST_READS + 1);
+    assert!(state.reuse_image(2));
+    let image = state.image.borrow().clone();
+    state.hide();
+    state.image.replace(image);
+    state.idle.set(FAST_READS + 1);
+    assert!(state.changed_frame(0, 2, reply(7)).is_none());
+    assert!(!state.reuse_image(2));
 }
 
 #[test]
@@ -731,7 +801,7 @@ fn a_late_reply_survives_leaving_the_tree_but_not_hiding() {
     assert!(!state.can_poll(generation));
     let reply = || PageFrame { width: 1, height: 1, bgra: vec![9; 4].into() };
     // The engine has already cleared its dirty flag and will not send these pixels again.
-    assert_eq!(state.changed_frame(generation, reply()).unwrap().as_bytes(), [9; 4]);
+    assert_eq!(state.changed_frame(generation, 0, reply()).unwrap().as_bytes(), [9; 4]);
     state.hide();
-    assert!(state.changed_frame(generation, reply()).is_none());
+    assert!(state.changed_frame(generation, 0, reply()).is_none());
 }

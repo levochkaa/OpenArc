@@ -82,7 +82,11 @@ if (is_win || is_linux) {
       "//url",
     ]
     if (is_linux) {
-      deps += [ "//ui/gfx/x" ]
+      deps += [
+        "//components/viz/common",
+        "//components/viz/host",
+        "//ui/gfx/x",
+      ]
     }
     if (enable_spellcheck) {
       deps += [ "//chrome/browser/spellchecker" ]

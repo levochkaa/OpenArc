@@ -130,6 +130,8 @@
 #include "base/numerics/safe_conversions.h"
 #include "base/task/bind_post_task.h"
 #include "components/viz/common/frame_sinks/copy_output_result.h"
+#include "components/viz/host/host_frame_sink_manager.h"
+#include "content/browser/compositor/surface_utils.h"
 #include "content/browser/renderer_host/render_widget_host_view_base.h"
 #include "ui/base/clipboard/clipboard.h"
 #include "ui/base/clipboard/clipboard_monitor.h"
@@ -782,6 +784,38 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
       renderer->SetScaleOverrideForCapture(factor);
     }
   }
+
+  // Changes when the page may show new pixels. Asked right before the copy, on the same pipe to Viz: damage this copy
+  // misses changes the next answer.
+  uint64_t FrameSerial() {
+    auto* view = contents_ ? contents_->GetRenderWidgetHostView() : nullptr;
+    // CopyFromSurface adds HTML form popups from surfaces of their own, and leaves one out when its copy fails.
+    if (!view || !view->IsShowing() || HasFormPopup(contents_)) {
+      return 0;
+    }
+    auto* manager = content::GetHostFrameSinkManager();
+    if (!manager) {
+      return 0;
+    }
+    auto* renderer = static_cast<content::RenderWidgetHostViewBase*>(view);
+    const FrameSource source{
+        manager->GetAggregatedDamageSerial(renderer->GetFrameSinkId()),
+        view->GetViewBounds().size(), renderer->GetScaleOverrideForCapture()};
+    if (!source.damage) {
+      return 0;
+    }
+    if (source != frame_source_) {
+      frame_source_ = source;
+      ++frame_serial_;
+    }
+    return frame_serial_;
+  }
+
+  // An embedded page keeps its popups to itself, but Chromium shows them over the outermost view.
+  static bool HasFormPopup(content::WebContents* contents) {
+    return !contents->GetPopupWidgets().empty() ||
+           std::ranges::any_of(contents->GetInnerWebContents(), &Page::HasFormPopup);
+  }
 #endif
 
   void SetBounds(int width, int height) {
@@ -1070,7 +1104,15 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
   bool reported_video_ = false;
   std::string reported_title_;
 #if BUILDFLAG(IS_LINUX)
+  struct FrameSource {
+    uint64_t damage = 0;
+    gfx::Size size;
+    float scale = 0;
+    bool operator==(const FrameSource&) const = default;
+  };
   float page_scale_ = 0;
+  FrameSource frame_source_;
+  uint64_t frame_serial_ = 0;
 #endif
   std::unique_ptr<views::Widget> widget_;
   raw_ptr<views::WebView> web_view_ = nullptr;
@@ -2587,10 +2629,16 @@ void PageScale(oa_chrome_page_id page, float scale) {
   }
 }
 
+uint64_t PageFrameSerial(oa_chrome_page_id page) {
+  Page* found = OffscreenPages() ? Find(page) : nullptr;
+  return found ? found->FrameSerial() : 0;
+}
+
 void PageFrame(oa_chrome_page_id page, void (*done)(void*, const uint8_t*, int, int, int), void* context) {
   auto* contents = OffscreenPages() ? ContentsOf(page) : nullptr;
   auto* view = contents ? contents->GetRenderWidgetHostView() : nullptr;
-  if (!view || !view->IsShowing()) {
+  auto* manager = view ? content::GetHostFrameSinkManager() : nullptr;
+  if (!view || !view->IsShowing() || !manager || !manager->CanRequestCopyOfOutput()) {
     CallShell(done, context, nullptr, 0, 0, 0);
     return;
   }

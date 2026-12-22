@@ -246,14 +246,17 @@ pub struct Api {
     page_input: Option<SendInput>,
     page_scale: Option<extern "C" fn(PageId, f32)>,
     set_clipboard_sink: Option<extern "C" fn(extern "C" fn(*const c_char))>,
+    page_frame_serial: Option<extern "C" fn(PageId) -> u64>,
 }
 
 static API: OnceLock<Api> = OnceLock::new();
 
 fn api_size(version: u32) -> usize {
     use std::mem::offset_of;
-    if member_available(version, 19) {
+    if member_available(version, 20) {
         size_of::<Api>()
+    } else if member_available(version, 19) {
+        offset_of!(Api, page_frame_serial)
     } else if member_available(version, 18) {
         offset_of!(Api, set_clipboard_sink)
     } else if member_available(version, 17) {
@@ -1261,7 +1264,8 @@ mod tests {
             (17, 56, 12),
             (18, 57, 12),
             (19, 58, 12),
-            (91, 58, 12),
+            (20, 59, 12),
+            (91, 59, 12),
         ] {
             assert_eq!(api_size(version), calls * word);
             assert_eq!(more_events(version, std::ptr::null_mut()).size, events * word);
@@ -1277,6 +1281,7 @@ mod tests {
         assert_eq!(offset_of!(Api, page_input), 55 * word);
         assert_eq!(offset_of!(Api, page_scale), 56 * word);
         assert_eq!(offset_of!(Api, set_clipboard_sink), 57 * word);
+        assert_eq!(offset_of!(Api, page_frame_serial), 58 * word);
         assert_eq!(offset_of!(MoreEvents, security_changed), 7 * word);
         assert_eq!(offset_of!(MoreEvents, display_media_requested), 8 * word);
         assert_eq!(offset_of!(MoreEvents, tab_share_changed), 9 * word);

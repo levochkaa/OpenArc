@@ -79,6 +79,11 @@ pub fn request_frame(page: PageId, done: FrameDone) {
     }
 }
 
+/// Stays the same while [`request_frame`] would return the same pixels. 0 is unknown, also from an engine before v20.
+pub fn frame_serial(page: PageId) -> u64 {
+    API.get().and_then(|api| api.page_frame_serial).map_or(0, |serial| serial(page))
+}
+
 pub fn set_clipboard_sink(sink: fn(&str)) {
     static SINK: std::sync::OnceLock<fn(&str)> = std::sync::OnceLock::new();
     extern "C" fn copied(text: *const super::c_char) {

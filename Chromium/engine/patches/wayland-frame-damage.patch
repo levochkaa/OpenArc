@@ -1,0 +1,311 @@
+diff --git a/components/viz/host/host_frame_sink_manager.cc b/components/viz/host/host_frame_sink_manager.cc
+--- a/components/viz/host/host_frame_sink_manager.cc
++++ b/components/viz/host/host_frame_sink_manager.cc
+@@ -95,6 +95,9 @@
+     // client will receive this notification (if `report_activation` is set)
+     // the next time a new SurfaceId is submitted for this `frame_sink_id`.
+     CHECK_EQ(data.report_activation, report_activation);
++    // A new view may take this registered id without an intervening invalidation.
++    // Require one fresh copy even when the new view has the same size and scale.
++    aggregated_damage_serials_.erase(frame_sink_id);
+     data.client = client;
+     return;
+   }
+@@ -138,6 +141,26 @@
+   }
+ }
+
++uint64_t HostFrameSinkManager::GetAggregatedDamageSerial(
++    const FrameSinkId& frame_sink_id) {
++  auto it = aggregated_damage_serials_.find(frame_sink_id);
++  if (frame_sink_manager_ && it != aggregated_damage_serials_.end()) {
++    return it->second;
++  }
++  if (!frame_sink_manager_ || !IsFrameSinkIdRegistered(frame_sink_id)) {
++    return 0;
++  }
++  const uint64_t serial = ++last_aggregated_damage_serial_;
++  aggregated_damage_serials_[frame_sink_id] = serial;
++  frame_sink_manager_->RequestAggregatedDamageNotification(frame_sink_id);
++  return serial;
++}
++
++void HostFrameSinkManager::OnAggregatedDamage(
++    const FrameSinkId& frame_sink_id) {
++  aggregated_damage_serials_.erase(frame_sink_id);
++}
++
+ void HostFrameSinkManager::InvalidateFrameSinkId(
+     const FrameSinkId& frame_sink_id,
+     HostFrameSinkClient* client,
+@@ -147,6 +170,7 @@
+   // Viz drops its own request as part of invalidation, so there is no need to
+   // send CancelNonEmptyFrameNotification() here.
+   non_empty_frame_callbacks_.erase(frame_sink_id);
++  aggregated_damage_serials_.erase(frame_sink_id);
+
+   FrameSinkData& data = frame_sink_data_map_[frame_sink_id];
+   CHECK(data.IsFrameSinkRegistered());
+@@ -567,6 +591,9 @@
+     }
+   }
+
++  // OpenArc: the new Viz instance has no damage requests either.
++  aggregated_damage_serials_.clear();
++
+   // Re-arm pending non-empty frame notifications, since the new Viz instance
+   // has no knowledge of them. This happens before any CompositorFrameSink is
+   // recreated, so the client still cannot paint before Viz is armed.
+diff --git a/components/viz/host/host_frame_sink_manager.h b/components/viz/host/host_frame_sink_manager.h
+--- a/components/viz/host/host_frame_sink_manager.h
++++ b/components/viz/host/host_frame_sink_manager.h
+@@ -6,6 +6,7 @@
+ #define COMPONENTS_VIZ_HOST_HOST_FRAME_SINK_MANAGER_H_
+
+ #include <cstddef>
++#include <cstdint>
+ #include <memory>
+ #include <optional>
+ #include <string>
+@@ -147,6 +148,17 @@
+   // has run.
+   void CancelNonEmptyFrameNotification(const FrameSinkId& frame_sink_id);
+
++  // OpenArc: a number that is replaced once Viz draws the surface of
++  // `frame_sink_id`, or one embedded in it, with damage. Also replaced when the
++  // GPU process is, and when the sink is registered again. No two sinks share
++  // one. 0 when nothing would report damage. Read it before
++  // RequestCopyOfOutput(): both use one pipe, so damage the copy misses
++  // replaces the number that was read.
++  uint64_t GetAggregatedDamageSerial(const FrameSinkId& frame_sink_id);
++
++  // OpenArc reads can arrive between a GPU disconnect and the new binding.
++  bool CanRequestCopyOfOutput() const { return frame_sink_manager_ != nullptr; }
++
+   // Invalidates `frame_sink_id` when the client is done submitting
+   // CompositorFrames. If there is a CompositorFrameSink for `frame_sink_id`
+   // then it will be destroyed and the message pipe to the client will be
+@@ -440,6 +452,7 @@
+                            base::TimeTicks activation_time) override;
+   void OnFirstSurfaceActivation(const SurfaceInfo& surface_info) override;
+   void OnFirstNonEmptyFrame(const FrameSinkId& frame_sink_id) override;
++  void OnAggregatedDamage(const FrameSinkId& frame_sink_id) override;
+   void OnAggregatedHitTestRegionListUpdated(
+       const FrameSinkId& frame_sink_id,
+       const std::vector<AggregatedHitTestRegion>& hit_test_data) override;
+@@ -487,6 +500,11 @@
+   // from inside a container mutation.
+   base::flat_map<FrameSinkId, base::OnceClosure> non_empty_frame_callbacks_;
+
++  // OpenArc: GetAggregatedDamageSerial() answers. An entry means Viz has the
++  // request, or its report is on the way.
++  base::flat_map<FrameSinkId, uint64_t> aggregated_damage_serials_;
++  uint64_t last_aggregated_damage_serial_ = 0;
++
+   // If |frame_sink_manager_remote_| connection was lost.
+   bool connection_was_lost_ = false;
+
+diff --git a/components/viz/service/frame_sinks/compositor_frame_sink_support.cc b/components/viz/service/frame_sinks/compositor_frame_sink_support.cc
+--- a/components/viz/service/frame_sinks/compositor_frame_sink_support.cc
++++ b/components/viz/service/frame_sinks/compositor_frame_sink_support.cc
+@@ -397,6 +397,8 @@
+                                     damage_rect, expected_display_time);
+   }
+
++  frame_sink_manager_->NotifyAggregatedDamage(frame_sink_id_);
++
+   current_capture_bounds_ = frame.metadata.capture_bounds;
+   for (CapturableFrameSink::Client* client : capture_clients_) {
+     client->OnFrameDamaged(frame_size_in_pixels, damage_rect,
+diff --git a/components/viz/service/frame_sinks/frame_sink_manager_impl.cc b/components/viz/service/frame_sinks/frame_sink_manager_impl.cc
+--- a/components/viz/service/frame_sinks/frame_sink_manager_impl.cc
++++ b/components/viz/service/frame_sinks/frame_sink_manager_impl.cc
+@@ -270,6 +270,8 @@
+
+   pending_non_empty_frame_notifications_.erase(frame_sink_id);
+
++  pending_aggregated_damage_notifications_.erase(frame_sink_id);
++
+   // Destroy the [Root]CompositorFrameSinkImpl if there is one.
+   sink_map_.erase(frame_sink_id);
+   root_sink_map_.erase(frame_sink_id);
+@@ -324,6 +326,20 @@
+   CHECK(erased);
+   if (client_) {
+     client_->OnFirstNonEmptyFrame(frame_sink_id);
++  }
++}
++
++void FrameSinkManagerImpl::RequestAggregatedDamageNotification(
++    const FrameSinkId& frame_sink_id) {
++  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
++  pending_aggregated_damage_notifications_.insert(frame_sink_id);
++}
++
++void FrameSinkManagerImpl::NotifyAggregatedDamage(
++    const FrameSinkId& frame_sink_id) {
++  if (pending_aggregated_damage_notifications_.erase(frame_sink_id) &&
++      client_) {
++    client_->OnAggregatedDamage(frame_sink_id);
+   }
+ }
+
+diff --git a/components/viz/service/frame_sinks/frame_sink_manager_impl.h b/components/viz/service/frame_sinks/frame_sink_manager_impl.h
+--- a/components/viz/service/frame_sinks/frame_sink_manager_impl.h
++++ b/components/viz/service/frame_sinks/frame_sink_manager_impl.h
+@@ -155,6 +155,9 @@
+       const FrameSinkId& frame_sink_id) override;
+   void CancelNonEmptyFrameNotification(
+       const FrameSinkId& frame_sink_id) override;
++  void RequestAggregatedDamageNotification(
++      const FrameSinkId& frame_sink_id) override;
++  void NotifyAggregatedDamage(const FrameSinkId& frame_sink_id);
+   void SetFrameSinkDebugLabel(const FrameSinkId& frame_sink_id,
+                               const std::string& debug_label) override;
+   void CreateRootCompositorFrameSink(
+@@ -628,6 +631,7 @@
+   // the steady state, which keeps OnSurfaceActivated() cheap. See
+   // https://crbug.com/40055319.
+   base::flat_set<FrameSinkId> pending_non_empty_frame_notifications_;
++  base::flat_set<FrameSinkId> pending_aggregated_damage_notifications_;
+
+   // Set of BeginFrameSource along with associated FrameSinkIds. Any child
+   // that is implicitly using this frame sink must be reachable by the
+diff --git a/services/viz/privileged/mojom/compositing/frame_sink_manager.mojom b/services/viz/privileged/mojom/compositing/frame_sink_manager.mojom
+--- a/services/viz/privileged/mojom/compositing/frame_sink_manager.mojom
++++ b/services/viz/privileged/mojom/compositing/frame_sink_manager.mojom
+@@ -121,6 +121,11 @@
+   // Does nothing if no request is pending.
+   CancelNonEmptyFrameNotification(FrameSinkId frame_sink_id);
+
++  // OpenArc: calls OnAggregatedDamage() once, the next time the surface of
++  // `frame_sink_id` or one embedded in it is drawn with damage. A copy request
++  // alone is no damage.
++  RequestAggregatedDamageNotification(FrameSinkId frame_sink_id);
++
+   // |debug_label| is used when printing out the surface hierarchy so we know
+   // which clients are contributing which surfaces.
+   SetFrameSinkDebugLabel(FrameSinkId frame_sink_id, string debug_label);
+@@ -300,6 +305,9 @@
+   // for frames that merely allocate a new SurfaceId (e.g. window resizes)
+   // while the client's content remains empty. See https://crbug.com/40055319.
+   OnFirstNonEmptyFrame(FrameSinkId frame_sink_id);
++
++  // OpenArc: answers RequestAggregatedDamageNotification().
++  OnAggregatedDamage(FrameSinkId frame_sink_id);
+
+   // Sends new |hit_test_data| to the client.
+   OnAggregatedHitTestRegionListUpdated(
+diff --git a/components/viz/host/host_frame_sink_manager_unittest.cc b/components/viz/host/host_frame_sink_manager_unittest.cc
+--- a/components/viz/host/host_frame_sink_manager_unittest.cc
++++ b/components/viz/host/host_frame_sink_manager_unittest.cc
+@@ -83,6 +83,8 @@
+   }
+   MOCK_METHOD1(MockInvalidateFrameSinkId,
+                void(const FrameSinkId& frame_sink_id));
++  MOCK_METHOD1(RequestAggregatedDamageNotification,
++               void(const FrameSinkId& frame_sink_id));
+   MOCK_METHOD1(RequestNonEmptyFrameNotification,
+                void(const FrameSinkId& frame_sink_id));
+   MOCK_METHOD1(CancelNonEmptyFrameNotification,
+@@ -219,6 +221,55 @@
+   std::unique_ptr<testing::StrictMock<MockFrameSinkManagerImpl>> manager_impl_;
+ };
+
++// An idle reader can reuse a frame only for one live registration, until
++// the page (or one of its embedded surfaces) repaints.
++TEST_F(HostFrameSinkManagerTest, AggregatedDamageSerial) {
++  EXPECT_EQ(0u, host().GetAggregatedDamageSerial(kFrameSinkChild1));
++  RegisterFrameSinkIdForNonEmptyFrame(kFrameSinkChild1);
++  auto read = [this] {
++    EXPECT_CALL(impl(), RequestAggregatedDamageNotification(kFrameSinkChild1));
++    uint64_t serial = host().GetAggregatedDamageSerial(kFrameSinkChild1);
++    EXPECT_NE(0u, serial);
++    EXPECT_EQ(serial, host().GetAggregatedDamageSerial(kFrameSinkChild1));
++    FlushHostAndVerifyExpectations();
++    return serial;
++  };
++  uint64_t first = read();
++  GetFrameSinkManagerClient()->OnAggregatedDamage(kFrameSinkChild1);
++  uint64_t second = read();
++  EXPECT_NE(first, second);
++
++  FakeHostFrameSinkClient next_client;
++  host().RegisterFrameSinkId(kFrameSinkChild1, &next_client,
++                             ReportFirstSurfaceActivation::kNo);
++  uint64_t reassigned = read();
++  EXPECT_NE(second, reassigned);
++  RegisterFrameSinkIdWithFakeClient(kFrameSinkChild1,
++                                    ReportFirstSurfaceActivation::kNo);
++  uint64_t restored = read();
++  EXPECT_NE(reassigned, restored);
++  EXPECT_CALL(impl(), MockInvalidateFrameSinkId(kFrameSinkChild1));
++  host().InvalidateFrameSinkId(kFrameSinkChild1, &host_client_, {});
++  FlushHostAndVerifyExpectations();
++  EXPECT_EQ(0u, host().GetAggregatedDamageSerial(kFrameSinkChild1));
++  RegisterFrameSinkIdForNonEmptyFrame(kFrameSinkChild1);
++  uint64_t third = read();
++  EXPECT_NE(second, third);
++  EXPECT_NE(restored, third);
++
++  KillGpu();
++  base::RunLoop lost;
++  host().SetConnectionLostCallback(lost.QuitClosure());
++  lost.Run();
++  EXPECT_FALSE(host().CanRequestCopyOfOutput());
++  EXPECT_EQ(0u, host().GetAggregatedDamageSerial(kFrameSinkChild1));
++  ConnectToGpu();
++  EXPECT_TRUE(host().CanRequestCopyOfOutput());
++  EXPECT_CALL(impl(), RegisterFrameSinkId(kFrameSinkChild1, false));
++  FlushHostAndVerifyExpectations();
++  EXPECT_NE(third, read());
++}
++
+ // Verify that registering and destroying multiple CompositorFrameSinks works
+ // correctly when one of the CompositorFrameSinks hasn't been created.
+ TEST_F(HostFrameSinkManagerTest, CreateCompositorFrameSinks) {
+diff --git a/components/viz/test/test_frame_sink_manager.h b/components/viz/test/test_frame_sink_manager.h
+--- a/components/viz/test/test_frame_sink_manager.h
++++ b/components/viz/test/test_frame_sink_manager.h
+@@ -40,6 +40,8 @@
+                            bool report_activation) override {}
+   void InvalidateFrameSinkId(const FrameSinkId& frame_sink_id,
+                              InvalidateFrameSinkIdCallback callback) override;
++  void RequestAggregatedDamageNotification(
++      const FrameSinkId& frame_sink_id) override {}
+   void RequestNonEmptyFrameNotification(
+       const FrameSinkId& frame_sink_id) override {}
+   void CancelNonEmptyFrameNotification(
+diff --git a/components/viz/service/display/surface_aggregator_unittest.cc b/components/viz/service/display/surface_aggregator_unittest.cc
+--- a/components/viz/service/display/surface_aggregator_unittest.cc
++++ b/components/viz/service/display/surface_aggregator_unittest.cc
+@@ -11211,6 +11211,7 @@
+
+   // mojom::FrameSinkManagerClient:
+   void OnFirstSurfaceActivation(const SurfaceInfo&) override {}
++  void OnAggregatedDamage(const FrameSinkId&) override {}
+   void OnFirstNonEmptyFrame(const FrameSinkId&) override {}
+   void OnFrameTokenChanged(const FrameSinkId&,
+                            uint32_t,
+diff --git a/components/viz/service/frame_sinks/frame_sink_manager_unittest.cc b/components/viz/service/frame_sinks/frame_sink_manager_unittest.cc
+--- a/components/viz/service/frame_sinks/frame_sink_manager_unittest.cc
++++ b/components/viz/service/frame_sinks/frame_sink_manager_unittest.cc
+@@ -2510,6 +2510,7 @@
+   }
+
+   // mojom::FrameSinkManagerClient:
++  void OnAggregatedDamage(const FrameSinkId&) override {}
+   void OnFirstNonEmptyFrame(const FrameSinkId& frame_sink_id) override {
+     notifications_.push_back(frame_sink_id);
+   }
+diff --git a/components/viz/service/frame_sinks/compositor_frame_sink_support_unittest.cc b/components/viz/service/frame_sinks/compositor_frame_sink_support_unittest.cc
+--- a/components/viz/service/frame_sinks/compositor_frame_sink_support_unittest.cc
++++ b/components/viz/service/frame_sinks/compositor_frame_sink_support_unittest.cc
+@@ -127,6 +127,7 @@
+
+   // mojom::FrameSinkManagerClient:
+   MOCK_METHOD1(OnFirstSurfaceActivation, void(const SurfaceInfo&));
++  MOCK_METHOD1(OnAggregatedDamage, void(const FrameSinkId&));
+   MOCK_METHOD1(OnFirstNonEmptyFrame, void(const FrameSinkId&));
+   MOCK_METHOD3(OnFrameTokenChanged,
+                void(const FrameSinkId&, uint32_t, base::TimeTicks));

@@ -115,8 +115,9 @@ constexpr oa_chrome_api kApi = {
     &embed::ShareTabInstead, &embed::SetExtensionEnabled, &embed::DownloadPageImage, &embed::SetProfileRequestFilter,
 #if BUILDFLAG(IS_LINUX)
     &embed::PageFrame, &embed::PageInput, &embed::PageScale, &embed::SetClipboardSink,
+    &embed::PageFrameSerial,
 #else
-    nullptr, nullptr, nullptr, nullptr,
+    nullptr, nullptr, nullptr, nullptr, nullptr,
 #endif
 };
 

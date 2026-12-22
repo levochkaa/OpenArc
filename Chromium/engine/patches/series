@@ -40,3 +40,5 @@ notification-bridge.patch linux win
 # Chrome's windows and notifications take the AppUserModelID the shell gives the process.
 app-user-model-id.patch win
 dark-mode-border-fill.patch
+# Tell the offscreen shell about damage, including in embedded surfaces.
+wayland-frame-damage.patch linux
