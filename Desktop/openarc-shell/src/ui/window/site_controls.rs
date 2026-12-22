@@ -418,8 +418,7 @@ impl SiteControls {
                     .top(px(ROW / 2. - 17. - TEXT_RISE))
                     .w(px(width - 48. - 32. - 2. * LABEL_INSET))
                     .h(px(17.))
-                    .overflow_hidden()
-                    .whitespace_nowrap()
+                    .truncate()
                     .text_size(px(13.))
                     .line_height(px(17.))
                     .font_weight(gpui::FontWeight::MEDIUM)
@@ -433,7 +432,7 @@ impl SiteControls {
                     .top(px(ROW / 2. - TEXT_RISE))
                     .w(px(width - 48. - 2. * LABEL_INSET))
                     .h(px(15.))
-                    .whitespace_nowrap()
+                    .truncate()
                     .text_size(px(11.))
                     .line_height(px(15.))
                     .text_color(secondary_label(dark))
@@ -441,17 +440,21 @@ impl SiteControls {
             )
     }
 
-    fn heading(text: &'static str, y: f32, dark: bool) -> AnyElement {
+    fn heading_text(text: &'static str, dark: bool) -> gpui::Div {
         div()
-            .absolute()
-            .left(px(PADDING + LABEL_INSET))
-            .top(px(y - TEXT_RISE - HEADING_RISE))
             .h(px(18.))
             .text_size(px(13.))
             .line_height(px(18.))
             .font_weight(gpui::FontWeight::SEMIBOLD)
             .text_color(label(dark))
             .child(text)
+    }
+
+    fn heading(text: &'static str, y: f32, dark: bool) -> AnyElement {
+        Self::heading_text(text, dark)
+            .absolute()
+            .left(px(PADDING + LABEL_INSET))
+            .top(px(y - TEXT_RISE - HEADING_RISE))
             .into_any_element()
     }
 
@@ -471,25 +474,40 @@ impl SiteControls {
         y += SPACING - KEY_GAP;
 
         // Extensions, wrapping four to a row.
-        children.push(Self::heading(ts("browser.extensions.section.title"), y, dark));
+        // One row, so a long title gives way to the button.
         children.push(
             div()
-                .id("browser.extensions.manage")
-                .role(gpui::Role::Button)
-                .accessibility_id("browser.extensions.manage")
-                .aria_label(crate::ui::settings::strings::t("browser.extensions.manage"))
                 .absolute()
+                .left(px(PADDING + LABEL_INSET))
                 // A borderless button's text keeps its cell's 2 pt inset from the button's frame.
                 .right(px(PADDING + LABEL_INSET))
                 .top(px(y - 2.))
                 .h(px(22.))
                 .flex()
-                .items_center()
-                .text_size(px(12.))
-                .font_weight(gpui::FontWeight::MEDIUM)
-                .text_color(Rgba { r: 0.255, g: 0.612, b: 1., a: 1. })
-                .child(crate::ui::settings::strings::t("browser.extensions.manage"))
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(SiteControlsEvent::ManageExtensions)))
+                .justify_between()
+                .gap(px(8.))
+                .child(
+                    Self::heading_text(ts("browser.extensions.section.title"), dark)
+                        .mt(px(2. - TEXT_RISE - HEADING_RISE))
+                        .min_w(px(0.))
+                        .truncate(),
+                )
+                .child(
+                    div()
+                        .id("browser.extensions.manage")
+                        .role(gpui::Role::Button)
+                        .accessibility_id("browser.extensions.manage")
+                        .aria_label(crate::ui::settings::strings::t("browser.extensions.manage"))
+                        .flex_none()
+                        .h(px(22.))
+                        .flex()
+                        .items_center()
+                        .text_size(px(12.))
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .text_color(Rgba { r: 0.255, g: 0.612, b: 1., a: 1. })
+                        .child(crate::ui::settings::strings::t("browser.extensions.manage"))
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(SiteControlsEvent::ManageExtensions))),
+                )
                 .into_any_element(),
         );
         y += 18. + 8.;
