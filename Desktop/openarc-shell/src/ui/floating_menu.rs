@@ -1,5 +1,5 @@
 //! The dark menu with large rows that rises from a chrome button, as the AppKit interface's `BrowserFloatingMenu`:
-//! 210 pt wide on a black body with 12 pt corners and a tail on the button, rows of an icon, a title and the
+//! At least 210 pt wide on a black body with 12 pt corners and a tail on the button, rows of an icon, a title and the
 //! shortcut's keys. It closes on a choice, a click elsewhere or Escape. On the Mac its window rises from 0.95 around
 //! its tail over 0.1 s while fading in over 0.05 s, and shrinks back while fading out over 0.07 s
 //! (`platform::menu_appear`, `menu_disappear`); elsewhere it fades in over 0.05 s and goes at once.
@@ -23,7 +23,9 @@ pub fn key_bindings() -> Vec<KeyBinding> {
     vec![KeyBinding::new("escape", DismissFloatingMenu, Some(KEY_CONTEXT))]
 }
 
-pub const WIDTH: f32 = 210.;
+const MIN_WIDTH: f32 = 210.;
+const ICON_SLOT: f32 = 40.;
+const TRAILING: f32 = 8.;
 pub const MARGIN: f32 = 6.;
 const PADDING: f32 = 8.;
 pub const TAIL: f32 = 6.;
@@ -61,15 +63,29 @@ impl Focusable for FloatingMenu {
 }
 
 /// The menu window's size for these items: the body, its margin for the shadow and the tail.
-pub fn size(items: &[FloatingMenuItem]) -> gpui::Size<Pixels> {
+pub fn size(items: &[FloatingMenuItem], window: &Window) -> gpui::Size<Pixels> {
+    use super::settings::controls::text_width;
+    let mut width = MIN_WIDTH;
+    for item in items {
+        let FloatingMenuItem::Action { title, keys, .. } = item else { continue };
+        let title = text_width(title, 14., FontWeight::MEDIUM, window);
+        let shortcut =
+            keys.map(|keys| text_width(&super::shortcut_text::from_mac(keys), 13., FontWeight::MEDIUM, window));
+        width = width.max(row_width(title.into(), shortcut.map(f32::from)));
+    }
     let rows: f32 = items.iter().map(row_height).sum();
-    gpui::size(px(WIDTH + MARGIN * 2.), px(PADDING + rows + PADDING + MARGIN * 2. + TAIL))
+    gpui::size(px(width + MARGIN * 2.), px(PADDING + rows + PADDING + MARGIN * 2. + TAIL))
 }
 
 /// The point the menu scales around as it opens and closes, from its window's top left: 30 pt in from its trailing
 /// edge, at its bottom, where its tail is (`BrowserFloatingMenu`'s anchor point).
 pub fn scale_anchor(size: gpui::Size<Pixels>) -> gpui::Point<Pixels> {
     gpui::point(size.width - px(30.), size.height)
+}
+
+fn row_width(title: f32, shortcut: Option<f32>) -> f32 {
+    let keys = shortcut.map_or(0., |width| 12. + width.ceil());
+    PADDING * 2. + ICON_SLOT + title.ceil() + keys + TRAILING
 }
 
 fn row_height(item: &FloatingMenuItem) -> f32 {
@@ -98,20 +114,21 @@ impl Render for FloatingMenu {
             window.request_animation_frame();
         }
         let body_height = PADDING + self.items.iter().map(row_height).sum::<f32>() + PADDING;
-        let tip = self.tail_x.clamp(MARGIN + 22., MARGIN + WIDTH - 22.);
+        let width = (f32::from(window.viewport_size().width) - MARGIN * 2.).max(MIN_WIDTH);
+        let tip = self.tail_x.clamp(MARGIN + 22., MARGIN + width - 22.);
         let mut rows = div().absolute().left(px(MARGIN + PADDING)).top(px(MARGIN + PADDING)).flex().flex_col();
         for (index, item) in self.items.iter().enumerate() {
             rows = rows.child(match item {
                 FloatingMenuItem::Separator => div()
                     .flex_none()
-                    .w(px(WIDTH - PADDING * 2.))
+                    .w(px(width - PADDING * 2.))
                     .h(px(SEPARATOR))
                     .child(
                         div()
                             .absolute()
                             .left(px(4.))
                             .top(px(8.))
-                            .w(px(WIDTH - PADDING * 2. - 8.))
+                            .w(px(width - PADDING * 2. - 8.))
                             .h(px(1.))
                             .bg(HIGHLIGHT),
                     )
@@ -129,7 +146,7 @@ impl Render for FloatingMenu {
                         .aria_label(*title)
                         .flex_none()
                         .relative()
-                        .w(px(WIDTH - PADDING * 2.))
+                        .w(px(width - PADDING * 2.))
                         .h(px(ROW))
                         .rounded(px(8.))
                         .when(enabled && self.hovered == Some(index), |row| row.bg(HIGHLIGHT))
@@ -140,7 +157,7 @@ impl Render for FloatingMenu {
                                 .absolute()
                                 .left(px(0.))
                                 .top(px(0.5))
-                                .w(px(40.))
+                                .w(px(ICON_SLOT))
                                 .h(px(ROW))
                                 .flex()
                                 .items_center()
@@ -156,7 +173,7 @@ impl Render for FloatingMenu {
                         .child(
                             div()
                                 .absolute()
-                                .left(px(40.))
+                                .left(px(ICON_SLOT))
                                 .top(px(0.5))
                                 .h(px(ROW))
                                 .flex()
@@ -172,7 +189,7 @@ impl Render for FloatingMenu {
                             div()
                                 .absolute()
                                 .left(px(0.))
-                                .right(px(8.))
+                                .right(px(TRAILING))
                                 .top(px(0.5))
                                 .h(px(ROW))
                                 .line_height(px(ROW))
@@ -212,7 +229,7 @@ impl Render for FloatingMenu {
                     .absolute()
                     .left(px(MARGIN))
                     .top(px(MARGIN))
-                    .w(px(WIDTH))
+                    .w(px(width))
                     .h(px(body_height))
                     .rounded(px(12.))
                     .bg(gpui::black())
@@ -245,4 +262,14 @@ impl Render for FloatingMenu {
             )
             .child(rows)
     }
+}
+
+#[test]
+fn long_platform_shortcuts_leave_space_after_the_menu_title() {
+    let width = row_width(70.4, Some(83.2));
+    assert!(width > MIN_WIDTH);
+    let title_end = PADDING + ICON_SLOT + 71.;
+    let shortcut_start = width - PADDING - TRAILING - 84.;
+    assert_eq!(shortcut_start - title_end, 12.);
+    assert!(row_width(70.4, None) < MIN_WIDTH);
 }

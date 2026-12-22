@@ -1743,7 +1743,7 @@ fn open_over_page<T: 'static, V: Render + Focusable + 'static>(
             frame.size,
         ))),
         titlebar: None,
-        kind: gpui::WindowKind::PopUp,
+        kind: crate::ui::panel_kind(window, frame.origin),
         focus: true,
         show: true,
         is_movable: false,
@@ -1768,7 +1768,10 @@ fn open_over_page<T: 'static, V: Render + Focusable + 'static>(
         view
     });
     match opened {
-        Ok(handle) => Some(handle),
+        Ok(handle) => {
+            crate::ui::transient::overlay(window, handle, cx);
+            Some(handle)
+        }
         Err(error) => {
             log::error!("cannot open the capture window: {error:#}");
             None

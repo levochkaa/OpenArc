@@ -1,0 +1,130 @@
+//! Ungrabbed Wayland popovers leave keyboard focus and outside presses on the
+//! parent. Route them only while that parent's own transient panel is open.
+use gpui::{AnyWindowHandle, App, Context, Global, Subscription, Window, WindowId};
+use std::collections::HashMap;
+
+struct Panel {
+    popup: AnyWindowHandle,
+    dismiss: Box<dyn FnOnce(bool, &mut App)>,
+    _activation: Subscription,
+}
+
+#[derive(Default)]
+struct Panels {
+    transient: HashMap<WindowId, Panel>,
+    overlays: HashMap<WindowId, AnyWindowHandle>,
+}
+
+impl Panels {
+    fn target(&self, owner: WindowId) -> Option<AnyWindowHandle> {
+        self.transient.get(&owner).map(|panel| panel.popup).or_else(|| self.overlays.get(&owner).copied())
+    }
+}
+
+/// A viewer or capture covers the page until it closes itself. A click
+/// in the remaining browser chrome doesn't dismiss it like a popover.
+pub(super) fn overlay(window: &Window, popup: impl Into<AnyWindowHandle>, cx: &mut App) {
+    if super::wayland_popups() {
+        cx.global_mut::<Panels>().overlays.insert(window.window_handle().window_id(), popup.into());
+    }
+}
+
+impl Global for Panels {}
+
+pub(super) fn install(cx: &mut App) {
+    cx.set_global(Panels::default());
+    cx.on_window_closed(|cx, closed| {
+        let panels = cx.global_mut::<Panels>();
+        panels.overlays.retain(|owner, popup| *owner != closed && popup.window_id() != closed);
+        let panels = &mut panels.transient;
+        panels.retain(|_, panel| panel.popup.window_id() != closed);
+        if let Some(panel) = panels.remove(&closed) {
+            cx.defer(move |cx| {
+                panel.popup.update(cx, |_, popup, _| popup.remove_window()).ok();
+            });
+        }
+    })
+    .detach();
+    cx.intercept_keystrokes(|event, window, cx| {
+        let owner = window.window_handle().window_id();
+        let Some(popup) = cx.global::<Panels>().target(owner) else { return };
+        #[cfg(target_os = "linux")]
+        if super::popup_menu::is_open() {
+            return;
+        }
+        let key = event.keystroke.clone();
+        cx.stop_propagation();
+        // Finish dispatch in the owner before a field or action can update it.
+        cx.defer(move |cx| {
+            if cx.global::<Panels>().target(owner) == Some(popup) {
+                popup.update(cx, |_, window, cx| window.dispatch_keystroke(key, cx)).ok();
+            }
+        });
+    })
+    .detach();
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn has_popover(window: &Window, cx: &App) -> bool {
+    cx.global::<Panels>().transient.contains_key(&window.window_handle().window_id())
+}
+
+pub(super) fn dismiss(owner: WindowId, pressed: bool, cx: &mut App) {
+    if let Some(panel) = cx.global_mut::<Panels>().transient.remove(&owner) {
+        (panel.dismiss)(pressed, cx);
+    }
+}
+
+pub(super) fn opened<T: 'static>(
+    window: &mut Window,
+    popup: impl Into<AnyWindowHandle>,
+    cx: &mut Context<T>,
+    close: impl FnOnce(&mut T, bool, &mut Context<T>) + 'static,
+) {
+    if !super::wayland_popups() {
+        return;
+    }
+    let popup = popup.into();
+    let owner = window.window_handle().window_id();
+    let weak = cx.weak_entity();
+    let activation = cx.observe_window_activation(window, move |_, window, cx| {
+        if !window.is_window_active() {
+            cx.defer(move |cx| {
+                if cx.global::<Panels>().target(owner) == Some(popup) {
+                    dismiss(owner, false, cx);
+                }
+            });
+        }
+    });
+    let previous = cx.global_mut::<Panels>().transient.insert(
+        owner,
+        Panel {
+            popup,
+            dismiss: Box::new(move |pressed, cx| {
+                weak.update(cx, |view, cx| close(view, pressed, cx)).ok();
+            }),
+            _activation: activation,
+        },
+    );
+    if let Some(previous) = previous {
+        cx.defer(move |cx| (previous.dismiss)(false, cx));
+    }
+}
+
+#[test]
+fn keys_go_to_the_owners_popover_then_back_to_its_viewer() {
+    let owner = WindowId::from(1_u64);
+    let other = WindowId::from(2_u64);
+    let handle = |id: u64| gpui::WindowHandle::<super::window::BrowserWindow>::new(WindowId::from(id)).into();
+    let mut panels = Panels::default();
+    panels.overlays.insert(owner, handle(3));
+    panels
+        .transient
+        .insert(owner, Panel { popup: handle(4), dismiss: Box::new(|_, _| {}), _activation: Subscription::new(|| {}) });
+    assert_eq!(panels.target(owner), Some(handle(4)));
+    assert_eq!(panels.target(other), None);
+    panels.transient.remove(&owner);
+    assert_eq!(panels.target(owner), Some(handle(3)));
+    panels.overlays.remove(&owner);
+    assert_eq!(panels.target(owner), None);
+}

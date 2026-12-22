@@ -1376,3 +1376,26 @@ helper by path worked, but `execveat` with `AT_EMPTY_PATH` and a
 close-on-exec descriptor returned `ENOENT`. The guest's stock x86_64
 loader reproduced the failure. The same descriptor test passed with
 the native arm64 `/usr/bin/true`.
+
+### Wayland popovers and Settings (2026-12-22)
+
+Ubuntu arm64 VM, x86_64 shell under Rosetta, Chromium, private Sway
+session with a 1360 × 850 headless output at 1×. XWayland, window
+borders and application-specific floating rules were off. Input came
+from a WayVNC client and a virtual keyboard. The executable SHA-256
+started with `c6e3725768ed` before and after the run.
+
+| Action | Observed result |
+| --- | --- |
+| Open Settings with Ctrl+, and switch to Chat | One 684 × 650 floating window centered over a 1360 × 850 browser |
+| Close with the title bar button, Ctrl+W and Ctrl+Shift+W on separate opens | Only Settings closed each time |
+| Type `ru` in App Language, then press Escape | Only Русский matched, Escape returned to Settings |
+| Open Site Control Center, pause over its opener, move straight to the bell, then to the moon | No tooltip before entry, then Notify Me and Dark Mode for This Site. A second press on the opener closed the panel |
+| Open Edit Theme Color from the Space menu, select green and click the page | The Space changed color, the editor closed and the page kept its width |
+| Open the Space icon picker and the + menu | Monochrome glyphs were visible on the dark panel. The New Easel and New Chat labels cleared their shortcuts |
+
+For each popover, check the compositor tree as well as the screenshot.
+Only Settings should add a toplevel. Opening a popover must leave the
+browser rectangle unchanged. Check the first pointer entry directly
+over the bell since moving across a different button first can mask
+a stale hover inherited from the parent.

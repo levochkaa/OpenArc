@@ -3823,7 +3823,7 @@ impl BrowserWindow {
                 gpui::size(SIZE, SIZE + arrow()),
             ))),
             titlebar: None,
-            kind: gpui::WindowKind::PopUp,
+            kind: crate::ui::popup_kind(window, position, origin - window.bounds().origin, None),
             focus: true,
             show: true,
             is_movable: false,
@@ -3891,7 +3891,14 @@ impl BrowserWindow {
             picker
         });
         match opened {
-            Ok(handle) => self.icon_picker = Some((handle, tab_id.to_owned())),
+            Ok(handle) => {
+                crate::ui::transient::opened(window, handle, cx, move |this, _, cx| {
+                    if this.icon_picker.as_ref().is_some_and(|(current, _)| *current == handle) {
+                        this.close_icon_picker(cx);
+                    }
+                });
+                self.icon_picker = Some((handle, tab_id.to_owned()));
+            }
             Err(error) => log::error!("cannot open the icon picker: {error:#}"),
         }
     }
@@ -3928,7 +3935,7 @@ impl BrowserWindow {
             display_id: window.display(cx).map(|display| display.id()),
             window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::new(origin, gpui::size(WIDTH, HEIGHT)))),
             titlebar: None,
-            kind: gpui::WindowKind::PopUp,
+            kind: crate::ui::panel_kind(window, origin - bounds.origin),
             focus: true,
             show: true,
             is_movable: false,
@@ -3990,7 +3997,14 @@ impl BrowserWindow {
             editor
         });
         match opened {
-            Ok(handle) => self.theme_editor = Some((handle, space_id.to_owned())),
+            Ok(handle) => {
+                crate::ui::transient::opened(window, handle, cx, move |this, _, cx| {
+                    if this.theme_editor.as_ref().is_some_and(|(current, _)| *current == handle) {
+                        this.close_theme_editor(cx);
+                    }
+                });
+                self.theme_editor = Some((handle, space_id.to_owned()));
+            }
             Err(error) => log::error!("cannot open the theme editor: {error:#}"),
         }
     }

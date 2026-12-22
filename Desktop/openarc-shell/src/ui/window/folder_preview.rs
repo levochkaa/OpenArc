@@ -11,7 +11,7 @@ use gpui::{
     AnyElement, AppContext as _, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
     InteractiveElement as _, IntoElement, KeyBinding, ParentElement as _, Pixels, Render, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, WindowBackgroundAppearance, WindowBounds,
-    WindowHandle, WindowKind, WindowOptions, actions, div, point, prelude::FluentBuilder as _, px, size,
+    WindowHandle, WindowOptions, actions, div, point, prelude::FluentBuilder as _, px, size,
 };
 
 use super::BrowserWindow;
@@ -242,7 +242,7 @@ impl BrowserWindow {
             display_id: window.display(cx).map(|display| display.id()),
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: None,
-            kind: WindowKind::PopUp,
+            kind: crate::ui::popup_kind(window, row.center(), bounds.origin - window.bounds().origin, None),
             focus: true,
             show: true,
             is_movable: false,
@@ -291,6 +291,11 @@ impl BrowserWindow {
             list
         });
         if let Ok(handle) = opened {
+            crate::ui::transient::opened(window, handle, cx, move |this, _, cx| {
+                if this.link_previews.shown.as_ref().is_some_and(|(_, current)| *current == handle) {
+                    this.dismiss_link_preview(cx);
+                }
+            });
             self.link_previews.shown = Some((source, handle));
             self.link_previews.shown_anchor = Some(anchor.clone());
         }

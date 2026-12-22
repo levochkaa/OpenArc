@@ -63,6 +63,8 @@ pub fn icon(name: &str, point_size: f32, weight: Weight, color: Rgba) -> AnyElem
             .items_center()
             .justify_center()
             .size(px(point_size + 4.))
+            // Monochrome fallback fonts use the foreground, including on the dark picker.
+            .text_color(color)
             .text_size(px(point_size))
             .line_height(px(point_size + 4.))
             .child(div().relative().top(px(emoji_baseline_shift(point_size))).child(emoji))
@@ -190,7 +192,8 @@ impl IconPicker {
 
     /// Skin Tone: the hand in the chosen tone beside the search field, or the six tones over the field while choosing.
     fn render_tone(&self, cx: &mut Context<Self>) -> AnyElement {
-        let emoji_text = |emoji: String| div().text_size(px(16.)).line_height(px(20.)).child(emoji);
+        let emoji_text =
+            |emoji: String| div().text_color(gpui::white()).text_size(px(16.)).line_height(px(20.)).child(emoji);
         if !self.choosing_tone {
             let hand = self.tone_choices.get(usize::from(self.skin_tone)).cloned().unwrap_or_default();
             return div()

@@ -951,7 +951,7 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
                 size(px(WIDTH), px(height + arrow())),
             ))),
             titlebar: None,
-            kind: gpui::WindowKind::PopUp,
+            kind: crate::ui::panel_kind(window, origin + point(px(0.), px(ARROW - arrow()))),
             // On the Mac the popover leaves the keys with the window, as a popover keeps its window active; its own
             // window would take the window's look and shadow from it.
             focus: !cfg!(target_os = "macos"),
@@ -1039,6 +1039,15 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
                 }
             }),
         ];
+        crate::ui::transient::opened(window, handle, cx, move |this, pressed, cx| {
+            let state = this.site_controls_state();
+            if state.open.as_ref().is_some_and(|open| open.handle == handle) {
+                if pressed {
+                    state.dismissed_outside.note();
+                }
+                this.close_site_panel(cx);
+            }
+        });
         self.site_controls_state().open =
             Some(OpenPanel { view, handle, parent, origin, tip_x, _subscriptions: subscriptions });
         cx.notify();

@@ -1,7 +1,7 @@
 //! Settings: the AppKit interface's Settings window (`BrowserSettingsViewController` in a `SettingsWindowController`
 //! with toolbar items), pane for pane. The window is 684 pt wide, its title and a row of panes on top and the pane's
-//! sections under it; it opens centered over the browser window and stays with it. On Windows and Linux the system's
-//! title bar carries the title and the close button; the close shortcuts close it everywhere.
+//! sections under it; it opens centered over the browser window and stays with it. On Wayland the shell draws its own
+//! title and close button even when the compositor leaves floating windows undecorated.
 //!
 //! Every setting reads and writes the AppKit interface's key in the app's defaults (`prefs`), so a change in either
 //! interface shows in the other. What the shell does not act on yet still shows and is kept, as
@@ -243,7 +243,7 @@ pub fn open(pane: Option<Pane>, cx: &mut App) {
         cx.set_global(OpenWindow(None));
     }
     let width = controls::WINDOW_WIDTH;
-    let height = controls::TOOLBAR_HEIGHT + controls::CONTENT_HEIGHT;
+    let height = controls::toolbar_height() + controls::CONTENT_HEIGHT;
     let parent = front_browser_window(cx);
     let parent_frame = parent.and_then(|parent| {
         parent.update(cx, |_, window, cx| (window.bounds(), window.display(cx).map(|display| display.id()))).ok()
@@ -263,9 +263,10 @@ pub fn open(pane: Option<Pane>, cx: &mut App) {
         // Over the browser window, on its display: its bounds count from that display.
         display_id,
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, size(px(width), px(height))))),
-        // The Mac draws its window buttons over the toolbar; elsewhere the system's title bar stays, with its
-        // close button.
-        titlebar: Some(TitlebarOptions {
+        // A transient toplevel keeps its own keyboard focus and floats over the browser on Wayland.
+        kind: if super::wayland_popups() { gpui::WindowKind::Floating } else { gpui::WindowKind::Normal },
+        window_decorations: super::wayland_popups().then_some(gpui::WindowDecorations::Client),
+        titlebar: (!super::wayland_popups()).then_some(TitlebarOptions {
             title: Some(pane.title().into()),
             appears_transparent: cfg!(target_os = "macos"),
             traffic_light_position: Some(point(px(9.), px(9.))),
@@ -294,6 +295,7 @@ pub fn open(pane: Option<Pane>, cx: &mut App) {
 }
 
 pub struct SettingsWindow {
+    focus: FocusHandle,
     pub(crate) pane: Pane,
     scrolls: HashMap<Pane, ScrollHandle>,
     language: language::Popover,
@@ -359,7 +361,11 @@ impl SettingsWindow {
             }
             true
         });
+        // Give the root a dispatch path even before any field is clicked.
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
         let mut view = Self {
+            focus,
             pane,
             scrolls: HashMap::new(),
             language: Default::default(),
@@ -399,6 +405,7 @@ impl SettingsWindow {
             return;
         }
         self.pane = pane;
+        window.focus(&self.focus, cx);
         self.language.close(cx);
         self.recording = None;
         self.plugin_secrets.clear();
@@ -540,12 +547,12 @@ impl SettingsWindow {
             .top_0()
             .left_0()
             .w_full()
-            .h(px(controls::TOOLBAR_HEIGHT))
+            .h(px(controls::toolbar_height()))
             .bg(colors.toolbar)
             .border_b_1()
             .border_color(colors.toolbar_separator)
             // The window's title, where the system's title bar does not show it.
-            .when(cfg!(target_os = "macos"), |toolbar| {
+            .when(cfg!(target_os = "macos") || super::wayland_popups(), |toolbar| {
                 toolbar.child(div().absolute().top(px(7.)).w_full().flex().justify_center().child(controls::text(
                     self.pane.title(),
                     13.,
@@ -553,8 +560,51 @@ impl SettingsWindow {
                     if colors.active { colors.label } else { colors.window_title_inactive },
                 )))
             })
+            .when(super::wayland_popups(), |toolbar| {
+                let cross = symbols::symbol("xmark", 12., Weight::Semibold);
+                let hover = colors.toolbar_selection;
+                toolbar
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            // A move grab takes the mouse-up away from the close button.
+                            .right(px(36.))
+                            .h(px(32.))
+                            .on_mouse_down(gpui::MouseButton::Left, |_, window, _| window.start_window_move()),
+                    )
+                    .child(
+                        div()
+                            .id("browser.settings.close")
+                            .role(Role::Button)
+                            .accessibility_id("browser.settings.close")
+                            .aria_label(SharedString::from(t("browser.command_bar.close")))
+                            .absolute()
+                            .top(px(2.))
+                            .right(px(6.))
+                            .size(px(28.))
+                            .rounded(px(8.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .hover(move |button| button.bg(hover))
+                            .child(
+                                svg()
+                                    .path(cross.path)
+                                    .w(cross.size.width)
+                                    .h(cross.size.height)
+                                    .text_color(colors.label),
+                            )
+                            .on_click(|_, window, cx| crate::platform::perform_close(window, cx)),
+                    )
+            })
             .child(
-                div().absolute().top(px(controls::TOOLBAR_HEIGHT - controls::TOOLBAR_ROW_HEIGHT)).w_full().child(items),
+                div()
+                    .absolute()
+                    .top(px(controls::toolbar_height() - controls::TOOLBAR_ROW_HEIGHT))
+                    .w_full()
+                    .child(items),
             )
             .into_any_element()
     }
@@ -586,6 +636,7 @@ impl Render for SettingsWindow {
         let scroll = self.scrolls.entry(pane).or_default().clone();
         div()
             .id("browser.settings")
+            .track_focus(&self.focus)
             .when(crate::ui::wayland_popups(), crate::ui::menu_owner)
             // Close Tab's and Close Window's keys close Settings, but while a shortcut is being recorded, which
             // takes the keys itself.
@@ -603,10 +654,10 @@ impl Render for SettingsWindow {
                     .aria_role_description("scroll area")
                     .accessibility_id(SharedString::from(format!("browser.settings.{}", pane.id())))
                     .absolute()
-                    .top(px(controls::TOOLBAR_HEIGHT))
+                    .top(px(controls::toolbar_height()))
                     .left_0()
                     .w_full()
-                    .h(px(controls::CONTENT_HEIGHT))
+                    .bottom_0()
                     .overflow_y_scroll()
                     .track_scroll(&scroll)
                     .child(

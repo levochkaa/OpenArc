@@ -64,7 +64,7 @@ impl BrowserWindow {
             display_id: window.display(cx).map(|display| display.id()),
             window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
             titlebar: None,
-            kind: gpui::WindowKind::PopUp,
+            kind: crate::ui::panel_kind(window, gpui::Point::default()),
             focus: true,
             show: true,
             is_movable: false,
@@ -80,6 +80,7 @@ impl BrowserWindow {
             cx.new(|cx| FileViewer::new(engine, files, index, area, receiver, popup, cx))
         });
         let Ok(handle) = opened else { return };
+        crate::ui::transient::overlay(window, handle, cx);
         let Ok(panel) = handle.update(cx, |panel, popup, cx| {
             // A clear borderless window without the system's shadow: the card draws its own.
             #[cfg(target_os = "macos")]

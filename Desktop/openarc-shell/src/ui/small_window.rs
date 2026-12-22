@@ -212,7 +212,7 @@ pub fn launch(cx: &mut App) {
         display_id,
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, size(LAUNCHER_WIDTH, bar_height)))),
         titlebar: None,
-        kind: gpui::WindowKind::PopUp,
+        kind: crate::ui::floating_kind(),
         focus: true,
         show: true,
         is_movable: false,

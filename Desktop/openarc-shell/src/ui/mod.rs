@@ -62,6 +62,7 @@ pub mod theme_editor;
 pub mod tooltip;
 #[cfg(target_os = "macos")]
 mod trace;
+mod transient;
 pub mod updates;
 pub mod web_app;
 pub mod whats_new;
@@ -111,6 +112,18 @@ fn popup_kind(
         return gpui::WindowKind::PopUp;
     }
     gpui::WindowKind::AnchoredPopup(wayland_popup(window.window_handle(), at, origin, parent_width))
+}
+
+/// A borderless panel whose top left is relative to its owner. The anchor
+/// must lie inside the parent even if a shadow or the panel extends beyond it.
+fn panel_kind(window: &gpui::Window, origin: gpui::Point<gpui::Pixels>) -> gpui::WindowKind {
+    popup_kind(window, window.viewport_size().center(), origin, None)
+}
+
+/// Independent windows that need their own keyboard focus. A regular PopUp
+/// would become a tiled toplevel on Wayland.
+fn floating_kind() -> gpui::WindowKind {
+    if wayland_popups() { gpui::WindowKind::Floating } else { gpui::WindowKind::PopUp }
 }
 
 fn wayland_popup(
@@ -168,7 +181,10 @@ fn wayland_places_popups_relative_to_the_control_and_flips_only_submenus() {
 
 fn menu_owner<T: gpui::InteractiveElement>(element: T) -> T {
     #[cfg(target_os = "linux")]
-    let element = element.capture_any_mouse_down(|_, _, cx| popup_menu::dismiss_menu(cx));
+    let element = element.capture_any_mouse_down(|_, window, cx| {
+        popup_menu::dismiss_menu(cx);
+        transient::dismiss(window.window_handle().window_id(), true, cx);
+    });
     element
 }
 
@@ -179,9 +195,10 @@ fn window_title(title: &str) -> &str {
 
 /// Binds the shell's keys and sets its menus.
 pub fn install(cx: &mut App) {
-    #[cfg(target_os = "linux")]
-    if crate::platform::is_wayland() {
+    if wayland_popups() {
+        #[cfg(target_os = "linux")]
         crate::platform::wayland::install_clipboard(cx);
+        transient::install(cx);
     }
     // Windows: the process and its windows take OpenArc's AppUserModelID before any window opens, so the taskbar
     // groups them with the installer's shortcuts and notifications carry the app's name and, from the release's

@@ -68,7 +68,7 @@ pub(super) fn open(cx: &mut App) {
         window_bounds: Some(bounds),
         titlebar: None,
         window_background: gpui::WindowBackgroundAppearance::Transparent,
-        kind: gpui::WindowKind::PopUp,
+        kind: crate::ui::floating_kind(),
         focus: true,
         is_movable: false,
         is_resizable: false,

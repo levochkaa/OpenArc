@@ -180,7 +180,7 @@ pub fn hover<V: HasTooltips>(
                 return;
             }
             #[cfg(any(windows, target_os = "linux"))]
-            if track_pointer() && pointer_left(view.tooltips(), &id, super::window::link_status::pointer_in(window)) {
+            if track_pointer() && left_target(view.tooltips(), &id, window, cx) {
                 end(view, &id, cx);
                 return;
             }
@@ -196,7 +196,7 @@ pub fn hover<V: HasTooltips>(
                 if !view.tooltips().shown.as_ref().is_some_and(|(shown, _)| *shown == id) {
                     return false;
                 }
-                if pointer_left(view.tooltips(), &id, super::window::link_status::pointer_in(window)) {
+                if left_target(view.tooltips(), &id, window, cx) {
                     end(view, &id, cx);
                     return false;
                 }
@@ -215,6 +215,17 @@ fn track_pointer() -> bool {
     return crate::platform::is_wayland();
     #[cfg(windows)]
     true
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+fn left_target(tooltips: &Tooltips, id: &SharedString, window: &Window, _cx: &gpui::App) -> bool {
+    // On Wayland the initial mouse position can still belong to the parent.
+    // Check the surface at timer expiry and while the bubble is visible.
+    #[cfg(target_os = "linux")]
+    if super::wayland_popups() && (!window.is_window_hovered() || super::transient::has_popover(window, _cx)) {
+        return true;
+    }
+    pointer_left(tooltips, id, super::window::link_status::pointer_in(window))
 }
 
 #[cfg(any(windows, target_os = "linux", test))]

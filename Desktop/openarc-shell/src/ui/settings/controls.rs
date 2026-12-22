@@ -16,9 +16,10 @@ use crate::ui::{
 pub const WINDOW_WIDTH: f32 = 684.;
 /// The window's content under the toolbar.
 pub const CONTENT_HEIGHT: f32 = 562.;
-/// The toolbar's row of panes above the content, under the window's title where the window draws it itself (the
-/// Mac's transparent title bar); Windows and Linux draw the title in their own title bar, with the close button.
-pub const TOOLBAR_HEIGHT: f32 = TOOLBAR_ROW_HEIGHT + if cfg!(target_os = "macos") { 32. } else { 6. };
+/// Leave room for the window title when OpenArc draws it above the tabs.
+pub fn toolbar_height() -> f32 {
+    TOOLBAR_ROW_HEIGHT + if cfg!(target_os = "macos") || crate::ui::wayland_popups() { 32. } else { 6. }
+}
 /// The row of panes: 48 pt items and 8 pt under them.
 pub const TOOLBAR_ROW_HEIGHT: f32 = 56.;
 pub const CONTENT_PADDING: f32 = 24.;

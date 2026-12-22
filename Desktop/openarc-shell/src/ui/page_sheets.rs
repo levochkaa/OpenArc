@@ -64,7 +64,7 @@ fn open<V: Render + Focusable>(
         display_id: window.display(cx).map(|display| display.id()),
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, card))),
         titlebar: None,
-        kind: WindowKind::PopUp,
+        kind: if crate::ui::wayland_popups() { WindowKind::Dialog } else { WindowKind::PopUp },
         focus: true,
         show: true,
         is_movable: false,

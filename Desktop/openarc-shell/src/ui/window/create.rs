@@ -317,7 +317,7 @@ impl BrowserWindow {
                 },
             );
         }
-        let size = floating_menu::size(&items);
+        let size = floating_menu::size(&items, window);
         // The tail points at the button's center and the body stays in the window.
         let origin = window.bounds().origin;
         let x = (button.center().x - size.width + px(30.)).max(px(4.));
@@ -328,7 +328,7 @@ impl BrowserWindow {
             display_id: window.display(cx).map(|display| display.id()),
             window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::new(origin + point(x, y), size))),
             titlebar: None,
-            kind: gpui::WindowKind::PopUp,
+            kind: crate::ui::popup_kind(window, button.center(), point(x, y), None),
             focus: true,
             show: true,
             is_movable: false,
@@ -386,6 +386,14 @@ impl BrowserWindow {
         match opened {
             Ok(handle) => {
                 self.window_handle = Some(window.window_handle());
+                crate::ui::transient::opened(window, handle, cx, move |this, pressed, cx| {
+                    if this.create_menu == Some(handle) {
+                        if pressed {
+                            this.create_menu_dismissed.note();
+                        }
+                        this.close_create_menu(cx);
+                    }
+                });
                 self.create_menu = Some(handle);
                 self.create_glyph.set(1., Curve::CLOSE_GLYPH);
                 cx.notify();

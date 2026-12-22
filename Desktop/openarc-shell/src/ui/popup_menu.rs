@@ -234,6 +234,11 @@ pub(super) fn dismiss_menu(cx: &mut App) {
     }
 }
 
+#[cfg(target_os = "linux")]
+pub(super) fn is_open() -> bool {
+    SHOWN.with(|shown| shown.borrow().is_some())
+}
+
 /// The titles of the menu shown (separators as "-"), if one is.
 pub(crate) fn shown() -> Option<Vec<String>> {
     SHOWN.with(|shown| shown.borrow().clone())

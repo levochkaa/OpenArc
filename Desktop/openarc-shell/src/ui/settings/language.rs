@@ -2,7 +2,7 @@
 
 use gpui::{
     AnyElement, App, Bounds, Context, Entity, Focusable, KeyDownEvent, Pixels, Render, Role, ScrollHandle,
-    SharedString, Window, WindowBounds, WindowHandle, WindowKind, WindowOptions, div, point, prelude::*, px, size, svg,
+    SharedString, Window, WindowBounds, WindowHandle, WindowOptions, div, point, prelude::*, px, size, svg,
 };
 
 use super::{
@@ -87,7 +87,7 @@ impl Popover {
         let options = WindowOptions {
             display_id: Some(display.id()),
             window_bounds: Some(WindowBounds::Windowed(frame)),
-            kind: WindowKind::PopUp,
+            kind: crate::ui::popup_kind(window, button.center() - origin, frame.origin - origin, None),
             titlebar: None,
             focus: true,
             show: true,
@@ -171,7 +171,14 @@ impl Popover {
             })
         });
         match opened {
-            Ok(handle) => self.panel = Some(handle),
+            Ok(handle) => {
+                crate::ui::transient::opened(window, handle, cx, move |this, pressed, cx| {
+                    if this.language.panel == Some(handle) && this.language.close(cx) && pressed {
+                        this.language.dismissed.note();
+                    }
+                });
+                self.panel = Some(handle);
+            }
             Err(error) => log::error!("cannot open the language picker: {error:#}"),
         }
     }
