@@ -6,7 +6,7 @@ use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
     path::PathBuf,
-    sync::{Arc, OnceLock},
+    sync::{Arc, OnceLock, Weak},
 };
 
 use gpui::RenderImage;
@@ -79,6 +79,26 @@ thread_local! {
     /// By site (scheme and host): the first icon one of its pages showed in this run, standing in for the site's
     /// recorded one until the engine has written it to the profile.
     static SITE_SHOWN: RefCell<HashMap<String, Arc<RenderImage>>> = RefCell::default();
+    /// Share the decoded pixels of identical icons without extending any page's lifetime.
+    static DECODED: RefCell<HashMap<[u8; 32], Weak<RenderImage>>> = RefCell::default();
+}
+
+/// Decodes a site icon, one picture for all pages with the same data.
+fn decode_icon(data: &[u8]) -> Option<Arc<RenderImage>> {
+    let digest = openarc_core::sync::archive::sha256(data);
+    if let Some(known) = DECODED.with_borrow(|decoded| decoded.get(&digest).and_then(Weak::upgrade)) {
+        return Some(known);
+    }
+    let image = decode(data)?;
+    DECODED.with_borrow_mut(|decoded| {
+        // Bound the index even if every page has a different icon. Clearing weak entries leaves
+        // the pictures in use alone and avoids scanning the entire map for each new icon.
+        if decoded.len() >= 2048 {
+            decoded.clear();
+        }
+        decoded.insert(digest, Arc::downgrade(&image));
+    });
+    Some(image)
 }
 
 /// Reads icons and the history from the engine's profile folder from here on.
@@ -204,7 +224,7 @@ pub fn icon(page_url: &str) -> Option<Arc<RenderImage>> {
     if let Some(known) = ICONS.with(|icons| icons.borrow().get(page_url).cloned()) {
         return known;
     }
-    let image = STORE.get().and_then(|store| decode(&store.page_own_icon(page_url)?));
+    let image = STORE.get().and_then(|store| decode_icon(&store.page_own_icon(page_url)?));
     ICONS.with(|icons| icons.borrow_mut().insert(page_url.to_owned(), image.clone()));
     image
 }
@@ -228,7 +248,7 @@ pub fn page_or_site_icon(page_url: &str) -> Option<Arc<RenderImage>> {
         // site's icon some seconds after its page showed it (a row of a Space laid out before then kept none).
         store.forget_missing_icons(&pages);
         let icons = store.page_icons(pages);
-        decode(&icons.get(page_url)?.0)
+        decode_icon(&icons.get(page_url)?.0)
     });
     match &image {
         Some(_) => SITE_ICONS.with(|icons| icons.borrow_mut().insert(page_url.to_owned(), image.clone())),
@@ -384,7 +404,7 @@ pub fn tab_icon(page_url: &str, tab: Option<&str>) -> Option<Arc<RenderImage>> {
         return Some(image);
     }
     let pages = vec![page_url.to_owned()];
-    if let Some(image) = store.page_icons(pages).get(page_url).and_then(|data| decode(&data.0)) {
+    if let Some(image) = store.page_icons(pages).get(page_url).and_then(|data| decode_icon(&data.0)) {
         RECORDED.with(|recorded| recorded.borrow_mut().insert(page_url.to_owned(), image.clone()));
         return Some(image);
     }
@@ -442,7 +462,7 @@ pub fn address_icon(page_url: &str) -> Option<Arc<RenderImage>> {
 
 /// Takes the icon a page just showed, fetched from its address.
 pub fn store(page_url: &str, data: &[u8]) -> bool {
-    let Some(image) = decode(data) else { return false };
+    let Some(image) = decode_icon(data) else { return false };
     if let Some(site) = site_of(page_url) {
         SITE_SHOWN.with(|shown| {
             shown.borrow_mut().entry(site).or_insert_with(|| image.clone());
@@ -575,6 +595,38 @@ mod tests {
         }
         assert!(icon(url).is_some());
         forget(url);
+    }
+
+    #[test]
+    fn pages_with_the_same_icon_share_one_picture() {
+        use super::*;
+
+        let png = |color: [u8; 4]| {
+            let mut data = Vec::new();
+            image::RgbaImage::from_pixel(32, 32, image::Rgba(color))
+                .write_to(&mut std::io::Cursor::new(&mut data), image::ImageFormat::Png)
+                .expect("a PNG encodes");
+            data
+        };
+        let shown = |page: &str| ICONS.with_borrow(|icons| icons[page].clone()).expect("the page has an icon");
+        let (one, two, other) = ("https://shared.test/one", "https://shared.test/two", "https://other.test/");
+        assert!(store(one, &png([1, 2, 3, 255])) && store(two, &png([1, 2, 3, 255])));
+        assert!(store(other, &png([4, 5, 6, 255])));
+        assert!(Arc::ptr_eq(&shown(one), &shown(two)));
+        assert!(!Arc::ptr_eq(&shown(one), &shown(other)));
+
+        // Nothing keeps the picture once no page shows it.
+        let gone = Arc::downgrade(&shown(one));
+        forget(one);
+        forget(two);
+        SITE_SHOWN.with_borrow_mut(|sites| sites.remove("https://shared.test"));
+        assert!(gone.upgrade().is_none());
+        forget(other);
+        SITE_SHOWN.with_borrow_mut(|sites| sites.remove("https://other.test"));
+        let fresh = decode_icon(&png([1, 2, 3, 255])).unwrap();
+        assert!(gone.upgrade().is_none());
+        assert!(Arc::ptr_eq(&fresh, &decode_icon(&png([1, 2, 3, 255])).unwrap()));
+        assert!(decode_icon(b"invalid icon").is_none());
     }
 
     #[test]
