@@ -149,6 +149,10 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
     `shareTabInstead:` shares another tab in its place: the sidebar rows' Share This Tab Instead;
   - pages are never discarded (`patches/no-page-discards.patch`): a discard gives the tab new contents, and
     `chrome.tabs.discard` or Memory Saver closed OpenArc's tab;
+  - a WebGL page in a background tab gives back its canvases' antialiasing and depth buffers, a worker's canvas too, and
+    gets them again when it shows (`WebGLDeleteBuffersInBackground`, `OffscreenCanvasPropagateVisibility`; on the Mac in
+    `BrowserEngineChoice.enabledChromeFeatures`, on Windows and Linux in the shell's `chrome_feature_switches`). Three
+    hidden 2048x1536 canvases left the GPU process at 166 MB instead of 519;
   - Downloads are reported to the page that started them. Each manager uses its own profile's download and
     Save Page folder. On macOS, `setDownloadDirectoryResolver:` supplies the folder by profile directory name.
     On Windows and Linux, the `download_directory` callback at the end of `oa_chrome_more_events` does the

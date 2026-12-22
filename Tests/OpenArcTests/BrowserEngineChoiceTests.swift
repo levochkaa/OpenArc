@@ -121,6 +121,8 @@ struct BrowserEngineChoiceTests {
             "--disable-features=" + BrowserEngineChoice.disabledChromeFeatures.joined(separator: ","),
         ))
         #expect(BrowserEngineChoice.enabledChromeFeatures.contains("DisableTabDiscarding"))
+        #expect(BrowserEngineChoice.enabledChromeFeatures.contains("WebGLDeleteBuffersInBackground"))
+        #expect(BrowserEngineChoice.enabledChromeFeatures.contains("OffscreenCanvasPropagateVisibility"))
         #expect(BrowserEngineChoice.disabledChromeFeatures.prefix(2) == [
             "UrgentPageDiscarding",
             "DestroyProfileOnBrowserClose",

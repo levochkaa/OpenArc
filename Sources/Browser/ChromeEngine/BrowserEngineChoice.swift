@@ -72,8 +72,13 @@ import Security
     /// A page's screen share goes through OpenArc's own picker: from Chromium 160 on macOS 26.4 and later, Chrome
     /// captures a screen or window only through a session of the system's sharing picker, so the source OpenArc's
     /// picker names would not start.
+    /// A WebGL page in a background tab gives back its canvases' antialiasing and depth buffers, a worker's canvas
+    /// too, and gets them again when it shows. The shell's `chrome_feature_switches` does the same on Windows and
+    /// Linux.
     static let enabledChromeFeatures = [
         "DisableTabDiscarding",
+        "WebGLDeleteBuffersInBackground",
+        "OffscreenCanvasPropagateVisibility",
         "PartitionAllocUnretainedDanglingPtr:mode/dump_without_crashing",
     ]
     /// Chromium's features that make iCloud Keychain the place for new passkeys.

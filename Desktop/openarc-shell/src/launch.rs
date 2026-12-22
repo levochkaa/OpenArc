@@ -339,6 +339,9 @@ fn chrome_feature_switches() -> Vec<String> {
         cfg!(target_os = "linux") && std::env::var_os("XDG_CURRENT_DESKTOP").is_none_or(|desktop| desktop.is_empty());
     let mut switches =
         if bare_x_server { vec!["--disable-features=LinuxXdgPrintPortal".to_owned()] } else { Vec::new() };
+    // A WebGL page in a background tab gives back its canvases' antialiasing and depth buffers, a worker's canvas too,
+    // and gets them again when it shows (on the Mac, BrowserEngineChoice.enabledChromeFeatures).
+    switches.push("--enable-features=WebGLDeleteBuffersInBackground,OffscreenCanvasPropagateVisibility".to_owned());
     // Only GPUI connects to the Wayland compositor. Each Chromium page renders
     // offscreen instead of trying to parent a window across Wayland connections.
     #[cfg(target_os = "linux")]
