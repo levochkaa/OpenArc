@@ -443,7 +443,7 @@ describe("App", () => {
     expect(packages.getByRole("button", { pressed: true })).toHaveTextContent("Arch & Omarchy");
     fireEvent.click(packages.getByRole("button", { name: "Homebrew" }));
     expect(packages.getByRole("button", { pressed: true })).toHaveTextContent("Homebrew");
-    expect(packages.queryByText(/openarc-browser-bin/)).not.toBeInTheDocument();
+    expect(packages.queryByText(/makepkg/)).not.toBeInTheDocument();
     fireEvent.click(packages.getByRole("button", { name: "Copy" }));
     expect(await packages.findByRole("button", { name: "Copied" })).toBeInTheDocument();
     expect(writeText).toHaveBeenCalledWith("brew install levochkaa/tap/openarc");

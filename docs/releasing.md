@@ -460,7 +460,8 @@ in `Packaging` and name one release by version, build and SHA-256.
 | | A person runs | Made from | Published by |
 | --- | --- | --- | --- |
 | Homebrew (macOS) | `brew install levochkaa/tap/openarc` | the `chrome` edition's disk image | a push to `levochkaa/homebrew-tap` |
-| Arch, Omarchy | `yay -S openarc-browser-bin` | the .deb | a push to the AUR |
+| Arch, Omarchy | `curl -fLO https://openarcbrowser.app/PKGBUILD && makepkg -si` | the .deb | a push of `main` here |
+| The AUR, once we have an account | `yay -S openarc-browser-bin` | the .deb | a push to the AUR |
 | Nix | `nix run github:levochkaa/OpenArc` | the .deb | a push of `main` here |
 | Flatpak | `flatpak install https://api.openarcbrowser.app/linux/flatpak/openarc.flatpakref` | the .deb | an upload to our server |
 
@@ -468,7 +469,7 @@ After a stable release is on GitHub with its Mac and Linux files:
 
 ```bash
 script/package_managers.py update            # fill the files in from the newest stable release
-git commit -m "tech(release): package OpenArc <version>" Packaging   # then push main, which publishes Nix
+git commit -m "tech(release): package OpenArc <version>" Packaging   # then push main: Nix and Arch read it
 OPENARC_REPO_HOST=user@server script/package_managers.py publish     # homebrew, aur and flatpak, or the ones named
 ```
 
@@ -479,7 +480,10 @@ OPENARC_REPO_HOST=user@server script/package_managers.py publish     # homebrew,
 The first publication also needs:
 
 - **Homebrew:** `gh` signed in as the owner. The script creates the `homebrew-tap` repository.
-- **AUR:** an account at `aur.archlinux.org` with this computer's SSH key. The first push creates the package.
+- **AUR:** an account at `aur.archlinux.org` with this computer's SSH key. The first push creates the package. New
+  registrations were closed on 2026-12-23, so the website gives the command that builds from the PKGBUILD in this
+  repository, to which the server redirects `/PKGBUILD`. After the first push put `yay -S openarc-browser-bin` in
+  `Website/src/download/PackageManagers.tsx`. Until then name what to publish: `publish homebrew flatpak`.
 - **Flatpak:** the repository key on the build host and access to the server, which `release_linux.sh` uses too.
 
 All three Linux packages write `install-kind` (`pacman`, `nix`, `flatpak`), so the app leaves its files to the package

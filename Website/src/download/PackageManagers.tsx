@@ -3,7 +3,7 @@ import { useState } from "react";
 /** Commands match docs/releasing.md, "Package managers", which says how each one is published. */
 export const packageManagers = [
   { name: "Homebrew", command: "brew install levochkaa/tap/openarc" },
-  { name: "Arch & Omarchy", command: "yay -S openarc-browser-bin" },
+  { name: "Arch & Omarchy", command: "curl -fLO https://openarcbrowser.app/PKGBUILD && makepkg -si" },
   { name: "Flatpak", command: "flatpak install https://api.openarcbrowser.app/linux/flatpak/openarc.flatpakref" },
   { name: "Nix", command: "nix run github:levochkaa/OpenArc" },
 ];
