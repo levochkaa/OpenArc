@@ -14,6 +14,7 @@ dependencies {
     api(libs.activity)
     api(libs.lifecycle.runtime)
     implementation(libs.core.ktx)
+    implementation(libs.okhttp)
     implementation(libs.recyclerview)
     implementation(libs.window)
     testImplementation(libs.junit)
