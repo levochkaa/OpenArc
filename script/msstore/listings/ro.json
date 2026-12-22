@@ -1,0 +1,55 @@
+{
+  "description": "OpenArc este un browser gratuit, cu sursă deschisă, care îți ține filele într-o bară laterală și le grupează în Spații. Se bazează pe Chromium și nu are reclame, statistici de utilizare sau rapoarte de eroare.\n\nSPAȚII\nMunca, călătoriile și tot restul într-o singură fereastră. Fiecare Spațiu are propriile file fixate, dosare și culoare și poate avea propriul profil.\n\nO BARĂ LATERALĂ ORDONATĂ\nFixează site-urile la care revii și grupează-le în dosare. Filele deschise în timpul zilei se adună mai jos, iar butonul „Șterge” le strânge cu un singur clic. Când vrei toată fereastra pentru pagină, ascunde bara laterală.\n\nBARA DE COMANDĂ\nApasă Ctrl+T și scrie. OpenArc caută în filele deschise, istoric, marcaje și comenzi și îți sugerează căutări pe web cu motorul de căutare ales de tine.\n\nSPLIT VIEW\nAșază până la patru pagini una lângă alta sau una sub alta. Tot grupul rămâne o singură filă.\n\nPEEK\nDă clic pe un link ținând apăsată tasta Shift și se deschide într-un card deasupra paginii. Apasă Escape ca să îl închizi sau păstrează-l ca filă.\n\nBLOCATOR ÎNCORPORAT\nBlocatorul este activat implicit și funcționează pe PC-ul tău. Blochează reclamele și trackerele și ascunde bannerele pentru cookie-uri. Poți dezactiva oricare dintre liste sau poți opri blocarea pentru un anumit site.\n\nBOOSTURI ȘI EXTENSII\nSchimbă culorile și fonturile unui site, iar la următoarea vizită va arăta la fel. Vrei mai mult? Adaugă propriul CSS sau JavaScript. OpenArc rulează și extensii web.\n\nIMAGINE ÎN IMAGINE\nCând părăsești o filă în care rulează un videoclip, acesta se mută într-o fereastră mică. Revino la filă și videoclipul se întoarce la locul lui.\n\nSINCRONIZARE OPȚIONALĂ\nConectează-te ca să sincronizezi Spațiile, filele și Boosturile cu OpenArc de pe celelalte dispozitive ale tale. Istoricul, parolele, cookie-urile și datele site-urilor nu se sincronizează niciodată. Fără cont, totul rămâne pe PC-ul tău.\n\nPENTRU DEZVOLTATORI ȘI AGENȚI\nComanda openarc controlează browserul din terminal, așa că scripturile și agenții de programare pot deschide pagini, le pot citi și pot completa formulare în propriile file din fundal. OpenArc te întreabă înainte să permită accesul unui program nou.\n\nSURSĂ DESCHISĂ\nCodul sursă este publicat sub licența MIT. Îl găsești pe openarcbrowser.app, unde poți și să contribui.",
+  "shortDescription": "Un browser gratuit, cu sursă deschisă și cu filele într-o bară laterală. Grupează-le în Spații, găsește orice cu Ctrl+T, citește două pagini una lângă alta și blochează reclamele și trackerele. Fără reclame sau statistici de utilizare.",
+  "features": [
+    "Spații cu propriile file fixate, dosare și culoare",
+    "File, favorite și dosare într-o bară laterală pe care o poți ascunde",
+    "Bara de comandă: Ctrl+T caută în file, istoric, marcaje și comenzi",
+    "Split View cu până la patru pagini",
+    "Peek: un clic cu Shift deschide linkul într-un card deasupra paginii",
+    "Blocator încorporat pentru reclame, trackere și bannere pentru cookie-uri",
+    "Boosturi: schimbă culorile, fonturile, CSS-ul și JavaScriptul unui site",
+    "Extensii web",
+    "Imagine în imagine când părăsești un videoclip care rulează",
+    "Sincronizare opțională pentru Spații, file și Boosturi",
+    "Linie de comandă pentru scripturi și agenți AI",
+    "Sursă deschisă sub licența MIT, fără reclame sau statistici de utilizare"
+  ],
+  "keywords": [
+    "browser",
+    "browser web",
+    "browser internet",
+    "file verticale",
+    "blocare reclame",
+    "ecran împărțit",
+    "browser fără reclame"
+  ],
+  "licenseTerms": "OpenArc este software liber sub licența MIT: https://github.com/levochkaa/OpenArc/blob/main/LICENSE",
+  "screenshots": [
+    {
+      "file": "spaces",
+      "title": "Un Spațiu pentru fiecare parte a vieții",
+      "detail": "Favoritele, filele fixate și dosarele rămân în bara laterală"
+    },
+    {
+      "file": "split",
+      "title": "Două pagini, una lângă alta",
+      "detail": "Split View pune până la patru pagini într-o singură filă"
+    },
+    {
+      "file": "command",
+      "title": "Caută în file și pe web",
+      "detail": "Apasă Ctrl+T ca să găsești o filă deschisă sau să începi o căutare"
+    },
+    {
+      "file": "work",
+      "title": "Mai mult loc pentru pagină",
+      "detail": "Filele stau în bara laterală, deci site-urile au toată înălțimea"
+    },
+    {
+      "file": "blocker",
+      "title": "Blochează reclame și trackere",
+      "detail": "Blocatorul încorporat ascunde și bannerele pentru cookie-uri"
+    }
+  ]
+}

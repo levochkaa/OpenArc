@@ -1,0 +1,55 @@
+{
+  "description": "OpenArc to darmowa przeglądarka open source, która trzyma karty na pasku bocznym i porządkuje je w przestrzeniach. Działa na Chromium. Nie ma w niej reklam, analityki ani raportów o awariach.\n\nPRZESTRZENIE\nPraca, podróże i cała reszta w jednym oknie. Każda przestrzeń ma własne przypięte karty, foldery i kolor, a jeśli chcesz, także osobny profil.\n\nPORZĄDEK NA PASKU BOCZNYM\nPrzypnij strony, do których wracasz, i pogrupuj je w folderach. Karty otwierane w ciągu dnia zbierają się niżej, a przycisk „Wyczyść” sprząta je jednym kliknięciem. Gdy strona potrzebuje całego okna, ukryj pasek boczny.\n\nPASEK POLECEŃ\nNaciśnij Ctrl+T i zacznij pisać. OpenArc przeszukuje otwarte karty, historię, zakładki i polecenia, a do tego podpowiada zapytania z wybranej przez Ciebie wyszukiwarki.\n\nWIDOK PODZIELONY\nUłóż do czterech stron obok siebie lub jedna pod drugą. Cała grupa pozostaje jedną kartą.\n\nPEEK\nKliknij link z wciśniętym klawiszem Shift, a otworzy się w okienku nad stroną. Naciśnij Escape, aby je zamknąć, albo zachowaj je jako kartę.\n\nWBUDOWANA BLOKADA\nBlokada jest domyślnie włączona i działa na Twoim komputerze. Zatrzymuje reklamy i moduły śledzące oraz ukrywa banery z plikami cookie. Możesz wyłączyć każdą z list albo całe blokowanie w wybranej witrynie.\n\nWZMOCNIENIA I ROZSZERZENIA\nZmień kolory i czcionki strony, a przy następnej wizycie będzie wyglądać tak samo. Chcesz więcej? Dodaj własny CSS lub JavaScript. OpenArc obsługuje też rozszerzenia przeglądarkowe.\n\nOBRAZ W OBRAZIE\nGdy opuścisz kartę z odtwarzanym filmem, przeniesie się on do małego okna. Wróć do karty, a film znajdzie się na swoim miejscu.\n\nOPCJONALNA SYNCHRONIZACJA\nZaloguj się, aby synchronizować przestrzenie, karty i wzmocnienia z OpenArc na innych swoich urządzeniach. Historia, hasła, pliki cookie i dane witryn nigdy nie są synchronizowane. Bez konta wszystko zostaje na Twoim komputerze.\n\nDLA PROGRAMISTÓW I AGENTÓW\nPolecenie openarc steruje przeglądarką z terminala. Skrypty i agenty programistyczne mogą otwierać strony, czytać je i wypełniać formularze we własnych kartach w tle. Zanim OpenArc wpuści nowy program, zapyta Cię o zgodę.\n\nOPEN SOURCE\nKod źródłowy jest dostępny na licencji MIT. Znajdziesz go na openarcbrowser.app, gdzie możesz też pomóc w rozwoju.",
+  "shortDescription": "Darmowa przeglądarka open source z kartami na pasku bocznym. Porządkuj je w przestrzeniach, znajduj wszystko przez Ctrl+T, czytaj dwie strony obok siebie, blokuj reklamy i moduły śledzące. Bez reklam i analityki.",
+  "features": [
+    "Przestrzenie z własnymi przypiętymi kartami, folderami i kolorem",
+    "Karty, ulubione i foldery na pasku bocznym, który można ukryć",
+    "Pasek poleceń: Ctrl+T przeszukuje karty, historię, zakładki i polecenia",
+    "Widok podzielony: do czterech stron naraz",
+    "Peek: kliknięcie z klawiszem Shift otwiera link w okienku nad stroną",
+    "Wbudowana blokada reklam, modułów śledzących i banerów z plikami cookie",
+    "Wzmocnienia: zmieniaj kolory, czcionki, CSS i JavaScript strony",
+    "Rozszerzenia przeglądarkowe",
+    "Obraz w obrazie, gdy opuszczasz kartę z odtwarzanym filmem",
+    "Opcjonalna synchronizacja przestrzeni, kart i wzmocnień",
+    "Wiersz poleceń dla skryptów i agentów AI",
+    "Otwarty kod na licencji MIT, bez reklam i analityki"
+  ],
+  "keywords": [
+    "przeglądarka",
+    "przeglądarka internetowa",
+    "pionowe karty",
+    "blokowanie reklam",
+    "przeglądarka bez reklam",
+    "podzielony ekran",
+    "menedżer kart"
+  ],
+  "licenseTerms": "OpenArc jest wolnym oprogramowaniem na licencji MIT: https://github.com/levochkaa/OpenArc/blob/main/LICENSE",
+  "screenshots": [
+    {
+      "file": "spaces",
+      "title": "Na każdą sprawę osobna przestrzeń",
+      "detail": "Ulubione, przypięte karty i foldery zostają na pasku bocznym"
+    },
+    {
+      "file": "split",
+      "title": "Dwie strony obok siebie",
+      "detail": "Widok podzielony mieści do czterech stron w jednej karcie"
+    },
+    {
+      "file": "command",
+      "title": "Szukaj w kartach i w sieci",
+      "detail": "Naciśnij Ctrl+T, aby znaleźć otwartą kartę lub zacząć wyszukiwanie"
+    },
+    {
+      "file": "work",
+      "title": "Więcej miejsca na stronę",
+      "detail": "Karty są na pasku bocznym, więc strony mają całą wysokość okna"
+    },
+    {
+      "file": "blocker",
+      "title": "Blokuj reklamy i śledzenie",
+      "detail": "Wbudowana blokada ukrywa też banery z plikami cookie"
+    }
+  ]
+}

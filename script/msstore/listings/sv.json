@@ -1,0 +1,55 @@
+{
+  "description": "OpenArc är en gratis webbläsare med öppen källkod som samlar dina flikar i ett sidofält och sorterar dem i Utrymmen. Den bygger på Chromium och har inga annonser, ingen användningsanalys och inga kraschrapporter.\n\nUTRYMMEN\nHa jobbet, resorna och allt annat i ett och samma fönster. Varje Utrymme har egna fästa flikar, mappar och en egen färg, och kan ha en egen profil.\n\nETT SIDOFÄLT SOM HÅLLER ORDNING\nFäst webbplatserna du återkommer till och samla dem i mappar. Flikarna du öppnar under dagen hamnar nedanför, och ett klick på Rensa plockar undan dem. Dölj sidofältet när du vill ge sidan hela fönstret.\n\nKOMMANDOFÄLT\nTryck på Ctrl+T och skriv. OpenArc söker bland öppna flikar, historik, bokmärken och kommandon, och föreslår webbsökningar från den sökmotor du har valt.\n\nDELAD VY\nVisa upp till fyra sidor bredvid eller ovanför varandra och behåll gruppen som en enda flik.\n\nKIKA\nShift-klicka på en länk för att öppna den i ett kort ovanpå sidan. Tryck på Escape för att stänga det, eller behåll det som en flik.\n\nINBYGGD BLOCKERARE\nBlockeraren är på från början och körs på din dator. Den blockerar annonser och spårare och döljer cookiebanners. Du kan stänga av varje lista för sig, eller stänga av blockeringen på en enskild webbplats.\n\nBOOSTS OCH TILLÄGG\nÄndra färger och typsnitt på en webbplats, så ser den likadan ut nästa gång du besöker den. Lägg till egen CSS eller JavaScript om du vill göra mer. OpenArc kör också webbtillägg.\n\nBILD I BILD\nLämna en flik där en video spelas, så flyttar videon till ett litet fönster. Gå tillbaka till fliken för att sätta den på plats igen.\n\nVALFRI SYNKRONISERING\nLogga in för att synkronisera Utrymmen, flikar och Boosts med OpenArc på dina andra enheter. Historik, lösenord, cookies och webbplatsdata synkroniseras aldrig. Utan konto stannar allt på din dator.\n\nFÖR UTVECKLARE OCH AGENTER\nKommandot openarc styr webbläsaren från en terminal, så att skript och kodagenter kan öppna sidor, läsa dem och fylla i formulär i sina egna bakgrundsflikar. OpenArc frågar dig innan ett nytt program släpps in.\n\nÖPPEN KÄLLKOD\nKällkoden är publicerad under MIT-licensen. Du hittar den, och kan bidra, på openarcbrowser.app.",
+  "shortDescription": "En gratis webbläsare med öppen källkod och flikarna i ett sidofält. Sortera dem i Utrymmen, hitta allt med Ctrl+T, läs två sidor bredvid varandra och blockera annonser och spårare. Inga annonser, ingen användningsanalys.",
+  "features": [
+    "Utrymmen med egna fästa flikar, mappar och egen färg",
+    "Flikar, favoriter och mappar i ett sidofält som går att dölja",
+    "Kommandofält: Ctrl+T söker bland flikar, historik, bokmärken och kommandon",
+    "Delad vy med upp till fyra sidor",
+    "Kika: öppna en länk i ett kort ovanpå sidan med Shift-klick",
+    "Inbyggd blockerare för annonser, spårare och cookiebanners",
+    "Boosts: ändra en webbplats färger, typsnitt, CSS och JavaScript",
+    "Webbtillägg",
+    "Bild i bild när du lämnar en video som spelas",
+    "Valfri synkronisering av Utrymmen, flikar och Boosts",
+    "Styrning från terminalen för skript och AI-agenter",
+    "Öppen källkod under MIT-licensen, utan annonser och användningsanalys"
+  ],
+  "keywords": [
+    "webbläsare",
+    "browser",
+    "vertikala flikar",
+    "delad skärm",
+    "annonsblockerare",
+    "webbläsare utan reklam",
+    "öppen källkod"
+  ],
+  "licenseTerms": "OpenArc är fri programvara under MIT-licensen: https://github.com/levochkaa/OpenArc/blob/main/LICENSE",
+  "screenshots": [
+    {
+      "file": "spaces",
+      "title": "Ett Utrymme för varje del av livet",
+      "detail": "Favoriter, fästa flikar och mappar finns kvar i sidofältet"
+    },
+    {
+      "file": "split",
+      "title": "Två sidor bredvid varandra",
+      "detail": "Delad vy samlar upp till fyra sidor i en flik"
+    },
+    {
+      "file": "command",
+      "title": "Sök bland flikar och på webben",
+      "detail": "Tryck på Ctrl+T för att hitta en öppen flik eller börja söka"
+    },
+    {
+      "file": "work",
+      "title": "Plats för sidan",
+      "detail": "Flikarna ligger i ett sidofält, så webbplatser får hela höjden"
+    },
+    {
+      "file": "blocker",
+      "title": "Blockera annonser och spårare",
+      "detail": "Den inbyggda blockeraren döljer också cookiebanners"
+    }
+  ]
+}

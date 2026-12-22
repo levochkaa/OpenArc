@@ -1,0 +1,55 @@
+{
+  "description": "L’OpenArc és un navegador gratuït i de codi obert que manté les pestanyes en una barra lateral i les organitza en Espais. Funciona amb Chromium i no té anuncis, eines d’anàlisi ni informes d’error.\n\nESPAIS\nTingueu la feina, els viatges i tota la resta en una sola finestra. Cada Espai té les seves pestanyes fixades, les seves carpetes i el seu color, i també pot tenir un perfil propi.\n\nUNA BARRA LATERAL SEMPRE ENDREÇADA\nFixeu els llocs web on torneu sovint i agrupeu-los en carpetes. Les pestanyes que obriu durant el dia s’apleguen a sota, i amb un clic a «Esborra» desapareixen. Amagueu la barra lateral quan vulgueu tota la finestra per a la pàgina.\n\nBARRA D’ORDRES\nPremeu Ctrl+T i escriviu. L’OpenArc cerca a les pestanyes obertes, l’historial, les adreces d’interès i les ordres, i suggereix cerques web amb el cercador que trieu.\n\nVISTA DIVIDIDA\nPoseu fins a quatre pàgines de costat o l’una sobre l’altra, i conserveu el grup com una sola pestanya.\n\nPEEK\nFeu clic en un enllaç amb la tecla Shift premuda per obrir-lo en una targeta damunt de la pàgina. Premeu Escape per tancar-la o conserveu-la com a pestanya.\n\nBLOQUEJADOR INCORPORAT\nEl bloquejador ve activat i funciona al vostre PC. Bloqueja els anuncis i els rastrejadors, i amaga els bàners de galetes. Podeu desactivar cada llista o aturar el bloqueig en un lloc web concret.\n\nBOOSTS I EXTENSIONS\nCanvieu els colors i els tipus de lletra d’un lloc web i el trobareu igual a la visita següent. Si voleu anar més enllà, afegiu-hi el vostre CSS o JavaScript. L’OpenArc també admet extensions web.\n\nIMATGE EN IMATGE\nSi sortiu d’una pestanya amb un vídeo en reproducció, el vídeo passa a una finestra petita. Torneu a la pestanya per deixar-lo al seu lloc.\n\nSINCRONITZACIÓ OPCIONAL\nInicieu la sessió per sincronitzar els Espais, les pestanyes i els Boosts amb l’OpenArc als vostres altres dispositius. L’historial, les contrasenyes, les galetes i les dades dels llocs web no se sincronitzen mai. Sense compte, tot es queda al vostre PC.\n\nPER A DESENVOLUPADORS I AGENTS\nL’ordre openarc controla el navegador des d’un terminal, de manera que els scripts i els agents de programació poden obrir pàgines, llegir-les i emplenar formularis en les seves pròpies pestanyes en segon pla. L’OpenArc us demana permís abans de deixar entrar un programa nou.\n\nCODI OBERT\nEl codi font es publica amb la llicència MIT. El trobareu a openarcbrowser.app, on també podeu col·laborar.",
+  "shortDescription": "Un navegador gratuït i de codi obert amb les pestanyes en una barra lateral. Organitzeu-les en Espais, trobeu-ho tot amb Ctrl+T, llegiu dues pàgines de costat i bloquegeu anuncis i rastrejadors. Sense anuncis ni eines d’anàlisi.",
+  "features": [
+    "Espais amb pestanyes fixades, carpetes i color propis",
+    "Pestanyes, preferits i carpetes en una barra lateral que podeu amagar",
+    "Barra d’ordres: Ctrl+T cerca pestanyes, historial, adreces d’interès i ordres",
+    "Vista dividida amb un màxim de quatre pàgines",
+    "Peek: Shift+clic obre un enllaç en una targeta damunt de la pàgina",
+    "Bloquejador incorporat d’anuncis, rastrejadors i bàners de galetes",
+    "Boosts: canvieu els colors, els tipus de lletra, el CSS i el JavaScript d’un lloc web",
+    "Extensions web",
+    "Imatge en imatge quan sortiu d’un vídeo en reproducció",
+    "Sincronització opcional d’Espais, pestanyes i Boosts",
+    "Una línia d’ordres per a scripts i agents d’IA",
+    "Codi obert amb llicència MIT, sense anuncis ni eines d’anàlisi"
+  ],
+  "keywords": [
+    "navegador",
+    "navegador web",
+    "navegador d’internet",
+    "pestanyes verticals",
+    "bloquejador d’anuncis",
+    "navegador codi obert",
+    "pantalla dividida"
+  ],
+  "licenseTerms": "L’OpenArc és programari lliure amb llicència MIT: https://github.com/levochkaa/OpenArc/blob/main/LICENSE",
+  "screenshots": [
+    {
+      "file": "spaces",
+      "title": "Un Espai per a cada part de la vida",
+      "detail": "Els preferits, les pestanyes fixades i les carpetes són a la barra lateral"
+    },
+    {
+      "file": "split",
+      "title": "Dues pàgines, de costat",
+      "detail": "La vista dividida posa fins a quatre pàgines en una pestanya"
+    },
+    {
+      "file": "command",
+      "title": "Cerqueu a les pestanyes i al web",
+      "detail": "Premeu Ctrl+T per trobar una pestanya oberta o començar una cerca"
+    },
+    {
+      "file": "work",
+      "title": "Més espai per a la pàgina",
+      "detail": "Les pestanyes són a la barra lateral i els webs ocupen tota l’alçada"
+    },
+    {
+      "file": "blocker",
+      "title": "Bloquegeu anuncis i rastrejadors",
+      "detail": "El bloquejador incorporat també amaga els bàners de galetes"
+    }
+  ]
+}

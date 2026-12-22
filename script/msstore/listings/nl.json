@@ -1,0 +1,55 @@
+{
+  "description": "OpenArc is een gratis opensourcebrowser die je tabbladen in een zijbalk zet en ze ordent in Ruimtes. De browser draait op Chromium en heeft geen advertenties, geen gebruiksanalyse en geen crashrapporten.\n\nRUIMTES\nHoud werk, reizen en al het andere in één venster. Elke Ruimte heeft eigen vastgezette tabbladen, mappen en een eigen kleur, en kan ook een eigen profiel krijgen.\n\nEEN ZIJBALK DIE OPGERUIMD BLIJFT\nZet de sites vast waar je vaak terugkomt en groepeer ze in mappen. De tabbladen die je in de loop van de dag opent, komen eronder te staan. Met één klik op ‘Wis’ zijn ze weg. Verberg de zijbalk als je het hele venster voor de pagina wilt.\n\nOPDRACHTBALK\nDruk op Ctrl+T en begin te typen. OpenArc doorzoekt je open tabbladen, geschiedenis, bladwijzers en opdrachten, en stelt zoekopdrachten op het web voor met de zoekmachine die jij kiest.\n\nGESPLITSTE WEERGAVE\nZet tot vier pagina’s naast of onder elkaar en bewaar de groep als één tabblad.\n\nPEEK\nKlik op een link terwijl je Shift ingedrukt houdt om hem te openen in een kaart boven de pagina. Druk op Escape om de kaart te sluiten, of bewaar hem als tabblad.\n\nINGEBOUWDE BLOKKEERDER\nDe blokkeerder staat standaard aan en werkt op je eigen pc. Hij blokkeert advertenties en trackers en verbergt cookiebanners. Je kunt elke lijst apart uitzetten, of het blokkeren uitschakelen voor één site.\n\nBOOSTS EN EXTENSIES\nPas de kleuren en lettertypen van een site aan, en bij je volgende bezoek ziet hij er weer zo uit. Wil je meer, voeg dan je eigen CSS of JavaScript toe. OpenArc werkt ook met webextensies.\n\nBEELD IN BEELD\nVerlaat je een tabblad waarin een video speelt, dan verhuist de video naar een klein venster. Ga terug naar het tabblad om hem weer op zijn plek te zetten.\n\nOPTIONELE SYNCHRONISATIE\nLog in om Ruimtes, tabbladen en Boosts te synchroniseren met OpenArc op je andere apparaten. Geschiedenis, wachtwoorden, cookies en websitegegevens worden nooit gesynchroniseerd. Zonder account blijft alles op je pc.\n\nVOOR ONTWIKKELAARS EN AGENTS\nMet de opdracht openarc bestuur je de browser vanuit een terminal. Scripts en programmeeragents kunnen zo pagina’s openen, ze lezen en formulieren invullen in hun eigen tabbladen op de achtergrond. OpenArc vraagt het je eerst voordat een nieuw programma toegang krijgt.\n\nOPEN SOURCE\nDe broncode is gepubliceerd onder de MIT-licentie. Je vindt de code op openarcbrowser.app, waar je ook kunt meehelpen.",
+  "shortDescription": "Een gratis opensourcebrowser met je tabbladen in een zijbalk. Orden ze in Ruimtes, vind alles met Ctrl+T, lees twee pagina’s naast elkaar en blokkeer advertenties en trackers. Geen advertenties, geen gebruiksanalyse.",
+  "features": [
+    "Ruimtes met eigen vastgezette tabbladen, mappen en kleur",
+    "Tabbladen, favorieten en mappen in een zijbalk die je kunt verbergen",
+    "Opdrachtbalk: Ctrl+T doorzoekt tabbladen, geschiedenis, bladwijzers en opdrachten",
+    "Gesplitste weergave met maximaal vier pagina’s",
+    "Peek: Shift+klik opent een link in een kaart boven de pagina",
+    "Ingebouwde blokkeerder voor advertenties, trackers en cookiebanners",
+    "Boosts: pas de kleuren, lettertypen, CSS en JavaScript van een site aan",
+    "Webextensies",
+    "Beeld in beeld als je een spelende video verlaat",
+    "Optionele synchronisatie van Ruimtes, tabbladen en Boosts",
+    "Een opdrachtregel voor scripts en AI-agents",
+    "Open source onder de MIT-licentie, zonder advertenties of gebruiksanalyse"
+  ],
+  "keywords": [
+    "browser",
+    "webbrowser",
+    "internet browser",
+    "verticale tabbladen",
+    "adblocker",
+    "open source browser",
+    "gesplitst scherm"
+  ],
+  "licenseTerms": "OpenArc is vrije software onder de MIT-licentie: https://github.com/levochkaa/OpenArc/blob/main/LICENSE",
+  "screenshots": [
+    {
+      "file": "spaces",
+      "title": "Een Ruimte voor elk deel van je leven",
+      "detail": "Favorieten, vastgezette tabbladen en mappen blijven in de zijbalk"
+    },
+    {
+      "file": "split",
+      "title": "Twee pagina’s naast elkaar",
+      "detail": "Gesplitste weergave zet tot vier pagina’s in één tabblad"
+    },
+    {
+      "file": "command",
+      "title": "Doorzoek je tabbladen en het web",
+      "detail": "Druk op Ctrl+T om een open tabblad te vinden of iets op te zoeken"
+    },
+    {
+      "file": "work",
+      "title": "Alle ruimte voor de pagina",
+      "detail": "Tabbladen staan in de zijbalk, dus sites krijgen de volle hoogte"
+    },
+    {
+      "file": "blocker",
+      "title": "Blokkeer advertenties en trackers",
+      "detail": "De ingebouwde blokkeerder verbergt ook cookiebanners"
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "description": "OpenArc ist ein kostenloser Open-Source-Browser, der Ihre Tabs in einer Seitenleiste sammelt und in Spaces ordnet. Er basiert auf Chromium und kommt ohne Werbung, ohne Nutzungsanalyse und ohne Absturzberichte aus.\n\nSPACES\nArbeit, Reisen und alles andere in einem Fenster: Jeder Space hat eigene angepinnte Tabs, eigene Ordner und eine eigene Farbe, auf Wunsch auch ein eigenes Profil.\n\nEINE SEITENLEISTE, DIE AUFGERÄUMT BLEIBT\nPinnen Sie Websites an, die Sie immer wieder besuchen, und fassen Sie sie in Ordnern zusammen. Tabs, die Sie im Laufe des Tages öffnen, sammeln sich darunter. Ein Klick auf „Leeren“ räumt sie weg. Soll die Seite das ganze Fenster bekommen, blenden Sie die Seitenleiste aus.\n\nBEFEHLSLEISTE\nDrücken Sie Ctrl+T und tippen Sie los. OpenArc durchsucht offene Tabs, Verlauf, Lesezeichen und Befehle und schlägt Websuchen mit der Suchmaschine Ihrer Wahl vor.\n\nGETEILTE ANSICHT\nOrdnen Sie bis zu vier Seiten neben- oder untereinander an. Die Gruppe bleibt dabei ein einziger Tab.\n\nPEEK\nKlicken Sie mit gedrückter Shift-Taste auf einen Link, und er öffnet sich in einer Karte über der Seite. Mit Escape schließen Sie die Karte, oder Sie behalten sie als Tab.\n\nEINGEBAUTER BLOCKER\nDer Blocker ist von Anfang an eingeschaltet und arbeitet auf Ihrem PC. Er blockiert Werbung und Tracker und blendet Cookie-Banner aus. Sie können jede Liste einzeln abschalten oder das Blockieren für eine bestimmte Website ausschalten.\n\nBOOSTS UND ERWEITERUNGEN\nÄndern Sie Farben und Schriften einer Website, und sie sieht auch beim nächsten Besuch so aus. Wenn Sie mehr wollen, fügen Sie eigenes CSS oder JavaScript hinzu. Auch Web-Erweiterungen laufen in OpenArc.\n\nBILD IM BILD\nVerlassen Sie einen Tab, in dem gerade ein Video läuft, wandert das Video in ein kleines Fenster. Kehren Sie zum Tab zurück, sitzt es wieder an seinem Platz.\n\nSYNCHRONISIERUNG NACH WUNSCH\nMelden Sie sich an, um Spaces, Tabs und Boosts mit OpenArc auf Ihren anderen Geräten zu synchronisieren. Verlauf, Passwörter, Cookies und Websitedaten werden nie synchronisiert. Ohne Konto bleibt alles auf Ihrem PC.\n\nFÜR ENTWICKLER UND AGENTEN\nDer Befehl openarc steuert den Browser vom Terminal aus. So können Skripte und Coding-Agenten in eigenen Hintergrund-Tabs Seiten öffnen und lesen sowie Formulare ausfüllen. Bevor ein neues Programm Zugriff bekommt, fragt OpenArc Sie.\n\nOPEN SOURCE\nDer Quellcode ist unter der MIT-Lizenz veröffentlicht. Sie finden ihn auf openarcbrowser.app und können dort auch mithelfen.",
+  "shortDescription": "Kostenloser Open-Source-Browser mit Tabs in der Seitenleiste. Ordnen Sie sie in Spaces, finden Sie alles mit Ctrl+T, lesen Sie zwei Seiten nebeneinander und blockieren Sie Werbung und Tracker. Ohne Werbung, ohne Nutzungsanalyse.",
+  "features": [
+    "Spaces mit eigenen angepinnten Tabs, Ordnern und eigener Farbe",
+    "Tabs, Favoriten und Ordner in einer Seitenleiste, die sich ausblenden lässt",
+    "Befehlsleiste: Ctrl+T durchsucht Tabs, Verlauf, Lesezeichen und Befehle",
+    "Geteilte Ansicht mit bis zu vier Seiten",
+    "Peek: Klick mit Shift öffnet einen Link in einer Karte über der Seite",
+    "Eingebauter Blocker für Werbung, Tracker und Cookie-Banner",
+    "Boosts: Farben, Schriften, CSS und JavaScript einer Website ändern",
+    "Web-Erweiterungen",
+    "Bild im Bild, wenn Sie ein laufendes Video verlassen",
+    "Optionale Synchronisierung von Spaces, Tabs und Boosts",
+    "Befehlszeile für Skripte und KI-Agenten",
+    "Open Source unter der MIT-Lizenz, ohne Werbung und Nutzungsanalyse"
+  ],
+  "keywords": [
+    "browser",
+    "webbrowser",
+    "internet browser",
+    "vertikale tabs",
+    "werbeblocker",
+    "open source browser",
+    "tabs verwalten"
+  ],
+  "licenseTerms": "OpenArc ist freie Software unter der MIT-Lizenz: https://github.com/levochkaa/OpenArc/blob/main/LICENSE",
+  "screenshots": [
+    {
+      "file": "spaces",
+      "title": "Ein Space für jeden Lebensbereich",
+      "detail": "Favoriten, angepinnte Tabs und Ordner bleiben in der Seitenleiste"
+    },
+    {
+      "file": "split",
+      "title": "Zwei Seiten nebeneinander",
+      "detail": "Die geteilte Ansicht fasst bis zu vier Seiten in einem Tab zusammen"
+    },
+    {
+      "file": "command",
+      "title": "Tabs und Web durchsuchen",
+      "detail": "Mit Ctrl+T finden Sie einen offenen Tab oder starten eine Suche"
+    },
+    {
+      "file": "work",
+      "title": "Mehr Platz für die Seite",
+      "detail": "Die Tabs liegen in der Seitenleiste, Websites nutzen die volle Höhe"
+    },
+    {
+      "file": "blocker",
+      "title": "Werbung und Tracker blockieren",
+      "detail": "Der eingebaute Blocker blendet auch Cookie-Banner aus"
+    }
+  ]
+}

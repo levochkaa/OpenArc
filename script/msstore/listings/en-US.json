@@ -1,0 +1,55 @@
+{
+  "description": "OpenArc is a free, open-source browser that keeps your tabs in a sidebar and sorts them into Spaces. It runs on Chromium, and it has no ads, no analytics and no crash reports.\n\nSPACES\nKeep work, travel and everything else in one window. Each Space has its own pinned tabs, folders and color, and can have its own profile.\n\nA SIDEBAR THAT STAYS TIDY\nPin the sites you return to and group them in folders. The tabs you open during the day collect below, where one click on Clear puts them away. Hide the sidebar when you want the whole window for the page.\n\nCOMMAND BAR\nPress Ctrl+T and type. OpenArc searches your open tabs, history, bookmarks and commands, and suggests web searches from the search engine you choose.\n\nSPLIT VIEW\nPut up to four pages side by side or stacked, and keep the group as one tab.\n\nPEEK\nShift-click a link to open it in a card above the page. Press Escape to close it, or keep it as a tab.\n\nBUILT-IN BLOCKER\nThe blocker is on by default and works on your PC. It blocks ads and trackers and hides cookie banners. You can turn off each list, or switch blocking off for one site.\n\nBOOSTS AND EXTENSIONS\nChange a site's colors and fonts, and it looks that way the next time you visit. Add your own CSS or JavaScript if you want more. OpenArc also runs web extensions.\n\nPICTURE IN PICTURE\nLeave a tab with a playing video, and the video moves to a small window. Go back to the tab to put it in place.\n\nOPTIONAL SYNC\nSign in to sync Spaces, tabs and Boosts with OpenArc on your other devices. History, passwords, cookies and website data are never synced. Without an account, everything stays on your PC.\n\nFOR DEVELOPERS AND AGENTS\nThe openarc command drives the browser from a terminal, so scripts and coding agents can open pages, read them and fill in forms in their own background tabs. OpenArc asks you before it lets a new program in.\n\nOPEN SOURCE\nThe source code is published under the MIT License. Find it, and help, at openarcbrowser.app.",
+  "shortDescription": "A free, open-source browser with your tabs in a sidebar. Sort them into Spaces, find anything with Ctrl+T, read two pages side by side, and block ads and trackers. No ads, no analytics.",
+  "features": [
+    "Spaces with their own pinned tabs, folders and color",
+    "Tabs, favorites and folders in a sidebar you can hide",
+    "Command bar: Ctrl+T searches tabs, history, bookmarks and commands",
+    "Split View with up to four pages",
+    "Peek: Shift-click opens a link in a card above the page",
+    "Built-in blocker for ads, trackers and cookie banners",
+    "Boosts: change a site's colors, fonts, CSS and JavaScript",
+    "Web extensions",
+    "Picture in Picture when you leave a playing video",
+    "Optional sync of Spaces, tabs and Boosts",
+    "A command line for scripts and AI agents",
+    "Open source under the MIT License, with no ads or analytics"
+  ],
+  "keywords": [
+    "browser",
+    "web browser",
+    "vertical tabs",
+    "split view",
+    "ad blocker",
+    "open source browser",
+    "tab manager"
+  ],
+  "licenseTerms": "OpenArc is free software under the MIT License: https://github.com/levochkaa/OpenArc/blob/main/LICENSE",
+  "screenshots": [
+    {
+      "file": "spaces",
+      "title": "A Space for each part of life",
+      "detail": "Favorites, pinned tabs and folders stay in the sidebar"
+    },
+    {
+      "file": "split",
+      "title": "Two pages, side by side",
+      "detail": "Split View puts up to four pages in one tab"
+    },
+    {
+      "file": "command",
+      "title": "Search tabs and the web",
+      "detail": "Press Ctrl+T to find an open tab or start a search"
+    },
+    {
+      "file": "work",
+      "title": "Room for the page",
+      "detail": "Tabs sit in a sidebar, so sites get the full height"
+    },
+    {
+      "file": "blocker",
+      "title": "Block ads and trackers",
+      "detail": "The built-in blocker also hides cookie banners"
+    }
+  ]
+}

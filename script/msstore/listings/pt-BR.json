@@ -1,0 +1,55 @@
+{
+  "description": "O OpenArc é um navegador gratuito e de código aberto que mantém suas guias em uma barra lateral e as organiza em Espaços. Ele é baseado no Chromium e não tem anúncios, ferramentas de análise nem relatórios de falhas.\n\nESPAÇOS\nDeixe o trabalho, as viagens e todo o resto em uma única janela. Cada Espaço tem suas próprias guias fixadas, pastas e cor, e pode ter seu próprio perfil.\n\nUMA BARRA LATERAL SEMPRE ARRUMADA\nFixe os sites que você sempre visita e agrupe-os em pastas. As guias que você abre durante o dia ficam logo abaixo, e um clique em “Limpar” tira todas dali. Oculte a barra lateral quando quiser a janela inteira para a página.\n\nBARRA DE COMANDO\nPressione Ctrl+T e digite. O OpenArc busca nas guias abertas, no histórico, nos marcadores e nos comandos, e sugere pesquisas na web com o buscador que você escolher.\n\nVISUALIZAÇÃO DIVIDIDA\nColoque até quatro páginas lado a lado ou uma acima da outra e mantenha o grupo como uma única guia.\n\nPEEK\nClique em um link com a tecla Shift pressionada para abri-lo em um cartão sobre a página. Pressione Escape para fechar ou mantenha o cartão como guia.\n\nBLOQUEADOR INTEGRADO\nO bloqueador já vem ativado e funciona no seu PC. Ele bloqueia anúncios e rastreadores e oculta banners de cookies. Você pode desativar cada lista ou desligar o bloqueio em um site.\n\nIMPULSOS E EXTENSÕES\nMude as cores e as fontes de um site, e ele vai estar do mesmo jeito na próxima visita. Se quiser ir além, adicione seu próprio CSS ou JavaScript. O OpenArc também aceita extensões da web.\n\nIMAGEM EM IMAGEM\nAo sair de uma guia com um vídeo em reprodução, o vídeo vai para uma janelinha. Volte para a guia e ele retorna ao lugar.\n\nSINCRONIZAÇÃO OPCIONAL\nEntre na sua conta para sincronizar Espaços, guias e Impulsos com o OpenArc nos seus outros dispositivos. Histórico, senhas, cookies e dados de sites nunca são sincronizados. Sem uma conta, tudo fica no seu PC.\n\nPARA DESENVOLVEDORES E AGENTES\nO comando openarc controla o navegador pelo terminal. Assim, scripts e agentes de programação podem abrir páginas, ler o conteúdo e preencher formulários em guias próprias, em segundo plano. O OpenArc pergunta a você antes de liberar o acesso de um novo programa.\n\nCÓDIGO ABERTO\nO código-fonte é publicado sob a licença MIT. Ele está em openarcbrowser.app, onde você também pode contribuir.",
+  "shortDescription": "Um navegador gratuito e de código aberto com suas guias em uma barra lateral. Organize tudo em Espaços, encontre o que quiser com Ctrl+T, leia duas páginas lado a lado e bloqueie anúncios e rastreadores. Sem anúncios e sem ferramentas de análise.",
+  "features": [
+    "Espaços com suas próprias guias fixadas, pastas e cor",
+    "Guias, favoritos e pastas em uma barra lateral que você pode ocultar",
+    "Barra de comando: Ctrl+T busca em guias, histórico, marcadores e comandos",
+    "Visualização dividida com até quatro páginas",
+    "Peek: Shift+clique abre um link em um cartão sobre a página",
+    "Bloqueador integrado de anúncios, rastreadores e banners de cookies",
+    "Impulsos: mude as cores, as fontes, o CSS e o JavaScript de um site",
+    "Extensões da web",
+    "Imagem em imagem ao sair de um vídeo em reprodução",
+    "Sincronização opcional de Espaços, guias e Impulsos",
+    "Linha de comando para scripts e agentes de IA",
+    "Código aberto sob a licença MIT, sem anúncios nem ferramentas de análise"
+  ],
+  "keywords": [
+    "navegador",
+    "navegador web",
+    "navegador de internet",
+    "abas verticais",
+    "bloqueador de anúncios",
+    "navegador código aberto",
+    "tela dividida"
+  ],
+  "licenseTerms": "O OpenArc é um software livre sob a licença MIT: https://github.com/levochkaa/OpenArc/blob/main/LICENSE",
+  "screenshots": [
+    {
+      "file": "spaces",
+      "title": "Um Espaço para cada parte da sua vida",
+      "detail": "Favoritos, guias fixadas e pastas ficam na barra lateral"
+    },
+    {
+      "file": "split",
+      "title": "Duas páginas, lado a lado",
+      "detail": "A visualização dividida coloca até quatro páginas em uma guia"
+    },
+    {
+      "file": "command",
+      "title": "Busque nas guias e na web",
+      "detail": "Pressione Ctrl+T para achar uma guia aberta ou fazer uma pesquisa"
+    },
+    {
+      "file": "work",
+      "title": "Mais espaço para a página",
+      "detail": "As guias ficam na barra lateral, e os sites usam a altura toda"
+    },
+    {
+      "file": "blocker",
+      "title": "Bloqueie anúncios e rastreadores",
+      "detail": "O bloqueador integrado também oculta banners de cookies"
+    }
+  ]
+}

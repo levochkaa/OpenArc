@@ -1,0 +1,55 @@
+{
+  "description": "Az OpenArc ingyenes, nyílt forráskódú böngésző, amely oldalsávban tartja és terekbe rendezi a lapokat. Chromium-alapú, és nincs benne sem hirdetés, sem analitika, sem összeomlási jelentés.\n\nTEREK\nMunka, utazás és minden más egyetlen ablakban. Minden térnek saját rögzített lapjai, mappái és színe van, és saját profilja is lehet.\n\nRENDEZETT OLDALSÁV\nRögzítse a webhelyeket, amelyekre visszajár, és csoportosítsa őket mappákba. A napközben megnyitott lapok alattuk gyűlnek, és a „Törlés” gombbal egy kattintással eltüntetheti őket. Ha az egész ablakot az oldalnak szánja, rejtse el az oldalsávot.\n\nPARANCSSÁV\nNyomja meg a Ctrl+T billentyűket, és kezdjen el gépelni. Az OpenArc a megnyitott lapok, az előzmények, a könyvjelzők és a parancsok között keres, és webes kereséseket is javasol az Ön által választott keresőből.\n\nOSZTOTT NÉZET\nHelyezzen el akár négy oldalt egymás mellett vagy egymás alatt. Az egész csoport egyetlen lap marad.\n\nPEEK\nKattintson egy hivatkozásra a Shift lenyomása közben, és az oldal feletti kártyán nyílik meg. Az Escape billentyűvel bezárhatja, de lapként meg is tarthatja.\n\nBEÉPÍTETT BLOKKOLÓ\nA blokkoló alapértelmezés szerint be van kapcsolva, és az Ön számítógépén működik. Blokkolja a hirdetéseket és a nyomkövetőket, és elrejti a cookie-bannereket. Bármelyik listát kikapcsolhatja, vagy egy-egy webhelyen a teljes blokkolást is.\n\nBOOSTOK ÉS BŐVÍTMÉNYEK\nMódosítsa egy webhely színeit és betűtípusait, és a következő látogatáskor is úgy fog kinézni. Többet szeretne? Adjon hozzá saját CSS-t vagy JavaScriptet. Az OpenArc webes bővítményeket is futtat.\n\nKÉP A KÉPBEN\nHa elhagy egy lapot, amelyen éppen videó fut, a videó egy kis ablakba kerül. Térjen vissza a lapra, és a videó is visszakerül a helyére.\n\nVÁLASZTHATÓ SZINKRONIZÁLÁS\nJelentkezzen be, hogy a tereket, a lapokat és a Boostokat szinkronizálja a többi eszközén futó OpenArckal. Az előzmények, a jelszavak, a cookie-k és a webhelyadatok soha nem szinkronizálódnak. Fiók nélkül minden az Ön számítógépén marad.\n\nFEJLESZTŐKNEK ÉS ÁGENSEKNEK\nAz openarc paranccsal terminálból vezérelhető a böngésző, így a szkriptek és a kódoló ágensek oldalakat nyithatnak meg, elolvashatják őket, és űrlapokat tölthetnek ki a saját háttérlapjaikon. Az OpenArc megkérdezi Önt, mielőtt beenged egy új programot.\n\nNYÍLT FORRÁSKÓD\nA forráskód MIT-licenc alatt érhető el. Az openarcbrowser.app oldalon megtalálja, és segíthet is a fejlesztésben.",
+  "shortDescription": "Ingyenes, nyílt forráskódú böngésző oldalsávban tartott lapokkal. Rendezze őket terekbe, keressen meg bármit a Ctrl+T-vel, olvasson két oldalt egymás mellett, és blokkolja a hirdetéseket és a nyomkövetőket. Hirdetés és analitika nélkül.",
+  "features": [
+    "Terek saját rögzített lapokkal, mappákkal és színnel",
+    "Lapok, kedvencek és mappák egy elrejthető oldalsávban",
+    "Parancssáv: a Ctrl+T a lapok, előzmények, könyvjelzők és parancsok között keres",
+    "Osztott nézet akár négy oldallal",
+    "Peek: Shift+kattintásra a hivatkozás az oldal feletti kártyán nyílik meg",
+    "Beépített blokkoló hirdetések, nyomkövetők és cookie-bannerek ellen",
+    "Boostok: egy webhely színeinek, betűtípusainak, CSS-ének és JavaScriptjének módosítása",
+    "Webes bővítmények",
+    "Kép a képben, ha elhagy egy éppen futó videót",
+    "Terek, lapok és Boostok választható szinkronizálása",
+    "Parancssori vezérlés szkripteknek és AI-ágenseknek",
+    "Nyílt forráskód MIT-licenc alatt, hirdetés és analitika nélkül"
+  ],
+  "keywords": [
+    "böngésző",
+    "webböngésző",
+    "internet böngésző",
+    "függőleges lapok",
+    "reklámblokkoló",
+    "osztott képernyő",
+    "lapkezelő"
+  ],
+  "licenseTerms": "Az OpenArc szabad szoftver, MIT-licenc alatt: https://github.com/levochkaa/OpenArc/blob/main/LICENSE",
+  "screenshots": [
+    {
+      "file": "spaces",
+      "title": "Külön tér az élet minden részének",
+      "detail": "A kedvencek, a rögzített lapok és a mappák az oldalsávban maradnak"
+    },
+    {
+      "file": "split",
+      "title": "Két oldal egymás mellett",
+      "detail": "Az osztott nézet akár négy oldalt is egy lapra tesz"
+    },
+    {
+      "file": "command",
+      "title": "Keresés a lapokon és a weben",
+      "detail": "A Ctrl+T-vel megtalálhat egy megnyitott lapot, vagy keresést indíthat"
+    },
+    {
+      "file": "work",
+      "title": "Több hely az oldalnak",
+      "detail": "A lapok oldalsávban vannak, így a webhelyeké a teljes magasság"
+    },
+    {
+      "file": "blocker",
+      "title": "Hirdetések és nyomkövetők blokkolása",
+      "detail": "A beépített blokkoló a cookie-bannereket is elrejti"
+    }
+  ]
+}

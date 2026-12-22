@@ -22,7 +22,9 @@ import AppKit
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             for (device, shots) in sets {
                 for (index, shot) in shots.enumerated() {
-                    let name = "\(device)-0\(index + 1)-\(shot.file).jpg"
+                    // The Microsoft Store takes PNG only.
+                    let type = device == "windows" ? "png" : "jpg"
+                    let name = "\(device)-0\(index + 1)-\(shot.file).\(type)"
                     let source = raw.appendingPathComponent("\(locale)/\(device)/\(shot.file).png")
                     let common = raw.appendingPathComponent("\(device)/\(shot.file).png")
                     let shared = ["spaces-travel", "spaces", "switcher", "lisbon", "map", "dark-reader-page"]
@@ -84,8 +86,9 @@ import AppKit
     static func render(_ shot: Shot, device: String, blue: Bool, source: URL, destination: URL) throws {
         let phone = device == "iphone"
         let pad = device == "ipad"
-        let width: CGFloat = phone ? 1320 : pad ? 2752 : 2853
-        let height: CGFloat = phone ? 2868 : pad ? 2064 : 2007
+        let desktop = device == "windows"
+        let width: CGFloat = phone ? 1320 : pad ? 2752 : desktop ? 2880 : 2853
+        let height: CGFloat = phone ? 2868 : pad ? 2064 : desktop ? 1620 : 2007
         let canvas = CGRect(x: 0, y: 0, width: width, height: height)
         guard let buffer = NSBitmapImageRep(
             bitmapDataPlanes: nil,
@@ -107,7 +110,7 @@ import AppKit
         color(blue ? 0x3139FB : 0xFFFCEC).setFill()
         canvas.fill()
         let arch = NSBezierPath()
-        let y = height - (phone ? 135 : 98)
+        let y = height - (phone ? 135 : desktop ? 62 : 98)
         arch.move(to: CGPoint(x: width / 2 - 46, y: y - 68))
         arch.line(to: CGPoint(x: width / 2 - 10, y: y + 2))
         arch.curve(
@@ -122,28 +125,40 @@ import AppKit
         arch.stroke()
         let title = phone
             ? CGRect(x: 96, y: height - 548, width: width - 192, height: 309)
-            : CGRect(x: 150, y: height - 361, width: width - 300, height: 166)
+            : desktop
+                ? CGRect(x: 150, y: height - 262, width: width - 300, height: 120)
+                : CGRect(x: 150, y: height - 361, width: width - 300, height: 166)
         let detail = phone
             ? CGRect(x: 106, y: height - 700, width: width - 212, height: 139)
-            : CGRect(x: 150, y: height - 476, width: width - 300, height: 105)
-        try label(shot.title, rect: title, size: phone ? 122 : 124, bold: true, color: ink)
-        try label(shot.detail, rect: detail, size: phone ? 53 : 57, bold: false, color: blue ? ink : color(0x5B5B6B))
-        let screenHeight = height - (phone ? 855 : 650)
+            : desktop
+                ? CGRect(x: 150, y: height - 336, width: width - 300, height: 70)
+                : CGRect(x: 150, y: height - 476, width: width - 300, height: 105)
+        try label(shot.title, rect: title, size: phone ? 122 : desktop ? 96 : 124, bold: true, color: ink)
+        try label(
+            shot.detail,
+            rect: detail,
+            size: phone ? 53 : desktop ? 46 : 57,
+            bold: false,
+            color: blue
+                ? ink
+                : color(0x5B5B6B),
+        )
+        let screenHeight = height - (phone ? 855 : desktop ? 418 : 650)
         guard let image = BrowserImageThumbnailer.image(contentsOf: source, maximumPixelSize: max(width, height)),
               let screen = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
         else {
             throw NSError(domain: source.path, code: 2)
         }
         let ratio = CGFloat(screen.width) / CGFloat(screen.height)
-        guard abs(ratio - width / height) < 0.002 else { throw NSError(domain: source.path, code: 3) }
+        guard desktop || abs(ratio - width / height) < 0.002 else { throw NSError(domain: source.path, code: 3) }
         let frame = CGRect(
             x: (width - ratio * screenHeight) / 2,
-            y: 84,
+            y: desktop ? 54 : 84,
             width: screenHeight * ratio,
             height: screenHeight,
         )
-        let radius: CGFloat = phone ? 119 : pad ? 50 : 74
-        let bezel: CGFloat = phone ? 23 : 35
+        let radius: CGFloat = phone ? 119 : pad ? 50 : desktop ? 14 : 74
+        let bezel: CGFloat = phone ? 23 : desktop ? 0 : 35
         func outline(_ extra: CGFloat) -> NSBezierPath {
             NSBezierPath(
                 roundedRect: frame.insetBy(dx: -extra, dy: -extra),
@@ -158,7 +173,7 @@ import AppKit
             color: color(0x0B0B34).withAlphaComponent(0.4).cgColor,
         )
         color(0x40404D).setFill()
-        outline(bezel + 4).fill()
+        outline(desktop ? 0 : bezel + 4).fill()
         context.cgContext.restoreGState()
         color(0x09090B).setFill()
         outline(bezel).fill()
@@ -174,7 +189,10 @@ import AppKit
             ).fill()
         }
         context.flushGraphics()
-        guard let data = buffer.representation(using: .jpeg, properties: [.compressionFactor: 0.94]) else {
+        guard let data = desktop
+            ? buffer.representation(using: .png, properties: [:])
+            : buffer.representation(using: .jpeg, properties: [.compressionFactor: 0.94])
+        else {
             throw CocoaError(.fileWriteUnknown)
         }
         try data.write(to: destination, options: .atomic)

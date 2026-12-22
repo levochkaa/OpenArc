@@ -1,0 +1,55 @@
+{
+  "description": "OpenArc je bezplatný prohlížeč s otevřeným zdrojovým kódem, který má karty v postranním panelu a třídí je do prostorů. Běží na jádru Chromium a neobsahuje reklamy, analytiku ani hlášení o pádech.\n\nPROSTORY\nPráce, cestování i všechno ostatní v jednom okně. Každý prostor má vlastní připnuté karty, složky a barvu a může mít i vlastní profil.\n\nUKLIZENÝ POSTRANNÍ PANEL\nPřipněte si weby, ke kterým se vracíte, a roztřiďte je do složek. Karty otevřené během dne se shromažďují níže a tlačítko „Vymazat“ je uklidí jedním kliknutím. Když chcete celé okno jen pro stránku, postranní panel skryjte.\n\nPANEL PŘÍKAZŮ\nStiskněte Ctrl+T a pište. OpenArc hledá v otevřených kartách, historii, záložkách a příkazech a navrhuje dotazy z vyhledávače, který si zvolíte.\n\nROZDĚLENÉ ZOBRAZENÍ\nUmístěte až čtyři stránky vedle sebe nebo pod sebe. Celá skupina zůstane jednou kartou.\n\nPEEK\nKlikněte na odkaz se stisknutou klávesou Shift a otevře se v okénku nad stránkou. Klávesou Escape ho zavřete, nebo si ho nechte jako kartu.\n\nVESTAVĚNÝ BLOKÁTOR\nBlokátor je ve výchozím nastavení zapnutý a pracuje přímo ve vašem počítači. Blokuje reklamy a sledovače a skrývá bannery s cookies. Každý seznam můžete vypnout, nebo můžete vypnout blokování pro jeden web.\n\nBOOSTY A ROZŠÍŘENÍ\nZměňte barvy a písma webu a při příští návštěvě bude vypadat stejně. Chcete víc? Přidejte vlastní CSS nebo JavaScript. V OpenArc fungují i webová rozšíření.\n\nOBRAZ V OBRAZE\nKdyž odejdete z karty, kde se přehrává video, přesune se do malého okna. Vraťte se na kartu a video bude zase na svém místě.\n\nVOLITELNÁ SYNCHRONIZACE\nPřihlaste se a synchronizujte prostory, karty a Boosty s OpenArc na svých dalších zařízeních. Historie, hesla, soubory cookie a data webů se nikdy nesynchronizují. Bez účtu zůstává všechno ve vašem počítači.\n\nPRO VÝVOJÁŘE A AGENTY\nPříkaz openarc ovládá prohlížeč z terminálu. Skripty a programovací agenti tak mohou otevírat stránky, číst je a vyplňovat formuláře ve vlastních kartách na pozadí. Než OpenArc pustí dovnitř nový program, zeptá se vás.\n\nOTEVŘENÝ ZDROJOVÝ KÓD\nZdrojový kód je zveřejněný pod licencí MIT. Najdete ho na openarcbrowser.app, kde se můžete i zapojit.",
+  "shortDescription": "Bezplatný open source prohlížeč s kartami v postranním panelu. Třiďte je do prostorů, najděte cokoli přes Ctrl+T, čtěte dvě stránky vedle sebe a blokujte reklamy a sledovače. Bez reklam a analytiky.",
+  "features": [
+    "Prostory s vlastními připnutými kartami, složkami a barvou",
+    "Karty, oblíbené a složky v postranním panelu, který lze skrýt",
+    "Panel příkazů: Ctrl+T hledá v kartách, historii, záložkách a příkazech",
+    "Rozdělené zobrazení až se čtyřmi stránkami",
+    "Peek: kliknutí se Shiftem otevře odkaz v okénku nad stránkou",
+    "Vestavěný blokátor reklam, sledovačů a bannerů s cookies",
+    "Boosty: změňte barvy, písma, CSS a JavaScript webu",
+    "Webová rozšíření",
+    "Obraz v obraze, když odejdete od přehrávaného videa",
+    "Volitelná synchronizace prostorů, karet a Boostů",
+    "Příkazový řádek pro skripty a AI agenty",
+    "Otevřený zdrojový kód pod licencí MIT, bez reklam a analytiky"
+  ],
+  "keywords": [
+    "prohlížeč",
+    "webový prohlížeč",
+    "internetový prohlížeč",
+    "svislé karty",
+    "blokování reklam",
+    "rozdělená obrazovka",
+    "správce karet"
+  ],
+  "licenseTerms": "OpenArc je svobodný software pod licencí MIT: https://github.com/levochkaa/OpenArc/blob/main/LICENSE",
+  "screenshots": [
+    {
+      "file": "spaces",
+      "title": "Vlastní prostor pro každou část života",
+      "detail": "Oblíbené, připnuté karty a složky zůstávají v postranním panelu"
+    },
+    {
+      "file": "split",
+      "title": "Dvě stránky vedle sebe",
+      "detail": "Rozdělené zobrazení spojí až čtyři stránky do jedné karty"
+    },
+    {
+      "file": "command",
+      "title": "Hledejte v kartách i na webu",
+      "detail": "Stiskněte Ctrl+T a najděte otevřenou kartu nebo začněte hledat"
+    },
+    {
+      "file": "work",
+      "title": "Víc místa pro stránku",
+      "detail": "Karty jsou v postranním panelu, takže weby mají celou výšku okna"
+    },
+    {
+      "file": "blocker",
+      "title": "Blokujte reklamy a sledovače",
+      "detail": "Vestavěný blokátor skrývá i bannery s cookies"
+    }
+  ]
+}

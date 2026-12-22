@@ -328,6 +328,33 @@ The app knows it runs from the package by its identity (`Desktop/openarc-native/
 To test a package without a certificate, turn on Developer Mode, unpack the `.msix` with `makeappx unpack` and
 register it with `Add-AppxPackage -Register AppxManifest.xml`.
 
+#### Store listing
+
+The listing is in every language of the interface: `script/msstore/listings/<language>.json` holds each one's
+description, short description, features, search terms, license line and screenshot captions. Keep the languages in step
+with `en-US.json`; `python3 script/msstore/check.py` compares them and checks the Store's length limits. The search terms
+name no other browser or company, and the Store rejects a description that does.
+
+Screenshots are 2880×1620 PNGs, five a language, in the App Store set's look. Take the captures from a copy of the
+Windows app with a demo profile of public sites, in the light appearance, once for each interface language (App Language
+takes effect in a new process): `spaces`, `split`, `command` (the command bar over a page), `work` and `blocker` (the site
+controls open). Crop the window's border away and put them in `raw/<language>/windows/<name>.png`. Then, from the
+repository root:
+
+```sh
+source script/xcode_env.sh
+mkdir -p .build/appstore .build/msstore
+xcrun swiftc -swift-version 6 -O script/appstore/compose.swift \
+  Sources/Browser/BrowserImageThumbnailer.swift -o .build/appstore/compose
+python3 script/msstore/listings.py captions .build/msstore/captions.json
+.build/appstore/compose .build/msstore/captions.json raw .build/msstore/OpenArcStore en-US de ja
+python3 script/msstore/listings.py import export.csv .build/msstore/OpenArcStore
+```
+
+`export.csv` is what Export listings gives in the submission, and `OpenArcStore` also needs the art every language shares:
+`poster.png` (1440×2160), `box.png` (2160×2160) and `hero.png` (1920×1080 or 3840×2160). Import listings ▸ Upload folder
+takes the finished folder and replaces the listing of every language in it.
+
 Submissions go through the Store submission API with a Microsoft Entra application of the account: `MSSTORE_TENANT_ID`,
 `MSSTORE_CLIENT_ID`, `MSSTORE_CLIENT_SECRET` and `MSSTORE_SELLER_ID` in the maintainer's environment. Microsoft's
 Store Developer CLI ([msstore-cli](https://github.com/microsoft/msstore-cli)) takes them through

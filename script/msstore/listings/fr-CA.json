@@ -1,0 +1,55 @@
+{
+  "description": "OpenArc est un navigateur gratuit à code source ouvert qui garde vos onglets dans une barre latérale et les classe par Espaces. Il est basé sur Chromium et ne comporte aucune publicité, aucun outil d’analyse et aucun rapport de plantage.\n\nESPACES\nGardez le travail, les voyages et tout le reste dans une seule fenêtre. Chaque Espace a ses propres onglets épinglés, ses dossiers et sa couleur, et peut avoir son propre profil.\n\nUNE BARRE LATÉRALE BIEN RANGÉE\nÉpinglez les sites que vous visitez souvent et regroupez-les dans des dossiers. Les onglets que vous ouvrez durant la journée s’accumulent en dessous; un clic sur « Effacer » et ils disparaissent. Masquez la barre latérale quand vous voulez toute la fenêtre pour la page.\n\nBARRE DE COMMANDES\nAppuyez sur Ctrl+T et écrivez. OpenArc cherche dans vos onglets ouverts, votre historique, vos signets et les commandes, et suggère des recherches Web avec le moteur de recherche que vous avez choisi.\n\nVUE FRACTIONNÉE\nPlacez jusqu’à quatre pages côte à côte ou l’une au-dessus de l’autre, et conservez le groupe dans un seul onglet.\n\nPEEK\nCliquez sur un lien en tenant la touche Shift enfoncée pour l’ouvrir dans une carte par-dessus la page. Appuyez sur Escape pour la fermer, ou conservez-la comme onglet.\n\nBLOQUEUR INTÉGRÉ\nLe bloqueur est activé par défaut et fonctionne sur votre PC. Il bloque les publicités et les traqueurs, et masque les bannières de cookies. Vous pouvez désactiver chacune des listes, ou arrêter le blocage pour un site en particulier.\n\nBOOSTS ET EXTENSIONS\nChangez les couleurs et les polices d’un site, et il aura la même apparence à votre prochaine visite. Si vous en voulez plus, ajoutez votre propre code CSS ou JavaScript. OpenArc accepte aussi les extensions Web.\n\nIMAGE DANS L’IMAGE\nQuand vous quittez un onglet où joue une vidéo, celle-ci se déplace dans une petite fenêtre. Retournez à l’onglet pour la remettre en place.\n\nSYNCHRONISATION FACULTATIVE\nConnectez-vous pour synchroniser vos Espaces, vos onglets et vos Boosts avec OpenArc sur vos autres appareils. L’historique, les mots de passe, les cookies et les données de sites Web ne sont jamais synchronisés. Sans compte, tout reste sur votre PC.\n\nPOUR LES DÉVELOPPEURS ET LES AGENTS\nLa commande openarc contrôle le navigateur à partir d’un terminal. Les scripts et les agents de programmation peuvent donc ouvrir des pages, les lire et remplir des formulaires dans leurs propres onglets en arrière-plan. OpenArc vous demande la permission avant de donner accès à un nouveau programme.\n\nCODE SOURCE OUVERT\nLe code source est publié sous licence MIT. Vous le trouverez sur openarcbrowser.app, où vous pouvez aussi contribuer.",
+  "shortDescription": "Un navigateur gratuit à code source ouvert, avec vos onglets dans une barre latérale. Classez-les par Espaces, trouvez tout avec Ctrl+T, lisez deux pages côte à côte et bloquez les publicités et les traqueurs. Aucune publicité, aucun outil d’analyse.",
+  "features": [
+    "Des Espaces avec leurs propres onglets épinglés, dossiers et couleur",
+    "Onglets, favoris et dossiers dans une barre latérale que vous pouvez masquer",
+    "Barre de commandes : Ctrl+T cherche dans les onglets, l’historique, les signets et les commandes",
+    "Vue fractionnée avec jusqu’à quatre pages",
+    "Peek : Shift+clic ouvre un lien dans une carte par-dessus la page",
+    "Bloqueur intégré contre les publicités, les traqueurs et les bannières de cookies",
+    "Boosts : modifiez les couleurs, les polices, le CSS et le JavaScript d’un site",
+    "Extensions Web",
+    "Image dans l’image quand vous quittez une vidéo en cours",
+    "Synchronisation facultative des Espaces, des onglets et des Boosts",
+    "Une ligne de commande pour les scripts et les agents d’IA",
+    "Code source ouvert sous licence MIT, sans publicité ni outil d’analyse"
+  ],
+  "keywords": [
+    "navigateur",
+    "navigateur web",
+    "navigateur internet",
+    "onglets verticaux",
+    "bloqueur de publicités",
+    "navigateur code source ouvert",
+    "gestion des onglets"
+  ],
+  "licenseTerms": "OpenArc est un logiciel libre offert sous licence MIT : https://github.com/levochkaa/OpenArc/blob/main/LICENSE",
+  "screenshots": [
+    {
+      "file": "spaces",
+      "title": "Un Espace pour chaque partie de votre vie",
+      "detail": "Les favoris, les onglets épinglés et les dossiers restent dans la barre latérale"
+    },
+    {
+      "file": "split",
+      "title": "Deux pages, côte à côte",
+      "detail": "La vue fractionnée place jusqu’à quatre pages dans un même onglet"
+    },
+    {
+      "file": "command",
+      "title": "Cherchez dans vos onglets et sur le Web",
+      "detail": "Appuyez sur Ctrl+T pour trouver un onglet ouvert ou lancer une recherche"
+    },
+    {
+      "file": "work",
+      "title": "De la place pour la page",
+      "detail": "Les onglets sont dans la barre latérale : les sites occupent toute la hauteur"
+    },
+    {
+      "file": "blocker",
+      "title": "Bloquez publicités et traqueurs",
+      "detail": "Le bloqueur intégré masque aussi les bannières de cookies"
+    }
+  ]
+}

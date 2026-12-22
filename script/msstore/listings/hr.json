@@ -1,0 +1,55 @@
+{
+  "description": "OpenArc je besplatan preglednik otvorenog koda koji kartice drži u bočnoj traci i razvrstava ih u prostore. Temelji se na Chromiumu i nema oglasa, analitike ni izvješća o rušenju.\n\nPROSTORI\nPosao, putovanja i sve ostalo u jednom prozoru. Svaki prostor ima svoje prikvačene kartice, mape i boju, a može imati i vlastiti profil.\n\nUREDNA BOČNA TRAKA\nPrikvačite stranice kojima se vraćate i grupirajte ih u mape. Kartice koje otvorite tijekom dana skupljaju se ispod, a gumb „Očisti” uklanja ih jednim klikom. Kad želite cijeli prozor za stranicu, sakrijte bočnu traku.\n\nNAREDBENA TRAKA\nPritisnite Ctrl+T i počnite tipkati. OpenArc pretražuje otvorene kartice, povijest, oznake i naredbe te predlaže upite za tražilicu koju odaberete.\n\nPODIJELJENI PRIKAZ\nPostavite do četiri stranice jednu uz drugu ili jednu ispod druge. Cijela skupina ostaje jedna kartica.\n\nPEEK\nKliknite vezu dok držite Shift i otvorit će se u okviru iznad stranice. Pritisnite Escape da biste ga zatvorili ili ga zadržite kao karticu.\n\nUGRAĐENI BLOKATOR\nBlokator je uključen prema zadanim postavkama i radi na vašem računalu. Blokira oglase i alate za praćenje te skriva obavijesti o kolačićima. Svaki popis možete isključiti, a možete i isključiti blokiranje za pojedino web-mjesto.\n\nPOJAČANJA I PROŠIRENJA\nPromijenite boje i fontove web-mjesta i izgledat će tako i kad ga sljedeći put posjetite. Želite više? Dodajte vlastiti CSS ili JavaScript. U OpenArcu rade i web-proširenja.\n\nSLIKA U SLICI\nKad napustite karticu na kojoj se reproducira videozapis, on prelazi u mali prozor. Vratite se na karticu i videozapis će opet biti na svojem mjestu.\n\nSINKRONIZACIJA PO ŽELJI\nPrijavite se da biste sinkronizirali prostore, kartice i pojačanja s OpenArcom na svojim drugim uređajima. Povijest, lozinke, kolačići i podaci web-mjesta nikad se ne sinkroniziraju. Bez računa sve ostaje na vašem računalu.\n\nZA PROGRAMERE I AGENTE\nNaredba openarc upravlja preglednikom iz terminala. Skripte i programerski agenti tako mogu otvarati stranice, čitati ih i ispunjavati obrasce u vlastitim karticama u pozadini. Prije nego što pusti novi program, OpenArc će vas pitati.\n\nOTVORENI KOD\nIzvorni kod objavljen je pod licencom MIT. Pronađite ga na openarcbrowser.app, gdje možete i pomoći u razvoju.",
+  "shortDescription": "Besplatan preglednik otvorenog koda s karticama u bočnoj traci. Razvrstajte ih u prostore, pronađite sve uz Ctrl+T, čitajte dvije stranice usporedno te blokirajte oglase i alate za praćenje. Bez oglasa i analitike.",
+  "features": [
+    "Prostori s vlastitim prikvačenim karticama, mapama i bojom",
+    "Kartice, favoriti i mape u bočnoj traci koju možete sakriti",
+    "Naredbena traka: Ctrl+T pretražuje kartice, povijest, oznake i naredbe",
+    "Podijeljeni prikaz s najviše četiri stranice",
+    "Peek: klik uz tipku Shift otvara vezu u okviru iznad stranice",
+    "Ugrađeni blokator oglasa, alata za praćenje i obavijesti o kolačićima",
+    "Pojačanja: promijenite boje, fontove, CSS i JavaScript web-mjesta",
+    "Web-proširenja",
+    "Slika u slici kad napustite karticu s videozapisom koji se reproducira",
+    "Sinkronizacija prostora, kartica i pojačanja po želji",
+    "Naredbeni redak za skripte i AI agente",
+    "Otvoreni kod pod licencom MIT, bez oglasa i analitike"
+  ],
+  "keywords": [
+    "preglednik",
+    "web preglednik",
+    "internetski preglednik",
+    "okomite kartice",
+    "blokiranje oglasa",
+    "podijeljeni zaslon",
+    "upravitelj kartica"
+  ],
+  "licenseTerms": "OpenArc je slobodan softver pod licencom MIT: https://github.com/levochkaa/OpenArc/blob/main/LICENSE",
+  "screenshots": [
+    {
+      "file": "spaces",
+      "title": "Prostor za svaki dio života",
+      "detail": "Favoriti, prikvačene kartice i mape ostaju u bočnoj traci"
+    },
+    {
+      "file": "split",
+      "title": "Dvije stranice, jedna uz drugu",
+      "detail": "Podijeljeni prikaz stavlja do četiri stranice u jednu karticu"
+    },
+    {
+      "file": "command",
+      "title": "Pretražujte kartice i web",
+      "detail": "Pritisnite Ctrl+T da biste pronašli otvorenu karticu ili počeli pretraživati"
+    },
+    {
+      "file": "work",
+      "title": "Više mjesta za stranicu",
+      "detail": "Kartice su u bočnoj traci, pa stranice dobivaju punu visinu prozora"
+    },
+    {
+      "file": "blocker",
+      "title": "Blokirajte oglase i praćenje",
+      "detail": "Ugrađeni blokator skriva i obavijesti o kolačićima"
+    }
+  ]
+}

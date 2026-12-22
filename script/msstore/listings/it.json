@@ -1,0 +1,55 @@
+{
+  "description": "OpenArc è un browser gratuito e open source che tiene le schede in una barra laterale e le organizza in Spazi. È basato su Chromium e non ha pubblicità, strumenti di analisi né segnalazioni di arresto anomalo.\n\nSPAZI\nTieni il lavoro, i viaggi e tutto il resto in un’unica finestra. Ogni Spazio ha le sue schede bloccate, le sue cartelle e il suo colore, e può avere anche un profilo tutto suo.\n\nUNA BARRA LATERALE SEMPRE IN ORDINE\nBlocca le schede dei siti che visiti spesso e raggruppale in cartelle. Le schede che apri durante la giornata si raccolgono più in basso: un clic su “Cancella” e spariscono. Nascondi la barra laterale quando vuoi tutta la finestra per la pagina.\n\nBARRA DEI COMANDI\nPremi Ctrl+T e scrivi. OpenArc cerca tra schede aperte, cronologia, segnalibri e comandi, e suggerisce ricerche sul web con il motore di ricerca che preferisci.\n\nVISTA DIVISA\nDisponi fino a quattro pagine affiancate o una sopra l’altra e tieni il gruppo in un’unica scheda.\n\nPEEK\nFai clic su un link tenendo premuto Shift per aprirlo in un riquadro sopra la pagina. Premi Escape per chiuderlo, oppure tienilo come scheda.\n\nBLOCCO INTEGRATO\nIl blocco è attivo fin dall’inizio e funziona sul tuo PC. Ferma annunci e tracker e nasconde i banner dei cookie. Puoi disattivare ogni singola lista oppure togliere il blocco per un sito.\n\nPOTENZIAMENTI ED ESTENSIONI\nCambia i colori e i caratteri di un sito e lo ritroverai così alla prossima visita. Se vuoi di più, aggiungi il tuo CSS o JavaScript. OpenArc supporta anche le estensioni web.\n\nIMMAGINE NELL’IMMAGINE\nSe lasci una scheda mentre un video è in riproduzione, il video passa in una piccola finestra. Torna alla scheda per rimetterlo al suo posto.\n\nSINCRONIZZAZIONE FACOLTATIVA\nAccedi per sincronizzare Spazi, schede e Potenziamenti con OpenArc sugli altri tuoi dispositivi. Cronologia, password, cookie e dati dei siti web non vengono mai sincronizzati. Senza un account, tutto resta sul tuo PC.\n\nPER SVILUPPATORI E AGENTI\nIl comando openarc controlla il browser dal terminale: script e agenti di programmazione possono aprire pagine, leggerle e compilare moduli in schede proprie, in background. OpenArc ti chiede conferma prima di far entrare un nuovo programma.\n\nOPEN SOURCE\nIl codice sorgente è pubblicato con licenza MIT. Lo trovi su openarcbrowser.app, dove puoi anche contribuire.",
+  "shortDescription": "Un browser gratuito e open source con le schede in una barra laterale. Organizzale in Spazi, trova tutto con Ctrl+T, leggi due pagine affiancate e blocca annunci e tracker. Senza pubblicità né strumenti di analisi.",
+  "features": [
+    "Spazi con schede bloccate, cartelle e colore propri",
+    "Schede, preferiti e cartelle in una barra laterale che puoi nascondere",
+    "Barra dei comandi: Ctrl+T cerca tra schede, cronologia, segnalibri e comandi",
+    "Vista divisa con un massimo di quattro pagine",
+    "Peek: Shift+clic apre un link in un riquadro sopra la pagina",
+    "Blocco integrato di annunci, tracker e banner dei cookie",
+    "Potenziamenti: cambia colori, caratteri, CSS e JavaScript di un sito",
+    "Estensioni web",
+    "Immagine nell’immagine quando lasci un video in riproduzione",
+    "Sincronizzazione facoltativa di Spazi, schede e Potenziamenti",
+    "Una riga di comando per script e agenti IA",
+    "Open source con licenza MIT, senza pubblicità né strumenti di analisi"
+  ],
+  "keywords": [
+    "browser",
+    "browser web",
+    "browser internet",
+    "schede verticali",
+    "blocco pubblicità",
+    "browser open source",
+    "schermo diviso"
+  ],
+  "licenseTerms": "OpenArc è software libero con licenza MIT: https://github.com/levochkaa/OpenArc/blob/main/LICENSE",
+  "screenshots": [
+    {
+      "file": "spaces",
+      "title": "Uno Spazio per ogni parte della tua vita",
+      "detail": "Preferiti, schede bloccate e cartelle restano nella barra laterale"
+    },
+    {
+      "file": "split",
+      "title": "Due pagine, una accanto all’altra",
+      "detail": "La vista divisa riunisce fino a quattro pagine in una scheda"
+    },
+    {
+      "file": "command",
+      "title": "Cerca tra le schede e sul web",
+      "detail": "Premi Ctrl+T per trovare una scheda aperta o avviare una ricerca"
+    },
+    {
+      "file": "work",
+      "title": "Più spazio alla pagina",
+      "detail": "Le schede stanno nella barra laterale e i siti usano tutta l’altezza"
+    },
+    {
+      "file": "blocker",
+      "title": "Blocca annunci e tracker",
+      "detail": "Il blocco integrato nasconde anche i banner dei cookie"
+    }
+  ]
+}
