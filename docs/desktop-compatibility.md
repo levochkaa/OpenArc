@@ -1399,3 +1399,22 @@ Only Settings should add a toplevel. Opening a popover must leave the
 browser rectangle unchanged. Check the first pointer entry directly
 over the bell since moving across a different button first can mask
 a stale hover inherited from the parent.
+
+### OpenArc 0.6.0 (40) release checks · 22 December 2026
+
+These checks cover [v0.6.0-40](https://github.com/levochkaa/OpenArc/releases/tag/v0.6.0-40).
+The local release report in `research/launch-060/runs.json` records individual observations
+from screenshots, package checks and logs. Generate its CSV with the command above.
+The Windows ARM64 guest ran on Apple silicon. The Linux processes ran on x86_64 under
+WSL2, with virtual displays and software composition.
+
+| Environment | Action | Result |
+| --- | --- | --- |
+| macOS 26.7.1 arm64, isolated Chromium | Install Google Docs Offline, check the heading and the confirmation, then return to the store | The heading and actions fit. The confirmation stays onscreen but still names Chromium. The store removal button names OpenArc. |
+| macOS arm64, Chromium, background test | Request an extension popup via `action.openPopup()` | Failed with `Could not find an active browser window`. 1Password opened from its toolbar icon. Unlocking a locked vault from a password field was not verified. |
+| macOS Universal | Verify four disk images, signed apps and update enclosures | Both CPU slices in the launcher and desktop library. No Intel execution in this run. |
+| Windows 11 x64, native, Chromium | Launch the signed payload on a fresh test profile, inspect the Command Bar and press Ctrl+T | Search was already open. Ctrl+T dismissed it. The black surround seen with PrintWindow was absent in the DWM capture. The executable hash stayed unchanged. |
+| Windows 11 ARM64, QEMU/HVF, Chromium | Install silently, update with the same installer, open a local HTML file via OpenArcHTML, reload, quit and uninstall | All 487 files matched on each install. Script output changed on reload. Quit and uninstall returned zero. The profile and an untracked file survived. No upgrade from an older version in this run. |
+| Windows trust, x64 host | Check each installer's executable files and libraries, including its uninstaller | Windows accepted 115/115 x64 and 21/21 ARM64 files. Certum signed and timestamped 107 and 18 respectively. Dependencies retained their valid signatures. |
+| Ubuntu 22.04.5 x86_64, Xvfb, extracted AppImage | Open `openarc://settings/help` through Ctrl+L | The About page showed OpenArc 0.6.0. |
+| Ubuntu 22.04.5 x86_64, Sway headless, pixman | Click New Tab, press Escape, then Ctrl+T with the mixed display environment | The compositor reported xdg_shell. Both inputs opened search and the process stayed alive. This does not cover a physical GPU. |
