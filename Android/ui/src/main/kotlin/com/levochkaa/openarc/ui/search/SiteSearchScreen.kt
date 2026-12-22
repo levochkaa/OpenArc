@@ -1,14 +1,130 @@
 package com.levochkaa.openarc.ui.search
 
 import android.content.Context
+import android.text.InputType
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
+import com.levochkaa.openarc.ui.kit.BarAction
 import com.levochkaa.openarc.ui.kit.ListBuilder
+import com.levochkaa.openarc.ui.kit.ListRow
 import com.levochkaa.openarc.ui.kit.ListScreen
+import com.levochkaa.openarc.ui.kit.SwipeAction
+import java.text.Collator
+import java.util.UUID
+import uniffi.openarc_core.CoreSiteSearch
+import uniffi.openarc_core.coreSiteSearchNormalizedKeyword
 
 /** The sites the field searches by a shortcut. */
 class SiteSearchScreen(context: Context, private val shell: Shell) : ListScreen(context) {
     override val title: CharSequence = context.getString(R.string.browser_settings_site_search)
 
-    override fun ListBuilder.build() {}
+    private val searches = shell.services.siteSearches
+    private var filter = ""
+
+    override fun onShow() {
+        // The editor below this screen saved, or an account sent its sites.
+        reload()
+    }
+
+    override fun ListBuilder.build() {
+        section("switch", footer = context.getString(R.string.type_a_shortcut_then_tap_the_site_or_press_space_twice)) {
+            add(ListRow.Switch("on", title, isOn = !searches.isDisabled.value) { searches.isDisabled.value = !it })
+            add(
+                ListRow.Item(
+                    "restore", context.getString(R.string.browser_settings_site_search_restore_defaults),
+                    symbol = "arrow.counterclockwise", role = ListRow.Role.ACTION, isEnabled = searches.hidden.value.isNotEmpty(),
+                ) {
+                    searches.hidden.value = emptySet()
+                    reload()
+                },
+            )
+        }
+        section("filter") {
+            add(
+                ListRow.Field("filter", context.getString(R.string.search), filter, inputType = PLAIN) {
+                    filter = it.trim()
+                    reload()
+                },
+            )
+        }
+        section("custom", footer = context.getString(R.string.custom_sites_sync_across_your_devices_with_your_openarc_account)) {
+            add(
+                ListRow.Item(
+                    "add", context.getString(R.string.browser_settings_site_search_add), symbol = "plus", role = ListRow.Role.ACTION,
+                ) { push(SiteSearchEditor(context, shell, null, isCustom = false)) },
+            )
+            val names = Collator.getInstance()
+            for (site in searches.custom.value.sortedWith(compareBy(names) { it.name }).filter(::matches)) {
+                add(row(site, isCustom = true) { searches.remove(site) })
+            }
+        }
+        val builtIns = searches.builtIns().filter(::matches)
+        if (builtIns.isNotEmpty()) section("built-in") {
+            for (site in builtIns) add(row(site, isCustom = false) { searches.hidden.value += site.keyword })
+        }
+    }
+
+    private fun matches(site: CoreSiteSearch) =
+        site.name.contains(filter, ignoreCase = true) || site.keyword.contains(filter, ignoreCase = true)
+
+    private fun row(site: CoreSiteSearch, isCustom: Boolean, remove: () -> Unit) = ListRow.Item(
+        (if (isCustom) "custom:" else "built-in:") + site.id, site.name, value = site.keyword, accessory = ListRow.Accessory.CHEVRON,
+        titleLines = 1,
+        swipe = listOf(
+            SwipeAction(context.getString(R.string.browser_settings_site_search_remove), "trash", isDestructive = true) {
+                remove()
+                reload()
+            },
+        ),
+    ) { push(SiteSearchEditor(context, shell, site, isCustom)) }
+
+    internal companion object {
+        const val PLAIN = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+    }
+}
+
+/** A new site, one of the person's own, or a built-in one, which saves as their own in its place. */
+private class SiteSearchEditor(context: Context, shell: Shell, private val original: CoreSiteSearch?, private val isCustom: Boolean) :
+    ListScreen(context) {
+    override val title: CharSequence = original?.name ?: context.getString(R.string.browser_settings_site_search_add)
+
+    private val searches = shell.services.siteSearches
+    private var name = original?.name.orEmpty()
+    private var keyword = original?.keyword.orEmpty()
+    private var url = original?.urlTemplate.orEmpty()
+
+    /** Another site's shortcut would hide that site. */
+    private val taken = (searches.custom.value + searches.builtIns()).filter { it.id != original?.id }
+        .mapTo(HashSet()) { coreSiteSearchNormalizedKeyword(it.keyword) }
+
+    private val canSave: Boolean
+        get() = name.isNotBlank() && coreSiteSearchNormalizedKeyword(keyword) !in taken && searches.isUsable(keyword.trim(), url.trim())
+
+    override val actions: List<BarAction>
+        get() = listOf(BarAction(context.getString(R.string.save), isProminent = true, isEnabled = canSave) { save() })
+
+    override fun ListBuilder.build() {
+        section(
+            "site", footer = context.getString(R.string.use_a_unique_shortcut_without_spaces_and_replace_the_query_in_the_url_wi),
+        ) {
+            add(field("name", R.string.browser_settings_site_search_name, name, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS, original == null) { name = it })
+            add(field("keyword", R.string.browser_settings_site_search_keyword, keyword, SiteSearchScreen.PLAIN) { keyword = it })
+            add(field("url", R.string.browser_settings_site_search_url, url, SiteSearchScreen.PLAIN or InputType.TYPE_TEXT_VARIATION_URI) { url = it })
+        }
+    }
+
+    private fun field(id: String, hint: Int, text: String, type: Int, takesFocus: Boolean = false, onChange: (String) -> Unit) =
+        ListRow.Field(
+            id, context.getString(hint), text, inputType = type, takesFocus = takesFocus,
+            onSubmit = { if (canSave) save() },
+        ) {
+            onChange(it)
+            updateBar()
+        }
+
+    private fun save() {
+        val id = original?.id?.takeIf { isCustom } ?: UUID.randomUUID().toString().uppercase()
+        searches.save(CoreSiteSearch(id, name.trim(), coreSiteSearchNormalizedKeyword(keyword), url.trim(), original?.colorHex))
+        pop()
+    }
 }

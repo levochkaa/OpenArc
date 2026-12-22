@@ -1,5 +1,6 @@
 package com.levochkaa.openarc.data.search
 
+import androidx.core.content.edit
 import com.levochkaa.openarc.data.SearchCandidate
 import com.levochkaa.openarc.data.Settings
 import uniffi.openarc_core.CoreSearchRowKind
@@ -33,6 +34,9 @@ data class SearchSuggestions(
 
         /** Searches one site. */
         data class Site(val url: String, val site: CoreSiteSearch) : Kind
+
+        /** Goes on to search [site] alone. */
+        data class Offer(val site: CoreSiteSearch) : Kind
     }
 
     companion object {
@@ -66,20 +70,20 @@ data class SearchSuggestions(
 }
 
 /** Pages the person took out of the suggestions; they stay out, completion included. */
-class RemovedSuggestions(settings: Settings) {
-    private val saved = settings.text("BrowserMobileRemovedSuggestions", "")
-
+class RemovedSuggestions(private val settings: Settings) {
     /** Whether [url] was removed. */
     operator fun contains(url: String): Boolean = url in urls()
 
     /** Keeps [url] out of the suggestions from now on. */
     fun remove(url: String) {
-        saved.value = (urls() - url + url).takeLast(LIMIT).joinToString("\n")
+        settings.preferences.edit { putString(KEY, (urls() - url + url).takeLast(LIMIT).joinToString("\n")) }
     }
 
-    private fun urls() = saved.value.split('\n').filter { it.isNotEmpty() }
+    /** Read each time: the panel removes what the workspace lists. */
+    private fun urls() = settings.preferences.getString(KEY, null).orEmpty().split('\n').filter { it.isNotEmpty() }
 
     private companion object {
+        const val KEY = "BrowserMobileRemovedSuggestions"
         const val LIMIT = 500
     }
 }
