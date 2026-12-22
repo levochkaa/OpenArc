@@ -3,6 +3,7 @@ package com.levochkaa.openarc.ui.kit
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.VelocityTracker
@@ -100,7 +101,9 @@ class Sheet(
     private var isClosing = false
     private var isShown = false
     private var edges = WindowEdges()
-    private var pushMotion: SpringValue? = null
+
+    /** The page of each screen, first one lowest. */
+    private val stack = mutableListOf<Page>()
 
     /** How far the card is below its place, in pixels. */
     private val offset = SpringValue { place(it) }
@@ -125,7 +128,7 @@ class Sheet(
         }
         root.sheet = this
         screens += root
-        pages.addView(root.view, frame())
+        addPage(root)
         updateBar(root)
     }
 
@@ -196,15 +199,39 @@ class Sheet(
 
     // Screens
 
+    /** A screen with the sheet's color behind it: two of them pass over each other when one is pushed or popped. */
+    private inner class Page(val screen: Screen) : FrameLayout(card.context) {
+        init {
+            themed { setBackgroundColor(screens.first().background ?: it.groupedBackground) }
+            foreground = ColorDrawable(Color.BLACK).apply { alpha = 0 }
+            addView(screen.view, frame())
+        }
+
+        /** [share] of the way under the page above, 0 to 1. */
+        fun setCovered(share: Float) {
+            translationX = -direction * pages.width * share / 3
+            foreground.alpha = (255 * 0.1f * share).roundToInt()
+        }
+    }
+
+    private val direction: Int get() = if (isRtl) -1 else 1
+
+    private fun addPage(screen: Screen): Page = Page(screen).also {
+        stack += it
+        pages.addView(it, frame())
+    }
+
     fun push(screen: Screen) {
+        finishMove()
         val from = topScreen
         screen.sheet = this
         screens += screen
-        pages.addView(screen.view, frame())
+        val page = addPage(screen)
         from.onHide()
         screen.view.setPadding(0, bar.contentHeight, 0, if (isCard) 0 else edges.bottom)
         updateBar(screen)
-        move(from.view, screen.view, forward = true)
+        val below = stack[stack.lastIndex - 1]
+        move(page, below, from = 1f, to = 0f) { below.isVisible = false }
         screen.onShow()
         ViewCompat.setAccessibilityPaneTitle(card, screen.title)
     }
@@ -214,36 +241,54 @@ class Sheet(
             dismiss()
             return
         }
-        val from = screens.removeAt(screens.lastIndex)
-        from.onHide()
+        // Back's pull goes on from where the finger left it.
+        val from = if (isPulled) motionShare else 0f
+        finishMove()
+        val page = stack.removeAt(stack.lastIndex)
+        screens.removeAt(screens.lastIndex).onHide()
         window.hideKeyboard()
         updateBar(topScreen)
-        move(from.view, topScreen.view, forward = false)
+        move(page, stack.last(), from, to = 1f) {
+            pages.removeView(page)
+            page.removeAllViews()
+        }
         topScreen.onShow()
+        ViewCompat.setAccessibilityPaneTitle(card, topScreen.title)
     }
 
-    private fun move(from: View, to: View, forward: Boolean) {
-        pushMotion?.stop()
-        val direction = (if (forward) 1 else -1) * if (isRtl) -1 else 1
-        val distance = pages.width.toFloat()
-        to.isVisible = true
-        if (forward) to.bringToFront() else from.bringToFront()
-        pushMotion = SpringValue(0f) { share ->
-            // The one below moves a third of the way, as a navigation stack does.
-            if (forward) {
-                to.translationX = distance * direction * (1 - share)
-                from.translationX = -distance * direction * share / 3
-            } else {
-                from.translationX = -distance * direction * share
-                to.translationX = distance * direction * (1 - share) / 3
-            }
-        }.also {
-            it.snapTo(0f)
-            it.animateTo(1f, PUSH, threshold = 0.001f) {
-                from.translationX = 0f
-                if (forward) from.isVisible = false else pages.removeView(from)
-            }
+    /** How far the upper page is off to the side: 0 is in its place and 1 out of the sheet. */
+    private var motionShare = 0f
+    private var motion: SpringValue? = null
+    private var endMove: (() -> Unit)? = null
+
+    /** The finger of Back holds the top page, or has just let go of it. */
+    private var isPulled = false
+
+    private fun place(upper: Page, lower: Page, share: Float) {
+        motionShare = share
+        upper.translationX = direction * pages.width * share
+        lower.setCovered(1 - share)
+    }
+
+    private fun move(upper: Page, lower: Page, from: Float, to: Float, onEnd: () -> Unit) {
+        lower.isVisible = true
+        val end = {
+            motion = null
+            endMove = null
+            isPulled = false
+            place(upper, lower, to)
+            onEnd()
         }
+        endMove = end
+        motion = SpringValue(from) { place(upper, lower, it) }.also {
+            it.snapTo(from)
+            it.animateTo(to, PUSH, threshold = 0.001f, onEnd = end)
+        }
+    }
+
+    private fun finishMove() {
+        motion?.stop()
+        endMove?.invoke()
     }
 
     internal fun updateBar(screen: Screen) {
@@ -288,8 +333,16 @@ class Sheet(
     override fun onBackProgress(progress: Float?) {
         val share = progress ?: 0f
         if (screens.size > 1) {
-            topScreen.view.translationX = (if (isRtl) -1 else 1) * pages.width * 0.12f * share
-            screens[screens.lastIndex - 1].view.isVisible = share > 0f
+            val below = stack[stack.lastIndex - 1]
+            if (progress != null) {
+                if (!isPulled) finishMove()
+                isPulled = true
+                motion?.stop()
+                below.isVisible = true
+                place(stack.last(), below, 0.12f * share)
+            } else if (isPulled) {
+                move(stack.last(), below, motionShare, to = 0f) { below.isVisible = false }
+            }
         } else if (!isClosing && isShown) {
             offset.snapTo(restOffset + dp(56f) * share)
         }
