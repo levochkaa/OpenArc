@@ -44,6 +44,9 @@ class WindowView(context: Context) : FrameLayout(context) {
     }
 
     val content = GlassBackdrop(context)
+
+    /** The shell's own controls between the content and the overlays: glass over [content] cannot be inside it. */
+    val chrome = FrameLayout(context)
     private val overlays = mutableListOf<Overlay>()
     private val layer = FrameLayout(context)
 
@@ -79,6 +82,7 @@ class WindowView(context: Context) : FrameLayout(context) {
 
     init {
         addView(content, frame())
+        addView(chrome, frame())
         addView(layer, frame())
         addView(top, frame())
         context.activity.window.decorView.setTag(R.id.kit_window, this)
@@ -161,6 +165,7 @@ class WindowView(context: Context) : FrameLayout(context) {
         val hidden = if (overlays.isEmpty()) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         content.importantForAccessibility = hidden
+        chrome.importantForAccessibility = hidden
         overlays.forEachIndexed { index, overlay ->
             overlay.view.importantForAccessibility = if (index == overlays.lastIndex) {
                 View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
