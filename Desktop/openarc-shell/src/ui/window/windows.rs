@@ -1533,7 +1533,11 @@ fn route(event: PageEvent, cx: &mut App) {
     run_loaded_userscripts(&event, cx);
     #[cfg(target_os = "linux")]
     if let PageEvent::Closed(page) = &event {
-        openarc_native::PageHolder::page_closed(*page);
+        if crate::engine::ladybird_host::released_window(*page) {
+            openarc_native::PageHolder::page_closed(*page);
+        } else {
+            openarc_native::PageHolder::page_closing(*page);
+        }
     }
     if let PageEvent::Closed(page) = &event
         && cx.has_global::<Windows>()

@@ -281,6 +281,10 @@ loop in the host, with its helpers (WebContent, RequestServer, Compositor …) a
   prompts, dialogs, downloads, fullscreen, find results, sound, kept shortcuts, the clipboard and a web sign-in's
   callback. A thread writes, another reads; the main thread handles what it read. The host ends when the shell's end
   closes, and Ladybird's helpers with it.
+- **Closing a page on Linux.** `close_requested` is the page's `window.close()`: the shell answers with `close`. The
+  host answers every `close` with `closed` after `XSync`, and says `confirms_close` in its ready message. Only then
+  may the shell destroy the page's holder: the child inside belongs to another X connection, and a `BadWindow` ends
+  the host. With an older host the holders stay until its process ends.
 - **What the pages do**, as the Mac's Ladybird pages: the app's `openarc://` pages (Ladybird's settings under
   `openarc://settings`, the core's internal pages from the shell, which hands the HTML over), the site's Boost and the
   userscripts once loaded, scripts and the agent socket's `Runtime.evaluate` as console input (the same wrapper and

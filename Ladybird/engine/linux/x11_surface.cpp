@@ -7,6 +7,7 @@
 #include <X11/XKBlib.h>
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
+#include <X11/Xproto.h>
 #include <X11/Xutil.h>
 #include <X11/cursorfont.h>
 #include <xkbcommon/xkbcommon.h>
@@ -62,6 +63,21 @@ struct LastClick {
 };
 static LastClick s_last_click;
 
+static XErrorHandler s_previous_error_handler;
+
+static int handle_x_error(Display* display, XErrorEvent* error)
+{
+    // The server can remove our window with its parent, before a queued paint or destroy.
+    // During a move the window can also become unviewable just before XSetInputFocus.
+    if (display == s_display) {
+        if ((error->error_code == BadWindow || error->error_code == BadDrawable) && s_windows.contains(error->resourceid))
+            return 0;
+        if (error->error_code == BadMatch && error->request_code == X_SetInputFocus)
+            return 0;
+    }
+    return s_previous_error_handler(display, error);
+}
+
 bool open_display()
 {
     if (s_display)
@@ -69,6 +85,7 @@ bool open_display()
     s_display = XOpenDisplay(nullptr);
     if (!s_display)
         return false;
+    s_previous_error_handler = XSetErrorHandler(handle_x_error);
     // Held keys repeat as presses alone, so a press of a key already down is a repeat.
     XkbSetDetectableAutoRepeat(s_display, True, nullptr);
     // The input method in $XMODIFIERS (ibus, fcitx), as the shell's own fields take it.
@@ -149,10 +166,11 @@ void destroy_window(std::uint64_t window)
             XFreeCursor(s_display, it->second.cursor);
         if (it->second.ic)
             XDestroyIC(it->second.ic);
-        s_windows.erase(it);
     }
     XDestroyWindow(s_display, static_cast<Window>(window));
-    XFlush(s_display);
+    // The shell destroys the parent on its own connection once it hears of this: the server must be done here first.
+    XSync(s_display, False);
+    s_windows.erase(static_cast<Window>(window));
 }
 
 void set_bounds(std::uint64_t window, int x, int y, int width, int height)

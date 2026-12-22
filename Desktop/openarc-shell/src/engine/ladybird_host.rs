@@ -8,7 +8,7 @@
 
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     ffi::c_void,
     io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
@@ -128,6 +128,8 @@ struct Host {
     next_page: Cell<u64>,
     next_request: Cell<u64>,
     history_supported: Cell<bool>,
+    /// Whether the host answers `close` with `closed`, once the page's X11 window is gone from the server.
+    confirms_close: Cell<bool>,
     created_private_page: Cell<bool>,
     texts: RefCell<HashMap<u64, TextDone>>,
     pictures: RefCell<HashMap<u64, BytesDone>>,
@@ -136,6 +138,8 @@ struct Host {
     #[cfg(target_os = "linux")]
     frames: RefCell<HashMap<u64, FrameDone>>,
     pages: RefCell<HashMap<PageId, PageState>>,
+    /// Pages closed by the shell that have not yet received `closed` from the host.
+    closing: RefCell<HashSet<PageId>>,
     /// The key each permission prompt's answer holds for (its kind and site).
     prompts: RefCell<HashMap<u64, String>>,
     /// Pages the host opened (`window.open`), until the shell places them.
@@ -144,6 +148,8 @@ struct Host {
 
 thread_local! {
     static HOST: RefCell<Option<Rc<Host>>> = const { RefCell::new(None) };
+    /// Only a confirmed exit makes it safe to retire surfaces closed after a host crash.
+    static EXITED_EVENTS: RefCell<Option<async_channel::Sender<PageEvent>>> = const { RefCell::new(None) };
     /// Where a web sign-in's end (`openarc-auth://…`) goes.
     static SIGN_IN: RefCell<Option<Rc<dyn Fn(PageId, &str)>>> = const { RefCell::new(None) };
     /// Both passes of the shell's shortcuts, for the next host process.
@@ -157,6 +163,13 @@ fn host() -> Option<Rc<Host>> {
 /// Where a web sign-in's callback goes (the account settings' handler), as Chrome's pages hand it over.
 pub fn set_sign_in_callback(handler: impl Fn(PageId, &str) + 'static) {
     SIGN_IN.with_borrow_mut(|slot| *slot = Some(Rc::new(handler)));
+}
+
+/// Whether [`PageEvent::Closed`] of `page` means its X11 window is gone. An older Ladybird host only asks to close:
+/// the holders of its pages stay until its process ends.
+#[cfg(target_os = "linux")]
+pub fn released_window(page: PageId) -> bool {
+    page & PAGE_TAG == 0 || host().is_some_and(|host| host.confirms_close.get())
 }
 
 fn send(value: Value) {
@@ -269,6 +282,7 @@ pub fn start(data: &Path, args: &[String], events: async_channel::Sender<PageEve
             sender.try_send(Reply::Event(json!({ "e": "gone" }))).ok();
         })
         .ok();
+    EXITED_EVENTS.take();
     let host = Rc::new(Host {
         commands,
         child: RefCell::new(Some(child)),
@@ -276,6 +290,7 @@ pub fn start(data: &Path, args: &[String], events: async_channel::Sender<PageEve
         next_page: Cell::new(0),
         next_request: Cell::new(0),
         history_supported: Cell::new(false),
+        confirms_close: Cell::new(false),
         created_private_page: Cell::new(false),
         texts: RefCell::new(HashMap::new()),
         pictures: RefCell::new(HashMap::new()),
@@ -284,6 +299,7 @@ pub fn start(data: &Path, args: &[String], events: async_channel::Sender<PageEve
         #[cfg(target_os = "linux")]
         frames: RefCell::new(HashMap::new()),
         pages: RefCell::new(HashMap::new()),
+        closing: RefCell::new(HashSet::new()),
         prompts: RefCell::new(HashMap::new()),
         opened: RefCell::new(Vec::new()),
     });
@@ -716,6 +732,7 @@ pub fn dispatch(message: Value, cx: &mut gpui::App) {
         "ready" => {
             // Older hosts silently ignore unknown commands.
             host.history_supported.set(flag("history"));
+            host.confirms_close.set(flag("confirms_close"));
             #[cfg(target_os = "linux")]
             {
                 host.offscreen.set(flag("offscreen"));
@@ -751,8 +768,15 @@ pub fn dispatch(message: Value, cx: &mut gpui::App) {
             for (_, done) in host.frames.take() {
                 done(None);
             }
-            if let Some(mut child) = host.child.borrow_mut().take() {
-                child.wait().ok();
+            if let Some(mut child) = host.child.borrow_mut().take()
+                && child.wait().is_ok()
+            {
+                EXITED_EVENTS.set(Some(host.events.clone()));
+                #[cfg(target_os = "linux")]
+                openarc_native::PageHolder::engine_ended(PAGE_TAG);
+                for page in host.closing.borrow_mut().drain() {
+                    host.event(PageEvent::Closed(page));
+                }
             }
         }
         "console" | "history" => {
@@ -838,7 +862,22 @@ pub fn dispatch(message: Value, cx: &mut gpui::App) {
             }
         }
         "focused" => host.event(PageEvent::Focused(page)),
-        "close_requested" => host.event(PageEvent::Closed(page)),
+        // `window.close()` only asks: the page is alive. It stays in `pages` until `closed`, so the windows hear
+        // of it if the host ends first.
+        "close_requested" if host.confirms_close.get() => host.send(json!({ "c": "close", "page": page })),
+        "close_requested" => {
+            host.send(json!({ "c": "close", "page": page }));
+            host.pages.borrow_mut().remove(&page);
+            host.opened.borrow_mut().retain(|opened| *opened != page);
+            host.event(PageEvent::Closed(page));
+        }
+        // The holder goes when the windows' queue reaches this event: `Opened` may still wait there.
+        "closed" => {
+            host.pages.borrow_mut().remove(&page);
+            host.closing.borrow_mut().remove(&page);
+            host.opened.borrow_mut().retain(|opened| *opened != page);
+            host.event(PageEvent::Closed(page));
+        }
         "crashed" => host.event(PageEvent::RenderProcessGone { page, status: number("status") as i32 }),
         "permission" => {
             let prompt = message.get("prompt").and_then(Value::as_u64).unwrap_or_default();
@@ -1309,10 +1348,17 @@ impl PageEngine for LadybirdHostEngine {
     }
 
     fn close(&self, page: PageId) {
-        send(json!({ "c": "close", "page": page }));
         if let Some(host) = host() {
+            host.send(json!({ "c": "close", "page": page }));
             host.pages.borrow_mut().remove(&page);
             host.opened.borrow_mut().retain(|opened| *opened != page);
+            host.closing.borrow_mut().insert(page);
+        } else {
+            EXITED_EVENTS.with_borrow(|events| {
+                if let Some(events) = events {
+                    events.try_send(PageEvent::Closed(page)).ok();
+                }
+            });
         }
     }
 

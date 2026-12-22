@@ -329,25 +329,46 @@ pub fn control_down() -> Option<bool> {
 /// Every corner of a holder ([`PageHolder::place_rounding`]).
 pub const ALL_CORNERS: i32 = 1 | 2 | 4 | 8;
 
+#[derive(Default)]
+struct TrackedPage {
+    holders: Vec<u64>,
+    /// True after an unconfirmed close arrived: forbid reparenting while keeping holders until exit.
+    closing: bool,
+}
+
 /// A page may finish closing before or after its native window. Keep detached holders
 /// until both are gone. Empty entries represent live pages whose holder is still attached.
 #[derive(Default)]
-struct DetachedHolders(std::collections::HashMap<u64, Vec<u64>>);
+struct DetachedHolders(std::collections::HashMap<u64, TrackedPage>);
 
 impl DetachedHolders {
     fn track(&mut self, page: u64) {
         self.0.entry(page).or_default();
     }
 
+    fn is_live(&self, page: u64) -> bool {
+        self.0.get(&page).is_some_and(|entry| !entry.closing)
+    }
+
+    fn mark_closing(&mut self, page: u64) {
+        if let Some(entry) = self.0.get_mut(&page) {
+            entry.closing = true;
+        }
+    }
+
     /// False means the engine already confirmed closure, so the caller can destroy the holder.
     fn detach(&mut self, page: u64, holder: u64) -> bool {
-        let Some(ids) = self.0.get_mut(&page) else { return false };
-        ids.push(holder);
+        let Some(entry) = self.0.get_mut(&page) else { return false };
+        entry.holders.push(holder);
         true
     }
 
     fn closed(&mut self, page: u64) -> Vec<u64> {
-        self.0.remove(&page).unwrap_or_default()
+        self.0.remove(&page).map(|entry| entry.holders).unwrap_or_default()
+    }
+
+    fn engine_ended(&mut self, tag: u64) -> Vec<u64> {
+        self.0.extract_if(|page, _| page & tag != 0).flat_map(|(_, entry)| entry.holders).collect()
     }
 }
 
@@ -369,6 +390,24 @@ fn release_waits_for_the_right_page_and_handles_both_close_orders() {
     assert_eq!(holders.closed(4), [11, 12]);
     assert!(holders.closed(4).is_empty());
     assert!(holders.0.is_empty());
+}
+
+#[test]
+fn an_ended_engine_frees_only_its_own_holders() {
+    const TAG: u64 = 2 << 40;
+    let mut holders = DetachedHolders::default();
+    for page in [4, TAG | 4, TAG | 5] {
+        holders.track(page);
+    }
+    assert!(holders.is_live(TAG | 4));
+    holders.mark_closing(TAG | 4);
+    assert!(!holders.is_live(TAG | 4));
+    assert!(holders.detach(4, 11));
+    assert!(holders.detach(TAG | 4, 12));
+    assert_eq!(holders.engine_ended(TAG), [12]);
+    // The page's surface was still attached. It can now destroy its holder itself.
+    assert!(!holders.detach(TAG | 5, 13));
+    assert_eq!(holders.closed(4), [11]);
 }
 
 /// An X11 window inside a GPUI window that an engine's page window goes into.
@@ -400,6 +439,19 @@ impl PageHolder {
     pub fn page_closed(page: u64) {
         for holder in PAGE_HOLDERS.with_borrow_mut(|pages| pages.closed(page)) {
             // SAFETY: release transferred the XID to this entry, and the engine has finished.
+            unsafe { oa_native_x11_holder_destroy(holder) }
+        }
+    }
+
+    /// An unconfirmed close arrived: forbid reparenting while keeping detached holders until engine exit.
+    pub fn page_closing(page: u64) {
+        PAGE_HOLDERS.with_borrow_mut(|pages| pages.mark_closing(page));
+    }
+
+    /// The process of the engine whose page ids carry `tag` has exited, and its X11 windows with it.
+    pub fn engine_ended(tag: u64) {
+        for holder in PAGE_HOLDERS.with_borrow_mut(|pages| pages.engine_ended(tag)) {
+            // SAFETY: as in `page_closed`.
             unsafe { oa_native_x11_holder_destroy(holder) }
         }
     }
@@ -477,7 +529,7 @@ impl PageHolder {
     pub fn reparent(&self, parent: u64) -> bool {
         // Closed reaches the registry before its per-window event can remove the old LivePage.
         if self.released.get()
-            || self.page.get().is_some_and(|page| !PAGE_HOLDERS.with_borrow(|pages| pages.0.contains_key(&page)))
+            || self.page.get().is_some_and(|page| !PAGE_HOLDERS.with_borrow(|pages| pages.is_live(page)))
         {
             return false;
         }

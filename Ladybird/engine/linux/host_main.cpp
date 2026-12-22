@@ -2305,6 +2305,15 @@ static void handle_command(JsonObject const& command)
         return;
     }
 #endif
+    if (name == "close"sv) {
+        if (page)
+            close_page(*page);
+        // Every close gets its answer, also for a page already gone. close_page has waited for the window system.
+        JsonObject closed;
+        closed.set("page"sv, id_value(page_id));
+        emit("closed"sv, move(closed));
+        return;
+    }
     if (name == "history"sv) {
         JsonObject answer;
         answer.set("id"sv, id_value(get_id(command, "id"sv)));
@@ -2365,8 +2374,6 @@ static void handle_command(JsonObject const& command)
         page->view->set_scale(get_number(command, "v"sv, 1));
     } else if (name == "attach"sv) {
         attach_window(*page, get_id(command, "parent"sv));
-    } else if (name == "close"sv) {
-        close_page(*page);
     } else if (name == "find"sv) {
         auto text = Utf16String::from_utf8(MUST(String::from_byte_string(get_text(command, "text"sv))));
         if (text.is_empty()) {
@@ -2584,6 +2591,7 @@ int main(int argc, char** argv)
 
     JsonObject ready;
     ready.set("history"sv, true);
+    ready.set("confirms_close"sv, true);
     ready.set("offscreen"sv, s_offscreen);
     ready.set("version"sv, StringView { OPENARC_LADYBIRD_VERSION "-" OPENARC_LADYBIRD_COMMIT, sizeof(OPENARC_LADYBIRD_VERSION "-" OPENARC_LADYBIRD_COMMIT) - 1 });
     emit("ready"sv, move(ready));

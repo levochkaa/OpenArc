@@ -314,10 +314,7 @@ impl PageSurface {
     pub unsafe fn embed(&self, _page_view: *mut c_void) {}
 
     pub fn set_page(&self, page: PageId, engine: Rc<dyn PageEngine>) {
-        // Chromium and WebKitGTK confirm a completed close. Ladybird sends only a request to close.
-        if let Some(holder) = &self.holder
-            && page & crate::engine::LADYBIRD_PAGE_TAG == 0
-        {
+        if let Some(holder) = &self.holder {
             holder.track_page(page);
         }
         if self.holder.is_none() && self.page.borrow().as_ref().is_some_and(|(old, _)| *old != page) {
@@ -330,9 +327,7 @@ impl PageSurface {
     /// Mail and import run in detached tasks. Their hidden child must outlive the
     /// initiating window even when the task loses its last reference to that window.
     pub fn detach_background_page(&self, page: PageId) {
-        if let Some(holder) = &self.holder
-            && page & crate::engine::LADYBIRD_PAGE_TAG == 0
-        {
+        if let Some(holder) = &self.holder {
             holder.track_page(page);
             holder.release();
         }
