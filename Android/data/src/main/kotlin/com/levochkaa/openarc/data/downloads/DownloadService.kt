@@ -1,0 +1,121 @@
+package com.levochkaa.openarc.data.downloads
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.IBinder
+import android.text.format.Formatter
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import com.levochkaa.openarc.data.R
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Keeps the process alive while a transfer runs and shows its progress. Without the permission for notifications it
+ * works the same, unseen.
+ */
+class DownloadService : Service() {
+    private val scope = MainScope()
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val downloads = downloads
+        intent?.getStringExtra(CANCEL)?.let { downloads?.cancel(it) }
+        show(downloads?.entries?.value.orEmpty())
+        if (downloads == null) stop() else if (!isWatching) {
+            isWatching = true
+            scope.launch { watch(downloads) }
+        }
+        return START_NOT_STICKY
+    }
+
+    private var isWatching = false
+
+    private suspend fun watch(downloads: Downloads) {
+        downloads.entries.collect { entries ->
+            if (entries.none { it.isActive }) return@collect stop()
+            show(entries)
+            // The system drops updates that come faster; the flow keeps the latest.
+            delay(500)
+        }
+    }
+
+    private fun stop() {
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun show(entries: List<Download>) = ServiceCompat.startForeground(
+        this, NOTIFICATION, notification(entries.filter { it.isActive }), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+    )
+
+    private fun notification(active: List<Download>): Notification {
+        val single = active.singleOrNull()
+        val received = active.sumOf { it.receivedBytes }
+        val total = active.sumOf { it.totalBytes ?: 0 }.takeIf { active.isNotEmpty() && active.all { it.progress != null } }
+        val builder = NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle(single?.fileName ?: getString(R.string.downloading))
+            .setContentText(if (single == null) active.joinToString { it.fileName } else amount(this, single))
+            .setProgress(1000, if (total == null) 0 else (received * 1000 / total).toInt(), total == null)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+        packageManager.getLaunchIntentForPackage(packageName)?.let {
+            it.putExtra(SHOWS_DOWNLOADS, true)
+            builder.setContentIntent(PendingIntent.getActivity(this, 0, it, FLAGS))
+        }
+        if (single != null) {
+            val cancel = Intent(this, DownloadService::class.java).putExtra(CANCEL, single.id)
+            builder.addAction(0, getString(R.string.cancel), PendingIntent.getService(this, 1, cancel, FLAGS))
+        }
+        return builder.build()
+    }
+
+    /** Android 15 ends this kind of service after six hours; the transfer goes on for as long as the process lives. */
+    override fun onTimeout(startId: Int, fgsType: Int) = stop()
+
+    override fun onDestroy() = scope.cancel()
+
+    companion object {
+        /** An extra of the launcher intent behind the notification: open the Downloads screen. */
+        const val SHOWS_DOWNLOADS = "openarc.showsDownloads"
+        private const val CANCEL = "cancel"
+        private const val CHANNEL = "downloads"
+        private const val NOTIFICATION = 1
+        private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+
+        private var downloads: Downloads? = null
+
+        fun start(context: Context, downloads: Downloads) {
+            this.downloads = downloads
+            context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(CHANNEL, context.getString(R.string.downloads), NotificationManager.IMPORTANCE_LOW),
+            )
+            try {
+                ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+            } catch (_: IllegalStateException) {
+                // The app is in the background, where Android 12 and up start no service. The transfer runs without one.
+            }
+        }
+
+        /** "1.3 MB of 3 MB", or the bytes alone while the size is unknown. */
+        fun amount(context: Context, download: Download): String {
+            val received = Formatter.formatShortFileSize(context, download.receivedBytes)
+            val total = download.totalBytes?.takeIf { it > 0 } ?: return received
+            return context.getString(R.string.downloads_toast_progress, received, Formatter.formatShortFileSize(context, total))
+        }
+    }
+}

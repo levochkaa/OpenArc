@@ -1,0 +1,268 @@
+package com.levochkaa.openarc.data.downloads
+
+import android.content.Context
+import android.net.Uri
+import android.util.AtomicFile
+import com.levochkaa.openarc.data.R
+import com.levochkaa.openarc.data.downloads.Download.Status
+import com.levochkaa.openarc.engine.EngineDownload
+import com.levochkaa.openarc.engine.EngineDownloads
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.util.UUID
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import uniffi.openarc_core.coreMobileDownloadSafeFilename
+import uniffi.openarc_core.coreMobileDownloadSourceUrl
+
+/**
+ * The app's downloads, one list for every window. The engine transfers into its own folder; a finished file moves to the
+ * public Downloads folder. Only finished files are kept across launches: a transfer ends with the process, and
+ * [onActive] starts the service that keeps the process while one runs. Main thread only.
+ */
+class Downloads(
+    private val context: Context,
+    private val engine: EngineDownloads,
+    private val scope: CoroutineScope,
+    private val folder: PublicFolder = SystemDownloadsFolder(context),
+    /** One at a time, so the list on disk is written in order. */
+    private val disk: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
+    private val freeSpace: () -> Long = { context.filesDir.usableSpace },
+    private val onActive: (Downloads) -> Unit = { DownloadService.start(context, it) },
+) {
+    private val list = AtomicFile(File(context.filesDir, "downloads.json"))
+    private val shown = MutableStateFlow<List<Download>>(emptyList())
+    private val failure = MutableStateFlow<Int?>(null)
+
+    /** The entry of each of the engine's transfers. */
+    private val entryIds = mutableMapOf<String, String>()
+    private var isLoaded = false
+
+    /** Newest first. */
+    val entries: StateFlow<List<Download>> = shown.asStateFlow()
+
+    /** What went wrong with the list itself, as a string's id; [retry] tries again. */
+    val error: StateFlow<Int?> = failure.asStateFlow()
+
+    /**
+     * Asks the person before anything is written; false leaves no trace. The window in front sets it. Without one a
+     * transfer goes ahead.
+     */
+    var confirmation: ((Download, (Boolean) -> Unit) -> Unit)? = null
+
+    init {
+        engine.listener = EngineEvents()
+        scope.launch { load() }
+    }
+
+    private inner class EngineEvents : EngineDownloads.Listener {
+        override fun onAsk(download: EngineDownload, answer: (Boolean) -> Unit) {
+            val entry = entry(download)
+            val confirm = confirmation ?: return accept(download, entry, answer)
+            var isAnswered = false
+            confirm(entry) { accepted ->
+                if (isAnswered) return@confirm
+                isAnswered = true
+                if (accepted) accept(download, entry, answer) else answer(false)
+            }
+        }
+
+        override fun onChanged(download: EngineDownload) {
+            // One that fails before it has a name was never asked about, but the person waits for it.
+            val id = entryIds[download.id]
+                ?: if (download.status == EngineDownload.Status.FAILED) add(download, entry(download)) else return
+            when (download.status) {
+                EngineDownload.Status.ASKING -> {}
+                EngineDownload.Status.RUNNING -> change(id) { it.receiving(download, Status.DOWNLOADING) }
+                EngineDownload.Status.PAUSED -> change(id) { it.receiving(download, Status.PAUSED) }
+                EngineDownload.Status.CANCELLED -> finish(download, id) { it.copy(status = Status.CANCELLED, error = null) }
+                EngineDownload.Status.FAILED -> finish(download, id) { it.failed(R.string.downloads_error_transfer) }
+                EngineDownload.Status.COMPLETED -> {
+                    finish(download, id) { it.receiving(download, Status.SAVING) }
+                    scope.launch { save(download, id) }
+                }
+            }
+        }
+    }
+
+    private fun entry(download: EngineDownload) = Download(
+        id = UUID.randomUUID().toString(),
+        fileName = coreMobileDownloadSafeFilename(download.fileName),
+        sourceUrl = coreMobileDownloadSourceUrl(download.url, null),
+        status = Status.DOWNLOADING,
+        totalBytes = download.totalBytes,
+    )
+
+    private fun accept(download: EngineDownload, entry: Download, answer: (Boolean) -> Unit) {
+        val id = add(download, entry)
+        if ((download.totalBytes ?: 0) > freeSpace()) {
+            finish(download, id) { it.failed(R.string.there_is_not_enough_free_space_on_this_device) }
+            return answer(false)
+        }
+        onActive(this)
+        answer(true)
+    }
+
+    private fun add(download: EngineDownload, entry: Download): String {
+        entryIds[download.id] = entry.id
+        shown.value = listOf(entry) + shown.value
+        return entry.id
+    }
+
+    private fun finish(download: EngineDownload, id: String, change: (Download) -> Download) {
+        entryIds.remove(download.id)
+        change(id, change)
+    }
+
+    private fun change(id: String, change: (Download) -> Download) {
+        shown.value = shown.value.map { if (it.id == id) change(it) else it }
+    }
+
+    private fun Download.receiving(download: EngineDownload, status: Status) =
+        copy(status = status, receivedBytes = download.receivedBytes, totalBytes = download.totalBytes, error = null)
+
+    private fun Download.failed(message: Int) = copy(status = Status.FAILED, error = context.getString(message))
+
+    private suspend fun save(download: EngineDownload, id: String) {
+        val name = shown.value.first { it.id == id }.fileName
+        val saved = withContext(disk) {
+            val file = File(download.path.orEmpty())
+            try {
+                folder.save(file, name, mimeType(name, download.mimeType))
+            } catch (_: IOException) {
+                null
+            } finally {
+                file.delete()
+            }
+        }
+        change(id) {
+            if (saved == null) it.failed(R.string.downloads_error_destination) else it.copy(
+                fileName = saved.fileName, status = Status.COMPLETED, receivedBytes = saved.bytes, totalBytes = saved.bytes,
+                uri = saved.uri,
+            )
+        }
+        if (saved != null) write(R.string.downloads_error_save)
+    }
+
+    // Transfers
+
+    fun start(url: String, referrer: String? = null, suggestedName: String? = null, isPrivate: Boolean = false) =
+        engine.start(url, referrer, suggestedName, isPrivate)
+
+    fun pause(id: String) = transfer(id, engine::pause)
+
+    fun resume(id: String) {
+        onActive(this)
+        transfer(id, engine::resume)
+    }
+
+    fun cancel(id: String) = transfer(id, engine::cancel)
+
+    private fun transfer(id: String, action: (String) -> Unit) {
+        entryIds.entries.firstOrNull { it.value == id }?.let { action(it.key) }
+    }
+
+    // The list
+
+    fun canRemove(id: String): Boolean =
+        shown.value.firstOrNull { it.id == id }?.let { !it.isActive && it.status != Status.PAUSED } == true
+
+    /** Takes a finished, cancelled or failed one off the list; [deletingFile] also deletes its file. */
+    suspend fun remove(id: String, deletingFile: Boolean): Boolean {
+        val entry = shown.value.firstOrNull { it.id == id }
+        if (entry == null || !canRemove(id)) return false
+        if (deletingFile && entry.uri != null && !withContext(disk) { folder.delete(entry.uri) }) {
+            failure.value = R.string.downloads_error_remove
+            return false
+        }
+        shown.value = shown.value.filter { it.id != id }
+        if (entry.uri != null) write(R.string.downloads_error_remove)
+        return true
+    }
+
+    val completedIds: Set<String> get() = shown.value.filter { it.status == Status.COMPLETED }.mapTo(HashSet()) { it.id }
+
+    /** Takes [ids] off the list. The files stay in the Downloads folder. */
+    suspend fun clear(ids: Set<String>) {
+        shown.value = shown.value.filter { it.id !in ids || !canRemove(it.id) }
+        write(R.string.downloads_error_clear)
+    }
+
+    /** Looks again which files are still there: the person can delete one in another app. */
+    suspend fun refresh() {
+        val uris = shown.value.mapNotNull { it.uri }
+        val existing = withContext(disk) { uris.filterTo(HashSet(), folder::exists) }
+        shown.value = shown.value.map {
+            when (it.uri) {
+                null -> it
+                in existing -> it.copy(status = Status.COMPLETED, error = null)
+                else -> it.failed(R.string.downloads_error_missingfile)
+            }
+        }
+    }
+
+    suspend fun retry() {
+        if (!isLoaded) load() else write(R.string.downloads_error_save)
+    }
+
+    private suspend fun load() {
+        val records = try {
+            withContext(disk) {
+                folder.removeUnfinished()
+                read()
+            }
+        } catch (_: IOException) {
+            failure.value = R.string.downloads_error_load
+            return
+        }
+        isLoaded = true
+        failure.value = null
+        shown.value += records.map {
+            Download(it.id, it.fileName, it.sourceUrl, Status.COMPLETED, it.bytes, it.bytes, uri = Uri.parse(it.uri))
+        }
+        refresh()
+        // A file finished while the list was still read.
+        if (shown.value.count { it.uri != null } > records.size) write(R.string.downloads_error_save)
+    }
+
+    private fun read(): List<DownloadRecord> = try {
+        Json.decodeFromString(list.readFully().decodeToString())
+    } catch (_: FileNotFoundException) {
+        emptyList()
+    } catch (_: SerializationException) {
+        // The files are in the public folder whatever happened to the list.
+        emptyList()
+    }
+
+    private suspend fun write(message: Int) {
+        if (!isLoaded) return
+        val records = shown.value.mapNotNull { entry ->
+            entry.uri?.let { DownloadRecord(entry.id, entry.fileName, entry.sourceUrl, entry.receivedBytes, it.toString()) }
+        }
+        val isWritten = withContext(disk) {
+            try {
+                val output = list.startWrite()
+                try {
+                    output.write(Json.encodeToString(records).encodeToByteArray())
+                    list.finishWrite(output)
+                } catch (error: IOException) {
+                    list.failWrite(output)
+                    throw error
+                }
+                true
+            } catch (_: IOException) {
+                false
+            }
+        }
+        failure.value = if (isWritten) null else message
+    }
+}
