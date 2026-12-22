@@ -271,7 +271,11 @@ impl PageSurface {
                     .ok_or_else(|| anyhow::anyhow!("no X11 display for the page holder"))?,
             ))
         };
-        Ok(Self {
+        Ok(Self::with_holder(holder, cx))
+    }
+
+    fn with_holder(holder: Option<Rc<openarc_native::PageHolder>>, cx: &mut App) -> Self {
+        Self {
             holder,
             frames: Rc::default(),
             passing_input: std::cell::Cell::new(false),
@@ -283,7 +287,20 @@ impl PageSurface {
             cover: Rc::default(),
             corners: Rc::new(std::cell::Cell::new((crate::ui::theme::CONTENT_RADIUS, openarc_native::ALL_CORNERS))),
             placed_corners: Rc::default(),
-        })
+        }
+    }
+
+    /// The destination has its own focus and layout. Only the native holder and page go with the tab.
+    pub fn move_x11(&self, window: &Window, cx: &mut App) -> Option<Self> {
+        let holder = self.holder.as_ref()?;
+        self.placed.set(None);
+        if !holder.reparent(native_window(window) as usize as u64) {
+            return None;
+        }
+        self.pass_input(false);
+        let next = Self::with_holder(Some(holder.clone()), cx);
+        *next.page.borrow_mut() = self.page.take();
+        Some(next)
     }
 
     /// The holder's X11 id: the engine makes the page a child window of it.
@@ -379,7 +396,8 @@ impl PageSurface {
     /// surface's focus, so actions dispatched while the page is focused reach the window.
     pub fn element(&self) -> AnyElement {
         use gpui::{InteractiveElement as _, ParentElement as _};
-        let page = self.page.clone();
+        // An old window may still paint after the same holder has moved to a fresh surface.
+        let page = Rc::downgrade(&self.page);
         let placed = self.placed.clone();
         let kept_holes = self.holes.clone();
         let laid_out = self.laid_out.clone();
@@ -389,12 +407,13 @@ impl PageSurface {
         let Some(holder) = &self.holder else {
             return self.wayland_element();
         };
-        // Keep the release flag with the draw callback so it cannot map a detached XID again.
-        let holder = holder.clone();
+        // A queued paint must not keep a retired holder alive after the last surface is gone.
+        let holder = Rc::downgrade(holder);
         // Placed as the window paints, once everything drawn over the page has been laid out.
         let canvas = gpui::canvas(
             |_, _, _| {},
             move |bounds, _, window, _| {
+                let (Some(page), Some(holder)) = (page.upgrade(), holder.upgrade()) else { return };
                 laid_out.set(Some(bounds));
                 let scale = window.scale_factor();
                 let device = (

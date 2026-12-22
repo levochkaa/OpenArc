@@ -128,7 +128,7 @@ void oa_native_x11_holder_pass_input(uint64_t holder, int pass) {
 
 // GPUI may have destroyed the parent already. Check only these requests on our Xlib connection.
 // A process-wide XSetErrorHandler would also consume unrelated errors from other clients or earlier requests.
-static void CheckDetach(xcb_connection_t* connection, xcb_void_cookie_t request, xcb_window_t holder) {
+static int CheckDetach(xcb_connection_t* connection, xcb_void_cookie_t request, xcb_window_t holder) {
   xcb_generic_error_t* error = xcb_request_check(connection, request);
   if (error) {
     if (error->error_code != XCB_WINDOW || error->resource_id != holder) {
@@ -136,22 +136,34 @@ static void CheckDetach(xcb_connection_t* connection, xcb_void_cookie_t request,
               error->error_code, error->resource_id);
     }
     free(error);
+    return 0;
   }
+  return !xcb_connection_has_error(connection);
 }
 
-/// Moves the holder out of its parent, to the root window and off the screen, so destroying the parent
-/// leaves the page's window inside it alive for its engine to close.
-void oa_native_x11_holder_release(uint64_t holder) {
+/// Move the holder and its live engine child together. The checked move determines ownership, even
+/// if unmap failed. A rejected move can leave the holder hidden, so the old surface must lay it out again.
+int oa_native_x11_holder_reparent(uint64_t holder, uint64_t parent) {
   Display* display = HolderDisplay();
-  if (display && holder) {
+  if (display && holder && parent) {
     XFlush(display);
     xcb_connection_t* connection = XGetXCBConnection(display);
     xcb_void_cookie_t unmap = xcb_unmap_window_checked(connection, (xcb_window_t)holder);
     xcb_void_cookie_t move =
-        xcb_reparent_window_checked(connection, (xcb_window_t)holder, (xcb_window_t)DefaultRootWindow(display), 0, 0);
+        xcb_reparent_window_checked(connection, (xcb_window_t)holder, (xcb_window_t)parent, 0, 0);
     // Complete the move before GPUI destroys its parent. The reply also covers the earlier unmap.
-    CheckDetach(connection, move, (xcb_window_t)holder);
+    int moved = CheckDetach(connection, move, (xcb_window_t)holder);
     CheckDetach(connection, unmap, (xcb_window_t)holder);
+    return moved;
+  }
+  return 0;
+}
+
+/// Keep the engine child alive through an asynchronous close, even if GPUI destroys its parent.
+void oa_native_x11_holder_release(uint64_t holder) {
+  Display* display = HolderDisplay();
+  if (display && holder) {
+    oa_native_x11_holder_reparent(holder, (uint64_t)DefaultRootWindow(display));
   }
 }
 

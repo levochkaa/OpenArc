@@ -51,6 +51,9 @@ pub struct Opening {
     /// A Blank Window: a session of its own that no one saves, outside the Spaces, with the profile's pages; tabs
     /// dragged out of every window land in one.
     pub blank: bool,
+    /// An X11 drop opens an empty destination first, while the old window still owns the page.
+    #[cfg(target_os = "linux")]
+    pub(super) x11_drop: bool,
     /// The display its bounds count on: the front window's without one.
     pub display: Option<gpui::DisplayId>,
 }
@@ -140,6 +143,40 @@ impl HandoffTarget {
             url: tab.url().to_owned(),
         })
     }
+}
+
+/// Plan a cross-session X11 drop before mutating either window. A canceled opening hook or mismatched
+/// window profile aborts the drop; a Space profile override or hook redirect skips live page reuse
+/// so the destination loads a fresh page in its own store.
+#[cfg(any(target_os = "linux", test))]
+fn plan_x11_drop(
+    destination: &Session,
+    source: &Session,
+    carried: &[(TabId, String, bool)],
+    new: bool,
+    can_move: impl Fn(&str) -> bool,
+) -> Option<(Session, Option<(TabId, TabId)>)> {
+    let mut session = destination.clone();
+    let mut moving = None;
+    for (tab, url, temporary) in carried {
+        let id = session.open_tab(url);
+        // An opening hook may reject a row. Never retire its source on rejection.
+        let target = HandoffTarget::new(&session, &id)?;
+        if *temporary {
+            let mut original = HandoffTarget::new(source, tab)?;
+            if original.owner != target.owner {
+                return None;
+            }
+            original.tab.clone_from(&id);
+            if original == target && moving.is_none() && can_move(tab) {
+                moving = Some((tab.clone(), id));
+            }
+        }
+    }
+    if new && let Some(first) = session.selected_rows().temporary.last().cloned() {
+        session.select_tab(&first);
+    }
+    Some((session, moving))
 }
 
 impl Global for PageHandoff {}
@@ -892,6 +929,8 @@ pub(super) fn open_new_window(source: WindowHandle<BrowserWindow>, url: Option<&
         sidebar_width: Some(sidebar_width),
         incognito: false,
         blank: false,
+        #[cfg(target_os = "linux")]
+        x11_drop: false,
         display: None,
     };
     match open(session, storage, bounds, opening, cx) {
@@ -1846,6 +1885,11 @@ pub(crate) fn move_tab_out(source: EntityId, tabs: Vec<TabId>, point: gpui::Poin
         from_handle
             .update(cx, |view, window, cx| {
                 for tab in &leaving {
+                    #[cfg(target_os = "linux")]
+                    if !crate::platform::is_wayland() {
+                        view.remove_peek(tab, cx);
+                        view.unload_page(tab);
+                    }
                     view.session.close_tab(tab);
                 }
                 view.show_current_tab(window, cx);
@@ -1853,6 +1897,27 @@ pub(crate) fn move_tab_out(source: EntityId, tabs: Vec<TabId>, point: gpui::Poin
                 cx.notify();
             })
             .ok();
+    };
+    #[cfg(target_os = "linux")]
+    let drop_x11 = |handle: WindowHandle<BrowserWindow>, new: bool, cx: &mut App| {
+        if let Ok(true) = handle.update(cx, |view, window, cx| {
+            if !view.take_x11_drop(from_handle, &carried, new, window, cx) {
+                if new && view.window_should_close(window, cx) {
+                    window.remove_window();
+                }
+                return false;
+            }
+            view.show_current_tab(window, cx);
+            if new {
+                view.load_restored_pages(window, cx);
+            }
+            view.schedule_save(cx);
+            window.activate_window();
+            cx.notify();
+            true
+        }) {
+            leaves(cx);
+        }
     };
     // The window takes one page as it is, the held tab's; the others load there again.
     let transfer = |session: &mut Session, cx: &mut App| {
@@ -1887,6 +1952,8 @@ pub(crate) fn move_tab_out(source: EntityId, tabs: Vec<TabId>, point: gpui::Poin
                 })
                 .ok();
         }
+        #[cfg(target_os = "linux")]
+        Some((_, handle, false, _)) if !crate::platform::is_wayland() => drop_x11(handle, false, cx),
         Some((_, handle, false, _)) => {
             if handle
                 .update(cx, |view, window, cx| {
@@ -1909,6 +1976,15 @@ pub(crate) fn move_tab_out(source: EntityId, tabs: Vec<TabId>, point: gpui::Poin
             };
             // One new window for all of them, the first shown.
             let mut session = Session::for_profile(&owner, None);
+            #[cfg(target_os = "linux")]
+            if !crate::platform::is_wayland() {
+                let opening = Opening { blank: true, x11_drop: true, display, ..Opening::default() };
+                match open(session, None, WindowBounds::Windowed(bounds), opening, cx) {
+                    Ok(handle) => drop_x11(handle, true, cx),
+                    Err(error) => log::error!("cannot open a window for the tabs: {error:#}"),
+                }
+                return;
+            }
             transfer(&mut session, cx);
             if let Some(first) = session.selected_rows().temporary.last().cloned() {
                 session.select_tab(&first);
@@ -3026,6 +3102,8 @@ fn restore_additional(cx: &mut App) {
             sidebar_width: Some(sidebar_width),
             incognito: false,
             blank: false,
+            #[cfg(target_os = "linux")]
+            x11_drop: false,
             display,
         };
         if let Err(error) = open(session, storage, WindowBounds::Windowed(bounds), opening, cx) {
@@ -3318,6 +3396,76 @@ impl BrowserWindow {
         }
         self.schedule_store(cx);
         cx.notify();
+    }
+
+    /// A drop across sessions on X11. Prepare every row before changing either owner. Keep the first
+    /// live Today page in its original holder and transfer directly between two live GPUI windows.
+    #[cfg(target_os = "linux")]
+    fn take_x11_drop(
+        &mut self,
+        from: WindowHandle<BrowserWindow>,
+        carried: &[(TabId, String, bool)],
+        new: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.windows.closing {
+            return false;
+        }
+        let destination = &self.session;
+        let Ok(Some((session, moved))) = from.update(cx, |source, _, cx| {
+            if source.windows.closing {
+                return None;
+            }
+            let (mut session, moving) = plan_x11_drop(destination, &source.session, carried, new, |tab| {
+                source.pages.contains_key(tab) && !source.crashes.is_crashed(tab)
+            })?;
+            let Some((tab, id)) = moving else { return Some((session, None)) };
+            let live = source.pages.get(&tab)?;
+            let state = source.session.tab(&tab)?;
+            session.set_loading(&id, state.loading, state.can_go_back, state.can_go_forward);
+            if let Some(title) = source.session.tab_record(&tab).and_then(|record| record.page_title) {
+                session.set_title(&id, &title);
+            }
+            // Repaint even on failure: a rejected reparent may have already unmapped the holder.
+            cx.notify();
+            let surface = live.surface.move_x11(window, cx)?;
+            let live = source.pages.remove(&tab).expect("the source still owns the moved page");
+            source.tabs_by_page.remove(&live.page);
+            source.pane_pages.retain(|page| *page != live.page);
+            source.tab_media.forget(&tab);
+            source.audible.remove(&tab);
+            let muted = source.muted.remove(&tab);
+            let devtools = source.release_tab_devtools(&tab);
+            source.permissions.event(&PageEvent::Closed(live.page), &source.engine, None);
+            if source.shown_page == Some(live.page) {
+                source.shown_page = None;
+                source.dismiss_find_bar(cx);
+            }
+            Some((session, Some((id, live, surface, muted, devtools))))
+        }) else {
+            return false;
+        };
+        self.session = session;
+        if let Some((id, live, surface, muted, devtools)) = moved {
+            let page = live.page;
+            let mut next = LivePage::new(page, surface, window, cx);
+            next.security = live.security;
+            next.history = live.history;
+            let shown = self.session.shown_tab().is_some_and(|tab| tab.id() == id);
+            if !shown {
+                self.engine.set_hidden(page, true);
+            }
+            if muted {
+                self.muted.insert(id.clone());
+            }
+            if shown && let Some(tools) = devtools {
+                self.attach_docked_devtools(id.clone(), tools);
+            }
+            self.tabs_by_page.insert(page, id.clone());
+            self.pages.insert(id, next);
+        }
+        true
     }
 
     /// Before the tab's page loads here: the page another window has for it moves here with what it shows (macOS),
@@ -4120,6 +4268,57 @@ mod tests {
         assert_ne!(changed, target);
         let primary = Session::new(Some(work.snapshot()));
         assert_ne!(HandoffTarget::new(&primary, &id).as_ref(), Some(&changed));
+    }
+
+    #[test]
+    fn x11_drop_plan_respects_profiles_crashes_and_opening_hooks() {
+        let mut source = Session::for_profile(DEFAULT_PROFILE_ID, None);
+        let url = "https://example.test/";
+        let tab = source.open_tab(url);
+        let carried = vec![(tab.clone(), url.to_owned(), true)];
+        let blank = Session::for_profile(DEFAULT_PROFILE_ID, None);
+
+        // Same profile + live page: direct handoff.
+        let (next, moving) = plan_x11_drop(&blank, &source, &carried, true, |_| true).unwrap();
+        let (src, dst) = moving.expect("same-profile live tab moves directly");
+        assert_eq!(src, tab);
+        assert_eq!(next.shown_tab().map(|tab| tab.id()), Some(dst.as_str()));
+
+        // Crashed or unloaded page: still opens in destination without moving a dead page.
+        let (next, moving) = plan_x11_drop(&blank, &source, &carried, true, |_| false).unwrap();
+        assert!(moving.is_none());
+        assert_eq!(next.tabs().len(), 1);
+
+        // Space-override profile dragged to a Blank Window: succeeds without cross-profile live reuse.
+        let space = source.selected_space().id.clone();
+        assert!(source.set_space_profile(&space, "Profile 1"));
+        let (next, moving) = plan_x11_drop(&blank, &source, &carried, true, |_| true).unwrap();
+        assert!(moving.is_none());
+        assert_eq!(next.tabs().len(), 1);
+        assert_eq!(next.tab_profile(&next.tabs()[0]), None);
+
+        // Different window profile: rejected.
+        let other_window = Session::for_profile("Profile 1", None);
+        assert!(plan_x11_drop(&other_window, &source, &carried, true, |_| true).is_none());
+
+        // Restore matching Space profile and check opening hook cancel vs redirect.
+        assert!(source.set_space_profile(&space, DEFAULT_PROFILE_ID));
+        struct ResetHook;
+        impl Drop for ResetHook {
+            fn drop(&mut self) {
+                crate::session::set_tab_opening_hook(None);
+            }
+        }
+        let _reset = ResetHook;
+        crate::session::set_tab_opening_hook(Some(Box::new(|_| crate::session::TabOpening::Cancel)));
+        assert!(plan_x11_drop(&blank, &source, &carried, true, |_| true).is_none());
+
+        crate::session::set_tab_opening_hook(Some(Box::new(|_| {
+            crate::session::TabOpening::Redirect("https://redirected.test/".to_owned())
+        })));
+        let (next, moving) = plan_x11_drop(&blank, &source, &carried, true, |_| true).unwrap();
+        assert!(moving.is_none());
+        assert_eq!(next.shown_tab().map(|tab| tab.url()), Some("https://redirected.test/"));
     }
 
     #[test]

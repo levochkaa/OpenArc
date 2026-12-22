@@ -549,6 +549,24 @@ impl BrowserWindow {
         }
     }
 
+    /// Detach docked tools from this window's holder before a tab's live page moves to another X11 window.
+    #[cfg(target_os = "linux")]
+    pub(super) fn release_tab_devtools(&mut self, tab: &str) -> Option<usize> {
+        if self.docked_devtools.pending.as_deref() == Some(tab) {
+            self.docked_devtools.pending = None;
+        }
+        let tools = self.docked_devtools.tools.remove(tab)?;
+        // SAFETY: a docked window, or one that closed, which the platform layer passes over; main thread.
+        unsafe { openarc_native::devtools::undock(tools) };
+        Some(tools)
+    }
+
+    /// Adopt an already-undocked DevTools window for a moved tab; the next render docks it in this window.
+    #[cfg(target_os = "linux")]
+    pub(super) fn attach_docked_devtools(&mut self, tab: TabId, tools: usize) {
+        self.docked_devtools.tools.insert(tab, tools);
+    }
+
     /// The shown tab's docked tools as last laid out, for the checks: their frame in the window's points and the
     /// window's pixels a point, "none" without.
     pub(super) fn docked_devtools_frame(&self, window: &Window) -> String {

@@ -32,6 +32,7 @@ unsafe extern "C" {
         count: i32,
     );
     fn oa_native_x11_holder_frame(holder: u64, frame: *mut i32) -> i32;
+    fn oa_native_x11_holder_reparent(holder: u64, parent: u64) -> i32;
     fn oa_native_x11_holder_release(holder: u64);
     fn oa_native_x11_holder_pass_input(holder: u64, pass: i32);
     fn oa_native_x11_stack_popup_owner(popup: u64, owner: u64);
@@ -470,6 +471,18 @@ impl PageHolder {
         if !self.released.get() {
             unsafe { oa_native_x11_holder_yield_focus(self.window) }
         }
+    }
+
+    /// Change only the shell parent. Keep the engine child, XID and close registration.
+    pub fn reparent(&self, parent: u64) -> bool {
+        // Closed reaches the registry before its per-window event can remove the old LivePage.
+        if self.released.get()
+            || self.page.get().is_some_and(|page| !PAGE_HOLDERS.with_borrow(|pages| pages.0.contains_key(&page)))
+        {
+            return false;
+        }
+        // SAFETY: both arguments are window ids. The server checks the move before we give up the old owner.
+        unsafe { oa_native_x11_holder_reparent(self.window, parent) != 0 }
     }
 
     /// Detach before GPUI destroys the parent. Leave untracked windows alive through engine shutdown.

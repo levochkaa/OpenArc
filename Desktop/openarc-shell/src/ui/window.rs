@@ -361,7 +361,11 @@ impl LivePage {
                         log::debug!("the keyboard stays with the dialog {dialog:?}, not page {page}");
                     } else if window.is_window_active()
                         && focused.is_some_and(|focus| focus.is_focused(window))
-                        && owner.upgrade().is_some_and(|view| view.read(cx).command_bar.is_none())
+                        && owner.upgrade().is_some_and(|view| {
+                            let view = view.read(cx);
+                            view.command_bar.is_none()
+                                && (!crate::platform::pages_cover_the_window() || view.tabs_by_page.contains_key(&page))
+                        })
                     {
                         engine.set_focus(page, true);
                     }
@@ -1316,6 +1320,10 @@ impl BrowserWindow {
         this.refresh_extensions(cx);
         this.start_automatic_archival(window, cx);
         this.start_live_calendars(window, cx);
+        #[cfg(target_os = "linux")]
+        if opening.x11_drop {
+            return this;
+        }
         if this.session.shown_tab().is_none() {
             this.open_command_bar(CommandBarMode::NewTab, window, cx);
             if let Some(open) = &mut this.command_bar {

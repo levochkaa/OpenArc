@@ -41,6 +41,11 @@ impl Crashes {
     pub(super) fn code(&self, tab: &str) -> Option<i32> {
         self.codes.get(tab).copied()
     }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn is_crashed(&self, tab: &str) -> bool {
+        self.codes.contains_key(tab) || self.reload_when_shown.contains(tab)
+    }
 }
 
 /// The link's color, as the system draws links.
