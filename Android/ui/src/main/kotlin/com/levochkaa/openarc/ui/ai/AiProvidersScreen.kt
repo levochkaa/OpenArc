@@ -115,7 +115,7 @@ class AiProvidersScreen(
     private fun ListBuilder.device() {
         val state = ai.device.state.value
         val note = if (state == OnDeviceState.Unavailable) {
-            context.getString(R.string.this_phone_cant_run_arg_or_its_system_hasnt_set_it_up_yet, AiProviderKind.ON_DEVICE.title)
+            context.getString(R.string.arg_isnt_available_on_this_phone_choose_another_model, AiProviderKind.ON_DEVICE.title)
         } else {
             context.getString(R.string.runs_on_this_phone_nothing_is_sent)
         }
@@ -252,17 +252,17 @@ class GeminiKeyScreen(context: Context, private val shell: Shell, private val on
         val hint = gemini.keyHint.value
         section(footer = context.getString(R.string.the_key_stays_on_this_phone_encrypted_once_saved_only_its_last_character)) {
             if (hint != null) add(ListRow.Item("saved", context.getString(R.string.saved_key), value = hint, symbol = "key.fill"))
-            add(keyField(context.getString(if (hint == null) R.string.paste_your_key else R.string.paste_a_new_key), text, ::check) {
+            add(keyField(context.getString(R.string.paste_your_key), text, ::check) {
                 val couldCheck = canCheck
                 text = it
                 if (couldCheck != canCheck) reload(animated = false)
             })
-            val save = if (isChecking) R.string.checking_the_key else if (hint == null) R.string.check_and_save else R.string.check_and_replace
+            val save = if (isChecking) R.string.checking_the_key else R.string.check_and_save
             add(ListRow.Item("save", context.getString(save), role = ListRow.Role.ACTION, isEnabled = canCheck) { check() })
         }
         section(
             footer = context.getString(R.string.with_a_free_key_google_uses_what_you_send_and_the_answers_to_improve_its) +
-                "\n\n" + context.getString(R.string.requests_go_from_this_phone_straight_to_google_google_bills_the_keys_own),
+                "\n\n" + context.getString(R.string.google_bills_the_keys_owner_once_billing_is_on_openarc_pays_for_nothing),
         ) {
             add(link("create", R.string.get_a_key_in_google_ai_studio, "https://aistudio.google.com/apikey"))
             gemini.disclosure.accountUrl?.let { add(link("usage", R.string.usage_and_limits, it)) }
