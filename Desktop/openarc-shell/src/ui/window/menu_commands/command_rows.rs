@@ -35,11 +35,12 @@ impl BrowserWindow {
     /// The commands typed text finds, for the command bar.
     pub(in super::super) fn command_rows(&self, query: &str) -> Vec<CommandRow> {
         let state = self.menu_state.clone().unwrap_or_default();
+        let allowed = self.command_check(&state);
         let overridden = settings::shortcuts::overridden();
         let candidates: Vec<(usize, String)> = COMMANDS
             .iter()
             .enumerate()
-            .filter(|(_, (id, ..))| self.can_do_command(id, &state))
+            .filter(|(_, (id, ..))| allowed(id))
             .map(|(index, (id, ..))| (index, (*id).to_owned()))
             .collect();
         let shortcut = |index| command_shortcut(index, &overridden);
@@ -115,30 +116,35 @@ fn shortcut_label(key: &str, modifiers: u64) -> Option<String> {
 }
 
 impl BrowserWindow {
-    /// Whether the window does the command now, as the Mac app's `isCommandBarActionAvailable` answers for the command
-    /// bar and the agents' `commands`: the shell has an action for it and the window's state allows it (Stop Loading
-    /// while the page loads, Go Back with a page behind).
-    pub(crate) fn can_do_command(&self, id: &str, state: &MenuState) -> bool {
-        use crate::session::SplitInsertion;
-        let insertion = match id {
-            "addTopSplit" | "addLeftSplit" => Some(SplitInsertion::Before),
-            "addBottomSplit" | "addRightSplit" => Some(SplitInsertion::After),
-            "addSplitView" => Some(SplitInsertion::End),
-            _ => None,
-        };
-        if let Some(insertion) = insertion {
-            return shortcut_overrides::action(id).is_some() && self.split_prompt(insertion).is_some();
+    /// One check per command list. Counting sidebar rows visits every tab, so single split commands skip it.
+    pub(crate) fn command_check<'a>(&'a self, state: &'a MenuState) -> impl Fn(&str) -> bool + 'a {
+        let facts = std::cell::LazyCell::new(move || self.command_facts());
+        move |id| {
+            use crate::session::SplitInsertion;
+            let insertion = match id {
+                "addTopSplit" | "addLeftSplit" => Some(SplitInsertion::Before),
+                "addBottomSplit" | "addRightSplit" => Some(SplitInsertion::After),
+                "addSplitView" => Some(SplitInsertion::End),
+                _ => None,
+            };
+            if let Some(insertion) = insertion {
+                return shortcut_overrides::action(id).is_some() && self.split_prompt(insertion).is_some();
+            }
+            if let Some(action) = FocusSplitPane::for_command(id) {
+                return self.shown_split().is_some_and(|group| match action {
+                    FocusSplitPane::Index(i) => i < group.tab_ids.len(),
+                    _ => true,
+                });
+            }
+            shortcut_overrides::action(id).is_some() && available(id, state, &facts)
         }
+    }
+
+    fn command_facts(&self) -> Facts {
         let shown = self.session.shown_tab();
         let zoom = self.shown_page().map(|page| crate::ui::zoom::percent(self.engine.zoom_level(page)));
         let space = &self.session.selected_space().id;
-        if let Some(action) = FocusSplitPane::for_command(id) {
-            return self.shown_split().is_some_and(|group| match action {
-                FocusSplitPane::Index(i) => i < group.tab_ids.len(),
-                _ => true,
-            });
-        }
-        let facts = Facts {
+        Facts {
             has_tab: shown.is_some(),
             zoom,
             sidebar_items: self.session.sidebar_item_tabs().len(),
@@ -151,8 +157,7 @@ impl BrowserWindow {
             loading: shown.is_some_and(|tab| tab.loading),
             can_go_forward: shown.is_some_and(|tab| tab.can_go_forward),
             incognito: self.is_incognito(),
-        };
-        shortcut_overrides::action(id).is_some() && available(id, state, &facts)
+        }
     }
 }
 
@@ -370,6 +375,26 @@ fn available(id: &str, state: &MenuState, facts: &Facts) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn command_availability_follows_visible_sidebar_places_and_page_state() {
+        let state = MenuState::default();
+        for sidebar_items in [0, 1, 4, 8, 9] {
+            let facts = Facts { sidebar_items, ..Default::default() };
+            for place in 1..=8 {
+                assert_eq!(available(&format!("goToSidebarItem{place}"), &state, &facts), sidebar_items >= place);
+            }
+            for id in ["selectNextTab", "selectPreviousTab", "goToLastSidebarItem"] {
+                assert_eq!(available(id, &state, &facts), sidebar_items > 0);
+            }
+        }
+        let loading = Facts { loading: true, can_go_forward: true, zoom: Some(500), ..Default::default() };
+        for id in ["stopLoading", "goForward", "resetZoom", "zoomOut"] {
+            assert!(available(id, &state, &loading));
+            assert!(!available(id, &state, &Facts::default()));
+        }
+        assert!(!available("zoomIn", &state, &loading));
+    }
 
     #[test]
     fn portrait_requires_a_capturable_page() {

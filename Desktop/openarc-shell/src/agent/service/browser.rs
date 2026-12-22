@@ -118,7 +118,8 @@ pub(super) fn commands(cx: &gpui::AsyncApp, params: &Params) -> Answer {
         let available = window
             .update(cx, |view, window, cx| {
                 let state = view.menu_state(window, cx);
-                COMMANDS.iter().map(|(id, ..)| can_run(view, id, &state, window, cx)).collect::<Vec<_>>()
+                let allowed = view.command_check(&state);
+                COMMANDS.iter().map(|(id, ..)| can_run(&allowed, id, window, cx)).collect::<Vec<_>>()
             })
             .map_err(|_| "OpenArc has no window open.".to_owned())?;
         Ok(COMMANDS
@@ -134,15 +135,8 @@ pub(super) fn commands(cx: &gpui::AsyncApp, params: &Params) -> Answer {
 
 /// Whether the window does the command now: the window's state allows it, as in the Mac app, and something in the
 /// window takes its action.
-fn can_run(
-    view: &crate::ui::window::BrowserWindow,
-    id: &str,
-    state: &crate::ui::app_menu::MenuState,
-    window: &gpui::Window,
-    cx: &gpui::App,
-) -> bool {
-    view.can_do_command(id, state)
-        && shortcut_overrides::action(id).is_some_and(|action| window.is_action_available(&*action, cx))
+fn can_run(allowed: &impl Fn(&str) -> bool, id: &str, window: &gpui::Window, cx: &gpui::App) -> bool {
+    allowed(id) && shortcut_overrides::action(id).is_some_and(|action| window.is_action_available(&*action, cx))
 }
 
 /// Runs a command, as its menu item does.
@@ -156,7 +150,8 @@ pub(super) fn command(cx: &gpui::AsyncApp, params: &Params) -> Answer {
         let ran = window
             .update(cx, |view, window, cx| {
                 let state = view.menu_state(window, cx);
-                let action = shortcut_overrides::action(&name).filter(|_| can_run(view, &name, &state, window, cx));
+                let allowed = view.command_check(&state);
+                let action = shortcut_overrides::action(&name).filter(|_| can_run(&allowed, &name, window, cx));
                 action.map(|action| window.dispatch_action(action, cx)).is_some()
             })
             .unwrap_or(false);
