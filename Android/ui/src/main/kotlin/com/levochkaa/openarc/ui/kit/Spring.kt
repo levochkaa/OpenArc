@@ -85,6 +85,8 @@ class SpringValue(initial: Float = 0f, private val onChange: (Float) -> Unit) {
         var start = 0L
         val callback = object : Choreographer.FrameCallback {
             override fun doFrame(now: Long) {
+                // Stopped by another callback of this very frame, which is too late to take this one back.
+                if (frame !== this) return
                 // The first frame already moves, one frame's worth, so nothing waits on a still picture.
                 if (start == 0L) start = now - FRAME
                 val (left, speed) = spring.at((now - start) / 1e9f / Motion.scale, distance, velocity)
