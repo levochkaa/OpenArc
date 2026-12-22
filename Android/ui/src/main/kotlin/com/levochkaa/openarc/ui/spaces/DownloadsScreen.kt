@@ -1,0 +1,313 @@
+package com.levochkaa.openarc.ui.spaces
+
+import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.graphics.drawable.ClipDrawable
+import android.graphics.drawable.LayerDrawable
+import android.text.TextUtils
+import android.text.format.Formatter
+import android.view.Gravity
+import android.view.View
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
+import com.levochkaa.openarc.data.downloads.Download
+import com.levochkaa.openarc.data.downloads.Download.Status
+import com.levochkaa.openarc.data.downloads.DownloadService
+import com.levochkaa.openarc.ui.R
+import com.levochkaa.openarc.ui.Shell
+import com.levochkaa.openarc.ui.kit.Alert
+import com.levochkaa.openarc.ui.kit.AlertAction
+import com.levochkaa.openarc.ui.kit.BarAction
+import com.levochkaa.openarc.ui.kit.Haptics
+import com.levochkaa.openarc.ui.kit.ListBuilder
+import com.levochkaa.openarc.ui.kit.ListRow
+import com.levochkaa.openarc.ui.kit.ListScreen
+import com.levochkaa.openarc.ui.kit.MATCH
+import com.levochkaa.openarc.ui.kit.MenuItem
+import com.levochkaa.openarc.ui.kit.Menus
+import com.levochkaa.openarc.ui.kit.Palette
+import com.levochkaa.openarc.ui.kit.SwipeAction
+import com.levochkaa.openarc.ui.kit.SymbolWeight
+import com.levochkaa.openarc.ui.kit.Symbols
+import com.levochkaa.openarc.ui.kit.TextStyle
+import com.levochkaa.openarc.ui.kit.activity
+import com.levochkaa.openarc.ui.kit.column
+import com.levochkaa.openarc.ui.kit.dp
+import com.levochkaa.openarc.ui.kit.linear
+import com.levochkaa.openarc.ui.kit.pressable
+import com.levochkaa.openarc.ui.kit.rounded
+import com.levochkaa.openarc.ui.kit.symbolButton
+import com.levochkaa.openarc.ui.kit.text
+import com.levochkaa.openarc.ui.kit.themed
+import com.levochkaa.openarc.ui.kit.tintOf
+import kotlinx.coroutines.launch
+
+/** Transfers and finished files, newest first. The files are in the phone's Downloads folder; a tap opens one. */
+class DownloadsScreen(context: Context, private val shell: Shell) : ListScreen(context) {
+    private val downloads = shell.services.downloads
+    private val scope = context.activity.lifecycleScope
+    private val rows = mutableMapOf<String, DownloadRow>()
+    private var isLoading = true
+    private var isRetrying = false
+
+    /** What went wrong with one file, until the list changes. */
+    private var fileProblem: String? = null
+
+    override val title get() = context.getString(R.string.downloads)
+
+    override val actions
+        get() = listOf(
+            BarAction(
+                context.getString(R.string.clear_completed), "trash", isEnabled = downloads.completedIds.isNotEmpty(), onClick = { askToClear() },
+            ),
+        )
+
+    override val emptyText: CharSequence?
+        get() = when {
+            isLoading -> context.getString(R.string.loading_downloads)
+            downloads.error.value != null -> null
+            else -> context.getString(R.string.no_downloads) + "\n" + context.getString(R.string.files_you_download_appear_here)
+        }
+
+    override fun createView(): View = super.createView().apply {
+        whileAttached {
+            launch {
+                downloads.refresh()
+                isLoading = false
+                reload()
+            }
+            launch { downloads.error.collect { reload() } }
+            launch {
+                var ids = emptyList<String>()
+                downloads.entries.collect { entries ->
+                    for (entry in entries) rows[entry.id]?.show(entry)
+                    // Progress comes many times a second and changes no row's place.
+                    val new = entries.map { it.id + downloads.canRemove(it.id) }
+                    if (new != ids) {
+                        ids = new
+                        fileProblem = null
+                        rows.keys.retainAll(entries.mapTo(HashSet()) { it.id })
+                        reload()
+                    }
+                    updateBar()
+                }
+            }
+        }
+    }
+
+    override fun ListBuilder.build() {
+        val listProblem = downloads.error.value?.let { Problem(context.getString(it), ::retry) }
+        problem(context, listProblem ?: fileProblem?.let { Problem(it) }, isEnabled = !isRetrying)
+        section("files") {
+            for (entry in downloads.entries.value) {
+                val delete = SwipeAction(context.getString(R.string.delete), "trash", isDestructive = true) { askToDelete(entry.id) }
+                add(ListRow.Custom(entry.id, swipe = if (downloads.canRemove(entry.id)) listOf(delete) else emptyList()) { rowView(entry.id) })
+            }
+        }
+    }
+
+    private fun rowView(id: String) = DownloadRow(
+        context, onClick = { open(id) }, onMenu = { showMenu(id, it) },
+        onPause = { if (entry(id)?.status == Status.PAUSED) downloads.resume(id) else downloads.pause(id) },
+        onCancel = { downloads.cancel(id) },
+    ).also { row ->
+        rows[id] = row
+        entry(id)?.let(row::show)
+    }
+
+    private fun entry(id: String) = downloads.entries.value.firstOrNull { it.id == id }
+
+    private fun retry() {
+        isRetrying = true
+        reload()
+        scope.launch {
+            downloads.retry()
+            isRetrying = false
+            reload()
+        }
+    }
+
+    // One file
+
+    private fun showMenu(id: String, anchor: View) {
+        val entry = entry(id) ?: return
+        if (!downloads.canRemove(id)) return
+        val file = if (entry.status != Status.COMPLETED) emptyList() else listOf(
+            MenuItem(context.getString(R.string.open), "arrow.up.right") { open(id) },
+            MenuItem(context.getString(R.string.share), "square.and.arrow.up") { share(entry) },
+        )
+        val remove = MenuItem(context.getString(R.string.browser_downloads_remove_from_list), "minus.circle") {
+            scope.launch { downloads.remove(id, deletingFile = false) }
+        }
+        val delete = MenuItem(context.getString(R.string.delete), "trash", isDestructive = true) { askToDelete(id) }
+        Haptics.medium(anchor)
+        Menus.show(anchor, file + remove + if (entry.status == Status.COMPLETED) listOf(delete) else emptyList())
+    }
+
+    private fun open(id: String) {
+        val entry = entry(id)?.takeIf { it.status == Status.COMPLETED } ?: return
+        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(entry.uri, entry.mimeType).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        start(intent)
+    }
+
+    private fun share(entry: Download) {
+        val intent = Intent(Intent.ACTION_SEND).setType(entry.mimeType).putExtra(Intent.EXTRA_STREAM, entry.uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        start(Intent.createChooser(intent, null))
+    }
+
+    private fun start(intent: Intent) {
+        fileProblem = try {
+            context.activity.startActivity(intent)
+            null
+        } catch (_: ActivityNotFoundException) {
+            context.getString(R.string.no_app_on_this_device_can_open_the_file)
+        }
+        reload()
+    }
+
+    private fun askToDelete(id: String) {
+        val entry = entry(id) ?: return
+        // One without a file only leaves the list.
+        if (entry.uri == null) return delete(id)
+        ask(context.getString(R.string.delete_download), entry.fileName, context.getString(R.string.delete)) { delete(id) }
+    }
+
+    private fun delete(id: String) {
+        scope.launch {
+            val isDeleted = downloads.remove(id, deletingFile = true)
+            if (isDeleted || downloads.error.value != null) return@launch
+            fileProblem = context.getString(R.string.this_download_can_no_longer_be_deleted)
+            reload()
+        }
+    }
+
+    private fun askToClear() {
+        // Files that finish while the question waits stay.
+        val ids = downloads.completedIds
+        ask(context.getString(R.string.clear_completed_downloads), null, context.getString(R.string.clear_completed_2)) {
+            scope.launch { downloads.clear(ids) }
+        }
+    }
+
+    private fun ask(title: String, message: String?, action: String, onConfirm: () -> Unit) {
+        Alert(
+            context, title, message,
+            actions = listOf(
+                AlertAction(action, AlertAction.Role.DESTRUCTIVE) { onConfirm() },
+                AlertAction(context.getString(R.string.cancel), AlertAction.Role.CANCEL),
+            ),
+        ).show()
+    }
+}
+
+/** A file's kind, name and state, with the transfer's line and buttons while it runs. */
+@SuppressLint("ViewConstructor")
+private class DownloadRow(
+    context: Context, onClick: () -> Unit, private val onMenu: (View) -> Unit, onPause: () -> Unit, onCancel: () -> Unit,
+) : LinearLayout(context) {
+    private val icon = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER }
+    private val name = context.text(TextStyle.BODY).apply {
+        maxLines = 2
+        ellipsize = TextUtils.TruncateAt.END
+    }
+    private val status = context.text(TextStyle.FOOTNOTE)
+    private val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+        max = 1000
+        themed {
+            val track = rounded(it.fill, dp(2f))
+            val fill = ClipDrawable(rounded(it.blue, dp(2f)), Gravity.START, ClipDrawable.HORIZONTAL)
+            progressDrawable = LayerDrawable(arrayOf(track, fill)).apply {
+                setId(0, android.R.id.background)
+                setId(1, android.R.id.progress)
+            }
+            indeterminateTintList = tintOf(it.blue)
+        }
+    }
+    private val pause = context.symbolButton("pause.fill", 17f, "", color = { it.blue }) { onPause() }
+    private val cancel = context.symbolButton("xmark.circle.fill", 20f, context.getString(R.string.cancel), color = { it.secondaryLabel }) {
+        onCancel()
+    }
+    private var shown: Status? = null
+
+    init {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(64)
+        themed { background = pressable(it.pressed, rounded(-1, dp(12f))) }
+        addView(icon, linear(dp(30), dp(30)).apply { marginStart = dp(14) })
+        addView(
+            context.column {
+                addView(name, linear())
+                addView(progress, linear(MATCH, dp(4)).apply {
+                    topMargin = dp(6)
+                    bottomMargin = dp(3)
+                })
+                addView(status, linear().apply { topMargin = dp(2) })
+            },
+            linear(0, weight = 1f).apply {
+                marginStart = dp(16)
+                marginEnd = dp(8)
+                topMargin = dp(10)
+                bottomMargin = dp(10)
+            },
+        )
+        addView(pause, linear(dp(48), dp(48)))
+        addView(cancel, linear(dp(48), dp(48)).apply { marginEnd = dp(4) })
+        setOnClickListener { onClick() }
+        setOnLongClickListener {
+            onMenu(it)
+            true
+        }
+    }
+
+    fun show(entry: Download) {
+        val palette = Palette.of(context)
+        if (name.text.toString() != entry.fileName || shown == null) {
+            name.text = entry.fileName
+            val (symbol, color) = kind(entry.mimeType, entry.fileName, palette)
+            icon.setImageDrawable(Symbols.drawable(context, symbol, 22f, SymbolWeight.REGULAR))
+            icon.imageTintList = tintOf(color)
+        }
+        val isRunning = entry.status == Status.DOWNLOADING || entry.status == Status.PAUSED
+        progress.isVisible = isRunning || entry.status == Status.SAVING
+        progress.isIndeterminate = entry.progress == null && entry.status != Status.PAUSED
+        progress.progress = ((entry.progress ?: 0f) * progress.max).toInt()
+        pause.isVisible = isRunning
+        cancel.isVisible = isRunning
+        val isPaused = entry.status == Status.PAUSED
+        if (isRunning && shown != entry.status) {
+            pause.setImageDrawable(Symbols.drawable(context, if (isPaused) "play.fill" else "pause.fill", 17f, SymbolWeight.MEDIUM))
+            pause.contentDescription = context.getString(if (isPaused) R.string.resume else R.string.browser_mini_player_pause)
+        }
+        val isFailed = entry.status == Status.FAILED
+        status.setTextColor(if (isFailed) palette.red else palette.secondaryLabel)
+        status.text = when (entry.status) {
+            Status.DOWNLOADING, Status.PAUSED -> DownloadService.amount(context, entry)
+            Status.SAVING -> context.getString(R.string.saving)
+            Status.COMPLETED -> listOfNotNull(Formatter.formatShortFileSize(context, entry.receivedBytes), entry.host).joinToString(" · ")
+            Status.CANCELLED -> context.getString(R.string.cancelled)
+            Status.FAILED -> entry.error ?: context.getString(R.string.failed)
+        }
+        isClickable = entry.status == Status.COMPLETED
+        shown = entry.status
+    }
+
+    private fun kind(mimeType: String, fileName: String, palette: Palette): Pair<String, Int> = when {
+        fileName.substringAfterLast('.', "").lowercase() in ARCHIVES -> "doc.zipper" to palette.orange
+        mimeType == "application/pdf" -> "doc.richtext.fill" to palette.red
+        mimeType.startsWith("image/") -> "photo.fill" to palette.teal
+        mimeType.startsWith("video/") -> "film.fill" to palette.indigo
+        mimeType.startsWith("audio/") -> "music.note" to palette.purple
+        else -> "doc.text.fill" to palette.blue
+    }
+
+    private companion object {
+        val ARCHIVES = setOf("zip", "gz", "tgz", "bz2", "xz", "zst", "tar", "7z", "rar", "jar", "apk")
+    }
+}

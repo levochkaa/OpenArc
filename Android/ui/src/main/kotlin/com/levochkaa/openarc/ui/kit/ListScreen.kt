@@ -52,6 +52,7 @@ sealed class ListRow {
         val isEnabled: Boolean = true,
         /** How many lines the title may take; 0 for as many as it needs. */
         val titleLines: Int = 0,
+        val subtitleLines: Int = 0,
         /** Folder levels before the row, 20 dp each. */
         val depth: Int = 0,
         /** Swiping toward the start shows the first one; all are actions of the row for TalkBack. */
@@ -88,10 +89,12 @@ sealed class ListRow {
     class Custom(
         override val id: String,
         val isPlain: Boolean = false,
+        val swipe: List<SwipeAction> = emptyList(),
         val make: (Context) -> View,
     ) : ListRow()
 
-    enum class Accessory { NONE, CHEVRON, CHECK, EXTERNAL }
+    /** [MENU] is a row that opens a menu of its values. */
+    enum class Accessory { NONE, CHEVRON, CHECK, EXTERNAL, MENU }
 
     enum class Role { NORMAL, ACTION, DESTRUCTIVE }
 }
@@ -126,7 +129,22 @@ abstract class ListScreen(context: Context) : Screen(context) {
     /** Shown over an empty list. */
     protected open val emptyText: CharSequence? get() = null
 
-    private val list by lazy(LazyThreadSafetyMode.NONE) { GroupedList(context) }
+    /** Puts a search field over the list, which stays while the rows scroll; [query] is its text. */
+    protected open val searchHint: CharSequence? get() = null
+
+    protected var query = ""
+        private set
+
+    private val list by lazy(LazyThreadSafetyMode.NONE) {
+        GroupedList(context).apply {
+            searchHint?.let { hint ->
+                addSearch(hint) {
+                    query = it.trim()
+                    this@ListScreen.reload(animated = false)
+                }
+            }
+        }
+    }
 
     protected val recycler: RecyclerView get() = list.recycler
 
@@ -137,6 +155,7 @@ abstract class ListScreen(context: Context) : Screen(context) {
 
     fun reload(animated: Boolean = true) {
         list.emptyText = emptyText
+        searchHint?.let(list::setSearchHint)
         list.set(ListBuilder().apply { build() }.sections, animated)
     }
 }
@@ -180,14 +199,35 @@ class GroupedList(context: Context) : FrameLayout(context) {
         themed { adapter.refresh() }
     }
 
+    private var search: SearchBar? = null
+
+    private val searchHeight: Int get() = if (search == null) 0 else dp(56)
+
+    fun addSearch(hint: CharSequence, onChange: (String) -> Unit) {
+        val bar = SearchBar(context, onChange).also { search = it }
+        bar.setHint(hint)
+        addView(bar, frame(height = dp(56)))
+        recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recycler: RecyclerView, state: Int) {
+                if (state == RecyclerView.SCROLL_STATE_DRAGGING) context.window.hideKeyboard()
+            }
+        })
+        setPadding(0, 0, 0, 0)
+    }
+
+    fun setSearchHint(hint: CharSequence) {
+        search?.setHint(hint)
+    }
+
     /** The sheet insets the screen; the rows scroll under its bars. */
     override fun setPadding(left: Int, top: Int, right: Int, bottom: Int) {
         super.setPadding(0, 0, 0, 0)
-        recycler.setPadding(left, top, right, bottom + dp(24))
-        empty.setPadding(dp(32), top, dp(32), bottom)
+        recycler.setPadding(left, top + searchHeight, right, bottom + dp(24))
+        empty.setPadding(dp(32), top + searchHeight, dp(32), bottom)
+        requestLayout()
     }
 
-    override fun getPaddingTop() = if (childCount == 0) 0 else recycler.paddingTop
+    override fun getPaddingTop() = if (childCount == 0) 0 else recycler.paddingTop - searchHeight
 
     override fun getPaddingBottom() = if (childCount == 0) 0 else recycler.paddingBottom - dp(24)
 
@@ -197,14 +237,20 @@ class GroupedList(context: Context) : FrameLayout(context) {
         val height = MeasureSpec.getSize(heightSpec)
         setMeasuredDimension(width, height)
         for (index in 0 until childCount) {
-            getChildAt(index).measure(
-                MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
+            val child = getChildAt(index)
+            child.measure(
+                MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(if (child === search) searchHeight else height, MeasureSpec.EXACTLY),
             )
         }
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        for (index in 0 until childCount) getChildAt(index).layout(0, 0, right - left, bottom - top)
+        for (index in 0 until childCount) {
+            val child = getChildAt(index)
+            val y = if (child === search) paddingTop else 0
+            child.layout(0, y, right - left, y + child.measuredHeight)
+        }
     }
 
     fun set(sections: List<ListSection>, animated: Boolean) {
@@ -262,7 +308,7 @@ class GroupedList(context: Context) : FrameLayout(context) {
 
         override fun onCreateViewHolder(parent: ViewGroup, type: Int): Holder {
             val view: View = when (type) {
-                0, 1 -> context.text(TextStyle.FOOTNOTE) { it.secondaryLabel }
+                0, 1 -> context.text(TextStyle.FOOTNOTE) { it.secondaryLabel }.alongRow()
                 2, 3 -> ItemCell(context)
                 4 -> FieldCell(context)
                 else -> {
@@ -312,7 +358,11 @@ class GroupedList(context: Context) : FrameLayout(context) {
 
         private fun action(holder: RecyclerView.ViewHolder): SwipeAction? {
             val entry = entries.getOrNull(holder.bindingAdapterPosition) as? Entry.Cell
-            return (entry?.row as? ListRow.Item)?.swipe?.firstOrNull()
+            return when (val row = entry?.row) {
+                is ListRow.Item -> row.swipe
+                is ListRow.Custom -> row.swipe
+                else -> emptyList()
+            }.firstOrNull()
         }
 
         override fun getSwipeDirs(recycler: RecyclerView, holder: RecyclerView.ViewHolder) =
@@ -353,6 +403,56 @@ class GroupedList(context: Context) : FrameLayout(context) {
             }
             super.onChildDraw(canvas, list, holder, dx, dy, state, isActive)
         }
+    }
+}
+
+/** The search field over a list, on the sheet bar's color so the rows pass under it. */
+@SuppressLint("ViewConstructor")
+private class SearchBar(context: Context, onChange: (String) -> Unit) : FrameLayout(context) {
+    private val field = EditText(context).apply {
+        background = null
+        textStyle(TextStyle.BODY)
+        themed {
+            setTextColor(it.label)
+            setHintTextColor(it.secondaryLabel)
+        }
+        setSingleLine()
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        padding(0, 0)
+        setOnEditorActionListener { _, _, _ ->
+            context.window.hideKeyboard()
+            true
+        }
+    }
+
+    init {
+        val clear = context.symbolButton("xmark.circle.fill", 15f, context.getString(R.string.clear_text), color = { it.secondaryLabel }) {
+            field.setText("")
+        }
+        clear.isVisible = false
+        field.doAfterTextChanged {
+            clear.isVisible = !it.isNullOrEmpty()
+            onChange(it.toString())
+        }
+        themed { setBackgroundColor(it.groupedBackground and 0xFFFFFF or (0xF0 shl 24)) }
+        isClickable = true
+        addView(context.row {
+            themed { background = rounded(it.tertiaryFill, dp(12f)) }
+            addView(context.symbol("magnifyingglass", 16f) { it.secondaryLabel }, linear(dp(20), dp(20)).apply {
+                marginStart = dp(12)
+                marginEnd = dp(8)
+            })
+            addView(field, linear(0, MATCH, 1f))
+            addView(clear, linear(dp(48), dp(48)))
+        }, frame(height = dp(44)).apply {
+            marginStart = dp(16)
+            marginEnd = dp(16)
+        })
+    }
+
+    fun setHint(hint: CharSequence) {
+        field.hint = hint
     }
 }
 
@@ -402,8 +502,8 @@ private open class CellFrame(context: Context) : LinearLayout(context) {
 
 private class ItemCell(context: Context) : CellFrame(context) {
     private val icon = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER }
-    private val title = context.text(TextStyle.BODY)
-    private val subtitle = context.text(TextStyle.FOOTNOTE) { it.secondaryLabel }
+    private val title = context.text(TextStyle.BODY).alongRow()
+    private val subtitle = context.text(TextStyle.FOOTNOTE) { it.secondaryLabel }.alongRow()
     private val value = context.text(TextStyle.BODY) { it.secondaryLabel }.apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -443,8 +543,10 @@ private class ItemCell(context: Context) : CellFrame(context) {
             else -> palette.label
         }
         common(row.title, row.subtitle, row.symbol, row.tile, row.image, row.imageRadius, row.isEnabled, color)
-        title.maxLines = if (row.titleLines == 0) Int.MAX_VALUE else row.titleLines
-        title.ellipsize = if (row.titleLines == 0) null else TextUtils.TruncateAt.END
+        for ((label, lines) in listOf(title to row.titleLines, subtitle to row.subtitleLines)) {
+            label.maxLines = if (lines == 0) Int.MAX_VALUE else lines
+            label.ellipsize = if (lines == 0) null else TextUtils.TruncateAt.END
+        }
         (icon.layoutParams as LayoutParams).marginStart = dp(14 + 20 * row.depth)
         value.text = row.value
         value.isVisible = row.value != null
@@ -454,6 +556,7 @@ private class ItemCell(context: Context) : CellFrame(context) {
             ListRow.Accessory.CHEVRON -> "chevron.forward"
             ListRow.Accessory.CHECK -> "checkmark"
             ListRow.Accessory.EXTERNAL -> "arrow.up.right"
+            ListRow.Accessory.MENU -> "chevron.up.chevron.down"
         }
         accessory.isVisible = glyph != null
         if (glyph != null) {
@@ -592,3 +695,6 @@ private class FieldCell(context: Context) : CellFrame(context) {
         if (isNew && row.takesFocus) field.showKeyboard()
     }
 }
+
+/** Starts where the row does, also when a Latin name stands in a right-to-left list. */
+private fun TextView.alongRow() = apply { textAlignment = View.TEXT_ALIGNMENT_VIEW_START }

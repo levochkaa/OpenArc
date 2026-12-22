@@ -26,6 +26,12 @@ abstract class Screen(val context: Context) {
     /** Bar buttons at the trailing edge, first one outermost. Call [updateBar] after a change. */
     open val actions: List<BarAction> get() = emptyList()
 
+    /** Stands in the bar in place of the title, from the leading edge to the buttons. */
+    open val titleView: View? get() = null
+
+    /** The sheet's color under its first screen; null is a grouped list's. */
+    open val background: Int? get() = null
+
     /** False hides the round close button of the first screen. */
     open val showsClose: Boolean get() = true
 
@@ -82,13 +88,15 @@ class Sheet(
     private val window = context.window
     private val screens = mutableListOf<Screen>()
     private val dim = View(context).apply { setBackgroundColor(Color.BLACK) }
-    private val card = FrameLayout(context).apply {
-        themed { setBackgroundColor(it.groupedBackground) }
+
+    // In the first screen's context: one that is always dark has a dark sheet.
+    private val card = FrameLayout(root.context).apply {
+        themed { setBackgroundColor(root.background ?: it.groupedBackground) }
         isClickable = true
     }
     private val pages = FrameLayout(context)
-    private val bar = SheetBar(context)
-    private val grabber = View(context).apply { themed { background = rounded(it.tertiaryLabel, dp(2.5f)) } }
+    private val bar = SheetBar(root.context, root.background)
+    private val grabber = View(root.context).apply { themed { background = rounded(it.tertiaryLabel, dp(2.5f)) } }
     private var isClosing = false
     private var isShown = false
     private var edges = WindowEdges()
@@ -242,6 +250,7 @@ class Sheet(
         if (screen !== screens.lastOrNull()) return
         bar.set(
             title = screen.title,
+            titleView = screen.titleView,
             actions = screen.actions,
             back = if (screens.size > 1) ({ if (screen.canClose()) pop() }) else null,
             close = if (screens.size == 1 && screen.showsClose) ({ requestClose() }) else null,
@@ -273,6 +282,8 @@ class Sheet(
         if (topScreen.canClose()) if (screens.size > 1) pop() else dismiss()
         return true
     }
+
+    override fun onShowPage() = dismiss()
 
     override fun onBackProgress(progress: Float?) {
         val share = progress ?: 0f
@@ -408,7 +419,7 @@ class Sheet(
 
 /** The bar over a sheet's screen: Back or Close, the title and the screen's buttons. */
 @SuppressLint("ViewConstructor")
-private class SheetBar(context: Context) : FrameLayout(context) {
+private class SheetBar(context: Context, color: Int?) : FrameLayout(context) {
     val contentHeight = dp(64)
     private val title: TextView = context.text(TextStyle.HEADLINE).apply {
         gravity = Gravity.CENTER
@@ -417,10 +428,11 @@ private class SheetBar(context: Context) : FrameLayout(context) {
     }
     private val leading = context.row()
     private val trailing = context.row()
+    private var titleView: View? = null
 
     init {
         minimumHeight = contentHeight
-        themed { setBackgroundColor(it.groupedBackground and 0xFFFFFF or (0xF0 shl 24)) }
+        themed { setBackgroundColor((color ?: it.groupedBackground) and 0xFFFFFF or (0xF0 shl 24)) }
         addView(title, frame(height = contentHeight))
         addView(leading, frame(WRAP, contentHeight, Gravity.START))
         addView(trailing, frame(WRAP, contentHeight, Gravity.END))
@@ -429,8 +441,14 @@ private class SheetBar(context: Context) : FrameLayout(context) {
         title.padding(0, dp(6))
     }
 
-    fun set(title: CharSequence, actions: List<BarAction>, back: (() -> Unit)?, close: (() -> Unit)?) {
+    fun set(title: CharSequence, titleView: View?, actions: List<BarAction>, back: (() -> Unit)?, close: (() -> Unit)?) {
         this.title.text = title
+        this.title.isVisible = titleView == null
+        if (this.titleView !== titleView) {
+            removeView(this.titleView)
+            this.titleView = titleView
+            titleView?.let { addView(it, 0, frame(height = contentHeight)) }
+        }
         leading.removeAllViews()
         trailing.removeAllViews()
         if (back != null) leading.addView(round("chevron.backward", context.getString(R.string.back)) { back() })
@@ -446,6 +464,11 @@ private class SheetBar(context: Context) : FrameLayout(context) {
         trailing.measure(measure, measure)
         val side = max(leading.measuredWidth, trailing.measuredWidth) + dp(4)
         this.title.setPadding(side, dp(6), side, 0)
+        (titleView?.layoutParams as? LayoutParams)?.apply {
+            marginStart = leading.measuredWidth
+            marginEnd = trailing.measuredWidth
+        }
+        titleView?.requestLayout()
     }
 
     private fun button(action: BarAction): View {

@@ -1,0 +1,204 @@
+package com.levochkaa.openarc.ui.spaces
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
+import com.levochkaa.openarc.data.DropPosition
+import com.levochkaa.openarc.data.PinTarget
+import com.levochkaa.openarc.data.Sidebar
+import com.levochkaa.openarc.data.SidebarRow
+import com.levochkaa.openarc.data.Space
+import com.levochkaa.openarc.data.WorkspaceState
+import com.levochkaa.openarc.ui.R
+import com.levochkaa.openarc.ui.Shell
+import com.levochkaa.openarc.ui.kit.Alert
+import com.levochkaa.openarc.ui.kit.AlertAction
+import com.levochkaa.openarc.ui.kit.Screen
+import com.levochkaa.openarc.ui.kit.SymbolWeight
+import com.levochkaa.openarc.ui.kit.TextStyle
+import com.levochkaa.openarc.ui.kit.WRAP
+import com.levochkaa.openarc.ui.kit.activity
+import com.levochkaa.openarc.ui.kit.asButton
+import com.levochkaa.openarc.ui.kit.column
+import com.levochkaa.openarc.ui.kit.dp
+import com.levochkaa.openarc.ui.kit.frame
+import com.levochkaa.openarc.ui.kit.isRtl
+import com.levochkaa.openarc.ui.kit.linear
+import com.levochkaa.openarc.ui.kit.symbol
+import com.levochkaa.openarc.ui.kit.text
+import com.levochkaa.openarc.ui.kit.withNight
+import kotlin.math.abs
+import kotlin.math.max
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+/** The Spaces of the account's computers, on a dark sheet: a page for each, their names in the bar and a strip below. */
+class SpacesScreen(context: Context, private val shell: Shell) : Screen(context.withNight(true)) {
+    private val workspace = shell.workspace
+    private val menus = SpaceMenus(this.context, workspace, ::select)
+    private val header by lazy(LazyThreadSafetyMode.NONE) { SpaceHeader(this.context) { menus.showSpace(it) } }
+    private val pager: SpacePager by lazy(LazyThreadSafetyMode.NONE) { SpacePager(this.context, ::makePage) }
+
+    override val title get() = context.getString(R.string.spaces)
+    override val titleView: View get() = header
+    override val background get() = SHEET_COLOR
+
+    /** Back ends a drag before it closes the sheet. */
+    override fun canClose() = pager.current?.cancelDrag() != true
+
+    private lateinit var strip: SpaceStrip
+    private val empty by lazy(LazyThreadSafetyMode.NONE) { makeEmpty() }
+    private val content: FloatingBar by lazy(LazyThreadSafetyMode.NONE) {
+        val pages = FrameLayout(context).apply {
+            addView(pager, frame())
+            addView(empty, frame())
+        }
+        FloatingBar(context, pages, SpaceStrip.HEIGHT, ::setInsets) { SpaceStrip(context, it).also { strip = it } }
+    }
+
+    override fun createView(): View {
+        val content = content
+        pager.onSelect = workspace::selectSpace
+        pager.onMove = {
+            header.show(workspace.state.value.spaces, pager)
+            pager.nearestId?.let(strip::select)
+        }
+        strip.onSelect = ::select
+        content.whileAttached {
+            launch { workspace.state.collect(::update) }
+            launch { shell.services.favicons.changes.collect { host -> pager.shownPages.forEach { it.refreshIcons(host) } } }
+            launch { workspace.state.map { it.sessionError }.distinctUntilChanged().collect { if (it != null) showError(it) } }
+        }
+        return content
+    }
+
+    private fun setInsets(top: Int, bottom: Int) {
+        pager.shownPages.forEach { it.setBars(top, bottom) }
+        empty.setPadding(empty.dp(32), top, empty.dp(32), bottom)
+    }
+
+    private fun makeEmpty() = context.column {
+        gravity = Gravity.CENTER
+        addView(context.symbol("square.stack", 44f, SymbolWeight.LIGHT) { it.secondaryLabel }, linear())
+        val title = context.text(TextStyle.TITLE3, context.getString(R.string.no_spaces_yet))
+        val hint = context.text(
+            TextStyle.SUBHEADLINE,
+            context.getString(R.string.sign_in_to_sync_spaces_from_your_mac_or_choose_new_space_from_the_spaces),
+        ) { it.secondaryLabel }
+        for ((label, gap) in listOf(title to 12, hint to 6)) {
+            label.gravity = Gravity.CENTER
+            addView(label, linear().apply { topMargin = dp(gap) })
+        }
+        isVisible = false
+    }
+
+    private fun select(id: String) = pager.select(id)
+
+    private fun update(state: WorkspaceState) {
+        pager.update(state.spaces, state.selectedSpaceId)
+        for (page in pager.shownPages) update(page, state)
+        header.show(state.spaces, pager)
+        strip.update(state.spaces, state.selectedSpaceId)
+        empty.isVisible = state.isReady && state.spaces.isEmpty()
+        content.updateInsets()
+    }
+
+    private fun showError(message: String) {
+        Alert(
+            context, message,
+            actions = listOf(
+                AlertAction(context.getString(R.string.cancel), AlertAction.Role.CANCEL),
+                AlertAction(context.getString(R.string.retry), AlertAction.Role.PREFERRED) {
+                    context.activity.lifecycleScope.launch { workspace.retryPersistence() }
+                },
+            ),
+        ).show()
+    }
+
+    private fun makePage(spaceId: String): SpacePage = SpacePage(context, spaceId, shell.services.favicons, PageActions(spaceId)).also {
+        update(it, workspace.state.value)
+    }
+
+    private fun update(page: SpacePage, state: WorkspaceState) = page.update(
+        selectedUrl = state.selectedTab?.takeIf { !it.isPrivate && !it.isBlank }?.url,
+        failedUrls = state.tabs.filter { it.page.error != null }.mapTo(HashSet()) { it.url },
+    )
+
+    private inner class PageActions(private val spaceId: String) : SpacePage.Actions {
+        override fun onClick(row: SidebarRow) {
+            when (row) {
+                is SidebarRow.Page -> {
+                    workspace.openSidebarPage(row.id)
+                    shell.showPage()
+                }
+                is SidebarRow.Folder -> workspace.setFolderExpanded(row.id, !row.isExpanded)
+            }
+        }
+
+        override fun onMenu(row: SidebarRow, view: View) = menus.showRow(row, spaceId, view)
+
+        override fun rows(spaceId: String, expanded: Set<String>): Sidebar = workspace.sidebar(spaceId, expanded)
+
+        override val canEdit get() = workspace.state.value.canEdit
+
+        override val drops = object : DropRules {
+            override fun canDrop(rowIds: List<String>, anchorId: String, position: DropPosition) =
+                workspace.canDrop(rowIds, anchorId, position)
+
+            override fun drop(rowIds: List<String>, anchorId: String, position: DropPosition) =
+                workspace.drop(rowIds, anchorId, position)
+
+            override fun dropBelow(rowIds: List<String>, spaceId: String) =
+                workspace.move(rowIds, PinTarget.Today(spaceId), null)
+
+            override fun onDragEnd() = update(workspace.state.value)
+        }
+    }
+
+    private companion object {
+        const val SHEET_COLOR = 0xFF333333.toInt()
+    }
+}
+
+/** The Space's name, which opens its menu. While the pages move, each name goes an eighth of its page's way and fades. */
+@SuppressLint("ViewConstructor")
+private class SpaceHeader(context: Context, onClick: (View) -> Unit) : FrameLayout(context) {
+    private val names = mutableMapOf<String, TextView>()
+
+    init {
+        clipChildren = false
+        asButton()
+        setOnClickListener(onClick)
+        ViewCompat.setAccessibilityHeading(this, true)
+    }
+
+    fun show(spaces: List<Space>, pager: SpacePager) {
+        for (id in names.keys.filter { id -> spaces.none { it.id == id } }) removeView(names.remove(id))
+        for (space in spaces) {
+            val distance = pager.distance(space.id)
+            val opacity = max(0f, 1 - 2 * abs(distance))
+            val name = names[space.id] ?: if (opacity == 0f) continue else name().also { names[space.id] = it }
+            name.isVisible = opacity > 0f
+            if (name.text != space.title) name.text = space.title
+            name.alpha = opacity
+            name.translationX = (if (isRtl) -1 else 1) * distance * pager.width / 8
+        }
+        contentDescription = spaces.firstOrNull { it.id == pager.selectedId }?.title ?: context.getString(R.string.spaces)
+        if (spaces.isEmpty() && names[""] == null) names[""] = name().apply { setText(R.string.spaces) }
+    }
+
+    private fun name() = context.text(TextStyle.TITLE2).apply {
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        this@SpaceHeader.addView(this, frame(height = WRAP, gravity = Gravity.CENTER_VERTICAL).apply { marginStart = dp(18) })
+    }
+}
