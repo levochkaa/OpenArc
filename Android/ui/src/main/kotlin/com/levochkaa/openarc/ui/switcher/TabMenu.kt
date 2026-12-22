@@ -25,7 +25,7 @@ internal object TabMenu {
     ): List<MenuItem> = buildList {
         val workspace = shell.workspace
         val isWeb = Favicons.host(tab.url) != null
-        val spaceId = workspace.state.value.selectedSpaceId
+        val spaceId = workspace.state.value.run { selectedSpaceId ?: spaces.firstOrNull()?.id }
         if (isWeb && !tab.isPrivate && spaceId != null) {
             val pinned = workspace.pinnedPageId(tab.url, spaceId)
             add(MenuItem(context.getString(if (pinned == null) R.string.pin else R.string.unpin), if (pinned == null) "pin" else "pin.slash") {
