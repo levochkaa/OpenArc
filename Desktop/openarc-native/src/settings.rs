@@ -333,11 +333,14 @@ pub fn is_default_browser() -> bool {
 }
 
 /// Whether the system can name this copy its default browser at all. Windows cannot for one its installer did not
-/// register, for which [`is_default_browser`] answers true, so it is no sign of ever having been the default.
+/// register, nor can a Flatpak ask for it; [`is_default_browser`] answers true for both, so it is no sign of ever
+/// having been the default.
 pub fn can_be_default_browser() -> bool {
     #[cfg(windows)]
     return crate::default_browser_windows::registered();
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    return crate::default_browser_linux::can_be_default();
+    #[cfg(not(any(windows, target_os = "linux")))]
     true
 }
 

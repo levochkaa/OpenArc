@@ -89,8 +89,17 @@ pub fn default_application(mime: &str) -> Option<String> {
         .find_map(|text| default_in(&text, mime))
 }
 
-/// Whether web links open with OpenArc.
+/// Whether this copy can change the default browser. A Flatpak cannot: its sandbox shows neither the desktop's choice
+/// nor a way to change it, so that stays in the desktop's own settings.
+pub fn can_be_default() -> bool {
+    !Path::new("/.flatpak-info").exists()
+}
+
+/// Whether web links open with OpenArc; true where the app cannot tell ([`can_be_default`]).
 pub fn is_default() -> bool {
+    if !can_be_default() {
+        return true;
+    }
     if default_application("x-scheme-handler/https").as_deref() != Some(DESKTOP_FILE) {
         return false;
     }
@@ -571,6 +580,14 @@ mod tests {
         let exec = format!("Exec={} ", crate::desktop_entry::command(Path::new("/home/100%/Browser.AppImage")));
         assert_eq!(entry.matches(&exec).count(), 6);
         assert!(entry.contains(&format!("{exec}%U\n")));
+    }
+
+    /// Run inside a Flatpak too, it checks the other answer.
+    #[test]
+    fn a_flatpak_leaves_the_default_browser_to_the_desktop() {
+        let sandboxed = std::env::var_os("FLATPAK_ID").is_some();
+        assert_eq!(can_be_default(), !sandboxed);
+        assert!(is_default() || !sandboxed);
     }
 
     #[test]

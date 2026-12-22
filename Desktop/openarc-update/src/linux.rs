@@ -1,6 +1,6 @@
-//! Linux: the AppImage replaces itself; a .deb or .rpm install only hears of an update (the package manager owns its
-//! files), and a build run from where it was built has no updater. The packages write which they are to
-//! `install-kind` beside the program (`script/release_linux.sh`).
+//! Linux: the AppImage replaces itself; an install a package manager owns only hears of an update, and a build run from
+//! where it was built has no updater. The packages write which they are to `install-kind` beside the program
+//! (`script/release_linux.sh`, `Packaging`).
 
 use std::{
     path::{Path, PathBuf},
@@ -16,7 +16,7 @@ fn appimage() -> Option<PathBuf> {
     std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|path| path.is_absolute() && path.is_file())
 }
 
-/// What `install-kind` beside the program says: `deb`, `rpm` or `appimage`. The Chrome engine's process runs from
+/// What `install-kind` beside the program says: `deb`, `rpm`, `appimage`, `pacman`, `nix` or `flatpak`. The Chrome engine's process runs from
 /// `chrome-engine`, one folder down.
 fn install_kind() -> Option<String> {
     let executable = std::env::current_exe().ok()?;
@@ -36,8 +36,13 @@ pub fn asset_kinds() -> &'static [&'static str] {
     if appimage().is_some() {
         return &["appimage"];
     }
-    match install_kind().as_deref() {
-        Some("deb") => &["deb"],
+    asset_kinds_of(install_kind().as_deref())
+}
+
+fn asset_kinds_of(install_kind: Option<&str>) -> &'static [&'static str] {
+    match install_kind {
+        // The last three are made from the release's .deb.
+        Some("deb" | "pacman" | "nix" | "flatpak") => &["deb"],
         Some("rpm") => &["rpm"],
         // An AppImage unpacked and run from its folder, or a build run where it was built.
         _ => &[],
@@ -168,6 +173,16 @@ mod tests {
         assert_eq!(std::fs::metadata(&image).unwrap().permissions().mode() & 0o777, 0o755);
         assert!(writable(&folder));
         std::fs::remove_dir_all(&folder).ok();
+    }
+
+    #[test]
+    fn every_package_manager_hears_of_an_update() {
+        for kind in ["deb", "pacman", "nix", "flatpak"] {
+            assert_eq!(asset_kinds_of(Some(kind)), ["deb"], "{kind}");
+        }
+        assert_eq!(asset_kinds_of(Some("rpm")), ["rpm"]);
+        assert!(asset_kinds_of(Some("appimage")).is_empty());
+        assert!(asset_kinds_of(None).is_empty());
     }
 
     #[test]
