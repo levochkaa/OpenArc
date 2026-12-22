@@ -287,7 +287,7 @@ pub fn install(cx: &mut App) {
     cx.on_action(|_: &window::windows::NewWindow, cx| cx.defer(window::windows::new_window));
     // The link that starts the app comes before the first window: it waits for it.
     openarc_native::page_tools::capture_links();
-    theme::remember_font_names(cx);
+    cx.set_global(theme::ThemeFonts::default());
     #[cfg(target_os = "macos")]
     window::start_addon_updates(cx);
     app_menu::set(&app_menu::MenuState { sidebar_visible: true, ..Default::default() }, cx);

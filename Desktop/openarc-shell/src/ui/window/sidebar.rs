@@ -201,7 +201,7 @@ fn developer_border(width: Pixels, indent: Pixels) -> impl IntoElement {
 }
 
 /// Lays out one row, scaled by `scale` about its middle as a press scales the AppKit row's layer.
-fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::Div> {
+fn row_frame(look: RowLook, scale: f32, width: Pixels, cx: &App) -> gpui::Stateful<gpui::Div> {
     // Keep the resting layout and hit targets. Scale all painted children together,
     // including controls appended by the caller, so glyphs keep their rasterisation.
     let height = theme::row_height();
@@ -283,7 +283,7 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
                 .top((height - px(17.)) / 2. - px(7.5) * caption_progress)
                 .h(px(17.))
                 .whitespace_nowrap()
-                .when_some(theme::row_font_family(), |title, family| title.font_family(family))
+                .when_some(theme::row_font_family(cx), |title, family| title.font_family(family))
                 .when(look.semibold, |title| title.font_weight(gpui::FontWeight::SEMIBOLD))
                 .text_color(look.title_color)
                 .map(|title| match look.title_field {
@@ -300,7 +300,7 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
 }
 
 /// A closed tab's row as it showed, without its controls, while it fades out.
-fn ghost_row(ghost: &RowGhost, key: &str, width: Pixels, theme: &Theme) -> AnyElement {
+fn ghost_row(ghost: &RowGhost, key: &str, width: Pixels, theme: &Theme, cx: &App) -> AnyElement {
     let indent = theme::FOLDER_INDENT * ghost.depth as f32;
     row_frame(
         RowLook {
@@ -332,6 +332,7 @@ fn ghost_row(ghost: &RowGhost, key: &str, width: Pixels, theme: &Theme) -> AnyEl
         },
         1.,
         width,
+        cx,
     )
     .into_any_element()
 }
@@ -1301,6 +1302,7 @@ impl BrowserWindow {
             },
             1.,
             width,
+            cx,
         )
         .role(Role::Button)
         .accessibility_id(space_id.clone())
@@ -1566,7 +1568,7 @@ impl BrowserWindow {
                     .top(px(place.y.value()))
                     .h(theme::row_height())
                     .opacity(place.opacity.value())
-                    .child(ghost_row(&ghost, key, width, theme)),
+                    .child(ghost_row(&ghost, key, width, theme, cx)),
             );
         }
         for key in gone {
@@ -2273,6 +2275,7 @@ impl BrowserWindow {
             },
             scale,
             width,
+            cx,
         )
         .role(Role::Button)
         .accessibility_id(id)
@@ -2625,6 +2628,7 @@ impl BrowserWindow {
             },
             1.,
             width,
+            cx,
         )
         // A double click belongs to the folder. During a drag the list behind it must stay
         // hovered, since GPUI dispatches the drop to that list on mouse up.
@@ -2714,6 +2718,7 @@ impl BrowserWindow {
             },
             scale,
             width,
+            cx,
         )
         .children(place)
         .role(Role::Button)

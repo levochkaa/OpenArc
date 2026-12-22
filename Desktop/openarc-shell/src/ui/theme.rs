@@ -65,21 +65,24 @@ pub fn space_font_size() -> Pixels {
     px(13.) * font_scale()
 }
 
-thread_local! {
-    /// The font families the system has, which a theme's family must be one of.
-    static FONT_NAMES: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
-}
+/// Enumerate system and bundled families only if a theme asks for one, once per app.
+#[derive(Default)]
+pub(super) struct ThemeFonts(std::cell::OnceCell<Vec<String>>);
 
-/// Notes the system's font families, for the interface theme's.
-pub fn remember_font_names(cx: &gpui::App) {
-    let names = cx.text_system().all_font_names();
-    FONT_NAMES.with(|known| *known.borrow_mut() = names);
+impl gpui::Global for ThemeFonts {}
+
+impl ThemeFonts {
+    fn resolve(&self, family: Option<&str>, read: impl FnOnce() -> Vec<String>) -> Option<SharedString> {
+        let family = family?;
+        let known = self.0.get_or_init(read);
+        known.iter().any(|name| name == family).then(|| family.to_owned().into())
+    }
 }
 
 /// The interface theme's family for row titles, where the system has it (`BrowserChromeTheme.font`).
-pub fn row_font_family() -> Option<gpui::SharedString> {
-    let family = crate::ui::interface_theme::current()?.font_family.clone()?;
-    FONT_NAMES.with(|known| known.borrow().contains(&family)).then(|| family.into())
+pub fn row_font_family(cx: &gpui::App) -> Option<SharedString> {
+    let theme = crate::ui::interface_theme::current()?;
+    cx.try_global::<ThemeFonts>()?.resolve(theme.font_family.as_deref(), || cx.text_system().all_font_names())
 }
 
 /// The symbol to draw for `name` on the chrome's buttons and the sidebar's rows: the interface theme's replacement
@@ -692,6 +695,22 @@ impl Theme {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn theme_fonts_are_read_only_for_the_first_named_family() {
+        let fonts = ThemeFonts::default();
+        let unexpected = || panic!("unexpected font lookup");
+        assert!(fonts.resolve(None, unexpected).is_none());
+        assert!(fonts.resolve(Some("Missing"), || vec!["Avenir Next".into(), "Inter".into()]).is_none());
+        assert_eq!(fonts.resolve(Some("Inter"), unexpected).as_deref(), Some("Inter"));
+        assert!(fonts.resolve(Some("inter"), unexpected).is_none());
+        assert!(fonts.resolve(None, unexpected).is_none());
+        assert_eq!(fonts.resolve(Some("Avenir Next"), unexpected).as_deref(), Some("Avenir Next"));
+
+        let other = ThemeFonts::default();
+        assert!(other.resolve(Some("Inter"), Vec::new).is_none());
+        assert!(other.resolve(Some("Inter"), unexpected).is_none());
+    }
 
     fn contrast(background: Rgba, text: Rgba) -> f64 {
         let luminance = |color: Rgba| {
