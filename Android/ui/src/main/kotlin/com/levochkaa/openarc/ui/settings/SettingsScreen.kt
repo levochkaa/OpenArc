@@ -34,6 +34,7 @@ import com.levochkaa.openarc.ui.kit.text
 import com.levochkaa.openarc.ui.kit.themed
 import com.levochkaa.openarc.ui.kit.window
 import com.levochkaa.openarc.ui.search.SiteSearchScreen
+import com.levochkaa.openarc.ui.system.DefaultBrowser
 
 class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(context) {
     private val settings = shell.services.settings
@@ -240,7 +241,7 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
 }
 
 /** The lists behind Search Engine and AI Search. */
-private object SearchChoices {
+internal object SearchChoices {
     fun engine(context: Context, settings: Settings): String =
         context.getString((SearchEngine.entries.firstOrNull { it.id == settings.searchEngine.value } ?: SearchEngine.GOOGLE).title)
 

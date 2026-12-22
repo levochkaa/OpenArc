@@ -23,6 +23,7 @@ import com.levochkaa.openarc.ui.kit.linear
 import com.levochkaa.openarc.ui.kit.row
 import com.levochkaa.openarc.ui.kit.themed
 import com.levochkaa.openarc.ui.kit.tintOf
+import com.levochkaa.openarc.ui.system.Shortcuts
 
 /**
  * The launcher icons to choose from. Each is an activity alias of the manifest named `AppIcon…` with an icon and a
@@ -56,6 +57,7 @@ class AppIcons(private val context: Context) {
     fun choose(icon: Icon) {
         set(icon, PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
         for (other in all) if (other !== icon && isEnabled(other)) set(other, PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
+        Shortcuts.publish(context)
     }
 
     private fun set(icon: Icon, state: Int) = packages.setComponentEnabledSetting(icon.name, state, PackageManager.DONT_KILL_APP)
