@@ -266,6 +266,12 @@ interface Workspace {
     /** The sidebar page showing this address, which Unpin removes. */
     fun pinnedPageId(url: String): String?
 
+    /** [pin] for a tab of the switcher, which stays where it is. */
+    fun pinTab(id: String, target: PinTarget): Boolean = false
+
+    /** The page showing this address among the Space's pinned ones. */
+    fun pinnedPageId(url: String, spaceId: String): String? = null
+
     // Search
     /** The tab on screen, the other open tabs from the top of the stack, then Favorites and pinned pages. */
     fun searchCandidates(): List<SearchCandidate> = emptyList()

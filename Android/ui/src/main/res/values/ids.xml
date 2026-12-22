@@ -2,4 +2,6 @@
 <resources>
     <item name="kit_theme" type="id" />
     <item name="kit_window" type="id" />
+    <item name="page_commands" type="id" />
+    <item name="tab_close" type="id" />
 </resources>

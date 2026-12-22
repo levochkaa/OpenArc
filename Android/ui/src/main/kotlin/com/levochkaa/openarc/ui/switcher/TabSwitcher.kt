@@ -2,40 +2,1369 @@ package com.levochkaa.openarc.ui.switcher
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Canvas
+import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.RenderEffect
+import android.graphics.RenderNode
+import android.graphics.Shader
+import android.os.Build
+import android.view.Choreographer
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.graphics.withSave
+import androidx.core.view.ViewCompat
+import androidx.lifecycle.lifecycleScope
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowInfoTracker
+import com.levochkaa.openarc.data.Tab
+import com.levochkaa.openarc.data.WorkspaceState
+import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
+import com.levochkaa.openarc.ui.ShellScreen
+import com.levochkaa.openarc.ui.ToastAction
+import com.levochkaa.openarc.ui.kit.Curves
+import com.levochkaa.openarc.ui.kit.GlassLevel
+import com.levochkaa.openarc.ui.kit.Haptics
+import com.levochkaa.openarc.ui.kit.Motion
+import com.levochkaa.openarc.ui.kit.Spring
+import com.levochkaa.openarc.ui.kit.SpringValue
+import com.levochkaa.openarc.ui.kit.WindowEdges
+import com.levochkaa.openarc.ui.kit.activity
+import com.levochkaa.openarc.ui.kit.dp
+import com.levochkaa.openarc.ui.kit.isRtl
+import com.levochkaa.openarc.ui.kit.lerp
+import com.levochkaa.openarc.ui.kit.window
 import com.levochkaa.openarc.ui.shell.SwitcherStage
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.tanh
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
-/** The tab switcher: a row of overlapping cards or a grid. The shell puts it under the bar for as long as it is open. */
+/**
+ * The tab switcher: a row of overlapping cards, the newest on top, or a grid. The shell puts it under the bar for as long
+ * as it is open and lends it a [stage] for what flies over the bar. One view draws every card, so nothing is laid out
+ * while they move.
+ */
 @SuppressLint("ViewConstructor")
 class TabSwitcher(context: Context, private val shell: Shell, private val thumbnails: Thumbnails) : View(context) {
+    private enum class Phase { CLOSED, OPENING, PINCHING, OPEN, LEAVING }
+
     var stage: SwitcherStage? = null
 
-    /** Cards are on their way in or out. */
-    var isAnimating = false
+    /** Cards are on their way in or out, or under two fingers. */
+    val isAnimating: Boolean get() = phase != Phase.CLOSED && phase != Phase.OPEN
+
+    private val workspace = shell.workspace
+    private val settings = shell.services.settings
+    private val favicons = shell.services.favicons
+    private val density = resources.displayMetrics.density
+    private val painter = CardPainter(context)
+    private val isFoldable = context.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
+
+    private val prefersGrid: Boolean get() = settings.tabLayout.value == "grid"
+
+    private var phase = Phase.CLOSED
+
+    /** What to do once the view has its size. */
+    private var pending: (() -> Unit)? = null
+
+    /** Every card, the topmost last, with the ones flying off; [tabs] has only the tabs, oldest first. */
+    private val cards = ArrayList<TabCard>()
+    internal val tabs = ArrayList<TabCard>()
+    private var cardCount = 0
+
+    internal var isGrid = false
         private set
+    private var row = TabRow(1f, 1f, 0f, 0, 1f)
+    internal var grid = TabGrid(1f, 1f, androidx.core.graphics.Insets.NONE, 0, 1f, false)
+        private set
+    private var edges = WindowEdges()
+    private var hinge: Rect? = null
+    private val scroll = Scroll(::scrolled)
+
+    /** The row's card in the middle, fractional while it moves. */
+    private var position = 0f
+
+    /** The view's height at which a tile shows when the cards turn back into the grid it left. */
+    private var gridFocusY = Float.NaN
+    private var arePosesOld = true
+
+    private val layer = FlightLayer(context)
+    private var page: TabCard? = null
+    private val flightHole = Path()
+    private val flightAbove = Path()
+
+    private var bar: Glide? = null
+    private var barShare = 0f
+
+    /** The cards as one picture, for the blur and the growth behind a page. */
+    private val base = RenderNode("tabs")
+    private var isBaseOld = true
+    private var blur = 0f
+    private var baseScale = 1f
+    private var baseX = 0f
+    private var baseY = 0f
+
+    private var zoom: Zoom? = null
+    private var preview: Preview? = null
+    private var back = 0f
+    private val backReturn = SpringValue {
+        back = it
+        changed()
+    }
+
+    private val touch = TabTouch(this)
+    internal val access = TabAccess(this)
+    private var watching: List<Job> = emptyList()
+    private val shown = RectF()
+    private val scratch = Pose()
+    private val scratch2 = Pose()
 
     init {
         background = AppBackdrop()
+        isFocusable = true
+        ViewCompat.setAccessibilityDelegate(this, access)
+        ViewCompat.setAccessibilityPaneTitle(this, context.getString(R.string.tabs))
     }
 
-    /** The page shrinks into its card and the other tabs fly out of the bar's stack. */
-    fun open() {}
+    // Opening and closing
 
-    /** Goes back to the page of [tabId], or to the open tab. */
+    /** The page shrinks into its card and the other tabs fly out of the bar's stack. */
+    fun open() = start {
+        val state = begin() ?: return@start
+        isGrid = prefersGrid
+        val current = currentIndex(state)
+        lookAt(if (isGrid) current else max(current - 1, 0))
+        page = tabs[current].also { it.live = stage?.pagePicture }
+        phase = Phase.OPENING
+        if (isGrid) {
+            beginZoom(current, withNeighbors = false)
+            // The first frame draws every tile; the page moves from the next one on.
+            postOnAnimation { if (phase == Phase.OPENING) settleZoom(null) }
+        } else {
+            flyOutOfStack(current)
+        }
+        changed()
+    }
+
+    /** Goes to the page of [tabId]; null goes back to the open tab, as a tap beside the cards does. */
     fun close(tabId: String?) {
-        stage?.willLand(tabId)
-        closeInstantly()
+        if (phase != Phase.OPEN) return
+        val state = workspace.state.value
+        val card = tabs.firstOrNull { it.id == (tabId ?: state.selectedTabId) } ?: tabs.lastOrNull() ?: return closeInstantly()
+        endPreview()
+        touch.cancel()
+        phase = Phase.LEAVING
+        page = card
+        if (isGrid) {
+            beginZoom(tabs.indexOf(card), withNeighbors = false, progress = 1f)
+            settleZoom(tabs.indexOf(card))
+            return
+        }
+        val wasOpen = card.id == state.selectedTabId
+        if (!wasOpen) workspace.selectTab(card.id)
+        stage?.willLand(card.id)
+        back = 0f
+        val flight = Glide.spring(Spring(0.26f), onChange = ::changed, onEnd = ::finish)
+        // Choosing the open tab sends the others back into the bar's stack; choosing another moves in on its card.
+        if (wasOpen || tabId == null) flyIntoStack(card, flight) else moveInOn(card, flight)
+        card.start(flight, fullPage(Pose()))
+        showBar(0f, if (wasOpen && tabId == null) 0.15f else 0.1f)
+        changed()
     }
 
     fun closeInstantly() {
-        stage?.didClose()
+        if (phase == Phase.CLOSED && pending == null) return
+        finish()
     }
 
-    /** Two fingers on the page, before [open], or on the cards. The numbers are in this view's pixels. */
-    fun beginPinch(x: Float, y: Float) {}
+    /** 0 to 1 as the person pulls Back, null when they let go without going back. The open tab's card grows a little. */
+    fun setBackProgress(progress: Float?) {
+        if (phase != Phase.OPEN) return
+        if (progress == null) {
+            backReturn.snapTo(back)
+            backReturn.animateTo(0f, Spring(0.3f), threshold = 0.001f)
+        } else {
+            backReturn.stop()
+            back = progress
+            changed()
+        }
+    }
 
-    fun pinch(scale: Float, x: Float, y: Float) {}
+    private fun start(action: () -> Unit) {
+        if (phase != Phase.CLOSED) return
+        if (isLaidOut && width > 0) action() else pending = action
+    }
 
-    fun endPinch(cancelled: Boolean) {}
+    /** Reads the tabs. Without any, the switcher gives way to search. */
+    private fun begin(): WorkspaceState? {
+        val state = workspace.state.value
+        cards.clear()
+        tabs.clear()
+        for (entry in entries(state)) addCard(entry)
+        if (tabs.isEmpty()) {
+            finish()
+            shell.show(ShellScreen.Search(isNewTab = true))
+            return null
+        }
+        measureCards()
+        return state
+    }
+
+    private fun currentIndex(state: WorkspaceState): Int {
+        val index = tabs.indexOfFirst { it.id == state.selectedTabId }
+        return if (index < 0) tabs.lastIndex else index
+    }
+
+    private fun flyOutOfStack(current: Int) {
+        val rank = { index: Int -> tabs.size - 1 - index - if (index < current) 1 else 0 }
+        val flight = Glide.spring(Spring(0.26f), onChange = ::changed, onEnd = {
+            page = null
+            opened()
+        })
+        val appear = Glide.curve(0.15f, onChange = ::changed)
+        for ((index, card) in tabs.withIndex()) {
+            if (index == current) continue
+            val slot = rank(index)
+            card.pose.set(stackPose(min(slot, HIDDEN_SLOT - 1)))
+            card.start(flight)
+            // The stack shows two; the rest come from behind them.
+            if (slot >= HIDDEN_SLOT) card.appear = appear
+            card.isFlying = true
+        }
+        fullPage(tabs[current].pose)
+        tabs[current].start(Glide.spring(Spring(0.18f), onChange = ::changed))
+        stage?.hideStackCards(front = tabs.size > 1, back = tabs.size > 2)
+        showLayer()
+        showBar(1f, 0.2f)
+    }
+
+    private fun flyIntoStack(kept: TabCard, flight: Glide) {
+        var slot = tabs.size - 2
+        val vanish = Glide.curve(0.12f, delay = 0.1f, onChange = ::changed)
+        for (card in tabs) {
+            if (card === kept) continue
+            card.start(flight, Pose().apply { set(stackPose(min(slot, HIDDEN_SLOT - 1))) })
+            if (slot >= HIDDEN_SLOT) card.vanish = vanish
+            card.isFlying = true
+            slot--
+        }
+        stage?.hideStackCards(front = tabs.size > 1, back = tabs.size > 2)
+        showLayer()
+    }
+
+    /** The row grows around the card as if the camera moved in, so the others slide out past the sides. */
+    private fun moveInOn(card: TabCard, flight: Glide) {
+        val scale = width / max(card.pose.width, 1f)
+        for (other in tabs) {
+            if (other === card) continue
+            other.start(flight, Pose().apply {
+                set(other.pose)
+                x = this@TabSwitcher.width / 2f + (x - card.pose.x) * scale
+                y = this@TabSwitcher.height / 2f + (y - card.pose.y) * scale
+                width *= scale
+                height *= scale
+                radius *= scale
+                this.scale = scale
+                caption = 0f
+            })
+        }
+    }
+
+    /** One of the bar's stack cards, 0 in front. */
+    private fun stackPose(slot: Int): Pose {
+        val stack = stage?.stackCard(slot)
+        return scratch2.apply {
+            row.place(0, 0f, this)
+            caption = 0f
+            shadow = 0f
+            dim = 0f
+            titleRoom = Float.MAX_VALUE
+            if (stack == null) return@apply
+            x = stack.x
+            y = stack.y
+            scale = stack.width / max(row.cardWidth, 1f)
+            width = stack.width
+            height = stack.height
+            angle = stack.angle
+            radius = stack.radius
+        }
+    }
+
+    private fun fullPage(pose: Pose): Pose = pose.apply {
+        zoomPose(0, 0f, 0f, 0f, 0f, this)
+        shadow = 0f
+    }
+
+    private fun opened() {
+        phase = Phase.OPEN
+        settled()
+        hideLayer()
+        stage?.hideStackCards(front = false, back = false)
+        for (card in cards) card.live = null
+        refresh(workspace.state.value)
+        access.invalidateRoot()
+    }
+
+    private fun finish() {
+        pending = null
+        phase = Phase.CLOSED
+        touch.cancel()
+        scroll.stop()
+        backReturn.stop()
+        back = 0f
+        for (card in cards) {
+            card.motion?.cancel()
+            card.appear?.cancel()
+            card.vanish?.cancel()
+        }
+        cards.clear()
+        tabs.clear()
+        page = null
+        bar?.cancel()
+        zoom?.end()
+        zoom = null
+        endPreview()
+        blur = 0f
+        baseScale = 1f
+        hideLayer()
+        stage?.run {
+            hideStackCards(front = false, back = false)
+            setBarShare(0f, keepsMaterial = true)
+            didClose()
+        }
+        barShare = 0f
+    }
+
+    private fun showBar(target: Float, seconds: Float) {
+        bar?.cancel()
+        val from = barShare
+        val keepsMaterial = isGrid
+        lateinit var glide: Glide
+        glide = Glide.curve(seconds, Curves.easeOut, onChange = {
+            // The first call can come before the assignment, when animations are off.
+            setBar(lerp(from, target, bar?.share ?: 1f), keepsMaterial)
+        })
+        bar = glide
+        if (!Motion.isOn) setBar(target, keepsMaterial)
+    }
+
+    private fun setBar(share: Float, keepsMaterial: Boolean) {
+        barShare = share
+        stage?.setBarShare(share, keepsMaterial)
+    }
+
+    // Tabs
+
+    private fun entries(state: WorkspaceState): List<TabEntry> = state.switcherTabs.map { tab ->
+        val title = if (tab.page.error == null) tab.title else context.getString(R.string.cannot_load_page)
+        TabEntry(
+            tab.id, title.ifBlank { Favicons.host(tab.url) ?: context.getString(R.string.new_tab) }, tab.url, tab.isPrivate,
+            tab.chatId != null,
+        )
+    }
+
+    private fun addCard(entry: TabEntry): TabCard = TabCard(entry, cardCount++).also {
+        cards += it
+        tabs += it
+    }
+
+    /** Brings the cards up to date with the workspace; the tab in the middle stays there. */
+    private fun refresh(state: WorkspaceState) {
+        if (phase != Phase.OPEN) return
+        val entries = entries(state)
+        if (entries.size == tabs.size && entries.indices.all { entries[it] == tabs[it].entry }) return
+        val focused = focusedIndex()
+        val focusId = tabs.getOrNull(focused)?.id
+        val shift = position - focused
+        val known = tabs.associateBy { it.id }
+        val leaving = cards.withIndex().filter { it.value.isLeaving }
+        tabs.clear()
+        cards.clear()
+        for (entry in entries) {
+            known[entry.id]?.let {
+                it.entry = entry
+                cards += it
+                tabs += it
+            } ?: addCard(entry)
+        }
+        for ((index, card) in leaving) cards.add(min(index, cards.size), card)
+        if (tabs.isEmpty()) {
+            if (leaving.isEmpty()) lastClosed()
+            return
+        }
+        measureCards()
+        if (!isGrid) {
+            val index = tabs.indexOfFirst { it.id == focusId }.takeIf { it >= 0 }?.plus(shift) ?: position
+            if (!touch.isDragging) lookAtRow(index)
+        }
+        access.invalidateRoot()
+        changed()
+    }
+
+    private fun lastClosed() {
+        closeInstantly()
+        shell.show(ShellScreen.Search(isNewTab = true))
+    }
+
+    /** The card in the middle of the row, or the tile nearest the middle of the window. */
+    internal fun focusedIndex(): Int =
+        if (isGrid) nearest(width / 2f, height / 2f) else position.roundToInt().coerceIn(0, max(0, tabs.lastIndex))
+
+    // Geometry
+
+    private fun measureCards() {
+        if (width == 0) return
+        row = TabRow(width.toFloat(), height.toFloat(), edges.bars.top.toFloat(), tabs.size, density)
+        grid = TabGrid(width.toFloat(), height.toFloat(), edges.bars, tabs.size, density, isFoldable, painter.extraCaption, hinge)
+        painter.pageWidth = width.toFloat()
+        painter.pageHeight = height.toFloat()
+        painter.cropLeft = edges.bars.left.toFloat()
+        painter.cropTop = edges.bars.top.toFloat()
+        painter.cropRight = edges.bars.right.toFloat()
+        painter.restingWidth = if (isGrid) grid.cardWidth else row.cardWidth
+        painter.isRtl = isRtl
+        scroll.viewport = (if (isGrid) height else width).toFloat()
+        scroll.max = if (isGrid) grid.contentHeight - height else row.step * max(tabs.size - 1, 0)
+        if (scroll.offset > scroll.max && !touch.isDragging && !scroll.isMoving) scroll.jumpTo(scroll.max)
+        if (!isGrid) position = scroll.offset / row.step
+        changed()
+    }
+
+    private fun lookAt(index: Int) = if (isGrid) lookAtTile(index) else lookAtRow(index.toFloat())
+
+    private fun lookAtRow(position: Float) {
+        this.position = position.coerceIn(0f, max(0, tabs.lastIndex).toFloat())
+        scroll.jumpTo(this.position * row.step)
+        changed()
+    }
+
+    private fun lookAtTile(index: Int) {
+        grid.place(index, 0f, scratch)
+        val top = edges.bars.top + 29 * density + painter.extraCaption
+        val bottom = height - 96 * density - edges.bars.bottom
+        val half = scratch.height / 2
+        val wanted = if (gridFocusY.isNaN()) bottom else gridFocusY
+        val middle = min(bottom - half, max(top + half, wanted))
+        scroll.jumpTo((scratch.y - middle).coerceIn(0f, max(0f, scroll.max)))
+        position = index.toFloat()
+        changed()
+    }
+
+    /** Scrolls the least that shows the whole card. */
+    internal fun reveal(index: Int) {
+        if (!isGrid) return scroll.settle(index * row.step)
+        grid.place(index, scroll.offset, scratch)
+        val top = edges.bars.top + 41 * density + painter.extraCaption
+        val bottom = height - 96 * density - edges.bars.bottom
+        val by = if (scratch.top < top) scratch.top - top else if (scratch.bottom > bottom) scratch.bottom - bottom else return
+        scroll.settle((scroll.offset + by).coerceIn(0f, scroll.max))
+    }
+
+    private fun scrolled() {
+        if (!isGrid) {
+            // Whole positions are exact, so a card at rest is not a hair off its place.
+            val at = scroll.offset / row.step
+            position = if (abs(at - at.roundToInt()) * row.step < 0.5f) at.roundToInt().toFloat() else at
+        }
+        changed()
+        if (!scroll.isMoving) access.scrolled()
+    }
+
+    internal fun changed() {
+        arePosesOld = true
+        isBaseOld = true
+        invalidate()
+        if (layer.isShown) layer.invalidate()
+    }
+
+    override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight)
+        relayout(oldHeight)
+    }
+
+    /** The same card stays in the middle, in either layout. */
+    private fun relayout(oldHeight: Int = height) {
+        if (tabs.isEmpty() || width == 0) return
+        val old = position
+        if (!isGrid) {
+            measureCards()
+            if (!touch.isDragging) lookAtRow(old)
+            return
+        }
+        val isAtStart = scroll.offset <= 0
+        val isAtEnd = scroll.offset >= scroll.max - 1
+        val middle = oldHeight / 2f
+        val index = (tabs.indices).minBy {
+            grid.place(it, scroll.offset, scratch)
+            abs(scratch.y - middle)
+        }
+        grid.place(index, scroll.offset, scratch)
+        val away = (scratch.y - middle) / max(scratch.height, 1f)
+        scroll.stop()
+        measureCards()
+        grid.place(index, 0f, scratch)
+        val offset = scratch.y - height / 2f - away * scratch.height
+        scroll.jumpTo(if (isAtStart) 0f else if (isAtEnd) scroll.max else offset.coerceIn(0f, max(0f, scroll.max)))
+        changed()
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        val action = pending ?: return
+        if (width == 0) return
+        pending = null
+        action()
+    }
+
+    override fun onRtlPropertiesChanged(layoutDirection: Int) {
+        super.onRtlPropertiesChanged(layoutDirection)
+        relayout()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        painter.refreshFont()
+        for (card in cards) card.forgetTitle()
+        relayout()
+    }
+
+    /** Where the card belongs when nothing moves it. */
+    private fun place(index: Int, pose: Pose) {
+        if (isGrid) grid.place(index, scroll.offset, pose) else row.place(index, position, pose)
+        if (painter.isRtl) pose.x = width - pose.x
+    }
+
+    private fun updatePoses() {
+        if (!arePosesOld) return
+        arePosesOld = false
+        for (index in tabs.indices) {
+            val card = tabs[index]
+            place(index, scratch)
+            if (back > 0f && card.id == workspace.state.value.selectedTabId) {
+                scratch2.set(scratch)
+                scratch.mix(scratch2, fullPage(Pose()), back * 0.12f)
+                scratch.caption *= 1 - back
+            }
+            pose(card, scratch)
+            card.pose.x += card.dragX
+            card.pose.y += card.dragY
+            if (card.lift != 1f) {
+                card.pose.width *= card.lift
+                card.pose.height *= card.lift
+                card.pose.scale *= card.lift
+            }
+        }
+        for (index in cards.indices) if (cards[index].isLeaving) pose(cards[index], cards[index].pose)
+    }
+
+    private fun pose(card: TabCard, place: Pose) {
+        val motion = card.motion
+        if (motion == null) card.pose.set(place) else card.pose.mix(card.from, card.to ?: place, motion.share)
+        card.appear?.let { card.pose.alpha *= it.share }
+        card.vanish?.let { card.pose.alpha *= 1 - it.share }
+    }
+
+    /** Cards that arrived follow the scroll by themselves again. */
+    private fun settled() {
+        for (card in tabs) {
+            card.motion?.cancel()
+            card.motion = null
+            card.to = null
+            card.appear = null
+            card.vanish = null
+            card.isFlying = false
+        }
+        changed()
+    }
+
+    // Touches
+
+    internal fun mirrored(x: Float) = if (painter.isRtl) width - x else x
+
+    internal val direction: Int get() = if (painter.isRtl) -1 else 1
+
+    /** The topmost card under a point, its title included. */
+    internal fun cardAt(x: Float, y: Float): TabCard? {
+        updatePoses()
+        for (index in tabs.indices.reversed()) {
+            val pose = tabs[index].pose
+            if (x in pose.left..pose.right && y in pose.top - 36 * density - painter.extraCaption..pose.bottom) return tabs[index]
+        }
+        return null
+    }
+
+    private fun nearest(x: Float, y: Float): Int {
+        updatePoses()
+        return tabs.indices.minByOrNull { hypot(tabs[it].pose.x - x, tabs[it].pose.y - y) } ?: 0
+    }
+
+    internal fun tap(x: Float, y: Float) {
+        val card = cardAt(x, y) ?: return close(null)
+        val side = 48 * density
+        val fromEdge = if (painter.isRtl) x - card.pose.left else card.pose.right - x
+        if (isGrid && y >= card.pose.top && y - card.pose.top < side && fromEdge < side) closeCard(card) else close(card.id)
+    }
+
+    internal fun beginScroll() = scroll.beginDrag()
+
+    internal fun scrollBy(dx: Float, dy: Float) = scroll.drag(if (isGrid) -dy else -dx * direction)
+
+    /** The finger's speed, in pixels a second. */
+    internal fun endScroll(vx: Float, vy: Float) {
+        if (isGrid) return scroll.fling(-vy)
+        val velocity = -vx * direction
+        if (scroll.bounceIfPast(velocity)) return
+        val landing = TabRow.landing(scroll.offset / row.step, velocity / row.step, abs(velocity) > 350 * density)
+        scroll.settle(landing.coerceIn(0, max(0, tabs.lastIndex)) * row.step)
+    }
+
+    /** Stops a coasting grid under a finger; true when it was too fast for the finger to mean a tile. */
+    internal fun catchScroll(): Boolean {
+        if (!isGrid || !scroll.isMoving) return false
+        val isFast = abs(scroll.velocity) > 60 * density
+        scroll.stop()
+        return isFast
+    }
+
+    internal fun wheel(by: Float) {
+        scroll.stop()
+        scroll.jumpTo((scroll.offset + by).coerceIn(0f, max(0f, scroll.max)))
+        scrolled()
+    }
+
+    /** After a wheel the row comes to rest on a card. */
+    internal fun settleRow() {
+        if (!isGrid && phase == Phase.OPEN) scroll.settle(focusedIndex() * row.step)
+    }
+
+    internal fun lift(card: TabCard) {
+        if (isGrid) raise(card)
+        if (!isGrid || !Motion.isOn) return
+        card.lifting?.cancel()
+        card.lifting = Glide.curve(0.13f, Curves.easeOut, onChange = {
+            card.lift = lerp(1f, 1.09f, card.lifting?.share ?: 0f)
+            changed()
+        })
+    }
+
+    private fun raise(card: TabCard) {
+        cards.remove(card)
+        cards.add(card)
+    }
+
+    /** The finger's travel since it took the card. */
+    internal fun drag(card: TabCard, dx: Float, dy: Float) {
+        if (isGrid) {
+            // Toward the closing side it follows; the other way it gives less and less.
+            val along = dx * direction
+            card.dragX = (if (along <= 0) along else along / (1 + along / (165 * density))) * direction
+        } else {
+            val limit = 175 * density
+            card.dragY = if (dy < 0) dy else limit * tanh(dy / limit)
+        }
+        changed()
+    }
+
+    internal fun drop(card: TabCard, dx: Float, dy: Float, vx: Float, vy: Float, cancelled: Boolean) {
+        if (isGrid) {
+            val along = dx * direction
+            val speed = vx * direction
+            val closes = along < 0 && speed < 300 * density && (-along > grid.cardWidth * 0.35f || speed < -500 * density)
+            if (closes && !cancelled) return closeCard(card, vx)
+            val from = card.dragX
+            val lift = card.lift
+            card.lifting?.cancel()
+            card.lifting = Glide.spring(Spring(0.42f), onChange = {
+                val left = 1 - (card.lifting?.share ?: 1f)
+                card.dragX = from * left
+                card.lift = 1 + (lift - 1) * left
+                changed()
+            }, onEnd = ::restoreOrder)
+            return
+        }
+        if (!cancelled && (vy < -500 * density || dy < -card.pose.height * 0.3f)) return closeCard(card, vy)
+        val limit = 175 * density
+        val speed = if (dy < 0) vy else vy * (1 - tanh(dy / limit).let { it * it })
+        SpringValue(card.dragY) {
+            card.dragY = it
+            changed()
+        }.also { card.falling = it }.animateTo(0f, Spring(0.29f, 0.1f), if (cancelled) 0f else speed)
+    }
+
+    /** The finger is on it again. */
+    internal fun hold(card: TabCard) {
+        card.falling?.stop()
+        card.lifting?.cancel()
+    }
+
+    private fun restoreOrder() {
+        if (cards.size != tabs.size) return
+        for (index in tabs.indices) cards[index] = tabs[index]
+        changed()
+    }
+
+    // Closing tabs
+
+    internal fun requestClose(tabId: String) {
+        if (phase == Phase.OPEN) tabs.firstOrNull { it.id == tabId }?.let { closeCard(it) }
+    }
+
+    /** [velocity] is the flick's: up in the row, sideways in the grid; null for the cross and the menu. */
+    private fun closeCard(card: TabCard, velocity: Float? = null) {
+        if (phase != Phase.OPEN || card.isLeaving) return
+        val index = tabs.indexOf(card)
+        updatePoses()
+        val end = { leave(card) }
+        val to = Pose().apply { set(card.pose) }
+        val motion = when {
+            !Motion.isOn -> null
+            !isGrid -> {
+                to.y = -card.pose.height / 2 - 90 * density
+                val distance = card.pose.y - to.y
+                Glide.spring(Spring(0.3f), if (velocity == null || distance <= 0) 0f else -velocity / distance, ::changed, end)
+            }
+            velocity != null -> {
+                val distance = 32 * density + if (painter.isRtl) width - card.pose.left else card.pose.right
+                to.x -= distance * direction
+                to.alpha = 0f
+                Glide.curve(min(0.28f, max(0.12f, distance / max(abs(velocity), 1f))), Curves.easeOut, onChange = ::changed, onEnd = end)
+            }
+            else -> {
+                to.width *= 0.8f
+                to.height *= 0.8f
+                to.scale *= 0.8f
+                to.alpha = 0f
+                Glide.curve(0.28f, Curves.easeOut, onChange = ::changed, onEnd = end)
+            }
+        }
+        card.lifting?.cancel()
+        card.falling?.stop()
+        card.isLeaving = true
+        tabs.remove(card)
+        if (tabs.isEmpty()) {
+            if (motion == null) end() else card.start(motion, to)
+            return
+        }
+        // The older cards close the gap and the one before takes the middle; with none older the newer one slides in.
+        val next = if (isGrid) 0f else (if (position > index - 0.5f) position - 1 else position).coerceIn(0f, tabs.lastIndex.toFloat())
+        val spring = Spring(if (isGrid) 0.34f else 0.3f)
+        if (motion != null) {
+            val closing = Glide.spring(spring, onChange = ::changed)
+            for (other in tabs) other.start(closing)
+        }
+        measureCards()
+        if (!isGrid) lookAtRow(next)
+        if (motion == null) end() else card.start(motion, to)
+        access.invalidateRoot()
+        // Closing the page is heavy; the flight starts first.
+        post { closeTab(card.id) }
+        changed()
+    }
+
+    private fun leave(card: TabCard) {
+        cards.remove(card)
+        card.motion = null
+        if (tabs.isEmpty() && phase == Phase.OPEN) {
+            closeTab(card.id)
+            lastClosed()
+        }
+        changed()
+    }
+
+    private fun closeTab(id: String) {
+        val picture = thumbnails.image(id)
+        val selected = workspace.state.value.selectedTabId
+        thumbnails.remove(id)
+        val archived = workspace.closeTab(id) ?: return
+        shell.toast(
+            context.getString(R.string.browser_toast_archived), "archivebox",
+            ToastAction(context.getString(R.string.browser_context_undo)) {
+                if (!workspace.restoreArchived(archived)) return@ToastAction
+                val restored = workspace.state.value.selectedTabId ?: return@ToastAction
+                if (picture != null) thumbnails.store(restored, picture, persists = true)
+                when {
+                    phase == Phase.OPEN -> {
+                        workspace.state.value.tabs.firstOrNull { it.id == selected }?.let { workspace.selectTabInPlace(it.id) }
+                        reveal(tabs.indexOfFirst { it.id == restored }.takeIf { it >= 0 } ?: return@ToastAction)
+                    }
+                    else -> shell.showPage()
+                }
+            },
+        )
+    }
+
+    private fun closeMany(ids: List<String>, action: () -> Unit) {
+        ids.forEach(thumbnails::remove)
+        action()
+    }
+
+    // The tab's menu
+
+    internal fun showMenu(card: TabCard) {
+        val tab = workspace.state.value.tabs.firstOrNull { it.id == card.id } ?: return
+        if (phase != Phase.OPEN || preview != null) return
+        scroll.stop()
+        Haptics.medium(this)
+        updatePoses()
+        preview = Preview(card, tab)
+        changed()
+    }
+
+    private fun endPreview() {
+        preview?.end()
+        preview = null
+    }
+
+    private fun duplicate(tab: Tab) {
+        val before = workspace.state.value.selectedTabId
+        workspace.duplicateTab(tab.id)
+        val copy = workspace.state.value.selectedTabId
+        if (copy == null || copy == before) return
+        thumbnails.image(tab.id)?.let { thumbnails.store(copy, it, persists = !tab.isPrivate) }
+        refresh(workspace.state.value)
+        close(copy)
+    }
+
+    /** The tile lifted over everything, larger, with its menu beside or under it. A tap on it opens the tab. */
+    private inner class Preview(val card: TabCard, tab: Tab) {
+        val to = Pose()
+        private val dismissMenu: () -> Unit
+        private var isEnding = false
+        private var then: (() -> Unit)? = null
+        val growth = SpringValue(0f) {
+            blur = it.coerceIn(0f, 1f) * 0.6f
+            changed()
+        }
+
+        init {
+            val items = TabMenu.items(context, shell, tab, this@TabSwitcher, { run { duplicate(tab) } }, { run { requestClose(tab.id) } }) { ids, action ->
+                run { closeMany(ids, action) }
+            }
+            val room = RectF(
+                edges.bars.left + 12 * density, edges.bars.top + 12 * density,
+                width - edges.bars.right - 12 * density, height - edges.bars.bottom - 12 * density,
+            )
+            val isBeside = room.width() > card.pose.width + 340 * density
+            val menuHeight = if (isBeside) 0f else (items.count { !it.isDivider } * 50 + 48) * density
+            val shape = card.pose.height / max(card.pose.width, 1f)
+            val wide = min(390 * density, card.pose.width * if (isBeside) 1f else 1.3f).coerceAtMost(room.width())
+            to.set(card.pose)
+            to.height = min(min(440 * density, wide * shape), max(140 * density, room.height() - menuHeight))
+            to.width = wide
+            to.x = card.pose.x.coerceIn(room.left + wide / 2, room.right - wide / 2)
+            to.y = card.pose.y.coerceIn(room.top + to.height / 2, max(room.top + to.height / 2, room.bottom - menuHeight - to.height / 2))
+            to.caption = 0f
+            to.cross = 0f
+            to.dim = 0f
+            showLayer()
+            growth.animateTo(1f, Spring(0.35f, 0.15f), threshold = 0.001f)
+            val at = IntArray(2).also(::getLocationInWindow)
+            val area = RectF(to.left + at[0], to.top + at[1], to.right + at[0], to.bottom + at[1])
+            dismissMenu = com.levochkaa.openarc.ui.kit.Menus.show(
+                context, area, items, isBeside = isBeside,
+                onAreaClick = { run { close(card.id) } }, onDismiss = ::end,
+            )
+        }
+
+        /** After the menu is gone and the tile is on its way back. */
+        private fun run(action: () -> Unit) {
+            then = action
+            end()
+        }
+
+        fun end() {
+            val action = then
+            then = null
+            if (!isEnding) {
+                isEnding = true
+                dismissMenu()
+                growth.animateTo(0f, Spring(0.25f), threshold = 0.002f) {
+                    if (preview !== this) return@animateTo
+                    preview = null
+                    blur = 0f
+                    if (phase == Phase.OPEN) hideLayer()
+                }
+            }
+            action?.invoke()
+        }
+    }
+
+    // Layouts
+
+    private fun setGrid(isGrid: Boolean, glide: Glide, index: Int = focusedIndex()) {
+        if (isGrid == this.isGrid) return
+        updatePoses()
+        for (card in tabs) card.start(glide)
+        scroll.stop()
+        this.isGrid = isGrid
+        measureCards()
+        lookAt(index)
+        restoreOrder()
+        access.invalidateRoot()
+        // With animations off the glide has already ended.
+        if (glide.share == 1f) settled()
+    }
+
+    /** Two fingers on the page, before anything is open, or on the cards. The numbers are in this view's pixels. */
+    fun beginPinch(x: Float, y: Float) {
+        if (phase == Phase.OPEN) return beginLayoutPinch(x, y)
+        start {
+            val state = begin() ?: return@start
+            isGrid = prefersGrid
+            val current = currentIndex(state)
+            lookAt(current)
+            page = tabs[current].also { it.live = stage?.pagePicture }
+            phase = Phase.PINCHING
+            stage?.setBarShare(0f, keepsMaterial = true)
+            beginZoom(current, withNeighbors = true)
+            zoom?.track(PagePinch(current, tabs.size, x, y))
+        }
+    }
+
+    fun pinch(scale: Float, x: Float, y: Float) {
+        if (phase != Phase.PINCHING) return
+        val pinch = zoom?.pinch ?: return moveLayoutPinch(scale)
+        pinch.update(scale, x, y, width.toFloat(), height.toFloat(), density, direction)
+    }
+
+    fun endPinch(cancelled: Boolean) {
+        // Let go before the first layout.
+        if (pending != null) return closeInstantly()
+        if (phase != Phase.PINCHING) return
+        val pinch = zoom?.pinch ?: return endLayoutPinch(cancelled)
+        val target = pinch.destination(cancelled)
+        phase = if (target == null) Phase.OPENING else Phase.LEAVING
+        settleZoom(target)
+    }
+
+    private var pinchIndex = 0
+    private var pinchProgress = 0f
+
+    private fun beginLayoutPinch(x: Float, y: Float) {
+        if (tabs.isEmpty()) return
+        scroll.stop()
+        phase = Phase.PINCHING
+        pinchIndex = if (isGrid) cardAt(x, y)?.let(tabs::indexOf) ?: nearest(x, y) else focusedIndex()
+        pinchProgress = 0f
+        baseX = x
+        baseY = y
+    }
+
+    private fun moveLayoutPinch(scale: Float) {
+        pinchProgress = max(0f, if (isGrid) (scale - 1) / 0.72f else (1 - scale) / 0.52f)
+        baseScale = 1 + (if (isGrid) 0.36f else -0.32f) * tanh(pinchProgress)
+        changed()
+    }
+
+    private fun endLayoutPinch(cancelled: Boolean) {
+        phase = Phase.OPEN
+        val from = baseScale
+        val commits = !cancelled && pinchProgress >= 0.5f
+        var glide: Glide? = null
+        val settle = Glide.spring(Spring(0.32f, 0.13f), onChange = {
+            baseScale = lerp(from, 1f, glide?.share ?: 1f)
+            changed()
+        }, onEnd = ::settled)
+        glide = settle
+        if (!Motion.isOn) baseScale = 1f
+        if (commits) {
+            Haptics.light(this)
+            if (isGrid) gridFocusY = tabs[pinchIndex].pose.y
+            setGrid(!isGrid, settle, pinchIndex)
+            showBar(1f, 0.32f)
+            settings.tabLayout.value = if (isGrid) "grid" else "cards"
+        }
+        refresh(workspace.state.value)
+        changed()
+    }
+
+    // The page over the cards
+
+    /** The page and, in a pinch, its neighbors, over the cards. */
+    private inner class Zoom(val index: Int, val withNeighbors: Boolean) {
+        val motion = PageZoom()
+        val poses = Array(3) { Pose() }
+        val from = Array(3) { Pose() }
+        var pinch: PagePinch? = null
+        var settling: Glide? = null
+        var blurring: Glide? = null
+        var target: Int? = null
+        private var frame: Choreographer.FrameCallback? = null
+
+        /** The card [side] places from the page, -1 to 1. */
+        fun card(side: Int): TabCard? = if (side == 0 || withNeighbors) tabs.getOrNull(index + side) else null
+
+        fun track(pinch: PagePinch) {
+            this.pinch = pinch
+            // Fingers held still send no events, and the pause itself brings the neighbors in.
+            frame = object : Choreographer.FrameCallback {
+                override fun doFrame(now: Long) {
+                    if (frame !== this) return
+                    motion.follow(pinch, (now % 1_000_000_000_000L) / 1e9f)
+                    setDistance(1 - motion.progress)
+                    changed()
+                    Choreographer.getInstance().postFrameCallback(this)
+                }
+            }
+            frame?.let(Choreographer.getInstance()::postFrameCallback)
+        }
+
+        fun stopTracking() {
+            frame = null
+            pinch = null
+        }
+
+        fun end() {
+            stopTracking()
+            settling?.cancel()
+            blurring?.cancel()
+        }
+
+        fun update() {
+            for (side in -1..1) {
+                if (card(side) == null) continue
+                val pose = poses[side + 1]
+                val settling = settling
+                if (settling == null) {
+                    zoomPose(side, motion.progress, motion.shift, motion.neighbors, motion.verticalOffset, pose)
+                    continue
+                }
+                val target = target
+                if (target != null) zoomPose(side, 0f, (index - target).toFloat(), if (target == index) 0f else 1f, 0f, scratch)
+                else if (side == 0) selectorPose(scratch) else zoomPose(side, 1f, 0f, 0f, 0f, scratch)
+                pose.mix(from[side + 1], scratch, settling.share)
+            }
+        }
+
+        fun selectorPose(pose: Pose) {
+            place(index, pose)
+            pose.caption = 0f
+        }
+    }
+
+    /** 1 with the page full, 0 with it in its place: the cards behind it are larger and out of focus. */
+    private fun setDistance(distance: Float) {
+        if (!Motion.isOn) return
+        blur = 0.58f * distance
+        baseScale = if (isGrid) 1 + 0.085f * distance else 1f
+        baseX = width / 2f
+        baseY = height / 2f
+    }
+
+    private fun beginZoom(index: Int, withNeighbors: Boolean, progress: Float = 0f) {
+        zoom = Zoom(index, withNeighbors).apply {
+            if (progress == 1f) {
+                updatePoses()
+                poses[1].set(tabs[index].pose)
+                poses[1].caption = 0f
+            } else {
+                zoomPose(0, 0f, 0f, 0f, 0f, poses[1])
+            }
+        }
+        if (progress == 0f) setDistance(1f)
+        changed()
+    }
+
+    /** To [target]'s page, or to the page's place among the cards. */
+    private fun settleZoom(target: Int?) {
+        val zoom = zoom ?: return
+        val index = zoom.index
+        zoom.stopTracking()
+        zoom.target = target
+        for (side in 0..2) zoom.from[side].set(zoom.poses[side])
+        if (target != null) {
+            val id = tabs[target].id
+            if (workspace.state.value.selectedTabId != id) {
+                if (target == index) workspace.selectTab(id) else workspace.selectTabInPlace(id)
+            }
+            stage?.willLand(id)
+        }
+        val fromBlur = blur
+        val fromScale = baseScale
+        val toScale = if (target != null && isGrid && Motion.isOn) 1.085f else 1f
+        val fromBar = barShare
+        val step = {
+            val share = zoom.settling?.share ?: 0f
+            baseScale = lerp(fromScale, toScale, share)
+            baseX = width / 2f
+            baseY = height / 2f
+            setBar(lerp(fromBar, if (target == null) 1f else 0f, share.coerceIn(0f, 1f)), target != null || isGrid)
+            changed()
+        }
+        val end = {
+            if (target == null) endZoom() else finish()
+        }
+        zoom.blurring = Glide.curve(0.32f, if (target == null) Curves.easeOut else Curves.easeIn, onChange = {
+            blur = lerp(fromBlur, if (target == null || !Motion.isOn) 0f else 1f, zoom.blurring?.share ?: 0f)
+            changed()
+        })
+        if (!Motion.isOn) return end()
+        zoom.settling = if (target != null && target != index) {
+            Glide.curve(0.54f, Curves.cubic(0.16f, 0.78f, 0.29f, 1f), onChange = step, onEnd = end)
+        } else {
+            Glide.spring(Spring(0.24f), onChange = step, onEnd = end)
+        }
+    }
+
+    private fun endZoom() {
+        zoom?.end()
+        zoom = null
+        page = null
+        blur = 0f
+        baseScale = 1f
+        setBar(1f, isGrid)
+        opened()
+    }
+
+    /** The page [side] places away while it is [progress] of the way to its card. */
+    private fun zoomPose(side: Int, progress: Float, shift: Float, neighbors: Float, vertical: Float, pose: Pose) {
+        val scale = 1 - PagePinch.SHRINK * progress
+        val full = PagePinch.stride(1f, width.toFloat(), density)
+        val stride = PagePinch.stride(scale, width.toFloat(), density)
+        // A neighbor starts full size a window away and shrinks into the moving row.
+        val reveal = if (side == 0) 1f else neighbors
+        val size = lerp(1f, scale, reveal)
+        pose.x = width / 2f + (side * lerp(full, stride, reveal) + shift * stride * reveal) * direction
+        pose.y = height / 2f + vertical * reveal
+        pose.width = width * size
+        pose.height = height * size
+        pose.radius = min(1f, progress * 6) * (if (isGrid) TabGrid.RADIUS else TabRow.RADIUS) * density
+        pose.angle = 0f
+        pose.scale = 1f
+        pose.alpha = 1f
+        pose.caption = 0f
+        pose.name = 0f
+        pose.dim = 0f
+        pose.shadow = 1f
+        pose.tile = if (isGrid) 1f else 0f
+        pose.cross = 0f
+        pose.titleRoom = Float.MAX_VALUE
+    }
+
+    // Drawing
+
+    override fun onDraw(canvas: Canvas) {
+        if (tabs.isEmpty() && cards.isEmpty()) return
+        updatePoses()
+        val zoom = zoom
+        val isBlurred = blur > 0.01f && Motion.isOn && canvas.isHardwareAccelerated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            GlassLevel.of(context) <= GlassLevel.BLUR
+        if (isBlurred) {
+            drawBlurred(canvas)
+        } else {
+            canvas.withSave {
+                if (baseScale != 1f) scale(baseScale, baseScale, baseX, baseY)
+                drawCards(this)
+            }
+        }
+        if (blur > 0f) canvas.drawColor((0.36f * blur * 255).roundToInt() shl 24)
+        if (zoom == null) return
+        zoom.update()
+        // The title of the page's place is sharp while the other tiles are out of focus.
+        if (isGrid && zoom.settling != null && zoom.target == null) draw(canvas, tabs[zoom.index], tabs[zoom.index].pose, showsPage = false)
+        for (side in intArrayOf(-1, 1, 0)) zoom.card(side)?.let { draw(canvas, it, zoom.poses[side + 1]) }
+    }
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.S)
+    private fun drawBlurred(canvas: Canvas) {
+        if (isBaseOld) {
+            isBaseOld = false
+            base.setPosition(0, 0, width, height)
+            val recording = base.beginRecording(width, height)
+            background.draw(recording)
+            drawCards(recording)
+            base.endRecording()
+        }
+        val radius = max(0.1f, 24 * density * blur)
+        base.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP))
+        base.pivotX = baseX
+        base.pivotY = baseY
+        base.scaleX = baseScale
+        base.scaleY = baseScale
+        canvas.drawRenderNode(base)
+    }
+
+    private fun drawCards(canvas: Canvas) {
+        val zoom = zoom
+        val lifted = preview?.card
+        for (index in cards.indices) {
+            val card = cards[index]
+            if (card.isFlying || card === page && zoom == null) continue
+            val isPage = zoom != null && card === tabs.getOrNull(zoom.index)
+            if (isPage && !isGrid) continue
+            draw(canvas, card, card.pose, showsPage = !isPage && card !== lifted)
+        }
+        // The page is on top of what does not fly over it.
+        page?.takeIf { zoom == null }?.let { draw(canvas, it, it.pose) }
+    }
+
+    /** A window's height beyond the edges the pictures are read ahead. */
+    private fun draw(canvas: Canvas, card: TabCard, pose: Pose, showsPage: Boolean = true) {
+        painter.bounds(pose, shown)
+        val ahead = if (isGrid) height * 0.75f else width * 0.5f
+        if (shown.right < -ahead || shown.left > width + ahead || shown.bottom < -ahead || shown.top > height + ahead) return
+        if (!isGrid && !card.isLeaving && !isAnimating && row.isBuried(tabs.indexOf(card), position)) return
+        val picture = card.live ?: thumbnails.image(card.id)
+        if (shown.right < 0 || shown.left > width || shown.bottom < 0 || shown.top > height) return
+        painter.draw(
+            canvas, card, pose, picture, favicons.iconOnDark(card.entry.url), thumbnails.isLoading(card.id), showsPage,
+            isFocused = access.isFocused(card),
+        )
+    }
+
+    /** Over the bar: cards on their way to or from its stack, and the tile whose menu is open. */
+    private inner class FlightLayer(context: Context) : View(context) {
+        init {
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            if (cards.isEmpty()) return
+            updatePoses()
+            preview?.let {
+                scratch.mix(it.card.pose, it.to, it.growth.value)
+                draw(canvas, it.card, scratch)
+                return
+            }
+            val page = page ?: return
+            val line = stackTop
+            val index = tabs.indexOf(page)
+            // Older tabs fly under the page, which is itself under the bar, so its shape is cut out of them down to the bar.
+            canvas.withSave {
+                flightHole.rewind()
+                flightHole.addRoundRect(
+                    page.pose.left, page.pose.top, page.pose.right, page.pose.bottom, page.pose.radius, page.pose.radius, Path.Direction.CW,
+                )
+                flightAbove.rewind()
+                flightAbove.addRect(0f, -height.toFloat(), width.toFloat(), line, Path.Direction.CW)
+                flightHole.op(flightAbove, Path.Op.INTERSECT)
+                clipOutPath(flightHole)
+                for (i in 0 until index) draw(this, tabs[i], tabs[i].pose)
+            }
+            for (i in index + 1 until tabs.size) draw(canvas, tabs[i], tabs[i].pose)
+        }
+    }
+
+    /** Where cards come out over the page's card: the top of the bar's stack. */
+    private var stackTop = 0f
+
+    private fun showLayer() {
+        val stage = stage ?: return
+        stackTop = min(stage.stackCard(0).run { y - height / 2 }, stage.stackCard(1).run { y - height / 2 }) - 4 * density
+        if (layer.parent == null) stage.flights.addView(layer, com.levochkaa.openarc.ui.kit.frame())
+        layer.invalidate()
+    }
+
+    private fun hideLayer() {
+        (layer.parent as? android.view.ViewGroup)?.removeView(layer)
+    }
+
+    // The window
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        context.window.onEdges(this) {
+            if (it.bars == edges.bars) return@onEdges
+            edges = it
+            relayout()
+        }
+        val scope = context.activity.lifecycleScope
+        watching = listOf(
+            scope.launch { workspace.state.collect(::refresh) },
+            scope.launch {
+                settings.tabLayout.flow.collect {
+                    if (phase != Phase.OPEN || prefersGrid == isGrid) return@collect
+                    setGrid(prefersGrid, Glide.curve(0.28f, onChange = ::changed, onEnd = ::settled))
+                    showBar(1f, 0.28f)
+                }
+            },
+            scope.launch { thumbnails.changes.collect { changed() } },
+            scope.launch { favicons.changes.collect { changed() } },
+            scope.launch {
+                WindowInfoTracker.getOrCreate(context).windowLayoutInfo(context.activity).collect { info ->
+                    val fold = info.displayFeatures.filterIsInstance<FoldingFeature>()
+                        .firstOrNull { it.isSeparating && it.orientation == FoldingFeature.Orientation.VERTICAL }?.bounds
+                    if (fold != hinge) {
+                        hinge = fold
+                        relayout()
+                    }
+                }
+            },
+        )
+    }
+
+    override fun onDetachedFromWindow() {
+        watching.forEach(Job::cancel)
+        scroll.stop()
+        zoom?.end()
+        super.onDetachedFromWindow()
+    }
+
+    @SuppressLint("ClickableViewAccessibility") // The cards are virtual views, which take clicks in TabAccess.
+    override fun onTouchEvent(event: MotionEvent): Boolean = touch.onTouch(event)
+
+    /** Whether a finger may take the cards. */
+    internal val takesTouches: Boolean get() = phase == Phase.OPEN && preview == null
+
+    internal val isPinchingLayout: Boolean get() = phase == Phase.PINCHING && zoom == null
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean = touch.onWheel(event) || super.onGenericMotionEvent(event)
+
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean = access.dispatchHoverEvent(event) || super.dispatchHoverEvent(event)
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        phase == Phase.OPEN && (access.onKey(event) || access.dispatchKeyEvent(event)) || super.dispatchKeyEvent(event)
+
+    override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        access.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+    }
+
+    override fun onInitializeAccessibilityEvent(event: AccessibilityEvent) {
+        super.onInitializeAccessibilityEvent(event)
+        if (event.eventType != AccessibilityEvent.TYPE_VIEW_SCROLLED) return
+        event.itemCount = tabs.size
+        event.fromIndex = focusedIndex()
+        event.toIndex = event.fromIndex
+    }
+
+    override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean {
+        val by = when (action) {
+            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> 1
+            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> -1
+            else -> return super.performAccessibilityAction(action, arguments)
+        }
+        if (phase != Phase.OPEN || !canScroll(by)) return false
+        val page = if (isGrid) height * 0.6f else row.step
+        scroll.settle((scroll.offset + by * page).coerceIn(0f, scroll.max))
+        return true
+    }
+
+    internal fun canScroll(by: Int) = if (by > 0) scroll.offset < scroll.max - 1 else scroll.offset > 1
+
+    /** Where a screen reader and the keyboard find the card; empty when it cannot be seen. */
+    internal fun bounds(card: TabCard, out: Rect) {
+        updatePoses()
+        painter.bounds(card.pose, shown)
+        shown.roundOut(out)
+    }
+
+    /** Older cards deep in the row show nothing of themselves. */
+    internal fun isInReach(index: Int): Boolean = isGrid || index - position > -3.2f
+
+    private companion object {
+        /** The bar's stack shows two cards. */
+        const val HIDDEN_SLOT = 2
+    }
 }

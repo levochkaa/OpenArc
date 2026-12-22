@@ -797,8 +797,10 @@ class BrowserWorkspace internal constructor(
     override fun drop(rowIds: List<String>, anchorId: String, position: DropPosition): Boolean =
         edit { drop(rowIds, anchorId, position, clock()) } == true
 
-    override fun pin(target: PinTarget): Boolean {
-        val tab = selected?.tab ?: return false
+    override fun pin(target: PinTarget): Boolean = selected?.let { pinTab(it.id, target) } == true
+
+    override fun pinTab(id: String, target: PinTarget): Boolean {
+        val tab = entries.firstOrNull { it.id == id }?.tab ?: return false
         val spaceId = state.value.selectedSpaceId ?: return false
         if (tab.isPrivate || !TabAddress.isWeb(tab.url)) return false
         return edit { addPage(tab.url, tab.title, target, spaceId, clock()) } != null
@@ -806,6 +808,9 @@ class BrowserWorkspace internal constructor(
 
     override fun pinnedPageId(url: String): String? =
         document?.snapshot?.tabs?.firstOrNull { it.placement != CoreTabPlacement.TEMPORARY && it.urlString == url }?.id
+
+    override fun pinnedPageId(url: String, spaceId: String): String? =
+        document?.snapshot?.tabs?.firstOrNull { it.placement == CoreTabPlacement.SPACE_PINNED && it.spaceId == spaceId && it.urlString == url }?.id
 
     private inline fun <T> edit(change: ProfileDocument.() -> T): T? = document?.takeIf { canEdit }?.change()
 

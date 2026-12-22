@@ -32,24 +32,42 @@ class MenuItem(
     }
 }
 
-/** A glass menu growing out of the control it belongs to, inside the window. */
+/** A glass menu growing out of the control it belongs to, inside the window. What [show] returns closes it. */
 object Menus {
-    fun show(anchor: View, items: List<MenuItem>, onDismiss: () -> Unit = {}) {
+    fun show(anchor: View, items: List<MenuItem>, onDismiss: () -> Unit = {}): () -> Unit {
         val at = IntArray(2)
         anchor.getLocationInWindow(at)
         val area = RectF(at[0].toFloat(), at[1].toFloat(), at[0] + anchor.width * anchor.scaleX, at[1] + anchor.height * anchor.scaleY)
-        show(anchor.context, area, items, onDismiss)
+        return show(anchor.context, area, items, onDismiss = onDismiss)
     }
 
-    /** [area] is in the window, in pixels; a point is an empty one. */
-    fun show(context: Context, area: RectF, items: List<MenuItem>, onDismiss: () -> Unit = {}) {
-        if (items.isEmpty()) return
-        context.window.show(MenuOverlay(context, area, items, onDismiss))
+    /**
+     * [area] is in the window, in pixels; a point is an empty one. The menu goes next to it with [isBeside], else below
+     * or above. A tap on the area closes the menu and calls [onAreaClick].
+     */
+    fun show(
+        context: Context,
+        area: RectF,
+        items: List<MenuItem>,
+        isBeside: Boolean = false,
+        onAreaClick: (() -> Unit)? = null,
+        onDismiss: () -> Unit = {},
+    ): () -> Unit {
+        if (items.isEmpty()) return {}
+        val menu = MenuOverlay(context, area, items, isBeside, onAreaClick, onDismiss)
+        context.window.show(menu)
+        return menu::close
     }
 }
 
-private class MenuOverlay(context: Context, private val area: RectF, items: List<MenuItem>, private val onDismiss: () -> Unit) :
-    FrameLayout(context), WindowView.Overlay {
+private class MenuOverlay(
+    context: Context,
+    private val area: RectF,
+    items: List<MenuItem>,
+    private val isBeside: Boolean,
+    private val onAreaClick: (() -> Unit)?,
+    private val onDismiss: () -> Unit,
+) : FrameLayout(context), WindowView.Overlay {
     private val window = context.window
     private val pane = GlassView(context).apply {
         backdrop = window.content
@@ -76,6 +94,15 @@ private class MenuOverlay(context: Context, private val area: RectF, items: List
             isVerticalScrollBarEnabled = false
             addView(lines)
         }, frame(height = WRAP))
+        onAreaClick?.let { click ->
+            addView(View(context).apply {
+                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+                setOnClickListener {
+                    close()
+                    click()
+                }
+            })
+        }
         addView(pane)
         fill()
         window.onEdges(this) { requestLayout() }
@@ -157,6 +184,8 @@ private class MenuOverlay(context: Context, private val area: RectF, items: List
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        if (onAreaClick != null) getChildAt(0).layout(area.left.toInt(), area.top.toInt(), area.right.toInt(), area.bottom.toInt())
+        if (isBeside) return layoutBeside()
         val gap = dp(8)
         val edges = window.edges
         val lowest = height - edges.bottom - dp(12) - pane.measuredHeight
@@ -171,7 +200,24 @@ private class MenuOverlay(context: Context, private val area: RectF, items: List
         pane.pivotY = if (y >= area.centerY()) 0f else pane.measuredHeight.toFloat()
     }
 
-    private fun close() {
+    private fun layoutBeside() {
+        val gap = dp(12f)
+        val edges = window.edges
+        val end = area.right + gap
+        val start = area.left - gap - pane.measuredWidth
+        val fitsEnd = end + pane.measuredWidth <= width - edges.bars.right - gap
+        val fitsStart = start >= edges.bars.left + gap
+        val x = if (fitsEnd && (!isRtl || !fitsStart)) end else max(start, edges.bars.left + gap)
+        val y = area.top.coerceIn(
+            edges.bars.top + gap,
+            max(edges.bars.top + gap, height - edges.bottom - gap - pane.measuredHeight),
+        )
+        pane.layout(x.toInt(), y.toInt(), x.toInt() + pane.measuredWidth, y.toInt() + pane.measuredHeight)
+        pane.pivotX = if (x >= area.centerX()) 0f else pane.measuredWidth.toFloat()
+        pane.pivotY = 0f
+    }
+
+    fun close() {
         if (isClosing) return
         isClosing = true
         growth.animateTo(0f, Spring(0.22f), threshold = 0.01f) { window.remove(this) }
