@@ -1,0 +1,393 @@
+package com.levochkaa.openarc.ui.shell
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.view.MotionEvent
+import android.view.VelocityTracker
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewGroup
+import com.levochkaa.openarc.ui.R
+import com.levochkaa.openarc.ui.kit.GlassBackdrop
+import com.levochkaa.openarc.ui.kit.GlassStyle
+import com.levochkaa.openarc.ui.kit.GlassView
+import com.levochkaa.openarc.ui.kit.Haptics
+import com.levochkaa.openarc.ui.kit.PressFeedback
+import com.levochkaa.openarc.ui.kit.SymbolWeight
+import com.levochkaa.openarc.ui.kit.Symbols
+import com.levochkaa.openarc.ui.kit.animate
+import com.levochkaa.openarc.ui.kit.asButton
+import com.levochkaa.openarc.ui.kit.dp
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * The bottom bar: the tab stack at the left, New Tab in the middle, the page menu at the right. Scrolling down shrinks
+ * it to a strip over the system's navigation. On the home and in the switcher it shows Spaces and Settings at the sides.
+ */
+@SuppressLint("ViewConstructor")
+class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
+    /** A finger dragging on the bar; one [Drag.begin] accepts goes on to [Drag.move] and [Drag.end]. */
+    interface Drag {
+        fun begin(x: Float, y: Float, isSideways: Boolean, isForward: Boolean, isOnStack: Boolean): Boolean
+
+        /** The finger in the window and how far it went from where it came down. */
+        fun move(x: Float, y: Float, dx: Float, dy: Float)
+
+        fun end(dx: Float, dy: Float, velocityX: Float, velocityY: Float, isCancelled: Boolean)
+
+        /** A finger came down: what a drag would need can be made ready. */
+        fun prepare() {}
+    }
+
+    var drag: Drag? = null
+    var onExpand: () -> Unit = {}
+
+    val tabStack = TabStackView(context)
+    val newTab = BarButton(context, "plus", 20f, SymbolWeight.SEMIBOLD, PLUS_WIDTH, CONTROL_HEIGHT)
+    val more = BarButton(context, "chevron.up", 15f, SymbolWeight.BOLD, ROUND_SIDE, ROUND_SIDE)
+    val spaces = BarButton(context, "desktopcomputer", 16f, SymbolWeight.MEDIUM, ROUND_SIDE, ROUND_SIDE)
+    val settings = BarButton(context, "gear", 18f, SymbolWeight.MEDIUM, ROUND_SIDE, ROUND_SIDE)
+    val loadingLine = LoadingLine(context)
+    private val material = GlassView(context).apply { this.backdrop = backdrop }
+    private val hairline = View(context)
+    private val pageControls = listOf(tabStack, more)
+    private val switcherControls = listOf(spaces, settings)
+
+    /** How far the bar has slid toward its strip, 0 to 1. */
+    var collapse = 0f
+        set(value) {
+            field = value.coerceIn(0f, 1f)
+            applyAlphas()
+        }
+
+    /** 0: the tab stack and the page menu, 1: Spaces and Settings. */
+    var switcherShare = 0f
+        private set
+    private var keepsMaterial = true
+
+    /** Set while a panel that rose out of the bar shows the controls as its own. */
+    var isCovered = false
+        set(value) {
+            field = value
+            applyAlphas()
+        }
+
+    var isDark = false
+        private set
+    private var darkness = 0f
+    private var darkening: android.animation.Animator? = null
+
+    /** Room the side controls keep clear of. */
+    var sideInsets = 0 to 0
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
+
+    /** A fold the window shows across, from left to right; New Tab stands beside it. */
+    var hinge: IntRange? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
+
+    init {
+        clipChildren = false
+        for (view in listOf(material, hairline, tabStack, more, spaces, settings, newTab, loadingLine)) addView(view)
+        tabStack.asButton()
+        PressFeedback(tabStack, 0.85f, 0.3f)
+        PressFeedback(newTab, 0.95f)
+        for (button in listOf(more, spaces, settings)) PressFeedback(button, 0.92f)
+        setOnClickListener { if (collapse >= 1f) onExpand() }
+        isClickable = false
+        applyTheme()
+        applyAlphas()
+        refreshTexts()
+    }
+
+    fun refreshTexts() {
+        tabStack.contentDescription = context.getString(R.string.tabs)
+        newTab.contentDescription = context.getString(R.string.new_tab)
+        more.contentDescription = context.getString(R.string.page_menu)
+        spaces.contentDescription = context.getString(R.string.spaces)
+        settings.contentDescription = context.getString(R.string.settings)
+    }
+
+    fun setDark(dark: Boolean, isAnimated: Boolean = true) {
+        if (dark == isDark) return
+        isDark = dark
+        darkening?.cancel()
+        val from = darkness
+        val to = if (dark) 1f else 0f
+        if (!isAnimated || !isAttachedToWindow) {
+            darkness = to
+            return applyTheme()
+        }
+        darkening = animate(0.25f) {
+            darkness = from + (to - from) * it
+            applyTheme()
+        }
+    }
+
+    private fun applyTheme() {
+        val light = GlassStyle.barLight
+        val dark = GlassStyle.barDark
+        material.style = light.copy(
+            tint = mix(light.tint, dark.tint, darkness), bottomTint = mix(light.bottomTint, dark.bottomTint, darkness),
+            solid = mix(light.solid, dark.solid, darkness),
+        )
+        hairline.setBackgroundColor(mix(0x1A000000, 0x1AFFFFFF, darkness))
+        tabStack.darkness = darkness
+        for (button in listOf(newTab, more, spaces, settings)) button.darkness = darkness
+    }
+
+    /** The material fades away with the page's controls unless something scrolls under the bar. */
+    fun setSwitcherShare(share: Float, keepsMaterial: Boolean) {
+        switcherShare = share
+        this.keepsMaterial = keepsMaterial
+        applyAlphas()
+    }
+
+    private fun applyAlphas() {
+        val shown = if (isCovered) 0f else 1 - collapse
+        show(newTab, shown)
+        for (view in pageControls) show(view, shown * (1 - switcherShare))
+        for (view in switcherControls) show(view, shown * switcherShare)
+        val materialAlpha = if (keepsMaterial) 1f else 1 - switcherShare
+        material.paneAlpha = materialAlpha
+        hairline.alpha = materialAlpha
+        // A tap on the strip brings the bar back, and only once it is all the way down.
+        isClickable = collapse >= 1f
+    }
+
+    private fun show(view: View, alpha: Float) {
+        view.alpha = alpha
+        view.isEnabled = alpha > 0.5f
+        view.visibility = if (alpha > 0f) VISIBLE else INVISIBLE
+    }
+
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val width = MeasureSpec.getSize(widthSpec)
+        val height = MeasureSpec.getSize(heightSpec)
+        measure(material, width, height)
+        measure(hairline, width, max(1, dp(0.33f).roundToInt()))
+        measure(loadingLine, width, dp(LoadingLine.GLOW_ABOVE + LoadingLine.GLOW_BELOW).roundToInt())
+        measure(tabStack, dp(76), dp(64))
+        measure(newTab, dp(PLUS_WIDTH).roundToInt(), dp(TARGET))
+        for (button in listOf(more, spaces, settings)) measure(button, dp(TARGET), dp(TARGET))
+        setMeasuredDimension(width, height)
+    }
+
+    private fun measure(view: View, width: Int, height: Int) =
+        view.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        val width = right - left
+        material.layout(0, 0, width, bottom - top)
+        hairline.layout(0, 0, width, hairline.measuredHeight)
+        loadingLine.layout(0, -dp(LoadingLine.GLOW_ABOVE).roundToInt(), width, dp(LoadingLine.GLOW_BELOW).roundToInt())
+        val middle = dp(CONTROL_TOP + CONTROL_HEIGHT / 2).roundToInt()
+        // Beside a side inset the controls move in by most of it.
+        val start = max(sideInsets.first - dp(24), 0)
+        val end = max(sideInsets.second - dp(8), 0)
+        val round = dp(24 + ROUND_SIDE / 2).roundToInt()
+        place(newTab, capsuleCenter(width), middle)
+        place(tabStack, start + dp(9 + 38), middle)
+        place(spaces, start + round, middle)
+        place(more, width - end - round, middle)
+        place(settings, width - end - round, middle)
+    }
+
+    private fun place(view: View, x: Int, y: Int) =
+        view.layout(x - view.measuredWidth / 2, y - view.measuredHeight / 2, x + view.measuredWidth / 2, y + view.measuredHeight / 2)
+
+    private fun capsuleCenter(width: Int): Int {
+        val middle = width / 2
+        val half = dp(PLUS_WIDTH / 2).roundToInt()
+        val hinge = hinge ?: return middle
+        val isClear = middle + half < hinge.first || middle - half > hinge.last
+        return if (isClear) middle else hinge.last + dp(16) + half
+    }
+
+    /** New Tab's capsule in this view. */
+    fun capsule(into: Rect) {
+        val half = dp(CONTROL_HEIGHT / 2).roundToInt()
+        val middle = (newTab.top + newTab.bottom) / 2
+        into.set(newTab.left, middle - half, newTab.right, middle + half)
+    }
+
+    /** The controls beside New Tab, for the edge of a panel that covers the bar. */
+    fun drawSideControls(canvas: Canvas) {
+        for (view in if (switcherShare > 0.5f) switcherControls else pageControls) {
+            canvas.save()
+            canvas.translate(view.left.toFloat(), view.top.toFloat())
+            view.draw(canvas)
+            canvas.restore()
+        }
+    }
+
+    // Dragging
+
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private var velocity: VelocityTracker? = null
+    private var downX = 0f
+    private var downY = 0f
+    private var isDragging = false
+    private var isRefused = false
+
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean = track(event)
+
+    @SuppressLint("ClickableViewAccessibility") // The click is the strip's, and super performs it.
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (track(event)) return true
+        super.onTouchEvent(event)
+        return true
+    }
+
+    private fun track(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (velocity != null) return isDragging
+                velocity = VelocityTracker.obtain()
+                downX = event.rawX
+                downY = event.rawY
+                isDragging = false
+                isRefused = false
+                drag?.prepare()
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = event.rawX - downX
+                val dy = event.rawY - downY
+                if (!isDragging && !isRefused && max(abs(dx), abs(dy)) > slop) {
+                    val isSideways = abs(dx) > abs(dy)
+                    val x = event.x - dx
+                    val isOnStack = switcherShare == 0f && collapse < 0.5f &&
+                        x >= tabStack.left - dp(8) && x <= tabStack.right + dp(8)
+                    isDragging = (isSideways || dy < 0) &&
+                        drag?.begin(event.rawX, event.rawY, isSideways, dx < 0, isOnStack) == true
+                    isRefused = !isDragging
+                }
+                addMovement(event)
+                if (isDragging) drag?.move(event.rawX, event.rawY, dx, dy)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                addMovement(event)
+                val tracker = velocity
+                velocity = null
+                if (isDragging) {
+                    isDragging = false
+                    tracker?.computeCurrentVelocity(1000)
+                    drag?.end(
+                        event.rawX - downX, event.rawY - downY, tracker?.xVelocity ?: 0f, tracker?.yVelocity ?: 0f,
+                        event.actionMasked == MotionEvent.ACTION_CANCEL,
+                    )
+                    tracker?.recycle()
+                    return true
+                }
+                tracker?.recycle()
+            }
+        }
+        return isDragging
+    }
+
+    /** The bar slides under the finger, so only the screen's coordinates are steady. */
+    private fun addMovement(event: MotionEvent) {
+        val copy = MotionEvent.obtain(event)
+        copy.setLocation(event.rawX, event.rawY)
+        velocity?.addMovement(copy)
+        copy.recycle()
+    }
+
+    fun onHold(view: View, action: () -> Unit) = view.setOnLongClickListener {
+        Haptics.medium(view)
+        action()
+        true
+    }
+
+    companion object {
+        const val CONTROL_TOP = 12f
+        const val CONTROL_HEIGHT = 40f
+        const val PLUS_WIDTH = 76f
+        const val ROUND_SIDE = 34f
+        private const val TARGET = 48
+
+        /** Room for the controls and the system's navigation, or only the navigation's strip, in dp. */
+        fun height(bottom: Float, isCollapsed: Boolean): Float =
+            if (isCollapsed) max(bottom, 12f) else CONTROL_TOP + CONTROL_HEIGHT + max(bottom - 10, 12f)
+    }
+}
+
+/** A round button or a capsule on the bar, smaller than the area that takes its taps. */
+@SuppressLint("ViewConstructor")
+class BarButton(
+    context: Context, symbol: String, size: Float, weight: SymbolWeight, private val shownWidth: Float, private val shownHeight: Float,
+) : View(context) {
+    private val glyph = Symbols.drawable(context, symbol, size, weight).mutate()
+    private val badge = Symbols.drawable(context, "lock.slash.fill", 9f, SymbolWeight.SEMIBOLD).mutate()
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = max(1f, dp(0.33f))
+    }
+    private val badgeFill = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /** 0 to 1: how dark the bar is. */
+    var darkness = 0f
+        set(value) {
+            field = value
+            fill.color = mix(0x1A000000, 0x1FFFFFFF, value)
+            border.color = mix(0x1F000000, 0x14FFFFFF, value)
+            glyph.setTint(mix(0xFF363636.toInt(), -1, value))
+            badgeFill.color = mix(-1, 0xFF000000.toInt(), value)
+            badgeFill.setShadowLayer(dp(3f), 0f, 0f, mix(0x24000000, 0, value))
+            invalidate()
+        }
+
+    /** The page came over plain http. */
+    var showsInsecure = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    init {
+        badge.setTint(0xFF8B8B90.toInt())
+        asButton()
+        darkness = 0f
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val x = width / 2f
+        val y = height / 2f
+        val halfWidth = dp(shownWidth) / 2
+        val halfHeight = dp(shownHeight) / 2
+        canvas.drawRoundRect(x - halfWidth, y - halfHeight, x + halfWidth, y + halfHeight, halfHeight, halfHeight, fill)
+        val inset = border.strokeWidth / 2
+        canvas.drawRoundRect(
+            x - halfWidth + inset, y - halfHeight + inset, x + halfWidth - inset, y + halfHeight - inset,
+            halfHeight - inset, halfHeight - inset, border,
+        )
+        draw(glyph, canvas, x, y)
+        if (showsInsecure) {
+            canvas.drawCircle(x + dp(12.8f), y - dp(13.2f), dp(18.7f) / 2, badgeFill)
+            draw(badge, canvas, x + dp(12.8f), y - dp(13.2f))
+        }
+    }
+
+    private fun draw(symbol: android.graphics.drawable.Drawable, canvas: Canvas, x: Float, y: Float) {
+        val width = symbol.intrinsicWidth
+        val height = symbol.intrinsicHeight
+        val left = (x - width / 2f).roundToInt()
+        val top = (y - height / 2f).roundToInt()
+        symbol.setBounds(left, top, left + width, top + height)
+        symbol.draw(canvas)
+    }
+}
