@@ -357,6 +357,9 @@ takes the finished folder and replaces the listing of every language in it. Impo
 a folder with its languages' columns of `listings.csv` and their images, and wait for one to finish before the next: all 50 at
 once, 250 images, stalled the import, and Partner Center then answered Access Denied for ten minutes.
 
+To replace a package of the same version in a draft, remove it and save Packages first, then upload the new one. Uploaded
+beside the removed one it fails on the equal full name, and the page keeps showing Analyzing package.
+
 Submission options asks why the package needs `runFullTrust`, in at most 500 characters: a Win32 browser starts its
 engine's processes and sandboxes them itself, saves to folders the person picks, and uses DPAPI and Credential Manager.
 
