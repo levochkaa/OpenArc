@@ -2605,7 +2605,7 @@ class SmokeTest:
         # A local page defaults to Developer Mode, whose toolbar replaces the site toolbar.
         # Use the fixture tab even if an earlier check left another page selected.
         self.select(self.start_tab())
-        developer = find_row(self.cua.state(pid, window_id), r"browser\.developer-toolbar\.site")
+        developer = wait_until(lambda: find_row(self.cua.state(pid, window_id), r"browser\.developer-toolbar\.site"), 3)
         if developer:
             self.instance.cli("command", "toggleDeveloperMode")
         self.instance.cli("command", "toggleSiteToolbar")
