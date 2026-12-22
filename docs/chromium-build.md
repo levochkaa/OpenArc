@@ -82,6 +82,7 @@ applies the difference to the new tag's file. The engine's credits page comes fr
 | `~/chrome-engine-win/` | the win engine: `chromium` links to the Linux checkout (out dir `src/out/OpenArc_win_x64`) |
 | `~/chrome-engine-mac-x64/` | the macOS x86_64 engine: `chromium` links to the mac checkout (out dir `src/out/OpenArc_x64`) |
 | `~/chrome-engine-win-arm64/` | the win-arm64 engine (Windows on ARM): `chromium` links to the Linux checkout too (out dir `src/out/OpenArc_win_arm64`), with the same layer and patches as win. |
+| `~/chrome-engine-android/` | the Android app's engine ([android-engine.md](android-engine.md)): its own checkout, `target_os = ['android']`, out dir `src/out/OpenArc_android_arm64`; `app-libraries/` holds the app's libraries from the Mac, `artifacts/app/` its APK. |
 
 `src/.openarc-engine-base` records a checkout's tag, `src/.openarc-applied/` the patches and overrides `apply.sh`
 put in (a changed patch replaces its previous version; a dropped override gets its upstream file back). `fetch`
@@ -160,7 +161,7 @@ change minutes plus the ThinLTO link. Its out dir adds about 15 GB.
 ```sh
 OPENARC_CHROME_ENGINE_TARGET=mac ./script/chrome_engine.sh xcode
 for target in mac linux; do OPENARC_CHROME_ENGINE_TARGET=$target WAIT=1 ./script/chrome_engine.sh fetch; done
-for target in mac mac-x64 linux win win-arm64; do OPENARC_CHROME_ENGINE_TARGET=$target WAIT=1 ./script/chrome_engine.sh all; done
+for target in mac mac-x64 linux win win-arm64 android; do OPENARC_CHROME_ENGINE_TARGET=$target WAIT=1 ./script/chrome_engine.sh all; done
 ./script/chrome_engine.sh pull
 ```
 

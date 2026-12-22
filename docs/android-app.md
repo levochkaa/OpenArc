@@ -14,10 +14,13 @@ Android 10 (API 29) and up, arm64 only.
 | `Android/data` | The model: tabs, Spaces, sync, account, settings, downloads, AI services. No views. |
 | `Android/device-ai` | Google's on-device models (Gemini Nano, translation) behind interfaces of `data`. |
 | `Android/ui` | The shell and every screen. |
-| `Android/app` | The Gradle app: activities, manifest, the WebView build of the UI. |
-| `Chromium/engine/android` | The engine on Chromium and the APK people install ([android-engine.md](android-engine.md)). |
+| `Android/browser` | What every build of the app shares: the process, one window's session, the manifest. |
+| `Android/app` | The WebView build of the app, for checking the UI. Debug only. |
+| `Android/engine-chromium`, `Android/app-chromium` | The engine on OpenArc's Chromium and the app over it, once `script/chrome_engine.sh pull` has brought Chromium's API. |
+| `Android/gallery` | Screens on made-up data, without an engine. |
+| `Chromium/engine/android` | Chromium's side of that engine, and the APK people install ([android-engine.md](android-engine.md)). |
 
-`ui` and `data` never import `org.chromium` or `android.webkit`. The Chromium build compiles the same sources.
+`ui` and `data` never import `org.chromium` or `android.webkit`. Both builds of the app use the same sources.
 
 ## UI
 

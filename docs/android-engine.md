@@ -1,0 +1,73 @@
+# The Android app's engine
+
+The Android app ([android-app.md](android-app.md)) runs on OpenArc's own Chromium: Chrome for Android of the tag in
+`Chromium/VERSION`, built with the extension system. The desktop's layer ([chrome-engine.md](chrome-engine.md)) is not
+in it, because it changes Chrome's desktop UI.
+
+## Build
+
+Chromium is built on the Linux build host ([chromium-build.md](chromium-build.md)), the app's Kotlin on the Mac.
+
+```sh
+export OPENARC_CHROME_ENGINE_TARGET=android WAIT=1
+./script/chrome_engine.sh fetch       # the checkout, once per tag
+./script/chrome_engine.sh all         # layer, gn gen, build, package
+./script/chrome_engine.sh pull        # Chromium's Java API to ThirdParty/chrome-engine-android
+./script/chrome_engine.sh app         # Android/app-chromium/build/OpenArc.apk
+```
+
+A change in the app needs only `app`; a change in `Chromium/engine/android` needs `all` and `pull` first.
+
+Main settings (`script/chromium_host/engine_build.sh`): `target_cpu = "arm64"`, official build, proprietary codecs,
+no 32-bit WebView, and `is_desktop_android = true`. The last one is what brings extensions: upstream builds them only for
+Android on computers. `desktop-android-defaults.patch` takes back what else it means there (ChromeOS's user agent, a tab
+strip, every tab loaded at start, Vulkan by default).
+
+## How the APK is put together
+
+Chromium's own build makes the APK, since Chrome's resources, native libraries and Java are generated together there.
+
+1. `:app-chromium:exportApp` (Gradle) collects the app's modules and the libraries Chromium lacks, with `app.json`:
+   version and the Maven modules to take from Chromium. `ThirdParty/chrome-engine-android/libraries.txt` says which those
+   are, so no class is in the APK twice.
+2. `script/chrome_engine.sh app` copies them to `<src>/openarc/app/prebuilt` on the host.
+3. `Chromium/engine/android/app/prepare.py` writes the GN description of each library and the manifest: Chrome's own
+   without its launcher, first run, widgets, custom tabs and accounts, plus the app's window. It stops when a new
+   Chromium no longer has something it removes.
+4. GN builds `//openarc/app:openarc_apk`.
+
+`Android/settings.gradle.kts` includes `:engine-chromium` and `:app-chromium` only when `pull` has brought `api.jar`.
+
+## The two halves
+
+| Part | What it does |
+| --- | --- |
+| `Android/engine` | The interface the app knows: `BrowserEngine`, `PageEngine`, `EngineExtensions`. |
+| `Android/engine-chromium` | Implements it over Chrome's Java classes. |
+| `Chromium/engine/android/java`, `*.cc` | Bridges for what Chrome's Java cannot do: `PageBridge` (scripts in an isolated world, page state, downloads), `ExtensionsBridge` (the installed extensions, their sites, install and removal), `ContentBlockingBridge` (the core's request filter). |
+| `Chromium/engine/android/patches` | Changes in Chromium's files, applied by `Chromium/engine/apply.sh` in the order of `series`. |
+
+`ChromiumActivity` extends `ChromeActivity`, because tabs, permission prompts, file choosers and extension windows all
+expect one. It takes a browser window's place among Chrome's (`ActivityType.TABBED`), builds none of Chrome's toolbar, tab
+switcher or menu, and puts the app's view into the window. Chrome starts activities by class name from notifications and
+dialogs; the manifest leads `ChromeTabbedActivity` and `ChromeLauncherActivity` to `MainActivity`.
+
+`onCreate`, `onDestroy`, `onNewIntent` and `onConfigurationChanged` are final in Chrome's activities; `BrowserSession` gets
+the same moments through `createBrowserView`, `onWindowDestroyed` and the other hooks.
+
+Things to know when changing it:
+
+- Pages draw into a `TextureView` (`TextureSurfaceManager`). A `SurfaceView` lies outside the window's picture, so glass
+  could not blur it and cards could not move it.
+- Tabs are Chrome's, but the app's own model restores them: a restored page is a name and an address until it shows.
+- The release build strips resource names. Look Chrome's views up by class.
+- `androidx.startup` is not in Chrome's manifest: nothing of the app may rely on it.
+- `androidx.window` comes from the app. Chrome leaves it out of its APK on purpose.
+- Chrome's own services that send data (metrics, field trials, sign-in, Safe Browsing reports) stay off without Google's
+  API keys, which the build does not have.
+
+## Updating Chromium
+
+The watcher builds a new tag for Android with the desktop's ([chromium-updates.md](chromium-updates.md)). `prepare.py`,
+`android_api.py` and the Kotlin adapter are what a new Chromium can break besides the patches: run `pull`, then
+`./script/android.sh gradle :engine-chromium:compileReleaseKotlin`, then `app`.
