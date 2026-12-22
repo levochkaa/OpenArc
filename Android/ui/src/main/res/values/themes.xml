@@ -2,7 +2,7 @@
 <resources>
     <style name="Theme.OpenArc" parent="android:Theme.Material.NoActionBar">
         <item name="android:colorAccent">#0A84FF</item>
-        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowBackground">#161625</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLayoutInDisplayCutoutMode">always</item>

@@ -57,8 +57,8 @@ internal class WebPage(
         private set
     var textZoom = 1f
         private set
-    var prefersDesktop = false
-        private set
+    private var desktopChoice: Boolean? = null
+    val prefersDesktop: Boolean get() = desktopChoice ?: owner.isDesktopByDefault
 
     private var documentUrl: String? = null
 
@@ -199,7 +199,7 @@ internal class WebPage(
         return view
     }
 
-    private fun applySettings() {
+    fun applySettings() {
         val settings = webView?.settings ?: return
         val agents = owner.engine.userAgents
         settings.userAgentString = if (prefersDesktop) agents.desktop else agents.mobile
@@ -217,7 +217,7 @@ internal class WebPage(
 
     fun setPrefersDesktop(prefersDesktop: Boolean) {
         if (this.prefersDesktop == prefersDesktop) return
-        this.prefersDesktop = prefersDesktop
+        desktopChoice = prefersDesktop
         applySettings()
         if (webView != null) reload()
     }

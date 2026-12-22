@@ -68,6 +68,8 @@ internal class WebViewPageEngine(val engine: WebViewEngine, val activity: Activi
 
     private val pages = LinkedHashMap<String, WebPage>()
     private var selected: WebPage? = null
+    var isDesktopByDefault = false
+        private set
     private val pendingPermissions = HashMap<String, PendingPermission>()
     private var finding: WebView? = null
     private var fullscreen: Pair<WebPage, WebChromeClient.CustomViewCallback>? = null
@@ -357,6 +359,12 @@ internal class WebViewPageEngine(val engine: WebViewEngine, val activity: Activi
     }
 
     override fun prefersDesktopSite(id: String): Boolean = pages[id]?.prefersDesktop == true
+
+    override fun setDesktopSitesByDefault(isDefault: Boolean) {
+        if (isDesktopByDefault == isDefault) return
+        isDesktopByDefault = isDefault
+        pages.values.forEach { it.applySettings() }
+    }
 
     override fun setPrefersDesktopSite(id: String, prefersDesktop: Boolean) {
         pages[id]?.setPrefersDesktop(prefersDesktop)

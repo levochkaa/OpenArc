@@ -1,19 +1,23 @@
 package com.levochkaa.openarc.gallery
 
 import android.graphics.Color
+import android.graphics.Rect
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
+import androidx.window.layout.FoldingFeature
 import com.levochkaa.openarc.ui.Services
 import com.levochkaa.openarc.ui.ShellScreen
 import com.levochkaa.openarc.ui.ToastAction
 import com.levochkaa.openarc.ui.shell.BrowserWindow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 /**
  * The browser window over painted pages. `--es url https://…` opens an address, one with `fail` in it as an error;
- * `--ez blank true` a new tab, `--ez private true` a private one; `--es show search|menu|find|tabs|toast|download|settings` goes on.
+ * `--ez blank true` a new tab, `--ez private true` a private one; `--es show search|menu|find|tabs|toast|download|settings` goes on;
+ * `--es fold book|table` stands the device half open.
  */
 class ShellActivity : ComponentActivity() {
     private var window: BrowserWindow? = null
@@ -24,9 +28,14 @@ class ShellActivity : ComponentActivity() {
         super.getWindow().setBackgroundDrawable(null)
         super.getWindow().decorView.setBackgroundColor(Color.BLACK)
         val services = services ?: fakeServices(this).also { services = it }
+        // A page to look at, and no search over it.
+        services.settings.autoOpenKeyboard.value = intent.getStringExtra("url") == null
         lifecycleScope.launch {
             val workspace = FakeWorkspace.create(this@ShellActivity, services.engine, services)
-            val window = BrowserWindow(this@ShellActivity, services, workspace)
+            val window = when (val fold = intent.getStringExtra("fold")) {
+                null -> BrowserWindow(this@ShellActivity, services, workspace)
+                else -> BrowserWindow(this@ShellActivity, services, workspace, flowOf(Fold(isBook = fold == "book")))
+            }
             this@ShellActivity.window = window
             val isPrivate = intent.getBooleanExtra("private", false)
             val url = intent.getStringExtra("url")
@@ -52,6 +61,17 @@ class ShellActivity : ComponentActivity() {
 
     override fun onKeyShortcut(keyCode: Int, event: KeyEvent): Boolean =
         window?.onShortcut(keyCode) == true || super.onKeyShortcut(keyCode, event)
+
+    /** The middle of the window, as nothing here has a hinge. */
+    private inner class Fold(isBook: Boolean) : FoldingFeature {
+        override val orientation = if (isBook) FoldingFeature.Orientation.VERTICAL else FoldingFeature.Orientation.HORIZONTAL
+        override val isSeparating = true
+        override val occlusionType = FoldingFeature.OcclusionType.NONE
+        override val state = FoldingFeature.State.HALF_OPENED
+        override val bounds = resources.displayMetrics.run {
+            if (isBook) Rect(widthPixels / 2, 0, widthPixels / 2, heightPixels) else Rect(0, heightPixels / 2, widthPixels, heightPixels / 2)
+        }
+    }
 
     private companion object {
         var services: Services? = null

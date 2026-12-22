@@ -16,7 +16,7 @@ dependencies {
     implementation(libs.core.ktx)
     implementation(libs.okhttp)
     implementation(libs.recyclerview)
-    implementation(libs.window)
+    api(libs.window)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.roborazzi)

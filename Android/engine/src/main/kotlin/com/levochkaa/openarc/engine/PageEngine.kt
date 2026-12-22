@@ -126,6 +126,9 @@ interface PageEngine {
 
     fun prefersDesktopSite(id: String): Boolean
 
+    /** What pages ask for from their next load on, where the person has not chosen. */
+    fun setDesktopSitesByDefault(isDefault: Boolean) {}
+
     /** Switches the layout the tab asks for and reloads the page. */
     fun setPrefersDesktopSite(id: String, prefersDesktop: Boolean)
 

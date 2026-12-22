@@ -66,6 +66,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -75,7 +76,12 @@ import kotlinx.coroutines.launch
  * workspace and answers what screens ask of their window.
  */
 class BrowserWindow(
-    internal val activity: ComponentActivity, override val services: Services, override val workspace: Workspace,
+    internal val activity: ComponentActivity,
+    override val services: Services,
+    override val workspace: Workspace,
+    /** The fold that parts the window in two while the device stands half open. */
+    private val folds: Flow<FoldingFeature?> = WindowInfoTracker.getOrCreate(activity).windowLayoutInfo(activity)
+        .map { info -> info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull { it.isSeparating } },
 ) : Shell {
     internal enum class Mode { BROWSING, SEARCH, PAGE_MENU, SWITCHER }
 
@@ -215,6 +221,7 @@ class BrowserWindow(
     }
 
     private fun wirePage() {
+        chooseSites()
         workspace.listener = object : Workspace.Listener {
             override fun onPageOpensTab() {
                 opensPopup = true
@@ -270,14 +277,13 @@ class BrowserWindow(
                 if (id == tab?.id) look.update()
             }
         }
+        scope.launch(Dispatchers.Main) { services.settings.desktopUnfolded.flow.collect { chooseSites() } }
         scope.launch(Dispatchers.Main) { services.settings.fullWidth.flow.collect { edgesChanged(view.edges) } }
         scope.launch(Dispatchers.Main) {
-            WindowInfoTracker.getOrCreate(activity).windowLayoutInfo(activity)
-                .map { info -> info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull { it.isSeparating } }
-                .collect {
-                    fold = it
-                    placeAroundFold()
-                }
+            folds.collect {
+                fold = it
+                placeAroundFold()
+            }
         }
         activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
             when (event) {
@@ -559,7 +565,15 @@ class BrowserWindow(
 
     internal fun panelMoved() = downloads.place()
 
+    /** A tablet's window asks for desktop sites, an unfolded phone's if the person wants them. */
+    private fun chooseSites() {
+        val size = activity.resources.configuration
+        val isLarge = size.screenWidthDp >= 600 && size.screenHeightDp >= 480
+        workspace.engine.setDesktopSitesByDefault(isLarge && (!isFoldable || services.settings.desktopUnfolded.value))
+    }
+
     private fun sizeChanged() {
+        chooseSites()
         swipes.abandon()
         if (!flights.isActive && !panels.isOpen) stage.setCard(1f)
         edgesChanged(view.edges)
