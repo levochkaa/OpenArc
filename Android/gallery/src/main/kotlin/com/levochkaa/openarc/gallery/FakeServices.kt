@@ -15,6 +15,7 @@ import android.view.Gravity
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
 import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.Account
@@ -76,6 +77,8 @@ import okhttp3.OkHttpClient
 fun fakeServices(context: Context, ai: ((Settings) -> AiServices)? = null): Services {
     val application = context.applicationContext
     val settings = Settings(application)
+    // No welcome and no tips over the screen to look at; ExtrasActivity shows them.
+    settings.preferences.edit { putBoolean("browser.mobile.onboardingDone", true).putInt("BrowserMobileTips.shown", 99) }
     val engine = FakeEngine(application)
     return Services(
         settings = settings,
@@ -168,7 +171,7 @@ class FakeEngine(context: Context) : BrowserEngine {
     override val capabilities = setOf(EngineCapability.PROTECTED_MEDIA, EngineCapability.PICTURE_IN_PICTURE)
     override val versionName = "Chromium 160.0.8195.45"
     override val downloads = FakeDownloads(context)
-    override val extensions: EngineExtensions? = null
+    override val extensions: EngineExtensions = FakeExtensions(context)
     private val permissions = mutableMapOf<String, Map<PagePermission, Boolean>>()
 
     override fun createPageEngine(activity: Activity): PageEngine = FakePageEngine(activity)

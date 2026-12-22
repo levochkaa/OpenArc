@@ -32,7 +32,9 @@ class ExtensionsScreen(context: Context, private val shell: Shell, private val e
                 add(
                     ListRow.Item(
                         "extension.${extension.id}", extension.name, context.state(extension),
-                        image = context.extensionIcon(extension.icon, 22f), accessory = ListRow.Accessory.CHEVRON,
+                        // The list tints a symbol and leaves a picture as it is.
+                        symbol = "puzzlepiece.extension".takeIf { extension.icon == null },
+                        image = extension.icon?.let { context.extensionIcon(it, 22f) }, accessory = ListRow.Accessory.CHEVRON,
                     ) { push(ExtensionScreen(context, shell, extensions, extension.id)) },
                 )
             }
