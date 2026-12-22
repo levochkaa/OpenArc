@@ -2184,8 +2184,14 @@ impl Window {
                 let force_render =
                     mem::take(&mut deferred_force_render) || request_frame_options.force_render;
 
-                let power_state = handle
-                    .update(&mut cx, |_, _, cx| (cx.thermal_state(), cx.power_mode()))
+                // A full update flushes effects before the pending callbacks below
+                // have run. That schedules another Wayland tick for the same work.
+                #[cfg(target_os = "linux")]
+                let power_state = cx.frame_power_state(handle);
+                #[cfg(not(target_os = "linux"))]
+                let power_state =
+                    handle.update(&mut cx, |_, _, cx| (cx.thermal_state(), cx.power_mode()));
+                let power_state = power_state
                     .with_context(|| {
                         format!(
                             "reading power state for frame request for window {:?}",
@@ -10343,7 +10349,7 @@ mod tests {
 
         cx.update_window(window.into(), |_, window, _| {
             window.active.set(true);
-            window.on_next_frame(|_, _| {});
+            window.on_next_frame(|window, _| window.refresh());
         })
         .unwrap();
         assert!(
@@ -10357,6 +10363,27 @@ mod tests {
             "presenting the frame must await one compositor callback"
         );
         assert!(test_window.simulate_scheduled_frame());
+        assert!(!test_window.frame_scheduled());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[gpui::test]
+    fn a_callback_without_draw_does_not_schedule_another_frame(cx: &mut TestAppContext) {
+        let window = cx.add_window(|_, _| Empty);
+        let test_window = cx.test_window(window.into());
+        assert!(test_window.simulate_scheduled_frame());
+        assert!(test_window.simulate_scheduled_frame());
+        assert!(!test_window.frame_scheduled());
+
+        let ran = Rc::new(Cell::new(false));
+        cx.update_window(window.into(), |_, window, _| {
+            window.active.set(true);
+            let ran = ran.clone();
+            window.on_next_compositor_frame(move |_, _| ran.set(true));
+        })
+        .unwrap();
+        assert!(test_window.simulate_scheduled_frame());
+        assert!(ran.get());
         assert!(!test_window.frame_scheduled());
     }
 

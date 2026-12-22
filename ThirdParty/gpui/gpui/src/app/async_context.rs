@@ -146,6 +146,23 @@ impl AppContext for AsyncApp {
 }
 
 impl AsyncApp {
+    #[cfg(target_os = "linux")]
+    pub(crate) fn frame_power_state(
+        &self,
+        handle: AnyWindowHandle,
+    ) -> Result<(crate::ThermalState, crate::PowerMode)> {
+        let app = self.app.upgrade().context("app was released")?;
+        let cx = app.try_borrow_mut()?;
+        if cx.quitting {
+            bail!("app is quitting");
+        }
+        cx.windows
+            .get(handle.window_id())
+            .and_then(Option::as_ref)
+            .context("window not found")?;
+        Ok((cx.thermal_state(), cx.power_mode()))
+    }
+
     /// Attaching or hiding a child window can synchronously notify us of its new bounds.
     /// Keep live resizing synchronous, but wait out a reentrant notification. The platform
     /// window supplies the current bounds when the update runs.
