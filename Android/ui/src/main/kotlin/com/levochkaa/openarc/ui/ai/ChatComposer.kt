@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.text.InputType
 import android.view.Gravity
 import android.view.KeyEvent
@@ -22,6 +23,7 @@ import com.levochkaa.openarc.ui.kit.WRAP
 import com.levochkaa.openarc.ui.kit.asButton
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.frame
+import com.levochkaa.openarc.ui.kit.rounded
 import com.levochkaa.openarc.ui.kit.textStyle
 import com.levochkaa.openarc.ui.kit.tintOf
 import kotlin.math.max
@@ -60,7 +62,6 @@ internal class ChatComposer(context: Context, shell: Shell, onError: (String) ->
     }
     private val send = ImageView(context).apply {
         scaleType = ImageView.ScaleType.CENTER
-        imageTintList = tintOf(Color.WHITE)
         asButton()
         PressFeedback(this, 0.88f)
     }
@@ -103,11 +104,17 @@ internal class ChatComposer(context: Context, shell: Shell, onError: (String) ->
     }
 
     private fun update() {
-        send.setImageDrawable(
-            Symbols.drawable(context, if (isAnswering) "stop.circle.fill" else "arrow.up.circle.fill", 32f, SymbolWeight.MEDIUM),
-        )
+        send.setImageDrawable(if (isAnswering) stopIcon() else Symbols.drawable(context, "arrow.up.circle.fill", 32f, SymbolWeight.MEDIUM))
+        send.imageTintList = if (isAnswering) null else tintOf(Color.WHITE)
         send.contentDescription = context.getString(if (isAnswering) R.string.browser_chat_stop else R.string.send)
         send.isEnabled = isAnswering || draft.isNotEmpty()
         send.alpha = if (send.isEnabled) 1f else 0.4f
+    }
+
+    /** The symbol table's stop has no circle to match Send's. */
+    private fun stopIcon() = LayerDrawable(arrayOf(rounded(Color.WHITE, dp(14f)), rounded(0xFF2C2C2E.toInt(), dp(2f)))).apply {
+        setLayerSize(0, dp(27), dp(27))
+        setLayerSize(1, dp(10), dp(10))
+        setLayerGravity(1, Gravity.CENTER)
     }
 }

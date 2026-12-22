@@ -10,6 +10,8 @@ import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 import android.text.TextPaint
+import android.view.View
+import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.PathParser
 import kotlin.math.roundToInt
 
@@ -32,14 +34,15 @@ object Symbols {
             EmojiDrawable(name.removePrefix(EMOJI), context.dp(size))
         } else {
             val glyph = glyph(context, name) ?: checkNotNull(glyph(context, "globe"))
-            GlyphDrawable(glyph.paths, glyph.isFilled, context.dp(size * 1.2f), weight.stroke)
+            GlyphDrawable(glyph.paths, glyph.isFilled, context.dp(size * 1.2f), weight.stroke, mirrors = name == BACK)
         }
 
     fun exists(context: Context, name: String): Boolean = name.startsWith(EMOJI) || glyph(context, name) != null
 
     private fun glyph(context: Context, name: String): Glyph? {
         val all = glyphs ?: read(context).also { glyphs = it }
-        var key = name
+        // The table has only the glyph that always points left.
+        var key = if (name == BACK) "chevron.left" else name
         while (key.isNotEmpty()) {
             all[key]?.let { return it.value }
             key = key.substringBeforeLast('.', "")
@@ -60,9 +63,17 @@ object Symbols {
         }
 
     const val EMOJI = "emoji:"
+    private const val BACK = "chevron.backward"
 }
 
-private class GlyphDrawable(paths: List<Path>, isFilled: Boolean, private val side: Float, stroke: Float) : Drawable() {
+private class GlyphDrawable(
+    paths: List<Path>,
+    isFilled: Boolean,
+    private val side: Float,
+    stroke: Float,
+    /** Turns around in a right-to-left view. */
+    private val mirrors: Boolean,
+) : Drawable() {
     private val path = Path().apply { paths.forEach(::addPath) }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = if (isFilled) Paint.Style.FILL else Paint.Style.STROKE
@@ -72,14 +83,18 @@ private class GlyphDrawable(paths: List<Path>, isFilled: Boolean, private val si
         color = Color.BLACK
     }
     private var tint: ColorStateList? = null
+    private var opacity = 255
 
     override fun draw(canvas: Canvas) {
         canvas.save()
         canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
         canvas.scale(bounds.width() / GRID, bounds.height() / GRID)
+        if (mirrors && layoutDirection == View.LAYOUT_DIRECTION_RTL) canvas.scale(-1f, 1f, GRID / 2, 0f)
         canvas.drawPath(path, paint)
         canvas.restore()
     }
+
+    override fun onLayoutDirectionChanged(layoutDirection: Int) = mirrors
 
     override fun getIntrinsicWidth() = side.roundToInt()
 
@@ -96,16 +111,16 @@ private class GlyphDrawable(paths: List<Path>, isFilled: Boolean, private val si
     override fun onStateChange(state: IntArray): Boolean = applyTint()
 
     private fun applyTint(): Boolean {
-        val alpha = paint.alpha
-        val color = tint?.getColorForState(state, Color.BLACK) ?: Color.BLACK
+        val tinted = tint?.getColorForState(state, Color.BLACK) ?: Color.BLACK
+        val color = ColorUtils.setAlphaComponent(tinted, Color.alpha(tinted) * opacity / 255)
         if (paint.color == color) return false
         paint.color = color
-        if (alpha != 255) paint.alpha = alpha
         return true
     }
 
     override fun setAlpha(alpha: Int) {
-        paint.alpha = alpha
+        opacity = alpha
+        applyTint()
         invalidateSelf()
     }
 

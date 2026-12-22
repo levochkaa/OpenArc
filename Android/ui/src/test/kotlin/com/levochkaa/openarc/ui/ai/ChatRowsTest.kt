@@ -32,6 +32,11 @@ class ChatRowsTest {
     }
 
     @Test
+    fun aScreenReaderHearsNoMarks() {
+        assertEquals("a b\nc\nx, y\n1, 2", ChatRows.spoken(rows("**a** `b`\n\n- c\n\n|x|y|\n|-|-|\n|1|2|\n\n```\ncode\n```")))
+    }
+
+    @Test
     fun aRightToLeftAnswerSaysSo() {
         assertTrue((rows("**ثلاثة** قلوب")[1] as ChatRow.Text).place.isRtl)
     }

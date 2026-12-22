@@ -108,6 +108,15 @@ internal object ChatRows {
         return false
     }
 
+    /** The last answer's words without its marks; code is there to read. */
+    fun spoken(rows: List<ChatRow>): String = rows.takeLastWhile { it !is ChatRow.Question }.mapNotNull { row ->
+        when (row) {
+            is ChatRow.Text -> row.runs.plain()
+            is ChatRow.Table -> (listOf(row.block.header) + row.block.rows).joinToString("\n") { line -> line.joinToString { it.plain() } }
+            else -> null
+        }
+    }.joinToString("\n")
+
     /** What changed between two transcripts, as a list view wants it: the rows after the first difference. */
     fun firstDifference(old: List<ChatRow>, new: List<ChatRow>): Int {
         val shared = minOf(old.size, new.size)

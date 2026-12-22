@@ -9,7 +9,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.TextView
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -63,11 +62,7 @@ class ChatView(
         setOnClickListener { chooseModel() }
     }
 
-    /** Says the finished answer to a screen reader. */
-    private val announcer = TextView(getContext()).apply {
-        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        alpha = 0f
-    }
+    private val announcer = Announcer(getContext())
     private val transcript = Transcript(getContext())
     private var edges = WindowEdges()
     private var updates: Job? = null
@@ -135,7 +130,7 @@ class ChatView(
         transcript.show(rows)
         val turn = state.turns.lastOrNull()
         if (wasAnswering && !state.isAnswering && turn != null) {
-            announcer.text = turn.failure?.let { problem(it).text } ?: turn.text.take(1000)
+            announcer.say(turn.failure?.let { problem(it).text } ?: ChatRows.spoken(rows))
             if (!state.isSaved) shell.toast(context.getString(R.string.tabs_could_not_be_saved_try_again))
         }
         wasAnswering = state.isAnswering

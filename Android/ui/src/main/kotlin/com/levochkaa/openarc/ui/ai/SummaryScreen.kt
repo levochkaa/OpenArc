@@ -109,10 +109,7 @@ private class SummaryView(context: Context, private val shell: Shell, private va
         asButton()
         setOnClickListener { chooseModel() }
     }
-    private val announcer = getContext().text(TextStyle.BODY).apply {
-        alpha = 0f
-        accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
-    }
+    private val announcer = Announcer(getContext())
     private val content = SummaryContent(getContext())
     private val scroll = ScrollView(getContext()).apply {
         isVerticalScrollBarEnabled = false
@@ -178,7 +175,7 @@ private class SummaryView(context: Context, private val shell: Shell, private va
                     display(it)
                     delay(100)
                 }
-                announcer.text = summaryParagraphs(last).joinToString("\n") { it.text }
+                announcer.say(summaryParagraphs(last).joinToString("\n") { it.text })
             } catch (error: AiException) {
                 explain(error.failure)
             }
@@ -202,7 +199,7 @@ private class SummaryView(context: Context, private val shell: Shell, private va
         val problem = AiProblem.of(context, failure, ai.summaries.provider(page ?: return).kind, ai, tab.isPrivate)
         progress.isVisible = false
         answer.text = problem.text
-        announcer.text = problem.text
+        announcer.say(problem.text)
         step.isVisible = problem.step != AiProblem.Step.NONE
         step.text = context.getString(
             when (problem.step) {
@@ -267,8 +264,8 @@ private class SummaryView(context: Context, private val shell: Shell, private va
         super.onMeasure(widthSpec, heightSpec)
         val room = width - edges.bars.left - edges.bars.right
         heading.measure(exactly(room), exactly(dp(48)))
-        closeButton.measure(exactly(dp(112)), exactly(dp(48)))
-        scroll.measure(exactly(room), exactly(height - edges.bars.top - dp(48) - edges.bars.bottom - dp(4 + 48 + 8)))
+        closeButton.measure(exactly(dp(if (isLow) 48 else 112)), exactly(dp(48)))
+        scroll.measure(exactly(room), exactly(height - edges.bars.top - dp(48) - edges.bars.bottom - if (isLow) 0 else dp(4 + 48 + 8)))
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -278,10 +275,14 @@ private class SummaryView(context: Context, private val shell: Shell, private va
         heading.layout(x, headingTop, x + heading.measuredWidth, headingTop + heading.measuredHeight)
         val scrollTop = headingTop + heading.measuredHeight
         scroll.layout(x, scrollTop, x + scroll.measuredWidth, scrollTop + scroll.measuredHeight)
-        val buttonLeft = x + (scroll.measuredWidth - closeButton.measuredWidth) / 2
-        val buttonTop = height - edges.bars.bottom - dp(4) - closeButton.measuredHeight
+        val end = if (layoutDirection == LAYOUT_DIRECTION_RTL) dp(12) else scroll.measuredWidth - closeButton.measuredWidth - dp(12)
+        val buttonLeft = x + if (isLow) end else (scroll.measuredWidth - closeButton.measuredWidth) / 2
+        val buttonTop = if (isLow) headingTop else height - edges.bars.bottom - dp(4) - closeButton.measuredHeight
         closeButton.layout(buttonLeft, buttonTop, buttonLeft + closeButton.measuredWidth, buttonTop + closeButton.measuredHeight)
     }
+
+    /** A phone on its side: the button goes up beside the title and the picture shrinks, so the text has room. */
+    private val isLow get() = measuredHeight < dp(480)
 
     private fun exactly(size: Int) = MeasureSpec.makeMeasureSpec(max(0, size), MeasureSpec.EXACTLY)
 
@@ -307,7 +308,7 @@ private class SummaryView(context: Context, private val shell: Shell, private va
                 }
                 return view.measuredHeight
             }
-            val side = min((width * 0.29f).toInt(), dp(146))
+            val side = min((width * 0.29f).toInt(), dp(if (isLow) 72 else 146))
             val labels = width - side - dp(16)
             if (!isLayout) metadata.measure(exactly(labels), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             val card = side * 5 / 4
@@ -386,8 +387,9 @@ private class PagePicture(context: Context, private val picture: Bitmap?) : View
         invalidate()
     }
 
+    override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) = rect.set(0f, 0f, width.toFloat(), height.toFloat())
+
     override fun onDraw(canvas: Canvas) {
-        if (rect.isEmpty) rect.set(0f, 0f, width.toFloat(), height.toFloat())
         clip.rewind()
         clip.addRoundRect(rect, radius, radius, Path.Direction.CW)
         canvas.save()
