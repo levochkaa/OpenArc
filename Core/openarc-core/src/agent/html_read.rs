@@ -52,7 +52,7 @@ pub(crate) enum HtmlNode {
 }
 
 impl HtmlNode {
-    fn attr(&self, name: &str) -> Option<&str> {
+    pub(crate) fn attr(&self, name: &str) -> Option<&str> {
         let Self::Element { attrs, .. } = self else { return None };
         attrs.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
     }
@@ -62,7 +62,7 @@ impl HtmlNode {
         attrs.iter().any(|(k, _)| k.eq_ignore_ascii_case(name))
     }
 
-    fn is_hidden(&self) -> bool {
+    pub(crate) fn is_hidden(&self) -> bool {
         let Self::Element { .. } = self else { return false };
         if self.has_attr("hidden") {
             return true;
