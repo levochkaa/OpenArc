@@ -707,6 +707,16 @@ class BrowserWindow(
         val tab = tab
         if (tab?.isBlank == true && tab.isPrivate == isPrivate) workspace.submit(url)
         else workspace.openLink(url, inBackground = false, isPrivate)
+        openedId = this.tab?.id
+    }
+
+    /** The tab a screen of the app opened last. */
+    private var openedId: String? = null
+
+    /** The server's web sign-in came back: its page goes, and the account shows how it went. */
+    fun endSignIn() {
+        tab?.id?.takeIf { it == openedId }?.let(workspace::closeTab)
+        show(ShellScreen.Account)
     }
 
     override fun openInBackground(url: String) = workspace.openLink(url, inBackground = true, tab?.isPrivate == true)

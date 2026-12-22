@@ -45,10 +45,20 @@ class BrowserSession private constructor(
             is AppRequest.Link -> workspace.openLinkFromAnotherApp(request.url)
             is AppRequest.Search -> window.search(request.text)
             is AppRequest.Action -> window.open(request.link)
-            is AppRequest.SignIn -> process.scope.launch { process.services.account.finishWebSignIn(request.callback) }
+            is AppRequest.SignIn -> activity.lifecycleScope.launch { finishSignIn(request.callback) }
             AppRequest.Downloads -> window.showDownloads()
             null -> {}
         }
+    }
+
+    private suspend fun finishSignIn(callback: String) {
+        val account = process.services.account
+        val before = account.state.value
+        // Leaving the window does not stop it.
+        process.scope.launch { account.finishWebSignIn(callback) }.join()
+        val now = account.state.value
+        // Any app can send a callback; one nobody waits for changes nothing.
+        if (now.userId != before.userId || now.error != null && now.error != before.error) window.endSignIn()
     }
 
     fun onStart() = workspace.setActive(true)
