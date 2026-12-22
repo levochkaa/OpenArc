@@ -854,7 +854,7 @@ class BrowserWindow(
             KeyEvent.KEYCODE_F -> show(ShellScreen.Find)
             KeyEvent.KEYCODE_L -> if (mode == Mode.BROWSING) panels.editAddress()
             KeyEvent.KEYCODE_T -> newTab()
-            KeyEvent.KEYCODE_W -> tab?.let { workspace.closeTab(it.id) }
+            KeyEvent.KEYCODE_W -> if (mode == Mode.BROWSING) tab?.let { workspace.closeTab(it.id) }
             KeyEvent.KEYCODE_R -> workspace.reload()
             else -> return false
         }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.view.KeyEvent
 import android.view.View
+import android.widget.EditText
 import android.widget.FrameLayout
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
@@ -185,9 +186,13 @@ class WindowView(context: Context) : FrameLayout(context) {
         }
     }
 
+    private fun goBack() = (overlays.lastOrNull() ?: shellBack)?.onBack() ?: false
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (super.dispatchKeyEvent(event)) return true
-        if (event.keyCode != KeyEvent.KEYCODE_ESCAPE || event.action != KeyEvent.ACTION_DOWN) return false
+        val isEscape = event.keyCode == KeyEvent.KEYCODE_ESCAPE && event.action == KeyEvent.ACTION_DOWN
+        // A text field would keep the key and only lose its focus. A page may want it for itself.
+        if (!(isEscape && findFocus() is EditText) && super.dispatchKeyEvent(event)) return true
+        if (!isEscape) return false
         return (overlays.lastOrNull() ?: shellBack)?.onBack() ?: false
     }
 
