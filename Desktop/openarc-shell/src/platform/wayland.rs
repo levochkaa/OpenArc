@@ -10,6 +10,7 @@ use openarc_chrome::embed::{PageFrame, PageInput};
 use std::{
     cell::{Cell, RefCell},
     sync::Arc,
+    task::{Poll, Waker},
     time::Duration,
 };
 
@@ -18,6 +19,8 @@ pub(super) struct Frames {
     image: RefCell<Option<Arc<RenderImage>>>,
     pending: Cell<bool>,
     idle: Cell<u8>,
+    waiting: Cell<Option<Waker>>,
+    painted: RefCell<std::rc::Weak<()>>,
     scale: Cell<f32>,
     pressed: Cell<Option<MouseButton>>,
     generation: Cell<u64>,
@@ -25,15 +28,60 @@ pub(super) struct Frames {
     marked: Cell<usize>,
 }
 
+/// Keep reading quickly for the first few unchanged frames after input.
+const FAST_READS: u8 = 8;
+
 impl Frames {
     pub(super) fn hide(&self) {
         self.generation.set(self.generation.get().wrapping_add(1));
         self.pressed.take();
         self.marked.set(0);
         self.image.take();
+        self.painted.take();
         self.focused.take();
         self.pending.set(false);
+        self.wake();
+    }
+
+    fn wake(&self) {
         self.idle.set(0);
+        if let Some(waiter) = self.waiting.take() {
+            waiter.wake();
+        }
+    }
+
+    // Pointer, keyboard and IME input must not sit behind the idle polling interval.
+    async fn wait_for_input(&self, generation: u64, timer: impl Future<Output = ()>) {
+        let mut timer = std::pin::pin!(timer);
+        std::future::poll_fn(|cx| {
+            if self.generation.get() != generation {
+                // A later generation may already have registered its own waker.
+                return Poll::Ready(());
+            }
+            if self.idle.get() == 0 || timer.as_mut().poll(cx).is_ready() {
+                self.waiting.take();
+                return Poll::Ready(());
+            }
+            self.waiting.set(Some(cx.waker().clone()));
+            Poll::Pending
+        })
+        .await
+    }
+
+    // The element tree owns the token, never a readback or its timer. A page can
+    // stay alive after leaving the tree, for example in a closed chat panel.
+    fn painted(&self, window: &mut Window) {
+        let token = window.with_global_id("page-frame".into(), |id, window| {
+            window.with_element_state(id, |token: Option<Rc<()>>, _| {
+                let token = token.unwrap_or_default();
+                (Rc::downgrade(&token), token)
+            })
+        });
+        self.painted.replace(token);
+    }
+
+    fn can_poll(&self, generation: u64) -> bool {
+        self.generation.get() == generation && self.painted.borrow().strong_count() != 0
     }
 
     pub(super) fn apply_scale(&self, page: PageId, engine: &dyn PageEngine) {
@@ -42,7 +90,7 @@ impl Frames {
         }
     }
 
-    fn request(self: &Rc<Self>, page: PageId, engine: &dyn PageEngine, window: &Window, cx: &App) {
+    fn request(self: &Rc<Self>, page: PageId, engine: &Rc<dyn PageEngine>, window: &Window, cx: &App) {
         if self.pending.replace(true) {
             return;
         }
@@ -54,6 +102,7 @@ impl Frames {
             }),
         );
         let weak = Rc::downgrade(self);
+        let engine = Rc::downgrade(engine);
         let generation = self.generation.get();
         window
             .spawn(cx, async move |cx| {
@@ -83,17 +132,49 @@ impl Frames {
                         if let Some(old) = state.image.replace(Some(image)) {
                             let _ = window.drop_image(old);
                         }
-                        window.refresh();
+                        // WebKitGTK consumes its dirty flag on read. If this page left the
+                        // tree before delivery, keep the new pixels for its next paint.
+                        if state.can_poll(generation) {
+                            window.refresh();
+                        }
                     });
+                } else if !state.can_poll(generation) {
+                    state.pending.set(false);
                 } else {
                     let idle = state.idle.get().saturating_add(1);
                     state.idle.set(idle);
                     // Idle documents don't need a full-size readback on every refresh.
-                    cx.background_executor().timer(Duration::from_millis(if idle > 8 { 120 } else { 16 })).await;
-                    if state.generation.get() == generation {
-                        state.pending.set(false);
-                        let _ = cx.update(|window, _| window.refresh());
+                    if idle > FAST_READS {
+                        state
+                            .wait_for_input(generation, cx.background_executor().timer(Duration::from_millis(120)))
+                            .await;
+                    } else {
+                        cx.background_executor().timer(Duration::from_millis(16)).await;
                     }
+                    if state.generation.get() != generation {
+                        return;
+                    }
+                    state.pending.set(false);
+                    let _ = cx.update(|window, _| {
+                        if !state.can_poll(generation) || !window.is_visible() {
+                            return;
+                        }
+                        let read = move |window: &mut Window, cx: &mut App| {
+                            if let Some(state) = weak.upgrade()
+                                && state.can_poll(generation)
+                                && window.is_visible()
+                                && let Some(engine) = engine.upgrade()
+                            {
+                                state.request(page, &engine, window, cx);
+                            }
+                        };
+                        if state.idle.get() > FAST_READS {
+                            window.on_next_compositor_frame(read);
+                        } else {
+                            // Do not wait for another vblank after user input.
+                            window.on_next_frame(read);
+                        }
+                    });
                 }
             })
             .detach();
@@ -187,7 +268,7 @@ impl Target {
             Some(MouseButton::Right) => 3,
             _ => 0,
         };
-        self.frames.idle.set(0);
+        self.frames.wake();
         self.engine.page_input(self.page, &input);
     }
 
@@ -202,7 +283,7 @@ impl Target {
                 _ => String::new(),
             })
         };
-        self.frames.idle.set(0);
+        self.frames.wake();
         self.engine.page_input(
             self.page,
             &PageInput { kind, modifiers: modifiers(k.modifiers), key_code: code, text, ..Default::default() },
@@ -228,6 +309,7 @@ impl PageSurface {
                 paint.bounds.set(Some(bounds));
                 let focused = !pass && window.is_window_active() && focus_for_input.is_focused(window);
                 if paint.frames.focused.replace(Some(focused)) != Some(focused) {
+                    paint.frames.wake();
                     paint.engine.set_focus(page, focused);
                     if !focused {
                         paint.frames.marked.set(0);
@@ -246,6 +328,7 @@ impl PageSurface {
                     paint.engine.set_device_scale(page, scale);
                 }
                 if placed.replace(Some(device)).map(|v| (v.2, v.3)) != Some((device.2, device.3)) {
+                    paint.frames.wake();
                     paint.engine.set_bounds(page, (0, 0, device.2, device.3));
                 }
                 if let Some(image) = paint.frames.image.borrow().as_ref() {
@@ -254,8 +337,9 @@ impl PageSurface {
                     let round = Corners { top_left: r(1), top_right: r(2), bottom_left: r(4), bottom_right: r(8) };
                     let _ = window.paint_image(bounds, bounds, round, image.clone(), 0, false);
                 }
+                paint.frames.painted(window);
                 if window.is_visible() {
-                    paint.frames.request(page, &*paint.engine, window, cx);
+                    paint.frames.request(page, &paint.engine, window, cx);
                 }
             },
         )
@@ -315,6 +399,7 @@ impl PageSurface {
             let nav = target.clone();
             surface = surface.on_mouse_up(MouseButton::Navigate(direction), move |_, _, cx| {
                 use crate::engine::PageCommand;
+                nav.frames.wake();
                 nav.engine.command(page, if forward { PageCommand::Forward } else { PageCommand::Back });
                 cx.stop_propagation();
             });
@@ -361,6 +446,7 @@ impl PageSurface {
                     if down.engine.page_engine_name(page) == "ladybird" {
                         // Ladybird reads the system clipboard through its existing host IPC.
                         let command = if k.modifiers.shift && k.key == "v" { "paste_plain" } else { "paste" };
+                        down.frames.wake();
                         down.engine.context_command(page, command, "", (0, 0));
                         cx.stop_propagation();
                         return;
@@ -509,7 +595,7 @@ impl gpui::InputHandler for Target {
     fn replace_text_in_range(&mut self, _: Option<Range<usize>>, text: &str, _: &mut Window, _: &mut App) {
         self.frames.marked.set(0);
         if !text.is_empty() {
-            self.frames.idle.set(0);
+            self.frames.wake();
             self.engine.page_input(self.page, &PageInput { kind: 7, text: text.into(), ..Default::default() });
         }
     }
@@ -550,4 +636,61 @@ fn hiding_a_page_discards_its_texture_and_invalidates_outstanding_reads() {
     assert!(state.image.borrow().is_none());
     assert!(!state.pending.get());
     assert_eq!(state.pressed.get(), None);
+}
+
+#[test]
+fn idle_wait_ends_on_input_and_a_retired_wait_cannot_catch_a_new_wakeup() {
+    use std::future::pending;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::task::{Context, Wake};
+
+    #[derive(Default)]
+    struct Signals(AtomicUsize);
+    impl Wake for Signals {
+        fn wake(self: Arc<Self>) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    let state = Frames::default();
+    let signals = Arc::new(Signals::default());
+    let waker = Waker::from(signals.clone());
+    let mut cx = Context::from_waker(&waker);
+    state.idle.set(9);
+    let mut wait = std::pin::pin!(state.wait_for_input(state.generation.get(), pending()));
+    assert!(wait.as_mut().poll(&mut cx).is_pending());
+    state.wake();
+    assert_eq!(signals.0.load(Ordering::Relaxed), 1);
+    assert!(wait.as_mut().poll(&mut cx).is_ready());
+
+    state.idle.set(9);
+    let mut old = std::pin::pin!(state.wait_for_input(state.generation.get(), pending()));
+    assert!(old.as_mut().poll(&mut cx).is_pending());
+    state.hide();
+    state.idle.set(9);
+    let mut current = std::pin::pin!(state.wait_for_input(state.generation.get(), pending()));
+    assert!(current.as_mut().poll(&mut cx).is_pending());
+    assert!(old.as_mut().poll(&mut cx).is_ready());
+    assert_eq!(signals.0.load(Ordering::Relaxed), 2);
+    state.wake();
+    assert_eq!(signals.0.load(Ordering::Relaxed), 3);
+    assert!(current.as_mut().poll(&mut cx).is_ready());
+    state.wake();
+    assert_eq!(signals.0.load(Ordering::Relaxed), 3);
+}
+
+#[test]
+fn a_page_kept_alive_outside_the_element_tree_does_not_keep_polling() {
+    let state = Frames::default();
+    let generation = state.generation.get();
+    let token = Rc::new(());
+    state.painted.replace(Rc::downgrade(&token));
+    assert!(state.can_poll(generation));
+    drop(token);
+    assert!(!state.can_poll(generation));
+    let next = Rc::new(());
+    state.painted.replace(Rc::downgrade(&next));
+    state.hide();
+    assert!(!state.can_poll(generation));
+    assert!(!state.can_poll(state.generation.get()));
 }

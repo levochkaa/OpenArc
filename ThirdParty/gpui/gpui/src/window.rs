@@ -3202,6 +3202,14 @@ impl Window {
         self.invalidator.wake_platform();
     }
 
+    /// Run background frame work at the compositor's pace. Unlike an ordinary
+    /// next-frame callback, this can wait while a Wayland surface is covered.
+    #[cfg(target_os = "linux")]
+    pub fn on_next_compositor_frame(&self, callback: impl FnOnce(&mut Window, &mut App) + 'static) {
+        self.platform_window.pace_next_frame();
+        self.on_next_frame(callback);
+    }
+
     /// Schedule a frame to be drawn on the next animation frame.
     ///
     /// This is useful for elements that need to animate continuously, such as a video player or an animated GIF.

@@ -2139,6 +2139,25 @@ impl PlatformWindow for WaylandWindow {
         self.0.schedule_frame();
     }
 
+    fn pace_next_frame(&self) {
+        // Request a frame callback without submitting a new buffer. Older
+        // compositors don't send xdg_toplevel.suspended. A local wake alone
+        // would keep polling a covered surface indefinitely.
+        if self.0.frame_loop.get() != FrameLoop::Parked {
+            return;
+        }
+        let mut state = self.0.state.borrow_mut();
+        if !state.mapped || state.redraw_requested || state.presentation != PresentationState::Presented {
+            return;
+        }
+        if state.pending_frame_callback.is_none() {
+            let callback = state.surface.frame(&state.globals.qh, state.surface.id());
+            state.pending_frame_callback = Some(callback);
+        }
+        state.surface.commit();
+        self.0.frame_loop.set(FrameLoop::AwaitingCallback);
+    }
+
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
         self.borrow()
             .renderer

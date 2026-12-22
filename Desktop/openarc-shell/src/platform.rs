@@ -297,6 +297,9 @@ impl PageSurface {
     pub unsafe fn embed(&self, _page_view: *mut c_void) {}
 
     pub fn set_page(&self, page: PageId, engine: Rc<dyn PageEngine>) {
+        if self.holder.is_none() && self.page.borrow().as_ref().is_some_and(|(old, _)| *old != page) {
+            self.frames.hide();
+        }
         *self.page.borrow_mut() = Some((page, engine));
         self.placed.set(None);
     }
@@ -329,6 +332,8 @@ impl PageSurface {
     pub fn release(&self) {
         if let Some(holder) = &self.holder {
             holder.release();
+        } else {
+            self.frames.hide();
         }
     }
 
