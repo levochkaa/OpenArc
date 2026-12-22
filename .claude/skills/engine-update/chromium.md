@@ -40,7 +40,7 @@ patch) and `dists`.
 ## 2. Merge the overrides and patches
 
 ```bash
-script/chromium_watch.sh merged          # merged overrides into Chromium/chromium_src, rebased patches into Chromium/engine/patches
+script/chromium_watch.sh merged          # merged overrides into Chromium/chromium_src, rebased patches into Chromium/engine/patches and android/patches
 printf '%s\n' <chromium tag> > Chromium/VERSION
 git diff --stat -- Chromium
 ```
@@ -58,7 +58,8 @@ OpenArc's changes, except OpenArc's own files that were never upstream
 | `conflict` | Resolve the diff3 markers. |
 | `removed-upstream`, `no-base` | Upstream moved or deleted the file: find where the code went (`ssh wsl 'cd ~/chrome-engine/chromium/src && git grep -n <symbol>'`), move the override there and delete the old one. |
 
-Each patch in `Chromium/engine/patches` was replayed on the new tag in `series` order:
+Each patch in `Chromium/engine/patches` was replayed on the new tag in `series` order, and so was each of the Android
+app's, `Chromium/engine/android/patches` (`android-patches/`, `android-patch-conflicts/` on the host):
 
 | Patch state | What to do |
 | --- | --- |
@@ -84,7 +85,7 @@ Needed when step 2 changed anything the build did not use: every resolved confli
 always after a patch conflict, which stopped the build.
 
 ```bash
-for target in mac linux win; do
+for target in mac mac-x64 linux win win-arm64 android; do
   OPENARC_CHROME_ENGINE_TARGET=$target WAIT=1 ./script/chrome_engine.sh all
 done
 ```
@@ -98,6 +99,8 @@ too: fix them as they come.
 
 ```bash
 ./script/chrome_engine.sh pull           # ThirdParty/chrome-engine/export in this worktree
+OPENARC_CHROME_ENGINE_TARGET=android ./script/chrome_engine.sh pull   # what the Android app compiles against
+OPENARC_CHROME_ENGINE_TARGET=android ./script/chrome_engine.sh app    # the Android APK, docs/android-engine.md
 ```
 
 The Linux and Windows engines stay on the host (`~/chrome-engine-linux/artifacts/dist`,

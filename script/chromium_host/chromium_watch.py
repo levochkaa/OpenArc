@@ -52,8 +52,11 @@ from pathlib import Path
 # Chrome's own release record: every version each platform's stable channel shipped, newest first.
 VERSION_HISTORY_URL = "https://versionhistory.googleapis.com/v1/chrome/platforms/{platform}/channels/stable/versions?page_size=5"
 # OpenArc's engine targets and their VersionHistory platforms. mac-x64 is the Mac framework's x86_64 build, which
-# script/chrome_engine.sh pull merges into a universal framework.
-PLATFORMS = {"mac": "mac", "mac-x64": "mac", "linux": "linux", "win": "win64", "win-arm64": "win_arm64"}
+# script/chrome_engine.sh pull merges into a universal framework. Chrome for Android ships tags of its own in between;
+# the Android engine takes the desktop's, so that one of them does not rebuild every target.
+PLATFORMS = {
+    "mac": "mac", "mac-x64": "mac", "linux": "linux", "win": "win64", "win-arm64": "win_arm64", "android": "linux",
+}
 CHROMIUM_GIT_URL = "https://chromium.googlesource.com/chromium/src.git"
 USER_AGENT = "openarc-chromium-watch/2"
 
@@ -64,7 +67,7 @@ REMOTE_HOST = os.environ.get("OPENARC_BUILD_HOST", "wsl")
 # The Mac engine's root on the host holds the update's logs and main's copy; relative to the host's home unless
 # absolute.
 REMOTE_ROOT = os.environ.get("OPENARC_ENGINE_UPDATE_ROOT", "chrome-engine")
-ENGINE_TARGETS = os.environ.get("OPENARC_ENGINE_TARGETS", "mac mac-x64 linux win win-arm64").split()
+ENGINE_TARGETS = os.environ.get("OPENARC_ENGINE_TARGETS", "mac mac-x64 linux win win-arm64 android").split()
 # The branch whose committed engine the automation builds; another one only to try the automation itself.
 MAIN_REF = os.environ.get("OPENARC_AUTOMATION_REF", "main")
 # The files of the repository the host needs: the engine (Chromium/), its build tools, and the headers
@@ -108,7 +111,7 @@ def update_root() -> Path:
 
 def engine_root(target: str) -> Path:
     """A target's engine root (docs/chromium-build.md): ~/chrome-engine, ~/chrome-engine-mac-x64, ~/chrome-engine-linux,
-    ~/chrome-engine-win, ~/chrome-engine-win-arm64."""
+    ~/chrome-engine-win, ~/chrome-engine-win-arm64, ~/chrome-engine-android."""
     default = "chrome-engine" if target == "mac" else f"chrome-engine-{target}"
     return host_path(os.environ.get(f"OPENARC_ENGINE_ROOT_{target.upper().replace('-', '_')}", default))
 
@@ -576,16 +579,16 @@ def diff_files(before: dict[str, bytes | None], after: dict[str, bytes | None]) 
     return proc.stdout
 
 
-def rebase_patches(patches: Path, src: Path, base_rev: str, new_rev: str, out: Path) -> dict:
-    """Moves Chromium/engine/patches from the old tag to the new one.
+def rebase_patches(patches: Path, src: Path, base_rev: str, new_rev: str, out: Path, name: str, targets: list[str]) -> dict:
+    """Moves a folder of patches (Chromium/engine/patches, or android/patches beside it) from the old tag to the new one.
 
     Each target applies its patches in series order, so each target's series is replayed on its own: patch k at the
     old tag (old_before -> old_after) is three-way merged onto the new tag's state after patches 1..k-1 (new_before),
-    file by file, and diffed again. out/patches is the new Chromium/engine/patches (series and every patch, rebased
-    ones replaced); a patch that conflicts keeps its old text there, and out/patch-conflicts/<patch>/ holds each of
+    file by file, and diffed again. out/<name> is the new folder (series and every patch, rebased ones
+    replaced); a patch that conflicts keeps its old text there, and out/patch-conflicts/<patch>/ holds each of
     its files merged with diff3 markers, beside <file>.before, the file the patch applies to at the new tag. A patch whose files upstream did not touch stays as it is.
     """
-    new_dir, conflicts_dir = out / "patches", out / "patch-conflicts"
+    new_dir, conflicts_dir = out / name, out / name.replace("patches", "patch-conflicts")
     for d in (new_dir, conflicts_dir):
         if d.exists():
             shutil.rmtree(d)
@@ -593,14 +596,14 @@ def rebase_patches(patches: Path, src: Path, base_rev: str, new_rev: str, out: P
     series = read_series(patches)
     results: dict[str, dict] = {}
     groups: dict[tuple[str, ...], list[str]] = {}
-    for target in ENGINE_TARGETS:
-        names = tuple(name for name, targets in series if layer_target(target) in targets)
+    for target in targets:
+        names = tuple(patch for patch, wanted in series if layer_target(target) in wanted)
         groups.setdefault(names, []).append(target)
-    for names, targets in groups.items():
+    for names, group in groups.items():
         old_state: dict[str, bytes | None] = {}
         new_state: dict[str, bytes | None] = {}
-        for name in names:
-            text = (patches / name).read_bytes()
+        for patch in names:
+            text = (patches / patch).read_bytes()
             files = patch_files(text)
             for rel in files:
                 if rel not in old_state:
@@ -610,7 +613,7 @@ def rebase_patches(patches: Path, src: Path, base_rev: str, new_rev: str, out: P
             old_before = {rel: old_state[rel] for rel in files}
             new_before = {rel: new_state[rel] for rel in files}
             old_after = apply_patch(old_before, text)
-            entry = {"patch": name, "targets": targets, "files": files}
+            entry = {"patch": patch, "targets": group, "files": files}
             if old_after is None:
                 # The patch does not fit the old tag: Chromium/VERSION and the patch disagree.
                 entry["state"] = "not-at-base"
@@ -636,40 +639,48 @@ def rebase_patches(patches: Path, src: Path, base_rev: str, new_rev: str, out: P
                         new_after[rel] = merged
                         if count:
                             conflicted.append(rel)
-                            (conflicts_dir / name / rel).parent.mkdir(parents=True, exist_ok=True)
-                            (conflicts_dir / name / rel).write_bytes(merged)
+                            (conflicts_dir / patch / rel).parent.mkdir(parents=True, exist_ok=True)
+                            (conflicts_dir / patch / rel).write_bytes(merged)
                             # What the patch applies to at the new tag (the patches before it applied).
-                            (conflicts_dir / name / f"{rel}.before").write_bytes(t)
+                            (conflicts_dir / patch / f"{rel}.before").write_bytes(t)
                 if conflicted:
                     entry.update(state="conflict", conflicts=conflicted)
                     new_after = new_before
                 else:
                     rebased = patch_preamble(text) + diff_files(new_before, new_after)
                     entry["state"] = "rebased"
-                    previous = results.get(name, {}).get("rebased")
+                    previous = results.get(patch, {}).get("rebased")
                     if previous is not None and previous != rebased:
                         entry.update(state="conflict", conflicts=["differs between targets"])
                     else:
                         entry["rebased"] = rebased
-                        (new_dir / name).write_bytes(rebased)
+                        (new_dir / patch).write_bytes(rebased)
             old_state.update(old_after)
             new_state.update(new_after or new_before)
-            if name in results:
-                results[name]["targets"] = sorted(set(results[name]["targets"]) | set(targets))
+            if patch in results:
+                results[patch]["targets"] = sorted(set(results[patch]["targets"]) | set(group))
                 if entry["state"] in ("conflict", "not-at-base"):
-                    results[name].update({k: v for k, v in entry.items() if k != "targets"})
+                    results[patch].update({k: v for k, v in entry.items() if k != "targets"})
             else:
-                results[name] = entry
-    report = [{k: v for k, v in entry.items() if k != "rebased"} for entry in results.values()]
+                results[patch] = entry
+    report = [{**{k: v for k, v in entry.items() if k != "rebased"}, "patch": f"{name}/{patch}"} for patch, entry in results.items()]
     return {
         "patches": report,
-        "conflicts": [f"patches/{e['patch']}" for e in report if e["state"] in ("conflict", "not-at-base")],
+        "conflicts": [e["patch"] for e in report if e["state"] in ("conflict", "not-at-base")],
     }
 
 
-def merge_all(overrides: Path, patches: Path, src: Path, base_rev: str, new_rev: str, out: Path) -> dict:
-    merged = merge_overrides(overrides, src, base_rev, new_rev, out)
-    rebased = rebase_patches(patches, src, base_rev, new_rev, out)
+def merge_all(engine: Path, src: Path, base_rev: str, new_rev: str, out: Path) -> dict:
+    """`engine`: the repository's Chromium folder."""
+    merged = merge_overrides(engine / "chromium_src", src, base_rev, new_rev, out)
+    rebased = {"patches": [], "conflicts": []}
+    for name, folder, targets in (
+        ("patches", engine / "engine/patches", [target for target in ENGINE_TARGETS if target != "android"]),
+        ("android-patches", engine / "engine/android/patches", [target for target in ENGINE_TARGETS if target == "android"]),
+    ):
+        if targets:
+            result = rebase_patches(folder, src, base_rev, new_rev, out, name, targets)
+            rebased = {key: rebased[key] + result[key] for key in rebased}
     report = {
         "files": merged["files"],
         "patches": rebased["patches"],
@@ -686,11 +697,11 @@ def cmd_merge(args) -> int:
     src = host_path(args.src) if args.src else merge_tree()
     base_rev = resolve_tag(src, args.base, "refs/openarc/base")
     new_rev = resolve_tag(src, args.new, "refs/openarc/next")
-    report = merge_all(repo / "Chromium/chromium_src", repo / "Chromium/engine/patches", src, base_rev, new_rev, Path(args.out))
+    report = merge_all(repo / "Chromium", src, base_rev, new_rev, Path(args.out))
     for f in report["files"]:
         print(f"{f['state']:20} {f['path']}")
     for p in report["patches"]:
-        print(f"{p['state']:20} patches/{p['patch']}")
+        print(f"{p['state']:20} {p['patch']}")
     return 1 if report["conflicts"] else 0
 
 
@@ -734,6 +745,7 @@ def run_pipeline(work: Path, dry_run: bool) -> int:
             OPENARC_ENGINE_REPO=str(repo),
             OPENARC_OVERRIDES_DIR=str(work / "build"),
             OPENARC_ENGINE_PATCHES_DIR=str(work / "patches"),
+            OPENARC_ENGINE_ANDROID_PATCHES_DIR=str(work / "android-patches"),
         )
         if jobs := os.environ.get("OPENARC_ENGINE_NINJA_JOBS"):
             env["NINJA_JOBS"] = jobs
@@ -756,7 +768,7 @@ def run_pipeline(work: Path, dry_run: bool) -> int:
             base_rev = resolve_tag(src, baseline, "refs/openarc/base")
             new_rev = resolve_tag(src, target, "refs/openarc/next")
         with phase("merge"):
-            report = merge_all(overrides, patches, src, base_rev, new_rev, work)
+            report = merge_all(repo / "Chromium", src, base_rev, new_rev, work)
             save(merge=report["files"], patches=report["patches"], conflicts=report["conflicts"],
                  merged_dir=str(work / "merged"), patches_dir=str(work / "patches"))
             log(f"merge: {len(report['files'])} overrides, {len(report['patches'])} patches, "
@@ -767,10 +779,10 @@ def run_pipeline(work: Path, dry_run: bool) -> int:
                               "merge": {f["path"]: f["state"] for f in report["files"]},
                               "patches": {p["patch"]: p["state"] for p in report["patches"]}}, indent=2))
             return 0
-        # Linux and Windows share one checkout, as do the two Mac builds.
+        # Linux and Windows share one checkout, as do the two Mac builds; Android has its own.
         checkouts = {}
         for engine_target in ENGINE_TARGETS:
-            group = "mac" if layer_target(engine_target) == "mac" else "linux"
+            group = {"win": "linux"}.get(layer_target(engine_target), layer_target(engine_target))
             checkouts.setdefault(group, engine_target)
         for engine_target in checkouts.values():
             with phase(f"fetch-{engine_target}"):
@@ -957,7 +969,8 @@ You own this update from start to finish. Follow the engine-update skill
 (.claude/skills/engine-update/SKILL.md) and its Chromium part
 (.claude/skills/engine-update/chromium.md): resolve the conflicts as soon as
 the merge phase lists them, while the host syncs and builds; fix every failure
-of the host pipeline (fetch, prepare, build, package for mac, mac-x64, linux, win and win-arm64)
+of the host pipeline (fetch, prepare, build, package for mac, mac-x64, linux, win, win-arm64 and
+android)
 and of the app build; then verify, publish a Beta release and message the
 owner. The Mac sends the pipeline's milestones (merge done, build failed,
 build finished) to this thread. Message the owner on Telegram only when the
@@ -1020,7 +1033,7 @@ def pipeline_events(status: dict) -> list[tuple[str, str]]:
             f"{run_id} conflicts {','.join(sorted(conflicts))}",
             "The host's merge left these for you; resolve them now, the host keeps syncing and building with the "
             f"upstream files: {', '.join(conflicts)}. `script/chromium_watch.sh merged` brings the merged overrides "
-            "and rebased patches here. A conflicting engine patch (patches/...) stops the build until you resolve it.",
+            "and rebased patches here. A conflicting engine patch (patches/..., android-patches/...) stops the build until you resolve it.",
         ))
     result = status.get("result")
     if result == "failed":

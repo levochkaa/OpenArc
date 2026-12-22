@@ -46,17 +46,22 @@ case "$COMMAND" in
     # The host's merged overrides and rebased patches into this checkout's Chromium/.
     merged="$(remote_status_field merged_dir)"
     patches="$(remote_status_field patches_dir)"
+    work="$(remote_status_field work_dir)"
     [[ -n "$merged" && -n "$patches" ]] || { echo "error: the host has no merged overrides" >&2; exit 1; }
     rsync -a --delete --exclude .gitkeep "$REMOTE_HOST:$merged/" "$ROOT_DIR/Chromium/chromium_src/"
     rsync -a --delete "$REMOTE_HOST:$patches/" "$ROOT_DIR/Chromium/engine/patches/"
-    git -C "$ROOT_DIR" status --short -- Chromium/chromium_src Chromium/engine/patches
+    if ssh "$REMOTE_HOST" "test -d $(printf '%q' "$work/android-patches")"; then
+      rsync -a --delete "$REMOTE_HOST:$work/android-patches/" "$ROOT_DIR/Chromium/engine/android/patches/"
+    fi
+    git -C "$ROOT_DIR" status --short -- Chromium/chromium_src Chromium/engine
     if grep -rlE '^(<<<<<<<|>>>>>>>) ' "$ROOT_DIR/Chromium/chromium_src"; then
       echo "These overrides have conflict markers to resolve."
     fi
-    conflicts="$(remote_status_field work_dir)/patch-conflicts"
-    if ssh "$REMOTE_HOST" "test -d $(printf '%q' "$conflicts")"; then
-      echo "Conflicting patches kept their old text; their merged files with markers are in $REMOTE_HOST:$conflicts"
-    fi
+    for conflicts in "$work/patch-conflicts" "$work/android-patch-conflicts"; do
+      if ssh "$REMOTE_HOST" "test -d $(printf '%q' "$conflicts")"; then
+        echo "Conflicting patches kept their old text; their merged files with markers are in $REMOTE_HOST:$conflicts"
+      fi
+    done
     ;;
   help|-h|--help)
     cat <<'EOF'
