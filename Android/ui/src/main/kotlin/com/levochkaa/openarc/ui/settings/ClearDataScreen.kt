@@ -53,11 +53,11 @@ class ClearDataScreen(context: Context, shell: Shell) : SettingsList(context) {
             }
         }
         section("clear") {
-            add(ListRow.Custom("clear", isPlain = true) { context -> ClearButton(context) { clear() }.also { button = it } })
+            add(ListRow.Custom("clear", isPlain = true) { context -> ClearButton(context, ::start).also { button = it } })
         }
     }
 
-    private fun clear() {
+    private fun start() {
         if (isClearing || chosen.isEmpty()) return
         isClearing = true
         button?.isBusy = true
@@ -70,7 +70,7 @@ class ClearDataScreen(context: Context, shell: Shell) : SettingsList(context) {
     }
 
     companion object {
-        fun show(context: Context, shell: Shell) = Sheet.show(context, ClearDataScreen(context, shell), detent = 0.5f)
+        fun show(context: Context, shell: Shell) = Sheet.show(context, ClearDataScreen(context, shell), context.detent(205f, scaled = 150f))
     }
 }
 

@@ -24,6 +24,8 @@ import com.levochkaa.openarc.data.Settings
 import com.levochkaa.openarc.data.SyncState
 import com.levochkaa.openarc.data.ai.AiRequest
 import com.levochkaa.openarc.data.ai.AiServices
+import com.levochkaa.openarc.data.ai.NoTranslationEngine
+import com.levochkaa.openarc.data.ai.TranslationEngine
 import com.levochkaa.openarc.data.ai.OnDeviceModel
 import com.levochkaa.openarc.data.ai.OnDeviceState
 import com.levochkaa.openarc.data.ai.SecretStore
@@ -81,7 +83,7 @@ fun fakeServices(context: Context, ai: ((Settings) -> AiServices)? = null): Serv
         engine = engine,
         siteSearches = SiteSearches(settings),
         ai = ai?.invoke(settings) ?: AiServices(
-            application, settings, MainScope(), FakeOnDeviceModel(), secrets = MemorySecrets(),
+            application, settings, MainScope(), FakeOnDeviceModel(), FakeTranslation, MemorySecrets(),
             client = OkHttpClient.Builder().addInterceptor { throw IOException("the gallery is offline") }.build(),
         ),
         privacy = Privacy(application, settings, engine, MainScope()),
@@ -398,4 +400,9 @@ private fun fakeFavicons(context: Context): Favicons {
     }
     val offline = OkHttpClient.Builder().addInterceptor { throw IOException("the gallery is offline") }.build()
     return Favicons(context, offline)
+}
+
+/** Knows the languages and translates nothing. */
+private object FakeTranslation : TranslationEngine by NoTranslationEngine {
+    override val languages = listOf("ar", "de", "en", "es", "fr", "it", "ja", "ko", "pl", "pt", "ru", "tr", "uk", "zh")
 }

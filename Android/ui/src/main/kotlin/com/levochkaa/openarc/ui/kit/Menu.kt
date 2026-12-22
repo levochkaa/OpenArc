@@ -70,7 +70,8 @@ private class MenuOverlay(
 ) : FrameLayout(context), WindowView.Overlay {
     private val window = context.window
     private val pane = GlassView(context).apply {
-        backdrop = window.content
+        // A sheet is not in the content, so over one the pane is opaque.
+        if (!window.hasOverlays) backdrop = window.content
         setCorners(dp(18f))
         elevation = dp(12f)
         themed { style = GlassStyle.floating(it.isDark) }
@@ -278,7 +279,8 @@ private class AlertOverlay(
 ) : FrameLayout(context), WindowView.Overlay {
     private val window = context.window
     private val pane = GlassView(context).apply {
-        backdrop = window.content
+        // A sheet is not in the content, so over one the pane is opaque.
+        if (!window.hasOverlays) backdrop = window.content
         setCorners(dp(28f))
         elevation = dp(16f)
         themed { style = GlassStyle.floating(it.isDark) }

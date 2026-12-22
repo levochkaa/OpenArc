@@ -1,7 +1,10 @@
 package com.levochkaa.openarc.ui.settings
 
+import android.app.Activity
 import android.content.Context
+import android.view.View
 import androidx.test.core.app.ApplicationProvider
+import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.kit.GlassLevel
 import java.io.File
 import java.util.Locale
@@ -11,6 +14,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
@@ -32,6 +36,27 @@ class SettingsTest {
         assertEquals("", AppLanguage.matching(context, "").first())
         assertEquals(AppLanguage.tags.size + 1, AppLanguage.matching(context, "").size)
         assertTrue(AppLanguage.matching(context, "zzzz").isEmpty())
+    }
+
+    @Test
+    fun `a system's locale finds the nearest language of the app`() {
+        val expected = mapOf(
+            "en-US" to "en", "en-GB" to "en-GB", "en-IN" to "en", "zh-TW" to "zh-Hant", "zh-CN" to "zh-Hans", "pt-PT" to "pt-PT",
+            "pt-BR" to "pt-BR", "es-MX" to "es-MX", "es-ES" to "es", "ru-RU" to "ru", "fr-CA" to "fr-CA", "is-IS" to "is-IS",
+        )
+        assertEquals(expected, expected.mapValues { (tag, _) -> AppLanguage.known(Locale.forLanguageTag(tag)) })
+    }
+
+    @Test
+    fun `before Android 13 the activity's own resources change`() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        AppLanguage.force(activity, "ru")
+        assertEquals("Настройки", activity.getString(R.string.settings))
+        assertEquals("Настройки", activity.applicationContext.getString(R.string.settings))
+        AppLanguage.force(activity, "ar")
+        assertEquals(View.LAYOUT_DIRECTION_RTL, activity.resources.configuration.layoutDirection)
+        AppLanguage.force(activity, "")
+        assertEquals("Settings", activity.getString(R.string.settings))
     }
 
     @Test

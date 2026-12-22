@@ -552,14 +552,17 @@ private class ItemCell(context: Context) : CellFrame(context) {
             row.role == ListRow.Role.ACTION -> palette.blue
             else -> palette.label
         }
-        common(row.title, row.subtitle, row.symbol, row.tile, row.image, row.imageRadius, row.isEnabled, color)
+        // A large font leaves a title no room beside its value, so the value goes under it.
+        val isStacked = row.value != null && row.subtitle == null && resources.configuration.fontScale >= 1.3f
+        val below = if (isStacked) row.value else row.subtitle
+        common(row.title, below, row.symbol, row.tile, row.image, row.imageRadius, row.isEnabled, color)
         for ((label, lines) in listOf(title to row.titleLines, subtitle to row.subtitleLines)) {
             label.maxLines = if (lines == 0) Int.MAX_VALUE else lines
             label.ellipsize = if (lines == 0) null else TextUtils.TruncateAt.END
         }
         (icon.layoutParams as LayoutParams).marginStart = dp(14 + 20 * row.depth)
         value.text = row.value
-        value.isVisible = row.value != null
+        value.isVisible = row.value != null && !isStacked
         toggle.isVisible = false
         val glyph = when (row.accessory) {
             ListRow.Accessory.NONE -> null

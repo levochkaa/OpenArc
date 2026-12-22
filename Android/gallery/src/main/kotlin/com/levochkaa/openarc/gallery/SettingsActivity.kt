@@ -1,8 +1,11 @@
 package com.levochkaa.openarc.gallery
 
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.os.Bundle
+import android.os.LocaleList
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.ui.ShellScreen
 import com.levochkaa.openarc.ui.kit.Sheet
 import com.levochkaa.openarc.ui.settings.AppIconScreen
@@ -17,6 +20,8 @@ import com.levochkaa.openarc.ui.settings.SiteSettingsScreen
 import com.levochkaa.openarc.ui.settings.TranslationScreen
 import com.levochkaa.openarc.ui.settings.VoiceSearchScreen
 import com.levochkaa.openarc.ui.settings.WebsiteDataScreen
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 
 /** `--es show settings|site|privacy|data|clear|language|voice|translation|licenses|icon`. */
 class SettingsActivity : ComponentActivity() {
@@ -31,11 +36,23 @@ class SettingsActivity : ComponentActivity() {
                 isStarted = true
                 shell.services.privacy.start()
                 shell.services.sites.start()
-                Appearance.start(shell.services.settings, kotlinx.coroutines.MainScope())
+                Appearance.start(shell.services.settings, MainScope())
             }
+            lifecycleScope.launch { shell.services.settings.appLanguage.flow.collect(::applyLocale) }
             shell.onShow = { if (it == ShellScreen.Settings) open(shell, "settings") else shell.toast("show $it") }
             open(shell, intent.getStringExtra("show") ?: "settings")
         }
+    }
+
+    /** apksim keeps the language chosen for the app but does not send the change, so this does. */
+    private fun applyLocale(tag: String) {
+        val locales = if (tag.isEmpty()) Resources.getSystem().configuration.locales else LocaleList.forLanguageTags(tag)
+        if (locales == resources.configuration.locales) return
+        val configuration = Configuration(resources.configuration).apply { setLocales(locales) }
+        @Suppress("DEPRECATION")
+        for (each in listOf(resources, application.resources)) each.updateConfiguration(configuration, each.displayMetrics)
+        onConfigurationChanged(configuration)
+        window.decorView.dispatchConfigurationChanged(configuration)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

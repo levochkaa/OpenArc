@@ -13,10 +13,11 @@ import com.levochkaa.openarc.ui.kit.activity
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.isRtl
 import com.levochkaa.openarc.ui.kit.themed
+import com.levochkaa.openarc.ui.kit.window
+import com.levochkaa.openarc.ui.spaces.whileAttached
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.merge
-import com.levochkaa.openarc.ui.spaces.whileAttached
 
 /** A list of settings that shows them as they are now: also after a change of [changes], the language or a subscreen. */
 abstract class SettingsList(context: Context) : ListScreen(context) {
@@ -123,3 +124,9 @@ internal fun Context.percent(share: Float): String =
     java.text.NumberFormat.getPercentInstance(resources.configuration.locales[0]).format(share)
 
 internal val Context.onOff: (Boolean) -> String get() = { getString(if (it) R.string.on else R.string.off) }
+
+/** The share of the window a sheet takes to be as high as its content: a fixed part and one that grows with the font. */
+internal fun Context.detent(fixed: Float, scaled: Float = 0f): Float {
+    val height = dp(fixed + scaled * maxOf(1f, resources.configuration.fontScale)) + window.edges.bottom
+    return (height / window.height).coerceIn(0.1f, 0.95f)
+}

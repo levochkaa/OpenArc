@@ -62,7 +62,9 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
         }
         section("system") { system() }
         section("search") {
-            page("translation", R.string.translation, "translate", palette.blue) { push(TranslationScreen(context, shell)) }
+            if (ai.translator.engine.languages.isNotEmpty()) {
+                page("translation", R.string.translation, "translate", palette.blue) { push(TranslationScreen(context, shell)) }
+            }
             page("engine", R.string.search_engine, "magnifyingglass", palette.blue, SearchChoices.engine(context, settings)) {
                 push(SearchChoices.engines(context, shell))
             }
@@ -209,7 +211,7 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
         act("releases", R.string.release_notes, "newspaper.fill", palette.gray) { shell.open(Support.RELEASES) }
         act("rate", R.string.rate_openarc, "star.fill", palette.gray) { Support.rate(context) }
         act("contact", R.string.contact_the_team, "envelope.fill", palette.gray) { Support.contact(context) }
-        act("onboarding", R.string.show_onboarding, "hand.wave.fill", palette.gray) { dismiss { shell.show(ShellScreen.Onboarding) } }
+        act("onboarding", R.string.show_onboarding, "hand.wave", palette.gray) { dismiss { shell.show(ShellScreen.Onboarding) } }
         act("policy", R.string.privacy_policy, "hand.raised.fill", palette.gray) { shell.open(Support.PRIVACY_POLICY) }
         act("terms", R.string.terms_of_use, "doc.plaintext.fill", palette.gray) { shell.open(Support.TERMS) }
         page("licenses", R.string.open_source_licenses, "doc.text.fill", palette.gray) { push(LicensesScreen(context, shell)) }

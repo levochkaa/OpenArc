@@ -5,6 +5,7 @@ import android.app.LocaleManager
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.icu.util.ULocale
 import android.os.Build
 import android.os.LocaleList
 import com.levochkaa.openarc.data.Settings
@@ -36,16 +37,18 @@ object AppLanguage {
     }
 
     fun choose(activity: Activity, settings: Settings, tag: String) {
-        settings.appLanguage.value = tag
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // First the system's, which [apply] reads back.
             activity.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags(tag)
+            settings.appLanguage.value = tag
         } else {
+            settings.appLanguage.value = tag
             force(activity, tag)
             activity.window.decorView.dispatchConfigurationChanged(activity.resources.configuration)
         }
     }
 
-    private fun force(activity: Activity, tag: String) {
+    internal fun force(activity: Activity, tag: String) {
         val locales = if (tag.isEmpty()) systemLocales else LocaleList.forLanguageTags(tag)
         for (resources in listOf(activity.resources, activity.applicationContext.resources)) {
             if (resources.configuration.locales == locales) continue
@@ -59,16 +62,20 @@ object AppLanguage {
 
     private val systemLocales: LocaleList get() = Resources.getSystem().configuration.locales
 
-    /** The tag of [tags] nearest to a locale of the system. */
-    private fun known(locale: Locale): String =
-        LocaleList(locale).getFirstMatch(tags.toTypedArray())?.takeIf { it.language == locale.language }
-            ?.let { match -> tags.firstOrNull { Locale.forLanguageTag(it) == match } } ?: locale.toLanguageTag()
+    /** The tag of [tags] nearest to a locale of the system: of its script, then its region, then the shortest. */
+    internal fun known(locale: Locale): String {
+        val wanted = ULocale.addLikelySubtags(ULocale.forLocale(locale))
+        return tags.map { it to ULocale.addLikelySubtags(ULocale.forLanguageTag(it)) }
+            .filter { (_, known) -> known.language == wanted.language && known.script == wanted.script }
+            .minWithOrNull(compareBy({ it.second.country != wanted.country }, { it.first.length }))?.first ?: locale.toLanguageTag()
+    }
 
     /** A language by its own name, such as "Русский"; the system's with its name for an empty [tag]. */
     fun name(context: Context, tag: String): String {
         if (tag.isEmpty()) {
-            val system = systemLocales.getFirstMatch(tags.toTypedArray()) ?: Locale.ENGLISH
-            return context.getString(R.string.browser_settings_app_language_system, nativeName(system.toLanguageTag()))
+            val languages = tags.mapTo(HashSet()) { Locale.forLanguageTag(it).language }
+            val system = (0 until systemLocales.size()).map(systemLocales::get).firstOrNull { it.language in languages }
+            return context.getString(R.string.browser_settings_app_language_system, nativeName(known(system ?: Locale.ENGLISH)))
         }
         return nativeName(tag)
     }

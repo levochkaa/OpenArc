@@ -142,6 +142,6 @@ class AppIconScreen(context: Context) : Screen(context) {
     }
 
     companion object {
-        fun show(context: Context) = Sheet.show(context, AppIconScreen(context), detent = 0.3f)
+        fun show(context: Context) = Sheet.show(context, AppIconScreen(context), context.detent(236f))
     }
 }
