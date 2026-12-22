@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { writeFile } from "node:fs/promises";
 import { createServer, request, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { gunzipSync } from "node:zlib";
+import { brotliDecompressSync, gunzipSync, inflateSync } from "node:zlib";
 import pg from "pg";
 import { issueAccessToken, migrate, startSyncServer } from "./sync-server.js";
 
@@ -103,6 +103,19 @@ async function body(message: IncomingMessage): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+// Decode a copy for assertions. Forward the original bytes and encoding to the
+// client, including Brotli and deflate negotiated by the Linux HTTP stack.
+function observedResponse(data: Buffer, encoding: string | undefined): unknown {
+  switch (encoding) {
+    case undefined:
+    case "identity": return JSON.parse(data.toString());
+    case "gzip": return JSON.parse(gunzipSync(data).toString());
+    case "br": return JSON.parse(brotliDecompressSync(data).toString());
+    case "deflate": return JSON.parse(inflateSync(data).toString());
+    default: throw new Error(`Unexpected sync response encoding: ${encoding}`);
+  }
+}
+
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
   if (value !== null && typeof value === "object") {
@@ -197,7 +210,7 @@ const proxy = createServer((incoming, outgoing) => {
         deviceID: pull.deviceID, protocolVersion: pull.protocolVersion ?? 2, cursor: pull.cursor, status
       };
       if (status >= 200 && status < 300) {
-        const decoded = JSON.parse((responseHeaders["content-encoding"] === "gzip" ? gunzipSync(data) : data).toString()) as {
+        const decoded = observedResponse(data, responseHeaders["content-encoding"]) as {
           events: unknown[]; cursor: number;
         };
         observation.eventCount = decoded.events.length;
@@ -208,7 +221,7 @@ const proxy = createServer((incoming, outgoing) => {
     if (push) {
       // Include v4 tombstone replays in the recorded outcome evidence.
       const result = (push.protocolVersion === 4 || push.protocolVersion === 5) && status >= 200 && status < 300
-        ? JSON.parse((responseHeaders["content-encoding"] === "gzip" ? gunzipSync(data) : data).toString()) as {
+        ? observedResponse(data, responseHeaders["content-encoding"]) as {
           outcomes: { status: string; reason?: string }[]; events: { data?: { autoArchive?: unknown } }[];
         } : undefined;
       attempts.push({

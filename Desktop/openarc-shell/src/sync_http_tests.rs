@@ -721,7 +721,7 @@ impl Profile {
 
     /// Runs SQL on the profile's database from outside the app, as another process would.
     fn sql(&self, statement: &str) {
-        let output = std::process::Command::new("/usr/bin/sqlite3")
+        let output = std::process::Command::new("sqlite3")
             .arg(self.database())
             .arg(statement)
             .output()
