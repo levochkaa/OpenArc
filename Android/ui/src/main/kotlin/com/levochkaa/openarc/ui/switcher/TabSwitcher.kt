@@ -806,7 +806,9 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         val picture = thumbnails.image(id)
         val selected = workspace.state.value.selectedTabId
         thumbnails.remove(id)
-        val archived = workspace.closeTab(id) ?: return
+        val archived = workspace.closeTab(id)
+        stage?.didCloseTab(isArchived = archived != null)
+        if (archived == null) return
         shell.toast(
             context.getString(R.string.browser_toast_archived), "archivebox",
             ToastAction(context.getString(R.string.browser_context_undo)) {

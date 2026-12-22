@@ -25,26 +25,29 @@ class SearchWidget : AppWidgetProvider() {
     }
 
     companion object {
-        /** The least width of the medium widget, in dp: two titled buttons side by side. */
-        private const val MEDIUM = 250
+        /** The provider's `minResizeWidth` and `minResizeHeight`. */
+        private const val LEAST = 110
+
+        /** From this width in dp on the logo fits beside the field, and from the next one titles fit the buttons. */
+        private const val SMALL = 160
+        private const val MEDIUM = 340
 
         private fun views(context: Context, options: Bundle): RemoteViews {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                return RemoteViews(
-                    mapOf(SizeF(110f, 110f) to views(context, false), SizeF(MEDIUM.toFloat(), 110f) to views(context, true)),
-                )
+                return RemoteViews(listOf(LEAST, SMALL, MEDIUM).associate { SizeF(it.toFloat(), LEAST.toFloat()) to views(context, it) })
             }
             // The least width is the one the widget has in portrait, the greatest in landscape.
             val portrait = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
             val landscape = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)
-            return RemoteViews(views(context, landscape >= MEDIUM), views(context, portrait >= MEDIUM))
+            return RemoteViews(views(context, landscape), views(context, portrait))
         }
 
-        fun views(context: Context, isMedium: Boolean): RemoteViews = RemoteViews(context.packageName, R.layout.widget_search).apply {
-            val visibility = if (isMedium) View.VISIBLE else View.GONE
-            setViewVisibility(R.id.widget_field_microphone, visibility)
-            setViewVisibility(R.id.widget_voice_title, visibility)
-            setViewVisibility(R.id.widget_new_tab_title, visibility)
+        fun views(context: Context, width: Int): RemoteViews = RemoteViews(context.packageName, R.layout.widget_search).apply {
+            val titles = if (width >= MEDIUM) View.VISIBLE else View.GONE
+            setViewVisibility(R.id.widget_logo, if (width >= SMALL) View.VISIBLE else View.GONE)
+            setViewVisibility(R.id.widget_field_microphone, titles)
+            setViewVisibility(R.id.widget_voice_title, titles)
+            setViewVisibility(R.id.widget_new_tab_title, titles)
             setOnClickPendingIntent(R.id.widget_field, open(context, AppLink.SEARCH))
             setOnClickPendingIntent(R.id.widget_voice, open(context, AppLink.VOICE_SEARCH))
             setOnClickPendingIntent(R.id.widget_new_tab, open(context, AppLink.NEW_TAB))

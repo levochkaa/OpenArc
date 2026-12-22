@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by script/app_icon/make_android_icons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="1536" android:viewportHeight="1536">
+    <path android:pathData="M0,0h1536v1536h-1536z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="256" android:startY="256" android:endX="1280" android:endY="1280"><item android:offset="0" android:color="#FFC9F5EC" /><item android:offset="0.35" android:color="#FFE4D9FF" /><item android:offset="0.65" android:color="#FFFFD9EC" /><item android:offset="1" android:color="#FFD3E9FF" /></gradient></aapt:attr></path>
+    <path android:pathData="M0,0h1536v768h-1536z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="256" android:startY="256" android:endX="256" android:endY="768"><item android:offset="0" android:color="#59FFFFFF" /><item android:offset="1" android:color="#00FFFFFF" /></gradient></aapt:attr></path>
+</vector>

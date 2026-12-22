@@ -2,9 +2,14 @@ package com.levochkaa.openarc.ui.shell
 
 import android.graphics.Bitmap
 import android.view.ViewGroup
+import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.ui.kit.animate
 import com.levochkaa.openarc.ui.kit.frame
 import com.levochkaa.openarc.ui.switcher.TabSwitcher
+import com.levochkaa.openarc.ui.system.Review
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Brings the tab switcher in over the page, under the bar, and lends it the page's picture and the bar's stack. */
 internal class Switching(private val window: BrowserWindow) : SwitcherStage {
@@ -14,6 +19,8 @@ internal class Switching(private val window: BrowserWindow) : SwitcherStage {
 
     /** Two fingers on the page brought it in, and they still hold it. */
     private var isPinching = false
+
+    private var review: Job? = null
 
     val isOpen: Boolean get() = switcher != null
 
@@ -124,7 +131,19 @@ internal class Switching(private val window: BrowserWindow) : SwitcherStage {
         tabId?.let { window.look.match(it, usesPicture = false) }
     }
 
+    /** A pause between closing regular tabs is the moment to ask for a rating; a page or a search never is. */
+    override fun didCloseTab(isArchived: Boolean) {
+        review?.cancel()
+        if (!isArchived) return
+        review = window.activity.lifecycleScope.launch {
+            delay(2_000)
+            val isCalm = isSteady && !window.view.hasOverlays && window.view.hasWindowFocus() && window.tab?.isPrivate == false
+            if (isCalm) Review(window.activity, window.services.settings).askIfDue(window.activity)
+        }
+    }
+
     override fun didClose() {
+        review?.cancel()
         val switcher = switcher ?: return
         this.switcher = null
         isPinching = false

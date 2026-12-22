@@ -59,6 +59,9 @@ interface SwitcherStage {
     /** The switcher is on its way back to this tab; the page's colors come with it. */
     fun willLand(tabId: String?)
 
+    /** The person closed a tab in the switcher; [isArchived] when it was a regular one with a page. */
+    fun didCloseTab(isArchived: Boolean) {}
+
     /** The switcher left the screen and the selected page shows. */
     fun didClose()
 }

@@ -35,6 +35,7 @@ import com.levochkaa.openarc.ui.kit.themed
 import com.levochkaa.openarc.ui.kit.window
 import com.levochkaa.openarc.ui.search.SiteSearchScreen
 import com.levochkaa.openarc.ui.system.DefaultBrowser
+import com.levochkaa.openarc.ui.system.Review
 
 class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(context) {
     private val settings = shell.services.settings
@@ -210,7 +211,9 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
 
     private fun MutableList<ListRow>.about() {
         act("releases", R.string.release_notes, "newspaper.fill", palette.gray) { shell.open(Support.RELEASES) }
-        act("rate", R.string.rate_openarc, "star.fill", palette.gray) { Support.rate(context) }
+        act("rate", R.string.rate_openarc, "star.fill", palette.gray) {
+            if (Support.rate(context)) Review(context, settings).recordRequest()
+        }
         act("contact", R.string.contact_the_team, "envelope.fill", palette.gray) { Support.contact(context) }
         act("onboarding", R.string.show_onboarding, "hand.wave", palette.gray) { dismiss { shell.show(ShellScreen.Onboarding) } }
         act("policy", R.string.privacy_policy, "hand.raised.fill", palette.gray) { shell.open(Support.PRIVACY_POLICY) }

@@ -3,6 +3,7 @@ package com.levochkaa.openarc.browser
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
 import androidx.activity.ComponentActivity
@@ -10,6 +11,8 @@ import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.workspace.BrowserWorkspace
 import com.levochkaa.openarc.ui.settings.AppLanguage
 import com.levochkaa.openarc.ui.shell.BrowserWindow
+import com.levochkaa.openarc.ui.system.Review
+import com.levochkaa.openarc.ui.system.Shortcuts
 import kotlinx.coroutines.launch
 
 /**
@@ -32,6 +35,11 @@ class BrowserSession private constructor(
         val isBack = savedInstanceState != null || flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (!isBack) handle(activity.intent)
         activity.lifecycleScope.launch { workspace.restore() }
+        // Once the window has nothing better to do.
+        Looper.myQueue().addIdleHandler {
+            Shortcuts.publish(activity)
+            false
+        }
     }
 
     fun onNewIntent(intent: Intent) {
@@ -61,7 +69,10 @@ class BrowserSession private constructor(
         if (now.userId != before.userId || now.error != null && now.error != before.error) window.endSignIn()
     }
 
-    fun onStart() = workspace.setActive(true)
+    fun onStart() {
+        workspace.setActive(true)
+        Review(activity, process.services.settings).recordActiveDay()
+    }
 
     fun onStop() {
         workspace.setActive(false)

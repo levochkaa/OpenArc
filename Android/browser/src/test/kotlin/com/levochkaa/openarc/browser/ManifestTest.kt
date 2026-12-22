@@ -1,0 +1,79 @@
+package com.levochkaa.openarc.browser
+
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ShortcutManager
+import android.net.Uri
+import androidx.test.core.app.ApplicationProvider
+import com.levochkaa.openarc.data.workspace.AppLink
+import com.levochkaa.openarc.ui.settings.AppIcons
+import com.levochkaa.openarc.ui.system.Shortcuts
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** What the phone reads in the manifest and what the app makes of what comes in. */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
+class ManifestTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val packages = context.packageManager
+
+    private fun activities(intent: Intent) =
+        packages.queryIntentActivities(intent.setPackage(context.packageName), PackageManager.MATCH_DEFAULT_ONLY).map { it.activityInfo }
+
+    private val entries: List<String>
+        get() = packages.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(context.packageName), 0)
+            .map { it.activityInfo.name.substringAfterLast('.') }
+
+    @Test
+    fun `it can be the phone's browser`() {
+        for (scheme in listOf("http", "https")) {
+            val any = Intent(Intent.ACTION_VIEW, Uri.fromParts(scheme, "", null)).addCategory(Intent.CATEGORY_BROWSABLE)
+            assertEquals(1, activities(any).size)
+            val typed = Intent(Intent.ACTION_VIEW).addCategory(Intent.CATEGORY_BROWSABLE).setDataAndType(Uri.parse("$scheme://a.com/"), "text/html")
+            assertEquals(1, activities(typed).size)
+        }
+        val fromPage = Intent(Intent.ACTION_VIEW, AppLink.SEARCH.uri).addCategory(Intent.CATEGORY_BROWSABLE)
+        assertTrue("a page must not drive the browser", activities(fromPage).isEmpty())
+    }
+
+    @Test
+    fun `one icon at a time stands in the launcher and keeps the shortcuts`() {
+        val icons = AppIcons(context)
+        assertEquals(AppIcons.TITLES.size, icons.all.size)
+        assertEquals(listOf("AppIconOriginal"), entries)
+        assertEquals("Original", icons.current?.key)
+
+        Shortcuts.publish(context)
+        val shortcuts = context.getSystemService(ShortcutManager::class.java)
+        assertEquals(setOf("search", "voice-search", "app-icon"), shortcuts.dynamicShortcuts.map { it.id }.toSet())
+
+        val neon = icons.all.first { it.key == "Neon" }
+        icons.choose(neon)
+        assertEquals(listOf("AppIconNeon"), entries)
+        assertEquals(setOf(neon.name), shortcuts.dynamicShortcuts.map { it.activity }.toSet())
+        assertEquals(3, shortcuts.dynamicShortcuts.size)
+    }
+
+    @Test
+    fun `each link of the widget and the shortcuts is known`() {
+        for (link in AppLink.entries) {
+            val request = AppRequest.from(Intent(Intent.ACTION_VIEW, link.uri)) as AppRequest.Action
+            assertEquals(link, request.link)
+        }
+        assertEquals(AppLink.NEW_TAB, AppLink.from(Uri.parse("OPENARC://New-Tab")))
+        assertNull(AppRequest.from(Intent(Intent.ACTION_VIEW, Uri.parse("openarc://other"))))
+        assertNull(AppRequest.from(Intent(Intent.ACTION_VIEW, Uri.parse("file:///etc/hosts"))))
+        assertNull(AppRequest.from(Intent(Intent.ACTION_MAIN)))
+        assertEquals("https://a.com/", (AppRequest.from(Intent(Intent.ACTION_VIEW, Uri.parse("https://a.com/"))) as AppRequest.Link).url)
+        val shared = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "A page https://a.com/x")
+        assertEquals("https://a.com/x", (AppRequest.from(shared) as AppRequest.Search).text)
+    }
+}

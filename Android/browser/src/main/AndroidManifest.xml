@@ -28,6 +28,7 @@
     <application
         android:name="com.levochkaa.openarc.OpenArcApplication"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
         android:label="OpenArc"
         android:localeConfig="@xml/locales"
@@ -41,22 +42,28 @@
             android:value="true" />
         <activity
             android:name="com.levochkaa.openarc.MainActivity"
-            android:configChanges="colorMode|density|fontScale|fontWeightAdjustment|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
+            android:configChanges="assetsPaths|colorMode|density|fontScale|fontWeightAdjustment|grammaticalGender|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
             android:exported="true"
             android:launchMode="singleInstancePerTask"
             android:windowSoftInputMode="adjustNothing">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.APP_BROWSER" />
-            </intent-filter>
-            <!-- What the browser role needs. -->
+            <!-- The launcher's entry is one of the aliases under this. What the browser role needs: -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="http" />
                 <data android:scheme="https" />
+            </intent-filter>
+            <!-- A link whose sender knows what it leads to. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:mimeType="text/html" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="application/xhtml+xml" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.WEB_SEARCH" />
@@ -82,5 +89,113 @@
                 <data android:scheme="openarc-auth" android:host="callback" />
             </intent-filter>
         </activity>
+        <!-- The icons to choose from in Settings (ui's AppIcons). Exactly one is enabled at a time. -->
+        <activity-alias
+            android:name="com.levochkaa.openarc.AppIconOriginal"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/app_icon_original"
+            android:targetActivity="com.levochkaa.openarc.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.APP_BROWSER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.levochkaa.openarc.AppIconCandy"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_icon_candy"
+            android:targetActivity="com.levochkaa.openarc.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.APP_BROWSER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.levochkaa.openarc.AppIconNeon"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_icon_neon"
+            android:targetActivity="com.levochkaa.openarc.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.APP_BROWSER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.levochkaa.openarc.AppIconHologram"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_icon_hologram"
+            android:targetActivity="com.levochkaa.openarc.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.APP_BROWSER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.levochkaa.openarc.AppIconSunset"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_icon_sunset"
+            android:targetActivity="com.levochkaa.openarc.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.APP_BROWSER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.levochkaa.openarc.AppIconSticker"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_icon_sticker"
+            android:targetActivity="com.levochkaa.openarc.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.APP_BROWSER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.levochkaa.openarc.AppIconMonochrome"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_icon_monochrome"
+            android:targetActivity="com.levochkaa.openarc.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.APP_BROWSER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.levochkaa.openarc.AppIconHologramMonochrome"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_icon_hologram_monochrome"
+            android:targetActivity="com.levochkaa.openarc.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.APP_BROWSER" />
+            </intent-filter>
+        </activity-alias>
+        <receiver
+            android:name="com.levochkaa.openarc.ui.system.SearchWidget"
+            android:exported="false"
+            android:label="@string/search_2">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_search" />
+        </receiver>
     </application>
 </manifest>

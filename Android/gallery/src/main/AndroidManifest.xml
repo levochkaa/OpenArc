@@ -36,6 +36,10 @@
             android:configChanges="colorMode|density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:exported="true"
             android:windowSoftInputMode="adjustNothing" />
+        <activity
+            android:name=".WidgetActivity"
+            android:configChanges="colorMode|density|fontScale|keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
+            android:exported="true" />
         <!-- The icons to choose from in Settings, as the app names them; without a launcher entry of their own. -->
         <activity-alias
             android:name=".AppIconOriginal"
@@ -85,6 +89,11 @@
             android:exported="true"
             android:icon="@drawable/icon_candy"
             android:targetActivity=".SettingsActivity" />
+        <activity
+            android:name=".ExtrasActivity"
+            android:configChanges="colorMode|density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:exported="true"
+            android:windowSoftInputMode="adjustNothing" />
         <activity
             android:name=".SwitcherActivity"
             android:configChanges="colorMode|density|fontScale|keyboard|keyboardHidden|layoutDirection|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"

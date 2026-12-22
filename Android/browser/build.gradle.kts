@@ -7,4 +7,6 @@ dependencies {
     implementation(project(":device-ai"))
     implementation(libs.core.ktx)
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }
