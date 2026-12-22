@@ -353,7 +353,12 @@ python3 script/msstore/listings.py import export.csv .build/msstore/OpenArcStore
 
 `export.csv` is what Export listings gives in the submission, and `OpenArcStore` also needs the art every language shares:
 `poster.png` (1440×2160), `box.png` (2160×2160) and `hero.png` (1920×1080 or 3840×2160). Import listings ▸ Upload folder
-takes the finished folder and replaces the listing of every language in it.
+takes the finished folder and replaces the listing of every language in it. Import about five languages at a time, each batch
+a folder with its languages' columns of `listings.csv` and their images, and wait for one to finish before the next: all 50 at
+once, 250 images, stalled the import, and Partner Center then answered Access Denied for ten minutes.
+
+Submission options asks why the package needs `runFullTrust`, in at most 500 characters: a Win32 browser starts its
+engine's processes and sandboxes them itself, saves to folders the person picks, and uses DPAPI and Credential Manager.
 
 Submissions go through the Store submission API with a Microsoft Entra application of the account: `MSSTORE_TENANT_ID`,
 `MSSTORE_CLIENT_ID`, `MSSTORE_CLIENT_SECRET` and `MSSTORE_SELLER_ID` in the maintainer's environment. Microsoft's

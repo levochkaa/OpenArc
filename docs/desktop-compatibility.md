@@ -704,6 +704,8 @@ On Linux use isolated X11 displays and temporary profiles for the two restart re
   The test uses a loopback server and does not publish the feed. Verify that the confirmation appears,
   Cancel restores the page and ordinary Quit shows a second confirmation. Replaying both captured
   sequences on d6527172f passed. Replacing any one of those three states with its predecessor failed.
+  A fourth argument (`full`, `webkit`, …) checks a change of edition: Settings already names it, and the
+  same build's image of that edition must take the running one's place.
 
 Keep the VM reports separate from native runs. Keep the original failures alongside reruns.
 An ARM64 cross-build, a successful process start and a rendered page are three distinct observations.
@@ -1450,3 +1452,23 @@ The launcher, desktop library and engine hashes matched before and after the che
 | Run `extension-popup` | Both openings reported the correct active tab and Escape closed the popup. No 1Password vault was unlocked. |
 
 The Windows x64 and Linux x64 engines compiled and packaged on the Linux host. The panel UI was only exercised on macOS.
+
+### Microsoft Store package and editions · 23 December 2026
+
+The package is 0.6.0 (40) as `1.6.40.0`, signed with a test certificate for these runs. The Windows ARM64
+guest is QEMU/HVF on Apple silicon, without a network. The Linux checks ran under WSL2.
+
+| Environment | Action | Result |
+| --- | --- | --- |
+| Windows 11 ARM64, QEMU/HVF, arm64 package, Chromium | Install, start, open pages, update to a newer build, remove | Starts and draws pages, with the renderers in Chromium's sandbox. The update keeps the profile. Removal deletes it. |
+| Same | Run a userscript, approve and run a plugin with storage and secrets, `openarc` commands from PowerShell | All passed. The REPL answered 12 of 12 calls. The config folder is the one Settings names, in `LocalCache`. |
+| Same | Ask for a plugin's approval with the command bar open | The question stays in front. Before 1649195d1 it closed with the command bar. |
+| Same | Site notification, jump list, Set as Default Browser | The notification comes from OpenArc. The jump list has its icons. Windows took OpenArc as the default browser. |
+| Same guest, x64 package | Install, start, open pages | Emulated only. Pages open. The REPL's JavaScript host timed out, as in an unpackaged x64 copy there. |
+| Same guest, arm64 installers | Install the Chrome edition, pick another edition from the same build, then Edge WebView2 to Chrome in Settings ▸ General ▸ Edition, uninstall | Restart and Update put the chosen edition in place both ways, removed or added the Chrome engine and restored the tab. Uninstalling left no program files, registry entry or Start menu item, and kept the profile. |
+| Windows 11 x64, native, x64 package | Skipped | Windows accepts the test certificate only with Developer Mode, which was off. |
+| Windows App Certification Kit | Skipped | Not run. Partner Center validated the upload. |
+| Ubuntu 22.04 container | `apt install` openarc, then openarc-full, openarc-webkitgtk and openarc again, then remove | Each took the other's place, with its own engines, the repository file and the setuid sandbox helper. Removal left nothing in `/opt`. |
+| Fedora container | The same with dnf | dnf refuses another edition without `--allowerasing`, and swaps it with it. |
+| Ubuntu 22.04 x86_64, Xvfb, AppImage | Chrome to Full and Full to WebKitGTK from the same build | Cancel kept the running image. Restart put the chosen edition in its place and restored the tab. |
+| Linux AppImages | Check each `.zsync` | The hash, length and address of all four match their image. |
