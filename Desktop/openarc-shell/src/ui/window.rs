@@ -2595,7 +2595,10 @@ impl BrowserWindow {
             PageEvent::KeyOffered { page, key_code, characters, modifiers, unhandled } => {
                 self.page_key_offered(page, key_code, &characters, modifiers, unhandled, window, cx);
             }
-            PageEvent::ReservedKey(_, id) => dispatch_reserved_key(id, window, cx),
+            PageEvent::ReservedKey(page, id) => match super::page_shortcuts::history_direction(id, cx) {
+                Some(redo) => self.unhandled_page_undo(page, redo, window, cx),
+                None => dispatch_reserved_key(id, window, cx),
+            },
             PageEvent::FaviconChanged(page, icon_url) => {
                 // The page's icon from its address, as the AppKit interface loads it; the engine's own record of it
                 // serves restored pages.

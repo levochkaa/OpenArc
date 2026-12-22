@@ -8,6 +8,25 @@ use gpui::{Action, App, Global, KeyBinding, Keystroke, NoAction, Window};
 use super::standard_keys::Keep;
 use crate::engine::PageEngine;
 
+/// A page gets the first chance to undo its own edits. Only the main browser
+/// window has an undo stack to consult when the page leaves the key alone.
+pub(super) fn return_unhandled_menu_key(binding: &KeyBinding) -> bool {
+    let action = binding.action();
+    let name = action.name();
+    action.as_any().is::<super::text_services::Undo>()
+        || action.as_any().is::<super::text_services::Redo>()
+        || (!name.starts_with("text_services::") && !name.starts_with("text_input::"))
+}
+
+pub(super) fn history_direction(id: u32, cx: &App) -> Option<bool> {
+    let keys = cx.try_global::<PageShortcuts>()?;
+    if keys.is_bound_to::<super::text_services::Undo>(id) {
+        Some(false)
+    } else {
+        keys.is_bound_to::<super::text_services::Redo>(id).then_some(true)
+    }
+}
+
 /// All native page windows share one engine key map. Only the owner of a shortcut event
 /// knows whether its page belongs to Peek, a little window or a regular browser tab.
 #[derive(Clone, Copy, Eq, PartialEq, Hash)]
@@ -22,7 +41,7 @@ impl Panel {
             && let Some(action) = keys.panel_actions.get(&(self, id))
         {
             window.dispatch_action(action.boxed_clone(), cx);
-        } else {
+        } else if history_direction(id, cx).is_none() {
             super::window::dispatch_reserved_key(id, window, cx);
         }
     }
@@ -139,6 +158,31 @@ mod tests {
 
     use super::*;
     use crate::ui::window::{GoToSidebarItem, SelectSpace, ViewDownloads};
+
+    #[test]
+    fn page_editing_precedes_browser_undo_and_an_override_still_wins() {
+        use crate::ui::{app_menu, text_services};
+
+        let mut keys = PageShortcuts::default();
+        let mut bindings: Vec<_> = app_menu::key_bindings("ctrl")
+            .into_iter()
+            .filter(return_unhandled_menu_key)
+            .map(|key| (key, Keep::Unhandled))
+            .collect();
+        keys.replace(bindings.clone());
+        let undo = keys.ids[&Keystroke::parse("ctrl-z").unwrap()];
+        let redo = keys.ids[&Keystroke::parse("ctrl-shift-z").unwrap()];
+        assert!(keys.is_bound_to::<text_services::Undo>(undo));
+        assert!(keys.is_bound_to::<text_services::Redo>(redo));
+        assert!(keys.reserved.is_empty());
+        assert!(!keys.actions.values().any(|action| action.as_any().is::<text_services::Bold>()));
+        bindings.push((KeyBinding::new("ctrl-z", ViewDownloads, None), Keep::Reserved));
+        keys.replace(bindings);
+        assert!(keys.is_bound_to::<ViewDownloads>(undo));
+        assert!(keys.unhandled.iter().all(|(_, id)| *id != undo));
+        keys.restrict_to_web_app("ctrl", &[]);
+        assert!(keys.action(redo).is_none());
+    }
 
     #[test]
     fn popup_escape_matches_only_the_current_unmodified_page_key() {

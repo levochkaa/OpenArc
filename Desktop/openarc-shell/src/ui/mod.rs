@@ -346,8 +346,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys(web_app::key_bindings(primary));
     let menu = leave(app_menu::key_bindings(primary));
     for binding in &menu {
-        let name = binding.action().name();
-        if !name.starts_with("text_services::") && !name.starts_with("text_input::") {
+        if page_shortcuts::return_unhandled_menu_key(binding) {
             page.push((binding.clone(), Keep::Unhandled));
         }
     }

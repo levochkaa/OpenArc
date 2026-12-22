@@ -33,6 +33,52 @@ fn localized(key: &'static str) -> &'static str {
 }
 
 impl BrowserWindow {
+    /// On Windows and Linux an editor can return Ctrl+Z after exhausting its
+    /// history. Let only an ordinary page with no editor or frame focused fall
+    /// through. A delayed answer must never undo a newer browser action.
+    pub(super) fn unhandled_page_undo(
+        &mut self,
+        page: crate::engine::PageId,
+        redo: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.shown_page() != Some(page) || self.command_bar.is_some() || self.session.undo_name(redo).is_none() {
+            return;
+        }
+        let changed = self.session.undo_changed_at();
+        let focused = window.focused(cx);
+        let (sender, receiver) = async_channel::bounded(1);
+        self.engine.evaluate(
+            page,
+            r#"(() => {
+                const e = document.activeElement;
+                return document.designMode !== 'on' && e && !e.isContentEditable &&
+                    (e === document.body || e === document.documentElement || e.matches('a[href], button'))
+                    ? 'page' : 'editor';
+            })()"#,
+            Box::new(move |result| {
+                sender.try_send(result).ok();
+            }),
+        );
+        cx.spawn_in(window, async move |this, cx| {
+            if receiver.recv().await.ok().flatten().as_deref() != Some("page") {
+                return;
+            }
+            this.update_in(cx, |this, window, cx| {
+                if this.shown_page() == Some(page)
+                    && this.command_bar.is_none()
+                    && this.session.undo_changed_at() == changed
+                    && window.focused(cx) == focused
+                {
+                    this.undo_browser_step(redo, window, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     /// The page with the keyboard was typed in after the latest step, so it undoes its own typing.
     fn page_typed_since_step(&self, window: &Window, cx: &gpui::App) -> bool {
         let page_has_keyboard = self
