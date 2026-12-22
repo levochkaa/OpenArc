@@ -404,39 +404,39 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 
 | ID | Feature | iOS source | Android source | Checked | Status |
 | --- | --- | --- | --- | --- | --- |
-| BL-01 | After a blocking change in Site Settings the page reloads when the sheet closes. | `BrowserMobilePhoneViewController.swift` 1695-1698 | — | — | todo |
-| BL-02 | Block Ads switch, for all sites. | `BrowserMobilePrivacySettings.swift` 137-149; `BrowserMobileSiteSettingsViewController.swift` 26-36 | — | — | todo |
-| BL-03 | Block Cookie Banners switch, for all sites. | `BrowserMobilePrivacySettings.swift` 137-149; `BrowserMobileSiteSettingsViewController.swift` 26-36 | — | — | todo |
-| BL-04 | Block Trackers switch, for all sites. | `BrowserMobilePrivacySettings.swift` 137-149; `BrowserMobileSiteSettingsViewController.swift` 26-36 | — | — | todo |
-| BL-05 | Annoyances switch, off by default (AdGuard list). | `BrowserMobilePrivacySettings.swift` 150-151; `BrowserMobilePrivacy.swift` 7-31 | — | — | todo |
-| BL-06 | Pop-ups switch, on by default. | `BrowserMobilePrivacySettings.swift` 154-163; `BrowserMobilePrivacy.swift` 54, 70-73 | — | — | todo |
-| BL-07 | HTTPS Only switch, on by default. | `BrowserMobilePrivacySettings.swift` 154-163; `BrowserMobilePrivacy.swift` 55, 70-73 | — | — | todo |
-| BL-08 | More Block Lists page with a source under each name. | `BrowserMobilePrivacySettings.swift` 39, 104-136 | — | — | todo |
-| BL-09 | Mobile Ads list (AdGuard), off by default. | `BrowserMobilePrivacy.swift` 14, 32 | — | — | todo |
-| BL-10 | Extra Tracking Protection list (uAssets), off by default. | `BrowserMobilePrivacy.swift` 15, 33 | — | — | todo |
-| BL-11 | App Banners list (AdGuard), off by default. | `BrowserMobilePrivacy.swift` 16, 34 | — | — | todo |
-| BL-12 | DNS Ad Blocking list (AdGuard), off by default. | `BrowserMobilePrivacy.swift` 17, 35 | — | — | todo |
-| BL-13 | Malware list (uAssets), off by default. | `BrowserMobilePrivacy.swift` 18, 37 | — | — | todo |
-| BL-14 | Scam and Fake Sites list (HaGeZi), off by default. | `BrowserMobilePrivacy.swift` 19, 38 | — | — | todo |
-| BL-15 | Gambling list (Steven Black), off by default. | `BrowserMobilePrivacy.swift` 20, 39 | — | — | todo |
-| BL-16 | uBlock Origin list (uAssets), off by default. | `BrowserMobilePrivacy.swift` 21, 36 | — | — | todo |
-| BL-17 | Enable All turns every list of More Block Lists on. | `BrowserMobilePrivacySettings.swift` 55-70 | — | — | todo |
-| BL-18 | An extra list downloads when it is turned on, shows "Updating filter lists…", and is renewed after 24 hours. Turning it off drops it at once. | `BrowserMobilePrivacy.swift` 136-146, 153-187 | — | — | todo |
-| BL-19 | Lists over 40000 lines are cut into parts, each with all the exceptions. The Android engine may need no such split. | `BrowserMobilePrivacy.swift` 92-110 | — | — | todo |
-| BL-20 | Extra lists follow the site's exceptions: Extra Tracking Protection goes with trackers, the rest with ads. | `BrowserMobilePrivacy.swift` 114-123 | — | — | todo |
-| BL-21 | Update Filter Lists downloads the lists again now; off while updating or when nothing is on. The footer reads "Updating filter lists…" or "Filter lists updated 2 days ago." | `BrowserMobilePrivacySettings.swift` 24-32, 87-95, 164-168, 195-201 | — | — | todo |
-| BL-22 | Sites with Exceptions: each site with what is allowed ("Ads allowed", "Cookie banners allowed", "Trackers allowed") or "Nothing blocked". Swipe Block removes the exception. The section is absent when empty. | `BrowserMobilePrivacySettings.swift` 77-85, 169-177, 209-266 | — | — | todo |
-| BL-23 | Site Settings: Block Ads for this site. Off and locked while it is off for all sites. | `BrowserMobileSiteSettingsViewController.swift` 105-118, 138-144 | — | — | todo |
-| BL-24 | Site Settings: Block Cookie Banners for this site. | `BrowserMobileSiteSettingsViewController.swift` 105-118, 138-144 | — | — | todo |
-| BL-25 | Site Settings: Block Trackers for this site. | `BrowserMobileSiteSettingsViewController.swift` 105-118, 138-144 | — | — | todo |
-| BL-26 | Ads use EasyList, plus RU AdList when a preferred language belongs to the Russian-speaking region. | `BrowserContentBlocking.swift` 16-53 | — | — | todo |
-| BL-27 | Trackers use EasyPrivacy. | `BrowserContentBlocking.swift` 54-59 | — | — | todo |
-| BL-28 | Cookie banners use EasyList Cookie List. | `BrowserContentBlocking.swift` 60-65 | — | — | todo |
-| BL-29 | Ads, trackers and cookie banners are blocked by default. | `BrowserContentBlocking.swift` 92-94 | — | — | todo |
-| BL-30 | Copies of the lists come with the app and work until the first download. | `BrowserContentBlocking.swift` 72-73 | — | — | todo |
-| BL-31 | A site's exception is kept per kind of blocking, by host without "www.", and covers its subdomains. | `BrowserContentBlocking.swift` 95-98, 134-138 | — | — | todo |
-| BL-32 | The main lists update every 4 days, checked hourly. | `BrowserFilterListUpdater.swift` 35, 112 | — | — | todo |
-| BL-33 | Element hiding uses a style sheet the page cannot see. A frame gets only the rules for its own site. | `BrowserContentBlocking.swift` 240-245, 275-279 | — | — | todo |
+| BL-01 | After a blocking change in Site Settings the page reloads when the sheet closes. | `BrowserMobilePhoneViewController.swift` 1695-1698 | `SiteSettingsScreen.kt` | apksim | done |
+| BL-02 | Block Ads switch, for all sites. | `BrowserMobilePrivacySettings.swift` 137-149; `BrowserMobileSiteSettingsViewController.swift` 26-36 | `PrivacyScreen.kt`, `Privacy.kt` | apksim | done |
+| BL-03 | Block Cookie Banners switch, for all sites. | `BrowserMobilePrivacySettings.swift` 137-149; `BrowserMobileSiteSettingsViewController.swift` 26-36 | `PrivacyScreen.kt`, `Privacy.kt` | apksim gallery | partial |
+| BL-04 | Block Trackers switch, for all sites. | `BrowserMobilePrivacySettings.swift` 137-149; `BrowserMobileSiteSettingsViewController.swift` 26-36 | `PrivacyScreen.kt`, `Privacy.kt` | apksim | done |
+| BL-05 | Annoyances switch, off by default (AdGuard list). | `BrowserMobilePrivacySettings.swift` 150-151; `BrowserMobilePrivacy.swift` 7-31 | `PrivacyScreen.kt`, `Privacy.kt` | apksim gallery | partial |
+| BL-06 | Pop-ups switch, on by default. | `BrowserMobilePrivacySettings.swift` 154-163; `BrowserMobilePrivacy.swift` 54, 70-73 | `PrivacyScreen.kt`, `Privacy.kt` | unit test | partial |
+| BL-07 | HTTPS Only switch, on by default. | `BrowserMobilePrivacySettings.swift` 154-163; `BrowserMobilePrivacy.swift` 55, 70-73 | `PrivacyScreen.kt`, `Privacy.kt` | unit test | partial |
+| BL-08 | More Block Lists page with a source under each name. | `BrowserMobilePrivacySettings.swift` 39, 104-136 | `PrivacyScreen.kt` | apksim gallery | done |
+| BL-09 | Mobile Ads list (AdGuard), off by default. | `BrowserMobilePrivacy.swift` 14, 32 | `FilterLists.kt` | unit test | partial |
+| BL-10 | Extra Tracking Protection list (uAssets), off by default. | `BrowserMobilePrivacy.swift` 15, 33 | `FilterLists.kt` | unit test | partial |
+| BL-11 | App Banners list (AdGuard), off by default. | `BrowserMobilePrivacy.swift` 16, 34 | `FilterLists.kt` | unit test | partial |
+| BL-12 | DNS Ad Blocking list (AdGuard), off by default. | `BrowserMobilePrivacy.swift` 17, 35 | `FilterLists.kt` | unit test | partial |
+| BL-13 | Malware list (uAssets), off by default. | `BrowserMobilePrivacy.swift` 18, 37 | `FilterLists.kt` | unit test | partial |
+| BL-14 | Scam and Fake Sites list (HaGeZi), off by default. | `BrowserMobilePrivacy.swift` 19, 38 | `FilterLists.kt` | unit test | partial |
+| BL-15 | Gambling list (Steven Black), off by default. | `BrowserMobilePrivacy.swift` 20, 39 | `FilterLists.kt` | unit test | partial |
+| BL-16 | uBlock Origin list (uAssets), off by default. | `BrowserMobilePrivacy.swift` 21, 36 | `FilterLists.kt` | unit test | partial |
+| BL-17 | Enable All turns every list of More Block Lists on. | `BrowserMobilePrivacySettings.swift` 55-70 | `PrivacyScreen.kt` | — | partial |
+| BL-18 | An extra list downloads when it is turned on, shows "Updating filter lists…", and is renewed after 24 hours. Turning it off drops it at once. | `BrowserMobilePrivacy.swift` 136-146, 153-187 | `ListFiles.kt`, `Privacy.kt` | unit test | done |
+| BL-19 | Lists over 40000 lines are cut into parts, each with all the exceptions. The Android engine may need no such split. | `BrowserMobilePrivacy.swift` 92-110 | `FilterLists.kt` | — | partial |
+| BL-20 | Extra lists follow the site's exceptions: Extra Tracking Protection goes with trackers, the rest with ads. | `BrowserMobilePrivacy.swift` 114-123 | `Privacy.kt` | unit test | done |
+| BL-21 | Update Filter Lists downloads the lists again now; off while updating or when nothing is on. The footer reads "Updating filter lists…" or "Filter lists updated 2 days ago." | `BrowserMobilePrivacySettings.swift` 24-32, 87-95, 164-168, 195-201 | `PrivacyScreen.kt`, `ListFiles.kt` | apksim | done |
+| BL-22 | Sites with Exceptions: each site with what is allowed ("Ads allowed", "Cookie banners allowed", "Trackers allowed") or "Nothing blocked". Swipe Block removes the exception. The section is absent when empty. | `BrowserMobilePrivacySettings.swift` 77-85, 169-177, 209-266 | `PrivacyScreen.kt` | apksim gallery | partial |
+| BL-23 | Site Settings: Block Ads for this site. Off and locked while it is off for all sites. | `BrowserMobileSiteSettingsViewController.swift` 105-118, 138-144 | `SiteSettingsScreen.kt` | apksim | done |
+| BL-24 | Site Settings: Block Cookie Banners for this site. | `BrowserMobileSiteSettingsViewController.swift` 105-118, 138-144 | `SiteSettingsScreen.kt` | — | partial |
+| BL-25 | Site Settings: Block Trackers for this site. | `BrowserMobileSiteSettingsViewController.swift` 105-118, 138-144 | `SiteSettingsScreen.kt` | apksim | done |
+| BL-26 | Ads use EasyList, plus RU AdList when a preferred language belongs to the Russian-speaking region. | `BrowserContentBlocking.swift` 16-53 | `FilterLists.kt` | unit test | done |
+| BL-27 | Trackers use EasyPrivacy. | `BrowserContentBlocking.swift` 54-59 | `FilterLists.kt` | apksim | done |
+| BL-28 | Cookie banners use EasyList Cookie List. | `BrowserContentBlocking.swift` 60-65 | `FilterLists.kt` | unit test | partial |
+| BL-29 | Ads, trackers and cookie banners are blocked by default. | `BrowserContentBlocking.swift` 92-94 | `Privacy.kt` | apksim | done |
+| BL-30 | Copies of the lists come with the app and work until the first download. | `BrowserContentBlocking.swift` 72-73 | `ListFiles.kt` | unit test | done |
+| BL-31 | A site's exception is kept per kind of blocking, by host without "www.", and covers its subdomains. | `BrowserContentBlocking.swift` 95-98, 134-138 | `Privacy.kt` | unit test | done |
+| BL-32 | The main lists update every 4 days, checked hourly. | `BrowserFilterListUpdater.swift` 35, 112 | `ListFiles.kt` | unit test | done |
+| BL-33 | Element hiding uses a style sheet the page cannot see. A frame gets only the rules for its own site. | `BrowserContentBlocking.swift` 240-245, 275-279 | `BlockerRules.kt` | — | partial |
 
 ## Extensions
 
@@ -544,7 +544,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | PE-03 | A page asking for the location gets the engine's own question per site; only while the app is in use. | `OpenArciOS-Info.plist` 80-81 | — | — | todo |
 | PE-04 | Saving an image to photos asks for add-only access. Android needs no permission through MediaStore. | `OpenArciOS-Info.plist` 86-87 | — | — | todo |
 | PE-05 | Dictation asks for the microphone and speech recognition. | `OpenArciOS-Info.plist` 82-85 | `ui/ai/Microphone.kt` (Android has one permission for both) | apksim, gallery: asked, allowed and denied | partial |
-| PE-06 | iOS keeps no list of site permissions in Site Settings. Android's engine stores them, so it needs a place to reset them. | `BrowserMobileSiteSettingsViewController.swift` 20-150 | — | — | todo |
+| PE-06 | iOS keeps no list of site permissions in Site Settings. Android's engine stores them, so it needs a place to reset them. | `BrowserMobileSiteSettingsViewController.swift` 20-150 | `SiteSettingsScreen.kt` | apksim gallery | done |
 | PE-07 | Pages under Screen Time limits are covered by the system's screen (iOS 26). | `BrowserWebKitEngine.swift` 1342 | — | — | todo |
 
 ## AI: summary, chat, voice and dictation
@@ -612,8 +612,8 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | --- | --- | --- | --- | --- | --- |
 | TR-01 | A page translates in place, text arriving piece by piece. Choosing the row again, or during translation, puts the original text back. It stops if the page changes. | `BrowserMobilePhoneViewController.swift` 3330-3369 | `data/ai/PageTranslator.kt` | unit test | partial |
 | TR-02 | Alert "Couldn't Translate" when the language is excluded in settings, the page is already in the target language, or the pair is not supported. Cancelling the language download shows nothing. | `BrowserMobilePhoneViewController.swift` 3371-3391 | `data/ai/PageTranslator.kt` | unit test | partial |
-| TR-03 | Translate Into: App Language (default) or any supported language, with search. | `BrowserMobileTranslationSettings.swift` 44-81 | `data/ai/PageTranslator.kt` | unit test | partial |
-| TR-04 | Never Translate list: the person's preferred system languages by default; Add Language adds one, swipe to delete removes one, and a removed system language stays removed. | `BrowserMobileTranslationSettings.swift` 83-95; `BrowserMobilePageTranslator.swift` 71-92 | `data/ai/PageTranslator.kt` | unit test | partial |
+| TR-03 | Translate Into: App Language (default) or any supported language, with search. | `BrowserMobileTranslationSettings.swift` 44-81 | `TranslationScreen.kt`, `PageTranslator.kt` | apksim gallery, unit test | done |
+| TR-04 | Never Translate list: the person's preferred system languages by default; Add Language adds one, swipe to delete removes one, and a removed system language stays removed. | `BrowserMobileTranslationSettings.swift` 83-95; `BrowserMobilePageTranslator.swift` 71-92 | `TranslationScreen.kt`, `PageTranslator.kt` | apksim gallery, unit test | partial |
 | TR-05 | The page's language is found from the first 4000 characters of its text; the page's declared language counts only when that fails. | `BrowserMobilePageTranslator.swift` 95-108 | `data/ai/PageTranslator.kt`, `device-ai/MlKitTranslation.kt` | unit test | partial |
 | TR-06 | Translation runs on the device. The system asks before downloading a language pair and keeps it. Android: ML Kit translation with its own model download prompt. | `BrowserMobilePageTranslator.swift` 113-130, 160-174 | `data/ai/PageTranslator.kt`, `device-ai/MlKitTranslation.kt` | unit test | partial |
 | TR-07 | Reader Mode is offered only when Readability finds an article (100 characters, score 12), checked after each load. | `BrowserWebKitEngine.swift` 1173-1185; `BrowserMobilePageTools.js` 51-59 | — | — | todo |
@@ -627,74 +627,74 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 
 | ID | Feature | iOS source | Android source | Checked | Status |
 | --- | --- | --- | --- | --- | --- |
-| ST-01 | Settings opens from the gear as a list with a Done button; its title is Settings. | `BrowserMobilePhoneSettingsViewController.swift` 204-208, 455-461 | — | — | todo |
-| ST-02 | Downloads and Archive buttons sit side by side above the list, 40 pt capsules. Each turns off when the feature is not there. | `BrowserMobilePhoneSettingsViewController.swift` 900-947 | — | — | todo |
-| ST-03 | Row: a white symbol on a 28 pt colored tile with 7 pt corners, 52 pt high, value on the right or subtitle under the title. A disabled row's tile is gray. | `BrowserMobilePhoneSettingsViewController.swift` 226-228, 254-303, 352-380 | — | — | todo |
-| ST-04 | Footer of the last section: "OpenArc version (build)". | `BrowserMobilePhoneSettingsViewController.swift` 306-312 | — | — | todo |
-| ST-05 | Privacy & Security opens its page. | `BrowserMobilePhoneSettingsViewController.swift` 465-477 | — | — | todo |
-| ST-06 | Extensions opens the extension list. | `BrowserMobilePhoneSettingsViewController.swift` 478-484, 397-403 | — | — | todo |
-| ST-07 | Default Browser shows "OpenArc" when it is the default and opens the system's default apps page; the value refreshes on return. | `BrowserMobilePhoneSettingsViewController.swift` 92-121, 687-703, 949-959 | — | — | todo |
-| ST-08 | Change App Icon opens the icon picker. | `BrowserMobilePhoneSettingsViewController.swift` 487-497 | — | — | todo |
-| ST-09 | Add to Home Screen opens the widget guide. | `BrowserMobilePhoneSettingsViewController.swift` 498-508 | — | — | todo |
-| ST-10 | Translation opens its settings page. | `BrowserMobilePhoneSettingsViewController.swift` 511-522 | — | — | todo |
-| ST-11 | Search Engine shows the current engine and opens a list: Google (default), Bing, Yahoo, DuckDuckGo, Ecosia, Brave, Qwant, Yandex, Baidu. | `BrowserMobilePhoneSettingsViewController.swift` 6-19, 523; `BrowserSearchEngine.swift` 7-16 | — | — | todo |
-| ST-12 | Site Search opens its page. | `BrowserMobilePhoneSettingsViewController.swift` 524-536 | — | — | todo |
-| ST-13 | AI section, AI search provider list: OpenArc Chat; Websites: Google AI Mode (default), ChatGPT, Claude, Perplexity, Gemini, DeepSeek, Duck.ai, Brave, Kagi; Off. | `BrowserMobilePhoneSettingsViewController.swift` 539, 1118-1127; `BrowserMobileSearchProvider.swift` 5-45 | — | — | todo |
-| ST-14 | OpenArc Chat in that list shows ChatGPT, or the sign-in prompt, and the note "Chat with ChatGPT in an OpenArc tab. Conversations are saved on this device." | `BrowserMobilePhoneSettingsViewController.swift` 1152-1166 | — | — | todo |
-| ST-15 | Ask AI First switch, off by default, disabled when the provider is Off. | `BrowserMobilePhoneSettingsViewController.swift` 405-409, 540-546 | — | — | todo |
-| ST-16 | Page Summaries opens its page. | `BrowserMobilePhoneSettingsViewController.swift` 547-558 | — | — | todo |
-| ST-17 | ChatGPT row shows Signed In or Sign In and opens the account page. | `BrowserMobilePhoneSettingsViewController.swift` 559-572 | — | — | todo |
-| ST-18 | Tab Layout is picked from a menu in place: Tab Cards or Grid. | `BrowserMobilePhoneSettingsViewController.swift` 575-595 | — | — | todo |
-| ST-19 | Move Recent Tabs to End switch: on by default with Tab Cards, off with Grid, until set by hand. | `BrowserMobilePhoneSettingsViewController.swift` 596-602; `BrowserMobileTabLayout.swift` 39-41 | — | — | todo |
-| ST-20 | Desktop Sites When Unfolded switch, foldables only, off by default. | `BrowserMobilePhoneSettingsViewController.swift` 437-445 | — | — | todo |
-| ST-21 | Full Width switch, foldables only, off by default. | `BrowserMobilePhoneSettingsViewController.swift` 446-451 | — | — | todo |
-| ST-22 | Archive Inactive Tabs menu: Never, After 12 Hours, 1 Day, 3 Days, 7 Days, 30 Days. Disabled when it cannot be configured. | `BrowserMobilePhoneSettingsViewController.swift` 382-391, 805-818, 837-851 | — | — | todo |
-| ST-23 | App language row shows the current language and opens the list. | `BrowserMobilePhoneSettingsViewController.swift` 605-617 | — | — | todo |
-| ST-24 | Voice Search opens the languages page. | `BrowserMobilePhoneSettingsViewController.swift` 618-629 | — | — | todo |
-| ST-25 | Auto-Open Keyboard switch, on by default. | `BrowserMobilePhoneSettingsViewController.swift` 21-34, 632-640 | — | — | todo |
-| ST-26 | Always Use System Player switch, off by default: "Videos fill the screen in the iOS player, not the site's". | `BrowserMobilePhoneSettingsViewController.swift` 36-61, 641-650 | — | — | todo |
-| ST-27 | Adaptive Dark Mode switch: "Light websites turn dark in Dark Mode". Open pages follow it at once. | `BrowserMobilePhoneSettingsViewController.swift` 651-660, 988-998 | — | — | todo |
-| ST-28 | Whisper Dictation shows On or Off and opens the key page. | `BrowserMobilePhoneSettingsViewController.swift` 174-180, 972-986 | — | — | todo |
-| ST-29 | Open App Links in… menu: Native App (default) or OpenArc. | `BrowserMobilePhoneSettingsViewController.swift` 63-76, 393-395, 853-879 | — | — | todo |
-| ST-30 | Clear Browsing Data… opens a sheet as high as its content. | `BrowserMobilePhoneSettingsViewController.swift` 664-672, 1047-1063 | — | — | todo |
-| ST-31 | Export Data shares the addresses of open tabs, one per line, without private, blank and chat tabs. Nothing happens when there are none. | `BrowserMobilePhoneSettingsViewController.swift` 343-350, 673-682, 1034-1045 | — | — | todo |
-| ST-32 | Account opens the account page; absent in a build without sync. | `BrowserMobilePhoneSettingsViewController.swift` 705-719 | — | — | todo |
-| ST-33 | Release Notes closes Settings and opens `openarcbrowser.app/releases/` in a new tab. | `BrowserMobilePhoneSettingsViewController.swift` 721-725, 782-790 | — | — | todo |
-| ST-34 | Rate OpenArc opens the store's review page and counts as a rating request. | `BrowserMobilePhoneSettingsViewController.swift` 726-737 | — | — | todo |
-| ST-35 | Contact the Team starts an email to support@openarcbrowser.app with the subject "OpenArc version (build), system version". | `BrowserMobilePhoneSettingsViewController.swift` 125-143, 738-745 | — | — | todo |
-| ST-36 | Show Onboarding closes Settings and shows the welcome again. | `BrowserMobilePhoneSettingsViewController.swift` 746-753, 792-799 | — | — | todo |
-| ST-37 | Privacy Policy opens in a new tab. | `BrowserMobilePhoneSettingsViewController.swift` 754-761 | — | — | todo |
-| ST-38 | Terms of Use opens in a new tab. | `BrowserMobilePhoneSettingsViewController.swift` 762-769 | — | — | todo |
-| ST-39 | Open Source Licenses opens the credits page. | `BrowserMobilePhoneSettingsViewController.swift` 770-777, 1065-1067 | — | — | todo |
+| ST-01 | Settings opens from the gear as a list with a Done button; its title is Settings. | `BrowserMobilePhoneSettingsViewController.swift` 204-208, 455-461 | `SettingsScreen.kt` | apksim | done |
+| ST-02 | Downloads and Archive buttons sit side by side above the list, 40 pt capsules. Each turns off when the feature is not there. | `BrowserMobilePhoneSettingsViewController.swift` 900-947 | `SettingsScreen.kt` | apksim | done |
+| ST-03 | Row: a white symbol on a 28 pt colored tile with 7 pt corners, 52 pt high, value on the right or subtitle under the title. A disabled row's tile is gray. | `BrowserMobilePhoneSettingsViewController.swift` 226-228, 254-303, 352-380 | `SettingsScreen.kt` | apksim | done |
+| ST-04 | Footer of the last section: "OpenArc version (build)". | `BrowserMobilePhoneSettingsViewController.swift` 306-312 | `SettingsScreen.kt` | apksim | done |
+| ST-05 | Privacy & Security opens its page. | `BrowserMobilePhoneSettingsViewController.swift` 465-477 | `SettingsScreen.kt` | apksim | done |
+| ST-06 | Extensions opens the extension list. | `BrowserMobilePhoneSettingsViewController.swift` 478-484, 397-403 | `SettingsScreen.kt` | — | partial |
+| ST-07 | Default Browser shows "OpenArc" when it is the default and opens the system's default apps page; the value refreshes on return. | `BrowserMobilePhoneSettingsViewController.swift` 92-121, 687-703, 949-959 | `SettingsScreen.kt` | — | partial |
+| ST-08 | Change App Icon opens the icon picker. | `BrowserMobilePhoneSettingsViewController.swift` 487-497 | `SettingsScreen.kt` | apksim gallery; the app has no icon aliases yet | partial |
+| ST-09 | Add to Home Screen opens the widget guide. | `BrowserMobilePhoneSettingsViewController.swift` 498-508 | `SettingsScreen.kt` | — | partial |
+| ST-10 | Translation opens its settings page. | `BrowserMobilePhoneSettingsViewController.swift` 511-522 | `SettingsScreen.kt` | apksim gallery | done |
+| ST-11 | Search Engine shows the current engine and opens a list: Google (default), Bing, Yahoo, DuckDuckGo, Ecosia, Brave, Qwant, Yandex, Baidu. | `BrowserMobilePhoneSettingsViewController.swift` 6-19, 523; `BrowserSearchEngine.swift` 7-16 | `SettingsScreen.kt` | apksim gallery | done |
+| ST-12 | Site Search opens its page. | `BrowserMobilePhoneSettingsViewController.swift` 524-536 | `SettingsScreen.kt` | apksim | done |
+| ST-13 | AI section, AI search provider list: OpenArc Chat; Websites: Google AI Mode (default), ChatGPT, Claude, Perplexity, Gemini, DeepSeek, Duck.ai, Brave, Kagi; Off. | `BrowserMobilePhoneSettingsViewController.swift` 539, 1118-1127; `BrowserMobileSearchProvider.swift` 5-45 | `SettingsScreen.kt` | apksim gallery | done |
+| ST-14 | OpenArc Chat in that list shows ChatGPT, or the sign-in prompt, and the note "Chat with ChatGPT in an OpenArc tab. Conversations are saved on this device." | `BrowserMobilePhoneSettingsViewController.swift` 1152-1166 | `SettingsScreen.kt` | — | partial |
+| ST-15 | Ask AI First switch, off by default, disabled when the provider is Off. | `BrowserMobilePhoneSettingsViewController.swift` 405-409, 540-546 | `SettingsScreen.kt` | — | partial |
+| ST-16 | Page Summaries opens its page. | `BrowserMobilePhoneSettingsViewController.swift` 547-558 | `SettingsScreen.kt`, `ui/ai/AiProvidersScreen.kt` | apksim gallery | done |
+| ST-17 | ChatGPT row shows Signed In or Sign In and opens the account page. | `BrowserMobilePhoneSettingsViewController.swift` 559-572 | `SettingsScreen.kt` | — | partial |
+| ST-18 | Tab Layout is picked from a menu in place: Tab Cards or Grid. | `BrowserMobilePhoneSettingsViewController.swift` 575-595 | `SettingsScreen.kt` | apksim | done |
+| ST-19 | Move Recent Tabs to End switch: on by default with Tab Cards, off with Grid, until set by hand. | `BrowserMobilePhoneSettingsViewController.swift` 596-602; `BrowserMobileTabLayout.swift` 39-41 | `SettingsScreen.kt` | apksim | done |
+| ST-20 | Desktop Sites When Unfolded switch, foldables only, off by default. | `BrowserMobilePhoneSettingsViewController.swift` 437-445 | `SettingsScreen.kt` | apksim: the choice is kept; nothing reads it yet | partial |
+| ST-21 | Full Width switch, foldables only, off by default. | `BrowserMobilePhoneSettingsViewController.swift` 446-451 | `SettingsScreen.kt` | — | partial |
+| ST-22 | Archive Inactive Tabs menu: Never, After 12 Hours, 1 Day, 3 Days, 7 Days, 30 Days. Disabled when it cannot be configured. | `BrowserMobilePhoneSettingsViewController.swift` 382-391, 805-818, 837-851 | `SettingsScreen.kt` | apksim | done |
+| ST-23 | App language row shows the current language and opens the list. | `BrowserMobilePhoneSettingsViewController.swift` 605-617 | `SettingsScreen.kt` | apksim gallery | done |
+| ST-24 | Voice Search opens the languages page. | `BrowserMobilePhoneSettingsViewController.swift` 618-629 | `SettingsScreen.kt` | apksim gallery | done |
+| ST-25 | Auto-Open Keyboard switch, on by default. | `BrowserMobilePhoneSettingsViewController.swift` 21-34, 632-640 | `SettingsScreen.kt` | — | partial |
+| ST-26 | Always Use System Player switch, off by default: "Videos fill the screen in the iOS player, not the site's". | `BrowserMobilePhoneSettingsViewController.swift` 36-61, 641-650 | `SettingsScreen.kt` | — | partial |
+| ST-27 | Adaptive Dark Mode switch: "Light websites turn dark in Dark Mode". Open pages follow it at once. | `BrowserMobilePhoneSettingsViewController.swift` 651-660, 988-998 | `SettingsScreen.kt` | — | partial |
+| ST-28 | Whisper Dictation shows On or Off and opens the key page. | `BrowserMobilePhoneSettingsViewController.swift` 174-180, 972-986 | `SettingsScreen.kt` | apksim gallery | done |
+| ST-29 | Open App Links in… menu: Native App (default) or OpenArc. | `BrowserMobilePhoneSettingsViewController.swift` 63-76, 393-395, 853-879 | `SettingsScreen.kt` | apksim: the choice is kept; nothing reads it yet | partial |
+| ST-30 | Clear Browsing Data… opens a sheet as high as its content. | `BrowserMobilePhoneSettingsViewController.swift` 664-672, 1047-1063 | `SettingsScreen.kt` | apksim | done |
+| ST-31 | Export Data shares the addresses of open tabs, one per line, without private, blank and chat tabs. Nothing happens when there are none. | `BrowserMobilePhoneSettingsViewController.swift` 343-350, 673-682, 1034-1045 | `SettingsScreen.kt` | apksim | done |
+| ST-32 | Account opens the account page; absent in a build without sync. | `BrowserMobilePhoneSettingsViewController.swift` 705-719 | `SettingsScreen.kt`, `ui/spaces/AccountScreen.kt` | apksim | partial |
+| ST-33 | Release Notes closes Settings and opens `openarcbrowser.app/releases/` in a new tab. | `BrowserMobilePhoneSettingsViewController.swift` 721-725, 782-790 | `SettingsScreen.kt` | apksim | done |
+| ST-34 | Rate OpenArc opens the store's review page and counts as a rating request. | `BrowserMobilePhoneSettingsViewController.swift` 726-737 | `SettingsScreen.kt` | — | partial |
+| ST-35 | Contact the Team starts an email to support@openarcbrowser.app with the subject "OpenArc version (build), system version". | `BrowserMobilePhoneSettingsViewController.swift` 125-143, 738-745 | `SettingsScreen.kt` | — | partial |
+| ST-36 | Show Onboarding closes Settings and shows the welcome again. | `BrowserMobilePhoneSettingsViewController.swift` 746-753, 792-799 | `SettingsScreen.kt` | apksim: the row; no welcome to show yet | partial |
+| ST-37 | Privacy Policy opens in a new tab. | `BrowserMobilePhoneSettingsViewController.swift` 754-761 | `SettingsScreen.kt` | — | partial |
+| ST-38 | Terms of Use opens in a new tab. | `BrowserMobilePhoneSettingsViewController.swift` 762-769 | `SettingsScreen.kt` | — | partial |
+| ST-39 | Open Source Licenses opens the credits page. | `BrowserMobilePhoneSettingsViewController.swift` 770-777, 1065-1067 | `LicensesScreen.kt` | apksim gallery, unit test | done |
 | ST-40 | Site Search page: a switch for the whole feature, on by default, with the note "Type a shortcut, then tap the site or press space twice." | `BrowserMobileSiteSearchViewController.swift` 46-52, 60-68 | — | — | todo |
 | ST-41 | Site Search: Restore Defaults brings the hidden built-in sites back. | `BrowserMobileSiteSearchViewController.swift` 70-74, 81-87 | — | — | todo |
 | ST-42 | Site Search: a filter field over both lists matches name and shortcut. | `BrowserMobileSiteSearchViewController.swift` 21-24, 171-177 | — | — | todo |
 | ST-43 | Site Search: Add opens a form with Name, Shortcut and URL with `%s`. Save stays off until the name is set, the shortcut is free and has no spaces, and the URL is usable. | `BrowserMobileSiteSearchViewController.swift` 88-139 | — | — | todo |
 | ST-44 | Site Search: a tap on a site edits it; editing a built-in one saves a custom copy. | `BrowserMobileSiteSearchViewController.swift` 88-121 | — | — | todo |
 | ST-45 | Site Search: swipe to delete removes a custom site and hides a built-in one. | `BrowserMobileSiteSearchViewController.swift` 141-160 | — | — | todo |
-| ST-46 | App icons: Original, Candy, Neon, Hologram, Sunset, Sticker, Monochrome, Hologram Monochrome, each with a light and a dark look. On Android they are activity aliases, and the launcher may take seconds to redraw. | `BrowserMobileAppIcon.swift` 8-50 | — | — | todo |
-| ST-47 | App Icon picker: a 236 pt sheet, a row of 64 pt icons to scroll, a ring and a check under the chosen one, a Close button. | `BrowserMobileAppIconViewController.swift` 92-159 | — | — | todo |
-| ST-48 | Choosing an icon marks it at once; if the system refuses, the mark returns to the real one. The system shows its own confirmation. | `BrowserMobileAppIcon.swift` 58-70; `BrowserMobileAppIconViewController.swift` 161-173 | — | — | todo |
-| ST-49 | Licenses: one row per project from the bundled credits, sorted by name; a tap shows its notice without touching website data. | `BrowserMobileLicensesViewController.swift` 18-73 | — | — | todo |
-| ST-50 | Clear Data sheet: switches Clear History, Clear Cache, Clear Cookies and Site Data, all on. Clear turns off when none is on. | `BrowserMobileClearDataViewController.swift` 7-17, 60-98, 140-142 | — | — | todo |
-| ST-51 | Clear Cache removes the disk, memory, fetch and offline application caches. | `BrowserMobileClearDataViewController.swift` 123-135 | — | — | todo |
-| ST-52 | Clear Cookies and Site Data removes every other kind of website data. | `BrowserMobileClearDataViewController.swift` 134 | — | — | todo |
-| ST-53 | Clear History removes recent searches of sites' fields and every tab's back and forward list. | `BrowserMobileClearDataViewController.swift` 131-133, 155 | — | — | todo |
-| ST-54 | While clearing, the button shows a spinner, the switches lock and the sheet cannot be dismissed; it closes when done. | `BrowserMobileClearDataViewController.swift` 144-158 | — | — | todo |
+| ST-46 | App icons: Original, Candy, Neon, Hologram, Sunset, Sticker, Monochrome, Hologram Monochrome, each with a light and a dark look. On Android they are activity aliases, and the launcher may take seconds to redraw. | `BrowserMobileAppIcon.swift` 8-50 | `AppIconScreen.kt` | apksim gallery | partial |
+| ST-47 | App Icon picker: a 236 pt sheet, a row of 64 pt icons to scroll, a ring and a check under the chosen one, a Close button. | `BrowserMobileAppIconViewController.swift` 92-159 | `AppIconScreen.kt` | apksim gallery | done |
+| ST-48 | Choosing an icon marks it at once; if the system refuses, the mark returns to the real one. The system shows its own confirmation. | `BrowserMobileAppIcon.swift` 58-70; `BrowserMobileAppIconViewController.swift` 161-173 | `AppIconScreen.kt` | apksim gallery | partial |
+| ST-49 | Licenses: one row per project from the bundled credits, sorted by name; a tap shows its notice without touching website data. | `BrowserMobileLicensesViewController.swift` 18-73 | `LicensesScreen.kt` | apksim gallery, unit test | done |
+| ST-50 | Clear Data sheet: switches Clear History, Clear Cache, Clear Cookies and Site Data, all on. Clear turns off when none is on. | `BrowserMobileClearDataViewController.swift` 7-17, 60-98, 140-142 | `ClearDataScreen.kt` | apksim | done |
+| ST-51 | Clear Cache removes the disk, memory, fetch and offline application caches. | `BrowserMobileClearDataViewController.swift` 123-135 | `ClearDataScreen.kt`, `WebViewEngine.kt`, `ChromiumEngine.kt` | — | partial |
+| ST-52 | Clear Cookies and Site Data removes every other kind of website data. | `BrowserMobileClearDataViewController.swift` 134 | `ClearDataScreen.kt` | apksim | done |
+| ST-53 | Clear History removes recent searches of sites' fields and every tab's back and forward list. | `BrowserMobileClearDataViewController.swift` 131-133, 155 | `ClearDataScreen.kt`, `WebViewEngine.kt`, `ChromiumEngine.kt` | — | partial |
+| ST-54 | While clearing, the button shows a spinner, the switches lock and the sheet cannot be dismissed; it closes when done. | `BrowserMobileClearDataViewController.swift` 144-158 | `ClearDataScreen.kt` | apksim gallery | done |
 | ST-55 | Add to Home Screen page: two swipeable previews of the widgets with a page indicator, three numbered steps and Done. Android can offer the system's pin widget dialog instead of the steps. | `BrowserMobileHomeScreenViewController.swift` 9-127, 166-172 | — | — | todo |
-| ST-56 | Voice Search page: Keyboard Language (default), added languages, Add Language…; the checked one is what the microphone listens in. | `BrowserMobileLanguagesViewController.swift` 66-155 | — | — | todo |
-| ST-57 | Voice Search: swipe a language to Remove it; removing the checked one returns to Keyboard Language. | `BrowserMobileLanguagesViewController.swift` 39-44, 157-170 | — | — | todo |
-| ST-58 | Add Language lists the languages the speech recognizer supports minus the added ones, by name with the native name below; search matches name, native name or code. Choosing one adds and checks it. | `BrowserMobileLanguagesViewController.swift` 183-262 | — | — | todo |
+| ST-56 | Voice Search page: Keyboard Language (default), added languages, Add Language…; the checked one is what the microphone listens in. | `BrowserMobileLanguagesViewController.swift` 66-155 | `LanguageScreens.kt` | apksim gallery | done |
+| ST-57 | Voice Search: swipe a language to Remove it; removing the checked one returns to Keyboard Language. | `BrowserMobileLanguagesViewController.swift` 39-44, 157-170 | `LanguageScreens.kt` | — | partial |
+| ST-58 | Add Language lists the languages the speech recognizer supports minus the added ones, by name with the native name below; search matches name, native name or code. Choosing one adds and checks it. | `BrowserMobileLanguagesViewController.swift` 183-262 | `LanguageScreens.kt` | apksim gallery | done |
 | ST-59 | Whisper Dictation page: a hidden field for an OpenAI key ("sk-…") saved as it is typed. | `BrowserMobileWhisperKeyViewController.swift` 30-47, 119-129 | `ui/ai/AiProvidersScreen.kt` (saved with a button, not as it is typed) | apksim, gallery: the page | partial |
 | ST-60 | Whisper: Create an OpenAI API Key opens OpenAI's key page in an in-app browser tab. | `BrowserMobileWhisperKeyViewController.swift` 70-77, 99-108 | `ui/ai/AiProvidersScreen.kt` | — | partial |
 | ST-61 | Whisper: Remove Key shows only while a key is saved. | `BrowserMobileWhisperKeyViewController.swift` 49-53, 89-94, 110-112 | `ui/ai/AiProvidersScreen.kt` | apksim, gallery: hidden without a key | partial |
-| ST-62 | Website Data: a list of sites with the kinds of data they keep, a count, and a search field. | `BrowserMobilePrivacySettings.swift` 271-334 | — | — | todo |
-| ST-63 | Website Data: a tap or a swipe asks "Remove this site's stored data? You may be signed out." and removes it. | `BrowserMobilePrivacySettings.swift` 321-328, 346-365 | — | — | todo |
-| ST-64 | Website Data: the trash button asks "Clear Website Data?" and removes the data of all sites. Tabs stay. | `BrowserMobilePrivacySettings.swift` 286-289, 346-365 | — | — | todo |
-| ST-65 | Site Settings sheet, dark, titled with "HOST SETTINGS" over its first section, with Done. | `BrowserMobileSiteSettingsViewController.swift` 52-87, 131-133 | — | — | todo |
-| ST-66 | Site Settings: Adaptive Dark Mode for this site. Turning it on for a site while the global switch is off turns the global switch on. | `BrowserMobileSiteSettingsViewController.swift` 96-104, 145-150; `BrowserSiteDarkMode.swift` 73-88 | — | — | todo |
-| ST-67 | Site Settings: Collapse Bottom Bar for this site, on by default. | `BrowserMobileSiteSettingsViewController.swift` 8-22, 89-94, 151-156 | — | — | todo |
-| ST-68 | Site Settings: App Settings opens the app's Settings. | `BrowserMobileSiteSettingsViewController.swift` 157-164, 171-175 | — | — | todo |
+| ST-62 | Website Data: a list of sites with the kinds of data they keep, a count, and a search field. | `BrowserMobilePrivacySettings.swift` 271-334 | `WebsiteDataScreen.kt` | apksim gallery | done |
+| ST-63 | Website Data: a tap or a swipe asks "Remove this site's stored data? You may be signed out." and removes it. | `BrowserMobilePrivacySettings.swift` 321-328, 346-365 | `WebsiteDataScreen.kt` | apksim gallery | done |
+| ST-64 | Website Data: the trash button asks "Clear Website Data?" and removes the data of all sites. Tabs stay. | `BrowserMobilePrivacySettings.swift` 286-289, 346-365 | `WebsiteDataScreen.kt` | — | partial |
+| ST-65 | Site Settings sheet, dark, titled with "HOST SETTINGS" over its first section, with Done. | `BrowserMobileSiteSettingsViewController.swift` 52-87, 131-133 | `SiteSettingsScreen.kt` | apksim | done |
+| ST-66 | Site Settings: Adaptive Dark Mode for this site. Turning it on for a site while the global switch is off turns the global switch on. | `BrowserMobileSiteSettingsViewController.swift` 96-104, 145-150; `BrowserSiteDarkMode.swift` 73-88 | `SiteSettingsScreen.kt`, `SiteChoices.kt` | unit test | partial |
+| ST-67 | Site Settings: Collapse Bottom Bar for this site, on by default. | `BrowserMobileSiteSettingsViewController.swift` 8-22, 89-94, 151-156 | `SiteSettingsScreen.kt`, `SiteChoices.kt` | — | partial |
+| ST-68 | Site Settings: App Settings opens the app's Settings. | `BrowserMobileSiteSettingsViewController.swift` 157-164, 171-175 | `SiteSettingsScreen.kt` | apksim gallery | done |
 
 ## System integration
 
@@ -753,13 +753,13 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 
 | ID | Feature | iOS source | Android source | Checked | Status |
 | --- | --- | --- | --- | --- | --- |
-| LO-01 | Changing the app language in Settings refreshes the bar, error view, page menu and search at once, without a restart. | `BrowserMobilePhoneViewController.swift` 709-717 | — | — | todo |
-| LO-02 | An open Settings redraws in the new language as soon as it is chosen. | `BrowserMobilePhoneSettingsViewController.swift` 222-224, 455-456 | — | — | todo |
-| LO-03 | Languages list: System (with its name) first, then every bundled language by its own name, with search by name in the current language, English or by code. | `BrowserMobileAppLanguageViewController.swift` 5-66; `BrowserAppLanguage.swift` 18-20, 48-74 | — | — | todo |
-| LO-04 | No match in the languages list shows the system's empty search state. | `BrowserMobileAppLanguageViewController.swift` 34-39 | — | — | todo |
-| LO-05 | Choosing a language switches all strings at once without a restart; System returns to the device's language. Android 13 and later: per-app languages through LocaleManager. | `BrowserAppLanguage.swift` 76-92 | — | — | todo |
-| LO-06 | The app ships in 50 languages: ar, bn, ca, cs, da, de, el, en, en-AU, en-CA, en-GB, es, es-MX, fi, fr, fr-CA, gu, he, hi, hr, hu, id, it, ja, kn, ko, ml, mr, ms, nb, nl, or, pa, pl, pt-BR, pt-PT, ro, ru, sk, sl, sv, ta, te, th, tr, uk, ur, vi, zh-Hans, zh-Hant. English is the fallback. | `BrowserAppLanguage.swift` 11-21, 44-48 | — | — | todo |
-| LO-07 | Arabic, Hebrew and Urdu mirror the interface when the app starts in that language. A switch inside Settings changes the strings at once and leaves the layout direction as it was. Android mirrors through the per-app locale. | `BrowserAppLanguage.swift` 23-31, 76-92 | — | — | todo |
+| LO-01 | Changing the app language in Settings refreshes the bar, error view, page menu and search at once, without a restart. | `BrowserMobilePhoneViewController.swift` 709-717 | `AppLanguage.kt` | apksim gallery | partial |
+| LO-02 | An open Settings redraws in the new language as soon as it is chosen. | `BrowserMobilePhoneSettingsViewController.swift` 222-224, 455-456 | `AppLanguage.kt` | apksim gallery | partial |
+| LO-03 | Languages list: System (with its name) first, then every bundled language by its own name, with search by name in the current language, English or by code. | `BrowserMobileAppLanguageViewController.swift` 5-66; `BrowserAppLanguage.swift` 18-20, 48-74 | `LanguageScreens.kt`, `AppLanguage.kt` | apksim gallery, unit test | done |
+| LO-04 | No match in the languages list shows the system's empty search state. | `BrowserMobileAppLanguageViewController.swift` 34-39 | `LanguageScreens.kt`, `AppLanguage.kt` | apksim gallery, unit test | done |
+| LO-05 | Choosing a language switches all strings at once without a restart; System returns to the device's language. Android 13 and later: per-app languages through LocaleManager. | `BrowserAppLanguage.swift` 76-92 | `AppLanguage.kt` | apksim gallery, unit test | partial |
+| LO-06 | The app ships in 50 languages: ar, bn, ca, cs, da, de, el, en, en-AU, en-CA, en-GB, es, es-MX, fi, fr, fr-CA, gu, he, hi, hr, hu, id, it, ja, kn, ko, ml, mr, ms, nb, nl, or, pa, pl, pt-BR, pt-PT, ro, ru, sk, sl, sv, ta, te, th, tr, uk, ur, vi, zh-Hans, zh-Hant. English is the fallback. | `BrowserAppLanguage.swift` 11-21, 44-48 | `AppLanguage.kt` | unit test | done |
+| LO-07 | Arabic, Hebrew and Urdu mirror the interface when the app starts in that language. A switch inside Settings changes the strings at once and leaves the layout direction as it was. Android mirrors through the per-app locale. | `BrowserAppLanguage.swift` 23-31, 76-92 | `AppLanguage.kt` | apksim gallery, unit test | partial |
 | LO-08 | The system's permission questions are translated too. The app icon quick actions are English only; Android can translate its shortcuts. | `OpenArciOS-Info.plist` 25-48, 78-87 | — | — | todo |
 
 ## Accessibility
@@ -843,16 +843,16 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | --- | --- | --- | --- | --- | --- |
 | SD-01 | Tab pictures: memory holds up to 96 MB; `Caches/TabThumbnails/{tab id}.jpg` at quality 0.7 keeps them after a relaunch. A closed tab's picture is deleted. | `BrowserMobileTabThumbnails.swift` 15-28, 50-68 | — | — | todo |
 | SD-02 | Site icons live in `Caches/Favicons/{host}.png`. | `BrowserMobileFavicons.swift` 29-34, 189-209 | — | — | todo |
-| SD-03 | `BrowserMobileSettings.searchEngine`: engine id, default `google`. | `BrowserMobilePhoneSettingsViewController.swift` 10-18 | — | — | todo |
-| SD-04 | `BrowserMobileSettings.autoOpenKeyboard`: default true. | `BrowserMobilePhoneSettingsViewController.swift` 25-33 | — | — | todo |
-| SD-05 | `BrowserMobileSettings.alwaysSystemPlayer`: default false. | `BrowserMobilePhoneSettingsViewController.swift` 43-52 | — | — | todo |
-| SD-06 | `BrowserMobileSettings.opensAppLinksInApps`: default true. | `BrowserMobilePhoneSettingsViewController.swift` 68-76 | — | — | todo |
-| SD-07 | `BrowserMobileSettings.tabLayout`: `cards` or `grid`. | `BrowserMobileTabLayout.swift` 30, 47-54 | — | — | todo |
-| SD-08 | `BrowserMobileSettings.moveRecentToEnd`: unset follows the layout. | `BrowserMobileTabLayout.swift` 26, 39-41 | — | — | todo |
-| SD-09 | `BrowserMobileSettings.fullWidth`: default false. | `BrowserMobileTabLayout.swift` 27 | — | — | todo |
-| SD-10 | `BrowserMobileSettings.desktopUnfolded`: default false. | `BrowserMobileTabLayout.swift` 28 | — | — | todo |
-| SD-11 | `BrowserMobileSettings.aiSearch`: provider id, default `googleAI`. | `BrowserMobileSearchProvider.swift` 10, 43-49 | — | — | todo |
-| SD-12 | `BrowserMobileSettings.askAIFirst`: default false. | `BrowserMobileSearchProvider.swift` 8 | — | — | todo |
+| SD-03 | `BrowserMobileSettings.searchEngine`: engine id, default `google`. | `BrowserMobilePhoneSettingsViewController.swift` 10-18 | `Settings.kt` | — | partial |
+| SD-04 | `BrowserMobileSettings.autoOpenKeyboard`: default true. | `BrowserMobilePhoneSettingsViewController.swift` 25-33 | `Settings.kt` | — | partial |
+| SD-05 | `BrowserMobileSettings.alwaysSystemPlayer`: default false. | `BrowserMobilePhoneSettingsViewController.swift` 43-52 | `Settings.kt` | — | partial |
+| SD-06 | `BrowserMobileSettings.opensAppLinksInApps`: default true. | `BrowserMobilePhoneSettingsViewController.swift` 68-76 | `Settings.kt` | — | partial |
+| SD-07 | `BrowserMobileSettings.tabLayout`: `cards` or `grid`. | `BrowserMobileTabLayout.swift` 30, 47-54 | `Settings.kt` | apksim | done |
+| SD-08 | `BrowserMobileSettings.moveRecentToEnd`: unset follows the layout. | `BrowserMobileTabLayout.swift` 26, 39-41 | `Settings.kt` | — | partial |
+| SD-09 | `BrowserMobileSettings.fullWidth`: default false. | `BrowserMobileTabLayout.swift` 27 | `Settings.kt` | — | partial |
+| SD-10 | `BrowserMobileSettings.desktopUnfolded`: default false. | `BrowserMobileTabLayout.swift` 28 | `Settings.kt` | — | partial |
+| SD-11 | `BrowserMobileSettings.aiSearch`: provider id, default `googleAI`. | `BrowserMobileSearchProvider.swift` 10, 43-49 | `Settings.kt` | — | partial |
+| SD-12 | `BrowserMobileSettings.askAIFirst`: default false. | `BrowserMobileSearchProvider.swift` 8 | `Settings.kt` | — | partial |
 | SD-13 | `BrowserMobileSettings.siteSearchDisabled`, default false. | `BrowserMobileSiteSearch.swift` 6-84 | `SiteSearches.kt` | unit test | partial |
 | SD-14 | `BrowserMobileSettings.hiddenSites`: shortcuts of the hidden built-in sites. | `BrowserMobileSiteSearch.swift` 6-84 | `SiteSearches.kt` | — | partial |
 | SD-15 | `BrowserMobileSettings.customSiteSearches`: the custom sites. | `BrowserMobileSiteSearch.swift` 6-84 | `SiteSearches.kt` | unit test | partial |
@@ -861,15 +861,15 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | SD-18 | `browser.mobile.onboardingDone`: default false. | `BrowserMobileOnboardingViewController.swift` 10 | — | — | todo |
 | SD-19 | `BrowserMobileTips.shown`: number of tips shown. | `BrowserMobileTips.swift` 30, 68-74 | — | — | todo |
 | SD-20 | `browser.review.days`, `browser.review.lastDay`, `browser.review.version`, `browser.review.lastRequest`: the rating budget. | `BrowserMobileReview.swift` 23-45 | — | — | todo |
-| SD-21 | `browser.settings.appLanguage`: language code, unset for System. | `BrowserAppLanguage.swift` 76-88 | — | — | todo |
-| SD-22 | `browser.settings.voiceSearchLanguages` and `browser.settings.voiceSearchLanguage`: the added languages and the checked one. | `BrowserMobileLanguagesViewController.swift` 10-44 | — | — | todo |
-| SD-23 | `BrowserMobileSettings.translationTarget`, `BrowserMobileSettings.excludedLanguages`, `BrowserMobileSettings.allowedLanguages`. | `BrowserMobilePageTranslator.swift` 57-92 | — | — | todo |
-| SD-24 | `browser.settings.contentBlocking`: JSON of the blocker's settings and exceptions. | `BrowserMobileContentBlocking.swift` 8-32 | — | — | todo |
-| SD-25 | `BrowserMobileSettings.filter.{name}` for annoyances, mobileAds, tracking, banners, dns, badware, scams, gambling, extra, adult: default false. | `BrowserMobilePrivacy.swift` 7-10, 45 | — | — | todo |
-| SD-26 | `BrowserMobileSettings.blockPopups` and `BrowserMobileSettings.httpsOnly`: default true. | `BrowserMobilePrivacy.swift` 54-55, 70-73 | — | — | todo |
-| SD-27 | `openarc.mobile.2.{filter}` and `.count`: when an extra list was downloaded and its number of parts. The adult hosts live in `Caches/openarc-private-domains.txt`. | `BrowserMobilePrivacy.swift` 65-68, 155, 173, 224-226 | — | — | todo |
-| SD-28 | `BrowserMobileSiteSettings.keepsBarExpanded`: hosts whose bar stays up. | `BrowserMobileSiteSettingsViewController.swift` 9-21 | — | — | todo |
-| SD-29 | `browser.adaptiveDarkMode.enabled` (default false) and `browser.adaptiveDarkMode.excludedHosts`. | `BrowserSiteDarkMode.swift` 20-21, 51-55 | — | — | todo |
+| SD-21 | `browser.settings.appLanguage`: language code, unset for System. | `BrowserAppLanguage.swift` 76-88 | `Settings.kt` | unit test | done |
+| SD-22 | `browser.settings.voiceSearchLanguages` and `browser.settings.voiceSearchLanguage`: the added languages and the checked one. | `BrowserMobileLanguagesViewController.swift` 10-44 | `Settings.kt` | apksim gallery | done |
+| SD-23 | `BrowserMobileSettings.translationTarget`, `BrowserMobileSettings.excludedLanguages`, `BrowserMobileSettings.allowedLanguages`. | `BrowserMobilePageTranslator.swift` 57-92 | `PageTranslator.kt` | unit test | done |
+| SD-24 | `browser.settings.contentBlocking`: JSON of the blocker's settings and exceptions. | `BrowserMobileContentBlocking.swift` 8-32 | `Privacy.kt`, `ListFiles.kt` | unit test | done |
+| SD-25 | `BrowserMobileSettings.filter.{name}` for annoyances, mobileAds, tracking, banners, dns, badware, scams, gambling, extra, adult: default false. | `BrowserMobilePrivacy.swift` 7-10, 45 | `Privacy.kt`, `ListFiles.kt` | unit test | done |
+| SD-26 | `BrowserMobileSettings.blockPopups` and `BrowserMobileSettings.httpsOnly`: default true. | `BrowserMobilePrivacy.swift` 54-55, 70-73 | `Settings.kt` | unit test | done |
+| SD-27 | `openarc.mobile.2.{filter}` and `.count`: when an extra list was downloaded and its number of parts. The adult hosts live in `Caches/openarc-private-domains.txt`. | `BrowserMobilePrivacy.swift` 65-68, 155, 173, 224-226 | `Privacy.kt`, `ListFiles.kt` | unit test | done |
+| SD-28 | `BrowserMobileSiteSettings.keepsBarExpanded`: hosts whose bar stays up. | `BrowserMobileSiteSettingsViewController.swift` 9-21 | `SiteChoices.kt` | unit test | done |
+| SD-29 | `browser.adaptiveDarkMode.enabled` (default false) and `browser.adaptiveDarkMode.excludedHosts`. | `BrowserSiteDarkMode.swift` 20-21, 51-55 | `SiteChoices.kt` | unit test | done |
 | SD-30 | `mobile.sync.serverURL`: the chosen sync server. | `BrowserMobileSyncSession.swift` 15, 163 | — | — | todo |
 | SD-31 | `downloads.json` in the downloads folder: finished downloads, at most 8 MB. | `BrowserMobileDownloadDisk.swift` 43, 53, 226-230 | — | — | todo |
 | SD-32 | `mobile.scene.<window>.tab`, `.space`, `.recent`, `.switcher`: what each window shows and its orders. | `BrowserMobileWorkspace.swift` 52-57, 199, 891-895, 916-919, 1050-1055 | `WindowMemory.kt` | unit test | partial |
