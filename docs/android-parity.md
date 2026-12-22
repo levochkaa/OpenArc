@@ -558,63 +558,64 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | AI-05 | It greets "Hi! How can I help?" and then shows what it hears and its answer, 23 pt, 121 pt above the bottom and growing up. | `BrowserMobileVoiceAssistantView.swift` 14, 43-48, 65-78, 101-104 | — | — | todo |
 | AI-06 | A capsule of 11 bars (181 by 39 pt) moves with the voice while listening, runs as a wave while thinking and pulses while speaking. | `BrowserMobileVoiceAssistantView.swift` 15-21, 82-116, 159-169 | — | — | todo |
 | AI-07 | A tap anywhere ends the assistant. | `BrowserMobileVoiceAssistantView.swift` 60, 150-152 | — | — | todo |
-| AI-08 | It takes the question after 1.2 s of silence. Silence from the start ends it. | `BrowserMobileVoiceAssistant.swift` 30, 143-164 | — | — | todo |
-| AI-09 | It answers with the on-device model (Apple Intelligence, iOS 26) in one to three short sentences in the person's language. Android: Gemini Nano through ML Kit GenAI. | `BrowserMobileVoiceAssistant.swift` 35-38, 81-95, 165-182 | — | — | todo |
-| AI-10 | The model gets the page's title, address and the first 6000 characters of its text. | `BrowserMobileVoiceAssistant.swift` 32, 81-95 | — | — | todo |
-| AI-11 | With no on-device model the question goes to search. | `BrowserMobileVoiceAssistant.swift` 165-168 | — | — | todo |
-| AI-12 | The answer is read aloud in the voice search language while other sound gets quieter. Then it listens again and remembers the talk. | `BrowserMobileVoiceAssistant.swift` 169-197, 200-210 | — | — | todo |
-| AI-13 | When the model fails it says "Sorry, I can’t answer that." | `BrowserMobileVoiceAssistant.swift` 172-178 | — | — | todo |
-| AI-14 | Dictation uses the system recognizer, on the device when the language allows, with text shown as it is heard. Android: `SpeechRecognizer`, on-device when available. | `BrowserMobileDictation.swift` 241-286 | — | — | todo |
-| AI-15 | With an OpenAI key set, dictation records and sends the sound to Whisper; text comes at the end. | `BrowserMobileDictation.swift` 111-131, 136-171, 198-239 | — | — | todo |
-| AI-16 | Whisper recording stops after 1.3 s of quiet, after 8 s with no speech, or at 60 s. | `BrowserMobileDictation.swift` 301-337 | — | — | todo |
-| AI-17 | Dictation quiets other sound while it listens and gives the sound back after. | `BrowserMobileDictation.swift` 206-207, 253-257, 288-294 | — | — | todo |
-| AI-18 | The microphone level drives the bars and rings, from -50 dB to 0. | `BrowserMobileDictation.swift` 54-63 | — | — | todo |
+| AI-08 | It takes the question after 1.2 s of silence. Silence from the start ends it. | `BrowserMobileVoiceAssistant.swift` 30, 143-164 | `data/ai/VoiceAssistant.kt` | unit test | partial |
+| AI-09 | It answers with the on-device model (Apple Intelligence, iOS 26) in one to three short sentences in the person's language. Android: Gemini Nano through ML Kit GenAI. | `BrowserMobileVoiceAssistant.swift` 35-38, 81-95, 165-182 | `data/ai/VoiceAssistant.kt`, `device-ai/GeminiNano.kt` | — | partial |
+| AI-10 | The model gets the page's title, address and the first 6000 characters of its text. | `BrowserMobileVoiceAssistant.swift` 32, 81-95 | `data/ai/VoiceAssistant.kt` | unit test | partial |
+| AI-11 | With no on-device model the question goes to search. Android asks the chat provider first when it is set up, without the page; a private tab goes to search. | `BrowserMobileVoiceAssistant.swift` 165-168 | `data/ai/VoiceAssistant.kt` | unit test | done |
+| AI-12 | The answer is read aloud in the voice search language while other sound gets quieter. Then it listens again and remembers the talk. | `BrowserMobileVoiceAssistant.swift` 169-197, 200-210 | `data/ai/VoiceAssistant.kt` | unit test | partial |
+| AI-13 | When the model fails it says "Sorry, I can’t answer that." | `BrowserMobileVoiceAssistant.swift` 172-178 | `data/ai/VoiceAssistant.kt` | unit test | partial |
+| AI-14 | Dictation uses the system recognizer, on the device when the language allows, with text shown as it is heard. Android: `SpeechRecognizer`, on-device when available. | `BrowserMobileDictation.swift` 241-286 | `data/ai/Dictation.kt` | — | partial |
+| AI-15 | With an OpenAI key set, dictation records and sends the sound to Whisper; text comes at the end. | `BrowserMobileDictation.swift` 111-131, 136-171, 198-239 | `data/ai/Dictation.kt`, `data/ai/Whisper.kt` | unit test | partial |
+| AI-16 | Whisper recording stops after 1.3 s of quiet, after 8 s with no speech, or at 60 s. | `BrowserMobileDictation.swift` 301-337 | `data/ai/Dictation.kt` | unit test | partial |
+| AI-17 | Dictation quiets other sound while it listens and gives the sound back after. | `BrowserMobileDictation.swift` 206-207, 253-257, 288-294 | `data/ai/Dictation.kt` | — | partial |
+| AI-18 | The microphone level drives the bars and rings, from -50 dB to 0. | `BrowserMobileDictation.swift` 54-63 | `data/ai/Dictation.kt` | unit test | partial |
 | AI-19 | Summary screen: the page shrinks into a small picture at the left (29 percent of the width, at most 146 pt, 20 pt corners) beside its title and host, over a dark blur. 0.43 s in, 0.32 s out. | `BrowserMobileSummaryViewController.swift` 248-305, 378-386; `BrowserMobileAnswerViewController.swift` 60-99 | — | — | todo |
-| AI-20 | The summary is a short lead paragraph and up to three points with headings, in the page's language. Text appears as it is written, redrawn every 0.1 s. | `BrowserMobileSummaries.swift` 33-38; `BrowserMobileSummaryViewController.swift` 307-327, 353-363, 418-431 | — | — | todo |
-| AI-21 | Summaries come from the on-device model (first 5000 characters) or from ChatGPT (32000). Android: Gemini Nano through ML Kit GenAI in place of Apple Intelligence. | `BrowserMobileSummaries.swift` 147-160 | — | — | todo |
-| AI-22 | The last 24 summaries stay in memory and show at once for the same page, text and provider. Private ones are not kept. | `BrowserMobileSummaries.swift` 40-44, 94-106; `BrowserMobileSummaryViewController.swift` 341-346, 367 | — | — | todo |
-| AI-23 | A private tab's summary always uses the on-device model. | `BrowserMobileSummaryViewController.swift` 336, 347-352 | — | — | todo |
+| AI-20 | The summary is a short lead paragraph and up to three points with headings, in the page's language. Text appears as it is written, redrawn every 0.1 s. | `BrowserMobileSummaries.swift` 33-38; `BrowserMobileSummaryViewController.swift` 307-327, 353-363, 418-431 | `data/ai/PageSummaries.kt` | unit test | partial |
+| AI-21 | Summaries come from the on-device model (first 5000 characters) or from ChatGPT (32000). Android: Gemini Nano through ML Kit GenAI in place of Apple Intelligence. | `BrowserMobileSummaries.swift` 147-160 | `data/ai/PageSummaries.kt`, `device-ai/GeminiNano.kt` | unit test | partial |
+| AI-22 | The last 24 summaries stay in memory and show at once for the same page, text and provider. Private ones are not kept. | `BrowserMobileSummaries.swift` 40-44, 94-106; `BrowserMobileSummaryViewController.swift` 341-346, 367 | `data/ai/PageSummaries.kt` | unit test | done |
+| AI-23 | A private tab's summary always uses the on-device model. | `BrowserMobileSummaryViewController.swift` 336, 347-352 | `data/ai/PageSummaries.kt` | unit test | done |
 | AI-24 | The summary's footer names the provider and opens Page Summaries; coming back summarizes again. | `BrowserMobileSummaryViewController.swift` 235-242, 388-410 | — | — | todo |
 | AI-25 | Closing the summary stops it and grows the picture back into the page. | `BrowserMobileSummaryViewController.swift` 295-305 | — | — | todo |
 | AI-26 | Page Summaries setting: Apple Intelligence, the default, with "Unavailable on this device" where it cannot run. | `BrowserMobileSummaryViewController.swift` 82-89, 98; `BrowserMobileSummaries.swift` 60-65 | — | — | todo |
 | AI-27 | Page Summaries setting: ChatGPT. Without a sign-in it starts one and is chosen after. | `BrowserMobileSummaryViewController.swift` 82-98, 160 | — | — | todo |
-| AI-28 | ChatGPT sign-in opens OpenAI's page in an in-app browser and returns through a local server at 127.0.0.1:1455 (`/auth/callback`). | `BrowserMobileSummaryViewController.swift` 135-167; `BrowserChatGPTSignIn.swift` 58-71, 237-291 | — | — | todo |
+| AI-28 | ChatGPT sign-in opens OpenAI's page in an in-app browser and returns through a local server at 127.0.0.1:1455 (`/auth/callback`). | `BrowserMobileSummaryViewController.swift` 135-167; `BrowserChatGPTSignIn.swift` 58-71, 237-291 | `data/ai/ChatGptAccount.kt` | unit test | partial |
 | AI-29 | The ChatGPT account screen shows the state, Sign In with ChatGPT, Use Another Account and Sign Out of ChatGPT. | `BrowserMobileSummaryViewController.swift` 52-81, 107-115 | — | — | todo |
-| AI-30 | Closing the ChatGPT sign-in page cancels it. | `BrowserMobileSummaryViewController.swift` 117 | — | — | todo |
-| AI-31 | The ChatGPT app registration is shared to the person's other devices through iCloud Keychain. Android has no such sync; each device registers. | `BrowserMobileSummaries.swift` 51-74, 108-114 | — | — | todo |
-| AI-32 | Signing out of ChatGPT deletes the tokens and the kept summaries and brings back the on-device choice. | `BrowserMobileSummaries.swift` 116-123 | — | — | todo |
-| AI-33 | ChatGPT tokens renew by themselves, 180 s before they end or after a 401. | `BrowserMobileSummaries.swift` 181-189, 251-259; `BrowserChatGPTSignIn.swift` 71, 150 | — | — | todo |
-| AI-34 | The app picks the lightest GPT model the account has, tries up to three and keeps the one that worked for 30 minutes. | `BrowserMobileSummaries.swift` 162-179, 191-202, 211-249 | — | — | todo |
-| AI-35 | Nothing is stored at OpenAI by request (`store` is false). | `BrowserMobileSummaries.swift` 24-30 | — | — | todo |
+| AI-30 | Closing the ChatGPT sign-in page cancels it. | `BrowserMobileSummaryViewController.swift` 117 | `data/ai/ChatGptAccount.kt` | unit test | partial |
+| AI-31 | The ChatGPT app registration is shared to the person's other devices through iCloud Keychain. Android has no such sync; each device registers. | `BrowserMobileSummaries.swift` 51-74, 108-114 | `data/ai/ChatGptAccount.kt`, `data/ai/SecretStore.kt` | unit test | partial |
+| AI-32 | Signing out of ChatGPT deletes the tokens and the kept summaries and brings back the on-device choice. | `BrowserMobileSummaries.swift` 116-123 | `data/ai/AiServices.kt` | — | partial |
+| AI-33 | ChatGPT tokens renew by themselves, 180 s before they end or after a 401. | `BrowserMobileSummaries.swift` 181-189, 251-259; `BrowserChatGPTSignIn.swift` 71, 150 | `data/ai/ChatGptAccount.kt` | unit test | done |
+| AI-34 | The app picks the lightest GPT model the account has, tries up to three and keeps the one that worked for 30 minutes. | `BrowserMobileSummaries.swift` 162-179, 191-202, 211-249 | `data/ai/ChatGpt.kt` | unit test | done |
+| AI-35 | Nothing is stored at OpenAI by request (`store` is false). | `BrowserMobileSummaries.swift` 24-30 | `data/ai/ChatGpt.kt` | unit test | done |
 | AI-36 | Chat opens as a tab `openarc://chat/<id>` on a dark screen: the talk above and a glass field at the bottom, at most 656 pt wide. | `BrowserMobileChatViewController.swift` 77-150; `BrowserMobileChatThread.swift` 23-29 | — | — | todo |
 | AI-37 | A chat asked from search sends its first question at once. | `BrowserMobileChatViewController.swift` 128 | — | — | todo |
-| AI-38 | Chat answers stream as Markdown: headings, lists, quotes, tables, links, code. | `BrowserMobileChatMarkup.swift` 8-64; `BrowserMobileChatViewController.swift` 215-267 | — | — | todo |
+| AI-38 | Chat answers stream as Markdown: headings, lists, quotes, tables, links, code. | `BrowserMobileChatMarkup.swift` 8-64; `BrowserMobileChatViewController.swift` 215-267 | `data/ai/ChatMarkup.kt` | unit test | partial |
 | AI-39 | Code blocks show the language and a Copy button; the button shows a check mark for 1.4 s. | `BrowserMobileChat.js` 40-100 | — | — | todo |
 | AI-40 | An HTML block has a Code and Preview switch. The preview is cleaned: no scripts, a fixed list of tags and styles, http links only. | `BrowserMobileChat.js` 1-35, 75-100 | — | — | todo |
 | AI-41 | Under an answer: Copy the whole answer. | `BrowserMobileChat.js` 93-126; `BrowserMobileChatViewController.swift` 17-18 | — | — | todo |
-| AI-42 | Under the last answer: Retry asks the same question again and replaces the answer. | `BrowserMobileChat.js` 93-126; `BrowserMobileChatViewController.swift` 19-25 | — | — | todo |
+| AI-42 | Under the last answer: Retry asks the same question again and replaces the answer. | `BrowserMobileChat.js` 93-126; `BrowserMobileChatViewController.swift` 19-25 | `data/ai/ChatThread.kt` | unit test | partial |
 | AI-43 | A new question scrolls to the top edge (16 px under it) and the answer grows below. Nothing scrolls by itself when the person is more than 44 px above the end. | `BrowserMobileChat.js` 93-126 | — | — | todo |
-| AI-44 | ChatGPT gets the last 6 turns that ended without an error. | `BrowserMobileChatViewController.swift` 235-242 | — | — | todo |
-| AI-45 | Send turns into Stop while an answer comes. A stopped answer keeps its text and a note. | `BrowserMobileChatComposer.swift` 113-142; `BrowserMobileChatViewController.swift` 119-122, 279-287 | — | — | todo |
+| AI-44 | ChatGPT gets the last 6 turns that ended without an error. | `BrowserMobileChatViewController.swift` 235-242 | `data/ai/ChatThread.kt` | unit test | done |
+| AI-45 | Send turns into Stop while an answer comes. A stopped answer keeps its text and a note. | `BrowserMobileChatComposer.swift` 113-142; `BrowserMobileChatViewController.swift` 119-122, 279-287 | `data/ai/ChatThread.kt` | unit test | partial |
 | AI-46 | The chat field grows to 5 lines, at most a third of the screen. Its hint is "Ask a follow-up…". | `BrowserMobileChatComposer.swift` 51-55, 72-79; `BrowserMobileChatViewController.swift` 131-137 | — | — | todo |
 | AI-47 | The microphone in the chat field adds dictated text after the draft. Typing stops it. | `BrowserMobileChatComposer.swift` 59-66, 94-97, 129-138 | — | — | todo |
 | AI-48 | Cmd+Return (Ctrl+Enter) sends the message. | `BrowserMobileChatComposer.swift` 6-8 | — | — | todo |
 | AI-49 | Tapping the talk or pulling it down hides the keyboard. | `BrowserMobileChatViewController.swift` 94-97, 205 | — | — | todo |
 | AI-50 | A link in a chat opens in a new tab. | `BrowserMobileChatViewController.swift` 191-203 | — | — | todo |
-| AI-51 | The chat's tab is named by its first question, 100 characters at most. | `BrowserMobileChatViewController.swift` 52 | — | — | todo |
-| AI-52 | A chat cut off by a restart shows its last answer as stopped. | `BrowserMobileChatViewController.swift` 83-87 | — | — | todo |
+| AI-51 | The chat's tab is named by its first question, 100 characters at most. | `BrowserMobileChatViewController.swift` 52 | `data/ai/ChatThread.kt` | unit test | partial |
+| AI-52 | A chat cut off by a restart shows its last answer as stopped. | `BrowserMobileChatViewController.swift` 83-87 | `data/ai/ChatThread.kt` | unit test | done |
 | AI-53 | A chat whose web process died draws its talk again. | `BrowserMobileChatViewController.swift` 182 | — | — | todo |
+| AI-54 | Android only: Gemini with the person's own Google AI Studio key answers chats and summaries. The key is checked before it is saved, kept encrypted and never shown again in full. The person can choose among the key's models. | — | `data/ai/Gemini.kt`, `data/ai/SecretStore.kt` | unit test | partial |
 
 ## Translation and Reader
 
 | ID | Feature | iOS source | Android source | Checked | Status |
 | --- | --- | --- | --- | --- | --- |
-| TR-01 | A page translates in place, text arriving piece by piece. Choosing the row again, or during translation, puts the original text back. It stops if the page changes. | `BrowserMobilePhoneViewController.swift` 3330-3369 | — | — | todo |
-| TR-02 | Alert "Couldn't Translate" when the language is excluded in settings, the page is already in the target language, or the pair is not supported. Cancelling the language download shows nothing. | `BrowserMobilePhoneViewController.swift` 3371-3391 | — | — | todo |
-| TR-03 | Translate Into: App Language (default) or any supported language, with search. | `BrowserMobileTranslationSettings.swift` 44-81 | — | — | todo |
-| TR-04 | Never Translate list: the person's preferred system languages by default; Add Language adds one, swipe to delete removes one, and a removed system language stays removed. | `BrowserMobileTranslationSettings.swift` 83-95; `BrowserMobilePageTranslator.swift` 71-92 | — | — | todo |
-| TR-05 | The page's language is found from the first 4000 characters of its text; the page's declared language counts only when that fails. | `BrowserMobilePageTranslator.swift` 95-108 | — | — | todo |
-| TR-06 | Translation runs on the device. The system asks before downloading a language pair and keeps it. Android: ML Kit translation with its own model download prompt. | `BrowserMobilePageTranslator.swift` 113-130, 160-174 | — | — | todo |
+| TR-01 | A page translates in place, text arriving piece by piece. Choosing the row again, or during translation, puts the original text back. It stops if the page changes. | `BrowserMobilePhoneViewController.swift` 3330-3369 | `data/ai/PageTranslator.kt` | unit test | partial |
+| TR-02 | Alert "Couldn't Translate" when the language is excluded in settings, the page is already in the target language, or the pair is not supported. Cancelling the language download shows nothing. | `BrowserMobilePhoneViewController.swift` 3371-3391 | `data/ai/PageTranslator.kt` | unit test | partial |
+| TR-03 | Translate Into: App Language (default) or any supported language, with search. | `BrowserMobileTranslationSettings.swift` 44-81 | `data/ai/PageTranslator.kt` | unit test | partial |
+| TR-04 | Never Translate list: the person's preferred system languages by default; Add Language adds one, swipe to delete removes one, and a removed system language stays removed. | `BrowserMobileTranslationSettings.swift` 83-95; `BrowserMobilePageTranslator.swift` 71-92 | `data/ai/PageTranslator.kt` | unit test | partial |
+| TR-05 | The page's language is found from the first 4000 characters of its text; the page's declared language counts only when that fails. | `BrowserMobilePageTranslator.swift` 95-108 | `data/ai/PageTranslator.kt`, `device-ai/MlKitTranslation.kt` | unit test | partial |
+| TR-06 | Translation runs on the device. The system asks before downloading a language pair and keeps it. Android: ML Kit translation with its own model download prompt. | `BrowserMobilePageTranslator.swift` 113-130, 160-174 | `data/ai/PageTranslator.kt`, `device-ai/MlKitTranslation.kt` | unit test | partial |
 | TR-07 | Reader Mode is offered only when Readability finds an article (100 characters, score 12), checked after each load. | `BrowserWebKitEngine.swift` 1173-1185; `BrowserMobilePageTools.js` 51-59 | — | — | todo |
 | TR-08 | The reader shows the title (28 px bold), the author or site and host, then the text at 19 px in a column of at most 680 px, white or black by the system theme. | `BrowserMobilePageTools.js` 16-46, 66-123 | — | — | todo |
 | TR-09 | A View Normal Page button on top of the reader leaves it. The page comes back untouched at its scroll place. | `BrowserMobilePageTools.js` 84-94, 125-132 | — | — | todo |

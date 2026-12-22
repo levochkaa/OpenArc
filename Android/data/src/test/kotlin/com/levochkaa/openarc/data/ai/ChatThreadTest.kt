@@ -58,6 +58,16 @@ class ChatThreadTest {
     }
 
     @Test(timeout = 10_000)
+    fun `a question goes with the last six turns, and the tab with 100 characters of the first`() {
+        val provider = FakeProvider(answers = Array(8) { "Answer $it" })
+        val chat = store(provider).run { open(newId()) }
+        repeat(8) { chat.ask("$it".repeat(200)) }
+        assertEquals(13, provider.requests.last().messages.size)
+        assertEquals("1", provider.requests.last().messages.first().text.take(1))
+        assertEquals("0".repeat(100), chat.title)
+    }
+
+    @Test(timeout = 10_000)
     fun `stop keeps the start of an answer, retry replaces it`() = runTest {
         val provider = FakeProvider(answers = arrayOf("hang", "Whole"))
         val chat = store(provider).run { open(newId()) }

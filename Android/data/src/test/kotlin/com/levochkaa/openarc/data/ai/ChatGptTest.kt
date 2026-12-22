@@ -153,8 +153,9 @@ class ChatGptTest {
         assertEquals(listOf("/v1/models", "/token", "/v1/models", "/v1/responses", "/v1/responses", "/v1/responses"), requests.map { it.target })
         assertEquals("Bearer old", requests[0].headers["Authorization"])
         assertEquals("Bearer new", requests[3].headers["Authorization"])
-        val asked = requests.drop(3).map { parseObject(it.body!!.utf8()).text("model") }
-        assertEquals(listOf("gpt-6.10-luna", "gpt-6.9-luna", "gpt-6.9-luna"), asked)
+        val bodies = requests.drop(3).map { parseObject(it.body!!.utf8()) }
+        assertEquals(listOf("gpt-6.10-luna", "gpt-6.9-luna", "gpt-6.9-luna"), bodies.map { it.text("model") })
+        assertEquals(listOf("false", "false", "false"), bodies.map { it.text("store") })
     }
 
     @Test(timeout = 10_000)
