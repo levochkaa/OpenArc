@@ -42,3 +42,6 @@ app-user-model-id.patch win
 dark-mode-border-fill.patch
 # Tell the offscreen shell about damage, including in embedded surfaces.
 wayland-frame-damage.patch linux
+
+# Offscreen Aura uses the captured page scale for the popup offset.
+wayland-popup-scale.patch linux

@@ -4018,6 +4018,7 @@ dependencies = [
  "uds_windows",
  "unicode-segmentation",
  "wayland-client",
+ "wayland-protocols",
  "zbus 5.19.0",
 ]
 

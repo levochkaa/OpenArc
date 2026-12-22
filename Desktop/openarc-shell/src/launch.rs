@@ -345,7 +345,7 @@ fn chrome_feature_switches() -> Vec<String> {
     if crate::platform::is_wayland() {
         switches.push("--ozone-platform=headless".to_owned());
         // Ozone headless otherwise gives menus only a 1×1 screen to fit into.
-        let (width, height, scale) = crate::platform::wayland::screen_size().unwrap_or((1920, 1080, 1));
+        let (width, height, scale) = crate::platform::wayland::screen_size().unwrap_or((1920, 1080, 1.0));
         switches.push(format!("--screen-info={{{width}x{height} devicePixelRatio={scale}}}"));
         switches.push(format!("--ozone-override-screen-size={width},{height}"));
         switches.push("--disable-backgrounding-occluded-windows".to_owned());

@@ -494,6 +494,13 @@ In a private headless Sway session with its own `OPENARC_DATA_DIR`, start a fres
 The check records the mapped windows, dismisses setup and verifies that the browser replaces it.
 Inspect the captures and open and dismiss the command bar in the newly visible window.
 
+On the same isolated Sway setup, load `script/gpui_shell/fixtures/wayland-forms.html` in
+Chromium. Use a single output at 1366×800 (1×), 1710×1000 (1.25×), 2052×1200 (1.5×)
+or 2732×1600 (2×). With the page focused and both controls visible, run
+`python3 script/gpui_shell/linux_wayland_forms_check.py "$pid" "$out"`.
+It uses `wtype` and `grim` to check both popup positions, cancellation, selection and the
+logical screen size seen by the page. Keep the profile and Wayland socket private.
+
 For X11 or XWayland set `DISPLAY` and unset `WAYLAND_DISPLAY` and `WAYLAND_SOCKET`.
 The Xvfb helpers do this explicitly so they cannot open the app on an inherited Wayland session.
 The native page holder uses Xlib and XCB on the same connection. On Ubuntu the build needs

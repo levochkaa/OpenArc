@@ -1,0 +1,16 @@
+diff --git a/content/browser/renderer_host/render_widget_host_view_aura.cc b/content/browser/renderer_host/render_widget_host_view_aura.cc
+--- a/content/browser/renderer_host/render_widget_host_view_aura.cc
++++ b/content/browser/renderer_host/render_widget_host_view_aura.cc
+@@ -1352,9 +1352,11 @@
+     popup_frame_host =
+         popup_child_host_view_->GetDelegatedFrameHost()->GetWeakPtr();
+   }
++  // OpenArc: the surfaces have the scale SetScaleOverrideForCapture() gave them.
++  // `device_scale_factor_` is the layer's and puts the popup elsewhere.
+   RenderWidgetHostViewBase::CopyMainAndPopupFromSurface(
+       host()->GetWeakPtr(), delegated_frame_host_->GetWeakPtr(), popup_host,
+-      popup_frame_host, src_subrect, dst_size, device_scale_factor_,
++      popup_frame_host, src_subrect, dst_size, GetDeviceScaleFactor(),
+       is_copy_request_secure, timeout, std::move(callback));
+ }
+

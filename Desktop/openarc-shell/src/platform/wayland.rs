@@ -515,16 +515,51 @@ fn page_keys_use_chromium_codes() {
     assert_eq!(key_code("ж"), 0);
 }
 
+// wl_output rounds the buffer scale up. xdg-output gives the logical size,
+// rounded to a whole pixel. Recover the fractional-scale-v1 steps from the
+// longer edge and check both edges before trusting the result.
+fn screen_scale((width, height): (i32, i32), logical: Option<(i32, i32)>, buffer_scale: i32) -> f64 {
+    if let Some((w, h)) = logical
+        && w > 0
+        && h > 0
+    {
+        let ratio = f64::from(width.max(height)) / f64::from(w.max(h));
+        let scale = (ratio * 120.0).round() / 120.0;
+        if (0.5..=8.0).contains(&scale)
+            && (f64::from(width) / scale - f64::from(w)).abs() <= 1.0
+            && (f64::from(height) / scale - f64::from(h)).abs() <= 1.0
+        {
+            return scale;
+        }
+    }
+    f64::from(buffer_scale.max(1))
+}
+
+#[test]
+fn screen_scale_preserves_fractional_and_integer_logical_bounds() {
+    assert_eq!(screen_scale((1710, 1000), Some((1368, 800)), 2), 1.25);
+    assert_eq!(screen_scale((1200, 2052), Some((800, 1368)), 2), 1.5);
+    assert_eq!(screen_scale((2560, 1440), Some((1463, 823)), 2), 1.75);
+    assert_eq!(screen_scale((2732, 1600), Some((1366, 800)), 2), 2.0);
+    assert_eq!(screen_scale((1920, 1080), None, 2), 2.0);
+    assert_eq!(screen_scale((1920, 1080), Some((0, 0)), 0), 1.0);
+    assert_eq!(screen_scale((1920, 1080), Some((1280, 1080)), 2), 2.0);
+}
+
 /// Ozone needs the initial screen geometry before the GPUI window exists.
 /// Observe the current mode of the first output over a short-lived connection.
-pub(crate) fn screen_size() -> Option<(i32, i32, i32)> {
+pub(crate) fn screen_size() -> Option<(i32, i32, f64)> {
     use wayland_client::{
         Connection, Dispatch, QueueHandle, WEnum,
         globals::{GlobalListContents, registry_queue_init},
         protocol::{wl_output, wl_registry},
     };
+    use wayland_protocols::xdg::xdg_output::zv1::client::{
+        zxdg_output_manager_v1::ZxdgOutputManagerV1, zxdg_output_v1,
+    };
     #[derive(Default)]
     struct Screen {
+        logical: Option<(i32, i32)>,
         mode: Option<(i32, i32)>,
         rotated: bool,
         scale: i32,
@@ -569,18 +604,37 @@ pub(crate) fn screen_size() -> Option<(i32, i32, i32)> {
             }
         }
     }
+    wayland_client::delegate_noop!(Screen: ZxdgOutputManagerV1);
+    impl Dispatch<zxdg_output_v1::ZxdgOutputV1, ()> for Screen {
+        fn event(
+            screen: &mut Self,
+            _: &zxdg_output_v1::ZxdgOutputV1,
+            event: zxdg_output_v1::Event,
+            _: &(),
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+            if let zxdg_output_v1::Event::LogicalSize { width, height } = event {
+                screen.logical = Some((width, height));
+            }
+        }
+    }
     // An inherited socket belongs to the application connection.
     if std::env::var_os("WAYLAND_SOCKET").is_some() {
         return None;
     }
     let conn = Connection::connect_to_env().ok()?;
     let (globals, mut queue) = registry_queue_init::<Screen>(&conn).ok()?;
-    let _output: wl_output::WlOutput = globals.bind(&queue.handle(), 1..=2, ()).ok()?;
+    let handle = queue.handle();
+    let output: wl_output::WlOutput = globals.bind(&handle, 1..=2, ()).ok()?;
+    if let Ok(manager) = globals.bind::<ZxdgOutputManagerV1, _, _>(&handle, 1..=3, ()) {
+        manager.get_xdg_output(&output, &handle, ());
+    }
     let mut screen = Screen::default();
     queue.roundtrip(&mut screen).ok()?;
     let (w, h) = screen.mode?;
     let (w, h) = if screen.rotated { (h, w) } else { (w, h) };
-    Some((w, h, screen.scale.max(1)))
+    Some((w, h, screen_scale((w, h), screen.logical, screen.scale)))
 }
 
 thread_local! {
