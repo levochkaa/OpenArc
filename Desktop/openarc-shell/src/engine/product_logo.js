@@ -10,7 +10,10 @@
   function update(el) {
     if (el.matches('img#product-logo, img#productLogo') && el.src !== logo) {
       const size = el.getBoundingClientRect();
-      if (size.width && size.height) {
+      // The About page normally gets its intrinsic size from the engine's 1x/2x logo.
+      if (el.id === 'productLogo') {
+        el.style.width = el.style.height = '40px';
+      } else if (size.width && size.height) {
         el.style.width = size.width + 'px';
         el.style.height = size.height + 'px';
       }

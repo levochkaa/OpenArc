@@ -51,6 +51,6 @@
       if (record.type === 'childList') record.addedNodes.forEach(scan);
       else scan(record.target);
     }
-  }).observe(document, {subtree: true, childList: true, characterData: true, attributeFilter: ['aria-label', 'title']});
+  }).observe(document, {subtree: true, childList: true, characterData: true, attributeFilter: ['aria-label', 'title', 'jsname']});
   scan(document);
 })();

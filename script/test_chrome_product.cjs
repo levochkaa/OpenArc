@@ -47,6 +47,8 @@ test('lazy About page identifies the browser separately from engine version and 
   assert.equal(doc.title, 'About OpenArc');
   assert.equal(root.firstChild.getAttribute('page-title'), 'About OpenArc');
   assert.equal(root.querySelector('.product-title').textContent, 'OpenArc 0.6.0');
+  assert.equal(root.querySelector('img').style.height, '40px');
+  assert.equal(root.querySelector('img').style.width, '40px');
   assert.equal(root.querySelector('img').src, 'data:image/png;base64,AA==');
   assert.equal(root.querySelector('.secondary').textContent, 'Chromium · Version 160');
   assert.equal(root.querySelector('small').textContent, 'Chromium Authors');
