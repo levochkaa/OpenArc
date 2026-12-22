@@ -41,6 +41,9 @@ pub(super) const PINNED_EXTENSIONS: &str = "pinnedExtensions";
 /// A bar's height, and the gap under it before the next bar or the page (`siteToolbarHeight`,
 /// `bookmarksBarContentGap`).
 pub(super) const BAR_HEIGHT: Pixels = px(28.);
+pub(super) const PAGE_BAR_HEIGHT: Pixels = px(32.);
+pub(super) const TITLE_SIZE: Pixels = px(13.);
+pub(super) const TITLE_LINE_HEIGHT: Pixels = px(17.);
 pub(super) const BAR_GAP: Pixels = px(6.);
 /// The toolbar's padding at its ends and between its items (`bookmarksBarHorizontalPadding`, `chromeButtonSpacing`).
 pub(super) const PADDING: f32 = 6.;
@@ -49,6 +52,22 @@ pub(super) const SPACING: f32 = 6.;
 const ADDRESS_MAXIMUM: f32 = 420.;
 /// A flexible space keeps this much while the toolbar is customized, so it can be taken.
 pub(super) const FLEXIBLE_MINIMUM: f32 = 28.;
+
+/// A pinned extension and its panel use the same image and fallback glyph.
+pub(super) fn extension_icon(icon: Option<std::sync::Arc<gpui::RenderImage>>, theme: &Theme) -> AnyElement {
+    match icon {
+        Some(image) => gpui::img(image).size(px(16.)).into_any_element(),
+        None => {
+            let glyph = symbol("puzzlepiece.extension", 14., Weight::Regular);
+            gpui::svg()
+                .path(glyph.path)
+                .w(glyph.size.width)
+                .h(glyph.size.height)
+                .text_color(theme.secondary_text)
+                .into_any_element()
+        }
+    }
+}
 
 /// The toolbar's and the bookmarks bar's state in a window.
 pub(super) struct Bars {
@@ -292,7 +311,7 @@ impl BrowserWindow {
     pub(super) fn page_top(&self) -> Pixels {
         let bar = BAR_HEIGHT + BAR_GAP;
         self.bars_top()
-            + if self.shows_site_toolbar() { if self.page_toolbar() { px(32.) } else { bar } } else { px(0.) }
+            + if self.shows_site_toolbar() { if self.page_toolbar() { PAGE_BAR_HEIGHT } else { bar } } else { px(0.) }
             + if self.shows_bookmarks_bar() { bar } else { px(0.) }
             + if self.bars.developer { px(super::developer_toolbar::HEIGHT) } else { px(0.) }
     }
@@ -404,7 +423,7 @@ impl BrowserWindow {
             }
             return None;
         }
-        let top = if adaptive { self.page_top() - px(32.) } else { self.bars_top() };
+        let top = if adaptive { self.page_top() - PAGE_BAR_HEIGHT } else { self.bars_top() };
         let mut colors = if self.bars.color & 0x1000000 != 0 { Theme::dark() } else { Theme::light() };
         colors.current_url_row = gpui::transparent_black().into();
         colors.current_url_text = if colors.dark { gpui::rgba(0xffffffbf) } else { gpui::rgba(0x000000bf) };
@@ -490,7 +509,7 @@ impl BrowserWindow {
                         point(left + px(span.start as f32), top + offset(item)),
                         gpui::size(
                             px(span.width as f32),
-                            if adaptive { px(32.) - offset(item) * 2. } else { BAR_HEIGHT },
+                            if adaptive { PAGE_BAR_HEIGHT - offset(item) * 2. } else { BAR_HEIGHT },
                         ),
                     ),
                 )
@@ -584,7 +603,7 @@ impl BrowserWindow {
                 .left(left)
                 .top(top)
                 .w(width)
-                .h(if adaptive { px(32.) } else { BAR_HEIGHT })
+                .h(if adaptive { PAGE_BAR_HEIGHT } else { BAR_HEIGHT })
                 .when(adaptive, |bar| {
                     bar.when(!self.windows.fills_screen, |bar| bar.rounded_t(theme::CONTENT_RADIUS))
                         .bg(self.toolbar_color())
@@ -641,7 +660,7 @@ impl BrowserWindow {
             underline: None,
             strikethrough: None,
         };
-        let width = window.text_system().shape_line(text, px(13.), &[run], None).width;
+        let width = window.text_system().shape_line(text, TITLE_SIZE, &[run], None).width;
         let danger = self
             .session
             .shown_tab()
@@ -716,8 +735,8 @@ impl BrowserWindow {
                     .absolute()
                     .left(leading)
                     .right(leading)
-                    .top((height - px(17.)) / 2.)
-                    .h(px(17.))
+                    .top((height - TITLE_LINE_HEIGHT) / 2.)
+                    .h(TITLE_LINE_HEIGHT)
                     .flex()
                     .justify_center()
                     .items_center()
@@ -740,9 +759,9 @@ impl BrowserWindow {
                             .overflow_hidden()
                             .whitespace_nowrap()
                             .text_ellipsis_middle()
-                            .text_size(px(13.))
+                            .text_size(TITLE_SIZE)
                             .when(adaptive, |label| label.font_weight(gpui::FontWeight::MEDIUM))
-                            .line_height(px(17.))
+                            .line_height(TITLE_LINE_HEIGHT)
                             .text_color(theme.current_url_text)
                             .child(text),
                     ),
@@ -959,18 +978,7 @@ impl BrowserWindow {
     ) -> gpui::Stateful<gpui::Div> {
         let id: gpui::SharedString = format!("browser.extensions.pinned.{}", extension.id).into();
         let tip = self.button_tooltip(id.clone(), TooltipContent::new(extension.name.clone()), cx);
-        let icon: AnyElement = match extension.icon.clone() {
-            Some(image) => gpui::img(image).size(px(16.)).into_any_element(),
-            None => {
-                let glyph = symbol("puzzlepiece.extension", 14., Weight::Regular);
-                gpui::svg()
-                    .path(glyph.path)
-                    .w(glyph.size.width)
-                    .h(glyph.size.height)
-                    .text_color(theme.secondary_text)
-                    .into_any_element()
-            }
-        };
+        let icon = extension_icon(extension.icon.clone(), theme);
         let open = extension.id.clone();
         let menu = extension.id.clone();
         let customizing = self.bars.customizing;

@@ -4,16 +4,15 @@
 
 use std::sync::Arc;
 
-use gpui::{AnyElement, Context, FontWeight, Pixels, RenderImage, SharedString, Window, div, img, prelude::*, px, svg};
+use gpui::{AnyElement, Context, FontWeight, Pixels, RenderImage, SharedString, Window, div, prelude::*, px};
 
-use super::BrowserWindow;
+use super::{BrowserWindow, site_toolbar};
 use crate::{
     engine::PageId,
     platform::PageSurface,
     ui::{
         chrome_button::{ButtonStyle, PressEffect, chrome_button},
         motion::{Animated, Curve},
-        symbols::{Weight, symbol},
         theme::{self, Theme},
     },
 };
@@ -24,12 +23,33 @@ const MIN_WIDTH: f32 = 280.;
 const MAX_WIDTH: f32 = 560.;
 /// Between the page's frame and the panel (`sidebarOuterPadding`).
 const GAP: f32 = 8.;
-const HEADER_HEIGHT: f32 = 32.;
-const HEADER_PADDING: f32 = 10.;
-const ICON_SIZE: f32 = 16.;
-// Keep the close glyph and the extension icon equally inset, including the larger hit target.
-const CLOSE_SIZE: f32 = 28.;
-const CLOSE_INSET: f32 = HEADER_PADDING + (ICON_SIZE - CLOSE_SIZE) / 2.;
+/// The OpenArc toolbar leaves a gap before the card. A page-style header sits inside it.
+struct PanelHeader {
+    top: Pixels,
+    height: Pixels,
+    page_top: Pixels,
+    detached: bool,
+}
+
+impl PanelHeader {
+    fn new(content_edge: Pixels, toolbar_top: Option<Pixels>) -> Self {
+        if let Some(top) = toolbar_top {
+            Self {
+                top,
+                height: site_toolbar::BAR_HEIGHT,
+                page_top: top + site_toolbar::BAR_HEIGHT + site_toolbar::BAR_GAP,
+                detached: true,
+            }
+        } else {
+            Self {
+                top: content_edge,
+                height: site_toolbar::PAGE_BAR_HEIGHT,
+                page_top: content_edge + site_toolbar::PAGE_BAR_HEIGHT,
+                detached: false,
+            }
+        }
+    }
+}
 
 pub(super) struct ExtensionSidePanel {
     extension_id: String,
@@ -74,6 +94,11 @@ impl Default for SidePanels {
 }
 
 impl BrowserWindow {
+    fn panel_header(&self) -> PanelHeader {
+        let toolbar_top = (self.shows_site_toolbar() && !self.page_toolbar()).then(|| self.bars_top());
+        PanelHeader::new(self.content_edge(), toolbar_top)
+    }
+
     pub(super) fn side_panel_reserve(&self) -> Pixels {
         let panels = &self.side_panels;
         px(panels.width + GAP) * panels.shown.value().clamp(0., 1.)
@@ -145,7 +170,7 @@ impl BrowserWindow {
         }
         self.close_side_panel_page();
         let Ok(surface) = PageSurface::new(window, cx, |_| {}) else { return };
-        let height = window.viewport_size().height - self.content_edge() * 2. - px(HEADER_HEIGHT);
+        let height = window.viewport_size().height - self.content_edge() - self.panel_header().page_top;
         // SAFETY: the surface's handle is live while the surface is, which the panel keeps.
         let Some(page) = (unsafe {
             let width = self.side_panels.width as i32;
@@ -244,11 +269,10 @@ impl BrowserWindow {
     }
 
     /// The panel and its handle sit across from the tabs, inside the chat panel.
-    /// `corners`: the frame colors behind its bottom right and bottom left corners.
+    /// `corners`: the frame colors beside the panel at the top and bottom.
     pub(super) fn render_side_panel(
         &mut self,
         page_edge: Pixels,
-        top: Pixels,
         bottom: Pixels,
         corners: [gpui::Rgba; 2],
         theme: &Theme,
@@ -274,28 +298,18 @@ impl BrowserWindow {
         let (left, edge_left) = panel_positions(page_edge, width, self.sidebar_on_right);
         let opacity = progress.clamp(0., 1.);
         panel.surface.set_alpha(opacity);
+        let PanelHeader { top, height: header_height, page_top, detached } = self.panel_header();
         let height = (bottom - top).max(px(0.));
         let background = panel.color.map_or(theme.content_background, |color| gpui::rgb(color & 0xffffff));
         let header_theme;
-        let header = match panel.color {
+        let header = match panel.color.filter(|_| !detached) {
             Some(color) => {
                 header_theme = if color & 0x1000000 != 0 { Theme::dark() } else { Theme::light() };
                 &header_theme
             }
             None => theme,
         };
-        let icon = match &panel.icon {
-            Some(image) => img(image.clone()).size(px(ICON_SIZE)).into_any_element(),
-            None => {
-                let symbol = symbol("puzzlepiece.extension", ICON_SIZE, Weight::Medium);
-                svg()
-                    .path(symbol.path)
-                    .w(symbol.size.width)
-                    .h(symbol.size.height)
-                    .text_color(header.primary_text)
-                    .into_any_element()
-            }
-        };
+        let icon = site_toolbar::extension_icon(panel.icon.clone(), header);
         let close_style = ButtonStyle::chrome(header);
         let close = chrome_button(
             "browser.extension-panel.close",
@@ -311,13 +325,15 @@ impl BrowserWindow {
         .accessibility_id("browser.extension-panel.close")
         .aria_label(crate::ui::settings::strings::t("browser.extensions.close_side_panel"))
         .on_click(cx.listener(|this, _, _, cx| this.close_extension_side_panel(cx)));
-        let page_height = (height - px(HEADER_HEIGHT)).max(px(0.));
-        // The native page meets the header flush. Only the outside of the whole panel rounds.
+        let page_height = (bottom - page_top).max(px(0.));
+        // The integrated header meets the page flush. A standalone page rounds all four corners.
+        let radius = if detached { theme::CONTENT_RADIUS } else { px(0.) };
         panel.surface.set_corner_radii(
             gpui::Corners {
+                top_left: radius,
+                top_right: radius,
                 bottom_left: theme::CONTENT_RADIUS,
                 bottom_right: theme::CONTENT_RADIUS,
-                ..Default::default()
             },
             cx,
         );
@@ -333,53 +349,50 @@ impl BrowserWindow {
                 .w(px(width))
                 .h(height)
                 .opacity(opacity)
-                .bg(background)
-                .rounded(theme::CONTENT_RADIUS)
+                .when(!detached, |card| card.bg(background).rounded(theme::CONTENT_RADIUS))
                 .overflow_hidden()
                 .child(
                     div()
-                        .absolute()
-                        .left(px(HEADER_PADDING))
-                        .top(px((HEADER_HEIGHT - ICON_SIZE) / 2.))
-                        .size(px(ICON_SIZE))
+                        .h(header_height)
+                        .px(px(site_toolbar::PADDING))
                         .flex()
                         .items_center()
-                        .justify_center()
-                        .child(icon),
-                )
-                .child(
-                    div()
-                        .absolute()
-                        .left(px(HEADER_PADDING + ICON_SIZE + 8.))
-                        .top(px((HEADER_HEIGHT - 16.) / 2.))
-                        .w(px((width - HEADER_PADDING - CLOSE_INSET - CLOSE_SIZE - ICON_SIZE - 16.).max(0.)))
-                        .h(px(16.))
-                        .text_size(px(12.5))
-                        .line_height(px(16.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(header.primary_text)
-                        .truncate()
-                        .child(panel.title.clone()),
-                )
-                .child(
-                    div()
-                        .absolute()
-                        .left(px(width - CLOSE_INSET - CLOSE_SIZE))
-                        .top(px((HEADER_HEIGHT - CLOSE_SIZE) / 2.))
-                        .child(close),
+                        .gap(px(site_toolbar::SPACING))
+                        .child(
+                            div()
+                                .size(theme::CHROME_BUTTON_SIZE)
+                                .flex_none()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(icon),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .text_size(site_toolbar::TITLE_SIZE)
+                                .line_height(site_toolbar::TITLE_LINE_HEIGHT)
+                                .when(!detached, |label| label.font_weight(FontWeight::MEDIUM))
+                                .text_color(header.primary_text)
+                                .truncate()
+                                .child(panel.title.clone()),
+                        )
+                        .child(close.flex_none()),
                 )
                 .child(
                     div()
                         .absolute()
                         .left_0()
-                        .top(px(HEADER_HEIGHT))
+                        .top(page_top - top)
+                        .when(detached, |page| page.bg(background).rounded(theme::CONTENT_RADIUS))
                         .w(px(width))
                         .h(page_height)
                         .child(panel.surface.element())
                         // The Mac surface clips its own corners. Elsewhere paint the frame over the page.
                         .when(!cfg!(target_os = "macos"), |page| {
-                            let clear = gpui::transparent_black().into();
-                            page.child(super::rounded_corners([clear, clear, corners[0], corners[1]]))
+                            let top = if detached { corners[0] } else { gpui::transparent_black().into() };
+                            page.child(super::rounded_corners([top, top, corners[1], corners[1]]))
                         }),
                 )
                 .into_any_element(),
@@ -496,8 +509,20 @@ fn dragged_width(start: f32, moved: Pixels) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{dragged_width, panel_positions};
+    use super::{PanelHeader, dragged_width, panel_positions};
     use gpui::px;
+
+    #[test]
+    fn only_a_detached_header_leaves_a_gap_above_the_extension() {
+        let above = PanelHeader::new(px(10.), Some(px(10.)));
+        assert_eq!(above.page_top, px(44.));
+        assert_eq!(above.page_top - above.top - above.height, px(6.));
+        let inside = PanelHeader::new(px(10.), None);
+        assert_eq!(inside.page_top, px(42.));
+        assert_eq!(inside.page_top, inside.top + inside.height);
+        let flush = PanelHeader::new(px(0.), Some(px(8.)));
+        assert_eq!(flush.page_top, px(42.));
+    }
 
     #[test]
     fn panel_is_between_the_page_and_outer_chat_on_either_side() {

@@ -3103,6 +3103,28 @@ class SmokeTest:
         def visible():
             return json.loads(self.instance.control("state"))["side_panel"]
 
+        shots = []
+
+        def check_header(label, detached):
+            # Sample away from the title and close button. The mint page starts at
+            # y=44 under the OpenArc toolbar, or continues through the header.
+            deadline = time.monotonic() + 5
+            while True:
+                time.sleep(0.35)
+                shot = self.shot(label, window["window_id"])
+                if not shot:
+                    raise CheckFailed("could not capture the extension panel")
+                width, _, pixel = read_png(Path(shot))
+                scale = width / window["bounds"]["width"]
+                header, gap, body = (pixel(width - round(80 * scale), round(y * scale)) for y in (26, 40, 50))
+                mint = body[1] > body[0] + 25 and body[2] > body[0] + 15
+                matching = [max(abs(a - b) for a, b in zip(sample, body)) <= 6 for sample in (header, gap)]
+                if mint and all(match != detached for match in matching):
+                    shots.append(shot)
+                    return
+                if time.monotonic() >= deadline:
+                    raise CheckFailed(f"unexpected panel colors in {label}: {header}, {gap}, {body}")
+
         before = set(self.copy_windows())
         self.instance.control(f"open-extension {extension}")
         popup = self.wait_new_window(before)
@@ -3115,8 +3137,18 @@ class SmokeTest:
         if not wait_until(lambda: popup["window_id"] not in self.copy_windows()
                           and not json.loads(self.instance.control("state"))["extension_popup"], 5):
             raise CheckFailed("window.close() left an empty extension window")
-        request("panel-mode")
+        # Localhost starts with the developer bar in place of either site toolbar.
+        # Toggling it reloads the page, so wait for the new content script.
+        def toggle_developer_bar():
+            self.instance.eval("document.documentElement.removeAttribute('data-smoke-tabs'); true", tab)
+            self.instance.control("action openarc::ToggleDeveloperMode")
+            if not wait_until(lambda: self.instance.eval(
+                    "document.documentElement.getAttribute('data-smoke-tabs')", tab), 8):
+                raise CheckFailed("the fixture did not reload after toggling developer mode")
+
+        toggle_developer_bar()
         try:
+            request("panel-mode")
             for attempt in range(2):
                 self.instance.eval("document.documentElement.removeAttribute('data-smoke-panel-ready'); true", tab)
                 result = self.instance.control(f"open-extension {extension}")
@@ -3126,27 +3158,30 @@ class SmokeTest:
                 if not visible():
                     raise CheckFailed("panel loaded outside the visible shell")
                 if attempt == 0:
-                    # Give the extension's theme time to settle. A point 80 pt from the right
-                    # edge is clear of the panel title, its close button and the fixture heading.
-                    time.sleep(0.65)
-                    shot = self.shot("extension-side-panel", window["window_id"])
-                    if not shot:
-                        raise CheckFailed("could not capture the extension panel")
-                    width, _, pixel = read_png(Path(shot))
-                    scale = width / window["bounds"]["width"]
-                    header, body = (pixel(width - round(80 * scale), round(y * scale)) for y in (26, 50))
-                    if (max(abs(a - b) for a, b in zip(header, body)) > 6
-                            or not (body[1] > body[0] + 25 and body[2] > body[0] + 15)):
-                        raise CheckFailed(f"expected a continuous mint panel, got header {header} and body {body}")
+                    check_header("extension-side-panel", False)
+                    self.instance.control("pref-flag browser.settings.openArcToolbar 1")
+                    try:
+                        self.instance.control("action openarc::ToggleSiteToolbar")
+                        check_header("extension-panel-toolbar", True)
+                        self.instance.control("pref-flag browser.settings.openArcToolbar 0")
+                        check_header("extension-panel-page-toolbar", False)
+                    finally:
+                        self.instance.control("pref-flag browser.settings.openArcToolbar 0")
+                        if json.loads(self.instance.control("state"))["toolbar"]:
+                            self.instance.control("action openarc::ToggleSiteToolbar")
                 self.instance.eval("document.documentElement.removeAttribute('data-smoke-panel-close'); true", tab)
                 request("panel-close")
                 if not wait_until(lambda: not visible(), 5):
                     raise CheckFailed("sidePanel.close left the panel open")
                 time.sleep(0.2)
         finally:
-            request("popup-mode")
+            try:
+                request("popup-mode")
+            finally:
+                toggle_developer_bar()
         return {"evidence": "The action opened the tab-specific URL twice. Each panel reached its tab "
-                            "and closed through chrome.sidePanel.close.", "screenshots": [shot]}
+                            "and closed through chrome.sidePanel.close. Only the OpenArc toolbar lifted the header "
+                            "above the panel.", "screenshots": shots}
 
     def check_extension_popup(self) -> dict:
         window = self.require_window()

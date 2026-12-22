@@ -5944,9 +5944,8 @@ impl Render for BrowserWindow {
                 } else {
                     self.render_side_panel(
                         if self.sidebar_on_right { content_left } else { content_left + content_width },
-                        self.content_edge(),
                         window.viewport_size().height - self.content_edge(),
-                        [corners[if self.sidebar_on_right { 3 } else { 2 }]; 2],
+                        if self.sidebar_on_right { [corners[0], corners[3]] } else { [corners[1], corners[2]] },
                         &theme,
                         window,
                         cx,

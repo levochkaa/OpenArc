@@ -1443,6 +1443,7 @@ The launcher, desktop library and engine hashes matched before and after the che
 | Action | Observed result |
 | --- | --- |
 | Press Claude 1.0.121 in the extensions menu with tabs on either side, then show chat | Claude's login screen opened between the page and chat. Header and content pixels matched, with four rounded outer corners. The close button left chat open. A signed-in conversation was not tested. |
+| Switch toolbar styles while Claude stays open | With the OpenArc toolbar visible the title and close button aligned with the toolbar and both cards started at 44 pt. With the toolbar hidden or styled by the page, the header joined the panel. Verified with tabs on both sides. Background sampling can lag the first paint. |
 | Reopen Claude, then select a different tab | The tab-specific panel closed. The manifest-only test extension stayed open across tabs and closed on a button press. |
 | Run `extension-side-panel` | A self-closing popup left no empty window. The worker set a per-tab URL, the panel messaged its tab and the worker closed it twice. The light fixture's header matched its page. |
 | Run `extension-popup` | Both openings reported the correct active tab and Escape closed the popup. No 1Password vault was unlocked. |
