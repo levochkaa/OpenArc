@@ -305,6 +305,12 @@ internal class WebPage(
     private fun updateHistory(view: WebView) =
         update { copy(canGoBack = view.canGoBack(), canGoForward = view.canGoForward()) }
 
+    fun clearHistory() {
+        val view = webView ?: return
+        view.clearHistory()
+        updateHistory(view)
+    }
+
     private fun updateTitle(view: WebView) {
         if (state.error != null) return
         // WebView names a page without a title by its address, which the browser shows already.
@@ -456,6 +462,7 @@ internal class WebPage(
             }
 
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
+            if (!isUserGesture && owner.engine.blocksPopups) return false
             val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
             transport.webView = owner.createPopup(this@WebPage)
             resultMsg.sendToTarget()

@@ -182,6 +182,8 @@ internal class WebViewPageEngine(val engine: WebViewEngine, val activity: Activi
 
     fun applyDarkMode() = pages.values.forEach { it.applyDarkMode() }
 
+    fun clearHistory() = pages.values.forEach { it.clearHistory() }
+
     fun clearCache() = pages.values.firstNotNullOfOrNull { it.webView }?.clearCache(true)
 
     // Questions

@@ -2,6 +2,7 @@ package com.levochkaa.openarc.engine.webview
 
 import android.app.Activity
 import android.content.Context
+import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.WebSettings
@@ -16,6 +17,8 @@ import com.levochkaa.openarc.engine.EngineDownloads
 import com.levochkaa.openarc.engine.EngineExtensions
 import com.levochkaa.openarc.engine.PageEngine
 import com.levochkaa.openarc.engine.PagePermission
+import com.levochkaa.openarc.engine.WebsiteData
+import com.levochkaa.openarc.engine.WebsiteDataKind
 import com.levochkaa.openarc.engine.page.PageScripts
 import com.levochkaa.openarc.engine.page.PageTexts
 
@@ -38,6 +41,8 @@ class WebViewEngine(
     internal var darkMode = AdaptiveDarkMode(false, emptySet())
         private set
     internal var allowsElementFullscreen = true
+        private set
+    internal var blocksPopups = true
         private set
     internal val userAgents by lazy { UserAgents(WebSettings.getDefaultUserAgent(this.context)) }
 
@@ -79,11 +84,40 @@ class WebViewEngine(
         allowsElementFullscreen = allowed
     }
 
-    override fun clearWebsiteData(completion: () -> Unit) {
+    override fun setPopupsBlocked(isOn: Boolean) {
+        blocksPopups = isOn
+    }
+
+    override fun clearWebsiteData(completion: () -> Unit) = clearWebsiteData(WebsiteDataKind.entries.toSet(), completion)
+
+    override fun clearWebsiteData(kinds: Set<WebsiteDataKind>, completion: () -> Unit) {
+        if (WebsiteDataKind.HISTORY in kinds) pageEngines.forEach { it.clearHistory() }
+        if (WebsiteDataKind.CACHE in kinds) pageEngines.forEach { it.clearCache() }
+        if (WebsiteDataKind.SITE_DATA !in kinds) return completion()
         GeolocationPermissions.getInstance().clearAll()
         WebStorage.getInstance().deleteAllData()
-        pageEngines.forEach { it.clearCache() }
         CookieManager.getInstance().removeAllCookies { completion() }
+    }
+
+    /** WebView names the sites with storage alone, not those with only cookies. */
+    override fun websiteData(completion: (List<WebsiteData>) -> Unit) = WebStorage.getInstance().getOrigins { origins ->
+        val hosts = origins.orEmpty().keys.mapNotNull { Uri.parse(it.toString()).host }.distinct()
+        completion(hosts.map { WebsiteData(it, setOf(WebsiteData.Kind.LOCAL_STORAGE)) })
+    }
+
+    override fun removeWebsiteData(host: String, completion: () -> Unit) = WebStorage.getInstance().getOrigins { origins ->
+        for (origin in origins.orEmpty().keys.map { it.toString() }) {
+            val known = Uri.parse(origin).host.orEmpty()
+            if (known == host || known.endsWith(".$host")) WebStorage.getInstance().deleteOrigin(origin)
+        }
+        val cookies = CookieManager.getInstance()
+        val url = "https://$host/"
+        for (name in cookies.getCookie(url).orEmpty().split(';').map { it.substringBefore('=').trim() }.filter(String::isNotEmpty)) {
+            // A cookie goes only with the domain it was set for, which is not told.
+            for (domain in listOf("", "; Domain=$host")) cookies.setCookie(url, "$name=; Max-Age=0; Path=/$domain")
+        }
+        cookies.flush()
+        completion()
     }
 
     override fun permissions(origin: String): Map<PagePermission, Boolean> = sitePermissions.of(origin)
