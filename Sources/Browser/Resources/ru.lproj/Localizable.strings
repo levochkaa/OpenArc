@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "Чтобы скопировать или изменить пароль, один раз подтвердите действие через Windows Hello или паролем Windows. Подтверждение действует, пока вы не уйдёте с этой вкладки.";
 "browser.settings.passwords.intro.linux" = "Пароли хранятся в системной связке ключей, которую открывает ваш вход в систему.";
 "browser.settings.passwords.profile" = "Профиль";
+"browser.settings.passkeys" = "Ключи доступа";
+"browser.settings.passkeys.chrome" = "Ключи доступа через Google Chrome";
+"browser.settings.passkeys.chrome.detail" = "Сайты запрашивают ключи доступа в небольшом окне Google Chrome: там доступны «Пароли» Apple и приложения вроде 1Password. Ключи, сохранённые в OpenArc, как и раньше, открываются здесь.";
+"browser.settings.passkeys.chrome.missing" = "Установите Google Chrome, чтобы пользоваться в OpenArc ключами доступа из «Паролей» Apple и приложений вроде 1Password.";
+"browser.settings.passkeys.get_chrome" = "Скачать Google Chrome";
+"browser.passkeys.keep_here.title" = "Сохранить ключ доступа для %@ в OpenArc?";
+"browser.passkeys.keep_here.message" = "В окне Google Chrome он не сохранён. Ключ доступа, сохранённый в OpenArc, остаётся на этом Mac и работает только в OpenArc.";
+"browser.passkeys.keep_here.action" = "Сохранить в OpenArc";
 "browser.settings.profile_settings.profile" = "Настройки для";
 "browser.settings.profile_settings.detail" = "У каждого профиля своя поисковая система, приложение для новых документов и папка загрузок.";
 "browser.settings.search" = "Поиск";

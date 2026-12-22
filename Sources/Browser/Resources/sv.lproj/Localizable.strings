@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "När du kopierar eller redigerar ett lösenord tillfrågas du om Windows Hello eller ditt Windows-lösenord en gång, tills du lämnar den här fliken.";
 "browser.settings.passwords.intro.linux" = "Lösenord sparas i systemets nyckelring, som låses upp när du loggar in.";
 "browser.settings.passwords.profile" = "Profil";
+"browser.settings.passkeys" = "Lösennycklar";
+"browser.settings.passkeys.chrome" = "Lösennycklar via Google Chrome";
+"browser.settings.passkeys.chrome.detail" = "Webbplatser ber om lösennycklar i ett litet Google Chrome-fönster, som kan använda Apple Lösenord och appar som 1Password. Lösennycklar som sparats i OpenArc öppnas fortfarande här.";
+"browser.settings.passkeys.chrome.missing" = "Installera Google Chrome för att använda lösennycklar från Apple Lösenord och appar som 1Password i OpenArc.";
+"browser.settings.passkeys.get_chrome" = "Hämta Google Chrome";
+"browser.passkeys.keep_here.title" = "Spara lösennyckeln för %@ i OpenArc?";
+"browser.passkeys.keep_here.message" = "Den sparades inte i Google Chrome-fönstret. En lösennyckel som sparas i OpenArc stannar på den här datorn och fungerar bara i OpenArc.";
+"browser.passkeys.keep_here.action" = "Spara i OpenArc";
 "browser.settings.profile_settings.profile" = "Inställningar för";
 "browser.settings.profile_settings.detail" = "Varje profil har sin egen sökmotor, ny dokumentapp och nedladdningsmapp.";
 "browser.settings.search" = "Sök";

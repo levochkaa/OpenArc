@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "عند نسخ كلمة مرور أو تحريرها، يُطلب منك Windows Hello أو كلمة مرور Windows مرة واحدة، إلى أن تغادر علامة التبويب هذه.";
 "browser.settings.passwords.intro.linux" = "تُحفظ كلمات المرور في حلقة مفاتيح النظام، التي تُفتح عند تسجيل دخولك.";
 "browser.settings.passwords.profile" = "الملف الشخصي";
+"browser.settings.passkeys" = "مفاتيح المرور";
+"browser.settings.passkeys.chrome" = "مفاتيح المرور عبر Google Chrome";
+"browser.settings.passkeys.chrome.detail" = "تطلب المواقع مفاتيح المرور في نافذة Google Chrome صغيرة يمكنها استخدام كلمات السر من Apple وتطبيقات مثل 1Password. تظل مفاتيح المرور المحفوظة في OpenArc تُفتح هنا.";
+"browser.settings.passkeys.chrome.missing" = "ثبّت Google Chrome لاستخدام مفاتيح المرور من كلمات السر من Apple وتطبيقات مثل 1Password في OpenArc.";
+"browser.settings.passkeys.get_chrome" = "الحصول على Google Chrome";
+"browser.passkeys.keep_here.title" = "هل تريد حفظ مفتاح المرور لـ %@ في OpenArc؟";
+"browser.passkeys.keep_here.message" = "لم يُحفظ في نافذة Google Chrome. يبقى مفتاح المرور المحفوظ في OpenArc على هذا الـ Mac ويعمل في OpenArc فقط.";
+"browser.passkeys.keep_here.action" = "حفظ في OpenArc";
 "browser.settings.profile_settings.profile" = "إعدادات الملف الشخصي";
 "browser.settings.profile_settings.detail" = "يحتوي كل ملف تعريف على محرك بحث خاص به وتطبيق مستندات جديد ومجلد تنزيل.";
 "browser.settings.search" = "بحث";

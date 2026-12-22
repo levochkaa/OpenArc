@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "การคัดลอกหรือแก้ไขรหัสผ่านจะขอ Windows Hello หรือรหัสผ่าน Windows ของคุณหนึ่งครั้ง จนกว่าคุณจะออกจากแท็บนี้";
 "browser.settings.passwords.intro.linux" = "รหัสผ่านจะถูกเก็บไว้ในพวงกุญแจของระบบ ซึ่งจะปลดล็อกเมื่อคุณลงชื่อเข้าใช้";
 "browser.settings.passwords.profile" = "โปรไฟล์";
+"browser.settings.passkeys" = "พาสคีย์";
+"browser.settings.passkeys.chrome" = "พาสคีย์ผ่าน Google Chrome";
+"browser.settings.passkeys.chrome.detail" = "เว็บไซต์จะขอพาสคีย์ในหน้าต่างเล็กของ Google Chrome ซึ่งใช้แอปรหัสผ่านของ Apple และแอปอย่าง 1Password ได้ พาสคีย์ที่บันทึกใน OpenArc ยังคงเปิดที่นี่";
+"browser.settings.passkeys.chrome.missing" = "ติดตั้ง Google Chrome เพื่อใช้พาสคีย์จากแอปรหัสผ่านของ Apple และแอปอย่าง 1Password ใน OpenArc";
+"browser.settings.passkeys.get_chrome" = "รับ Google Chrome";
+"browser.passkeys.keep_here.title" = "บันทึกพาสคีย์สำหรับ %@ ใน OpenArc หรือไม่";
+"browser.passkeys.keep_here.message" = "พาสคีย์ไม่ได้ถูกบันทึกในหน้าต่าง Google Chrome พาสคีย์ที่บันทึกใน OpenArc จะอยู่บน Mac เครื่องนี้และใช้ได้ใน OpenArc เท่านั้น";
+"browser.passkeys.keep_here.action" = "บันทึกใน OpenArc";
 "browser.settings.profile_settings.profile" = "การตั้งค่าสำหรับ";
 "browser.settings.profile_settings.detail" = "แต่ละโปรไฟล์มีเครื่องมือค้นหา แอพเอกสารใหม่ และโฟลเดอร์ดาวน์โหลดของตัวเอง";
 "browser.settings.search" = "การค้นหา";

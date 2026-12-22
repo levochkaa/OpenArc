@@ -300,6 +300,47 @@ fn row(login: SavedLogin, colors: &Colors, cx: &mut Context<SettingsWindow>) -> 
     )
 }
 
+/// Passkeys through Google Chrome (docs/passkeys.md): a switch, on by default, or without Google Chrome what it is
+/// for and a button to its page. None where the engine keeps passkeys to itself.
+#[cfg(target_os = "macos")]
+fn passkeys(colors: &Colors) -> Option<AnyElement> {
+    use super::prefs::key;
+    const ID: &str = "passkeys-through-chrome";
+    const TITLE: &str = "browser.settings.passkeys.chrome";
+    let chrome = crate::engine::engines()
+        .filter(|engines| engines.active() == crate::engine::switching::EngineKind::Chrome)
+        .and_then(|_| openarc_chrome::google_chrome_for_passkeys())?;
+    let row = if chrome {
+        super::toggle(
+            ID,
+            TITLE,
+            Some("browser.settings.passkeys.chrome.detail"),
+            key::PASSKEYS_THROUGH_CHROME,
+            true,
+            colors,
+            |_, _| openarc_chrome::update_passkeys(),
+        )
+    } else {
+        let get = controls::button(
+            "browser.settings.passkeys.get-chrome",
+            t("browser.settings.passkeys.get_chrome"),
+            true,
+            colors,
+            |_, cx| super::open_url("https://www.google.com/chrome/", cx),
+        );
+        let off = controls::switch(format!("browser.settings.{ID}"), t(TITLE), false, false, colors, |_, _, _| {});
+        controls::setting_row(
+            Some(ID),
+            t(TITLE),
+            Some(t("browser.settings.passkeys.chrome.missing")),
+            div().flex().flex_row().items_center().gap(px(10.)).child(get).child(off),
+            colors,
+        )
+        .into_any_element()
+    };
+    Some(controls::section(t("browser.settings.passkeys"), vec![row], colors).into_any_element())
+}
+
 /// The tab's intro: the Mac app's words on macOS, where it names Touch ID; what the system asks elsewhere, in the
 /// key's Windows and Linux texts.
 fn intro() -> String {
@@ -313,7 +354,10 @@ pub(super) fn render(
     cx: &mut Context<SettingsWindow>,
 ) -> Vec<AnyElement> {
     let profile = shown_profile(view);
-    let mut sections = vec![controls::text(intro(), 13., FontWeight::NORMAL, colors.secondary).into_any_element()];
+    let mut sections = Vec::new();
+    #[cfg(target_os = "macos")]
+    sections.extend(passkeys(colors));
+    sections.push(controls::text(intro(), 13., FontWeight::NORMAL, colors.secondary).into_any_element());
     let profiles = crate::profiles::profiles();
     if profiles.len() > 1 {
         let titles: Vec<String> = profiles

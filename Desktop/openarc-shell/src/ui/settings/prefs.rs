@@ -320,6 +320,8 @@ pub mod key {
     pub const LADYBIRD_ENGINE: &str = "BrowserLadybirdEngine";
     pub const MOVES_PROTECTED_VIDEO_TO_WEBKIT: &str = "browser.settings.opensStreamingSitesInWebKit";
     pub const PLAYS_PROTECTED_MEDIA_IN_CHROMIUM: &str = "browser.settings.playsProtectedMediaInChromium";
+    /// Pages' passkey requests go through Google Chrome, on until it is turned off (`BrowserGPUIPasskeys`).
+    pub const PASSKEYS_THROUGH_CHROME: &str = "browser.passkeys.throughChrome";
     pub const SITE_ENGINES: &str = "browser.settings.siteEngines";
     pub const SHORTCUT_OVERRIDES: &str = "browser.settings.shortcutOverrides";
     pub const PROTECTED_VIDEO_SITES: &str = "browser.settings.protectedVideoSites";

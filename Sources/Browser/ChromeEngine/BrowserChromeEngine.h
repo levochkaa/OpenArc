@@ -216,6 +216,9 @@ typedef void (^BrowserPrivateDownloadHandler)(NSDictionary<NSString *, id> *info
 /// Chrome is about to show the page's Developer Tools in `window`, a window of their own: the app docks it beside
 /// the page now, before it is on screen. Chrome then orders it in and gives it the keyboard.
 - (void)chromePage:(id)page willShowDevToolsWindow:(NSWindow *)window;
+/// The person chose "Use a different passkey" (`offersOtherPasskeys`); the page's request ends with NotAllowedError
+/// after this.
+- (void)chromePageDidChooseOtherPasskeys:(id)page;
 @end
 
 /// A Chrome engine page, as the layer makes it.
@@ -281,6 +284,12 @@ typedef void (^BrowserPrivateDownloadHandler)(NSDictionary<NSString *, id> *info
 /// Shares `page` (an engine page) in place of the tab this page shares now. NO when it shares no tab, or `page` is
 /// that tab or this page.
 - (BOOL)shareTabInstead:(id)page;
+/// Whether the page's profile keeps a passkey of the relying party: one of `credentialIDs`, or with none given any that
+/// signs in without a username. Asks the person nothing. The caller checks that the page may use `relyingParty`.
+- (BOOL)hasPasskeyForRelyingParty:(NSString *)relyingParty credentialIDs:(NSArray<NSData *> *)credentialIDs;
+/// The passkey sheets of the page's own requests offer "Use a different passkey", which the app then asks for
+/// (`chromePageDidChooseOtherPasskeys:`). Off again once it is chosen.
+@property(nonatomic) BOOL offersOtherPasskeys;
 @end
 
 /// The engine's entry points, as class methods of OpenArcChromeEngine in the framework.

@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "Kopiowanie lub edytowanie hasła wymaga jednokrotnego użycia Windows Hello lub podania hasła do systemu Windows, dopóki nie opuścisz tej karty.";
 "browser.settings.passwords.intro.linux" = "Hasła są przechowywane w systemowej bazie kluczy, którą odblokowuje Twoje logowanie.";
 "browser.settings.passwords.profile" = "Profil";
+"browser.settings.passkeys" = "Klucze dostępu";
+"browser.settings.passkeys.chrome" = "Klucze dostępu przez Google Chrome";
+"browser.settings.passkeys.chrome.detail" = "Witryny proszą o klucze dostępu w małym oknie Google Chrome, które może używać aplikacji Hasła firmy Apple i aplikacji takich jak 1Password. Klucze zachowane w OpenArc nadal otwierają się tutaj.";
+"browser.settings.passkeys.chrome.missing" = "Zainstaluj Google Chrome, aby używać w OpenArc kluczy dostępu z aplikacji Hasła firmy Apple i aplikacji takich jak 1Password.";
+"browser.settings.passkeys.get_chrome" = "Pobierz Google Chrome";
+"browser.passkeys.keep_here.title" = "Zachować klucz dostępu dla %@ w OpenArc?";
+"browser.passkeys.keep_here.message" = "Nie zachowano go w oknie Google Chrome. Klucz dostępu zachowany w OpenArc pozostaje na tym Macu i działa tylko w OpenArc.";
+"browser.passkeys.keep_here.action" = "Zachowaj w OpenArc";
 "browser.settings.profile_settings.profile" = "Ustawienia dla";
 "browser.settings.profile_settings.detail" = "Każdy profil ma własną wyszukiwarkę, nową aplikację do dokumentów i folder pobierania.";
 "browser.settings.search" = "Wyszukiwanie";

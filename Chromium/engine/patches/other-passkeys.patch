@@ -1,0 +1,155 @@
+diff --git a/chrome/browser/webauthn/authenticator_request_dialog_controller.cc b/chrome/browser/webauthn/authenticator_request_dialog_controller.cc
+index 530d820..82db293 100644
+--- a/chrome/browser/webauthn/authenticator_request_dialog_controller.cc
++++ b/chrome/browser/webauthn/authenticator_request_dialog_controller.cc
+@@ -38,6 +38,7 @@
+ #include "build/build_config.h"
+ #include "build/buildflag.h"
+ #include "chrome/app/vector_icons/vector_icons.h"
++#include "chrome/browser/openarc_engine_hooks.h"
+ #include "chrome/browser/password_manager/chrome_webauthn_credentials_delegate.h"
+ #include "chrome/browser/password_manager/chrome_webauthn_credentials_delegate_factory.h"
+ #include "chrome/browser/profiles/profile.h"
+@@ -146,6 +147,12 @@ std::u16string GetTransportDescription(AuthenticatorTransport transport) {
+   if (!msg_id) {
+     return std::u16string();
+   }
++#if BUILDFLAG(IS_MAC)
++  // OpenArc: this browser's own passkeys carry its name, not Google Chrome's.
++  if (msg_id == IDS_WEBAUTHN_YOUR_CHROME_PROFILE) {
++    return openarc::NamedOpenArc(l10n_util::GetStringUTF16(msg_id));
++  }
++#endif
+   return l10n_util::GetStringUTF16(msg_id);
+ }
+ 
+@@ -237,6 +244,13 @@ int SourcePriority(AuthenticatorType source) {
+   }
+ }
+ 
++// OpenArc: whether the app can answer `frame`'s request with passkeys kept
++// elsewhere, so the UI offers them beside this browser's own.
++bool OffersOtherPasskeys(content::RenderFrameHost* frame) {
++  return frame && openarc::g_other_passkeys &&
++         openarc::g_other_passkeys(*frame, /*chosen=*/false);
++}
++
+ // Returns the ID of a string and authenticator transport to label a button that
+ // triggers the Windows native WebAuthn API, or std::nullopt if the button
+ // should not be shown. The transport represents the option Windows will prefer
+@@ -516,6 +530,12 @@ void AuthenticatorRequestDialogController::StartOver() {
+   if (!render_frame_host) {
+     return;
+   }
++  // OpenArc: "Use a different passkey" beside this browser's only one.
++  if (model_->step() == Step::kSelectPriorityMechanism &&
++      OffersOtherPasskeys(render_frame_host)) {
++    StartOtherPasskeys();
++    return;
++  }
+   PrefService* pref_service =
+       Profile::FromBrowserContext(render_frame_host->GetBrowserContext())
+           ->GetOriginalProfile()
+@@ -891,6 +911,26 @@ void AuthenticatorRequestDialogController::
+       if (transport_availability_.has_platform_authenticator_credential ==
+           device::FidoRequestHandlerBase::RecognizedCredential::
+               kHasRecognizedCredential) {
++        // OpenArc: the system's Touch ID prompt has no room for the app's other
++        // passkeys, so show this browser's first.
++        if (OffersOtherPasskeys(MaybeGetRenderFrameHost())) {
++          std::optional<size_t> only_credential;
++          size_t credentials = 0;
++          for (size_t i = 0; i < model_->mechanisms.size(); ++i) {
++            if (std::holds_alternative<Mechanism::Credential>(
++                    model_->mechanisms[i].type)) {
++              only_credential = i;
++              ++credentials;
++            }
++          }
++          if (credentials == 1) {
++            model_->priority_mechanism_index = only_credential;
++            SetCurrentStep(Step::kSelectPriorityMechanism);
++          } else {
++            SetCurrentStep(Step::kMechanismSelection);
++          }
++          return;
++        }
+         ephemeral_state_.did_invoke_platform_despite_no_priority_mechanism_ =
+             true;
+         if (transport_availability_.has_win_native_api_authenticator) {
+@@ -1823,6 +1863,14 @@ void AuthenticatorRequestDialogController::StartICloudKeychain() {
+       AuthenticatorType::kICloudKeychain);
+ }
+ 
++void AuthenticatorRequestDialogController::StartOtherPasskeys() {
++  if (content::RenderFrameHost* frame = MaybeGetRenderFrameHost();
++      frame && openarc::g_other_passkeys) {
++    openarc::g_other_passkeys(*frame, /*chosen=*/true);
++  }
++  CancelAuthenticatorRequest();
++}
++
+ void AuthenticatorRequestDialogController::StartEnclave() {
+   model_->OnGPMCreationSelected();
+ }
+@@ -2133,6 +2181,23 @@ void AuthenticatorRequestDialogController::PopulateMechanisms() {
+     AddWindowsButton(windows_button_label->first, windows_button_label->second);
+   }
+ 
++  // OpenArc: the passkeys the app can ask for elsewhere, listed as iCloud
++  // Keychain's are where Chrome may not enumerate them.
++  if (is_get_assertion && ui_presentation() == UIPresentation::kModal &&
++      std::ranges::any_of(transport_availability_.recognized_credentials,
++                          [](const auto& cred) {
++                            return cred.source == AuthenticatorType::kTouchID;
++                          }) &&
++      OffersOtherPasskeys(MaybeGetRenderFrameHost())) {
++    model_->mechanisms.emplace_back(
++        Mechanism::ICloudKeychain(),
++        l10n_util::GetStringUTF16(IDS_WEBAUTHN_USE_A_DIFFERENT_PASSKEY),
++        GetCredentialIcon(AuthenticatorType::kTouchID),
++        base::BindRepeating(
++            &AuthenticatorRequestDialogController::StartOtherPasskeys,
++            base::Unretained(this)));
++  }
++
+   model_->mechanisms = webauthn::sorting::SortMechanisms(
+       std::move(model_->mechanisms), ui_presentation());
+ }
+diff --git a/chrome/browser/webauthn/authenticator_request_dialog_controller.h b/chrome/browser/webauthn/authenticator_request_dialog_controller.h
+index 7331522..17a5732 100644
+--- a/chrome/browser/webauthn/authenticator_request_dialog_controller.h
++++ b/chrome/browser/webauthn/authenticator_request_dialog_controller.h
+@@ -395,6 +395,9 @@ class AuthenticatorRequestDialogController
+   void StartWinNativeApi();
+ 
+   void StartICloudKeychain();
++  // OpenArc: ends the request and hands it to the app, which asks through another
++  // browser's passkeys.
++  void StartOtherPasskeys();
+   void StartEnclave();
+ 
+   // Triggers gaia account reauth to restore sync to working order.
+diff --git a/chrome/browser/webauthn/authenticator_request_dialog_model.cc b/chrome/browser/webauthn/authenticator_request_dialog_model.cc
+index 96e0814..1e72dfc 100644
+--- a/chrome/browser/webauthn/authenticator_request_dialog_model.cc
++++ b/chrome/browser/webauthn/authenticator_request_dialog_model.cc
+@@ -15,6 +15,7 @@
+ #include "base/observer_list.h"
+ #include "base/strings/string_number_conversions.h"
+ #include "base/strings/utf_string_conversions.h"
++#include "chrome/browser/openarc_engine_hooks.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/signin/identity_manager_factory.h"
+ #include "chrome/browser/ui/webauthn/authenticator_request_dialog_view_controller.h"
+@@ -131,6 +132,10 @@ std::u16string AuthenticatorRequestDialogModel::GetMechanismDescription(
+     default:
+       message = IDS_PASSWORD_MANAGER_USE_GENERIC_DEVICE;
+   }
++  // OpenArc: this browser's own passkeys carry its name, not Google Chrome's.
++  if (cred.source == device::AuthenticatorType::kTouchID) {
++    return openarc::NamedOpenArc(l10n_util::GetStringUTF16(message));
++  }
+   return l10n_util::GetStringUTF16(message);
+ }
+ 

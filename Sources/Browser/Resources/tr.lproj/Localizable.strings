@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "Bir şifreyi kopyalamak veya düzenlemek için, bu sekmeden ayrılana kadar bir kez Windows Hello veya Windows şifreniz istenir.";
 "browser.settings.passwords.intro.linux" = "Şifreler, oturum açtığınızda kilidi açılan sistem anahtarlığınızda saklanır.";
 "browser.settings.passwords.profile" = "Profil";
+"browser.settings.passkeys" = "Geçiş Anahtarları";
+"browser.settings.passkeys.chrome" = "Google Chrome Üzerinden Geçiş Anahtarları";
+"browser.settings.passkeys.chrome.detail" = "Siteler geçiş anahtarlarını, Apple Parolalar’ı ve 1Password gibi uygulamaları kullanabilen küçük bir Google Chrome penceresinde ister. OpenArc’a kaydedilen geçiş anahtarları yine burada açılır.";
+"browser.settings.passkeys.chrome.missing" = "Apple Parolalar’daki ve 1Password gibi uygulamalardaki geçiş anahtarlarını OpenArc’ta kullanmak için Google Chrome’u yükleyin.";
+"browser.settings.passkeys.get_chrome" = "Google Chrome’u Edinin";
+"browser.passkeys.keep_here.title" = "%@ geçiş anahtarı OpenArc’a kaydedilsin mi?";
+"browser.passkeys.keep_here.message" = "Google Chrome penceresinde kaydedilmedi. OpenArc’a kaydedilen geçiş anahtarı bu Mac’te kalır ve yalnızca OpenArc’ta çalışır.";
+"browser.passkeys.keep_here.action" = "OpenArc’a Kaydet";
 "browser.settings.profile_settings.profile" = "Şunun için ayarlar:";
 "browser.settings.profile_settings.detail" = "Her profilin kendi arama motoru, yeni belgeler uygulaması ve indirme klasörü vardır.";
 "browser.settings.search" = "Arama";

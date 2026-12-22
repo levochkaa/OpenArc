@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "复制或编辑密码时会要求进行一次 Windows Hello 验证或输入您的 Windows 密码，直到您离开此选项卡。";
 "browser.settings.passwords.intro.linux" = "密码保存在系统的密钥环中，您登录后密钥环即会解锁。";
 "browser.settings.passwords.profile" = "配置文件";
+"browser.settings.passkeys" = "通行密钥";
+"browser.settings.passkeys.chrome" = "通过 Google Chrome 使用通行密钥";
+"browser.settings.passkeys.chrome.detail" = "网站会在小型 Google Chrome 窗口中请求通行密钥，该窗口可使用 Apple“密码”和 1Password 等 App。存储在 OpenArc 中的通行密钥仍在此处打开。";
+"browser.settings.passkeys.chrome.missing" = "安装 Google Chrome，即可在 OpenArc 中使用 Apple“密码”和 1Password 等 App 中的通行密钥。";
+"browser.settings.passkeys.get_chrome" = "获取 Google Chrome";
+"browser.passkeys.keep_here.title" = "要将“%@”的通行密钥存储到 OpenArc 吗？";
+"browser.passkeys.keep_here.message" = "它未在 Google Chrome 窗口中存储。存储在 OpenArc 中的通行密钥会保留在这台 Mac 上，且仅可在 OpenArc 中使用。";
+"browser.passkeys.keep_here.action" = "存储到 OpenArc";
 "browser.settings.profile_settings.profile" = "设置对象";
 "browser.settings.profile_settings.detail" = "每个配置文件都有自己的搜索引擎、新文档应用程序和下载文件夹。";
 "browser.settings.search" = "搜索";

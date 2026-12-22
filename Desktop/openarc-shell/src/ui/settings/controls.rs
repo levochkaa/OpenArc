@@ -215,6 +215,7 @@ pub fn badge_of(id: &str) -> Option<(&'static str, SystemColor)> {
         "picture-in-picture" => ("pip.fill", Purple),
         "streaming-in-webkit" => ("play.tv.fill", Red),
         "fairplay-in-chromium" => ("lock.shield.fill", Indigo),
+        "passkeys-through-chrome" => ("key", Blue),
         "site-engines-reset" => ("arrow.uturn.backward", Gray),
         "share-theme-with-websites" => ("paintpalette.fill", Purple),
         "agent-access" => ("terminal.fill", Gray),

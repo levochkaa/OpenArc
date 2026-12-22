@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "Når du kopierer eller redigerer en adgangskode, bliver du bedt om Windows Hello eller din Windows-adgangskode én gang, indtil du forlader denne fane.";
 "browser.settings.passwords.intro.linux" = "Adgangskoder opbevares i systemets nøglering, som låses op, når du logger ind.";
 "browser.settings.passwords.profile" = "Profil";
+"browser.settings.passkeys" = "Adgangsnøgler";
+"browser.settings.passkeys.chrome" = "Adgangsnøgler via Google Chrome";
+"browser.settings.passkeys.chrome.detail" = "Websteder beder om adgangsnøgler i et lille Google Chrome-vindue, som kan bruge Apple Adgangskoder og apps som 1Password. Adgangsnøgler gemt i OpenArc åbnes stadig her.";
+"browser.settings.passkeys.chrome.missing" = "Installer Google Chrome for at bruge adgangsnøgler fra Apple Adgangskoder og apps som 1Password i OpenArc.";
+"browser.settings.passkeys.get_chrome" = "Hent Google Chrome";
+"browser.passkeys.keep_here.title" = "Gem adgangsnøglen til %@ i OpenArc?";
+"browser.passkeys.keep_here.message" = "Den blev ikke gemt i Google Chrome-vinduet. En adgangsnøgle gemt i OpenArc bliver på denne Mac og virker kun i OpenArc.";
+"browser.passkeys.keep_here.action" = "Gem i OpenArc";
 "browser.settings.profile_settings.profile" = "Indstillinger for";
 "browser.settings.profile_settings.detail" = "Hver profil har sin egen søgemaskine, ny dokumentapp og downloadmappe.";
 "browser.settings.search" = "Søg";

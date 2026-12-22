@@ -17,6 +17,8 @@ form-history.patch
 mac-key-events.patch
 tpm-metrics-off.patch
 passkey-configured-cached.patch
+# The passkey sheets offer the ones the app can ask for elsewhere (docs/passkeys.md).
+other-passkeys.patch mac
 page-dialogs-foremost.patch
 private-profile-last-browser.patch
 no-page-discards.patch

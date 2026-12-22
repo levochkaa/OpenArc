@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "Jelszó másolásához vagy szerkesztéséhez egyszer Windows Hello-azonosítás vagy a Windows-jelszava szükséges; ez addig érvényes, amíg el nem hagyja ezt a lapot.";
 "browser.settings.passwords.intro.linux" = "A jelszavakat a rendszer kulcstartója őrzi, amelyet a bejelentkezése old fel.";
 "browser.settings.passwords.profile" = "Profil";
+"browser.settings.passkeys" = "Azonosítókulcsok";
+"browser.settings.passkeys.chrome" = "Azonosítókulcsok a Google Chrome-on keresztül";
+"browser.settings.passkeys.chrome.detail" = "A webhelyek egy kis Google Chrome-ablakban kérik az azonosítókulcsokat, amely használhatja az Apple Jelszavakat és az olyan appokat, mint az 1Password. Az OpenArcban mentett kulcsok továbbra is itt nyílnak meg.";
+"browser.settings.passkeys.chrome.missing" = "Telepítse a Google Chrome-ot, hogy az OpenArcban használhassa az Apple Jelszavak és az olyan appok azonosítókulcsait, mint az 1Password.";
+"browser.settings.passkeys.get_chrome" = "Google Chrome letöltése";
+"browser.passkeys.keep_here.title" = "Menti a(z) %@ azonosítókulcsát az OpenArcban?";
+"browser.passkeys.keep_here.message" = "A Google Chrome ablakában nem lett mentve. Az OpenArcban mentett azonosítókulcs ezen a Macen marad, és csak az OpenArcban működik.";
+"browser.passkeys.keep_here.action" = "Mentés az OpenArcban";
 "browser.settings.profile_settings.profile" = "Beállítások a következőhöz:";
 "browser.settings.profile_settings.detail" = "Minden profilnak saját keresőmotorja, új dokumentumalkalmazása és letöltési mappája van.";
 "browser.settings.search" = "Keresés";

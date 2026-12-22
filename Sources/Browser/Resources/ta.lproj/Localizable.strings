@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "கடவுச்சொல்லை நகலெடுக்கும்போது அல்லது திருத்தும்போது, இந்தத் தாவலை விட்டு வெளியேறும் வரை ஒருமுறை மட்டும் Windows Hello அல்லது உங்கள் Windows கடவுச்சொல் கேட்கப்படும்.";
 "browser.settings.passwords.intro.linux" = "கடவுச்சொற்கள் உங்கள் சிஸ்டத்தின் கீரிங்கில் வைக்கப்படுகின்றன; நீங்கள் உள்நுழையும்போது அது திறக்கப்படும்.";
 "browser.settings.passwords.profile" = "சுயவிவரம்";
+"browser.settings.passkeys" = "பாஸ்கீகள்";
+"browser.settings.passkeys.chrome" = "Google Chrome வழியாக பாஸ்கீகள்";
+"browser.settings.passkeys.chrome.detail" = "தளங்கள் சிறிய Google Chrome சாளரத்தில் பாஸ்கீகளைக் கேட்கும்; அது Apple கடவுச்சொற்களையும் 1Password போன்ற செயலிகளையும் பயன்படுத்த முடியும். OpenArc-இல் சேமித்த பாஸ்கீகள் இங்கேயே திறக்கும்.";
+"browser.settings.passkeys.chrome.missing" = "OpenArc-இல் Apple கடவுச்சொற்கள் மற்றும் 1Password போன்ற செயலிகளின் பாஸ்கீகளைப் பயன்படுத்த Google Chrome-ஐ நிறுவவும்.";
+"browser.settings.passkeys.get_chrome" = "Google Chrome-ஐப் பெறுக";
+"browser.passkeys.keep_here.title" = "%@ க்கான பாஸ்கீயை OpenArc-இல் சேமிக்கவா?";
+"browser.passkeys.keep_here.message" = "இது Google Chrome சாளரத்தில் சேமிக்கப்படவில்லை. OpenArc-இல் சேமித்த பாஸ்கீ இந்த Mac-இல் மட்டுமே இருக்கும், OpenArc-இல் மட்டுமே செயல்படும்.";
+"browser.passkeys.keep_here.action" = "OpenArc-இல் சேமி";
 "browser.settings.profile_settings.profile" = "இதற்கான அமைப்புகள்";
 "browser.settings.profile_settings.detail" = "ஒவ்வொரு சுயவிவரத்திற்கும் அதன் சொந்த தேடுபொறி, புதிய ஆவணங்கள் பயன்பாடு மற்றும் பதிவிறக்க கோப்புறை உள்ளது.";
 "browser.settings.search" = "தேடல்";

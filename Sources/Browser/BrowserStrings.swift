@@ -1205,6 +1205,16 @@ enum BrowserStrings {
         comment: "Button: make the browser used before the trial the default again.",
     ) }
 
+    static var passkeyKeepHereMessage: String { BrowserAppLanguage.localized(
+        "browser.passkeys.keep_here.message",
+        comment: "Text under the question whether OpenArc should save the new passkey itself.",
+    ) }
+
+    static var passkeyKeepHereAction: String { BrowserAppLanguage.localized(
+        "browser.passkeys.keep_here.action",
+        comment: "Button: save the new passkey in OpenArc.",
+    ) }
+
     static var defaultBrowserLostTitle: String { BrowserAppLanguage.localized(
         "browser.default_browser.lost.title",
         comment: "Notice shown when another browser became the default in OpenArc's place.",
@@ -1352,6 +1362,13 @@ enum BrowserStrings {
         "browser.boost.cancel",
         comment: "Rename and delete dialog button.",
     ) }
+
+    static func passkeyKeepHereTitle(_ site: String) -> String {
+        String(format: BrowserAppLanguage.localized(
+            "browser.passkeys.keep_here.title",
+            comment: "Question after Google Chrome's window was closed without saving a new passkey. %@ is the site.",
+        ), site)
+    }
 
     static func agentConsentTitle(_ caller: String) -> String {
         String(

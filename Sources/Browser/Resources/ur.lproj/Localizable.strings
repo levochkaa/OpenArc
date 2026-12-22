@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "پاس ورڈ کاپی کرنے یا اس میں ترمیم کرنے پر ایک بار Windows Hello یا آپ کا Windows پاس ورڈ مانگا جاتا ہے، جب تک آپ یہ ٹیب نہیں چھوڑتے۔";
 "browser.settings.passwords.intro.linux" = "پاس ورڈز آپ کے سسٹم کی کی رنگ میں رکھے جاتے ہیں، جو آپ کے سائن ان سے کھلتی ہے۔";
 "browser.settings.passwords.profile" = "پروفائل";
+"browser.settings.passkeys" = "پاس کیز";
+"browser.settings.passkeys.chrome" = "Google Chrome کے ذریعے پاس کیز";
+"browser.settings.passkeys.chrome.detail" = "سائٹس Google Chrome کی ایک چھوٹی ونڈو میں پاس کیز مانگتی ہیں، جو Apple Passwords اور 1Password جیسی ایپس استعمال کر سکتی ہے۔ OpenArc میں محفوظ پاس کیز اب بھی یہیں کھلتی ہیں۔";
+"browser.settings.passkeys.chrome.missing" = "OpenArc میں Apple Passwords اور 1Password جیسی ایپس کی پاس کیز استعمال کرنے کے لیے Google Chrome انسٹال کریں۔";
+"browser.settings.passkeys.get_chrome" = "Google Chrome حاصل کریں";
+"browser.passkeys.keep_here.title" = "%@ کی پاس کی OpenArc میں محفوظ کریں؟";
+"browser.passkeys.keep_here.message" = "یہ Google Chrome کی ونڈو میں محفوظ نہیں ہوئی۔ OpenArc میں محفوظ پاس کی اسی Mac پر رہتی ہے اور صرف OpenArc میں کام کرتی ہے۔";
+"browser.passkeys.keep_here.action" = "OpenArc میں محفوظ کریں";
 "browser.settings.profile_settings.profile" = "پروفائل کی ترتیبات";
 "browser.settings.profile_settings.detail" = "ہر پروفائل کا اپنا سرچ انجن، نئی دستاویزات ایپ اور ڈاؤن لوڈ فولڈر ہوتا ہے۔";
 "browser.settings.search" = "تلاش";

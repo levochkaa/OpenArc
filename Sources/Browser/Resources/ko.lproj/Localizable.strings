@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "비밀번호를 복사하거나 편집하면 이 탭을 떠날 때까지 Windows Hello 또는 Windows 비밀번호를 한 번 요청합니다.";
 "browser.settings.passwords.intro.linux" = "비밀번호는 시스템 키링에 보관되며, 로그인하면 키링의 잠금이 해제됩니다.";
 "browser.settings.passwords.profile" = "프로필";
+"browser.settings.passkeys" = "패스키";
+"browser.settings.passkeys.chrome" = "Google Chrome을 통한 패스키";
+"browser.settings.passkeys.chrome.detail" = "사이트가 작은 Google Chrome 윈도우에서 패스키를 요청하며, 여기에서 Apple 암호 앱과 1Password 같은 앱을 사용할 수 있습니다. OpenArc에 저장한 패스키는 계속 여기에서 열립니다.";
+"browser.settings.passkeys.chrome.missing" = "OpenArc에서 Apple 암호 앱과 1Password 같은 앱의 패스키를 사용하려면 Google Chrome을 설치하십시오.";
+"browser.settings.passkeys.get_chrome" = "Google Chrome 받기";
+"browser.passkeys.keep_here.title" = "%@의 패스키를 OpenArc에 저장하겠습니까?";
+"browser.passkeys.keep_here.message" = "Google Chrome 윈도우에서 저장되지 않았습니다. OpenArc에 저장한 패스키는 이 Mac에 남으며 OpenArc에서만 작동합니다.";
+"browser.passkeys.keep_here.action" = "OpenArc에 저장";
 "browser.settings.profile_settings.profile" = "설정 대상";
 "browser.settings.profile_settings.detail" = "각 프로필에는 자체 검색 엔진, 새 문서 앱 및 다운로드 폴더가 있습니다.";
 "browser.settings.search" = "검색";

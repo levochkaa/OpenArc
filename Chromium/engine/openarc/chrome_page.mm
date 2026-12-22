@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "base/apple/foundation_util.h"
 #include "base/functional/bind.h"
 #include "base/json/json_writer.h"
 #include "base/memory/raw_ptr.h"
@@ -59,6 +60,7 @@
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "chrome/browser/webdata_services/web_data_service_factory.h"
 #include "chrome/browser/webauthn/chrome_authenticator_request_delegate_mac.h"
+#include "chrome/browser/webauthn/chrome_web_authentication_delegate.h"
 #include "chrome/common/chrome_constants.h"
 #include "chrome/common/chrome_isolated_world_ids.h"
 #include "components/autofill/core/browser/openarc_autofill_hooks.h"
@@ -104,6 +106,8 @@
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "content/public/common/isolated_world_ids.h"
+#include "device/fido/mac/credential_store.h"
+#include "device/fido/public/public_key_credential_descriptor.h"
 #include "net/cert/x509_certificate.h"
 #include "net/cert/x509_util.h"
 #include "net/cookies/canonical_cookie.h"
@@ -1394,6 +1398,27 @@ void SetDevToolsDockSide(NSInteger side) {
   });
 }
 
+namespace {
+
+// openarc_engine_hooks.h's g_other_passkeys. The scripts that hand requests to the app run in main frames only.
+bool OtherPasskeys(content::RenderFrameHost& frame, bool chosen) {
+  content::WebContents* contents = content::WebContents::FromRenderFrameHost(&frame);
+  OpenArcChromePage* page = contents ? PageFor(contents) : nil;
+  if (!page.offersOtherPasskeys || frame.GetParentOrOuterDocument()) {
+    return false;
+  }
+  if (chosen) {
+    page.offersOtherPasskeys = NO;
+    id<BrowserChromePageDelegate> delegate = page.delegate;
+    if ([delegate respondsToSelector:@selector(chromePageDidChooseOtherPasskeys:)]) {
+      [delegate chromePageDidChooseOtherPasskeys:page];
+    }
+  }
+  return true;
+}
+
+}  // namespace
+
 void StartPages() {
   g_devtools_will_show = &DevToolsWillShow;
   g_devtools_loaded = &DevToolsLoaded;
@@ -1411,6 +1436,7 @@ void StartPages() {
   g_display_media_request = &DisplayMediaRequest;
   openarc::SetTabShareObserver(base::BindRepeating(&ReportTabShare));
   g_page_auto_resize = &PageAutoResize;
+  g_other_passkeys = &OtherPasskeys;
   g_navigation_throttles = &NavigationThrottles;
   g_permission_prompt = &PagePermissionPrompt;
   g_password_submitted = &PasswordSubmitted;
@@ -1604,6 +1630,7 @@ void CancelDownload(NSString* downloadID) {
 
 @synthesize delegate = _delegate;
 @synthesize inPageFullscreen = _inPageFullscreen;
+@synthesize offersOtherPasskeys = _offersOtherPasskeys;
 
 - (instancetype)initWithURLString:(NSString*)urlString
                       profilePath:(NSString*)profilePath
@@ -2080,6 +2107,26 @@ void CancelDownload(NSString* downloadID) {
     return NO;
   }
   return openarc::ShareTabInstead(_contents, [(OpenArcChromePage*)page contents]);
+}
+
+- (BOOL)hasPasskeyForRelyingParty:(NSString*)relyingParty credentialIDs:(NSArray<NSData*>*)credentialIDs {
+  if (!_contents || !relyingParty.length) {
+    return NO;
+  }
+  const device::fido::mac::TouchIdCredentialStore store(
+      ChromeWebAuthenticationDelegate::TouchIdAuthenticatorConfigForProfile(
+          Profile::FromBrowserContext(_contents->GetBrowserContext())));
+  if (!credentialIDs.count) {
+    const auto found = store.FindResidentCredentials(UTF8(relyingParty));
+    return found && !found->empty();
+  }
+  std::vector<device::PublicKeyCredentialDescriptor> wanted;
+  for (NSData* credentialID in credentialIDs) {
+    const auto bytes = base::apple::NSDataToSpan(credentialID);
+    wanted.emplace_back(device::CredentialType::kPublicKey, std::vector<uint8_t>(bytes.begin(), bytes.end()));
+  }
+  const auto found = store.FindCredentialsFromCredentialDescriptorList(UTF8(relyingParty), wanted);
+  return found && !found->empty();
 }
 
 - (int)rendererProcessID {

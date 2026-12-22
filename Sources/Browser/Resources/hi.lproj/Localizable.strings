@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "पासवर्ड कॉपी या संपादित करने पर एक बार Windows Hello या आपका Windows पासवर्ड माँगा जाता है, जब तक आप यह टैब नहीं छोड़ते।";
 "browser.settings.passwords.intro.linux" = "पासवर्ड आपके सिस्टम की कीरिंग में रखे जाते हैं, जो आपके साइन इन करने पर खुलती है।";
 "browser.settings.passwords.profile" = "प्रोफाइल";
+"browser.settings.passkeys" = "पासकी";
+"browser.settings.passkeys.chrome" = "Google Chrome के ज़रिए पासकी";
+"browser.settings.passkeys.chrome.detail" = "साइटें Google Chrome की एक छोटी विंडो में पासकी माँगती हैं, जो Apple पासवर्ड और 1Password जैसे ऐप इस्तेमाल कर सकती है। OpenArc में सहेजी गई पासकी अब भी यहीं खुलती हैं।";
+"browser.settings.passkeys.chrome.missing" = "OpenArc में Apple पासवर्ड और 1Password जैसे ऐप की पासकी इस्तेमाल करने के लिए Google Chrome इंस्टॉल करें।";
+"browser.settings.passkeys.get_chrome" = "Google Chrome पाएँ";
+"browser.passkeys.keep_here.title" = "%@ की पासकी OpenArc में सहेजें?";
+"browser.passkeys.keep_here.message" = "यह Google Chrome की विंडो में सहेजी नहीं गई। OpenArc में सहेजी गई पासकी इसी Mac पर रहती है और केवल OpenArc में काम करती है।";
+"browser.passkeys.keep_here.action" = "OpenArc में सहेजें";
 "browser.settings.profile_settings.profile" = "प्रोफ़ाइल की सेटिंग्स";
 "browser.settings.profile_settings.detail" = "प्रत्येक प्रोफ़ाइल का अपना खोज इंजन, नया दस्तावेज़ ऐप और डाउनलोड फ़ोल्डर होता है।";
 "browser.settings.search" = "खोज";

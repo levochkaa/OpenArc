@@ -68,6 +68,57 @@ import Testing
         #expect(object == ["id": "7", "tag": "credential", "json": #"{"id":"x"}"#])
     }
 
+    @Test func `passkeys go through Chrome until the person turns it off`() {
+        #expect(BrowserGPUIPasskeys.isWanted(nil))
+        #expect(BrowserGPUIPasskeys.isWanted(true))
+        #expect(!BrowserGPUIPasskeys.isWanted(false))
+    }
+
+    @Test func `a sign-in names the site's passkeys or the ones it lists`() {
+        let any = BrowserGPUIPasskeys.wanted(options: #"{"challenge":"AA"}"#, host: "localhost:3000")
+        #expect(any == .init(relyingParty: "localhost", credentialIDs: []))
+        let listed = BrowserGPUIPasskeys.wanted(
+            options: #"{"rpId":"Example.com","allowCredentials":[{"id":"-_8","type":"public-key"}]}"#,
+            host: "login.example.com",
+        )
+        #expect(listed == .init(relyingParty: "example.com", credentialIDs: [Data([0xFB, 0xFF])]))
+    }
+
+    @Test(arguments: [
+        #"{"rpId":"other.example"}"#,
+        #"{"rpId":"ample.com"}"#,
+        #"{"rpId":""}"#,
+        #"{"allowCredentials":[{"id":"*"}]}"#,
+        "[]",
+    ]) func `OpenArc's own passkeys are not looked up for another site or an unread ID`(options: String) {
+        #expect(BrowserGPUIPasskeys.wanted(options: options, host: "example.com") == nil)
+    }
+
+    @Test func `a site OpenArc keeps a passkey for stays with the engine, which offers others`() throws {
+        let passkeys = BrowserGPUIPasskeys()
+        var offered = [Bool]()
+        var answers = [String]()
+        let engine = BrowserGPUIPasskeys.Engine(keeps: { _ in true }, offersOthers: { offered.append($0) })
+        func post(_ json: String) throws {
+            let message = try JSONDecoder().decode(BrowserGPUIPasskeys.Message.self, from: Data(json.utf8))
+            passkeys.receive(message, address: "https://example.com/", window: nil, engine: engine) {
+                answers.append($0)
+            }
+        }
+        // Without Chrome on the test's Mac nothing is offered.
+        try #require(BrowserGPUIPasskeys.isOn)
+        try post(#"{"op":"ask","id":"1","kind":"get","options":"{}"}"#)
+        #expect(offered.last == true)
+        #expect(answers.last == BrowserGPUIPasskeys.own("1"))
+        // The person closed the engine's sheet without choosing other ones.
+        try post(#"{"op":"other","id":"2","kind":"get","options":"{}"}"#)
+        #expect(offered.last == false)
+        #expect(answers.last?.contains("unavailable") == true)
+        try post(#"{"op":"ask","id":"3","kind":"get","options":"{}"}"#)
+        try post(#"{"op":"settled"}"#)
+        #expect(offered.last == false)
+    }
+
     @Test func `Chrome's window opens over the asking one`() {
         let window = NSRect(x: 100, y: 200, width: 1000, height: 900)
         let frame = BrowserGPUIPasskeys.frame(over: window, screenHeight: 1200)

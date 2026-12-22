@@ -105,6 +105,9 @@ unsafe extern "C" {
     fn oa_chrome_set_devtools_shown(shown: extern "C" fn(*mut c_void, PageId, *mut c_void), context: *mut c_void);
     fn oa_chrome_set_devtools_dock_side(side: c_int);
     fn oa_chrome_set_fairplay(enabled: bool);
+    fn oa_chrome_offers_passkeys() -> bool;
+    fn oa_chrome_google_chrome_installed() -> bool;
+    fn oa_chrome_update_passkeys();
     fn oa_chrome_record_trace(
         seconds: i32,
         note: *const c_char,
@@ -625,6 +628,19 @@ pub fn set_devtools_dock_side(side: i32) {
 pub fn set_fairplay(enabled: bool) {
     // SAFETY: called on the main thread. Does not load the engine.
     unsafe { oa_chrome_set_fairplay(enabled) }
+}
+
+/// Whether pages' passkey requests can go through the Google Chrome installed on the Mac, and whether one is.
+/// None without an engine that hands them over.
+pub fn google_chrome_for_passkeys() -> Option<bool> {
+    // SAFETY: called on the main thread with the engine loaded or not.
+    unsafe { oa_chrome_offers_passkeys().then(|| oa_chrome_google_chrome_installed()) }
+}
+
+/// Applies the setting to documents loaded from now on.
+pub fn update_passkeys() {
+    // SAFETY: called on the main thread. Does not load the engine.
+    unsafe { oa_chrome_update_passkeys() }
 }
 
 /// Record locally in Downloads. A test copy writes only to its own directory.

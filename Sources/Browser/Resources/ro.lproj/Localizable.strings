@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "Copierea sau editarea unei parole solicită o dată Windows Hello sau parola dvs. de Windows, până când părăsiți această filă.";
 "browser.settings.passwords.intro.linux" = "Parolele sunt păstrate în inelul de chei al sistemului, care se deblochează când vă conectați.";
 "browser.settings.passwords.profile" = "Profil";
+"browser.settings.passkeys" = "Chei de acces";
+"browser.settings.passkeys.chrome" = "Chei de acces prin Google Chrome";
+"browser.settings.passkeys.chrome.detail" = "Site-urile cer cheile de acces într-o mică fereastră Google Chrome, care poate folosi Parole de la Apple și aplicații precum 1Password. Cheile salvate în OpenArc se deschid în continuare aici.";
+"browser.settings.passkeys.chrome.missing" = "Instalați Google Chrome pentru a folosi în OpenArc cheile de acces din Parole de la Apple și din aplicații precum 1Password.";
+"browser.settings.passkeys.get_chrome" = "Obțineți Google Chrome";
+"browser.passkeys.keep_here.title" = "Salvați cheia de acces pentru %@ în OpenArc?";
+"browser.passkeys.keep_here.message" = "Nu a fost salvată în fereastra Google Chrome. O cheie de acces salvată în OpenArc rămâne pe acest Mac și funcționează doar în OpenArc.";
+"browser.passkeys.keep_here.action" = "Salvați în OpenArc";
 "browser.settings.profile_settings.profile" = "Setări pentru";
 "browser.settings.profile_settings.detail" = "Fiecare profil are propriul motor de căutare, aplicație de documente noi și dosar de descărcare.";
 "browser.settings.search" = "Căutare";

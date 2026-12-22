@@ -10,6 +10,7 @@
 
 #include "base/functional/callback.h"
 #include "base/memory/weak_ptr.h"
+#include "base/strings/string_util.h"
 #include "content/public/browser/javascript_dialog_manager.h"
 #include "content/public/browser/media_stream_request.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
@@ -149,6 +150,19 @@ inline URLLoaderFactoryHook g_url_loader_factory = nullptr;
 // (chrome/browser/chrome_content_browser_client_receiver_bindings.cc).
 using FrameInterfacesHook = void (*)(content::RenderFrameHost& frame, blink::AssociatedInterfaceRegistry& registry);
 inline FrameInterfacesHook g_frame_interfaces = nullptr;
+
+// A passkey request of one of OpenArc's pages may also be answered by passkeys the app asks for elsewhere: true shows
+// "Use a different passkey" beside this browser's own. `chosen`: the person chose it, and the request ends
+// (chrome/browser/webauthn/authenticator_request_dialog_controller.cc).
+using OtherPasskeysHook = bool (*)(content::RenderFrameHost& frame, bool chosen);
+inline OtherPasskeysHook g_other_passkeys = nullptr;
+// Chrome's label for this browser's own passkeys ("Your Chrome profile") with OpenArc's name; "Chromu" is the name
+// declined in Czech, Slovak and Slovenian.
+inline std::u16string NamedOpenArc(std::u16string label) {
+  base::ReplaceFirstSubstringAfterOffset(&label, 0, u"Chromu", u"OpenArc");
+  base::ReplaceFirstSubstringAfterOffset(&label, 0, u"Chrome", u"OpenArc");
+  return label;
+}
 
 // A context menu asked for in one of OpenArc's pages: true when OpenArc shows it, and Chrome shows none
 // (chrome/browser/ui/browser_web_contents_delegate).

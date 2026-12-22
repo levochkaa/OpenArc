@@ -191,7 +191,7 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
     - address and card forms are OpenArc's: it offers and fills its saved addresses and cards and asks to
       save an address that was sent; Chrome's own address and card autofill stays out
       (`patches/autofill-off.patch`). Password forms stay with Chrome's password manager (`password-prompts.patch`);
-    - passkey requests can go through Google Chrome (`setPasskeyBridge:`, off by default; `docs/passkeys.md`);
+    - passkey requests can go through Google Chrome (`setPasskeyBridge:`; `docs/passkeys.md`);
     - protected video moves to WebKit: the protected media observer reports a failure, a page that leaves
       for a site that plays its video in WebKit moves (`chromePage:movesToWebKitURLString:`), and the site's sign-in
       cookies come along from the Chrome profile (`copyCookiesOfProfilePath:ephemeral:completion:`);
@@ -283,6 +283,8 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
     `autofill-off.patch`, `cast-dialog.patch`: see above.
   - `tpm-metrics-off.patch`: no TPM benchmark on the Mac. It made and deleted Secure Enclave keys in the login
     keychain 45 s after every launch for a histogram nobody receives.
+  - `other-passkeys.patch` (macOS): the passkey sheets offer "Use a different passkey", which the app asks for
+    elsewhere (`docs/passkeys.md`).
   - `passkey-configured-cached.patch`: while the layer loads a profile, whether iCloud Keychain holds passkeys is
     answered from the last result and refreshed in the background instead of a synchronous XPC per profile.
   - `embed-pages.patch`: on Windows and Linux a page's context menu (`HandleContextMenu`) and its alert, confirm and

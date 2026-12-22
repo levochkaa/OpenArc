@@ -166,7 +166,14 @@ static void CancelDisplayRequests(oa_page_id page) {
 /// The app's passkey requests through Google Chrome (BrowserGPUIPasskeys.swift).
 @protocol OpenArcPasskeysHost <NSObject>
 @property(class, nonatomic, readonly) BOOL isOn;
-- (void)receive:(NSString*)json address:(NSString*)address window:(NSWindow*)window send:(void (^)(NSString*))send;
+@property(class, nonatomic, readonly) BOOL isChromeInstalled;
+- (void)receive:(NSString*)json
+         address:(NSString*)address
+          window:(NSWindow*)window
+           keeps:(BOOL (^)(NSString* relyingParty, NSArray<NSData*>* credentialIDs))keeps
+    offersOthers:(void (^)(BOOL))offersOthers
+            send:(void (^)(NSString*))send;
+- (void)chooseOthers;
 - (void)stop;
 @end
 
@@ -180,7 +187,6 @@ static void CancelDisplayRequests(oa_page_id page) {
 @end
 
 static bool g_fairplay;
-static bool g_passkeys;
 static NSArray<NSString*>* g_test_origins;
 static void (*g_form)(oa_page_id, const char*, const char*, const char*);
 static void (*g_media_failed)(oa_page_id, const char*, const char*, const char*, bool);
@@ -257,7 +263,7 @@ static NSString* MediaOrigin(NSString* url) {
   if ([channel isEqualToString:@"passkeys"]) {
     // The browser's address of the frame names the site. Never take an origin from the script.
     NSString* site = MediaOrigin(url);
-    if (!g_passkeys || !site) {
+    if (!site) {
       return;
     }
     if (!self.passkeys) {
@@ -265,9 +271,21 @@ static NSString* MediaOrigin(NSString* url) {
     }
     __weak id<BrowserChromePage> asking = page;
     NSView* view = asking.view;
-    [self.passkeys receive:json address:url window:self.hidden ? nil : view.window send:^(NSString* answer) {
-      [asking deliverBridgeMessage:answer channel:channel frameID:frameID urlPrefix:site];
-    }];
+    [self.passkeys receive:json
+        address:url
+        window:self.hidden ? nil : view.window
+        keeps:^BOOL(NSString* relyingParty, NSArray<NSData*>* credentialIDs) {
+          return [asking respondsToSelector:@selector(hasPasskeyForRelyingParty:credentialIDs:)] &&
+                 [asking hasPasskeyForRelyingParty:relyingParty credentialIDs:credentialIDs];
+        }
+        offersOthers:^(BOOL offers) {
+          if ([asking respondsToSelector:@selector(setOffersOtherPasskeys:)]) {
+            asking.offersOtherPasskeys = offers;
+          }
+        }
+        send:^(NSString* answer) {
+          [asking deliverBridgeMessage:answer channel:channel frameID:frameID urlPrefix:site];
+        }];
     return;
   }
   const BOOL audio = [channel isEqualToString:@"fairPlay"];
@@ -599,6 +617,10 @@ static void AddDocumentScript(void* list, const char* script) {
                                  mainFrame, AddDocumentScript, (__bridge void*)scripts);
   }
   return scripts;
+}
+
+- (void)chromePageDidChooseOtherPasskeys:(id)page {
+  [self.passkeys chooseOthers];
 }
 
 - (void)chromePage:(id)page renderProcessTerminatedWithErrorCode:(NSInteger)errorCode {
@@ -1219,6 +1241,26 @@ void oa_chrome_set_fairplay(bool enabled) {
                 safariUserAgent:@(shared::SafariUserAgent().c_str())];
 }
 
+static Class<OpenArcPasskeysHost> PasskeysHost(void) {
+  return (Class<OpenArcPasskeysHost>)NSClassFromString(@"OpenArcPasskeys");
+}
+
+/// Whether passkeys can go through Google Chrome (docs/passkeys.md): the engine hands them over, and Chrome is there.
+bool oa_chrome_offers_passkeys() {
+  return [(Class)Engine() respondsToSelector:@selector(setPasskeyBridge:)] && PasskeysHost();
+}
+
+bool oa_chrome_google_chrome_installed() {
+  return [PasskeysHost() isChromeInstalled];
+}
+
+/// Takes the setting and whether Google Chrome is installed as they are now; documents loaded later follow it.
+void oa_chrome_update_passkeys() {
+  if (oa_chrome_offers_passkeys()) {
+    [Engine() setPasskeyBridge:[PasskeysHost() isOn]];
+  }
+}
+
 int oa_chrome_main(int argc,
                    const char** argv,
                    const oa_chrome_callbacks* callbacks,
@@ -1234,11 +1276,14 @@ int oa_chrome_main(int argc,
                  ? @(shared::SafariUserAgent().c_str()) : nil;
     }];
   }
-  if ([(Class)chrome respondsToSelector:@selector(setPasskeyBridge:)]) {
-    Class<OpenArcPasskeysHost> passkeys = (Class<OpenArcPasskeysHost>)NSClassFromString(@"OpenArcPasskeys");
-    g_passkeys = [passkeys isOn];
-    [chrome setPasskeyBridge:g_passkeys];
-  }
+  oa_chrome_update_passkeys();
+  // Google Chrome may have come or gone while the person was elsewhere.
+  [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidBecomeActiveNotification
+                                                  object:nil
+                                                   queue:NSOperationQueue.mainQueue
+                                              usingBlock:^(NSNotification* notification) {
+                                                oa_chrome_update_passkeys();
+                                              }];
   return g_main(argc, argv, ^{
     ObserveProfileDownloads(@"OpenArcChromeProfileDownload", @"chrome-");
     Class<BrowserChromeEngine> engine = Engine();

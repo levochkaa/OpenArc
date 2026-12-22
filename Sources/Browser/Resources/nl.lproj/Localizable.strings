@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "Als u een wachtwoord kopieert of bewerkt, wordt één keer om Windows Hello of uw Windows-wachtwoord gevraagd, totdat u dit tabblad verlaat.";
 "browser.settings.passwords.intro.linux" = "Wachtwoorden worden bewaard in de sleutelbos van uw systeem, die wordt ontgrendeld wanneer u inlogt.";
 "browser.settings.passwords.profile" = "Profiel";
+"browser.settings.passkeys" = "Toegangssleutels";
+"browser.settings.passkeys.chrome" = "Toegangssleutels via Google Chrome";
+"browser.settings.passkeys.chrome.detail" = "Sites vragen om toegangssleutels in een klein Google Chrome-venster, dat Apple Wachtwoorden en apps zoals 1Password kan gebruiken. In OpenArc bewaarde toegangssleutels openen nog steeds hier.";
+"browser.settings.passkeys.chrome.missing" = "Installeer Google Chrome om toegangssleutels uit Apple Wachtwoorden en apps zoals 1Password in OpenArc te gebruiken.";
+"browser.settings.passkeys.get_chrome" = "Download Google Chrome";
+"browser.passkeys.keep_here.title" = "Toegangssleutel voor %@ bewaren in OpenArc?";
+"browser.passkeys.keep_here.message" = "De toegangssleutel is niet bewaard in het Google Chrome-venster. Een toegangssleutel die in OpenArc is bewaard, blijft op deze Mac en werkt alleen in OpenArc.";
+"browser.passkeys.keep_here.action" = "Bewaar in OpenArc";
 "browser.settings.profile_settings.profile" = "Instellingen voor";
 "browser.settings.profile_settings.detail" = "Elk profiel heeft zijn eigen zoekmachine, app voor nieuwe documenten en downloadmap.";
 "browser.settings.search" = "Zoeken";

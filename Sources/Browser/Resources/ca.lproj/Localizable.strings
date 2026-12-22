@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "En copiar o editar una contrasenya es demana Windows Hello o la vostra contrasenya del Windows una vegada, fins que sortiu d'aquesta pestanya.";
 "browser.settings.passwords.intro.linux" = "Les contrasenyes es desen a l'anell de claus del sistema, que es desbloqueja en iniciar la sessió.";
 "browser.settings.passwords.profile" = "Perfil";
+"browser.settings.passkeys" = "Claus d’accés";
+"browser.settings.passkeys.chrome" = "Claus d’accés amb Google Chrome";
+"browser.settings.passkeys.chrome.detail" = "Els llocs web demanen les claus d’accés en una petita finestra de Google Chrome, que pot utilitzar Contrasenyes d’Apple i apps com ara 1Password. Les claus desades a l’OpenArc es continuen obrint aquí.";
+"browser.settings.passkeys.chrome.missing" = "Instal·la Google Chrome per utilitzar a l’OpenArc les claus d’accés de Contrasenyes d’Apple i d’apps com ara 1Password.";
+"browser.settings.passkeys.get_chrome" = "Obtén Google Chrome";
+"browser.passkeys.keep_here.title" = "Vols desar la clau d’accés de %@ a l’OpenArc?";
+"browser.passkeys.keep_here.message" = "No s’ha desat a la finestra de Google Chrome. Una clau d’accés desada a l’OpenArc es queda en aquest Mac i només funciona a l’OpenArc.";
+"browser.passkeys.keep_here.action" = "Desa a l’OpenArc";
 "browser.settings.profile_settings.profile" = "Configuració per a";
 "browser.settings.profile_settings.detail" = "Cada perfil té el seu propi motor de cerca, una nova aplicació de documents i una carpeta de descàrregues.";
 "browser.settings.search" = "Cerca";

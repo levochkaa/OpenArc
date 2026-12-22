@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "パスワードをコピーまたは編集すると、このタブを離れるまでの間に 1 回、Windows Hello または Windows のパスワードが要求されます。";
 "browser.settings.passwords.intro.linux" = "パスワードはシステムのキーリングに保管され、サインインするとロックが解除されます。";
 "browser.settings.passwords.profile" = "プロファイル";
+"browser.settings.passkeys" = "パスキー";
+"browser.settings.passkeys.chrome" = "Google Chrome経由のパスキー";
+"browser.settings.passkeys.chrome.detail" = "サイトは小さなGoogle Chromeウインドウでパスキーを求めます。Appleの“パスワード”や1Passwordなどのアプリを使えます。OpenArcに保存したパスキーは、これまでどおりここで開きます。";
+"browser.settings.passkeys.chrome.missing" = "Appleの“パスワード”や1PasswordなどのアプリのパスキーをOpenArcで使うには、Google Chromeをインストールしてください。";
+"browser.settings.passkeys.get_chrome" = "Google Chromeを入手";
+"browser.passkeys.keep_here.title" = "%@のパスキーをOpenArcに保存しますか？";
+"browser.passkeys.keep_here.message" = "Google Chromeのウインドウでは保存されませんでした。OpenArcに保存したパスキーはこのMacに残り、OpenArcでのみ使えます。";
+"browser.passkeys.keep_here.action" = "OpenArcに保存";
 "browser.settings.profile_settings.profile" = "設定の対象";
 "browser.settings.profile_settings.detail" = "各プロファイルには、独自の検索エンジン、新しいドキュメント アプリ、およびダウンロード フォルダーがあります。";
 "browser.settings.search" = "検索";

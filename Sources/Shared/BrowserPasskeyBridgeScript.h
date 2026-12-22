@@ -14,6 +14,11 @@ namespace shared {
 // - The browser answers `{id, tag: "credential", json}`, `{id, tag: "error",
 //   name, message}`, or `{id, tag: "unavailable"}` when it asked nobody; the
 //   request then goes to the engine's own passkeys.
+// - `{id, tag: "own"}` sends it there too: the engine holds a passkey for the
+//   site, and its sheet offers other ones. After the engine's no, the script
+//   posts `{op: "other", id, kind, options}`, which the browser answers as an
+//   ask when the person chose those, and with "unavailable" when they did not.
+//   `{op: "settled"}` says the engine answered.
 // - Requests a person would not expect a window for stay with the engine:
 //   passkeys offered through autofill, silent ones, a page without focus or
 //   one nobody has touched. So do requests for a security key.
@@ -124,7 +129,7 @@ inline constexpr char kPasskeyBridgeScript[] = R"JS(
     });
   };
 
-  const ask = (kind, options, signal) => new NativePromise((resolve, reject) => {
+  const ask = (kind, options, signal, op = 'ask') => new NativePromise((resolve, reject) => {
     const id = randomID();
     const abort = () => {
       waiting.delete(id);
@@ -136,7 +141,7 @@ inline constexpr char kPasskeyBridgeScript[] = R"JS(
       resolve(answer);
     });
     if (signal) signal.addEventListener('abort', abort, { once: true });
-    send(stringify({ op: 'ask', id, kind, options: stringify(plain(options)) }));
+    send(stringify({ op, id, kind, options: stringify(plain(options)) }));
   });
 
   // A request only a security key can answer, which the engine asks for itself.
@@ -156,20 +161,34 @@ inline constexpr char kPasskeyBridgeScript[] = R"JS(
       document.visibilityState === 'visible' && document.hasFocus() &&
       (refused ? activation.isActive : activation.hasBeenActive);
   };
-  const request = async (self, kind, engine, options) => {
-    if (!takes(options)) return apply(engine, self, [options]);
-    if (options.signal) options.signal.throwIfAborted();
-    const answer = await ask(kind, options.publicKey, options.signal);
+  const settled = (answer) => {
     if (answer.tag === 'credential') {
       refused = false;
       return credential(answer.json);
     }
-    if (answer.tag === 'error') {
-      refused = answer.name === 'NotAllowedError';
-      throw answer.name === 'TypeError' ? new NativeTypeError(answer.message)
-                                        : new NativeException(answer.message, answer.name);
+    refused = answer.name === 'NotAllowedError';
+    throw answer.name === 'TypeError' ? new NativeTypeError(answer.message)
+                                      : new NativeException(answer.message, answer.name);
+  };
+  const request = async (self, kind, engine, options) => {
+    if (!takes(options)) return apply(engine, self, [options]);
+    if (options.signal) options.signal.throwIfAborted();
+    const answer = await ask(kind, options.publicKey, options.signal);
+    if (answer.tag === 'unavailable') return apply(engine, self, [options]);
+    if (answer.tag !== 'own') return settled(answer);
+    try {
+      const result = await apply(engine, self, [options]);
+      send(stringify({ op: 'settled' }));
+      return result;
+    } catch (error) {
+      if (!(error instanceof NativeException) || error.name !== 'NotAllowedError') {
+        send(stringify({ op: 'settled' }));
+        throw error;
+      }
+      const other = await ask(kind, options.publicKey, options.signal, 'other');
+      if (other.tag === 'unavailable') throw error;
+      return settled(other);
     }
-    return apply(engine, self, [options]);
   };
   const replace = (target, name, method) =>
     defineProperty(target, name, { ...getOwnPropertyDescriptors(target)[name], value: method });

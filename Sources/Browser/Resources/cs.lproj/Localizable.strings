@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "Kopírování nebo úprava hesla vyžaduje jednou Windows Hello nebo vaše heslo k Windows, dokud tuto kartu neopustíte.";
 "browser.settings.passwords.intro.linux" = "Hesla jsou uložena v systémové klíčence, kterou odemyká vaše přihlášení.";
 "browser.settings.passwords.profile" = "Profil";
+"browser.settings.passkeys" = "Přístupové klíče";
+"browser.settings.passkeys.chrome" = "Přístupové klíče přes Google Chrome";
+"browser.settings.passkeys.chrome.detail" = "Weby žádají o přístupové klíče v malém okně Google Chrome, které umí používat Hesla Apple a aplikace jako 1Password. Klíče uložené v OpenArc se dál otevírají zde.";
+"browser.settings.passkeys.chrome.missing" = "Nainstalujte Google Chrome a používejte v OpenArc přístupové klíče z Hesel Apple a aplikací jako 1Password.";
+"browser.settings.passkeys.get_chrome" = "Získat Google Chrome";
+"browser.passkeys.keep_here.title" = "Uložit přístupový klíč pro %@ do OpenArc?";
+"browser.passkeys.keep_here.message" = "V okně Google Chrome se neuložil. Přístupový klíč uložený v OpenArc zůstává v tomto Macu a funguje jen v OpenArc.";
+"browser.passkeys.keep_here.action" = "Uložit do OpenArc";
 "browser.settings.profile_settings.profile" = "Nastavení pro";
 "browser.settings.profile_settings.detail" = "Každý profil má svůj vlastní vyhledávač, novou aplikaci pro dokumenty a složku pro stahování.";
 "browser.settings.search" = "Vyhledávání";

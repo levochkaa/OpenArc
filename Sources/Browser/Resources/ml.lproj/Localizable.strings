@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "നിങ്ങൾ ഈ ടാബ് വിടുന്നത് വരെ, ഒരു പാസ്‌വേഡ് പകർത്തുമ്പോഴോ എഡിറ്റ് ചെയ്യുമ്പോഴോ Windows Hello അല്ലെങ്കിൽ നിങ്ങളുടെ Windows പാസ്‌വേഡ് ഒരു തവണ ആവശ്യപ്പെടും.";
 "browser.settings.passwords.intro.linux" = "പാസ്‌വേഡുകൾ നിങ്ങളുടെ സിസ്റ്റത്തിൻ്റെ കീറിംഗിലാണ് സൂക്ഷിക്കുന്നത്; നിങ്ങൾ സൈൻ ഇൻ ചെയ്യുമ്പോൾ അത് അൺലോക്ക് ആകും.";
 "browser.settings.passwords.profile" = "പ്രൊഫൈൽ";
+"browser.settings.passkeys" = "പാസ്‌കീകൾ";
+"browser.settings.passkeys.chrome" = "Google Chrome വഴിയുള്ള പാസ്‌കീകൾ";
+"browser.settings.passkeys.chrome.detail" = "സൈറ്റുകൾ ഒരു ചെറിയ Google Chrome വിൻഡോയിൽ പാസ്‌കീകൾ ആവശ്യപ്പെടും; അതിന് Apple പാസ്‌വേഡുകളും 1Password പോലുള്ള ആപ്പുകളും ഉപയോഗിക്കാനാകും. OpenArc-ൽ സംരക്ഷിച്ച പാസ്‌കീകൾ ഇപ്പോഴും ഇവിടെത്തന്നെ തുറക്കും.";
+"browser.settings.passkeys.chrome.missing" = "OpenArc-ൽ Apple പാസ്‌വേഡുകളിലെയും 1Password പോലുള്ള ആപ്പുകളിലെയും പാസ്‌കീകൾ ഉപയോഗിക്കാൻ Google Chrome ഇൻസ്റ്റാൾ ചെയ്യുക.";
+"browser.settings.passkeys.get_chrome" = "Google Chrome നേടുക";
+"browser.passkeys.keep_here.title" = "%@ എന്നതിന്റെ പാസ്‌കീ OpenArc-ൽ സംരക്ഷിക്കണോ?";
+"browser.passkeys.keep_here.message" = "ഇത് Google Chrome വിൻഡോയിൽ സംരക്ഷിച്ചില്ല. OpenArc-ൽ സംരക്ഷിക്കുന്ന പാസ്‌കീ ഈ Mac-ൽ തന്നെ ഇരിക്കും, OpenArc-ൽ മാത്രം പ്രവർത്തിക്കും.";
+"browser.passkeys.keep_here.action" = "OpenArc-ൽ സംരക്ഷിക്കുക";
 "browser.settings.profile_settings.profile" = "ഇതിനുള്ള ക്രമീകരണങ്ങൾ";
 "browser.settings.profile_settings.detail" = "ഓരോ പ്രൊഫൈലിനും അതിൻ്റേതായ സെർച്ച് എഞ്ചിൻ, പുതിയ ഡോക്യുമെൻ്റ് ആപ്പ്, ഡൗൺലോഡ് ഫോൾഡർ എന്നിവയുണ്ട്.";
 "browser.settings.search" = "തിരയൽ";

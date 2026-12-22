@@ -181,6 +181,8 @@ source_set("core") {
     "//components/sessions",
     "//components/translate/core/browser",
     "//components/zoom",
+    "//device/fido",
+    "//device/fido/public",
     "//extensions/browser",
     "//extensions/common",
     "//content/public/browser",

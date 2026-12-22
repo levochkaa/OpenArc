@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "Salasanan kopioiminen tai muokkaaminen vaatii Windows Hellon tai Windows-salasanasi kerran, kunnes poistut tältä välilehdeltä.";
 "browser.settings.passwords.intro.linux" = "Salasanat säilytetään järjestelmäsi avainnipussa, jonka sisäänkirjautumisesi avaa.";
 "browser.settings.passwords.profile" = "Profiili";
+"browser.settings.passkeys" = "Pääsyavaimet";
+"browser.settings.passkeys.chrome" = "Pääsyavaimet Google Chromen kautta";
+"browser.settings.passkeys.chrome.detail" = "Sivustot pyytävät pääsyavaimia pienessä Google Chrome -ikkunassa, joka voi käyttää Applen Salasanat-appia ja 1Passwordin kaltaisia appeja. OpenArciin tallennetut pääsyavaimet avautuvat edelleen täällä.";
+"browser.settings.passkeys.chrome.missing" = "Asenna Google Chrome, niin voit käyttää OpenArcissa Applen Salasanat-apin ja 1Passwordin kaltaisten appien pääsyavaimia.";
+"browser.settings.passkeys.get_chrome" = "Hanki Google Chrome";
+"browser.passkeys.keep_here.title" = "Tallennetaanko sivuston %@ pääsyavain OpenArciin?";
+"browser.passkeys.keep_here.message" = "Sitä ei tallennettu Google Chrome -ikkunassa. OpenArciin tallennettu pääsyavain pysyy tässä Macissa ja toimii vain OpenArcissa.";
+"browser.passkeys.keep_here.action" = "Tallenna OpenArciin";
 "browser.settings.profile_settings.profile" = "Asetukset kohteelle";
 "browser.settings.profile_settings.detail" = "Jokaisella profiililla on oma hakukone, uusi asiakirjasovellus ja latauskansio.";
 "browser.settings.search" = "Haku";

@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "పాస్‌వర్డ్‌ను కాపీ చేసేటప్పుడు లేదా సవరించేటప్పుడు, మీరు ఈ ట్యాబ్ నుండి నిష్క్రమించే వరకు ఒకసారి Windows Hello లేదా మీ Windows పాస్‌వర్డ్ అడగబడుతుంది.";
 "browser.settings.passwords.intro.linux" = "పాస్‌వర్డ్‌లు మీ సిస్టమ్ కీరింగ్‌లో ఉంచబడతాయి, మీరు సైన్ ఇన్ చేసినప్పుడు అది అన్‌లాక్ అవుతుంది.";
 "browser.settings.passwords.profile" = "ప్రొఫైల్";
+"browser.settings.passkeys" = "పాస్‌కీలు";
+"browser.settings.passkeys.chrome" = "Google Chrome ద్వారా పాస్‌కీలు";
+"browser.settings.passkeys.chrome.detail" = "సైట్‌లు చిన్న Google Chrome విండోలో పాస్‌కీలను అడుగుతాయి; అది Apple పాస్‌వర్డ్‌లను, 1Password వంటి యాప్‌లను ఉపయోగించగలదు. OpenArcలో సేవ్ చేసిన పాస్‌కీలు ఇప్పటికీ ఇక్కడే తెరుచుకుంటాయి.";
+"browser.settings.passkeys.chrome.missing" = "OpenArcలో Apple పాస్‌వర్డ్‌లు, 1Password వంటి యాప్‌ల పాస్‌కీలను ఉపయోగించడానికి Google Chromeను ఇన్‌స్టాల్ చేయండి.";
+"browser.settings.passkeys.get_chrome" = "Google Chromeను పొందండి";
+"browser.passkeys.keep_here.title" = "%@ పాస్‌కీని OpenArcలో సేవ్ చేయాలా?";
+"browser.passkeys.keep_here.message" = "ఇది Google Chrome విండోలో సేవ్ కాలేదు. OpenArcలో సేవ్ చేసిన పాస్‌కీ ఈ Macలోనే ఉంటుంది, OpenArcలో మాత్రమే పనిచేస్తుంది.";
+"browser.passkeys.keep_here.action" = "OpenArcలో సేవ్ చేయండి";
 "browser.settings.profile_settings.profile" = "దీని కోసం సెట్టింగ్‌లు";
 "browser.settings.profile_settings.detail" = "ప్రతి ప్రొఫైల్‌కు దాని స్వంత శోధన ఇంజిన్, కొత్త పత్రాల యాప్ మరియు డౌన్‌లోడ్ ఫోల్డర్ ఉంటుంది.";
 "browser.settings.search" = "శోధన";

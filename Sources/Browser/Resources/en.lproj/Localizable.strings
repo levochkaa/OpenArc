@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "Copying or editing a password asks for Windows Hello or your Windows password once, until you leave this tab.";
 "browser.settings.passwords.intro.linux" = "Passwords are kept in your system's keyring, which your sign-in unlocks.";
 "browser.settings.passwords.profile" = "Profile";
+"browser.settings.passkeys" = "Passkeys";
+"browser.settings.passkeys.chrome" = "Passkeys Through Google Chrome";
+"browser.settings.passkeys.chrome.detail" = "Sites ask for passkeys in a small Google Chrome window, which can use Apple Passwords and apps such as 1Password. Passkeys saved in OpenArc still open here.";
+"browser.settings.passkeys.chrome.missing" = "Install Google Chrome to use passkeys from Apple Passwords and apps such as 1Password in OpenArc.";
+"browser.settings.passkeys.get_chrome" = "Get Google Chrome";
+"browser.passkeys.keep_here.title" = "Save the passkey for %@ in OpenArc?";
+"browser.passkeys.keep_here.message" = "It wasn’t saved in the Google Chrome window. A passkey saved in OpenArc stays on this Mac and works only in OpenArc.";
+"browser.passkeys.keep_here.action" = "Save in OpenArc";
 "browser.settings.profile_settings.profile" = "Settings for";
 "browser.settings.profile_settings.detail" = "Each profile has its own search engine, new documents app, and download folder.";
 "browser.settings.search" = "Search";

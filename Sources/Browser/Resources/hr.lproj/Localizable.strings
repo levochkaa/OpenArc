@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "Kopiranje ili uređivanje lozinke jednom traži Windows Hello ili vašu lozinku za Windows, dok ne napustite ovu karticu.";
 "browser.settings.passwords.intro.linux" = "Lozinke se čuvaju u privjesku ključeva vašeg sustava, koji se otključava vašom prijavom.";
 "browser.settings.passwords.profile" = "Profil";
+"browser.settings.passkeys" = "Pristupni ključevi";
+"browser.settings.passkeys.chrome" = "Pristupni ključevi putem Google Chromea";
+"browser.settings.passkeys.chrome.detail" = "Web-stranice traže pristupne ključeve u malom prozoru Google Chromea, koji može koristiti Apple Lozinke i aplikacije poput 1Passworda. Ključevi spremljeni u OpenArcu i dalje se otvaraju ovdje.";
+"browser.settings.passkeys.chrome.missing" = "Instalirajte Google Chrome kako biste u OpenArcu koristili pristupne ključeve iz Apple Lozinki i aplikacija poput 1Passworda.";
+"browser.settings.passkeys.get_chrome" = "Preuzmi Google Chrome";
+"browser.passkeys.keep_here.title" = "Spremiti pristupni ključ za %@ u OpenArc?";
+"browser.passkeys.keep_here.message" = "Nije spremljen u prozoru Google Chromea. Pristupni ključ spremljen u OpenArcu ostaje na ovom Macu i radi samo u OpenArcu.";
+"browser.passkeys.keep_here.action" = "Spremi u OpenArc";
 "browser.settings.profile_settings.profile" = "Postavke za";
 "browser.settings.profile_settings.detail" = "Svaki profil ima vlastitu tražilicu, aplikaciju za nove dokumente i mapu za preuzimanje.";
 "browser.settings.search" = "Pretraživanje";

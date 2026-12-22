@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "ನೀವು ಈ ಟ್ಯಾಬ್ ತೊರೆಯುವವರೆಗೆ, ಪಾಸ್‌ವರ್ಡ್ ಅನ್ನು ನಕಲಿಸಲು ಅಥವಾ ಸಂಪಾದಿಸಲು Windows Hello ಅಥವಾ ನಿಮ್ಮ Windows ಪಾಸ್‌ವರ್ಡ್ ಅನ್ನು ಒಮ್ಮೆ ಕೇಳಲಾಗುತ್ತದೆ.";
 "browser.settings.passwords.intro.linux" = "ಪಾಸ್‌ವರ್ಡ್‌ಗಳನ್ನು ನಿಮ್ಮ ಸಿಸ್ಟಮ್‌ನ ಕೀರಿಂಗ್‌ನಲ್ಲಿ ಇರಿಸಲಾಗುತ್ತದೆ, ನಿಮ್ಮ ಸೈನ್-ಇನ್ ಅದನ್ನು ಅನ್‌ಲಾಕ್ ಮಾಡುತ್ತದೆ.";
 "browser.settings.passwords.profile" = "ಪ್ರೊಫೈಲ್";
+"browser.settings.passkeys" = "ಪಾಸ್‌ಕೀಗಳು";
+"browser.settings.passkeys.chrome" = "Google Chrome ಮೂಲಕ ಪಾಸ್‌ಕೀಗಳು";
+"browser.settings.passkeys.chrome.detail" = "ಸೈಟ್‌ಗಳು ಚಿಕ್ಕ Google Chrome ವಿಂಡೋದಲ್ಲಿ ಪಾಸ್‌ಕೀಗಳನ್ನು ಕೇಳುತ್ತವೆ; ಅದು Apple ಪಾಸ್‌ವರ್ಡ್‌ಗಳು ಮತ್ತು 1Password ನಂತಹ ಆ್ಯಪ್‌ಗಳನ್ನು ಬಳಸಬಲ್ಲದು. OpenArc ನಲ್ಲಿ ಉಳಿಸಿದ ಪಾಸ್‌ಕೀಗಳು ಈಗಲೂ ಇಲ್ಲಿಯೇ ತೆರೆಯುತ್ತವೆ.";
+"browser.settings.passkeys.chrome.missing" = "OpenArc ನಲ್ಲಿ Apple ಪಾಸ್‌ವರ್ಡ್‌ಗಳು ಮತ್ತು 1Password ನಂತಹ ಆ್ಯಪ್‌ಗಳ ಪಾಸ್‌ಕೀಗಳನ್ನು ಬಳಸಲು Google Chrome ಅನ್ನು ಸ್ಥಾಪಿಸಿ.";
+"browser.settings.passkeys.get_chrome" = "Google Chrome ಪಡೆಯಿರಿ";
+"browser.passkeys.keep_here.title" = "%@ ಗಾಗಿ ಪಾಸ್‌ಕೀಯನ್ನು OpenArc ನಲ್ಲಿ ಉಳಿಸಬೇಕೇ?";
+"browser.passkeys.keep_here.message" = "ಇದನ್ನು Google Chrome ವಿಂಡೋದಲ್ಲಿ ಉಳಿಸಲಾಗಿಲ್ಲ. OpenArc ನಲ್ಲಿ ಉಳಿಸಿದ ಪಾಸ್‌ಕೀ ಈ Mac ನಲ್ಲೇ ಇರುತ್ತದೆ ಮತ್ತು OpenArc ನಲ್ಲಿ ಮಾತ್ರ ಕೆಲಸ ಮಾಡುತ್ತದೆ.";
+"browser.passkeys.keep_here.action" = "OpenArc ನಲ್ಲಿ ಉಳಿಸಿ";
 "browser.settings.profile_settings.profile" = "ಇದರ ಸೆಟ್ಟಿಂಗ್‌ಗಳು";
 "browser.settings.profile_settings.detail" = "ಪ್ರತಿಯೊಂದು ಪ್ರೊಫೈಲ್ ತನ್ನದೇ ಆದ ಹುಡುಕಾಟ ಎಂಜಿನ್, ಹೊಸ ದಾಖಲೆಗಳ ಅಪ್ಲಿಕೇಶನ್ ಮತ್ತು ಡೌನ್‌ಲೋಡ್ ಫೋಲ್ಡರ್ ಅನ್ನು ಹೊಂದಿದೆ.";
 "browser.settings.search" = "ಹುಡುಕಾಟ";

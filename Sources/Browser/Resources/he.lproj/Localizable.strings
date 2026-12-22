@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "העתקה או עריכה של סיסמה דורשת אימות ב-Windows Hello או את סיסמת ה-Windows שלך פעם אחת, עד שתעזוב את הכרטיסייה הזו.";
 "browser.settings.passwords.intro.linux" = "הסיסמאות נשמרות במחזיק המפתחות של המערכת, שנפתח עם הכניסה שלך למערכת.";
 "browser.settings.passwords.profile" = "פרופיל";
+"browser.settings.passkeys" = "מפתחות גישה";
+"browser.settings.passkeys.chrome" = "מפתחות גישה דרך Google Chrome";
+"browser.settings.passkeys.chrome.detail" = "אתרים מבקשים מפתחות גישה בחלון קטן של Google Chrome, שיכול להשתמש בסיסמאות של Apple וביישומים כמו 1Password. מפתחות שנשמרו ב‑OpenArc עדיין נפתחים כאן.";
+"browser.settings.passkeys.chrome.missing" = "יש להתקין את Google Chrome כדי להשתמש ב‑OpenArc במפתחות גישה מסיסמאות של Apple ומיישומים כמו 1Password.";
+"browser.settings.passkeys.get_chrome" = "הורדת Google Chrome";
+"browser.passkeys.keep_here.title" = "לשמור את מפתח הגישה עבור %@ ב‑OpenArc?";
+"browser.passkeys.keep_here.message" = "הוא לא נשמר בחלון של Google Chrome. מפתח גישה שנשמר ב‑OpenArc נשאר ב‑Mac הזה ופועל רק ב‑OpenArc.";
+"browser.passkeys.keep_here.action" = "שמירה ב‑OpenArc";
 "browser.settings.profile_settings.profile" = "הגדרות עבור";
 "browser.settings.profile_settings.detail" = "לכל פרופיל יש מנוע חיפוש משלו, אפליקציית מסמכים חדשה ותיקיית הורדה.";
 "browser.settings.search" = "חיפוש";

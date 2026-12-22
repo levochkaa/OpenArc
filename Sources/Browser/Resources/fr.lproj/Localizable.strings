@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "La copie ou la modification d'un mot de passe demande une fois Windows Hello ou votre mot de passe Windows, jusqu'à ce que vous quittiez cet onglet.";
 "browser.settings.passwords.intro.linux" = "Les mots de passe sont conservés dans le trousseau de clés de votre système, déverrouillé à l'ouverture de votre session.";
 "browser.settings.passwords.profile" = "Profil";
+"browser.settings.passkeys" = "Clés d’accès";
+"browser.settings.passkeys.chrome" = "Clés d’accès via Google Chrome";
+"browser.settings.passkeys.chrome.detail" = "Les sites demandent les clés d’accès dans une petite fenêtre Google Chrome, qui peut utiliser Mots de passe d’Apple et des apps comme 1Password. Les clés enregistrées dans OpenArc s’ouvrent toujours ici.";
+"browser.settings.passkeys.chrome.missing" = "Installez Google Chrome pour utiliser dans OpenArc les clés d’accès de Mots de passe d’Apple et d’apps comme 1Password.";
+"browser.settings.passkeys.get_chrome" = "Obtenir Google Chrome";
+"browser.passkeys.keep_here.title" = "Enregistrer la clé d’accès pour %@ dans OpenArc ?";
+"browser.passkeys.keep_here.message" = "Elle n’a pas été enregistrée dans la fenêtre Google Chrome. Une clé d’accès enregistrée dans OpenArc reste sur ce Mac et ne fonctionne que dans OpenArc.";
+"browser.passkeys.keep_here.action" = "Enregistrer dans OpenArc";
 "browser.settings.profile_settings.profile" = "Paramètres pour";
 "browser.settings.profile_settings.detail" = "Chaque profil possède son propre moteur de recherche, sa nouvelle application de documents et son dossier de téléchargement.";
 "browser.settings.search" = "Recherche";

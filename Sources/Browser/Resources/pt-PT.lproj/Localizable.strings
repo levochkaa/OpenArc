@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "Copiar ou editar uma palavra-passe pede o Windows Hello ou a sua palavra-passe do Windows uma vez, até sair deste separador.";
 "browser.settings.passwords.intro.linux" = "As palavras-passe são guardadas no chaveiro do sistema, que é desbloqueado quando inicia sessão.";
 "browser.settings.passwords.profile" = "Perfil";
+"browser.settings.passkeys" = "Chaves-passe";
+"browser.settings.passkeys.chrome" = "Chaves-passe através do Google Chrome";
+"browser.settings.passkeys.chrome.detail" = "Os sites pedem chaves-passe numa pequena janela do Google Chrome, que pode usar a app Palavras‑passe da Apple e apps como o 1Password. As chaves guardadas no OpenArc continuam a abrir aqui.";
+"browser.settings.passkeys.chrome.missing" = "Instale o Google Chrome para usar no OpenArc as chaves-passe da app Palavras‑passe da Apple e de apps como o 1Password.";
+"browser.settings.passkeys.get_chrome" = "Obter o Google Chrome";
+"browser.passkeys.keep_here.title" = "Guardar a chave-passe de %@ no OpenArc?";
+"browser.passkeys.keep_here.message" = "Não foi guardada na janela do Google Chrome. Uma chave-passe guardada no OpenArc fica neste Mac e só funciona no OpenArc.";
+"browser.passkeys.keep_here.action" = "Guardar no OpenArc";
 "browser.settings.profile_settings.profile" = "Definições para";
 "browser.settings.profile_settings.detail" = "Cada perfil tem o seu próprio motor de pesquisa, nova aplicação de documentos e pasta de download.";
 "browser.settings.search" = "Pesquisa";

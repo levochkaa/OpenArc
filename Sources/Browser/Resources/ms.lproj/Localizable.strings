@@ -733,6 +733,14 @@
 "browser.settings.passwords.intro.windows" = "Menyalin atau mengedit kata laluan meminta Windows Hello atau kata laluan Windows anda sekali, sehingga anda meninggalkan tab ini.";
 "browser.settings.passwords.intro.linux" = "Kata laluan disimpan dalam gelang kunci sistem anda, yang dibuka apabila anda log masuk.";
 "browser.settings.passwords.profile" = "Profil";
+"browser.settings.passkeys" = "Kunci Laluan";
+"browser.settings.passkeys.chrome" = "Kunci Laluan Melalui Google Chrome";
+"browser.settings.passkeys.chrome.detail" = "Laman meminta kunci laluan dalam tetingkap kecil Google Chrome, yang boleh menggunakan Kata Laluan Apple dan app seperti 1Password. Kunci laluan yang disimpan dalam OpenArc masih dibuka di sini.";
+"browser.settings.passkeys.chrome.missing" = "Pasang Google Chrome untuk menggunakan kunci laluan daripada Kata Laluan Apple dan app seperti 1Password dalam OpenArc.";
+"browser.settings.passkeys.get_chrome" = "Dapatkan Google Chrome";
+"browser.passkeys.keep_here.title" = "Simpan kunci laluan untuk %@ dalam OpenArc?";
+"browser.passkeys.keep_here.message" = "Kunci laluan tidak disimpan dalam tetingkap Google Chrome. Kunci laluan yang disimpan dalam OpenArc kekal pada Mac ini dan hanya berfungsi dalam OpenArc.";
+"browser.passkeys.keep_here.action" = "Simpan dalam OpenArc";
 "browser.settings.profile_settings.profile" = "Tetapan untuk";
 "browser.settings.profile_settings.detail" = "Setiap profil mempunyai enjin carian sendiri, apl dokumen baharu dan folder muat turun.";
 "browser.settings.search" = "Cari";
