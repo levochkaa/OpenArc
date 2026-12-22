@@ -1,0 +1,134 @@
+package com.levochkaa.openarc.data.ai
+
+import com.levochkaa.openarc.data.ai.AiFailure.Reason
+import com.levochkaa.openarc.data.ai.SpeechPause.Verdict
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class VoiceTest {
+    private class FakeInput : VoiceInput {
+        var listener: VoiceInput.Listener? = null
+
+        override fun start(language: String?, listener: VoiceInput.Listener) {
+            this.listener = listener
+        }
+        override fun finish() = Unit
+        override fun stop() {
+            listener = null
+        }
+    }
+
+    private class FakeOutput : VoiceOutput {
+        val said = mutableListOf<String>()
+        var end = CompletableDeferred<Unit>()
+
+        override suspend fun speak(text: String, language: String?) {
+            said += text
+            end.await()
+        }
+        override fun release() = Unit
+    }
+
+    private class Log : VoiceAssistant.Listener {
+        val events = mutableListOf<String>()
+
+        override fun onPhase(phase: VoiceAssistant.Phase) {
+            events += phase.name
+        }
+        override fun onText(text: String) {
+            events += text
+        }
+        override fun onLevel(level: Float) = Unit
+        override fun onSearch(question: String) {
+            events += "search $question"
+        }
+        override fun onFinish() {
+            events += "finish"
+        }
+    }
+
+    private val input = FakeInput()
+    private val output = FakeOutput()
+    private val log = Log()
+    private val page = AiPage("Title", "https://example.com/", "Text")
+
+    private fun TestScope.assistant(device: AiProvider, cloud: AiProvider) =
+        VoiceAssistant(input, output, backgroundScope, device) { cloud }
+
+    private fun TestScope.say(text: String) {
+        input.listener!!.onText(text)
+        advanceTimeBy(1300)
+        runCurrent()
+    }
+
+    @Test(timeout = 10_000)
+    fun `it answers aloud about the page and listens again`() = runTest {
+        val device = FakeProvider(AiProviderKind.ON_DEVICE, 1000, "Yes.", Reason.BLOCKED)
+        assistant(device, FakeProvider()).start(page, null, "Sorry.", log)
+        say("Is it?")
+        assertEquals(listOf("LISTENING", "Is it?", "THINKING", "Yes.", "SPEAKING"), log.events)
+        assertEquals(page, device.requests.single().page)
+
+        output.end.complete(Unit)
+        runCurrent()
+        say("Sure?")
+        assertEquals(listOf("Is it?", "Yes.", "Sure?"), device.requests.last().messages.map { it.text })
+        assertEquals(listOf("Yes.", "Sorry."), output.said)
+    }
+
+    @Test(timeout = 10_000)
+    fun `a cloud provider hears the question but not the page, and nothing from a private tab`() = runTest {
+        val device = FakeProvider(AiProviderKind.ON_DEVICE).apply { ready = false }
+        val cloud = FakeProvider(answers = arrayOf("Yes."))
+        assistant(device, cloud).start(page, null, "", log)
+        say("Is it?")
+        assertNull(cloud.requests.single().page)
+
+        val private = Log()
+        assistant(device, cloud).start(page.copy(isPrivate = true), null, "", private)
+        say("Is it?")
+        assertEquals("search Is it?", private.events.last())
+        assertEquals(1, cloud.requests.size)
+    }
+
+    @Test(timeout = 10_000)
+    fun `silence ends it`() = runTest {
+        assistant(FakeProvider(), FakeProvider()).start(null, null, "", log)
+        input.listener!!.onEnd(null)
+        assertEquals("finish", log.events.last())
+    }
+
+    @Test(timeout = 10_000)
+    fun `a recording ends after a pause, or when nobody speaks`() {
+        val silent = SpeechPause()
+        assertEquals(Verdict.LISTENING, silent.hear(0.1f, 0))
+        assertEquals(Verdict.NOTHING_SAID, silent.hear(0.1f, 8000))
+
+        val speech = SpeechPause()
+        assertEquals(Verdict.LISTENING, speech.hear(0.6f, 0))
+        assertEquals(Verdict.LISTENING, speech.hear(0.1f, 9000))
+        assertEquals(Verdict.LISTENING, speech.hear(0.6f, 10_000))
+        assertEquals(Verdict.LISTENING, speech.hear(0.1f, 10_100))
+        assertEquals(Verdict.DONE, speech.hear(0.1f, 11_400))
+        assertEquals(Verdict.DONE, speech.hear(0.6f, 60_000))
+    }
+
+    @Test(timeout = 10_000)
+    fun `sound levels and the WAV header`() {
+        assertEquals(0f, Dictation.soundLevel(ByteArray(200), 200))
+        val loud = ByteArray(200) { if (it % 2 == 0) 0 else 0x7F }
+        assertTrue(Dictation.soundLevel(loud, 200) > 0.95f)
+        val wav = Dictation.wav(loud)
+        assertEquals("RIFF", String(wav, 0, 4))
+        assertEquals(244, wav.size)
+    }
+}
