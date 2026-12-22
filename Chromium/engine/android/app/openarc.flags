@@ -1,0 +1,12 @@
+# UniFFI's generated bindings and the core's native half find each other by name.
+-keep class uniffi.openarc_core.** { *; }
+-keepclasseswithmembernames,includedescriptorclasses class com.levochkaa.openarc.** {
+  native <methods>;
+}
+
+# Optional parts of OkHttp for other platforms.
+-dontwarn org.bouncycastle.jsse.**
+-dontwarn org.conscrypt.**
+-dontwarn org.openjsse.**
+-dontwarn org.graalvm.nativeimage.**
+-dontwarn com.oracle.svm.core.annotate.**

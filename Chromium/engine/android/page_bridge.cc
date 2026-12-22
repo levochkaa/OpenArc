@@ -14,13 +14,19 @@
 #include "base/strings/utf_string_conversions.h"
 #include "base/values.h"
 #include "chrome/common/chrome_isolated_world_ids.h"
+#include "components/download/public/common/download_url_parameters.h"
 #include "components/js_injection/browser/web_message.h"
 #include "components/js_injection/browser/web_message_host.h"
 #include "components/js_injection/browser/web_message_host_factory.h"
+#include "content/public/browser/browser_context.h"
+#include "content/public/browser/download_manager.h"
+#include "content/public/browser/download_request_utils.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/page.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
+#include "net/traffic_annotation/network_traffic_annotation.h"
+#include "net/url_request/referrer_policy.h"
 #include "url/gurl.h"
 
 // Must come after all headers that specialize FromJniType() / ToJniType().
@@ -33,6 +39,22 @@ namespace {
 // PageBridge.CHANNEL.
 constexpr char16_t kChannel[] = u"openArcPageTools";
 constexpr int32_t kWorld = ISOLATED_WORLD_ID_CHROME_INTERNAL;
+
+constexpr net::NetworkTrafficAnnotationTag kTrafficAnnotation =
+    net::DefineNetworkTrafficAnnotation("openarc_download", R"(
+        semantics {
+          sender: "Downloads"
+          description: "Downloads a link or a file the person chose in the browser."
+          trigger: "The person downloads a link, an image or a finished download again."
+          data: "The address and the cookies of its site."
+          destination: WEBSITE
+        }
+        policy {
+          cookies_allowed: YES
+          cookies_store: "user"
+          setting: "Only a person's own action starts it."
+          policy_exception_justification: "Not implemented."
+        })");
 
 class MessageHost : public js_injection::WebMessageHost {
  public:
@@ -139,6 +161,27 @@ static void JNI_PageBridge_Evaluate(JNIEnv* env,
           },
           std::move(callback)),
       kWorld);
+}
+
+static void JNI_PageBridge_Download(JNIEnv* env,
+                                    content::WebContents* web_contents,
+                                    const std::string& url,
+                                    const std::string& referrer,
+                                    const std::u16string& name) {
+  const GURL address(url);
+  if (!web_contents || !address.is_valid()) {
+    return;
+  }
+  std::unique_ptr<download::DownloadUrlParameters> parameters =
+      content::DownloadRequestUtils::CreateDownloadForWebContentsMainFrame(web_contents, address, kTrafficAnnotation);
+  const GURL page(referrer);
+  if (page.is_valid()) {
+    parameters->set_referrer(page);
+    parameters->set_referrer_policy(net::ReferrerPolicy::REDUCE_GRANULARITY_ON_TRANSITION_CROSS_ORIGIN);
+  }
+  parameters->set_suggested_name(name);
+  parameters->set_prefer_cache(true);
+  web_contents->GetBrowserContext()->GetDownloadManager()->DownloadUrl(std::move(parameters));
 }
 
 }  // namespace openarc

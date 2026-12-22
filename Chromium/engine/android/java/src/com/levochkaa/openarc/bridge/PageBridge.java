@@ -55,6 +55,18 @@ public final class PageBridge {
         PageBridgeJni.get().evaluate(webContents, script, onResult);
     }
 
+    /**
+     * Downloads {@code url} with the page's cookies.
+     *
+     * @param referrer the page's address, or an empty string.
+     * @param name a name for the file, or an empty string.
+     */
+    public static void download(
+            WebContents webContents, String url, String referrer, String name) {
+        ThreadUtils.assertOnUiThread();
+        PageBridgeJni.get().download(webContents, url, referrer, name);
+    }
+
     @CalledByNative
     private void onMessage(@JniType("std::string") String message) {
         mClient.onMessage(message);
@@ -77,5 +89,11 @@ public final class PageBridge {
                 @JniType("content::WebContents*") WebContents webContents,
                 @JniType("std::u16string") String script,
                 Callback<@Nullable String> onResult);
+
+        void download(
+                @JniType("content::WebContents*") WebContents webContents,
+                @JniType("std::string") String url,
+                @JniType("std::string") String referrer,
+                @JniType("std::u16string") String name);
     }
 }

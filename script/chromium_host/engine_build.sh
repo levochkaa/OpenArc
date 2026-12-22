@@ -22,8 +22,9 @@
 #     openarc/tools/   this directory; openarc/repo/ Chromium/ and the headers apply.sh copies, at their
 #                      repository paths
 #     artifacts/dist/  the last packaged engine; logs/ one log per step
+#     app-libraries/   Android: the app's libraries from the Mac; artifacts/app/ its APK
 #
-# Commands: tools | fetch | win-toolchain | prepare | apply | gen | build | package | all
+# Commands: tools | fetch | win-toolchain | prepare | apply | gen | build | package | all | app (Android)
 set -euo pipefail
 
 COMMAND="${1:-help}"
@@ -397,7 +398,7 @@ package_files() {
   echo "package exit 0"
 }
 
-# Android: the APKs and Chromium's credits page.
+# Android: the APKs, Chromium's credits page and what the app compiles against (api.jar, libraries.txt).
 package_android() {
   local out="$SRC/$OUT" apk
   step "package the Android APKs"
@@ -408,10 +409,34 @@ package_android() {
     cp "$apk" "$ARTIFACTS/dist/"
   done
   [[ -f "$out/gen/components/resources/about_credits.html" ]] && package_credits
+  python3 "$TOOLS_DIR/android_api.py" "$SRC" "$out" "$ARTIFACTS/dist" || die "android_api.py"
   printf '%s\n' "$CHROMIUM_TAG" > "$ARTIFACTS/dist/.chromium-version"
   cp "$out/.openarc-layer" "$ARTIFACTS/dist/.openarc-layer" 2>/dev/null || true
   du -sh "$ARTIFACTS/dist"
   echo "package exit 0"
+}
+
+# Android: OpenArc's own APK from the libraries script/chrome_engine.sh put in app-libraries.
+app() {
+  is_android || die "app is for the android target"
+  require_checkout
+  apply_layer
+  local prebuilt="$SRC/openarc/app/prebuilt"
+  mkdir -p "$prebuilt"
+  # Only what changed is written, so the rest is not built again.
+  rsync -rc --delete --exclude '*.info' --exclude AndroidManifest.xml --exclude /lib "$ROOT/app-libraries/" "$prebuilt/"
+  python3 "$SRC/openarc/app/prepare.py" "$SRC" || die "prepare.py"
+  step "build OpenArc.apk"
+  local jobs=()
+  [[ -n "${NINJA_JOBS:-}" ]] && jobs=(-j "$NINJA_JOBS")
+  # The APK's targets first appear with app/prebuilt.
+  (cd "$SRC" && gn gen "$OUT" && nice -n 19 autoninja -C "$OUT" "${jobs[@]}" openarc_apk) || die "build OpenArc.apk"
+  rm -rf "$ARTIFACTS/app"
+  mkdir -p "$ARTIFACTS/app"
+  cp "$SRC/$OUT/apks/OpenArc.apk" "$ARTIFACTS/app/"
+  [[ -f "$SRC/$OUT/apks/OpenArc.apk.mapping" ]] && cp "$SRC/$OUT/apks/OpenArc.apk.mapping" "$ARTIFACTS/app/"
+  du -sh "$ARTIFACTS/app/OpenArc.apk"
+  echo "app exit 0"
 }
 
 package() {
@@ -441,7 +466,7 @@ package() {
 
 case "$COMMAND" in
   tools) ensure_tools ;;
-  fetch | win-toolchain | prepare | apply | gen | build | package | all)
+  fetch | win-toolchain | prepare | apply | gen | build | package | all | app)
     link_shared_checkout
     lock_checkout
     case "$COMMAND" in
@@ -453,10 +478,11 @@ case "$COMMAND" in
       build) build ;;
       package) package ;;
       all) prepare; build; package ;;
+      app) app ;;
     esac
     ;;
   help | -h | --help)
-    sed -n '2,24p' "$0"
+    sed -n '2,26p' "$0"
     ;;
   *) die "unknown command $COMMAND" ;;
 esac

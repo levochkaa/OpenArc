@@ -59,11 +59,13 @@ source_set("bridges") {
     "//chrome/browser/extensions",
     "//chrome/browser/profiles:profile",
     "//chrome/common",
+    "//components/download/public/common:public",
     "//components/js_injection/browser",
     "//components/prefs",
     "//content/public/browser",
     "//extensions/browser",
     "//extensions/common",
+    "//net",
     "//third_party/blink/public/common",
     "//url",
   ]

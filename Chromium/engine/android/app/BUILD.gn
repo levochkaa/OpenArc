@@ -1,0 +1,50 @@
+# The Android app: Chrome's APK with OpenArc's window instead of Chrome's (docs/android-engine.md). The app is built by
+# Gradle in Android/; prepare.py describes its libraries in prebuilt/.
+
+import("//build/config/android/rules.gni")
+import("//chrome/android/chrome_public_apk_tmpl.gni")
+
+_app = read_file("prebuilt/app.info", "scope")
+_libraries = []
+
+foreach(_name, _app.jars) {
+  java_prebuilt("${_name}_java") {
+    jar_path = "prebuilt/$_name.jar"
+    enable_bytecode_checks = false
+  }
+  _libraries += [ ":${_name}_java" ]
+}
+
+foreach(_name, _app.aars) {
+  android_aar_prebuilt("${_name}_java") {
+    aar_path = "prebuilt/$_name.aar"
+    info_path = "prebuilt/$_name.info"
+    ignore_native_libraries = true
+    enable_bytecode_checks = false
+  }
+  _libraries += [ ":${_name}_java" ]
+}
+
+android_resources("resources") {
+  sources = [ "res/values/themes.xml" ]
+  deps = [ "//chrome/android:chrome_app_java_resources" ]
+}
+
+chrome_public_apk_or_module_tmpl("openarc_apk") {
+  target_type = "android_apk"
+  apk_name = "OpenArc"
+  manifest_package = "com.levochkaa.openarc"
+  jinja_input = "prebuilt/AndroidManifest.xml"
+  version_name = _app.version_name
+  version_code = _app.version_code
+  # Chrome's list of Chromium's libraries comes last, so that the app's resources win.
+  deps = [
+           ":resources",
+           "//openarc:bridges_java",
+         ] + _libraries + _app.chromium_libraries
+  loadable_modules = []
+  foreach(_library, _app.native_libraries) {
+    loadable_modules += [ "prebuilt/lib/$_library" ]
+  }
+  proguard_configs = [ "openarc.flags" ]
+}

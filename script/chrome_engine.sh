@@ -215,6 +215,44 @@ pull() {
   du -sh "$EXPORT_DIR/$FRAMEWORK"
 }
 
+# Android: what the app compiles against and Chromium's credits page. The APKs stay on the host.
+pull_android() {
+  local folder="$ROOT_DIR/ThirdParty/chrome-engine-android"
+  local tmp="$folder/.pull.tmp"
+  rm -rf "$tmp"
+  mkdir -p "$tmp"
+  rsync -a --exclude '*.apk' "$REMOTE_HOST:$REMOTE_ROOT/artifacts/dist/" "$tmp/"
+  [[ -f "$tmp/api.jar" ]] || { echo "error: the host has no packaged Android engine" >&2; exit 1; }
+  local built pinned
+  built="$(cat "$tmp/.chromium-version" 2>/dev/null || true)"
+  pinned="${CHROMIUM_TAG:-$(pinned_version)}"
+  if [[ "$built" != "$pinned" ]]; then
+    echo "error: the host's engine is Chromium ${built:-?}, Chromium/VERSION is $pinned" >&2
+    exit 1
+  fi
+  local file
+  for file in "$tmp"/* "$tmp"/.[!.]*; do
+    [[ -f "$file" ]] && mv "$file" "$folder/"
+  done
+  rm -rf "$tmp"
+  echo "Pulled the Android engine's API (Chromium $built) into $folder"
+}
+
+# Android: Gradle builds the app's libraries here, the host puts them and the engine into one APK, which comes back to
+# Android/app-chromium/build/OpenArc.apk.
+build_android_app() {
+  [[ "$ENGINE_TARGET" == android ]] || { echo "error: app is for OPENARC_CHROME_ENGINE_TARGET=android" >&2; exit 2; }
+  [[ -f "$ROOT_DIR/ThirdParty/chrome-engine-android/api.jar" ]] || pull_android
+  "$ROOT_DIR/script/android.sh" gradle :app-chromium:exportApp
+  push_tools
+  remote "mkdir -p \"$(remote_path_expr "$REMOTE_ROOT")/app-libraries\""
+  rsync -rc --delete "$ROOT_DIR/Android/app-chromium/build/export/" "$REMOTE_HOST:$REMOTE_ROOT/app-libraries/"
+  run_remote app
+  wait_remote
+  rsync -a "$REMOTE_HOST:$REMOTE_ROOT/artifacts/app/" "$ROOT_DIR/Android/app-chromium/build/"
+  echo "$ROOT_DIR/Android/app-chromium/build/OpenArc.apk"
+}
+
 case "$COMMAND" in
   push)
     push_tools
@@ -233,7 +271,15 @@ case "$COMMAND" in
   wait)
     wait_remote
     ;;
+  app)
+    resolve_version
+    build_android_app
+    ;;
   pull)
+    if [[ "$ENGINE_TARGET" == android ]]; then
+      pull_android
+      exit 0
+    fi
     [[ "$ENGINE_TARGET" == mac ]] || { echo "error: a $ENGINE_TARGET engine stays on the host: $REMOTE_ROOT/artifacts/dist (pull with the default target merges mac-x64 in)" >&2; exit 1; }
     pull
     ;;
@@ -244,8 +290,8 @@ Usage: ./script/chrome_engine.sh <command>
 Builds the Chrome engine from a plain Chromium checkout on the Linux build host,
 at the Chromium of Chromium/VERSION: the framework for macOS arm64 (default),
 with OPENARC_CHROME_ENGINE_TARGET=mac-x64 for macOS x86_64 (in the arm64
-checkout, out dir out/OpenArc_x64), or with linux, win or win-arm64 the GPUI shell's
-engine.
+checkout, out dir out/OpenArc_x64), with linux, win or win-arm64 the GPUI shell's
+engine, or with android the Android app's.
 
   xcode          copy the macOS SDK of OPENARC_ENGINE_XCODE to the host's
                  engine tools (once per Xcode; mac only)
@@ -264,20 +310,26 @@ engine.
   pull           mac: copy the framework to ThirdParty/chrome-engine/export in
                  this checkout, where the app build stages it from; universal
                  when the host has a mac-x64 package of the same Chromium and
-                 layer
+                 layer; android: copy the engine's Java API, which the app
+                 compiles against, to ThirdParty/chrome-engine-android
+  app            android: build the app's libraries here and OpenArc.apk with
+                 them and the engine on the host, and copy the APK to
+                 Android/app-chromium/build
 
 Remote commands push Chromium/, script/chromium_host and the engine's headers
-first and run in tmux (openarc-chrome-engine[-mac-x64|-linux|-win|-win-arm64]); set
+first and run in tmux (openarc-chrome-engine[-mac-x64|-linux|-win|-win-arm64|-android]); set
 WAIT=1 to wait.
 They refuse to start while the update pipeline (chromium_watch.py) runs.
 
 Environment:
   OPENARC_BUILD_HOST                  ssh host (default wsl)
-  OPENARC_CHROME_ENGINE_TARGET        mac (default), mac-x64, linux, win or win-arm64
+  OPENARC_CHROME_ENGINE_TARGET        mac (default), mac-x64, linux, win, win-arm64
+                                      or android
   OPENARC_CHROME_ENGINE_REMOTE_ROOT   the target's root on the host (default
                                       ~/chrome-engine, ~/chrome-engine-mac-x64,
                                       ~/chrome-engine-linux, ~/chrome-engine-win,
-                                      ~/chrome-engine-win-arm64)
+                                      ~/chrome-engine-win-arm64,
+                                      ~/chrome-engine-android)
   OPENARC_CHROME_ENGINE_ARCHS         pull: auto (default: universal when the
                                       host's x86_64 build matches), arm64, or
                                       universal (fail without a matching one)
