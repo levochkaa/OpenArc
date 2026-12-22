@@ -646,7 +646,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | ST-17 | ChatGPT row shows Signed In or Sign In and opens the account page. | `BrowserMobilePhoneSettingsViewController.swift` 559-572 | `SettingsScreen.kt` | — | partial |
 | ST-18 | Tab Layout is picked from a menu in place: Tab Cards or Grid. | `BrowserMobilePhoneSettingsViewController.swift` 575-595 | `SettingsScreen.kt` | apksim | done |
 | ST-19 | Move Recent Tabs to End switch: on by default with Tab Cards, off with Grid, until set by hand. | `BrowserMobilePhoneSettingsViewController.swift` 596-602; `BrowserMobileTabLayout.swift` 39-41 | `SettingsScreen.kt` | apksim | done |
-| ST-20 | Desktop Sites When Unfolded switch, foldables only, off by default. | `BrowserMobilePhoneSettingsViewController.swift` 437-445 | `SettingsScreen.kt` | apksim: the choice is kept; nothing reads it yet | partial |
+| ST-20 | Desktop Sites When Unfolded switch, foldables only, off by default. | `BrowserMobilePhoneSettingsViewController.swift` 437-445 | `SettingsScreen.kt`, `ui/shell/BrowserWindow.kt` | — | partial |
 | ST-21 | Full Width switch, foldables only, off by default. | `BrowserMobilePhoneSettingsViewController.swift` 446-451 | `SettingsScreen.kt` | — | partial |
 | ST-22 | Archive Inactive Tabs menu: Never, After 12 Hours, 1 Day, 3 Days, 7 Days, 30 Days. Disabled when it cannot be configured. | `BrowserMobilePhoneSettingsViewController.swift` 382-391, 805-818, 837-851 | `SettingsScreen.kt` | apksim | done |
 | ST-23 | App language row shows the current language and opens the list. | `BrowserMobilePhoneSettingsViewController.swift` 605-617 | `SettingsScreen.kt` | apksim gallery | done |
@@ -655,7 +655,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | ST-26 | Always Use System Player switch, off by default: "Videos fill the screen in the iOS player, not the site's". | `BrowserMobilePhoneSettingsViewController.swift` 36-61, 641-650 | `SettingsScreen.kt` | — | partial |
 | ST-27 | Adaptive Dark Mode switch: "Light websites turn dark in Dark Mode". Open pages follow it at once. | `BrowserMobilePhoneSettingsViewController.swift` 651-660, 988-998 | `SettingsScreen.kt` | — | partial |
 | ST-28 | Whisper Dictation shows On or Off and opens the key page. | `BrowserMobilePhoneSettingsViewController.swift` 174-180, 972-986 | `SettingsScreen.kt` | apksim gallery | done |
-| ST-29 | Open App Links in… menu: Native App (default) or OpenArc. | `BrowserMobilePhoneSettingsViewController.swift` 63-76, 393-395, 853-879 | `SettingsScreen.kt` | apksim: the choice is kept; nothing reads it yet | partial |
+| ST-29 | Open App Links in… menu: Native App (default) or OpenArc. | `BrowserMobilePhoneSettingsViewController.swift` 63-76, 393-395, 853-879 | `SettingsScreen.kt` | apksim: the row; nothing reads the choice yet | partial |
 | ST-30 | Clear Browsing Data… opens a sheet as high as its content. | `BrowserMobilePhoneSettingsViewController.swift` 664-672, 1047-1063 | `SettingsScreen.kt` | apksim | done |
 | ST-31 | Export Data shares the addresses of open tabs, one per line, without private, blank and chat tabs. Nothing happens when there are none. | `BrowserMobilePhoneSettingsViewController.swift` 343-350, 673-682, 1034-1045 | `SettingsScreen.kt` | apksim | done |
 | ST-32 | Account opens the account page; absent in a build without sync. | `BrowserMobilePhoneSettingsViewController.swift` 705-719 | `SettingsScreen.kt`, `ui/spaces/AccountScreen.kt` | apksim | partial |
