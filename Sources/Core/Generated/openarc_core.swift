@@ -1698,9 +1698,9 @@ public protocol CoreContentBlockerProtocol: AnyObject, Sendable {
     func hidingScript(frameUrl: String, documentUrl: String, isMainFrame: Bool)  -> String?
     
     /**
-     * The key a frame's hiding script is kept under: the frame's kind and host, the lists that apply, and
-     * the settings and lists it was made with. `None` when the frame gets no script. A caller may keep
-     * scripts by this key instead of asking for them again.
+     * The key a frame's hiding script is kept under: the frame's kind and host, the lists that apply and what
+     * their exceptions leave of each, and the settings and lists it was made with. `None` when the frame gets no
+     * script. A caller may keep scripts by this key instead of asking for them again.
      */
     func hidingScriptKey(frameUrl: String, documentUrl: String, isMainFrame: Bool)  -> String?
     
@@ -1818,9 +1818,9 @@ open func hidingScript(frameUrl: String, documentUrl: String, isMainFrame: Bool)
 }
     
     /**
-     * The key a frame's hiding script is kept under: the frame's kind and host, the lists that apply, and
-     * the settings and lists it was made with. `None` when the frame gets no script. A caller may keep
-     * scripts by this key instead of asking for them again.
+     * The key a frame's hiding script is kept under: the frame's kind and host, the lists that apply and what
+     * their exceptions leave of each, and the settings and lists it was made with. `None` when the frame gets no
+     * script. A caller may keep scripts by this key instead of asking for them again.
      */
 open func hidingScriptKey(frameUrl: String, documentUrl: String, isMainFrame: Bool) -> String?  {
     return try!  FfiConverterOptionString.lift(try! rustCall() {
@@ -58344,7 +58344,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_method_corecontentblocker_hiding_script() != 12702) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_method_corecontentblocker_hiding_script_key() != 13129) {
+    if (uniffi_openarc_core_checksum_method_corecontentblocker_hiding_script_key() != 39180) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_corecontentblocker_hiding_style_sheet() != 43878) {
