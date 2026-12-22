@@ -2354,13 +2354,13 @@ pub(crate) fn profile_windows(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
 }
 
 // The process-wide sync client is attached to the primary store.
-fn syncing_windows(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
+pub(super) fn syncing_windows(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
     cx.try_global::<Windows>()
         .map(|windows| {
             windows
                 .entries
                 .iter()
-                .filter(|entry| !entry.incognito && entry.profile == DEFAULT_PROFILE_ID)
+                .filter(|entry| crate::ui::sync::receives_primary_sync(&entry.profile, entry.incognito))
                 .map(|entry| entry.handle)
                 .collect()
         })

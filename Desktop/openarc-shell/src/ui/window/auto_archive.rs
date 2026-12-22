@@ -103,11 +103,9 @@ impl BrowserWindow {
 pub(crate) fn expiry_scheduling_state(cx: &App) -> Option<CoreSyncExpirySchedulingState> {
     let mut store = None;
     let mut protected = Vec::new();
-    for handle in super::windows::browser_windows(cx) {
+    // A secondary profile can be the oldest open window after the primary one reopened.
+    for handle in super::windows::syncing_windows(cx) {
         let Ok(view) = handle.read(cx) else { continue };
-        if view.windows.incognito || view.windows.blank {
-            continue;
-        }
         protected.extend(view.shown_pane_ids());
         if store.is_none() {
             store = view.storage.as_ref().and_then(|storage| storage.core_store());

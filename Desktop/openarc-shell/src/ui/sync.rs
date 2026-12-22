@@ -260,8 +260,12 @@ thread_local! {
 }
 
 /// The account's mobile tabs, the latest used first; none while the profile does not sync them.
+pub(super) fn receives_primary_sync(profile: &str, private: bool) -> bool {
+    !private && profile == crate::profiles::WINDOW_PROFILE
+}
+
 pub(crate) fn mobile_tabs(profile: &str, incognito: bool) -> Vec<CoreSyncMobileTabEntry> {
-    if incognito || profile != crate::profiles::WINDOW_PROFILE {
+    if !receives_primary_sync(profile, incognito) {
         return Vec::new();
     }
     MOBILE_TABS.with(|tabs| tabs.borrow().clone())
@@ -674,6 +678,18 @@ mod tests {
         assert!(!failures.failed(Push));
         failures.succeeded(Push);
         assert!(failures.failed(Pull));
+    }
+
+    #[test]
+    fn expiry_and_sync_follow_the_reopened_primary_not_the_oldest_window() {
+        let primary = crate::profiles::WINDOW_PROFILE;
+        let windows = [("Work", false), (primary, true), (primary, false), (primary, false)];
+        let eligible: Vec<_> = windows
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, (profile, private))| receives_primary_sync(profile, private).then_some(index))
+            .collect();
+        assert_eq!(eligible, [2, 3]);
     }
 
     #[test]
