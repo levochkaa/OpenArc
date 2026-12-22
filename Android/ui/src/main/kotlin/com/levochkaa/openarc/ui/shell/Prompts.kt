@@ -27,7 +27,7 @@ internal class Prompts(private val activity: ComponentActivity, private val work
     /** What waits for Android's own answer about [Manifest.permission]s. */
     private var onSystemAnswer: (() -> Unit)? = null
     private val system: ActivityResultLauncher<Array<String>> =
-        activity.activityResultRegistry.register("openarc.permissions", activity, ActivityResultContracts.RequestMultiplePermissions()) {
+        activity.activityResultRegistry.register("openarc.permissions", ActivityResultContracts.RequestMultiplePermissions()) {
             onSystemAnswer?.invoke()
             onSystemAnswer = null
         }
@@ -117,6 +117,8 @@ internal class Prompts(private val activity: ComponentActivity, private val work
                 },
                 AlertAction(text(R.string.allow), AlertAction.Role.PREFERRED) { allow(request, remember = !isPrivate) },
             ),
+            // Sent away without an answer, the site may ask again.
+            onBack = { workspace.answerPermission(request.id, emptySet(), remember = false) },
         ).show()
     }
 

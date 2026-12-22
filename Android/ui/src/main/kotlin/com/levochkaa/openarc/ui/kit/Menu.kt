@@ -257,11 +257,13 @@ class Alert(
     private val message: CharSequence? = null,
     private val fields: List<AlertField> = emptyList(),
     private val actions: List<AlertAction>,
+    /** Back means this and not Cancel, where Cancel says more than "not now". */
+    private val onBack: (() -> Unit)? = null,
 ) {
     private var overlay: AlertOverlay? = null
 
     fun show(): Alert = apply {
-        overlay = AlertOverlay(context, title, message, fields, actions).also { context.window.show(it) }
+        overlay = AlertOverlay(context, title, message, fields, actions, onBack).also { context.window.show(it) }
     }
 
     /** Takes the alert away without an answer. */
@@ -276,6 +278,7 @@ private class AlertOverlay(
     message: CharSequence?,
     fields: List<AlertField>,
     private val actions: List<AlertAction>,
+    private val onBackPressed: (() -> Unit)?,
 ) : FrameLayout(context), WindowView.Overlay {
     private val window = context.window
     private val pane = GlassView(context).apply {
@@ -403,6 +406,13 @@ private class AlertOverlay(
     }
 
     override fun onBack(): Boolean {
+        if (onBackPressed != null) {
+            if (!isClosing) {
+                close()
+                onBackPressed()
+            }
+            return true
+        }
         val cancel = actions.firstOrNull { it.role == AlertAction.Role.CANCEL } ?: actions.singleOrNull()
         cancel?.let { answer(it) }
         return true
