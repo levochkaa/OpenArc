@@ -32,7 +32,8 @@ class Thumbnails(
     private val diskLimit: Long = 64L shl 20,
 ) {
     private val folder = File(context.cacheDir, "TabThumbnails")
-    private val memory = object : LruCache<String, Bitmap>(memoryLimit(context)) {
+    private val memoryLimit = memoryLimit(context)
+    private val memory = object : LruCache<String, Bitmap>(memoryLimit) {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
     }
 
@@ -40,6 +41,12 @@ class Thumbnails(
     private val versions = HashMap<String, Int>()
     private val loading = HashSet<String>()
     private val missing = HashSet<String>()
+
+    /** Pictures on their way to the disk: until they are there, memory may not lose them. */
+    private val writing = HashMap<String, Bitmap>()
+
+    /** How wide the pictures from the disk have to be. */
+    private var width = MAX_WIDTH
     private val changed = MutableSharedFlow<String>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /** The id of a tab whose picture came, changed or went. */
@@ -47,9 +54,19 @@ class Thumbnails(
 
     /** The picture in memory. Without one it is read from disk, and [changes] tells when it is here. */
     fun image(tabId: String): Bitmap? {
-        memory[tabId]?.let { return it }
+        (memory[tabId] ?: writing[tabId])?.let { return it }
         if (tabId !in missing && loading.add(tabId)) read(tabId)
         return null
+    }
+
+    /**
+     * The switcher shows up to [count] cards at once, [width] by [height] pixels each. They all have to fit in memory, or
+     * they would push each other out and be read again and again.
+     */
+    fun fit(count: Int, width: Int, height: Int) {
+        this.width = width.coerceIn(1, MAX_WIDTH)
+        val needed = count.toLong() * width * height * 4 * 5 / 4
+        memory.resize(needed.coerceIn(memoryLimit.toLong(), 4L * memoryLimit).toInt())
     }
 
     fun isLoading(tabId: String): Boolean = tabId in loading
@@ -62,12 +79,18 @@ class Thumbnails(
         bitmap.prepareToDraw()
         memory.put(tabId, bitmap)
         changed.tryEmit(tabId)
-        if (persists) scope.launch { withContext(io) { write(tabId, bitmap, version) } }
+        if (!persists) return
+        writing[tabId] = bitmap
+        scope.launch {
+            withContext(io) { write(tabId, bitmap, version) }
+            if (writing[tabId] === bitmap) writing -= tabId
+        }
     }
 
     fun remove(tabId: String) {
         nextVersion(tabId)
         memory.remove(tabId)
+        writing -= tabId
         missing += tabId
         changed.tryEmit(tabId)
         scope.launch(io) { file(tabId).delete() }
@@ -91,14 +114,29 @@ class Thumbnails(
 
     private fun read(tabId: String) {
         val version = versions[tabId]
+        val width = width
         scope.launch {
-            val bitmap = withContext(io) {
-                BitmapFactory.decodeFile(file(tabId).path)?.also(Bitmap::prepareToDraw)
-            }
+            val bitmap = withContext(io) { decode(file(tabId).path, width) }
             loading -= tabId
             if (!isCurrent(tabId, version)) return@launch
             if (bitmap == null) missing += tabId else memory.put(tabId, bitmap)
             changed.tryEmit(tabId)
+        }
+    }
+
+    private fun decode(path: String, width: Int): Bitmap? {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, options)
+        options.inJustDecodeBounds = false
+        if (options.outWidth > width) {
+            options.inSampleSize = Integer.highestOneBit(options.outWidth / width)
+            options.inScaled = true
+            options.inDensity = options.outWidth / options.inSampleSize
+            options.inTargetDensity = width
+        }
+        return BitmapFactory.decodeFile(path, options)?.apply {
+            density = Bitmap.DENSITY_NONE
+            prepareToDraw()
         }
     }
 
@@ -109,8 +147,9 @@ class Thumbnails(
         val draft = File(folder, "${file.name}.$version")
         try {
             draft.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 70, it) }
+            draft.renameTo(file)
             // The tab may have closed meanwhile.
-            if (isCurrent(tabId, version)) draft.renameTo(file)
+            if (!isCurrent(tabId, version)) file.delete()
         } catch (_: IOException) {
             // A full disk only costs the picture.
         } finally {
@@ -120,9 +159,11 @@ class Thumbnails(
     }
 
     private fun trim() {
-        val files = folder.listFiles()?.sortedBy(File::lastModified) ?: return
+        val files = folder.listFiles() ?: return
         var size = files.sumOf(File::length)
-        for (file in files) {
+        if (size <= diskLimit) return
+        // The other thread changes the files meanwhile, so their times are read once.
+        for ((file, _) in files.map { it to it.lastModified() }.sortedBy { it.second }) {
             if (size <= diskLimit) return
             size -= file.length()
             file.delete()

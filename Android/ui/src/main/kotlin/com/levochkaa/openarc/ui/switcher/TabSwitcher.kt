@@ -12,6 +12,7 @@ import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.graphics.Shader
 import android.os.Build
+import android.util.TypedValue
 import android.view.Choreographer
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -43,6 +44,7 @@ import com.levochkaa.openarc.ui.kit.lerp
 import com.levochkaa.openarc.ui.kit.window
 import com.levochkaa.openarc.ui.shell.SwitcherStage
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -143,7 +145,6 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     /** The page shrinks into its card and the other tabs fly out of the bar's stack. */
     fun open() = start {
         val state = begin() ?: return@start
-        isGrid = prefersGrid
         val current = currentIndex(state)
         lookAt(if (isGrid) current else max(current - 1, 0))
         page = tabs[current].also { it.live = stage?.pagePicture }
@@ -210,6 +211,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     /** Reads the tabs. Without any, the switcher gives way to search. */
     private fun begin(): WorkspaceState? {
         val state = workspace.state.value
+        isGrid = prefersGrid
         cards.clear()
         tabs.clear()
         for (entry in entries(state)) addCard(entry)
@@ -435,11 +437,18 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         painter.cropRight = edges.bars.right.toFloat()
         painter.restingWidth = if (isGrid) grid.cardWidth else row.cardWidth
         painter.isRtl = isRtl
+        fitPictures()
         scroll.viewport = (if (isGrid) height else width).toFloat()
         scroll.max = if (isGrid) grid.contentHeight - height else row.step * max(tabs.size - 1, 0)
         if (scroll.offset > scroll.max && !touch.isDragging && !scroll.isMoving) scroll.jumpTo(scroll.max)
         if (!isGrid) position = scroll.offset / row.step
         changed()
+    }
+
+    private fun fitPictures() {
+        val cardWidth = painter.restingWidth
+        val shown = if (isGrid) (ceil(height * (1 + 2 * AHEAD) / (grid.cardHeight + 50 * density)).toInt() + 1) * grid.columns else 9
+        thumbnails.fit(min(shown, tabs.size), cardWidth.toInt(), (cardWidth * height / width).toInt())
     }
 
     private fun lookAt(index: Int) = if (isGrid) lookAtTile(index) else lookAtRow(index.toFloat())
@@ -751,6 +760,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         card.lifting?.cancel()
         card.falling?.stop()
         card.isLeaving = true
+        keepPicture(card)
         tabs.remove(card)
         if (tabs.isEmpty()) {
             if (motion == null) end() else card.start(motion, to)
@@ -770,6 +780,11 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         // Closing the page is heavy; the flight starts first.
         post { closeTab(card.id) }
         changed()
+    }
+
+    /** A closed tab's picture goes at once, and its card is still on its way out. */
+    private fun keepPicture(card: TabCard) {
+        if (card.live == null) card.live = thumbnails.image(card.id)
     }
 
     private fun leave(card: TabCard) {
@@ -805,6 +820,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     }
 
     private fun closeMany(ids: List<String>, action: () -> Unit) {
+        tabs.filter { it.id in ids }.forEach(::keepPicture)
         ids.forEach(thumbnails::remove)
         action()
     }
@@ -856,7 +872,9 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
                 width - edges.bars.right - 12 * density, height - edges.bars.bottom - 12 * density,
             )
             val isBeside = room.width() > card.pose.width + 340 * density
-            val menuHeight = if (isBeside) 0f else (items.count { !it.isDivider } * 50 + 48) * density
+            // A line of the menu, which grows with the font, and room for the dividers and the gaps.
+            val line = max(48 * density, 16 * density + TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 23f, resources.displayMetrics))
+            val menuHeight = if (isBeside) 0f else items.count { !it.isDivider } * line + 62 * density
             val shape = card.pose.height / max(card.pose.width, 1f)
             val wide = min(390 * density, card.pose.width * if (isBeside) 1f else 1.3f).coerceAtMost(room.width())
             to.set(card.pose)
@@ -921,7 +939,6 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         if (phase == Phase.OPEN) return beginLayoutPinch(x, y)
         start {
             val state = begin() ?: return@start
-            isGrid = prefersGrid
             val current = currentIndex(state)
             lookAt(current)
             page = tabs[current].also { it.live = stage?.pagePicture }
@@ -1209,10 +1226,9 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         page?.takeIf { zoom == null }?.let { draw(canvas, it, it.pose) }
     }
 
-    /** A window's height beyond the edges the pictures are read ahead. */
     private fun draw(canvas: Canvas, card: TabCard, pose: Pose, showsPage: Boolean = true) {
         painter.bounds(pose, shown)
-        val ahead = if (isGrid) height * 0.75f else width * 0.5f
+        val ahead = if (isGrid) height * AHEAD else width * 0.5f
         if (shown.right < -ahead || shown.left > width + ahead || shown.bottom < -ahead || shown.top > height + ahead) return
         if (!isGrid && !card.isLeaving && !isAnimating && row.isBuried(tabs.indexOf(card), position)) return
         val picture = card.live ?: thumbnails.image(card.id)
@@ -1366,5 +1382,8 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     private companion object {
         /** The bar's stack shows two cards. */
         const val HIDDEN_SLOT = 2
+
+        /** How far beyond the grid's edges pictures are read, in the window's height. */
+        const val AHEAD = 0.75f
     }
 }

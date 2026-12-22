@@ -38,9 +38,9 @@ internal class TabTouch(private val switcher: TabSwitcher) {
     fun onTouch(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> down(event)
-            MotionEvent.ACTION_POINTER_DOWN -> if (event.pointerCount == 2 && mode != Mode.NONE) span = span(event)
+            MotionEvent.ACTION_POINTER_DOWN -> fingersChanged(event)
             MotionEvent.ACTION_MOVE -> move(event)
-            MotionEvent.ACTION_POINTER_UP -> if (mode == Mode.PINCH) end(cancelled = false) else pointerUp(event)
+            MotionEvent.ACTION_POINTER_UP -> if (mode == Mode.PINCH) end(cancelled = false) else fingersChanged(event)
             MotionEvent.ACTION_UP -> end(cancelled = false)
             MotionEvent.ACTION_CANCEL -> end(cancelled = true)
         }
@@ -52,6 +52,8 @@ internal class TabTouch(private val switcher: TabSwitcher) {
         if (!switcher.takesTouches) return
         startX = event.x
         startY = event.y
+        lastX = startX
+        lastY = startY
         card = switcher.cardAt(startX, startY)
         if (event.isFromSource(InputDevice.SOURCE_MOUSE) && event.buttonState and MotionEvent.BUTTON_SECONDARY != 0) {
             card?.let(switcher::showMenu)
@@ -68,7 +70,7 @@ internal class TabTouch(private val switcher: TabSwitcher) {
         if (mode == Mode.NONE) return
         tracker?.addMovement(event)
         if (mode == Mode.PINCH) {
-            if (event.pointerCount >= 2) switcher.pinch(span(event) / pinchSpan, middleX(event), middleY(event))
+            if (event.pointerCount >= 2) switcher.pinch(span(event) / pinchSpan, middle(event, x = true), middle(event, x = false))
             return
         }
         if (event.pointerCount >= 2 && span > 0 && mode != Mode.CARD) {
@@ -78,12 +80,12 @@ internal class TabTouch(private val switcher: TabSwitcher) {
                 leaveDown()
                 mode = Mode.PINCH
                 pinchSpan = now
-                switcher.beginPinch(middleX(event), middleY(event))
+                switcher.beginPinch(middle(event, x = true), middle(event, x = false))
                 return
             }
         }
-        val x = event.x
-        val y = event.y
+        val x = middle(event, x = true)
+        val y = middle(event, x = false)
         when (mode) {
             Mode.DOWN -> begin(x, y)
             Mode.SCROLL -> switcher.scrollBy(x - lastX, y - lastY)
@@ -113,16 +115,17 @@ internal class TabTouch(private val switcher: TabSwitcher) {
         startY = y
     }
 
-    /** Another finger goes on with the scroll from where it is. */
-    private fun pointerUp(event: MotionEvent) {
-        if (event.actionIndex != 0) return
-        val x = event.getX(1)
-        val y = event.getY(1)
+    /** A finger more or less moves the middle of them, and nothing else may jump with it. */
+    private fun fingersChanged(event: MotionEvent) {
+        if (mode == Mode.NONE) return
+        val left = if (event.actionMasked == MotionEvent.ACTION_POINTER_UP) event.actionIndex else -1
+        val x = middle(event, x = true, without = left)
+        val y = middle(event, x = false, without = left)
         startX += x - lastX
         startY += y - lastY
         lastX = x
         lastY = y
-        span = 0f
+        span = if (left < 0 && event.pointerCount == 2) span(event) else 0f
         tracker?.clear()
     }
 
@@ -172,7 +175,10 @@ internal class TabTouch(private val switcher: TabSwitcher) {
 
     private fun span(event: MotionEvent) = hypot(event.getX(1) - event.getX(0), event.getY(1) - event.getY(0)).coerceAtLeast(1f)
 
-    private fun middleX(event: MotionEvent) = (event.getX(0) + event.getX(1)) / 2
-
-    private fun middleY(event: MotionEvent) = (event.getY(0) + event.getY(1)) / 2
+    /** The middle of the fingers, but for the one that is leaving. */
+    private fun middle(event: MotionEvent, x: Boolean, without: Int = -1): Float {
+        var sum = 0f
+        for (index in 0 until event.pointerCount) if (index != without) sum += if (x) event.getX(index) else event.getY(index)
+        return sum / (event.pointerCount - if (without < 0) 0 else 1)
+    }
 }

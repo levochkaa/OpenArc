@@ -120,7 +120,7 @@ class Favicons(
     }
 
     private fun download(url: String): ByteArray? = try {
-        client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+        client.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build()).execute().use { response ->
             val source = response.body.source()
             // Longer than any icon: a page or a film sent in its place.
             if (!response.isSuccessful || source.request(MAX_BYTES)) null else source.readByteArray()
@@ -144,6 +144,10 @@ class Favicons(
 
     companion object {
         const val PIXELS = 96
+        /** The browser's own form, whose version sites do not check: some, such as Wikimedia, refuse the library's. */
+        const val USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Mobile Safari/537.36"
+
         private const val MAX_BYTES = 2L shl 20
 
         /** The host an icon belongs to: `www.` is the same site. */

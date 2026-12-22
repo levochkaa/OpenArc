@@ -1,0 +1,103 @@
+package com.levochkaa.openarc.ui.switcher
+
+import android.graphics.Rect
+import androidx.core.graphics.Insets
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class TabPlacesTest {
+    private val pose = Pose()
+
+    private fun grid(width: Int, height: Int, count: Int, isFoldable: Boolean = false, hinge: Rect? = null) =
+        TabGrid(width.toFloat(), height.toFloat(), Insets.of(0, 24, 0, 24), count, 1f, isFoldable, hinge = hinge)
+
+    @Test
+    fun `the row keeps its ends in the middle and its order from left to right`() {
+        for (count in listOf(1, 2, 3, 40)) {
+            val row = TabRow(360f, 800f, 24f, count, 1f)
+            for (end in setOf(0, count - 1)) {
+                row.place(end, end.toFloat(), pose)
+                assertEquals("card $end of $count", 180f, pose.x, 0.5f)
+            }
+            var position = 0f
+            while (position <= count - 1) {
+                var last = Float.NEGATIVE_INFINITY
+                for (index in 0 until count) {
+                    row.place(index, position, pose)
+                    assertTrue("card $index of $count at $position", pose.left >= last)
+                    last = pose.left
+                }
+                position += 0.25f
+            }
+        }
+    }
+
+    @Test
+    fun `a flick moves the row one card at least and a slow drag settles on the nearest`() {
+        assertEquals(6, TabRow.landing(5.1f, 0.5f, isFlick = true))
+        assertEquals(5, TabRow.landing(5.9f, -0.5f, isFlick = true))
+        assertEquals(5, TabRow.landing(5.4f, 0f, isFlick = false))
+        assertEquals(8, TabRow.landing(5.1f, 20f, isFlick = true))
+    }
+
+    @Test
+    fun `tiles stay inside every window and apart from each other`() {
+        for ((width, height) in listOf(320 to 480, 360 to 800, 800 to 360, 600 to 960, 1280 to 800, 1920 to 1200)) {
+            for (count in listOf(1, 2, 3, 40)) {
+                val grid = grid(width, height, count)
+                val frames = (0 until count).map { index ->
+                    grid.place(index, 0f, pose)
+                    listOf(pose.left, pose.top, pose.right, pose.bottom)
+                }
+                assertTrue(frames.all { (left, _, right, _) -> left >= 0 && right <= width })
+                assertTrue(frames.last()[3] <= grid.contentHeight)
+                for ((a, b) in frames.zipWithNext()) assertTrue("$width×$height, $count", b[0] >= a[2] || b[1] >= a[3])
+            }
+        }
+    }
+
+    @Test
+    fun `no tile crosses a half folded hinge`() {
+        val hinge = Rect(400, 0, 440, 700)
+        val grid = grid(840, 700, 9, isFoldable = true, hinge = hinge)
+        for (index in 0 until 9) {
+            grid.place(index, 0f, pose)
+            assertTrue(pose.right <= hinge.left || pose.left >= hinge.right)
+        }
+    }
+
+    @Test
+    fun `a pinch goes to the switcher, a neighbor or back`() {
+        fun lift(scale: Float, x: Float, index: Int = 1, direction: Int = 1) = PagePinch(index, 3, 180f, 400f).run {
+            update(scale, x, 400f, 360f, 800f, 1f, direction)
+            destination(cancelled = false)
+        }
+        assertNull(lift(0.5f, 180f))
+        assertEquals(1, lift(0.9f, 180f))
+        assertEquals(0, lift(0.8f, 340f))
+        assertEquals(2, lift(0.8f, 20f))
+        assertEquals(2, lift(0.8f, 340f, direction = -1))
+        // The first tab has none before it.
+        assertEquals(0, lift(0.8f, 340f, index = 0))
+    }
+
+    @Test
+    fun `the neighbors come in when the page is held partway, not in a quick pinch`() {
+        val pinch = PagePinch(1, 3, 180f, 400f)
+        val quick = PageZoom()
+        for (frame in 0..12) {
+            pinch.update(1 - frame * 0.05f, 180f, 400f, 360f, 800f, 1f)
+            quick.follow(pinch, frame / 60f)
+        }
+        assertEquals(0f, quick.neighbors, 0f)
+        pinch.update(0.7f, 180f, 400f, 360f, 800f, 1f)
+        val held = PageZoom()
+        for (frame in 0..90) held.follow(pinch, frame / 60f)
+        assertTrue(held.neighbors > 0.9f)
+    }
+}
