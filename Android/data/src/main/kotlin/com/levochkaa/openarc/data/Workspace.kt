@@ -8,8 +8,10 @@ import com.levochkaa.openarc.engine.PageAuthenticationResponse
 import com.levochkaa.openarc.engine.PageDialog
 import com.levochkaa.openarc.engine.PageDialogResponse
 import com.levochkaa.openarc.engine.PageEngine
+import com.levochkaa.openarc.engine.PageHit
 import com.levochkaa.openarc.engine.PagePermission
 import com.levochkaa.openarc.engine.PagePermissionRequest
+import com.levochkaa.openarc.engine.PageScroll
 import com.levochkaa.openarc.engine.PageState
 import kotlinx.coroutines.flow.StateFlow
 
@@ -50,6 +52,13 @@ data class WorkspaceState(
     val canEdit: Boolean = true,
     val navigationError: String? = null,
     val sessionError: String? = null,
+    /** False while changes wait for Retry or the archive is changing. */
+    val canManageArchive: Boolean = true,
+    /** Changes with every change of the archive: read its pages again. */
+    val archiveRevision: Int = 0,
+    val archiveError: String? = null,
+    /** Counts links other apps opened here, so a launch shows the page and not the search it opens with. */
+    val openedLinkCount: Int = 0,
 ) {
     val selectedTab: Tab? get() = tabs.firstOrNull { it.id == selectedTabId }
 
@@ -94,13 +103,23 @@ sealed interface PinTarget {
     data object Favorites : PinTarget
 
     data class Pinned(val spaceId: String, val folderId: String? = null) : PinTarget
+
+    /** Only for [Workspace.move]: a page of the sidebar goes to the Space's Today. */
+    data class Today(val spaceId: String) : PinTarget
 }
+
+/** Where a dragged row lands beside or in another one. */
+enum class DropPosition { BEFORE, AFTER, INSIDE }
+
+/** A page the search panel can offer without the web: [id] goes to [Workspace.openSearchCandidate]. */
+data class SearchCandidate(val id: String, val title: String, val url: String, val location: String)
 
 /** One row of the Archive. */
 data class ArchiveEntry(
     val id: String,
     val title: String,
     val url: String,
+    /** Milliseconds since 1970. */
     val archivedAt: Long,
     val closedBy: CloseKind,
     /** Set when the row is a deleted Space or folder with its tabs. */
@@ -110,6 +129,9 @@ data class ArchiveEntry(
 
     data class Group(val isSpace: Boolean, val title: String, val icon: String?, val tabCount: Int)
 }
+
+/** [canRetry] is false when only another query helps. */
+class ArchiveException(message: String, val canRetry: Boolean) : Exception(message)
 
 /** [cursor] reads the next page; null after the last. */
 data class ArchivePage(val entries: List<ArchiveEntry>, val cursor: String?)
@@ -138,6 +160,15 @@ interface Workspace {
 
         /** A tab joined the stack without being shown. */
         fun onTabOpensInBackground() {}
+
+        // The engine's events the model has no use for; see [PageEngine.Listener].
+        fun onLongPress(hit: PageHit) {}
+
+        fun onFullscreen(pageId: String, isFullscreen: Boolean) {}
+
+        fun onScroll(pageId: String, scroll: PageScroll) {}
+
+        fun onPull(pageId: String, distance: Float, released: Boolean) {}
     }
 
     suspend fun restore()
@@ -223,20 +254,44 @@ interface Workspace {
 
     fun move(rowIds: List<String>, target: PinTarget, beforeId: String?): Boolean
 
+    /** Whether [rowIds], in sidebar order, may land at [anchorId]; with [DropPosition.INSIDE], also open that folder. */
+    fun canDrop(rowIds: List<String>, anchorId: String, position: DropPosition): Boolean = false
+
+    fun drop(rowIds: List<String>, anchorId: String, position: DropPosition): Boolean = false
+
     /** Adds the selected page as a copy; the tab stays. */
     fun pin(target: PinTarget): Boolean
 
     /** The sidebar page showing this address, which Unpin removes. */
     fun pinnedPageId(url: String): String?
 
+    // Search
+    /** The tab on screen, the other open tabs from the top of the stack, then Favorites and pinned pages. */
+    fun searchCandidates(): List<SearchCandidate> = emptyList()
+
+    /** Archived pages that match, to list after [searchCandidates]. */
+    suspend fun searchArchive(query: String, limit: Int = 3): List<SearchCandidate> = emptyList()
+
+    /** Shows the tab, or opens the sidebar's or archive's page as one. */
+    fun openSearchCandidate(id: String) {}
+
     // Archive
+    /** Waits for the database; a screen reads with [loadArchive]. */
     fun archivePage(query: String, cursor: String? = null): ArchivePage
+
+    /** Throws [ArchiveException] with a text to show. */
+    suspend fun loadArchive(query: String, cursor: String? = null): ArchivePage = archivePage(query, cursor)
 
     fun restoreArchived(id: String): Boolean
 
     suspend fun deleteArchived(id: String): Boolean
 
     suspend fun clearArchive(): Boolean
+
+    /** Marks the archive as it is now. Take it before asking, so tabs archived meanwhile stay. */
+    suspend fun archiveBoundary(): Long = Long.MAX_VALUE
+
+    suspend fun clearArchive(boundary: Long): Boolean = clearArchive()
 
     /** Null keeps inactive tabs. The keys are the iOS app's: `12h`, `24h`, `3d`, `7d`, `30d`. */
     var tabLifetime: String?
@@ -245,6 +300,9 @@ interface Workspace {
     fun setActive(isActive: Boolean)
 
     suspend fun flush(): Boolean
+
+    /** Writes changes again after [WorkspaceState.sessionError]. */
+    suspend fun retryPersistence(): Boolean = flush()
 
     fun shutdown()
 }
