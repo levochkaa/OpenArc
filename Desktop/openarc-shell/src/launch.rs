@@ -77,10 +77,14 @@ fn isolated_launches_leave_system_handlers_alone() {
 
 /// OpenArc's data folder on Windows and Linux: `%LOCALAPPDATA%\OpenArc` on Windows, `$XDG_DATA_HOME/openarc`
 /// elsewhere. `OPENARC_DATA_DIR` replaces it, as an isolated copy for checks does; a Windows build compiled with
-/// `OPENARC_APP_ID` (a test install beside a real one) uses that name instead of `OpenArc`.
+/// `OPENARC_APP_ID` (a test install beside a real one) uses that name instead of `OpenArc`, and the Microsoft Store's
+/// package keeps its data in its own folder.
 pub fn data_directory() -> PathBuf {
     if let Some(directory) = std::env::var_os("OPENARC_DATA_DIR") {
         return PathBuf::from(directory);
+    }
+    if let Some(directory) = openarc_native::store_package::data_directory() {
+        return directory;
     }
     if cfg!(windows)
         && let Some(local) = std::env::var_os("LOCALAPPDATA")

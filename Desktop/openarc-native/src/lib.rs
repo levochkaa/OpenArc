@@ -58,6 +58,7 @@ pub mod screen_share;
 pub mod settings;
 #[cfg(any(windows, target_os = "linux", test))]
 mod sound;
+pub mod store_package;
 #[cfg(any(windows, target_os = "linux"))]
 pub use sound::play_capture_sound;
 pub mod updates;

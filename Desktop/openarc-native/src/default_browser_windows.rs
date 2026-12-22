@@ -1,9 +1,13 @@
 //! Windows: the installer registers OpenArc with Default Apps under its app id (`script/windows/installer.nsi`:
 //! `Software\Clients\StartMenuInternet\<id>`, the `<id>HTML` class for http, https and pages); the person makes it the
 //! default in Settings ▸ Apps ▸ Default apps, which the app opens at its page. A build compiled with
-//! `OPENARC_APP_ID` (a test install) registers and looks under that id.
+//! `OPENARC_APP_ID` (a test install) registers and looks under that id. The Microsoft Store's package has no installer:
+//! its manifest registers the links and files, under classes Windows names itself, and its page in Default apps goes by
+//! its AppUserModelID.
 
 use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
+
+use crate::store_package;
 
 /// The app id: the installer's registrations, the data folder's name and the AppUserModelID the taskbar, the Start
 /// menu's shortcut and notifications group the app under.
@@ -40,9 +44,11 @@ fn user_string(key: &str, value: Option<&str>) -> Option<String> {
     Some(String::from_utf16_lossy(&buffer))
 }
 
-/// Whether the installer registered this copy with Default apps: only then can Windows name it the browser.
+/// Whether the installer, or the Store's package, registered this copy with Default apps: only then can Windows name
+/// it the browser.
 pub fn registered() -> bool {
-    user_string(&format!("Software\\Clients\\StartMenuInternet\\{}", app_id()), None).is_some()
+    store_package::packaged()
+        || user_string(&format!("Software\\Clients\\StartMenuInternet\\{}", app_id()), None).is_some()
 }
 
 /// Whether the person's choice for https is OpenArc's class. A build the installer did not register can't become the
@@ -55,15 +61,27 @@ pub fn is_default() -> bool {
         "Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice",
         Some("ProgId"),
     );
-    choice.is_some_and(|choice| choice.eq_ignore_ascii_case(&format!("{}HTML", app_id())))
+    choice.is_some_and(|choice| match store_package::app_user_model_id() {
+        // The class of a package's link names the app that registered it.
+        Some(id) => user_string(&format!("Software\\Classes\\{choice}\\Application"), Some("AppUserModelID"))
+            .is_some_and(|owner| owner.eq_ignore_ascii_case(id)),
+        None => choice.eq_ignore_ascii_case(&format!("{}HTML", app_id())),
+    })
 }
 
 /// Settings ▸ Links' opt-in: on, OpenArc's Default apps registration offers it for `mailto:` (its HTML class
-/// opens links) and Default apps opens at its page, where the person picks it for email; off, the offer goes.
+/// opens links) and Default apps opens at its page, where the person picks it for email; off, the offer goes. The
+/// Store's package always offers it, in its manifest.
 pub fn set_email_app(on: bool) {
     use windows_sys::Win32::System::Registry::{
         HKEY, KEY_SET_VALUE, REG_SZ, RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegSetValueExW,
     };
+    if store_package::packaged() {
+        if on {
+            make_default();
+        }
+        return;
+    }
     if !registered() {
         return;
     }
@@ -100,7 +118,10 @@ pub fn make_default() {
             WindowsAndMessaging::SW_SHOWNORMAL,
         },
     };
-    let target = format!("ms-settings:defaultapps?registeredAppUser={}", app_id());
+    let target = match store_package::app_user_model_id() {
+        Some(id) => format!("ms-settings:defaultapps?registeredAUMID={id}"),
+        None => format!("ms-settings:defaultapps?registeredAppUser={}", app_id()),
+    };
     let request = move || {
         let (operation, target) = (wide("open"), wide(&target));
         // SAFETY: an apartment of this thread's own, left again; NUL-terminated strings that outlive the call; a

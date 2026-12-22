@@ -201,7 +201,7 @@ fn host_binary() -> Option<PathBuf> {
     let dir = exe.parent()?;
     let root = if dir.file_name()?.eq_ignore_ascii_case("chrome-engine") { dir.parent()? } else { dir };
     let file = root.join("openarc-plugin-host.exe");
-    openarc_native::plugin_sandbox::open_file(&file).ok()?;
+    openarc_native::plugin_sandbox::open_host(&file, openarc_native::store_package::packaged()).ok()?;
     Some(file)
 }
 

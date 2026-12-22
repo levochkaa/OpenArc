@@ -25,8 +25,8 @@ use ::windows::{
 const PKEY_TITLE: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0xf29f85e0_4ff9_1068_ab91_08002b27b3d9), pid: 2 };
 
 /// Replaces the Tasks of the jump list of the app `app_id` (the windows' and shortcuts' AppUserModelID): each `(title,
-/// switches)` starts `program` with them, under the program's icon.
-pub fn set_tasks(app_id: &str, program: &Path, tasks: &[(&str, &str)]) -> Result<(), String> {
+/// switches)` starts `program` with them, under the icon of the program at `icon`.
+pub fn set_tasks(app_id: &str, program: &Path, icon: &Path, tasks: &[(&str, &str)]) -> Result<(), String> {
     let error = |error: ::windows::core::Error| error.to_string();
     // SAFETY: COM calls on this thread with strings that outlive them; the objects release themselves.
     unsafe {
@@ -50,7 +50,7 @@ pub fn set_tasks(app_id: &str, program: &Path, tasks: &[(&str, &str)]) -> Result
             let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).map_err(error)?;
             link.SetPath(&HSTRING::from(program.as_os_str())).map_err(error)?;
             link.SetArguments(&HSTRING::from(*switches)).map_err(error)?;
-            link.SetIconLocation(&HSTRING::from(program.as_os_str()), 0).map_err(error)?;
+            link.SetIconLocation(&HSTRING::from(icon.as_os_str()), 0).map_err(error)?;
             link.SetDescription(&HSTRING::from(*title)).map_err(error)?;
             let store: IPropertyStore = link.cast().map_err(error)?;
             let mut value = PROPVARIANT::default();

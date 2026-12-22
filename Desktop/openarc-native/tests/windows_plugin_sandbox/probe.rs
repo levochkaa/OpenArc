@@ -293,6 +293,10 @@ fn source_handle() {
     assert!(plugin_sandbox::open_file(&redirected).is_err());
     fs::hard_link(&path, fixture.0.join("copy.json")).unwrap();
     assert!(plugin_sandbox::open_file(&path).is_err());
+    // Two versions of the Microsoft Store's package share an unchanged host this way.
+    assert!(plugin_sandbox::open_host(&path, false).is_err());
+    plugin_sandbox::open_host(&path, true).unwrap();
+    assert!(plugin_sandbox::open_host(&redirected, true).is_err());
 }
 
 #[test]
@@ -301,7 +305,7 @@ fn packaged_channel() {
     use std::io::{BufRead, BufReader, Write};
     let image = std::env::current_exe().unwrap().with_file_name("openarc-plugin-host.exe");
     let start = |source: &[u8]| {
-        let (host, reader, mut writer) = plugin_sandbox::spawn(&image).unwrap();
+        let (host, reader, mut writer) = plugin_sandbox::spawn(&image, false).unwrap();
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             for line in BufReader::new(reader).lines() {

@@ -345,6 +345,8 @@ fn start_relaunch(setting: Option<RelaunchSetting<'_>>) -> std::io::Result<()> {
     let folder = program.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
     let in_chrome = folder.file_name().is_some_and(|folder| folder == "chrome-engine");
     let target = if in_chrome { folder.parent().map(|parent| parent.join(name)).unwrap_or_default() } else { program };
+    // The Microsoft Store's package starts by its alias.
+    let target = openarc_native::store_package::program().unwrap_or(target);
     let arguments: Vec<String> = crate::launch::args()
         .into_iter()
         .skip(1)

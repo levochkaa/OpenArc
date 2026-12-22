@@ -12,7 +12,12 @@ not grant access on Windows.
 1. The parent selects the host beside the launcher, including when the shell is loaded from
    `chrome-engine`. It creates a fresh LPAC profile and checks the suspended process before resume.
    The staged image uses a static CRT. Paths must be on a fixed local NTFS volume. The parent holds
-   the path components while opening a file and rejects reparse points, extra hard links and streams.
+   the path components while opening a file and rejects reparse points, extra hard links and streams. The Microsoft
+   Store's package may have a second hard link to its host: Windows shares an unchanged file between the running
+   version and a downloaded update, and only Windows writes to that folder.
+   Windows adds the package's own capability to every AppContainer started with the package's identity. It opens the
+   whole data folder of the package, the profile included, so the parent rejects such a process. From the package the
+   host is started with the token of an ordinary process outside it, which is created suspended and never runs.
 2. Only bootstrap and diagnostic handles are inherited. The parent duplicates two non-inheritable
    pipe ends into the child and writes their values to the bootstrap handle as little-endian u64s.
    The child checks its own confinement before reading them. Standard output cannot signal readiness.
@@ -55,6 +60,9 @@ cargo test --offline --locked --manifest-path Desktop/Cargo.toml -p openarc-nati
 Require both Windows manifest tests, both portable tests, the local pipe round trip, desktop-token
 rejection and the host tests. Run both ordinary and ignored cases. Include `probe::local_resources`, `probe::quickjs`,
 `probe::appcontainer`, `probe::source_handle` and `probe::packaged_channel`.
+To check the package, install it, put the probe and the host outside its folder and run `packaged_channel` with its
+identity: `Invoke-CommandInDesktopPackage -PackageFamilyName <family> -AppId App -Command <probe.exe>
+-Args "packaged_channel --ignored --test-threads=1 --logfile <file>"`.
 Zero selected tests, an ignored probe, a timeout or an unavailable Windows API leave isolation unverified.
 Record the commit, Windows build, `rustc -vV`, architecture, native or emulated execution, exit codes and test
 output. Repeat on native x64 and ARM64. Check that no new `openarc-S-1-*` fixture or `probe.exe` process remains.

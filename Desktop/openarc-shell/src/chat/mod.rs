@@ -134,10 +134,14 @@ fn os() -> &'static str {
 }
 
 /// The chat's folder and where its agent is installed. A check's copy keeps everything of the chat in a folder of its
-/// own (`OPENARC_CHAT_ROOT`).
+/// own (`OPENARC_CHAT_ROOT`), and the Microsoft Store's package in the package's.
 fn folders() -> (PathBuf, PathBuf) {
     let suffix = crate::session::runtime_suffix(crate::launch::args());
-    let places = Places::current();
+    let mut places = Places::current();
+    if let Some(folder) = openarc_native::store_package::app_data() {
+        places.app_data = Some(folder.clone());
+        places.local_app_data = Some(folder);
+    }
     match std::env::var_os("OPENARC_CHAT_ROOT").filter(|root| !root.is_empty()) {
         Some(root) => (PathBuf::from(&root).join("Chat"), PathBuf::from(root).join("ChatAgent")),
         None => (ChatFiles::root_for(&places, os(), suffix.as_deref()), ChatFiles::agent_root_for(&places, os())),

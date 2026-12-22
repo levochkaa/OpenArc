@@ -122,7 +122,17 @@ fn translations(code: &str) -> Table {
     if code != "en" {
         table.extend(parse(catalog(code)));
     }
+    if let Some(folder) = openarc_native::store_package::app_data_name() {
+        name_app_data(&mut table, &folder);
+    }
     table
+}
+
+/// The Microsoft Store's package keeps in `folder` what the texts say is in `%APPDATA%`.
+fn name_app_data(table: &mut Table, folder: &str) {
+    for value in table.values_mut().filter(|value| value.contains("%APPDATA%")) {
+        *value = value.replace("%APPDATA%", folder);
+    }
 }
 
 fn table() -> &'static RwLock<Table> {
@@ -280,6 +290,17 @@ mod tests {
         assert_eq!(preferred(&["es-MX".into()]), "es-MX");
         assert_eq!(preferred(&["zz".into()]), "en");
         assert_eq!(parse(catalog("ru"))["browser.tab.new"], "Новая вкладка");
+    }
+
+    #[test]
+    fn a_package_names_its_own_folder_in_place_of_the_roaming_one() {
+        let mut table = parse(catalog("ru"));
+        name_app_data(&mut table, r"%LOCALAPPDATA%\Packages\P\LocalCache");
+        assert!(table.values().all(|value| !value.contains("%APPDATA%")));
+        assert!(
+            table["browser.settings.general.theme.detail.windows"]
+                .contains(r"%LOCALAPPDATA%\Packages\P\LocalCache\OpenArc\config\themes")
+        );
     }
 
     #[test]

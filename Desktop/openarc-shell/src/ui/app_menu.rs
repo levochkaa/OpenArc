@@ -67,6 +67,10 @@ pub fn set_jump_list() {
     else {
         return;
     };
+    // The package's alias has no icon of its own.
+    let icon = program;
+    let program = openarc_native::store_package::program().unwrap_or_else(|| icon.clone());
+    let app_id = openarc_native::store_package::app_user_model_id().unwrap_or(openarc_native::app_id());
     let tasks = [
         (t("browser.dock_menu.new_tab"), "--new-tab"),
         (crate::ui::settings::t("browser.menu.new_window"), "--new-window"),
@@ -74,7 +78,7 @@ pub fn set_jump_list() {
         (t("browser.dock_menu.close_small_windows"), "--close-small-windows"),
     ];
     let tasks: Vec<(&str, &str)> = tasks.iter().map(|(title, argument)| (title.as_str(), *argument)).collect();
-    if let Err(error) = openarc_native::jump_list::set_tasks(openarc_native::app_id(), &program, &tasks) {
+    if let Err(error) = openarc_native::jump_list::set_tasks(app_id, &program, &icon, &tasks) {
         log::warn!("cannot set the taskbar's jump list: {error}");
     }
 }

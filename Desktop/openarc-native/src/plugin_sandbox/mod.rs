@@ -4,8 +4,8 @@ mod policy;
 pub(crate) mod stage;
 pub(crate) mod token;
 use policy::{Isolation, MEMORY_LIMIT};
-pub use stage::open_file;
 use stage::{Package, Registration, Stage, wide};
+pub use stage::{open_file, open_host};
 use std::io::{self, PipeReader, PipeWriter, Write};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::Path;
@@ -15,13 +15,14 @@ use token::{check, information, lpac, query_token, require};
 
 use windows_sys::Win32::{
     Foundation::{
-        DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation, WAIT_OBJECT_0,
-        WAIT_TIMEOUT,
+        DUPLICATE_SAME_ACCESS, DuplicateHandle, ERROR_INSUFFICIENT_BUFFER, HANDLE, HANDLE_FLAG_INHERIT,
+        SetHandleInformation, WAIT_OBJECT_0, WAIT_TIMEOUT,
     },
     Security::{
-        EqualSid, SECURITY_CAPABILITIES, TOKEN_APPCONTAINER_INFORMATION, TokenAppContainerSid, TokenCapabilities,
-        TokenIsAppContainer,
+        EqualSid, SECURITY_CAPABILITIES, TOKEN_APPCONTAINER_INFORMATION, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE,
+        TOKEN_QUERY, TokenAppContainerSid, TokenCapabilities, TokenIsAppContainer,
     },
+    Storage::Packaging::Appx::GetCurrentPackageFamilyName,
     System::{
         JobObjects::{
             CreateJobObjectW, IsProcessInJob, JOB_OBJECT_LIMIT_ACTIVE_PROCESS, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
@@ -30,12 +31,13 @@ use windows_sys::Win32::{
         },
         SystemInformation::GetWindowsDirectoryW,
         Threading::{
-            CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessW,
+            CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW, CreateProcessW,
             DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess, GetExitCodeProcess,
-            InitializeProcThreadAttributeList, PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY,
+            InitializeProcThreadAttributeList, OpenProcessToken, PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY,
             PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
             PROC_THREAD_ATTRIBUTE_JOB_LIST, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, PROCESS_INFORMATION,
-            ResumeThread, STARTF_USESTDHANDLES, STARTUPINFOEXW, UpdateProcThreadAttribute, WaitForSingleObject,
+            ResumeThread, STARTF_USESTDHANDLES, STARTUPINFOEXW, STARTUPINFOW, TerminateProcess,
+            UpdateProcThreadAttribute, WaitForSingleObject,
         },
         WindowsProgramming::{
             PROCESS_CREATION_ALL_APPLICATION_PACKAGES_OPT_OUT, PROCESS_CREATION_CHILD_PROCESS_RESTRICTED,
@@ -125,6 +127,55 @@ fn environment(staging: &Path) -> io::Result<Vec<u16>> {
         .collect())
 }
 
+/// Whether this process has the identity of a package (the Microsoft Store's).
+fn packaged() -> bool {
+    let mut length = 0;
+    // SAFETY: a zero length asks only for the size, which a process without a package has no name for.
+    unsafe { GetCurrentPackageFamilyName(&mut length, null_mut()) == ERROR_INSUFFICIENT_BUFFER }
+}
+
+/// The Microsoft Store's package only: the person's token without the package's identity. Windows gives every
+/// AppContainer that a process of the package starts the package's own capability, which opens the whole data folder
+/// (the profile), and the check of the suspended process then rejects it. An ordinary process whose program is
+/// not in the package's folder starts outside the package, with the same token without that identity. This one is
+/// created suspended and never runs.
+fn outside_package(image: &Path) -> io::Result<Option<OwnedHandle>> {
+    if !packaged() {
+        return Ok(None);
+    }
+    let startup = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, ..Default::default() };
+    let mut info = PROCESS_INFORMATION::default();
+    // SAFETY: the image name lives through creation. The handles are owned on success, and
+    // the process ends before the token is used.
+    unsafe {
+        check(CreateProcessW(
+            wide(image).as_ptr(),
+            null_mut(),
+            null(),
+            null(),
+            0,
+            CREATE_SUSPENDED | CREATE_NO_WINDOW,
+            null(),
+            null(),
+            &startup,
+            &mut info,
+        ))?;
+        let process = OwnedHandle::from_raw_handle(info.hProcess);
+        drop(OwnedHandle::from_raw_handle(info.hThread));
+        let mut raw = null_mut();
+        let opened = check(OpenProcessToken(
+            process.as_raw_handle(),
+            TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY,
+            &mut raw,
+        ));
+        let token = opened.map(|()| OwnedHandle::from_raw_handle(raw));
+        check(TerminateProcess(process.as_raw_handle(), 1))?;
+        // The image is staged for one process. It must be closed before the stage is removed.
+        require(WaitForSingleObject(process.as_raw_handle(), 10000) == WAIT_OBJECT_0, "helper did not exit")?;
+        token.map(Some)
+    }
+}
+
 /// Duplicate only into the verified process. The resulting value is meaningful
 /// only there and never inheritable, including by concurrent browser launches.
 pub(crate) fn duplicate(process: HANDLE, local: HANDLE) -> io::Result<u64> {
@@ -166,6 +217,7 @@ impl Suspended {
         }
         let capabilities = SECURITY_CAPABILITIES { AppContainerSid: package.sid, ..Default::default() };
         let jobs = [job.as_raw_handle()];
+        let outside = outside_package(&directory.join(image))?;
         let mut attributes = Attributes::new(5)?;
         attributes.add(PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &capabilities)?;
         attributes.add(
@@ -188,7 +240,9 @@ impl Suspended {
         // SAFETY: the full image name, working directory, environment, writable command and attribute storage
         // all live through creation. The job takes effect at creation, including on a later verification failure.
         check(unsafe {
-            CreateProcessW(
+            // Without a token of its own the process gets this one's, as CreateProcessW gives it.
+            CreateProcessAsUserW(
+                outside.as_ref().map_or(null_mut(), |token| token.as_raw_handle()),
                 wide(directory.join(image)).as_ptr(),
                 command.as_mut_ptr(),
                 null(),
@@ -298,9 +352,10 @@ impl Drop for Sandbox {
 
 /// The caller must select the trusted packaged executable and require the
 /// host's acknowledgement on the private reader before sending any source.
-pub fn spawn(host: &Path) -> io::Result<(Sandbox, PipeReader, PipeWriter)> {
+/// `packaged` is [`open_host`]'s.
+pub fn spawn(host: &Path, packaged: bool) -> io::Result<(Sandbox, PipeReader, PipeWriter)> {
     let mut package = Package::fresh()?;
-    let stage = Stage::new(host, &package)?;
+    let stage = Stage::new(host, packaged, &package)?;
     let child = Suspended::create(
         &stage.path,
         &package,

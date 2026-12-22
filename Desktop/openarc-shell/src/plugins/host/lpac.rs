@@ -198,7 +198,7 @@ mod runtime {
             watchdog.watch();
             drop(done);
         })?;
-        let (job, input, mut output) = plugin_sandbox::spawn(binary)?;
+        let (job, input, mut output) = plugin_sandbox::spawn(binary, openarc_native::store_package::packaged())?;
         {
             let mut state = control.state.lock().unwrap();
             if state.stopped {

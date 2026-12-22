@@ -11,8 +11,8 @@ use openarc_core::userscripts::{CoreUserScript, CoreUserScriptFile, CoreUserScri
 
 use crate::engine::PageId;
 
-/// The config folder (`core_config_directory`): `OPENARC_CONFIG_DIR`, the XDG or Windows place, and a copy's own
-/// with a runtime suffix, so checks never touch the person's files.
+/// The config folder (`core_config_directory`): `OPENARC_CONFIG_DIR`, the XDG or Windows place (the Microsoft
+/// Store's package has its own), and a copy's own with a runtime suffix, so checks never touch the person's files.
 pub fn config_folder() -> PathBuf {
     use openarc_core::config_folder::{CoreConfigEnvironment, CoreConfigPlatform, config_directory};
     let variable = |name: &str| std::env::var(name).ok();
@@ -20,7 +20,9 @@ pub fn config_folder() -> PathBuf {
         platform: if cfg!(windows) { CoreConfigPlatform::Windows } else { CoreConfigPlatform::Unix },
         home: variable("HOME").or_else(|| variable("USERPROFILE")).unwrap_or_default(),
         xdg_config_home: variable("XDG_CONFIG_HOME"),
-        app_data: variable("APPDATA"),
+        app_data: openarc_native::store_package::app_data()
+            .map(|folder| folder.to_string_lossy().into_owned())
+            .or_else(|| variable("APPDATA")),
         override_directory: variable("OPENARC_CONFIG_DIR"),
         runtime_suffix: crate::session::runtime_suffix(crate::launch::args()),
     }))

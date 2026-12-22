@@ -55,7 +55,17 @@ fn local(path: &Path) -> io::Result<()> {
     require(unsafe { GetDriveTypeW(wide(root).as_ptr()) } == DRIVE_FIXED, "not a fixed volume")
 }
 
-fn open(path: &Path, directory: bool) -> io::Result<File> {
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Directory,
+    File,
+    /// A file of the Microsoft Store's package. Windows gives a file that two versions share one copy with a name in
+    /// each, so it has two names from the time an update is downloaded until the app restarts.
+    PackageFile,
+}
+
+fn open(path: &Path, kind: Kind) -> io::Result<File> {
+    let directory = kind == Kind::Directory;
     let mut options = OpenOptions::new();
     options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS);
     // Hold every ancestor without delete sharing until the last component opens.
@@ -73,7 +83,7 @@ fn open(path: &Path, directory: bool) -> io::Result<File> {
     require(
         info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT == 0
             && (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0) == directory
-            && (directory || info.nNumberOfLinks == 1),
+            && (kind != Kind::File || info.nNumberOfLinks == 1),
         "unexpected link or file type",
     )?;
     Ok(file)
@@ -85,7 +95,7 @@ fn hold_directories(path: &Path) -> io::Result<Vec<File>> {
     chain.reverse();
     let mut guards = Vec::new();
     for dir in chain {
-        guards.push(open(dir, true)?);
+        guards.push(open(dir, Kind::Directory)?);
     }
     let mut name = [0u16; 32];
     // SAFETY: a held directory and a writable file system name buffer.
@@ -108,9 +118,19 @@ fn hold_directories(path: &Path) -> io::Result<Vec<File>> {
 /// Read from this handle, never by reopening the path. The caller chooses the
 /// trusted root and validates any relative manifest name before joining it.
 pub fn open_file(path: &Path) -> io::Result<File> {
+    open_kind(path, Kind::File)
+}
+
+/// The host program beside the app. `packaged` when the app is the Microsoft Store's package, whose files only
+/// Windows writes ([`Kind::PackageFile`]).
+pub fn open_host(path: &Path, packaged: bool) -> io::Result<File> {
+    open_kind(path, if packaged { Kind::PackageFile } else { Kind::File })
+}
+
+fn open_kind(path: &Path, kind: Kind) -> io::Result<File> {
     local(path)?;
     let _parents = hold_directories(path.parent().ok_or_else(|| io::Error::other("missing parent"))?)?;
-    open(path, false)
+    open(path, kind)
 }
 
 pub(crate) struct Registration(Vec<u16>);
@@ -226,23 +246,23 @@ pub(super) struct Stage {
     image: Option<File>,
 }
 impl Stage {
-    pub(super) fn new(host: &Path, package: &Package) -> io::Result<Self> {
+    pub(super) fn new(host: &Path, packaged: bool, package: &Package) -> io::Result<Self> {
         require(host.file_name() == Some(OsStr::new("openarc-plugin-host.exe")), "unexpected host name")?;
-        let mut input = open_file(host)?;
+        let mut input = open_host(host, packaged)?;
         let sid = package.text()?;
         let root = std::env::temp_dir();
         let guards = hold_directories(&root)?;
         let path = root.join(format!("openarc-{sid}"));
         directory(&path, &format!("(A;OICI;GRGX;;;{sid})"))?;
         let mut stage = Self { path, _parents: guards, directory: None, image: None };
-        stage.directory = Some(open(&stage.path, true)?);
+        stage.directory = Some(open(&stage.path, Kind::Directory)?);
         let image = stage.path.join("openarc-plugin-host.exe");
         let mut out = OpenOptions::new().create_new(true).write(true).share_mode(0).open(&image)?;
         io::copy(&mut input, &mut out)?;
         drop(out);
         // Keep the image read-only through creation. Compare the actual locked
         // bytes with the trusted source before mapping the executable.
-        let mut locked = open(&image, false)?;
+        let mut locked = open(&image, Kind::File)?;
         use std::io::{Read, Seek};
         input.rewind()?;
         let mut original = [0; 16384];

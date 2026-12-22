@@ -319,11 +319,14 @@ fn app_icons(encoded: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
 }
 
 /// Windows and Linux: the browser's own program, which a launcher starts: the AppImage itself when it runs from
-/// one, else `openarc` beside the Chrome engine's folder (the shell runs in Chrome's process), else this program.
+/// one, the Microsoft Store's package's alias, else `openarc` beside the Chrome engine's folder (the shell runs in Chrome's process), else this program.
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn browser_program() -> Option<std::path::PathBuf> {
     if let Some(image) = std::env::var_os("APPIMAGE").filter(|image| !image.is_empty()) {
         return Some(image.into());
+    }
+    if let Some(program) = openarc_native::store_package::program() {
+        return Some(program);
     }
     let executable = std::env::current_exe().ok()?;
     let name = if cfg!(windows) { "openarc.exe" } else { "openarc" };

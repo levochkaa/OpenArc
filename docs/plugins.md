@@ -19,7 +19,8 @@ Rust core; the Mac app draws and wires it in AppKit. The GPUI shell calls the sa
 
 - `OPENARC_CONFIG_DIR` when set.
 - macOS and Linux: `$XDG_CONFIG_HOME/openarc`, else `~/.config/openarc`.
-- Windows: `%APPDATA%\OpenArc\config`.
+- Windows: `%APPDATA%\OpenArc\config`; in the Microsoft Store's package
+  `%LOCALAPPDATA%\Packages\<package family>\LocalCache\OpenArc\config`.
 - A copy started with `--runtime-suffix=NAME` uses `openarc-NAME` (`config-NAME` on Windows), so checks never touch
   the person's files. `script/smoke_test.py` deletes the copy's folder afterwards.
 
