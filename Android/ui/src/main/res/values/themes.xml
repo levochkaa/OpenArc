@@ -5,6 +5,5 @@
         <item name="android:windowBackground">#161625</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
     </style>
 </resources>
