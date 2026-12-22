@@ -14,6 +14,8 @@ use crate::ui::file_viewer::{self, FileViewer, FileViewerEvent, ViewerFile};
 #[derive(Default)]
 pub(super) struct FileViewerState {
     panel: Option<WindowHandle<FileViewer>>,
+    /// Replaced viewers still fading out must also close if the browser window closes first.
+    closing_panels: Vec<WindowHandle<FileViewer>>,
     panel_id: Option<gpui::EntityId>,
     /// The browser window's size the viewer covers.
     area: Option<gpui::Size<gpui::Pixels>>,
@@ -40,8 +42,10 @@ impl BrowserWindow {
             return;
         }
         let (files, index) = file_viewer::viewable(among, path, self.engine.as_ref());
-        if let Some(panel) = self.file_viewer.panel {
+        if let Some(panel) = self.file_viewer.panel.take() {
             // Another download clicked while the viewer shows goes there.
+            self.file_viewer.closing_panels.retain(|handle| handle.read(cx).is_ok());
+            self.file_viewer.closing_panels.push(panel);
             panel.update(cx, |panel, _, cx| panel.close(cx)).ok();
         }
         self.present_file_viewer(files, index, window, cx);
@@ -98,6 +102,11 @@ impl BrowserWindow {
                 popup.focus(&focus, cx);
                 crate::platform::take_keyboard(crate::platform::native_window(popup) as usize);
             }
+            let entity = cx.entity();
+            popup.on_window_should_close(cx, move |_, cx| {
+                entity.update(cx, |viewer, _| viewer.close_page());
+                true
+            });
             cx.entity()
         }) else {
             return;
@@ -126,19 +135,33 @@ impl BrowserWindow {
     }
 
     fn remove_file_viewer(&mut self, id: gpui::EntityId, cx: &mut Context<Self>) {
-        windows::remove_page_owner(id, cx);
         if self.file_viewer.panel_id != Some(id) {
             return;
         }
         self.file_viewer._events = None;
         self.file_viewer.panel_id = None;
         self.file_viewer.area = None;
+        self.file_viewer.panel = None;
+        cx.notify();
+    }
+
+    /// A separate GPUI window must go with its parent, even during its closing fade.
+    pub(super) fn dispose_file_viewer(&mut self, cx: &mut gpui::App) {
+        self.file_viewer._events = None;
+        let mut panels = std::mem::take(&mut self.file_viewer.closing_panels);
         if let Some(panel) = self.file_viewer.panel.take() {
+            panels.push(panel);
+        }
+        for panel in panels {
             cx.defer(move |cx| {
-                panel.update(cx, |_, window, _| window.remove_window()).ok();
+                panel
+                    .update(cx, |viewer, window, _| {
+                        viewer.close_page();
+                        window.remove_window();
+                    })
+                    .ok();
             });
         }
-        cx.notify();
     }
 
     /// Each frame: Space stops previewing once no downloads show, and the viewer covers the window at its new size.

@@ -66,6 +66,8 @@ pub(super) struct WindowRole {
     pub(super) blank: bool,
     /// Full screen with the sidebar away: the page fills the screen, as AppKit's `pageFillsScreen`.
     pub(super) fills_screen: bool,
+    /// Set only once the download and unsaved changes prompts have allowed closure.
+    closing: bool,
     download_close: private_close::DownloadClose,
     unsaved_close: unsaved_close::UnsavedClose,
 }
@@ -586,8 +588,12 @@ fn start(
         crate::ui::tooltip::window_closed(closed, cx);
         super::super::app_menu::set_dock_menu(cx);
         // A window gone without its close handler leaves the list too.
+        let mut browser = None;
         if cx.has_global::<Windows>() {
-            cx.global_mut::<Windows>().entries.retain(|entry| entry.handle.window_id() != closed);
+            let entries = &mut cx.global_mut::<Windows>().entries;
+            if let Some(index) = entries.iter().position(|entry| entry.handle.window_id() == closed) {
+                browser = Some(entries.remove(index).view);
+            }
             #[cfg(target_os = "macos")]
             if !cx.global::<Windows>().entries.iter().any(|entry| entry.incognito) {
                 crate::engine::site_engines::forget_private_failures();
@@ -596,6 +602,11 @@ fn start(
         if should_quit_after_close(cx.windows()) {
             cx.quit();
             return;
+        }
+        // The native window is gone from GPUI's list, but it still owns its root. Don't wait
+        // for the last external Entity reference to disappear to retire the remaining pages.
+        if let Some(browser) = browser {
+            browser.update(cx, |view, cx| view.close_remaining_pages(cx)).ok();
         }
         // A window of ours closing (a small window, Peek, a browser window) leaves the keys with the next browser
         // window in front, as AppKit makes the next window key: GPUI's windows can leave none key, and ⌘R and the
@@ -3655,16 +3666,46 @@ impl BrowserWindow {
         !self.save_watch.failed()
     }
 
-    /// The window is closing. The last one saves and leaves its pages to the engine, which closes them as the app
-    /// quits; any other closes its pages, and the session lives on in the windows left, the next of which saves it
-    /// when this was the first.
+    /// Stop also the hidden pages that never switch away when their owner closes.
+    fn close_embedded_pages(&mut self, cx: &mut App) {
+        self.close_extension_popup(cx);
+        self.close_side_panel_page();
+        self.close_easel_pages(cx);
+        self.close_live_fetch();
+        self.close_chat_pages(cx);
+        // These pages have already received close. Detach before X11 destroys the parent.
+        for (_, surface) in self.closing.drain() {
+            surface.release();
+        }
+    }
+
+    /// Settings or a small window kept the app running. Only close pages still here: a tab may
+    /// have moved into a new window since the close request, taking its live page with it.
+    fn close_remaining_pages(&mut self, cx: &mut App) {
+        if !self.windows.closing {
+            // An external destroy can bypass the normal close request.
+            self.close_embedded_pages(cx);
+            self.release_pages();
+        }
+        for (_, live) in self.pages.drain() {
+            self.engine.close(live.page);
+        }
+        self.tabs_by_page.clear();
+    }
+
+    /// The first window saves the session and passes the responsibility to the next window.
     fn window_closing(&mut self, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.windows.closing, true) {
+            return;
+        }
         self.close_boost_editor_with_window(cx);
         self.close_command_bar(cx);
         self.dismiss_find_bar(cx);
+        self.dispose_file_viewer(cx);
         self.close_peeks(cx);
         self.save_notes(cx);
         self.save_easels(cx);
+        self.close_embedded_pages(cx);
         let this = cx.entity_id();
         let others = peers(this, cx);
         let last = cx

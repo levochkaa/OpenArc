@@ -171,6 +171,12 @@ impl BrowserWindow {
         }
     }
 
+    pub(super) fn close_chat_pages(&mut self, cx: &mut gpui::App) {
+        if let Some(view) = self.chat_panel.view.take() {
+            self.closing.extend(view.update(cx, |view, _| view.release_pages()));
+        }
+    }
+
     pub(super) fn resize_chat_preview(&self, page: crate::engine::PageId, title: &str, cx: &mut Context<Self>) {
         if let Some(view) = &self.chat_panel.view {
             view.update(cx, |view, cx| view.resize_preview(page, title, cx));

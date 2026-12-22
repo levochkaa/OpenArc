@@ -433,6 +433,13 @@ impl BrowserWindow {
         }
     }
 
+    /// A window closing with an Easel still on screen never switches away from its editor.
+    pub(super) fn close_easel_pages(&mut self, cx: &mut gpui::App) {
+        for (_, editor, _, _) in self.easels_state.editors.drain(..) {
+            self.closing.extend(editor.update(cx, |editor, _| editor.release_pages()));
+        }
+    }
+
     /// The Library's Easels: each one's id and title, the latest changed first, matching the search.
     pub(super) fn library_easels(&self, query: &str) -> Vec<(String, String)> {
         self.easels

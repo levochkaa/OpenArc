@@ -95,7 +95,7 @@ impl WebApp {
 
     fn close_extension_popup(&mut self, cx: &mut Context<Self>) {
         if let Some(handle) = self.site_controls.popup.take() {
-            handle.update(cx, |_, popup, _| popup.remove_window()).ok();
+            popups::close_popup(handle, cx);
         }
     }
 

@@ -133,6 +133,7 @@ pub enum FileViewerEvent {
 
 pub struct FileViewer {
     engine: Rc<dyn PageEngine>,
+    window: gpui::AnyWindowHandle,
     page: Option<(PageId, PageSurface)>,
     files: Vec<ViewerFile>,
     index: usize,
@@ -162,6 +163,12 @@ impl FileViewer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let id = cx.entity_id();
+        cx.on_release(move |this, cx| {
+            this.close_page();
+            crate::ui::window::windows::remove_page_owner(id, cx);
+        })
+        .detach();
         let events = crate::ui::window::windows::listen(
             events,
             engine.clone(),
@@ -176,6 +183,7 @@ impl FileViewer {
             files.get(index).and_then(|file| openarc_native::default_app_name(&file.path.to_string_lossy()));
         let mut this = Self {
             engine,
+            window: window.window_handle(),
             page: None,
             files,
             index,
@@ -336,6 +344,11 @@ impl FileViewer {
     fn finish(&mut self, cx: &mut Context<Self>) {
         self.close_page();
         cx.emit(FileViewerEvent::Closed);
+        // A replacement viewer may have taken over the browser's subscription during our fade.
+        let popup = self.window;
+        cx.defer(move |cx| {
+            popup.update(cx, |_, window, _| window.remove_window()).ok();
+        });
     }
 
     /// The viewer's page closes with it.

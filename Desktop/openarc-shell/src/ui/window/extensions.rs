@@ -172,10 +172,22 @@ impl BrowserWindow {
         }
     }
 
-    pub(super) fn close_extension_popup(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn close_extension_popup(&mut self, cx: &mut gpui::App) {
         if let Some((_, handle)) = self.extension_popup.take() {
-            handle.update(cx, |_, popup, _| popup.remove_window()).ok();
+            close_popup(handle, cx);
         }
+    }
+}
+
+/// Detach the page before removing the native parent, whichever type of window opened it.
+pub(crate) fn close_popup(handle: gpui::AnyWindowHandle, cx: &mut App) {
+    if let Some(handle) = handle.downcast::<ExtensionPopup>() {
+        handle
+            .update(cx, |view, popup, _| {
+                view.close_page();
+                popup.remove_window();
+            })
+            .ok();
     }
 }
 
@@ -241,7 +253,16 @@ pub(crate) fn open_popup_in_profile(
     let owner = window.window_handle().window_id();
     match cx.open_window_sync(options, move |popup, cx| {
         crate::platform::attach_child_window(parent, popup);
-        cx.new(|cx| ExtensionPopup::new(engine, popup_profile, url, active, dismiss, owner, popup, cx))
+        let view = cx.new(|cx| ExtensionPopup::new(engine, popup_profile, url, active, dismiss, owner, popup, cx));
+        #[cfg(target_os = "linux")]
+        {
+            let weak = view.downgrade();
+            popup.on_window_should_close(cx, move |_, cx| {
+                weak.update(cx, |view, _| view.close_page()).ok();
+                true
+            });
+        }
+        view
     }) {
         Ok(handle) => Ok(handle.into()),
         Err(error) => {
@@ -481,11 +502,18 @@ impl ExtensionPopup {
     }
 }
 
-impl Drop for ExtensionPopup {
-    fn drop(&mut self) {
+impl ExtensionPopup {
+    fn close_page(&mut self) {
         if let Some(page) = self.page.take() {
+            self.surface.release();
             self.engine.close(page);
         }
+    }
+}
+
+impl Drop for ExtensionPopup {
+    fn drop(&mut self) {
+        self.close_page();
     }
 }
 

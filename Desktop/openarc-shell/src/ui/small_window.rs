@@ -675,7 +675,7 @@ impl SmallWindow {
 
     fn close_extension_popup(&mut self, cx: &mut Context<Self>) {
         if let Some(handle) = self.extension_popup.take() {
-            handle.update(cx, |_, popup, _| popup.remove_window()).ok();
+            crate::ui::window::extensions::close_popup(handle, cx);
         }
     }
 

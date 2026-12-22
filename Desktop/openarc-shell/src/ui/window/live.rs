@@ -18,6 +18,13 @@ const REFRESH_INTERVAL: Duration = Duration::from_secs(300);
 /// The page is asked once a second, this many times, before the round gives up.
 const ATTEMPTS: usize = 26;
 
+/// The browser owns the hidden page even while its refresh task is suspended.
+pub(super) struct LiveFetch {
+    page: crate::engine::PageId,
+    surface: PageSurface,
+    _task: gpui::Task<()>,
+}
+
 impl BrowserWindow {
     /// Live Folders ▸ GitHub: an empty folder named GitHub that the window fills; the first round asks to sign in.
     pub(super) fn create_github_live_folder(&mut self, space_id: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -70,7 +77,7 @@ impl BrowserWindow {
             unsafe { self.engine.create_page_in_profile(surface.parent(), (800, 600), GITHUB_PULLS_URL, true, None) };
         let Some(page) = page else { return };
         let engine = self.engine.clone();
-        self.live_fetch = Some(cx.spawn_in(window, async move |this, cx| {
+        let task = cx.spawn_in(window, async move |this, cx| {
             let mut outcome = LiveOutcome::Failed;
             for _ in 0..ATTEMPTS {
                 cx.background_executor().timer(Duration::from_secs(1)).await;
@@ -89,9 +96,7 @@ impl BrowserWindow {
                 }
             }
             this.update_in(cx, |this, window, cx| {
-                this.live_fetch = None;
-                engine.close(page);
-                this.closing.insert(page, surface);
+                this.close_live_fetch();
                 match outcome {
                     LiveOutcome::Pages(pages) => {
                         let shown = this.session.shown_tab().map(|tab| tab.id().to_owned());
@@ -112,6 +117,14 @@ impl BrowserWindow {
                 }
             })
             .ok();
-        }));
+        });
+        self.live_fetch = Some(LiveFetch { page, surface, _task: task });
+    }
+
+    pub(super) fn close_live_fetch(&mut self) {
+        if let Some(fetch) = self.live_fetch.take() {
+            self.engine.close(fetch.page);
+            self.closing.insert(fetch.page, fetch.surface);
+        }
     }
 }

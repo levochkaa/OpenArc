@@ -135,7 +135,7 @@ impl BrowserWindow {
         cx.notify();
     }
 
-    fn close_side_panel_page(&mut self) {
+    pub(super) fn close_side_panel_page(&mut self) {
         if let Some(panel) = self.side_panels.extension.take() {
             panel.surface.release();
             self.engine.close(panel.page);

@@ -718,7 +718,7 @@ pub struct BrowserWindow {
     calendars: HashMap<TabId, calendar::CalendarRead>,
     mail_reads: mail::MailReads,
     /// Live folders: the round under way, and when the last one began.
-    live_fetch: Option<gpui::Task<()>>,
+    live_fetch: Option<live::LiveFetch>,
     live_refreshed: Option<std::time::Instant>,
     shown_page: Option<PageId>,
     #[cfg(target_os = "macos")]
@@ -1027,7 +1027,11 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.on_release(|this, cx| this.close_peeks(cx)).detach();
+        cx.on_release(|this, cx| {
+            this.close_peeks(cx);
+            this.dispose_file_viewer(cx);
+        })
+        .detach();
         let events = crate::ui::window::windows::listen(
             events,
             engine.clone(),

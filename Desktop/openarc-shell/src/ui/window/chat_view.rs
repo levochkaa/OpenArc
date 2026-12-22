@@ -408,6 +408,19 @@ impl ChatView {
         self.closing_pages.push((shown.page, shown.surface));
     }
 
+    fn close_html_pages(&mut self) {
+        let ids: Vec<String> = self.html_pages.keys().cloned().collect();
+        for id in ids {
+            self.close_html_page(&id);
+        }
+    }
+
+    /// Like an Easel, pass the surfaces of pages still closing to the departing window.
+    pub(super) fn release_pages(&mut self) -> Vec<(PageId, PageSurface)> {
+        self.close_html_pages();
+        std::mem::take(&mut self.closing_pages)
+    }
+
     /// Each page `show_html` showed in the chat has its page; pages of calls no longer shown close.
     fn sync_html_pages(&mut self, wanted: &[(String, String, String)], window: &mut Window, cx: &mut Context<Self>) {
         let gone: Vec<String> =
@@ -462,10 +475,7 @@ impl ChatView {
     pub(crate) fn show(&mut self, chat: &str, cx: &mut Context<Self>) {
         if self.chat.as_deref() != Some(chat) {
             self.cancel_dictation(cx);
-            let ids: Vec<String> = self.html_pages.keys().cloned().collect();
-            for id in ids {
-                self.close_html_page(&id);
-            }
+            self.close_html_pages();
             self.chat = Some(chat.to_owned());
             self.shown = (0, 0);
             self.models_open = false;
