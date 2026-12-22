@@ -1,0 +1,28 @@
+diff --git a/components/favicon/core/favicon_handler.cc b/components/favicon/core/favicon_handler.cc
+index 181add0..db356de 100644
+--- a/components/favicon/core/favicon_handler.cc
++++ b/components/favicon/core/favicon_handler.cc
+@@ -538,7 +538,11 @@ void FaviconHandler::OnDidDownloadFavicon(
+       if (service_) {
+         service_->UnableToDownloadFavicon(image_url);
+       }
+-    } else if (http_status_code != 0) {
++    } else if (http_status_code != 0 || image_url.SchemeIsHTTPOrHTTPS()) {
++      // OpenArc: 0 for a web address means no answer at all, as after a wake
++      // from sleep or a network change. That says nothing about the icon, so the
++      // page keeps the one it has. A "data:," icon gives 0 too, and means that
++      // the page wants none.
+       // `http_status_code` might be HTTP_OK here, but this is still
+       // considered an error since `bitmaps` is empty.
+       error_other_than_404_found_ = true;
+@@ -734,7 +738,9 @@ void FaviconHandler::ScheduleImageDownload(const GURL& image_url,
+       << "More than one ongoing download";
+   if (service_ && service_->WasUnableToDownloadFavicon(image_url)) {
+     DVLOG(1) << "Skip Failed FavIcon: " << image_url;
+-    OnDidDownloadFavicon(icon_type, 0, 0, image_url, std::vector<SkBitmap>(),
++    // OpenArc: only a 404 puts an icon on this list, and it still removes the
++    // page's icon.
++    OnDidDownloadFavicon(icon_type, 0, 404, image_url, std::vector<SkBitmap>(),
+                          std::vector<gfx::Size>());
+     return;
+   }

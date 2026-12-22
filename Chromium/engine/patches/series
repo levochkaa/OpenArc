@@ -24,6 +24,8 @@ private-profile-last-browser.patch
 no-page-discards.patch
 # Manifest V2 extensions keep working (Chromium turns them off).
 manifest-v2-extensions.patch
+# A page keeps its icon when a new download of it gets no answer.
+favicon-kept-offline.patch
 extension-tabs-placeholder.patch
 translate-bubble.patch
 content-blocking.patch

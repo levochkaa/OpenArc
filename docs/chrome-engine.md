@@ -286,6 +286,9 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
     turned off in an earlier version comes back on at the next launch. The Chrome Web Store no longer serves them, so
     they are added with Load unpacked, stay on only while `openarc://extensions` has Developer mode on, as every
     unpacked extension, and do not update themselves.
+  - `favicon-kept-offline.patch`: a page keeps its icon when a new download of it gets no answer (after a wake from
+    sleep, on a changed network). Chrome took that as a page without an icon and removed the icon from the profile's
+    `Favicons` database, which the sidebar and the command bar read. A 404 still removes it.
   - `tpm-metrics-off.patch`: no TPM benchmark on the Mac. It made and deleted Secure Enclave keys in the login
     keychain 45 s after every launch for a histogram nobody receives.
   - `other-passkeys.patch` (macOS): the passkey sheets offer "Use a different passkey", which the app asks for
