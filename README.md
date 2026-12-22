@@ -5,26 +5,26 @@ OpenArc is an open-source browser for macOS, with an app for iPhone and iPad. It
 [Lev Poznyakov](https://github.com/levochkaa) created OpenArc. Releases are on the [releases page](https://github.com/levochkaa/OpenArc/releases), and the app updates itself. The iPhone and iPad app is on the [App Store](https://apps.apple.com/app/openarc/id6832347016), and its betas are on [TestFlight](https://testflight.apple.com/join/cDCTGXg8).
 
 <p align="center">
-  <img src="Website/public/videos/hero.webp" width="880" alt="OpenArc on a Mac: a sidebar with pinned sites, a Work Space and its tabs beside a page">
+  <img src="Website/public/videos/hero.webp" width="880" alt="Three OpenArc windows, one for each Space: Travel in orange, Work in blue and Reading in green">
 </p>
 
 ## On the Mac
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/media/sidebar.webp" alt="Hiding the sidebar so the page fills the window, then bringing it back"><br><b>Sidebar.</b> Tabs live in a sidebar that hides when you want the whole window for the page.</td>
-    <td width="50%"><img src="docs/media/spaces.webp" alt="Switching between Work, Personal and Study Spaces"><br><b>Spaces.</b> Work, study and everything else in one window, each with its own pins, color and profile.</td>
+    <td width="50%"><img src="docs/media/sidebar.webp" alt="⌘S hides the sidebar so the page fills the OpenArc window, then brings it back"><br><b>Sidebar.</b> Tabs live in a sidebar that hides when you want the whole window for the page.</td>
+    <td width="50%"><img src="docs/media/spaces.webp" alt="A swipe moves from the orange Travel Space to blue Work, then to green Reading, each with its own tabs"><br><b>Spaces.</b> Work, study and everything else in one window, each with its own pins, color and profile.</td>
   </tr>
   <tr>
-    <td><img src="docs/media/command.webp" alt="The command bar finds a setting, then switches to a tab in another Space"><br><b>Command bar.</b> ⌘T searches tabs in every Space, history, bookmarks and commands as you type.</td>
-    <td><img src="docs/media/split.webp" alt="Opening a second page beside the first in Split View"><br><b>Split View.</b> Put up to four pages side by side or stacked in one window.</td>
+    <td><img src="docs/media/command.webp" alt="⌘T opens the command bar, three letters find a tab in another Space, and Return switches to it"><br><b>Command bar.</b> ⌘T searches tabs in every Space, history, bookmarks and commands as you type.</td>
+    <td><img src="docs/media/split.webp" alt="A page about Belém Tower flies in beside a Lisbon travel guide and docks as a Split View"><br><b>Split View.</b> Put up to four pages side by side or stacked in one window.</td>
   </tr>
   <tr>
-    <td><img src="docs/media/peek.webp" alt="Shift-clicking a Wikipedia link opens it in a card, then Escape closes it"><br><b>Peek.</b> Shift-click a link to open it in a card. Escape closes it, ⌘O keeps it as a tab.</td>
-    <td><img src="docs/media/boost.webp" alt="The Boost panel changes a site's font and inverts its colors"><br><b>Boosts.</b> Change a site's colors and fonts, and it stays that way next time.</td>
+    <td><img src="docs/media/peek.webp" alt="A Shift-click on Cascais in a Lisbon travel guide opens its page in a card, which scrolls and closes again"><br><b>Peek.</b> Shift-click a link to open it in a card. Escape closes it, ⌘O keeps it as a tab.</td>
+    <td><img src="docs/media/boost.webp" alt="The Boost panel gives a Wikipedia article a new font, drags its color from sand through pink to blue, turns it dark, then resets it"><br><b>Boosts.</b> Change a site's colors and fonts, and it stays that way next time.</td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img src="docs/media/pip.webp" width="50%" alt="Leaving a playing video pops it into a corner window"><br><b>Picture in Picture.</b> Leave a playing video and it pops out. Go back to put it in place.</td>
+    <td colspan="2"><img src="docs/media/pip.webp" width="100%" alt="Switching to another tab lifts a playing video of an aurora out of the window, and switching back puts it in its page"><br><b>Picture in Picture.</b> Leave a playing video and it pops out. Go back to put it in place.</td>
   </tr>
 </table>
 
