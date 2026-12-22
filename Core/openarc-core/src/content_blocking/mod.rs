@@ -221,6 +221,15 @@ pub fn filter_host_only_pattern(filter: filters::CoreNetworkFilter) -> Option<St
     filter.host_only_pattern().map(str::to_owned)
 }
 
+/// The blocker the Android app's engine asks about each request, from its own threads (openarc-core-android).
+#[cfg(feature = "jni")]
+#[uniffi::export(name = "core_request_blocker")]
+pub fn request_blocker() -> Arc<blocker::CoreContentBlocker> {
+    static BLOCKER: std::sync::LazyLock<Arc<blocker::CoreContentBlocker>> =
+        std::sync::LazyLock::new(blocker::CoreContentBlocker::new);
+    BLOCKER.clone()
+}
+
 #[cfg(test)]
 mod tests {
     use super::content_blocking_uses_regional_ads;
