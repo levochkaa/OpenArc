@@ -175,8 +175,8 @@ pub struct CoreChromeTheme {
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, uniffi::Error)]
 pub enum CoreChromeThemeError {
-    #[error("{message}")]
-    Invalid { message: String },
+    #[error("{reason}")]
+    Invalid { reason: String },
 }
 
 /// `#RGB`, `#RRGGBB`, `#RRGGBBAA`, `rgb(r, g, b)` or `rgba(r, g, b, a)`: channels 0 to 255, alpha 0 to 1.
@@ -264,9 +264,9 @@ fn symbol_name(text: &str) -> bool {
 #[uniffi::export(name = "core_chrome_theme_parse")]
 pub fn parse(name: String, json: String) -> Result<CoreChromeTheme, CoreChromeThemeError> {
     let value: Value = serde_json::from_str(&json)
-        .map_err(|error| CoreChromeThemeError::Invalid { message: format!("{name}.json isn't JSON: {error}") })?;
+        .map_err(|error| CoreChromeThemeError::Invalid { reason: format!("{name}.json isn't JSON: {error}") })?;
     let Value::Object(root) = value else {
-        return Err(CoreChromeThemeError::Invalid { message: format!("{name}.json must hold an object") });
+        return Err(CoreChromeThemeError::Invalid { reason: format!("{name}.json must hold an object") });
     };
     let mut reader = Reader { problems: Vec::new() };
     reader.unknown_keys(&root, "", TOP_KEYS);
@@ -393,7 +393,7 @@ pub fn config_with_theme(config_json: String, name: Option<String>) -> Result<St
             Ok(Value::Object(root)) => root,
             _ => {
                 return Err(CoreChromeThemeError::Invalid {
-                    message: "config.json isn't a JSON object; fix it before choosing a theme".to_owned(),
+                    reason: "config.json isn't a JSON object; fix it before choosing a theme".to_owned(),
                 });
             }
         }

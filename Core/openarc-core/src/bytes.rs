@@ -2,6 +2,7 @@
 //! per megabyte; `Bytes` keeps its format (a big-endian `i32` length, then the bytes), so the platforms still
 //! see their byte type (`Data` in Swift), and copies it whole.
 
+#[cfg(not(feature = "jni"))]
 use uniffi::{FfiConverter, MetadataBuffer, RustBuffer, TypeId};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -45,7 +46,15 @@ impl rusqlite::types::FromSql for Bytes {
     }
 }
 
+// The JNI bindings read the sources and know only UniFFI's own macros.
+#[cfg(feature = "jni")]
+uniffi::custom_type!(Bytes, Vec<u8>, {
+    try_lift: |bytes| Ok(Bytes(bytes)),
+    lower: |bytes| bytes.0,
+});
+
 // SAFETY: the buffer holds what `Vec<u8>`'s converter writes and reads.
+#[cfg(not(feature = "jni"))]
 unsafe impl<UT> FfiConverter<UT> for Bytes {
     type FfiType = RustBuffer;
 
@@ -86,9 +95,10 @@ unsafe impl<UT> FfiConverter<UT> for Bytes {
     }
 }
 
+#[cfg(not(feature = "jni"))]
 uniffi::derive_ffi_traits!(blanket Bytes);
 
-#[cfg(test)]
+#[cfg(all(test, not(feature = "jni")))]
 mod tests {
     use super::*;
 

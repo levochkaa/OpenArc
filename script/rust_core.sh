@@ -282,7 +282,8 @@ case "$action" in
     echo "Rust core bindings are current"
     ;;
   test)
-    run_cargo test --quiet --locked --workspace
+    # openarc-core-android turns on a feature of openarc-core that would change it for every crate of one build.
+    run_cargo test --quiet --locked --workspace --exclude openarc-core-android
     ;;
   credits)
     python3 "$ROOT_DIR/script/rust_core_credits.py"

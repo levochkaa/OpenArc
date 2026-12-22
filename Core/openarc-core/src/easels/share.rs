@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use super::*;
 
-mod picture;
+pub mod picture;
 
 /// One picture of a shared Easel, at most [`easel_share_image_limit`] bytes, of a type the page shows.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]

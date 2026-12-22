@@ -172,15 +172,15 @@ pub struct CoreUserScriptInstall {
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, uniffi::Error)]
 pub enum CoreUserScriptError {
-    #[error("{message}")]
-    Invalid { message: String },
+    #[error("{reason}")]
+    Invalid { reason: String },
 }
 
 /// Checks a script the `openarc` tool sends and names its file: `name` when given, else the header's `@name`.
 #[uniffi::export(name = "core_userscript_prepare_install")]
 pub fn prepare_install(source: String, name: Option<String>) -> Result<CoreUserScriptInstall, CoreUserScriptError> {
     let meta = userscripts::parse_metadata(&source, name.as_deref().unwrap_or("script"))
-        .map_err(|message| CoreUserScriptError::Invalid { message })?;
+        .map_err(|reason| CoreUserScriptError::Invalid { reason })?;
     let slug = userscripts::slug(name.as_deref().filter(|name| !name.trim().is_empty()).unwrap_or(&meta.name));
     Ok(CoreUserScriptInstall {
         file_name: userscripts::file_name(&slug),

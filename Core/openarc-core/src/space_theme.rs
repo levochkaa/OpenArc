@@ -674,10 +674,10 @@ pub fn presets() -> Vec<Vec<CoreThemeSwatch>> {
     ]
 }
 
-mod editor;
+pub mod editor;
 pub use editor::*;
 
-mod render;
+pub mod render;
 pub use render::{CoreThemePixels, TEXTURE_TILE_POINTS, chrome_palette, pixels, texture_darkness, texture_tile};
 
 #[cfg(test)]

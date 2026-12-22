@@ -36,12 +36,12 @@ const MAX_VIEW_DEPTH: usize = 16;
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, uniffi::Error)]
 pub enum CorePluginError {
-    #[error("{message}")]
-    Invalid { message: String },
+    #[error("{reason}")]
+    Invalid { reason: String },
 }
 
 fn invalid(message: impl Into<String>) -> CorePluginError {
-    CorePluginError::Invalid { message: message.into() }
+    CorePluginError::Invalid { reason: message.into() }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]

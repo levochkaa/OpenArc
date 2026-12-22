@@ -1,0 +1,23 @@
+[package]
+name = "openarc-core-android"
+version = "0.1.0"
+# What the generated code is written for.
+edition = "2021"
+license.workspace = true
+publish.workspace = true
+description = "openarc-core as a library Android loads, with its JNI functions."
+
+[lib]
+name = "openarc_core_android"
+crate-type = ["cdylib"]
+
+[dependencies]
+openarc-core = { path = "../openarc-core", features = ["jni"] }
+uniffi = { workspace = true }
+uniffi-bindgen-kotlin-jni-runtime = "=0.33.0"
+
+[build-dependencies]
+uniffi-bindgen-kotlin-jni = "=0.33.0"
+
+[features]
+bundled-sqlite = ["openarc-core/bundled-sqlite"]

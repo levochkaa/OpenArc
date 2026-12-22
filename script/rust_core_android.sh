@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds openarc-core for Android and writes its Kotlin bindings (docs/rust-core.md). The Android app links
-# .build/rust-core/android/ABI/libopenarc_core.so through JNA and compiles the Kotlin in .build/rust-core/kotlin.
+# .build/rust-core/android/ABI/libopenarc_core_android.so and compiles the Kotlin in .build/rust-core/kotlin.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -8,9 +8,7 @@ CORE_DIR="$ROOT_DIR/Core"
 OUTPUT_DIR="$ROOT_DIR/.build/rust-core"
 KOTLIN_DIR="$OUTPUT_DIR/kotlin"
 # The oldest Android the core runs on.
-ANDROID_API="${OPENARC_ANDROID_API:-26}"
-JNA_VERSION="5.17.0"
-JNA_SHA1="33d12735bef894440780fce64f9758d420c7bae2"
+ANDROID_API="${OPENARC_ANDROID_API:-29}"
 
 usage() {
   cat <<'EOF'
@@ -19,7 +17,8 @@ Usage: script/rust_core_android.sh ACTION [--abi ABI]
 Actions:
   build       Build libopenarc_core.so for --abi (arm64-v8a, x86_64; default both) with the Android NDK.
   bindings    Write the Kotlin bindings to .build/rust-core/kotlin.
-  check       Build the core for this Mac, compile the Kotlin bindings with kotlinc and JNA, and call the
+  host        Build the core for this computer, which unit tests on the JVM load.
+  check       Build the core for this Mac, compile the Kotlin bindings with kotlinc, and call the
               core from the JVM.
   test        Run the core's Rust tests on a running device or emulator (ANDROID_SERIAL picks one) for
               --abi (default arm64-v8a), with the fixtures pushed beside them.
@@ -86,27 +85,26 @@ android_cargo() {
 build_abi() {
   local abi="$1" target
   target="$(rust_target "$abi")"
-  android_cargo "$target" rustc --quiet --locked --release -p openarc-core --lib --crate-type cdylib \
+  android_cargo "$target" rustc --quiet --locked --release -p openarc-core-android --lib \
     --features bundled-sqlite >&2
   mkdir -p "$OUTPUT_DIR/android/$abi"
-  cp "$OUTPUT_DIR/target/$target/release/libopenarc_core.so" "$OUTPUT_DIR/android/$abi/libopenarc_core.so"
-  echo "$OUTPUT_DIR/android/$abi/libopenarc_core.so"
+  cp "$OUTPUT_DIR/target/$target/release/libopenarc_core_android.so" "$OUTPUT_DIR/android/$abi/"
+  echo "$OUTPUT_DIR/android/$abi/libopenarc_core_android.so"
 }
 
-# Every platform has the same bindings; they come from the library's metadata.
+# UniFFI's JNI bindings, which it reads from the sources. Its JNA ones bind every function when the app starts.
 write_kotlin() {
-  local library="$1"
   rm -rf "$KOTLIN_DIR"
-  (cd "$CORE_DIR" && env "CARGO_TARGET_DIR=$OUTPUT_DIR/target" cargo run --quiet --locked -p uniffi-bindgen -- \
-    generate --library "$library" --language kotlin --no-format --out-dir "$KOTLIN_DIR" >&2)
+  (cd "$CORE_DIR" && env "CARGO_TARGET_DIR=$OUTPUT_DIR/target" cargo run --quiet --locked -p uniffi-bindgen-jni -- \
+    bindings src:openarc-core-android --config "$CORE_DIR/uniffi-kotlin.toml" "$KOTLIN_DIR" >&2)
   find "$KOTLIN_DIR" -name '*.kt'
 }
 
 host_library() {
   (cd "$CORE_DIR" && env "CARGO_TARGET_DIR=$OUTPUT_DIR/target" \
-    cargo rustc --quiet --locked --release -p openarc-core --lib --crate-type cdylib >&2)
+    cargo build --quiet --locked --release -p openarc-core-android >&2)
   local library
-  for library in "$OUTPUT_DIR/target/release/libopenarc_core.dylib" "$OUTPUT_DIR/target/release/libopenarc_core.so"; do
+  for library in "$OUTPUT_DIR/target/release/libopenarc_core_android.dylib" "$OUTPUT_DIR/target/release/libopenarc_core_android.so"; do
     if [[ -f "$library" ]]; then
       echo "$library"
       return
@@ -116,36 +114,20 @@ host_library() {
   exit 1
 }
 
-jna_jar() {
-  local jar="$OUTPUT_DIR/kotlin-check/jna-$JNA_VERSION.jar"
-  if [[ ! -f "$jar" ]]; then
-    mkdir -p "$(dirname "$jar")"
-    curl -fsSL -o "$jar.part" "https://repo1.maven.org/maven2/net/java/dev/jna/jna/$JNA_VERSION/jna-$JNA_VERSION.jar"
-    if [[ "$(shasum -a 1 "$jar.part" | cut -d' ' -f1)" != "$JNA_SHA1" ]]; then
-      rm -f "$jar.part"
-      echo "error: jna-$JNA_VERSION.jar does not match its checksum" >&2
-      exit 1
-    fi
-    mv "$jar.part" "$jar"
-  fi
-  echo "$jar"
-}
-
 check_kotlin() {
   if ! command -v kotlinc >/dev/null 2>&1; then
     echo "error: the check needs kotlinc (brew install kotlin)" >&2
     exit 1
   fi
-  local library bindings jar work
+  local library bindings work
   library="$(host_library)"
-  bindings="$(write_kotlin "$library")"
-  jar="$(jna_jar)"
+  bindings="$(write_kotlin)"
   work="$OUTPUT_DIR/kotlin-check"
   # shellcheck disable=SC2086
-  kotlinc -nowarn -cp "$jar" $bindings "$ROOT_DIR/script/rust_core_android/Check.kt" -include-runtime \
+  kotlinc -nowarn $bindings "$ROOT_DIR/script/rust_core_android/Check.kt" -include-runtime \
     -d "$work/check.jar" >&2
-  java --enable-native-access=ALL-UNNAMED -Djna.library.path="$(dirname "$library")" \
-    -cp "$work/check.jar:$jar" CheckKt
+  java --enable-native-access=ALL-UNNAMED -Djava.library.path="$(dirname "$library")" \
+    -cp "$work/check.jar" CheckKt
 }
 
 adb_tool() {
@@ -207,7 +189,10 @@ case "$action" in
     done
     ;;
   bindings)
-    write_kotlin "$(build_abi "${abis[0]}")"
+    write_kotlin
+    ;;
+  host)
+    host_library
     ;;
   check)
     check_kotlin

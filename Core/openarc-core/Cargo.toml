@@ -49,6 +49,8 @@ zip = { version = "2.4.2", default-features = false, features = ["deflate-flate2
 
 [features]
 bundled-sqlite = ["rusqlite/bundled"]
+# For Core/openarc-core-android.
+jni = []
 
 [dev-dependencies]
 serde = { version = "1.0.229", features = ["derive"] }

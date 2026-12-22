@@ -11,9 +11,9 @@ use crate::sync::mobile_tabs::{date, date_string};
 use crate::sync::text::trim;
 
 pub mod export;
-mod geometry;
+pub mod geometry;
 pub mod share;
-mod text;
+pub mod text;
 pub use geometry::*;
 pub use text::*;
 

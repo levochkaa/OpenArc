@@ -29461,7 +29461,7 @@ enum CoreChromeThemeError: Swift.Error, Equatable, Hashable, Foundation.Localize
 
     
     
-    case Invalid(message: String
+    case Invalid(reason: String
     )
 
     
@@ -29493,7 +29493,7 @@ public struct FfiConverterTypeCoreChromeThemeError: FfiConverterRustBuffer {
 
         
         case 1: return .Invalid(
-            message: try FfiConverterString.read(from: &buf)
+            reason: try FfiConverterString.read(from: &buf)
             )
 
          default: throw UniffiInternalError.unexpectedEnumCase
@@ -29507,9 +29507,9 @@ public struct FfiConverterTypeCoreChromeThemeError: FfiConverterRustBuffer {
 
         
         
-        case let .Invalid(message):
+        case let .Invalid(reason):
             writeInt(&buf, Int32(1))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(reason, into: &buf)
             
         }
     }
@@ -30724,7 +30724,7 @@ enum CoreEaselExportError: Swift.Error, Equatable, Hashable, Foundation.Localize
     
     
     case Missing
-    case Unwritable(message: String
+    case Unwritable(reason: String
     )
 
     
@@ -30757,7 +30757,7 @@ public struct FfiConverterTypeCoreEaselExportError: FfiConverterRustBuffer {
         
         case 1: return .Missing
         case 2: return .Unwritable(
-            message: try FfiConverterString.read(from: &buf)
+            reason: try FfiConverterString.read(from: &buf)
             )
 
          default: throw UniffiInternalError.unexpectedEnumCase
@@ -30775,9 +30775,9 @@ public struct FfiConverterTypeCoreEaselExportError: FfiConverterRustBuffer {
             writeInt(&buf, Int32(1))
         
         
-        case let .Unwritable(message):
+        case let .Unwritable(reason):
             writeInt(&buf, Int32(2))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(reason, into: &buf)
             
         }
     }
@@ -34774,7 +34774,7 @@ enum CorePluginError: Swift.Error, Equatable, Hashable, Foundation.LocalizedErro
 
     
     
-    case Invalid(message: String
+    case Invalid(reason: String
     )
 
     
@@ -34806,7 +34806,7 @@ public struct FfiConverterTypeCorePluginError: FfiConverterRustBuffer {
 
         
         case 1: return .Invalid(
-            message: try FfiConverterString.read(from: &buf)
+            reason: try FfiConverterString.read(from: &buf)
             )
 
          default: throw UniffiInternalError.unexpectedEnumCase
@@ -34820,9 +34820,9 @@ public struct FfiConverterTypeCorePluginError: FfiConverterRustBuffer {
 
         
         
-        case let .Invalid(message):
+        case let .Invalid(reason):
             writeInt(&buf, Int32(1))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(reason, into: &buf)
             
         }
     }
@@ -39627,7 +39627,7 @@ enum CoreUserScriptError: Swift.Error, Equatable, Hashable, Foundation.Localized
 
     
     
-    case Invalid(message: String
+    case Invalid(reason: String
     )
 
     
@@ -39659,7 +39659,7 @@ public struct FfiConverterTypeCoreUserScriptError: FfiConverterRustBuffer {
 
         
         case 1: return .Invalid(
-            message: try FfiConverterString.read(from: &buf)
+            reason: try FfiConverterString.read(from: &buf)
             )
 
          default: throw UniffiInternalError.unexpectedEnumCase
@@ -39673,9 +39673,9 @@ public struct FfiConverterTypeCoreUserScriptError: FfiConverterRustBuffer {
 
         
         
-        case let .Invalid(message):
+        case let .Invalid(reason):
             writeInt(&buf, Int32(1))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(reason, into: &buf)
             
         }
     }

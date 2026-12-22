@@ -37,19 +37,19 @@ pub struct CoreEaselExportStrings {
 pub enum CoreEaselExportError {
     #[error("the Easel is gone")]
     Missing,
-    #[error("the export could not be written: {message}")]
-    Unwritable { message: String },
+    #[error("the export could not be written: {reason}")]
+    Unwritable { reason: String },
 }
 
 impl From<std::io::Error> for CoreEaselExportError {
     fn from(error: std::io::Error) -> Self {
-        Self::Unwritable { message: error.to_string() }
+        Self::Unwritable { reason: error.to_string() }
     }
 }
 
 impl From<zip::result::ZipError> for CoreEaselExportError {
     fn from(error: zip::result::ZipError) -> Self {
-        Self::Unwritable { message: error.to_string() }
+        Self::Unwritable { reason: error.to_string() }
     }
 }
 

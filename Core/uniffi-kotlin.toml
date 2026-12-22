@@ -1,0 +1,3 @@
+# Android 10 has no `java.lang.ref.Cleaner`; this makes the bindings carry their own.
+[defaults.bindings.kotlin]
+java_8_compatible = true
