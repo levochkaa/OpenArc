@@ -525,8 +525,8 @@ view. The flake reads nothing of the repository but `Packaging/nix`, though `git
 archive.
 
 The Nix store holds no setuid file, so Chrome's sandbox needs unprivileged user namespaces. NixOS allows them. Ubuntu
-23.10 and later do not without an AppArmor profile, and Chrome does not start there: use the .deb. Outside NixOS the
-package draws with nixpkgs' Mesa.
+23.10 and later do not without an AppArmor profile, which a person adds with one command ([nix.md](nix.md)); Chrome
+does not start there before that. Outside NixOS the package draws with nixpkgs' Mesa.
 
 `nix flake check` builds the package, `nix fmt` formats the files and `nix flake update` moves nixpkgs.
 
