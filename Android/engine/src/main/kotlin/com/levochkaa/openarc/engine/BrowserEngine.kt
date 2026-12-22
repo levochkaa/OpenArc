@@ -148,6 +148,12 @@ interface EngineExtensions {
 
     fun setAllowedInPrivate(id: String, isAllowed: Boolean)
 
+    /** [isLimited] keeps the extension from every site but those of [setSiteAllowed], none at first. */
+    fun setSitesLimited(id: String, isLimited: Boolean)
+
+    /** [host] and the sites under it. */
+    fun setSiteAllowed(id: String, host: String, isAllowed: Boolean)
+
     fun checkForUpdates(completion: (updated: Int) -> Unit)
 
     /** The toolbar buttons for a page, with their badge and icon there. */
@@ -171,7 +177,12 @@ data class EngineExtension(
     val icon: ByteArray?,
     val hasOptions: Boolean,
     val error: String? = null,
+    /** Null when the extension works on no sites. */
+    val sites: ExtensionSites? = null,
 )
+
+/** The sites an extension runs on: [hosts] and what is under them, or every one it asked for. */
+data class ExtensionSites(val isLimited: Boolean, val hosts: List<String>)
 
 data class EngineExtensionPrompt(val name: String, val icon: ByteArray?, val permissions: List<String>)
 

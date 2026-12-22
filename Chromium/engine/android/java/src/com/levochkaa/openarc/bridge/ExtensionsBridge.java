@@ -29,8 +29,8 @@ public final class ExtensionsBridge {
 
     /**
      * The installed extensions as a JSON array of objects: {@code id}, {@code name}, {@code version}, {@code
-     * description}, {@code enabled}, {@code private}, {@code permissions}, {@code icon} (a file) and {@code options} (an
-     * address); the last two may be missing.
+     * description}, {@code enabled}, {@code private}, {@code permissions}, {@code icon} (a file), {@code options} (an
+     * address), {@code limited} (it runs only on {@code sites}) and {@code sites} (hosts). The last four may be missing.
      */
     public String list() {
         return ExtensionsBridgeJni.get().list(mProfile);
@@ -42,6 +42,16 @@ public final class ExtensionsBridge {
 
     public void setAllowedInPrivate(String id, boolean isAllowed) {
         ExtensionsBridgeJni.get().setAllowedInPrivate(mProfile, id, isAllowed);
+    }
+
+    /** Whether the extension runs only on the sites {@link #setSiteAllowed} named. It starts with none. */
+    public void setLimited(String id, boolean isLimited) {
+        ExtensionsBridgeJni.get().setLimited(mProfile, id, isLimited);
+    }
+
+    /** Lets a limited extension run on {@code host} and the sites under it, or no longer. */
+    public void setSiteAllowed(String id, String host, boolean isAllowed) {
+        ExtensionsBridgeJni.get().setSiteAllowed(mProfile, id, host, isAllowed);
     }
 
     public void uninstall(String id) {
@@ -83,6 +93,17 @@ public final class ExtensionsBridge {
         void setAllowedInPrivate(
                 @JniType("Profile*") Profile profile,
                 @JniType("std::string") String id,
+                boolean isAllowed);
+
+        void setLimited(
+                @JniType("Profile*") Profile profile,
+                @JniType("std::string") String id,
+                boolean isLimited);
+
+        void setSiteAllowed(
+                @JniType("Profile*") Profile profile,
+                @JniType("std::string") String id,
+                @JniType("std::string") String host,
                 boolean isAllowed);
 
         void uninstall(@JniType("Profile*") Profile profile, @JniType("std::string") String id);

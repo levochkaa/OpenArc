@@ -14,6 +14,7 @@ import com.levochkaa.openarc.engine.EngineExtensionAction
 import com.levochkaa.openarc.engine.EngineExtensionPopup
 import com.levochkaa.openarc.engine.EngineExtensionPrompt
 import com.levochkaa.openarc.engine.EngineExtensions
+import com.levochkaa.openarc.engine.ExtensionSites
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -88,6 +89,9 @@ class ChromiumExtensions internal constructor(private val engine: ChromiumEngine
             }
         },
         hasOptions = row.has("options"),
+        sites = row.optJSONArray("sites")?.let { hosts ->
+            ExtensionSites(row.getBoolean("limited"), List(hosts.length(), hosts::getString))
+        },
     )
 
     // Installing
@@ -199,6 +203,16 @@ class ChromiumExtensions internal constructor(private val engine: ChromiumEngine
 
     override fun setAllowedInPrivate(id: String, isAllowed: Boolean) {
         bridge?.setAllowedInPrivate(id, isAllowed)
+    }
+
+    override fun setSitesLimited(id: String, isLimited: Boolean) {
+        bridge?.setLimited(id, isLimited)
+        refresh()
+    }
+
+    override fun setSiteAllowed(id: String, host: String, isAllowed: Boolean) {
+        bridge?.setSiteAllowed(id, host, isAllowed)
+        refresh()
     }
 
     override fun checkForUpdates(completion: (updated: Int) -> Unit) {

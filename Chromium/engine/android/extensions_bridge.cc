@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 
@@ -9,6 +10,7 @@
 #include "base/android/jni_string.h"
 #include "base/files/file_path.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/json/json_writer.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/values.h"
@@ -24,6 +26,8 @@
 #include "extensions/browser/extension_registrar.h"
 #include "extensions/browser/extension_util.h"
 #include "extensions/browser/install/crx_install_error.h"
+#include "extensions/browser/permissions/scripting_permissions_modifier.h"
+#include "extensions/browser/permissions_manager.h"
 #include "extensions/browser/uninstall_reason.h"
 #include "extensions/browser/unpacked_installer.h"
 #include "extensions/common/extension.h"
@@ -33,7 +37,9 @@
 #include "extensions/common/manifest_handlers/icons_handler.h"
 #include "extensions/common/manifest_handlers/options_page_info.h"
 #include "extensions/common/permissions/permission_message.h"
+#include "extensions/common/permissions/permission_set.h"
 #include "extensions/common/permissions/permissions_data.h"
+#include "extensions/common/url_pattern.h"
 #include "url/gurl.h"
 
 // Must come after all headers that specialize FromJniType() / ToJniType().
@@ -63,6 +69,18 @@ std::string IconPath(const Extension& extension) {
   return icon.empty() ? std::string() : extension.path().Append(icon.relative_path()).AsUTF8Unsafe();
 }
 
+// The sites a person let the extension run on, when they keep it from the others.
+base::ListValue AllowedSites(const Extension& extension, const extensions::PermissionsManager& manager) {
+  base::ListValue sites;
+  std::set<std::string> hosts;
+  for (const URLPattern& pattern : manager.GetRuntimePermissionsFromPrefs(extension)->explicit_hosts()) {
+    if (!pattern.host().empty() && hosts.insert(std::string(pattern.host())).second) {
+      sites.Append(pattern.host());
+    }
+  }
+  return sites;
+}
+
 base::DictValue Describe(const Extension& extension, Profile* profile) {
   base::ListValue permissions;
   for (const auto& message : extension.permissions_data()->GetPermissionMessages()) {
@@ -81,6 +99,10 @@ base::DictValue Describe(const Extension& extension, Profile* profile) {
   }
   if (const GURL& options = extensions::OptionsPageInfo::GetOptionsPage(&extension); options.is_valid()) {
     item.Set("options", options.spec());
+  }
+  if (const auto* manager = extensions::PermissionsManager::Get(profile); manager->CanAffectExtension(extension)) {
+    item.Set("limited", manager->HasWithheldHostPermissions(extension));
+    item.Set("sites", AllowedSites(extension, *manager));
   }
   return item;
 }
@@ -161,6 +183,35 @@ static void JNI_ExtensionsBridge_SetAllowedInPrivate(JNIEnv* env,
                                                      bool allowed) {
   if (FindExtension(profile, id)) {
     extensions::util::SetIsIncognitoEnabled(id, profile, allowed);
+  }
+}
+
+static void JNI_ExtensionsBridge_SetLimited(JNIEnv* env, Profile* profile, const std::string& id, bool limited) {
+  const Extension* extension = FindExtension(profile, id);
+  if (extension && extensions::PermissionsManager::Get(profile)->CanAffectExtension(*extension)) {
+    extensions::ScriptingPermissionsModifier(profile, extension).SetWithholdHostPermissions(limited);
+  }
+}
+
+static void JNI_ExtensionsBridge_SetSiteAllowed(JNIEnv* env,
+                                                Profile* profile,
+                                                const std::string& id,
+                                                const std::string& host,
+                                                bool allowed) {
+  const Extension* extension = FindExtension(profile, id);
+  if (!extension || !extensions::PermissionsManager::Get(profile)->CanAffectExtension(*extension)) {
+    return;
+  }
+  // The site and what is under it.
+  URLPattern pattern(Extension::kValidHostPermissionSchemes);
+  if (pattern.Parse("*://*." + host + "/*") != URLPattern::ParseResult::kSuccess) {
+    return;
+  }
+  extensions::ScriptingPermissionsModifier modifier(profile, extension);
+  if (allowed) {
+    modifier.GrantHostPermission(pattern, base::DoNothing());
+  } else {
+    modifier.RemoveHostPermissions(pattern, base::DoNothing());
   }
 }
 

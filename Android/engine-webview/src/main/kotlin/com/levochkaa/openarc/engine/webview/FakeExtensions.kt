@@ -18,6 +18,7 @@ import com.levochkaa.openarc.engine.EngineExtensionAction
 import com.levochkaa.openarc.engine.EngineExtensionPopup
 import com.levochkaa.openarc.engine.EngineExtensionPrompt
 import com.levochkaa.openarc.engine.EngineExtensions
+import com.levochkaa.openarc.engine.ExtensionSites
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -31,6 +32,7 @@ internal class FakeExtensions(private val context: Context) : EngineExtensions {
                 description = "Keeps a note for each page you visit.", isEnabled = true, isAllowedInPrivate = false,
                 permissions = listOf("Read and change all your data on all websites", "Display notifications"),
                 icon = icon("N", 0xFF3E7BFA.toInt()), hasOptions = true,
+                sites = ExtensionSites(isLimited = false, hosts = emptyList()),
             ),
             EngineExtension(
                 id = "fakerulerfakerulerfakerulerfaker", name = "Ruler", version = "0.9",
@@ -69,6 +71,14 @@ internal class FakeExtensions(private val context: Context) : EngineExtensions {
     override fun setEnabled(id: String, isEnabled: Boolean) = change(id) { copy(isEnabled = isEnabled) }
 
     override fun setAllowedInPrivate(id: String, isAllowed: Boolean) = change(id) { copy(isAllowedInPrivate = isAllowed) }
+
+    override fun setSitesLimited(id: String, isLimited: Boolean) =
+        change(id) { copy(sites = ExtensionSites(isLimited, emptyList())) }
+
+    override fun setSiteAllowed(id: String, host: String, isAllowed: Boolean) = change(id) {
+        val hosts = sites?.hosts.orEmpty() - host
+        copy(sites = ExtensionSites(isLimited = true, hosts = if (isAllowed) hosts + host else hosts))
+    }
 
     private fun change(id: String, change: EngineExtension.() -> EngineExtension) =
         installed.update { all -> all.map { if (it.id == id) it.change() else it } }
