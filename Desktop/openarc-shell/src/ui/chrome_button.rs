@@ -321,7 +321,8 @@ pub fn chrome_button_hovered(
     } else {
         mix(style.foreground, style.pressed_foreground.unwrap_or(theme.chrome_button_pressed_foreground), press)
     };
-    let glyph = symbol(&crate::ui::theme::themed_symbol(symbol_name), style.symbol_size, style.symbol_weight);
+    let name = crate::ui::theme::themed_symbol(symbol_name);
+    let glyph = symbol(&name, style.symbol_size, style.symbol_weight);
     let mut transformation = Transformation::default();
     match effect {
         PressEffect::Up => transformation = transformation.with_translation(point(px(0.), px(-2. * press))),
@@ -484,7 +485,7 @@ pub fn chrome_button_hovered(
                     .path(glyph.path)
                     .absolute()
                     .left((button_width - glyph.size.width) / 2.)
-                    .top((button_size - glyph.size.height) / 2.)
+                    .top((button_size - glyph.size.height) / 2. + px(glyph_offset(&name, cfg!(target_os = "macos"))))
                     .w(glyph.size.width)
                     .h(glyph.size.height)
                     .text_color(tint)
@@ -501,9 +502,23 @@ pub fn chrome_button_hovered(
         })
 }
 
+// The ink in the macOS compose symbol sits below its optical center. Move only
+// that image, leaving themed replacements, hover bounds and hit testing alone.
+fn glyph_offset(name: &str, macos: bool) -> f32 {
+    if macos && name == "square.and.pencil" { -1. } else { 0. }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_mac_compose_symbol_has_an_optical_offset() {
+        assert_eq!(glyph_offset("square.and.pencil", true), -1.);
+        assert_eq!(glyph_offset("square.and.pencil", false), 0.);
+        assert_eq!(glyph_offset("text.bubble", true), 0.);
+        assert_eq!(glyph_offset("theme:compose", true), 0.);
+    }
 
     #[test]
     fn press_uses_one_scale_even_when_the_style_and_effect_both_compress() {
