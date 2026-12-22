@@ -1,0 +1,24 @@
+diff --git a/chrome/browser/chrome_browser_field_trials.cc b/chrome/browser/chrome_browser_field_trials.cc
+index 5b93ba44..5f71a055 100644
+--- a/chrome/browser/chrome_browser_field_trials.cc
++++ b/chrome/browser/chrome_browser_field_trials.cc
+@@ -153,7 +153,18 @@ void ChromeBrowserFieldTrials::RegisterFeatureOverrides(
+   variations::FeatureOverrides feature_overrides(*feature_list);
+ 
+ #if BUILDFLAG(IS_ANDROID)
+-#if BUILDFLAG(IS_DESKTOP_ANDROID)
++  // OpenArc is a desktop Android build only for its extensions: it runs on
++  // phones, foldables and tablets. The overrides below are for computers
++  // (ChromeOS's user agent, a tab strip, every tab loaded at start, Vulkan on
++  // GPUs whose drivers are blocklisted), so only the ones it uses are here.
++  feature_overrides.EnableFeature(chrome::android::kChromeNativeUrlOverriding);
++  feature_overrides.EnableFeature(media::kAutoPictureInPictureAndroid);
++  feature_overrides.DisableFeature(chrome::android::kUseWebUiNtpAndroid);
++  // What Chrome for phones has by default: pages stop in the background, and
++  // their console stays out of the system log.
++  feature_overrides.EnableFeature(blink::features::kStopInBackground);
++  feature_overrides.DisableFeature(features::kLogJsConsoleMessages);
++#if 0  // BUILDFLAG(IS_DESKTOP_ANDROID)
+   // Nota bene: Anything here is expected to be short-lived, unless deemed too
+   // risky to launch to non-desktop platforms. New features being added here
+   // should be the exception, and not the norm. Instead, you should place the

@@ -1,0 +1,143 @@
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/login/ChromeHttpAuthHandler.java b/chrome/android/java/src/org/chromium/chrome/browser/login/ChromeHttpAuthHandler.java
+index 466121dd..7c3112b6 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/login/ChromeHttpAuthHandler.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/login/ChromeHttpAuthHandler.java
+@@ -41,6 +41,21 @@ public class ChromeHttpAuthHandler implements TabObserver, LoginPrompt.Observer
+     @JniType("::ChromeHttpAuthHandler")
+     interface NativeChromeHttpAuthHandler extends JniTypeToken {}
+ 
++    /** OpenArc: asks for a server's name and password in the browser's own style. */
++    public interface Host {
++        /** Asks, and answers {@code answer} once. False leaves it to Chrome's dialog. */
++        boolean show(Tab tab, GURL challengerUrl, LoginPrompt.Observer answer);
++
++        /** The request ended without an answer. */
++        void dismiss(LoginPrompt.Observer answer);
++    }
++
++    private static @Nullable Host sHost;
++
++    public static void setHost(@Nullable Host host) {
++        sHost = host;
++    }
++
+     private static @Nullable Callback<ChromeHttpAuthHandler> sTestCreationCallback;
+ 
+     private @Nullable JniRawPtr<NativeChromeHttpAuthHandler> mNativeChromeHttpAuthHandler;
+@@ -117,6 +132,7 @@ public class ChromeHttpAuthHandler implements TabObserver, LoginPrompt.Observer
+         assert mNativeChromeHttpAuthHandler != null;
+         mTab = tab;
+         mTab.addObserver(this);
++        if (sHost != null && sHost.show(tab, challengerUrl, this)) return;
+         String messageBody =
+                 ChromeHttpAuthHandlerJni.get().getMessageBody(mNativeChromeHttpAuthHandler);
+ 
+@@ -141,6 +157,7 @@ public class ChromeHttpAuthHandler implements TabObserver, LoginPrompt.Observer
+     @CalledByNative
+     private void closeDialog() {
+         if (mLoginPrompt != null) mLoginPrompt.dismiss();
++        if (sHost != null) sHost.dismiss(this);
+     }
+ 
+     @CalledByNative
+diff --git a/components/javascript_dialogs/android/java/src/org/chromium/components/javascript_dialogs/JavascriptModalDialog.java b/components/javascript_dialogs/android/java/src/org/chromium/components/javascript_dialogs/JavascriptModalDialog.java
+index 5c7003e1..4c94adaaa 100644
+--- a/components/javascript_dialogs/android/java/src/org/chromium/components/javascript_dialogs/JavascriptModalDialog.java
++++ b/components/javascript_dialogs/android/java/src/org/chromium/components/javascript_dialogs/JavascriptModalDialog.java
+@@ -49,6 +49,42 @@ public abstract class JavascriptModalDialog implements ModalDialogProperties.Con
+         mShouldShowSuppressCheckBox = shouldShowSuppressCheckBox;
+     }
+ 
++    /** OpenArc: shows the pages' dialogs in the browser's own style, one at a time. */
++    public interface Host {
++        /**
++         * Shows {@code dialog} and answers it by {@link #answer}. False leaves it to the modal dialog
++         * manager. {@code promptText} is null for a dialog without a field.
++         */
++        boolean show(
++                JavascriptModalDialog dialog,
++                Context context,
++                String message,
++                @Nullable String promptText,
++                boolean hasCancel,
++                boolean isBeforeUnload);
++
++        /** The page took its dialog back. */
++        void dismiss(JavascriptModalDialog dialog);
++    }
++
++    private static @Nullable Host sHost;
++    private boolean mIsHosted;
++
++    public static void setHost(@Nullable Host host) {
++        sHost = host;
++    }
++
++    /** OpenArc: the person's answer to a dialog {@link Host#show} took. */
++    public void answer(boolean isAccepted, @Nullable String promptText) {
++        if (!mIsHosted) return;
++        mIsHosted = false;
++        if (isAccepted) {
++            accept(promptText == null ? "" : promptText, false);
++        } else {
++            cancel(true, false);
++        }
++    }
++
+     /**
+      * Showing a modal dialog for a JavaScript popup with the specified dialog type.
+      * @param context The {@link Context} that this dialog is shown upon.
+@@ -58,6 +94,19 @@ public abstract class JavascriptModalDialog implements ModalDialogProperties.Con
+             Context context,
+             ModalDialogManager manager,
+             @ModalDialogManager.ModalDialogType int dialogType) {
++        if (sHost != null) {
++            mIsHosted = true;
++            if (sHost.show(
++                    this,
++                    context,
++                    mMessage,
++                    mDefaultPromptText,
++                    mNegativeButtonTextId != 0,
++                    mPositiveButtonTextId != R.string.ok)) {
++                return;
++            }
++            mIsHosted = false;
++        }
+         assert manager != null;
+         mDialogCustomView =
+                 (JavascriptDialogCustomView)
+@@ -93,6 +142,11 @@ public abstract class JavascriptModalDialog implements ModalDialogProperties.Con
+      * @param dismissalCause The specified reason that the dialog is dismissed.
+      */
+     protected void dismiss(@DialogDismissalCause int dismissalCause) {
++        if (mIsHosted) {
++            mIsHosted = false;
++            if (sHost != null) sHost.dismiss(this);
++            return;
++        }
+         if (mModalDialogManager == null) return;
+         mModalDialogManager.dismissDialog(mDialogModel, dismissalCause);
+     }
+diff --git a/components/javascript_dialogs/android/java/src/org/chromium/components/javascript_dialogs/JavascriptTabModalDialog.java b/components/javascript_dialogs/android/java/src/org/chromium/components/javascript_dialogs/JavascriptTabModalDialog.java
+index 3323a6c0..054e9ac0 100644
+--- a/components/javascript_dialogs/android/java/src/org/chromium/components/javascript_dialogs/JavascriptTabModalDialog.java
++++ b/components/javascript_dialogs/android/java/src/org/chromium/components/javascript_dialogs/JavascriptTabModalDialog.java
+@@ -4,8 +4,6 @@
+ 
+ package org.chromium.components.javascript_dialogs;
+ 
+-import static org.chromium.build.NullUtil.assumeNonNull;
+-
+ import android.content.Context;
+ 
+ import org.jni_zero.CalledByNative;
+@@ -76,7 +74,7 @@ public class JavascriptTabModalDialog extends JavascriptModalDialog {
+ 
+     @CalledByNative
+     private String getUserInput() {
+-        return assumeNonNull(mDialogCustomView).getPromptText();
++        return mDialogCustomView == null ? "" : mDialogCustomView.getPromptText();
+     }
+ 
+     @CalledByNative

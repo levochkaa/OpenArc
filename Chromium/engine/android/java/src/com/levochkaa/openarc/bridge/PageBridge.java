@@ -1,0 +1,81 @@
+package com.levochkaa.openarc.bridge;
+
+import org.jni_zero.CalledByNative;
+import org.jni_zero.JNINamespace;
+import org.jni_zero.JniType;
+import org.jni_zero.NativeMethods;
+
+import org.chromium.base.Callback;
+import org.chromium.base.ThreadUtils;
+import org.chromium.build.annotations.NullMarked;
+import org.chromium.build.annotations.Nullable;
+import org.chromium.content_public.browser.WebContents;
+
+/**
+ * The browser's own scripts in a page. They run in a world of their own: they see the page's document but the page
+ * cannot reach them, their variables or the channel they report on.
+ */
+@NullMarked
+@JNINamespace("openarc")
+public final class PageBridge {
+    /** The object the scripts post messages to. */
+    public static final String CHANNEL = "openArcPageTools";
+
+    /** Called on the main thread. */
+    public interface Client {
+        /** A script in the page's main document posted {@code message}. */
+        void onMessage(String message);
+
+        /**
+         * A document of the page starts, its scripts not run yet.
+         *
+         * @param url the document's address.
+         * @param pageUrl the address of the page it is in, the same one for the page's own document.
+         * @return a script to run in it, or null.
+         */
+        @Nullable String onDocument(String url, String pageUrl, boolean isMainFrame);
+    }
+
+    private final Client mClient;
+
+    private PageBridge(Client client) {
+        mClient = client;
+    }
+
+    /** Connects a page, for as long as {@code webContents} lives. A second client replaces the first. */
+    public static void connect(WebContents webContents, Client client) {
+        ThreadUtils.assertOnUiThread();
+        PageBridgeJni.get().connect(new PageBridge(client), webContents);
+    }
+
+    /** Runs {@code script} in the page's main document; the answer is its value as JSON, or null when there is none. */
+    public static void evaluate(
+            WebContents webContents, String script, Callback<@Nullable String> onResult) {
+        ThreadUtils.assertOnUiThread();
+        PageBridgeJni.get().evaluate(webContents, script, onResult);
+    }
+
+    @CalledByNative
+    private void onMessage(@JniType("std::string") String message) {
+        mClient.onMessage(message);
+    }
+
+    @CalledByNative
+    private @JniType("std::u16string") String onDocument(
+            @JniType("std::string") String url,
+            @JniType("std::string") String pageUrl,
+            boolean isMainFrame) {
+        String script = mClient.onDocument(url, pageUrl, isMainFrame);
+        return script == null ? "" : script;
+    }
+
+    @NativeMethods
+    interface Natives {
+        void connect(PageBridge bridge, @JniType("content::WebContents*") WebContents webContents);
+
+        void evaluate(
+                @JniType("content::WebContents*") WebContents webContents,
+                @JniType("std::u16string") String script,
+                Callback<@Nullable String> onResult);
+    }
+}

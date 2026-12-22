@@ -1,0 +1,110 @@
+diff --git a/chrome/android/BUILD.gn b/chrome/android/BUILD.gn
+index 33a1301e..047bae3a 100644
+--- a/chrome/android/BUILD.gn
++++ b/chrome/android/BUILD.gn
+@@ -3144,12 +3144,20 @@ if (_is_default_toolchain) {
+ template("libchrome_impl") {
+   chrome_common_shared_library(target_name) {
+     sources = [ "../browser/android/chrome_entry_point.cc" ]
+-    deps = [ "//base:jni_onload" ]
++    deps = [
++      "//base:jni_onload",
++      "//openarc:bridges",
++    ]
+     if (defined(invoker.deps)) {
+       deps += invoker.deps
+     }
+ 
+-    java_targets = [ "//chrome/android:chrome_public_apk" ]
++    # OpenArc's app has its own APK, which only exists once its libraries are
++    # built, so its bridges are named here.
++    java_targets = [
++      "//chrome/android:chrome_public_apk",
++      "//openarc:bridges_java",
++    ]
+     forward_variables_from(invoker, "*", [ "deps" ])
+   }
+ }
+@@ -3239,3 +3247,10 @@ if (_is_default_toolchain &&
+     }
+   }
+ }
++
++# OpenArc's app, once its libraries are in place (openarc/app/BUILD.gn).
++if (_is_default_toolchain && path_exists("//openarc/app/prebuilt/app.info")) {
++  group("openarc") {
++    deps = [ "//openarc/app:openarc_apk" ]
++  }
++}
+diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
+index 24b6bb06..462e2cd2 100644
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -2810,6 +2810,7 @@ source_set("browser") {
+     "//mojo/public/cpp/bindings",
+     "//net",
+     "//net:extras",
++    "//openarc:content_blocking",
+     "//rlz/buildflags",
+     "//services/audio/public/cpp",
+     "//services/cert_verifier:lib",
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+index 9bf9d529..ff5fd811 100644
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -429,6 +429,7 @@
+ #include "net/ssl/client_cert_store.h"
+ #include "net/ssl/ssl_cert_request_info.h"
+ #include "net/ssl/ssl_private_key.h"
++#include "openarc/embed_content_blocking.h"
+ #include "pdf/buildflags.h"
+ #include "printing/buildflags/buildflags.h"
+ #include "sandbox/policy/features.h"
+@@ -7065,6 +7066,13 @@ void ChromeContentBrowserClient::WillCreateURLLoaderFactory(
+     network::mojom::URLLoaderFactoryOverridePtr* factory_override,
+     scoped_refptr<base::SequencedTaskRunner> navigation_response_task_runner,
+     bool is_for_network_service) {
++  // OpenArc's blocker sees a request before an extension can change it.
++  if (type == URLLoaderFactoryType::kDocumentSubResource ||
++      type == URLLoaderFactoryType::kNavigation) {
++    openarc::embed::ProxyURLLoaderFactory(
++        frame, type == URLLoaderFactoryType::kNavigation, factory_builder);
++  }
++
+ #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+   auto* web_request_api =
+       extensions::BrowserContextKeyedAPIFactory<extensions::WebRequestAPI>::Get(
+diff --git a/chrome/renderer/BUILD.gn b/chrome/renderer/BUILD.gn
+index 82b19e97..b10bd43b 100644
+--- a/chrome/renderer/BUILD.gn
++++ b/chrome/renderer/BUILD.gn
+@@ -159,6 +159,7 @@ static_library("renderer") {
+     "//components/google/core/common",
+     "//components/guest_view/buildflags",
+     "//components/heap_profiling/in_process",
++    "//components/js_injection/renderer",
+     "//components/history_clusters/core",
+     "//components/language/core/common",
+     "//components/lens",
+diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer/chrome_content_renderer_client.cc
+index 47833d70..59be8229 100644
+--- a/chrome/renderer/chrome_content_renderer_client.cc
++++ b/chrome/renderer/chrome_content_renderer_client.cc
+@@ -95,6 +95,7 @@
+ #include "components/heap_profiling/in_process/heap_profiler_controller.h"
+ #include "components/history_clusters/core/config.h"
+ #include "components/metrics/call_stacks/call_stack_profile_builder.h"
++#include "components/js_injection/renderer/js_communication.h"
+ #include "components/network_hints/renderer/web_prescient_networking_impl.h"
+ #include "components/no_state_prefetch/renderer/no_state_prefetch_client.h"
+ #include "components/no_state_prefetch/renderer/no_state_prefetch_helper.h"
+@@ -683,6 +684,9 @@ void ChromeContentRendererClient::RenderFrameCreated(
+ 
+   new prerender::NoStatePrefetchRenderFrameObserver(render_frame);
+ 
++  // The channel of OpenArc's page scripts (openarc/page_bridge.h).
++  new js_injection::JsCommunication(render_frame);
++
+   auto content_settings_delegate =
+       std::make_unique<ChromeContentSettingsAgentDelegate>(render_frame);
+ #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)

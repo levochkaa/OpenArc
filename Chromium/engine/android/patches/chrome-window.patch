@@ -1,0 +1,161 @@
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/app/ChromeActivity.java b/chrome/android/java/src/org/chromium/chrome/browser/app/ChromeActivity.java
+index d70524d7..8e58c6bc 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/app/ChromeActivity.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/app/ChromeActivity.java
+@@ -2902,10 +2902,14 @@ public abstract class ChromeActivity extends AsyncInitializationActivity
+ 
+         compositorViewHolder.setToolbarThemeColorProvider(
+                 mRootUiCoordinator.getToolbarThemeColorProvider());
++        // OpenArc: the app's window has no toolbar of Chrome's.
+         ToolbarManager toolbarManager = getToolbarManager();
+-        assumeNonNull(toolbarManager);
+         compositorViewHolder.onFinishNativeInitialization(
+-                getTabModelSelector(), this, toolbarManager.getBottomToolbarOffsetSupplier());
++                getTabModelSelector(),
++                this,
++                toolbarManager == null
++                        ? ObservableSuppliers.alwaysZero()
++                        : toolbarManager.getBottomToolbarOffsetSupplier());
+ 
+         SwipeHandler swipeHandler = layoutManager.getToolbarSwipeHandler();
+         if (controlContainer != null
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/compositor/CompositorSurfaceManager.java b/chrome/android/java/src/org/chromium/chrome/browser/compositor/CompositorSurfaceManager.java
+index 60aa2727..6ed4ef02 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/compositor/CompositorSurfaceManager.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/compositor/CompositorSurfaceManager.java
+@@ -68,4 +68,18 @@ public interface CompositorSurfaceManager {
+ 
+     /** Gets the active {@link SurfaceView}. */
+     @Nullable View getActiveSurfaceView();
++
++    /**
++     * OpenArc: whether the surface belongs to a SurfaceView, so SurfaceControl and input on Viz can
++     * be attached to it. A surface inside the view hierarchy has neither.
++     */
++    default boolean hasSurfaceControl() {
++        return true;
++    }
++
++    /** OpenArc: makes the surface manager of a {@link CompositorView}. */
++    interface Factory {
++        CompositorSurfaceManager create(
++                android.view.ViewGroup parent, SurfaceManagerCallbackTarget client);
++    }
+ }
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/compositor/CompositorView.java b/chrome/android/java/src/org/chromium/chrome/browser/compositor/CompositorView.java
+index 2461e5d5..52623b2c 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/compositor/CompositorView.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/compositor/CompositorView.java
+@@ -127,6 +127,20 @@ public class CompositorView extends FrameLayout
+     private boolean mIsSurfaceControlEnabled;
+     private boolean mSelectionHandlesActive;
+ 
++    private static CompositorSurfaceManager.@Nullable Factory sSurfaceManagerFactory;
++
++    /** OpenArc: sets what makes the surfaces of views created from now on; null is Chrome's own. */
++    public static void setSurfaceManagerFactory(
++            CompositorSurfaceManager.@Nullable Factory factory) {
++        sSurfaceManagerFactory = factory;
++    }
++
++    private CompositorSurfaceManager newSurfaceManager() {
++        return sSurfaceManagerFactory == null
++                ? new CompositorSurfaceManagerImpl(this, this)
++                : sSurfaceManagerFactory.create(this, this);
++    }
++
+     private boolean mRenderHostNeedsDidSwapBuffersCallback;
+ 
+     private boolean mHaveSwappedFramesSinceSurfaceCreated;
+@@ -200,7 +214,7 @@ public class CompositorView extends FrameLayout
+      * initialized inside the first call to {@link #setRootView}.
+      */
+     private void initializeIfOnUiThread() {
+-        mCompositorSurfaceManager = new CompositorSurfaceManagerImpl(this, this);
++        mCompositorSurfaceManager = newSurfaceManager();
+         mScreenStateReceiver = new ScreenStateReceiverWorkaround();
+ 
+         // Cover the black surface before it has valid content.  Set this placeholder view to
+@@ -517,6 +531,7 @@ public class CompositorView extends FrameLayout
+     }
+ 
+     private boolean canUseSurfaceControl() {
++        if (!mCompositorSurfaceManager.hasSurfaceControl()) return false;
+         if (mSelectionHandlesActive || mPreferRgb565ForDisplay || !mIsSurfaceControlEnabled) {
+             return false;
+         }
+@@ -620,7 +635,9 @@ public class CompositorView extends FrameLayout
+         if (mNativeCompositorView == null) return;
+ 
+         InputTransferToken browserInputToken = null;
+-        if (InputUtils.isTransferInputToVizSupported() && mWindowAndroid != null) {
++        if (InputUtils.isTransferInputToVizSupported()
++                && mCompositorSurfaceManager.hasSurfaceControl()
++                && mWindowAndroid != null) {
+             Window window = mWindowAndroid.getWindow();
+             if (window != null) {
+                 AttachedSurfaceControl rootSurfaceControl = window.getRootSurfaceControl();
+@@ -1038,7 +1055,7 @@ public class CompositorView extends FrameLayout
+ 
+     private void createCompositorSurfaceManager() {
+         if (mNativeCompositorView == null) return;
+-        mCompositorSurfaceManager = new CompositorSurfaceManagerImpl(this, this);
++        mCompositorSurfaceManager = newSurfaceManager();
+         mCompositorSurfaceManager.requestSurface(getSurfacePixelFormat());
+         CompositorViewJni.get().setNeedsComposite(assumeNonNull(mNativeCompositorView));
+         mCompositorSurfaceManager.setVisibility(getVisibility());
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/firstrun/FirstRunFlowSequencer.java b/chrome/android/java/src/org/chromium/chrome/browser/firstrun/FirstRunFlowSequencer.java
+index 5da132aa..8b45e064 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/firstrun/FirstRunFlowSequencer.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/firstrun/FirstRunFlowSequencer.java
+@@ -255,31 +255,8 @@ public abstract class FirstRunFlowSequencer {
+      * @return Whether the First Run Experience needs to be launched.
+      */
+     public static boolean checkIfFirstRunIsNecessary(boolean preferLightweightFre, boolean isCct) {
+-        // If FRE is disabled (e.g. in tests), proceed directly to the intent handling.
+-        // Retail demo mode suppresses the FRE, except on desktop devices where the signed-in
+-        // experience needs to be showcased. Account visibility controls whether sign-in is
+-        // actually available on those devices.
+-        if (CommandLine.getInstance().hasSwitch(ChromeSwitches.DISABLE_FIRST_RUN_EXPERIENCE)
+-                || (DeviceInfo.isRetailDemoMode() && !DeviceInfo.isDesktop())
+-                || ApiCompatibilityUtils.isRunningInUserTestHarness()) {
+-            return false;
+-        }
+-        if (FirstRunStatus.getFirstRunFlowComplete()) {
+-            // Promo pages are removed, so there is nothing else to show in FRE.
+-            return false;
+-        }
+-        if (FirstRunStatus.isFirstRunSkippedByPolicy() && (isCct || preferLightweightFre)) {
+-            // Domain policies may have caused CCTs to skip the FRE. While this needs to be figured
+-            // out at runtime for each app restart, it should apply to all CCTs for the duration of
+-            // the app's lifetime.
+-            return false;
+-        }
+-        if (preferLightweightFre
+-                && (FirstRunStatus.shouldSkipWelcomePage()
+-                        || FirstRunStatus.getLightweightFirstRunFlowComplete())) {
+-            return false;
+-        }
+-        return true;
++        // OpenArc has a welcome of its own; Chrome's terms and sign-in are not part of it.
++        return false;
+     }
+ 
+     /**
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/ui/RootUiCoordinator.java b/chrome/android/java/src/org/chromium/chrome/browser/ui/RootUiCoordinator.java
+index 54c2b502..fc19efc9 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/ui/RootUiCoordinator.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/ui/RootUiCoordinator.java
+@@ -1382,8 +1382,10 @@ public class RootUiCoordinator
+ 
+         initMessagesInfra();
+         initScrollCapture();
+-        assumeNonNull(mAdaptiveToolbarUiCoordinator);
+-        mAdaptiveToolbarUiCoordinator.onFinishNativeInitialization();
++        // OpenArc: the app's window has no toolbar of Chrome's.
++        if (mAdaptiveToolbarUiCoordinator != null) {
++            mAdaptiveToolbarUiCoordinator.onFinishNativeInitialization();
++        }
+ 
+         EdgeToEdgeUtils.recordBottomEligibilityForEveryStart(mActivity);
+         if (supportsTopInset()) {

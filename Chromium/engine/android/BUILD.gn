@@ -1,0 +1,70 @@
+# The part of the Android app that has to be native: what Chrome's Java does not offer (docs/android-engine.md).
+# The app itself is in app/, which only appears once its libraries are built.
+
+import("//build/config/android/rules.gni")
+import("//third_party/jni_zero/jni_zero.gni")
+
+_java_sources = [
+  "java/src/com/levochkaa/openarc/bridge/ContentBlockingBridge.java",
+  "java/src/com/levochkaa/openarc/bridge/ExtensionsBridge.java",
+  "java/src/com/levochkaa/openarc/bridge/PageBridge.java",
+]
+
+generate_jni("jni_headers") {
+  sources = _java_sources
+}
+
+android_library("bridges_java") {
+  sources = _java_sources
+  srcjar_deps = [ ":jni_headers" ]
+  deps = [
+    "//base:base_java",
+    "//build/android:build_java",
+    "//chrome/browser/profiles/android:java",
+    "//content/public/android:content_java",
+    "//third_party/androidx:androidx_annotation_annotation_java",
+    "//third_party/jni_zero:jni_zero_java",
+  ]
+}
+
+# //chrome/browser puts it in front of the network, so it depends on none of Chrome.
+source_set("content_blocking") {
+  sources = [
+    "embed_content_blocking.cc",
+    "embed_content_blocking.h",
+  ]
+  deps = [
+    "//base",
+    "//content/public/browser",
+    "//mojo/public/cpp/bindings",
+    "//net",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
+    "//url",
+  ]
+}
+
+source_set("bridges") {
+  sources = [
+    "content_blocking_bridge.cc",
+    "extensions_bridge.cc",
+    "extensions_bridge.h",
+    "page_bridge.cc",
+    "page_bridge.h",
+  ]
+  deps = [
+    ":content_blocking",
+    ":jni_headers",
+    "//base",
+    "//chrome/browser/extensions",
+    "//chrome/browser/profiles:profile",
+    "//chrome/common",
+    "//components/js_injection/browser",
+    "//components/prefs",
+    "//content/public/browser",
+    "//extensions/browser",
+    "//extensions/common",
+    "//third_party/blink/public/common",
+    "//url",
+  ]
+}

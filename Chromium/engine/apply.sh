@@ -48,17 +48,23 @@ apply_desktop_files() {
   copy_if_changed "$HERE/branding/BRANDING" "$SRC/chrome/app/theme/chromium/BRANDING"
 }
 
+# What the Android layer takes from the desktop one as it is.
+ANDROID_SHARED_FILES=(embed_content_blocking.cc embed_content_blocking.h)
+
 # Every file of the Android layer but its patches, at the same path under <src>/openarc; a file dropped since the last
-# run goes away there too.
+# run goes away there too, but for the app's libraries, which script/chrome_engine.sh puts in app/prebuilt.
 apply_android_files() {
   local file
   mkdir -p "$SRC/openarc"
+  for file in "${ANDROID_SHARED_FILES[@]}"; do
+    copy_if_changed "$HERE/openarc/$file" "$SRC/openarc/$file"
+  done
   (cd "$HERE/android" && find . -type f ! -path './patches/*' ! -name .DS_Store | sed 's|^\./||' | sort) |
     while read -r file; do
       copy_if_changed "$HERE/android/$file" "$SRC/openarc/$file"
     done
-  (cd "$SRC/openarc" && find . -type f | sed 's|^\./||' | sort) | while read -r file; do
-    [[ -f "$HERE/android/$file" ]] || rm -f "$SRC/openarc/$file"
+  (cd "$SRC/openarc" && find . -type f ! -path './app/prebuilt/*' | sed 's|^\./||' | sort) | while read -r file; do
+    [[ -f "$HERE/android/$file" || " ${ANDROID_SHARED_FILES[*]} " == *" $file "* ]] || rm -f "$SRC/openarc/$file"
   done
 }
 

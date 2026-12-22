@@ -1,0 +1,228 @@
+#include "openarc/extensions_bridge.h"
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+
+#include "base/android/callback_android.h"
+#include "base/android/jni_string.h"
+#include "base/files/file_path.h"
+#include "base/functional/bind.h"
+#include "base/json/json_writer.h"
+#include "base/strings/utf_string_conversions.h"
+#include "base/values.h"
+#include "chrome/browser/extensions/extension_install_prompt.h"
+#include "chrome/browser/extensions/extension_util.h"
+#include "chrome/browser/extensions/updater/extension_updater.h"
+#include "chrome/browser/profiles/profile.h"
+#include "chrome/common/pref_names.h"
+#include "components/prefs/pref_service.h"
+#include "content/public/browser/web_contents.h"
+#include "extensions/browser/crx_installer.h"
+#include "extensions/browser/disable_reason.h"
+#include "extensions/browser/extension_registrar.h"
+#include "extensions/browser/extension_util.h"
+#include "extensions/browser/install/crx_install_error.h"
+#include "extensions/browser/uninstall_reason.h"
+#include "extensions/browser/unpacked_installer.h"
+#include "extensions/common/extension.h"
+#include "extensions/common/icons/extension_icon_set.h"
+#include "extensions/common/manifest.h"
+#include "extensions/common/manifest_handlers/description_info.h"
+#include "extensions/common/manifest_handlers/icons_handler.h"
+#include "extensions/common/manifest_handlers/options_page_info.h"
+#include "extensions/common/permissions/permission_message.h"
+#include "extensions/common/permissions/permissions_data.h"
+#include "url/gurl.h"
+
+// Must come after all headers that specialize FromJniType() / ToJniType().
+#include "openarc/jni_headers/ExtensionsBridge_jni.h"
+
+namespace openarc {
+
+namespace {
+
+using extensions::Extension;
+using extensions::ExtensionRegistry;
+
+// The largest a list shows an icon, in pixels.
+constexpr int kIconSize = 128;
+
+// The extensions a person installed; Chrome's own are none of their business.
+const Extension* FindExtension(Profile* profile, const std::string& id) {
+  const Extension* extension = ExtensionRegistry::Get(profile)->GetInstalledExtension(id);
+  return extension && !extensions::Manifest::IsComponentLocation(extension->location()) ? extension : nullptr;
+}
+
+std::string IconPath(const Extension& extension) {
+  auto icon = extensions::IconsInfo::GetIconResource(&extension, kIconSize, ExtensionIconSet::Match::kBigger);
+  if (icon.empty()) {
+    icon = extensions::IconsInfo::GetIconResource(&extension, kIconSize, ExtensionIconSet::Match::kSmaller);
+  }
+  return icon.empty() ? std::string() : extension.path().Append(icon.relative_path()).AsUTF8Unsafe();
+}
+
+base::DictValue Describe(const Extension& extension, Profile* profile) {
+  base::ListValue permissions;
+  for (const auto& message : extension.permissions_data()->GetPermissionMessages()) {
+    permissions.Append(message.message());
+  }
+  auto item = base::DictValue()
+                  .Set("id", extension.id())
+                  .Set("name", extension.name())
+                  .Set("version", extension.VersionString())
+                  .Set("description", extensions::DescriptionInfo::GetDescription(extension))
+                  .Set("enabled", ExtensionRegistry::Get(profile)->enabled_extensions().Contains(extension.id()))
+                  .Set("private", extensions::util::IsIncognitoEnabled(extension.id(), profile))
+                  .Set("permissions", std::move(permissions));
+  if (std::string icon = IconPath(extension); !icon.empty()) {
+    item.Set("icon", std::move(icon));
+  }
+  if (const GURL& options = extensions::OptionsPageInfo::GetOptionsPage(&extension); options.is_valid()) {
+    item.Set("options", options.spec());
+  }
+  return item;
+}
+
+}  // namespace
+
+ExtensionsObserver::ExtensionsObserver(const base::android::JavaRef<jobject>& bridge, ExtensionRegistry* registry)
+    : bridge_(bridge) {
+  observation_.Observe(registry);
+}
+
+ExtensionsObserver::~ExtensionsObserver() = default;
+
+void ExtensionsObserver::OnExtensionLoaded(content::BrowserContext* context, const Extension* extension) {
+  NotifyChanged();
+}
+
+void ExtensionsObserver::OnExtensionUnloaded(content::BrowserContext* context,
+                                             const Extension* extension,
+                                             extensions::UnloadedExtensionReason reason) {
+  NotifyChanged();
+}
+
+void ExtensionsObserver::OnExtensionInstalled(content::BrowserContext* context,
+                                              const Extension* extension,
+                                              bool is_update) {
+  NotifyChanged();
+}
+
+void ExtensionsObserver::OnExtensionUninstalled(content::BrowserContext* context,
+                                                const Extension* extension,
+                                                extensions::UninstallReason reason) {
+  NotifyChanged();
+}
+
+void ExtensionsObserver::OnShutdown(ExtensionRegistry* registry) {
+  delete this;
+}
+
+void ExtensionsObserver::NotifyChanged() {
+  Java_ExtensionsBridge_onChanged(base::android::AttachCurrentThread(), bridge_);
+}
+
+static void JNI_ExtensionsBridge_Observe(JNIEnv* env,
+                                         const base::android::JavaRef<jobject>& bridge,
+                                         Profile* profile) {
+  // Deletes itself with the registry.
+  new ExtensionsObserver(bridge, ExtensionRegistry::Get(profile));
+}
+
+static std::string JNI_ExtensionsBridge_List(JNIEnv* env, Profile* profile) {
+  base::ListValue list;
+  const auto installed = ExtensionRegistry::Get(profile)->GenerateInstalledExtensionsSet(
+      ExtensionRegistry::ENABLED | ExtensionRegistry::DISABLED | ExtensionRegistry::TERMINATED);
+  for (const auto& extension : installed) {
+    if (FindExtension(profile, extension->id())) {
+      list.Append(Describe(*extension, profile));
+    }
+  }
+  return base::WriteJson(list).value_or("[]");
+}
+
+static void JNI_ExtensionsBridge_SetEnabled(JNIEnv* env, Profile* profile, const std::string& id, bool enabled) {
+  if (!FindExtension(profile, id)) {
+    return;
+  }
+  auto* registrar = extensions::ExtensionRegistrar::Get(profile);
+  if (enabled) {
+    registrar->EnableExtension(id);
+  } else {
+    registrar->DisableExtension(id, {extensions::disable_reason::DISABLE_USER_ACTION});
+  }
+}
+
+static void JNI_ExtensionsBridge_SetAllowedInPrivate(JNIEnv* env,
+                                                     Profile* profile,
+                                                     const std::string& id,
+                                                     bool allowed) {
+  if (FindExtension(profile, id)) {
+    extensions::util::SetIsIncognitoEnabled(id, profile, allowed);
+  }
+}
+
+static void JNI_ExtensionsBridge_Uninstall(JNIEnv* env, Profile* profile, const std::string& id) {
+  if (FindExtension(profile, id)) {
+    std::u16string error;
+    extensions::ExtensionRegistrar::Get(profile)->UninstallExtension(
+        id, extensions::UNINSTALL_REASON_USER_INITIATED, &error);
+  }
+}
+
+static void JNI_ExtensionsBridge_CheckForUpdates(JNIEnv* env,
+                                                 Profile* profile,
+                                                 const base::android::JavaRef<jobject>& on_done) {
+  base::android::ScopedJavaGlobalRef<jobject> callback(on_done);
+  extensions::ExtensionUpdater::CheckParams params;
+  params.install_immediately = true;
+  params.fetch_priority = extensions::DownloadFetchPriority::kForeground;
+  params.callback = base::BindOnce(
+      [](const base::android::ScopedJavaGlobalRef<jobject>& callback) {
+        base::android::RunOptionalStringCallbackAndroid(callback, std::nullopt);
+      },
+      std::move(callback));
+  extensions::ExtensionUpdater::Get(profile)->CheckNow(std::move(params));
+}
+
+static void JNI_ExtensionsBridge_Install(JNIEnv* env,
+                                         Profile* profile,
+                                         content::WebContents* web_contents,
+                                         const std::string& path,
+                                         const base::android::JavaRef<jobject>& on_done) {
+  base::android::ScopedJavaGlobalRef<jobject> callback(on_done);
+  const base::FilePath file(path);
+  if (file.MatchesExtension(".crx")) {
+    auto installer = extensions::CrxInstaller::Create(profile, std::make_unique<ExtensionInstallPrompt>(web_contents));
+    installer->set_error_on_unsupported_requirements(true);
+    installer->set_off_store_install_allow_reason(
+        extensions::CrxInstaller::OffStoreInstallAllowedFromSettingsPage);
+    installer->AddInstallerCallback(base::BindOnce(
+        [](const base::android::ScopedJavaGlobalRef<jobject>& callback,
+           const std::optional<extensions::CrxInstallError>& error) {
+          base::android::RunOptionalStringCallbackAndroid(
+              callback, error ? std::make_optional(base::UTF16ToUTF8(error->message())) : std::nullopt);
+        },
+        std::move(callback)));
+    installer->InstallCrx(file);
+    return;
+  }
+  // Chrome runs unpacked extensions only for developers.
+  profile->GetPrefs()->SetBoolean(prefs::kExtensionsUIDeveloperMode, true);
+  auto installer = extensions::UnpackedInstaller::Create(profile);
+  installer->set_be_noisy_on_failure(false);
+  installer->set_completion_callback(base::BindOnce(
+      [](const base::android::ScopedJavaGlobalRef<jobject>& callback, const Extension* extension,
+         const base::FilePath&, const std::u16string& error) {
+        base::android::RunOptionalStringCallbackAndroid(
+            callback, extension ? std::nullopt : std::make_optional(base::UTF16ToUTF8(error)));
+      },
+      std::move(callback)));
+  installer->Load(file);
+}
+
+}  // namespace openarc
+
+DEFINE_JNI(ExtensionsBridge)

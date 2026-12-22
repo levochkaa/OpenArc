@@ -1,0 +1,146 @@
+#include "openarc/page_bridge.h"
+
+#include <memory>
+#include <optional>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "base/android/callback_android.h"
+#include "base/android/jni_string.h"
+#include "base/functional/bind.h"
+#include "base/json/json_writer.h"
+#include "base/memory/weak_ptr.h"
+#include "base/strings/utf_string_conversions.h"
+#include "base/values.h"
+#include "chrome/common/chrome_isolated_world_ids.h"
+#include "components/js_injection/browser/web_message.h"
+#include "components/js_injection/browser/web_message_host.h"
+#include "components/js_injection/browser/web_message_host_factory.h"
+#include "content/public/browser/navigation_handle.h"
+#include "content/public/browser/page.h"
+#include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/web_contents.h"
+#include "url/gurl.h"
+
+// Must come after all headers that specialize FromJniType() / ToJniType().
+#include "openarc/jni_headers/PageBridge_jni.h"
+
+namespace openarc {
+
+namespace {
+
+// PageBridge.CHANNEL.
+constexpr char16_t kChannel[] = u"openArcPageTools";
+constexpr int32_t kWorld = ISOLATED_WORLD_ID_CHROME_INTERNAL;
+
+class MessageHost : public js_injection::WebMessageHost {
+ public:
+  explicit MessageHost(base::WeakPtr<content::WebContents> web_contents) : web_contents_(std::move(web_contents)) {}
+
+  void OnPostMessage(std::unique_ptr<js_injection::WebMessage> message) override {
+    const auto* text = std::get_if<std::u16string>(&message->message);
+    PageBridge* bridge = web_contents_ ? PageBridge::FromWebContents(web_contents_.get()) : nullptr;
+    if (text && bridge) {
+      bridge->OnMessage(base::UTF16ToUTF8(*text));
+    }
+  }
+
+ private:
+  base::WeakPtr<content::WebContents> web_contents_;
+};
+
+// Only the page's own document has a channel; a frame's messages go nowhere.
+class SilentHost : public js_injection::WebMessageHost {
+  void OnPostMessage(std::unique_ptr<js_injection::WebMessage> message) override {}
+};
+
+class HostFactory : public js_injection::WebMessageHostFactory {
+ public:
+  explicit HostFactory(content::WebContents* web_contents) : web_contents_(web_contents->GetWeakPtr()) {}
+
+  base::WeakPtr<js_injection::WebMessageHostFactory> GetWeakPtr() override { return weak_factory_.GetWeakPtr(); }
+
+  std::unique_ptr<js_injection::WebMessageHost> CreateHost(const std::string& top_level_origin,
+                                                           const std::string& origin,
+                                                           bool is_main_frame,
+                                                           js_injection::WebMessageReplyProxy* proxy) override {
+    if (!is_main_frame) {
+      return std::make_unique<SilentHost>();
+    }
+    return std::make_unique<MessageHost>(web_contents_);
+  }
+
+ private:
+  base::WeakPtr<content::WebContents> web_contents_;
+  base::WeakPtrFactory<js_injection::WebMessageHostFactory> weak_factory_{this};
+};
+
+}  // namespace
+
+PageBridge::PageBridge(content::WebContents* web_contents)
+    : content::WebContentsObserver(web_contents),
+      content::WebContentsUserData<PageBridge>(*web_contents),
+      scripts_(web_contents) {
+  scripts_.AddWebMessageHostFactory(std::make_unique<HostFactory>(web_contents), kChannel, {"*"}, kWorld);
+}
+
+PageBridge::~PageBridge() = default;
+
+void PageBridge::SetClient(const base::android::JavaRef<jobject>& client) {
+  client_.Reset(client);
+}
+
+void PageBridge::OnMessage(const std::string& message) {
+  Java_PageBridge_onMessage(base::android::AttachCurrentThread(), client_, message);
+}
+
+void PageBridge::DidFinishNavigation(content::NavigationHandle* navigation_handle) {
+  if (!navigation_handle->HasCommitted() || navigation_handle->IsSameDocument() || !client_) {
+    return;
+  }
+  content::RenderFrameHost* frame = navigation_handle->GetRenderFrameHost();
+  if (!frame || !frame->GetPage().IsPrimary()) {
+    return;
+  }
+  const std::string page_url = frame->GetPage().GetMainDocument().GetLastCommittedURL().spec();
+  const std::u16string script =
+      Java_PageBridge_onDocument(base::android::AttachCurrentThread(), client_, frame->GetLastCommittedURL().spec(),
+                                 page_url, navigation_handle->IsInPrimaryMainFrame());
+  if (!script.empty() && !navigation_handle->IsErrorPage()) {
+    frame->ExecuteJavaScriptInIsolatedWorld(script, base::NullCallback(), kWorld);
+  }
+}
+
+WEB_CONTENTS_USER_DATA_KEY_IMPL(PageBridge);
+
+static void JNI_PageBridge_Connect(JNIEnv* env,
+                                   const base::android::JavaRef<jobject>& client,
+                                   content::WebContents* web_contents) {
+  if (web_contents) {
+    PageBridge::GetOrCreateForWebContents(web_contents)->SetClient(client);
+  }
+}
+
+static void JNI_PageBridge_Evaluate(JNIEnv* env,
+                                    content::WebContents* web_contents,
+                                    const std::u16string& script,
+                                    const base::android::JavaRef<jobject>& on_result) {
+  base::android::ScopedJavaGlobalRef<jobject> callback(on_result);
+  if (!web_contents || !web_contents->GetPrimaryMainFrame()->IsRenderFrameLive()) {
+    base::android::RunOptionalStringCallbackAndroid(callback, std::nullopt);
+    return;
+  }
+  web_contents->GetPrimaryMainFrame()->ExecuteJavaScriptInIsolatedWorld(
+      script,
+      base::BindOnce(
+          [](const base::android::ScopedJavaGlobalRef<jobject>& callback, base::Value value) {
+            base::android::RunOptionalStringCallbackAndroid(callback, base::WriteJson(value));
+          },
+          std::move(callback)),
+      kWorld);
+}
+
+}  // namespace openarc
+
+DEFINE_JNI(PageBridge)
