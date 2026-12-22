@@ -524,6 +524,12 @@ impl CoreBookmarkStore {
             .map(|(_, file)| file)
     }
 
+    /// The exact file the bar reads. A failed read can be retried on the next edit.
+    pub fn bookmark_bar_contents(&self) -> Option<Vec<u8>> {
+        let _guard = self.guard();
+        f::contents(&self.existing_file()?)
+    }
+
     fn load_present(&self, writer: &Writer) -> Option<Node> {
         let file = self.existing_file()?;
         let document = f::parse_json(&f::contents(&file)?)?.as_object()?.clone();
@@ -661,14 +667,7 @@ impl CoreBookmarkStore {
         let _guard = self.guard();
         let writer = self.writer();
         let Some(document) = self.load_present(&writer) else { return Vec::new() };
-        let bar = document
-            .get("roots")
-            .and_then(Value::as_object)
-            .and_then(|roots| roots.get("bookmark_bar"))
-            .and_then(Value::as_object);
-        let Some(list) = bar.and_then(|bar| bar.get("children")).and_then(Value::as_array) else { return Vec::new() };
-        let Some(list) = list.iter().map(Value::as_object).collect::<Option<Vec<_>>>() else { return Vec::new() };
-        list.into_iter().filter_map(item).collect()
+        bar_items(&document).unwrap_or_default()
     }
 
     pub fn contains_bookmark(&self, url_string: String) -> bool {
@@ -841,6 +840,65 @@ impl CoreBookmarkStore {
     /// with bookmarks of its own takes them in a folder of `folder_title`. Returns how many came in.
     pub fn import_browser_items(&self, items: Vec<CoreBookmarkImportItem>, folder_title: String) -> u32 {
         self.import_from_browser(&items, &folder_title)
+    }
+}
+
+fn bar_items(document: &Node) -> Option<Vec<CoreBookmarkItem>> {
+    let list = document.get("roots")?.get("bookmark_bar")?.get("children")?.as_array()?;
+    let list = list.iter().map(Value::as_object).collect::<Option<Vec<_>>>()?;
+    Some(list.into_iter().filter_map(item).collect())
+}
+
+/// A bar's bookmarks for one text after another, as [`bookmarks_matching`] finds them: a title or an address is
+/// folded when a search first reaches it, then kept.
+#[derive(Default)]
+pub struct BookmarkSearch {
+    entries: Vec<SearchedBookmark>,
+}
+
+struct SearchedBookmark {
+    item: CoreBookmarkItem,
+    title: std::cell::OnceCell<String>,
+    address: std::cell::OnceCell<String>,
+}
+
+impl BookmarkSearch {
+    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        let document = f::parse_json(bytes)?;
+        Some(Self::new(bar_items(document.as_object()?)?))
+    }
+
+    fn new(items: Vec<CoreBookmarkItem>) -> Self {
+        fn flatten(items: Vec<CoreBookmarkItem>, entries: &mut Vec<SearchedBookmark>) {
+            for item in items {
+                if item.is_folder {
+                    flatten(item.children, entries);
+                } else {
+                    entries.push(SearchedBookmark { item, title: Default::default(), address: Default::default() });
+                }
+            }
+        }
+        let mut entries = Vec::new();
+        flatten(items, &mut entries);
+        Self { entries }
+    }
+
+    pub fn matching(&self, query: &str, maximum: usize) -> Vec<&CoreBookmarkItem> {
+        let query = normalized_text(query);
+        if query.is_empty() {
+            return Vec::new();
+        }
+        self.entries
+            .iter()
+            .filter(|entry| {
+                entry.title.get_or_init(|| normalized_text(&entry.item.title)).contains(&query)
+                    || entry.item.url_string.as_deref().is_some_and(|url| {
+                        entry.address.get_or_init(|| normalized_text(url)).contains(&query)
+                    })
+            })
+            .take(maximum)
+            .map(|entry| &entry.item)
+            .collect()
     }
 }
 
@@ -1036,5 +1094,13 @@ mod matching_tests {
         assert_eq!(titles("example", 1), ["News"]);
         assert!(titles("café", 9).is_empty(), "folders are not listed");
         assert!(titles("  ", 9).is_empty());
+        // The kept search answers every text as a fresh one does, whichever came before it.
+        let kept = BookmarkSearch::new(items.clone());
+        for query in ["example", "e", "ex", "resume", "EXAMPLE", "docs", "café", "  ", "none", "example"] {
+            for maximum in [0, 1, 9] {
+                let found: Vec<_> = kept.matching(query, maximum).into_iter().cloned().collect();
+                assert_eq!(found, bookmarks_matching(items.clone(), query.to_owned(), maximum as u32), "{query}");
+            }
+        }
     }
 }

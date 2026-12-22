@@ -1,7 +1,7 @@
 //! The profile's bookmarks: the engine's `Bookmarks` file of the window's profile, read through the Rust core's
 //! store (`CoreBookmarkStore`), as the Mac app's `BrowserBookmarksModel` reads it.
 
-use openarc_core::bookmarks::{CoreBookmarkItem, CoreBookmarkStore};
+use openarc_core::bookmarks::{BookmarkSearch, CoreBookmarkItem, CoreBookmarkStore};
 
 use crate::ui::settings::strings::t;
 
@@ -94,21 +94,79 @@ pub fn display_title(item: &CoreBookmarkItem) -> String {
         .unwrap_or_else(|| t("browser.tab.new"))
 }
 
-/// The bookmarks whose title or address holds typed text, as title and address, at most `maximum`, for the command
-/// bar's list.
-pub fn matching(profile: &str, query: &str, maximum: u32) -> Vec<(String, String)> {
-    if maximum == 0 {
-        return Vec::new();
+/// Keep the parsed bookmarks for this bar only. An atomic replacement can preserve both length and timestamp.
+#[derive(Default)]
+pub struct TypedBookmarks {
+    profile: String,
+    contents: Vec<u8>,
+    search: BookmarkSearch,
+}
+
+impl TypedBookmarks {
+    /// The bookmarks whose title or address holds typed text, as title and address, at most `maximum`.
+    pub fn matching(&mut self, profile: &str, query: &str, maximum: u32) -> Vec<(String, String)> {
+        if maximum == 0 {
+            return Vec::new();
+        }
+        self.refresh(profile, store(profile).and_then(|store| store.bookmark_bar_contents()));
+        self.search
+            .matching(query, maximum as usize)
+            .into_iter()
+            .map(|item| (display_title(item), item.url_string.clone().unwrap_or_default()))
+            .collect()
     }
-    openarc_core::bookmarks::bookmarks_matching(bar_items(profile), query.to_owned(), maximum)
-        .into_iter()
-        .map(|item| (display_title(&item), item.url_string.clone().unwrap_or_default()))
-        .collect()
+
+    fn refresh(&mut self, profile: &str, contents: Option<Vec<u8>>) {
+        let Some(contents) = contents else {
+            *self = Self::default();
+            return;
+        };
+        if self.profile == profile && self.contents == contents {
+            return;
+        }
+        let Some(search) = BookmarkSearch::from_bytes(&contents) else {
+            *self = Self::default();
+            return;
+        };
+        *self = Self { profile: profile.to_owned(), contents, search };
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn typed_text_reuses_only_the_same_profiles_unchanged_bookmarks() {
+        let file = |title: &str| {
+            serde_json::to_vec(&serde_json::json!({
+                "roots": { "bookmark_bar": { "children": [
+                    { "id": "1", "type": "url", "name": title, "url": "https://one.example/" }
+                ] } }
+            }))
+            .unwrap()
+        };
+        let mut bar = TypedBookmarks::default();
+        let titles = |bar: &TypedBookmarks| {
+            bar.search.matching("example", 9).into_iter().map(|item| item.title.clone()).collect::<Vec<_>>()
+        };
+        bar.refresh("Default", Some(file("one")));
+        let previous = bar.contents.as_ptr();
+        assert_eq!(titles(&bar), ["one"]);
+        bar.refresh("Default", Some(file("one")));
+        assert_eq!(bar.contents.as_ptr(), previous);
+        bar.refresh("Default", Some(file("two")));
+        assert_eq!(titles(&bar), ["two"]);
+        bar.refresh("Profile 1", Some(file("two")));
+        assert_eq!(bar.profile, "Profile 1");
+        for failed in [None, Some(b"{".to_vec())] {
+            bar.refresh("Profile 1", failed);
+            assert!(titles(&bar).is_empty());
+            assert!(bar.contents.is_empty());
+            bar.refresh("Profile 1", Some(file("two")));
+            assert_eq!(titles(&bar), ["two"]);
+        }
+    }
 
     #[test]
     fn the_same_bookmark_id_is_local_to_its_window_owner() {

@@ -4150,7 +4150,6 @@ impl BrowserWindow {
                 command_bar_assemble,
             },
             import::CoreSearchDocument,
-            search::CoreSearchIndex,
             web::navigation::CoreNavigationKind,
         };
         let suggestion =
@@ -4189,20 +4188,20 @@ impl BrowserWindow {
             })
             .collect();
         candidates.sort_by_key(|tab| tab.space_id() != space);
-        let index = CoreSearchIndex::build(
-            candidates
-                .iter()
-                .map(|tab| CoreSearchDocument {
-                    title: tab.display_title(),
-                    url_string: tab.url().to_owned(),
-                    visit_count: 0,
-                    typed_count: 0,
-                    last_visit: 0.,
-                })
-                .collect(),
-        );
-        let mut local: Vec<CoreCommandSuggestion> = index
-            .search(query.to_owned(), MAX_TAB_SUGGESTIONS as u32, 0., None)
+        let documents = candidates
+            .iter()
+            .map(|tab| CoreSearchDocument {
+                title: tab.display_title(),
+                url_string: tab.url().to_owned(),
+                visit_count: 0,
+                typed_count: 0,
+                last_visit: 0.,
+            })
+            .collect();
+        let mut local: Vec<CoreCommandSuggestion> = bar
+            .tab_search
+            .borrow_mut()
+            .search(documents, query, MAX_TAB_SUGGESTIONS as u32)
             .into_iter()
             .filter_map(|position| candidates.get(position as usize))
             .map(|tab| {
@@ -4252,7 +4251,8 @@ impl BrowserWindow {
         let room = |local: &Vec<CoreCommandSuggestion>| {
             openarc_core::command_bar::MAXIMUM_PAGES.saturating_sub(local.len()) as u32
         };
-        for (title, url) in crate::bookmarks::matching(self.session.window_profile(), query, room(&local)) {
+        let bookmarks = bar.bookmarks.borrow_mut().matching(self.session.window_profile(), query, room(&local));
+        for (title, url) in bookmarks {
             if let Some(address) = openarc_core::search::text::address_text(&url) {
                 details.entry(url.clone()).or_insert(address);
             }

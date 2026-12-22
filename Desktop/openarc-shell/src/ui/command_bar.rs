@@ -12,6 +12,8 @@ use gpui::{
 use openarc_core::{
     chat::ask_url,
     command_bar::{CoreCommandSuggestion, CoreCommandSuggestionKind},
+    import::CoreSearchDocument,
+    search::CoreSearchIndex,
     web::links::{CoreAiSearchProvider, ai_search_url},
 };
 
@@ -231,6 +233,23 @@ pub(super) fn subscribe<T: 'static>(
     })
 }
 
+/// The open tabs' index while the bar is open, built again only when a tab's title, address or place changed.
+#[derive(Default)]
+pub(super) struct TabSearch {
+    index: Option<CoreSearchIndex>,
+}
+
+impl TabSearch {
+    /// The places in `tabs` of those matching typed text, best first.
+    pub(super) fn search(&mut self, tabs: Vec<CoreSearchDocument>, query: &str, maximum: u32) -> Vec<u32> {
+        let index = match self.index.take() {
+            Some(index) if index.documents() == tabs.as_slice() => index,
+            _ => CoreSearchIndex::build(tabs),
+        };
+        self.index.insert(index).search(query.to_owned(), maximum, 0., None)
+    }
+}
+
 pub struct CommandBar {
     pub mode: CommandBarMode,
     input: Entity<TextInput>,
@@ -268,6 +287,9 @@ pub struct CommandBar {
     /// window's), and whether those searches are listed (not in an incognito window).
     pub search_menu: bool,
     pub(super) history: Option<favicons::CommandHistory>,
+    pub(super) tab_search: std::cell::RefCell<TabSearch>,
+    /// The profile's bookmarks as typed text searches them, kept while the bar is open.
+    pub(super) bookmarks: std::cell::RefCell<crate::bookmarks::TypedBookmarks>,
     /// Where the magnifier was drawn, in the window, for its menu.
     magnifier_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<Pixels>>>,
     /// The pointer's press showed the menu, so the click it ends in shows none.
@@ -467,6 +489,8 @@ impl CommandBar {
             answer_selected: false,
             search_menu: false,
             history: None,
+            tab_search: Default::default(),
+            bookmarks: Default::default(),
             magnifier_bounds: Default::default(),
             menu_pressed: false,
             tooltips: Default::default(),
@@ -2190,6 +2214,59 @@ mod group_tests {
         assert_eq!(openarc_core::command_bar::command_bar_group_target(groups, 6, false), 3);
         assert_eq!(field_text(&rows[2]), None);
         assert!(field_text(&rows[5]).is_some());
+    }
+}
+
+#[cfg(test)]
+mod tab_search_tests {
+    use super::{CoreSearchDocument, CoreSearchIndex, TabSearch};
+
+    #[test]
+    fn typing_keeps_the_tabs_index_until_a_tab_changes() {
+        let tab = |title: &str, url: &str| CoreSearchDocument {
+            title: title.into(),
+            url_string: url.into(),
+            visit_count: 0,
+            typed_count: 0,
+            last_visit: 0.,
+        };
+        let first = vec![tab("Orange", "https://one.example/"), tab("Apple", "https://two.example/")];
+        let renamed = vec![tab("Orange", "https://one.example/"), tab("Orange juice", "https://two.example/")];
+        let moved = vec![renamed[1].clone(), renamed[0].clone()];
+        let navigated = vec![tab("Orange juice", "https://new.example/"), moved[1].clone()];
+        let removed = vec![navigated[0].clone()];
+        let duplicate = vec![navigated[0].clone(), navigated[0].clone()];
+        let mut search = TabSearch::default();
+        let mut kept = None;
+        for (tabs, builds) in [
+            (&first, true),
+            (&first, false),
+            (&renamed, true),
+            (&renamed, false),
+            (&moved, true),
+            (&navigated, true),
+            (&removed, true),
+            (&duplicate, true),
+            (&duplicate, false),
+            (&first, true),
+        ] {
+            for (step, query) in ["o", "or", "orange", "apple", "two", "new"].into_iter().enumerate() {
+                let fresh = CoreSearchIndex::build(tabs.clone()).search(query.into(), 6, 0., None);
+                assert_eq!(search.search(tabs.clone(), query, 6), fresh, "{query}");
+                // The index keeps the very documents it was built from.
+                let indexed = search.index.as_ref().unwrap().documents();
+                assert_eq!(indexed, tabs.as_slice());
+                let documents = indexed.as_ptr();
+                if step > 0 || !builds {
+                    assert_eq!(kept, Some(documents), "{query}");
+                }
+                kept = Some(documents);
+            }
+        }
+        assert!(search.search(Vec::new(), "orange", 6).is_empty());
+        assert!(search.search(duplicate.clone(), "orange", 0).is_empty());
+        assert_eq!(search.search(duplicate.clone(), "orange", 1), [0]);
+        assert_eq!(search.search(duplicate, "orange", 6), [0, 1]);
     }
 }
 

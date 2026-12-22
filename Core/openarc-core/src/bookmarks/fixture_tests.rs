@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{Value, json};
 
-use super::{CoreBookmarkItem, CoreBookmarkStore, normalized_text, normalized_url};
+use super::{BookmarkSearch, CoreBookmarkItem, CoreBookmarkStore, bookmarks_matching, normalized_text, normalized_url};
 use crate::import::CoreBookmarkImportItem;
 
 fn read(path: &PathBuf) -> Value {
@@ -92,7 +92,15 @@ fn check(path: &PathBuf, failures: &mut Vec<String>) -> usize {
                 other => panic!("unknown op {other}"),
             };
             let bytes = fs::read_to_string(&file).ok();
-            let found = json!({"a": result, "file": bytes, "items": items(&store.bookmark_bar_items())});
+            let rows = store.bookmark_bar_items();
+            let parsed =
+                store.bookmark_bar_contents().and_then(|raw| BookmarkSearch::from_bytes(&raw)).unwrap_or_default();
+            for query in ["example", "http", "a"] {
+                let kept: Vec<_> = parsed.matching(query, 9).into_iter().cloned().collect();
+                let fresh = bookmarks_matching(rows.clone(), query.to_owned(), 9);
+                assert_eq!(kept, fresh, "store {number} op {index} query {query}");
+            }
+            let found = json!({"a": result, "file": bytes, "items": items(&rows)});
             checked += 1;
             if found != *answer {
                 failures.push(format!("store {number} op {index} {op}\n  swift: {answer}\n  rust:  {found}"));
