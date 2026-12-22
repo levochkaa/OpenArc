@@ -1,0 +1,93 @@
+# The Flatpak holds the launcher, the desktop files and Zypak. The browser itself is extra data: each computer
+# downloads the release's .deb from GitHub, checks its SHA-256 and unpacks it into /app/extra (apply_extra).
+id: su.openarc.OpenArc
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+# Nothing is compiled, so the build needs no Sdk.
+sdk: org.freedesktop.Platform
+# Zypak, which lets Chromium's sandbox use Flatpak's in place of the user namespaces Flatpak forbids.
+base: org.electronjs.Electron2.BaseApp
+base-version: '26.08'
+command: openarc
+separate-locales: false
+build-options:
+  no-debuginfo: true
+  strip: false
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --socket=cups
+  # Security keys: smart cards here, USB ones through --device=all, with cameras and the GPU.
+  - --socket=pcsc
+  - --device=all
+  # Zypak's sandbox needs Flatpak 1.8.2.
+  - --require-version=1.8.2
+  # Everything else a person opens or saves goes through the file chooser portal.
+  - --filesystem=xdg-download
+  # Screen sharing.
+  - --filesystem=xdg-run/pipewire-0
+  # The keyring that holds saved passwords' key.
+  - --talk-name=org.freedesktop.secrets
+  - --talk-name=org.kde.kwalletd6
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.FileManager1
+  # Whether the screen saver runs, and keeping the screen on during a video.
+  - --talk-name=org.freedesktop.ScreenSaver
+  - --talk-name=org.gnome.ScreenSaver
+  - --talk-name=org.gnome.SessionManager
+  - --system-talk-name=org.freedesktop.login1
+  - --system-talk-name=org.freedesktop.UPower
+  # Media keys.
+  - --own-name=org.mpris.MediaPlayer2.chromium.*
+modules:
+  - name: openarc
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 openarc.sh /app/bin/openarc
+      - install -Dm755 chrome.sh /app/bin/openarc-chrome
+      - install -Dm755 apply_extra.sh /app/bin/apply_extra
+      - >-
+        for size in 16 32 64 128 256 512; do install -Dm644 icon_$size.png
+        /app/share/icons/hicolor/${size}x${size}/apps/su.openarc.OpenArc.png; done
+      - install -Dm644 openarc.desktop /app/share/applications/su.openarc.OpenArc.desktop
+      - install -Dm644 openarc.metainfo.xml /app/share/metainfo/su.openarc.OpenArc.metainfo.xml
+      - >-
+        sed -i -e '/^TryExec=/d' -e '/^X-AppImage-Version=/d' -e 's/^Icon=.*/Icon=su.openarc.OpenArc/'
+        /app/share/applications/su.openarc.OpenArc.desktop
+      - >-
+        sed -i -e 's/@VERSION@/0.6.0/' -e 's/@DATE@/2026-12-22/'
+        -e 's/>openarc.desktop</>su.openarc.OpenArc.desktop</'
+        /app/share/metainfo/su.openarc.OpenArc.metainfo.xml
+    sources:
+      - type: extra-data
+        filename: openarc.deb
+        only-arches: [x86_64]
+        url: https://github.com/levochkaa/OpenArc/releases/download/v0.6.0-40/openarc_0.6.0.40-1_amd64.deb
+        sha256: 1cd92dcc4ded72db1e5bdcc475ba6569cd71aa0d38760fc6118ddc10a434d401
+        size: 320479164
+      - type: file
+        path: openarc.sh
+      - type: file
+        path: chrome.sh
+      - type: file
+        path: apply_extra.sh
+      # The packages' own files (script/release_linux.sh stages them the same way).
+      - type: file
+        path: ../../script/release_linux/openarc.desktop
+      - type: file
+        path: ../../script/release_linux/openarc.metainfo.xml
+      - type: file
+        path: ../../Sources/Browser/Assets.xcassets/AppIcon.appiconset/icon_16.png
+      - type: file
+        path: ../../Sources/Browser/Assets.xcassets/AppIcon.appiconset/icon_32.png
+      - type: file
+        path: ../../Sources/Browser/Assets.xcassets/AppIcon.appiconset/icon_64.png
+      - type: file
+        path: ../../Sources/Browser/Assets.xcassets/AppIcon.appiconset/icon_128.png
+      - type: file
+        path: ../../Sources/Browser/Assets.xcassets/AppIcon.appiconset/icon_256.png
+      - type: file
+        path: ../../Sources/Browser/Assets.xcassets/AppIcon.appiconset/icon_512.png

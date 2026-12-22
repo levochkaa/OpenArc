@@ -1,0 +1,69 @@
+# Maintainer: OpenArc <support@openarcbrowser.app>
+
+# `openarc` in the AUR is an unrelated mail milter, which also installs /usr/bin/openarc.
+pkgname=openarc-browser-bin
+pkgver=0.6.0.40
+pkgrel=1
+pkgdesc="Web browser with a sidebar of Spaces and tabs"
+arch=('x86_64')
+url="https://openarcbrowser.app"
+license=('MIT')
+depends=(
+  'alsa-lib'
+  'at-spi2-core'
+  'cairo'
+  'curl'
+  'dbus'
+  'expat'
+  'glib2'
+  'glibc'
+  'gtk3'
+  'hicolor-icon-theme'
+  'libcups'
+  'libdrm'
+  'libgcc'
+  'libglvnd'
+  'libpipewire'
+  'libpulse'
+  'libx11'
+  'libxcb'
+  'libxcomposite'
+  'libxdamage'
+  'libxext'
+  'libxfixes'
+  'libxkbcommon'
+  'libxkbcommon-x11'
+  'libxrandr'
+  'mesa'
+  'nspr'
+  'nss'
+  'pango'
+  'systemd-libs'
+  'ttf-font'
+  'vulkan-icd-loader'
+  'wayland'
+  'xdg-utils'
+)
+optdepends=(
+  'org.freedesktop.secrets: keep saved passwords in the keyring'
+  'vulkan-driver: draw the window with the GPU through Vulkan'
+  'webkit2gtk-4.1: open pages in the system web view'
+  'xorg-server-xvfb: run without a display (openarc serve)'
+)
+provides=('openarc-browser')
+conflicts=('openarc-browser' 'openarc' 'openarc-git' 'openarc-legacy')
+options=('!debug' '!strip')
+source=("https://github.com/levochkaa/OpenArc/releases/download/v${pkgver%.*}-${pkgver##*.}/openarc_${pkgver}-1_amd64.deb")
+noextract=("openarc_${pkgver}-1_amd64.deb")
+sha256sums=('1cd92dcc4ded72db1e5bdcc475ba6569cd71aa0d38760fc6118ddc10a434d401')
+
+package() {
+  bsdtar -xOf "openarc_${pkgver}-1_amd64.deb" 'data.tar*' |
+    bsdtar -xf - -C "$pkgdir" --exclude './usr/share/keyrings' --exclude './opt/openarc/apparmor-openarc'
+  chmod -R u+rwX,go+rX,go-w "$pkgdir"
+  # Chrome's sandbox helper, for kernels without unprivileged user namespaces.
+  chmod 4755 "$pkgdir/opt/openarc/chrome-engine/chrome-sandbox"
+  # The app leaves updates to pacman.
+  echo pacman > "$pkgdir/opt/openarc/install-kind"
+  install -Dm644 "$pkgdir/opt/openarc/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

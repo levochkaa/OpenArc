@@ -1,6 +1,6 @@
 # Releasing
 
-This covers the Mac app, and the Windows app in **Windows** below. The iOS app ships through TestFlight, see [ios-testflight.md](ios-testflight.md).
+This covers the Mac app, the Windows app in **Windows** and the Linux app in **Linux** below, and Homebrew, the AUR, Nix and Flatpak in **Package managers**. The iOS app ships through TestFlight, see [ios-testflight.md](ios-testflight.md).
 
 Releases are GitHub releases of `levochkaa/OpenArc`, served to the app by the server in `Backend` at `https://api.openarcbrowser.app`. The app reads its Sparkle feed from `https://api.openarcbrowser.app/appcast.xml?edition=<edition>` ([Editions](#editions)): the newest release that is not a pre-release, or with `channel=beta`, which the Beta channel in Settings adds, the newest release of any kind. The server reads releases with `GITHUB_RELEASE_TOKEN` and proxies their downloads, so updates work while the repository is private. Publish with `--prerelease` to reach only the Beta channel.
 
@@ -322,7 +322,8 @@ On a Mac the script copies the checkout's files to the build host (`OPENARC_DESK
    `zsync|https://api.openarcbrowser.app/v1/desktop/linux/<channel>/OpenArc-x86_64.AppImage.zsync` (`--channel`, stable by
    default), and the `.zsync` from `zsyncmake`; the .deb and .rpm with nfpm (pinned, downloaded into
    `~/openarc-release/tools`). Their dependencies come from the libraries the ELF files load and do not carry
-   (`depends.py`: the build host's packages for the .deb, sonames for the .rpm), plus EGL, which GPUI opens itself;
+   (`depends.py`: the build host's packages for the .deb, sonames for the .rpm; a library one engine carries does not
+   count for another), plus EGL, which GPUI opens itself;
    Mesa's EGL, GL and Vulkan drivers, GTK (Chrome's dialogs) and `xdg-utils` are recommended and WebKitGTK suggested.
 4. **feed**: `desktop-linux.json` with `openarc-update-tool`, listing every package with its size, SHA-256 and
    Ed25519 signature by the release key (the Sparkle key; export it with Sparkle's `generate_keys -x FILE` for
@@ -377,6 +378,8 @@ while Automatic Updates is on. What it does depends on how it was installed (`in
 - **.deb, .rpm**, or an AppImage in a folder it cannot write: the toast says a new version is out and opens the
   download page; for a package, apt or dnf installs it from the package repository (below) with the system's other
   updates.
+- **Arch, Nix, Flatpak** ([Package managers](#package-managers)): the same toast, from the first release after 0.6.0;
+  0.6.0 has no updater there.
 - A build run from where it was built (`script/gpui_shell.sh linux-build`) has no updater.
 
 ### Package repositories
@@ -447,4 +450,89 @@ $tool keygen --out /tmp/test.key > /tmp/test.pub
 - Signing: the packages are not GPG-signed (`dpkg-sig`, `rpm --addsign`; the repositories' signed metadata stands in
   for it) and the AppImage carries no embedded signature; the feed's Ed25519 signatures are what the updater checks.
 - zypper: the .rpm writes no `/etc/zypp/repos.d` file, though the dnf repository serves zypper as it is.
-- arm64 builds, Flatpak and Snap.
+- arm64 builds and Snap.
+
+## Package managers
+
+Homebrew, the AUR, Nix and Flatpak install a stable release's own files: none of them builds the app. Their files are
+in `Packaging` and name one release by version, build and SHA-256.
+
+| | A person runs | Made from | Published by |
+| --- | --- | --- | --- |
+| Homebrew (macOS) | `brew install levochkaa/tap/openarc` | the `chrome` edition's disk image | a push to `levochkaa/homebrew-tap` |
+| Arch, Omarchy | `yay -S openarc-browser-bin` | the .deb | a push to the AUR |
+| Nix | `nix run github:levochkaa/OpenArc` | the .deb | a push of `main` here |
+| Flatpak | `flatpak install https://api.openarcbrowser.app/linux/flatpak/openarc.flatpakref` | the .deb | an upload to our server |
+
+After a stable release is on GitHub with its Mac and Linux files:
+
+```bash
+script/package_managers.py update            # fill the files in from the newest stable release
+git commit -m "tech(release): package OpenArc <version>" Packaging   # then push main, which publishes Nix
+OPENARC_REPO_HOST=user@server script/package_managers.py publish     # homebrew, aur and flatpak, or the ones named
+```
+
+`update` reads the checksums GitHub keeps for the release's assets, refuses a pre-release, and writes
+`Packaging/arch/.SRCINFO` from the PKGBUILD as `makepkg --printsrcinfo` would. `check` says whether the files agree.
+`publish` refuses uncommitted changes. `python3 script/test_package_managers.py` tests the script without the network.
+
+The first publication also needs:
+
+- **Homebrew:** `gh` signed in as the owner. The script creates the `homebrew-tap` repository.
+- **AUR:** an account at `aur.archlinux.org` with this computer's SSH key. The first push creates the package.
+- **Flatpak:** the repository key on the build host and access to the server, which `release_linux.sh` uses too.
+
+All three Linux packages write `install-kind` (`pacman`, `nix`, `flatpak`), so the app leaves its files to the package
+manager and only says that a new version is out. The profile stays where the .deb keeps it, except in the Flatpak
+(`~/.var/app/su.openarc.OpenArc/data/openarc`).
+
+### Homebrew
+
+The cask has `auto_updates true`: the app updates itself through Sparkle, and `brew upgrade` skips it unless asked with
+`--greedy`. It links the app's `openarc` command into Homebrew's `bin`; the app's own link, `~/.local/bin/openarc`, is a
+different file. `brew uninstall` keeps the profile and `brew uninstall --zap` moves it to the Trash.
+
+Check a change with `brew style` and `brew audit --cask --strict` in a tap of a separate Homebrew prefix, and install
+with `--appdir` into a temporary folder. Give that Homebrew a `HOME` of its own: it writes to `~/.homebrew`.
+
+### Arch
+
+`openarc` in the AUR is an unrelated mail milter that also installs `/usr/bin/openarc`, so the package is
+`openarc-browser-bin` and conflicts with it. It unpacks the .deb without the apt key and the AppArmor profile, and keeps
+`chrome-sandbox` setuid root. When `depends.py` finds a new library for the .rpm, add its Arch package to `depends`
+and run `package_managers.py update`, which also rewrites `.SRCINFO`; raise `pkgrel` for a change within one release.
+
+### Nix
+
+`flake.nix` offers `packages.x86_64-linux.default`, `overlays.default` (`pkgs.openarc-browser`) and a check;
+`Packaging/nix/package.nix` patches the .deb's programs for the Nix store. `withWebKitGTK = true` adds the system web
+view. The flake reads nothing of the repository but `Packaging/nix`, though `github:` downloads the whole source
+archive.
+
+The Nix store holds no setuid file, so Chrome's sandbox needs unprivileged user namespaces. NixOS allows them. Ubuntu
+23.10 and later do not without an AppArmor profile, and Chrome does not start there: use the .deb. Outside NixOS the
+package draws with nixpkgs' Mesa.
+
+`nix flake check` builds the package, `nix fmt` formats the files and `nix flake update` moves nixpkgs.
+
+### Flatpak
+
+The Flatpak (`su.openarc.OpenArc`) comes from a repository of our own, not a single-file bundle: `flatpak update` and
+software centers update an app from a repository, and never a bundle's. It is small (5 MB): it holds the launcher,
+the desktop files and Zypak, and names the .deb as extra data, which each computer downloads from GitHub, checks and
+unpacks. The runtime comes from Flathub. Flathub itself would be a separate submission, reviewed there.
+
+`publish flatpak` runs `script/release_linux/flatpak_repo.sh` on the build host, with `flatpak-builder` or, without it,
+in a Fedora container, signs the repository with the package repositories' key ([above](#package-repositories)) and
+uploads it to `/var/www/openarc-packages/flatpak`. `package_managers.py flatpak` only builds it, into
+`.build/releases/flatpak`. The release scripts replace only `apt` and `rpm` in that folder.
+
+Chrome's own sandbox needs user namespaces, which Flatpak forbids. Zypak starts the renderers in Flatpak sandboxes of
+their own instead; it wraps Chrome alone (`chrome.sh`), as it unloads itself from any other program.
+
+What the Flatpak does not do:
+
+- It cannot make itself the default browser; the desktop's settings can. From the first release after 0.6.0 the app does
+  not offer it there.
+- It reads files outside Downloads only through the file chooser, so it finds no other browser to import from.
+- `openarc serve` does not run ([headless.md](headless.md)).

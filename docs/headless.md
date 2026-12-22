@@ -33,7 +33,8 @@ keep alive beside this one. The private display costs one small process and keep
 - **Nothing to answer**: the welcome does not open, the default-browser question is not asked, and no window comes
   to the front.
 - **Xvfb is required.** Without it `serve` stops with the package to install (`xvfb`, `xorg-x11-server-Xvfb`,
-  `xorg-server-xvfb`). The .deb and .rpm do not depend on it: a desktop install needs none.
+  `xorg-server-xvfb`). The .deb, the .rpm and the Arch package do not depend on it: a desktop install needs none. The
+  Nix package brings it. The Flatpak cannot run `serve`: its runtime has no Xvfb.
 - `--display=:0` draws on an X display that already runs instead of a private one, with everything else the same.
   A person signs in to a site by hand that way, then starts the service again on the same profile.
 
@@ -123,7 +124,7 @@ A profile used both with a window and headless keeps two sets: the window's are 
 
 ## Updates
 
-- **.deb and .rpm**: the package manager updates the program; restart the service after it
+- **.deb, .rpm, Arch and Nix**: the package manager updates the program; restart the service after it
   (`openarc service restart`).
 - **AppImage**: the app downloads an update and installs it when the browser next stops; the service then starts the
   new image. Not checked with a published build yet.
