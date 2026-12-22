@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
 import App, { appStoreDevice } from "./App";
+import { Topbar } from "./Topbar";
 
 const releasesApiUrl = "https://api.openarcbrowser.app/v1/releases";
 
@@ -80,6 +82,22 @@ describe("App", () => {
       "https://github.com/levochkaa/OpenArc/releases/latest",
     );
     expect(screen.queryByRole("heading", { name: /what’s new/i })).not.toBeInTheDocument();
+  });
+
+  it("keeps the same links in the landing page and static release notes navigation", () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    render(<App />);
+    const landing = screen.getByRole("navigation", { name: "Primary" });
+    const releases = document.createElement("div");
+    releases.innerHTML = renderToStaticMarkup(
+      <Topbar downloadUrl="https://github.com/levochkaa/OpenArc/releases/latest" onReleases />,
+    );
+    const links = (root: HTMLElement) =>
+      within(root).getAllByRole("link").map((a) => [a.getAttribute("aria-label") ?? a.textContent, a.getAttribute("href")]);
+    expect(links(releases)).toEqual(links(landing));
+    expect(within(releases).getByRole("link", { name: "OpenArc home" })).toHaveAttribute("href", "/");
+    expect(within(releases).getByRole("link", { current: "page" })).toHaveAttribute("href", "/releases/");
+    expect(within(landing).queryByRole("link", { current: "page" })).toBeNull();
   });
 
   it("makes the App Store the main download on iPhone and keeps the Mac download beside it", () => {
@@ -177,7 +195,7 @@ describe("App", () => {
       "https://github.com/levochkaa/OpenArc/releases/latest",
     );
     expect(screen.queryByRole("heading", { name: /what’s new/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Releases" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Releases" })).toHaveAttribute("href", "/releases/");
   });
 
   it("lists stable releases without betas or downloads and points download actions at the latest stable", async () => {
@@ -190,6 +208,7 @@ describe("App", () => {
 
     const releaseCard = (await screen.findByRole("heading", { name: "OpenArc 1.4" })).closest("article");
     expect(releaseCard).not.toBeNull();
+    expect(screen.getByRole("link", { name: "Releases" })).toHaveAttribute("href", "/releases/");
     expect(within(releaseCard!).getByText("Latest")).toBeInTheDocument();
     expect(within(releaseCard!).getByText("Workspace polish and signed update fixes.")).toBeInTheDocument();
     expect(within(releaseCard!).queryByRole("heading", { name: "Tabs" })).not.toBeInTheDocument();

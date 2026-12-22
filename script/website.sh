@@ -46,13 +46,26 @@ build() {
   trap 'rm -f "$releases"' RETURN
   # The API's release list (Backend/src/updates.rs, `/v1/releases`), from GitHub's: published releases only.
   gh api "repos/$repo/releases?per_page=100" | python3 -c '
-import json, sys
+import json, re, sys
+from urllib.parse import quote
+
+def download(asset):
+    name = asset["name"]
+    edition = re.match(r"OpenArc-(Chrome|CEF|Full|WebKit|Ladybird)-[0-9]", name, re.I)
+    return {
+        "id": asset["id"], "name": name, "contentType": asset.get("content_type") or "application/octet-stream",
+        "size": asset.get("size"), "downloadCount": asset.get("download_count"),
+        "downloadURL": "https://api.openarcbrowser.app/v1/releases/assets/{}/{}".format(asset["id"], quote(name, safe="")),
+        "edition": edition[1].lower() if edition else None,
+    }
+
 items = [r for r in json.load(sys.stdin) if not r.get("draft")]
 latest = next((r["id"] for r in sorted(items, key=lambda r: r.get("published_at") or "", reverse=True) if not r.get("prerelease")), None)
 json.dump({"releases": [{
     "id": r["id"], "tagName": r["tag_name"], "name": (r.get("name") or "").strip() or r["tag_name"],
     "channel": "beta" if r.get("prerelease") else "stable", "isLatestStable": r["id"] == latest,
     "publishedAt": r.get("published_at") or r.get("created_at"), "htmlURL": r["html_url"], "notes": r.get("body") or "",
+    "assets": [download(asset) for asset in r.get("assets", [])],
 } for r in items]}, sys.stdout)
 ' >"$releases"
   (
@@ -67,8 +80,11 @@ upload_releases() {
   local key="${OPENARC_WEBSITE_SSH_KEY:-}"
   local ssh_args=(-o BatchMode=yes)
   [[ -n "$key" ]] && ssh_args+=(-i "$key")
-  local files
-  files=(fonts releases/index.html $(grep -o 'assets/[^"]*' "$WEBSITE_DIR/dist/releases/index.html" | sort -u))
+  # Only local build outputs. The installer URL also includes /assets/.
+  local asset files=(fonts releases/index.html)
+  while IFS= read -r asset; do
+    files+=("$asset")
+  done < <(grep -Eo '"/assets/[[:alnum:]_.-]+' "$WEBSITE_DIR/dist/releases/index.html" | cut -c3- | sort -u)
   (cd "$WEBSITE_DIR/dist" && COPYFILE_DISABLE=1 tar --no-xattrs -cf - "${files[@]}") |
     ssh "${ssh_args[@]}" "$host" 'tar -xf - --no-same-owner -C /var/www/openarc.su'
   printf 'Uploaded https://openarcbrowser.app/releases/ (%s files)\n' "${#files[@]}"

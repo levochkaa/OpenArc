@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { latestMacDownload } from "./download";
 import { type Release, renderNotes, renderReleases, versionOf } from "./render";
 
 const release = (overrides: Partial<Release>): Release => ({
@@ -14,6 +15,10 @@ const release = (overrides: Partial<Release>): Release => ({
 });
 
 describe("release notes page", () => {
+  it("keeps the stable download link for a publish-time list without assets", () => {
+    expect(latestMacDownload([release({})])).toBe("https://github.com/levochkaa/OpenArc/releases/latest");
+  });
+
   it("reads the version and build from the tag, else the name", () => {
     expect(versionOf({ tagName: "v0.5.11-28", name: "" })).toEqual({ version: "0.5.11", build: "28" });
     expect(versionOf({ tagName: "v1.0.0", name: "" })).toEqual({ version: "1.0.0", build: null });

@@ -4,6 +4,18 @@
 
 export type ReleaseChannel = "stable" | "beta";
 
+export type ReleaseAsset = {
+  id: number;
+  name: string;
+  contentType: string;
+  size: number | null;
+  downloadCount: number | null;
+  downloadURL: string;
+  platform?: "macos" | "windows" | "linux";
+  /** The edition an archive or disk image holds: chrome, the default, or another set of engines; cef in older releases. */
+  edition?: "chrome" | "full" | "ladybird" | "webkit" | "cef" | null;
+};
+
 export type Release = {
   id: number;
   tagName: string;
@@ -13,6 +25,8 @@ export type Release = {
   publishedAt: string | null;
   htmlURL: string;
   notes: string;
+  /** The saved list used to publish the release notes can omit assets. */
+  assets?: ReleaseAsset[];
 };
 
 export type ReleasesResponse = { releases: Release[] };

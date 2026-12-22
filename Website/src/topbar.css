@@ -1,0 +1,70 @@
+.topbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 65px;
+}
+
+.logo-mark {
+  display: block;
+  width: 52px;
+  height: 30px;
+  fill: currentColor;
+}
+
+.topbar-links {
+  position: absolute;
+  right: 32px;
+  display: flex;
+  gap: 22px;
+  font: 700 12px/1 var(--mono);
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.topbar a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+  text-underline-offset: 4px;
+}
+
+.topbar a:hover,
+.topbar a[aria-current] {
+  text-decoration: underline;
+}
+
+.topbar a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+@media (max-width: 820px) {
+  .topbar {
+    justify-content: space-between;
+    padding-top: 19px;
+  }
+
+  .topbar .logo-mark {
+    width: 44px;
+    height: 25px;
+  }
+
+  .topbar-links {
+    position: static;
+    gap: 18px;
+  }
+}
+
+@media (max-width: 379px) {
+  .topbar {
+    flex-direction: column;
+  }
+
+  .topbar-links {
+    gap: 12px;
+  }
+}

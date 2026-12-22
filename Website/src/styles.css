@@ -1,3 +1,5 @@
+@import "./topbar.css";
+
 /* The site's layout, type and colors.
    The display type is a rounded system face. */
 
@@ -5,7 +7,7 @@
   --blue: #3139fb;
   --cream: #fffadd;
   --cream-light: #fffcec;
-  --red: #ff3333;
+  --red: #e5262b;
   --gray: #696969;
   --display: ui-rounded, "SF Pro Rounded", "Nunito", -apple-system, BlinkMacSystemFont, sans-serif;
   --body: "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
@@ -48,44 +50,6 @@ a {
   color: var(--cream);
   background: var(--blue) var(--noise);
   overflow: hidden;
-}
-
-.topbar {
-  position: relative;
-  display: flex;
-  justify-content: center;
-  padding-top: 72px;
-}
-
-.logo {
-  display: block;
-  color: var(--cream);
-}
-
-.logo-mark {
-  display: block;
-  width: 52px;
-  height: 30px;
-  fill: currentColor;
-}
-
-.topbar-links {
-  position: absolute;
-  top: 80px;
-  right: 32px;
-  display: flex;
-  gap: 22px;
-  font: 700 12px/1 var(--mono);
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
-}
-
-.topbar-links a {
-  text-decoration: none;
-}
-
-.topbar-links a:hover {
-  text-decoration: underline;
 }
 
 .hero-copy {
@@ -661,23 +625,6 @@ a {
     letter-spacing: -2px;
   }
 
-  .topbar-links {
-    position: static;
-    margin-left: auto;
-    gap: 18px;
-  }
-
-  .topbar .logo-mark {
-    width: 44px;
-    height: 25px;
-  }
-
-  .topbar {
-    justify-content: space-between;
-    align-items: center;
-    padding-top: 28px;
-  }
-
   .stamp,
   .more {
     display: none;
@@ -708,4 +655,19 @@ a {
     animation: none !important;
     transition: none !important;
   }
+}
+
+.packages {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 24px;
+  margin: 18px auto 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.packages a {
+  line-height: 44px;
+  text-underline-offset: 4px;
 }

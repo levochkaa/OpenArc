@@ -1,3 +1,5 @@
+@import "../topbar.css";
+
 /* The release notes page: the site's blue band and type over a white list of releases, each with its version and
    date beside its notes. */
 
@@ -53,49 +55,24 @@ a:focus-visible {
   background: var(--blue) var(--noise);
 }
 
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.topbar,
+.band-copy {
   max-width: 1100px;
-  margin: 0 auto;
-  padding-top: 40px;
+  margin-inline: auto;
 }
 
-.logo {
-  display: block;
-  color: var(--cream);
-}
-
-.logo-mark {
-  display: block;
-  width: 52px;
-  height: 30px;
-  fill: currentColor;
+.topbar {
+  flex-flow: row wrap;
+  column-gap: 6px;
 }
 
 .topbar-links {
-  display: flex;
-  gap: 22px;
-  font: 700 12px/1 var(--mono);
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
-}
-
-.topbar-links a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  text-decoration: none;
-}
-
-.topbar-links a:hover {
-  text-decoration: underline;
+  position: static;
+  margin-left: auto;
 }
 
 .band-copy {
-  max-width: 1100px;
-  margin: 56px auto 0;
+  margin-top: 56px;
 }
 
 .band-copy h1 {
@@ -331,11 +308,7 @@ a:focus-visible {
 }
 
 @media (max-width: 820px) {
-  .topbar {
-    padding-top: 24px;
-  }
-
-  .logo-mark {
+  .site-footer .logo-mark {
     width: 44px;
     height: 25px;
   }

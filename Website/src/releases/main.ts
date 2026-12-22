@@ -1,5 +1,6 @@
 import { releaseUrl } from "./url";
 import "./releases.css";
+import { primaryDownload } from "./download";
 import { type ReleasesResponse, releasesApiUrl, renderReleases } from "./render";
 
 const list = document.getElementById("release-list");
@@ -27,6 +28,8 @@ async function refresh() {
     const response = await fetch(releaseUrl(releasesApiUrl));
     if (!response.ok) throw new Error(`Release lookup failed with ${response.status}`);
     const payload = (await response.json()) as ReleasesResponse;
+    const download = document.querySelector<HTMLAnchorElement>(".topbar [data-download]");
+    if (download) download.href = releaseUrl(primaryDownload(payload.releases, navigator.userAgent).url);
     const html = renderReleases(payload.releases);
     const template = document.createElement("template");
     template.innerHTML = html;

@@ -1,39 +1,9 @@
 import { releaseUrl } from "./releases/url";
 import { useEffect, useMemo, useState } from "react";
+import { appStoreUrl, LogoMark, sourceUrl, Topbar } from "./Topbar";
+import { latestMacDownload, desktopDownloads, primaryDownload } from "./releases/download";
+import type { Release, ReleasesResponse } from "./releases/render";
 
-type ReleaseChannel = "stable" | "beta";
-
-type ReleaseAsset = {
-  id: number;
-  name: string;
-  contentType: string;
-  size: number | null;
-  downloadCount: number | null;
-  downloadURL: string;
-  platform?: "macos" | "windows" | "linux";
-  /** The edition an archive or disk image holds: chrome, the default, or another set of engines; cef in older releases. */
-  edition?: "chrome" | "full" | "ladybird" | "webkit" | "cef" | null;
-};
-
-type BrowserRelease = {
-  id: number;
-  tagName: string;
-  name: string;
-  channel: ReleaseChannel;
-  isLatestStable: boolean;
-  publishedAt: string | null;
-  htmlURL: string;
-  notes: string;
-  assets: ReleaseAsset[];
-};
-
-type ReleasesResponse = {
-  releases: BrowserRelease[];
-};
-
-const sourceUrl = "https://github.com/levochkaa/OpenArc";
-const appStoreUrl = "https://apps.apple.com/app/openarc/id6832347016";
-const fallbackDownloadUrl = "https://github.com/levochkaa/OpenArc/releases/latest";
 const releasesApiUrl = import.meta.env.VITE_RELEASES_API_URL ?? "https://api.openarcbrowser.app/v1/releases";
 const releaseDateFormatter = new Intl.DateTimeFormat(undefined, {
   month: "short",
@@ -41,7 +11,6 @@ const releaseDateFormatter = new Intl.DateTimeFormat(undefined, {
   year: "numeric",
 });
 const shownReleaseCount = 3;
-const ancillaryAssetNamePattern = /(^|[.\-_\s])(blockmap|checksum|checksums|debug|dsym|manifest|metadata|sha256|sha512|signature|symbols?)([.\-_\s]|$)/i;
 
 /// iPhone and iPad visitors get the App Store as the main action. iPadOS asks for
 /// desktop sites and reports a Mac, which only a touch screen tells apart.
@@ -125,7 +94,7 @@ function Clip({ name, label, className = "clip" }: { name: string; label: string
 }
 
 function App() {
-  const [releases, setReleases] = useState<BrowserRelease[]>([]);
+  const [releases, setReleases] = useState<Release[]>([]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -150,28 +119,16 @@ function App() {
 
   // Betas are for people who opt in from the app; the page lists and downloads stable releases only.
   const stableReleases = useMemo(() => releases.filter((release) => release.channel === "stable"), [releases]);
-  // A newer stable release may contain only Windows or Linux installers.
-  const latestDownloadUrl = releaseUrl(
-    stableReleases.map((release) => getPrimaryMacOSAsset(release.assets)).find((asset) => asset !== undefined)
-      ?.downloadURL ?? fallbackDownloadUrl,
-  );
+  const primary = primaryDownload(releases, navigator.userAgent);
+  const latestDownloadUrl = releaseUrl(primary.url);
+  const packages = desktopDownloads(releases);
   const hasReleases = stableReleases.length > 0;
   const mobileDevice = useMemo(() => appStoreDevice(navigator), []);
 
   return (
     <main>
       <section className="hero" aria-labelledby="hero-title">
-        <nav className="topbar" aria-label="Primary">
-          <a className="logo" href="#top" aria-label="OpenArc home">
-            <LogoMark />
-          </a>
-          <div className="topbar-links">
-            {hasReleases && <a href="#releases">Releases</a>}
-            <a href={sourceUrl}>Source</a>
-            <a href={appStoreUrl}>App Store</a>
-            <a href={latestDownloadUrl}>Download</a>
-          </div>
-        </nav>
+        <Topbar downloadUrl={latestDownloadUrl} />
         <div className="hero-copy" id="top">
           <a className="ticket" href={appStoreUrl}>
             <img alt="" height={48} src="/app-icon.png" width={48} />
@@ -189,7 +146,7 @@ function App() {
               ”
             </span>
           </h1>
-          <p className="hero-byline">Free · Open source · For Mac, iPhone and iPad</p>
+          <p className="hero-byline">Free · Open source · Mac, Windows, Linux, iPhone and iPad</p>
           <div className="hero-actions" aria-label="Download actions">
             {mobileDevice ? (
               <>
@@ -202,15 +159,16 @@ function App() {
               </>
             ) : (
               <a className="button" href={latestDownloadUrl}>
-                Download for macOS
+                Download for {primary.label}
               </a>
             )}
+            {packages.length > 0 && <a className="text-action" href="#downloads">All downloads</a>}
           </div>
         </div>
         <svg className="stamp" viewBox="0 0 220 120" aria-hidden="true">
           <ellipse cx="110" cy="60" rx="104" ry="52" />
-          <text x="110" y="56">FOR MACOS 26</text>
-          <text x="110" y="76">AND LATER</text>
+          <text x="110" y="56">OPEN SOURCE</text>
+          <text x="110" y="76">FREE TO USE</text>
         </svg>
         <div className="hero-shot">
           <img
@@ -312,7 +270,7 @@ function App() {
       <section className="feature feature-last" aria-labelledby="own-title">
         <h2 id="own-title">The comfort of owning it.</h2>
         <p className="sub">
-          OpenArc is open source and needs no account. Your tabs, history and passwords stay on your Mac.
+          OpenArc is open source and needs no account. Your tabs, history and passwords stay on your device.
         </p>
         <a className="text-link" href={sourceUrl}>
           Read the source →
@@ -352,13 +310,19 @@ function App() {
 
       <footer className="site-footer">
         <div className="zigzag zigzag-blue-top" aria-hidden="true" />
-        <section className="download" aria-labelledby="download-title">
+        <section id="downloads" className="download" aria-labelledby="download-title">
           <h2 id="download-title">
             Make yourself at <em>home</em> again.
           </h2>
           <a className="button" href={latestDownloadUrl}>
             Download latest
           </a>
+          {packages.length > 0 && (
+            <div className="packages" aria-label="Desktop installers">
+              <a href={releaseUrl(latestMacDownload(releases))}>macOS</a>
+              {packages.map(({ label, url }) => <a href={releaseUrl(url)} key={label}>{label}</a>)}
+            </div>
+          )}
         </section>
         <div className="footer-row">
           <LogoMark />
@@ -376,17 +340,7 @@ function App() {
   );
 }
 
-/** The arch over a shorter leg from the app icon, in one color. */
-function LogoMark() {
-  return (
-    <svg className="logo-mark" viewBox="33 26 948 541" aria-hidden="true">
-      <path d="M 195,300 C 220.8,257.4 278.9,225.0 330,225 C 359.5,225.0 453.0,257.2 453,282 C 453.0,288.1 431.4,300.8 424,313 L 273.76,557.63 Q 268,567 257.00,567.00 L 44.00,567.00 Q 33,567 38.71,557.60 Z" />
-      <path d="M 584,300 C 537.8,223.9 447.6,165.0 360,165 C 325.2,165.0 305.2,170.0 273,178 C 313.0,89.1 408.1,26.0 508,26 C 615.1,26.0 684.6,80.1 738,168 L 975.28,557.61 Q 981,567 970.00,567.00 L 757.00,567.00 Q 746,567 740.29,557.60 Z" />
-    </svg>
-  );
-}
-
-function ReleaseList({ releases }: { releases: BrowserRelease[] }) {
+function ReleaseList({ releases }: { releases: Release[] }) {
   const [showsAll, setShowsAll] = useState(false);
   const shownReleases = showsAll ? releases : releases.slice(0, shownReleaseCount);
 
@@ -508,66 +462,6 @@ function formatReleaseDate(value: string | null) {
   }
 
   return releaseDateFormatter.format(date);
-}
-
-function formatAssetSize(size: number | null) {
-  if (!size) {
-    return "Download";
-  }
-
-  if (size < 1024 * 1024) {
-    return `${Math.max(1, Math.round(size / 1024))} KB`;
-  }
-
-  return `${(size / 1024 / 1024).toFixed(1)} MB`;
-}
-
-function getPrimaryMacOSAsset(assets: ReleaseAsset[]) {
-  let primaryAsset: ReleaseAsset | undefined;
-  let primaryAssetScore = 0;
-
-  assets.forEach((asset) => {
-    const score = macOSAssetScore(asset);
-    if (score > primaryAssetScore) {
-      primaryAsset = asset;
-      primaryAssetScore = score;
-    }
-  });
-
-  return primaryAsset;
-}
-
-function macOSAssetScore(asset: ReleaseAsset) {
-  const assetName = asset.name.toLowerCase();
-  const contentType = asset.contentType.toLowerCase();
-
-  if (
-    (asset.platform && asset.platform !== "macos") ||
-    /^openarc-(windows|linux)-/.test(assetName) ||
-    ancillaryAssetNamePattern.test(assetName)
-  ) {
-    return 0;
-  }
-
-  // A release carries several editions; the page offers chrome, the default one, and in a release from before it
-  // existed, cef, which was.
-  if (assetName.endsWith(".dmg") || contentType === "application/x-apple-diskimage") {
-    return asset.edition === "chrome" ? 42 : asset.edition === "cef" ? 41 : 40;
-  }
-
-  if (assetName.endsWith(".pkg") || assetName.endsWith(".mpkg")) {
-    return 30;
-  }
-
-  if (assetName.endsWith(".zip") || contentType === "application/zip") {
-    return 20;
-  }
-
-  if (/\.(tar\.gz|tar\.xz|tar\.bz2|tgz|txz|tbz2)$/.test(assetName)) {
-    return 10;
-  }
-
-  return 0;
 }
 
 export default App;
