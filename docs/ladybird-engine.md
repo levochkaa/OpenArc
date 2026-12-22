@@ -321,6 +321,10 @@ loop in the host, with its helpers (WebContent, RequestServer, Compositor …) a
 | Build | `./script/ladybird_linux.sh build` | Applies the layer and patches (`apply.sh`), builds vcpkg's ports with gcc 14 the first time (about an hour), then Ladybird and the host with clang 22 (gcc 14 leaves LibWeb's consteval constructors out). `OPENARC_LADYBIRD_LINUX_JOBS` caps the jobs (8). |
 | Package | `./script/ladybird_linux.sh package` | `~/ladybird-linux/dist`: `bin/openarc-ladybird`, `libexec/` (helpers), `lib/` (Ladybird's, vcpkg's and gcc 14's C++ libraries, found through `$ORIGIN` run paths), `share/Lagom`, `share/licenses`. |
 
+The Linux build sets `LADYBIRD_BASELINE_CPU_TARGET=ON` for C++ and Rust (x86-64-v2). Run `build` before
+`package` on older build trees. Reconfiguring in place lets Ninja rebuild objects that used the build host's
+instruction set. A host-specific build can start normally and still crash WebContent on the first page on another CPU.
+
 `script/gpui_shell.sh linux-build` copies the package to `ladybird/` beside the shell, where Settings ▸ General ▸
 Engine finds it (`OPENARC_LADYBIRD_HOST` names another host). The tree takes about 15 GB on the host.
 

@@ -8,6 +8,10 @@ set -euo pipefail
 ROOT="${1:?usage: package.sh <build root>}"
 RELEASE="$ROOT/ladybird/Build/release"
 OUT="$ROOT/dist.new"
+if ! grep -qx 'LADYBIRD_BASELINE_CPU_TARGET:BOOL=ON' "$RELEASE/CMakeCache.txt"; then
+  echo "error: rebuild Ladybird for other CPUs with ./script/ladybird_linux.sh build before packaging" >&2
+  exit 1
+fi
 COMMIT="$(git -C "$ROOT/ladybird" rev-parse HEAD)"
 
 rm -rf "$OUT"

@@ -1333,3 +1333,46 @@ window creation and sidebar hide/show. After WM_CLOSE, all eight
 instrumented documents released their streams and the job emptied.
 These checks do not verify DWM presentation, page acceleration, real
 pointer input or final-build latency. No ARM64 timing run was made.
+
+## Local installation checks, 2026-12-22
+
+The shell came from `1cf11ad67`, version 0.5.15 (37). Compare binary hashes
+when reinstalling this build over an earlier copy with the same version.
+
+* On macOS 26.7.1 arm64 the signed app passed 15 Chromium, nine WebKit and
+  nine Ladybird smoke checks on isolated profiles. After replacement the
+  main process loaded the installed GPUI library and Chromium framework.
+* On Windows 11 x64 the regular build ran in the interactive desktop
+  session. An isolated window showed the title set by a local page's
+  JavaScript and closed cleanly. The Start menu shortcut then opened a
+  responding window with the expected shell DLL.
+* On Ubuntu 22.04 under WSL2, Chromium, WebKitGTK and Ladybird loaded the
+  same local page from the address field on Xvfb. Ctrl+L reopened the field
+  and Escape closed it. The headless service responded after replacement.
+  On Ubuntu 24.04 in a Linux VM on Apple silicon, Chromium passed the same
+  input check under Sway without XWayland. This used x86_64 emulation.
+
+### Linux Ladybird across CPUs
+
+The Linux build of `e73588885f` on an Intel Core Ultra 9 275HX started on
+an AMD EPYC Genoa guest under KVM, then WebContent died with `SIGILL` on
+the first page. The faulting instruction in `liblagom-web.so.0` was the
+VEX encoding of `vpmadd52luq`. Checking the host version alone missed it.
+
+To exercise the regression, run `script/ladybird_linux.sh build` in a tree
+previously configured with `LADYBIRD_BASELINE_CPU_TARGET=OFF`. Check that
+both C++ and Rust target x86-64-v2, package the result, then load a local
+page on the second CPU. Verify its title changes from JavaScript and that
+a request from the first animation frame reaches the local server.
+
+With the portable build, both checks passed on the same KVM guest. All
+335 package files matched on WSL2 and the guest. On WSL2, the standalone
+host also completed regular and private downloads after focus moved to
+another page.
+
+The Linux arm64 VM retained Chromium only. In a separate Ladybird probe
+under Rosetta, RequestServer failed to start. Launching the x86_64
+helper by path worked, but `execveat` with `AT_EMPTY_PATH` and a
+close-on-exec descriptor returned `ENOENT`. The guest's stock x86_64
+loader reproduced the failure. The same descriptor test passed with
+the native arm64 `/usr/bin/true`.

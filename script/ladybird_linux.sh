@@ -72,9 +72,10 @@ build() {
   # vcpkg's ports build with gcc 14 (Ladybird's own dependency build), Ladybird itself with clang 22: gcc 14 leaves
   # LibWeb's consteval constructors out (an undefined std::construct_at<Utf16View> at link).
   in_container ./Meta/ladybird.py deps --preset Release --cc gcc-14 --cxx g++-14 -j "$JOBS"
-  in_container bash -c "'[ -f Build/release/build.ninja ] || cmake --preset Release -S . -B Build/release \
+  # Reconfigure existing trees too. Ladybird otherwise targets the build machine's CPU in both C++ and Rust.
+  in_container cmake --preset Release -S . -B Build/release -DLADYBIRD_BASELINE_CPU_TARGET=ON \
     -DCMAKE_C_COMPILER=clang-22 -DCMAKE_CXX_COMPILER=clang++-22 -DVCPKG_MANIFEST_INSTALL=OFF \
-    -DVCPKG_TARGET_TRIPLET=x64-linux-dynamic -DVCPKG_HOST_TRIPLET=x64-linux-dynamic'"
+    -DVCPKG_TARGET_TRIPLET=x64-linux-dynamic -DVCPKG_HOST_TRIPLET=x64-linux-dynamic
   in_container ninja -C Build/release -j "$JOBS" openarc_ladybird_host
 }
 
