@@ -1,0 +1,64 @@
+Keep the parent for modal dialogs and anchored popups only. Independent windows must not retain old window state or its callbacks.
+
+diff --git a/gpui_platform_linux/src/linux/wayland/window.rs b/gpui_platform_linux/src/linux/wayland/window.rs
+index e0944b1bc..e61109ef3 100644
+--- a/gpui_platform_linux/src/linux/wayland/window.rs
++++ b/gpui_platform_linux/src/linux/wayland/window.rs
+@@ -263,9 +263,8 @@ impl WaylandSurfaceState {
+             .get_xdg_surface(&surface, &globals.qh, surface.id());
+
+         let toplevel = xdg_surface.get_toplevel(&globals.qh, surface.id());
+-        let xdg_parent = parent.as_ref().and_then(|w| w.toplevel());
+-
+         if params.kind == WindowKind::Floating || params.kind == WindowKind::Dialog {
++            let xdg_parent = parent.as_ref().and_then(|w| w.toplevel());
+             toplevel.set_parent(xdg_parent.as_ref());
+         }
+
+@@ -605,6 +604,13 @@ pub(crate) struct WaylandWindowStatePtr {
+     frame_ping: Ping,
+ }
+
++// The client also offers the focused window when opening an independent window. Only
++// children registered by add_child need its state after the protocol role is set up.
++// Retaining it elsewhere keeps closed windows and their callbacks alive in a chain.
++fn tracks_parent(kind: &WindowKind) -> bool {
++    matches!(kind, WindowKind::Dialog | WindowKind::AnchoredPopup(_))
++}
++
+ impl WaylandWindowState {
+     pub(crate) fn new(
+         handle: AnyWindowHandle,
+@@ -671,7 +677,7 @@ impl WaylandWindowState {
+
+         Ok(Self {
+             surface_state,
+-            parent,
++            parent: parent.filter(|_| tracks_parent(&options.kind)),
+             children: FxHashMap::default(),
+             surface,
+             app_id: options.app_id,
+@@ -812,7 +818,7 @@ impl Drop for WaylandWindow {
+         let mut state = self.0.state.borrow_mut();
+         let surface_id = state.surface.id();
+
+-        if let Some(parent) = state.parent.as_ref() {
++        if let Some(parent) = state.parent.take() {
+             parent.state.borrow_mut().children.remove(&surface_id);
+         }
+
+@@ -2644,6 +2650,14 @@ fn inset_by_tiling(mut bounds: Bounds<Pixels>, inset: Pixels, tiling: Tiling) ->
+     bounds
+ }
+
++#[test]
++fn standalone_windows_do_not_keep_the_previously_focused_window_alive() {
++    for kind in [WindowKind::Normal, WindowKind::PopUp, WindowKind::Floating] {
++        assert!(!tracks_parent(&kind));
++    }
++    assert!(tracks_parent(&WindowKind::Dialog));
++}
++
+ #[cfg(test)]
+ mod toplevel_size_tests {
+     use super::*;
