@@ -17,89 +17,89 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 
 | ID | Feature | iOS source | Android source | Checked | Status |
 | --- | --- | --- | --- | --- | --- |
-| BR-01 | The page fills the whole window, behind the status bar and the bottom bar. The engine gets the covered edges as insets (top and side safe area, bar height at the bottom), and small and large viewport units match the expanded and the collapsed bar, so fixed footers ride the bar. | `BrowserMobilePhoneViewController.swift` 735-756 | — | — | todo |
-| BR-02 | Status band: an opaque strip under the status bar takes the color of a header pinned to the page's top, else `theme-color`, else the page background. Status text is light over a dark band. | `BrowserMobilePhoneViewController.swift` 887-912 | — | — | todo |
-| BR-03 | Status text color while page content scrolls under the clock comes from a 32 px wide snapshot of the band area, taken at most every 0.12 s. | `BrowserMobilePhoneViewController.swift` 1144-1166 | — | — | todo |
-| BR-04 | The bar turns dark or light by the page background's luminance (dark under 0.179) with a 0.25 s cross dissolve. Before the page reports a background, a 32 px snapshot of the page under the bar decides 0.15 s later. | `BrowserMobilePhoneViewController.swift` 839-885, 979-998 | — | — | todo |
-| BR-05 | For 0.6 s after a tab switch or after loading ends, the tab's last picture decides the bar and status colors instead of the engine's empty background. | `BrowserMobilePhoneViewController.swift` 29-32, 851-865 | — | — | todo |
-| BR-06 | Side insets (camera column on a foldable) are painted with the page's background or theme color. | `BrowserMobilePhoneViewController.swift` 140-143, 790-792, 891-895 | — | — | todo |
-| BR-07 | The bar slides down with page scrolling point for point until only the navigation inset strip is left; its controls fade by the same share. Scrolling moves it only while a finger tracks or a fling runs. | `BrowserMobilePhoneViewController.swift` 1192-1226 | — | — | todo |
-| BR-08 | Reaching the top of the page expands the bar (0.09 s, controls 0.12 s). | `BrowserMobilePhoneViewController.swift` 1204-1207, 1267-1290 | — | — | todo |
-| BR-09 | Let go with the bar part way down, it springs back up: critically damped, 0.18 s. After a fling it waits until the page stops plus 0.1 s. | `BrowserMobilePhoneViewController.swift` 1228-1265 | — | — | todo |
-| BR-10 | A tap on the collapsed strip expands the bar. The recognizer works only while the bar is collapsed. | `BrowserMobilePhoneViewController.swift` 1292-1295 | — | — | todo |
-| BR-11 | A site with Collapse Bottom Bar off keeps the bar expanded while scrolling. | `BrowserMobilePhoneViewController.swift` 1200-1203 | — | — | todo |
-| BR-12 | Tap the tab stack: opens the tab switcher. With no open tabs it opens search instead. | `BrowserMobilePhoneViewController.swift` 469, 2569-2577 | — | — | todo |
-| BR-13 | Hold the tab stack 0.5 s: medium haptic, opens the Spaces sheet. | `BrowserMobilePhoneViewController.swift` 470-473, 3318-3323 | — | — | todo |
-| BR-14 | Tap New Tab: opens search for a new tab. | `BrowserMobilePhoneViewController.swift` 474-477 | — | — | todo |
+| BR-01 | The page fills the whole window, behind the status bar and the bottom bar. The engine gets the covered edges as insets (top and side safe area, bar height at the bottom), and small and large viewport units match the expanded and the collapsed bar, so fixed footers ride the bar. | `BrowserMobilePhoneViewController.swift` 735-756 | `ui/shell/BrowserWindow.kt`, `ui/shell/PageStage.kt` | apksim; viewport units need the Chromium engine | partial |
+| BR-02 | Status band: an opaque strip under the status bar takes the color of a header pinned to the page's top, else `theme-color`, else the page background. Status text is light over a dark band. | `BrowserMobilePhoneViewController.swift` 887-912 | `ui/shell/PageStage.kt`, `ui/shell/PageLook.kt` | apksim: `theme-color`; a pinned header not seen | partial |
+| BR-03 | Status text color while page content scrolls under the clock comes from a 32 px wide snapshot of the band area, taken at most every 0.12 s. | `BrowserMobilePhoneViewController.swift` 1144-1166 | `ui/shell/PageLook.kt` | —; the last picture decides instead of a live snapshot | partial |
+| BR-04 | The bar turns dark or light by the page background's luminance (dark under 0.179) with a 0.25 s cross dissolve. Before the page reports a background, a 32 px snapshot of the page under the bar decides 0.15 s later. | `BrowserMobilePhoneViewController.swift` 839-885, 979-998 | `ui/shell/PageLook.kt`, `ui/shell/BarView.kt` | apksim: by background; the snapshot not seen | partial |
+| BR-05 | For 0.6 s after a tab switch or after loading ends, the tab's last picture decides the bar and status colors instead of the engine's empty background. | `BrowserMobilePhoneViewController.swift` 29-32, 851-865 | `ui/shell/PageLook.kt`, `ui/shell/PageStage.kt`, `ui/shell/Swipes.kt` | — | partial |
+| BR-06 | Side insets (camera column on a foldable) are painted with the page's background or theme color. | `BrowserMobilePhoneViewController.swift` 140-143, 790-792, 891-895 | `ui/shell/PageLook.kt`, `ui/shell/PageStage.kt`, `ui/shell/Swipes.kt` | — | partial |
+| BR-07 | The bar slides down with page scrolling point for point until only the navigation inset strip is left; its controls fade by the same share. Scrolling moves it only while a finger tracks or a fling runs. | `BrowserMobilePhoneViewController.swift` 1192-1226 | `ui/shell/BarMotion.kt`, `ui/shell/BarView.kt` | apksim | done |
+| BR-08 | Reaching the top of the page expands the bar (0.09 s, controls 0.12 s). | `BrowserMobilePhoneViewController.swift` 1204-1207, 1267-1290 | `ui/shell/BarMotion.kt`, `ui/shell/BarView.kt` | apksim | done |
+| BR-09 | Let go with the bar part way down, it springs back up: critically damped, 0.18 s. After a fling it waits until the page stops plus 0.1 s. | `BrowserMobilePhoneViewController.swift` 1228-1265 | `ui/shell/BarMotion.kt` | — | partial |
+| BR-10 | A tap on the collapsed strip expands the bar. The recognizer works only while the bar is collapsed. | `BrowserMobilePhoneViewController.swift` 1292-1295 | `ui/shell/BarView.kt` | — | partial |
+| BR-11 | A site with Collapse Bottom Bar off keeps the bar expanded while scrolling. | `BrowserMobilePhoneViewController.swift` 1200-1203 | `ui/shell/BrowserWindow.kt`, `ui/shell/BarMotion.kt` | — | partial |
+| BR-12 | Tap the tab stack: opens the tab switcher. With no open tabs it opens search instead. | `BrowserMobilePhoneViewController.swift` 469, 2569-2577 | `ui/shell/BrowserWindow.kt`, `ui/shell/BarView.kt` | apksim | done |
+| BR-13 | Hold the tab stack 0.5 s: medium haptic, opens the Spaces sheet. | `BrowserMobilePhoneViewController.swift` 470-473, 3318-3323 | `ui/shell/BrowserWindow.kt` | apksim: the hold; the haptic not felt | partial |
+| BR-14 | Tap New Tab: opens search for a new tab. | `BrowserMobilePhoneViewController.swift` 474-477 | `ui/shell/BrowserWindow.kt`, `ui/shell/BarView.kt` | apksim | done |
 | BR-15 | Hold New Tab 0.5 s: medium haptic, starts the voice assistant. | `BrowserMobilePhoneViewController.swift` 478-481, 3189-3194 | `ui/ai/VoiceAssistantView.kt`, `ui/shell/BrowserWindow.kt` | apksim: the hold; the haptic not felt | partial |
-| BR-16 | Tap the page menu chevron: opens the page menu (only when tabs are restored and nothing else is open). It closes Find in Page first. | `BrowserMobilePhoneViewController.swift` 482, 1572-1575 | — | — | todo |
-| BR-17 | Hold the page menu chevron 0.5 s: medium haptic, opens the share sheet for the page. | `BrowserMobilePhoneViewController.swift` 483-486, 3182-3187 | — | — | todo |
-| BR-18 | The tab stack shows pictures of the last two tabs other than the current one; its accessibility value is the number of open tabs. | `BrowserMobilePhoneViewController.swift` 1000-1013 | — | — | todo |
-| BR-19 | On an `http` page the bar shows an insecure badge. | `BrowserMobilePhoneViewController.swift` 667 | — | — | todo |
-| BR-20 | The bar hides while Find in Page is up. | `BrowserMobilePhoneViewController.swift` 672, 1991 | — | — | todo |
-| BR-21 | Loading line on the bar's top edge follows page progress. The switcher, search and the page menu hide it. | `BrowserMobilePhoneViewController.swift` 107-109, 658-660 | — | — | todo |
-| BR-22 | Home: with no page open (no tab or `about:blank`) the app backdrop and the logo fill the screen, and the bar shows Spaces, New Tab and Settings. | `BrowserMobilePhoneViewController.swift` 1126-1140 | — | — | todo |
-| BR-23 | The home logo fades out in 0.15 s when search or a panel opens and returns in 0.25 s. A drag anywhere on the backdrop turns it. | `BrowserMobilePhoneViewController.swift` 100-106, 445-450 | — | — | todo |
-| BR-24 | Closing the last tab returns to the home; search opens over it. | `BrowserMobilePhoneViewController.swift` 2812-2823 | — | — | todo |
-| BR-25 | A page that opens a tab of its own flies into the tab stack: critically damped 0.25 s (vertical 0.18 s), over a card growing from 0.78 of the screen to full (0.42 s), the new page clearing out of black in 0.375 s. | `BrowserMobilePhoneViewController.swift` 2202-2264 | — | — | todo |
-| BR-26 | A tab opened in the background fans the stack's back card out from under the front one; the page stays. | `BrowserMobilePhoneViewController.swift` 396 | — | — | todo |
-| BR-27 | Share: the sheet carries the page URL only, for `http` and `https` pages. On a compact window it morphs from the control that opened it, on a wide one it is a popover at that control. | `BrowserMobilePhoneViewController.swift` 329-333, 3581-3598 | — | — | todo |
-| BR-28 | Copy Link puts the URL on the clipboard, gives a success haptic, closes the menu and shows the toast "Copied URL" above the bar. | `BrowserMobilePhoneViewController.swift` 1750-1758 | — | — | todo |
-| BR-29 | Find in Page works only in browsing mode on an eligible page and closes when the window goes inactive or any panel, search or the switcher opens. | `BrowserMobilePhoneViewController.swift` 3325-3328, 3456-3459 | — | — | todo |
-| BR-30 | Shortcut Ctrl+F (Cmd+F): Find in Page, taking priority over the system's own handling. | `BrowserMobilePhoneViewController.swift` 46-53 | — | — | todo |
-| BR-31 | Shortcut Ctrl+L (Cmd+L): opens search with the current address, replacing the page. | `BrowserMobilePhoneViewController.swift` 54-57, 3393-3397 | — | — | todo |
-| BR-32 | Shortcut Ctrl+T (Cmd+T): opens search for a new tab; closes the page menu first. | `BrowserMobilePhoneViewController.swift` 58-61, 3418-3421 | — | — | todo |
-| BR-33 | Shortcut Ctrl+W (Cmd+W): closes the current tab, in browsing mode only. | `BrowserMobilePhoneViewController.swift` 62-65, 3423-3427 | — | — | todo |
-| BR-34 | Shortcut Ctrl+R (Cmd+R): always reloads, never stops. | `BrowserMobilePhoneViewController.swift` 66-69, 3429 | — | — | todo |
-| BR-35 | Escape: closes the page menu or search, leaves the switcher for the current tab, or closes Find in Page. | `BrowserMobilePhoneViewController.swift` 70, 3431-3439 | — | — | todo |
-| BR-36 | A tab's picture is taken 0.6 s after loading ends, on leaving the tab, and when the window goes inactive. Width is 0.66 of the window. It is skipped while the page is shrunk into a card. | `BrowserMobilePhoneViewController.swift` 295, 649-656, 3456-3463, 4235-4251 | — | — | todo |
-| BR-37 | A tab switched to before its page loaded keeps its last picture over the page until loading ends, at most 3 s, then fades it in 0.15 s. | `BrowserMobilePhoneViewController.swift` 4200-4233 | — | — | todo |
-| BR-38 | The status bar is light over the switcher, search, home, a chat and the row of cards of a swipe. | `BrowserMobilePhoneViewController.swift` 80-91 | — | — | todo |
-| BR-39 | Bar geometry: New Tab 76 by 40 pt, round buttons 34, controls 12 pt from the bar's top. Height is 12 + 40 + the larger of 12 and the bottom inset minus 10; the collapsed strip is the larger of 12 and the bottom inset. | `BrowserMobilePhoneBarView.swift` 14-17, 204-209 | — | — | todo |
-| BR-40 | Tab stack: two cards 25.8 by 29.3 pt with 3.35 corners, turned 8.7 and -19.4 degrees, in a 76 by 64 pt touch area. | `BrowserMobilePhoneBarView.swift` 179, 282-289 | — | — | todo |
-| BR-41 | A stack card without a picture is blank and translucent, and the front one cuts the back one out. | `BrowserMobilePhoneBarView.swift` 291-299, 418-442 | — | — | todo |
-| BR-42 | A background tab fans out of the stack in 0.285 s. | `BrowserMobilePhoneBarView.swift` 356-376 | — | — | todo |
-| BR-43 | In landscape the bar's side controls move in by the side insets (left minus 24, right minus 8 pt). | `BrowserMobilePhoneBarView.swift` 168-180 | — | — | todo |
-| BR-44 | Bar controls stop taking taps once the bar is more than half collapsed. | `BrowserMobilePhoneBarView.swift` 240-248 | — | — | todo |
-| BR-45 | Press feedback on the bar: New Tab scales to 0.95 in 0.1 s, round buttons to 0.92 in 0.1 s, the tab stack to 0.85 in 0.3 s. | `BrowserMobilePhoneBarView.swift` 129-135 | — | — | todo |
-| BR-46 | The insecure badge is an 18.7 pt slashed lock on the page menu chevron. | `BrowserMobilePhoneBarView.swift` 93-109, 267-269 | — | — | todo |
-| BR-47 | On the home and in the switcher the left button is Spaces and the right one Settings (gear). | `BrowserMobilePhoneBarView.swift` 111-125 | — | — | todo |
-| BR-48 | The bar keeps its material over the grid switcher and drops it over the cards. | `BrowserMobilePhoneBarView.swift` 219-231 | — | — | todo |
-| BR-49 | A collapsing bar comes back only after 7 pt of scrolling the other way; repeated reports of the same offset move nothing. | `BrowserMobileBarScrolling.swift` 10, 23-40 | — | — | todo |
-| BR-50 | Holding a control gives a light haptic after 0.12 s; a quick tap gives none. Release returns it in 0.1 s. | `BrowserMobilePressFeedback.swift` 12-14, 57-87 | — | — | todo |
-| BR-51 | A toast is a blue tile 49 pt high with 14 pt corners, its center 49 pt above the bar. It pops in on a 0.3 s spring (bounce 0.25), stays 2.8 s and leaves in 0.12 s; a newer one replaces it. | `BrowserMobileToast.swift` 7-11, 53-81 | — | — | todo |
+| BR-16 | Tap the page menu chevron: opens the page menu (only when tabs are restored and nothing else is open). It closes Find in Page first. | `BrowserMobilePhoneViewController.swift` 482, 1572-1575 | `ui/shell/BrowserWindow.kt`, `ui/shell/BarView.kt` | apksim | done |
+| BR-17 | Hold the page menu chevron 0.5 s: medium haptic, opens the share sheet for the page. | `BrowserMobilePhoneViewController.swift` 483-486, 3182-3187 | `ui/shell/BrowserWindow.kt`, `ui/shell/PageMenus.kt` | apksim: the share intent goes out; it has no share sheet | partial |
+| BR-18 | The tab stack shows pictures of the last two tabs other than the current one; its accessibility value is the number of open tabs. | `BrowserMobilePhoneViewController.swift` 1000-1013 | `ui/shell/BrowserWindow.kt`, `ui/shell/BarView.kt` | apksim | done |
+| BR-19 | On an `http` page the bar shows an insecure badge. | `BrowserMobilePhoneViewController.swift` 667 | `ui/shell/BarView.kt` | apksim | done |
+| BR-20 | The bar hides while Find in Page is up. | `BrowserMobilePhoneViewController.swift` 672, 1991 | `ui/shell/BrowserWindow.kt` | apksim | done |
+| BR-21 | Loading line on the bar's top edge follows page progress. The switcher, search and the page menu hide it. | `BrowserMobilePhoneViewController.swift` 107-109, 658-660 | `ui/shell/LoadingLine.kt` | apksim | done |
+| BR-22 | Home: with no page open (no tab or `about:blank`) the app backdrop and the logo fill the screen, and the bar shows Spaces, New Tab and Settings. | `BrowserMobilePhoneViewController.swift` 1126-1140 | `ui/shell/BrowserWindow.kt`, `ui/shell/BarView.kt` | apksim | done |
+| BR-23 | The home logo fades out in 0.15 s when search or a panel opens and returns in 0.25 s. A drag anywhere on the backdrop turns it. | `BrowserMobilePhoneViewController.swift` 100-106, 445-450 | `ui/shell/BrowserWindow.kt`, `ui/shell/HomeLogo.kt` | apksim | done |
+| BR-24 | Closing the last tab returns to the home; search opens over it. | `BrowserMobilePhoneViewController.swift` 2812-2823 | `ui/shell/BrowserWindow.kt` | — | partial |
+| BR-25 | A page that opens a tab of its own flies into the tab stack: critically damped 0.25 s (vertical 0.18 s), over a card growing from 0.78 of the screen to full (0.42 s), the new page clearing out of black in 0.375 s. | `BrowserMobilePhoneViewController.swift` 2202-2264 | `ui/shell/Flights.kt` | apksim | done |
+| BR-26 | A tab opened in the background fans the stack's back card out from under the front one; the page stays. | `BrowserMobilePhoneViewController.swift` 396 | `ui/shell/TabStackView.kt` | — | partial |
+| BR-27 | Share: the sheet carries the page URL only, for `http` and `https` pages. On a compact window it morphs from the control that opened it, on a wide one it is a popover at that control. | `BrowserMobilePhoneViewController.swift` 329-333, 3581-3598 | `ui/shell/PageMenus.kt` | apksim: the intent; the share sheet is the system's | partial |
+| BR-28 | Copy Link puts the URL on the clipboard, gives a success haptic, closes the menu and shows the toast "Copied URL" above the bar. | `BrowserMobilePhoneViewController.swift` 1750-1758 | `ui/shell/PageMenus.kt`, `ui/shell/Toasts.kt` | — | partial |
+| BR-29 | Find in Page works only in browsing mode on an eligible page and closes when the window goes inactive or any panel, search or the switcher opens. | `BrowserMobilePhoneViewController.swift` 3325-3328, 3456-3459 | `ui/shell/BrowserWindow.kt`, `ui/search/FindBar.kt` | apksim, gallery | done |
+| BR-30 | Shortcut Ctrl+F (Cmd+F): Find in Page, taking priority over the system's own handling. | `BrowserMobilePhoneViewController.swift` 46-53 | `ui/shell/BrowserWindow.kt` | apksim, gallery | done |
+| BR-31 | Shortcut Ctrl+L (Cmd+L): opens search with the current address, replacing the page. | `BrowserMobilePhoneViewController.swift` 54-57, 3393-3397 | `ui/shell/BrowserWindow.kt` | apksim, gallery | done |
+| BR-32 | Shortcut Ctrl+T (Cmd+T): opens search for a new tab; closes the page menu first. | `BrowserMobilePhoneViewController.swift` 58-61, 3418-3421 | `ui/shell/BrowserWindow.kt` | apksim, gallery | done |
+| BR-33 | Shortcut Ctrl+W (Cmd+W): closes the current tab, in browsing mode only. | `BrowserMobilePhoneViewController.swift` 62-65, 3423-3427 | `ui/shell/BrowserWindow.kt` | apksim, gallery | done |
+| BR-34 | Shortcut Ctrl+R (Cmd+R): always reloads, never stops. | `BrowserMobilePhoneViewController.swift` 66-69, 3429 | `ui/shell/BrowserWindow.kt` | — | partial |
+| BR-35 | Escape: closes the page menu or search, leaves the switcher for the current tab, or closes Find in Page. | `BrowserMobilePhoneViewController.swift` 70, 3431-3439 | `ui/shell/BrowserWindow.kt`, `ui/kit/Window.kt` | apksim: search and Find; the menu and the switcher not tried | partial |
+| BR-36 | A tab's picture is taken 0.6 s after loading ends, on leaving the tab, and when the window goes inactive. Width is 0.66 of the window. It is skipped while the page is shrunk into a card. | `BrowserMobilePhoneViewController.swift` 295, 649-656, 3456-3463, 4235-4251 | `ui/shell/BrowserWindow.kt` | apksim | done |
+| BR-37 | A tab switched to before its page loaded keeps its last picture over the page until loading ends, at most 3 s, then fades it in 0.15 s. | `BrowserMobilePhoneViewController.swift` 4200-4233 | `ui/shell/PageLook.kt`, `ui/shell/PageStage.kt`, `ui/shell/Swipes.kt` | — | partial |
+| BR-38 | The status bar is light over the switcher, search, home, a chat and the row of cards of a swipe. | `BrowserMobilePhoneViewController.swift` 80-91 | `ui/shell/PageLook.kt` | apksim | partial |
+| BR-39 | Bar geometry: New Tab 76 by 40 pt, round buttons 34, controls 12 pt from the bar's top. Height is 12 + 40 + the larger of 12 and the bottom inset minus 10; the collapsed strip is the larger of 12 and the bottom inset. | `BrowserMobilePhoneBarView.swift` 14-17, 204-209 | `ui/shell/BarView.kt`, `ui/shell/TabStackView.kt` | apksim | done |
+| BR-40 | Tab stack: two cards 25.8 by 29.3 pt with 3.35 corners, turned 8.7 and -19.4 degrees, in a 76 by 64 pt touch area. | `BrowserMobilePhoneBarView.swift` 179, 282-289 | `ui/shell/BarView.kt`, `ui/shell/TabStackView.kt` | apksim | done |
+| BR-41 | A stack card without a picture is blank and translucent, and the front one cuts the back one out. | `BrowserMobilePhoneBarView.swift` 291-299, 418-442 | `ui/shell/TabStackView.kt`, `ui/shell/BarView.kt` | apksim | done |
+| BR-42 | A background tab fans out of the stack in 0.285 s. | `BrowserMobilePhoneBarView.swift` 356-376 | `ui/shell/TabStackView.kt` | — | partial |
+| BR-43 | In landscape the bar's side controls move in by the side insets (left minus 24, right minus 8 pt). | `BrowserMobilePhoneBarView.swift` 168-180 | `ui/shell/TabStackView.kt`, `ui/shell/BarView.kt` | apksim | done |
+| BR-44 | Bar controls stop taking taps once the bar is more than half collapsed. | `BrowserMobilePhoneBarView.swift` 240-248 | `ui/shell/BarView.kt` | — | partial |
+| BR-45 | Press feedback on the bar: New Tab scales to 0.95 in 0.1 s, round buttons to 0.92 in 0.1 s, the tab stack to 0.85 in 0.3 s. | `BrowserMobilePhoneBarView.swift` 129-135 | `ui/shell/BarView.kt` | —; the feel needs a device | partial |
+| BR-46 | The insecure badge is an 18.7 pt slashed lock on the page menu chevron. | `BrowserMobilePhoneBarView.swift` 93-109, 267-269 | `ui/shell/BarView.kt` | apksim | done |
+| BR-47 | On the home and in the switcher the left button is Spaces and the right one Settings (gear). | `BrowserMobilePhoneBarView.swift` 111-125 | `ui/shell/BrowserWindow.kt`, `ui/shell/BarView.kt` | apksim | done |
+| BR-48 | The bar keeps its material over the grid switcher and drops it over the cards. | `BrowserMobilePhoneBarView.swift` 219-231 | `ui/shell/BarView.kt`, `ui/shell/Switching.kt` | apksim | done |
+| BR-49 | A collapsing bar comes back only after 7 pt of scrolling the other way; repeated reports of the same offset move nothing. | `BrowserMobileBarScrolling.swift` 10, 23-40 | `ui/shell/BarScrolling.kt` | unit test, apksim | done |
+| BR-50 | Holding a control gives a light haptic after 0.12 s; a quick tap gives none. Release returns it in 0.1 s. | `BrowserMobilePressFeedback.swift` 12-14, 57-87 | `ui/shell/BarView.kt` | —; the feel needs a device | partial |
+| BR-51 | A toast is a blue tile 49 pt high with 14 pt corners, its center 49 pt above the bar. It pops in on a 0.3 s spring (bounce 0.25), stays 2.8 s and leaves in 0.12 s; a newer one replaces it. | `BrowserMobileToast.swift` 7-11, 53-81 | `ui/shell/Toasts.kt` | apksim, gallery | done |
 | BR-52 | App backdrop behind the home and the switcher: a dark blue gradient of six stops with a warm glow from the right edge at 0.54 of the height. | `BrowserMobileAppBackdrop.swift` 13-25, 40-66 | `ui/switcher/AppBackdrop.kt` | apksim | done |
 | BR-53 | Site icons: the loaded page's declared icons, square ones near 64 px first, SVG last, tried in order until one decodes; other tabs get the site's `/favicon.ico`. Kept at 96 px per host, `www.` ignored. | `BrowserMobileFavicons.swift` 12, 42-59, 141-187 | `ui/switcher/Favicons.kt` | apksim | done |
 | BR-54 | An icon too dark for the dark interface sits on a light rounded plate; a blank icon is refused. | `BrowserMobileFavicons.swift` 61-70, 104-131 | `ui/switcher/Favicons.kt` | apksim: icons; the plate not seen | partial |
-| BR-55 | Home logo: a touch lifts it to 1.2 of its size with a shadow and a medium haptic; one finger drags it. | `BrowserMobileHomeLogo.swift` 21, 55-74, 115-129, 159-174 | — | — | todo |
-| BR-56 | Home logo: two fingers scale it from 0.5 to 2.5 and turn it. | `BrowserMobileHomeLogo.swift` 131-157 | — | — | todo |
-| BR-57 | Home logo: let go, it springs back in 0.55 s with 0.3 bounce and a light haptic. | `BrowserMobileHomeLogo.swift` 176-193 | — | — | todo |
-| BR-58 | Home logo: a finger moving across the backdrop turns it like a wheel of 50 pt radius. Let go faster than 0.3 rad/s it coasts and slows to the next upright turn, otherwise it rolls back. Its light stays put on the screen. | `BrowserMobileHomeLogo.swift` 14-29, 90-109, 204-260 | — | — | todo |
-| BR-59 | Loading line: 2 pt high, blue head trailing through violet to lilac over 400 pt, a haze 14 pt above and 6 below and a bloom at the head. It starts at 5 percent and its head follows progress critically damped (13 per second). | `BrowserMobileLoadingLine.swift` 5-41, 94-120 | — | — | todo |
-| BR-60 | Loading line end: once the page is loaded and the head passes 0.93 of the width it melts away from the left in 0.72 s and fades in the last 0.25 s. | `BrowserMobileLoadingLine.swift` 22-27, 80-88 | — | — | todo |
+| BR-55 | Home logo: a touch lifts it to 1.2 of its size with a shadow and a medium haptic; one finger drags it. | `BrowserMobileHomeLogo.swift` 21, 55-74, 115-129, 159-174 | `ui/shell/HomeLogo.kt` | unit test, apksim; haptics not felt | done |
+| BR-56 | Home logo: two fingers scale it from 0.5 to 2.5 and turn it. | `BrowserMobileHomeLogo.swift` 131-157 | `ui/shell/HomeLogo.kt` | — | partial |
+| BR-57 | Home logo: let go, it springs back in 0.55 s with 0.3 bounce and a light haptic. | `BrowserMobileHomeLogo.swift` 176-193 | `ui/shell/HomeLogo.kt` | unit test, apksim; haptics not felt | done |
+| BR-58 | Home logo: a finger moving across the backdrop turns it like a wheel of 50 pt radius. Let go faster than 0.3 rad/s it coasts and slows to the next upright turn, otherwise it rolls back. Its light stays put on the screen. | `BrowserMobileHomeLogo.swift` 14-29, 90-109, 204-260 | `ui/shell/HomeLogo.kt` | unit test, apksim; haptics not felt | done |
+| BR-59 | Loading line: 2 pt high, blue head trailing through violet to lilac over 400 pt, a haze 14 pt above and 6 below and a bloom at the head. It starts at 5 percent and its head follows progress critically damped (13 per second). | `BrowserMobileLoadingLine.swift` 5-41, 94-120 | `ui/shell/LoadingLine.kt` | apksim | done |
+| BR-60 | Loading line end: once the page is loaded and the head passes 0.93 of the width it melts away from the left in 0.72 s and fades in the last 0.25 s. | `BrowserMobileLoadingLine.swift` 22-27, 80-88 | `ui/shell/LoadingLine.kt` | — | partial |
 | BR-61 | Adaptive Dark Mode: with it on and the system dark, sites without a dark theme are recolored before they draw, except excluded hosts. Open pages follow the switch and the system's appearance at once. | `BrowserSiteDarkMode.swift` 12-118 | — | — | todo |
-| BR-62 | Status band: while the page is scrolled, a light blur under the clock replaces the solid band as it slides off. | `BrowserMobileBackdrop.swift` 94-158 | — | — | todo |
-| BR-63 | Bar material: a thin blur with a white wash in light mode (0.38 at the top to 0.2 at the bottom) and a hairline of 0.1 opacity. It turns into dark glass as a panel opens. | `BrowserMobileBackdrop.swift` 167-230, 322-363 | — | — | todo |
-| BR-64 | Pull to refresh: a 26 pt ring appears after 90 pt of stretch and the page reloads when released past 150 pt. It reloads after the page springs back (0.5 s, no bounce). | `BrowserPullToRefresh.swift` 19-21, 69-72, 93-140 | — | — | todo |
-| BR-65 | The refresh ring fills to 85 percent, spins once per 0.9 s, sits 21 pt under the safe area and is gray on light pages, white on dark ones. | `BrowserPullToRefresh.swift` 74-91, 143-181 | — | — | todo |
-| BR-66 | Pulling past the top follows a softer rubber band than the system's (dimension 850). It can be caught mid-return. | `BrowserPullToRefresh.swift` 57-67, 95-108 | — | — | todo |
-| BR-67 | Long press on a link shows a live preview of its page and a menu titled with the address without http, https and www. | `BrowserWebKitEngine.swift` 60-93, 2067-2143 | — | — | todo |
-| BR-68 | Tapping the link preview opens the link in the same tab. | `BrowserWebKitEngine.swift` 2124-2131 | — | — | todo |
-| BR-69 | Link menu: Open Link, in the same tab. | `BrowserWebKitEngine.swift` 2091-2093 | — | — | todo |
-| BR-70 | Link menu: Open in New Tab. The preview's page becomes the tab, so it does not load twice. | `BrowserWebKitEngine.swift` 2094-2097, 961-974, 1392-1403 | — | — | todo |
-| BR-71 | Link menu: Open in Background Tab. The page loads when the tab is first shown. | `BrowserWebKitEngine.swift` 2098-2101, 476-504; `BrowserMobileWorkspace.swift` 312-341 | `BrowserWorkspace.kt` | unit test | partial |
-| BR-72 | Link menu: Copy Link. | `BrowserWebKitEngine.swift` 2102-2104 | — | — | todo |
-| BR-73 | Link menu: Share Link opens the share sheet. | `BrowserWebKitEngine.swift` 2105-2118 | — | — | todo |
-| BR-74 | Long press on anything else shows the engine's own menu: image save and copy, text selection actions. Android needs its own for images. | `BrowserWebKitEngine.swift` 2072-2077 | — | — | todo |
-| BR-75 | The engine's edge swipes go back and forward in history with the page's picture. Android gives back to system Back; forward stays in the page menu. | `BrowserWebKitEngine.swift` 1362 | — | — | todo |
+| BR-62 | Status band: while the page is scrolled, a light blur under the clock replaces the solid band as it slides off. | `BrowserMobileBackdrop.swift` 94-158 | `ui/shell/PageStage.kt` | —; the band stays solid | todo |
+| BR-63 | Bar material: a thin blur with a white wash in light mode (0.38 at the top to 0.2 at the bottom) and a hairline of 0.1 opacity. It turns into dark glass as a panel opens. | `BrowserMobileBackdrop.swift` 167-230, 322-363 | `ui/shell/BarView.kt`, `ui/shell/PanelSurface.kt` | apksim | done |
+| BR-64 | Pull to refresh: a 26 pt ring appears after 90 pt of stretch and the page reloads when released past 150 pt. It reloads after the page springs back (0.5 s, no bounce). | `BrowserPullToRefresh.swift` 19-21, 69-72, 93-140 | `ui/shell/PullToRefresh.kt` | apksim | done |
+| BR-65 | The refresh ring fills to 85 percent, spins once per 0.9 s, sits 21 pt under the safe area and is gray on light pages, white on dark ones. | `BrowserPullToRefresh.swift` 74-91, 143-181 | `ui/shell/PullToRefresh.kt` | apksim | done |
+| BR-66 | Pulling past the top follows a softer rubber band than the system's (dimension 850). It can be caught mid-return. | `BrowserPullToRefresh.swift` 57-67, 95-108 | `ui/shell/PullToRefresh.kt` | — | partial |
+| BR-67 | Long press on a link shows a live preview of its page and a menu titled with the address without http, https and www. | `BrowserWebKitEngine.swift` 60-93, 2067-2143 | `ui/shell/PageMenus.kt` | apksim: the menu; no live preview of the page | partial |
+| BR-68 | Tapping the link preview opens the link in the same tab. | `BrowserWebKitEngine.swift` 2124-2131 | — | no live preview | todo |
+| BR-69 | Link menu: Open Link, in the same tab. | `BrowserWebKitEngine.swift` 2091-2093 | `ui/shell/PageMenus.kt` | apksim | done |
+| BR-70 | Link menu: Open in New Tab. The preview's page becomes the tab, so it does not load twice. | `BrowserWebKitEngine.swift` 2094-2097, 961-974, 1392-1403 | `ui/shell/PageMenus.kt` | —; loads anew without a preview | partial |
+| BR-71 | Link menu: Open in Background Tab. The page loads when the tab is first shown. | `BrowserWebKitEngine.swift` 2098-2101, 476-504; `BrowserMobileWorkspace.swift` 312-341 | `ui/shell/PageMenus.kt`, `BrowserWorkspace.kt` | unit test | partial |
+| BR-72 | Link menu: Copy Link. | `BrowserWebKitEngine.swift` 2102-2104 | `ui/shell/PageMenus.kt`, `ui/shell/Toasts.kt` | — | partial |
+| BR-73 | Link menu: Share Link opens the share sheet. | `BrowserWebKitEngine.swift` 2105-2118 | `ui/shell/PageMenus.kt` | apksim: the intent; the share sheet is the system's | partial |
+| BR-74 | Long press on anything else shows the engine's own menu: image save and copy, text selection actions. Android needs its own for images. | `BrowserWebKitEngine.swift` 2072-2077 | `ui/shell/PageMenus.kt` | — | partial |
+| BR-75 | The engine's edge swipes go back and forward in history with the page's picture. Android gives back to system Back; forward stays in the page menu. | `BrowserWebKitEngine.swift` 1362 | `ui/shell/WindowBack.kt` | apksim: Back; the progress of the gesture not seen | partial |
 | BR-76 | The browser opens http and https addresses and `about:blank`. Any other address shows "This address is not supported. Enter an http or https address." | `BrowserWebKitEngine.swift` 417-435, 1417-1424 | — | — | todo |
-| BR-77 | A page that opens a window (`window.open`, `target=_blank`) gets a tab with the opener kept. Closing itself closes the tab without archiving. | `BrowserWebKitEngine.swift` 925-939, 2042-2063; `BrowserMobileWorkspace.swift` 1187-1229, 1268-1278 | `BrowserWorkspace.kt` | unit test | partial |
+| BR-77 | A page that opens a window (`window.open`, `target=_blank`) gets a tab with the opener kept. Closing itself closes the tab without archiving. | `BrowserWebKitEngine.swift` 925-939, 2042-2063; `BrowserMobileWorkspace.swift` 1187-1229, 1268-1278 | `ui/shell/BrowserWindow.kt`, `BrowserWorkspace.kt` | unit test, apksim | done |
 | BR-78 | With Pop-ups blocking on, pages may open windows only from a tap. | `BrowserWebKitEngine.swift` 331-341, 1340-1341 | — | — | todo |
 | BR-79 | Find on Page opens with the last searched text, shared by regular tabs. Text searched in a private tab is not kept. | `BrowserWebKitEngine.swift` 797-834, 1156-1160 | — | — | todo |
 | BR-80 | Find on Page is off while the page loads, on an error, or under a page dialog. It closes on a tab change and on navigation, but not on a jump within the page. | `BrowserWebKitEngine.swift` 784-793, 1430-1436 | — | — | todo |
 | BR-81 | Page Zoom scales the text, not the layout, and lasts while the tab stays loaded, across its navigations. | `BrowserWebKitEngine.swift` 641-651, 1187-1196 | — | — | todo |
 | BR-82 | Desktop sites send a macOS Safari user agent, mobile ones an iPhone Safari one with the system's version. Android sends Chrome's. | `BrowserWebKitEngine.swift` 1639-1655, 1705-1723 | — | — | todo |
-| BR-83 | The tab remembers its desktop or mobile choice while open. Switching reloads from the network. | `BrowserWebKitEngine.swift` 653-661, 1667-1685 | — | — | todo |
+| BR-83 | The tab remembers its desktop or mobile choice while open. Switching reloads from the network. | `BrowserWebKitEngine.swift` 653-661, 1667-1685 | `WebPage.kt`, `ui/search/PageCommands.kt` | — | partial |
 | BR-84 | The Chrome Web Store always loads as a desktop site. | `BrowserWebKitEngine.swift` 1639-1641 | — | — | todo |
 | BR-85 | With HTTPS Only on, a page that does not answer over HTTPS fails instead of falling back to HTTP. localhost, 127.0.0.1 and [::1] are exempt. | `BrowserWebKitEngine.swift` 1710-1717 | — | — | todo |
 | BR-86 | The progress never goes back during one load. | `BrowserWebKitEngine.swift` 1486-1488 | — | — | todo |
@@ -265,18 +265,18 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 
 | ID | Feature | iOS source | Android source | Checked | Status |
 | --- | --- | --- | --- | --- | --- |
-| MV-01 | Swipe the bar right: previous tab in switcher order. The page follows on a critically damped spring (angular frequency 14) and past 52 pt snaps with a light haptic into a row of cards (0.3 s). | `BrowserMobilePhoneViewController.swift` 3701-3702, 3729-3732, 3847-3853, 4358-4400 | — | — | todo |
-| MV-02 | Swipe the bar left: next tab, whose card comes in from the right. On the newest tab the page only rubber-bands. | `BrowserMobilePhoneViewController.swift` 4009-4024, 4060-4065, 4329-4352 | — | — | todo |
-| MV-03 | The bar swipe lands past 0.3 of the width or faster than 400 pt/s: 0.2 s spring. Otherwise it springs back in 0.32 s (0.28 s, bounce 0.1, with no tab that way). | `BrowserMobilePhoneViewController.swift` 4109-4112, 4130-4145 | — | — | todo |
-| MV-04 | A sideways swipe does not reorder tabs. The tab left behind keeps its place in the row. | `BrowserMobilePhoneViewController.swift` 4188-4196 | — | — | todo |
-| MV-05 | Swipe up from the tab stack: the previous tab's card comes out of the stack at up to 0.4 of the screen width while the page shrinks (380 pt of travel). Let go past 40 pt without heading down, it lands on that tab. | `BrowserMobilePhoneViewController.swift` 3716-3728, 4113-4117, 4489-4543 | — | — | todo |
-| MV-06 | Swipe in from the left edge on a page with no history closes the tab and moves to the previous one. The page follows 0.11 of the finger up to 76 pt, then snaps into the row with a light haptic (0.25 s). On Android this conflicts with system Back: Back takes the left edge, so the closing gesture moves elsewhere (bar). | `BrowserMobilePhoneViewController.swift` 3703-3708, 3804-3817, 3825-3845 | — | — | todo |
-| MV-07 | That edge swipe lands only past half of the width, and not when flicked back faster than 300 pt/s. | `BrowserMobilePhoneViewController.swift` 4080-4084 | — | — | todo |
-| MV-08 | The only tab closes the same way onto the home. The oldest of several tabs ignores the edge swipe. | `BrowserMobilePhoneViewController.swift` 4073-4078, 4163-4166 | — | — | todo |
-| MV-09 | Swipe in from the right edge on a page with nothing ahead brings back the tab the left-edge swipe closed, while its neighbor still shows. Works repeatedly, last closed first. | `BrowserMobilePhoneViewController.swift` 278-280, 3819-3823, 4181-4187 | — | — | todo |
-| MV-10 | A closed tab brought back takes its last picture with it. | `BrowserMobilePhoneViewController.swift` 4172-4186 | — | — | todo |
-| MV-11 | Row cards: top 62 pt, 20 pt above the bar, 30 pt apart, 34 pt corners. | `BrowserMobilePhoneViewController.swift` 3709-3714, 4402-4420 | — | — | todo |
-| MV-12 | The bar and status colors change to the incoming tab's when the finger lifts. | `BrowserMobilePhoneViewController.swift` 4124-4129 | — | — | todo |
+| MV-01 | Swipe the bar right: previous tab in switcher order. The page follows on a critically damped spring (angular frequency 14) and past 52 pt snaps with a light haptic into a row of cards (0.3 s). | `BrowserMobilePhoneViewController.swift` 3701-3702, 3729-3732, 3847-3853, 4358-4400 | `ui/shell/TabSwipe.kt`, `ui/shell/Swipes.kt` | unit test, apksim | done |
+| MV-02 | Swipe the bar left: next tab, whose card comes in from the right. On the newest tab the page only rubber-bands. | `BrowserMobilePhoneViewController.swift` 4009-4024, 4060-4065, 4329-4352 | `ui/shell/TabSwipe.kt`, `ui/shell/Swipes.kt` | unit test, apksim | done |
+| MV-03 | The bar swipe lands past 0.3 of the width or faster than 400 pt/s: 0.2 s spring. Otherwise it springs back in 0.32 s (0.28 s, bounce 0.1, with no tab that way). | `BrowserMobilePhoneViewController.swift` 4109-4112, 4130-4145 | `ui/shell/TabSwipe.kt`, `ui/shell/Swipes.kt` | unit test, apksim | done |
+| MV-04 | A sideways swipe does not reorder tabs. The tab left behind keeps its place in the row. | `BrowserMobilePhoneViewController.swift` 4188-4196 | `ui/shell/Swipes.kt` | — | partial |
+| MV-05 | Swipe up from the tab stack: the previous tab's card comes out of the stack at up to 0.4 of the screen width while the page shrinks (380 pt of travel). Let go past 40 pt without heading down, it lands on that tab. | `BrowserMobilePhoneViewController.swift` 3716-3728, 4113-4117, 4489-4543 | `ui/shell/TabSwipe.kt`, `ui/shell/Swipes.kt` | unit test, apksim | done |
+| MV-06 | Swipe in from the left edge on a page with no history closes the tab and moves to the previous one. The page follows 0.11 of the finger up to 76 pt, then snaps into the row with a light haptic (0.25 s). On Android this conflicts with system Back: Back takes the left edge, so the closing gesture moves elsewhere (bar). | `BrowserMobilePhoneViewController.swift` 3703-3708, 3804-3817, 3825-3845 | `ui/shell/WindowBack.kt`, `ui/shell/Swipes.kt` | apksim: Back closes a tab a link opened; the progress of the gesture not seen | partial |
+| MV-07 | That edge swipe lands only past half of the width, and not when flicked back faster than 300 pt/s. | `BrowserMobilePhoneViewController.swift` 4080-4084 | `ui/shell/WindowBack.kt`, `ui/shell/Swipes.kt` | apksim: Back closes a tab a link opened; the progress of the gesture not seen | partial |
+| MV-08 | The only tab closes the same way onto the home. The oldest of several tabs ignores the edge swipe. | `BrowserMobilePhoneViewController.swift` 4073-4078, 4163-4166 | `ui/shell/WindowBack.kt` | —; the only tab stays and Back leaves the app | n/a: Back |
+| MV-09 | Swipe in from the right edge on a page with nothing ahead brings back the tab the left-edge swipe closed, while its neighbor still shows. Works repeatedly, last closed first. | `BrowserMobilePhoneViewController.swift` 278-280, 3819-3823, 4181-4187 | — | the right edge is Back's too; closed tabs come back from the toast and the archive | n/a: Back |
+| MV-10 | A closed tab brought back takes its last picture with it. | `BrowserMobilePhoneViewController.swift` 4172-4186 | — | the right edge is Back's too; closed tabs come back from the toast and the archive | n/a: Back |
+| MV-11 | Row cards: top 62 pt, 20 pt above the bar, 30 pt apart, 34 pt corners. | `BrowserMobilePhoneViewController.swift` 3709-3714, 4402-4420 | `ui/shell/TabSwipe.kt`, `ui/shell/Cards.kt` | apksim | done |
+| MV-12 | The bar and status colors change to the incoming tab's when the finger lifts. | `BrowserMobilePhoneViewController.swift` 4124-4129 | `ui/shell/Swipes.kt` | — | partial |
 | MV-13 | Closing the current tab selects the most recently used other tab, else the one at its place. | `BrowserMobileWorkspace.swift` 996-1000, 1170-1176 | `BrowserWorkspace.kt` | unit test | partial |
 
 ## Spaces
@@ -522,26 +522,26 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 
 | ID | Feature | iOS source | Android source | Checked | Status |
 | --- | --- | --- | --- | --- | --- |
-| DI-01 | JavaScript alert: titled with the site's origin, OK. | `BrowserMobileJavaScriptDialogPresenter.swift` 47-104 | — | — | todo |
-| DI-02 | JavaScript confirm: Cancel and OK. | `BrowserMobileJavaScriptDialogPresenter.swift` 79-91 | — | — | todo |
-| DI-03 | JavaScript prompt: a text field with the page's default text, no autocorrect, Cancel and OK. | `BrowserMobileJavaScriptDialogPresenter.swift` 70-83 | — | — | todo |
-| DI-04 | A page dialog that cannot show (hidden window, another sheet open) is answered Cancel at once, so the page never hangs. | `BrowserMobileJavaScriptDialogPresenter.swift` 57-65 | — | — | todo |
-| DI-05 | Changing the tab or the page closes its dialog. | `BrowserMobileJavaScriptDialogPresenter.swift` 31-56, 106-137 | — | — | todo |
-| DI-06 | HTTP sign-in: the origin as title, "Authentication required", the realm (control and direction characters removed, 200 characters at most), Username, Password, Cancel, Sign In. | `BrowserMobileHTTPAuthenticationPresenter.swift` 77-170 | — | — | todo |
-| DI-07 | After a wrong HTTP password: "The username or password was not accepted. Try again." | `BrowserMobileHTTPAuthenticationPresenter.swift` 120-122 | — | — | todo |
-| DI-08 | HTTP sign-in fields offer saved passwords and turn off autocorrect and smart quotes. They are emptied when the dialog closes. | `BrowserMobileHTTPAuthenticationPresenter.swift` 129-149, 178 | — | — | todo |
+| DI-01 | JavaScript alert: titled with the site's origin, OK. | `BrowserMobileJavaScriptDialogPresenter.swift` 47-104 | `ui/shell/Prompts.kt` | apksim | done |
+| DI-02 | JavaScript confirm: Cancel and OK. | `BrowserMobileJavaScriptDialogPresenter.swift` 79-91 | `ui/shell/Prompts.kt` | apksim | done |
+| DI-03 | JavaScript prompt: a text field with the page's default text, no autocorrect, Cancel and OK. | `BrowserMobileJavaScriptDialogPresenter.swift` 70-83 | `ui/shell/Prompts.kt` | apksim | done |
+| DI-04 | A page dialog that cannot show (hidden window, another sheet open) is answered Cancel at once, so the page never hangs. | `BrowserMobileJavaScriptDialogPresenter.swift` 57-65 | `ui/shell/Prompts.kt` | — | partial |
+| DI-05 | Changing the tab or the page closes its dialog. | `BrowserMobileJavaScriptDialogPresenter.swift` 31-56, 106-137 | `ui/shell/Prompts.kt` | — | partial |
+| DI-06 | HTTP sign-in: the origin as title, "Authentication required", the realm (control and direction characters removed, 200 characters at most), Username, Password, Cancel, Sign In. | `BrowserMobileHTTPAuthenticationPresenter.swift` 77-170 | `ui/shell/Prompts.kt` | apksim | done |
+| DI-07 | After a wrong HTTP password: "The username or password was not accepted. Try again." | `BrowserMobileHTTPAuthenticationPresenter.swift` 120-122 | `ui/shell/Prompts.kt` | — | partial |
+| DI-08 | HTTP sign-in fields offer saved passwords and turn off autocorrect and smart quotes. They are emptied when the dialog closes. | `BrowserMobileHTTPAuthenticationPresenter.swift` 129-149, 178 | `ui/shell/Prompts.kt` | — | partial |
 | DI-09 | The HTTP password goes to the server only if the same window still shows the same page. | `BrowserMobileHTTPAuthenticationPresenter.swift` 187-193 | — | — | todo |
 | DI-10 | HTTP sign-in works for Basic only, not for proxies, and is not saved between launches. | `BrowserWebKitEngine.swift` 371-388, 1242 | — | — | todo |
-| DI-11 | Page dialogs come one at a time and only from the page in front, once it has drawn. | `BrowserWebKitEngine.swift` 848-868 | — | — | todo |
-| DI-12 | A page's file field offers the photo library, the camera and files, one or many. It is the engine's own sheet; Android uses the system pickers and a camera intent. | `BrowserWebKitEngine.swift` 1997-2144; `OpenArciOS-Info.plist` 78-79 | — | — | todo |
+| DI-11 | Page dialogs come one at a time and only from the page in front, once it has drawn. | `BrowserWebKitEngine.swift` 848-868 | `ui/shell/Prompts.kt` | — | partial |
+| DI-12 | A page's file field offers the photo library, the camera and files, one or many. It is the engine's own sheet; Android uses the system pickers and a camera intent. | `BrowserWebKitEngine.swift` 1997-2144; `OpenArciOS-Info.plist` 78-79 | `WebViewPageEngine.kt` | apksim: the picker intent; it has no picker | partial |
 
 ## Permissions
 
 | ID | Feature | iOS source | Android source | Checked | Status |
 | --- | --- | --- | --- | --- | --- |
-| PE-01 | A page asking for the camera gets the engine's own question per site. The app has the system permission text for it. Android must show its own site prompt and then the system one. | `OpenArciOS-Info.plist` 78-79 | — | — | todo |
-| PE-02 | A page asking for the microphone gets the engine's own question per site. | `OpenArciOS-Info.plist` 82-83 | — | — | todo |
-| PE-03 | A page asking for the location gets the engine's own question per site; only while the app is in use. | `OpenArciOS-Info.plist` 80-81 | — | — | todo |
+| PE-01 | A page asking for the camera gets the engine's own question per site. The app has the system permission text for it. Android must show its own site prompt and then the system one. | `OpenArciOS-Info.plist` 78-79 | `ui/shell/Prompts.kt` | apksim: it has no camera to ask for | partial |
+| PE-02 | A page asking for the microphone gets the engine's own question per site. | `OpenArciOS-Info.plist` 82-83 | `ui/shell/Prompts.kt` | apksim: it has no camera to ask for | partial |
+| PE-03 | A page asking for the location gets the engine's own question per site; only while the app is in use. | `OpenArciOS-Info.plist` 80-81 | `ui/shell/Prompts.kt` | apksim: allowed, and asked again after Back | done |
 | PE-04 | Saving an image to photos asks for add-only access. Android needs no permission through MediaStore. | `OpenArciOS-Info.plist` 86-87 | — | — | todo |
 | PE-05 | Dictation asks for the microphone and speech recognition. | `OpenArciOS-Info.plist` 82-85 | `ui/ai/Microphone.kt` (Android has one permission for both) | apksim, gallery: asked, allowed and denied | partial |
 | PE-06 | iOS keeps no list of site permissions in Site Settings. Android's engine stores them, so it needs a place to reset them. | `BrowserMobileSiteSettingsViewController.swift` 20-150 | `SiteSettingsScreen.kt` | apksim gallery | done |
@@ -700,16 +700,16 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 
 | ID | Feature | iOS source | Android source | Checked | Status |
 | --- | --- | --- | --- | --- | --- |
-| SY-01 | Widget and shortcut link `openarc://search`: opens search in a new tab with the keyboard. Any presented sheet is dismissed first. | `BrowserMobilePhoneViewController.swift` 3399-3416; `BrowserMobileAppLink.swift` 9-10 | `AppLink.kt` | unit test | partial |
-| SY-02 | `openarc://voice-search`: opens search and starts dictation. | `BrowserMobilePhoneViewController.swift` 3413-3415; `BrowserMobileAppLink.swift` 11-12 | `AppLink.kt` | unit test | partial |
-| SY-03 | `openarc://new-tab`: opens search for a new tab. | `BrowserMobilePhoneViewController.swift` 3410-3412; `BrowserMobileAppLink.swift` 13-14 | `AppLink.kt` | unit test | partial |
-| SY-04 | `openarc://app-icon`: opens the app icon picker over the browser. | `BrowserMobilePhoneViewController.swift` 3405-3409; `BrowserMobileAppLink.swift` 15-16 | `AppLink.kt` | unit test | partial |
-| SY-05 | An `http` or `https` link from another app opens as a new tab and closes any sheet, switcher, menu or search. Links that arrive before the tabs are restored wait. | `SceneDelegate.swift` 20-24, 72-81, 118-130; `BrowserMobilePhoneViewController.swift` 679-684, 1816-1824 | `BrowserWorkspace.kt` | unit test | partial |
+| SY-01 | Widget and shortcut link `openarc://search`: opens search in a new tab with the keyboard. Any presented sheet is dismissed first. | `BrowserMobilePhoneViewController.swift` 3399-3416; `BrowserMobileAppLink.swift` 9-10 | `AppLink.kt`, `AppRequest.kt`, `ui/shell/BrowserWindow.kt` | unit test, apksim | done |
+| SY-02 | `openarc://voice-search`: opens search and starts dictation. | `BrowserMobilePhoneViewController.swift` 3413-3415; `BrowserMobileAppLink.swift` 11-12 | `AppLink.kt`, `AppRequest.kt`, `ui/shell/BrowserWindow.kt` | unit test | partial |
+| SY-03 | `openarc://new-tab`: opens search for a new tab. | `BrowserMobilePhoneViewController.swift` 3410-3412; `BrowserMobileAppLink.swift` 13-14 | `AppLink.kt`, `AppRequest.kt`, `ui/shell/BrowserWindow.kt` | unit test | partial |
+| SY-04 | `openarc://app-icon`: opens the app icon picker over the browser. | `BrowserMobilePhoneViewController.swift` 3405-3409; `BrowserMobileAppLink.swift` 15-16 | `AppLink.kt`, `AppRequest.kt`, `ui/shell/BrowserWindow.kt` | unit test | partial |
+| SY-05 | An `http` or `https` link from another app opens as a new tab and closes any sheet, switcher, menu or search. Links that arrive before the tabs are restored wait. | `SceneDelegate.swift` 20-24, 72-81, 118-130; `BrowserMobilePhoneViewController.swift` 679-684, 1816-1824 | `AppRequest.kt`, `BrowserWorkspace.kt` | unit test, apksim | done |
 | SY-06 | App icon quick action Search. | `OpenArciOS-Info.plist` 25-32; `SceneDelegate.swift` 83-98 | — | — | todo |
 | SY-07 | App icon quick action Voice Search. | `OpenArciOS-Info.plist` 33-40; `SceneDelegate.swift` 83-98 | — | — | todo |
 | SY-08 | App icon quick action Change App Icon. | `OpenArciOS-Info.plist` 41-48; `SceneDelegate.swift` 83-98 | — | — | todo |
 | SY-09 | Rating request: 2 s after a regular tab is closed in the switcher, if nothing is presented, search is not private and the window is in front. Any new action cancels it. Android uses In-App Review. | `BrowserMobilePhoneViewController.swift` 2827-2839 | — | — | todo |
-| SY-10 | The app declares the web browser role for `http` and `https`. On Android: `ROLE_BROWSER` and VIEW intent filters. | `OpenArciOS-Info.plist` 50-60; `OpenArciOS.entitlements` 9-10 | — | — | todo |
+| SY-10 | The app declares the web browser role for `http` and `https`. On Android: `ROLE_BROWSER` and VIEW intent filters. | `OpenArciOS-Info.plist` 50-60; `OpenArciOS.entitlements` 9-10 | `Android/browser/src/main/AndroidManifest.xml`, `ui/settings/SystemRequests.kt` | apksim: the filters; the role not asked | partial |
 | SY-11 | Home screen widget "Search" in small and medium sizes: logo 30 pt, search field, Voice Search and New Tab buttons. On Android an `AppWidgetProvider` with `RemoteViews`. It never refreshes. | `OpenArcWidgets.swift` 18-38, 42-54 | — | — | todo |
 | SY-12 | Small widget: logo and search field on top, two round buttons (44 pt, icons only) under it. | `OpenArcWidgets.swift` 76-93 | — | — | todo |
 | SY-13 | Medium widget: logo and field with a microphone glyph on top, two labeled pills under it. The microphone in the field is decoration; the whole field opens search. | `OpenArcWidgets.swift` 95-113, 128-144 | — | — | todo |
@@ -767,18 +767,18 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | ID | Feature | iOS source | Android source | Checked | Status |
 | --- | --- | --- | --- | --- | --- |
 | AX-01 | The widget's round buttons have the labels Voice Search and New Tab; the logo and field microphone are hidden from the screen reader. | `OpenArcWidgets.swift` 125, 134, 151 | — | — | todo |
-| AX-02 | The area outside an open panel is a button labeled Close. | `BrowserMobilePhoneViewController.swift` 1326-1332 | — | — | todo |
+| AX-02 | The area outside an open panel is a button labeled Close. | `BrowserMobilePhoneViewController.swift` 1326-1332 | `ui/shell/BrowserWindow.kt`, `ui/shell/BarView.kt` | apksim: the labels; TalkBack not run | partial |
 | AX-03 | Empty state texts scale with the system font size. | `BrowserMobilePhoneViewController.swift` 1036-1044 | — | — | todo |
 | AX-04 | Page menu zoom buttons read Smaller Text and Larger Text with the value "N%"; the row itself is not an element. | `BrowserMobilePagePanel.swift` 457-459, 541, 550-558 | — | — | todo |
 | AX-05 | The address reads "Not Secure, host" on an `http` page. | `BrowserMobilePagePanel.swift` 343-345 | — | — | todo |
-| AX-06 | Bar labels: Tabs, New Tab, Page Menu, Spaces, Settings. | `BrowserMobilePhoneBarView.swift` 211-217 | — | — | todo |
-| AX-07 | A toast is announced by the screen reader. | `BrowserMobileToast.swift` 62 | — | — | todo |
-| AX-08 | A download toast reads "file, state"; its cross reads Close. | `BrowserMobileDownloadToasts.swift` 166-168, 196 | — | — | todo |
+| AX-06 | Bar labels: Tabs, New Tab, Page Menu, Spaces, Settings. | `BrowserMobilePhoneBarView.swift` 211-217 | `ui/shell/BrowserWindow.kt`, `ui/shell/BarView.kt` | apksim: the labels; TalkBack not run | partial |
+| AX-07 | A toast is announced by the screen reader. | `BrowserMobileToast.swift` 62 | `ui/shell/Toasts.kt`, `ui/shell/LoadErrorView.kt`, `ui/shell/HomeLogo.kt` | — | partial |
+| AX-08 | A download toast reads "file, state"; its cross reads Close. | `BrowserMobileDownloadToasts.swift` 166-168, 196 | `ui/shell/Toasts.kt`, `ui/shell/LoadErrorView.kt`, `ui/shell/HomeLogo.kt` | — | partial |
 | AX-09 | A tab card is a button that reads its title, "title, Incognito" for a private tab, with the action Close Tab. Android also takes a keyboard: arrows, Enter, Delete and Menu. | `BrowserMobileTabSwitcherView.swift` 1048-1058, 1114-1123 | `ui/switcher/TabAccess.kt` | apksim: the nodes read out; TalkBack not run | partial |
 | AX-10 | With Reduce Motion a closing grid tile only fades, in 0.15 s. On Android a closing card is gone at once: without animations there are no fades either. | `BrowserMobileTabSwitcherView.swift` 727-752 | `ui/switcher/Glide.kt` | apksim | done |
-| AX-11 | "Loading Error" is a heading; the face is skipped. | `BrowserMobileLoadErrorView.swift` 71, 165 | — | — | todo |
+| AX-11 | "Loading Error" is a heading; the face is skipped. | `BrowserMobileLoadErrorView.swift` 71, 165 | `ui/shell/Toasts.kt`, `ui/shell/LoadErrorView.kt`, `ui/shell/HomeLogo.kt` | — | partial |
 | AX-12 | The tip's cross reads Close. | `BrowserMobileTips.swift` 210 | — | — | todo |
-| AX-13 | The home logo is skipped by the screen reader. | `BrowserMobileHomeLogo.swift` 58 | — | — | todo |
+| AX-13 | The home logo is skipped by the screen reader. | `BrowserMobileHomeLogo.swift` 58 | `ui/shell/Toasts.kt`, `ui/shell/LoadErrorView.kt`, `ui/shell/HomeLogo.kt` | — | partial |
 | AX-14 | Each onboarding step announces a screen change, its title is a heading, tour cards read as one element and texts scale with the system size. | `BrowserMobileOnboardingViewController.swift` 123-130, 200, 252, 341-342, 498-499 | — | — | todo |
 | AX-15 | An icon tile reads its name and whether it is selected. | `BrowserMobileAppIconViewController.swift` 55-58, 86 | — | — | todo |
 | AX-16 | Widget previews read "Small widget: search, Voice Search and New Tab" and the same for Medium; steps read "1. text". | `BrowserMobileHomeScreenViewController.swift` 139-164, 201-204 | — | — | todo |
@@ -793,7 +793,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 
 | ID | Feature | iOS source | Android source | Checked | Status |
 | --- | --- | --- | --- | --- | --- |
-| PR-01 | Editing a private tab's address keeps search private. Search remembers the Incognito switch per window. | `BrowserMobilePhoneViewController.swift` 1867-1869 | — | — | todo |
+| PR-01 | Editing a private tab's address keeps search private. Search remembers the Incognito switch per window. | `BrowserMobilePhoneViewController.swift` 1867-1869 | `ui/shell/Panels.kt` | — | partial |
 | PR-02 | Eyes in the field switch the search to Incognito: the label slides out, the panel darkens by 0.57 and the microphone goes, stopping dictation. | `BrowserMobileSearchPanel.swift` 208-216, 390-395, 761-842 | — | — | todo |
 | PR-03 | In Incognito the suggestions give way to "You're browsing Incognito". No web suggestions are asked and there is no Ask AI. | `BrowserMobileSearchPanel.swift` 964-968, 1040-1043, 1067-1081 | — | — | todo |
 | PR-04 | A private tab's card shows eyes before its title. | `BrowserMobileTabSwitcherView.swift` 19-20, 999-1001, 1078-1080 | `ui/switcher/TabCard.kt` | apksim | done |
@@ -810,11 +810,11 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 
 | ID | Feature | iOS source | Android source | Checked | Status |
 | --- | --- | --- | --- | --- | --- |
-| SR-01 | Each window keeps its own state; a window the user discards releases its pages. | `AppDelegate.swift` 15-17 | — | — | todo |
-| SR-02 | On going to the background the window's pending writes are flushed. | `SceneDelegate.swift` 101-115 | — | — | todo |
-| SR-03 | While tabs come back the screen stays dark under the bar. After 1 s it shows "Opening your tabs" and "Restoring this window's session…". | `BrowserMobilePhoneViewController.swift` 1091-1103 | — | — | todo |
+| SR-01 | Each window keeps its own state; a window the user discards releases its pages. | `AppDelegate.swift` 15-17 | `BrowserSession.kt`, `ui/shell/BrowserWindow.kt` | — | partial |
+| SR-02 | On going to the background the window's pending writes are flushed. | `SceneDelegate.swift` 101-115 | `BrowserSession.kt`, `ui/shell/BrowserWindow.kt` | — | partial |
+| SR-03 | While tabs come back the screen stays dark under the bar. After 1 s it shows "Opening your tabs" and "Restoring this window's session…". | `BrowserMobilePhoneViewController.swift` 1091-1103 | `BrowserSession.kt`, `ui/shell/BrowserWindow.kt` | — | partial |
 | SR-04 | Each window keeps its selected tab, Space, order of recent tabs and switcher order; private tabs are left out. | `BrowserMobileWorkspace.swift` 41-66, 891-895, 1050-1056 | `WindowMemory.kt`, `BrowserWorkspace.kt` | unit test | partial |
-| SR-05 | On launch only the selected tab loads. Others load when first shown. | `BrowserWebKitEngine.swift` 476-504; `BrowserMobileWorkspace.swift` 903-946, 1003-1031 | `BrowserWorkspace.kt` | unit test | partial |
+| SR-05 | On launch only the selected tab loads. Others load when first shown. | `BrowserWebKitEngine.swift` 476-504; `BrowserMobileWorkspace.swift` 903-946, 1003-1031 | `BrowserWorkspace.kt`, `ui/shell/BrowserWindow.kt` | unit test, apksim | done |
 | SR-06 | Back and forward history is not restored after a relaunch, only the address and title. Android restores the history too. | `BrowserMobileWorkspace.swift` 957-983, 1360-1370 | `PageStates.kt`, `BrowserWorkspace.kt` | unit test | partial |
 | SR-07 | A window whose saved tab is gone opens its most recent existing tab, else the newest one. | `BrowserMobileWorkspace.swift` 927-929 | `BrowserWorkspace.kt` | unit test | partial |
 | SR-08 | Links that come from other apps before the tabs are back wait and open after. | `BrowserMobileWorkspace.swift` 480-494, 897-901 | `BrowserWorkspace.kt` | unit test | partial |
@@ -828,11 +828,11 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 
 | ID | Feature | iOS source | Android source | Checked | Status |
 | --- | --- | --- | --- | --- | --- |
-| LA-01 | With Full Width on (foldable only) the page ignores the safe area and the status bar hides in browsing and the page menu. | `BrowserMobilePhoneViewController.swift` 74-78, 370-374 | — | — | todo |
+| LA-01 | With Full Width on (foldable only) the page ignores the safe area and the status bar hides in browsing and the page menu. | `BrowserMobilePhoneViewController.swift` 74-78, 370-374 | `ui/shell/BrowserWindow.kt` | — | partial |
 | LA-02 | On an unfolded inner display (shorter side at least 600 pt) the switcher ignores the side insets. | `BrowserMobilePhoneViewController.swift` 376-387 | — | — | todo |
-| LA-03 | Resizing, folding or rotating relays out an open panel, search card, page and switcher in place, with a second look at the status corner 0.5 s later. | `BrowserMobilePhoneViewController.swift` 539-581, 820-835 | — | — | todo |
-| LA-04 | The status corner (camera and clock block on a foldable) keeps the bar's controls at the screen edges when it ends above the bar; the status bar hides in search and the switcher. On Android use display cutouts and WindowInsets. | `BrowserMobilePhoneViewController.swift` 311-321, 619-621, 758-776 | — | — | todo |
-| LA-05 | The load error's text centers on the whole window beside a camera column while at least 240 pt fit, otherwise in the free area. | `BrowserMobileLoadErrorView.swift` 84-97 | — | — | todo |
+| LA-03 | Resizing, folding or rotating relays out an open panel, search card, page and switcher in place, with a second look at the status corner 0.5 s later. | `BrowserMobilePhoneViewController.swift` 539-581, 820-835 | `ui/shell/BrowserWindow.kt`, `ui/shell/Panels.kt` | apksim: fold, unfold, rotate with panels open | done |
+| LA-04 | The status corner (camera and clock block on a foldable) keeps the bar's controls at the screen edges when it ends above the bar; the status bar hides in search and the switcher. On Android use display cutouts and WindowInsets. | `BrowserMobilePhoneViewController.swift` 311-321, 619-621, 758-776 | `ui/shell/BarView.kt`, `ui/shell/BrowserWindow.kt` | apksim: landscape bars; no cutout | partial |
+| LA-05 | The load error's text centers on the whole window beside a camera column while at least 240 pt fit, otherwise in the free area. | `BrowserMobileLoadErrorView.swift` 84-97 | `ui/shell/PageStage.kt`, `ui/shell/LoadErrorView.kt` | apksim, gallery: a table fold | partial |
 | LA-06 | On a foldable with a side inset the Space strip becomes a vertical rail 80 pt wide from y 226. | `BrowserMobileTabsViewController.swift` 810-832 | — | — | todo |
 | LA-07 | Holding the vertical rail for 200 ms widens it from 48 pt to 75 to 79 pt and shows the names. | `BrowserMobileSpaceBar.swift` 155-162, 260-267 | — | — | todo |
 | LA-08 | On a foldable the Spaces sheet has a separate Spaces button with the Space menu beside Close. | `BrowserMobileTabsViewController.swift` 879-884 | — | — | todo |
@@ -887,10 +887,10 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 
 | ID | Feature | iOS source | Android source | Checked | Status |
 | --- | --- | --- | --- | --- | --- |
-| ER-01 | Session cannot be read or saved: "Opening your tabs" or "Changes could not be saved" with the error text and a Retry button that repeats the write. | `BrowserMobilePhoneViewController.swift` 1048-1052, 1100-1115 | — | — | todo |
-| ER-02 | A page that failed to load shows the load error view in the page's place, centered between the status bar and the bar. Reload is in the page menu. | `BrowserMobilePhoneViewController.swift` 799-803, 1083-1085 | — | — | todo |
+| ER-01 | Session cannot be read or saved: "Opening your tabs" or "Changes could not be saved" with the error text and a Retry button that repeats the write. | `BrowserMobilePhoneViewController.swift` 1048-1052, 1100-1115 | `ui/shell/BrowserWindow.kt`, `ui/shell/LoadErrorView.kt` | —; a failed write shows a toast with Retry | partial |
+| ER-02 | A page that failed to load shows the load error view in the page's place, centered between the status bar and the bar. Reload is in the page menu. | `BrowserMobilePhoneViewController.swift` 799-803, 1083-1085 | `ui/shell/LoadErrorView.kt` | apksim | done |
 | ER-03 | A navigation error with no page shows "Page could not load", the error and Try Again. | `BrowserMobilePhoneViewController.swift` 1104-1117 | — | — | todo |
-| ER-04 | Load error view: a drawn face with crossed eyes, "Loading Error" 28 pt semibold and the error text 20 pt, light and dark colors. Text scales with the system size. | `BrowserMobileLoadErrorView.swift` 13-39, 57-80, 128-136 | — | — | todo |
+| ER-04 | Load error view: a drawn face with crossed eyes, "Loading Error" 28 pt semibold and the error text 20 pt, light and dark colors. Text scales with the system size. | `BrowserMobileLoadErrorView.swift` 13-39, 57-80, 128-136 | `ui/shell/LoadErrorView.kt` | apksim | done |
 | ER-05 | "Couldn't save site search" alert when saving or removing a custom site fails. | `BrowserMobileSiteSearchViewController.swift` 184-192 | — | — | todo |
 | ER-06 | A list that failed shows "Update failed. Toggle to retry." Only an HTTPS answer of 200 with 1 KB to 16 MB of text counts; the wait is 40 s. | `BrowserMobilePrivacySettings.swift` 119-122; `BrowserMobilePrivacy.swift` 188-230 | — | — | todo |
 | ER-07 | Archive could not load: "The archive could not be loaded. Try again." with Retry. | `BrowserMobileArchiveViewController.swift` 421-428, 493-497 | — | — | todo |
@@ -903,7 +903,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | ER-14 | Clearing while a copy is saved: "Finish any Save to Files actions or retry pending deletions, then try Clear Completed again." | `BrowserMobileDownloadsViewController.swift` 299-316 | — | — | todo |
 | ER-15 | Saving a copy fails: "This file could not be prepared. Try Save to Files again." | `BrowserMobileDownloadsViewController.swift` 536-544 | — | — | todo |
 | ER-16 | A page whose process died reloads by itself when it is in front. A second death within 15 s shows "The page stopped responding. Tap Reload to try again." | `BrowserWebKitEngine.swift` 219, 1935-1992 | — | — | todo |
-| ER-17 | A failed load shows the engine's own text. A cancelled load and a jump to another app show nothing. | `BrowserWebKitEngine.swift` 1608-1630 | — | — | todo |
+| ER-17 | A failed load shows the engine's own text. A cancelled load and a jump to another app show nothing. | `BrowserWebKitEngine.swift` 1608-1630 | `WebPage.kt`, `ui/shell/LoadErrorView.kt` | apksim | done |
 | ER-18 | A main-frame address of a kind no app can open: "This link requires an unsupported app or browser page. Open another web address." | `BrowserWebKitEngine.swift` 1754-1775 | — | — | todo |
 | ER-19 | A typed address that is neither http nor https: "This address cannot be opened in this browser. Use an HTTP or HTTPS address." | `BrowserMobileWorkspace.swift` 504-535, 570-578 | `BrowserWorkspace.kt` | unit test | partial |
 | ER-20 | A synced tab whose address does not work here: "This address is unavailable on this device." | `BrowserMobileWorkspace.swift` 391-399, 976-981 | `BrowserWorkspace.kt` | unit test | partial |
