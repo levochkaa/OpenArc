@@ -18,7 +18,7 @@ internal class TabAccess(private val switcher: TabSwitcher) : ExploreByTouchHelp
 
     private fun card(number: Int): TabCard? = switcher.tabs.firstOrNull { it.number == number }
 
-    fun isFocused(card: TabCard): Boolean = card.number == keyboardFocusedVirtualViewId && switcher.isFocused
+    fun isFocused(card: TabCard): Boolean = card.number == keyboardFocusedVirtualViewId && switcher.isFocused && !switcher.isInTouchMode
 
     override fun getVirtualViewAt(x: Float, y: Float): Int = switcher.cardAt(x, y)?.number ?: HOST_ID
 

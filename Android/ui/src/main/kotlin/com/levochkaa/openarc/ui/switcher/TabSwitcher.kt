@@ -136,6 +136,9 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     init {
         background = AppBackdrop()
         isFocusable = true
+        // The page under the cards gives its focus up at once, also after a tap.
+        isFocusableInTouchMode = true
+        defaultFocusHighlightEnabled = false
         ViewCompat.setAccessibilityDelegate(this, access)
         ViewCompat.setAccessibilityPaneTitle(this, context.getString(R.string.tabs))
     }
@@ -310,6 +313,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     }
 
     private fun opened() {
+        requestFocus()
         phase = Phase.OPEN
         settled()
         hideLayer()
@@ -821,8 +825,11 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
 
     private fun closeMany(ids: List<String>, action: () -> Unit) {
         tabs.filter { it.id in ids }.forEach(::keepPicture)
+        // The workspace opens a blank tab after the last one, and search comes up for it.
+        val isLast = tabs.all { it.id in ids }
         ids.forEach(thumbnails::remove)
         action()
+        if (isLast) lastClosed()
     }
 
     // The tab's menu
@@ -1344,7 +1351,8 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
 
     override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
         super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
-        access.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        // Gaining the focus picks no card: that would scroll to it. The first arrow takes the one in the middle.
+        if (!gainFocus) access.onFocusChanged(false, direction, previouslyFocusedRect)
     }
 
     override fun onInitializeAccessibilityEvent(event: AccessibilityEvent) {
