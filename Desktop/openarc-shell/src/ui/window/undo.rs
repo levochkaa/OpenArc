@@ -32,6 +32,20 @@ fn localized(key: &'static str) -> &'static str {
     NAMES.with(|names| *names.borrow_mut().entry(key).or_insert_with(|| Box::leak(t(key).into_boxed_str())))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum UndoTarget {
+    Browser,
+    GtkEditor,
+}
+
+fn unhandled_undo_target(gtk: bool, focus: Option<&str>) -> Option<UndoTarget> {
+    match focus {
+        Some("page") => Some(UndoTarget::Browser),
+        Some("editor") if gtk => Some(UndoTarget::GtkEditor),
+        _ => None,
+    }
+}
+
 impl BrowserWindow {
     /// On Windows and Linux an editor can return Ctrl+Z after exhausting its
     /// history. Let only an ordinary page with no editor or frame focused fall
@@ -43,7 +57,13 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.shown_page() != Some(page) || self.command_bar.is_some() || self.session.undo_name(redo).is_none() {
+        // A bare GtkWindow doesn't have a menu accelerator for WebKit's Undo
+        // and Redo editing commands. It can return the key even over a field.
+        let gtk = cfg!(target_os = "linux") && self.engine.page_engine_name(page) == "webkit";
+        if self.shown_page() != Some(page)
+            || self.command_bar.is_some()
+            || (!gtk && self.session.undo_name(redo).is_none())
+        {
             return;
         }
         let changed = self.session.undo_changed_at();
@@ -62,16 +82,20 @@ impl BrowserWindow {
             }),
         );
         cx.spawn_in(window, async move |this, cx| {
-            if receiver.recv().await.ok().flatten().as_deref() != Some("page") {
-                return;
-            }
+            let result = receiver.recv().await.ok().flatten();
+            let Some(target) = unhandled_undo_target(gtk, result.as_deref()) else { return };
             this.update_in(cx, |this, window, cx| {
                 if this.shown_page() == Some(page)
                     && this.command_bar.is_none()
                     && this.session.undo_changed_at() == changed
                     && window.focused(cx) == focused
                 {
-                    this.undo_browser_step(redo, window, cx);
+                    match target {
+                        UndoTarget::Browser => this.undo_browser_step(redo, window, cx),
+                        UndoTarget::GtkEditor => {
+                            this.engine.send_action(page, if redo { "redo:" } else { "undo:" });
+                        }
+                    }
                 }
             })
             .ok();
@@ -269,6 +293,17 @@ fn finish_panel_restore(session: &mut Session, result: PanelRestore) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unhandled_editor_undo_never_falls_through_to_closed_tabs() {
+        for gtk in [false, true] {
+            assert_eq!(unhandled_undo_target(gtk, Some("page")), Some(UndoTarget::Browser));
+            assert_eq!(unhandled_undo_target(gtk, None), None);
+            assert_eq!(unhandled_undo_target(gtk, Some("")), None);
+        }
+        assert_eq!(unhandled_undo_target(false, Some("editor")), None);
+        assert_eq!(unhandled_undo_target(true, Some("editor")), Some(UndoTarget::GtkEditor));
+    }
 
     #[test]
     fn an_expired_panel_yields_to_an_earlier_close_but_a_failed_write_can_retry() {
