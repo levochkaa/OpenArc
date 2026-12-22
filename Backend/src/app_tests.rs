@@ -481,16 +481,19 @@ async fn windows_and_linux_read_the_newest_feed_of_their_platform_in_their_chann
 #[tokio::test]
 async fn the_appimage_update_information_leads_to_the_newest_zsync_of_its_channel() {
     let stable = "OpenArc-Linux-0.5.10-26-x86_64.AppImage.zsync";
-    let beta = "OpenArc-Linux-0.5.11-27-x86_64.AppImage.zsync";
+    let beta = "OpenArc-Linux-Full-0.5.11-27-x86_64.AppImage.zsync";
+    let chrome = "OpenArc-Linux-Chrome-0.5.11-27-x86_64.AppImage.zsync";
     let github = fake_github_with_releases(json!([
         release_json(1, false, "2026-12-01T00:00:00Z", &["appcast.xml", stable, "desktop-linux.json"]),
-        release_json(2, true, "2026-12-02T00:00:00Z", &["appcast.xml", beta, "desktop-linux.json"]),
+        release_json(2, true, "2026-12-02T00:00:00Z", &["appcast.xml", chrome, beta, "desktop-linux.json"]),
         release_json(3, true, "2026-12-03T00:00:00Z", &["appcast.xml", "desktop-windows.json"]),
     ]))
     .await;
     for (path, expected) in [
         ("/v1/desktop/linux/stable/OpenArc-x86_64.AppImage.zsync", stable),
         ("/v1/desktop/linux/beta/OpenArc-x86_64.AppImage.zsync", beta),
+        ("/v1/desktop/linux/beta/OpenArc-Full-x86_64.AppImage.zsync", beta),
+        ("/v1/desktop/linux/beta/OpenArc-Chrome-x86_64.AppImage.zsync", chrome),
     ] {
         let (status, headers, body) =
             send(app_with(&github, &[]), Request::get(path).body(Body::empty()).unwrap()).await;
@@ -500,6 +503,7 @@ async fn the_appimage_update_information_leads_to_the_newest_zsync_of_its_channe
     for (path, expected) in [
         ("/v1/desktop/windows/stable/OpenArc-x86_64.AppImage.zsync", StatusCode::NOT_FOUND),
         ("/v1/desktop/linux/stable/OpenArc-aarch64.AppImage.zsync", StatusCode::NOT_FOUND),
+        ("/v1/desktop/linux/stable/OpenArc-Chrome-x86_64.AppImage.zsync", StatusCode::NOT_FOUND),
         ("/v1/desktop/linux/nightly/OpenArc-x86_64.AppImage.zsync", StatusCode::BAD_REQUEST),
         ("/v1/desktop/macos/stable/OpenArc-x86_64.AppImage.zsync", StatusCode::BAD_REQUEST),
     ] {

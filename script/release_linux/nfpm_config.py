@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes nfpm's configuration for the .deb and the .rpm: the staged app in /opt/openarc, the command on the PATH, the
+"""Writes nfpm's configuration for an edition's .deb or .rpm: the staged app in /opt/openarc, the command on the PATH, the
 desktop file, icons and metadata where desktops find them, Chrome's sandbox helper setuid root, the package
 repository's key, and the scripts that install the AppArmor profile Chrome's sandbox needs on Ubuntu 23.10+ and the
 repository's apt or dnf file."""
@@ -8,10 +8,20 @@ import argparse
 import json
 import os
 
+# Each edition's package (docs/releasing.md#editions) and what its engines are. They install the same files, so only one
+# of them can be there.
+PACKAGES = {
+    "openarc": "This package runs pages on the Chrome engine.",
+    "openarc-full": "This package has the Chrome engine and Ladybird.",
+    "openarc-ladybird": "This package runs pages on Ladybird, without the Chrome engine.",
+    "openarc-webkitgtk": "This package runs pages on the system's WebKitGTK, without the Chrome engine.",
+}
+
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", required=True)
+    parser.add_argument("--name", choices=list(PACKAGES), required=True)
     parser.add_argument("--version", required=True)
     parser.add_argument("--assets", required=True)
     parser.add_argument("--depends", required=True)
@@ -46,8 +56,14 @@ def main() -> None:
                      "file_info": {"mode": 0o644}})
 
     depends = [entry for entry in args.depends.split(",") if entry]
+    webkit = "libwebkit2gtk-4.1-0" if args.format == "deb" else "webkit2gtk4.1"
+    # The edition with no other engine cannot do without it.
+    webkit_only = args.name == "openarc-webkitgtk"
+    if webkit_only and webkit not in depends:
+        depends.append(webkit)
+    others = [name for name in PACKAGES if name != args.name]
     config = {
-        "name": "openarc",
+        "name": args.name,
         "arch": "amd64",
         "platform": "linux",
         "version": args.version,
@@ -56,12 +72,16 @@ def main() -> None:
         "section": "web",
         "priority": "optional",
         "maintainer": "OpenArc <support@openarcbrowser.app>",
-        "description": "A web browser with a sidebar of Spaces and tabs.",
+        "description": f"A web browser with a sidebar of Spaces and tabs.\n{PACKAGES[args.name]}",
         "vendor": "OpenArc",
         "homepage": "https://openarcbrowser.app",
         "license": "Proprietary",
         "provides": ["www-browser"] if args.format == "deb" else ["webclient"],
         "depends": depends,
+        "conflicts": others,
+        # dpkg swaps one edition for another in one step. An rpm's Obsoletes would make dnf move people between
+        # editions on its own: there the person asks for it (`dnf install --allowerasing`).
+        **({"replaces": others} if args.format == "deb" else {}),
         # GTK draws Chrome's print and file dialogs; WebKitGTK is the system web view engine, loaded when present.
         # and Mesa's EGL and drivers give GPUI's window a renderer where the GPU's own driver has none. Mesa's
         # software Vulkan device draws where its software GL cannot hand frames to the X server (MIT-SHM refused).
@@ -71,7 +91,7 @@ def main() -> None:
                         "mesa-vulkan-drivers"]
                        if args.format == "deb" else ["xdg-utils", "libcurl", "pulseaudio-libs", "gtk3", "mesa-libEGL",
                                                      "mesa-dri-drivers", "mesa-vulkan-drivers"]),
-        "suggests": ["libwebkit2gtk-4.1-0"] if args.format == "deb" else ["webkit2gtk4.1"],
+        "suggests": [] if webkit_only else [webkit],
         "contents": contents,
         "scripts": {
             "postinstall": os.path.join(args.assets, "postinst"),

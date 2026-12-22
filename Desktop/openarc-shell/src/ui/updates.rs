@@ -7,7 +7,10 @@
 //! and no tab plays media, as the core's `idle_install` decides: the Mac's Sparkle in the app, which hears from the
 //! shell whether media plays; here by quitting without asking and starting the new build.
 //! A build that was not installed (run from where it was built) has no updater; one that cannot replace itself (a
-//! system package) only offers the download.
+//! system package) only offers the download. The Microsoft Store updates its own package, so Check for Updates… opens
+//! OpenArc's page there.
+//! Settings ▸ General ▸ Edition picks the engines an update brings; a change of edition installs from the release the
+//! app already has.
 
 use gpui::{App, Global, actions};
 
@@ -128,7 +131,7 @@ pub fn available() -> bool {
 }
 
 #[cfg(not(target_os = "macos"))]
-pub(crate) use desktop::mark_relaunch;
+pub(crate) use desktop::{chosen_edition, edition_changed, mark_relaunch};
 
 #[cfg(not(target_os = "macos"))]
 mod desktop {
@@ -198,15 +201,21 @@ mod desktop {
 
     pub(super) fn start(cx: &mut App) {
         if openarc_update::asset_kinds().is_empty() {
-            cx.on_action(|_: &CheckForUpdates, cx| super::unavailable(cx));
+            cx.on_action(|_: &CheckForUpdates, cx| {
+                if openarc_native::store_package::packaged() {
+                    cx.open_url(openarc_native::store_package::STORE_PAGE);
+                } else {
+                    super::unavailable(cx);
+                }
+            });
             log::info!("no updater: this build was not installed by its installer");
             return;
         }
         let updater = Updater::new(NativeHttp, crate::launch::data_directory().join("Updates"));
-        let state = match updater.staged() {
+        let state = match updater.staged().filter(brings_chosen_edition) {
             Some(staged) => State::Ready(staged),
             None => {
-                // The installer of the update now running, or a download of an older build.
+                // The installer of the update now running, or a download of an older build or another edition.
                 updater.clear_staged();
                 State::Idle
             }
@@ -241,6 +250,32 @@ mod desktop {
 
     fn channel() -> String {
         prefs::text(prefs::key::UPDATE_CHANNEL).filter(|channel| channel == "beta").unwrap_or_else(|| "stable".into())
+    }
+
+    /// The edition updates install: Settings' choice, else the installed one.
+    pub(crate) fn chosen_edition() -> &'static str {
+        let stored = prefs::text(prefs::key::UPDATE_EDITION);
+        openarc_update::resolve_edition(stored.as_deref(), openarc_update::installed_edition())
+    }
+
+    /// Whether a downloaded update still brings the chosen edition; a file from before editions names none and does.
+    fn brings_chosen_edition(staged: &Staged) -> bool {
+        staged.asset.edition.as_deref().is_none_or(|edition| edition == chosen_edition())
+    }
+
+    /// Settings ▸ General ▸ Edition changed: an update waiting with other engines goes, and the chosen edition comes
+    /// right away, whether or not automatic updates are on: the person just asked for it.
+    pub(crate) fn edition_changed(cx: &mut App) {
+        if !cx.has_global::<Desktop>() {
+            return;
+        }
+        let desktop = cx.global_mut::<Desktop>();
+        if matches!(&desktop.state, State::Ready(staged) if !brings_chosen_edition(staged)) {
+            desktop.updater.clear_staged();
+            desktop.state = State::Idle;
+            show(cx);
+        }
+        check(false, cx);
     }
 
     /// The toast for the state.
@@ -299,7 +334,8 @@ mod desktop {
             show_progress(cx);
         }
         let channel = channel();
-        let work = cx.background_executor().spawn(async move { find_and_download(&updater, &channel) });
+        let edition = chosen_edition();
+        let work = cx.background_executor().spawn(async move { find_and_download(&updater, &channel, edition) });
         cx.spawn(async move |cx| {
             let outcome = work.await;
             cx.update(|cx| {
@@ -326,6 +362,10 @@ mod desktop {
                         }
                     }
                 };
+                // The choice changed while this one was on its way.
+                if edition != chosen_edition() {
+                    return edition_changed(cx);
+                }
                 let up_to_date = matches!(desktop.state, State::Idle);
                 show(cx);
                 if manual && up_to_date {
@@ -352,11 +392,17 @@ mod desktop {
         Notice(String),
     }
 
-    fn find_and_download(updater: &Updater<NativeHttp>, channel: &str) -> Result<Found> {
-        let Some(feed) = updater.check(channel)? else { return Ok(Found::Nothing) };
-        let asset = feed.asset(openarc_update::asset_kinds(), openarc_update::ARCH);
+    fn find_and_download(updater: &Updater<NativeHttp>, channel: &str, edition: &str) -> Result<Found> {
+        let Some(feed) = updater.check(channel, edition)? else { return Ok(Found::Nothing) };
+        let asset = feed.asset(openarc_update::asset_kinds(), openarc_update::ARCH, edition);
         if !openarc_update::can_install_in_place() {
-            let page = page(&feed, asset).context("the release has no page to download it from")?;
+            // The page and the package manager keep the installed edition: another one downloads itself.
+            let switching = edition != openarc_update::installed_edition();
+            let page = asset
+                .filter(|_| switching)
+                .map(|asset| asset.url.clone())
+                .or_else(|| page(&feed, asset))
+                .context("the release has no page to download it from")?;
             return Ok(Found::Notice(page));
         }
         let asset = asset.with_context(|| format!("release {} has no file for this platform", feed.build))?;

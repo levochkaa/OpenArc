@@ -21,7 +21,6 @@ pub(super) fn render(
 ) -> Vec<AnyElement> {
     let hosted = super::accounts::hosted_service_enabled();
     // Windows and Linux update an installed build (`ui/updates.rs`); a build run where it was built has no updater.
-    // Editions are the Mac's.
     let updates = crate::ui::updates::available();
     let mut general = Vec::new();
     general.extend(updates.then(|| {
@@ -52,17 +51,7 @@ pub(super) fn render(
             colors,
             window,
         ));
-        #[cfg(target_os = "macos")]
-        general.push(string_picker(
-            "update-edition",
-            "browser.settings.general.update_edition",
-            Some("browser.settings.general.update_edition.detail"),
-            key::UPDATE_EDITION,
-            &offered_editions(),
-            &chosen_edition(),
-            colors,
-            window,
-        ));
+        general.push(edition_row(colors, window));
     }
     // What draws the pages, beside the edition that carries them.
     general.push(super::engines::engine_row(colors, window));
@@ -204,39 +193,85 @@ pub(super) fn render(
     ]
 }
 
+/// Edition: the engines updates install (docs/releasing.md#editions), the installed ones until another is chosen.
+fn edition_row(colors: &Colors, window: &Window) -> AnyElement {
+    let offered = offered_editions();
+    let current = chosen_edition();
+    picker(
+        "update-edition",
+        "browser.settings.general.update_edition",
+        Some("browser.settings.general.update_edition.detail"),
+        offered.iter().map(|edition| ((*edition).to_owned(), edition_title(edition))).collect(),
+        offered.iter().position(|edition| *edition == current),
+        true,
+        colors,
+        window,
+        |value, cx| {
+            prefs::set_text(key::UPDATE_EDITION, Some(value));
+            #[cfg(not(target_os = "macos"))]
+            crate::ui::updates::edition_changed(cx);
+            crate::ui::window::windows::redraw_all(cx);
+        },
+    )
+}
+
+/// An edition's name in the pop-up; the one with the system's web view alone goes by that view's name on Windows and
+/// Linux.
+fn edition_title(edition: &str) -> String {
+    match edition {
+        "webkit" if !cfg!(target_os = "macos") => crate::engine::webkit::display_name().to_owned(),
+        "chrome" => t("browser.updates.edition.chrome"),
+        "ladybird" => t("browser.updates.edition.ladybird"),
+        "webkit" => t("browser.updates.edition.webkit"),
+        _ => t("browser.updates.edition.full"),
+    }
+}
+
+/// The Mac's editions, in the pop-up's order (`BrowserEdition`).
 #[cfg(target_os = "macos")]
 const EDITIONS: [&str; 4] = ["chrome", "full", "ladybird", "webkit"];
 
 /// The edition this bundle is (`BrowserEdition.current`), which updates install unless another is chosen.
 #[cfg(target_os = "macos")]
-fn installed_edition() -> String {
-    openarc_native::settings::info_string("OpenArcEdition")
-        .map(|edition| edition.trim().to_lowercase())
-        .filter(|edition| EDITIONS.contains(&edition.as_str()))
-        .unwrap_or_else(|| "full".to_owned())
+fn installed_edition() -> &'static str {
+    let written = openarc_native::settings::info_string("OpenArcEdition").map(|edition| edition.trim().to_lowercase());
+    EDITIONS.into_iter().find(|edition| Some(*edition) == written.as_deref()).unwrap_or("full")
 }
 
 /// The editions the picker offers: those this Mac runs (the Ladybird edition needs Ladybird's macOS), and the
 /// installed one, as `BrowserEdition.offeredHere`.
 #[cfg(target_os = "macos")]
-fn offered_editions() -> Vec<(&'static str, &'static str)> {
+fn offered_editions() -> Vec<&'static str> {
     let installed = installed_edition();
-    [
-        ("chrome", "browser.updates.edition.chrome"),
-        ("full", "browser.updates.edition.full"),
-        ("ladybird", "browser.updates.edition.ladybird"),
-        ("webkit", "browser.updates.edition.webkit"),
-    ]
-    .into_iter()
-    .filter(|(edition, _)| *edition == installed || crate::platform::edition_runs_here(edition))
-    .collect()
+    let mut editions = EDITIONS.to_vec();
+    editions.retain(|edition| *edition == installed || crate::platform::edition_runs_here(edition));
+    editions
 }
 
-/// The edition the picker shows when the stored choice names none of [`EDITIONS`]: a stored "cef" (the edition of
-/// earlier builds) is the Chrome engine's edition now; anything else stands for the installed edition.
+/// The stored choice, else the installed edition; a stored "cef" (the edition of earlier builds) is the Chrome
+/// engine's edition now.
 #[cfg(target_os = "macos")]
-fn chosen_edition() -> String {
-    if prefs::text(key::UPDATE_EDITION).as_deref() == Some("cef") { "chrome".to_owned() } else { installed_edition() }
+fn chosen_edition() -> &'static str {
+    let stored = prefs::text(key::UPDATE_EDITION);
+    if stored.as_deref() == Some("cef") {
+        return "chrome";
+    }
+    offered_editions().into_iter().find(|edition| Some(*edition) == stored.as_deref()).unwrap_or(installed_edition())
+}
+
+/// The editions Windows' and Linux's releases carry for this processor, and the installed one.
+#[cfg(not(target_os = "macos"))]
+fn offered_editions() -> Vec<&'static str> {
+    let mut editions = openarc_update::offered_editions().to_vec();
+    if !editions.contains(&openarc_update::installed_edition()) {
+        editions.push(openarc_update::installed_edition());
+    }
+    editions
+}
+
+#[cfg(not(target_os = "macos"))]
+fn chosen_edition() -> &'static str {
+    crate::ui::updates::chosen_edition()
 }
 
 fn appearance_row(colors: &Colors, window: &Window) -> AnyElement {

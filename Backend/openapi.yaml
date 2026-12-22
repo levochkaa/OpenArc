@@ -550,13 +550,13 @@ paths:
                 $ref: "#/components/schemas/DesktopFeed"
         default:
           $ref: "#/components/responses/Error"
-  /v1/desktop/linux/{channel}/OpenArc-x86_64.AppImage.zsync:
+  /v1/desktop/linux/{channel}/{file}:
     get:
       operationId: getLinuxAppImageZsync
       description: >-
         Where the Linux AppImage's update information leads AppImageUpdate and other tools: a redirect to the
-        `OpenArc-Linux-<version>-<build>-x86_64.AppImage.zsync` of the newest release in the channel that carries
-        one, under `/downloads`, beside the AppImage it names. Stable reads releases that are not pre-releases, beta
+        `OpenArc-Linux-<edition>-<version>-<build>-x86_64.AppImage.zsync` of the newest release in the channel that
+        carries one, under `/downloads`, beside the AppImage it names. Stable reads releases that are not pre-releases, beta
         the newest release of either kind.
       tags: [Updates]
       parameters:
@@ -566,6 +566,20 @@ paths:
           schema:
             type: string
             enum: [stable, beta]
+        - name: file
+          in: path
+          required: true
+          description: >-
+            The edition's update information. The name without an edition is that of AppImages from before editions,
+            which go on with every engine.
+          schema:
+            type: string
+            enum:
+              - OpenArc-x86_64.AppImage.zsync
+              - OpenArc-Chrome-x86_64.AppImage.zsync
+              - OpenArc-Full-x86_64.AppImage.zsync
+              - OpenArc-Ladybird-x86_64.AppImage.zsync
+              - OpenArc-WebKitGTK-x86_64.AppImage.zsync
       responses:
         "302":
           description: The newest `.zsync`, under `/downloads`.
@@ -3041,7 +3055,8 @@ components:
           description: >-
             The edition an archive or disk image holds (chrome, full, ladybird or webkit, and cef in releases from
             before the Chrome engine replaced CEF), from its name: `OpenArc-WebKit-<version>-<build>-arm64.dmg` is
-            `webkit`, and `OpenArc-<version>-<build>.dmg`, from before editions, `full`. Null for other assets.
+            `webkit`, and `OpenArc-<version>-<build>.dmg`, from before editions, `full`. Windows' and Linux's files
+            name it after the system (`OpenArc-Windows-Full-…`, `openarc-full_…`). Null for other assets.
         platform:
           type: string
           enum: [macos, windows, linux]

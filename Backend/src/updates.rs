@@ -77,9 +77,17 @@ pub const EDITIONS: [&str; 4] = ["chrome", "full", "ladybird", "webkit"];
 
 /// The edition names that file names carry: `OpenArc-<title>-<version>-<build>.dmg`.
 /// `cef` names the archives of releases from before the Chrome engine
-/// replaced CEF.
-const EDITION_TITLES: [(&str, &str); 5] =
-    [("chrome", "Chrome"), ("full", "Full"), ("ladybird", "Ladybird"), ("webkit", "WebKit"), ("cef", "CEF")];
+/// replaced CEF. Windows' and Linux's files name the system's web view by its
+/// own name.
+const EDITION_TITLES: [(&str, &str); 7] = [
+    ("chrome", "Chrome"),
+    ("full", "Full"),
+    ("ladybird", "Ladybird"),
+    ("webkit", "WebKit"),
+    ("webkit", "WebView2"),
+    ("webkit", "WebKitGTK"),
+    ("cef", "CEF"),
+];
 
 pub const EDITION_ERROR: &str = "Release edition must be chrome, full, ladybird or webkit";
 
@@ -132,10 +140,29 @@ fn asset_platform(asset_name: &str) -> &'static str {
     }
 }
 
-/// `OpenArc-Linux-<version>-<build>-x86_64.AppImage.zsync`, as
-/// `script/release_linux.sh` names it.
-fn is_appimage_zsync(asset_name: &str) -> bool {
-    asset_name.starts_with("OpenArc-Linux-") && asset_name.ends_with("-x86_64.AppImage.zsync")
+/// The edition of `OpenArc-Linux-<title>-<version>-<build>-x86_64.AppImage.zsync`,
+/// as `script/release_linux.sh` names it; one without a title is from before
+/// editions, with every engine.
+fn appimage_zsync_edition(asset_name: &str) -> Option<&'static str> {
+    if !asset_name.starts_with("OpenArc-Linux-") || !asset_name.ends_with("-x86_64.AppImage.zsync") {
+        return None;
+    }
+    Some(asset_edition(asset_name).unwrap_or("full"))
+}
+
+/// The edition whose update information leads to `file`:
+/// `OpenArc-<title>-x86_64.AppImage.zsync`, and `OpenArc-x86_64.AppImage.zsync`
+/// of the images from before editions, which go on with every engine.
+pub fn parse_appimage_zsync(file: &str) -> Option<&'static str> {
+    let name = file.strip_prefix("OpenArc-")?.strip_suffix("x86_64.AppImage.zsync")?;
+    if name.is_empty() {
+        return Some("full");
+    }
+    let title = name.strip_suffix('-')?;
+    EDITION_TITLES
+        .iter()
+        .find(|(edition, known)| *known == title && EDITIONS.contains(edition))
+        .map(|(edition, _)| *edition)
 }
 
 /// The appcast without its `<sparkle:deltas>` blocks, so Sparkle downloads
@@ -193,9 +220,18 @@ fn edition_appcast_asset(main_asset: &str, edition: &str) -> String {
 
 /// The edition an archive or disk image holds, from its name:
 /// `OpenArc-WebKit-0.5.8-21.dmg` is WebKit's, and `OpenArc-0.5.7-20.dmg`,
-/// from before editions, full.
+/// from before editions, full. Windows' and Linux's name the system first
+/// (`OpenArc-Windows-Full-…`), and packages end their own name with the edition
+/// (`openarc-full_…`); a name without one there tells nothing.
 fn asset_edition(asset_name: &str) -> Option<&'static str> {
+    if let Some(package) = asset_name.strip_prefix("openarc-") {
+        let (title, _) = package.split_once(['-', '_'])?;
+        return title_edition(title);
+    }
     let rest = asset_name.strip_prefix("OpenArc-")?;
+    if let Some(desktop) = rest.strip_prefix("Windows-").or_else(|| rest.strip_prefix("Linux-")) {
+        return title_edition(desktop.split_once('-')?.0);
+    }
     if rest.starts_with(|character: char| character.is_ascii_digit()) {
         return Some("full");
     }
@@ -203,6 +239,10 @@ fn asset_edition(asset_name: &str) -> Option<&'static str> {
     if !version.starts_with(|character: char| character.is_ascii_digit()) {
         return None;
     }
+    title_edition(title)
+}
+
+fn title_edition(title: &str) -> Option<&'static str> {
     EDITION_TITLES.iter().find(|(_, known)| known.eq_ignore_ascii_case(title)).map(|(edition, _)| *edition)
 }
 
@@ -289,16 +329,18 @@ impl UpdatesService {
         }
     }
 
-    /// The name of the AppImage's `.zsync` in the newest release of the
-    /// channel that carries one: AppImageUpdate and other tools follow the
+    /// The name of the edition's AppImage's `.zsync` in the newest release of
+    /// the channel that carries one: AppImageUpdate and other tools follow the
     /// update information the image carries to it, then to the image the
     /// `.zsync` names beside itself.
-    pub async fn newest_appimage_zsync(&self, channel: Channel) -> ApiResult<Option<String>> {
+    pub async fn newest_appimage_zsync(&self, channel: Channel, edition: &str) -> ApiResult<Option<String>> {
         let releases = public_releases(self.fetch_releases().await?);
         Ok(releases
             .iter()
             .filter(|release| in_channel(release, channel))
-            .find_map(|release| release.assets.iter().find(|asset| is_appimage_zsync(&asset.name)))
+            .find_map(|release| {
+                release.assets.iter().find(|asset| appimage_zsync_edition(&asset.name) == Some(edition))
+            })
             .map(|asset| asset.name.clone()))
     }
 
@@ -702,6 +744,14 @@ mod tests {
         assert_eq!(asset_edition("OpenArc-Nightly-0.5.8-21.dmg"), None);
         assert_eq!(asset_edition("OpenArc-WebKit.dmg"), None);
         assert_eq!(asset_edition("Notes.txt"), None);
+        assert_eq!(asset_edition("OpenArc-Windows-Chrome-0.6.1-41-x64-setup.exe"), Some("chrome"));
+        assert_eq!(asset_edition("OpenArc-Windows-WebView2-0.6.1-41-arm64-setup.exe"), Some("webkit"));
+        assert_eq!(asset_edition("OpenArc-Linux-WebKitGTK-0.6.1-41-x86_64.AppImage"), Some("webkit"));
+        assert_eq!(asset_edition("OpenArc-Windows-0.6.0-40-x64-setup.exe"), None);
+        assert_eq!(asset_edition("openarc-full_0.6.1.41-1_amd64.deb"), Some("full"));
+        assert_eq!(asset_edition("openarc-ladybird-0.6.1.41-1.x86_64.rpm"), Some("ladybird"));
+        assert_eq!(asset_edition("openarc_0.6.1.41-1_amd64.deb"), None);
+        assert_eq!(asset_edition("openarc-0.6.1.41-1.x86_64.rpm"), None);
     }
 
     #[test]
@@ -713,8 +763,14 @@ mod tests {
         assert_eq!(asset_platform("openarc_0.5.10-27_amd64.deb"), "linux");
         assert_eq!(asset_platform("OpenArc-Linux-0.5.10-27-x86_64.AppImage.zsync"), "linux");
         assert_eq!(asset_platform("openarc-0.5.10.27-1.x86_64.rpm"), "linux");
-        assert!(is_appimage_zsync("OpenArc-Linux-0.5.10-27-x86_64.AppImage.zsync"));
-        assert!(!is_appimage_zsync("OpenArc-Linux-0.5.10-27-x86_64.AppImage"));
+        assert_eq!(appimage_zsync_edition("OpenArc-Linux-0.5.10-27-x86_64.AppImage.zsync"), Some("full"));
+        assert_eq!(appimage_zsync_edition("OpenArc-Linux-Chrome-0.6.1-41-x86_64.AppImage.zsync"), Some("chrome"));
+        assert_eq!(appimage_zsync_edition("OpenArc-Linux-0.5.10-27-x86_64.AppImage"), None);
+        assert_eq!(parse_appimage_zsync("OpenArc-x86_64.AppImage.zsync"), Some("full"));
+        assert_eq!(parse_appimage_zsync("OpenArc-Chrome-x86_64.AppImage.zsync"), Some("chrome"));
+        assert_eq!(parse_appimage_zsync("OpenArc-WebKitGTK-x86_64.AppImage.zsync"), Some("webkit"));
+        assert_eq!(parse_appimage_zsync("OpenArc-CEF-x86_64.AppImage.zsync"), None);
+        assert_eq!(parse_appimage_zsync("OpenArc-aarch64.AppImage.zsync"), None);
         assert!(parse_desktop_platform("windows").is_ok() && parse_desktop_platform("linux").is_ok());
         assert!(parse_desktop_platform("macos").is_err() && parse_desktop_platform("Windows").is_err());
     }

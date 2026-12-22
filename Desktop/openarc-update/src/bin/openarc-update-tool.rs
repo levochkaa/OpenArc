@@ -6,9 +6,11 @@
 //! openarc-update-tool sign [--key-file FILE] PATH            the file's signature, base64
 //! openarc-update-tool verify --public-key KEY --signature SIG PATH
 //! openarc-update-tool feed --os OS --version V --build N [--notes FILE] [--page URL] [--published RFC3339]
-//!     [--base-url URL] [--key-file FILE] --asset KIND:ARCH:PATH[:URL]...
+//!     [--base-url URL] [--key-file FILE] --asset KIND[/EDITION]:ARCH:PATH[:URL]...
 //! ```
 //!
+//! Apps from before editions install the first asset of their kind and processor, so the edition that carries every
+//! engine they had goes first.
 //! The private key comes from `--key-file` (base64, as Sparkle's `generate_keys -x` writes it) or from
 //! `OPENARC_UPDATE_PRIVATE_KEY`. An asset's URL defaults to `<base>/downloads/<file name>`, the server's download
 //! proxy (`https://api.openarcbrowser.app`).
@@ -128,14 +130,19 @@ fn feed(arguments: &Arguments) -> Result<Feed> {
     for asset in arguments.all("asset") {
         let mut parts = asset.splitn(4, ':');
         let (Some(kind), Some(arch), Some(path)) = (parts.next(), parts.next(), parts.next()) else {
-            bail!("--asset {asset}: expected KIND:ARCH:PATH[:URL]");
+            bail!("--asset {asset}: expected KIND[/EDITION]:ARCH:PATH[:URL]");
         };
+        let (kind, edition) = kind.split_once('/').map_or((kind, None), |(kind, edition)| (kind, Some(edition)));
+        if let Some(edition) = edition.filter(|edition| !openarc_update::EDITIONS.contains(edition)) {
+            bail!("--asset {asset}: unknown edition {edition}");
+        }
         let bytes = std::fs::read(path).with_context(|| format!("cannot read {path}"))?;
         let name = Path::new(path).file_name().context("an asset needs a file name")?.to_string_lossy().into_owned();
         let url = parts.next().map(str::to_owned).unwrap_or_else(|| format!("{base}/downloads/{name}"));
         assets.push(Asset {
             kind: kind.to_owned(),
             arch: arch.to_owned(),
+            edition: edition.map(str::to_owned),
             url,
             size: bytes.len() as u64,
             sha256: openarc_update::sha256_hex(&bytes),

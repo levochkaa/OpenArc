@@ -74,6 +74,9 @@ mod other {
 #[cfg(not(any(windows, target_os = "linux")))]
 pub use other::{asset_kinds, can_install_in_place, install};
 
+mod edition;
+pub use edition::{DEFAULT_EDITION, EDITIONS, edition_of, installed_edition, offered_editions, resolve_edition};
+
 /// The platform's name in the feed's path: `windows`, `linux`.
 pub const OS: &str = std::env::consts::OS;
 /// The processor the files are for: `x86_64`, `aarch64`.
@@ -102,6 +105,9 @@ pub struct Asset {
     /// `exe` (the Windows installer), `appimage`, `deb`, `rpm`.
     pub kind: String,
     pub arch: String,
+    /// The engines the file carries ([`EDITIONS`]). Releases from before editions name none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edition: Option<String>,
     /// The file's name, as the release and the download keep it.
     pub name: String,
     pub url: String,
@@ -131,13 +137,17 @@ impl Feed {
         Ok(Some(feed))
     }
 
-    pub fn newer_than(&self, build: u64) -> bool {
-        self.build > build
-    }
-
-    /// The first asset of `kinds`, in their order, built for `arch`.
-    pub fn asset(&self, kinds: &[&str], arch: &str) -> Option<&Asset> {
-        kinds.iter().find_map(|kind| self.assets.iter().find(|asset| asset.kind == *kind && asset.arch == arch))
+    /// The first asset of `kinds`, in their order, built for `arch` and `edition`; one that names no edition (a
+    /// release from before editions) serves them all.
+    pub fn asset(&self, kinds: &[&str], arch: &str, edition: &str) -> Option<&Asset> {
+        let find = |wanted: Option<&str>| {
+            kinds.iter().find_map(|kind| {
+                self.assets
+                    .iter()
+                    .find(|asset| asset.kind == *kind && asset.arch == arch && asset.edition.as_deref() == wanted)
+            })
+        };
+        find(Some(edition)).or_else(|| find(None))
     }
 
     /// Where to send a person who downloads the update by hand: the feed's page, or the asset itself.
@@ -261,33 +271,50 @@ impl Staged {
 
 const STAGED_FILE: &str = "staged.json";
 
+/// Whether a file of `build` and `edition` updates an install: a newer build does, and so does the same build of
+/// another edition, which is how a change of edition installs without waiting for the next release.
+fn updates(build: u64, edition: Option<&str>, current_build: u64, installed: &str) -> bool {
+    build > current_build || (build == current_build && edition.is_some_and(|edition| edition != installed))
+}
+
 /// Checks the feed and downloads updates into a folder of the app's data.
 pub struct Updater<T: Transport> {
     transport: T,
     directory: PathBuf,
     current_build: u64,
+    installed_edition: String,
     public_key: String,
 }
 
 impl<T: Transport> Updater<T> {
     /// Updates of this build (`BUILD`, `PUBLIC_KEY`), downloaded into `directory`.
     pub fn new(transport: T, directory: PathBuf) -> Self {
-        Self::with_build(transport, directory, BUILD, PUBLIC_KEY.to_owned())
+        Self::with_build(transport, directory, BUILD, installed_edition(), PUBLIC_KEY.to_owned())
     }
 
-    pub fn with_build(transport: T, directory: PathBuf, current_build: u64, public_key: String) -> Self {
-        Self { transport, directory, current_build, public_key }
+    pub fn with_build(
+        transport: T,
+        directory: PathBuf,
+        current_build: u64,
+        installed_edition: &str,
+        public_key: String,
+    ) -> Self {
+        Self { transport, directory, current_build, installed_edition: installed_edition.to_owned(), public_key }
     }
 
     pub fn directory(&self) -> &Path {
         &self.directory
     }
 
-    /// The channel's release, if it is newer than this build.
-    pub fn check(&self, channel: &str) -> Result<Option<Feed>> {
+    /// The channel's release, if it is newer than this build, or is this build and carries the chosen `edition`,
+    /// which is not the installed one.
+    pub fn check(&self, channel: &str, edition: &str) -> Result<Option<Feed>> {
         let url = feed_url(OS, channel);
         let body = self.transport.get(&url).with_context(|| format!("cannot load {url}"))?;
-        Ok(Feed::parse(&body)?.filter(|feed| feed.newer_than(self.current_build)))
+        Ok(Feed::parse(&body)?.filter(|feed| {
+            let carried = feed.assets.iter().any(|asset| asset.edition.as_deref() == Some(edition));
+            updates(feed.build, carried.then_some(edition), self.current_build, &self.installed_edition)
+        }))
     }
 
     /// Downloads `asset` of `feed` and checks it; a file already downloaded and checked is kept.
@@ -325,8 +352,11 @@ impl<T: Transport> Updater<T> {
         let record = std::fs::read(self.directory.join(STAGED_FILE)).ok()?;
         let staged: Staged = serde_json::from_slice(&record).ok()?;
         staged.asset.check_architecture().ok()?;
-        (staged.build > self.current_build && staged.path.starts_with(&self.directory) && staged.path.is_file())
-            .then_some(staged)
+        let edition = staged.asset.edition.as_deref();
+        (updates(staged.build, edition, self.current_build, &self.installed_edition)
+            && staged.path.starts_with(&self.directory)
+            && staged.path.is_file())
+        .then_some(staged)
     }
 
     /// Forgets the downloaded update and deletes the folder's files (an installed update's installer too).
@@ -375,6 +405,7 @@ mod tests {
             assets: vec![Asset {
                 kind: "exe".into(),
                 arch: ARCH.into(),
+                edition: None,
                 name: format!("OpenArc-{build}-setup.exe"),
                 url: format!("https://example.test/OpenArc-{build}-setup.exe"),
                 size: installer.len() as u64,
@@ -426,10 +457,9 @@ mod tests {
         assert_eq!(Feed::parse(b"").unwrap(), None);
         assert_eq!(Feed::parse(b" null\n").unwrap(), None);
         assert!(Feed::parse(b"{\"version\":1}").is_err());
-        assert!(feed.asset(&["appimage", "exe"], "x86_64").is_some());
-        assert!(feed.asset(&["exe"], "aarch64").is_none());
+        assert!(feed.asset(&["appimage", "exe"], "x86_64", "chrome").is_some());
+        assert!(feed.asset(&["exe"], "aarch64", "chrome").is_none());
         assert_eq!(feed.download_page(feed.assets.first()), Some("https://example.test/OpenArc-30-setup.exe"));
-        assert!(feed.newer_than(29) && !feed.newer_than(30));
     }
 
     #[test]
@@ -443,14 +473,52 @@ mod tests {
         arm.url = format!("https://example.test/{}", arm.name);
         feed.assets.push(arm);
         let feed = Feed::parse(&serde_json::to_vec(&feed).unwrap()).unwrap().unwrap();
-        let x64 = feed.asset(&["exe"], "x86_64").unwrap();
-        let arm64 = feed.asset(&["exe"], "aarch64").unwrap();
+        let x64 = feed.asset(&["exe"], "x86_64", "chrome").unwrap();
+        let arm64 = feed.asset(&["exe"], "aarch64", "chrome").unwrap();
         assert_eq!(x64.name, "OpenArc-32-setup.exe");
         assert_eq!(arm64.name, "OpenArc-Windows-0.5.10-32-arm64-setup.exe");
         assert_ne!(arm64.url, x64.url);
         assert!(verify_signature(b"x64 setup", &x64.signature, &key.public_key()).is_ok());
         assert!(verify_signature(b"arm64 setup", &arm64.signature, &key.public_key()).is_ok());
         assert!(verify_signature(b"x64 setup", &arm64.signature, &key.public_key()).is_err());
+    }
+
+    #[test]
+    fn an_edition_updates_within_itself_and_another_installs_from_the_same_build() {
+        let key = key();
+        let directory = temporary_directory("editions");
+        let mut feed = release(&key, 40, b"full setup");
+        feed.assets[0].edition = Some("full".into());
+        let mut chrome = release(&key, 40, b"chrome setup").assets.remove(0);
+        chrome.edition = Some("chrome".into());
+        chrome.name = "OpenArc-40-chrome-setup.exe".into();
+        chrome.url = format!("https://example.test/{}", chrome.name);
+        feed.assets.push(chrome.clone());
+        // An app from before editions takes the first file, whose engines include all it had.
+        assert_eq!(feed.assets[0].edition.as_deref(), Some("full"));
+        assert_eq!(feed.asset(&["exe"], ARCH, "chrome"), Some(&chrome));
+        assert_eq!(feed.asset(&["exe"], ARCH, "webkit"), None);
+
+        let files = || {
+            Files(Mutex::new(HashMap::from([
+                (feed_url(OS, "stable"), serde_json::to_vec(&feed).unwrap()),
+                (chrome.url.clone(), b"chrome setup".to_vec()),
+            ])))
+        };
+        let updater =
+            |build, edition| Updater::with_build(files(), directory.clone(), build, edition, key.public_key());
+        assert!(updater(39, "full").check("stable", "full").unwrap().is_some());
+        assert!(updater(40, "full").check("stable", "full").unwrap().is_none());
+        assert!(updater(40, "full").check("stable", "chrome").unwrap().is_some());
+        // Not this release's edition, and never an older build.
+        assert!(updater(40, "full").check("stable", "webkit").unwrap().is_none());
+        assert!(updater(41, "full").check("stable", "chrome").unwrap().is_none());
+
+        let switching = updater(40, "full");
+        let staged = switching.download(&feed, &chrome).unwrap();
+        assert_eq!(switching.staged(), Some(staged));
+        assert_eq!(updater(40, "chrome").staged(), None, "installed already");
+        std::fs::remove_dir_all(directory).ok();
     }
 
     #[test]
@@ -462,8 +530,8 @@ mod tests {
             (feed_url(OS, "beta"), serde_json::to_vec(&feed).unwrap()),
             (feed.assets[0].url.clone(), b"new installer".to_vec()),
         ])));
-        let updater = Updater::with_build(files, directory.clone(), 30, key.public_key());
-        let found = updater.check("beta").unwrap().expect("a newer build");
+        let updater = Updater::with_build(files, directory.clone(), 30, "chrome", key.public_key());
+        let found = updater.check("beta", "chrome").unwrap().expect("a newer build");
         let staged = updater.download(&found, &found.assets[0]).unwrap();
         assert_eq!(std::fs::read(&staged.path).unwrap(), b"new installer");
         assert_eq!(updater.staged(), Some(staged.clone()));
@@ -471,7 +539,7 @@ mod tests {
         updater.transport.0.lock().unwrap().clear();
         assert_eq!(updater.download(&found, &found.assets[0]).unwrap(), staged);
         // The same build installed: nothing to offer or install.
-        let installed = Updater::with_build(Files(Mutex::default()), directory.clone(), 31, key.public_key());
+        let installed = Updater::with_build(Files(Mutex::default()), directory.clone(), 31, "chrome", key.public_key());
         assert_eq!(installed.staged(), None);
         std::fs::remove_dir_all(directory).ok();
     }
@@ -495,7 +563,7 @@ mod tests {
         let record = directory.join(STAGED_FILE);
         std::fs::write(&record, serde_json::to_vec(&staged).unwrap()).unwrap();
         let files = Files(Mutex::new(HashMap::from([(foreign.url.clone(), b"other setup".to_vec())])));
-        let updater = Updater::with_build(files, directory.clone(), 30, key.public_key());
+        let updater = Updater::with_build(files, directory.clone(), 30, "chrome", key.public_key());
         assert!(updater.staged().is_none(), "resumed a valid installer for the previous architecture");
         assert!(staged.verify().unwrap_err().to_string().contains("architecture"));
         std::fs::remove_file(&record).unwrap();
@@ -513,7 +581,7 @@ mod tests {
         let directory = temporary_directory("tampered");
         let mut feed = release(&key, 32, b"real installer");
         let files = Files(Mutex::new(HashMap::from([(feed.assets[0].url.clone(), b"evil installer".to_vec())])));
-        let updater = Updater::with_build(files, directory.clone(), 30, key.public_key());
+        let updater = Updater::with_build(files, directory.clone(), 30, "chrome", key.public_key());
         let error = updater.download(&feed, &feed.assets[0]).unwrap_err();
         assert!(format!("{error:#}").contains("SHA-256"), "{error:#}");
         // A matching hash with another key's signature fails too.
@@ -531,7 +599,8 @@ mod tests {
         let key = key();
         let mut feed = release(&key, 33, b"x");
         feed.assets[0].name = "..\\evil.exe".into();
-        let updater = Updater::with_build(Files(Mutex::default()), temporary_directory("name"), 30, key.public_key());
+        let updater =
+            Updater::with_build(Files(Mutex::default()), temporary_directory("name"), 30, "chrome", key.public_key());
         assert!(updater.download(&feed, &feed.assets[0]).is_err());
     }
 }

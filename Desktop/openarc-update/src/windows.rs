@@ -15,16 +15,10 @@ use anyhow::{Context, Result};
 
 use crate::Staged;
 
-/// The folder the installer put the app in: the executable's, or its parent for the Chrome engine's `chrome.exe`
-/// in `chrome-engine`.
+/// The folder the installer put the app in. The Microsoft Store's package has no uninstaller of its own, so it has no
+/// updater either: the Store updates it.
 fn install_directory() -> Option<PathBuf> {
-    let executable = std::env::current_exe().ok()?;
-    let directory = executable.parent()?;
-    let installed = |directory: &Path| directory.join("uninstall.exe").is_file().then(|| directory.to_path_buf());
-    if directory.file_name().is_some_and(|name| name.eq_ignore_ascii_case("chrome-engine")) {
-        return directory.parent().and_then(installed);
-    }
-    installed(directory)
+    crate::edition::app_directory().filter(|directory| directory.join("uninstall.exe").is_file())
 }
 
 /// The installer, for an installed app; nothing for a build run from where it was built, which updates by hand.

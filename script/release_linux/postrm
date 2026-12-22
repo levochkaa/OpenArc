@@ -1,7 +1,9 @@
 #!/bin/sh
 # After the .deb or .rpm removes OpenArc. An upgrade (dpkg's "upgrade", rpm's 1) keeps the AppArmor profile and the
-# package repository; people's profiles in ~/.local/share/openarc stay either way.
+# package repository, as does another edition's package that took this one's place (its files are in already, and rpm has
+# run its postinst); people's profiles in ~/.local/share/openarc stay either way.
 set -e
+[ ! -e /opt/openarc/openarc ] || exit 0
 case "${1:-}" in
   remove | purge | 0)
     if [ -f /etc/apparmor.d/openarc ]; then

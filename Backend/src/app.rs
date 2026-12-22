@@ -16,8 +16,8 @@ use crate::shares::{Kind, ShareService, ShareVersion, page};
 use crate::signin::{SignInService, WebProvider};
 use crate::sync::{SyncService, parse_uuid};
 use crate::updates::{
-    Channel, Download, EDITION_ERROR, UpdatesService, content_disposition, parse_channel, parse_desktop_platform,
-    parse_edition, with_items_reversed, without_deltas,
+    Channel, Download, EDITION_ERROR, UpdatesService, content_disposition, parse_appimage_zsync, parse_channel,
+    parse_desktop_platform, parse_edition, with_items_reversed, without_deltas,
 };
 use axum::Router;
 use axum::body::Body;
@@ -534,19 +534,21 @@ async fn desktop_feed(
     Ok(with_content_type(response, "application/json; charset=utf-8"))
 }
 
-/// `/v1/desktop/linux/<channel>/OpenArc-x86_64.AppImage.zsync`: the update
-/// information the Linux AppImage carries for AppImageUpdate and other tools,
-/// sent on to the newest release's `.zsync` in the channel under `/downloads`,
+/// `/v1/desktop/linux/<channel>/OpenArc-<edition>-x86_64.AppImage.zsync`: the
+/// update information the Linux AppImage carries for AppImageUpdate and other
+/// tools (without an edition in images from before them), sent on to the newest release's `.zsync` in the channel under `/downloads`,
 /// beside the image it names.
 async fn desktop_latest_file(
     State(state): State<AppState>,
     path: Result<Path<(String, String, String)>, PathRejection>,
 ) -> ApiResult<Response> {
     let (platform, channel, file) = path_value(path)?;
-    if parse_desktop_platform(&platform)? != "linux" || file != "OpenArc-x86_64.AppImage.zsync" {
+    let platform = parse_desktop_platform(&platform)?;
+    let edition = parse_appimage_zsync(&file).filter(|_| platform == "linux");
+    let Some(edition) = edition else {
         return Err(ApiError::status(404, "Not Found"));
-    }
-    let Some(name) = state.updates.newest_appimage_zsync(parse_channel(&channel)?).await? else {
+    };
+    let Some(name) = state.updates.newest_appimage_zsync(parse_channel(&channel)?, edition).await? else {
         return Err(ApiError::status(404, "No release has a Linux AppImage yet"));
     };
     let mut response = StatusCode::FOUND.into_response();

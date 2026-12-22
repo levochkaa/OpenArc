@@ -433,6 +433,7 @@ case "$WINDOWS_ARCH" in
     WINDOWS_TARGET="x86_64-pc-windows-msvc"
     WINDOWS_ENGINE='$HOME/chrome-engine-win/artifacts/dist'
     WINDOWS_LADYBIRD='/mnt/c/lb/dist'
+    [[ "${OPENARC_WINDOWS_LADYBIRD:-1}" == 1 ]] || WINDOWS_LADYBIRD=''  # A release of editions without it.
     ;;
   arm64)
     WINDOWS_TARGET="aarch64-pc-windows-msvc"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds OpenArc for Linux as shipped (docs/releasing.md, "Linux"): the GPUI shell with the Chrome engine and
-# Ladybird, packed as an AppImage (with its update information and .zsync), a .deb and an .rpm, plus the update
+# Builds OpenArc for Linux as shipped (docs/releasing.md, "Linux"): the GPUI shell with its engines, each edition packed
+# as an AppImage (with its update information and .zsync), a .deb and an .rpm, plus the update
 # feed `desktop-linux.json` and the apt and dnf repositories' signed metadata. On a Mac it copies the checkout's files
 # to the Linux build host and runs there.
 set -euo pipefail
@@ -15,7 +15,7 @@ Steps (default: build, stage, package and feed, plus repo with --publish; in thi
   build      Build the program and the shell's library the Chrome engine loads (release profile).
   stage      Lay out the app in stage/openarc: the program, the Chrome engine with the shell's library, Ladybird,
              icons, the desktop file, stripped.
-  package    Pack the staged app as an AppImage (+ .zsync), a .deb and an .rpm.
+  package    Pack each edition of the staged app as an AppImage (+ .zsync), a .deb and an .rpm.
   feed       Sign the packages and write desktop-linux.json, the update feed (openarc-update-tool).
   repo       Write the apt and dnf repositories' metadata for the .deb and .rpm, sign it with the repository key
              (script/release_linux/openarc-packages.asc; its secret half in ~/.config/openarc-release/gnupg on the
@@ -25,8 +25,8 @@ Options:
   --channel stable|beta      The channel the AppImage's update information follows (stable).
   --version VERSION          Override MARKETING_VERSION from project.yml (test builds).
   --build NUMBER             Override CURRENT_PROJECT_VERSION from project.yml (test builds).
-  --without-chrome-engine    Leave the Chrome engine out: the app then runs on WebKitGTK alone.
-  --without-ladybird         Leave Ladybird out.
+  --editions LIST            Editions to make, comma-separated (all): chrome, the default one, holds the Chrome engine;
+                             full Ladybird too; ladybird Ladybird alone; webkit WebKitGTK alone.
   --formats LIST             Packages to make, comma-separated: appimage,deb,rpm (all).
   --notes FILE               Release notes (Markdown) for the feed.
   --download-base URL        Where the feed's assets are downloaded from (https://api.openarcbrowser.app/downloads).
@@ -52,8 +52,7 @@ steps=()
 channel="stable"
 version=""
 build=""
-with_chrome=1
-with_ladybird=1
+editions="chrome,full,ladybird,webkit"
 formats="appimage,deb,rpm"
 notes=""
 download_base="https://api.openarcbrowser.app/downloads"
@@ -68,8 +67,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     build | stage | package | feed | repo) steps+=("$1") ;;
     all) steps+=(build stage package feed) ;;
-    --without-chrome-engine) with_chrome=0 ;;
-    --without-ladybird) with_ladybird=0 ;;
+    --editions) editions="$value" ;;
     --channel) channel="$value" ;;
     --version) version="$value" ;;
     --build) build="$value" ;;
@@ -88,7 +86,7 @@ while [[ $# -gt 0 ]]; do
     # The steps go to the build host on their own; the Mac sends the notes and the key itself, publishes and uploads.
     build | stage | package | feed | repo | all | --no-upload) ;;
     --notes | --key-file | --publish) shift ;;
-    --channel | --version | --build | --formats | --download-base | --public-key | --repo-suites)
+    --channel | --version | --build | --editions | --formats | --download-base | --public-key | --repo-suites)
       forwarded+=("$1" "$value"); shift ;;
     *) forwarded+=("$1") ;;
   esac
@@ -103,6 +101,12 @@ fi
 [[ -n "$repo_suites" ]] || { [[ "$channel" == stable ]] && repo_suites="stable,beta" || repo_suites="beta"; }
 [[ "$repo_suites" =~ ^[a-z]+(,[a-z]+)*$ ]] || { echo "error: --repo-suites takes lowercase names" >&2; exit 2; }
 has_step() { [[ " ${steps[*]} " == *" $1 "* ]]; }
+[[ "$editions" =~ ^(chrome|full|ladybird|webkit)(,(chrome|full|ladybird|webkit))*$ ]] ||
+  { echo "error: --editions takes chrome, full, ladybird and webkit" >&2; exit 2; }
+has_edition() { [[ ",$editions," == *",$1,"* ]]; }
+with_chrome=0 with_ladybird=0
+if has_edition chrome || has_edition full; then with_chrome=1; fi
+if has_edition ladybird || has_edition full; then with_ladybird=1; fi
 
 # The repositories' metadata, to the folder the server serves as https://api.openarcbrowser.app/linux. Each channel's folder is
 # replaced whole, the files moved into place together at the end; the others stay as they are.
@@ -198,9 +202,21 @@ NFPM_URL="https://github.com/goreleaser/nfpm/releases/download/v2.49.1/nfpm_2.49
 NFPM_SHA256="381db5efc5b65219f14b91aae0493577191ac399d1108abd5d1387a6ff900dd6"
 # The packages' version: dpkg and rpm compare it, so the build number goes last.
 package_version="$version.$build"
-# "Linux" in place of an edition title keeps the release index from counting it among the Mac editions.
-appimage_name="OpenArc-Linux-$version-$build-x86_64.AppImage"
-update_information="zsync|https://api.openarcbrowser.app/v1/desktop/linux/$channel/OpenArc-x86_64.AppImage.zsync"
+# An edition's name in its files and its package's (`openarc-full`; the default edition's is `openarc`): the system's
+# web view goes by its own name.
+edition_title() {
+  case "$1" in
+    chrome) echo Chrome ;;
+    full) echo Full ;;
+    ladybird) echo Ladybird ;;
+    webkit) echo WebKitGTK ;;
+  esac
+}
+edition_package() {
+  [[ "$1" == chrome ]] && echo openarc || echo "openarc-$(edition_title "$1" | tr '[:upper:]' '[:lower:]')"
+}
+# "Linux" before the edition keeps the release index from counting it among the Mac editions.
+appimage_name() { echo "OpenArc-Linux-$(edition_title "$1")-$version-$build-x86_64.AppImage"; }
 
 log() { printf '\n== %s\n' "$*"; }
 
@@ -227,7 +243,7 @@ tools() {
 do_build() {
   log "build $version ($build)"
   if [[ "$with_chrome" == 1 ]]; then
-    [[ -x "$CHROME_DIR/chrome" ]] || { echo "error: no Chrome engine in $CHROME_DIR (--without-chrome-engine)" >&2; exit 1; }
+    [[ -x "$CHROME_DIR/chrome" ]] || { echo "error: no Chrome engine in $CHROME_DIR (or --editions ladybird,webkit)" >&2; exit 1; }
   fi
   cd "$SRC/Desktop"
   export OPENARC_MARKETING_VERSION="$version" OPENARC_BUILD_NUMBER="$build"
@@ -257,7 +273,7 @@ do_stage() {
       "$APP/chrome-engine/"
   fi
   if [[ "$with_ladybird" == 1 ]]; then
-    [[ -x "$LADYBIRD_DIR/bin/openarc-ladybird" ]] || { echo "error: no Ladybird in $LADYBIRD_DIR (--without-ladybird)" >&2; exit 1; }
+    [[ -x "$LADYBIRD_DIR/bin/openarc-ladybird" ]] || { echo "error: no Ladybird in $LADYBIRD_DIR (or --editions chrome,webkit)" >&2; exit 1; }
     mkdir -p "$APP/ladybird"
     cp -a "$LADYBIRD_DIR"/. "$APP/ladybird/"
   fi
@@ -302,13 +318,15 @@ do_stage() {
 do_package() {
   tools
   mkdir -p "$OUT"
-  local format
-  for format in ${formats//,/ }; do
-    case "$format" in
-      appimage) package_appimage ;;
-      deb | rpm) package_nfpm "$format" ;;
-      *) echo "error: unknown format $format" >&2; exit 2 ;;
-    esac
+  local format edition
+  for edition in ${editions//,/ }; do
+    for format in ${formats//,/ }; do
+      case "$format" in
+        appimage) package_appimage "$edition" ;;
+        deb | rpm) package_nfpm "$format" "$edition" ;;
+        *) echo "error: unknown format $format" >&2; exit 2 ;;
+      esac
+    done
   done
   # Named for Linux: the release holds other platforms' files beside these.
   local sums="OpenArc-Linux-$version-$build-SHA256SUMS"
@@ -317,13 +335,26 @@ do_package() {
   ls -la "$OUT"
 }
 
+# An edition of the staged app in $2: without the engines it leaves out, which is how the app knows its edition
+# (Desktop/openarc-update/src/edition.rs). Hard links: the copy costs no space beside the stage.
+lay_out_edition() {
+  local edition="$1" folder="$2"
+  cp -al "$APP" "$folder"
+  case "$edition" in
+    chrome) rm -rf "$folder/ladybird" ;;
+    ladybird) rm -rf "$folder/chrome-engine" ;;
+    webkit) rm -rf "$folder/ladybird" "$folder/chrome-engine" ;;
+  esac
+}
+
 package_appimage() {
-  log "AppImage"
+  local edition="$1" name update_information
+  name="$(appimage_name "$edition")"
+  update_information="zsync|https://api.openarcbrowser.app/v1/desktop/linux/$channel/OpenArc-$(edition_title "$edition")-x86_64.AppImage.zsync"
+  log "$name"
   local appdir="$RELEASE_ROOT/appdir"
   rm -rf "$appdir"
-  mkdir -p "$appdir"
-  # Hard links: the AppDir costs no space beside the stage.
-  cp -al "$APP"/. "$appdir/"
+  lay_out_edition "$edition" "$appdir"
   # Inside an AppImage nothing can be setuid (its mount is nosuid): the Chrome engine's sandbox takes user
   # namespaces, and AppRun says when they are not allowed.
   rm -f "$appdir/chrome-engine/chrome-sandbox"
@@ -333,21 +364,21 @@ package_appimage() {
   cp "$APP/share/icons/hicolor/256x256/apps/openarc.png" "$appdir/openarc.png"
   ln -sf openarc.png "$appdir/.DirIcon"
   python3 -I "$ASSETS/pack_appimage.py" --runtime "$TOOLS/runtime.download" --appdir "$appdir" \
-    --update-information "$update_information" --output "$OUT/$appimage_name"
+    --update-information "$update_information" --output "$OUT/$name"
   local zsyncmake="$TOOLS/zsyncmake"
   [[ -x "$zsyncmake" ]] || zsyncmake="$(command -v zsyncmake)"
   # The .zsync names the AppImage relative to itself, so both are served from one folder.
-  (cd "$OUT" && "$zsyncmake" -u "$appimage_name" -o "$appimage_name.zsync" "$appimage_name" >/dev/null)
+  (cd "$OUT" && "$zsyncmake" -u "$name" -o "$name.zsync" "$name" >/dev/null)
   rm -rf "$appdir"
 }
 
 package_nfpm() {
-  local format="$1"
-  log "$format"
+  local format="$1" edition="$2"
+  log "$(edition_package "$edition") ($format)"
   local root="$RELEASE_ROOT/pkgroot"
   rm -rf "$root"
   mkdir -p "$root"
-  cp -al "$APP" "$root/openarc"
+  lay_out_edition "$edition" "$root/openarc"
   echo "$format" > "$root/openarc/install-kind"
   # The sandbox helper goes in on its own, setuid root (nfpm_config.py).
   [[ ! -f "$root/openarc/chrome-engine/chrome-sandbox" ]] || mv "$root/openarc/chrome-engine/chrome-sandbox" "$root/"
@@ -361,7 +392,7 @@ package_nfpm() {
   fi
   local config="$RELEASE_ROOT/nfpm-$format.yaml"
   python3 -I "$ASSETS/nfpm_config.py" --root "$root" --version "$package_version" --assets "$ASSETS" \
-    --depends "$depends" --format "$format" --repository-key "$root/repository-key" > "$config"
+    --depends "$depends" --format "$format" --name "$(edition_package "$edition")" --repository-key "$root/repository-key" > "$config"
   "$TOOLS/nfpm" package --config "$config" --packager "$format" --target "$OUT/" >/dev/null
   rm -rf "$root"
 }
@@ -381,12 +412,16 @@ do_feed() {
     echo "error: --key-file, OPENARC_UPDATE_KEY_FILE or OPENARC_UPDATE_PRIVATE_KEY gives the signing key" >&2
     exit 1
   fi
-  local assets=() file
-  for file in "$OUT"/*.AppImage "$OUT"/*.deb "$OUT"/*.rpm; do
-    [[ -f "$file" ]] || continue
-    local kind="${file##*.}"
-    kind="$(tr '[:upper:]' '[:lower:]' <<<"$kind")"
-    assets+=(--asset "$kind:x86_64:$file:$download_base/$(basename "$file")")
+  # Apps from before editions read no edition and install the first AppImage: the one with every engine they came with.
+  local assets=() file edition package
+  for edition in full chrome ladybird webkit; do
+    package="$(edition_package "$edition")"
+    for file in "$OUT/$(appimage_name "$edition")" "$OUT/${package}_"*.deb "$OUT/$package-"[0-9]*.rpm; do
+      [[ -f "$file" ]] || continue
+      local kind="${file##*.}"
+      kind="$(tr '[:upper:]' '[:lower:]' <<<"$kind")"
+      assets+=(--asset "$kind/$edition:x86_64:$file:$download_base/$(basename "$file")")
+    done
   done
   local notes_arguments=()
   [[ -z "$notes" ]] || notes_arguments=(--notes "$notes")

@@ -29,7 +29,7 @@ after quitting the app.
 
 ## Editions
 
-Every stable and beta release publishes four app editions, each bundling a different set of engines. WebKit is a system framework, so every edition includes it.
+Every stable and beta release publishes four app editions, each bundling a different set of engines. WebKit is a system framework, so every edition includes it. Windows and Linux have the same editions with the system's own web view in WebKit's place ([below](#editions-on-windows-and-linux)); the rest of this part is the Mac's.
 
 Each edition comes as two builds, for Apple silicon and for Intel ([Architectures](#architectures)): `<arch>` below is `arm64` or `x64`.
 
@@ -53,6 +53,21 @@ Zipped without the GPUI shell and for Apple silicon alone, a dry run in December
 Settings ▸ General ▸ Edition selects which edition updates install; it defaults to the installed bundle's edition, and a saved choice of `cef` reads as `chrome`. The app appends `edition=<name>` to its feed URL for every edition. The server returns that edition's appcast from the newest release in the channel that includes it: stable reads stable releases, and Beta reads the newest release of either kind. A channel without that edition yet receives an empty appcast; an unknown edition returns 400. When the chosen edition differs from the installed one, the app also appends `from=<installed edition>`. The server then omits deltas from the appcast (since they patch earlier builds of the chosen edition) and reverses the order of its builds ([Architectures](#architectures)), and the app's version comparator treats the chosen edition's build of the installed version as newer, so the switch happens on the next update check rather than waiting for the next release.
 
 Each edition and architecture uses its own Sparkle directory, `.build/releases/sparkle-updates-<edition>-<arch>` (`SPARKLE_UPDATES_DIR` replaces the path before `-<edition>`), so its deltas are generated from its own earlier archives. The first release for an architecture copies the newest universal archives from `sparkle-updates-<edition>`, the directory of the releases through 0.6.0: they are what the people updating to it run. A directory keeps the five newest earlier archives (`SPARKLE_MAXIMUM_DELTAS`) and older files move to its `old_updates`. Sparkle names deltas `OpenArc<build>-<old build>.delta` in every edition, and a GitHub release allows only one asset per filename, so deltas are uploaded as `OpenArc-<Title>-<arch>-<build>-<old build>.delta` and the uploaded appcast links those names. Files in the Sparkle directory keep Sparkle's original names for the next `generate_appcast` run; the EdDSA signature covers the delta's bytes, not its filename. The appcast embeds the release notes, and their `.md` file is uploaded once, with `chrome`.
+
+### Editions on Windows and Linux
+
+The system's web view is WebView2 on Windows and WebKitGTK on Linux, so the edition without another engine goes by that name in files and in Settings; its id stays `webkit`.
+
+| Edition | Engines besides the system's | Windows installer | Linux AppImage | .deb and .rpm |
+| --- | --- | --- | --- | --- |
+| `chrome` | the Chrome engine | `OpenArc-Windows-Chrome-…` | `OpenArc-Linux-Chrome-…` | `openarc` |
+| `full` | the Chrome engine, Ladybird | `OpenArc-Windows-Full-…` | `OpenArc-Linux-Full-…` | `openarc-full` |
+| `ladybird` | Ladybird | `OpenArc-Windows-Ladybird-…` | `OpenArc-Linux-Ladybird-…` | `openarc-ladybird` |
+| `webkit` | none | `OpenArc-Windows-WebView2-…` | `OpenArc-Linux-WebKitGTK-…` | `openarc-webkitgtk` |
+
+`chrome` is the default: the website offers its files alone, apt and dnf install it as `openarc`, and the Microsoft Store carries it. The others come from the GitHub release or from Settings ▸ General ▸ Edition. Windows on ARM has no Ladybird, so only `chrome` and `webkit`.
+
+An installed app is the edition whose engines lie beside its program (`chrome-engine`, `ladybird`; `Desktop/openarc-update/src/edition.rs`), so nothing else records it. One feed per system lists every edition's files, each with its `edition`; the app takes the one Settings names, the installed one by default, and a changed choice installs from the release it already has. Builds up to 0.6.0 know no editions and install the feed's first file for their processor. The release scripts therefore list `full` first, so an app that came with Ladybird keeps it. The .deb and .rpm of those builds are `openarc`, which is the `chrome` edition now: `openarc-full` brings Ladybird back.
 
 ### Moving from CEF
 
@@ -155,10 +170,11 @@ A Mac Release build includes arm64 and x86_64 slices for the app, helpers, GPUI,
 
 ## Windows
 
-The Windows app is the GPUI shell ([gpui-shell.md](gpui-shell.md)) on the Chrome engine, with Ladybird
-([ladybird-engine.md](ladybird-engine.md#windows)), shipped as a per-user installer for each processor:
-`OpenArc-Windows-<version>-<build>-x64-setup.exe` and, for Windows on ARM, `OpenArc-Windows-<version>-<build>-arm64-setup.exe`,
-uploaded to the same GitHub release as the Mac's archives, with the update feed `desktop-windows.json` beside them. Version and build number are the Mac's (`MARKETING_VERSION`,
+The Windows app is the GPUI shell ([gpui-shell.md](gpui-shell.md)) on the Chrome engine, Ladybird
+([ladybird-engine.md](ladybird-engine.md#windows)) or WebView2, shipped as a per-user installer for each processor and
+[edition](#editions-on-windows-and-linux): `OpenArc-Windows-<edition>-<version>-<build>-x64-setup.exe` and, for Windows
+on ARM, `…-arm64-setup.exe`, uploaded to the same GitHub release as the Mac's archives, with the update feed
+`desktop-windows.json` beside them. The same run makes the [Microsoft Store](#microsoft-store)'s package. Version and build number are the Mac's (`MARKETING_VERSION`,
 `CURRENT_PROJECT_VERSION`).
 
 ```bash
@@ -166,7 +182,8 @@ uploaded to the same GitHub release as the Mac's archives, with the update feed 
 ```
 
 Without `--upload` the installers and feed stay in `.build/releases/windows/<version>-<build>`. `--arch x64` or
-`--arch arm64` builds only that one. The script, for each processor:
+`--arch arm64` builds only that one, `--edition` only that edition (both repeatable), and `--formats exe` leaves the
+Store's package out. The script, for each processor:
 
 1. Has GPUI's Direct3D shaders compiled: an optimized Windows build embeds them, and `fxc.exe` runs only on Windows,
    so `script/windows/gpui_shaders.ps1` runs on a Windows machine with the Windows SDK (`OPENARC_WINDOWS_HOST`,
@@ -185,9 +202,11 @@ Without `--upload` the installers and feed stay in `.build/releases/windows/<ver
    `chrome-engine` and, when shipped, `ladybird/bin`. The x64 hosts also need `vcruntime140_1.dll` and
    Ladybird needs `msvcp140.dll`. The release script checks PE32+ headers and architecture before signing.
 3. Signs every program and library without a signature with Authenticode, when a certificate is given (below).
-4. Writes the installer with NSIS (`script/windows/installer.nsi`; `makensis` from Debian's package, unpacked into
-   `~/openarc-desktop/tools` on the build host without root), signs it and its uninstaller, and deletes the layout.
-5. Writes `desktop-windows.json` with `openarc-update-tool` (`Desktop/openarc-update`): the version, build, notes,
+4. Writes an installer for each edition, from the layout without the engines it leaves out, with NSIS
+   (`script/windows/installer.nsi`; `makensis` from Debian's package, unpacked into `~/openarc-desktop/tools` on the
+   build host without root), and signs it and its uninstaller.
+5. Packs the `chrome` edition for the Microsoft Store (below), then deletes the layout.
+6. Writes `desktop-windows.json` with `openarc-update-tool` (`Desktop/openarc-update`): the version, build, notes,
    and each installer (`arch` `x86_64` or `aarch64`) with its size, SHA-256 and Ed25519 signature with the release key, the same key Sparkle signs the
    Mac's archives with (`SPARKLE_ED_KEY_FILE`, `SPARKLE_ED_PRIVATE_KEY`, or the keychain's, exported for the run).
    The download link goes through the server's `/downloads/` proxy.
@@ -200,8 +219,8 @@ shortcut, and the registration Default Apps reads: `Software\Clients\StartMenuIn
 capabilities (http, https, `.htm`, `.html`, `.shtml`, `.xht`, `.xhtml`, `.svg`, `.webp`, `.pdf`), the `OpenArcHTML`
 class that opens them (`openarc.exe "%1"`), `RegisteredApplications`, Open with, and App Paths. Windows lets only the
 person pick the default browser: Set as Default Browser opens Settings ▸ Apps ▸ Default apps at OpenArc's page.
-MSIX was the other choice; it must always be signed, even to test, and packages a browser's child processes and
-sandbox in a container with its own rules. WiX's Linux port (`wixl`) builds per-user MSIs but lacks the custom
+The Microsoft Store's package is an MSIX ([below](#microsoft-store)); outside the Store Windows installs one only with
+a trusted signature, and it has no editions to switch between. WiX's Linux port (`wixl`) builds per-user MSIs but lacks the custom
 actions an update needs.
 
 Each processor has its own installer (`-DARCH=x64|arm64`), so neither download carries the other's engine. Both are
@@ -247,8 +266,8 @@ The app reads `https://api.openarcbrowser.app/v1/desktop/windows/<channel>.json`
 the installer for its own processor into `%LOCALAPPDATA%\OpenArc\Updates`, and checks its size, SHA-256 and signature against the key the
 build trusts (`OPENARC_SPARKLE_PUBLIC_KEY` in `project.yml`). Then the update toast offers Restart and Update; the app
 also installs it when it quits, and while the computer is idle (the screen saver runs or Windows reports the
-current session locked) with nothing playing, quitting without Warn Before Quitting's question and starting the new build. Settings ▸ General shows Automatic Updates and the channel, as on the Mac; editions
-are the Mac's. A build run from where it was built (`script/gpui_shell.sh windows-build`) has no updater.
+current session locked) with nothing playing, quitting without Warn Before Quitting's question and starting the new build. Settings ▸ General shows Automatic Updates and the channel, and
+the [edition](#editions-on-windows-and-linux), as on the Mac. A build run from where it was built (`script/gpui_shell.sh windows-build`) has no updater.
 `OPENARC_UPDATE_FEED_URL` (with `{os}` and `{channel}`) points an app at a test server.
 
 ### Code signing
@@ -281,8 +300,33 @@ Partner Center holds an individual developer account (publisher display name "Le
 with the name OpenArc reserved on 2026-12-12 as an MSIX app, Store ID `9PJ5NL6V4GZB`. A reserved name lapses unless
 a submission follows within three months. The product identity an MSIX package declares in `AppxManifest.xml`
 (`Package/Identity/Name`, `Package/Identity/Publisher`, `Package/Properties/PublisherDisplayName`) is in
-`script/windows/msstore.env`, which a release script sources. The Store signs the MSIX packages it distributes, so a
+`script/windows/msstore.env`, which the release script sources. The Store signs the MSIX packages it distributes, so a
 Store build needs no certificate of ours.
+
+`script/release_windows.sh` packs the `chrome` edition for both processors into
+`OpenArc-Windows-Store-<version>-<build>.msixbundle` (`--formats msix` makes nothing else), which is uploaded to
+Partner Center by hand and nowhere else. The Store takes browsers built on Chromium or Gecko alone, at most two major
+versions behind, so its package has no Ladybird. `script/windows/msix.sh` fills in
+`script/windows/AppxManifest.xml`, draws the icons in the sizes Windows asks for, and runs `makepri` and `makeappx`
+from the Windows SDK on the build host's Windows. A Store version cannot start with 0 and must end with `.0`: 0.6.0 (40)
+is `1.6.40.0`, the major version plus one, the minor version and the build number.
+
+The app knows it runs from the package by its identity (`Desktop/openarc-native/src/store_package.rs`):
+
+- The Store installs updates. Settings shows no update rows, and Check for Updates… opens OpenArc's page in the Store.
+- The profile is `%LOCALAPPDATA%\Packages\<package family>\LocalCache\OpenArc`, apart from an installed copy's.
+  The config folder (themes, plugins, userscripts) and Chat's folder are in the same `LocalCache\OpenArc`: what a package
+  writes to `%APPDATA%` goes to a private copy that Explorer and editors never see. Windows deletes all of it with the
+  app.
+- The manifest registers the links and files the installer's registry keys do, and `mailto`. Set as Default Browser
+  opens OpenArc's page in Default apps by its AppUserModelID.
+- The program's folder changes with every update. Shortcuts, the jump list and relaunches start the package's
+  execution alias, which is also `openarc` in a terminal.
+- A Start menu shortcut written from a package stays invisible to Windows, so installed sites get theirs on the
+  desktop, and their windows share OpenArc's taskbar button.
+
+To test a package without a certificate, turn on Developer Mode, unpack the `.msix` with `makeappx unpack` and
+register it with `Add-AppxPackage -Register AppxManifest.xml`.
 
 Submissions go through the Store submission API with a Microsoft Entra application of the account: `MSSTORE_TENANT_ID`,
 `MSSTORE_CLIENT_ID`, `MSSTORE_CLIENT_SECRET` and `MSSTORE_SELLER_ID` in the maintainer's environment. Microsoft's
@@ -293,16 +337,21 @@ account (Account settings ▸ Tenants) and only updates an app whose first submi
 
 ## Linux
 
-The Linux app is the GPUI shell ([gpui-shell.md](gpui-shell.md)) on the Chrome engine, with Ladybird
-([ladybird-engine.md](ladybird-engine.md#linux)), built on the Linux build host (Ubuntu 22.04, so glibc 2.35 or newer)
+The Linux app is the GPUI shell ([gpui-shell.md](gpui-shell.md)) on the Chrome engine, Ladybird
+([ladybird-engine.md](ladybird-engine.md#linux)) or WebKitGTK, in the four
+[editions](#editions-on-windows-and-linux), built on the Linux build host (Ubuntu 22.04, so glibc 2.35 or newer)
 and shipped three ways, uploaded to the same GitHub release as the Mac's archives with the update feed
 `desktop-linux.json` beside them:
 
 | File | Installs to | Updates |
 | --- | --- | --- |
-| `OpenArc-Linux-<version>-<build>-x86_64.AppImage` (and its `.zsync`) | wherever it is saved; runs without installing | replaces itself |
+| `OpenArc-Linux-<edition>-<version>-<build>-x86_64.AppImage` (and its `.zsync`) | wherever it is saved; runs without installing | replaces itself |
 | `openarc_<version>.<build>-1_amd64.deb` | `/opt/openarc`, `openarc` on the PATH | apt, from the package repository |
 | `openarc-<version>.<build>-1.x86_64.rpm` | the same | dnf, from the package repository |
+
+The packages of the other editions are `openarc-full`, `openarc-ladybird` and `openarc-webkitgtk`. All of them install
+to `/opt/openarc`, so only one can be there: `apt install openarc-full` takes the installed one's place, and dnf needs
+`dnf install --allowerasing openarc-full`. The profile stays.
 
 Each of them also runs without a display, as `openarc serve` ([headless.md](headless.md)). That mode needs Xvfb,
 which no package depends on: a desktop install has no use for it.
@@ -327,16 +376,17 @@ On a Mac the script copies the checkout's files to the build host (`OPENARC_DESK
    reads them; the engine's `.chromium-version`, else the checkout's `Chromium/VERSION`), icons in the
    hicolor sizes 16–512, `openarc.desktop` (Web Browser, `MimeType` for http, https, `openarc:`, `text/html` and
    XHTML, `StartupWMClass=openarc`, New Window and New Incognito Window actions) and AppStream metadata. Every ELF
-   file is stripped. `--without-chrome-engine` (the app then runs on WebKitGTK alone) and `--without-ladybird` leave
-   an engine out.
-3. **package** (`--formats appimage,deb,rpm`): the AppImage from AppImage's type 2 runtime (the pinned `20251108`
+   file is stripped.
+3. **package** (`--formats appimage,deb,rpm`, `--editions chrome,full,ladybird,webkit`), for each edition, without the
+   engines it leaves out: the AppImage from AppImage's type 2 runtime (the pinned `20251108`
    release) and a zstd SquashFS written by `script/release_linux/pack_appimage.py`, with update information
-   `zsync|https://api.openarcbrowser.app/v1/desktop/linux/<channel>/OpenArc-x86_64.AppImage.zsync` (`--channel`, stable by
-   default), and the `.zsync` from `zsyncmake`; the .deb and .rpm with nfpm (pinned, downloaded into
+   `zsync|https://api.openarcbrowser.app/v1/desktop/linux/<channel>/OpenArc-<edition>-x86_64.AppImage.zsync` (`--channel`, stable by
+   default; images from before editions name none and go on with `full`), and the `.zsync` from `zsyncmake`; the .deb and .rpm with nfpm (pinned, downloaded into
    `~/openarc-release/tools`). Their dependencies come from the libraries the ELF files load and do not carry
    (`depends.py`: the build host's packages for the .deb, sonames for the .rpm; a library one engine carries does not
    count for another), plus EGL, which GPUI opens itself;
-   Mesa's EGL, GL and Vulkan drivers, GTK (Chrome's dialogs) and `xdg-utils` are recommended and WebKitGTK suggested.
+   Mesa's EGL, GL and Vulkan drivers, GTK (Chrome's dialogs) and `xdg-utils` are recommended and WebKitGTK suggested
+   (`openarc-webkitgtk` depends on it).
 4. **feed**: `desktop-linux.json` with `openarc-update-tool`, listing every package with its size, SHA-256 and
    Ed25519 signature by the release key (the Sparkle key; export it with Sparkle's `generate_keys -x FILE` for
    `--key-file`, or set `OPENARC_UPDATE_KEY_FILE` or `OPENARC_UPDATE_PRIVATE_KEY`), linked through the server's
@@ -346,8 +396,7 @@ On a Mac the script copies the checkout's files to the build host (`OPENARC_DESK
    `repo/` of the output; uploaded to the server after the release's files (`--no-upload` keeps it local).
 
 Output goes to `~/openarc-release/out/<version>-<build>` on the build host; `--publish TAG` copies it to
-`.build/releases/linux/<version>-<build>` and uploads it to the release, the feed last, then the repositories. Each
-package is about 390 MB (AppImage) to 470 MB (rpm).
+`.build/releases/linux/<version>-<build>` and uploads it to the release, the feed last, then the repositories.
 
 ### Sandboxes
 
@@ -389,7 +438,7 @@ while Automatic Updates is on. What it does depends on how it was installed (`in
   locked) and nothing plays, the app does the same on its own. The `.zsync` lets AppImageUpdate and other tools update it too, downloading only the changed blocks.
 - **.deb, .rpm**, or an AppImage in a folder it cannot write: the toast says a new version is out and opens the
   download page; for a package, apt or dnf installs it from the package repository (below) with the system's other
-  updates.
+  updates. With another edition chosen in Settings, the toast downloads that edition's file instead.
 - **Arch, Nix, Flatpak** ([Package managers](#package-managers)): the same toast, from the first release after 0.6.0;
   0.6.0 has no updater there.
 - A build run from where it was built (`script/gpui_shell.sh linux-build`) has no updater.
@@ -406,7 +455,7 @@ The .deb and .rpm add OpenArc's apt or dnf repository, so the package manager up
 
 The postinst writes the file at every install and upgrade, with `stable`; a file of its own keeps the channel someone
 put in it (`beta`) and, for dnf, `enabled`; one without its first line (`# Written by the openarc package`), or whose
-`deb` line is commented out, stays as it is. Removal (not an upgrade) deletes it. The packages carry no signature of
+`deb` line is commented out, stays as it is. Removal (not an upgrade or another edition in its place) deletes it. The packages carry no signature of
 their own (dnf's `gpgcheck=0`): the signed metadata lists each one's SHA-256. Plain `rpm -i` on Fedora 45 (rpm 6)
 refuses an unsigned package; `dnf install ./openarc-….rpm` takes it.
 

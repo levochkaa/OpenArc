@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Builds OpenArc for Windows as a release: for x64 and arm64 (Windows on ARM), the optimized shell with that processor's
-# Chrome engine (and Ladybird on x64) and its per-user installer (script/windows/installer.nsi, NSIS on the Linux build
-# host), Authenticode signatures when a certificate is given, and the update feed `desktop-windows.json` with both
-# installers, signed with the release key (docs/releasing.md).
+# engines and a per-user installer for each edition (script/windows/installer.nsi, NSIS on the Linux build host),
+# Authenticode signatures when a certificate is given, the Microsoft Store's package (script/windows/msix.sh), and the
+# update feed `desktop-windows.json` with every installer, signed with the release key (docs/releasing.md).
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -14,13 +14,20 @@ fi
 usage() {
   cat >&2 <<'EOF'
 Usage: script/release_windows.sh [--version V] [--build N] [--notes FILE] [--out DIR] [--arch x64|arm64]...
-         [--certum] [--upload TAG --repo OWNER/REPO]
+         [--edition chrome|full|ladybird|webkit]... [--formats exe,msix] [--certum]
+         [--upload TAG --repo OWNER/REPO]
 
   --version, --build  Default to MARKETING_VERSION and CURRENT_PROJECT_VERSION in project.yml.
   --notes FILE        Release notes (Markdown) for the feed.
   --out DIR           Where the installers and the feed go (default .build/releases/windows/<version>-<build>).
   --arch ARCH         Build only that processor's installer (repeatable); by default x64 and arm64, each with its
                       own Chrome engine (OPENARC_CHROME_ENGINE_TARGET=win and win-arm64). The feed lists what was built.
+  --edition EDITION   Build only that edition's installers (repeatable): chrome, the default one, holds the Chrome
+                      engine; full Ladybird too; ladybird Ladybird alone; webkit WebView2 alone. By default all four
+                      for x64, and chrome and webkit for arm64, which has no Ladybird.
+  --formats LIST      What to make: exe, the installers and their feed, and msix, the Microsoft Store's package of the
+                      chrome edition, one bundle for the processors built (both). The package is not uploaded: it is
+                      for Partner Center, and Windows installs it only once the Store has signed it.
   --base-url URL      The server the feed's downloads point at (default https://api.openarcbrowser.app).
   --certum            Require a Certum code signing certificate in SimplySign Desktop on the WSL host's Windows account.
   --app-id ID         Another app id and name (a test install beside a real one: its own folder, profile and
@@ -54,6 +61,8 @@ upload_tag=""
 repo="${GITHUB_RELEASE_REPOSITORY:-}"
 certum=0
 arches=()
+editions=()
+formats="exe,msix"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --version) version="${2:?}"; shift 2 ;;
@@ -63,6 +72,13 @@ while [[ $# -gt 0 ]]; do
     --arch)
       [[ "${2:-}" == x64 || "${2:-}" == arm64 ]] || { echo "error: --arch is x64 or arm64" >&2; exit 2; }
       arches+=("$2"); shift 2 ;;
+    --edition)
+      [[ "${2:-}" =~ ^(chrome|full|ladybird|webkit)$ ]] ||
+        { echo "error: --edition is chrome, full, ladybird or webkit" >&2; exit 2; }
+      editions+=("$2"); shift 2 ;;
+    --formats)
+      [[ "${2:-}" =~ ^(exe|msix|exe,msix|msix,exe)$ ]] || { echo "error: --formats takes exe and msix" >&2; exit 2; }
+      formats="$2"; shift 2 ;;
     --base-url) base_url="${2:?}"; shift 2 ;;
     --certum) certum=1; shift ;;
     --app-id) app_id="${2:?}"; shift 2 ;;
@@ -79,7 +95,10 @@ done
 [[ -n "$app_name" ]] || app_name="$app_id"
 [[ -z "$notes" || -f "$notes" ]] || { echo "error: no notes file $notes" >&2; exit 2; }
 [[ -z "$upload_tag" || -n "$repo" ]] || { echo "error: --upload needs --repo" >&2; exit 2; }
+has_format() { [[ ",$formats," == *",$1,"* ]]; }
+[[ -z "$upload_tag" ]] || has_format exe || { echo "error: --upload publishes the installers (--formats exe)" >&2; exit 2; }
 [[ ${#arches[@]} -gt 0 ]] || arches=(x64 arm64)
+[[ ${#editions[@]} -gt 0 ]] || editions=(chrome full ladybird webkit)
 out="${out:-$ROOT_DIR/.build/releases/windows/$version-$build}"
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
@@ -127,8 +146,30 @@ if [[ -z "${GPUI_SHADERS_DIR:-}" ]]; then
   export GPUI_SHADERS_DIR="$host_home/$cached"
 fi
 
-# One processor's installer, x64 or arm64: steps 1 to 3.
-build_installer() {
+# An edition's name in its files: the system's web view goes by its own name.
+edition_title() {
+  case "$1" in
+    chrome) echo Chrome ;;
+    full) echo Full ;;
+    ladybird) echo Ladybird ;;
+    webkit) echo WebView2 ;;
+  esac
+}
+
+# The asked editions this processor has, in the feed's order: apps from before editions read no edition and install
+# the first installer for their processor, so the one with every engine they came with leads.
+arch_editions() {
+  local edition
+  has_format exe || return 0
+  for edition in full chrome ladybird webkit; do
+    [[ " ${editions[*]} " == *" $edition "* ]] || continue
+    [[ "$1" == x64 || "$edition" == chrome || "$edition" == webkit ]] || continue
+    echo "$edition"
+  done
+}
+
+# One processor's installers, x64 or arm64: steps 1 to 3.
+build_installers() {
   local arch="$1" engine_target=win feed_arch=x86_64
   if [[ "$arch" == arm64 ]]; then
     engine_target=win-arm64
@@ -136,14 +177,23 @@ build_installer() {
   fi
   local HOST_ROOT="openarc-desktop/release/windows/$app_id-$version-$build-$arch"
   local LAYOUT="\$HOME/$HOST_ROOT/$app_id"
-  local setup_name="$app_id-Windows-$version-$build-$arch-setup.exe"
-  local sign_setup="" tools sign_script signer sign_line timestamp chromium
-  echo "== $arch"
+  local sign_setup="" tools sign_script signer sign_line timestamp chromium edition setup_name edition_layout with_ladybird=0
+  local arch_edition_list=()
+  while read -r edition; do arch_edition_list+=("$edition"); done < <(arch_editions "$arch")
+  [[ ${#arch_edition_list[@]} -gt 0 ]] || has_format msix || return 0
+  echo "== $arch: ${arch_edition_list[*]:-} (${formats//,/, })"
 
-  # 1. The optimized program, the Chrome engine with the shell's library, and Ladybird, laid out on the build host.
-  OPENARC_WINDOWS_ARCH="$arch" "$ROOT_DIR/script/gpui_shell.sh" windows-package "$host_home/$HOST_ROOT/$app_id"
+  # 1. The optimized program, the Chrome engine with the shell's library, and Ladybird when an edition holds it, laid out
+  #    on the build host.
+  [[ ! " ${arch_edition_list[*]:-} " =~ \ (full|ladybird)\  ]] || with_ladybird=1
+  OPENARC_WINDOWS_LADYBIRD="$with_ladybird" OPENARC_WINDOWS_ARCH="$arch" "$ROOT_DIR/script/gpui_shell.sh" windows-package "$host_home/$HOST_ROOT/$app_id"
   ssh "$HOST" "test -f $LAYOUT/chrome-engine/chrome.exe" ||
     { echo "error: no Chrome engine in the $arch layout (script/chrome_engine.sh with OPENARC_CHROME_ENGINE_TARGET=$engine_target)" >&2; exit 1; }
+  # Without Ladybird its editions would be the others under a wrong name.
+  if [[ "$with_ladybird" == 1 ]]; then
+    ssh "$HOST" "test -f $LAYOUT/ladybird/bin/openarc-ladybird.exe" ||
+      { echo "error: no Ladybird in the $arch layout (script/ladybird_windows.sh)" >&2; exit 1; }
+  fi
 
   # The update feed names this processor. Check the launchers and their DLLs before signing the payload:
   # a stale engine from the other output tree has the same file names. NSIS itself runs as x64 on either CPU.
@@ -206,28 +256,69 @@ chmod +x $sign_script"
   scp -q "$ROOT_DIR/Sources/Browser/Assets.xcassets/AppIcon.appiconset/icon_256.png" \
     "$HOST:$HOST_ROOT/$app_id/share/icons/hicolor/256x256/apps/openarc.png"
 
-  # 3. The installer: installed-files.txt lists what it puts in place, for the next version's installer and the
-  # uninstaller.
-  ssh "$HOST" "set -e
-    cd $LAYOUT
-    { find . -mindepth 1 -type f | sed 's|^\\./|F |'; find . -mindepth 1 -type d | sort -r | sed 's|^\\./|D |'; } |
-      sed 's|/|\\\\|g' > ../installed-files.txt
-    echo 'F installed-files.txt' >> ../installed-files.txt
-    mv ../installed-files.txt installed-files.txt
-    du -sh $LAYOUT"
+  # 3. An installer for each edition: the layout without the engines the edition leaves out, which is how the app
+  # knows its edition (Desktop/openarc-update/src/edition.rs). installed-files.txt lists what the installer puts in
+  # place, for the next version's installer and the uninstaller.
   scp -q "$ROOT_DIR/script/windows/installer.nsi" "$ROOT_DIR/script/windows/wizard.bmp" \
     "$ROOT_DIR/Desktop/openarc-desktop/windows/openarc.ico" \
     "$HOST:$HOST_ROOT/"
-  ssh "$HOST" "set -e; cd \$HOME/$HOST_ROOT
-    NSISDIR=$tools/share/nsis nice $tools/bin/makensis -V2 -DAPP_ID=$app_id '-DAPP_NAME=$app_name' -DVERSION=$version \
-      -DBUILD=$build -DARCH=$arch -DSOURCE=$LAYOUT -DOUTPUT=\$HOME/$HOST_ROOT/$setup_name -DICON=\$HOME/$HOST_ROOT/openarc.ico \
-      ${sign_setup:+-DSIGN_COMMAND=$sign_setup} installer.nsi
-    rm -rf $LAYOUT \$HOME/$HOST_ROOT/certificate.pfx \$HOME/$HOST_ROOT/certificate.pass
-    ls -la \$HOME/$HOST_ROOT/$setup_name"
-  scp -q "$HOST:$HOST_ROOT/$setup_name" "$out/$setup_name"
+  for edition in ${arch_edition_list[@]+"${arch_edition_list[@]}"}; do
+    setup_name="$app_id-Windows-$(edition_title "$edition")-$version-$build-$arch-setup.exe"
+    edition_layout="\$HOME/$HOST_ROOT/$edition"
+    ssh "$HOST" "set -e; cd \$HOME/$HOST_ROOT
+      cp -al $LAYOUT $edition_layout
+      case $edition in
+        chrome) rm -rf $edition_layout/ladybird ;;
+        ladybird) rm -rf $edition_layout/chrome-engine ;;
+        webkit) rm -rf $edition_layout/ladybird $edition_layout/chrome-engine ;;
+      esac
+      cd $edition_layout
+      { find . -mindepth 1 -type f | sed 's|^\\./|F |'; find . -mindepth 1 -type d | sort -r | sed 's|^\\./|D |'; } |
+        sed 's|/|\\\\|g' > ../installed-files.txt
+      echo 'F installed-files.txt' >> ../installed-files.txt
+      mv ../installed-files.txt installed-files.txt
+      du -sh $edition_layout
+      cd \$HOME/$HOST_ROOT
+      NSISDIR=$tools/share/nsis nice $tools/bin/makensis -V2 -DAPP_ID=$app_id '-DAPP_NAME=$app_name' -DVERSION=$version \
+        -DBUILD=$build -DARCH=$arch -DSOURCE=$edition_layout -DOUTPUT=\$HOME/$HOST_ROOT/$setup_name \
+        -DICON=\$HOME/$HOST_ROOT/openarc.ico ${sign_setup:+-DSIGN_COMMAND=$sign_setup} installer.nsi
+      rm -rf $edition_layout
+      ls -la \$HOME/$HOST_ROOT/$setup_name"
+    scp -q "$HOST:$HOST_ROOT/$setup_name" "$out/$setup_name"
+    feed_args+=(--asset "exe/$edition:$feed_arch:$out/$setup_name")
+    setup_files+=("$out/$setup_name")
+  done
+  # The Microsoft Store's package, of the default edition; the bundle comes once every processor has its own.
+  if has_format msix; then
+    ssh "$HOST" "rm -rf $LAYOUT/ladybird && mkdir -p \$HOME/$MSIX_ROOT"
+    scp -q "$ROOT_DIR/script/windows/msix.sh" "$ROOT_DIR/script/windows/AppxManifest.xml" \
+      "$ROOT_DIR/Sources/Browser/Assets.xcassets/AppIcon.appiconset/icon_1024.png" "$HOST:$MSIX_ROOT/"
+    ssh "$HOST" "$(msix_environment) nice bash \$HOME/$MSIX_ROOT/msix.sh pack $LAYOUT $arch $msix_version \
+      \$HOME/$MSIX_ROOT/$app_id-$arch.msix"
+    msix_files+=("\$HOME/$MSIX_ROOT/$app_id-$arch.msix")
+  fi
+  # The certificate goes with the layouts.
   ssh "$HOST" "rm -rf \$HOME/$HOST_ROOT"
-  feed_args+=(--asset "exe:$feed_arch:$out/$setup_name")
-  setup_files+=("$out/$setup_name")
+}
+
+# The Store's package. Its version cannot start with 0 and must end with .0 (the Store's own part): 0.6.0 (40) is
+# 1.6.40.0. The build number stands in for the patch, so every build is newer than the last.
+IFS=. read -r major minor _ <<<"$version"
+msix_version="$((major + 1)).$minor.$build.0"
+MSIX_ROOT="openarc-desktop/release/windows/$app_id-$version-$build-msix"
+msix_files=()
+# The product's identity in Partner Center; a test build beside it has a name of its own.
+msix_environment() {
+  (
+    # shellcheck source=script/windows/msstore.env
+    source "$ROOT_DIR/script/windows/msstore.env"
+    [[ "$app_id" == OpenArc ]] || MSSTORE_IDENTITY_NAME+=".$app_id"
+    # The interface's languages, English first.
+    languages="en-US $(cd "$ROOT_DIR/Sources/Browser/Resources" && printf '%s\n' *.lproj | sed 's/\.lproj$//' |
+      grep -vx en | tr '\n' ' ')"
+    printf '%s=%q ' IDENTITY_NAME "$MSSTORE_IDENTITY_NAME" IDENTITY_PUBLISHER "$MSSTORE_IDENTITY_PUBLISHER" \
+      PUBLISHER_DISPLAY_NAME "$MSSTORE_PUBLISHER_DISPLAY_NAME" DISPLAY_NAME "$app_name" LANGUAGES "${languages% }"
+  )
 }
 
 export OPENARC_MARKETING_VERSION="$version" OPENARC_BUILD_NUMBER="$build" CARGO_PROFILE_RELEASE_DEBUG=0
@@ -237,8 +328,17 @@ fi
 feed_args=()
 setup_files=()
 for arch in "${arches[@]}"; do
-  build_installer "$arch"
+  build_installers "$arch"
 done
+if has_format msix; then
+  msix_bundle="$app_id-Windows-Store-$version-$build.msixbundle"
+  ssh "$HOST" "bash \$HOME/$MSIX_ROOT/msix.sh bundle $msix_version \$HOME/$MSIX_ROOT/$msix_bundle ${msix_files[*]}"
+  scp -q "$HOST:$MSIX_ROOT/$msix_bundle" "$out/$msix_bundle"
+  ssh "$HOST" "rm -rf \$HOME/$MSIX_ROOT"
+  echo "Wrote $out/$msix_bundle ($msix_version) for Partner Center"
+fi
+has_format exe || exit 0
+[[ ${#setup_files[@]} -gt 0 ]] || { echo "error: no asked edition is built for ${arches[*]}" >&2; exit 1; }
 
 # 4. The feed, signed here with the release key.
 (cd "$ROOT_DIR/Desktop" && env -u SDKROOT cargo build -q --release -p openarc-update --bin openarc-update-tool)

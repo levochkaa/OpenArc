@@ -99,12 +99,15 @@ const packages = [
   ["Linux x64", "Fedora (.rpm)", /\.x86_64\.rpm$/i],
 ] as const;
 
+// Only the default Chromium edition is offered on the website; files from before editions name none.
+const otherEditionPattern = /^OpenArc-((Windows|Linux)-)?(full|ladybird|webkit|webview2|webkitgtk)[-_]/i;
+
 export function desktopDownloads(releases: Release[]) {
   const stable = releases
     .filter((release) => release.channel === "stable")
     .flatMap((release) => (release.assets ?? []).map((asset) => ({ release, asset })));
   return packages.flatMap(([platform, label, pattern]) => {
-    const found = stable.find(({ asset }) => pattern.test(asset.name));
+    const found = stable.find(({ asset }) => pattern.test(asset.name) && !otherEditionPattern.test(asset.name));
     return found
       ? [{ platform, label, url: found.asset.downloadURL, size: found.asset.size, version: versionOf(found.release).version }]
       : [];

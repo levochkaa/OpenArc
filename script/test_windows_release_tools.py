@@ -10,7 +10,9 @@ import unittest
 
 RELEASE = Path(__file__).with_name("release_windows.sh")
 # Run the actual layout and signing steps, stopping before the version resources and installer.
-PREPARE = RELEASE.read_text(encoding="utf-8").split("build_installer() {", 1)[1].split("  # About's version", 1)[0]
+# From the edition helpers to the signatures; the harness closes the function there.
+PREPARE = "edition_title() {" + RELEASE.read_text(encoding="utf-8").split(
+    "edition_title() {", 1)[1].split("  # About's version", 1)[0]
 
 
 def payload_files(arch):
@@ -179,9 +181,10 @@ scp() {
   echo transfer >> "$HOME/log"
   if [[ $2 == */sign_certum.sh ]]; then cp "$2" "$HOME/${3#*:}"; fi
 }
-build_installer() {
+editions=(chrome full ladybird webkit) formats=exe
+has_format() { [[ $1 == exe ]]; }
 """
-            result = subprocess.run(["bash", "-c", prefix + PREPARE + "\n}\nbuild_installer " + arch],
+            result = subprocess.run(["bash", "-c", prefix + PREPARE + "\n}\nbuild_installers " + arch],
                                     env=env, cwd=temp, text=True, capture_output=True)
             if invalid:
                 self.assertNotEqual(result.returncode, 0)
@@ -234,6 +237,18 @@ build_installer() {
                     self.assertEqual(self.prepare(arch, "pfx", cached), setup + ["transfer", "signed ./app.dll.signed"])
                 with self.subTest(arch=arch, cached=cached, signer="custom"):
                     self.assertEqual(self.prepare(arch, "custom", cached), setup + ["custom ./app.dll"])
+
+    def test_each_processor_builds_its_editions_with_the_full_one_first(self):
+        for arch, asked, expected in (
+                ("x64", "chrome full ladybird webkit", "full chrome ladybird webkit"),
+                ("arm64", "chrome full ladybird webkit", "chrome webkit"),
+                ("x64", "webkit", "webkit"),
+                ("arm64", "ladybird", "")):
+            with self.subTest(arch=arch, asked=asked):
+                result = subprocess.run(
+                    ["bash", "-c", f"editions=({asked})\nhas_format() {{ :; }}\n{PREPARE}\n}}\narch_editions {arch}"],
+                    text=True, capture_output=True, check=True)
+                self.assertEqual(result.stdout.split(), expected.split())
 
     def test_rejects_wrong_payload_before_certificate_transfer(self):
         for arch in ("arm64", "x64"):

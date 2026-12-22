@@ -16,14 +16,10 @@ fn appimage() -> Option<PathBuf> {
     std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|path| path.is_absolute() && path.is_file())
 }
 
-/// What `install-kind` beside the program says: `deb`, `rpm`, `appimage`, `pacman`, `nix` or `flatpak`. The Chrome engine's process runs from
-/// `chrome-engine`, one folder down.
+/// What `install-kind` beside the program says: `deb`, `rpm`, `appimage`, `pacman`, `nix` or `flatpak`.
 fn install_kind() -> Option<String> {
-    let executable = std::env::current_exe().ok()?;
-    let directory = executable.parent()?;
-    let directory =
-        if directory.file_name().is_some_and(|name| name == "chrome-engine") { directory.parent()? } else { directory };
-    std::fs::read_to_string(directory.join("install-kind")).ok().map(|kind| kind.trim().to_owned())
+    let kind = crate::edition::app_directory()?.join("install-kind");
+    std::fs::read_to_string(kind).ok().map(|kind| kind.trim().to_owned())
 }
 
 /// Whether a release's package or AppImage put this build in place; a build run where it was built (or a check's) is

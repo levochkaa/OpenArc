@@ -19,6 +19,18 @@ it("offers stable installers and ignores update metadata", () => {
   expect(primaryDownload(releases, "Macintosh").url).toBe("stable.dmg");
 });
 
+it("offers the default edition of releases that carry several", () => {
+  const names = ["Full", "Chrome", "Ladybird", "WebView2"].map((title) => `OpenArc-Windows-${title}-0.6.1-41-x64-setup.exe`)
+    .concat(["Full", "Chrome", "WebKitGTK"].map((title) => `OpenArc-Linux-${title}-0.6.1-41-x86_64.AppImage`))
+    .concat(["openarc-full_0.6.1.41-1_amd64.deb", "openarc_0.6.1.41-1_amd64.deb"])
+    .concat(["openarc-ladybird-0.6.1.41-1.x86_64.rpm", "openarc-0.6.1.41-1.x86_64.rpm"]);
+  const editions = [{ channel: "stable", assets: names.map((name) => ({ name, downloadURL: name })) }] as Release[];
+  expect(desktopDownloads(editions).map((item) => item.url)).toEqual([
+    "OpenArc-Windows-Chrome-0.6.1-41-x64-setup.exe", "OpenArc-Linux-Chrome-0.6.1-41-x86_64.AppImage",
+    "openarc_0.6.1.41-1_amd64.deb", "openarc-0.6.1.41-1.x86_64.rpm",
+  ]);
+});
+
 it("prefers the native CPU even with a reduced Windows user agent", async () => {
   const userAgent = "Windows NT 10.0; Win64; x64";
   const architecture = await deviceArchitecture({
