@@ -411,10 +411,7 @@ internal class SpaceDrag(private val page: SpacePage, private val actions: Space
             clipToPadding = false
             addView(behind, frame().apply { setMargins(page.dp(6), page.dp(6), page.dp(-6), page.dp(-6)) })
             addView(picture, frame())
-            addView(badge, frame(-2, -2, Gravity.TOP or Gravity.END).apply {
-                topMargin = page.dp(-8)
-                marginEnd = page.dp(-8)
-            })
+            addView(badge, frame(-2, -2, Gravity.CENTER_VERTICAL or Gravity.END).apply { marginEnd = page.dp(28) })
         }
         private var grab = 0f
         private var origin = 0f

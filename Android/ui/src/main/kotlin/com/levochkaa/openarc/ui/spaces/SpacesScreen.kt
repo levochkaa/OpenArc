@@ -41,11 +41,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** The Spaces of the account's computers, on a dark sheet: a page for each, their names in the bar and a strip below. */
-class SpacesScreen(context: Context, private val shell: Shell) : Screen(context.withNight(true)) {
+class SpacesScreen(base: Context, private val shell: Shell) : Screen(base.withNight(true)) {
     private val workspace = shell.workspace
-    private val menus = SpaceMenus(this.context, workspace, ::select)
-    private val header by lazy(LazyThreadSafetyMode.NONE) { SpaceHeader(this.context) { menus.showSpace(it) } }
-    private val pager: SpacePager by lazy(LazyThreadSafetyMode.NONE) { SpacePager(this.context, ::makePage) }
+    private val menus = SpaceMenus(context, workspace, ::select)
+    private val header by lazy(LazyThreadSafetyMode.NONE) { SpaceHeader(context) { menus.showSpace(it) } }
+    private val pager: SpacePager by lazy(LazyThreadSafetyMode.NONE) { SpacePager(context, ::makePage) }
 
     override val title get() = context.getString(R.string.spaces)
     override val titleView: View get() = header
@@ -80,7 +80,12 @@ class SpacesScreen(context: Context, private val shell: Shell) : Screen(context.
         return content
     }
 
+    private var topInset = 0
+    private var bottomInset = 0
+
     private fun setInsets(top: Int, bottom: Int) {
+        topInset = top
+        bottomInset = bottom
         pager.shownPages.forEach { it.setBars(top, bottom) }
         empty.setPadding(empty.dp(32), top, empty.dp(32), bottom)
     }
@@ -124,6 +129,7 @@ class SpacesScreen(context: Context, private val shell: Shell) : Screen(context.
     }
 
     private fun makePage(spaceId: String): SpacePage = SpacePage(context, spaceId, shell.services.favicons, PageActions(spaceId)).also {
+        it.setBars(topInset, bottomInset)
         update(it, workspace.state.value)
     }
 

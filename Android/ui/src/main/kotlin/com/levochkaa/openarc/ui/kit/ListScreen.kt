@@ -176,6 +176,7 @@ class GroupedList(context: Context) : FrameLayout(context) {
 
     private var entries: List<Entry> = emptyList()
     private val adapter = Adapter()
+    private val swipes = ItemTouchHelper(Swipe())
     private val empty = context.text(TextStyle.BODY) { it.secondaryLabel }.apply {
         gravity = Gravity.CENTER
         padding(dp(32), dp(32))
@@ -195,7 +196,7 @@ class GroupedList(context: Context) : FrameLayout(context) {
     init {
         addView(recycler, frame())
         addView(empty, frame())
-        ItemTouchHelper(Swipe()).attachToRecyclerView(recycler)
+        swipes.attachToRecyclerView(recycler)
         themed { adapter.refresh() }
     }
 
@@ -373,10 +374,19 @@ class GroupedList(context: Context) : FrameLayout(context) {
         override fun getSwipeThreshold(holder: RecyclerView.ViewHolder) = 0.35f
 
         override fun onSwiped(holder: RecyclerView.ViewHolder, direction: Int) {
-            val position = holder.bindingAdapterPosition
+            val id = entries.getOrNull(holder.bindingAdapterPosition)?.id
             action(holder)?.onClick?.invoke()
-            // The action takes the row away by reloading; one that keeps it gets it back.
-            if (position != RecyclerView.NO_POSITION) recycler.post { if (position < entries.size) adapter.notifyItemChanged(position) }
+            // The action takes the row away by reloading; one that keeps it, or asks first, gets it back.
+            recycler.post {
+                if (entries.none { it.id == id }) return@post
+                val row = holder.itemView
+                val from = row.translationX
+                // The helper holds a swiped row aside until it lets go of the whole list.
+                swipes.attachToRecyclerView(null)
+                swipes.attachToRecyclerView(recycler)
+                row.translationX = from
+                row.animate().translationX(0f)
+            }
         }
 
         override fun onChildDraw(
@@ -563,7 +573,9 @@ private class ItemCell(context: Context) : CellFrame(context) {
             val isCheck = row.accessory == ListRow.Accessory.CHECK
             accessory.setImageDrawable(Symbols.drawable(context, glyph, if (isCheck) 17f else 13f, SymbolWeight.SEMIBOLD))
             accessory.imageTintList = tintOf(if (isCheck) palette.blue else palette.tertiaryLabel)
-            accessory.scaleX = if (glyph == "chevron.forward" && isRtl) -1f else 1f
+            // A row that waits off the list does not know its own direction yet.
+            val pointsLeft = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+            accessory.scaleX = if (glyph == "chevron.forward" && pointsLeft) -1f else 1f
             accessory.scaleType = ImageView.ScaleType.CENTER
         }
         isSelected = row.accessory == ListRow.Accessory.CHECK

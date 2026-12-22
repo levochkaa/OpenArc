@@ -47,12 +47,15 @@ internal class SpacePager(context: Context, private val makePage: (String) -> Sp
     private fun index(id: String?) = spaces.indexOfFirst { it.id == id }
 
     /** The Space nearest the middle. */
-    val nearestId: String? get() = spaces.getOrNull(
-        if (width == 0) index(selectedId) else (index(selectedId) - offset.value / width).roundToInt().coerceIn(0, spaces.size - 1),
-    )?.id
+    val nearestId: String? get() = when {
+        spaces.isEmpty() || width == 0 -> selectedId
+        else -> spaces[(index(selectedId) - offset.value / width).roundToInt().coerceIn(spaces.indices)].id
+    }
 
     fun update(spaces: List<Space>, selectedId: String?) {
         this.spaces = spaces
+        // The last Space can go under the finger.
+        if (spaces.isEmpty()) isDragged = false
         for (id in pages.keys.filter { id -> spaces.none { it.id == id } }) removeView(pages.remove(id))
         if (selectedId != this.selectedId) {
             // Chosen elsewhere: another window, a menu or a deleted Space.

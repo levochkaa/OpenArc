@@ -18,22 +18,15 @@ import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.kit.Alert
 import com.levochkaa.openarc.ui.kit.AlertAction
 import com.levochkaa.openarc.ui.kit.BarAction
-import com.levochkaa.openarc.ui.kit.GlassBackdrop
-import com.levochkaa.openarc.ui.kit.GroupedList
 import com.levochkaa.openarc.ui.kit.ListBuilder
 import com.levochkaa.openarc.ui.kit.ListRow
+import com.levochkaa.openarc.ui.kit.ListScreen
 import com.levochkaa.openarc.ui.kit.MenuItem
 import com.levochkaa.openarc.ui.kit.Menus
-import com.levochkaa.openarc.ui.kit.Screen
 import com.levochkaa.openarc.ui.kit.SwipeAction
 import com.levochkaa.openarc.ui.kit.activity
-import com.levochkaa.openarc.ui.kit.asButton
-import com.levochkaa.openarc.ui.kit.dp
-import com.levochkaa.openarc.ui.kit.frame
-import com.levochkaa.openarc.ui.kit.isRtl
-import com.levochkaa.openarc.ui.kit.linear
-import com.levochkaa.openarc.ui.kit.row
-import com.levochkaa.openarc.ui.kit.symbol
+import com.levochkaa.openarc.ui.kit.hideKeyboard
+import com.levochkaa.openarc.ui.kit.window
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -43,15 +36,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The tabs closed on this device, by day, fifty at a time. A tap brings one back. */
-class ArchiveScreen(context: Context, private val shell: Shell) : Screen(context) {
+class ArchiveScreen(context: Context, private val shell: Shell) : ListScreen(context) {
     private val workspace = shell.workspace
     private val scope = context.activity.lifecycleScope
-    private val list = GroupedList(context)
-    private lateinit var search: SearchField
-    private lateinit var newer: View
-    private lateinit var older: View
 
-    private var query = ""
+    /** The query [page] is for, or is being read for. */
+    private var readQuery = ""
 
     /** Where each page up to the one shown starts. */
     private var cursors = listOf<String?>(null)
@@ -64,107 +54,89 @@ class ArchiveScreen(context: Context, private val shell: Shell) : Screen(context
 
     override val title get() = context.getString(R.string.archive)
 
+    override val searchHint get() = context.getString(R.string.search_archive)
+
     override val actions
         get() = listOf(BarAction(context.getString(R.string.browser_site_control_more), "ellipsis", onClick = ::showMenu))
 
     private val canChange get() = workspace.state.value.canManageArchive && !isChanging
 
-    override fun createView(): View = FloatingBar(
-        context, list, BAR_HEIGHT, setInsets = { top, bottom -> list.setPadding(0, top, 0, bottom - list.dp(24)) }, ::makeBar,
-    ).apply {
+    override fun createView(): View = super.createView().apply {
         whileAttached {
             launch {
                 workspace.state.collect {
                     if (revision != it.archiveRevision) {
                         revision = it.archiveRevision
-                        load(listOf(null))
+                        load(listOf(null), keepsPlace = page.entries.isNotEmpty())
+                    } else {
+                        reload()
                     }
-                    render()
                 }
             }
-            launch { shell.services.favicons.changes.collect { render() } }
+            launch { shell.services.favicons.changes.collect { reload() } }
         }
-        render()
     }
-
-    private fun makeBar(backdrop: GlassBackdrop) = context.row {
-        clipChildren = false
-        search = SearchField(context, backdrop, context.getString(R.string.search_archive)) { setQuery(it.trim()) }
-        newer = pageButton(backdrop, R.string.newer, pointsBack = true) { load(cursors.dropLast(1), scrollsUp = true) }
-        older = pageButton(backdrop, R.string.older, pointsBack = false) { load(cursors + page.cursor, scrollsUp = true) }
-        addView(newer, linear(dp(48), dp(48)).apply { marginEnd = dp(8) })
-        addView(search, linear(0, dp(48), 1f))
-        addView(older, linear(dp(48), dp(48)).apply { marginStart = dp(8) })
-    }
-
-    private fun pageButton(backdrop: GlassBackdrop, label: Int, pointsBack: Boolean, onClick: () -> Unit) =
-        glass(context, backdrop).apply {
-            addView(
-                context.symbol("chevron.forward", 17f).apply { scaleX = if (pointsBack != context.activity.window.decorView.isRtl) -1f else 1f },
-                frame(),
-            )
-            contentDescription = context.getString(label)
-            asButton()
-            setOnClickListener { onClick() }
-        }
 
     // Reading
 
-    private fun setQuery(new: String) {
-        if (new == query) return
-        query = new
-        load(listOf(null), wait = 200)
-    }
-
     /** Shows the page that starts at the last of [starts]. The rows on screen stay until it is read. */
-    private fun load(starts: List<String?>, wait: Long = 0, scrollsUp: Boolean = false) {
+    private fun load(starts: List<String?>, wait: Long = 0, keepsPlace: Boolean = false) {
         cursors = starts
         loading?.cancel()
         isLoading = true
         problem = null
-        render()
+        reload()
         loading = scope.launch {
             delay(wait)
             try {
-                page = workspace.loadArchive(query, starts.last())
+                page = workspace.loadArchive(readQuery, starts.last())
             } catch (error: ArchiveException) {
                 page = ArchivePage(emptyList(), null)
                 problem = Problem(error.message.orEmpty(), if (error.canRetry) ({ load(starts) }) else null)
             }
             isLoading = false
-            render()
-            if (scrollsUp) list.recycler.scrollToPosition(0)
+            reload()
+            if (!keepsPlace) recycler.scrollToPosition(0)
         }
     }
 
     // Showing
 
-    private fun render() {
-        val state = workspace.state.value
-        val problem = state.sessionError?.let { Problem(it, ::retryPersistence) } ?: problem ?: state.archiveError?.let { Problem(it) }
-        list.emptyText = when {
-            problem != null -> null
+    private val shownProblem: Problem?
+        get() {
+            val state = workspace.state.value
+            return state.sessionError?.let { Problem(it, ::retryPersistence) } ?: problem ?: state.archiveError?.let { Problem(it) }
+        }
+
+    override val emptyText: CharSequence?
+        get() = when {
+            shownProblem != null -> null
             isLoading -> context.getString(R.string.loading_archive)
-            query.isNotEmpty() -> context.getString(R.string.no_matching_tabs)
+            readQuery.isNotEmpty() -> context.getString(R.string.no_matching_tabs)
             else -> context.getString(R.string.no_archived_tabs) + "\n" + context.getString(R.string.tabs_you_close_appear_here)
         }
-        list.set(
-            ListBuilder().apply {
-                problem(context, problem, isEnabled = !isChanging)
-                for ((day, entries) in page.entries.groupBy { dayTitle(it.archivedAt) }) {
-                    section(day, header = day) { entries.mapTo(this, ::row) }
-                }
-            }.sections,
-            animated = true,
+
+    override fun ListBuilder.build() {
+        // The core takes no longer ones.
+        val typed = query.take(256)
+        if (typed != readQuery) {
+            readQuery = typed
+            scope.launch { load(listOf(null), wait = 200) }
+        }
+        problem(context, shownProblem, isEnabled = !isChanging)
+        for ((day, entries) in page.entries.groupBy { dayTitle(it.archivedAt) }) {
+            section(day, header = day) { entries.mapTo(this, ::row) }
+        }
+        val isEnabled = !isLoading && !isChanging
+        val pages = listOfNotNull(
+            if (cursors.size > 1) pageRow(R.string.newer, isEnabled) { load(cursors.dropLast(1)) } else null,
+            if (page.cursor != null) pageRow(R.string.older, isEnabled) { load(cursors + page.cursor) } else null,
         )
-        newer.setShown(cursors.size > 1)
-        older.setShown(page.cursor != null)
+        if (pages.isNotEmpty()) section("pages") { addAll(pages) }
     }
 
-    private fun View.setShown(isShown: Boolean) {
-        visibility = if (isShown) View.VISIBLE else View.GONE
-        isEnabled = !isLoading && !isChanging
-    }
+    private fun pageRow(title: Int, isEnabled: Boolean, onClick: () -> Unit) =
+        ListRow.Item("page$title", context.getString(title), role = ListRow.Role.ACTION, isEnabled = isEnabled) { onClick() }
 
     private fun row(entry: ArchiveEntry): ListRow {
         val group = entry.group
@@ -208,11 +180,11 @@ class ArchiveScreen(context: Context, private val shell: Shell) : Screen(context
         val times = LIFETIMES.map { (key, name) ->
             MenuItem(context.getString(name), isChecked = key == lifetime) {
                 workspace.tabLifetime = key
-                render()
+                reload()
             }
         }
         // An archive known to be empty has nothing to clear.
-        val isEmpty = page.entries.isEmpty() && query.isEmpty() && cursors.size == 1 && !isLoading && problem == null
+        val isEmpty = page.entries.isEmpty() && readQuery.isEmpty() && cursors.size == 1 && !isLoading && problem == null
         Menus.show(
             anchor,
             listOf(
@@ -233,8 +205,8 @@ class ArchiveScreen(context: Context, private val shell: Shell) : Screen(context
 
     private fun restore(entry: ArchiveEntry) {
         if (!canChange) return
-        search.hideKeyboard()
-        if (workspace.restoreArchived(entry.id)) shell.showPage() else render()
+        context.window.hideKeyboard()
+        if (workspace.restoreArchived(entry.id)) shell.showPage() else reload()
     }
 
     private fun delete(entry: ArchiveEntry) {
@@ -244,14 +216,14 @@ class ArchiveScreen(context: Context, private val shell: Shell) : Screen(context
     }
 
     private fun askToClear() {
-        search.hideKeyboard()
+        context.window.hideKeyboard()
         // Tabs archived while the question waits stay.
         scope.launch {
             val boundary = try {
                 workspace.archiveBoundary()
             } catch (error: ArchiveException) {
                 problem = Problem(error.message.orEmpty(), ::askToClear)
-                return@launch render()
+                return@launch reload()
             }
             if (!view.isAttachedToWindow) return@launch
             Alert(
@@ -271,22 +243,22 @@ class ArchiveScreen(context: Context, private val shell: Shell) : Screen(context
     private fun change(retry: () -> Unit, action: suspend () -> Boolean) {
         isChanging = true
         problem = null
-        render()
+        reload()
         scope.launch {
             val isDone = action()
             isChanging = false
-            if (isDone) return@launch render()
-            load(cursors)
+            if (isDone) return@launch reload()
+            load(cursors, keepsPlace = true)
             loading?.join()
             val text = workspace.state.value.archiveError ?: context.getString(R.string.the_archive_could_not_be_changed_try_again)
             problem = Problem(text, retry)
-            render()
+            reload()
         }
     }
 
     private fun retryPersistence() {
         isChanging = true
-        render()
+        reload()
         scope.launch {
             workspace.retryPersistence()
             isChanging = false
