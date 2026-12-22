@@ -113,10 +113,10 @@ pub fn preferred_engine(prefs: &EnginePrefs, available: Availability) -> EngineK
         engine = EngineKind::Chrome;
     }
     if engine == EngineKind::Chrome && !available.chrome {
-        engine = if available.webkit {
-            EngineKind::WebKit
-        } else if available.ladybird {
+        engine = if available.ladybird {
             EngineKind::Ladybird
+        } else if available.webkit {
+            EngineKind::WebKit
         } else {
             EngineKind::Chrome
         };
@@ -1325,8 +1325,12 @@ mod tests {
     fn a_missing_engine_falls_back() {
         let no_ladybird = Availability { ladybird: false, ..ALL };
         assert_eq!(preferred_engine(&prefs(false, true), no_ladybird), EngineKind::Chrome);
+        // The ladybird edition opens pages on Ladybird, the webkit edition on the system's web view.
         let no_chrome = Availability { chrome: false, ..ALL };
-        assert_eq!(preferred_engine(&prefs(false, false), no_chrome), EngineKind::WebKit);
+        assert_eq!(preferred_engine(&prefs(false, false), no_chrome), EngineKind::Ladybird);
+        assert_eq!(preferred_engine(&prefs(true, false), no_chrome), EngineKind::WebKit);
+        let webkit_only = Availability { chrome: false, webkit: true, ladybird: false };
+        assert_eq!(preferred_engine(&prefs(false, false), webkit_only), EngineKind::WebKit);
         let ladybird_only = Availability { chrome: false, webkit: false, ladybird: true };
         assert_eq!(preferred_engine(&prefs(false, false), ladybird_only), EngineKind::Ladybird);
         let elsewhere = Availability { chrome: true, webkit: false, ladybird: false };
