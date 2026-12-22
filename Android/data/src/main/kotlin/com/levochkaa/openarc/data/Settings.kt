@@ -12,16 +12,32 @@ class Settings(context: Context) {
     val preferences: SharedPreferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     val searchEngine = text("BrowserMobileSettings.searchEngine", "google")
-    val aiSearch = text("BrowserMobileSettings.aiSearch", "off")
+    val aiSearch = text("BrowserMobileSettings.aiSearch", "googleAI")
     val askAIFirst = flag("BrowserMobileSettings.askAIFirst", false)
     val autoOpenKeyboard = flag("BrowserMobileSettings.autoOpenKeyboard", true)
     val alwaysSystemPlayer = flag("BrowserMobileSettings.alwaysSystemPlayer", false)
     val opensAppLinksInApps = flag("BrowserMobileSettings.opensAppLinksInApps", true)
     val blockPopups = flag("BrowserMobileSettings.blockPopups", true)
-    val httpsOnly = flag("BrowserMobileSettings.httpsOnly", false)
+    val httpsOnly = flag("BrowserMobileSettings.httpsOnly", true)
+
+    /** `cards` or `grid`; empty until chosen, when a large screen starts with the grid. */
+    val tabLayout = text("BrowserMobileSettings.tabLayout", "")
+
+    /** Null follows the layout: on with cards, off with the grid. */
+    val moveRecentToEnd = choice("BrowserMobileSettings.moveRecentToEnd")
+    val fullWidth = flag("BrowserMobileSettings.fullWidth", false)
+    val desktopUnfolded = flag("BrowserMobileSettings.desktopUnfolded", false)
+
+    /** The languages added for Voice Search in their order, and the checked one; empty follows the keyboard. */
+    val voiceLanguages = list("browser.settings.voiceSearchLanguages")
+    val voiceLanguage = text("browser.settings.voiceSearchLanguage", "")
 
     /** The app's language as a BCP 47 tag; empty follows the system. */
-    val appLanguage = text("BrowserAppLanguage", "")
+    val appLanguage = text("browser.settings.appLanguage", "")
+
+    /** Android's own: how much glass is drawn (`auto`, `full`, `simple`, `off`) and whether motion is off. */
+    val glass = text("BrowserMobileSettings.glass", "auto")
+    val reduceMotion = flag("BrowserMobileSettings.reduceMotion", false)
 
     /** A choice others watch. Setting [value] saves it. */
     class Setting<T>(initial: T, private val save: (T) -> Unit) {
@@ -41,6 +57,12 @@ class Settings(context: Context) {
     fun flag(key: String, default: Boolean): Setting<Boolean> =
         Setting(preferences.getBoolean(key, default)) { preferences.edit { putBoolean(key, it) } }
 
+    /** Null until chosen. */
+    fun choice(key: String): Setting<Boolean?> =
+        Setting(if (preferences.contains(key)) preferences.getBoolean(key, false) else null) {
+            preferences.edit { if (it == null) remove(key) else putBoolean(key, it) }
+        }
+
     fun text(key: String, default: String): Setting<String> =
         Setting(preferences.getString(key, null) ?: default) { preferences.edit { putString(key, it) } }
 
@@ -50,5 +72,11 @@ class Settings(context: Context) {
     fun texts(key: String): Setting<Set<String>> =
         Setting(preferences.getStringSet(key, null)?.toSet() ?: emptySet()) {
             preferences.edit { putStringSet(key, it.toSet()) }
+        }
+
+    /** Texts whose order counts. */
+    fun list(key: String): Setting<List<String>> =
+        Setting(preferences.getString(key, null)?.split('\n').orEmpty()) {
+            preferences.edit { if (it.isEmpty()) remove(key) else putString(key, it.joinToString("\n")) }
         }
 }

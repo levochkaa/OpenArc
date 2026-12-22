@@ -28,12 +28,46 @@ interface BrowserEngine {
     /** Whether a page may fill the screen with its own element. */
     fun setElementFullscreenAllowed(allowed: Boolean)
 
+    /** Loads sites over HTTPS alone, this device's own servers aside; one without it shows an error. */
+    fun setHttpsOnly(isOn: Boolean) {}
+
+    /** Refuses the windows a page opens without a tap. */
+    fun setPopupsBlocked(isOn: Boolean) {}
+
+    /**
+     * Sites that open in private tabs alone. An ordinary page's own GET of one goes to
+     * [PageEngine.Listener.onOpenInNewTab] as private instead. [matches] is quick and may run on any thread.
+     */
+    fun setPrivateSites(matches: (url: String) -> Boolean) {}
+
     fun clearWebsiteData(completion: () -> Unit)
+
+    /** Clears only [kinds], for all sites. */
+    fun clearWebsiteData(kinds: Set<WebsiteDataKind>, completion: () -> Unit) = clearWebsiteData(completion)
+
+    /** The sites that keep data here, by host. */
+    fun websiteData(completion: (List<WebsiteData>) -> Unit) = completion(emptyList())
+
+    /** Removes everything [host] and its subdomains keep. */
+    fun removeWebsiteData(host: String, completion: () -> Unit) = completion()
 
     /** A site's remembered permissions; a missing one asks. */
     fun permissions(origin: String): Map<PagePermission, Boolean>
 
     fun setPermission(origin: String, permission: PagePermission, allowed: Boolean?)
+}
+
+enum class WebsiteDataKind {
+    /** Every open page's back and forward list, and what else tells where the person was. */
+    HISTORY,
+    CACHE,
+
+    /** Cookies, storage, service workers: everything a site keeps but the cache. */
+    SITE_DATA,
+}
+
+data class WebsiteData(val host: String, val kinds: Set<Kind>) {
+    enum class Kind { COOKIES, CACHE, LOCAL_STORAGE, SESSION_STORAGE, INDEXED_DB, SERVICE_WORKERS }
 }
 
 enum class EngineCapability {
