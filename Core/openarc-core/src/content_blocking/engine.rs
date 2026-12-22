@@ -2,10 +2,14 @@
 //! only the few that could match: by the host a `||host^` filter names, or by the rarest whole word of its
 //! pattern, which every URL it matches must also hold.
 
+use std::borrow::Cow;
+use std::sync::Arc;
+
 use crate::fasthash::{FastMap, FastSet};
 use crate::sync::text::{canonical, has_suffix};
 use crate::web::domain::registrable_domain;
 
+use super::blocker::{SharedSheet, escaped_css};
 use super::filters::{
     CoreCosmeticFilter, CoreDocumentOption, CoreFilterAnchor, CoreNetworkFilter, CoreParsedFilterList, types,
 };
@@ -348,7 +352,7 @@ pub fn style_sheet(selectors: &[&str]) -> String {
 /// Element hiding rules: the selectors every site hides, and those of single sites.
 struct CosmeticIndex {
     generic: Vec<String>,
-    generic_set: FastSet<String>,
+    generic_index: FastMap<String, usize>,
     generic_with_exclusions: Vec<CoreCosmeticFilter>,
     specific: FastMap<String, Vec<CoreCosmeticFilter>>,
     exceptions: FastMap<String, FastSet<String>>,
@@ -371,7 +375,7 @@ impl CosmeticIndex {
             }
         }
         let mut generic = Vec::new();
-        let mut generic_set = FastSet::default();
+        let mut generic_index = FastMap::default();
         let mut generic_with_exclusions = Vec::new();
         let mut specific: FastMap<String, Vec<CoreCosmeticFilter>> = FastMap::default();
         for filter in filters
@@ -384,12 +388,15 @@ impl CosmeticIndex {
                 }
             } else if !filter.excluded_domains.is_empty() {
                 generic_with_exclusions.push(filter.clone());
-            } else if generic_set.insert(canonical(&filter.selector).into_owned()) {
+            } else if let std::collections::hash_map::Entry::Vacant(slot) =
+                generic_index.entry(canonical(&filter.selector).into_owned())
+            {
+                slot.insert(generic.len());
                 generic.push(filter.selector.clone());
             }
         }
         let generic_style_sheet = style_sheet(&generic.iter().map(String::as_str).collect::<Vec<_>>());
-        Self { generic, generic_set, generic_with_exclusions, specific, exceptions, generic_style_sheet }
+        Self { generic, generic_index, generic_with_exclusions, specific, exceptions, generic_style_sheet }
     }
 
     fn is_empty(&self) -> bool {
@@ -399,6 +406,31 @@ impl CosmeticIndex {
     /// The selectors a page of the host hides: the generic ones unless the list turns them off there, then
     /// the site's own.
     fn style_sheet(&self, host: &str, includes_generic: bool) -> String {
+        let (except, own) = self.rules_for(host, includes_generic);
+        if !includes_generic {
+            return own;
+        }
+        self.generic_css(&except).into_owned() + &own
+    }
+
+    /// Keep the original selector order and the same groups of twenty even when an exception
+    /// shifts all later selectors into different groups.
+    fn generic_css(&self, except: &[usize]) -> Cow<'_, str> {
+        if except.is_empty() {
+            return Cow::Borrowed(&self.generic_style_sheet);
+        }
+        let left = self
+            .generic
+            .iter()
+            .enumerate()
+            .filter_map(|(index, selector)| except.binary_search(&index).is_err().then_some(selector.as_str()))
+            .collect::<Vec<_>>();
+        Cow::Owned(style_sheet(&left))
+    }
+
+    /// The sorted indices identify exactly which generic rules this host omits. Specific
+    /// rules and exceptions that match only those rules do not affect the shared sheet.
+    fn rules_for(&self, host: &str, includes_generic: bool) -> (Vec<usize>, String) {
         let domains = host_and_parents(host);
         let mut unhidden: FastSet<&str> = FastSet::default();
         for domain in &domains {
@@ -407,20 +439,10 @@ impl CosmeticIndex {
             }
         }
         let is_unhidden = |selector: &str| unhidden.contains(canonical(selector).as_ref());
-        let mut css = String::new();
+        let mut except = Vec::new();
         if includes_generic {
-            css = if unhidden.iter().all(|selector| !self.generic_set.contains(*selector)) {
-                self.generic_style_sheet.clone()
-            } else {
-                style_sheet(
-                    &self
-                        .generic
-                        .iter()
-                        .map(String::as_str)
-                        .filter(|selector| !is_unhidden(selector))
-                        .collect::<Vec<_>>(),
-                )
-            };
+            except.extend(unhidden.iter().filter_map(|selector| self.generic_index.get(*selector)).copied());
+            except.sort_unstable();
         }
         let mut own: Vec<&str> = Vec::new();
         let mut seen: FastSet<String> = FastSet::default();
@@ -443,7 +465,7 @@ impl CosmeticIndex {
                 }
             }
         }
-        css + &style_sheet(&own)
+        (except, style_sheet(&own))
     }
 }
 
@@ -522,18 +544,36 @@ impl Engine {
         options
     }
 
-    /// CSS that hides the list's elements on a page at this URL.
-    pub fn hiding_style_sheet(&self, url: &str, includes_generic: bool) -> String {
+    /// A document exception can depend on the path or query. Return whether generic
+    /// rules apply, or None if this list hides nothing in the frame.
+    pub(super) fn hiding_mode(&self, url: &str, includes_generic: bool) -> Option<bool> {
         if self.cosmetic.is_empty() {
-            return String::new();
+            return None;
         }
-        let Some(host) = url_host(url) else {
-            return String::new();
-        };
         let options = self.document_options(url);
         if options.contains(&CoreDocumentOption::Document) || options.contains(&CoreDocumentOption::ElementHiding) {
-            return String::new();
+            return None;
         }
-        self.cosmetic.style_sheet(&host, includes_generic && !options.contains(&CoreDocumentOption::GenericHiding))
+        Some(includes_generic && !options.contains(&CoreDocumentOption::GenericHiding))
+    }
+
+    /// Append generic then site-specific rules, in the same order as the unescaped sheet.
+    pub(super) fn append_hiding_parts(&self, host: &str, common: Option<&SharedSheet>, parts: &mut Vec<Arc<String>>) {
+        let (except, own) = self.cosmetic.rules_for(host, common.is_some());
+        if let Some(common) = common
+            && except.len() < self.cosmetic.generic.len()
+        {
+            parts.push(common.escaped(except, |indices| escaped_css(&self.cosmetic.generic_css(indices))));
+        }
+        if !own.is_empty() {
+            parts.push(escaped_css(&own));
+        }
+    }
+
+    /// CSS that hides the list's elements on a page at this URL.
+    pub fn hiding_style_sheet(&self, url: &str, includes_generic: bool) -> String {
+        let Some(host) = url_host(url) else { return String::new() };
+        self.hiding_mode(url, includes_generic)
+            .map_or_else(String::new, |generic| self.cosmetic.style_sheet(&host, generic))
     }
 }

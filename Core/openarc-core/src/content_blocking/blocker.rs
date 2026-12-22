@@ -2,7 +2,7 @@
 //! asks from its network thread, so the blocker is safe from any thread; it never holds its lock while a
 //! list matches.
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -244,9 +244,9 @@ pub fn site_key(url: &str) -> Option<String> {
     Some(host)
 }
 
-/// Adds the CSS as an adopted style sheet, which the page's own markup and content security policy leave
-/// alone.
-pub fn style_sheet_script(css: &str) -> String {
+/// The CSS as it stands between a script's double quotes. Each character is escaped by itself, so the escaped
+/// parts of a sheet join into the escaped sheet.
+pub(super) fn escaped_css(css: &str) -> Arc<String> {
     let literal = Json::String(css.to_owned())
         .write(Format { sorted_keys: false, escapes_slashes: true })
         .ok()
@@ -254,13 +254,29 @@ pub fn style_sheet_script(css: &str) -> String {
         .unwrap_or_else(|| "\"\"".to_owned())
         .replace('\u{2028}', "\\u2028")
         .replace('\u{2029}', "\\u2029");
-    format!(
-        "(function(){{var css={literal};try{{var sheet=new CSSStyleSheet();sheet.replaceSync(css);\
-document.adoptedStyleSheets=document.adoptedStyleSheets.concat([sheet]);}}catch(e){{\
-var add=function(){{var style=document.createElement('style');style.textContent=css;\
-(document.head||document.documentElement).appendChild(style);}};\
-if(document.documentElement)add();else document.addEventListener('readystatechange',add,{{once:true}});}}}})();"
-    )
+    Arc::new(literal[1..literal.len() - 1].to_owned())
+}
+
+/// Adds the CSS as an adopted style sheet, which the page's own markup and content security policy leave
+/// alone.
+pub fn style_sheet_script(css: &str) -> String {
+    script_of(&[escaped_css(css)])
+}
+
+/// The script of a sheet whose escaped parts are given.
+fn script_of(parts: &[Arc<String>]) -> String {
+    const OPEN: &str = "(function(){var css=\"";
+    const CLOSE: &str = "\";try{var sheet=new CSSStyleSheet();sheet.replaceSync(css);\
+document.adoptedStyleSheets=document.adoptedStyleSheets.concat([sheet]);}catch(e){\
+var add=function(){var style=document.createElement('style');style.textContent=css;\
+(document.head||document.documentElement).appendChild(style);};\
+if(document.documentElement)add();else document.addEventListener('readystatechange',add,{once:true});}})();";
+    let length = parts.iter().map(|part| part.len()).sum::<usize>();
+    let mut script = String::with_capacity(OPEN.len() + length + CLOSE.len());
+    script.push_str(OPEN);
+    parts.iter().for_each(|part| script.push_str(part));
+    script.push_str(CLOSE);
+    script
 }
 
 /// The kind of request a Chromium resource type (`cef_resource_type_t`) is to the filters.
@@ -281,12 +297,48 @@ pub fn resource_type(engine_type: i32) -> Option<u16> {
     })
 }
 
+/// Shared per list and generation. Keep one copy of the unmodified sheet. An exception
+/// sheet lives only while a cached host needs it. Weak<String> releases the text itself
+/// when that host is evicted. Never match a host or escape CSS while holding either lock.
+#[derive(Default)]
+pub(super) struct SharedSheet {
+    full: OnceLock<Arc<String>>,
+    exceptions: Mutex<FastMap<Vec<usize>, Weak<String>>>,
+}
+
+impl SharedSheet {
+    pub(super) fn escaped(&self, except: Vec<usize>, render: impl FnOnce(&[usize]) -> Arc<String>) -> Arc<String> {
+        if except.is_empty() {
+            return self.full.get_or_init(|| render(&[])).clone();
+        }
+        let map = || self.exceptions.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(css) = map().get(&except).and_then(Weak::upgrade) {
+            return css;
+        }
+        let css = render(&except);
+        let mut by_rules = map();
+        if let Some(existing) = by_rules.get(&except).and_then(Weak::upgrade) {
+            return existing;
+        }
+        if by_rules.len() >= 64 {
+            by_rules.retain(|_, entry| entry.strong_count() > 0);
+        }
+        if by_rules.len() < 64 {
+            by_rules.insert(except, Arc::downgrade(&css));
+        }
+        css
+    }
+}
+
 #[derive(Default)]
 struct State {
     settings: CoreContentBlockingSettings,
     engines: FastMap<CoreFilterListKind, Arc<CoreFilterEngine>>,
-    /// Recent hiding scripts by frame; an empty one hides nothing.
-    hiding_scripts: FastMap<String, String>,
+    /// Escaped CSS for recent frames with matching rules. Its parts are shared: nearly every site has the
+    /// lists' hundreds of kilobytes of rules for all sites, and few rules of its own.
+    hiding_scripts: FastMap<String, Arc<[Arc<String>]>>,
+    /// Keep the common rules across host evictions, but only for the current policy and lists.
+    common: FastMap<CoreFilterListKind, Arc<SharedSheet>>,
     /// Counts the times the scripts were dropped, so a key names the settings and lists it was made for.
     generation: u64,
     /// Hosts where all open profiles opted out of the Ads list (`profiles::exempt_hosts`).
@@ -308,6 +360,7 @@ impl State {
 
     fn drop_scripts(&mut self) {
         self.hiding_scripts.clear();
+        self.common.clear();
         self.generation += 1;
     }
 }
@@ -318,7 +371,77 @@ pub struct CoreContentBlocker {
     state: Mutex<State>,
 }
 
+/// A list and the common sheet for its generation, if the frame uses generic rules.
+struct FrameList {
+    engine: Arc<CoreFilterEngine>,
+    common: Option<Arc<SharedSheet>>,
+}
+
+/// Match the document exceptions once, outside the blocker lock. The key and
+/// CSS come from the same snapshot even if a list is replaced in the meantime.
+struct FrameStyles {
+    key: String,
+    generation: u64,
+    host: String,
+    lists: Vec<FrameList>,
+}
+
+impl FrameStyles {
+    fn parts(&self) -> Arc<[Arc<String>]> {
+        let mut parts = Vec::new();
+        for list in &self.lists {
+            list.engine.engine.append_hiding_parts(&self.host, list.common.as_deref(), &mut parts);
+        }
+        parts.into()
+    }
+}
+
 impl CoreContentBlocker {
+    fn frame_styles(
+        &self,
+        frame_url: &str,
+        document_url: &str,
+        is_main_frame: bool,
+        profile: Option<&str>,
+    ) -> Option<FrameStyles> {
+        let host = url_host(frame_url)?;
+        let mut state = self.state();
+        let kinds = state.kinds_for(document_url, profile);
+        if kinds.is_empty() {
+            return None;
+        }
+        let generation = state.generation;
+        let engines: Vec<_> = kinds
+            .into_iter()
+            .map(|kind| {
+                let engine = state.engines.get(&kind).cloned();
+                let common = is_main_frame.then(|| state.common.entry(kind).or_default().clone());
+                (kind, engine, common)
+            })
+            .collect();
+        drop(state);
+
+        // Keep only the effective per-list modes. Never retain paths, queries or credentials.
+        let mut key = format!("{generation} {} {host} ", if is_main_frame { "main" } else { "frame" });
+        let mut lists = Vec::new();
+        for (i, (kind, engine, common)) in engines.into_iter().enumerate() {
+            if i != 0 {
+                key.push(',');
+            }
+            key.push_str(kind.raw_value());
+            let Some(engine) = engine else { continue };
+            if let Some(generic) = engine.engine.hiding_mode(frame_url, is_main_frame) {
+                if is_main_frame && !generic {
+                    key.push_str(":site");
+                }
+                lists.push(FrameList { engine, common: if generic { common } else { None } });
+            } else {
+                key.push_str(":off");
+            }
+        }
+        Some(FrameStyles { key, generation, host, lists })
+    }
+
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -388,9 +511,9 @@ impl CoreContentBlocker {
         self.hiding_style_sheet_in_profile(frame_url, document_url, is_main_frame, None)
     }
 
-    /// The key a frame's hiding script is kept under: the frame's kind and host, the lists that apply, and
-    /// the settings and lists it was made with. `None` when the frame gets no script. A caller may keep
-    /// scripts by this key instead of asking for them again.
+    /// The key a frame's hiding script is kept under: the frame's kind and host, the lists that apply and what
+    /// their exceptions leave of each, and the settings and lists it was made with. `None` when the frame gets no
+    /// script. A caller may keep scripts by this key instead of asking for them again.
     pub fn hiding_script_key(&self, frame_url: String, document_url: String, is_main_frame: bool) -> Option<String> {
         self.hiding_script_key_in_profile(frame_url, document_url, is_main_frame, None)
     }
@@ -405,7 +528,11 @@ impl CoreContentBlocker {
 // never inherit an extension's exception, even if the same URL is open elsewhere.
 impl CoreContentBlocker {
     pub fn set_ads_off_profiles(&self, profiles: Vec<String>) {
-        self.state().ads_off_profiles = profiles;
+        let mut state = self.state();
+        if state.ads_off_profiles != profiles {
+            state.ads_off_profiles = profiles;
+            state.drop_scripts();
+        }
     }
 
     pub fn kinds_in_profile(&self, url: &str, profile: Option<&str>) -> Vec<CoreFilterListKind> {
@@ -450,20 +577,7 @@ impl CoreContentBlocker {
         is_main_frame: bool,
         profile: Option<&str>,
     ) -> Option<String> {
-        let state = self.state();
-        let kinds = state.kinds_for(&document_url, profile);
-        let host = url_host(&frame_url)?;
-        if kinds.is_empty() {
-            return None;
-        }
-        // The lists name sites, so pages of one host share their CSS.
-        let names: Vec<&str> = kinds.iter().map(|kind| kind.raw_value()).collect();
-        Some(format!(
-            "{} {} {host} {}",
-            state.generation,
-            if is_main_frame { "main" } else { "frame" },
-            names.join(",")
-        ))
+        Some(self.frame_styles(&frame_url, &document_url, is_main_frame, profile)?.key)
     }
 
     pub fn hiding_script_in_profile(
@@ -473,18 +587,33 @@ impl CoreContentBlocker {
         is_main_frame: bool,
         profile: Option<&str>,
     ) -> Option<String> {
-        let key = self.hiding_script_key_in_profile(frame_url.clone(), document_url.clone(), is_main_frame, profile)?;
-        if let Some(cached) = self.state().hiding_scripts.get(&key) {
-            return (!cached.is_empty()).then(|| cached.clone());
+        let styles = self.frame_styles(&frame_url, &document_url, is_main_frame, profile)?;
+        let show = |parts: &[Arc<String>]| (!parts.is_empty()).then(|| script_of(parts));
+        let cached = self.state().hiding_scripts.get(&styles.key).cloned();
+        if let Some(parts) = cached {
+            return show(&parts);
         }
-        let css = self.hiding_style_sheet_in_profile(frame_url, document_url, is_main_frame, profile);
-        let script = if css.is_empty() { String::new() } else { style_sheet_script(&css) };
+        let parts = styles.parts();
+        // Empty third-party frames must not evict the main pages' sheets.
+        if parts.is_empty() {
+            return None;
+        }
         let mut state = self.state();
-        if state.hiding_scripts.len() > 64 {
-            state.hiding_scripts.clear();
+        // A list or policy may have changed while the engines were matching.
+        if state.generation == styles.generation {
+            if state.hiding_scripts.len() > 64 {
+                state.hiding_scripts.clear();
+                // Only small common sheets should outlive the last frame using them.
+                state.common.retain(|_, slot| {
+                    slot.full
+                        .get()
+                        .is_none_or(|css| css.len() <= 1024 * 1024 || parts.iter().any(|part| Arc::ptr_eq(css, part)))
+                });
+            }
+            state.hiding_scripts.insert(styles.key, parts.clone());
         }
-        state.hiding_scripts.insert(key, script.clone());
-        (!script.is_empty()).then_some(script)
+        drop(state);
+        show(&parts)
     }
 }
 
@@ -510,5 +639,164 @@ mod sites_without_blocking_tests {
             settings.sites_without_blocking(),
             vec!["news.example".to_owned(), "shop.example".to_owned(), "video.example".to_owned()]
         );
+    }
+}
+
+#[cfg(test)]
+mod hiding_script_tests {
+    use super::*;
+
+    #[test]
+    fn keys_distinguish_document_exceptions_without_keeping_the_url() {
+        let b = CoreContentBlocker::new();
+        let rules = "##.common\nx.test##.own\n@@||x.test/free$elemhide\n@@||x.test/site$generichide";
+        b.install(CoreFilterListKind::Ads, Some(CoreFilterEngine::from_text(rules.into())));
+        let key = |url: &str| b.hiding_script_key(url.into(), url.into(), true).unwrap();
+        let regular = "https://x.test/normal";
+        let free = "https://x.test/free?example";
+        let scoped = "https://x.test/site";
+        assert_eq!(key(regular), key("https://x.test/another"));
+        assert_ne!(key(regular), key(free));
+        assert_ne!(key(free), key(scoped));
+        assert_ne!(key(regular), key(scoped));
+        assert!(!key(free).contains("example"));
+        for url in [regular, free, scoped, regular, scoped, free] {
+            let css = b.hiding_style_sheet(url.into(), url.into(), true);
+            assert_eq!(
+                b.hiding_script(url.into(), url.into(), true),
+                (!css.is_empty()).then(|| style_sheet_script(&css))
+            );
+        }
+    }
+
+    #[test]
+    fn sites_share_the_rules_for_all_sites_and_keep_their_own_apart() {
+        let blocker = CoreContentBlocker::new();
+        let ads = [
+            "##.advert",
+            "##a[href=\"//x/\"]",
+            "~quiet.test##.most",
+            "special.test##.extra",
+            "except.test#@#.advert",
+            "@@||site.test^$generichide",
+            "site.test##.own",
+            "@@||off.test^$elemhide",
+        ];
+        blocker.install(CoreFilterListKind::Ads, Some(CoreFilterEngine::from_text(ads.join("\n"))));
+        blocker.install(CoreFilterListKind::CookieBanners, Some(CoreFilterEngine::from_text("##.consent".into())));
+        let url = |host: &str| format!("https://{host}.test/");
+        let show = |host: &str| blocker.hiding_script(url(host), url(host), true);
+        let parts = |host: &str| {
+            let key = blocker.hiding_script_key(url(host), url(host), true).unwrap();
+            blocker.state().hiding_scripts[&key].clone()
+        };
+        // Whatever the order, a script is the one of the site's whole sheet.
+        let hosts = ["a", "special", "b", "except", "quiet", "site", "off", "a", "b", "special"];
+        for host in hosts {
+            let css = blocker.hiding_style_sheet(url(host), url(host), true);
+            assert_eq!(show(host), Some(style_sheet_script(&css)), "{host}");
+        }
+        // The generic rules of both lists are kept once, also beside a site's own rules and around other sheets.
+        assert_ne!(
+            blocker.hiding_script_key(url("a"), url("a"), true),
+            blocker.hiding_script_key(url("b"), url("b"), true)
+        );
+        let a = parts("a");
+        for host in ["b", "special", "quiet"] {
+            let other = parts(host);
+            assert!(Arc::ptr_eq(&a[0], &other[0]), "{host}");
+            assert!(Arc::ptr_eq(a.last().unwrap(), other.last().unwrap()), "{host}");
+        }
+        assert!(!Arc::ptr_eq(&a[0], &parts("except")[0]));
+        let except = parts("except");
+        for host in ["a.except", "b.except"] {
+            assert_eq!(show(host), show("except"));
+            assert!(Arc::ptr_eq(&except[0], &parts(host)[0]));
+        }
+        assert!(parts("site")[0].contains(".own"));
+        assert_eq!(parts("off").len(), 1);
+        // A frame inside a page has no generic rules.
+        assert!(blocker.hiding_script(url("a"), url("a"), false).is_none());
+    }
+
+    #[test]
+    fn script_parts_preserve_escaping_and_survive_frame_eviction() {
+        let blocker = CoreContentBlocker::new();
+        let ads = "##.ad\n##a[href=\"//x/\"]\nnew.test##.custom";
+        blocker.install(CoreFilterListKind::Ads, Some(CoreFilterEngine::from_text(ads.into())));
+        let page = "https://a.test/";
+        assert!(blocker.hiding_script(page.into(), page.into(), true).is_some());
+        let page_key = blocker.hiding_script_key(page.into(), page.into(), true).unwrap();
+        let common = {
+            let state = blocker.state();
+            Arc::downgrade(state.common[&CoreFilterListKind::Ads].full.get().unwrap())
+        };
+        for i in 0..66 {
+            assert!(blocker.hiding_script(format!("https://f{i}.test/"), page.into(), false).is_none());
+        }
+        assert_eq!(blocker.state().hiding_scripts.len(), 1);
+        for i in 0..66 {
+            assert!(blocker.hiding_script(format!("https://f{i}.new.test/"), page.into(), false).is_some());
+        }
+        assert!(!blocker.state().hiding_scripts.contains_key(&page_key));
+        assert!(common.upgrade().is_some());
+        let new = "https://new.test/";
+        let css = blocker.hiding_style_sheet(new.into(), new.into(), true);
+        assert_eq!(blocker.hiding_script(new.into(), new.into(), true), Some(style_sheet_script(&css)));
+        blocker.install(CoreFilterListKind::Ads, None);
+        assert!(common.upgrade().is_none());
+    }
+
+    #[test]
+    fn escaped_fragments_match_a_single_javascript_literal() {
+        let slices = ["", "a\"\\/", "\u{2028}", "\n\r\t", "東京", "\u{2029}", "\0"];
+        assert_eq!(script_of(&slices.map(escaped_css)), style_sheet_script(&slices.concat()));
+        assert_eq!(escaped_css("\u{2028}/\u{2029}").as_ref(), r"\u2028\/\u2029");
+    }
+
+    #[test]
+    fn an_old_frame_cannot_initialize_a_new_lists_sheet() {
+        let b = CoreContentBlocker::new();
+        let ads = CoreFilterListKind::Ads;
+        let page = "https://a.test/";
+        b.install(ads, Some(CoreFilterEngine::from_text("##.old".into())));
+        let previous = b.frame_styles(page, page, true, None).unwrap();
+        b.install(ads, Some(CoreFilterEngine::from_text("##.new".into())));
+        assert!(script_of(&previous.parts()).contains(".old"));
+        assert_ne!(previous.generation, b.state().generation);
+        assert_eq!(
+            b.hiding_script(page.into(), page.into(), true),
+            Some(style_sheet_script(".new{display:none!important}\n"))
+        );
+    }
+
+    #[test]
+    fn policy_and_list_changes_drop_the_scripts() {
+        let blocker = CoreContentBlocker::new();
+        let install = |rules: &str| {
+            blocker.install(CoreFilterListKind::Ads, Some(CoreFilterEngine::from_text(rules.into())));
+        };
+        install("##.advert");
+        let page = "https://a.test/";
+        let show = |profile| blocker.hiding_script_in_profile(page.into(), page.into(), true, profile);
+        let script = show(None);
+        assert!(script.is_some());
+        let previous = {
+            let state = blocker.state();
+            Arc::downgrade(state.common[&CoreFilterListKind::Ads].full.get().unwrap())
+        };
+        blocker.set_ads_off_profiles(vec!["Work".into()]);
+        assert!(blocker.state().hiding_scripts.is_empty());
+        assert!(previous.upgrade().is_none());
+        for _ in 0..2 {
+            assert!(show(Some("Work")).is_none());
+            assert_eq!(show(Some("Default")), script);
+            assert_eq!(show(None), script);
+        }
+        install("##.banner");
+        assert!(blocker.state().hiding_scripts.is_empty());
+        assert_eq!(show(None), Some(style_sheet_script(".banner{display:none!important}\n")));
+        blocker.install(CoreFilterListKind::Ads, None);
+        assert!(show(None).is_none());
     }
 }
