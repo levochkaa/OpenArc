@@ -1434,3 +1434,17 @@ The application, shell and engine hashes were unchanged after the run. They do n
 The Intel Mac, Linux x64 and Windows x64 Chromium engines compiled and packaged on the Linux build
 host. These are build checks only. On Windows ARM64, the changed install dialog compiled with
 `target_cpu = "arm64"`. The Windows volume had 7.9 GiB free, so the ARM64 engine was not linked or packaged.
+
+### Extension side panels · 23 December 2026
+
+macOS 26.7.1 arm64, Developer ID build, Chromium 160.0.8195.45, isolated profiles.
+The launcher, desktop library and engine hashes matched before and after the checks.
+
+| Action | Observed result |
+| --- | --- |
+| Press Claude 1.0.121 in the extensions menu with tabs on either side, then show chat | Claude's login screen opened between the page and chat. Header and content pixels matched, with four rounded outer corners. The close button left chat open. A signed-in conversation was not tested. |
+| Reopen Claude, then select a different tab | The tab-specific panel closed. The manifest-only test extension stayed open across tabs and closed on a button press. |
+| Run `extension-side-panel` | A self-closing popup left no empty window. The worker set a per-tab URL, the panel messaged its tab and the worker closed it twice. The light fixture's header matched its page. |
+| Run `extension-popup` | Both openings reported the correct active tab and Escape closed the popup. No 1Password vault was unlocked. |
+
+The Windows x64 and Linux x64 engines compiled and packaged on the Linux host. The panel UI was only exercised on macOS.

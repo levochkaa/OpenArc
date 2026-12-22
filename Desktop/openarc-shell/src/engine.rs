@@ -108,6 +108,12 @@ pub enum PageEvent {
         foreground: bool,
     },
     Focused(PageId),
+    ExtensionPanel {
+        page: PageId,
+        url: String,
+        open: bool,
+        contextual: bool,
+    },
     #[cfg(target_os = "macos")]
     ActionPopup {
         page: PageId,
@@ -413,6 +419,9 @@ impl PageEvent {
                 Self::Opened { opener: map(opener), page: map(page), url, foreground }
             }
             Self::Focused(page) => Self::Focused(map(page)),
+            Self::ExtensionPanel { page, url, open, contextual } => {
+                Self::ExtensionPanel { page: map(page), url, open, contextual }
+            }
             #[cfg(target_os = "macos")]
             Self::ActionPopup { page, url, request } => Self::ActionPopup { page: map(page), url, request },
             Self::AudibleChanged { page, audible } => Self::AudibleChanged { page: map(page), audible },
@@ -1022,6 +1031,9 @@ impl ChromeEngine {
                 opened
             }
             Chrome::Focused(page) => PageEvent::Focused(page),
+            Chrome::ExtensionPanel { page, url, open, contextual } => {
+                PageEvent::ExtensionPanel { page, url, open, contextual }
+            }
             Chrome::ActionPopup { page, url, request } => PageEvent::ActionPopup { page, url, request },
             Chrome::AudibleChanged { page, audible } => PageEvent::AudibleChanged { page, audible },
             Chrome::MediaChanged { page, audible, playing, paused, video, title } => {
@@ -1340,6 +1352,9 @@ impl EmbeddedChromeEngine {
                 opened
             }
             Chrome::Focused(page) => PageEvent::Focused(page),
+            Chrome::ExtensionPanel { page, url, open, contextual } => {
+                PageEvent::ExtensionPanel { page, url, open, contextual }
+            }
             Chrome::AudibleChanged { page, audible } => PageEvent::AudibleChanged { page, audible },
             Chrome::MediaChanged { page, audible, playing, paused, video, title } => {
                 PageEvent::MediaChanged { page, audible, playing, paused, video, title }

@@ -120,6 +120,11 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
     the request. It cannot replace an open panel, run the toolbar action, grant `activeTab` or supply a fallback
     tab URL or title. Closing the page before delivery leaves a request that expires after five seconds.
     See `patches/extension-action-popup.patch` and `chromePage:showActionPopup:completion:`.
+  - `patches/extension-side-panel.patch` forwards `chrome.sidePanel.open()` and `close()` to the shell after
+    Chrome checks the request. An extension can call `setOptions()` to choose its path at runtime, even without
+    a manifest path. The engine resolves the URL against the requesting extension and checks the origin.
+    The panel opens in the selected page's profile, between the page and chat. A tab-specific panel closes
+    when its tab loses selection. A global panel can stay open across tabs in the same profile.
   - the extension calls the app makes (`OpenArcCopyInstalledExtensionsJSON`, `OpenArcSetExtensionEnabled`,
     `OpenArcRunExtensionAction`, `OpenArcRemoveExtension`) are this framework's exports
     (`openarc/extension_bridge.mm`), so the Extensions menu, toolbar buttons and action popups work; a

@@ -13,3 +13,10 @@ document.addEventListener("smoke-open-popup", () => {
   document.documentElement.removeAttribute("data-smoke-open-popup");
   ask("smoke-open-popup", "data-smoke-open-popup");
 });
+
+for (const action of ["smoke-self-close", "smoke-panel-mode", "smoke-popup-mode", "smoke-panel-close"]) {
+  document.addEventListener(action, () => ask(action, "data-" + action));
+}
+chrome.runtime.onMessage.addListener((message) => {
+  if (message === "smoke-panel-ready") document.documentElement.setAttribute("data-smoke-panel-ready", "true");
+});

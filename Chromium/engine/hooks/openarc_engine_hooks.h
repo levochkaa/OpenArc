@@ -100,6 +100,7 @@ inline IsPageHook g_is_page = nullptr;
 inline bool (*g_action_window_active)(content::WebContents*) = nullptr;
 using ActionPopupHook = void (*)(content::WebContents*, const GURL&, base::OnceCallback<void(bool)>);
 inline ActionPopupHook g_action_popup = nullptr;
+inline bool (*g_extension_panel)(content::WebContents*, const GURL&, bool open, bool contextual) = nullptr;
 
 // A link one of OpenArc's pages opens somewhere other than itself (a shift-click, an Option-Command-click): true
 // when OpenArc opened it (in Peek, in a small window) and Chrome drops it

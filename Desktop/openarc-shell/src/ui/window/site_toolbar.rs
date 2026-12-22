@@ -212,10 +212,14 @@ impl BrowserWindow {
         .detach();
     }
 
-    fn read_toolbar_color(&mut self, page: crate::engine::PageId, dark: bool, settled: bool, cx: &mut Context<Self>) {
-        let generation = self.bars.generation;
+    /// Packed RGB and a light-ink bit, shared by the toolbar and the extension panel header.
+    pub(super) fn page_top_color(
+        &self,
+        page: crate::engine::PageId,
+        composited: bool,
+    ) -> async_channel::Receiver<Option<u32>> {
         let (sender, receiver) = async_channel::bounded(1);
-        if dark {
+        if composited {
             // Automatic darkening runs after CSS. Only sample the top center of the composited page.
             self.engine.capture_region(
                 page,
@@ -234,6 +238,12 @@ impl BrowserWindow {
                 }),
             );
         }
+        receiver
+    }
+
+    fn read_toolbar_color(&mut self, page: crate::engine::PageId, dark: bool, settled: bool, cx: &mut Context<Self>) {
+        let generation = self.bars.generation;
+        let receiver = self.page_top_color(page, dark);
         cx.spawn(async move |this, cx| {
             let Ok(sample) = receiver.recv().await else { return };
             this.update(cx, |this, cx| {
@@ -1030,10 +1040,7 @@ impl BrowserWindow {
             (share, Choice::None),
             (MenuItem::new(item_title("command:captureArea"), has_tab), Choice::Capture),
             (MenuItem::new(t("browser.site.capture_full_page"), has_tab), Choice::CaptureFullPage),
-            (
-                MenuItem::new(item_title("command:capturePortrait"), this_can_capture),
-                Choice::CapturePortrait,
-            ),
+            (MenuItem::new(item_title("command:capturePortrait"), this_can_capture), Choice::CapturePortrait),
             (MenuItem::separator(), Choice::None),
             (
                 MenuItem::new(

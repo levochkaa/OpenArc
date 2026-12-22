@@ -52,6 +52,10 @@ fn popup_owner(url: &str, page: u64, shown: Option<u64>, active: bool, occupied:
     if !active || occupied || shown != Some(page) {
         return None;
     }
+    extension_owner(url)
+}
+
+pub(super) fn extension_owner(url: &str) -> Option<&str> {
     let (id, _) = url.strip_prefix("chrome-extension://")?.split_once('/')?;
     (id.len() == 32 && id.bytes().all(|b| (b'a'..=b'p').contains(&b))).then_some(id)
 }
@@ -76,9 +80,9 @@ impl BrowserWindow {
     }
 
     /// A pinned extension's button: its action runs; a popup opens in its panel.
-    pub(super) fn open_extension(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_extension(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         self.close_extension_popup(cx);
-        self.present_extension(id, PopupSource::Toolbar(id), window, cx);
+        self.present_extension(id, PopupSource::Toolbar(id), window, cx)
     }
 
     #[cfg(target_os = "macos")]
@@ -125,6 +129,7 @@ impl BrowserWindow {
             move |reason, cx| {
                 browser
                     .update(cx, |browser, cx| match reason {
+                        PopupDismissal::PageClosed => browser.close_extension_popup(cx),
                         PopupDismissal::LostFocus => browser.dismiss_extension_on_press(cx),
                         PopupDismissal::Escape => {
                             browser.extension_popup_escaped = browser.extension_popup.is_some();
@@ -141,9 +146,11 @@ impl BrowserWindow {
             }
             // The side panel the action asked for; one that ran by itself or failed opens the extension's side
             // panel too, if it has one (`BrowserChromeModel.openExtension`).
-            Err(ActionResult::SidePanel | ActionResult::Handled | ActionResult::Failed) => {
+            Err(result @ (ActionResult::SidePanel | ActionResult::Handled | ActionResult::Failed)) => {
                 if matches!(source, PopupSource::Toolbar(_)) {
-                    self.open_extension_side_panel(id, window, cx);
+                    self.open_extension_side_panel(id, None, None, window, cx);
+                    // A service worker may open the panel in a later event.
+                    return matches!(result, ActionResult::Handled);
                 }
                 false
             }
@@ -283,6 +290,7 @@ pub(crate) fn open_popup(
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PopupDismissal {
     LostFocus,
+    PageClosed,
     Escape,
 }
 
@@ -445,6 +453,19 @@ struct ExtensionPopup {
     _poll: Option<gpui::Task<()>>,
     _escape: gpui::Subscription,
     dismiss: async_channel::Sender<PopupDismissal>,
+}
+
+/// A popup can close its own WebContents after completing an action. Its native window
+/// still belongs to the shell, including when the owner is a small window or installed app.
+pub(super) fn popup_page_closed(page: crate::engine::PageId, cx: &App) {
+    for handle in cx.windows().into_iter().filter_map(|w| w.downcast::<ExtensionPopup>()) {
+        if let Ok(popup) = handle.read(cx)
+            && popup.page == Some(page)
+        {
+            popup.dismiss.try_send(PopupDismissal::PageClosed).ok();
+            return;
+        }
+    }
 }
 
 /// With keyboard focus inside Chromium, the native child sends a page shortcut instead of

@@ -260,10 +260,11 @@ impl BrowserWindow {
                 .and_then(|profile| self.engine.run_extension_action(&profile, argument))
                 .unwrap_or_else(|| "error: no answer".to_owned()),
             "open-extension" => {
-                self.open_extension(argument, window, cx);
-                let panel = self.side_panel_open();
-                if self.extension_popup.is_some() || panel {
+                let handled = self.open_extension(argument, window, cx);
+                if self.extension_popup.is_some() || self.side_panel_open() {
                     "ok".to_owned()
+                } else if handled {
+                    "handled".to_owned()
                 } else {
                     "error: no popup or side panel".to_owned()
                 }

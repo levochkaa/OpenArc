@@ -78,6 +78,7 @@ typedef struct oa_chrome_callbacks {
   /// 6 warning), -1 where the engine can't say.
   void (*security_changed)(void* context, oa_page_id page, const char* url, int level);
   void (*action_popup)(void* context, oa_page_id page, const char* url, uint64_t request);
+  bool (*extension_panel)(void* context, oa_page_id page, const char* url, bool open, bool contextual);
 } oa_chrome_callbacks;
 
 // Keep the callback signatures in the same slots as mac.rs.
@@ -85,6 +86,7 @@ static_assert(offsetof(oa_chrome_callbacks, key_offered) == 25 * sizeof(void*));
 static_assert(offsetof(oa_chrome_callbacks, security_changed) == 26 * sizeof(void*));
 static_assert(offsetof(oa_chrome_callbacks, action_popup) == 27 * sizeof(void*));
 
+static_assert(offsetof(oa_chrome_callbacks, extension_panel) == 28 * sizeof(void*));
 static oa_chrome_callbacks g_callbacks;
 // Page events cross the GPUI queue. A page can close before a window consumes
 // its request, so keep replies on the main thread and expire orphaned ones.
@@ -578,6 +580,11 @@ static BOOL OpenArcSiteHandlesScheme(NSString* scheme) {
 }
 
 - (void)webKitPage:(id)page didFindMatch:(BOOL)found {
+}
+
+- (BOOL)chromePage:(id)page extensionPanel:(NSString*)url open:(BOOL)open contextual:(BOOL)contextual {
+  return g_callbacks.extension_panel &&
+         g_callbacks.extension_panel(g_callbacks.context, self.pageID, Text(url), open, contextual);
 }
 
 - (void)chromePage:(id)page showActionPopup:(NSString*)url completion:(void (^)(BOOL))completion {

@@ -1,3 +1,11 @@
+// Closing the WebContents must also dismiss the owning native window.
+chrome.runtime.onMessage.addListener((message, _sender, reply) => {
+  if (message === "smoke-self-close") {
+    reply(true);
+    window.close();
+  }
+});
+
 // Shows the active tab's title and reports it to the service worker, so the
 // smoke test can read it back through a page.
 chrome.tabs.query({ active: true, currentWindow: true }).then(

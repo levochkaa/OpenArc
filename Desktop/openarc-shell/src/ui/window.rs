@@ -1512,6 +1512,7 @@ impl BrowserWindow {
                 }
             }
         }
+        self.sync_extension_panel(selected);
         self.shown_page = selected;
         self.pane_pages = others;
     }
@@ -2409,6 +2410,12 @@ impl BrowserWindow {
                 }
             }
             PageEvent::LoadingChanged { page, loading, can_go_back, can_go_forward } => {
+                if self.extension_page() == Some(page) {
+                    if !loading {
+                        self.sample_panel_header(Theme::for_window(window).dark, cx);
+                    }
+                    return;
+                }
                 // The empty page under a note or an Easel has loaded: on to the address asked for.
                 if let Some(at_editor) = self.editor_exits.get(&page).map(|(_, at_editor)| *at_editor) {
                     if let Some((url, _)) = (!loading && at_editor).then(|| self.editor_exits.remove(&page)).flatten() {
@@ -2664,6 +2671,9 @@ impl BrowserWindow {
             }
             #[cfg(target_os = "macos")]
             PageEvent::ActionPopup { page, url, request } => self.requested_popup(page, &url, request, window, cx),
+            PageEvent::ExtensionPanel { page, url, open, contextual } => {
+                self.request_extension_panel(page, &url, open, contextual, window, cx);
+            }
             PageEvent::Focused(page) => {
                 let tab = tab_of(&page);
                 // A click in a tab's page closes an extension's popup, as a click anywhere else in the window does.
@@ -5134,18 +5144,20 @@ impl BrowserWindow {
         let width = window_width - leading - inset;
         let left = self.from_sidebar_edge(leading, width, window_width);
         let chat = if self.is_page_fullscreen() { px(0.) } else { self.chat_reserve() };
-        let width = (width - self.trailing_panel_reserve()).max(px(0.));
-        let (left, _, width) = self.beside_chat(left, left, width, chat);
+        let (left, _, width) = self.beside_panels(left, left, width, chat + self.trailing_panel_reserve());
         (left, width)
     }
 
-    /// The page's frame narrowed for the chat panel: from its leading side with the sidebar on the right.
-    fn beside_chat(&self, left: Pixels, frame_left: Pixels, width: Pixels, chat: Pixels) -> (Pixels, Pixels, Pixels) {
-        if self.sidebar_on_right {
-            (left + chat, frame_left + chat, (width - chat).max(px(0.)))
-        } else {
-            (left, frame_left, (width - chat).max(px(0.)))
-        }
+    /// Chat sits on the outer edge and the extension sits between it and the page.
+    fn beside_panels(
+        &self,
+        left: Pixels,
+        frame_left: Pixels,
+        width: Pixels,
+        reserve: Pixels,
+    ) -> (Pixels, Pixels, Pixels) {
+        let offset = if self.sidebar_on_right { reserve } else { px(0.) };
+        (left + offset, frame_left + offset, (width - reserve).max(px(0.)))
     }
 
     /// What the side panels take of the page's frame at its trailing end.
@@ -5389,9 +5401,8 @@ impl Render for BrowserWindow {
         let page_frame_left = self.from_sidebar_edge(page_frame_left, content_width, window_width);
         // An extension's side panel takes the frame's trailing end, and the chat panel the window's edge across from
         // the sidebar.
-        let content_width = (content_width - panel).max(px(0.));
         let (content_left, page_frame_left, content_width) =
-            self.beside_chat(content_left, page_frame_left, content_width, chat);
+            self.beside_panels(content_left, page_frame_left, content_width, chat + panel);
         {
             let width = self.library_width(window_width);
             let left = self.from_sidebar_edge(-width * (1. - library_shown), width, window_width);
@@ -5932,11 +5943,10 @@ impl Render for BrowserWindow {
                     None
                 } else {
                     self.render_side_panel(
-                        content_left + content_width,
+                        if self.sidebar_on_right { content_left } else { content_left + content_width },
                         self.content_edge(),
                         window.viewport_size().height - self.content_edge(),
-                        [corners[2], corners[2]],
-                        !self.windows.fills_screen,
+                        [corners[if self.sidebar_on_right { 3 } else { 2 }]; 2],
                         &theme,
                         window,
                         cx,

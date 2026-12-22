@@ -141,6 +141,8 @@ typedef void (^BrowserPrivateDownloadHandler)(NSDictionary<NSString *, id> *info
                           password:(NSString *)password;
 /// The page asks to be shown: window.focus() from another page, a click on one of its notifications.
 - (void)chromePageRequestsActivation:(id)page;
+/// The extension requested a panel on this page, after Chromium checked its options.
+- (BOOL)chromePage:(id)page extensionPanel:(NSString *)url open:(BOOL)open contextual:(BOOL)contextual;
 /// Present an extension's programmatic popup on this page without running its toolbar action.
 - (void)chromePage:(id)page showActionPopup:(NSString *)urlString completion:(void (^)(BOOL shown))completion;
 /// The page's getDisplayMedia(): the app shows its screen share picker. `completion` runs once on the main thread

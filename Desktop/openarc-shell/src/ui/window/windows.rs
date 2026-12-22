@@ -1369,6 +1369,7 @@ fn event_page(event: &PageEvent) -> Option<PageId> {
         PageEvent::WebViewCreationFailed(page) => Some(*page),
         #[cfg(target_os = "macos")]
         PageEvent::ActionPopup { page, .. } => Some(*page),
+        PageEvent::ExtensionPanel { page, .. } => Some(*page),
         PageEvent::Created(page)
         | PageEvent::AddressChanged(page, _)
         | PageEvent::TitleChanged(page, _)
@@ -1547,6 +1548,7 @@ fn route(event: PageEvent, cx: &mut App) {
         if let Some(engines) = crate::engine::engines() {
             engines.forget_page(*page);
         }
+        super::extensions::popup_page_closed(*page, cx);
         cx.global_mut::<Windows>().panel_owners.remove(page);
     }
     if let PageEvent::OpenRequested { opener, .. } | PageEvent::Opened { opener, .. } = &event
@@ -3343,7 +3345,7 @@ impl BrowserWindow {
 
     /// Whether an engine event about `page` is this window's.
     pub(super) fn owns_page(&self, page: PageId) -> bool {
-        self.tabs_by_page.contains_key(&page) || self.closing.contains_key(&page)
+        self.tabs_by_page.contains_key(&page) || self.closing.contains_key(&page) || self.extension_page() == Some(page)
     }
 
     /// Whether this window sets the app menus: the front one.

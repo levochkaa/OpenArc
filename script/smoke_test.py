@@ -102,7 +102,7 @@ What it does:
 Checks:
   architecture, chromium-engine, sandbox, no-notification-request-at-launch, engine-version, page-load-js-navigation,
   webassembly, proprietary-codecs, agent-actions, extension-sees-tabs, passkeys, media-devices, history, history-title,
-  adaptive-dark-mode, webkit-engine, print-preview, cast-dialog, screen-share-picker, extension-popup,
+  adaptive-dark-mode, webkit-engine, print-preview, cast-dialog, screen-share-picker, extension-popup, extension-side-panel,
   notification-after-site-permission, translate-in-place, background-launch,
   stability.
 
@@ -1081,6 +1081,7 @@ class SmokeTest:
             ("screen-share-picker", lambda: self.check_screen_share(screen_capture_before),
              ("display-capture", "screen-share-picker")),
             ("extension-popup", self.check_extension_popup, ("chromium-extensions", "extension-toolbar")),
+            ("extension-side-panel", self.check_extension_side_panel, ("chromium-extensions", "extension-toolbar")),
             ("notification-after-site-permission", self.check_notification_permission,
              ("notifications", "site-permission-prompts")),
             # Last: pressing a button in the copy (the plugin's consent panel) gives it a key window, and a print
@@ -3077,6 +3078,75 @@ class SmokeTest:
         })
         self.cua.call("click", {**target, "x": image["screenshot_width"] * 0.7,
                                 "y": image["screenshot_height"] * 0.75, "button": "left"})
+
+    def check_extension_side_panel(self) -> dict:
+        window = self.require_window()
+        tab = self.start_tab()
+        self.select(tab)
+        self.focus_extension_fixture(window)
+        name = json.loads((FIXTURES / "extension/manifest.json").read_text())["name"]
+        listed = self.instance.control("extensions")
+        extension = next((line.split(" ", 1)[0] for line in listed.splitlines()
+                          if line.split(" ", 1)[-1].startswith(name)), None)
+        if not extension:
+            raise CheckFailed(f"missing extension {name}")
+
+        def signal(action):
+            if not wait_until(lambda: self.instance.eval(
+                    f"document.documentElement.getAttribute('data-smoke-{action}')", tab) == "true", 6):
+                raise CheckFailed(f"extension didn't confirm {action}")
+
+        def request(action):
+            self.instance.eval(f"document.dispatchEvent(new Event('smoke-{action}')); true", tab)
+            signal(action)
+
+        def visible():
+            return json.loads(self.instance.control("state"))["side_panel"]
+
+        before = set(self.copy_windows())
+        self.instance.control(f"open-extension {extension}")
+        popup = self.wait_new_window(before)
+        if not popup:
+            raise CheckFailed("no popup for the self-close check")
+        if not wait_until(lambda: self.instance.eval(
+                "document.dispatchEvent(new Event('smoke-self-close')); "
+                "document.documentElement.getAttribute('data-smoke-self-close')", tab) == "true", 5):
+            raise CheckFailed("the popup did not acknowledge window.close()")
+        if not wait_until(lambda: popup["window_id"] not in self.copy_windows()
+                          and not json.loads(self.instance.control("state"))["extension_popup"], 5):
+            raise CheckFailed("window.close() left an empty extension window")
+        request("panel-mode")
+        try:
+            for attempt in range(2):
+                self.instance.eval("document.documentElement.removeAttribute('data-smoke-panel-ready'); true", tab)
+                result = self.instance.control(f"open-extension {extension}")
+                if result not in ("ok", "handled"):
+                    raise CheckFailed(f"panel action was rejected: {result}")
+                signal("panel-ready")
+                if not visible():
+                    raise CheckFailed("panel loaded outside the visible shell")
+                if attempt == 0:
+                    # Give the extension's theme time to settle. A point 80 pt from the right
+                    # edge is clear of the panel title, its close button and the fixture heading.
+                    time.sleep(0.65)
+                    shot = self.shot("extension-side-panel", window["window_id"])
+                    if not shot:
+                        raise CheckFailed("could not capture the extension panel")
+                    width, _, pixel = read_png(Path(shot))
+                    scale = width / window["bounds"]["width"]
+                    header, body = (pixel(width - round(80 * scale), round(y * scale)) for y in (26, 50))
+                    if (max(abs(a - b) for a, b in zip(header, body)) > 6
+                            or not (body[1] > body[0] + 25 and body[2] > body[0] + 15)):
+                        raise CheckFailed(f"expected a continuous mint panel, got header {header} and body {body}")
+                self.instance.eval("document.documentElement.removeAttribute('data-smoke-panel-close'); true", tab)
+                request("panel-close")
+                if not wait_until(lambda: not visible(), 5):
+                    raise CheckFailed("sidePanel.close left the panel open")
+                time.sleep(0.2)
+        finally:
+            request("popup-mode")
+        return {"evidence": "The action opened the tab-specific URL twice. Each panel reached its tab "
+                            "and closed through chrome.sidePanel.close.", "screenshots": [shot]}
 
     def check_extension_popup(self) -> dict:
         window = self.require_window()

@@ -276,6 +276,8 @@ typedef struct oa_chrome_more_events {
   /// Chromium's desktop picker lists. Only a returned id or a tab can be chosen for this request.
   void (*display_media_sources)(void* context, oa_chrome_page_id page, uint64_t request, const char* origin,
                                 const char* sources);
+  /// A validated chrome.sidePanel.open or close, addressed to the owning tab.
+  void (*extension_panel)(void* context, oa_chrome_page_id page, const char* url, bool open, bool contextual);
 } oa_chrome_more_events;
 
 typedef struct oa_chrome_api {

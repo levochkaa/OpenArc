@@ -83,6 +83,7 @@ struct MoreEvents {
     tab_share_changed: extern "C" fn(*mut c_void, PageId, PageId),
     download_directory: extern "C" fn(*const c_char, *mut c_void, FolderReply),
     display_media_sources: extern "C" fn(*mut c_void, PageId, u64, *const c_char, *const c_char),
+    extension_panel: extern "C" fn(*mut c_void, PageId, *const c_char, bool, bool),
 }
 
 /// Version 12's `oa_chrome_pip_state`.
@@ -549,6 +550,9 @@ extern "C" fn devtools_will_show(_context: *mut c_void, page: PageId, window: u6
         shown(page, window as usize);
     }
 }
+extern "C" fn extension_panel(context: *mut c_void, page: PageId, url: *const c_char, open: bool, contextual: bool) {
+    sink(context)(PageEvent::ExtensionPanel { page, url: text(url), open, contextual });
+}
 extern "C" fn display_media_sources(
     context: *mut c_void,
     page: PageId,
@@ -759,6 +763,7 @@ fn more_events(version: u32, context: *mut c_void) -> MoreEvents {
         tab_share_changed,
         download_directory,
         display_media_sources,
+        extension_panel,
     }
 }
 
@@ -1261,15 +1266,15 @@ mod tests {
             (11, 45, 6),
             (12, 48, 7),
             (13, 48, 7),
-            (14, 51, 12),
-            (15, 53, 12),
-            (16, 54, 12),
-            (17, 56, 12),
-            (18, 57, 12),
-            (19, 58, 12),
-            (20, 59, 12),
-            (21, 60, 12),
-            (91, 60, 12),
+            (14, 51, 13),
+            (15, 53, 13),
+            (16, 54, 13),
+            (17, 56, 13),
+            (18, 57, 13),
+            (19, 58, 13),
+            (20, 59, 13),
+            (21, 60, 13),
+            (91, 60, 13),
         ] {
             assert_eq!(api_size(version), calls * word);
             assert_eq!(more_events(version, std::ptr::null_mut()).size, events * word);
@@ -1292,6 +1297,7 @@ mod tests {
         assert_eq!(offset_of!(MoreEvents, tab_share_changed), 9 * word);
         assert_eq!(offset_of!(MoreEvents, download_directory), 10 * word);
         assert_eq!(offset_of!(MoreEvents, display_media_sources), 11 * word);
+        assert_eq!(offset_of!(MoreEvents, extension_panel), 12 * word);
     }
 
     #[test]

@@ -1,16 +1,6 @@
-//! An extension's side panel (`chrome.sidePanel`), as the AppKit interface's `BrowserExtensionSidePanelNSView` shows
-//! it on the window's side across the page from the sidebar's leading edge: 360 pt wide, 8 pt past the page's frame,
-//! as tall as it; a 38 pt header with the extension's icon (16 pt, 10 pt in), its name in 12.5 pt semibold and a close
-//! button (24 pt, 10 pt in), and the panel's page below, its bottom corners rounded with the page's. It opens when
-//! the extension's toolbar action asks for it, or when an action with a panel ran by itself; it slides in from the
-//! window's edge while fading in on the sidebar's curve (0.08 s), the page resizing with it. Its close button
-//! reverses the slide. Its page closing (`window.close()`) closes it. The
-//! gap before it is its resize handle (`BrowserNativeResizeHandle`): dragged, it widens or narrows the panel between
-//! 280 and 560 pt, the page following; its line shows once the pointer rests there 0.5 s or while it drags, and a
-//! double click gives the panel its 360 pt back.
-//!
-//! The panel takes the side area the Mac app's chat panel shares: the page's trailing reserve here is the panel's,
-//! and a chat panel takes its own beyond it on the window's edge (`BrowserWindowChromeLayout.extensionFrame`).
+//! A side panel faces the tabs, between the page and chat. The manifest may provide its
+//! default URL, or the extension can set a tab-specific path and open it at runtime.
+//! The inner gap resizes the panel. Double-clicking resets its width.
 
 use std::sync::Arc;
 
@@ -37,14 +27,21 @@ const GAP: f32 = 8.;
 const HEADER_HEIGHT: f32 = 32.;
 const HEADER_PADDING: f32 = 10.;
 const ICON_SIZE: f32 = 16.;
+// Keep the close glyph and the extension icon equally inset, including the larger hit target.
 const CLOSE_SIZE: f32 = 28.;
+const CLOSE_INSET: f32 = HEADER_PADDING + (ICON_SIZE - CLOSE_SIZE) / 2.;
 
 pub(super) struct ExtensionSidePanel {
     extension_id: String,
+    url: String,
+    profile: String,
+    owner: Option<PageId>,
     title: SharedString,
     icon: Option<Arc<RenderImage>>,
     surface: PageSurface,
     page: PageId,
+    color: Option<u32>,
+    sample: Option<(bool, gpui::Task<()>)>,
 }
 
 pub(super) struct SidePanels {
@@ -87,18 +84,63 @@ impl BrowserWindow {
         self.side_panels.extension.is_some() && self.side_panels.open
     }
 
-    /// Opens the extension's side panel, or shows its page again in the one open.
-    pub(super) fn open_extension_side_panel(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn request_extension_panel(
+        &mut self,
+        page: PageId,
+        url: &str,
+        open: bool,
+        contextual: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(id) = super::extensions::extension_owner(url) else { return };
+        let owner = contextual.then_some(page);
+        if !open {
+            if self.side_panels.extension.as_ref().is_some_and(|panel| panel.extension_id == id && panel.owner == owner)
+            {
+                self.close_extension_side_panel(cx);
+            }
+        } else if self.shown_page() == Some(page) && !self.windows.incognito {
+            self.refresh_extensions(cx);
+            self.open_extension_side_panel(id, Some(url), owner, window, cx);
+        }
+    }
+
+    // A tab-specific URL can carry the tab ID. Never reuse it in a different tab or profile.
+    pub(super) fn sync_extension_panel(&mut self, selected: Option<PageId>) {
+        if self.side_panels.extension.as_ref().is_some_and(|panel| {
+            panel.owner.is_some_and(|owner| Some(owner) != selected)
+                || panel.profile != self.session.shown_page_profile()
+        }) {
+            self.close_side_panel_page();
+        }
+    }
+
+    pub(super) fn open_extension_side_panel(
+        &mut self,
+        id: &str,
+        requested: Option<&str>,
+        owner: Option<PageId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.windows.incognito {
+            return;
+        }
         let Some(extension) = self.extensions.iter().find(|extension| extension.id == id && extension.enabled).cloned()
         else {
             return;
         };
-        let Some(url) = extension.side_panel_url.clone() else { return };
+        let Some(url) = requested.or(extension.side_panel_url.as_deref()) else { return };
+        let profile = self.session.shown_page_profile();
         if let Some(panel) = &self.side_panels.extension
             && panel.extension_id == id
+            && panel.profile == profile
+            && panel.url == url
+            && panel.owner == owner
             && self.side_panels.open
         {
-            self.engine.load(panel.page, &url);
+            // Repeated open requests must preserve the conversation and its draft.
             return;
         }
         self.close_side_panel_page();
@@ -107,7 +149,17 @@ impl BrowserWindow {
         // SAFETY: the surface's handle is live while the surface is, which the panel keeps.
         let Some(page) = (unsafe {
             let width = self.side_panels.width as i32;
-            self.engine.create_page(surface.parent(), (width, f32::from(height).max(1.) as i32), &url, false)
+            let directory = crate::profiles::path(Some(&profile));
+            if profile != crate::profiles::WINDOW_PROFILE && directory.is_none() {
+                return;
+            }
+            self.engine.create_page_in_profile(
+                surface.parent(),
+                (width, f32::from(height).max(1.) as i32),
+                url,
+                false,
+                directory.as_deref(),
+            )
         }) else {
             return;
         };
@@ -115,10 +167,15 @@ impl BrowserWindow {
         surface.set_background(gpui::Hsla::from(Theme::for_window(window).content_background), cx);
         self.side_panels.extension = Some(ExtensionSidePanel {
             extension_id: extension.id,
+            url: url.to_owned(),
+            profile,
+            owner,
             title: extension.name.into(),
             icon: extension.icon,
             surface,
             page,
+            color: None,
+            sample: None,
         });
         self.side_panels.open = true;
         self.side_panels.shown.set(1., Curve::SIDEBAR);
@@ -155,15 +212,45 @@ impl BrowserWindow {
         true
     }
 
-    /// The panel beside the page's frame, which ends at `page_right` in the window, from `top` to `bottom`;
-    /// `corners`: what lies behind its bottom right and bottom left corners.
+    pub(super) fn extension_page(&self) -> Option<PageId> {
+        self.side_panels.extension.as_ref().map(|panel| panel.page)
+    }
+
+    /// Sample at first paint and once after the extension has applied its theme. Dropping
+    /// the panel cancels its task, so a late answer cannot recolor the next extension.
+    pub(super) fn sample_panel_header(&mut self, dark: bool, cx: &mut Context<Self>) {
+        let Some(panel) = self.side_panels.extension.as_mut() else { return };
+        let page = panel.page;
+        let sample = cx.spawn(async move |this, cx| {
+            for delay in [0, 400] {
+                if delay > 0 {
+                    cx.background_executor().timer(std::time::Duration::from_millis(delay)).await;
+                }
+                let Ok(receiver) = this.update(cx, |this, _| this.page_top_color(page, false)) else { return };
+                let Ok(Some(color)) = receiver.recv().await else { continue };
+                this.update(cx, |this, cx| {
+                    if let Some(panel) = &mut this.side_panels.extension
+                        && panel.page == page
+                        && panel.color != Some(color)
+                    {
+                        panel.color = Some(color);
+                        cx.notify();
+                    }
+                })
+                .ok();
+            }
+        });
+        panel.sample = Some((dark, sample));
+    }
+
+    /// The panel and its handle sit across from the tabs, inside the chat panel.
+    /// `corners`: the frame colors behind its bottom right and bottom left corners.
     pub(super) fn render_side_panel(
         &mut self,
-        page_right: Pixels,
+        page_edge: Pixels,
         top: Pixels,
         bottom: Pixels,
         corners: [gpui::Rgba; 2],
-        rounded: bool,
         theme: &Theme,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -177,14 +264,26 @@ impl BrowserWindow {
             self.close_side_panel_page();
             return None;
         }
+        if self.side_panels.extension.as_ref()?.sample.as_ref().is_none_or(|(dark, _)| *dark != theme.dark) {
+            self.sample_panel_header(theme.dark, cx);
+        }
         let progress = self.side_panels.shown.value();
         let panel = self.side_panels.extension.as_ref()?;
         let width = self.side_panels.width;
         // The page already follows the slide, including when chat occupies the outer edge.
-        let left = page_right + px(GAP);
+        let (left, edge_left) = panel_positions(page_edge, width, self.sidebar_on_right);
         let opacity = progress.clamp(0., 1.);
         panel.surface.set_alpha(opacity);
         let height = (bottom - top).max(px(0.));
+        let background = panel.color.map_or(theme.content_background, |color| gpui::rgb(color & 0xffffff));
+        let header_theme;
+        let header = match panel.color {
+            Some(color) => {
+                header_theme = if color & 0x1000000 != 0 { Theme::dark() } else { Theme::light() };
+                &header_theme
+            }
+            None => theme,
+        };
         let icon = match &panel.icon {
             Some(image) => img(image.clone()).size(px(ICON_SIZE)).into_any_element(),
             None => {
@@ -193,18 +292,18 @@ impl BrowserWindow {
                     .path(symbol.path)
                     .w(symbol.size.width)
                     .h(symbol.size.height)
-                    .text_color(theme.primary_text)
+                    .text_color(header.primary_text)
                     .into_any_element()
             }
         };
-        let close_style = ButtonStyle::chrome(theme);
+        let close_style = ButtonStyle::chrome(header);
         let close = chrome_button(
             "browser.extension-panel.close",
             "xmark",
             close_style,
             PressEffect::Compress,
             true,
-            theme,
+            header,
             window,
             cx,
         )
@@ -213,16 +312,16 @@ impl BrowserWindow {
         .aria_label(crate::ui::settings::strings::t("browser.extensions.close_side_panel"))
         .on_click(cx.listener(|this, _, _, cx| this.close_extension_side_panel(cx)));
         let page_height = (height - px(HEADER_HEIGHT)).max(px(0.));
-        // Only the page's bottom corners are the panel's; its top meets the header.
+        // The native page meets the header flush. Only the outside of the whole panel rounds.
         panel.surface.set_corner_radii(
             gpui::Corners {
-                bottom_left: if rounded { theme::CONTENT_RADIUS } else { px(0.) },
-                bottom_right: if rounded { theme::CONTENT_RADIUS } else { px(0.) },
+                bottom_left: theme::CONTENT_RADIUS,
+                bottom_right: theme::CONTENT_RADIUS,
                 ..Default::default()
             },
             cx,
         );
-        let edge = (progress >= 1.).then(|| self.render_side_panel_edge(page_right, top, height, theme, cx));
+        let edge = (progress >= 1.).then(|| self.render_side_panel_edge(edge_left, top, height, theme, cx));
         let panel = self.side_panels.extension.as_ref()?;
         Some(
             div()
@@ -234,7 +333,8 @@ impl BrowserWindow {
                 .w(px(width))
                 .h(height)
                 .opacity(opacity)
-                .when(rounded, |panel| panel.rounded(theme::CONTENT_RADIUS))
+                .bg(background)
+                .rounded(theme::CONTENT_RADIUS)
                 .overflow_hidden()
                 .child(
                     div()
@@ -252,19 +352,19 @@ impl BrowserWindow {
                         .absolute()
                         .left(px(HEADER_PADDING + ICON_SIZE + 8.))
                         .top(px((HEADER_HEIGHT - 16.) / 2.))
-                        .w(px((width - HEADER_PADDING * 2. - CLOSE_SIZE - ICON_SIZE - 16.).max(0.)))
+                        .w(px((width - HEADER_PADDING - CLOSE_INSET - CLOSE_SIZE - ICON_SIZE - 16.).max(0.)))
                         .h(px(16.))
                         .text_size(px(12.5))
                         .line_height(px(16.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme.primary_text)
+                        .text_color(header.primary_text)
                         .truncate()
                         .child(panel.title.clone()),
                 )
                 .child(
                     div()
                         .absolute()
-                        .left(px(width - HEADER_PADDING - CLOSE_SIZE))
+                        .left(px(width - CLOSE_INSET - CLOSE_SIZE))
                         .top(px((HEADER_HEIGHT - CLOSE_SIZE) / 2.))
                         .child(close),
                 )
@@ -275,17 +375,11 @@ impl BrowserWindow {
                         .top(px(HEADER_HEIGHT))
                         .w(px(width))
                         .h(page_height)
-                        .bg(theme.content_background)
-                        .when(rounded, |page| page.rounded_b(theme::CONTENT_RADIUS))
                         .child(panel.surface.element())
-                        // On the Mac the page rounds its own bottom corners, the window's background showing there.
-                        .when(rounded && !cfg!(target_os = "macos"), |page| {
-                            page.child(div().absolute().inset_0().child(super::rounded_corners([
-                                gpui::Rgba { a: 0., ..corners[0] },
-                                gpui::Rgba { a: 0., ..corners[0] },
-                                corners[0],
-                                corners[1],
-                            ])))
+                        // The Mac surface clips its own corners. Elsewhere paint the frame over the page.
+                        .when(!cfg!(target_os = "macos"), |page| {
+                            let clear = gpui::transparent_black().into();
+                            page.child(super::rounded_corners([clear, clear, corners[0], corners[1]]))
                         }),
                 )
                 .into_any_element(),
@@ -372,7 +466,9 @@ impl BrowserWindow {
                     browser
                         .update(cx, |this, cx| {
                             let Some((start_width, start_x)) = this.side_panels.resize else { return };
-                            this.side_panels.width = dragged_width(start_width, event.position.x - start_x);
+                            let delta = event.position.x - start_x;
+                            this.side_panels.width =
+                                dragged_width(start_width, if this.sidebar_on_right { -delta } else { delta });
                             cx.notify();
                         })
                         .ok();
@@ -389,6 +485,10 @@ impl BrowserWindow {
     }
 }
 
+fn panel_positions(page_edge: Pixels, width: f32, sidebar_on_right: bool) -> (Pixels, Pixels) {
+    if sidebar_on_right { (page_edge - px(GAP + width), page_edge - px(GAP)) } else { (page_edge + px(GAP), page_edge) }
+}
+
 /// The panel's width once its edge, grabbed at `start`, moved `moved` (toward the page, which widens it).
 fn dragged_width(start: f32, moved: Pixels) -> f32 {
     (start - f32::from(moved)).clamp(MIN_WIDTH, MAX_WIDTH)
@@ -396,8 +496,14 @@ fn dragged_width(start: f32, moved: Pixels) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::dragged_width;
+    use super::{dragged_width, panel_positions};
     use gpui::px;
+
+    #[test]
+    fn panel_is_between_the_page_and_outer_chat_on_either_side() {
+        assert_eq!(panel_positions(px(700.), 360., false), (px(708.), px(700.)));
+        assert_eq!(panel_positions(px(768.), 360., true), (px(400.), px(760.)));
+    }
 
     #[test]
     fn a_drag_keeps_the_panel_between_its_widths() {

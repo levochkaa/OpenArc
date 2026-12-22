@@ -118,6 +118,12 @@ pub enum PageEvent {
         foreground: bool,
     },
     Focused(PageId),
+    ExtensionPanel {
+        page: PageId,
+        url: String,
+        open: bool,
+        contextual: bool,
+    },
     #[cfg(target_os = "macos")]
     ActionPopup {
         page: PageId,

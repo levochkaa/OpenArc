@@ -1,0 +1,95 @@
+diff --git a/chrome/browser/extensions/api/side_panel/side_panel_service.cc b/chrome/browser/extensions/api/side_panel/side_panel_service.cc
+--- a/chrome/browser/extensions/api/side_panel/side_panel_service.cc
++++ b/chrome/browser/extensions/api/side_panel/side_panel_service.cc
+@@ -14,6 +14,7 @@
+ #include "base/strings/to_string.h"
+ #include "build/build_config.h"
+ #include "chrome/browser/extensions/extension_tab_util.h"
++#include "chrome/browser/openarc_engine_hooks.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/extensions/extension_side_panel_utils.h"
+@@ -27,6 +28,7 @@
+ #include "extensions/browser/extension_prefs.h"
+ #include "extensions/browser/pref_types.h"
+ #include "extensions/common/error_utils.h"
++#include "extensions/common/extension.h"
+ 
+ namespace extensions {
+ 
+@@ -41,6 +43,23 @@
+ }
+ 
+ namespace {
++
++// Chrome has checked the gesture, profile, tab, window and enabled options.
++// Its browser window is hidden. Route only this extension's own resource.
++base::expected<bool, std::string> RoutePanel(content::WebContents* target,
++                                             const Extension& extension,
++                                             std::string_view path,
++                                             bool open,
++                                             bool contextual) {
++  const GURL url = extension.ResolveExtensionURL(path);
++  if (!url.is_valid() || !url.SchemeIs(kExtensionScheme) ||
++      url.host() != extension.id() || !openarc::g_extension_panel ||
++      !openarc::g_extension_panel(target, url, open, contextual)) {
++    return base::unexpected("Cannot present the extension side panel.");
++  }
++  return true;
++}
++
+ 
+ // Key corresponding to whether the extension's side panel entry (if one exists)
+ // should be opened when its icon is clicked in the toolbar.
+@@ -277,6 +296,12 @@
+         base::StringPrintf("No browser window for windowId: %d", window_id));
+   }
+ 
++  if (auto* target = window_controller->GetActiveTab();
++      target && openarc::g_is_page && openarc::g_is_page(target)) {
++    return RoutePanel(target, extension, *global_options.path, true,
++                      false);
++  }
++
+   side_panel_util::OpenGlobalExtensionSidePanel(
+       *browser_window, /*web_contents=*/nullptr, extension.id());
+   return true;
+@@ -321,6 +346,12 @@
+         base::StringPrintf("No active side panel for tabId: %d", tab_id));
+   }
+ 
++  if (auto* target = web_contents;
++      target && openarc::g_is_page && openarc::g_is_page(target)) {
++    return RoutePanel(target, extension, *panel_options.path, true,
++                      HasContextualPanelAvailableForTab(extension, tab_id, true));
++  }
++
+   // Open the appropriate panel.
+   if (HasContextualPanelAvailableForTab(extension, tab_id,
+                                         /*verify_options=*/true)) {
+@@ -408,6 +439,12 @@
+         "No active tab-specific side panel for tabId: %d", tab_id));
+   }
+ 
++  if (auto* target = web_contents;
++      target && openarc::g_is_page && openarc::g_is_page(target)) {
++    return RoutePanel(target, extension, "", false,
++                      true);
++  }
++
+   side_panel_util::CloseContextualExtensionSidePanel(
+       browser_window, web_contents, extension.id());
+   return true;
+@@ -441,6 +478,12 @@
+         base::StringPrintf("No browser window for windowId: %d", window_id));
+   }
+ 
++  if (auto* target = window_controller->GetActiveTab();
++      target && openarc::g_is_page && openarc::g_is_page(target)) {
++    return RoutePanel(target, extension, "", false,
++                      false);
++  }
++
+   side_panel_util::CloseGlobalExtensionSidePanel(browser_window,
+                                                  extension.id());
+   return true;

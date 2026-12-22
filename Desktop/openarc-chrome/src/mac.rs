@@ -37,6 +37,7 @@ struct Callbacks {
     key_offered: extern "C" fn(*mut c_void, PageId, u16, *const c_char, u64, bool),
     security_changed: extern "C" fn(*mut c_void, PageId, *const c_char, i32),
     action_popup: extern "C" fn(*mut c_void, PageId, *const c_char, u64),
+    extension_panel: extern "C" fn(*mut c_void, PageId, *const c_char, bool, bool) -> bool,
 }
 
 type DocumentScripts = extern "C" fn(
@@ -288,6 +289,16 @@ extern "C" fn loading_changed(context: *mut c_void, page: PageId, loading: bool,
 extern "C" fn open_requested(context: *mut c_void, opener: PageId, url: *const c_char, foreground: bool) {
     sink(context)(PageEvent::OpenRequested { opener, url: text(url), foreground });
 }
+extern "C" fn extension_panel(
+    context: *mut c_void,
+    page: PageId,
+    url: *const c_char,
+    open: bool,
+    contextual: bool,
+) -> bool {
+    sink(context)(PageEvent::ExtensionPanel { page, url: text(url), open, contextual });
+    true
+}
 extern "C" fn action_popup(context: *mut c_void, page: PageId, url: *const c_char, request: u64) {
     sink(context)(PageEvent::ActionPopup { page, url: text(url), request });
 }
@@ -493,6 +504,7 @@ fn callbacks(sink: impl Fn(PageEvent) + 'static) -> Callbacks {
         key_offered,
         security_changed,
         action_popup,
+        extension_panel,
     }
 }
 
@@ -1322,5 +1334,6 @@ mod tests {
         assert_eq!(offset_of!(Callbacks, key_offered), 25 * word);
         assert_eq!(offset_of!(Callbacks, security_changed), 26 * word);
         assert_eq!(offset_of!(Callbacks, action_popup), 27 * word);
+        assert_eq!(offset_of!(Callbacks, extension_panel), 28 * word);
     }
 }

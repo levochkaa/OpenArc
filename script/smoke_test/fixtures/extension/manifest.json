@@ -3,7 +3,7 @@
   "name": "OpenArc Smoke Test",
   "version": "1.0",
   "description": "Reports chrome.tabs.query results to the smoke test's pages.",
-  "permissions": ["tabs", "storage"],
+  "permissions": ["tabs", "storage", "sidePanel"],
   "host_permissions": ["http://127.0.0.1/*"],
   "background": { "service_worker": "background.js" },
   "action": { "default_title": "OpenArc Smoke Test", "default_popup": "popup.html" },

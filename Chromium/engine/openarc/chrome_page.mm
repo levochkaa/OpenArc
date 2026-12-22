@@ -1452,6 +1452,12 @@ void StartPages() {
   g_is_page = &IsPage;
   g_action_window_active = &ActionWindowActive;
   g_action_popup = &ShowActionPopup;
+  g_extension_panel = [](content::WebContents* contents, const GURL& url, bool open, bool contextual) -> bool {
+    OpenArcChromePage* page = PageFor(contents);
+    id<BrowserChromePageDelegate> delegate = page.delegate;
+    return [delegate respondsToSelector:@selector(chromePage:extensionPanel:open:contextual:)] &&
+           [delegate chromePage:page extensionPanel:NS(url.spec()) open:open contextual:contextual];
+  };
   g_page_activate = &PageActivate;
   g_page_navigation_state = &PageNavigationState;
   g_page_before_unload = &PageBeforeUnload;

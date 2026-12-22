@@ -1,6 +1,22 @@
+// Like extensions that only decide the panel URL when the user presses the action.
+// There is intentionally no side_panel.default_path in the manifest.
+chrome.action.onClicked.addListener(({ id: tabId }) => {
+  chrome.sidePanel.setOptions({ tabId, path: "panel.html?tabId=" + tabId, enabled: true });
+  chrome.sidePanel.open({ tabId });
+});
+
 // Answers the content script: "smoke-tabs" with every tab chrome.tabs can see,
 // "smoke-popup" with what the popup last reported.
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message === "smoke-panel-mode" || message === "smoke-popup-mode") {
+    const popup = message === "smoke-panel-mode" ? "" : "popup.html";
+    chrome.action.setPopup({ popup }).then(() => sendResponse(true));
+    return true;
+  }
+  if (message === "smoke-panel-close") {
+    chrome.sidePanel.close({ tabId: _sender.tab.id }).then(() => sendResponse(true));
+    return true;
+  }
   if (message === "smoke-open-popup") {
     chrome.action.openPopup().then(
       () => sendResponse({ opened: true }),

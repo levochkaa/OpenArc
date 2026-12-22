@@ -2089,6 +2089,15 @@ void SetProfile(Profile* profile) {
   g_page_is_fullscreen = &PageIsFullscreen;
   g_target_url = &TargetURL;
   g_is_page = &IsPage;
+  g_extension_panel = [](content::WebContents* contents, const GURL& url, bool open, bool contextual) {
+    auto* page = PageFor(contents);
+    const auto& events = MoreEvents();
+    if (!page || !events.extension_panel) {
+      return false;
+    }
+    events.extension_panel(events.context, page->id(), url.spec().c_str(), open, contextual);
+    return true;
+  };
   g_page_open_url = &PageOpenURL;
   g_navigation_throttles = &NavigationThrottles;
   g_page_context_menu = &PageContextMenu;
