@@ -39,7 +39,7 @@ import kotlin.math.max
 
 /**
  * `--es show search|menu|find|sites`, `--es text QUERY`, `--ez private true`, `--ez light true` for a light bar,
- * `--es copied TEXT` puts a text on the clipboard first, `--ef share 0.5` stops the opening there, `--ei keyboard 300` is
+ * `--es copied TEXT` puts a text on the clipboard first, `--ei share 50` stops the opening there, `--ei keyboard 300` is
  * the room a keyboard would take, in dp.
  */
 class SearchActivity : ComponentActivity() {
@@ -78,7 +78,7 @@ private class PanelStage(private val activity: SearchActivity, private val shell
     private val menu = PagePanel(activity, shell).also { it.onHeightChange = ::place }
     private val find = FindBar(activity, shell).also { it.onClosed = { bar.isVisible = true } }
     private var open: BarPanel? = null
-    private val stop = activity.intent.getFloatExtra("share", 1f)
+    private val stop = activity.intent.getIntExtra("share", 100) / 100f
     private val motion = SpringValue(0f, ::show)
 
     override val view: View get() = stage
@@ -170,6 +170,7 @@ private class PanelStage(private val activity: SearchActivity, private val shell
             open = null
             glass.removeAllViews()
             glass.isVisible = false
+            bar.alpha = 1f
         }
     }
 

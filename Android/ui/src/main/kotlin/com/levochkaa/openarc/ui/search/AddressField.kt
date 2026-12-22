@@ -128,9 +128,8 @@ internal class AddressField(context: Context) : EditText(context) {
             override fun afterTextChanged(text: Editable) = noteEdit(text)
         })
         setOnEditorActionListener { _, _, event ->
-            // A real Enter comes twice, down and up, and picks a candidate while the keyboard converts.
-            if (event != null && event.action != KeyEvent.ACTION_DOWN) return@setOnEditorActionListener true
-            if (event != null && isConverting) return@setOnEditorActionListener false
+            // A real Enter comes twice, down and up, and is the keyboard's while it converts. Left alone it moves the focus on.
+            if (event != null && (event.action != KeyEvent.ACTION_DOWN || isConverting)) return@setOnEditorActionListener true
             keepCompletion()
             onGo()
             true
