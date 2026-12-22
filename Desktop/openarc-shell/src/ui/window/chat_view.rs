@@ -384,6 +384,8 @@ impl ChatView {
             shown.surface.page_created();
             if let Some(html) = &self.html {
                 html.engine.set_hidden(page, false);
+                #[cfg(target_os = "linux")]
+                shown.surface.inherit_occlusion();
             }
         }
     }
@@ -468,6 +470,8 @@ impl ChatView {
             surface.set_page(page, engine.clone());
             // It shows as long as the conversation does, as a tab's page does while shown.
             engine.set_hidden(page, false);
+            #[cfg(target_os = "linux")]
+            surface.inherit_occlusion();
             self.html_pages.insert(id.clone(), HtmlPage { page, surface, height: HTML_HEIGHT });
         }
     }

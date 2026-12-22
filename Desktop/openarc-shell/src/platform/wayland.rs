@@ -28,14 +28,65 @@ pub(super) struct Frames {
     marked: Cell<usize>,
     /// The engine's serial for `image`, 0 when only a read can tell whether the page changed.
     seen: Cell<u64>,
+    stall_subscription: RefCell<Option<gpui::Subscription>>,
+    stalled: Cell<bool>,
+    before_paint: Cell<bool>,
+    stall_target: RefCell<Option<(u64, PageId, std::rc::Weak<dyn PageEngine>)>>,
 }
 
 /// Keep reading quickly for the first few unchanged frames after input.
 const FAST_READS: u8 = 8;
 
 impl Frames {
+    /// Watch the destination even when a tab is selected before its next paint.
+    /// Only a weak reference crosses the window-to-page boundary.
+    pub(super) fn observe_window(self: &Rc<Self>, window: &Window) {
+        let weak = Rc::downgrade(self);
+        if let Some((initial, subscription)) = window.observe_compositor_stall(move |stalled| {
+            if let Some(state) = weak.upgrade() {
+                state.stall_changed(stalled);
+            }
+        }) {
+            self.stall_subscription.replace(Some(subscription));
+            self.stalled.set(initial);
+        }
+    }
+
+    fn stall_changed(&self, stalled: bool) {
+        self.stalled.set(stalled);
+        self.forward_stall();
+        if !stalled {
+            // The page repaints now. Leave the idle pace, or its old picture stays up for another 110 ms.
+            self.wake();
+        }
+    }
+
+    pub(super) fn shown(&self, page: PageId, engine: &Rc<dyn PageEngine>) {
+        self.before_paint.set(true);
+        self.stall_target.replace(Some((self.generation.get(), page, Rc::downgrade(engine))));
+        if self.stalled.get() {
+            self.forward_stall();
+        }
+    }
+
+    fn can_forward(&self, generation: u64) -> bool {
+        self.generation.get() == generation && (self.before_paint.get() || self.can_poll(generation))
+    }
+
+    fn forward_stall(&self) {
+        let target = self.stall_target.borrow().clone();
+        if let Some((generation, page, engine)) = target
+            && self.can_forward(generation)
+            && let Some(engine) = engine.upgrade()
+        {
+            engine.set_occluded(page, self.stalled.get());
+        }
+    }
+
     pub(super) fn hide(&self) {
         self.generation.set(self.generation.get().wrapping_add(1));
+        self.stall_target.take();
+        self.before_paint.set(false);
         self.pressed.take();
         self.marked.set(0);
         self.image.take();
@@ -341,11 +392,15 @@ impl PageSurface {
         let placed = self.placed.clone();
         let corners = self.corners.clone();
         let paint = target.clone();
+        let generation = paint.frames.generation.get();
         let focus_for_input = self.focus_handle.clone();
         let pass = self.passing_input.get();
         let canvas = gpui::canvas(
             |_, _, _| {},
             move |bounds, _, window, cx| {
+                if paint.frames.generation.get() != generation {
+                    return;
+                }
                 let scale = window.scale_factor();
                 paint.bounds.set(Some(bounds));
                 let focused = !pass && window.is_window_active() && focus_for_input.is_focused(window);
@@ -378,8 +433,17 @@ impl PageSurface {
                     let round = Corners { top_left: r(1), top_right: r(2), bottom_left: r(4), bottom_right: r(8) };
                     let _ = window.paint_image(bounds, bounds, round, image.clone(), 0, false);
                 }
-                paint.frames.painted(window);
-                if window.is_visible() {
+                let frames = &paint.frames;
+                if frames.generation.get() != generation {
+                    return;
+                }
+                let sync = frames.before_paint.replace(false) || !frames.can_poll(generation);
+                frames.painted(window);
+                if sync {
+                    frames.stall_target.replace(Some((generation, page, Rc::downgrade(&paint.engine))));
+                    frames.forward_stall();
+                }
+                if window.is_visible() && frames.can_poll(generation) {
                     paint.frames.request(page, &paint.engine, window, cx);
                 }
             },
@@ -858,4 +922,36 @@ fn a_late_reply_survives_leaving_the_tree_but_not_hiding() {
     assert_eq!(state.changed_frame(generation, 0, reply()).unwrap().as_bytes(), [9; 4]);
     state.hide();
     assert!(state.changed_frame(generation, 0, reply()).is_none());
+}
+
+#[test]
+fn a_revealed_page_is_read_at_once() {
+    let state = Frames::default();
+    state.idle.set(FAST_READS + 1);
+    state.stall_changed(true);
+    assert_eq!(state.idle.get(), FAST_READS + 1);
+    state.stall_changed(false);
+    assert_eq!(state.idle.get(), 0);
+}
+
+#[test]
+fn a_page_shown_before_paint_inherits_a_stall_but_a_retired_generation_does_not() {
+    let state = Frames::default();
+    let generation = state.generation.get();
+    assert!(!state.can_forward(generation));
+    state.before_paint.set(true);
+    assert!(state.can_forward(generation));
+    let painted = Rc::new(());
+    state.painted.replace(Rc::downgrade(&painted));
+    state.before_paint.set(false);
+    assert!(state.can_forward(generation));
+    drop(painted);
+    assert!(!state.can_forward(generation));
+    state.stalled.set(true);
+    state.hide();
+    assert!(state.stalled.get());
+    assert!(!state.can_forward(state.generation.get()));
+    state.before_paint.set(true);
+    assert!(!state.can_forward(generation));
+    assert!(state.can_forward(state.generation.get()));
 }

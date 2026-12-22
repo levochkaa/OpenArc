@@ -1503,6 +1503,10 @@ impl BrowserWindow {
             {
                 let hidden = hidden || self.shows_editor(tab);
                 self.engine.set_hidden(page, hidden);
+                #[cfg(target_os = "linux")]
+                if !hidden {
+                    live.surface.inherit_occlusion();
+                }
                 if hidden {
                     live.surface.hide();
                 }
@@ -2098,6 +2102,10 @@ impl BrowserWindow {
             live.surface.yield_focus();
         }
         self.engine.set_hidden(live.page, hidden);
+        #[cfg(target_os = "linux")]
+        if !hidden {
+            live.surface.inherit_occlusion();
+        }
         if hidden {
             live.surface.hide();
         }
@@ -2496,6 +2504,10 @@ impl BrowserWindow {
                         surface.set_page(page, self.engine.clone());
                         surface.set_background(gpui::Hsla::from(Theme::for_window(window).content_background), cx);
                         self.engine.set_hidden(page, !foreground);
+                        #[cfg(target_os = "linux")]
+                        if foreground {
+                            surface.inherit_occlusion();
+                        }
                         self.tabs_by_page.insert(page, tab.clone());
                         page_menu::note_tab_page(page);
                         self.pages.insert(

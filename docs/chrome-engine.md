@@ -336,7 +336,8 @@ On native Wayland the shell asks for page frames and forwards input through vers
 the table. Version 18 adds per-page scale and is the minimum for this backend. Version 19
 connects text copied inside Ozone headless to the desktop clipboard. A user paste imports
 the current text before the page handles the command. Version 20 tells the shell when a
-page's pixels cannot have changed, so an idle page is not copied. Ship the shell and engine together.
+page's pixels cannot have changed, so an idle page is not copied. Version 21 pauses the
+pages of a Wayland window that the compositor no longer presents. Ship the shell and engine together.
 X11 continues to use its existing child-window API with older engines.
 
 `OA_CHROME_EMBED_VERSION` counts its changes. The table only grows at its end: a version appends calls to

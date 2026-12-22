@@ -893,6 +893,11 @@ impl PageEngine for PageEngines {
         engine.request_frame(page, done);
     }
     #[cfg(target_os = "linux")]
+    fn set_occluded(&self, page: PageId, occluded: bool) {
+        let (engine, page) = self.route(page);
+        engine.set_occluded(page, occluded);
+    }
+    #[cfg(target_os = "linux")]
     fn frame_serial(&self, page: PageId) -> u64 {
         let (engine, page) = self.route(page);
         engine.frame_serial(page)

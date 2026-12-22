@@ -551,6 +551,9 @@ pub trait PageEngine {
     fn load(&self, page: PageId, url: &str);
     fn command(&self, page: PageId, command: PageCommand);
     fn set_hidden(&self, page: PageId, hidden: bool);
+    /// A covered, selected page. The engine still decides whether to paint for PiP and capture.
+    #[cfg(target_os = "linux")]
+    fn set_occluded(&self, _page: PageId, _occluded: bool) {}
     fn set_focus(&self, page: PageId, focus: bool);
     /// Places a page's own window inside its parent, in device pixels, where the platform needs it.
     fn set_bounds(&self, page: PageId, bounds: (i32, i32, i32, i32));
@@ -1554,6 +1557,10 @@ impl PageEngine for EmbeddedChromeEngine {
     #[cfg(target_os = "linux")]
     fn request_frame(&self, page: PageId, done: openarc_chrome::embed::FrameDone) {
         openarc_chrome::embed::request_frame(page, done);
+    }
+    #[cfg(target_os = "linux")]
+    fn set_occluded(&self, page: PageId, occluded: bool) {
+        openarc_chrome::embed::set_occluded(page, occluded);
     }
     #[cfg(target_os = "linux")]
     fn frame_serial(&self, page: PageId) -> u64 {

@@ -41,6 +41,7 @@ void SetClipboardSink(void (*sink)(const char*));
 void PageScale(oa_chrome_page_id page, float scale);
 void PageFrame(oa_chrome_page_id page, void (*done)(void*, const uint8_t*, int, int, int), void* context);
 uint64_t PageFrameSerial(oa_chrome_page_id page);
+void PageSetOccluded(oa_chrome_page_id page, bool occluded);
 void PageInput(oa_chrome_page_id page, int kind, float x, float y, float dx, float dy, int button,
                int clicks, int modifiers, int key_code, const char* text);
 void SetPageHidden(oa_chrome_page_id page, bool hidden);

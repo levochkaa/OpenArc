@@ -271,7 +271,11 @@ impl PageSurface {
                     .ok_or_else(|| anyhow::anyhow!("no X11 display for the page holder"))?,
             ))
         };
-        Ok(Self::with_holder(holder, cx))
+        let surface = Self::with_holder(holder, cx);
+        if surface.holder.is_none() {
+            surface.frames.observe_window(window);
+        }
+        Ok(surface)
     }
 
     fn with_holder(holder: Option<Rc<openarc_native::PageHolder>>, cx: &mut App) -> Self {
@@ -322,6 +326,18 @@ impl PageSurface {
         }
         *self.page.borrow_mut() = Some((page, engine));
         self.placed.set(None);
+        self.inherit_occlusion();
+    }
+
+    /// WasShown clears occlusion even when the surface is still on another
+    /// workspace. The destination may not get another canvas paint until reveal.
+    pub fn inherit_occlusion(&self) {
+        if self.holder.is_none() {
+            let target = self.page.borrow().clone();
+            if let Some((page, engine)) = target {
+                self.frames.shown(page, &engine);
+            }
+        }
     }
 
     /// Mail and import run in detached tasks. Their hidden child must outlive the

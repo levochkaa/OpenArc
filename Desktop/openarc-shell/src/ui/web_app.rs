@@ -457,6 +457,8 @@ impl WebApp {
                 Some(surface) if unsafe { self.engine.attach_page(page, surface.parent()) } => {
                     surface.set_page(page, self.engine.clone());
                     self.engine.set_hidden(page, false);
+                    #[cfg(target_os = "linux")]
+                    surface.inherit_occlusion();
                     self.push(page, surface, &url);
                 }
                 _ => self.engine.close(page),
@@ -466,7 +468,11 @@ impl WebApp {
                     let gone = self.pages.remove(index);
                     gone.surface.release();
                     match self.pages.last() {
-                        Some(shown) => self.engine.set_hidden(shown.id, false),
+                        Some(shown) => {
+                            self.engine.set_hidden(shown.id, false);
+                            #[cfg(target_os = "linux")]
+                            shown.surface.inherit_occlusion();
+                        }
                         // AppKit's window closes with its last tab.
                         None => crate::platform::perform_close(window, cx),
                     }

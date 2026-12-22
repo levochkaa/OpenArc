@@ -84,6 +84,13 @@ pub fn frame_serial(page: PageId) -> u64 {
     API.get().and_then(|api| api.page_frame_serial).map_or(0, |serial| serial(page))
 }
 
+/// Older engines already handle background tabs, but not a covered top-level window.
+pub fn set_occluded(page: PageId, occluded: bool) {
+    if let Some(set) = API.get().and_then(|api| api.page_set_occluded) {
+        set(page, occluded);
+    }
+}
+
 pub fn set_clipboard_sink(sink: fn(&str)) {
     static SINK: std::sync::OnceLock<fn(&str)> = std::sync::OnceLock::new();
     extern "C" fn copied(text: *const super::c_char) {

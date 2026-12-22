@@ -2629,6 +2629,21 @@ void PageScale(oa_chrome_page_id page, float scale) {
   }
 }
 
+void PageSetOccluded(oa_chrome_page_id page, bool occluded) {
+  auto* contents = OffscreenPages() ? ContentsOf(page) : nullptr;
+  if (!contents) {
+    return;
+  }
+  // A covered window does not switch tabs. In particular, a delayed frame
+  // callback must never unhide a tab that has since gone into the background.
+  const auto visibility = contents->GetVisibility();
+  if (occluded && visibility == content::Visibility::VISIBLE) {
+    contents->WasOccluded();
+  } else if (!occluded && visibility == content::Visibility::OCCLUDED) {
+    contents->WasShown();
+  }
+}
+
 uint64_t PageFrameSerial(oa_chrome_page_id page) {
   Page* found = OffscreenPages() ? Find(page) : nullptr;
   return found ? found->FrameSerial() : 0;

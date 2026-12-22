@@ -17,7 +17,7 @@ extern "C" {
 
 // Two experimental v13 tables used different slots after v12 for both calls and events.
 // Only shells exporting this marker know the common v14 layout. Older shells get the v12 prefix.
-#define OA_CHROME_EMBED_VERSION 20u
+#define OA_CHROME_EMBED_VERSION 21u
 #define OA_CHROME_SHELL_V14 "openarc_shell_embed_v14"
 
 /// A page the engine made, numbered from 1. 0 is no page.
@@ -460,6 +460,10 @@ typedef struct oa_chrome_api {
   /// Version 20. Ask on the UI thread right before page_frame. While the answer stays the same, page_frame would
   /// return the pixels it returned then. 0: unknown, read the frame. NULL on Windows.
   uint64_t (*page_frame_serial)(oa_chrome_page_id page);
+
+  /// Version 21. An offscreen page remains selected, but its Wayland surface is not
+  /// being presented. Let Chromium apply its media and capture exceptions.
+  void (*page_set_occluded)(oa_chrome_page_id page, bool occluded);
 } oa_chrome_api;
 
 /// The shell library's entry: starts the shell on Chrome's UI thread and returns 0, or not 0 when it cannot run.

@@ -3523,6 +3523,10 @@ impl BrowserWindow {
                 surface.set_page(page, self.engine.clone());
                 surface.set_background(gpui::Hsla::from(Theme::for_window(window).content_background), cx);
                 self.engine.set_hidden(page, hidden);
+                #[cfg(target_os = "linux")]
+                if !hidden {
+                    surface.inherit_occlusion();
+                }
                 self.tabs_by_page.insert(page, tab.to_owned());
                 super::page_menu::note_tab_page(page);
                 let mut moved = LivePage::new(
