@@ -87,13 +87,13 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | BR-68 | Tapping the link preview opens the link in the same tab. | `BrowserWebKitEngine.swift` 2124-2131 | — | — | todo |
 | BR-69 | Link menu: Open Link, in the same tab. | `BrowserWebKitEngine.swift` 2091-2093 | — | — | todo |
 | BR-70 | Link menu: Open in New Tab. The preview's page becomes the tab, so it does not load twice. | `BrowserWebKitEngine.swift` 2094-2097, 961-974, 1392-1403 | — | — | todo |
-| BR-71 | Link menu: Open in Background Tab. The page loads when the tab is first shown. | `BrowserWebKitEngine.swift` 2098-2101, 476-504; `BrowserMobileWorkspace.swift` 312-341 | — | — | todo |
+| BR-71 | Link menu: Open in Background Tab. The page loads when the tab is first shown. | `BrowserWebKitEngine.swift` 2098-2101, 476-504; `BrowserMobileWorkspace.swift` 312-341 | `BrowserWorkspace.kt` | unit test | partial |
 | BR-72 | Link menu: Copy Link. | `BrowserWebKitEngine.swift` 2102-2104 | — | — | todo |
 | BR-73 | Link menu: Share Link opens the share sheet. | `BrowserWebKitEngine.swift` 2105-2118 | — | — | todo |
 | BR-74 | Long press on anything else shows the engine's own menu: image save and copy, text selection actions. Android needs its own for images. | `BrowserWebKitEngine.swift` 2072-2077 | — | — | todo |
 | BR-75 | The engine's edge swipes go back and forward in history with the page's picture. Android gives back to system Back; forward stays in the page menu. | `BrowserWebKitEngine.swift` 1362 | — | — | todo |
 | BR-76 | The browser opens http and https addresses and `about:blank`. Any other address shows "This address is not supported. Enter an http or https address." | `BrowserWebKitEngine.swift` 417-435, 1417-1424 | — | — | todo |
-| BR-77 | A page that opens a window (`window.open`, `target=_blank`) gets a tab with the opener kept. Closing itself closes the tab without archiving. | `BrowserWebKitEngine.swift` 925-939, 2042-2063; `BrowserMobileWorkspace.swift` 1187-1229, 1268-1278 | — | — | todo |
+| BR-77 | A page that opens a window (`window.open`, `target=_blank`) gets a tab with the opener kept. Closing itself closes the tab without archiving. | `BrowserWebKitEngine.swift` 925-939, 2042-2063; `BrowserMobileWorkspace.swift` 1187-1229, 1268-1278 | `BrowserWorkspace.kt` | unit test | partial |
 | BR-78 | With Pop-ups blocking on, pages may open windows only from a tap. | `BrowserWebKitEngine.swift` 331-341, 1340-1341 | — | — | todo |
 | BR-79 | Find on Page opens with the last searched text, shared by regular tabs. Text searched in a private tab is not kept. | `BrowserWebKitEngine.swift` 797-834, 1156-1160 | — | — | todo |
 | BR-80 | Find on Page is off while the page loads, on an error, or under a page dialog. It closes on a tab change and on navigation, but not on a jump within the page. | `BrowserWebKitEngine.swift` 784-793, 1430-1436 | — | — | todo |
@@ -108,7 +108,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | BR-89 | Clearing history empties back and forward of every open regular tab; their pages reload. | `BrowserWebKitEngine.swift` 1061-1079 | — | — | todo |
 | BR-90 | Reload after a failed load repeats the address that failed. | `BrowserWebKitEngine.swift` 523-535, 1620-1628 | — | — | todo |
 | BR-91 | Header color detection: the topmost pinned element 1 px from the top at mid width, opaque and spanning 5 to 95 percent of it. Checked on scroll, resize, transitions and 250 ms later. | `BrowserMobilePageTools.js` 191-280 | — | — | todo |
-| BR-92 | In a tab opened on a blank page an entered address replaces it instead of adding a tab. | `BrowserMobileWorkspace.swift` 504-520, 480-494 | — | — | todo |
+| BR-92 | In a tab opened on a blank page an entered address replaces it instead of adding a tab. | `BrowserMobileWorkspace.swift` 504-520, 480-494 | `BrowserWorkspace.kt` | unit test | partial |
 
 ## Page menu
 
@@ -171,9 +171,9 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | SE-12 | Text typed for a new tab is kept and comes back selected the next time search opens for a new tab, until the app goes to the background. | `BrowserMobilePhoneViewController.swift` 243-245, 1874, 2414-2420, 3450-3454 | — | — | todo |
 | SE-13 | Submitting from the page's address loads in the current tab, unless the search is private and the tab is not (or the reverse): then it opens a new tab. | `BrowserMobilePhoneViewController.swift` 2178-2195 | — | — | todo |
 | SE-14 | New tab from search: keyboard goes at once, the panel flies up 400 pt in 0.24 s, the screen darkens to 0.7 in 0.17 s, the page rises 106 pt on a 0.7 s spring, the bar comes up 0.53 s later in 0.1 s. | `BrowserMobilePhoneViewController.swift` 2197-2201, 2266-2349 | — | — | todo |
-| SE-15 | Suggestion candidates: the current tab first, then open tabs from the top of the stack, then Favorites and pinned tabs of all Spaces not already open. Private tabs, blank pages and removed suggestions are left out. | `BrowserMobilePhoneViewController.swift` 2141-2164 | — | — | todo |
-| SE-16 | A tab candidate shows where it is: "Tab", "Favorites in Space", "Pinned in Space" or "Today in Space". | `BrowserMobilePhoneViewController.swift` 2166-2176 | — | — | todo |
-| SE-17 | Choosing a tab suggestion switches to the open tab, or opens the Space tab's address as a mobile tab. | `BrowserMobilePhoneViewController.swift` 2422-2437 | — | — | todo |
+| SE-15 | Suggestion candidates: the current tab first, then open tabs from the top of the stack, then Favorites and pinned tabs of all Spaces not already open. Private tabs, blank pages and removed suggestions are left out. | `BrowserMobilePhoneViewController.swift` 2141-2164 | `BrowserWorkspace.kt`, `SearchSuggestions.kt` | unit test | partial |
+| SE-16 | A tab candidate shows where it is: "Tab", "Favorites in Space", "Pinned in Space" or "Today in Space". | `BrowserMobilePhoneViewController.swift` 2166-2176 | `BrowserWorkspace.kt` | unit test | partial |
+| SE-17 | Choosing a tab suggestion switches to the open tab, or opens the Space tab's address as a mobile tab. | `BrowserMobilePhoneViewController.swift` 2422-2437 | `BrowserWorkspace.kt` | unit test | partial |
 | SE-18 | Removing a suggestion hides that page from suggestions for good and refreshes the list. | `BrowserMobilePhoneViewController.swift` 1862-1866 | — | — | todo |
 | SE-19 | A dictation error shows as a toast over the search panel. | `BrowserMobilePhoneViewController.swift` 1870-1873 | — | — | todo |
 | SE-20 | Auto-open: a cold launch opens search over the last tab when Auto-Open Keyboard is on (default), and always when there is no page. Not after a link from another app or a widget link. | `BrowserMobilePhoneViewController.swift` 686-699 | — | — | todo |
@@ -210,7 +210,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | SE-51 | The last 500 removed suggestions are kept and also never complete inline. | `BrowserMobileSearchSuggestions.swift` 118-131 | — | — | todo |
 | SE-52 | Search engine suggestions wait 80 ms after the last key; a newer query cancels the older one; at most 8 come back. | `BrowserMobileWebSuggestions.swift` 7-12, 46-72 | — | — | todo |
 | SE-53 | Inline completion sits on a blue plate without a caret. The next key replaces it, Delete removes only it, Go, a tap or moving the caret accepts it, paste replaces it. | `BrowserMobileCompletingField.swift` 5-27, 70-136, 167-209 | — | — | todo |
-| SE-54 | Site search catalog: custom sites first, then the built-in ones by name, minus the hidden ones. | `BrowserMobileSiteSearch.swift` 6-84 | — | — | todo |
+| SE-54 | Site search catalog: custom sites first, then the built-in ones by name, minus the hidden ones. | `BrowserMobileSiteSearch.swift` 6-84 | `SiteSearches.kt` | unit test | partial |
 
 ## Tab switcher
 
@@ -258,8 +258,8 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | SW-40 | Page pinch lands in the switcher from 0.4 of the way, or on a neighbor when moved sideways past 0.42 of a page before 0.66. | `BrowserMobileTabLayout.swift` 150-158 | — | — | todo |
 | SW-41 | During a page pinch the grid behind blurs and grows by 8.5 percent; no blur with Reduce Motion or Reduce Transparency. | `BrowserMobileTabSwitcherView.swift` 275-291, 360-368 | — | — | todo |
 | SW-42 | Layout pinch scales the cards up to 0.36 larger or 0.32 smaller with rising resistance around the fingers, then springs in 0.32 s. | `BrowserMobileTabSwitcherView.swift` 229-273 | — | — | todo |
-| SW-43 | The switcher keeps its order: new tabs at the end. With "move recent" on the chosen tab moves to the end. | `BrowserMobileWorkspace.swift` 41-66, 857-889 | — | — | todo |
-| SW-44 | Duplicate Tab opens the same address again, private if the tab was. A chat is copied with its messages. | `BrowserMobileWorkspace.swift` 273-293 | — | — | todo |
+| SW-43 | The switcher keeps its order: new tabs at the end. With "move recent" on the chosen tab moves to the end. | `BrowserMobileWorkspace.swift` 41-66, 857-889 | `BrowserWorkspace.kt` | unit test | partial |
+| SW-44 | Duplicate Tab opens the same address again, private if the tab was. A chat is copied with its messages. | `BrowserMobileWorkspace.swift` 273-293 | `BrowserWorkspace.kt`; chats: `ChatThread.kt` | unit test | partial |
 
 ## Moving between tabs
 
@@ -277,7 +277,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | MV-10 | A closed tab brought back takes its last picture with it. | `BrowserMobilePhoneViewController.swift` 4172-4186 | — | — | todo |
 | MV-11 | Row cards: top 62 pt, 20 pt above the bar, 30 pt apart, 34 pt corners. | `BrowserMobilePhoneViewController.swift` 3709-3714, 4402-4420 | — | — | todo |
 | MV-12 | The bar and status colors change to the incoming tab's when the finger lifts. | `BrowserMobilePhoneViewController.swift` 4124-4129 | — | — | todo |
-| MV-13 | Closing the current tab selects the most recently used other tab, else the one at its place. | `BrowserMobileWorkspace.swift` 996-1000, 1170-1176 | — | — | todo |
+| MV-13 | Closing the current tab selects the most recently used other tab, else the one at its place. | `BrowserMobileWorkspace.swift` 996-1000, 1170-1176 | `BrowserWorkspace.kt` | unit test | partial |
 
 ## Spaces
 
@@ -286,7 +286,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | SP-01 | The Spaces sheet is full height, dark, 40 pt corners, with a Close button. Choosing a tab dismisses it and opens the tab. | `BrowserMobilePhoneViewController.swift` 3135-3161 | — | — | todo |
 | SP-02 | The sheet is dark gray (white 0.2). Rows are 56 pt high and each folder level indents by 20 pt. | `BrowserMobileTabsViewController.swift` 107-109, 854-863 | — | — | todo |
 | SP-03 | Sections in order: Favorites, Pinned with its folder tree, Today. A 21 pt divider separates pinned from Today when both have rows. | `BrowserMobileTabsViewController.swift` 199-202, 310-330 | — | — | todo |
-| SP-04 | Tapping a tab opens it as a tab of this device. The Space keeps its own tab. | `BrowserMobileTabsViewController.swift` 342-353 | — | — | todo |
+| SP-04 | Tapping a tab opens it as a tab of this device. The Space keeps its own tab. | `BrowserMobileTabsViewController.swift` 342-353 | `BrowserWorkspace.kt` | unit test | partial |
 | SP-05 | Tapping a folder opens or closes it: 0.25 s to open (curve 0.25, 0.1, 0.25, 1), 0.2 s to close (curve 0, 0, 0.58, 1). | `BrowserMobileTabsViewController.swift` 66-86, 354-362 | — | — | todo |
 | SP-06 | The row with the open tab's address has a white 0.08 plate with 12 pt corners. | `BrowserMobileTabsViewController.swift` 834-842, 1302-1311 | — | — | todo |
 | SP-07 | Row icon is 22 pt: the site icon, a globe without one, an exclamation mark for a tab that failed to load. | `BrowserMobileTabsViewController.swift` 1228-1265, 1312-1325 | — | — | todo |
@@ -297,7 +297,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | SP-12 | Tab menu: Add to Favorites or Remove from Favorites. | `BrowserMobileTabsViewController.swift` 689-701 | — | — | todo |
 | SP-13 | Tab menu: Rename. An empty name brings the page title back. | `BrowserMobileTabsViewController.swift` 702-715 | — | — | todo |
 | SP-14 | Tab menu: Move To lists every Space with Pinned, Today and each folder as an "A / B" path. | `BrowserMobileTabsViewController.swift` 716, 2004-2064 | — | — | todo |
-| SP-15 | Tab menu: Close Tab on a Today tab archives it on this device. | `BrowserMobileTabsViewController.swift` 717-723, 1883-1898 | — | — | todo |
+| SP-15 | Tab menu: Close Tab on a Today tab archives it on this device. | `BrowserMobileTabsViewController.swift` 717-723, 1883-1898 | `Sidebar.kt` | unit test | partial |
 | SP-16 | Tab menu: Remove on a pinned tab or favorite is destructive and removes it on every synced computer. | `BrowserMobileTabsViewController.swift` 717-723, 1883-1898 | — | — | todo |
 | SP-17 | While the profile cannot be edited, menu items are disabled. With no profile only Close Tab is offered. | `BrowserMobileTabsViewController.swift` 669-675 | — | — | todo |
 | SP-18 | Folder menu: Rename. | `BrowserMobileTabsViewController.swift` 732-746 | — | — | todo |
@@ -332,10 +332,10 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | SP-47 | Dragging along the strip moves the lens from Space to Space after 4 pt; letting go opens the one under it. | `BrowserMobileSpaceBar.swift` 268-289 | — | — | todo |
 | SP-48 | Spaces that do not fit go under a More button with a menu. If the current Space is there, the button turns blue and shows its symbol. | `BrowserMobileSpaceBar.swift` 59-69, 292-314 | — | — | todo |
 | SP-49 | Icons come from the Space's symbol name. Android needs a map from SF Symbols to its own icons, since the names sync from the Mac. | `BrowserMobileSpaceBar.swift` 15-18 | — | — | todo |
-| SP-50 | Opening a Space's tab whose address is already open selects the open one. | `BrowserMobileWorkspace.swift` 391-410 | — | — | todo |
-| SP-51 | Loading a page updates the title of the Space's tabs with the same address. | `BrowserMobileWorkspace.swift` 1253-1262 | — | — | todo |
-| SP-52 | New Space gets the globe symbol. | `BrowserMobileProfileDocument.swift` 440-443 | — | — | todo |
-| SP-53 | A folder's open or closed state is kept on this device and is not synced. | `BrowserMobileProfileDocument.swift` 532-548 | — | — | todo |
+| SP-50 | Opening a Space's tab whose address is already open selects the open one. | `BrowserMobileWorkspace.swift` 391-410 | `BrowserWorkspace.kt` | unit test | partial |
+| SP-51 | Loading a page updates the title of the Space's tabs with the same address. | `BrowserMobileWorkspace.swift` 1253-1262 | `Sidebar.kt`, `BrowserWorkspace.kt` | unit test | partial |
+| SP-52 | New Space gets the globe symbol. | `BrowserMobileProfileDocument.swift` 440-443 | `BrowserWorkspace.kt` | unit test | partial |
+| SP-53 | A folder's open or closed state is kept on this device and is not synced. | `BrowserMobileProfileDocument.swift` 532-548 | `Sidebar.kt` | unit test | partial |
 
 ## Archive
 
@@ -360,12 +360,12 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | AR-17 | While the archive changes, rows dim to 0.5 and cannot be tapped. | `BrowserMobileArchiveViewController.swift` 105-109, 257-258, 514-517 | — | — | todo |
 | AR-18 | Escape ends the search first, then closes the archive. | `BrowserMobileArchiveViewController.swift` 66-68, 571-578 | — | — | todo |
 | AR-19 | The archive opens as its own sheet with Done, or pushed from Settings without it. | `BrowserMobileArchiveViewController.swift` 363-367 | — | — | todo |
-| AR-20 | Closing a regular tab archives it with its title. A blank tab and a page that closed itself are not archived. | `BrowserMobileProfileDocument.swift` 616-642; `BrowserMobileWorkspace.swift` 1268-1276 | — | — | todo |
-| AR-21 | Restoring opens the tab on this device with a new id and removes it from the archive. | `BrowserMobileProfileDocument.swift` 645-672 | — | — | todo |
-| AR-22 | Deleting an archived chat deletes its messages when no tab uses it. | `BrowserMobileProfileDocument.swift` 807-848 | — | — | todo |
-| AR-23 | Auto-Archive applies to Today tabs of the Spaces, not to this device's own tabs. A tab selected in any window is never archived. | `BrowserMobileProfileDocument.swift` 112-114, 249-294, 343-346 | — | — | todo |
-| AR-24 | Signed out, the device checks for old tabs every 60 s while in front. Signed in, the sync service does it. | `BrowserMobileProfileDocument.swift` 125, 269-294, 787-805 | — | — | todo |
-| AR-25 | Auto-Archive waits until every open window has its tabs back. | `BrowserMobileProfileDocument.swift` 249-258; `BrowserMobileSceneSessions.swift` 85-90 | — | — | todo |
+| AR-20 | Closing a regular tab archives it with its title. A blank tab and a page that closed itself are not archived. | `BrowserMobileProfileDocument.swift` 616-642; `BrowserMobileWorkspace.swift` 1268-1276 | `ProfileDocument.kt` | unit test | partial |
+| AR-21 | Restoring opens the tab on this device with a new id and removes it from the archive. | `BrowserMobileProfileDocument.swift` 645-672 | `ProfileDocument.kt` | unit test | partial |
+| AR-22 | Deleting an archived chat deletes its messages when no tab uses it. | `BrowserMobileProfileDocument.swift` 807-848 | `ProfileDocument.kt` | unit test | partial |
+| AR-23 | Auto-Archive applies to Today tabs of the Spaces, not to this device's own tabs. A tab selected in any window is never archived. | `BrowserMobileProfileDocument.swift` 112-114, 249-294, 343-346 | `ProfileDocument.kt` | unit test | partial |
+| AR-24 | Signed out, the device checks for old tabs every 60 s while in front. Signed in, the sync service does it. | `BrowserMobileProfileDocument.swift` 125, 269-294, 787-805 | `ProfileDocument.kt` | — | partial |
+| AR-25 | Auto-Archive waits until every open window has its tabs back. | `BrowserMobileProfileDocument.swift` 249-258; `BrowserMobileSceneSessions.swift` 85-90 | `ProfileDocument.kt`, `BrowserWorkspace.kt` | — | partial |
 
 ## Account and sync
 
@@ -396,9 +396,9 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | AC-23 | While in front, sync checks tab expiry every 60 s and refreshes tab activity every 300 s. | `BrowserMobileSyncSession.swift` 65, 142-147 | — | — | todo |
 | AC-24 | The device is registered by its name and platform (iOS or iPadOS). Android sends its own. | `BrowserMobileSyncSession.swift` 17-19 | — | — | todo |
 | AC-25 | The server address comes with the app and must be HTTPS without a path; HTTP only for localhost. Debug builds can change it in Account & Sync. | `BrowserMobileSyncSession.swift` 101-121, 131-164; `BrowserMobileAccountViewController.swift` 283-322, 610-619 | — | — | todo |
-| AC-26 | This device's own tabs also sync, as a list of open tabs under the device's model, 1 s after a change. Chats and private tabs are left out. | `BrowserMobileProfileDocument.swift` 126, 676-716, 766-777; `BrowserMobileWorkspace.swift` 985 | — | — | todo |
-| AC-27 | The device's tab list has an id of its own, kept out of backups, so a restored phone does not write over the old one's list. | `BrowserMobileProfileDocument.swift` 6-34 | — | — | todo |
-| AC-28 | Closing a tab here removes it from the synced list at once. | `BrowserMobileProfileDocument.swift` 616-642, 726-764 | — | — | todo |
+| AC-26 | This device's own tabs also sync, as a list of open tabs under the device's model, 1 s after a change. Chats and private tabs are left out. | `BrowserMobileProfileDocument.swift` 126, 676-716, 766-777; `BrowserMobileWorkspace.swift` 985 | `ProfileDocument.kt` | — | partial |
+| AC-27 | The device's tab list has an id of its own, kept out of backups, so a restored phone does not write over the old one's list. | `BrowserMobileProfileDocument.swift` 6-34 | `ProfileDocument.kt` | — | partial |
+| AC-28 | Closing a tab here removes it from the synced list at once. | `BrowserMobileProfileDocument.swift` 616-642, 726-764 | `ProfileDocument.kt` | — | partial |
 
 ## Blocking
 
@@ -699,11 +699,11 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 
 | ID | Feature | iOS source | Android source | Checked | Status |
 | --- | --- | --- | --- | --- | --- |
-| SY-01 | Widget and shortcut link `openarc://search`: opens search in a new tab with the keyboard. Any presented sheet is dismissed first. | `BrowserMobilePhoneViewController.swift` 3399-3416; `BrowserMobileAppLink.swift` 9-10 | — | — | todo |
-| SY-02 | `openarc://voice-search`: opens search and starts dictation. | `BrowserMobilePhoneViewController.swift` 3413-3415; `BrowserMobileAppLink.swift` 11-12 | — | — | todo |
-| SY-03 | `openarc://new-tab`: opens search for a new tab. | `BrowserMobilePhoneViewController.swift` 3410-3412; `BrowserMobileAppLink.swift` 13-14 | — | — | todo |
-| SY-04 | `openarc://app-icon`: opens the app icon picker over the browser. | `BrowserMobilePhoneViewController.swift` 3405-3409; `BrowserMobileAppLink.swift` 15-16 | — | — | todo |
-| SY-05 | An `http` or `https` link from another app opens as a new tab and closes any sheet, switcher, menu or search. Links that arrive before the tabs are restored wait. | `SceneDelegate.swift` 20-24, 72-81, 118-130; `BrowserMobilePhoneViewController.swift` 679-684, 1816-1824 | — | — | todo |
+| SY-01 | Widget and shortcut link `openarc://search`: opens search in a new tab with the keyboard. Any presented sheet is dismissed first. | `BrowserMobilePhoneViewController.swift` 3399-3416; `BrowserMobileAppLink.swift` 9-10 | `AppLink.kt` | unit test | partial |
+| SY-02 | `openarc://voice-search`: opens search and starts dictation. | `BrowserMobilePhoneViewController.swift` 3413-3415; `BrowserMobileAppLink.swift` 11-12 | `AppLink.kt` | unit test | partial |
+| SY-03 | `openarc://new-tab`: opens search for a new tab. | `BrowserMobilePhoneViewController.swift` 3410-3412; `BrowserMobileAppLink.swift` 13-14 | `AppLink.kt` | unit test | partial |
+| SY-04 | `openarc://app-icon`: opens the app icon picker over the browser. | `BrowserMobilePhoneViewController.swift` 3405-3409; `BrowserMobileAppLink.swift` 15-16 | `AppLink.kt` | unit test | partial |
+| SY-05 | An `http` or `https` link from another app opens as a new tab and closes any sheet, switcher, menu or search. Links that arrive before the tabs are restored wait. | `SceneDelegate.swift` 20-24, 72-81, 118-130; `BrowserMobilePhoneViewController.swift` 679-684, 1816-1824 | `BrowserWorkspace.kt` | unit test | partial |
 | SY-06 | App icon quick action Search. | `OpenArciOS-Info.plist` 25-32; `SceneDelegate.swift` 83-98 | — | — | todo |
 | SY-07 | App icon quick action Voice Search. | `OpenArciOS-Info.plist` 33-40; `SceneDelegate.swift` 83-98 | — | — | todo |
 | SY-08 | App icon quick action Change App Icon. | `OpenArciOS-Info.plist` 41-48; `SceneDelegate.swift` 83-98 | — | — | todo |
@@ -800,10 +800,10 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | PR-06 | A private tab never requests or saves a site icon. | `BrowserMobileFavicons.swift` 141-145 | — | — | todo |
 | PR-07 | Open Adult Sites Privately switch, off by default: known adult hosts open in private tabs once the list is downloaded. Open tabs and the archive stay as they are. | `BrowserMobilePrivacySettings.swift` 96-99, 152-153; `BrowserMobilePrivacy.swift` 125-128 | — | — | todo |
 | PR-08 | Private tabs share one in-memory store, separate from regular tabs. It is dropped when the last private tab closes. | `BrowserWebKitEngine.swift` 469-474, 550-567 | — | — | todo |
-| PR-09 | A window opened by a private page is private; links opened from it too. | `BrowserWebKitEngine.swift` 925-939; `BrowserMobileWorkspace.swift` 312-320, 1187-1204 | — | — | todo |
+| PR-09 | A window opened by a private page is private; links opened from it too. | `BrowserWebKitEngine.swift` 925-939; `BrowserMobileWorkspace.swift` 312-320, 1187-1204 | `BrowserWorkspace.kt` | unit test | partial |
 | PR-10 | Private tabs have no extensions and never open links in other apps by themselves. | `BrowserWebKitEngine.swift` 1323-1326, 1561-1569, 1812-1818 | — | — | todo |
-| PR-11 | Private tabs are never saved, synced, archived or restored; the window reopens on the last regular tab. | `BrowserMobileWorkspace.swift` 52-57, 670-683, 891-895, 1360-1370 | — | — | todo |
-| PR-12 | A private tab cannot be pinned. | `BrowserMobileWorkspace.swift` 248-264 | — | — | todo |
+| PR-11 | Private tabs are never saved, synced, archived or restored; the window reopens on the last regular tab. | `BrowserMobileWorkspace.swift` 52-57, 670-683, 891-895, 1360-1370 | `BrowserWorkspace.kt` | unit test | partial |
+| PR-12 | A private tab cannot be pinned. | `BrowserMobileWorkspace.swift` 248-264 | `BrowserWorkspace.kt` | unit test | partial |
 
 ## Session restore
 
@@ -812,15 +812,15 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | SR-01 | Each window keeps its own state; a window the user discards releases its pages. | `AppDelegate.swift` 15-17 | — | — | todo |
 | SR-02 | On going to the background the window's pending writes are flushed. | `SceneDelegate.swift` 101-115 | — | — | todo |
 | SR-03 | While tabs come back the screen stays dark under the bar. After 1 s it shows "Opening your tabs" and "Restoring this window's session…". | `BrowserMobilePhoneViewController.swift` 1091-1103 | — | — | todo |
-| SR-04 | Each window keeps its selected tab, Space, order of recent tabs and switcher order; private tabs are left out. | `BrowserMobileWorkspace.swift` 41-66, 891-895, 1050-1056 | — | — | todo |
-| SR-05 | On launch only the selected tab loads. Others load when first shown. | `BrowserWebKitEngine.swift` 476-504; `BrowserMobileWorkspace.swift` 903-946, 1003-1031 | — | — | todo |
-| SR-06 | Back and forward history is not restored after a relaunch, only the address and title. | `BrowserMobileWorkspace.swift` 957-983, 1360-1370 | — | — | todo |
-| SR-07 | A window whose saved tab is gone opens its most recent existing tab, else the newest one. | `BrowserMobileWorkspace.swift` 927-929 | — | — | todo |
-| SR-08 | Links that come from other apps before the tabs are back wait and open after. | `BrowserMobileWorkspace.swift` 480-494, 897-901 | — | — | todo |
-| SR-09 | With no tabs left the window gets a blank tab, which is the home. | `BrowserMobileWorkspace.swift` 1035-1048 | — | — | todo |
-| SR-10 | All windows share one profile: tabs, Spaces, archive and downloads. A tab opened in one window shows in all. | `BrowserMobileProfileRegistry.swift` 99-136; `BrowserMobileProfileDocument.swift` 394-399 | — | — | todo |
+| SR-04 | Each window keeps its selected tab, Space, order of recent tabs and switcher order; private tabs are left out. | `BrowserMobileWorkspace.swift` 41-66, 891-895, 1050-1056 | `WindowMemory.kt`, `BrowserWorkspace.kt` | unit test | partial |
+| SR-05 | On launch only the selected tab loads. Others load when first shown. | `BrowserWebKitEngine.swift` 476-504; `BrowserMobileWorkspace.swift` 903-946, 1003-1031 | `BrowserWorkspace.kt` | unit test | partial |
+| SR-06 | Back and forward history is not restored after a relaunch, only the address and title. Android restores the history too. | `BrowserMobileWorkspace.swift` 957-983, 1360-1370 | `PageStates.kt`, `BrowserWorkspace.kt` | unit test | partial |
+| SR-07 | A window whose saved tab is gone opens its most recent existing tab, else the newest one. | `BrowserMobileWorkspace.swift` 927-929 | `BrowserWorkspace.kt` | unit test | partial |
+| SR-08 | Links that come from other apps before the tabs are back wait and open after. | `BrowserMobileWorkspace.swift` 480-494, 897-901 | `BrowserWorkspace.kt` | unit test | partial |
+| SR-09 | With no tabs left the window gets a blank tab, which is the home. | `BrowserMobileWorkspace.swift` 1035-1048 | `BrowserWorkspace.kt` | unit test | partial |
+| SR-10 | All windows share one profile: tabs, Spaces, archive and downloads. A tab opened in one window shows in all. | `BrowserMobileProfileRegistry.swift` 99-136; `BrowserMobileProfileDocument.swift` 394-399 | `ProfileDocument.kt`, `BrowserWorkspace.kt` | unit test | partial |
 | SR-11 | A window that closes keeps its pages alive until the person discards it. | `BrowserMobileSceneSessions.swift` 67-150 | — | — | todo |
-| SR-12 | Up to 32 writes or 32 MB wait in memory when the database cannot be written. Past that editing stops and the window must stay open. | `BrowserMobileProfileDocument.swift` 128-129, 875-939 | — | — | todo |
+| SR-12 | Up to 32 writes or 32 MB wait in memory when the database cannot be written. Past that editing stops and the window must stay open. Android counts writes only. | `BrowserMobileProfileDocument.swift` 128-129, 875-939 | `ProfileDocument.kt` | — | partial |
 | SR-13 | Tabs of the old file format are moved once into Spaces named "Imported Window N". Android has no such old data. | `BrowserMobileProfileRegistry.swift` 34-82, 114-118 | — | — | todo |
 
 ## Large and foldable windows
@@ -852,10 +852,10 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | SD-10 | `BrowserMobileSettings.desktopUnfolded`: default false. | `BrowserMobileTabLayout.swift` 28 | — | — | todo |
 | SD-11 | `BrowserMobileSettings.aiSearch`: provider id, default `googleAI`. | `BrowserMobileSearchProvider.swift` 10, 43-49 | — | — | todo |
 | SD-12 | `BrowserMobileSettings.askAIFirst`: default false. | `BrowserMobileSearchProvider.swift` 8 | — | — | todo |
-| SD-13 | `BrowserMobileSettings.siteSearchDisabled`, default false. | `BrowserMobileSiteSearch.swift` 6-84 | — | — | todo |
-| SD-14 | `BrowserMobileSettings.hiddenSites`: shortcuts of the hidden built-in sites. | `BrowserMobileSiteSearch.swift` 6-84 | — | — | todo |
-| SD-15 | `BrowserMobileSettings.customSiteSearches`: the custom sites. | `BrowserMobileSiteSearch.swift` 6-84 | — | — | todo |
-| SD-16 | `BrowserMobileRemovedSuggestions`: the last 500 removed suggestion pages. | `BrowserMobileSearchSuggestions.swift` 118-131 | — | — | todo |
+| SD-13 | `BrowserMobileSettings.siteSearchDisabled`, default false. | `BrowserMobileSiteSearch.swift` 6-84 | `SiteSearches.kt` | unit test | partial |
+| SD-14 | `BrowserMobileSettings.hiddenSites`: shortcuts of the hidden built-in sites. | `BrowserMobileSiteSearch.swift` 6-84 | `SiteSearches.kt` | — | partial |
+| SD-15 | `BrowserMobileSettings.customSiteSearches`: the custom sites. | `BrowserMobileSiteSearch.swift` 6-84 | `SiteSearches.kt` | unit test | partial |
+| SD-16 | `BrowserMobileRemovedSuggestions`: the last 500 removed suggestion pages. | `BrowserMobileSearchSuggestions.swift` 118-131 | `SearchSuggestions.kt` | unit test | partial |
 | SD-17 | `BrowserMobilePagePanel.displayOptionsExpanded`: default false. | `BrowserMobilePagePanel.swift` 50, 589-608 | — | — | todo |
 | SD-18 | `browser.mobile.onboardingDone`: default false. | `BrowserMobileOnboardingViewController.swift` 10 | — | — | todo |
 | SD-19 | `BrowserMobileTips.shown`: number of tips shown. | `BrowserMobileTips.swift` 30, 68-74 | — | — | todo |
@@ -871,10 +871,10 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | SD-29 | `browser.adaptiveDarkMode.enabled` (default false) and `browser.adaptiveDarkMode.excludedHosts`. | `BrowserSiteDarkMode.swift` 20-21, 51-55 | — | — | todo |
 | SD-30 | `mobile.sync.serverURL`: the chosen sync server. | `BrowserMobileSyncSession.swift` 15, 163 | — | — | todo |
 | SD-31 | `downloads.json` in the downloads folder: finished downloads, at most 8 MB. | `BrowserMobileDownloadDisk.swift` 43, 53, 226-230 | — | — | todo |
-| SD-32 | `mobile.scene.<window>.tab`, `.space`, `.recent`, `.switcher`: what each window shows and its orders. | `BrowserMobileWorkspace.swift` 52-57, 199, 891-895, 916-919, 1050-1055 | — | — | todo |
-| SD-33 | `MobileProfile/` in the app's private storage: the SQLite database of tabs, Spaces, archive and the sync queue, and the Downloads folder. | `BrowserMobileProfileRegistry.swift` 106-122 | — | — | todo |
-| SD-34 | `MobileTabDevice`: this device's id in the synced tab list, left out of backups. | `BrowserMobileProfileDocument.swift` 9-33 | — | — | todo |
-| SD-35 | Auto-Archive on or off and its time live in the profile database: off, 12 hours by default. | `BrowserMobileProfileDocument.swift` 191-223 | — | — | todo |
+| SD-32 | `mobile.scene.<window>.tab`, `.space`, `.recent`, `.switcher`: what each window shows and its orders. | `BrowserMobileWorkspace.swift` 52-57, 199, 891-895, 916-919, 1050-1055 | `WindowMemory.kt` | unit test | partial |
+| SD-33 | `MobileProfile/` in the app's private storage: the SQLite database of tabs, Spaces, archive and the sync queue, and the Downloads folder. | `BrowserMobileProfileRegistry.swift` 106-122 | `ProfileDocument.kt` | unit test | partial |
+| SD-34 | `MobileTabDevice`: this device's id in the synced tab list, left out of backups. | `BrowserMobileProfileDocument.swift` 9-33 | `ProfileDocument.kt` | — | partial |
+| SD-35 | Auto-Archive on or off and its time live in the profile database: off, 30 days by default. | `BrowserMobileProfileDocument.swift` 191-223 | `ProfileDocument.kt` | unit test | partial |
 | SD-36 | `Chats/<id>.json`: the turns of a chat. Encrypted at rest and left out of backups. | `BrowserMobileChatThread.swift` 16-45 | — | — | todo |
 | SD-37 | `BrowserMobileSettings.useChatGPTForSummaries`: ChatGPT for summaries, off by default. | `BrowserMobileSummaries.swift` 32, 65, 122 | — | — | todo |
 | SD-38 | `BrowserMobileSettings.summaryDeviceID`: the device's id for ChatGPT sign-in. | `BrowserMobileSummaryViewController.swift` 137-139 | — | — | todo |
@@ -904,13 +904,13 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | ER-16 | A page whose process died reloads by itself when it is in front. A second death within 15 s shows "The page stopped responding. Tap Reload to try again." | `BrowserWebKitEngine.swift` 219, 1935-1992 | — | — | todo |
 | ER-17 | A failed load shows the engine's own text. A cancelled load and a jump to another app show nothing. | `BrowserWebKitEngine.swift` 1608-1630 | — | — | todo |
 | ER-18 | A main-frame address of a kind no app can open: "This link requires an unsupported app or browser page. Open another web address." | `BrowserWebKitEngine.swift` 1754-1775 | — | — | todo |
-| ER-19 | A typed address that is neither http nor https: "This address cannot be opened in this browser. Use an HTTP or HTTPS address." | `BrowserMobileWorkspace.swift` 504-535, 570-578 | — | — | todo |
-| ER-20 | A synced tab whose address does not work here: "This address is unavailable on this device." | `BrowserMobileWorkspace.swift` 391-399, 976-981 | — | — | todo |
-| ER-21 | Unsaved changes: "Changes could not be saved. Retry before closing the browser." If retrying cannot help: "Keep this window open to preserve your unsaved work." | `BrowserMobileWorkspace.swift` 1091-1098 | — | — | todo |
-| ER-22 | "This archived tab is no longer available." when another window or device took it. | `BrowserMobileProfileDocument.swift` 161-182 | — | — | todo |
-| ER-23 | Auto-Archive could not save, load or check: its own message with "Try again." | `BrowserMobileProfileDocument.swift` 204, 220, 291 | — | — | todo |
-| ER-24 | "Tabs could not be saved. Try again." when a tab cannot be written; the tab does not open. | `BrowserMobileProfileDocument.swift` 693-697, 742-754 | — | — | todo |
-| ER-25 | A saved session that cannot be read stays on disk untouched and the window shows why. | `BrowserMobileSession.swift` 48-68; `BrowserMobileFileSessionStore.swift` 28-48 | — | — | todo |
+| ER-19 | A typed address that is neither http nor https: "This address cannot be opened in this browser. Use an HTTP or HTTPS address." | `BrowserMobileWorkspace.swift` 504-535, 570-578 | `BrowserWorkspace.kt` | unit test | partial |
+| ER-20 | A synced tab whose address does not work here: "This address is unavailable on this device." | `BrowserMobileWorkspace.swift` 391-399, 976-981 | `BrowserWorkspace.kt` | unit test | partial |
+| ER-21 | Unsaved changes: "Changes could not be saved. Retry before closing the browser." If retrying cannot help: "Keep this window open to preserve your unsaved work." | `BrowserMobileWorkspace.swift` 1091-1098 | `BrowserWorkspace.kt` | — | partial |
+| ER-22 | "This archived tab is no longer available." when another window or device took it. | `BrowserMobileProfileDocument.swift` 161-182 | `ProfileDocument.kt` | unit test | partial |
+| ER-23 | Auto-Archive could not save, load or check: its own message with "Try again." | `BrowserMobileProfileDocument.swift` 204, 220, 291 | `ProfileDocument.kt` | — | partial |
+| ER-24 | "Tabs could not be saved. Try again." when a tab cannot be written; the tab does not open. On Android it opens in memory and is written with Retry. | `BrowserMobileProfileDocument.swift` 693-697, 742-754 | `ProfileDocument.kt`, `BrowserWorkspace.kt` | — | partial |
+| ER-25 | A saved session that cannot be read stays on disk untouched and the window shows why. | `BrowserMobileSession.swift` 48-68; `BrowserMobileFileSessionStore.swift` 28-48 | `BrowserWorkspace.kt` | unit test | partial |
 | ER-26 | Dictation with Whisper fails: "OpenAI didn't accept the key" or "Whisper couldn't hear that". | `BrowserMobileDictation.swift` 66-74 | — | — | todo |
 | ER-27 | Dictation with no permission stops without a message. | `BrowserMobileDictation.swift` 121-130, 198-205 | — | — | todo |
 | ER-28 | Summary with nothing to read: "No readable text on this page." | `BrowserMobileSummaryViewController.swift` 337-340 | — | — | todo |

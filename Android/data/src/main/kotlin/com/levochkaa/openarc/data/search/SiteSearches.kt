@@ -34,7 +34,7 @@ class SiteSearches(settings: Settings) {
         this.sites.value = sites
     }
 
-    /** Adds a site, or replaces the one with its id. */
+    /** Adds a site, or replaces the one with its id, which must be a UUID. */
     fun save(site: CoreSiteSearch) = store(custom.value.filter { it.id != site.id } + site)
 
     /** Removes one of the person's sites. */

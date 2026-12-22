@@ -1,0 +1,90 @@
+package com.levochkaa.openarc.data.workspace
+
+import com.levochkaa.openarc.engine.PageAuthenticationResponse
+import com.levochkaa.openarc.engine.PageDialogResponse
+import com.levochkaa.openarc.engine.PageEngine
+import com.levochkaa.openarc.engine.PagePermission
+import com.levochkaa.openarc.engine.PageState
+import java.lang.reflect.Proxy
+
+/** Pages without the web. What the tests do not use fails when called. */
+class FakePageEngine : PageEngine by unused {
+    class Page(val id: String, var url: String, val isPrivate: Boolean, val history: String?)
+
+    override var listener: PageEngine.Listener? = null
+    val pages = LinkedHashMap<String, Page>()
+    val loads = mutableListOf<String>()
+    val answers = mutableMapOf<String, Any>()
+    var selectedId: String? = null
+        private set
+    val selected: Page? get() = pages[selectedId]
+    var isShutDown = false
+        private set
+
+    override fun createPage(id: String, url: String, isPrivate: Boolean) = add(Page(id, url, isPrivate, null))
+
+    override fun restorePage(id: String, url: String, title: String, state: ByteArray?) =
+        add(Page(id, url, false, state?.decodeToString()))
+
+    private fun add(page: Page) {
+        check(pages.put(page.id, page) == null) { "the page exists" }
+        loads.add(page.url)
+    }
+
+    override fun saveState(id: String): ByteArray? = page(id).takeIf { !it.isPrivate }?.let { "history of ${it.url}".toByteArray() }
+
+    override fun isPrivate(id: String) = page(id).isPrivate
+
+    override fun select(id: String?) {
+        id?.let(::page)
+        selectedId = id
+    }
+
+    override fun load(id: String, url: String) {
+        page(id).url = url
+        loads.add(url)
+    }
+
+    override fun close(id: String) {
+        checkNotNull(pages.remove(id)) { "no such page" }
+        if (selectedId == id) selectedId = null
+    }
+
+    override fun shutdown() {
+        isShutDown = true
+    }
+
+    override fun answer(dialogId: String, response: PageDialogResponse) {
+        answers[dialogId] = response
+    }
+
+    override fun answer(authenticationId: String, response: PageAuthenticationResponse) {
+        answers[authenticationId] = response
+    }
+
+    override fun answerPermission(requestId: String, granted: Set<PagePermission>, remember: Boolean) {
+        answers[requestId] = granted
+    }
+
+    private fun page(id: String) = checkNotNull(pages[id]) { "no such page" }
+
+    // What the web does.
+
+    /** The selected page, or [id], loads [url] and finishes. */
+    fun finish(url: String, title: String, id: String = checkNotNull(selectedId)) {
+        page(id).url = url
+        listener?.onState(id, PageState(url = url, title = "", isLoading = true))
+        listener?.onState(id, PageState(url = url, title = title, canGoBack = true))
+    }
+
+    fun openPopup(id: String, url: String, openerId: String) {
+        pages[id] = Page(id, url, page(openerId).isPrivate, null)
+        listener?.onPopupCreated(id, url, openerId)
+    }
+
+    private companion object {
+        val unused = Proxy.newProxyInstance(PageEngine::class.java.classLoader, arrayOf(PageEngine::class.java)) { _, method, _ ->
+            error("${method.name} is not expected")
+        } as PageEngine
+    }
+}

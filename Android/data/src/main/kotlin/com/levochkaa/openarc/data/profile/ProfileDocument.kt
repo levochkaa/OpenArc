@@ -111,11 +111,13 @@ class ProfileDocument internal constructor(
         private set
     internal var archiveRevision = 0
         private set
-    internal var archiveError: String? = null
+    internal var archiveError = if (loaded.archival != null) null else {
+        context.getString(R.string.auto_archive_settings_could_not_be_loaded_try_again)
+    }
         private set
     private var isArchiveChanging = false
     private var archival = loaded.archival ?: Archival(false, DEFAULT_LIFETIME)
-    private val knowsArchival = loaded.archival != null
+    private var knowsArchival = loaded.archival != null
 
     private val lock = Any()
 
@@ -423,6 +425,8 @@ class ProfileDocument internal constructor(
             scope.launch {
                 try {
                     withContext(storeDispatcher) { store.saveAutomaticTabArchival(chosen.isOn, chosen.lifetime) }
+                    knowsArchival = true
+                    updateExpiry()
                     sync?.requestExpirySweep()
                     archiveInactivePages()
                 } catch (_: CoreStoreException) {
