@@ -374,7 +374,8 @@ impl SiteControls {
             .into_any_element()
     }
 
-    /// A row of the Boosts and Settings sections: a round badge, white while on, the name and the state.
+    /// A row of the Boosts and Settings sections: a round badge, white while on, the name and the state. `trailing` is
+    /// what the row's button takes from the name.
     fn render_row(
         &self,
         id: SharedString,
@@ -382,6 +383,7 @@ impl SiteControls {
         active: bool,
         title: String,
         value: String,
+        trailing: f32,
         y: f32,
     ) -> gpui::Stateful<gpui::Div> {
         let dark = self.snapshot.dark;
@@ -416,7 +418,7 @@ impl SiteControls {
                     .absolute()
                     .left(px(44. + LABEL_INSET))
                     .top(px(ROW / 2. - 17. - TEXT_RISE))
-                    .w(px(width - 48. - 32. - 2. * LABEL_INSET))
+                    .w(px(width - 48. - trailing - 2. * LABEL_INSET))
                     .h(px(17.))
                     .truncate()
                     .text_size(px(13.))
@@ -606,6 +608,7 @@ impl SiteControls {
                         boost.title.clone(),
                         if boost.enabled { ts("browser.site_setting.on") } else { ts("browser.site_setting.off") }
                             .to_owned(),
+                        32.,
                         y,
                     )
                     .role(gpui::Role::CheckBox)
@@ -651,6 +654,7 @@ impl SiteControls {
                         kind.is_active(value),
                         setting_title(kind).to_owned(),
                         value_title(value).to_owned(),
+                        0.,
                         y,
                     )
                     .role(gpui::Role::Button)
@@ -681,7 +685,8 @@ impl SiteControls {
             let secure = snapshot.security == CorePageSecurity::Secure;
             let dangerous = snapshot.security == CorePageSecurity::Dangerous;
             let text = if secure { ts("browser.site_control.secure") } else { ts("browser.site_control.not_secure") };
-            // The label's frame: its text and the 2 pt inset of a text cell on each side.
+            // The label's frame: its text and the 2 pt inset of a text cell on each side. A longer translation widens
+            // the chip, up to the More button.
             let text_width = if secure { 45. } else { 69. };
             // A certificate error in the system's red; plain http stays gray.
             let red: Hsla = theme::system_red(dark).into();
@@ -695,8 +700,11 @@ impl SiteControls {
                     .absolute()
                     .left(px(PADDING))
                     .top(px(y))
-                    .w(px(text_width + 36.))
+                    .min_w(px(text_width + 36.))
+                    .max_w(px(content - ITEM - KEY_GAP))
                     .h(px(ITEM))
+                    .pl(px(29.))
+                    .pr(px(9.))
                     .child(
                         div()
                             .absolute()
@@ -722,11 +730,9 @@ impl SiteControls {
                     )))
                     .child(
                         div()
-                            .absolute()
-                            .left(px(29.))
-                            .top(px((ITEM - 16.) / 2. - TEXT_RISE))
+                            .mt(px((ITEM - 16.) / 2. - TEXT_RISE))
                             .h(px(16.))
-                            .whitespace_nowrap()
+                            .truncate()
                             .text_size(px(12.))
                             .line_height(px(16.))
                             .font_weight(gpui::FontWeight::MEDIUM)
