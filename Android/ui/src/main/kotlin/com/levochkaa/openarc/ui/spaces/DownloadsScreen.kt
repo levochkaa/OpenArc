@@ -36,6 +36,7 @@ import com.levochkaa.openarc.ui.kit.SymbolWeight
 import com.levochkaa.openarc.ui.kit.Symbols
 import com.levochkaa.openarc.ui.kit.TextStyle
 import com.levochkaa.openarc.ui.kit.activity
+import com.levochkaa.openarc.ui.kit.alongRow
 import com.levochkaa.openarc.ui.kit.column
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.linear
@@ -212,11 +213,11 @@ private class DownloadRow(
     context: Context, onClick: () -> Unit, private val onMenu: (View) -> Unit, onPause: () -> Unit, onCancel: () -> Unit,
 ) : LinearLayout(context) {
     private val icon = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER }
-    private val name = context.text(TextStyle.BODY).apply {
+    private val name = context.text(TextStyle.BODY).alongRow().apply {
         maxLines = 2
         ellipsize = TextUtils.TruncateAt.END
     }
-    private val status = context.text(TextStyle.FOOTNOTE)
+    private val status = context.text(TextStyle.FOOTNOTE).alongRow()
     private val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
         max = 1000
         themed {
@@ -280,6 +281,7 @@ private class DownloadRow(
         progress.progress = ((entry.progress ?: 0f) * progress.max).toInt()
         pause.isVisible = isRunning
         cancel.isVisible = isRunning
+        setPaddingRelative(0, 0, if (isRunning) 0 else dp(8), 0)
         val isPaused = entry.status == Status.PAUSED
         if (isRunning && shown != entry.status) {
             pause.setImageDrawable(Symbols.drawable(context, if (isPaused) "play.fill" else "pause.fill", 17f, SymbolWeight.MEDIUM))

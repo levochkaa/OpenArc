@@ -1,8 +1,6 @@
 package com.levochkaa.openarc.ui.spaces
 
 import android.content.Context
-import android.icu.text.DisplayContext
-import android.icu.text.NumberFormat
 import android.icu.text.RelativeDateTimeFormatter
 import android.icu.util.ULocale
 import android.text.format.DateUtils
@@ -282,10 +280,7 @@ class ArchiveScreen(context: Context, private val shell: Shell) : ListScreen(con
         val zone = ZoneId.systemDefault()
         val days = ChronoUnit.DAYS.between(Instant.ofEpochMilli(time).atZone(zone).toLocalDate(), LocalDate.now(zone))
         val locale = context.resources.configuration.locales[0]
-        val words = RelativeDateTimeFormatter.getInstance(
-            ULocale.forLocale(locale), NumberFormat.getInstance(locale), RelativeDateTimeFormatter.Style.LONG,
-            DisplayContext.CAPITALIZATION_FOR_UI_LIST_OR_MENU,
-        )
+        val words = RelativeDateTimeFormatter.getInstance(ULocale.forLocale(locale))
         return when {
             days <= 0 -> context.getString(R.string.today)
             days < 7 -> words.format(-days.toDouble(), RelativeDateTimeFormatter.RelativeDateTimeUnit.DAY)
@@ -293,6 +288,6 @@ class ArchiveScreen(context: Context, private val shell: Shell) : ListScreen(con
             else -> DateUtils.formatDateTime(
                 context, time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_MONTH_DAY or DateUtils.FORMAT_SHOW_YEAR,
             )
-        }
+        }.replaceFirstChar { it.titlecase(locale) }
     }
 }

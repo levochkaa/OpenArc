@@ -27,7 +27,7 @@ internal class SpaceMenus(private val context: Context, private val workspace: W
             }
             if (isNotEmpty()) add(MenuItem.divider())
             add(edit(R.string.new_space, "plus") {
-                ask(R.string.new_space) { title -> workspace.createSpace(title)?.let(onSelect) }
+                ask(R.string.new_space) { title -> workspace.createSpace(title)?.let(workspace::selectSpace) }
             })
             if (current == null) return@buildList
             add(edit(R.string.rename_space, "pencil") {

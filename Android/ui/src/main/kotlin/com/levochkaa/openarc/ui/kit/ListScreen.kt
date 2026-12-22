@@ -712,4 +712,4 @@ private class FieldCell(context: Context) : CellFrame(context) {
 }
 
 /** Starts where the row does, also when a Latin name stands in a right-to-left list. */
-private fun TextView.alongRow() = apply { textAlignment = View.TEXT_ALIGNMENT_VIEW_START }
+internal fun TextView.alongRow() = apply { textAlignment = View.TEXT_ALIGNMENT_VIEW_START }

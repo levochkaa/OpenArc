@@ -48,6 +48,8 @@ import com.levochkaa.openarc.ui.kit.textStyle
 import com.levochkaa.openarc.ui.kit.themed
 import com.levochkaa.openarc.ui.kit.tintOf
 import com.levochkaa.openarc.ui.kit.window
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Signing in, what sync does now, and leaving. Everything is made once; [render] shows the parts the account's state needs. */
@@ -139,8 +141,10 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
             isFillViewport = true
             addView(stack)
             whileAttached {
-                if (account.state.value.let { it.isConfigured && !it.isSignedIn && it.providers == null }) launch { account.loadProviders() }
-                account.state.collect(::render)
+                launch { account.state.collect(::render) }
+                // Also after signing out here.
+                account.state.map { it.isConfigured && !it.isSignedIn && it.providers == null }.distinctUntilChanged()
+                    .collect { if (it) account.loadProviders() }
             }
         }
     }

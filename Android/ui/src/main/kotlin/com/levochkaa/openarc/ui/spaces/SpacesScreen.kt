@@ -25,6 +25,7 @@ import com.levochkaa.openarc.ui.kit.SymbolWeight
 import com.levochkaa.openarc.ui.kit.TextStyle
 import com.levochkaa.openarc.ui.kit.WRAP
 import com.levochkaa.openarc.ui.kit.activity
+import com.levochkaa.openarc.ui.kit.alongRow
 import com.levochkaa.openarc.ui.kit.asButton
 import com.levochkaa.openarc.ui.kit.column
 import com.levochkaa.openarc.ui.kit.dp
@@ -201,7 +202,7 @@ private class SpaceHeader(context: Context, onClick: (View) -> Unit) : FrameLayo
         if (spaces.isEmpty() && names[""] == null) names[""] = name().apply { setText(R.string.spaces) }
     }
 
-    private fun name() = context.text(TextStyle.TITLE2).apply {
+    private fun name() = context.text(TextStyle.TITLE2).alongRow().apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO

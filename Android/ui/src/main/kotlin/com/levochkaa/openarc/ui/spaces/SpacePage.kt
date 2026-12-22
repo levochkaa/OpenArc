@@ -29,13 +29,14 @@ import com.levochkaa.openarc.ui.kit.SymbolWeight
 import com.levochkaa.openarc.ui.kit.Symbols
 import com.levochkaa.openarc.ui.kit.TextStyle
 import com.levochkaa.openarc.ui.kit.WRAP
+import com.levochkaa.openarc.ui.kit.alongRow
 import com.levochkaa.openarc.ui.kit.asButton
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.frame
 import com.levochkaa.openarc.ui.kit.linear
 import com.levochkaa.openarc.ui.kit.pressable
-import com.levochkaa.openarc.ui.kit.rounded
 import com.levochkaa.openarc.ui.kit.roundCorners
+import com.levochkaa.openarc.ui.kit.rounded
 import com.levochkaa.openarc.ui.kit.text
 import com.levochkaa.openarc.ui.kit.tintOf
 import com.levochkaa.openarc.ui.switcher.Favicons
@@ -252,7 +253,7 @@ internal class SpaceRow(context: Context) : LinearLayout(context) {
         private set
     private val image = ImageView(context)
     private val folder = FolderIcon(context)
-    private val title = context.text(TextStyle.BODY).apply {
+    private val title = context.text(TextStyle.BODY).alongRow().apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }

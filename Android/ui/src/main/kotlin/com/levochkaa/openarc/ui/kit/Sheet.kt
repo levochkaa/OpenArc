@@ -432,7 +432,7 @@ private class SheetBar(context: Context, color: Int?) : FrameLayout(context) {
 
     init {
         minimumHeight = contentHeight
-        themed { setBackgroundColor((color ?: it.groupedBackground) and 0xFFFFFF or (0xF0 shl 24)) }
+        themed { setBackgroundColor(color ?: it.groupedBackground) }
         addView(title, frame(height = contentHeight))
         addView(leading, frame(WRAP, contentHeight, Gravity.START))
         addView(trailing, frame(WRAP, contentHeight, Gravity.END))
