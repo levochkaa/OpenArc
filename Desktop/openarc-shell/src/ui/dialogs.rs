@@ -323,7 +323,13 @@ pub fn alert_then_with_actions(
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let Some(window) = cx.active_window().or_else(|| cx.windows().into_iter().next()) else {
+        // The command bar closes when it loses the keys, and a question over it would go with it, unanswered.
+        let window = cx
+            .active_window()
+            .filter(|active| active.downcast::<super::command_bar::CommandBar>().is_none())
+            .or_else(|| super::settings::front_browser_window(cx))
+            .or_else(|| cx.windows().into_iter().next());
+        let Some(window) = window else {
             done(actions.resolve(None, buttons.len()), cx);
             return;
         };

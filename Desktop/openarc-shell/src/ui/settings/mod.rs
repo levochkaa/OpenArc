@@ -210,7 +210,7 @@ pub fn install(cx: &mut App) {
 }
 
 /// The front browser window, which Settings opens over.
-fn front_browser_window(cx: &App) -> Option<gpui::AnyWindowHandle> {
+pub(super) fn front_browser_window(cx: &App) -> Option<gpui::AnyWindowHandle> {
     cx.window_stack()
         .unwrap_or_else(|| cx.windows())
         .into_iter()
