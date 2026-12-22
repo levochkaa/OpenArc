@@ -24,6 +24,7 @@ import com.levochkaa.openarc.ui.kit.font
 import com.levochkaa.openarc.ui.kit.frame
 import com.levochkaa.openarc.ui.kit.linear
 import com.levochkaa.openarc.ui.kit.padding
+import com.levochkaa.openarc.ui.kit.roundCorners
 import com.levochkaa.openarc.ui.kit.rounded
 import com.levochkaa.openarc.ui.kit.row
 import com.levochkaa.openarc.ui.kit.text
@@ -88,7 +89,7 @@ internal class ExtensionActionsScreen(
 
 /** An extension's popup in a sheet, in the middle under the sheet's bar. */
 internal class ExtensionPopupScreen(context: Context, private val popup: EngineExtensionPopup, override val title: String) : Screen(context) {
-    override fun createView(): View = ExtensionPopupFrame(context, popup.view)
+    override fun createView(): View = ExtensionPopupFrame(context, popup.view.apply { roundCorners(dp(12f)) })
 }
 
 /**

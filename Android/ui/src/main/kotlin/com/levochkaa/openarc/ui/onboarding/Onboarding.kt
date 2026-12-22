@@ -178,7 +178,7 @@ private class OnboardingView(
             R.string.browser_onboarding_get_started, hasSkip = true,
         )
         Onboarding.Step.TOUR -> paperStep(R.string.made_for_one_hand, null, tour())
-        Onboarding.Step.SEARCH -> paperStep(R.string.search, R.string.you_can_change_it_later_in_settings, search())
+        Onboarding.Step.SEARCH -> paperStep(R.string.search_2, R.string.you_can_change_it_later_in_settings, search())
         Onboarding.Step.ICON -> paperStep(R.string.pick_an_icon_for_your_home_screen, R.string.you_can_change_it_later_in_settings, icons())
         Onboarding.Step.BLOCKING -> paperStep(
             R.string.pages_without_the_noise, R.string.openarc_blocks_these_on_every_site_allow_one_back_for_a_site_from_its_me, blocking(),

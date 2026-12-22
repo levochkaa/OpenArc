@@ -19,7 +19,10 @@ object DefaultBrowser {
     /** The system's own question; its page of default apps when OpenArc is the browser or the question may not show. */
     fun ask(context: Context, onAnswer: () -> Unit) {
         val roles = role(context)
-        if (roles == null || isDefault(context)) return openSettings(context)
+        if (roles == null || isDefault(context)) {
+            openSettings(context)
+            return onAnswer()
+        }
         val asked = System.currentTimeMillis()
         var launcher: ActivityResultLauncher<Intent>? = null
         launcher = context.activity.activityResultRegistry.register(
@@ -30,7 +33,14 @@ object DefaultBrowser {
             if (result.resultCode != Activity.RESULT_OK && System.currentTimeMillis() - asked < 500) openSettings(context)
             onAnswer()
         }
-        launcher.launch(roles.createRequestRoleIntent(RoleManager.ROLE_BROWSER))
+        try {
+            launcher.launch(roles.createRequestRoleIntent(RoleManager.ROLE_BROWSER))
+        } catch (_: ActivityNotFoundException) {
+            // The role is there and its question is not, as on some trimmed-down systems.
+            launcher.unregister()
+            openSettings(context)
+            onAnswer()
+        }
     }
 
     private fun openSettings(context: Context) {
