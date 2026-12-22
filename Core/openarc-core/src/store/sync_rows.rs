@@ -99,6 +99,23 @@ pub fn revision(db: &Connection, owner: &CoreSyncOwner, column: &str) -> Result<
     Ok(value.unwrap_or(0))
 }
 
+/// Tells whether the database changed: `data_version` moves with another connection's commits, `total_changes`
+/// with each row this connection writes, and `schema_version` with DDL on this connection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChangeMark {
+    data_version: i64,
+    total_changes: i64,
+    schema_version: i64,
+}
+
+pub fn change_mark(db: &Connection) -> Result<ChangeMark> {
+    Ok(ChangeMark {
+        data_version: db.query_row("PRAGMA data_version", [], |row| row.get(0))?,
+        total_changes: db.query_row("SELECT total_changes()", [], |row| row.get(0))?,
+        schema_version: db.query_row("PRAGMA schema_version", [], |row| row.get(0))?,
+    })
+}
+
 // MARK: - Baselines
 
 pub fn stored_baseline_bytes(db: &Connection) -> Result<Option<Vec<u8>>> {
@@ -110,10 +127,12 @@ pub fn read_baseline(db: &Connection) -> Result<Baseline> {
     Ok(codec::outbox_baseline(&payload).map_err(CoreStoreError::stored)?.into())
 }
 
+/// Writes nothing when the row already holds `payload`.
 fn write_payload(db: &Connection, table: &str, payload: Vec<u8>) -> Result<()> {
     db.execute(
         &format!(
-            "INSERT INTO {table} (id, payload) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET payload = excluded.payload"
+            "INSERT INTO {table} (id, payload) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET payload = excluded.payload
+WHERE payload IS NOT excluded.payload"
         ),
         [payload],
     )?;
@@ -427,16 +446,23 @@ pub fn folder_state_enabled(db: &Connection) -> Result<bool> {
     Ok(folder_state(db)?.as_deref() == Some("on"))
 }
 
+/// The folder state to store once a pull said whether the server carries it; `None` when it stays as it is.
+pub fn folder_state_after_offer(db: &Connection, offered: bool) -> Result<Option<Option<&'static str>>> {
+    Ok(match (folder_state(db)?.as_deref(), offered) {
+        (None, true) => Some(Some("offered")),
+        (Some("away"), true) => Some(Some("back")),
+        (Some("offered"), false) => Some(None),
+        (Some("on" | "back"), false) => Some(Some("away")),
+        _ => None,
+    })
+}
+
 /// What the pull about to be stored said of the server: it carries folder state, or it does not (any more).
 pub fn set_folder_state_offered(db: &Connection, offered: bool) -> Result<()> {
-    let next = match (folder_state(db)?.as_deref(), offered) {
-        (None, true) => Some("offered"),
-        (Some("away"), true) => Some("back"),
-        (Some("offered"), false) => None,
-        (Some("on" | "back"), false) => Some("away"),
-        _ => return Ok(()),
-    };
-    set_preference(db, migrations::SYNC_FOLDER_STATE, next)
+    match folder_state_after_offer(db, offered)? {
+        Some(next) => set_preference(db, migrations::SYNC_FOLDER_STATE, next),
+        None => Ok(()),
+    }
 }
 
 /// Forgets folder state with the account.
@@ -622,23 +648,23 @@ pub fn write_projection(
             }
         }
     }
-    let snapshot = match &local {
-        Some(local) if outbox::identical_snapshots(&projected, local) => CoreSessionSnapshot {
-            spaces: local.spaces.clone(),
-            pinned_tab_folders: local.pinned_tab_folders.clone(),
-            tabs: local.tabs.clone(),
-            split_groups: None,
-        },
-        _ => projected,
-    };
     write_baseline(db, baseline)?;
-    if let Some(local) = local
-        && session_rows::is_stored_unchanged(&local, &snapshot)
-    {
-        return Ok(local);
+    match local {
+        Some(local) if session_rows::is_stored_unchanged(&local, &projected) => return Ok(local),
+        // SQLite can dirty a page even when an unconditional DELETE finds no rows.
+        // The caller still presents the empty snapshot, just as after a full write.
+        None if projected.tabs.is_empty()
+            && projected.spaces.is_none()
+            && projected.pinned_tab_folders.is_none()
+            && projected.split_groups.is_none()
+            && !session_rows::has_orphaned_rows(db)? =>
+        {
+            return Ok(projected);
+        }
+        _ => {}
     }
-    session_rows::write(db, &snapshot)?;
-    Ok(snapshot)
+    session_rows::write(db, &projected)?;
+    Ok(projected)
 }
 
 /// Stores a session edited on this device and, with an account, queues its changes in the profile's

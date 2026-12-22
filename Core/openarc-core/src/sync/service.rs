@@ -576,7 +576,7 @@ impl CoreSyncService {
         let owner = &context.owner;
         let unchanged = previous
             .as_ref()
-            .is_some_and(|previous| crate::store::session_unchanged_by_projection(previous.clone(), projected.clone()));
+            .is_some_and(|previous| crate::store::session_rows::is_unchanged_by_projection(previous, &projected));
         if !unchanged {
             self.host.apply_snapshot(projected);
         }
@@ -955,37 +955,46 @@ impl CoreSyncService {
                 break;
             }
         }
-        effects.perform(CoreSyncEffect::WaitForInputPause).await;
-        if !self.current(context) {
-            return Ok(());
-        }
-        let previous = self.store.load_snapshot_for_sync(owner.clone())?;
         let versions = advertised.unwrap_or_default();
-        let mut events: Vec<CoreSyncEvent> = latest.into_values().collect();
-        events.sort_by_key(|event| event.server_seq);
-        let before = self.revisions(owner)?;
         let folder_state = folder_state.unwrap_or(false);
-        self.store.set_sync_folder_state_offered(owner.clone(), folder_state)?;
-        // The first account state a profile stores joins the device's own session to the account. The copy kept
-        // before it is a second line behind the join's own rule: a profile that cannot keep one (a full disk)
-        // joins without it rather than never syncing again.
-        let _ = self.store.keep_sync_join_restore_point(owner.clone(), self.host.now());
-        let projected = if bootstrap {
-            let boosts = if version >= 6 { self.host.local_boosts() } else { Vec::new() };
-            let tabs = if version >= 7 { self.host.local_mobile_tabs() } else { Vec::new() };
-            self.store.complete_sync_bootstrap(events, cursor, owner.clone(), version, boosts, tabs)?
-        } else {
-            self.store.apply_remote_sync_events(events, cursor, owner.clone(), versions.contains(&3))?
-        };
-        let renames = self.store.take_sync_space_renames();
-        if !renames.is_empty() {
-            self.host.spaces_did_rename(renames);
-        }
-        if !self.present(context, previous, projected, before)? {
-            return Ok(());
+        // Most polls bring nothing. Then there is nothing to store, to show or to wait for a pause in input with.
+        let settled = !bootstrap
+            && latest.is_empty()
+            && self.store.empty_pull_is_settled(owner.clone(), cursor, versions.contains(&3), folder_state)?;
+        if !settled {
+            effects.perform(CoreSyncEffect::WaitForInputPause).await;
+            if !self.current(context) {
+                return Ok(());
+            }
+            let previous = self.store.load_snapshot_for_sync(owner.clone())?;
+            let mut events: Vec<CoreSyncEvent> = latest.into_values().collect();
+            events.sort_by_key(|event| event.server_seq);
+            let before = self.revisions(owner)?;
+            self.store.set_sync_folder_state_offered(owner.clone(), folder_state)?;
+            // The first account state a profile stores joins the device's own session to the account. The copy kept
+            // before it is a second line behind the join's own rule: a profile that cannot keep one (a full disk)
+            // joins without it rather than never syncing again.
+            let _ = self.store.keep_sync_join_restore_point(owner.clone(), self.host.now());
+            let projected = if bootstrap {
+                let boosts = if version >= 6 { self.host.local_boosts() } else { Vec::new() };
+                let tabs = if version >= 7 { self.host.local_mobile_tabs() } else { Vec::new() };
+                self.store.complete_sync_bootstrap(events, cursor, owner.clone(), version, boosts, tabs)?
+            } else {
+                self.store.apply_remote_sync_events(events, cursor, owner.clone(), versions.contains(&3))?
+            };
+            let renames = self.store.take_sync_space_renames();
+            if !renames.is_empty() {
+                self.host.spaces_did_rename(renames);
+            }
+            if !self.present(context, previous, projected, before)? {
+                return Ok(());
+            }
         }
         {
             let mut state = self.state();
+            if state.generation != context.generation {
+                return Ok(());
+            }
             state.supported_push_versions = versions;
             state.folder_state = folder_state;
         }

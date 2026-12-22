@@ -370,8 +370,10 @@ impl Server {
     }
 }
 
-/// Runs the service's pending jobs against the server until none is left, as the app's worker does.
-fn run(service: &Arc<CoreSyncService>, store: &CoreSessionStore, server: &mut Server) {
+/// Runs the service's pending jobs against the server until none is left, as the app's worker does. Returns how
+/// often they waited for a pause in input.
+fn run(service: &Arc<CoreSyncService>, store: &CoreSessionStore, server: &mut Server) -> usize {
+    let mut waits = 0;
     while let Some(job) = service.clone().next_job(service.generation()) {
         let mut result = CoreSyncEffectResult::Start;
         loop {
@@ -384,7 +386,10 @@ fn run(service: &Arc<CoreSyncService>, store: &CoreSessionStore, server: &mut Se
                     Answer::Failed => CoreSyncEffectResult::PushFailed,
                     Answer::Conflict => CoreSyncEffectResult::PushConflicted,
                 },
-                CoreSyncEffect::WaitForInputPause => CoreSyncEffectResult::InputPaused,
+                CoreSyncEffect::WaitForInputPause => {
+                    waits += 1;
+                    CoreSyncEffectResult::InputPaused
+                }
                 CoreSyncEffect::ExpiryCandidates {
                     owner,
                     state,
@@ -409,6 +414,7 @@ fn run(service: &Arc<CoreSyncService>, store: &CoreSessionStore, server: &mut Se
             };
         }
     }
+    waits
 }
 
 /// A fresh profile with a Today tab, signed in to the account and about to pull for the first time.
@@ -730,4 +736,145 @@ fn a_folders_state_survives_an_event_without_it_read_in_the_same_pull() {
     run(&service, &store, &mut server);
     assert_eq!(account_folder(&store), ("Papers".into(), true));
     assert_eq!((server.states.len(), server.folder.1), (said, Some(true)));
+}
+
+#[test]
+fn polls_that_bring_nothing_leave_the_database_and_the_person_typing_alone() {
+    let (store, host, service, path) = joining("quiet-polls");
+    let mut server = Server::new(&[2, 3, 4, 5, 6, 7]);
+    run(&service, &store, &mut server);
+    // Another connection sees every commit that writes.
+    let other = rusqlite::Connection::open(&path).unwrap();
+    let version = || other.query_row("PRAGMA data_version", [], |row| row.get::<_, i64>(0)).unwrap();
+    let poll = |server: &mut Server| {
+        let before = version();
+        service.request_pull(service.current_context().unwrap());
+        let waits = run(&service, &store, server);
+        (waits, version() != before)
+    };
+
+    // The first poll finds the stored session is the account's; the next ones only ask the server.
+    let shown = host.calls.lock().unwrap().len();
+    let pulls = server.pulls.len();
+    assert_eq!([poll(&mut server), poll(&mut server), poll(&mut server)], [(1, false), (0, false), (0, false)]);
+    assert_eq!(server.pulls.len(), pulls + 3);
+    assert_eq!(host.calls.lock().unwrap().len(), shown);
+
+    // A change from another device is stored and shown.
+    server.rename_folder("Papers");
+    assert_eq!(poll(&mut server), (1, true));
+    assert_eq!(account_folder(&store).0, "Papers");
+    assert_eq!(host.calls.lock().unwrap().len(), shown + 1);
+    assert_eq!([poll(&mut server), poll(&mut server)], [(1, false), (0, false)]);
+
+    // A change made here goes up.
+    edit_account_folder(&store, |folder| folder.title = "Articles".into());
+    assert!(poll(&mut server).1);
+    assert_eq!(server.folder.0, "Articles");
+    assert_eq!([poll(&mut server), poll(&mut server)], [(1, false), (0, false)]);
+
+    // A session another connection damaged is stored from the account's state again.
+    assert_eq!(other.execute("DELETE FROM browser_tabs WHERE id = 'account-0'", []).unwrap(), 1);
+    assert_eq!(poll(&mut server), (1, true));
+    assert_eq!(store.load_snapshot().unwrap().unwrap().tabs.len(), ACCOUNT_TABS + 1);
+    assert_eq!([poll(&mut server), poll(&mut server)], [(1, false), (0, false)]);
+
+    // A write outside the session asks for one more look, and is kept.
+    other.execute("INSERT INTO browser_notes VALUES ('note', 'Note', '', 0, 0)", []).unwrap();
+    assert_eq!([poll(&mut server), poll(&mut server)], [(1, false), (0, false)]);
+    assert_eq!(other.query_row("SELECT COUNT(*) FROM browser_notes", [], |row| row.get::<_, i64>(0)).unwrap(), 1);
+
+    // An empty answer can still say the server now carries folder state.
+    server.capabilities = Some(vec!["folderState".into()]);
+    assert!(poll(&mut server).1);
+    assert_eq!(server.states.len(), 1);
+}
+
+#[test]
+fn quiet_polls_settle_with_intact_split_groups() {
+    let (store, _, service, path) = joining("quiet-split-groups");
+    let mut server = Server::new(&[2, 3, 4, 5, 6, 7]);
+    run(&service, &store, &mut server);
+    let mut snapshot = store.load_snapshot().unwrap().unwrap();
+    let group = CoreTabSplitGroup {
+        id: "split-1".into(),
+        tab_ids: vec!["account-0".into(), "account-1".into()],
+        orientation: CoreTabSplitOrientation::Horizontal,
+        fractions: Some(vec![0.5, 0.5]),
+        focused_tab_id: Some("account-0".into()),
+        title: None,
+        system_image_name: None,
+    };
+    snapshot.split_groups = Some(vec![group]);
+    store
+        .write_session_batch(vec![CoreSessionWrite {
+            snapshot,
+            origin: CoreSessionWriteOrigin::Local { sync_move: None },
+            archive_action: None,
+            archive_projection_snapshot: None,
+        }])
+        .unwrap();
+
+    let other = rusqlite::Connection::open(&path).unwrap();
+    let version = || other.query_row("PRAGMA data_version", [], |row| row.get::<_, i64>(0)).unwrap();
+    let poll = |server: &mut Server| {
+        let before = version();
+        service.request_pull(service.current_context().unwrap());
+        let waits = run(&service, &store, server);
+        (waits, version() != before)
+    };
+
+    // Even with a Split View group present, the first empty poll writes nothing and the next skips projection.
+    assert_eq!([poll(&mut server), poll(&mut server)], [(1, false), (0, false)]);
+    let groups = store.load_snapshot().unwrap().unwrap().split_groups.unwrap();
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].id, "split-1");
+    assert_eq!(groups[0].tab_ids, ["account-0", "account-1"]);
+
+    // A remote deletion of one member tab still prunes the Split View group.
+    let deleted = CoreSyncEventData::Deleted { id: "account-0".into(), auto_archive: None };
+    server.log.push(event(server.log.len() as i64 + 1, "tab", "account-0", deleted));
+    assert_eq!(poll(&mut server), (1, true));
+    assert!(store.load_snapshot().unwrap().unwrap().split_groups.is_none());
+}
+
+#[test]
+fn an_empty_profile_notifies_the_host_without_writing_empty_tables() {
+    let empty_dir = std::env::temp_dir().join(format!("openarc-service-empty-{}", uuid::random()));
+    std::fs::create_dir_all(&empty_dir).unwrap();
+    let empty_path = empty_dir.join("OpenArc.sqlite");
+    let empty_store = CoreSessionStore::new(empty_path.to_string_lossy().into_owned(), "Space 1".into()).unwrap();
+    let owner = CoreSyncOwner { base_url: SERVER.into(), user_id: "user".into() };
+    empty_store.bind_sync_owner(owner.clone()).unwrap();
+    empty_store.apply_remote_sync_events(Vec::new(), 0, owner.clone(), false).unwrap();
+    let other = rusqlite::Connection::open(&empty_path).unwrap();
+    let version = || other.query_row("PRAGMA data_version", [], |row| row.get::<_, i64>(0)).unwrap();
+    let before = version();
+    let host = Arc::new(Host::default());
+    let service = CoreSyncService::new(empty_store.clone(), host.clone(), true, 60.0, 300.0);
+    service.account_session_did_change(Some(session()));
+    let mut server = Server::new(&[2]);
+    server.log.clear();
+    for _ in 0..2 {
+        service.request_pull(service.current_context().unwrap());
+        assert_eq!(run(&service, &empty_store, &mut server), 1);
+    }
+    assert_eq!(version(), before);
+    assert_eq!(host.calls.lock().unwrap()[..], ["snapshot", "snapshot"]);
+    other
+        .execute_batch(
+            "INSERT INTO browser_pinned_tab_folders(id, space_id, title, position) VALUES ('f', 's', 'F', 0);
+             INSERT INTO browser_tab_split_groups(id, position, payload) VALUES ('g', 0, X'00');",
+        )
+        .unwrap();
+    empty_store.apply_remote_sync_events(Vec::new(), 0, owner.clone(), false).unwrap();
+    for table in ["browser_pinned_tab_folders", "browser_tab_split_groups"] {
+        let rows = other.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| row.get::<_, i64>(0)).unwrap();
+        assert_eq!(rows, 0);
+    }
+    assert!(!empty_store.empty_pull_is_settled(owner.clone(), 0, false, false).unwrap());
+    assert_eq!(
+        empty_store.empty_pull_is_settled(owner, -1, false, false),
+        Err(crate::store::CoreStoreError::InvalidCursor)
+    );
 }

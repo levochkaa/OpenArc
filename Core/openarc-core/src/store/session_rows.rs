@@ -8,7 +8,7 @@ use crate::sync::archive;
 use crate::sync::codec;
 use crate::sync::json::{self, Format};
 use crate::sync::model::*;
-use crate::sync::text::{same, same_option};
+use crate::sync::text::{canonical, same, same_option};
 use crate::sync::uuid;
 
 use super::Result;
@@ -121,6 +121,13 @@ ORDER BY position ASC",
         tabs,
         split_groups: (!groups.is_empty()).then_some(groups),
     }))
+}
+
+/// When read() returns None, a projection still needs to remove any orphaned folders or groups.
+pub(super) fn has_orphaned_rows(db: &Connection) -> Result<bool> {
+    let any =
+        |table: &str| db.query_row(&format!("SELECT EXISTS(SELECT 1 FROM {table})"), [], |row| row.get::<_, bool>(0));
+    Ok(any("browser_pinned_tab_folders")? || (table_exists(db, SPLIT_GROUPS_TABLE)? && any(SPLIT_GROUPS_TABLE)?))
 }
 
 /// A malformed stored group is dropped instead of failing the session.
@@ -316,42 +323,51 @@ fn same_list<T>(left: &Option<Vec<T>>, right: &Option<Vec<T>>, equal: impl Fn(&T
     }
 }
 
-/// `BrowserTabSessionSnapshot ==`, split groups included.
-pub fn same_snapshot(left: &CoreSessionSnapshot, right: &CoreSessionSnapshot) -> bool {
+fn same_sidebar(left: &CoreSessionSnapshot, right: &CoreSessionSnapshot) -> bool {
     same_list(&left.spaces, &right.spaces, same_space)
         && same_list(&left.pinned_tab_folders, &right.pinned_tab_folders, same_folder)
         && left.tabs.len() == right.tabs.len()
         && left.tabs.iter().zip(&right.tabs).all(|(left, right)| same_tab(left, right))
-        && same_list(&left.split_groups, &right.split_groups, same_group)
 }
 
-/// Whether storing `next` over `stored` changes nothing, local display fields included.
+/// Session equality including split groups.
+pub fn same_snapshot(left: &CoreSessionSnapshot, right: &CoreSessionSnapshot) -> bool {
+    same_sidebar(left, right) && same_list(&left.split_groups, &right.split_groups, same_group)
+}
+
+/// For write_split_groups to leave every group intact, each must have a distinct ID and at least
+/// two members. A tab ID can occur only once across all groups, including within a single group.
+fn split_groups_unchanged(groups: &[CoreTabSplitGroup], tabs: &[CoreTabSnapshot]) -> bool {
+    let mut available: HashSet<&str> = tabs.iter().filter_map(|tab| tab.id.as_deref()).collect();
+    let mut seen = HashSet::new();
+    groups.iter().all(|group| {
+        seen.insert(canonical(&group.id))
+            && group.tab_ids.len() >= 2
+            && group.tab_ids.iter().all(|id| available.remove(id.as_str()))
+    })
+}
+
+/// Whether storing the projection leaves local display fields and split groups intact. The sidebar
+/// comparison checks both lengths before the pairs below are compared.
 pub fn is_stored_unchanged(stored: &CoreSessionSnapshot, next: &CoreSessionSnapshot) -> bool {
-    let display = |snapshot: &CoreSessionSnapshot| -> Vec<(Option<String>, Option<String>)> {
-        snapshot.tabs.iter().map(|tab| (tab.page_title.clone(), tab.system_image_name.clone())).collect()
-    };
-    let local = |snapshot: &CoreSessionSnapshot| -> Vec<(Option<String>, Option<String>)> {
-        snapshot
-            .spaces
-            .iter()
-            .flatten()
-            .map(|space| (space.color_name.clone(), space.profile_directory.clone()))
-            .collect()
-    };
-    let same_pairs = |left: Vec<(Option<String>, Option<String>)>, right: Vec<(Option<String>, Option<String>)>| {
-        left.len() == right.len()
-            && left.iter().zip(&right).all(|(left, right)| {
-                same_option(left.0.as_deref(), right.0.as_deref()) && same_option(left.1.as_deref(), right.1.as_deref())
-            })
-    };
-    same_snapshot(stored, next) && same_pairs(display(stored), display(next)) && same_pairs(local(stored), local(next))
+    is_unchanged_by_projection(stored, next)
+        && stored.tabs.iter().zip(&next.tabs).all(|(left, right)| {
+            same_option(left.page_title.as_deref(), right.page_title.as_deref())
+                && same_option(left.system_image_name.as_deref(), right.system_image_name.as_deref())
+        })
+        && stored.spaces.iter().flatten().zip(next.spaces.iter().flatten()).all(|(left, right)| {
+            same_option(left.color_name.as_deref(), right.color_name.as_deref())
+                && same_option(left.profile_directory.as_deref(), right.profile_directory.as_deref())
+        })
+        && (next.split_groups.is_some()
+            || stored.split_groups.as_deref().is_none_or(|groups| split_groups_unchanged(groups, &next.tabs)))
 }
 
-/// `previous.isUnchanged(byProjection:)`: a projection without split state leaves the stored groups be.
+/// A projection without split state leaves the stored groups in place.
 pub fn is_unchanged_by_projection(previous: &CoreSessionSnapshot, projection: &CoreSessionSnapshot) -> bool {
     if projection.split_groups.is_some() {
-        return same_snapshot(previous, projection);
+        same_snapshot(previous, projection)
+    } else {
+        same_sidebar(previous, projection)
     }
-    let previous = CoreSessionSnapshot { split_groups: None, ..previous.clone() };
-    same_snapshot(&previous, projection)
 }

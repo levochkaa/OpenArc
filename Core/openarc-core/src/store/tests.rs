@@ -144,6 +144,39 @@ fn sessions_round_trip_with_split_groups_and_local_fields() {
 }
 
 #[test]
+fn a_projection_preserves_only_intact_split_groups_and_local_fields() {
+    let stored = session();
+    let projection = CoreSessionSnapshot { split_groups: None, ..session() };
+    assert!(session_rows::is_stored_unchanged(&stored, &projection));
+    let mut changed = projection.clone();
+    changed.tabs[0].page_title = None;
+    assert!(!session_rows::is_stored_unchanged(&stored, &changed));
+    let mut changed = projection.clone();
+    changed.spaces.as_mut().unwrap()[0].profile_directory = Some("Work".into());
+    assert!(!session_rows::is_stored_unchanged(&stored, &changed));
+    for members in [vec!["a"], vec!["a", "a"], vec!["a", "missing"], vec!["a", "b", "a"]] {
+        let mut broken = session();
+        broken.split_groups.as_mut().unwrap()[0].tab_ids = members.into_iter().map(String::from).collect();
+        assert!(!session_rows::is_stored_unchanged(&broken, &projection));
+    }
+    let mut many = session();
+    many.tabs.extend([tab("c", "https://c.example/"), tab("d", "https://d.example/")]);
+    let groups = many.split_groups.as_mut().unwrap();
+    groups[0].id = "é".into();
+    let mut second = groups[0].clone();
+    second.id = "e\u{301}".into();
+    second.tab_ids = vec!["c".into(), "d".into()];
+    second.focused_tab_id = None;
+    groups.push(second);
+    let projection = CoreSessionSnapshot { split_groups: None, ..many.clone() };
+    assert!(!session_rows::is_stored_unchanged(&many, &projection));
+    many.split_groups.as_mut().unwrap()[1].id = "second".into();
+    assert!(session_rows::is_stored_unchanged(&many, &projection));
+    many.split_groups.as_mut().unwrap()[1].tab_ids[0] = "b".into();
+    assert!(!session_rows::is_stored_unchanged(&many, &projection));
+}
+
+#[test]
 fn binding_an_account_queues_the_session_and_acknowledgements_drain_it() {
     let path = temporary("sync");
     let store = CoreSessionStore::new(path.to_string_lossy().into_owned(), "Space 1".into()).unwrap();

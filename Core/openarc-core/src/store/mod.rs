@@ -179,6 +179,8 @@ pub struct CoreSessionStore {
     join_renames: Mutex<Vec<CoreSyncSpaceRename>>,
     /// Whether this store kept its restore point for the join already: a retried pull keeps no second one.
     join_restore_point_kept: AtomicBool,
+    /// The database as the last empty pull left it, when storing that pull changed nothing.
+    settled: Mutex<Option<sync_rows::ChangeMark>>,
 }
 
 impl CoreSessionStore {
@@ -191,6 +193,18 @@ impl CoreSessionStore {
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
         let value = body(&transaction)?;
         transaction.commit()?;
+        Ok(value)
+    }
+
+    fn write_with_settled<T>(
+        &self,
+        body: impl FnOnce(&Transaction) -> Result<(T, Option<sync_rows::ChangeMark>)>,
+    ) -> Result<T> {
+        let mut connection = self.connection();
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
+        let (value, settled) = body(&transaction)?;
+        transaction.commit()?;
+        *self.settled.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = settled;
         Ok(value)
     }
 
@@ -216,6 +230,7 @@ impl CoreSessionStore {
             path: path.to_owned(),
             join_renames: Mutex::default(),
             join_restore_point_kept: AtomicBool::new(false),
+            settled: Mutex::default(),
         });
         if last.is_none() {
             store.write(|db| {
@@ -288,6 +303,41 @@ fn validate_write(write: &CoreSessionWrite) -> Result<()> {
         }
     }
     Ok(())
+}
+
+impl CoreSessionStore {
+    /// Whether storing an empty pull that ended at `cursor` would change nothing. The stored session is computed
+    /// from the database alone, so this holds while nobody wrote to it since an empty pull last changed nothing.
+    pub(crate) fn empty_pull_is_settled(
+        &self,
+        owner: CoreSyncOwner,
+        cursor: i64,
+        enable_semantic_mutations: bool,
+        folder_state_offered: bool,
+    ) -> Result<bool> {
+        if cursor < 0 {
+            return Err(CoreStoreError::InvalidCursor);
+        }
+        if !self.join_renames.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).is_empty() {
+            return Ok(false);
+        }
+        let Some(settled) = *self.settled.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) else {
+            return Ok(false);
+        };
+        self.read(|db| {
+            sync_rows::require_owner(db, &owner)?;
+            if sync_rows::change_mark(db)? != settled
+                || sync_rows::folder_state_after_offer(db, folder_state_offered)?.is_some()
+            {
+                return Ok(false);
+            }
+            Ok(db.query_row(
+                "SELECT cursor >= ?1 AND (new_mutation_version >= 3 OR NOT ?2) FROM browser_sync_state WHERE id = 1",
+                params![cursor, enable_semantic_mutations],
+                |row| row.get(0),
+            )?)
+        })
+    }
 }
 
 #[uniffi::export]
@@ -1043,8 +1093,9 @@ WHERE id = 1",
         if cursor < 0 {
             return Err(CoreStoreError::InvalidCursor);
         }
-        let (snapshot, renames) = self.write(|db| {
+        let (snapshot, renames) = self.write_with_settled(|db| {
             sync_rows::require_owner(db, &owner)?;
+            let before = events.is_empty().then(|| sync_rows::change_mark(db)).transpose()?;
             sync_rows::import_expiry_recovery(db, &events, &owner)?;
             let mut baseline = sync_rows::read_baseline(db)?;
             let joins = sync_rows::begin_join(db, &baseline)?;
@@ -1058,14 +1109,22 @@ WHERE id = 1",
             sync_rows::apply_boost_events(db, &events)?;
             sync_rows::apply_mobile_tab_events(db, &events)?;
             let snapshot = sync_rows::write_projection(db, &baseline, &self.memo)?;
-            db.execute("UPDATE browser_sync_state SET cursor = MAX(cursor, ?) WHERE id = 1", [cursor])?;
+            db.execute("UPDATE browser_sync_state SET cursor = ?1 WHERE id = 1 AND cursor < ?1", [cursor])?;
             if enable_semantic_mutations {
                 db.execute(
-                    "UPDATE browser_sync_state SET new_mutation_version = MAX(new_mutation_version, 3) WHERE id = 1",
+                    "UPDATE browser_sync_state SET new_mutation_version = 3 WHERE id = 1 AND new_mutation_version < 3",
                     [],
                 )?;
             }
-            Ok((snapshot, renames))
+            let settled = if let Some(before) = before
+                && (!snapshot.tabs.is_empty() || snapshot.spaces.is_some())
+                && sync_rows::change_mark(db)? == before
+            {
+                Some(before)
+            } else {
+                None
+            };
+            Ok(((snapshot, renames), settled))
         })?;
         if !renames.is_empty() {
             self.join_renames.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).extend(renames);
