@@ -27,11 +27,28 @@ finish-args:
   - --require-version=1.8.2
   # Everything else a person opens or saves goes through the file chooser portal.
   - --filesystem=xdg-download
+  # The other browsers' data, which importing reads (`linux_data_directory` in the core's import/sources.rs).
+  - --filesystem=xdg-config/google-chrome:ro
+  - --filesystem=xdg-config/BraveSoftware:ro
+  - --filesystem=xdg-config/microsoft-edge:ro
+  - --filesystem=xdg-config/opera:ro
+  - --filesystem=xdg-config/vivaldi:ro
+  - --filesystem=xdg-config/yandex-browser:ro
+  - --filesystem=xdg-config/net.imput.helium:ro
+  - --filesystem=xdg-config/chromium:ro
+  - --filesystem=xdg-config/mozilla/firefox:ro
+  - --filesystem=xdg-config/librewolf:ro
+  - --filesystem=~/.mozilla/firefox:ro
+  - --filesystem=~/.zen:ro
+  - --filesystem=~/.librewolf:ro
+  - --filesystem=~/.floorp:ro
+  - --filesystem=~/.waterfox:ro
   # Screen sharing.
   - --filesystem=xdg-run/pipewire-0
-  # The keyring that holds saved passwords' key.
+  # The keyring that holds saved passwords' key, and other browsers' for the import.
   - --talk-name=org.freedesktop.secrets
   - --talk-name=org.kde.kwalletd6
+  - --talk-name=org.kde.kwalletd5
   - --talk-name=org.freedesktop.Notifications
   - --talk-name=org.freedesktop.FileManager1
   # Whether the screen saver runs, and keeping the screen on during a video.

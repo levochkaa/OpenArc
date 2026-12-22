@@ -809,7 +809,9 @@ pub(crate) fn import_locations_in(fixtures: Option<&str>) -> CoreImportLocations
     } else if cfg!(windows) {
         variable("LOCALAPPDATA").filter(|_| fixtures.is_none()).unwrap_or_else(|| in_home("AppData/Local"))
     } else {
-        variable("XDG_CONFIG_HOME").filter(|_| fixtures.is_none()).unwrap_or_else(|| in_home(".config"))
+        super::import_access::linux_config_folder(variable)
+            .filter(|_| fixtures.is_none())
+            .unwrap_or_else(|| in_home(".config"))
     };
     CoreImportLocations { application_support, home }
 }

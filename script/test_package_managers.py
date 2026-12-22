@@ -4,6 +4,7 @@ and publishing to local stand-ins for the tap, the AUR and the server."""
 import contextlib
 import io
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -99,6 +100,16 @@ class PackagingTests(unittest.TestCase):
                 with self.assertRaises(packaging.PackagingError):
                     packaging.check(self.root)
                 (self.root / path).write_text(original)
+
+    def test_the_flatpak_opens_every_browsers_folder_the_import_reads(self):
+        source = (packaging.ROOT / "Core/openarc-core/src/import/sources.rs").read_text()
+        function = source.split("fn linux_data_directory", 1)[1].split("\n    }\n", 1)[0]
+        read = [f"xdg-config/{path}" for path in re.findall(r'config\.join\("([^"]+)"\)', function)]
+        read += [f"~/{path}" for path in re.findall(r'home\.join\("([^"]+)"\)', function)]
+        self.assertIn("xdg-config/google-chrome", read)
+        opened = re.findall(r"--filesystem=(\S+):ro$", self.text(packaging.FLATPAK), re.MULTILINE)
+        for path in read:
+            self.assertTrue(any(f"{path}/".startswith(f"{folder}/") for folder in opened), path)
 
     def test_publishing_commits_once(self):
         remote = self.root / "remote.git"

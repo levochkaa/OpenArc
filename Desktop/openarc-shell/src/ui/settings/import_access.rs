@@ -7,6 +7,12 @@ pub(super) fn fixture_home(explicit: Option<&str>, environment: Option<String>) 
     explicit.map(str::to_owned).or(environment).filter(|home| !home.trim().is_empty())
 }
 
+/// Linux: the config folder other browsers use, where a variable names one. A Flatpak's own `$XDG_CONFIG_HOME` is
+/// private to it; the others' folders are where the host has them.
+pub(super) fn linux_config_folder(variable: impl Fn(&str) -> Option<String>) -> Option<String> {
+    variable(if variable("FLATPAK_ID").is_some() { "HOST_XDG_CONFIG_HOME" } else { "XDG_CONFIG_HOME" })
+}
+
 /// Each sealed check writes into a new directory, even when given a home containing an existing profile.
 #[cfg(any(not(target_os = "macos"), test))]
 pub(super) fn fresh_home(parent: &Path) -> std::io::Result<std::path::PathBuf> {
@@ -32,6 +38,20 @@ impl<T> Keys<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_flatpak_looks_for_browsers_in_the_hosts_config_folder() {
+        let folder = |variables: &[(&str, &str)]| {
+            linux_config_folder(|name| {
+                variables.iter().find(|(key, _)| *key == name).map(|(_, value)| (*value).to_owned())
+            })
+        };
+        let own = ("XDG_CONFIG_HOME", "/home/me/.var/app/su.openarc.OpenArc/config");
+        let flatpak = ("FLATPAK_ID", "su.openarc.OpenArc");
+        assert_eq!(folder(&[own]).as_deref(), Some(own.1));
+        assert_eq!(folder(&[own, flatpak]), None);
+        assert_eq!(folder(&[own, flatpak, ("HOST_XDG_CONFIG_HOME", "/conf")]).as_deref(), Some("/conf"));
+    }
 
     #[test]
     fn explicit_home_wins_and_a_missing_home_does_not_select_a_profile() {

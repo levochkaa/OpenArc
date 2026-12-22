@@ -40,13 +40,15 @@ pub async fn chromium_keys(source: CoreImportSource, directories: &[String]) -> 
 }
 
 /// Linux: the secrets of the Secret Service's items for these entries, in the entries' order: an item with the
-/// entry's label, or one Chromium's own schema keeps for the entry's application.
+/// entry's label, or one Chromium's own schema keeps for the entry's application. Asked over D-Bus: in a Flatpak
+/// `oo7::Keyring` is a file of the app's own, which holds no other browser's secret.
 #[cfg(target_os = "linux")]
 async fn secret_service_secrets(entries: &[openarc_core::import::sealed::LinuxKeyringEntry]) -> Vec<Vec<u8>> {
     let found = async {
-        let keyring = oo7::Keyring::new().await?;
+        let service = oo7::dbus::Service::new().await?;
+        let keyring = service.default_collection().await?;
         // A locked keyring asks the person to unlock it, as the browser itself would.
-        if let Err(error) = keyring.unlock().await {
+        if let Err(error) = keyring.unlock(None).await {
             log::warn!("the keyring stays locked: {error:#}");
         }
         let mut labelled = Vec::new();
