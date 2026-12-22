@@ -79,12 +79,14 @@ enum class GlassLevel {
         fun of(context: Context): GlassLevel {
             override?.let { return it }
             val power = context.getSystemService(PowerManager::class.java)
-            return when {
-                power?.isPowerSaveMode == true -> SOLID
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> LENS
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> BLUR
-                else -> PICTURE
-            }
+            return if (power?.isPowerSaveMode == true) SOLID else best
+        }
+
+        /** The most this Android version can draw. */
+        val best: GlassLevel = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> LENS
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> BLUR
+            else -> PICTURE
         }
     }
 }
@@ -185,6 +187,7 @@ class GlassView(context: Context) : FrameLayout(context) {
     private val node = RenderNode("glass")
     private var effect: RenderEffect? = null
     private var effectSize = 0L
+    private var effectHasLens = false
     private val tint = Paint()
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val shape = Path()
@@ -282,9 +285,10 @@ class GlassView(context: Context) : FrameLayout(context) {
     @RequiresApi(Build.VERSION_CODES.S)
     private fun drawNode(canvas: Canvas, source: GlassBackdrop, withLens: Boolean): Boolean {
         val size = width.toLong() shl 32 or height.toLong()
-        if (effect == null || effectSize != size) {
+        if (effect == null || effectSize != size || effectHasLens != withLens) {
             effect = makeEffect(withLens)
             effectSize = size
+            effectHasLens = withLens
             node.setRenderEffect(effect)
         }
         node.setPosition(0, 0, width, height)

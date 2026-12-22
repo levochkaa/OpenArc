@@ -21,5 +21,59 @@
             android:configChanges="colorMode|density|fontScale|keyboard|keyboardHidden|layoutDirection|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:exported="true"
             android:windowSoftInputMode="adjustNothing" />
+        <activity
+            android:name=".SettingsActivity"
+            android:configChanges="colorMode|density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:exported="true"
+            android:windowSoftInputMode="adjustNothing" />
+        <!-- The icons to choose from in Settings, as the app names them; without a launcher entry of their own. -->
+        <activity-alias
+            android:name=".AppIconOriginal"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@drawable/icon_original"
+            android:targetActivity=".SettingsActivity" />
+        <activity-alias
+            android:name=".AppIconCandy"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_candy"
+            android:targetActivity=".SettingsActivity" />
+        <activity-alias
+            android:name=".AppIconNeon"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_neon"
+            android:targetActivity=".SettingsActivity" />
+        <activity-alias
+            android:name=".AppIconHologram"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_original"
+            android:targetActivity=".SettingsActivity" />
+        <activity-alias
+            android:name=".AppIconSunset"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_candy"
+            android:targetActivity=".SettingsActivity" />
+        <activity-alias
+            android:name=".AppIconSticker"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_neon"
+            android:targetActivity=".SettingsActivity" />
+        <activity-alias
+            android:name=".AppIconMonochrome"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_original"
+            android:targetActivity=".SettingsActivity" />
+        <activity-alias
+            android:name=".AppIconHologramMonochrome"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_candy"
+            android:targetActivity=".SettingsActivity" />
     </application>
 </manifest>

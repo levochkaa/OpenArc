@@ -1,13 +1,292 @@
 package com.levochkaa.openarc.ui.settings
 
 import android.content.Context
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import com.levochkaa.openarc.data.Settings
+import com.levochkaa.openarc.data.Workspace
+import com.levochkaa.openarc.data.ai.AiProviderKind
+import com.levochkaa.openarc.data.search.AiSearch
+import com.levochkaa.openarc.data.search.SearchEngine
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
+import com.levochkaa.openarc.ui.ShellScreen
+import com.levochkaa.openarc.ui.ai.AiProvidersScreen
+import com.levochkaa.openarc.ui.ai.WhisperKeyScreen
+import com.levochkaa.openarc.ui.ai.title
 import com.levochkaa.openarc.ui.kit.ListBuilder
-import com.levochkaa.openarc.ui.kit.ListScreen
+import com.levochkaa.openarc.ui.kit.ListRow
+import com.levochkaa.openarc.ui.kit.MenuItem
+import com.levochkaa.openarc.ui.kit.Palette
+import com.levochkaa.openarc.ui.kit.PressFeedback
+import com.levochkaa.openarc.ui.kit.SymbolWeight
+import com.levochkaa.openarc.ui.kit.TextStyle
+import com.levochkaa.openarc.ui.kit.WRAP
+import com.levochkaa.openarc.ui.kit.asButton
+import com.levochkaa.openarc.ui.kit.dp
+import com.levochkaa.openarc.ui.kit.linear
+import com.levochkaa.openarc.ui.kit.padding
+import com.levochkaa.openarc.ui.kit.rounded
+import com.levochkaa.openarc.ui.kit.row
+import com.levochkaa.openarc.ui.kit.symbol
+import com.levochkaa.openarc.ui.kit.text
+import com.levochkaa.openarc.ui.kit.themed
+import com.levochkaa.openarc.ui.kit.window
+import com.levochkaa.openarc.ui.search.SiteSearchScreen
 
-class SettingsScreen(context: Context, private val shell: Shell) : ListScreen(context) {
+class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(context) {
+    private val settings = shell.services.settings
+    private val sites = shell.services.sites
+    private val ai = shell.services.ai
+    private val workspace = shell.workspace
+    private val palette get() = Palette.of(context)
+
     override val title get() = context.getString(R.string.settings)
 
-    override fun ListBuilder.build() {}
+    override val changes get() = listOf(shell.services.account.state, ai.whisper.key.hint)
+
+    override fun createView(): View = super.createView().apply { onReturn { reload(animated = false) } }
+
+    override fun ListBuilder.build() {
+        section("shortcuts") {
+            add(ListRow.Custom("shortcuts", isPlain = true) { Shortcuts(it, shell) })
+        }
+        section("privacy") {
+            page("privacy", R.string.privacy_security, "hand.raised.fill", palette.red) { push(PrivacyScreen(context, shell)) }
+            if (workspace.extensions != null) {
+                page("extensions", R.string.extensions, "puzzlepiece.extension.fill", palette.teal) {
+                    dismiss { shell.show(ShellScreen.Extensions) }
+                }
+            }
+        }
+        section("system") { system() }
+        section("search") {
+            page("translation", R.string.translation, "translate", palette.blue) { push(TranslationScreen(context, shell)) }
+            page("engine", R.string.search_engine, "magnifyingglass", palette.blue, SearchChoices.engine(context, settings)) {
+                push(SearchChoices.engines(context, shell))
+            }
+            page("siteSearch", R.string.browser_settings_site_search, "text.magnifyingglass", palette.blue) {
+                push(SiteSearchScreen(context, shell))
+            }
+        }
+        section("ai", header = "AI") {
+            page("aiSearch", R.string.browser_settings_ai_search_provider, "text.bubble.fill", palette.indigo, AiSearch.current(settings).title(context)) {
+                push(SearchChoices.aiProviders(context, shell))
+            }
+            val hasAiSearch = AiSearch.current(settings) != AiSearch.OFF
+            add(
+                ListRow.Switch(
+                    "aiFirst", context.getString(R.string.ask_ai_first), hasAiSearch && settings.askAIFirst.value,
+                    symbol = "sparkles", tile = palette.indigo, isEnabled = hasAiSearch,
+                ) { settings.askAIFirst.value = it },
+            )
+            add(
+                ListRow.Item(
+                    "models", context.getString(R.string.browser_chat_models),
+                    subtitle = "${context.getString(R.string.page_summaries)}, ChatGPT, Gemini",
+                    symbol = "text.quote", tile = palette.purple, accessory = ListRow.Accessory.CHEVRON,
+                ) { push(AiProvidersScreen(context, shell)) },
+            )
+        }
+        section("tabs") { tabs() }
+        section("language") {
+            page("appLanguage", R.string.browser_settings_app_language, "globe", palette.blue, AppLanguage.name(context, settings.appLanguage.value)) {
+                push(AppLanguageScreen(context, shell))
+            }
+            page("voice", R.string.voice_search, "character.bubble.fill", palette.green) { push(VoiceSearchScreen(context, shell)) }
+        }
+        section("pages") { pages() }
+        if (shell.services.account.state.value.isConfigured) {
+            section("account") {
+                page("account", R.string.account, "person.crop.circle.fill", palette.indigo, shell.services.account.state.value.email) {
+                    shell.show(ShellScreen.Account)
+                }
+            }
+        }
+        section("about", footer = "OpenArc ${Support.version(context)}") { about() }
+    }
+
+    private fun MutableList<ListRow>.system() {
+        if (DefaultBrowser.isAvailable(context)) {
+            page("browser", R.string.default_browser, "safari.fill", palette.blue, "OpenArc".takeIf { DefaultBrowser.isDefault(context) }) {
+                DefaultBrowser.ask(context) { reload() }
+            }
+        }
+        if (AppIcons(context).all.size > 1) {
+            act("icon", R.string.change_app_icon, "app.badge.fill", palette.blue) { AppIconScreen.show(context) }
+        }
+        val widgets = HomeScreenWidgets.all(context)
+        if (widgets.isNotEmpty()) {
+            act("widget", R.string.add_to_home_screen, "apps.iphone", palette.purple) { row ->
+                if (widgets.size == 1) return@act HomeScreenWidgets.add(context, widgets[0])
+                showMenu(row, widgets.map { MenuItem(it.loadLabel(context.packageManager)) { HomeScreenWidgets.add(context, it) } })
+            }
+        }
+        val glass = mapOf(
+            "auto" to R.string.browser_settings_general_appearance_system, "full" to R.string.full,
+            "simple" to R.string.simple, "off" to R.string.off,
+        )
+        add(
+            menuRow(
+                "glass", context.getString(R.string.glass_effects), "drop.fill", palette.teal,
+                Appearance.choices.map { it to context.getString(glass.getValue(it)) }, settings.glass.value,
+            ) {
+                settings.glass.value = it
+                context.window.content.invalidateGlass()
+            },
+        )
+        add(
+            ListRow.Switch(
+                "motion", context.getString(R.string.reduce_motion), settings.reduceMotion.value,
+                symbol = "figure.walk.motion", tile = palette.green,
+            ) { settings.reduceMotion.value = it },
+        )
+    }
+
+    private fun MutableList<ListRow>.tabs() {
+        val layouts = listOf("cards" to context.getString(R.string.tab_cards), "grid" to context.getString(R.string.grid))
+        add(
+            menuRow(
+                "layout", context.getString(R.string.tab_layout), "square.grid.2x2.fill", palette.teal, layouts, settings.tabLayout.value,
+            ) { settings.tabLayout.value = it },
+        )
+        switch("recent", R.string.move_recent_tabs_to_end, "arrow.right.to.line", palette.orange, settings.movesRecent) {
+            settings.moveRecentToEnd.value = it
+        }
+        val hinge = android.content.pm.PackageManager.FEATURE_SENSOR_HINGE_ANGLE
+        if (settings.hasLargeScreen && context.packageManager.hasSystemFeature(hinge)) {
+            switch("desktop", R.string.desktop_sites_when_unfolded, "desktopcomputer", palette.blue, settings.desktopUnfolded.value) {
+                settings.desktopUnfolded.value = it
+            }
+            switch("fullWidth", R.string.full_width, "arrow.left.and.right", palette.teal, settings.fullWidth.value) {
+                settings.fullWidth.value = it
+            }
+        }
+        val lifetimes = listOf(
+            null to R.string.browser_settings_automatic_archival_never, "12h" to R.string.after_12_hours, "24h" to R.string.after_1_day,
+            "3d" to R.string.after_3_days, "7d" to R.string.after_7_days, "30d" to R.string.after_30_days,
+        ).map { (value, name) -> value to context.getString(name) }
+        add(
+            menuRow(
+                "archive", context.getString(R.string.archive_inactive_tabs), "archivebox.fill", palette.purple, lifetimes,
+                workspace.tabLifetime, isEnabled = workspace.state.value.canManageArchive,
+            ) { workspace.tabLifetime = it },
+        )
+    }
+
+    private fun MutableList<ListRow>.pages() {
+        switch("keyboard", R.string.auto_open_keyboard, "keyboard.fill", palette.yellow, settings.autoOpenKeyboard.value) {
+            settings.autoOpenKeyboard.value = it
+        }
+        switch(
+            "player", R.string.always_use_system_player, "play.rectangle.fill", palette.indigo, settings.alwaysSystemPlayer.value,
+            R.string.videos_fill_the_screen_with_the_browsers_controls_not_the_sites,
+        ) { settings.alwaysSystemPlayer.value = it }
+        switch(
+            "dark", R.string.adaptive_dark_mode, "moon.fill", palette.purple, sites.darkMode.value,
+            R.string.light_websites_turn_dark_in_dark_mode,
+        ) { sites.darkMode.value = it }
+        page("whisper", R.string.whisper_dictation, "waveform", palette.teal, context.onOff(ai.whisper.key.hint.value != null)) {
+            push(WhisperKeyScreen(context, shell))
+        }
+        add(
+            menuRow(
+                "links", context.getString(R.string.open_app_links_in), "arrow.up.forward.app.fill", palette.blue,
+                listOf(true to context.getString(R.string.native_app), false to "OpenArc"), settings.opensAppLinksInApps.value,
+            ) { settings.opensAppLinksInApps.value = it },
+        )
+        act("clear", R.string.clear_browsing_data, "eraser.fill", palette.red) { ClearDataScreen.show(context, shell) }
+        add(
+            ListRow.Item(
+                "export", context.getString(R.string.export_data), context.getString(R.string.share_your_open_tab_urls),
+                symbol = "square.and.arrow.up", tile = palette.blue,
+            ) { exportedUrls(workspace)?.let { Support.share(context, it) } },
+        )
+    }
+
+    private fun MutableList<ListRow>.about() {
+        act("releases", R.string.release_notes, "newspaper.fill", palette.gray) { shell.open(Support.RELEASES) }
+        act("rate", R.string.rate_openarc, "star.fill", palette.gray) { Support.rate(context) }
+        act("contact", R.string.contact_the_team, "envelope.fill", palette.gray) { Support.contact(context) }
+        act("onboarding", R.string.show_onboarding, "hand.wave.fill", palette.gray) { dismiss { shell.show(ShellScreen.Onboarding) } }
+        act("policy", R.string.privacy_policy, "hand.raised.fill", palette.gray) { shell.open(Support.PRIVACY_POLICY) }
+        act("terms", R.string.terms_of_use, "doc.plaintext.fill", palette.gray) { shell.open(Support.TERMS) }
+        page("licenses", R.string.open_source_licenses, "doc.text.fill", palette.gray) { push(LicensesScreen(context, shell)) }
+    }
+
+    private fun MutableList<ListRow>.page(id: String, title: Int, symbol: String, tile: Int, value: String? = null, open: () -> Unit) {
+        add(ListRow.Item(id, context.getString(title), value = value, symbol = symbol, tile = tile, accessory = ListRow.Accessory.CHEVRON) { open() })
+    }
+
+    private fun MutableList<ListRow>.act(id: String, title: Int, symbol: String, tile: Int, run: (View) -> Unit) {
+        add(ListRow.Item(id, context.getString(title), symbol = symbol, tile = tile, onClick = run))
+    }
+
+    private fun MutableList<ListRow>.switch(
+        id: String, title: Int, symbol: String, tile: Int, isOn: Boolean, subtitle: Int? = null, change: (Boolean) -> Unit,
+    ) {
+        add(ListRow.Switch(id, context.getString(title), isOn, subtitle?.let(context::getString), symbol, tile, onChange = change))
+    }
+
+    internal companion object {
+        /** The open tabs' addresses, one per line, without private, blank and chat tabs. */
+        fun exportedUrls(workspace: Workspace): String? =
+            workspace.state.value.tabs.filter { !it.isPrivate && !it.isBlank && it.chatId == null && it.url.isNotEmpty() }
+                .joinToString("\n") { it.url }.ifEmpty { null }
+    }
+}
+
+/** The lists behind Search Engine and AI Search. */
+private object SearchChoices {
+    fun engine(context: Context, settings: Settings): String =
+        context.getString((SearchEngine.entries.firstOrNull { it.id == settings.searchEngine.value } ?: SearchEngine.GOOGLE).title)
+
+    fun engines(context: Context, shell: Shell) = ChoiceScreen(context, R.string.search_engine, shell.services.settings.searchEngine) {
+        listOf(ChoiceScreen.Section(SearchEngine.entries.map { ChoiceScreen.Choice(it.id, this.context.getString(it.title)) }))
+    }
+
+    fun aiProviders(context: Context, shell: Shell) =
+        ChoiceScreen(context, R.string.browser_settings_ai_search_provider, shell.services.settings.aiSearch) {
+            fun choice(search: AiSearch) = ChoiceScreen.Choice(search.id, search.title(this.context))
+            val model = AiProviderKind.of(shell.services.ai.chatProvider.value) ?: AiProviderKind.CHATGPT
+            val chat = choice(AiSearch.OPENARC_CHAT).copy(subtitle = model.title, symbol = "bubble.left.and.bubble.right.fill")
+            listOf(
+                ChoiceScreen.Section(
+                    listOf(chat),
+                    footer = this.context.getString(R.string.chat_with_chatgpt_in_an_openarc_tab_conversations_are_saved_on_this_devi)
+                        .takeIf { model == AiProviderKind.CHATGPT },
+                ),
+                ChoiceScreen.Section(
+                    (AiSearch.entries - AiSearch.OFF - AiSearch.OPENARC_CHAT).map(::choice),
+                    header = this.context.getString(R.string.websites),
+                ),
+                ChoiceScreen.Section(listOf(choice(AiSearch.OFF))),
+            )
+        }
+}
+
+/** Downloads and Archive side by side above the list. */
+private class Shortcuts(context: Context, shell: Shell) : LinearLayout(context) {
+    init {
+        layoutParams = linear()
+        addView(button(R.string.downloads, "folder") { shell.show(ShellScreen.Downloads) }, linear(0, WRAP, 1f))
+        addView(button(R.string.archive, "archivebox") { shell.show(ShellScreen.Archive) }, linear(0, WRAP, 1f).apply { marginStart = dp(8) })
+    }
+
+    private fun button(title: Int, symbol: String, onClick: () -> Unit) = context.row {
+        gravity = Gravity.CENTER
+        minimumHeight = dp(48)
+        padding(dp(12), dp(8))
+        themed { background = rounded(it.groupedRow, dp(24f)) }
+        addView(context.symbol(symbol, 15f, SymbolWeight.MEDIUM), linear(dp(20), dp(20)).apply { marginEnd = dp(8) })
+        addView(context.text(TextStyle.BODY).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            themed { text = context.getString(title) }
+        }, linear(WRAP))
+        asButton()
+        setOnClickListener { onClick() }
+        PressFeedback(this, 0.97f)
+    }
 }

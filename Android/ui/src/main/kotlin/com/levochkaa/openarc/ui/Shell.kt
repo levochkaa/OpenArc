@@ -54,6 +54,9 @@ sealed interface ShellScreen {
 
     data object SiteSettings : ShellScreen
 
+    /** The welcome of the first launch, again. */
+    data object Onboarding : ShellScreen
+
     data object Extensions : ShellScreen
 
     data object Summary : ShellScreen

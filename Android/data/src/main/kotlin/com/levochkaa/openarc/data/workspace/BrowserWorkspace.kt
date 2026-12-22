@@ -287,8 +287,7 @@ class BrowserWorkspace internal constructor(
     }
 
     /** The stack puts the tab on screen last; the grid leaves tabs in place. */
-    private val movesRecent: Boolean
-        get() = settings.preferences.run { getBoolean(MOVE_RECENT, getString(TAB_LAYOUT, "cards") == "cards") }
+    private val movesRecent: Boolean get() = settings.movesRecent
 
     private fun arrangeSwitcher() {
         val ids = entries.map { it.id }
@@ -955,8 +954,6 @@ class BrowserWorkspace internal constructor(
 
     companion object {
         private const val WINDOW_KEY = "BrowserWorkspace.window"
-        private const val MOVE_RECENT = "BrowserMobileSettings.moveRecentToEnd"
-        private const val TAB_LAYOUT = "BrowserMobileSettings.tabLayout"
         private const val ARCHIVE_PREFIX = "archive:"
         private const val CHAT_TITLE = "OpenArc Chat"
         private const val PRELOADED_TABS = 20

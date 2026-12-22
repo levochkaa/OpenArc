@@ -24,8 +24,8 @@ fun animate(
     onEnd: (() -> Unit)? = null,
     onChange: (Float) -> Unit,
 ): Animator = ValueAnimator.ofFloat(0f, 1f).apply {
-    duration = (seconds * 1000).toLong()
-    startDelay = (delay * 1000).toLong()
+    duration = if (Motion.isReduced) 0 else (seconds * 1000).toLong()
+    startDelay = if (Motion.isReduced) 0 else (delay * 1000).toLong()
     interpolator = curve
     addUpdateListener { onChange(it.animatedValue as Float) }
     addListener(object : AnimatorListenerAdapter() {

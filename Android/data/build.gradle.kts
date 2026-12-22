@@ -35,9 +35,33 @@ val writeStrings = tasks.register<WriteStrings>("writeStrings") {
     )
 }
 
+// The filter lists that work until the first download, and the credits page, from the Mac app's resources.
+abstract class CopyResources : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val sources: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val folder = output.get().asFile
+        folder.listFiles()?.forEach(File::delete)
+        sources.forEach { it.copyTo(folder.resolve(it.name)) }
+    }
+}
+
+val copyResources = tasks.register<CopyResources>("copyResources") {
+    sources.from(
+        fileTree(repository.resolve("Sources/Browser/Resources")) { include("filter-list-*.txt", "Credits.html") },
+    )
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.res?.addGeneratedSourceDirectory(writeStrings, WriteStrings::output)
+        variant.sources.assets?.addGeneratedSourceDirectory(copyResources, CopyResources::output)
     }
 }
 

@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.AtomicFile
 import android.util.Log
 import com.levochkaa.openarc.engine.ContentBlockingRules.FilterList
+import com.levochkaa.openarc.engine.ContentBlockingRules.Kind
 import java.io.File
 import java.io.IOException
 import kotlinx.serialization.Serializable
@@ -62,7 +63,7 @@ internal class ListFiles(
 
     fun current(list: ExtraList): FilterList? = file(list).takeIf { it.exists() }?.let { rules("extra-${list.key}", list.kind, it) }
 
-    private fun rules(id: String, kind: com.levochkaa.openarc.engine.ContentBlockingRules.Kind, file: File) =
+    private fun rules(id: String, kind: Kind, file: File) =
         FilterList(id, kind, file.path, "${file.name} ${file.lastModified()} ${file.length()}")
 
     fun has(list: ExtraList): Boolean = file(list).exists()
@@ -71,10 +72,6 @@ internal class ListFiles(
         HostSet(HostsFile.hosts(adultFile.readBytes())).takeIf { !it.isEmpty }
     } catch (_: IOException) {
         null
-    }
-
-    fun delete(list: ExtraList) {
-        file(list).delete()
     }
 
     private fun file(list: ExtraList) = if (list == ExtraList.ADULT) adultFile else File(folder, "extra-${list.key}.txt")

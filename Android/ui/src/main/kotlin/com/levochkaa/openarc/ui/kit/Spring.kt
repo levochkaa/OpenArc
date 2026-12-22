@@ -125,8 +125,11 @@ class SpringValue(initial: Float = 0f, private val onChange: (Float) -> Unit) {
 }
 
 object Motion {
+    /** The person's own choice in Settings to have no motion, whatever the system says. */
+    var isReduced = false
+
     /** The system's animator duration scale; 0 is "remove animations". */
-    val scale: Float get() = SystemMotion.durationScale
+    val scale: Float get() = if (isReduced) 0f else SystemMotion.durationScale
 
     val isOn: Boolean get() = ValueAnimator.areAnimatorsEnabled() && scale > 0f
 

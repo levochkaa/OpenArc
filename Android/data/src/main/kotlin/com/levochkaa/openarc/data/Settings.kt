@@ -20,11 +20,18 @@ class Settings(context: Context) {
     val blockPopups = flag("BrowserMobileSettings.blockPopups", true)
     val httpsOnly = flag("BrowserMobileSettings.httpsOnly", true)
 
-    /** `cards` or `grid`; empty until chosen, when a large screen starts with the grid. */
-    val tabLayout = text("BrowserMobileSettings.tabLayout", "")
+    /** Whether the device has a tablet's screen; a foldable's counts once the app has started on it. */
+    val hasLargeScreen: Boolean = preferences.getBoolean(LARGE_SCREEN, false) ||
+        (context.resources.configuration.smallestScreenWidthDp >= 600).also { if (it) preferences.edit { putBoolean(LARGE_SCREEN, true) } }
 
-    /** Null follows the layout: on with cards, off with the grid. */
+    /** `cards` or `grid`. */
+    val tabLayout = text("BrowserMobileSettings.tabLayout", if (hasLargeScreen) "grid" else "cards")
+
+    /** Null until chosen; [movesRecent] is what counts. */
     val moveRecentToEnd = choice("BrowserMobileSettings.moveRecentToEnd")
+
+    /** Whether the switcher puts the tab opened last at the end: with cards, not with the grid. */
+    val movesRecent: Boolean get() = moveRecentToEnd.value ?: (tabLayout.value == "cards")
     val fullWidth = flag("BrowserMobileSettings.fullWidth", false)
     val desktopUnfolded = flag("BrowserMobileSettings.desktopUnfolded", false)
 
@@ -79,4 +86,8 @@ class Settings(context: Context) {
         Setting(preferences.getString(key, null)?.split('\n').orEmpty()) {
             preferences.edit { if (it.isEmpty()) remove(key) else putString(key, it.joinToString("\n")) }
         }
+
+    private companion object {
+        const val LARGE_SCREEN = "openarc.hasLargeScreen"
+    }
 }

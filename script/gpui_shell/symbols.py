@@ -27,6 +27,7 @@ OUT = ROOT / "Desktop/openarc-shell/assets/symbols"
 MAP = """
 airplane plane
 app.badge app-window
+app.badge.fill app-window
 apple.terminal terminal
 apps.iphone layout-grid
 archivebox archive
@@ -159,6 +160,7 @@ doc.text.magnifyingglass file-search
 doc.zipper file-zip
 dollarsign.arrow.circlepath currency-dollar
 dot.radiowaves.up.forward rss
+drop.fill droplet!
 dumbbell.fill barbell
 ellipsis dots
 ellipsis.bubble.fill message-dots!
@@ -174,9 +176,11 @@ externaldrive device-floppy
 eye.fill eye!
 eye.slash eye-off
 eye.slash.fill eye-off
+eyeglasses eyeglass
 eyes eye
 eyes.inverse eye
 face.smiling mood-smile
+figure.walk.motion walk
 film.fill movie
 flag.fill flag!
 flame.fill flame!
