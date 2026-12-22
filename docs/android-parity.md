@@ -44,7 +44,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | BR-25 | A page that opens a tab of its own flies into the tab stack: critically damped 0.25 s (vertical 0.18 s), over a card growing from 0.78 of the screen to full (0.42 s), the new page clearing out of black in 0.375 s. | `BrowserMobilePhoneViewController.swift` 2202-2264 | `ui/shell/Flights.kt` | apksim | done |
 | BR-26 | A tab opened in the background fans the stack's back card out from under the front one; the page stays. | `BrowserMobilePhoneViewController.swift` 396 | `ui/shell/TabStackView.kt` | — | partial |
 | BR-27 | Share: the sheet carries the page URL only, for `http` and `https` pages. On a compact window it morphs from the control that opened it, on a wide one it is a popover at that control. | `BrowserMobilePhoneViewController.swift` 329-333, 3581-3598 | `ui/shell/PageMenus.kt` | apksim: the intent; the share sheet is the system's | partial |
-| BR-28 | Copy Link puts the URL on the clipboard, gives a success haptic, closes the menu and shows the toast "Copied URL" above the bar. | `BrowserMobilePhoneViewController.swift` 1750-1758 | `ui/shell/PageMenus.kt`, `ui/shell/Toasts.kt` | — | partial |
+| BR-28 | Copy Link puts the URL on the clipboard, gives a success haptic, closes the menu and shows the toast "Copied URL" above the bar. | `BrowserMobilePhoneViewController.swift` 1750-1758 | `ui/shell/PageMenus.kt`, `ui/shell/Toasts.kt`, `PageCommands.kt` | apksim | done |
 | BR-29 | Find in Page works only in browsing mode on an eligible page and closes when the window goes inactive or any panel, search or the switcher opens. | `BrowserMobilePhoneViewController.swift` 3325-3328, 3456-3459 | `ui/shell/BrowserWindow.kt`, `ui/search/FindBar.kt` | apksim, gallery | done |
 | BR-30 | Shortcut Ctrl+F (Cmd+F): Find in Page, taking priority over the system's own handling. | `BrowserMobilePhoneViewController.swift` 46-53 | `ui/shell/BrowserWindow.kt` | apksim, gallery | done |
 | BR-31 | Shortcut Ctrl+L (Cmd+L): opens search with the current address, replacing the page. | `BrowserMobilePhoneViewController.swift` 54-57, 3393-3397 | `ui/shell/BrowserWindow.kt` | apksim, gallery | done |
@@ -95,8 +95,8 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | BR-76 | The browser opens http and https addresses and `about:blank`. Any other address shows "This address is not supported. Enter an http or https address." | `BrowserWebKitEngine.swift` 417-435, 1417-1424 | — | — | todo |
 | BR-77 | A page that opens a window (`window.open`, `target=_blank`) gets a tab with the opener kept. Closing itself closes the tab without archiving. | `BrowserWebKitEngine.swift` 925-939, 2042-2063; `BrowserMobileWorkspace.swift` 1187-1229, 1268-1278 | `ui/shell/BrowserWindow.kt`, `BrowserWorkspace.kt` | unit test, apksim | done |
 | BR-78 | With Pop-ups blocking on, pages may open windows only from a tap. | `BrowserWebKitEngine.swift` 331-341, 1340-1341 | — | — | todo |
-| BR-79 | Find on Page opens with the last searched text, shared by regular tabs. Text searched in a private tab is not kept. | `BrowserWebKitEngine.swift` 797-834, 1156-1160 | — | — | todo |
-| BR-80 | Find on Page is off while the page loads, on an error, or under a page dialog. It closes on a tab change and on navigation, but not on a jump within the page. | `BrowserWebKitEngine.swift` 784-793, 1430-1436 | — | — | todo |
+| BR-79 | Find on Page opens with the last searched text, shared by regular tabs. Text searched in a private tab is not kept. | `BrowserWebKitEngine.swift` 797-834, 1156-1160 | `FindBar.kt` | apksim | partial |
+| BR-80 | Find on Page is off while the page loads, on an error, or under a page dialog. It closes on a tab change and on navigation, but not on a jump within the page. | `BrowserWebKitEngine.swift` 784-793, 1430-1436 | `FindBar.kt` | apksim | partial |
 | BR-81 | Page Zoom scales the text, not the layout, and lasts while the tab stays loaded, across its navigations. | `BrowserWebKitEngine.swift` 641-651, 1187-1196 | — | — | todo |
 | BR-82 | Desktop sites send a macOS Safari user agent, mobile ones an iPhone Safari one with the system's version. Android sends Chrome's. | `BrowserWebKitEngine.swift` 1639-1655, 1705-1723 | — | — | todo |
 | BR-83 | The tab remembers its desktop or mobile choice while open. Switching reloads from the network. | `BrowserWebKitEngine.swift` 653-661, 1667-1685 | `WebPage.kt`, `ui/search/PageCommands.kt` | — | partial |
@@ -119,39 +119,39 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | PM-03 | Drag the menu down to close: more than 80 pt or faster than 500 pt/s. Dragged up it gives with a rubber band, never past the safe area. Otherwise it springs back in 0.32 s. | `BrowserMobilePhoneViewController.swift` 3937-3998, 4271-4279 | — | — | todo |
 | PM-04 | A menu taller than the screen (landscape) keeps its top at the safe area and lets the last rows go below the edge. | `BrowserMobilePhoneViewController.swift` 346-351 | — | — | todo |
 | PM-05 | The tab stack and chevron ride the menu's top edge as copies and fade in 0.12 s. | `BrowserMobilePhoneViewController.swift` 1375-1399 | — | — | todo |
-| PM-06 | Back button in the address row, off when there is no history. The menu stays open. | `BrowserMobilePhoneViewController.swift` 1576, 1667 | — | — | todo |
-| PM-07 | Forward button in the address row, off when there is nothing ahead. The menu stays open. | `BrowserMobilePhoneViewController.swift` 1577, 1667 | — | — | todo |
-| PM-08 | Reload button: stops an active load, reloads an idle page. Off for a chat and a blank tab. | `BrowserMobilePhoneViewController.swift` 1578, 1668-1669 | — | — | todo |
-| PM-09 | Copy Link button, enabled for `http` and `https` pages only. | `BrowserMobilePhoneViewController.swift` 1579, 1668 | — | — | todo |
-| PM-10 | The address capsule shows the host without `www.` plus a non-default port; other schemes show the whole address; a chat shows "OpenArc Chat". | `BrowserMobilePhoneViewController.swift` 600-611, 1662-1665 | — | — | todo |
-| PM-11 | An `http` page shows "Not Secure" before the host. | `BrowserMobilePhoneViewController.swift` 1666 | — | — | todo |
-| PM-12 | Tapping the address turns the menu into search in place: the menu fades out in 0.15 s, search fades in over 0.1 s with the full address filled in, and the page stays full screen under the menu's dimming. | `BrowserMobilePhoneViewController.swift` 1511-1568 | — | — | todo |
-| PM-13 | Tile Find on Page: closes the menu and opens the find bar with the keyboard. Enabled on web pages. | `BrowserMobilePhoneViewController.swift` 1623-1630 | — | — | todo |
-| PM-14 | Tile Reader Mode, or Hide Reader Mode while reading: toggles and closes the menu. Enabled on web pages. | `BrowserMobilePhoneViewController.swift` 1632-1643 | — | — | todo |
-| PM-15 | Tile Pin: a tap opens a menu of places to pin the page to. Off for private tabs, non-web pages and when there are no Spaces. The mobile tab stays open. | `BrowserMobilePhoneViewController.swift` 1644-1651, 1804-1814; `BrowserMobilePagePanel.swift` 400-409 | — | — | todo |
-| PM-16 | Tile Unpin replaces Pin when the Space the Spaces sheet shows already has this address pinned. A plain tap removes the pinned copy; there is no menu. | `BrowserMobilePhoneViewController.swift` 1621, 1808-1809 | — | — | todo |
-| PM-17 | Pin menu, first item: Favorite in App. | `BrowserMobilePhoneViewController.swift` 1771-1775 | — | — | todo |
-| PM-18 | Pin menu, section "Pin to Space:" lists every Space by name and icon. | `BrowserMobilePhoneViewController.swift` 1776-1786 | — | — | todo |
-| PM-19 | Pin menu, submenu "Pin to Folder…" lists the folders of the Space the Spaces sheet shows; it is absent when there are none. | `BrowserMobilePhoneViewController.swift` 1787-1800 | — | — | todo |
-| PM-20 | Tile Share: the share sheet rises over the menu; the menu closes when the sheet is done. | `BrowserMobilePhoneViewController.swift` 1652-1660 | — | — | todo |
-| PM-21 | Display Options opens and closes in place on a critically damped 0.25 s spring, the panel growing upward. Shown for web pages only. | `BrowserMobilePhoneViewController.swift` 1671-1681, 1722-1739 | — | — | todo |
-| PM-22 | Page Zoom has 11 steps: 50, 75, 85, 100, 115, 125, 150, 175, 200, 250, 300 percent. The buttons turn off at the ends. | `BrowserMobilePhoneViewController.swift` 21-22, 613-617, 1672-1674, 1741-1748 | — | — | todo |
-| PM-23 | Request Desktop Site or Request Mobile Site: toggles for the tab and closes the menu. | `BrowserMobilePhoneViewController.swift` 1583-1587 | — | — | todo |
-| PM-24 | Site Settings row, shown when the page has a web host. | `BrowserMobilePhoneViewController.swift` 1608, 1682, 1695-1720 | — | — | todo |
-| PM-25 | Extensions row opens the extensions' actions for the page. Its Manage button closes the menu and opens Settings on Extensions. | `BrowserMobilePhoneViewController.swift` 1686-1693 | — | — | todo |
-| PM-26 | Summarize row closes the menu and opens the summary over the page. | `BrowserMobilePhoneViewController.swift` 1588-1599 | — | — | todo |
-| PM-27 | Translate row closes the menu and translates in place. | `BrowserMobilePhoneViewController.swift` 1600-1602 | — | — | todo |
-| PM-28 | Layout: address row 48 pt, tiles 80, option rows 49, 16 pt margins, column at most 601 wide and centered. | `BrowserMobilePagePanel.swift` 37-46 | — | — | todo |
-| PM-29 | Display Options is closed by default; the app remembers whether it was left open. | `BrowserMobilePagePanel.swift` 50, 71, 589-608 | — | — | todo |
-| PM-30 | Display Options order: Translate, Reader Mode, Page Zoom, Request Desktop or Mobile Site. | `BrowserMobilePagePanel.swift` 126-133 | — | — | todo |
-| PM-31 | The second card holds Summarize, Site Settings and Extensions. | `BrowserMobilePagePanel.swift` 109-114, 177-202 | — | — | todo |
-| PM-32 | With no address the capsule shows "Search or enter address". | `BrowserMobilePagePanel.swift` 337-342 | — | — | todo |
-| PM-33 | "Not Secure - " is 16 pt gray before a 17 pt medium host. A long host loses its start under a 16 pt fade; the warning always stays whole. | `BrowserMobilePagePanel.swift` 161-171, 489-515 | — | — | todo |
-| PM-34 | While the page loads Reload turns into a cross labeled Stop Loading. | `BrowserMobilePagePanel.swift` 355-358 | — | — | todo |
-| PM-35 | Disabled tiles and rows draw at 0.45 opacity, Display Options too on a non-web page. | `BrowserMobilePagePanel.swift` 396-397, 453-454, 483-486 | — | — | todo |
-| PM-36 | A pressed tile shrinks to 0.95 with its title in 0.07 s and gets 6 percent lighter; rows light up at once. | `BrowserMobilePagePanel.swift` 412-427, 645-649, 662-665 | — | — | todo |
-| PM-37 | On a translated page Translate reads View Original Site; in the reader Reader Mode reads Hide Reader Mode. | `BrowserMobilePagePanel.swift` 126-133 | — | — | todo |
-| PM-38 | The address capsule morphs from the bar with a small overshoot (keyframes at 0.30, 0.52 and 0.07). | `BrowserMobilePagePanel.swift` 300-320 | — | — | todo |
+| PM-06 | Back button in the address row, off when there is no history. The menu stays open. | `BrowserMobilePhoneViewController.swift` 1576, 1667 | `PagePanel.kt` | apksim | partial |
+| PM-07 | Forward button in the address row, off when there is nothing ahead. The menu stays open. | `BrowserMobilePhoneViewController.swift` 1577, 1667 | `PagePanel.kt` | apksim | partial |
+| PM-08 | Reload button: stops an active load, reloads an idle page. Off for a chat and a blank tab. | `BrowserMobilePhoneViewController.swift` 1578, 1668-1669 | `PagePanel.kt` | apksim | partial |
+| PM-09 | Copy Link button, enabled for `http` and `https` pages only. | `BrowserMobilePhoneViewController.swift` 1579, 1668 | `PageCommands.kt` | apksim | done |
+| PM-10 | The address capsule shows the host without `www.` plus a non-default port; other schemes show the whole address; a chat shows "OpenArc Chat". | `BrowserMobilePhoneViewController.swift` 600-611, 1662-1665 | `PagePanel.kt` | apksim | partial |
+| PM-11 | An `http` page shows "Not Secure" before the host. | `BrowserMobilePhoneViewController.swift` 1666 | `PagePanel.kt` | apksim | partial |
+| PM-12 | Tapping the address turns the menu into search in place: the menu fades out in 0.15 s, search fades in over 0.1 s with the full address filled in, and the page stays full screen under the menu's dimming. | `BrowserMobilePhoneViewController.swift` 1511-1568 | `PagePanel.kt`, `SearchPanel.kt` | apksim | done |
+| PM-13 | Tile Find on Page: closes the menu and opens the find bar with the keyboard. Enabled on web pages. | `BrowserMobilePhoneViewController.swift` 1623-1630 | `PageCommands.kt`, `FindBar.kt` | apksim | done |
+| PM-14 | Tile Reader Mode, or Hide Reader Mode while reading: toggles and closes the menu. Enabled on web pages. | `BrowserMobilePhoneViewController.swift` 1632-1643 | `PageCommands.kt` | apksim | done |
+| PM-15 | Tile Pin: a tap opens a menu of places to pin the page to. Off for private tabs, non-web pages and when there are no Spaces. The mobile tab stays open. | `BrowserMobilePhoneViewController.swift` 1644-1651, 1804-1814; `BrowserMobilePagePanel.swift` 400-409 | `PageCommands.kt` | apksim | done |
+| PM-16 | Tile Unpin replaces Pin when the Space the Spaces sheet shows already has this address pinned. A plain tap removes the pinned copy; there is no menu. | `BrowserMobilePhoneViewController.swift` 1621, 1808-1809 | `PageCommands.kt` | apksim | done |
+| PM-17 | Pin menu, first item: Favorite in App. | `BrowserMobilePhoneViewController.swift` 1771-1775 | `PageCommands.kt` | apksim | partial |
+| PM-18 | Pin menu, section "Pin to Space:" lists every Space by name and icon. | `BrowserMobilePhoneViewController.swift` 1776-1786 | `PageCommands.kt` | apksim | done |
+| PM-19 | Pin menu, submenu "Pin to Folder…" lists the folders of the Space the Spaces sheet shows; it is absent when there are none. | `BrowserMobilePhoneViewController.swift` 1787-1800 | `PageCommands.kt` | apksim | partial |
+| PM-20 | Tile Share: the share sheet rises over the menu; the menu closes when the sheet is done. | `BrowserMobilePhoneViewController.swift` 1652-1660 | `PageCommands.kt` | apksim | partial |
+| PM-21 | Display Options opens and closes in place on a critically damped 0.25 s spring, the panel growing upward. Shown for web pages only. | `BrowserMobilePhoneViewController.swift` 1671-1681, 1722-1739 | `PagePanel.kt` | apksim | done |
+| PM-22 | Page Zoom has 11 steps: 50, 75, 85, 100, 115, 125, 150, 175, 200, 250, 300 percent. The buttons turn off at the ends. | `BrowserMobilePhoneViewController.swift` 21-22, 613-617, 1672-1674, 1741-1748 | `PagePanel.kt`, `PageCommands.kt` | apksim, unit test | done |
+| PM-23 | Request Desktop Site or Request Mobile Site: toggles for the tab and closes the menu. | `BrowserMobilePhoneViewController.swift` 1583-1587 | `PageCommands.kt` | apksim | done |
+| PM-24 | Site Settings row, shown when the page has a web host. | `BrowserMobilePhoneViewController.swift` 1608, 1682, 1695-1720 | `PagePanel.kt` | apksim | partial |
+| PM-25 | Extensions row opens the extensions' actions for the page. Its Manage button closes the menu and opens Settings on Extensions. | `BrowserMobilePhoneViewController.swift` 1686-1693 | `PagePanel.kt` | apksim | partial |
+| PM-26 | Summarize row closes the menu and opens the summary over the page. | `BrowserMobilePhoneViewController.swift` 1588-1599 | `PagePanel.kt` | apksim | partial |
+| PM-27 | Translate row closes the menu and translates in place. | `BrowserMobilePhoneViewController.swift` 1600-1602 | `PageCommands.kt` | apksim | partial |
+| PM-28 | Layout: address row 48 pt, tiles 80, option rows 49, 16 pt margins, column at most 601 wide and centered. | `BrowserMobilePagePanel.swift` 37-46 | `PagePanel.kt` | apksim | done |
+| PM-29 | Display Options is closed by default; the app remembers whether it was left open. | `BrowserMobilePagePanel.swift` 50, 71, 589-608 | `PagePanel.kt` | apksim | done |
+| PM-30 | Display Options order: Translate, Reader Mode, Page Zoom, Request Desktop or Mobile Site. | `BrowserMobilePagePanel.swift` 126-133 | `PagePanel.kt` | apksim | done |
+| PM-31 | The second card holds Summarize, Site Settings and Extensions. | `BrowserMobilePagePanel.swift` 109-114, 177-202 | `PagePanel.kt` | apksim | done |
+| PM-32 | With no address the capsule shows "Search or enter address". | `BrowserMobilePagePanel.swift` 337-342 | `PagePanel.kt` | apksim | partial |
+| PM-33 | "Not Secure - " is 16 pt gray before a 17 pt medium host. A long host loses its start under a 16 pt fade; the warning always stays whole. | `BrowserMobilePagePanel.swift` 161-171, 489-515 | `PagePanel.kt` | apksim | partial |
+| PM-34 | While the page loads Reload turns into a cross labeled Stop Loading. | `BrowserMobilePagePanel.swift` 355-358 | `PagePanel.kt` | apksim | partial |
+| PM-35 | Disabled tiles and rows draw at 0.45 opacity, Display Options too on a non-web page. | `BrowserMobilePagePanel.swift` 396-397, 453-454, 483-486 | `PagePanel.kt` | apksim | done |
+| PM-36 | A pressed tile shrinks to 0.95 with its title in 0.07 s and gets 6 percent lighter; rows light up at once. | `BrowserMobilePagePanel.swift` 412-427, 645-649, 662-665 | `PagePanel.kt` | apksim | partial |
+| PM-37 | On a translated page Translate reads View Original Site; in the reader Reader Mode reads Hide Reader Mode. | `BrowserMobilePagePanel.swift` 126-133 | `PageCommands.kt` | apksim | partial |
+| PM-38 | The address capsule morphs from the bar with a small overshoot (keyframes at 0.30, 0.52 and 0.07). | `BrowserMobilePagePanel.swift` 300-320 | `PagePanel.kt`, `BarCapsule.kt` | apksim | partial |
 
 ## Search
 
@@ -168,49 +168,49 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | SE-09 | A lifted panel shows more rows: its list always reaches down to the keyboard. | `BrowserMobilePhoneViewController.swift` 2132-2139 | — | — | todo |
 | SE-10 | Search closes when the field loses focus and the keyboard goes while the app is in front and nothing covers it. With a hardware keyboard it stays, at the bottom of the window. | `BrowserMobilePhoneViewController.swift` 2005-2022 | — | — | todo |
 | SE-11 | On return to the app with search open, the field takes focus again. | `BrowserMobilePhoneViewController.swift` 3441-3448 | — | — | todo |
-| SE-12 | Text typed for a new tab is kept and comes back selected the next time search opens for a new tab, until the app goes to the background. | `BrowserMobilePhoneViewController.swift` 243-245, 1874, 2414-2420, 3450-3454 | — | — | todo |
+| SE-12 | Text typed for a new tab is kept and comes back selected the next time search opens for a new tab, until the app goes to the background. | `BrowserMobilePhoneViewController.swift` 243-245, 1874, 2414-2420, 3450-3454 | `SearchPanel.kt` | apksim | done |
 | SE-13 | Submitting from the page's address loads in the current tab, unless the search is private and the tab is not (or the reverse): then it opens a new tab. | `BrowserMobilePhoneViewController.swift` 2178-2195 | — | — | todo |
 | SE-14 | New tab from search: keyboard goes at once, the panel flies up 400 pt in 0.24 s, the screen darkens to 0.7 in 0.17 s, the page rises 106 pt on a 0.7 s spring, the bar comes up 0.53 s later in 0.1 s. | `BrowserMobilePhoneViewController.swift` 2197-2201, 2266-2349 | — | — | todo |
-| SE-15 | Suggestion candidates: the current tab first, then open tabs from the top of the stack, then Favorites and pinned tabs of all Spaces not already open. Private tabs, blank pages and removed suggestions are left out. | `BrowserMobilePhoneViewController.swift` 2141-2164 | `BrowserWorkspace.kt`, `SearchSuggestions.kt` | unit test | partial |
-| SE-16 | A tab candidate shows where it is: "Tab", "Favorites in Space", "Pinned in Space" or "Today in Space". | `BrowserMobilePhoneViewController.swift` 2166-2176 | `BrowserWorkspace.kt` | unit test | partial |
-| SE-17 | Choosing a tab suggestion switches to the open tab, or opens the Space tab's address as a mobile tab. | `BrowserMobilePhoneViewController.swift` 2422-2437 | `BrowserWorkspace.kt` | unit test | partial |
-| SE-18 | Removing a suggestion hides that page from suggestions for good and refreshes the list. | `BrowserMobilePhoneViewController.swift` 1862-1866 | — | — | todo |
-| SE-19 | A dictation error shows as a toast over the search panel. | `BrowserMobilePhoneViewController.swift` 1870-1873 | `ui/ai/DictationButton.kt`, `ui/search/SearchField.kt` | apksim | done |
+| SE-15 | Suggestion candidates: the current tab first, then open tabs from the top of the stack, then Favorites and pinned tabs of all Spaces not already open. Private tabs, blank pages and removed suggestions are left out. | `BrowserMobilePhoneViewController.swift` 2141-2164 | `BrowserWorkspace.kt`, `SearchSuggestions.kt`, `BrowserWorkspace.kt`, `SearchList.kt` | apksim, unit test | done |
+| SE-16 | A tab candidate shows where it is: "Tab", "Favorites in Space", "Pinned in Space" or "Today in Space". | `BrowserMobilePhoneViewController.swift` 2166-2176 | `BrowserWorkspace.kt`, `SearchList.kt` | apksim, unit test | done |
+| SE-17 | Choosing a tab suggestion switches to the open tab, or opens the Space tab's address as a mobile tab. | `BrowserMobilePhoneViewController.swift` 2422-2437 | `BrowserWorkspace.kt`, `SearchPanel.kt` | apksim, unit test | partial |
+| SE-18 | Removing a suggestion hides that page from suggestions for good and refreshes the list. | `BrowserMobilePhoneViewController.swift` 1862-1866 | `SearchPanel.kt` | apksim | done |
+| SE-19 | A dictation error shows as a toast over the search panel. | `BrowserMobilePhoneViewController.swift` 1870-1873 | `ui/ai/DictationButton.kt`, `ui/search/SearchField.kt`, `SearchPanel.kt` | — | partial |
 | SE-20 | Auto-open: a cold launch opens search over the last tab when Auto-Open Keyboard is on (default), and always when there is no page. Not after a link from another app or a widget link. | `BrowserMobilePhoneViewController.swift` 686-699 | — | — | todo |
-| SE-21 | Asking the AI from search needs a ChatGPT sign-in; without it the sign-in sheet opens and the question continues after it. | `BrowserMobilePhoneViewController.swift` 2353-2367 | `ui/ai/AiSetup.kt`, `ui/ai/AiProvidersScreen.kt` | apksim: the choice of a model opens; no sign-in was made | partial |
-| SE-22 | The field is 46 pt high, 17 from the panel's top, at most 492 wide. | `BrowserMobileSearchPanel.swift` 168-182 | — | — | todo |
-| SE-23 | Suggestion rows are 56 pt high, 44 in a short window; icon 20, title 17 pt, subtitle 13. | `BrowserMobileSearchPanel.swift` 174-176, 315-317 | — | — | todo |
-| SE-24 | The field shows "Search…", uses a web search keyboard and turns autocorrect, capitals, smart quotes and spelling off. Go is off while it is empty. | `BrowserMobileSearchPanel.swift` 330-354 | — | — | todo |
-| SE-25 | Opening search over an address selects all of its text. | `BrowserMobileSearchPanel.swift` 563-568 | — | — | todo |
-| SE-26 | Clear button: takes the place of the microphone and the Incognito eyes as soon as there is text. | `BrowserMobileSearchPanel.swift` 741-749, 795-810, 1018-1024 | — | — | todo |
-| SE-27 | Microphone in the field starts and stops dictation; it is red while listening and the words go after what was typed. | `BrowserMobileSearchPanel.swift` 729, 1026-1038 | `ui/ai/DictationButton.kt`, `ui/search/SearchField.kt` | apksim, gallery with a scripted voice | partial |
-| SE-28 | Dictation takes the keyboard's current language and stops when the app goes to the background. | `BrowserMobileSearchPanel.swift` 403-405, 1037 | `ui/ai/Microphone.kt`, `ui/ai/DictationButton.kt` | — | partial |
-| SE-29 | In a suggested search the part already typed is dimmed to 0.5. | `BrowserMobileSearchPanel.swift` 108-126 | — | — | todo |
-| SE-30 | Wheel: suggestions scroll through the field. Each row that reaches it puts its text there with a selection tick, the list settles on a row, and scrolling back to the top restores what was typed. | `BrowserMobileSearchPanel.swift` 269-280, 844-930, 1045-1051 | — | — | todo |
-| SE-31 | Editing text the wheel put in the field makes it the typed text. | `BrowserMobileSearchPanel.swift` 604-648, 1045-1051 | — | — | todo |
-| SE-32 | Go on an unedited tab row switches to that tab. | `BrowserMobileSearchPanel.swift` 585-590 | — | — | todo |
-| SE-33 | A tab row puts its address without the scheme in the field. | `BrowserMobileSearchPanel.swift` 493-506 | — | — | todo |
-| SE-34 | Holding a suggested search gives a light haptic and fills the field with it to go on typing. | `BrowserMobileSearchPanel.swift` 386-389, 945-962 | — | — | todo |
-| SE-35 | Long press on a tab suggestion opens a menu titled with its address: Remove Suggestion. | `BrowserMobileSearchPanel.swift` 676-691 | — | — | todo |
-| SE-36 | The first search row has a pill "Ask {assistant}": tapping that row asks the AI while Go searches the web. | `BrowserMobileSearchPanel.swift` 110-141, 300-302, 594-600, 970-982 | — | — | todo |
-| SE-37 | With Ask AI First on, Go asks the AI, the first row names the search engine and searches the web, and the other search rows ask the AI. | `BrowserMobileSearchPanel.swift` 594-600, 659-669, 970-982 | — | — | todo |
-| SE-38 | Site search: typing a site's shortcut, or 2 or more letters of its name, puts "Search {site}" first with "Tap or press space twice". | `BrowserMobileSearchPanel.swift` 186-191, 984-986, 1053-1059 | — | — | todo |
-| SE-39 | Site search is accepted by a tap, the Tab key or two spaces; a ". " the keyboard makes of two spaces counts. | `BrowserMobileSearchPanel.swift` 984-986, 1053-1059 | — | — | todo |
-| SE-40 | A chosen site shows as a colored chip "Name ×". A tap on it, or Delete in an empty field, removes it. The chip springs in 0.32 s with 0.15 bounce, or at once with Reduce Motion. | `BrowserMobileSearchPanel.swift` 712-723, 988-1016 | — | — | todo |
-| SE-41 | Search engine suggestions are asked only when the engine is Google, outside Incognito and site search, and with Ask AI First off. | `BrowserMobileSearchPanel.swift` 1067-1081 | — | — | todo |
-| SE-42 | The address completes inline only while typing forward at the end of the text, never after Delete or during input method composition. | `BrowserMobileSearchPanel.swift` 1064-1096 | — | — | todo |
-| SE-43 | Go does nothing during input method composition. | `BrowserMobileSearchPanel.swift` 579-583 | — | — | todo |
-| SE-44 | Dragging the list pulls the keyboard down with the finger. | `BrowserMobileSearchPanel.swift` 367-371, 609-655 | — | — | todo |
-| SE-45 | A pressed row gets a plate inset 10 by 2 pt with 12 pt corners. | `BrowserMobileSearchPanel.swift` 15-38 | — | — | todo |
-| SE-46 | An empty field lists the tabs, most recent first, at most 8; tabs on one page are listed once whatever their scheme, `www.` or fragment. | `BrowserMobileSearchSuggestions.swift` 7-9, 44-53 | — | — | todo |
-| SE-47 | Typed text lists, in order: the site it completes to (or itself when it looks like an address), a web search, matching tabs by title or address, engine suggestions. At most 8 rows, and at most 3 tabs when there are engine suggestions. | `BrowserMobileSearchSuggestions.swift` 7-9, 44-53 | — | — | todo |
-| SE-48 | The completed site row is titled with the name before the top-level domain, capitalized. | `BrowserMobileSearchSuggestions.swift` 44-53 | — | — | todo |
-| SE-49 | A site search shows its one row only. | `BrowserMobileSearchSuggestions.swift` 54-70 | — | — | todo |
-| SE-50 | The Ask AI pill shows only when the first row is a web search. | `BrowserMobileSearchSuggestions.swift` 89-94 | — | — | todo |
-| SE-51 | The last 500 removed suggestions are kept and also never complete inline. | `BrowserMobileSearchSuggestions.swift` 118-131 | — | — | todo |
-| SE-52 | Search engine suggestions wait 80 ms after the last key; a newer query cancels the older one; at most 8 come back. | `BrowserMobileWebSuggestions.swift` 7-12, 46-72 | — | — | todo |
-| SE-53 | Inline completion sits on a blue plate without a caret. The next key replaces it, Delete removes only it, Go, a tap or moving the caret accepts it, paste replaces it. | `BrowserMobileCompletingField.swift` 5-27, 70-136, 167-209 | — | — | todo |
-| SE-54 | Site search catalog: custom sites first, then the built-in ones by name, minus the hidden ones. | `BrowserMobileSiteSearch.swift` 6-84 | `SiteSearches.kt` | unit test | partial |
+| SE-21 | Asking the AI from search needs a ChatGPT sign-in; without it the sign-in sheet opens and the question continues after it. | `BrowserMobilePhoneViewController.swift` 2353-2367 | `ui/ai/AiSetup.kt`, `ui/ai/AiProvidersScreen.kt`, `SearchPanel.kt` | — | partial |
+| SE-22 | The field is 46 pt high, 17 from the panel's top, at most 492 wide. | `BrowserMobileSearchPanel.swift` 168-182 | `SearchField.kt` | apksim | done |
+| SE-23 | Suggestion rows are 56 pt high, 44 in a short window; icon 20, title 17 pt, subtitle 13. | `BrowserMobileSearchPanel.swift` 174-176, 315-317 | `SuggestionList.kt` | apksim | done |
+| SE-24 | The field shows "Search…", uses a web search keyboard and turns autocorrect, capitals, smart quotes and spelling off. Go is off while it is empty. | `BrowserMobileSearchPanel.swift` 330-354 | `AddressField.kt` | apksim | done |
+| SE-25 | Opening search over an address selects all of its text. | `BrowserMobileSearchPanel.swift` 563-568 | `AddressField.kt` | apksim | done |
+| SE-26 | Clear button: takes the place of the microphone and the Incognito eyes as soon as there is text. | `BrowserMobileSearchPanel.swift` 741-749, 795-810, 1018-1024 | `SearchField.kt` | apksim | done |
+| SE-27 | Microphone in the field starts and stops dictation; it is red while listening and the words go after what was typed. | `BrowserMobileSearchPanel.swift` 729, 1026-1038 | `ui/ai/DictationButton.kt`, `ui/search/SearchField.kt`, `SearchField.kt`, `DictationButton.kt` | — | partial |
+| SE-28 | Dictation takes the keyboard's current language and stops when the app goes to the background. | `BrowserMobileSearchPanel.swift` 403-405, 1037 | `ui/ai/Microphone.kt`, `ui/ai/DictationButton.kt`, `SearchField.kt`, `DictationButton.kt` | — | partial |
+| SE-29 | In a suggested search the part already typed is dimmed to 0.5. | `BrowserMobileSearchPanel.swift` 108-126 | `SuggestionList.kt` | apksim | done |
+| SE-30 | Wheel: suggestions scroll through the field. Each row that reaches it puts its text there with a selection tick, the list settles on a row, and scrolling back to the top restores what was typed. | `BrowserMobileSearchPanel.swift` 269-280, 844-930, 1045-1051 | `SearchPanel.kt`, `SuggestionList.kt` | apksim, unit test | partial |
+| SE-31 | Editing text the wheel put in the field makes it the typed text. | `BrowserMobileSearchPanel.swift` 604-648, 1045-1051 | `SearchPanel.kt` | — | partial |
+| SE-32 | Go on an unedited tab row switches to that tab. | `BrowserMobileSearchPanel.swift` 585-590 | `SearchPanel.kt` | — | partial |
+| SE-33 | A tab row puts its address without the scheme in the field. | `BrowserMobileSearchPanel.swift` 493-506 | `SearchPanel.kt` | apksim | done |
+| SE-34 | Holding a suggested search gives a light haptic and fills the field with it to go on typing. | `BrowserMobileSearchPanel.swift` 386-389, 945-962 | `SearchPanel.kt` | apksim | done |
+| SE-35 | Long press on a tab suggestion opens a menu titled with its address: Remove Suggestion. | `BrowserMobileSearchPanel.swift` 676-691 | `SearchPanel.kt` | apksim | done |
+| SE-36 | The first search row has a pill "Ask {assistant}": tapping that row asks the AI while Go searches the web. | `BrowserMobileSearchPanel.swift` 110-141, 300-302, 594-600, 970-982 | `SearchPanel.kt`, `SearchList.kt` | apksim, unit test | partial |
+| SE-37 | With Ask AI First on, Go asks the AI, the first row names the search engine and searches the web, and the other search rows ask the AI. | `BrowserMobileSearchPanel.swift` 594-600, 659-669, 970-982 | `SearchPanel.kt` | — | partial |
+| SE-38 | Site search: typing a site's shortcut, or 2 or more letters of its name, puts "Search {site}" first with "Tap or press space twice". | `BrowserMobileSearchPanel.swift` 186-191, 984-986, 1053-1059 | `SearchList.kt` | apksim, unit test | done |
+| SE-39 | Site search is accepted by a tap, the Tab key or two spaces; a ". " the keyboard makes of two spaces counts. | `BrowserMobileSearchPanel.swift` 984-986, 1053-1059 | `SearchPanel.kt` | apksim | partial |
+| SE-40 | A chosen site shows as a colored chip "Name ×". A tap on it, or Delete in an empty field, removes it. The chip springs in 0.32 s with 0.15 bounce, or at once with Reduce Motion. | `BrowserMobileSearchPanel.swift` 712-723, 988-1016 | `SearchField.kt` | apksim | partial |
+| SE-41 | Search engine suggestions are asked only when the engine is Google, outside Incognito and site search, and with Ask AI First off. | `BrowserMobileSearchPanel.swift` 1067-1081 | `SearchPanel.kt` | apksim | partial |
+| SE-42 | The address completes inline only while typing forward at the end of the text, never after Delete or during input method composition. | `BrowserMobileSearchPanel.swift` 1064-1096 | `AddressField.kt` | apksim | done |
+| SE-43 | Go does nothing during input method composition. | `BrowserMobileSearchPanel.swift` 579-583 | `AddressField.kt` | apksim | done |
+| SE-44 | Dragging the list pulls the keyboard down with the finger. | `BrowserMobileSearchPanel.swift` 367-371, 609-655 | `SuggestionList.kt` | — | partial |
+| SE-45 | A pressed row gets a plate inset 10 by 2 pt with 12 pt corners. | `BrowserMobileSearchPanel.swift` 15-38 | `SuggestionList.kt` | — | partial |
+| SE-46 | An empty field lists the tabs, most recent first, at most 8; tabs on one page are listed once whatever their scheme, `www.` or fragment. | `BrowserMobileSearchSuggestions.swift` 7-9, 44-53 | `SearchList.kt` | apksim, unit test | done |
+| SE-47 | Typed text lists, in order: the site it completes to (or itself when it looks like an address), a web search, matching tabs by title or address, engine suggestions. At most 8 rows, and at most 3 tabs when there are engine suggestions. | `BrowserMobileSearchSuggestions.swift` 7-9, 44-53 | `SearchList.kt` | apksim, unit test | done |
+| SE-48 | The completed site row is titled with the name before the top-level domain, capitalized. | `BrowserMobileSearchSuggestions.swift` 44-53 | `SearchList.kt` | apksim, unit test | done |
+| SE-49 | A site search shows its one row only. | `BrowserMobileSearchSuggestions.swift` 54-70 | `SearchList.kt` | apksim, unit test | done |
+| SE-50 | The Ask AI pill shows only when the first row is a web search. | `BrowserMobileSearchSuggestions.swift` 89-94 | `SearchList.kt` | apksim, unit test | done |
+| SE-51 | The last 500 removed suggestions are kept and also never complete inline. | `BrowserMobileSearchSuggestions.swift` 118-131 | `SearchSuggestions.kt` | unit test | partial |
+| SE-52 | Search engine suggestions wait 80 ms after the last key; a newer query cancels the older one; at most 8 come back. | `BrowserMobileWebSuggestions.swift` 7-12, 46-72 | `WebSuggestions.kt` | apksim, unit test | done |
+| SE-53 | Inline completion sits on a blue plate without a caret. The next key replaces it, Delete removes only it, Go, a tap or moving the caret accepts it, paste replaces it. | `BrowserMobileCompletingField.swift` 5-27, 70-136, 167-209 | `AddressField.kt` | apksim, unit test | done |
+| SE-54 | Site search catalog: custom sites first, then the built-in ones by name, minus the hidden ones. | `BrowserMobileSiteSearch.swift` 6-84 | `SiteSearches.kt`, `SiteSearchScreen.kt` | apksim, unit test | done |
 
 ## Tab switcher
 
@@ -666,12 +666,12 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | ST-37 | Privacy Policy opens in a new tab. | `BrowserMobilePhoneSettingsViewController.swift` 754-761 | `SettingsScreen.kt` | — | partial |
 | ST-38 | Terms of Use opens in a new tab. | `BrowserMobilePhoneSettingsViewController.swift` 762-769 | `SettingsScreen.kt` | — | partial |
 | ST-39 | Open Source Licenses opens the credits page. | `BrowserMobilePhoneSettingsViewController.swift` 770-777, 1065-1067 | `LicensesScreen.kt` | apksim gallery, unit test | done |
-| ST-40 | Site Search page: a switch for the whole feature, on by default, with the note "Type a shortcut, then tap the site or press space twice." | `BrowserMobileSiteSearchViewController.swift` 46-52, 60-68 | — | — | todo |
-| ST-41 | Site Search: Restore Defaults brings the hidden built-in sites back. | `BrowserMobileSiteSearchViewController.swift` 70-74, 81-87 | — | — | todo |
-| ST-42 | Site Search: a filter field over both lists matches name and shortcut. | `BrowserMobileSiteSearchViewController.swift` 21-24, 171-177 | — | — | todo |
-| ST-43 | Site Search: Add opens a form with Name, Shortcut and URL with `%s`. Save stays off until the name is set, the shortcut is free and has no spaces, and the URL is usable. | `BrowserMobileSiteSearchViewController.swift` 88-139 | — | — | todo |
-| ST-44 | Site Search: a tap on a site edits it; editing a built-in one saves a custom copy. | `BrowserMobileSiteSearchViewController.swift` 88-121 | — | — | todo |
-| ST-45 | Site Search: swipe to delete removes a custom site and hides a built-in one. | `BrowserMobileSiteSearchViewController.swift` 141-160 | — | — | todo |
+| ST-40 | Site Search page: a switch for the whole feature, on by default, with the note "Type a shortcut, then tap the site or press space twice." | `BrowserMobileSiteSearchViewController.swift` 46-52, 60-68 | `SiteSearchScreen.kt` | apksim | done |
+| ST-41 | Site Search: Restore Defaults brings the hidden built-in sites back. | `BrowserMobileSiteSearchViewController.swift` 70-74, 81-87 | `SiteSearchScreen.kt` | apksim | partial |
+| ST-42 | Site Search: a filter field over both lists matches name and shortcut. | `BrowserMobileSiteSearchViewController.swift` 21-24, 171-177 | `SiteSearchScreen.kt` | apksim | done |
+| ST-43 | Site Search: Add opens a form with Name, Shortcut and URL with `%s`. Save stays off until the name is set, the shortcut is free and has no spaces, and the URL is usable. | `BrowserMobileSiteSearchViewController.swift` 88-139 | `SiteSearchScreen.kt` | apksim | done |
+| ST-44 | Site Search: a tap on a site edits it; editing a built-in one saves a custom copy. | `BrowserMobileSiteSearchViewController.swift` 88-121 | `SiteSearchScreen.kt` | apksim | partial |
+| ST-45 | Site Search: swipe to delete removes a custom site and hides a built-in one. | `BrowserMobileSiteSearchViewController.swift` 141-160 | `SiteSearchScreen.kt` | apksim | partial |
 | ST-46 | App icons: Original, Candy, Neon, Hologram, Sunset, Sticker, Monochrome, Hologram Monochrome, each with a light and a dark look. On Android they are activity aliases, and the launcher may take seconds to redraw. | `BrowserMobileAppIcon.swift` 8-50 | `AppIconScreen.kt` | apksim gallery | partial |
 | ST-47 | App Icon picker: a 236 pt sheet, a row of 64 pt icons to scroll, a ring and a check under the chosen one, a Close button. | `BrowserMobileAppIconViewController.swift` 92-159 | `AppIconScreen.kt` | apksim gallery | done |
 | ST-48 | Choosing an icon marks it at once; if the system refuses, the mark returns to the real one. The system shows its own confirmation. | `BrowserMobileAppIcon.swift` 58-70; `BrowserMobileAppIconViewController.swift` 161-173 | `AppIconScreen.kt` | apksim gallery | partial |
@@ -793,9 +793,9 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 
 | ID | Feature | iOS source | Android source | Checked | Status |
 | --- | --- | --- | --- | --- | --- |
-| PR-01 | Editing a private tab's address keeps search private. Search remembers the Incognito switch per window. | `BrowserMobilePhoneViewController.swift` 1867-1869 | `ui/shell/Panels.kt` | — | partial |
-| PR-02 | Eyes in the field switch the search to Incognito: the label slides out, the panel darkens by 0.57 and the microphone goes, stopping dictation. | `BrowserMobileSearchPanel.swift` 208-216, 390-395, 761-842 | — | — | todo |
-| PR-03 | In Incognito the suggestions give way to "You're browsing Incognito". No web suggestions are asked and there is no Ask AI. | `BrowserMobileSearchPanel.swift` 964-968, 1040-1043, 1067-1081 | — | — | todo |
+| PR-01 | Editing a private tab's address keeps search private. Search remembers the Incognito switch per window. | `BrowserMobilePhoneViewController.swift` 1867-1869 | `ui/shell/Panels.kt`, `SearchPanel.kt` | — | partial |
+| PR-02 | Eyes in the field switch the search to Incognito: the label slides out, the panel darkens by 0.57 and the microphone goes, stopping dictation. | `BrowserMobileSearchPanel.swift` 208-216, 390-395, 761-842 | `SearchField.kt`, `SearchPanel.kt` | apksim | done |
+| PR-03 | In Incognito the suggestions give way to "You're browsing Incognito". No web suggestions are asked and there is no Ask AI. | `BrowserMobileSearchPanel.swift` 964-968, 1040-1043, 1067-1081 | `SearchField.kt`, `SearchPanel.kt` | apksim | done |
 | PR-04 | A private tab's card shows eyes before its title. | `BrowserMobileTabSwitcherView.swift` 19-20, 999-1001, 1078-1080 | `ui/switcher/TabCard.kt` | apksim | done |
 | PR-05 | A private tab's picture stays in memory only. | `BrowserMobileTabThumbnails.swift` 50-52, 70-77 | `ui/switcher/Thumbnails.kt` | unit test | done |
 | PR-06 | A private tab never requests or saves a site icon. | `BrowserMobileFavicons.swift` 141-145 | `ui/switcher/Favicons.kt` | — | partial |
@@ -891,7 +891,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | ER-02 | A page that failed to load shows the load error view in the page's place, centered between the status bar and the bar. Reload is in the page menu. | `BrowserMobilePhoneViewController.swift` 799-803, 1083-1085 | `ui/shell/LoadErrorView.kt` | apksim | done |
 | ER-03 | A navigation error with no page shows "Page could not load", the error and Try Again. | `BrowserMobilePhoneViewController.swift` 1104-1117 | — | — | todo |
 | ER-04 | Load error view: a drawn face with crossed eyes, "Loading Error" 28 pt semibold and the error text 20 pt, light and dark colors. Text scales with the system size. | `BrowserMobileLoadErrorView.swift` 13-39, 57-80, 128-136 | `ui/shell/LoadErrorView.kt` | apksim | done |
-| ER-05 | "Couldn't save site search" alert when saving or removing a custom site fails. | `BrowserMobileSiteSearchViewController.swift` 184-192 | — | — | todo |
+| ER-05 | "Couldn't save site search" alert when saving or removing a custom site fails. | `BrowserMobileSiteSearchViewController.swift` 184-192 | — | — | n/a: the sites are saved in the app's own settings, which do not refuse |
 | ER-06 | A list that failed shows "Update failed. Toggle to retry." Only an HTTPS answer of 200 with 1 KB to 16 MB of text counts; the wait is 40 s. | `BrowserMobilePrivacySettings.swift` 119-122; `BrowserMobilePrivacy.swift` 188-230 | — | — | todo |
 | ER-07 | Archive could not load: "The archive could not be loaded. Try again." with Retry. | `BrowserMobileArchiveViewController.swift` 421-428, 493-497 | — | — | todo |
 | ER-08 | Archive search too long: "Use a shorter search." with no Retry. | `BrowserMobileArchiveViewController.swift` 424-427 | — | — | todo |
