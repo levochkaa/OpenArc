@@ -12,6 +12,7 @@ use gpui::{
 };
 
 use crate::ui::settings::ts;
+use crate::ui::window::windows::LauncherAction;
 use crate::{
     engine::{PageEngine, PageEvent, PageId},
     platform::PageSurface,
@@ -169,6 +170,36 @@ fn visible_area(cx: &mut App) -> (Bounds<Pixels>, Option<gpui::DisplayId>) {
 const LAUNCHER_WIDTH: Pixels = px(490.);
 const LAUNCHER_MARGIN: Pixels = px(20.);
 
+#[derive(Debug, PartialEq)]
+enum LauncherChoice<'a> {
+    Page(&'a str),
+    Plugin(&'a str, &'a str),
+    Browser(LauncherAction),
+}
+
+/// The browser window draws a note or an Easel over an empty page. A small window has no such editor.
+fn launcher_page(url: &str) -> LauncherChoice<'_> {
+    if let Some(note) = crate::notes::note_id(url) {
+        LauncherChoice::Browser(LauncherAction::Note(note))
+    } else if let Some(easel) = crate::easels::easel_id(url) {
+        LauncherChoice::Browser(LauncherAction::Easel(easel))
+    } else {
+        LauncherChoice::Page(url)
+    }
+}
+
+fn launcher_choice(row: &Suggestion) -> Option<LauncherChoice<'_>> {
+    Some(match row {
+        Suggestion::Open { url, .. } | Suggestion::SwitchToTab { url, .. } => launcher_page(url),
+        Suggestion::Command { plugin, command, .. } if plugin.is_empty() => {
+            LauncherChoice::Browser(LauncherAction::Command(command.clone()))
+        }
+        Suggestion::Command { plugin, command, .. } => LauncherChoice::Plugin(plugin, command),
+        Suggestion::Note { note, .. } => LauncherChoice::Browser(LauncherAction::Note(note.clone())),
+        Suggestion::Ask { .. } | Suggestion::Named { .. } => return None,
+    })
+}
+
 /// File ▸ New Small Window: a command bar at the screen's top right corner, above every window, asks where to go
 /// first, as the AppKit interface's `BrowserLittleWindowLauncher`; what it opens goes to a small window. Escape or a
 /// click elsewhere closes it.
@@ -218,15 +249,18 @@ pub fn launch(cx: &mut App) {
             unsafe { openarc_native::pip::make_key_window(view) };
         }
         let handle = popup.window_handle();
+        let mut target = None;
         cx.subscribe(&bar, move |bar, event: &CommandBarEvent, cx| {
             let close = |cx: &mut App| {
                 handle.update(cx, |_, popup, _| popup.remove_window()).ok();
             };
             match event {
                 CommandBarEvent::QueryChanged(query) => {
-                    let suggestions = bar.read(cx).site_rows(query).unwrap_or_else(|| {
-                        crate::ui::window::windows::front_suggestions(query, bar.read(cx), &source, cx)
-                    });
+                    let (suggestions, owner) =
+                        bar.read(cx).site_rows(query).map(|rows| (rows, None)).unwrap_or_else(|| {
+                            crate::ui::window::windows::front_suggestions(query, bar.read(cx), &source, cx)
+                        });
+                    target = owner;
                     let height = bar.update(cx, |bar, cx| {
                         bar.set_suggestions(suggestions, cx);
                         bar.height()
@@ -234,20 +268,24 @@ pub fn launch(cx: &mut App) {
                     handle.update(cx, |_, popup, _| popup.resize(size(LAUNCHER_WIDTH, height))).ok();
                 }
                 CommandBarEvent::Confirmed(suggestion) | CommandBarEvent::ConfirmedWithInstantLinks(suggestion) => {
-                    let url = match suggestion {
-                        Suggestion::Open { url, .. } | Suggestion::SwitchToTab { url, .. } => Some(url.clone()),
-                        Suggestion::Note { .. } | Suggestion::Ask { .. } | Suggestion::Named { .. } => None,
-                        Suggestion::Command { plugin, command, .. } => {
-                            crate::plugins::run_from_window(plugin, command, None, cx);
-                            None
-                        }
-                    };
                     close(cx);
-                    if let Some(url) = url {
-                        let source = source.clone();
-                        cx.defer(move |cx| {
-                            open_from(Some(url), source, cx);
-                        });
+                    match launcher_choice(suggestion) {
+                        Some(LauncherChoice::Page(url)) => {
+                            let source = source.clone();
+                            let url = url.to_owned();
+                            cx.defer(move |cx| {
+                                open_from(Some(url), source, cx);
+                            });
+                        }
+                        Some(LauncherChoice::Plugin(plugin, command)) => {
+                            crate::plugins::run_from_window(plugin, command, None, cx);
+                        }
+                        Some(LauncherChoice::Browser(action)) => {
+                            if let Some(owner) = target.take() {
+                                cx.defer(move |cx| owner.perform(action, cx));
+                            }
+                        }
+                        None => {}
                     }
                 }
                 CommandBarEvent::OpenAnswer(url) => {
@@ -487,6 +525,7 @@ fn panel_pages(
     for tab in session.recent_launcher_tabs(session.tabs().len()) {
         if session.tab_profile(tab).as_deref().unwrap_or(crate::profiles::WINDOW_PROFILE) != profile
             || !seen.insert(tab.url())
+            || !matches!(launcher_page(tab.url()), LauncherChoice::Page(_))
         {
             continue;
         }
@@ -1837,6 +1876,52 @@ mod tests {
     use super::*;
 
     #[test]
+    fn launcher_routes_rows_by_kind_even_when_a_plugin_reuses_a_command_name() {
+        let command = |plugin: &str| Suggestion::Command {
+            plugin: plugin.into(),
+            command: "newTab".into(),
+            title: "New Tab".into(),
+            detail: String::new(),
+            symbol: String::new(),
+            shortcut: None,
+        };
+        assert_eq!(
+            launcher_choice(&command("")),
+            Some(LauncherChoice::Browser(LauncherAction::Command("newTab".into())))
+        );
+        assert_eq!(launcher_choice(&command("demo")), Some(LauncherChoice::Plugin("demo", "newTab")));
+        let note = Suggestion::Note { note: "id".into(), title: "New Tab".into(), detail: None };
+        assert_eq!(launcher_choice(&note), Some(LauncherChoice::Browser(LauncherAction::Note("id".into()))));
+        let tab = Suggestion::SwitchToTab {
+            tab: "tab".into(),
+            title: "New Tab".into(),
+            url: "about:blank".into(),
+            space: None,
+        };
+        assert_eq!(launcher_choice(&tab), Some(LauncherChoice::Page("about:blank")));
+        assert_eq!(launcher_choice(&Suggestion::Ask { prompt: "new tab".into() }), None);
+    }
+
+    #[test]
+    fn recent_notes_and_easels_return_to_the_window_that_can_draw_them() {
+        let mut session = crate::session::Session::new(None);
+        for url in ["https://one.test/", "openarc://notes/N1", "openarc://easel/E1"] {
+            session.open_page_tab(url, true);
+        }
+        let listed: Vec<_> = session.recent_launcher_tabs(9).iter().map(|tab| tab.url().to_owned()).collect();
+        for (url, expected) in [
+            ("https://one.test/", LauncherChoice::Page("https://one.test/")),
+            ("openarc://notes/N1", LauncherChoice::Browser(LauncherAction::Note("N1".into()))),
+            ("openarc://easel/E1", LauncherChoice::Browser(LauncherAction::Easel("E1".into()))),
+        ] {
+            assert!(listed.iter().any(|tab| tab == url), "the empty launcher lists {url}");
+            let recent =
+                Suggestion::Open { url: url.into(), title: String::new(), kind: OpenKind::History, detail: None };
+            assert_eq!(launcher_choice(&recent), Some(expected));
+        }
+    }
+
+    #[test]
     fn filtering_spaces_only_covers_the_rows_still_shown() {
         assert_eq!(picker_height(2, px(360.)), px(144.));
         assert_eq!(picker_height(1, px(360.)), px(98.));
@@ -1868,6 +1953,9 @@ mod tests {
         let other = "https://example.test/work";
         session.open_page_tab(other, true);
         session.open_page_tab(current, true);
+        // Only a browser window draws these.
+        session.open_page_tab("openarc://notes/N1", true);
+        session.open_page_tab("openarc://easel/E1", true);
         session.create_space("Home", None, None).unwrap();
         for i in 0..8 {
             session.open_page_tab(&format!("https://example.test/home/{i}"), true);

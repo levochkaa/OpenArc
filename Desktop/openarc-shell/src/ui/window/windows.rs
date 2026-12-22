@@ -2629,18 +2629,84 @@ pub(crate) fn archive_did_change(cx: &mut App) {
     }
 }
 
+#[derive(Debug, PartialEq)]
+pub(crate) enum LauncherAction {
+    Command(String),
+    Note(String),
+    Easel(String),
+}
+
+/// A command offered for one tab must not act on a different tab when the launcher closes.
+pub(crate) struct LauncherTarget {
+    window: WindowHandle<BrowserWindow>,
+    selection: (String, String, Option<TabId>),
+}
+
+impl LauncherTarget {
+    fn selection(session: &Session) -> (String, String, Option<TabId>) {
+        (
+            session.selected_space().id.clone(),
+            session.shown_page_profile(),
+            session.shown_tab().map(|tab| tab.id().to_owned()),
+        )
+    }
+
+    pub(crate) fn perform(self, action: LauncherAction, cx: &mut App) {
+        self.window
+            .update(cx, |view, window, cx| {
+                if !view.is_front_window(cx) || Self::selection(&view.session) != self.selection {
+                    return;
+                }
+                match action {
+                    LauncherAction::Command(id) => {
+                        let state = view.menu_state(window, cx);
+                        if !view.command_check(&state)(&id) {
+                            return;
+                        }
+                        let Some(action) = crate::ui::shortcut_overrides::action(&id) else { return };
+                        if !window.is_action_available(&*action, cx) {
+                            return;
+                        }
+                        if view.command_bar.is_some() {
+                            view.dismiss_command_bar(window, cx);
+                        }
+                        view.focus_page(window, cx);
+                        window.dispatch_action(action, cx);
+                    }
+                    LauncherAction::Note(id) => {
+                        if view.notes.note(&id).is_none() {
+                            return;
+                        }
+                        if view.command_bar.is_some() {
+                            view.dismiss_command_bar(window, cx);
+                        }
+                        view.close_library(cx);
+                        view.open_note(&id, window, cx);
+                    }
+                    LauncherAction::Easel(id) => {
+                        if view.command_bar.is_some() {
+                            view.dismiss_command_bar(window, cx);
+                        }
+                        view.open_easel(&id, window, cx);
+                    }
+                }
+            })
+            .ok();
+    }
+}
+
 /// What the front window's command bar suggests for `query` in a new tab, for the small window's launcher.
 pub(crate) fn front_suggestions(
     query: &str,
     bar: &crate::ui::command_bar::CommandBar,
     source: &SmallWindowSource,
     cx: &App,
-) -> Vec<crate::ui::command_bar::Suggestion> {
+) -> (Vec<crate::ui::command_bar::Suggestion>, Option<LauncherTarget>) {
     use crate::ui::settings::prefs;
     if source.is_sign_in() {
-        return Vec::new();
+        return (Vec::new(), None);
     }
-    let Some(front) = small_window_target(source, cx) else { return Vec::new() };
+    let Some(front) = small_window_target(source, cx) else { return (Vec::new(), None) };
     if query.is_empty() {
         use crate::ui::command_bar::{MAXIMUM_VISIBLE_SUGGESTIONS, OpenKind, Suggestion};
         let rows = front
@@ -2658,7 +2724,11 @@ pub(crate) fn front_suggestions(
                     .collect()
             })
             .unwrap_or_default();
-        return bar.with_recent_visits(rows, None);
+        let target = front
+            .read(cx)
+            .ok()
+            .map(|view| LauncherTarget { window: front, selection: LauncherTarget::selection(&view.session) });
+        return (bar.with_recent_visits(rows, None), target);
     }
     // The launcher ranks its existing rows by the trimmed query. Only the new row needs the original edit.
     let origin = SuggestionOrigin::Launcher {
@@ -2669,7 +2739,9 @@ pub(crate) fn front_suggestions(
                 SmallWindowSource::Incognito(_) | SmallWindowSource::SignIn => false,
             },
     };
-    front.read(cx).map(|view| view.suggestions(bar, query, origin)).unwrap_or_default()
+    let Ok(view) = front.read(cx) else { return (Vec::new(), None) };
+    let target = LauncherTarget { window: front, selection: LauncherTarget::selection(&view.session) };
+    (view.suggestions(bar, query, origin), Some(target))
 }
 
 /// Split with the browser that opened the panel, never an unrelated window that came forward.
@@ -4173,6 +4245,19 @@ mod tests {
         let private = PanelOwner::small_window(&SmallWindowSource::Incognito(10.into()), "Default", || None);
         assert!(private.accepts_link(true, true, None));
         assert!(!private.accepts_link(true, false, None));
+    }
+
+    #[test]
+    fn launcher_selection_follows_the_shown_tab_and_space() {
+        let mut session = Session::new(None);
+        let first = session.open_page_tab("https://first.test/", true);
+        let before = LauncherTarget::selection(&session);
+        session.open_page_tab("https://second.test/", true);
+        assert_ne!(LauncherTarget::selection(&session), before);
+        session.select_tab(&first);
+        assert_eq!(LauncherTarget::selection(&session), before);
+        session.create_space("Other", None, None).unwrap();
+        assert_ne!(LauncherTarget::selection(&session), before);
     }
 
     #[test]
