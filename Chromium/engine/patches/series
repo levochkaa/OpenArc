@@ -22,6 +22,8 @@ other-passkeys.patch mac
 page-dialogs-foremost.patch
 private-profile-last-browser.patch
 no-page-discards.patch
+# Manifest V2 extensions keep working (Chromium turns them off).
+manifest-v2-extensions.patch
 extension-tabs-placeholder.patch
 translate-bubble.patch
 content-blocking.patch

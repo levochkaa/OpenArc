@@ -281,6 +281,11 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
   - `no-page-discards.patch`, `extension-tabs-placeholder.patch`, `translate-bubble.patch`, `download-bubble.patch`,
     `zoom-bubble.patch`, `content-blocking.patch`, `devtools-undocked.patch`, `page-bridge.patch`,
     `autofill-off.patch`, `cast-dialog.patch`: see above.
+  - `manifest-v2-extensions.patch`: Manifest V2 extensions, the full uBlock Origin among them, install and stay on, and
+    `openarc://extensions` does not call them unsupported. Chromium turns every one off, unpacked ones included; one it
+    turned off in an earlier version comes back on at the next launch. The Chrome Web Store no longer serves them, so
+    they are added with Load unpacked, stay on only while `openarc://extensions` has Developer mode on, as every
+    unpacked extension, and do not update themselves.
   - `tpm-metrics-off.patch`: no TPM benchmark on the Mac. It made and deleted Secure Enclave keys in the login
     keychain 45 s after every launch for a histogram nobody receives.
   - `other-passkeys.patch` (macOS): the passkey sheets offer "Use a different passkey", which the app asks for
