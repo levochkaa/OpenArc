@@ -1738,6 +1738,21 @@ impl Dispatch<WlCallback, ObjectId> for WaylandClientStatePtr {
     }
 }
 
+impl Dispatch<WlCallback, super::stall::Reply> for WaylandClientStatePtr {
+    fn event(
+        _: &mut Self,
+        _: &WlCallback,
+        event: wl_callback::Event,
+        reply: &super::stall::Reply,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wl_callback::Event::Done { .. } = event {
+            reply.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+}
+
 pub(crate) fn get_window(
     state: &mut RefMut<WaylandClientState>,
     surface_id: &ObjectId,

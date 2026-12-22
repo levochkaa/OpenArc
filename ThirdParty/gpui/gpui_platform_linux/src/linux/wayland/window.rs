@@ -16,7 +16,7 @@ use raw_window_handle as rwh;
 use wayland_backend::client::ObjectId;
 use wayland_client::WEnum;
 use wayland_client::{
-    Proxy,
+    Connection, Proxy,
     protocol::{wl_callback, wl_output, wl_seat, wl_surface},
 };
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1;
@@ -601,6 +601,7 @@ pub(crate) struct WaylandWindowStatePtr {
     state: Rc<RefCell<WaylandWindowState>>,
     callbacks: Rc<RefCell<Callbacks>>,
     frame_loop: Rc<Cell<FrameLoop>>,
+    stall: Rc<super::stall::Stall>,
     frame_ping: Ping,
 }
 
@@ -814,6 +815,7 @@ pub(crate) enum ImeInput {
 impl Drop for WaylandWindow {
     fn drop(&mut self) {
         self.0.frame_loop.set(FrameLoop::Parked);
+        self.0.stall.close();
 
         let mut state = self.0.state.borrow_mut();
         let surface_id = state.surface.id();
@@ -925,8 +927,10 @@ impl WaylandWindow {
             )?)),
             callbacks: Rc::new(RefCell::new(Callbacks::default())),
             frame_loop: Rc::new(Cell::new(FrameLoop::Unconfigured)),
+            stall: Rc::default(),
             frame_ping,
         });
+        this.0.watch_compositor_replies();
 
         // Kick things off
         surface.commit();
@@ -1035,6 +1039,7 @@ impl WaylandWindowStatePtr {
                 }
                 state.surface.commit();
                 self.frame_loop.set(FrameLoop::AwaitingCallback);
+                self.stall.committed(&state.globals.executor);
                 return;
             }
 
@@ -1062,6 +1067,7 @@ impl WaylandWindowStatePtr {
         // Another wl_surface commit may have carried this callback while a retry
         // timer owned the render-loop wakeup.
         self.state.borrow_mut().pending_frame_callback = None;
+        self.stall.done();
         if self.frame_loop.get() == FrameLoop::AwaitingCallback {
             self.frame(signal_at, FrameRequestSource::NativeCallback);
         }
@@ -1488,6 +1494,7 @@ impl WaylandWindowStatePtr {
         if self.is_blocked() {
             return;
         }
+        self.resume_offscreen_clients();
         let mut state = self.state.borrow_mut();
         if let Some(mut input_handler) = state.input_handler.take() {
             drop(state);
@@ -1605,6 +1612,16 @@ impl WaylandWindowStatePtr {
         if self.is_blocked() {
             return;
         }
+        if matches!(
+            input,
+            PlatformInput::KeyDown(_)
+                | PlatformInput::MouseDown(_)
+                | PlatformInput::MouseMove(_)
+                | PlatformInput::Scroll(_)
+                | PlatformInput::Touch(_)
+        ) {
+            self.resume_offscreen_clients();
+        }
         let callback = self.callbacks.borrow_mut().input.take();
         if let Some(mut fun) = callback {
             let result = fun(input.clone());
@@ -1631,6 +1648,9 @@ impl WaylandWindowStatePtr {
             return;
         }
         self.state.borrow_mut().active = focus;
+        if focus {
+            self.resume_offscreen_clients();
+        }
         let callback = self.callbacks.borrow_mut().active_status_change.take();
         if let Some(mut fun) = callback {
             fun(focus);
@@ -1672,7 +1692,40 @@ impl WaylandWindowStatePtr {
         }
     }
 
+    /// Lets the stall check tell a skipped surface from a frozen compositor.
+    fn watch_compositor_replies(&self) {
+        let state = self.state.borrow();
+        let qh = state.globals.qh.clone();
+        let backend = state.surface.backend().clone();
+        self.stall.set_sync(Box::new(move || {
+            let reply = super::stall::Reply::default();
+            if let Some(backend) = backend.upgrade() {
+                let connection = Connection::from_backend(backend);
+                connection.display().sync(&qh, reply.clone());
+                connection.flush().ok();
+            }
+            reply
+        }));
+    }
+
+    fn watch_pending_commit(&self) {
+        if self.frame_loop.get() == FrameLoop::AwaitingCallback {
+            let state = self.state.borrow();
+            if state.pending_frame_callback.is_some() {
+                self.stall.committed(&state.globals.executor);
+            }
+        }
+    }
+
+    fn resume_offscreen_clients(&self) {
+        if self.stall.resume_on_input() {
+            self.watch_pending_commit();
+        }
+    }
+
     fn report_visibility(&self, visibility: WindowVisibility) {
+        self.stall.suspend(!visibility.is_visible());
+        self.watch_pending_commit();
         let callback = self.callbacks.borrow_mut().visibility_change.take();
         if let Some(mut callback) = callback {
             callback(visibility);
@@ -2131,6 +2184,7 @@ impl PlatformWindow for WaylandWindow {
         if renderer.draw(scene) {
             state.presentation = PresentationState::Presented;
             self.0.frame_loop.set(FrameLoop::AwaitingCallback);
+            self.0.stall.committed(&state.globals.executor);
         } else {
             state.presentation = state.presentation.failed();
             self.0.frame_loop.set(FrameLoop::PresentationFailed);
@@ -2143,6 +2197,15 @@ impl PlatformWindow for WaylandWindow {
 
     fn schedule_frame(&self) {
         self.0.schedule_frame();
+    }
+
+    fn observe_compositor_stall(
+        &self,
+        callback: Box<dyn Fn(bool)>,
+    ) -> Option<(bool, gpui::Subscription)> {
+        let observation = self.0.stall.observe(callback);
+        self.0.watch_pending_commit();
+        Some(observation)
     }
 
     fn pace_next_frame(&self) {
@@ -2162,6 +2225,7 @@ impl PlatformWindow for WaylandWindow {
         }
         state.surface.commit();
         self.0.frame_loop.set(FrameLoop::AwaitingCallback);
+        self.0.stall.committed(&state.globals.executor);
     }
 
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {

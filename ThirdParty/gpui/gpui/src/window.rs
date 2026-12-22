@@ -3208,6 +3208,17 @@ impl Window {
         self.invalidator.wake_platform();
     }
 
+    /// Observe whether the compositor suspended this surface or stopped answering
+    /// outstanding frame requests. Returns the current value and a subscription to
+    /// changes. This hint never hides GPUI, schedules frames or proves occlusion.
+    #[cfg(target_os = "linux")]
+    pub fn observe_compositor_stall(
+        &self,
+        callback: impl Fn(bool) + 'static,
+    ) -> Option<(bool, Subscription)> {
+        self.platform_window.observe_compositor_stall(Box::new(callback))
+    }
+
     /// Run background frame work at the compositor's pace. Unlike an ordinary
     /// next-frame callback, this can wait while a Wayland surface is covered.
     #[cfg(target_os = "linux")]

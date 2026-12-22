@@ -1,0 +1,524 @@
+Offer an opt-in Wayland pacing hint. Confirm that the compositor is still dispatching before inferring a hidden surface.
+
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
+index 92bdb6ca8..e955c1362 100644
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
+@@ -1451,6 +1451,14 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+     /// Ask the compositor to pace the next tick even if no pixels changed.
+     #[cfg(target_os = "linux")]
+     fn pace_next_frame(&self) {}
++    /// Optional advisory signal for offscreen clients. Independent of GPUI visibility.
++    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
++    fn observe_compositor_stall(
++        &self,
++        _callback: Box<dyn Fn(bool)>,
++    ) -> Option<(bool, crate::Subscription)> {
++        None
++    }
+     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas>;
+     fn is_subpixel_rendering_supported(&self) -> bool;
+
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index aa61bd67c..487c4e8a6 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -3208,6 +3208,17 @@ impl Window {
+         self.invalidator.wake_platform();
+     }
+
++    /// Observe whether the compositor suspended this surface or stopped answering
++    /// outstanding frame requests. Returns the current value and a subscription to
++    /// changes. This hint never hides GPUI, schedules frames or proves occlusion.
++    #[cfg(target_os = "linux")]
++    pub fn observe_compositor_stall(
++        &self,
++        callback: impl Fn(bool) + 'static,
++    ) -> Option<(bool, Subscription)> {
++        self.platform_window.observe_compositor_stall(Box::new(callback))
++    }
++
+     /// Run background frame work at the compositor's pace. Unlike an ordinary
+     /// next-frame callback, this can wait while a Wayland surface is covered.
+     #[cfg(target_os = "linux")]
+diff --git a/gpui_platform_linux/src/linux/wayland.rs b/gpui_platform_linux/src/linux/wayland.rs
+index 51354da53..06bcd2edc 100644
+--- a/gpui_platform_linux/src/linux/wayland.rs
++++ b/gpui_platform_linux/src/linux/wayland.rs
+@@ -4,6 +4,7 @@ mod cursor;
+ mod display;
+ mod popup;
+ mod serial;
++mod stall;
+ mod window;
+
+ /// Contains Types for configuring layer_shell surfaces.
+diff --git a/gpui_platform_linux/src/linux/wayland/client.rs b/gpui_platform_linux/src/linux/wayland/client.rs
+index 1fd629a55..1ffdfaacb 100644
+--- a/gpui_platform_linux/src/linux/wayland/client.rs
++++ b/gpui_platform_linux/src/linux/wayland/client.rs
+@@ -1738,6 +1738,21 @@ impl Dispatch<WlCallback, ObjectId> for WaylandClientStatePtr {
+     }
+ }
+
++impl Dispatch<WlCallback, super::stall::Reply> for WaylandClientStatePtr {
++    fn event(
++        _: &mut Self,
++        _: &WlCallback,
++        event: wl_callback::Event,
++        reply: &super::stall::Reply,
++        _: &Connection,
++        _: &QueueHandle<Self>,
++    ) {
++        if let wl_callback::Event::Done { .. } = event {
++            reply.store(true, std::sync::atomic::Ordering::Relaxed);
++        }
++    }
++}
++
+ pub(crate) fn get_window(
+     state: &mut RefMut<WaylandClientState>,
+     surface_id: &ObjectId,
+diff --git a/gpui_platform_linux/src/linux/wayland/window.rs b/gpui_platform_linux/src/linux/wayland/window.rs
+index e61109ef3..1fdd58b46 100644
+--- a/gpui_platform_linux/src/linux/wayland/window.rs
++++ b/gpui_platform_linux/src/linux/wayland/window.rs
+@@ -16,7 +16,7 @@ use raw_window_handle as rwh;
+ use wayland_backend::client::ObjectId;
+ use wayland_client::WEnum;
+ use wayland_client::{
+-    Proxy,
++    Connection, Proxy,
+     protocol::{wl_callback, wl_output, wl_seat, wl_surface},
+ };
+ use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1;
+@@ -601,6 +601,7 @@ pub(crate) struct WaylandWindowStatePtr {
+     state: Rc<RefCell<WaylandWindowState>>,
+     callbacks: Rc<RefCell<Callbacks>>,
+     frame_loop: Rc<Cell<FrameLoop>>,
++    stall: Rc<super::stall::Stall>,
+     frame_ping: Ping,
+ }
+
+@@ -814,6 +815,7 @@ pub(crate) enum ImeInput {
+ impl Drop for WaylandWindow {
+     fn drop(&mut self) {
+         self.0.frame_loop.set(FrameLoop::Parked);
++        self.0.stall.close();
+
+         let mut state = self.0.state.borrow_mut();
+         let surface_id = state.surface.id();
+@@ -925,8 +927,10 @@ impl WaylandWindow {
+             )?)),
+             callbacks: Rc::new(RefCell::new(Callbacks::default())),
+             frame_loop: Rc::new(Cell::new(FrameLoop::Unconfigured)),
++            stall: Rc::default(),
+             frame_ping,
+         });
++        this.0.watch_compositor_replies();
+
+         // Kick things off
+         surface.commit();
+@@ -1035,6 +1039,7 @@ impl WaylandWindowStatePtr {
+                 }
+                 state.surface.commit();
+                 self.frame_loop.set(FrameLoop::AwaitingCallback);
++                self.stall.committed(&state.globals.executor);
+                 return;
+             }
+
+@@ -1062,6 +1067,7 @@ impl WaylandWindowStatePtr {
+         // Another wl_surface commit may have carried this callback while a retry
+         // timer owned the render-loop wakeup.
+         self.state.borrow_mut().pending_frame_callback = None;
++        self.stall.done();
+         if self.frame_loop.get() == FrameLoop::AwaitingCallback {
+             self.frame(signal_at, FrameRequestSource::NativeCallback);
+         }
+@@ -1488,6 +1494,7 @@ impl WaylandWindowStatePtr {
+         if self.is_blocked() {
+             return;
+         }
++        self.resume_offscreen_clients();
+         let mut state = self.state.borrow_mut();
+         if let Some(mut input_handler) = state.input_handler.take() {
+             drop(state);
+@@ -1605,6 +1612,16 @@ impl WaylandWindowStatePtr {
+         if self.is_blocked() {
+             return;
+         }
++        if matches!(
++            input,
++            PlatformInput::KeyDown(_)
++                | PlatformInput::MouseDown(_)
++                | PlatformInput::MouseMove(_)
++                | PlatformInput::Scroll(_)
++                | PlatformInput::Touch(_)
++        ) {
++            self.resume_offscreen_clients();
++        }
+         let callback = self.callbacks.borrow_mut().input.take();
+         if let Some(mut fun) = callback {
+             let result = fun(input.clone());
+@@ -1631,6 +1648,9 @@ impl WaylandWindowStatePtr {
+             return;
+         }
+         self.state.borrow_mut().active = focus;
++        if focus {
++            self.resume_offscreen_clients();
++        }
+         let callback = self.callbacks.borrow_mut().active_status_change.take();
+         if let Some(mut fun) = callback {
+             fun(focus);
+@@ -1672,7 +1692,40 @@ impl WaylandWindowStatePtr {
+         }
+     }
+
++    /// Lets the stall check tell a skipped surface from a frozen compositor.
++    fn watch_compositor_replies(&self) {
++        let state = self.state.borrow();
++        let qh = state.globals.qh.clone();
++        let backend = state.surface.backend().clone();
++        self.stall.set_sync(Box::new(move || {
++            let reply = super::stall::Reply::default();
++            if let Some(backend) = backend.upgrade() {
++                let connection = Connection::from_backend(backend);
++                connection.display().sync(&qh, reply.clone());
++                connection.flush().ok();
++            }
++            reply
++        }));
++    }
++
++    fn watch_pending_commit(&self) {
++        if self.frame_loop.get() == FrameLoop::AwaitingCallback {
++            let state = self.state.borrow();
++            if state.pending_frame_callback.is_some() {
++                self.stall.committed(&state.globals.executor);
++            }
++        }
++    }
++
++    fn resume_offscreen_clients(&self) {
++        if self.stall.resume_on_input() {
++            self.watch_pending_commit();
++        }
++    }
++
+     fn report_visibility(&self, visibility: WindowVisibility) {
++        self.stall.suspend(!visibility.is_visible());
++        self.watch_pending_commit();
+         let callback = self.callbacks.borrow_mut().visibility_change.take();
+         if let Some(mut callback) = callback {
+             callback(visibility);
+@@ -2131,6 +2184,7 @@ impl PlatformWindow for WaylandWindow {
+         if renderer.draw(scene) {
+             state.presentation = PresentationState::Presented;
+             self.0.frame_loop.set(FrameLoop::AwaitingCallback);
++            self.0.stall.committed(&state.globals.executor);
+         } else {
+             state.presentation = state.presentation.failed();
+             self.0.frame_loop.set(FrameLoop::PresentationFailed);
+@@ -2145,6 +2199,15 @@ impl PlatformWindow for WaylandWindow {
+         self.0.schedule_frame();
+     }
+
++    fn observe_compositor_stall(
++        &self,
++        callback: Box<dyn Fn(bool)>,
++    ) -> Option<(bool, gpui::Subscription)> {
++        let observation = self.0.stall.observe(callback);
++        self.0.watch_pending_commit();
++        Some(observation)
++    }
++
+     fn pace_next_frame(&self) {
+         // Request a frame callback without submitting a new buffer. Older
+         // compositors don't send xdg_toplevel.suspended. A local wake alone
+@@ -2162,6 +2225,7 @@ impl PlatformWindow for WaylandWindow {
+         }
+         state.surface.commit();
+         self.0.frame_loop.set(FrameLoop::AwaitingCallback);
++        self.0.stall.committed(&state.globals.executor);
+     }
+
+     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
+diff --git a/gpui_platform_linux/src/linux/wayland/stall.rs b/gpui_platform_linux/src/linux/wayland/stall.rs
+new file mode 100644
+index 000000000..c66978d59
+--- /dev/null
++++ b/gpui_platform_linux/src/linux/wayland/stall.rs
+@@ -0,0 +1,273 @@
++// An advisory signal for offscreen clients. This never takes ownership of a
++// frame wakeup or changes GPUI visibility. Watch only real outstanding commits.
++use gpui::{ForegroundExecutor, Subscription};
++use std::{
++    cell::{Cell, OnceCell, RefCell},
++    rc::Rc,
++    sync::{
++        Arc,
++        atomic::{AtomicBool, Ordering::Relaxed},
++    },
++    time::{Duration, Instant},
++};
++
++const LIMIT: Duration = Duration::from_secs(1);
++const GRACE: Duration = Duration::from_millis(100);
++
++/// Becomes true once the compositor has answered `wl_display.sync`.
++pub(super) type Reply = Arc<AtomicBool>;
++
++#[derive(Default)]
++pub(super) struct Stall {
++    observers: RefCell<Vec<Rc<dyn Fn(bool)>>>,
++    since: Cell<Option<Instant>>,
++    armed: Cell<bool>,
++    suspended: Cell<bool>,
++    stalled: Cell<bool>,
++    sync: OnceCell<Box<dyn Fn() -> Reply>>,
++}
++
++impl Stall {
++    pub(super) fn observe(
++        self: &Rc<Self>,
++        callback: Box<dyn Fn(bool)>,
++    ) -> (bool, Subscription) {
++        let callback: Rc<dyn Fn(bool)> = callback.into();
++        let listener = Rc::downgrade(&callback);
++        self.observers.borrow_mut().push(callback);
++        let weak = Rc::downgrade(self);
++        let subscription = Subscription::new(move || {
++            if let (Some(stall), Some(callback)) = (weak.upgrade(), listener.upgrade()) {
++                let mut observers = stall.observers.borrow_mut();
++                observers.retain(|item| !Rc::ptr_eq(item, &callback));
++                if observers.is_empty() {
++                    stall.since.set(None);
++                    stall.stalled.set(stall.suspended.get());
++                }
++            }
++        });
++        (self.stalled.get(), subscription)
++    }
++
++    /// How to ask whether the compositor still reads our requests.
++    pub(super) fn set_sync(&self, sync: Box<dyn Fn() -> Reply>) {
++        self.sync.set(sync).ok();
++    }
++
++    fn ask(&self) -> Reply {
++        self.sync
++            .get()
++            .map_or_else(|| Arc::new(AtomicBool::new(true)), |sync| sync())
++    }
++
++    fn publish(&self, value: bool) {
++        if self.stalled.replace(value) == value {
++            return;
++        }
++        // Observers may cancel themselves or their neighbours from a callback.
++        let callbacks: Vec<_> = self.observers.borrow().iter().map(Rc::downgrade).collect();
++        for callback in callbacks {
++            if self.stalled.get() != value {
++                break;
++            }
++            if let Some(callback) = callback.upgrade() {
++                callback(value);
++            }
++        }
++    }
++
++    pub(super) fn suspend(&self, suspended: bool) {
++        self.suspended.set(suspended);
++        self.since.set(None);
++        self.publish(suspended);
++    }
++
++    pub(super) fn done(&self) {
++        self.since.set(None);
++        self.publish(self.suspended.get());
++    }
++
++    pub(super) fn resume_on_input(&self) -> bool {
++        if self.suspended.get() || !self.stalled.get() {
++            return false;
++        }
++        self.since.set(None);
++        self.publish(false);
++        true
++    }
++
++    pub(super) fn close(&self) {
++        self.since.set(None);
++        self.observers.take();
++    }
++
++    // Keep one timer across many vblanks. No timeout when idle, unobserved,
++    // explicitly suspended or already stalled. A genuine done still wakes us.
++    pub(super) fn committed(self: &Rc<Self>, executor: &ForegroundExecutor) {
++        if self.stalled.get() || self.since.get().is_some() || self.observers.borrow().is_empty() {
++            return;
++        }
++        self.since.set(Some(Instant::now()));
++        if self.armed.replace(true) {
++            return;
++        }
++        let weak = Rc::downgrade(self);
++        let background = executor.background_executor();
++        executor
++            .spawn(async move {
++                let mut delay = LIMIT;
++                let mut check = None;
++                loop {
++                    background.timer(delay).await;
++                    let Some(stall) = weak.upgrade() else { return };
++                    if let Some(since) = stall.since.get() {
++                        let wait = wait_again(since, Instant::now(), &mut check, || stall.ask());
++                        if let Some(wait) = wait {
++                            delay = wait;
++                            continue;
++                        }
++                        stall.armed.set(false);
++                        stall.publish(true);
++                    } else {
++                        stall.armed.set(false);
++                    }
++                    break;
++                }
++            })
++            .detach();
++    }
++}
++
++struct Check {
++    since: Instant,
++    reply: Reply,
++    answered: Option<Instant>,
++}
++
++// A frozen compositor answers nothing at all, while one that merely skips our
++// surface still answers a sync. Only the latter is a stall: count GRACE from
++// the reply, so a callback sent after a freeze can still arrive. Do not take a
++// late UI turn as confirmation either.
++fn wait_again(
++    since: Instant,
++    now: Instant,
++    check: &mut Option<Check>,
++    ask: impl FnOnce() -> Reply,
++) -> Option<Duration> {
++    let age = now.saturating_duration_since(since);
++    if age < LIMIT {
++        *check = None;
++        return Some(LIMIT - age);
++    }
++    match check.as_mut().filter(|check| check.since == since) {
++        None => {
++            *check = Some(Check {
++                since,
++                reply: ask(),
++                answered: None,
++            });
++        }
++        Some(check) if check.reply.load(Relaxed) => {
++            if check
++                .answered
++                .is_some_and(|at| (GRACE..=GRACE * 2).contains(&now.saturating_duration_since(at)))
++            {
++                return None;
++            }
++            check.answered = Some(now);
++        }
++        Some(_) => {}
++    }
++    Some(GRACE)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn only_the_same_wait_surviving_two_timely_turns_can_stall() {
++        let t = Instant::now();
++        let mut check = None;
++        let mut turn = |since, now| wait_again(since, now, &mut check, || Arc::new(true.into()));
++        assert_eq!(turn(t, t + LIMIT), Some(GRACE));
++        assert_eq!(turn(t, t + LIMIT + GRACE), Some(GRACE));
++        assert_eq!(turn(t, t + LIMIT + GRACE * 2), None);
++        let next = t + LIMIT;
++        assert_eq!(turn(next, next + GRACE), Some(LIMIT - GRACE));
++        assert_eq!(turn(next, next + LIMIT), Some(GRACE));
++        assert_eq!(turn(next, next + LIMIT + GRACE), Some(GRACE));
++        let late = next + LIMIT * 3;
++        assert_eq!(turn(next, late), Some(GRACE));
++        assert_eq!(turn(next, late + GRACE), None);
++    }
++
++    #[test]
++    fn a_frozen_compositor_is_not_a_stall_until_it_answers() {
++        let t = Instant::now();
++        let mut check = None;
++        let reply = Reply::default();
++        let mut turn = |since, now| wait_again(since, now, &mut check, || reply.clone());
++        for step in 0..50 {
++            assert_eq!(turn(t, t + LIMIT + GRACE * step), Some(GRACE));
++        }
++        // It woke up: the pending callback gets a whole GRACE after the reply.
++        reply.store(true, Relaxed);
++        let woke = t + LIMIT + GRACE * 50;
++        assert_eq!(turn(t, woke), Some(GRACE));
++        assert_eq!(turn(woke, woke + GRACE), Some(LIMIT - GRACE));
++        assert_eq!(turn(t, woke + GRACE * 2), Some(GRACE));
++    }
++
++    #[test]
++    fn closing_during_delivery_skips_the_remaining_live_subscriptions() {
++        let stall = Rc::new(Stall::default());
++        let weak = Rc::downgrade(&stall);
++        let (_, _first) = stall.observe(Box::new(move |_| weak.upgrade().unwrap().close()));
++        let (_, _second) = stall.observe(Box::new(|_| panic!("window already closed")));
++        stall.suspend(true);
++        assert!(stall.observers.borrow().is_empty());
++    }
++
++    #[test]
++    fn a_reentrant_resume_cancels_delivery_of_the_old_stall() {
++        let stall = Rc::new(Stall::default());
++        let weak = Rc::downgrade(&stall);
++        let (_, _first) = stall.observe(Box::new(move |value| {
++            if value {
++                weak.upgrade().unwrap().done();
++            }
++        }));
++        let (_, _second) = stall.observe(Box::new(|value| assert!(!value)));
++        stall.publish(true);
++        assert!(!stall.stalled.get());
++    }
++
++    #[test]
++    fn suspended_wins_over_done_and_cancelling_a_neighbour_is_safe() {
++        let stall = Rc::new(Stall::default());
++        let other = Rc::new(RefCell::new(None::<Subscription>));
++        let events = Rc::new(RefCell::new(Vec::new()));
++        let (snapshot, _first) = stall.observe(Box::new({
++            let other = other.clone();
++            let events = events.clone();
++            move |value| {
++                other.borrow_mut().take();
++                events.borrow_mut().push(value);
++            }
++        }));
++        assert!(!snapshot);
++        *other.borrow_mut() = Some(stall.observe(Box::new(|_| panic!("cancelled"))).1);
++        stall.suspend(true);
++        stall.done();
++        assert!(!stall.resume_on_input());
++        assert!(stall.observe(Box::new(|_| {})).0);
++        stall.suspend(false);
++        stall.publish(true);
++        assert!(stall.resume_on_input());
++        stall.publish(true);
++        stall.done();
++        stall.done();
++        assert_eq!(*events.borrow(), [true, false, true, false, true, false]);
++    }
++}
