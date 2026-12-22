@@ -68,9 +68,9 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | BR-49 | A collapsing bar comes back only after 7 pt of scrolling the other way; repeated reports of the same offset move nothing. | `BrowserMobileBarScrolling.swift` 10, 23-40 | — | — | todo |
 | BR-50 | Holding a control gives a light haptic after 0.12 s; a quick tap gives none. Release returns it in 0.1 s. | `BrowserMobilePressFeedback.swift` 12-14, 57-87 | — | — | todo |
 | BR-51 | A toast is a blue tile 49 pt high with 14 pt corners, its center 49 pt above the bar. It pops in on a 0.3 s spring (bounce 0.25), stays 2.8 s and leaves in 0.12 s; a newer one replaces it. | `BrowserMobileToast.swift` 7-11, 53-81 | — | — | todo |
-| BR-52 | App backdrop behind the home and the switcher: a dark blue gradient of six stops with a warm glow from the right edge at 0.54 of the height. | `BrowserMobileAppBackdrop.swift` 13-25, 40-66 | — | — | todo |
-| BR-53 | Site icons: the loaded page's declared icons, square ones near 64 px first, SVG last, tried in order until one decodes; other tabs get the site's `/favicon.ico`. Kept at 96 px per host, `www.` ignored. | `BrowserMobileFavicons.swift` 12, 42-59, 141-187 | — | — | todo |
-| BR-54 | An icon too dark for the dark interface sits on a light rounded plate; a blank icon is refused. | `BrowserMobileFavicons.swift` 61-70, 104-131 | — | — | todo |
+| BR-52 | App backdrop behind the home and the switcher: a dark blue gradient of six stops with a warm glow from the right edge at 0.54 of the height. | `BrowserMobileAppBackdrop.swift` 13-25, 40-66 | `ui/switcher/AppBackdrop.kt` | apksim | done |
+| BR-53 | Site icons: the loaded page's declared icons, square ones near 64 px first, SVG last, tried in order until one decodes; other tabs get the site's `/favicon.ico`. Kept at 96 px per host, `www.` ignored. | `BrowserMobileFavicons.swift` 12, 42-59, 141-187 | `ui/switcher/Favicons.kt` | apksim | done |
+| BR-54 | An icon too dark for the dark interface sits on a light rounded plate; a blank icon is refused. | `BrowserMobileFavicons.swift` 61-70, 104-131 | `ui/switcher/Favicons.kt` | apksim: icons; the plate not seen | partial |
 | BR-55 | Home logo: a touch lifts it to 1.2 of its size with a shadow and a medium haptic; one finger drags it. | `BrowserMobileHomeLogo.swift` 21, 55-74, 115-129, 159-174 | — | — | todo |
 | BR-56 | Home logo: two fingers scale it from 0.5 to 2.5 and turn it. | `BrowserMobileHomeLogo.swift` 131-157 | — | — | todo |
 | BR-57 | Home logo: let go, it springs back in 0.55 s with 0.3 bounce and a light haptic. | `BrowserMobileHomeLogo.swift` 176-193 | — | — | todo |
@@ -216,48 +216,48 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 
 | ID | Feature | iOS source | Android source | Checked | Status |
 | --- | --- | --- | --- | --- | --- |
-| SW-01 | Opening: the live page shrinks into its card on a critically damped 0.18 s spring and the other cards fly out of the tab stack in 0.26 s, landing on the previous tab. | `BrowserMobilePhoneViewController.swift` 2567-2735 | — | — | todo |
-| SW-02 | In the switcher the tab stack and chevron crossfade into Spaces and Settings (0.2 s); New Tab stays. | `BrowserMobilePhoneViewController.swift` 487-488, 2694-2699 | — | — | todo |
-| SW-03 | Tap a card: it grows to full screen on a critically damped 0.26 s spring, the rest of the row zooming out past the sides. | `BrowserMobilePhoneViewController.swift` 2841-2913 | — | — | todo |
-| SW-04 | Tap between cards, or choose the open tab: the open tab grows back and the others fly into the tab stack (0.26 s). | `BrowserMobilePhoneViewController.swift` 2915-2957 | — | — | todo |
-| SW-05 | Closing a card drops its picture and archives a regular tab. Closing the last one closes the switcher and opens search. | `BrowserMobilePhoneViewController.swift` 2812-2823 | — | — | todo |
-| SW-06 | Card menu: Pin or Unpin (current Space), for regular web pages. | `BrowserMobilePhoneViewController.swift` 2742-2760 | — | — | todo |
-| SW-07 | Card menu: Share, for web pages. | `BrowserMobilePhoneViewController.swift` 2761-2770 | — | — | todo |
-| SW-08 | Card menu: Copy Link, for web pages. | `BrowserMobilePhoneViewController.swift` 2771-2773 | — | — | todo |
-| SW-09 | Card menu: Duplicate Tab opens the copy with the same picture. | `BrowserMobilePhoneViewController.swift` 2776-2787 | — | — | todo |
-| SW-10 | Card menu: Close Tab (destructive). | `BrowserMobilePhoneViewController.swift` 2788-2795 | — | — | todo |
-| SW-11 | A card whose page failed is titled "Cannot Load Page"; a chat uses its own title; a user rename wins. | `BrowserMobilePhoneViewController.swift` 2556-2565 | — | — | todo |
-| SW-12 | Pinch in on a page that is not zoomed opens the switcher with the page tracking the fingers; the bar fades out in 0.12 s. Pages that forbid zoom are left alone. | `BrowserMobilePhoneViewController.swift` 2454-2466, 2605-2623, 3735-3745 | — | — | todo |
-| SW-13 | Letting go of a page pinch lands in the switcher (0.35 s), back on the page, or on a neighbor tab (0.54 s, cubic (0.16, 0.78, 0.29, 1)). | `BrowserMobilePhoneViewController.swift` 2496-2541 | — | — | todo |
-| SW-14 | In the switcher, pinch in on the cards turns them into the grid, pinch out on the grid turns it into cards. Past half way it commits, gives a light haptic at 0.55 and saves the layout. | `BrowserMobilePhoneViewController.swift` 2457-2462, 2481-2490, 3738 | — | — | todo |
-| SW-15 | Changing Tab Layout in Settings switches an open switcher in place. | `BrowserMobilePhoneViewController.swift` 2441-2452 | — | — | todo |
-| SW-16 | With Reduce Motion on, page zoom transitions take no time. | `BrowserMobilePhoneViewController.swift` 2509-2520, 2615-2616 | — | — | todo |
-| SW-17 | Two layouts: Tab Cards, an overlapping row with the newest on the right and on top, and Grid. | `BrowserMobileTabSwitcherView.swift` 8-12; `BrowserMobileTabLayout.swift` 7-37 | — | — | todo |
-| SW-18 | Default layout: Tab Cards on a phone, Grid on a tablet or foldable. Folded and open displays share the choice; window size never changes it. | `BrowserMobileTabLayout.swift` 12-24, 43-49 | — | — | todo |
-| SW-19 | Row geometry in shares of the width: 0.495 to the next card, 0.18 to the older one, card height 0.65 of the window, corners 26 pt. The focused card is centered at either end of the row and sits at 0.211 between them. | `BrowserMobileTabSwitcherView.swift` 23-34, 609-639 | — | — | todo |
-| SW-20 | Older cards shrink a little behind the focused one and darken by 0.17 a step, at most two steps. | `BrowserMobileTabSwitcherView.swift` 206-211, 537 | — | — | todo |
-| SW-21 | The row moves one card for 0.345 of the width of finger travel. | `BrowserMobileTabSwitcherView.swift` 25-28, 175-176 | — | — | todo |
-| SW-22 | A flick carries the row 0.14 s at its speed, always at least one card; a slow drag settles on the nearest. It closes on the target exponentially (rate 10.7 per second). | `BrowserMobileTabSwitcherView.swift` 37-40, 561-585, 657-686 | — | — | todo |
-| SW-23 | Past either end the row bounces back. | `BrowserMobileTabSwitcherView.swift` 578-582 | — | — | todo |
-| SW-24 | Flick a card up to close it: past 0.3 of its height or faster than 500 pt/s. It flies off the top and the row closes the gap on one critically damped 0.3 s spring; the older tab takes the middle. | `BrowserMobileTabSwitcherView.swift` 34-36, 814-880 | — | — | todo |
-| SW-25 | A card pulled down gives harder the further it goes, never past 175 pt, and springs back in 0.29 s with 0.1 bounce at the finger's speed. | `BrowserMobileTabSwitcherView.swift` 213-217, 824-836 | — | — | todo |
-| SW-26 | Grid: 2 to 5 columns, one per 290 pt of width; a foldable has 2, or 3 open. Gaps are 12 pt, 24 from 600 pt of width. One tab takes at most 0.67 of the width. | `BrowserMobileTabLayout.swift` 70-95 | — | — | todo |
-| SW-27 | Grid tile height is the window's proportion held between 0.72 and 1.4 of its width; on a narrow window two rows always fit. Corners 16 pt, 50 pt of caption room. | `BrowserMobileTabLayout.swift` 61, 79-83; `BrowserMobileTabSwitcherView.swift` 981 | — | — | todo |
-| SW-28 | The grid opens scrolled to the focused tab. | `BrowserMobileTabSwitcherView.swift` 168-171, 601-607 | — | — | todo |
-| SW-29 | Grid tile cross (27 pt, a 44 pt touch area in the top right corner) closes the tab: the tile shrinks to 0.8 and fades in 0.28 s while the others close up in 0.34 s. | `BrowserMobileTabSwitcherView.swift` 713-716, 722-760, 1076 | — | — | todo |
-| SW-30 | Swipe a grid tile left to close it: past 0.35 of its width or faster than 500 pt/s. The tile lifts to 1.09 in 0.13 s; to the right it resists; let go short it returns in 0.42 s. | `BrowserMobileTabSwitcherView.swift` 219-227, 762-794 | — | — | todo |
-| SW-31 | Long press on a grid tile opens the tab's menu with a preview of the page, at most 390 by 440 pt. A tap on the preview opens the tab. The cards layout has no such menu. | `BrowserMobileTabSwitcherView.swift` 1227-1256, 1295-1301 | — | — | todo |
-| SW-32 | A card's site icon (20 pt) and title (12 pt medium) sit 29 pt above it, centered in the grid. A title is cut 4 pt short of the next card. | `BrowserMobileTabSwitcherView.swift` 1067-1088 | — | — | todo |
-| SW-33 | A tab without a title shows its host, or "New Tab". | `BrowserMobileTabSwitcherView.swift` 1107-1112 | — | — | todo |
-| SW-34 | A card without a picture is white with the site icon, or a globe, 48 pt. A site without an icon gets a faint square beside the title. | `BrowserMobileTabSwitcherView.swift` 1158-1169, 1176-1181, 1195 | — | — | todo |
-| SW-35 | A chat tab's card shows a chat bubble icon. | `BrowserMobileTabSwitcherView.swift` 1158-1164 | — | — | todo |
-| SW-36 | In landscape the page picture loses the parts under the side insets as the card shrinks. | `BrowserMobileTabSwitcherView.swift` 888-896, 1183-1212 | — | — | todo |
-| SW-37 | Turning the device keeps the same card in the middle. | `BrowserMobileTabSwitcherView.swift` 153-182 | — | — | todo |
-| SW-38 | Closing the last grid tile tears the switcher down after the tile's flight. | `BrowserMobileTabSwitcherView.swift` 754-759 | — | — | todo |
-| SW-39 | Page pinch: holding still for 0.5 s between 0.24 and 0.65 of the way, or moving sideways, brings the neighbor pages in beside the page. Past 0.66 they leave again. | `BrowserMobileTabLayout.swift` 161-218 | — | — | todo |
-| SW-40 | Page pinch lands in the switcher from 0.4 of the way, or on a neighbor when moved sideways past 0.42 of a page before 0.66. | `BrowserMobileTabLayout.swift` 150-158 | — | — | todo |
-| SW-41 | During a page pinch the grid behind blurs and grows by 8.5 percent; no blur with Reduce Motion or Reduce Transparency. | `BrowserMobileTabSwitcherView.swift` 275-291, 360-368 | — | — | todo |
-| SW-42 | Layout pinch scales the cards up to 0.36 larger or 0.32 smaller with rising resistance around the fingers, then springs in 0.32 s. | `BrowserMobileTabSwitcherView.swift` 229-273 | — | — | todo |
+| SW-01 | Opening: the live page shrinks into its card on a critically damped 0.18 s spring and the other cards fly out of the tab stack in 0.26 s, landing on the previous tab. | `BrowserMobilePhoneViewController.swift` 2567-2735 | `ui/switcher/TabSwitcher.kt`, `ui/shell/Switching.kt` | apksim | done |
+| SW-02 | In the switcher the tab stack and chevron crossfade into Spaces and Settings (0.2 s); New Tab stays. | `BrowserMobilePhoneViewController.swift` 487-488, 2694-2699 | `ui/shell/Switching.kt`, `ui/shell/BarView.kt` | apksim | done |
+| SW-03 | Tap a card: it grows to full screen on a critically damped 0.26 s spring, the rest of the row zooming out past the sides. | `BrowserMobilePhoneViewController.swift` 2841-2913 | `ui/switcher/TabSwitcher.kt` | apksim | done |
+| SW-04 | Tap between cards, or choose the open tab: the open tab grows back and the others fly into the tab stack (0.26 s). | `BrowserMobilePhoneViewController.swift` 2915-2957 | `ui/switcher/TabSwitcher.kt` | apksim | done |
+| SW-05 | Closing a card drops its picture and archives a regular tab. Closing the last one closes the switcher and opens search. | `BrowserMobilePhoneViewController.swift` 2812-2823 | `ui/switcher/TabSwitcher.kt` | apksim | done |
+| SW-06 | Card menu: Pin or Unpin (current Space), for regular web pages. | `BrowserMobilePhoneViewController.swift` 2742-2760 | `ui/switcher/TabMenu.kt` | apksim | done |
+| SW-07 | Card menu: Share, for web pages. | `BrowserMobilePhoneViewController.swift` 2761-2770 | `ui/switcher/TabMenu.kt` | apksim: the link leaves the app; the system's sheet not seen | done |
+| SW-08 | Card menu: Copy Link, for web pages. | `BrowserMobilePhoneViewController.swift` 2771-2773 | `ui/switcher/TabMenu.kt` | apksim | done |
+| SW-09 | Card menu: Duplicate Tab opens the copy with the same picture. | `BrowserMobilePhoneViewController.swift` 2776-2787 | `ui/switcher/TabMenu.kt`, `ui/switcher/TabSwitcher.kt` | apksim | done |
+| SW-10 | Card menu: Close Tab (destructive). | `BrowserMobilePhoneViewController.swift` 2788-2795 | `ui/switcher/TabMenu.kt` | apksim | done |
+| SW-11 | A card whose page failed is titled "Cannot Load Page"; a chat uses its own title; a user rename wins. Android does not know a tab renamed on another device yet. | `BrowserMobilePhoneViewController.swift` 2556-2565 | `ui/switcher/TabSwitcher.kt` | apksim: a failed page and a chat; a renamed tab does not keep its name | partial |
+| SW-12 | Pinch in on a page that is not zoomed opens the switcher with the page tracking the fingers; the bar fades out in 0.12 s. Pages that forbid zoom are left alone. | `BrowserMobilePhoneViewController.swift` 2454-2466, 2605-2623, 3735-3745 | `ui/shell/Switching.kt`, `ui/switcher/TabSwitcher.kt` | apksim; a page that forbids zoom not tried | partial |
+| SW-13 | Letting go of a page pinch lands in the switcher (0.35 s), back on the page, or on a neighbor tab (0.54 s, cubic (0.16, 0.78, 0.29, 1)). | `BrowserMobilePhoneViewController.swift` 2496-2541 | `ui/switcher/TabSwitcher.kt`, `ui/switcher/TabPinch.kt` | apksim, unit test | done |
+| SW-14 | In the switcher, pinch in on the cards turns them into the grid, pinch out on the grid turns it into cards. Past half way it commits, gives a light haptic at 0.55 and saves the layout. | `BrowserMobilePhoneViewController.swift` 2457-2462, 2481-2490, 3738 | `ui/switcher/TabSwitcher.kt` | apksim; the haptic not felt | partial |
+| SW-15 | Changing Tab Layout in Settings switches an open switcher in place. | `BrowserMobilePhoneViewController.swift` 2441-2452 | `ui/switcher/TabSwitcher.kt` | apksim | done |
+| SW-16 | With Reduce Motion on, page zoom transitions take no time. | `BrowserMobilePhoneViewController.swift` 2509-2520, 2615-2616 | `ui/switcher/Glide.kt`, `ui/kit/Spring.kt` | apksim | done |
+| SW-17 | Two layouts: Tab Cards, an overlapping row with the newest on the right and on top, and Grid. | `BrowserMobileTabSwitcherView.swift` 8-12; `BrowserMobileTabLayout.swift` 7-37 | `ui/switcher/TabSwitcher.kt`, `ui/switcher/TabPlaces.kt` | apksim | done |
+| SW-18 | Default layout: Tab Cards on a phone, Grid on a tablet or foldable. Folded and open displays share the choice; window size never changes it. | `BrowserMobileTabLayout.swift` 12-24, 43-49 | `data/Settings.kt`, `ui/switcher/TabSwitcher.kt` | apksim: phone and tablet | done |
+| SW-19 | Row geometry in shares of the width: 0.495 to the next card, 0.18 to the older one, card height 0.65 of the window, corners 26 pt. The focused card is centered at either end of the row and sits at 0.211 between them. | `BrowserMobileTabSwitcherView.swift` 23-34, 609-639 | `ui/switcher/TabPlaces.kt` | apksim, unit test | done |
+| SW-20 | Older cards shrink a little behind the focused one and darken by 0.17 a step, at most two steps. | `BrowserMobileTabSwitcherView.swift` 206-211, 537 | `ui/switcher/TabPlaces.kt` | apksim | done |
+| SW-21 | The row moves one card for 0.345 of the width of finger travel. | `BrowserMobileTabSwitcherView.swift` 25-28, 175-176 | `ui/switcher/TabTouch.kt`, `ui/switcher/Scroll.kt` | apksim | done |
+| SW-22 | A flick carries the row 0.14 s at its speed, always at least one card; a slow drag settles on the nearest. It closes on the target exponentially (rate 10.7 per second). | `BrowserMobileTabSwitcherView.swift` 37-40, 561-585, 657-686 | `ui/switcher/Scroll.kt` | apksim, unit test | done |
+| SW-23 | Past either end the row bounces back. | `BrowserMobileTabSwitcherView.swift` 578-582 | `ui/switcher/Scroll.kt` | apksim | done |
+| SW-24 | Flick a card up to close it: past 0.3 of its height or faster than 500 pt/s. It flies off the top and the row closes the gap on one critically damped 0.3 s spring; the older tab takes the middle. Android offers Undo in a toast. | `BrowserMobileTabSwitcherView.swift` 34-36, 814-880 | `ui/switcher/TabSwitcher.kt`, `ui/switcher/TabTouch.kt` | apksim | done |
+| SW-25 | A card pulled down gives harder the further it goes, never past 175 pt, and springs back in 0.29 s with 0.1 bounce at the finger's speed. | `BrowserMobileTabSwitcherView.swift` 213-217, 824-836 | `ui/switcher/TabSwitcher.kt`, `ui/switcher/TabTouch.kt` | apksim | done |
+| SW-26 | Grid: 2 to 5 columns, one per 290 pt of width; a foldable has 2, or 3 open. Gaps are 12 pt, 24 from 600 pt of width. One tab takes at most 0.67 of the width. On Android no tile crosses a half folded hinge. | `BrowserMobileTabLayout.swift` 70-95 | `ui/switcher/TabPlaces.kt` | apksim, unit test | done |
+| SW-27 | Grid tile height is the window's proportion held between 0.72 and 1.4 of its width; on a narrow window two rows always fit. Corners 16 pt, 50 pt of caption room. | `BrowserMobileTabLayout.swift` 61, 79-83; `BrowserMobileTabSwitcherView.swift` 981 | `ui/switcher/TabPlaces.kt` | apksim, unit test | done |
+| SW-28 | The grid opens scrolled to the focused tab. | `BrowserMobileTabSwitcherView.swift` 168-171, 601-607 | `ui/switcher/TabSwitcher.kt` | apksim | done |
+| SW-29 | Grid tile cross (27 pt, a 44 pt touch area in the top right corner) closes the tab: the tile shrinks to 0.8 and fades in 0.28 s while the others close up in 0.34 s. | `BrowserMobileTabSwitcherView.swift` 713-716, 722-760, 1076 | `ui/switcher/TabSwitcher.kt`, `ui/switcher/TabTouch.kt` | apksim | done |
+| SW-30 | Swipe a grid tile left to close it: past 0.35 of its width or faster than 500 pt/s. The tile lifts to 1.09 in 0.13 s; to the right it resists; let go short it returns in 0.42 s. | `BrowserMobileTabSwitcherView.swift` 219-227, 762-794 | `ui/switcher/TabSwitcher.kt`, `ui/switcher/TabTouch.kt` | apksim | done |
+| SW-31 | Long press on a grid tile opens the tab's menu with a preview of the page, at most 390 by 440 pt. A tap on the preview opens the tab. The cards layout has no such menu. Android has it in both layouts, adds Close Other Tabs and Close All Tabs, and puts the menu beside the tile on a wide window. | `BrowserMobileTabSwitcherView.swift` 1227-1256, 1295-1301 | `ui/switcher/TabSwitcher.kt`, `ui/switcher/TabMenu.kt` | apksim | done |
+| SW-32 | A card's site icon (20 pt) and title (12 pt medium) sit 29 pt above it, centered in the grid. A title is cut 4 pt short of the next card. | `BrowserMobileTabSwitcherView.swift` 1067-1088 | `ui/switcher/TabCard.kt` | apksim | done |
+| SW-33 | A tab without a title shows its host, or "New Tab". | `BrowserMobileTabSwitcherView.swift` 1107-1112 | `ui/switcher/TabSwitcher.kt` | apksim | done |
+| SW-34 | A card without a picture is white with the site icon, or a globe, 48 pt. A site without an icon gets a faint square beside the title. | `BrowserMobileTabSwitcherView.swift` 1158-1169, 1176-1181, 1195 | `ui/switcher/TabCard.kt` | apksim | done |
+| SW-35 | A chat tab's card shows a chat bubble icon. | `BrowserMobileTabSwitcherView.swift` 1158-1164 | `ui/switcher/TabCard.kt` | apksim | done |
+| SW-36 | In landscape the page picture loses the parts under the side insets as the card shrinks. | `BrowserMobileTabSwitcherView.swift` 888-896, 1183-1212 | `ui/switcher/TabCard.kt` | apksim: landscape without side insets | partial |
+| SW-37 | Turning the device keeps the same card in the middle. | `BrowserMobileTabSwitcherView.swift` 153-182 | `ui/switcher/TabSwitcher.kt` | apksim | done |
+| SW-38 | Closing the last grid tile tears the switcher down after the tile's flight. | `BrowserMobileTabSwitcherView.swift` 754-759 | `ui/switcher/TabSwitcher.kt` | apksim | done |
+| SW-39 | Page pinch: holding still for 0.5 s between 0.24 and 0.65 of the way, or moving sideways, brings the neighbor pages in beside the page. Past 0.66 they leave again. | `BrowserMobileTabLayout.swift` 161-218 | `ui/switcher/TabPinch.kt` | apksim, unit test | done |
+| SW-40 | Page pinch lands in the switcher from 0.4 of the way, or on a neighbor when moved sideways past 0.42 of a page before 0.66. | `BrowserMobileTabLayout.swift` 150-158 | `ui/switcher/TabPinch.kt` | apksim, unit test | done |
+| SW-41 | During a page pinch the grid behind blurs and grows by 8.5 percent; no blur with Reduce Motion or Reduce Transparency. | `BrowserMobileTabSwitcherView.swift` 275-291, 360-368 | `ui/switcher/TabSwitcher.kt` | apksim | done |
+| SW-42 | Layout pinch scales the cards up to 0.36 larger or 0.32 smaller with rising resistance around the fingers, then springs in 0.32 s. | `BrowserMobileTabSwitcherView.swift` 229-273 | `ui/switcher/TabSwitcher.kt` | apksim | done |
 | SW-43 | The switcher keeps its order: new tabs at the end. With "move recent" on the chosen tab moves to the end. | `BrowserMobileWorkspace.swift` 41-66, 857-889 | `BrowserWorkspace.kt` | unit test | partial |
 | SW-44 | Duplicate Tab opens the same address again, private if the tab was. A chat is copied with its messages. | `BrowserMobileWorkspace.swift` 273-293 | `BrowserWorkspace.kt`; chats: `ChatThread.kt` | unit test | partial |
 
@@ -774,8 +774,8 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | AX-06 | Bar labels: Tabs, New Tab, Page Menu, Spaces, Settings. | `BrowserMobilePhoneBarView.swift` 211-217 | — | — | todo |
 | AX-07 | A toast is announced by the screen reader. | `BrowserMobileToast.swift` 62 | — | — | todo |
 | AX-08 | A download toast reads "file, state"; its cross reads Close. | `BrowserMobileDownloadToasts.swift` 166-168, 196 | — | — | todo |
-| AX-09 | A tab card is a button that reads its title, "title, Incognito" for a private tab, with the action Close Tab. | `BrowserMobileTabSwitcherView.swift` 1048-1058, 1114-1123 | — | — | todo |
-| AX-10 | With Reduce Motion a closing grid tile only fades, in 0.15 s. | `BrowserMobileTabSwitcherView.swift` 727-752 | — | — | todo |
+| AX-09 | A tab card is a button that reads its title, "title, Incognito" for a private tab, with the action Close Tab. Android also takes a keyboard: arrows, Enter, Delete and Menu. | `BrowserMobileTabSwitcherView.swift` 1048-1058, 1114-1123 | `ui/switcher/TabAccess.kt` | apksim: the nodes read out; TalkBack not run | partial |
+| AX-10 | With Reduce Motion a closing grid tile only fades, in 0.15 s. On Android a closing card is gone at once: without animations there are no fades either. | `BrowserMobileTabSwitcherView.swift` 727-752 | `ui/switcher/Glide.kt` | apksim | done |
 | AX-11 | "Loading Error" is a heading; the face is skipped. | `BrowserMobileLoadErrorView.swift` 71, 165 | — | — | todo |
 | AX-12 | The tip's cross reads Close. | `BrowserMobileTips.swift` 210 | — | — | todo |
 | AX-13 | The home logo is skipped by the screen reader. | `BrowserMobileHomeLogo.swift` 58 | — | — | todo |
@@ -796,9 +796,9 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | PR-01 | Editing a private tab's address keeps search private. Search remembers the Incognito switch per window. | `BrowserMobilePhoneViewController.swift` 1867-1869 | — | — | todo |
 | PR-02 | Eyes in the field switch the search to Incognito: the label slides out, the panel darkens by 0.57 and the microphone goes, stopping dictation. | `BrowserMobileSearchPanel.swift` 208-216, 390-395, 761-842 | — | — | todo |
 | PR-03 | In Incognito the suggestions give way to "You're browsing Incognito". No web suggestions are asked and there is no Ask AI. | `BrowserMobileSearchPanel.swift` 964-968, 1040-1043, 1067-1081 | — | — | todo |
-| PR-04 | A private tab's card shows eyes before its title. | `BrowserMobileTabSwitcherView.swift` 19-20, 999-1001, 1078-1080 | — | — | todo |
-| PR-05 | A private tab's picture stays in memory only. | `BrowserMobileTabThumbnails.swift` 50-52, 70-77 | — | — | todo |
-| PR-06 | A private tab never requests or saves a site icon. | `BrowserMobileFavicons.swift` 141-145 | — | — | todo |
+| PR-04 | A private tab's card shows eyes before its title. | `BrowserMobileTabSwitcherView.swift` 19-20, 999-1001, 1078-1080 | `ui/switcher/TabCard.kt` | apksim | done |
+| PR-05 | A private tab's picture stays in memory only. | `BrowserMobileTabThumbnails.swift` 50-52, 70-77 | `ui/switcher/Thumbnails.kt` | unit test | done |
+| PR-06 | A private tab never requests or saves a site icon. | `BrowserMobileFavicons.swift` 141-145 | `ui/switcher/Favicons.kt` | — | partial |
 | PR-07 | Open Adult Sites Privately switch, off by default: known adult hosts open in private tabs once the list is downloaded. Open tabs and the archive stay as they are. | `BrowserMobilePrivacySettings.swift` 96-99, 152-153; `BrowserMobilePrivacy.swift` 125-128 | — | — | todo |
 | PR-08 | Private tabs share one in-memory store, separate from regular tabs. It is dropped when the last private tab closes. | `BrowserWebKitEngine.swift` 469-474, 550-567 | — | — | todo |
 | PR-09 | A window opened by a private page is private; links opened from it too. | `BrowserWebKitEngine.swift` 925-939; `BrowserMobileWorkspace.swift` 312-320, 1187-1204 | `BrowserWorkspace.kt` | unit test | partial |
@@ -841,8 +841,8 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 
 | ID | Feature | iOS source | Android source | Checked | Status |
 | --- | --- | --- | --- | --- | --- |
-| SD-01 | Tab pictures: memory holds up to 96 MB; `Caches/TabThumbnails/{tab id}.jpg` at quality 0.7 keeps them after a relaunch. A closed tab's picture is deleted. | `BrowserMobileTabThumbnails.swift` 15-28, 50-68 | — | — | todo |
-| SD-02 | Site icons live in `Caches/Favicons/{host}.png`. | `BrowserMobileFavicons.swift` 29-34, 189-209 | — | — | todo |
+| SD-01 | Tab pictures: memory holds up to 96 MB; `Caches/TabThumbnails/{tab id}.jpg` at quality 0.7 keeps them after a relaunch. A closed tab's picture is deleted. On Android memory takes a fortieth of the device's, 24 to 96 MB, and the folder holds up to 64 MB. | `BrowserMobileTabThumbnails.swift` 15-28, 50-68 | `ui/switcher/Thumbnails.kt` | apksim, unit test | done |
+| SD-02 | Site icons live in `Caches/Favicons/{host}.png`. | `BrowserMobileFavicons.swift` 29-34, 189-209 | `ui/switcher/Favicons.kt` | apksim | done |
 | SD-03 | `BrowserMobileSettings.searchEngine`: engine id, default `google`. | `BrowserMobilePhoneSettingsViewController.swift` 10-18 | `Settings.kt` | — | partial |
 | SD-04 | `BrowserMobileSettings.autoOpenKeyboard`: default true. | `BrowserMobilePhoneSettingsViewController.swift` 25-33 | `Settings.kt` | — | partial |
 | SD-05 | `BrowserMobileSettings.alwaysSystemPlayer`: default false. | `BrowserMobilePhoneSettingsViewController.swift` 43-52 | `Settings.kt` | — | partial |
