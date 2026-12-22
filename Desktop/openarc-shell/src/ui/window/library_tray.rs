@@ -132,29 +132,49 @@ fn download_folder() -> PathBuf {
 /// The newest visible items of `folder`, newest last; unfinished downloads and the files taken out of the tray
 /// (`hidden`, by path) are left out.
 pub fn recent_entries(folder: &Path, hidden: &[String], limit: usize) -> Vec<TrayEntry> {
+    if limit == 0 {
+        return Vec::new();
+    }
     let Ok(items) = std::fs::read_dir(folder) else { return Vec::new() };
-    let mut entries: Vec<TrayEntry> = items
-        .flatten()
-        .filter_map(|item| {
-            let path = item.path();
-            let name = item.file_name().to_string_lossy().into_owned();
-            let extension = path.extension().map(|extension| extension.to_string_lossy().to_lowercase());
-            if name.starts_with('.')
-                || matches!(extension.as_deref(), Some("crdownload" | "download"))
-                || hidden.iter().any(|hidden| Path::new(hidden) == path)
-            {
-                return None;
+    let hidden: std::collections::HashSet<&Path> = hidden.iter().map(Path::new).collect();
+    // Only keep the four paths the tray can show. On volumes with whole-second timestamps use the
+    // file name to break ties, so a second read always picks the same files.
+    let mut files = Vec::new();
+    for item in items.flatten() {
+        let path = item.path();
+        if path.file_name().is_some_and(|name| name.as_encoded_bytes().starts_with(b"."))
+            || path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("crdownload") || ext.eq_ignore_ascii_case("download"))
+            || hidden.contains(path.as_path())
+        {
+            continue;
+        }
+        let Ok(metadata) = item.metadata() else { continue };
+        let Ok(date) = metadata.created().or_else(|_| metadata.modified()) else { continue };
+        let file = (date, path.into_os_string());
+        let mut index = files.partition_point(|other| other < &file);
+        if files.len() == limit {
+            if index == 0 {
+                continue;
             }
-            let metadata = item.metadata().ok()?;
-            let date = metadata.created().or_else(|_| metadata.modified()).ok()?;
-            Some(TrayEntry { path, title: name, date, progress: None, fraction: None, cancel: None, canceled: false })
+            files.remove(0);
+            index -= 1;
+        }
+        files.insert(index, file);
+    }
+    files
+        .into_iter()
+        .map(|(date, path)| TrayEntry {
+            title: Path::new(&path).file_name().unwrap_or_default().to_string_lossy().into_owned(),
+            path: path.into(),
+            date,
+            progress: None,
+            fraction: None,
+            cancel: None,
+            canceled: false,
         })
-        .collect();
-    // Some volumes only record whole seconds. Keep the same four paths across directory reads.
-    entries.sort_unstable_by(|a, b| b.date.cmp(&a.date).then_with(|| b.path.as_os_str().cmp(a.path.as_os_str())));
-    entries.truncate(limit);
-    entries.reverse();
-    entries
+        .collect()
 }
 
 /// The files taken out of the tray with `path` among them, the newest few hundred kept so the list stays short.
@@ -908,13 +928,19 @@ mod tests {
     fn a_file_taken_out_of_the_tray_stays_out_and_an_older_one_takes_its_place() {
         let folder = std::env::temp_dir().join(format!("openarc-tray-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        for name in ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.crdownload", ".hidden"] {
+        for name in ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.crdownload", "g.DOWNLOAD", ".hidden"] {
             std::fs::write(folder.join(name), name).unwrap();
         }
         let names = |entries: Vec<TrayEntry>| entries.into_iter().map(|entry| entry.title).collect::<Vec<_>>();
         assert_eq!(names(recent_entries(&folder, &[], MAXIMUM_ENTRIES)), ["b.txt", "c.txt", "d.txt", "e.txt"]);
+        assert!(recent_entries(&folder, &[], 0).is_empty());
+        assert_eq!(names(recent_entries(&folder, &[], 1)), ["e.txt"]);
         let hidden = hiding(Vec::new(), &folder.join("e.txt").to_string_lossy());
         assert_eq!(names(recent_entries(&folder, &hidden, MAXIMUM_ENTRIES)), ["a.txt", "b.txt", "c.txt", "d.txt"]);
+        let mut many = vec![String::from("elsewhere"); HIDDEN_LIMIT - 2];
+        many.extend(hidden);
+        many.push(folder.join("c.txt").to_string_lossy().into_owned());
+        assert_eq!(names(recent_entries(&folder, &many, 2)), ["b.txt", "d.txt"]);
         std::fs::remove_dir_all(&folder).ok();
     }
 
