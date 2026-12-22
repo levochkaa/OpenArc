@@ -1,0 +1,496 @@
+package com.levochkaa.openarc.engine.chromium
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Rect
+import android.view.ViewGroup
+import androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
+import com.levochkaa.openarc.engine.PageAuthenticationResponse
+import com.levochkaa.openarc.engine.PageDialog
+import com.levochkaa.openarc.engine.PageDialogResponse
+import com.levochkaa.openarc.engine.PageEngine
+import com.levochkaa.openarc.engine.PageInsets
+import com.levochkaa.openarc.engine.PagePermission
+import com.levochkaa.openarc.engine.PageScroll
+import com.levochkaa.openarc.engine.PageText
+import com.levochkaa.openarc.engine.page.PageQuestions
+import com.levochkaa.openarc.engine.page.PageTools
+import com.levochkaa.openarc.engine.page.displayOrigin
+import java.util.UUID
+import kotlin.math.roundToInt
+import org.chromium.base.supplier.OneshotSupplier
+import org.chromium.chrome.browser.compositor.CompositorViewHolder
+import org.chromium.chrome.browser.fullscreen.FullscreenManager
+import org.chromium.chrome.browser.fullscreen.FullscreenOptions
+import org.chromium.chrome.browser.printing.TabPrinter
+import org.chromium.chrome.browser.tab.Tab
+import org.chromium.chrome.browser.tab.TabHidingType
+import org.chromium.chrome.browser.tabmodel.TabClosureParams
+import org.chromium.chrome.browser.tabmodel.TabCreator
+import org.chromium.chrome.browser.tabmodel.TabList
+import org.chromium.chrome.browser.tabmodel.TabModelObserver
+import org.chromium.chrome.browser.tabmodel.TabModelSelector
+import org.chromium.chrome.browser.tabmodel.TabModelUtils
+import org.chromium.chrome.browser.ui.browser_window.ChromeAndroidTask
+import org.chromium.printing.PrintManagerDelegateImpl
+import org.chromium.printing.PrintingControllerImpl
+import org.chromium.url.GURL
+import uniffi.openarc_core.coreFaviconRankedUrls
+
+/**
+ * One window's pages, each a tab of Chrome's in one view. Pages made before Chromium's native side runs, and pages
+ * restored from the last launch, are only names and addresses until they show.
+ */
+class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngine, internal val activity: ChromiumActivity) :
+    PageEngine {
+    override val view = PageHost(activity)
+    override var listener: PageEngine.Listener? = null
+
+    internal val questions = PageQuestions(
+        activity,
+        engine.texts,
+        object : PageQuestions.Owner {
+            override val listener get() = this@ChromiumPageEngine.listener
+
+            override fun isSelected(pageId: String) = selected?.id == pageId
+
+            override fun load(id: String, url: String) = this@ChromiumPageEngine.load(id, url)
+        },
+    )
+
+    internal val tools = PageTools(
+        engine.scripts,
+        { id, script, onResult -> pages[id]?.evaluate(script, onResult) ?: onResult(null) },
+        { id, change -> pages[id]?.update(change) },
+    )
+
+    private val pages = LinkedHashMap<String, ChromiumPage>()
+    private var selected: ChromiumPage? = null
+    private var maximumInsets = PageInsets()
+    private var finding: ChromiumPage? = null
+
+    /** Null until Chromium's native side runs, and after the window closes. */
+    internal var selector: TabModelSelector? = null
+        private set
+    internal var toolbar: ChromiumToolbar? = null
+        private set
+
+    /** The page whose tab is being made: Chrome announces a tab before it returns it. */
+    private var creating: ChromiumPage? = null
+
+    /** Chrome selects tabs while one is made, chosen or closed here; those changes are not an extension's. */
+    private var isChangingTabs = false
+    private var isShutDown = false
+
+    init {
+        engine.pageEngines += this
+    }
+
+    /** What the bars cover at the bottom at most; the document ends above it. */
+    internal val bottomInset get() = maxOf(maximumInsets.bottom, view.insets.bottom)
+
+    internal val isStarted get() = selector != null
+
+    internal fun attach(holder: CompositorViewHolder) = view.attach(holder)
+
+    internal fun start(selector: TabModelSelector, task: OneshotSupplier<ChromeAndroidTask>) {
+        this.selector = selector
+        selector.addObserverToAllModels(TabsObserver())
+        activity.fullscreenManager.addObserver(Fullscreen())
+        task.runSyncOrOnAvailable { toolbar = ChromiumToolbar(this, it) }
+        pages.values.filter { it.loadsHidden || it === selected }.forEach { it.start() }
+        selected?.let(::show)
+    }
+
+    internal fun page(tab: Tab): ChromiumPage? = creating ?: pages.values.firstOrNull { it.tab === tab }
+
+    internal fun page(id: String): ChromiumPage? = pages[id]
+
+    internal val selectedPage: ChromiumPage? get() = selected
+
+    /** Pages with a tab, the selected one first. */
+    internal val livePages: List<ChromiumPage> get() = pages.values.filter { it.tab != null }.sortedBy { it !== selected }
+
+    internal fun isSelected(page: ChromiumPage) = selected === page
+
+    internal fun emit(page: ChromiumPage) {
+        if (pages[page.id] === page) listener?.onState(page.id, page.state)
+    }
+
+    internal fun onPreferencesChanged() = pages.values.forEach { it.tab?.webContents?.notifyRendererPreferenceUpdate() }
+
+    // Pages
+
+    override fun createPage(id: String, url: String, isPrivate: Boolean) {
+        if (id in pages) return
+        val page = ChromiumPage(this, id, isPrivate, url)
+        pages[id] = page
+        page.load(url)
+    }
+
+    override fun restorePage(id: String, url: String, title: String, state: ByteArray?) {
+        if (id in pages) return
+        val page = ChromiumPage(this, id, isPrivate = false, url, title, state)
+        pages[id] = page
+        emit(page)
+    }
+
+    /** Runs [make], which makes [page]'s tab. */
+    internal fun makeTab(page: ChromiumPage, make: (TabCreator) -> Tab?): Tab? {
+        val creators = activity.tabCreatorManagerSupplier.get() ?: return null
+        creating = page
+        try {
+            return changingTabs { make(creators.getTabCreator(page.isPrivate)) }
+        } finally {
+            creating = null
+        }
+    }
+
+    private inline fun <T> changingTabs(change: () -> T): T {
+        val was = isChangingTabs
+        isChangingTabs = true
+        try {
+            return change()
+        } finally {
+            isChangingTabs = was
+        }
+    }
+
+    override fun saveState(id: String): ByteArray? = pages[id]?.saveState()
+
+    override fun isPrivate(id: String): Boolean = pages[id]?.isPrivate == true
+
+    override fun select(id: String?) {
+        val page = id?.let { pages[it] }
+        if (page === selected) return
+        stopFinding()
+        exitFullscreen()
+        selected?.let { questions.cancel(it.id) }
+        view.pull = 0f
+        val last = selected
+        selected = page
+        view.isShown(page != null)
+        if (page == null) last?.tab?.hide(TabHidingType.TAB_SWITCHER_SHOWN)
+        if (page != null && isStarted) {
+            page.start()
+            show(page)
+        }
+    }
+
+    private fun show(page: ChromiumPage) {
+        val selector = selector ?: return
+        val tab = page.tab ?: return
+        changingTabs {
+            selector.selectModel(page.isPrivate)
+            TabModelUtils.setIndex(selector.getModel(page.isPrivate), selector.getModel(page.isPrivate).indexOf(tab))
+        }
+        page.onShown()
+    }
+
+    override fun load(id: String, url: String) {
+        pages[id]?.load(url)
+    }
+
+    override fun goBack(id: String) {
+        pages[id]?.tab?.takeIf { it.canGoBack() }?.goBack()
+    }
+
+    override fun goForward(id: String) {
+        pages[id]?.tab?.takeIf { it.canGoForward() }?.goForward()
+    }
+
+    override fun reload(id: String) {
+        pages[id]?.reload()
+    }
+
+    override fun stop(id: String) {
+        pages[id]?.tab?.stopLoading()
+    }
+
+    override fun close(id: String) {
+        val page = pages[id] ?: return
+        if (selected === page) select(null)
+        forget(page)
+        val tab = page.detach() ?: return
+        // Chrome shows a neighbour of the selected tab it closes. By then the workspace has chosen the next one.
+        view.post { if (!isShutDown) changingTabs { closeTab(tab, page.isPrivate) } }
+    }
+
+    private fun closeTab(tab: Tab, isPrivate: Boolean) {
+        val model = selector?.getModel(isPrivate) ?: return
+        if (tab.isDestroyed || model.indexOf(tab) == TabList.INVALID_TAB_INDEX) return
+        model.tabRemover.forceCloseTabs(
+            TabClosureParams.closeTab(tab).allowUndo(false).saveToTabRestoreService(false).build(),
+        )
+        if (selected == null) selector?.currentTab?.hide(TabHidingType.TAB_SWITCHER_SHOWN)
+    }
+
+    private fun forget(page: ChromiumPage) {
+        questions.cancel(page.id)
+        pages.remove(page.id)
+        tools.onClosed(page.id)
+    }
+
+    /** Chrome closed the tab: its page or an extension asked for it. */
+    internal fun onTabDestroyed(page: ChromiumPage) {
+        if (isShutDown || pages[page.id] !== page) return
+        if (selected === page) {
+            stopFinding()
+            selected = null
+            view.isShown(false)
+        }
+        forget(page)
+        listener?.onClosed(page.id)
+    }
+
+    override fun shutdown() {
+        if (isShutDown) return
+        isShutDown = true
+        stopFinding()
+        pages.values.forEach { it.detach() }
+        pages.clear()
+        selected = null
+        toolbar?.destroy()
+        toolbar = null
+        selector = null
+        listener = null
+        engine.pageEngines -= this
+    }
+
+    private inner class TabsObserver : TabModelObserver {
+        override fun didAddTab(tab: Tab, type: Int, creationState: Int, markedForSelection: Boolean) {
+            val made = creating
+            if (made != null) return made.attach(tab)
+            if (pages.values.any { it.tab === tab }) return
+            // A page's window, or a tab an extension opened.
+            val url = tab.url.spec.ifEmpty { null }
+            val page = ChromiumPage(this@ChromiumPageEngine, UUID.randomUUID().toString(), tab.isOffTheRecord, url)
+            pages[page.id] = page
+            page.attach(tab)
+            val opener = pages.values.firstOrNull { it.tab?.id == tab.parentId }
+            listener?.onPopupCreated(page.id, url, opener?.id)
+        }
+
+        override fun didSelectTab(tab: Tab, type: Int, lastId: Int) {
+            if (isChangingTabs || selected?.tab === tab) return
+            val page = pages.values.firstOrNull { it.tab === tab } ?: return
+            listener?.onActivate(page.id)
+        }
+    }
+
+    // Questions
+
+    override fun setDialogsAllowed(allowed: Boolean) = questions.setAllowed(allowed, selected?.id)
+
+    /** Chromium shows the dialogs of the visible page only. */
+    internal fun askDialog(kind: PageDialog.Kind, message: String, finish: (PageDialogResponse) -> Unit): String? {
+        val page = selected
+        if (page == null) {
+            finish(PageDialogResponse.Cancel)
+            return null
+        }
+        return questions.ask(page.id, kind, displayOrigin(page.state.url), message, finish)
+    }
+
+    internal fun askAuthentication(tab: Tab, origin: String, finish: (PageAuthenticationResponse) -> Unit): String? {
+        val page = page(tab)
+        if (page == null) {
+            finish(PageAuthenticationResponse.Cancel)
+            return null
+        }
+        return questions.askAuthentication(page.id, origin.removePrefix("https://"), null, page.passwordsGiven[origin] ?: 0) {
+            if (it is PageAuthenticationResponse.Credentials) page.passwordsGiven.merge(origin, 1, Int::plus)
+            finish(it)
+        }
+    }
+
+    override fun answer(dialogId: String, response: PageDialogResponse) = questions.answer(dialogId, response)
+
+    override fun answer(authenticationId: String, response: PageAuthenticationResponse) =
+        questions.answer(authenticationId, response)
+
+    /** Chromium asks for permissions in its own dialog. */
+    override fun answerPermission(requestId: String, granted: Set<PagePermission>, remember: Boolean) = Unit
+
+    // The page on screen
+
+    internal fun onScroll(page: ChromiumPage, scroll: PageScroll) {
+        if (isSelected(page)) listener?.onScroll(page.id, scroll)
+    }
+
+    internal fun onPull(page: ChromiumPage, distance: Float, released: Boolean) {
+        if (isSelected(page)) listener?.onPull(page.id, distance, released)
+    }
+
+    override fun setInsets(insets: PageInsets) {
+        val bottom = bottomInset
+        view.insets = insets
+        if (bottom != bottomInset) selected?.applyBottomInset()
+    }
+
+    override fun setInsetRange(minimum: PageInsets, maximum: PageInsets) {
+        val bottom = bottomInset
+        maximumInsets = maximum
+        if (bottom != bottomInset) pages.values.forEach { it.applyBottomInset() }
+    }
+
+    override fun setPullOffset(offset: Float) {
+        view.pull = offset
+    }
+
+    private inner class Fullscreen : FullscreenManager.Observer {
+        override fun onEnterFullscreen(tab: Tab, options: FullscreenOptions) = onChanged(tab, true)
+
+        override fun onExitFullscreen(tab: Tab) = onChanged(tab, false)
+
+        private fun onChanged(tab: Tab, isFullscreen: Boolean) {
+            if (view.isFullscreen == isFullscreen) return
+            view.isFullscreen = isFullscreen
+            page(tab)?.let { listener?.onFullscreen(it.id, isFullscreen) }
+        }
+    }
+
+    override fun exitFullscreen(): Boolean {
+        if (!isStarted || !activity.fullscreenManager.persistentFullscreenMode) return false
+        activity.fullscreenManager.exitPersistentFullscreenMode()
+        return true
+    }
+
+    override fun snapshot(id: String, area: Rect?, width: Int, completion: (Bitmap?) -> Unit) {
+        val page = pages[id]
+        completion(if (page == null || !isSelected(page) || page.state.error != null) null else view.snapshot(area, width, page))
+    }
+
+    override fun print(id: String) {
+        val tab = pages[id]?.tab ?: return
+        val controller = PrintingControllerImpl.getInstance(tab.windowAndroid ?: return) ?: return
+        if (!controller.isBusy) controller.startPrint(TabPrinter(tab), PrintManagerDelegateImpl(activity))
+    }
+
+    // Find on Page
+
+    override fun find(id: String, query: String, onResult: (current: Int, total: Int, isFinal: Boolean) -> Unit) {
+        val page = pages[id]?.takeIf { it.tab?.webContents != null } ?: return onResult(0, 0, true)
+        if (finding !== page) stopFinding()
+        finding = page
+        page.find(query, onResult)
+    }
+
+    override fun findNext(forward: Boolean) {
+        finding?.findNext(forward)
+    }
+
+    override fun stopFinding() {
+        finding?.stopFinding()
+        finding = null
+    }
+
+    // Settings and text of one page
+
+    override fun isZoomedIn(id: String): Boolean = pages[id]?.isZoomedIn != false
+
+    override fun textZoom(id: String): Float = pages[id]?.textZoom ?: 1f
+
+    override fun setTextZoom(id: String, zoom: Float) {
+        pages[id]?.setTextZoom(zoom)
+    }
+
+    override fun prefersDesktopSite(id: String): Boolean = pages[id]?.prefersDesktop == true
+
+    override fun setPrefersDesktopSite(id: String, prefersDesktop: Boolean) {
+        pages[id]?.setPrefersDesktop(prefersDesktop)
+    }
+
+    override fun iconUrls(id: String, completion: (List<String>) -> Unit) {
+        val page = pages[id]
+        if (page?.tab == null || page.state.isLoading || page.state.error != null) return completion(emptyList())
+        tools.icons(id) { rows -> completion(coreFaviconRankedUrls(rows, page.state.url)) }
+    }
+
+    override fun setReading(id: String, isReading: Boolean) {
+        val state = pages[id]?.state ?: return
+        if (state.isReading == isReading) return
+        tools.setReading(id, isReading, engine.texts.normalPage, state.url?.let { GURL(it).host }.orEmpty())
+    }
+
+    override fun pageText(id: String, completion: (PageText?) -> Unit) = tools.pageText(id, completion)
+
+    override fun applyTranslation(id: String, start: Int, texts: List<String>) = tools.applyTranslation(id, start, texts)
+
+    override fun restoreOriginalText(id: String) = tools.restoreOriginalText(id)
+
+    override fun readableText(id: String, limit: Int, completion: (String?) -> Unit) = tools.readableText(id, limit, completion)
+}
+
+/**
+ * Holds Chromium's page view behind the browser's bars. The page starts below the top inset, which the browser fills
+ * with an opaque strip anyway, and reaches behind the bottom bar, whose height it learns as a safe area.
+ */
+class PageHost internal constructor(activity: ChromiumActivity) : android.widget.FrameLayout(activity) {
+    private var holder: CompositorViewHolder? = null
+    private var isPageShown = false
+
+    internal var insets = PageInsets()
+        set(value) {
+            if (field == value) return
+            field = value
+            place()
+        }
+
+    internal var isFullscreen = false
+        set(value) {
+            field = value
+            place()
+        }
+
+    internal var pull = 0f
+        set(value) {
+            field = value
+            holder?.translationY = value
+        }
+
+    internal fun attach(holder: CompositorViewHolder) {
+        (holder.parent as? ViewGroup)?.removeView(holder)
+        this.holder = holder
+        addView(holder, 0, params())
+        isShown(isPageShown)
+    }
+
+    /** Hidden rather than gone: the surface stays, so the next page shows at once. */
+    internal fun isShown(isShown: Boolean) {
+        isPageShown = isShown
+        holder?.alpha = if (isShown) 1f else 0f
+    }
+
+    private fun place() {
+        holder?.layoutParams = params()
+    }
+
+    private fun params() = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
+        if (!isFullscreen) setMargins(insets.left, insets.top, insets.right, 0)
+    }
+
+    internal fun snapshot(area: Rect?, width: Int, page: ChromiumPage): Bitmap? {
+        val holder = holder ?: return null
+        val source = area ?: Rect(0, 0, this.width, height)
+        if (source.isEmpty || width <= 0 || holder.width == 0 || holder.height == 0) return null
+        val scale = width.toFloat() / source.width()
+        val picture = TextureSurfaceManager.snapshot(
+            holder,
+            (holder.width * scale).roundToInt().coerceAtLeast(1),
+            (holder.height * scale).roundToInt().coerceAtLeast(1),
+        ) ?: return null
+        val bitmap = Bitmap.createBitmap(width, (source.height() * scale).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        // The strip above the page is the browser's own, in this color.
+        canvas.drawColor(page.state.statusColor ?: Color.WHITE)
+        canvas.drawBitmap(picture, (holder.left - source.left) * scale, (holder.top - source.top) * scale, null)
+        picture.recycle()
+        return bitmap
+    }
+
+    /** Where the page's own corner is in this view, in pixels. */
+    internal val pageLeft get() = holder?.left ?: 0
+    internal val pageTop get() = holder?.top ?: 0
+}

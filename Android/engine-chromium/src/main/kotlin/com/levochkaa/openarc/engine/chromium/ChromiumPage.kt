@@ -1,0 +1,460 @@
+package com.levochkaa.openarc.engine.chromium
+
+import com.levochkaa.openarc.bridge.PageBridge
+import android.graphics.Rect
+import com.levochkaa.openarc.engine.PageError
+import com.levochkaa.openarc.engine.PageHit
+import com.levochkaa.openarc.engine.PageScroll
+import com.levochkaa.openarc.engine.PageState
+import com.levochkaa.openarc.engine.page.OtherApps
+import com.levochkaa.openarc.engine.page.displayOrigin
+import java.nio.ByteBuffer
+import kotlin.math.abs
+import kotlin.math.ln
+import kotlin.math.roundToInt
+import org.chromium.cc.mojom.RootScrollOffsetUpdateFrequency
+import org.chromium.chrome.browser.desktop_site.DesktopSiteUtils
+import org.chromium.chrome.browser.tab.Tab
+import org.chromium.chrome.browser.tab.TabLaunchType
+import org.chromium.chrome.browser.tab.TabObserver
+import org.chromium.chrome.browser.tab.TabState
+import org.chromium.chrome.browser.tab.TabStateExtractor
+import org.chromium.chrome.browser.tab.TabUtils
+import org.chromium.chrome.browser.tab.WebContentsState
+import org.chromium.chrome.browser.tabmodel.TabCreator
+import org.chromium.chrome.browser.tabmodel.TabList
+import org.chromium.components.embedder_support.contextmenu.ContextMenuParams
+import org.chromium.components.find_in_page.FindInPageBridge
+import org.chromium.components.find_in_page.FindNotificationDetails
+import org.chromium.components.tabs.TabAlert
+import org.chromium.content_public.browser.GestureListenerManager
+import org.chromium.content_public.browser.GestureStateListener
+import org.chromium.content_public.browser.HostZoomMap
+import org.chromium.content_public.browser.LoadUrlParams
+import org.chromium.content_public.browser.NavigationHandle
+import org.chromium.content_public.browser.RenderCoordinates
+import org.chromium.ui.OverscrollAction
+import org.chromium.ui.OverscrollRefreshHandler
+
+/** A page and, once it loads something, its tab of Chrome's. */
+internal class ChromiumPage(
+    private val owner: ChromiumPageEngine,
+    val id: String,
+    val isPrivate: Boolean,
+    url: String?,
+    title: String = "",
+    private var savedState: ByteArray? = null,
+) {
+    var state = PageState(url, title)
+        private set
+    var tab: Tab? = null
+        private set
+    var textZoom = 1f
+        private set
+    var prefersDesktop = false
+        private set
+
+    /** Told to load while Chromium was not running yet. */
+    var loadsHidden = false
+        private set
+
+    /** Wrong passwords given to a server since the page last changed. */
+    val passwordsGiven = HashMap<String, Int>()
+
+    private var documentUrl: String? = null
+    private var failedUrl: String? = null
+    private var isCrashed = false
+    private var finder: FindInPageBridge? = null
+    private var onFound: ((Int, Int, Boolean) -> Unit)? = null
+    private var isTouching = false
+
+    fun update(change: PageState.() -> PageState) {
+        val next = state.change()
+        if (next == state) return
+        val changesReader = next.isReading != state.isReading
+        state = next
+        owner.emit(this)
+        // The reader is a document of its own, with none of the page's styles.
+        if (changesReader) applyBottomInset()
+    }
+
+    // Loading
+
+    fun load(url: String) {
+        if (OtherApps.matches(url) && OtherApps.scheme(url) !in OWN_SCHEMES) {
+            return owner.questions.openInOtherApp(id, state.url, url, isUserAction = false)
+        }
+        failedUrl = null
+        passwordsGiven.clear()
+        owner.questions.cancel(id)
+        update { copy(url = url, title = if (url == this.url) title else "", isLoading = true, progress = 0f, error = null) }
+        val tab = tab
+        if (tab != null) {
+            tab.loadUrl(LoadUrlParams(url))
+        } else if (owner.isStarted) {
+            savedState = null
+            start()
+        } else {
+            loadsHidden = true
+        }
+    }
+
+    /** Makes the page's tab, which loads its address or goes back to its saved history. */
+    fun start() {
+        if (tab != null) return
+        val url = state.url ?: return
+        loadsHidden = false
+        val saved = savedState
+        savedState = null
+        val made = owner.makeTab(this) { creator ->
+            (if (saved != null) restore(creator, saved) else null)
+                ?: creator.createNewTab(LoadUrlParams(url), TabLaunchType.FROM_LONGPRESS_BACKGROUND, null)
+        }
+        if (made == null) update { copy(isLoading = false, error = PageError(PageError.Kind.OTHER, "The page did not open")) }
+    }
+
+    private fun restore(creator: TabCreator, saved: ByteArray): Tab? {
+        val version = saved.firstOrNull()?.toInt() ?: return null
+        val buffer = ByteBuffer.allocateDirect(saved.size - 1).put(saved, 1, saved.size - 1)
+        val tabState = TabState().apply {
+            contentsState = WebContentsState(buffer, version).also { it.setFallbackUrlForRestorationFailure(state.url.orEmpty()) }
+            isIncognito = false
+            timestampMillis = System.currentTimeMillis()
+            tabLaunchTypeAtCreation = TabLaunchType.FROM_RESTORE
+        }
+        return creator.createFrozenTab(tabState, Tab.INVALID_TAB_ID, TabList.INVALID_TAB_INDEX, TabLaunchType.FROM_RESTORE)
+    }
+
+    /** One byte names the format, as Chrome's own tab files do. */
+    fun saveState(): ByteArray? {
+        if (isPrivate) return null
+        val tab = tab ?: return savedState
+        val contents = TabStateExtractor.getWebContentsState(tab) ?: return null
+        val buffer = contents.buffer().duplicate().apply { rewind() }
+        return ByteArray(buffer.remaining() + 1).also {
+            it[0] = contents.version().toByte()
+            buffer.get(it, 1, buffer.remaining())
+        }
+    }
+
+    fun onShown() {
+        if (isCrashed) {
+            isCrashed = false
+            reload()
+        }
+    }
+
+    fun reload() {
+        val tab = tab ?: return start()
+        val url = failedUrl
+        // A failed address may never have entered the history.
+        if (url != null && tab.url.spec != url) return load(url)
+        tab.reload()
+    }
+
+    /** The tab's page is ready to be watched, at first and after Chrome replaces its contents. */
+    fun attach(tab: Tab) {
+        if (this.tab !== tab) {
+            this.tab = tab
+            tab.addObserver(observer)
+        }
+        connect(tab)
+        updateNavigation(tab)
+    }
+
+    private fun connect(tab: Tab) {
+        val contents = tab.webContents ?: return
+        PageBridge.connect(contents, bridgeClient)
+        contents.setOverscrollRefreshHandler(pull)
+        GestureListenerManager.fromWebContents(contents)?.let {
+            it.removeListener(gestures)
+            it.addListener(gestures, RootScrollOffsetUpdateFrequency.ALL_UPDATES)
+        }
+        applyBottomInset()
+    }
+
+    /** Lets go of the tab, which its owner closes. */
+    fun detach(): Tab? {
+        val tab = tab ?: return null
+        stopFinding()
+        this.tab = null
+        tab.removeObserver(observer)
+        return tab
+    }
+
+    /** Whether the browser handles this address in place of the page. */
+    fun takesNavigation(url: String, isMainFrame: Boolean, hasUserGesture: Boolean): Boolean {
+        if (OtherApps.matches(url) && OtherApps.scheme(url) !in OWN_SCHEMES) {
+            if (isMainFrame || hasUserGesture) owner.questions.openInOtherApp(id, state.url, url, hasUserGesture)
+            return true
+        }
+        if (!isMainFrame) return false
+        if (!isPrivate && owner.engine.opensPrivately(url)) {
+            owner.listener?.onOpenInNewTab(url, inBackground = false, isPrivate = true)
+            return true
+        }
+        owner.questions.cancel(id, keepsOpenApp = true)
+        return false
+    }
+
+    // What the browser sets
+
+    val isZoomedIn: Boolean
+        get() = tab?.webContents?.let(RenderCoordinates::fromWebContents)
+            ?.let { it.pageScaleFactor > it.minPageScaleFactor + 0.01f } == true
+
+    fun setTextZoom(zoom: Float) {
+        textZoom = zoom
+        applyTextZoom()
+    }
+
+    /** Chromium keeps a zoom for each site; a tab brings its own along to every site it opens. */
+    private fun applyTextZoom() {
+        val contents = tab?.webContents ?: return
+        val level = ln(textZoom.toDouble()) / ln(ZOOM_STEP)
+        if (abs(HostZoomMap.getZoomLevel(contents) - level) > 0.01) HostZoomMap.setZoomLevel(contents, level)
+    }
+
+    fun setPrefersDesktop(prefersDesktop: Boolean) {
+        if (this.prefersDesktop == prefersDesktop) return
+        this.prefersDesktop = prefersDesktop
+        val tab = tab ?: return
+        // Chrome remembers the choice for the site and would undo one made for the tab alone.
+        DesktopSiteUtils.setRequestDesktopSiteContentSettingsForUrl(tab.profile, tab.url, prefersDesktop)
+        TabUtils.switchUserAgent(tab, prefersDesktop)
+    }
+
+    fun applyBottomInset() {
+        val contents = tab?.webContents ?: return
+        val inset = owner.bottomInset
+        contents.setDisplayCutoutSafeArea(Rect(0, 0, 0, inset))
+        val pixels = inset / owner.activity.resources.displayMetrics.density
+        evaluate(
+            "(function (style) { style.setProperty('padding-bottom', '${pixels}px', 'important'); " +
+                "style.setProperty('box-sizing', 'border-box'); })(document.documentElement.style)",
+        ) {}
+    }
+
+    fun evaluate(script: String, onResult: (String?) -> Unit) {
+        val contents = tab?.webContents ?: return onResult(null)
+        PageBridge.evaluate(contents, script, onResult)
+    }
+
+    // Find on Page
+
+    private var query = ""
+
+    fun find(query: String, onResult: (Int, Int, Boolean) -> Unit) {
+        val contents = tab?.webContents ?: return onResult(0, 0, true)
+        val finder = finder ?: FindInPageBridge(contents).also { finder = it }
+        this.query = query
+        onFound = onResult
+        if (query.isEmpty()) {
+            finder.stopFinding(true)
+            onResult(0, 0, true)
+        } else {
+            finder.startFinding(query, true, false)
+        }
+    }
+
+    fun findNext(forward: Boolean) {
+        if (query.isNotEmpty()) finder?.startFinding(query, forward, false)
+    }
+
+    fun stopFinding() {
+        onFound = null
+        finder?.let {
+            it.stopFinding(true)
+            it.destroy()
+        }
+        finder = null
+    }
+
+    fun onLongPress(params: ContextMenuParams) {
+        val density = owner.activity.resources.displayMetrics.density
+        val hit = PageHit(
+            id,
+            linkUrl = params.linkUrl.spec.ifEmpty { null }.takeIf { params.isAnchor },
+            linkText = params.linkText.trim().ifEmpty { null },
+            imageUrl = params.srcUrl.spec.ifEmpty { null }.takeIf { params.isImage },
+            videoUrl = params.srcUrl.spec.ifEmpty { null }.takeIf { params.isVideo },
+            x = (params.triggeringTouchXDp * density).roundToInt() + owner.view.pageLeft,
+            y = (params.triggeringTouchYDp * density).roundToInt() + owner.view.pageTop,
+        )
+        if (hit.linkUrl != null || hit.imageUrl != null || hit.videoUrl != null) owner.listener?.onLongPress(hit)
+    }
+
+    // What Chromium reports
+
+    private val bridgeClient = object : PageBridge.Client {
+        override fun onMessage(message: String) {
+            // Chromium hears more than the script does: sound a page makes without an element.
+            if (!message.startsWith("{\"playing\"")) owner.tools.onMessage(id, message)
+        }
+
+        override fun onDocument(url: String, pageUrl: String, isMainFrame: Boolean): String? =
+            owner.engine.rules.hidingScript(url, pageUrl, isMainFrame)
+    }
+
+    private fun updateNavigation(tab: Tab) = update {
+        copy(
+            url = failedUrl ?: tab.url.spec.ifEmpty { null } ?: this.url,
+            title = if (error != null) "" else tab.title.takeUnless { it.isNotEmpty() && it in tab.url.spec }.orEmpty(),
+            canGoBack = tab.canGoBack(),
+            canGoForward = tab.canGoForward(),
+        )
+    }
+
+    private val observer = object : TabObserver {
+        override fun onContentChanged(tab: Tab) = attach(tab)
+
+        override fun onUrlUpdated(tab: Tab) = updateNavigation(tab)
+
+        override fun onTitleUpdated(tab: Tab) = updateNavigation(tab)
+
+        override fun onNavigationStateChanged() {
+            tab?.let(::updateNavigation)
+        }
+
+        override fun onLoadStarted(tab: Tab, toDifferentDocument: Boolean) {
+            if (toDifferentDocument) update { copy(isLoading = true, progress = 0f) }
+        }
+
+        override fun onLoadStopped(tab: Tab, toDifferentDocument: Boolean) {
+            updateNavigation(tab)
+            update { copy(isLoading = false, progress = 1f) }
+        }
+
+        override fun onLoadProgressChanged(tab: Tab, progress: Float) = update { copy(progress = progress) }
+
+        override fun onDidFinishNavigationInPrimaryMainFrame(tab: Tab, navigation: NavigationHandle) {
+            if (!navigation.hasCommitted() || navigation.isSameDocument) return updateNavigation(tab)
+            val url = navigation.url.spec
+            if (navigation.isErrorPage) {
+                failedUrl = url
+                val name = navigation.errorDescription().orEmpty()
+                val error = PageError(errorKind(navigation.errorCode()), name, navigation.errorCode())
+                owner.questions.cancel(id)
+                return update { copy(url = url, title = "", isLoading = false, error = error) }
+            }
+            val isSameAddress = documentUrl == url
+            documentUrl = url
+            failedUrl = null
+            isCrashed = false
+            passwordsGiven.clear()
+            update { copy(error = null) }
+            updateNavigation(tab)
+            applyTextZoom()
+            owner.tools.onDocument(id, isSameAddress)
+            // The rules may still be on their way when the first page of a launch loads.
+            if (!owner.engine.rules.isReady) {
+                owner.engine.rules.hidingScript(url, url, true) { if (documentUrl == url) evaluate(it) {} }
+            }
+        }
+
+        override fun onDocumentLoadedInPrimaryMainFrame(tab: Tab) {
+            if (state.error != null) return
+            owner.tools.onLoaded(id)
+            applyBottomInset()
+        }
+
+        override fun onAlertStateChanged(tab: Tab, alertState: Int) =
+            update { copy(isPlayingAudio = alertState == TabAlert.AUDIO_PLAYING) }
+
+        /** Android ends the processes of pages to free memory. Such a page loads again when it shows. */
+        override fun onCrash(tab: Tab) {
+            owner.questions.cancel(id)
+            update { copy(isLoading = false, isReading = false, isTranslated = false, isPlayingAudio = false) }
+            if (owner.isSelected(this@ChromiumPage)) {
+                update { copy(error = PageError(PageError.Kind.CRASHED, "The page stopped responding")) }
+            } else {
+                isCrashed = true
+            }
+        }
+
+        override fun onFindResultAvailable(result: FindNotificationDetails) {
+            onFound?.invoke(result.activeMatchOrdinal.coerceAtLeast(0), result.numberOfMatches, result.finalUpdate)
+        }
+
+        override fun onDestroyed(tab: Tab) {
+            this@ChromiumPage.tab = null
+            finder = null
+            owner.onTabDestroyed(this@ChromiumPage)
+        }
+    }
+
+    private val gestures = object : GestureStateListener() {
+        override fun onTouchDown() {
+            isTouching = true
+        }
+
+        override fun onTouchUp() {
+            isTouching = false
+            report()
+        }
+
+        override fun onScrollOffsetOrExtentChanged(scrollOffsetY: Int, scrollExtentY: Int) = report()
+
+        private fun report() {
+            val coordinates = tab?.webContents?.let(RenderCoordinates::fromWebContents) ?: return
+            owner.onScroll(
+                this@ChromiumPage,
+                PageScroll(
+                    coordinates.scrollYPixInt,
+                    coordinates.contentHeightPixInt,
+                    coordinates.lastFrameViewportHeightPixInt,
+                    isTouching,
+                ),
+            )
+        }
+    }
+
+    /** Chromium's pull past the top, once the page has not taken the drag itself. */
+    private val pull = object : OverscrollRefreshHandler {
+        private var distance = 0f
+        private var isPulling = false
+
+        /** Going back by a swipe from the edge is the system's. */
+        override fun start(type: Int, initiatingEdge: Int): Boolean {
+            isPulling = type == OverscrollAction.PULL_TO_REFRESH
+            distance = 0f
+            return isPulling
+        }
+
+        override fun pull(xDelta: Float, yDelta: Float) {
+            if (!isPulling) return
+            distance = (distance + yDelta).coerceAtLeast(0f)
+            owner.onPull(this@ChromiumPage, distance, released = false)
+        }
+
+        override fun release(status: Int) = end()
+
+        override fun reset() = end()
+
+        private fun end() {
+            if (!isPulling) return
+            isPulling = false
+            owner.onPull(this@ChromiumPage, distance, released = true)
+        }
+
+        override fun setEnabled(enabled: Boolean) = Unit
+    }
+
+    companion object {
+        /** One step of Chromium's zoom levels. */
+        private const val ZOOM_STEP = 1.2
+
+        /** Chromium shows these itself. */
+        private val OWN_SCHEMES = setOf("chrome", "chrome-extension", "chrome-untrusted", "devtools", "filesystem")
+
+        /** Chromium's net errors by their ranges (`net/base/net_error_list.h`). */
+        fun errorKind(code: Int): PageError.Kind = when (code) {
+            -106 -> PageError.Kind.OFFLINE
+            -105, -137 -> PageError.Kind.NAME_NOT_RESOLVED
+            -7, -118 -> PageError.Kind.TIMED_OUT
+            in -299..-200 -> PageError.Kind.CERTIFICATE
+            in -199..-100 -> PageError.Kind.CONNECTION
+            else -> if (code / 100 == -8) PageError.Kind.NAME_NOT_RESOLVED else PageError.Kind.OTHER
+        }
+    }
+}

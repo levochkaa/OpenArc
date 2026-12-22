@@ -5,8 +5,8 @@ android {
     defaultConfig {
         applicationId = "com.levochkaa.openarc"
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.6.0"
+        versionCode = providers.gradleProperty("openarc.versionCode").get().toInt()
+        versionName = providers.gradleProperty("openarc.versionName").get()
         ndk.abiFilters += "arm64-v8a"
     }
     buildTypes {

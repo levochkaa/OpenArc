@@ -1,0 +1,188 @@
+package com.levochkaa.openarc.engine.chromium
+
+import android.content.Intent
+import android.os.Bundle
+import android.util.Pair
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import org.chromium.base.supplier.OneshotSupplier
+import org.chromium.chrome.browser.LaunchIntentDispatcher
+import org.chromium.chrome.browser.app.ChromeActivity
+import org.chromium.chrome.browser.app.metrics.LaunchCauseMetrics
+import org.chromium.chrome.browser.app.metrics.LaunchCauseMetrics.LaunchCause
+import org.chromium.chrome.browser.app.tab_activity_glue.ActivityTabWebContentsDelegateAndroid
+import org.chromium.chrome.browser.app.tabmodel.AsyncTabParamsManagerSingleton
+import org.chromium.chrome.browser.app.tabmodel.TabModelOrchestrator
+import org.chromium.chrome.browser.compositor.CompositorViewHolder
+import org.chromium.chrome.browser.compositor.layouts.LayoutManagerImpl
+import org.chromium.chrome.browser.flags.ActivityType
+import org.chromium.chrome.browser.fullscreen.BrowserControlsManager
+import org.chromium.chrome.browser.init.ActivityProfileProvider
+import org.chromium.chrome.browser.profiles.ProfileProvider
+import org.chromium.chrome.browser.tab.Tab
+import org.chromium.chrome.browser.tab.TabDestroyStatus
+import org.chromium.chrome.browser.tab.TabWebContentsDelegateAndroid
+import org.chromium.chrome.browser.tabmodel.ChromeTabCreator
+import org.chromium.chrome.browser.tabmodel.SupportedProfileType
+import org.chromium.chrome.browser.tabmodel.TabCreator
+import org.chromium.chrome.browser.ui.RootUiCoordinator
+import org.chromium.chrome.browser.ui.appmenu.AppMenuPropertiesDelegate
+import org.chromium.chrome.browser.ui.browser_window.BrowserWindowType
+import org.chromium.chrome.browser.compositor.CompositorView
+import org.chromium.content_public.browser.RenderFrameHost
+
+/**
+ * A browser window over Chromium's own activity, which its tabs, extensions, dialogs and permissions expect. Chrome's
+ * toolbar, menu, tab switcher and first run are left out; [createBrowserView] fills the window instead, with the pages'
+ * view somewhere inside.
+ */
+abstract class ChromiumActivity : ChromeActivity() {
+    protected abstract val engine: ChromiumEngine
+
+    /** The window's pages. They take calls before Chromium's native side is up and load once it is. */
+    val pages: ChromiumPageEngine by lazy { ChromiumPageEngine(engine, this) }
+
+    private var orchestrator: ChromiumTabs? = null
+
+    /** The browser's view for the whole window; it places `pages.view`. */
+    protected abstract fun createBrowserView(savedInstanceState: Bundle?): View
+
+    /** True when the window has to open in another task; it has finished then. */
+    protected open fun movesToOwnTask() = false
+
+    /** The window goes away for good, its pages still there. */
+    protected open fun onWindowDestroyed() = Unit
+
+    // The window
+
+    override fun maybeDispatchLaunchIntent(intent: Intent, savedInstanceState: Bundle?): Int =
+        if (movesToOwnTask()) LaunchIntentDispatcher.Action.FINISH_ACTIVITY else LaunchIntentDispatcher.Action.CONTINUE
+
+    override fun createRootUiCoordinator(): RootUiCoordinator = createChromiumRootUi(
+        mTabModelProfileSupplier, mBookmarkModelSupplier, mTabBookmarkerSupplier, mEdgeToEdgeControllerSupplier,
+        chromeAndroidTaskSupplier, mBackPressManager,
+    )
+
+    override fun performPreInflationStartup() {
+        CompositorView.setSurfaceManagerFactory(::TextureSurfaceManager)
+        super.performPreInflationStartup()
+    }
+
+    override fun doLayoutInflation() {
+        super.doLayoutInflation()
+        val content = findViewById<ViewGroup>(android.R.id.content)
+        // Chrome's layout keeps its place above the browser's, for the sheets and bars it shows itself.
+        pages.attach(checkNotNull(content.descendant<CompositorViewHolder>()) { "Chrome's layout has no page view" })
+        content.addView(createBrowserView(savedInstanceState), 0, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+
+    override fun getActivityType() = ActivityType.TABBED
+
+    override fun createLaunchCauseMetrics(): LaunchCauseMetrics = object : LaunchCauseMetrics(this) {
+        override fun computeIntentLaunchCause() = LaunchCause.OTHER
+    }
+
+    override fun createAppMenuPropertiesDelegate(): AppMenuPropertiesDelegate =
+        throw UnsupportedOperationException("The browser has its own menu")
+
+    override fun supportsAppMenu() = false
+
+    override fun requiresFirstRunToBeCompleted(intent: Intent?) = false
+
+    /** Dialogs lie over the whole window: Chrome's own place for a tab's dialog is under its toolbar. */
+    override fun supportsTabModalDialogs() = false
+
+    /** The browser draws behind the system's bars itself. */
+    override fun wrapContentWithEdgeToEdgeLayout() = false
+
+    /** The browser lays itself out again on each change, so no change starts it over. */
+    override fun doRecreateActivity() = false
+
+    override fun onNightModeStateChanged() = Unit
+
+    // Tabs
+
+    override fun createProfileProvider(): OneshotSupplier<ProfileProvider> = ActivityProfileProvider(lifecycleDispatcher)
+
+    override fun createTabModelOrchestrator(): TabModelOrchestrator = ChromiumTabs().also { orchestrator = it }
+
+    override fun createTabModels() {
+        orchestrator?.create(this, profileProviderSupplier, checkNotNull(tabCreatorManagerSupplier))
+    }
+
+    override fun createTabCreators(): Pair<out TabCreator, out TabCreator> =
+        Pair.create(createTabCreator(isPrivate = false), createTabCreator(isPrivate = true))
+
+    private fun createTabCreator(isPrivate: Boolean): TabCreator {
+        val delegates = ChromiumTabDelegates(this, pages)
+        return ChromeTabCreator(
+            this,
+            windowAndroid,
+            { delegates },
+            profileProviderSupplier,
+            isPrivate,
+            AsyncTabParamsManagerSingleton.getInstance(),
+            tabModelSelectorSupplier,
+            compositorViewHolderSupplier,
+        )
+    }
+
+    override fun destroyTabModels(): Int {
+        onWindowDestroyed()
+        pages.shutdown()
+        return orchestrator?.destroy() ?: TabDestroyStatus.NO_SHUTDOWN
+    }
+
+    override fun initializeCompositor() {
+        super.initializeCompositor()
+        val tabs = checkNotNull(orchestrator)
+        tabs.onNativeLibraryReady(checkNotNull(tabContentManagerSupplier.get()))
+        val selector = checkNotNull(tabs.tabModelSelector)
+        selector.selectModel(false)
+        // The window extensions see.
+        initializeChromeAndroidTask(BrowserWindowType.NORMAL, selector, SupportedProfileType.MIXED, null)
+    }
+
+    override fun finishNativeInitialization() {
+        val holder = checkNotNull(compositorViewHolderSupplier.get())
+        val layouts = LayoutManagerImpl(holder, findViewById(android.R.id.content), tabContentManagerSupplier)
+        initializeCompositorContent(layouts, null, null)
+        super.finishNativeInitialization()
+        engine.onStarted(originalProfile)
+        pages.start(tabModelSelector, chromeAndroidTaskSupplier)
+    }
+
+    /** Chrome's own code still passes it this way: its supplier is for other classes' views. */
+    @Suppress("DEPRECATION")
+    internal val chromeControls: BrowserControlsManager get() = browserControlsManager
+
+    internal fun createDelegate(tab: Tab): TabWebContentsDelegateAndroid = object : ActivityTabWebContentsDelegateAndroid(
+        tab,
+        this,
+        this,
+        false,
+        chromeControls,
+        fullscreenManager,
+        checkNotNull(tabCreatorManagerSupplier.get()),
+        tabModelSelectorSupplier,
+        compositorViewHolderSupplier,
+        modalDialogManagerSupplier,
+        { snackbarManager },
+        mRootUiCoordinator.exclusiveAccessManager,
+    ) {
+        override fun canEnterFullscreenModeForTab(renderFrameHost: RenderFrameHost) =
+            engine.allowsElementFullscreen && super.canEnterFullscreenModeForTab(renderFrameHost)
+    }
+
+    private inline fun <reified T : View> ViewGroup.descendant(): T? = descendant(T::class.java)
+
+    private fun <T : View> ViewGroup.descendant(type: Class<T>): T? {
+        for (index in 0 until childCount) {
+            val child = getChildAt(index)
+            if (type.isInstance(child)) return type.cast(child)
+            (child as? ViewGroup)?.descendant(type)?.let { return it }
+        }
+        return null
+    }
+}

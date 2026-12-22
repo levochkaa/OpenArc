@@ -1,0 +1,188 @@
+package com.levochkaa.openarc.engine.chromium
+
+import com.levochkaa.openarc.bridge.ContentBlockingBridge
+import android.app.Activity
+import android.content.Context
+import com.levochkaa.openarc.core.RequestFilter
+import com.levochkaa.openarc.engine.AdaptiveDarkMode
+import com.levochkaa.openarc.engine.BrowserEngine
+import com.levochkaa.openarc.engine.ContentBlockingRules
+import com.levochkaa.openarc.engine.EngineCapability
+import com.levochkaa.openarc.engine.PageEngine
+import com.levochkaa.openarc.engine.PagePermission
+import com.levochkaa.openarc.engine.WebsiteData
+import com.levochkaa.openarc.engine.WebsiteDataKind
+import com.levochkaa.openarc.engine.page.BlockerRules
+import com.levochkaa.openarc.engine.page.PageScripts
+import com.levochkaa.openarc.engine.page.PageTexts
+import org.chromium.base.version_info.VersionInfo
+import org.chromium.chrome.browser.browsing_data.BrowsingDataBridge
+import org.chromium.chrome.browser.browsing_data.BrowsingDataType
+import org.chromium.chrome.browser.browsing_data.TimePeriod
+import org.chromium.chrome.browser.night_mode.WebContentsDarkModeController
+import org.chromium.chrome.browser.profiles.Profile
+import org.chromium.chrome.browser.site_settings.ChromeSiteSettingsDelegate
+import org.chromium.chrome.browser.ssl.HttpsFirstModeBridge
+import org.chromium.chrome.browser.ssl.HttpsFirstModeSetting
+import org.chromium.components.browser_ui.site_settings.SiteSettingsDelegate
+import org.chromium.components.browser_ui.site_settings.Website
+import org.chromium.components.browser_ui.site_settings.WebsitePermissionsFetcher
+import org.chromium.components.browser_ui.site_settings.WebsitePreferenceBridge
+import org.chromium.components.content_settings.ContentSetting
+import org.chromium.components.content_settings.ContentSettingsType
+import org.chromium.url.GURL
+
+/**
+ * The browser's own Chromium (docs/android-engine.md). Its native side starts with the first window; settings made
+ * before that wait in [whenStarted]. A window is a [ChromiumActivity], which owns its pages.
+ */
+class ChromiumEngine(context: Context, internal val texts: PageTexts) : BrowserEngine {
+    internal val context: Context = context.applicationContext
+    internal val pageEngines = LinkedHashSet<ChromiumPageEngine>()
+    internal val scripts = PageScripts(this.context.assets)
+    internal val rules by lazy { BlockerRules(RequestFilter.blocker) }
+    internal var allowsElementFullscreen = true
+        private set
+    internal var opensPrivately: (String) -> Boolean = { false }
+        private set
+
+    private var profile: Profile? = null
+    private var waiting: MutableList<(Profile) -> Unit>? = ArrayList()
+    private var darkMode = AdaptiveDarkMode(false, emptySet())
+
+    override val capabilities = EngineCapability.entries.toSet()
+
+    override val versionName get() = "Chromium ${VersionInfo.getProductVersion()}"
+
+    override val downloads = ChromiumDownloads(this)
+
+    override val extensions = ChromiumExtensions(this)
+
+    /** The regular profile, once the native side runs. */
+    internal fun onStarted(profile: Profile) {
+        if (this.profile != null) return
+        this.profile = profile
+        ContentBlockingBridge.setFilter(RequestFilter.address())
+        PageQuestionHosts.install(this)
+        waiting?.also { waiting = null }?.forEach { it(profile) }
+    }
+
+    internal fun whenStarted(run: (Profile) -> Unit) {
+        profile?.let(run) ?: waiting?.add(run)
+    }
+
+    override fun createPageEngine(activity: Activity): PageEngine = (activity as ChromiumActivity).pages
+
+    override fun setContentBlocking(rules: ContentBlockingRules) = this.rules.setRules(rules)
+
+    override fun setAdaptiveDarkMode(settings: AdaptiveDarkMode) {
+        val removed = darkMode.exceptions - settings.exceptions
+        darkMode = settings
+        whenStarted { profile ->
+            WebContentsDarkModeController.setGlobalUserSettings(profile, settings.isOn)
+            for (host in removed) WebContentsDarkModeController.setEnabledForUrl(profile, GURL("https://$host"), true)
+            for (host in settings.exceptions) {
+                WebContentsDarkModeController.setEnabledForUrl(profile, GURL("https://$host"), false)
+            }
+            pageEngines.forEach { it.onPreferencesChanged() }
+        }
+    }
+
+    override fun setElementFullscreenAllowed(allowed: Boolean) {
+        allowsElementFullscreen = allowed
+    }
+
+    override fun setHttpsOnly(isOn: Boolean) = whenStarted { profile ->
+        HttpsFirstModeBridge(profile)
+            .updatePrefs(if (isOn) HttpsFirstModeSetting.ENABLED_FULL else HttpsFirstModeSetting.DISABLED)
+    }
+
+    override fun setPopupsBlocked(isOn: Boolean) = whenStarted { profile ->
+        WebsitePreferenceBridge.setContentSettingEnabled(profile, ContentSettingsType.POPUPS, !isOn)
+    }
+
+    override fun setPrivateSites(matches: (url: String) -> Boolean) {
+        opensPrivately = matches
+    }
+
+    // Website data
+
+    override fun clearWebsiteData(completion: () -> Unit) =
+        clearWebsiteData(setOf(WebsiteDataKind.SITE_DATA, WebsiteDataKind.CACHE), completion)
+
+    override fun clearWebsiteData(kinds: Set<WebsiteDataKind>, completion: () -> Unit) = whenStarted { profile ->
+        val types = kinds.map { kind ->
+            when (kind) {
+                WebsiteDataKind.HISTORY -> BrowsingDataType.HISTORY
+                WebsiteDataKind.CACHE -> BrowsingDataType.CACHE
+                WebsiteDataKind.SITE_DATA -> BrowsingDataType.SITE_DATA
+            }
+        }
+        BrowsingDataBridge.getForProfile(profile).clearBrowsingData(completion, types.toIntArray(), TimePeriod.ALL_TIME)
+    }
+
+    override fun websiteData(completion: (List<WebsiteData>) -> Unit) = fetchWebsites { _, sites ->
+        val byHost = LinkedHashMap<String, MutableSet<WebsiteData.Kind>>()
+        for (site in sites) {
+            val kinds = byHost.getOrPut(site.address.host) { LinkedHashSet() }
+            if ((site.cookiesInfo?.count ?: 0) > 0) kinds += WebsiteData.Kind.COOKIES
+            if (site.localStorageInfo != null) kinds += WebsiteData.Kind.LOCAL_STORAGE
+            if (site.storageInfo.isNotEmpty()) kinds += WebsiteData.Kind.INDEXED_DB
+        }
+        completion(byHost.filterValues { it.isNotEmpty() }.map { (host, kinds) -> WebsiteData(host, kinds) })
+    }
+
+    override fun removeWebsiteData(host: String, completion: () -> Unit) = fetchWebsites { delegate, sites ->
+        val matching = sites.filter { it.address.host == host || it.address.host.endsWith(".$host") }
+        var left = matching.size
+        if (left == 0) completion()
+        for (site in matching) site.clearAllStoredData(delegate) { if (--left == 0) completion() }
+    }
+
+    private fun fetchWebsites(run: (SiteSettingsDelegate, Collection<Website>) -> Unit) = whenStarted { profile ->
+        val delegate = ChromeSiteSettingsDelegate(context, profile)
+        WebsitePermissionsFetcher(delegate).fetchAllPreferences { run(delegate, it) }
+    }
+
+    // Permissions. Chromium asks and remembers itself; the browser shows and changes what it remembers.
+
+    override fun permissions(origin: String): Map<PagePermission, Boolean> {
+        val profile = profile ?: return emptyMap()
+        val url = GURL(origin)
+        if (!url.isValid) return emptyMap()
+        val remembered = LinkedHashMap<PagePermission, Boolean>()
+        for ((permission, type) in PERMISSIONS) {
+            if (WebsitePreferenceBridge.isContentSettingGlobal(profile, type, url, url)) continue
+            when (WebsitePreferenceBridge.getContentSetting(profile, type, url, url)) {
+                ContentSetting.ALLOW -> remembered[permission] = true
+                ContentSetting.BLOCK -> remembered[permission] = false
+            }
+        }
+        return remembered
+    }
+
+    override fun setPermission(origin: String, permission: PagePermission, allowed: Boolean?) = whenStarted { profile ->
+        val url = GURL(origin)
+        val setting = when (allowed) {
+            true -> ContentSetting.ALLOW
+            false -> ContentSetting.BLOCK
+            null -> ContentSetting.DEFAULT
+        }
+        if (url.isValid) {
+            WebsitePreferenceBridge.setContentSettingDefaultScope(profile, PERMISSIONS.getValue(permission), url, url, setting)
+        }
+    }
+
+    private companion object {
+        val PERMISSIONS = mapOf(
+            PagePermission.CAMERA to ContentSettingsType.MEDIASTREAM_CAMERA,
+            PagePermission.MICROPHONE to ContentSettingsType.MEDIASTREAM_MIC,
+            PagePermission.LOCATION to ContentSettingsType.GEOLOCATION,
+            PagePermission.NOTIFICATIONS to ContentSettingsType.NOTIFICATIONS,
+            PagePermission.PROTECTED_MEDIA to ContentSettingsType.PROTECTED_MEDIA_IDENTIFIER,
+            PagePermission.MIDI to ContentSettingsType.MIDI_SYSEX,
+            PagePermission.CLIPBOARD to ContentSettingsType.CLIPBOARD_READ_WRITE,
+            PagePermission.SENSORS to ContentSettingsType.SENSORS,
+        )
+    }
+}

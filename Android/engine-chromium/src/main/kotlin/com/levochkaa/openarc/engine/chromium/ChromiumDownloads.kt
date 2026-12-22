@@ -1,0 +1,128 @@
+package com.levochkaa.openarc.engine.chromium
+
+import com.levochkaa.openarc.bridge.PageBridge
+import com.levochkaa.openarc.engine.EngineDownload
+import com.levochkaa.openarc.engine.EngineDownloads
+import org.chromium.chrome.browser.download.DownloadDelegateImpl
+import org.chromium.chrome.browser.download.DownloadDialogBridge
+import org.chromium.chrome.browser.download.DownloadInfo
+import org.chromium.chrome.browser.download.DownloadItem
+import org.chromium.chrome.browser.download.DownloadManagerService
+import org.chromium.chrome.browser.download.DownloadPromptStatus
+import org.chromium.chrome.browser.profiles.ProfileKey
+import org.chromium.components.download.DownloadCollectionBridge
+import org.chromium.components.download.DownloadState
+import org.chromium.components.offline_items_collection.ContentId
+
+/**
+ * Chromium's downloads, into a folder of the app's own: the browser moves a finished file to the public one itself.
+ * Chromium starts to receive at once; a refused transfer is cancelled and its bytes are deleted.
+ */
+class ChromiumDownloads internal constructor(private val engine: ChromiumEngine) : EngineDownloads {
+    override var listener: EngineDownloads.Listener? = null
+
+    private class Transfer(var item: DownloadItem) {
+        var isAsked = false
+        var isAccepted = false
+    }
+
+    private val transfers = HashMap<String, Transfer>()
+
+    init {
+        engine.whenStarted { profile ->
+            // The service sets a delegate of its own when it is made.
+            val service = DownloadManagerService.getDownloadManagerService()
+            DownloadCollectionBridge.setDownloadDelegate(object : DownloadDelegateImpl() {
+                /** Chromium publishes a file itself unless it is on a card. */
+                override fun isDownloadOnSDCard(filePath: String) = true
+            })
+            val folder = engine.context.getExternalFilesDir("Transfers") ?: engine.context.filesDir.resolve("Transfers")
+            folder.mkdirs()
+            DownloadDialogBridge.setDownloadAndSaveFileDefaultDirectory(profile, folder.path)
+            DownloadDialogBridge.setPromptForDownloadAndroid(profile, DownloadPromptStatus.DONT_SHOW)
+            service.addDownloadObserver(Observer())
+        }
+    }
+
+    /** Runs in the selected page of some window, whose cookies the request takes along. */
+    override fun start(url: String, referrer: String?, suggestedName: String?, isPrivate: Boolean) = engine.whenStarted {
+        val pages = engine.pageEngines.flatMap { it.livePages }.filter { it.isPrivate == isPrivate }
+        val contents = pages.firstOrNull { it.state.url == referrer }?.tab?.webContents ?: pages.firstOrNull()?.tab?.webContents
+        if (contents != null) PageBridge.download(contents, url, referrer.orEmpty(), suggestedName.orEmpty())
+    }
+
+    override fun pause(id: String) = with(id) { service, item ->
+        service.pauseDownload(item.contentId, item.downloadInfo?.otrProfileId)
+    }
+
+    override fun resume(id: String) = with(id) { service, item -> service.resumeDownload(item.contentId, item) }
+
+    override fun cancel(id: String) = with(id) { service, item ->
+        service.cancelDownload(item.contentId, item.downloadInfo?.otrProfileId)
+    }
+
+    private fun with(id: String, run: (DownloadManagerService, DownloadItem) -> Unit) {
+        val item = transfers[id]?.item ?: return
+        run(DownloadManagerService.getDownloadManagerService(), item)
+    }
+
+    private fun onItem(item: DownloadItem) {
+        val info = item.downloadInfo ?: return
+        val id = item.id ?: return
+        val known = transfers[id]
+        // One from an earlier launch, whose file the browser has dealt with.
+        if (known == null && info.state() != DownloadState.IN_PROGRESS) return
+        val transfer = known ?: Transfer(item).also { transfers[id] = it }
+        transfer.item = item
+        if (info.fileName.isNullOrEmpty()) return
+        val listener = listener ?: return
+        if (!transfer.isAsked) {
+            transfer.isAsked = true
+            listener.onAsk(info.download(id, EngineDownload.Status.ASKING)) { isAccepted ->
+                transfer.isAccepted = isAccepted
+                if (isAccepted) onItem(transfer.item) else drop(id, transfer)
+            }
+            return
+        }
+        if (!transfer.isAccepted) return
+        val status = when (info.state()) {
+            DownloadState.COMPLETE -> EngineDownload.Status.COMPLETED
+            DownloadState.CANCELLED -> EngineDownload.Status.CANCELLED
+            DownloadState.INTERRUPTED -> if (info.isResumable) EngineDownload.Status.PAUSED else EngineDownload.Status.FAILED
+            else -> if (info.isPaused) EngineDownload.Status.PAUSED else EngineDownload.Status.RUNNING
+        }
+        if (status == EngineDownload.Status.COMPLETED || status == EngineDownload.Status.CANCELLED) transfers.remove(id)
+        listener.onChanged(info.download(id, status))
+    }
+
+    private fun drop(id: String, transfer: Transfer) {
+        transfers.remove(id)
+        val service = DownloadManagerService.getDownloadManagerService()
+        val profile = transfer.item.downloadInfo?.otrProfileId
+        service.cancelDownload(transfer.item.contentId, profile)
+        service.removeDownload(id, profile, false)
+    }
+
+    private fun DownloadInfo.download(id: String, status: EngineDownload.Status) = EngineDownload(
+        id = id,
+        url = url.spec,
+        fileName = fileName.orEmpty(),
+        mimeType = mimeType?.ifEmpty { null },
+        receivedBytes = bytesReceived,
+        totalBytes = bytesTotalSize.takeIf { it > 0 },
+        status = status,
+        path = filePath,
+    )
+
+    private inner class Observer : DownloadManagerService.DownloadObserver {
+        override fun onAllDownloadsRetrieved(list: List<DownloadItem>, profileKey: ProfileKey) = Unit
+
+        override fun onDownloadItemCreated(item: DownloadItem) = onItem(item)
+
+        override fun onDownloadItemUpdated(item: DownloadItem) = onItem(item)
+
+        override fun onDownloadItemRemoved(guid: String) = Unit
+
+        override fun onAddOrReplaceDownloadSharedPreferenceEntry(id: ContentId) = Unit
+    }
+}
