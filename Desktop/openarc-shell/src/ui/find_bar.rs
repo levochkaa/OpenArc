@@ -155,7 +155,6 @@ impl Render for FindBar {
         let magnifier = symbol("magnifyingglass", 13., Weight::Medium);
         // The find bar's buttons: 22 pt, symbols of 12 pt, heavy.
         let style = ButtonStyle {
-            width: None,
             size: px(22.),
             corner_radius: px(5.),
             symbol_size: 12.,

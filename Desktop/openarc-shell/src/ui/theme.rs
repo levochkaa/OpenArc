@@ -124,7 +124,7 @@ pub const SIDEBAR_WINDOW_CONTROLS_TOGGLE_GAP: Pixels = px(-2.);
 pub const SIDEBAR_DOCK_TOP_INSET: Pixels = px(9.);
 pub const SIDEBAR_DOCK_BOTTOM_INSET: Pixels = px(1.);
 pub const SIDEBAR_DOCK_ITEM_WIDTH: Pixels = px(34.);
-pub const CHROME_BUTTON_SIZE: Pixels = px(28.);
+pub const CHROME_BUTTON_SIZE: Pixels = px(openarc_core::toolbar::TOOLBAR_BUTTON_SIZE);
 /// The page's inset from the window edges, and its corner radius.
 pub const CONTENT_EDGE_INSET: Pixels = px(10.);
 pub const CONTENT_RADIUS: Pixels = px(6.);

@@ -240,6 +240,11 @@ pub fn toolbar_spans(
         .collect()
 }
 
+/// Both toolbar layouts use the same square targets and spacing, including pinned extensions.
+pub const TOOLBAR_BUTTON_SIZE: f32 = 28.;
+pub const TOOLBAR_SPACING: f32 = 6.;
+pub const TOOLBAR_PADDING: f32 = 6.;
+
 /// Page toolbar geometry. The link sits to the left of the centered title, with an
 /// equal reserve on the right. Keep the title between the two banks of buttons
 /// when the page is narrow or extensions take the trailing space.
@@ -254,21 +259,15 @@ pub fn page_toolbar_spans(
         .iter()
         .map(|item| match item.as_str() {
             FLEXIBLE_SPACE => None,
-            "copyLink" => Some(24.),
             "address" => Some(0.),
             "pinnedExtensions" => Some(extensions_width),
-            _ => Some(32.),
+            _ => Some(f64::from(TOOLBAR_BUTTON_SIZE)),
         })
         .collect::<Vec<_>>();
-    let gaps = items
-        .windows(2)
-        .map(|pair| match (pair[0].as_str(), pair[1].as_str()) {
-            ("translation", "siteControls") | ("siteControls", "splitView") => 4.,
-            ("copyLink", "address") | ("address", "copyLink") => 3.,
-            _ => 5.,
-        })
-        .collect::<Vec<_>>();
-    let free = (length - 10. - widths.iter().flatten().sum::<f64>() - gaps.iter().sum::<f64>()).max(0.);
+    let padding = f64::from(TOOLBAR_PADDING);
+    let gap = f64::from(TOOLBAR_SPACING);
+    let gaps = gap * items.len().saturating_sub(1) as f64;
+    let free = (length - 2. * padding - widths.iter().flatten().sum::<f64>() - gaps).max(0.);
     let flexible = widths.iter().filter(|w| w.is_none()).count();
     let title = if !items.iter().any(|item| item == "address") {
         0.
@@ -283,10 +282,10 @@ pub fn page_toolbar_spans(
         && let Some(index) = items.iter().position(|item| item == "address")
         && widths[..index].iter().filter(|w| w.is_none()).count() == 1
     {
-        let before = 5. + widths[..index].iter().flatten().sum::<f64>() + gaps[..index].iter().sum::<f64>();
+        let before = padding + widths[..index].iter().flatten().sum::<f64>() + gap * index as f64;
         leading = ((length - title) / 2. - before).clamp(0., space);
     }
-    let mut x = 5.;
+    let mut x = padding;
     let mut next = leading;
     widths
         .into_iter()
@@ -304,7 +303,7 @@ pub fn page_toolbar_spans(
                 })
             };
             let span = CoreToolbarSpan { start: x, width };
-            x += width + gaps.get(i).copied().unwrap_or_default();
+            x += width + gap;
             span
         })
         .collect()
@@ -329,7 +328,7 @@ mod tests {
         assert_eq!(&slots[..3], ["forward", "back", "reload"]);
         assert_eq!(&slots[4..6], ["address", "copyLink"]);
         let spans = page_toolbar_spans(slots.clone(), 1200., 112., 0.);
-        assert_eq!(spans[4].start + spans[4].width + 3., spans[5].start);
+        assert_eq!(spans[4].start + spans[4].width + 6., spans[5].start);
         assert_eq!(spans[4].start + spans[4].width / 2., 600.);
         assert_eq!(toolbar_mirror_pairs(slots.clone()), saved);
         slots = toolbar_moving(slots, 1, 3);
@@ -345,13 +344,29 @@ mod tests {
         let spans = page_toolbar_spans(items.clone(), 2322., 112., 0.);
         assert_eq!(
             spans.iter().map(|s| s.start).collect::<Vec<_>>(),
-            [5., 42., 79., 116., 1078., 1105., 1222., 2249., 2285.]
+            [6., 40., 74., 108., 1071., 1105., 1223., 2254., 2288.]
         );
         for width in [260., 400., 720., 1600.] {
             let spans = page_toolbar_spans(items.clone(), width, 2500., 0.);
             assert!(spans.windows(2).all(|s| s[0].start + s[0].width <= s[1].start));
-            assert_eq!(spans.last().unwrap().start, width - 37.);
+            assert_eq!(spans.last().unwrap().start, width - 34.);
             assert!(spans[5].width <= 420.);
+        }
+    }
+
+    #[test]
+    fn page_toolbar_buttons_match_a_pinned_extension_on_either_side() {
+        let mut items = toolbar_standard();
+        let site = items.iter().position(|i| i == "siteControls").unwrap();
+        items.insert(site, "translation".into());
+        for order in [items.clone(), toolbar_mirror_pairs(items)] {
+            let spans = page_toolbar_spans(order.clone(), 900., 100., 28.);
+            for (item, span) in order.iter().zip(&spans) {
+                if !matches!(item.as_str(), "address" | FLEXIBLE_SPACE) {
+                    assert_eq!(span.width, 28., "{item}");
+                }
+            }
+            assert!(spans.windows(2).all(|pair| pair[0].start + pair[0].width + 6. == pair[1].start));
         }
     }
 
@@ -365,12 +380,12 @@ mod tests {
         let after = page_toolbar_spans(items.clone(), 1491., 102., 0.);
         assert_eq!(after[title], before[title]);
         assert_eq!(after[site + 1], before[site]);
-        assert_eq!(after[site].width, 32.);
-        assert_eq!(after[site].start + 36., after[site + 1].start);
+        assert_eq!(after[site].width, 28.);
+        assert_eq!(after[site].start + 34., after[site + 1].start);
         for width in [300., 440., 800.] {
             let spans = page_toolbar_spans(items.clone(), width, 1000., 0.);
             assert!(spans.windows(2).all(|s| s[0].start + s[0].width <= s[1].start));
-            assert_eq!(spans.last().unwrap().start, width - 37.);
+            assert_eq!(spans.last().unwrap().start, width - 34.);
         }
     }
 

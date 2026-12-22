@@ -19,7 +19,7 @@ use super::{
 };
 use crate::ui::settings::ts;
 use crate::ui::{
-    chrome_button::{ButtonStyle, PressEffect, chrome_button_hovered},
+    chrome_button::{ButtonIcon, ButtonStyle, PressEffect, chrome_button_hovered, chrome_button_with_icon},
     motion::{Animated, Curve},
     settings::{
         prefs,
@@ -40,14 +40,14 @@ pub(super) const PINNED_EXTENSIONS: &str = "pinnedExtensions";
 
 /// A bar's height, and the gap under it before the next bar or the page (`siteToolbarHeight`,
 /// `bookmarksBarContentGap`).
-pub(super) const BAR_HEIGHT: Pixels = px(28.);
+pub(super) const BAR_HEIGHT: Pixels = theme::CHROME_BUTTON_SIZE;
 pub(super) const PAGE_BAR_HEIGHT: Pixels = px(32.);
 pub(super) const TITLE_SIZE: Pixels = px(13.);
 pub(super) const TITLE_LINE_HEIGHT: Pixels = px(17.);
 pub(super) const BAR_GAP: Pixels = px(6.);
 /// The toolbar's padding at its ends and between its items (`bookmarksBarHorizontalPadding`, `chromeButtonSpacing`).
-pub(super) const PADDING: f32 = 6.;
-pub(super) const SPACING: f32 = 6.;
+pub(super) const PADDING: f32 = openarc_core::toolbar::TOOLBAR_PADDING;
+pub(super) const SPACING: f32 = openarc_core::toolbar::TOOLBAR_SPACING;
 /// The address stops at this width when a flexible space takes the rest (`siteToolbarURLButtonMaximumWidth`).
 const ADDRESS_MAXIMUM: f32 = 420.;
 /// A flexible space keeps this much while the toolbar is customized, so it can be taken.
@@ -490,15 +490,8 @@ impl BrowserWindow {
                 span.start = f64::from(f32::from(width)) - span.start - span.width;
             }
         }
-        let offset = |item: &str| {
-            if !adaptive {
-                px(0.)
-            } else if item == "siteControls" || item == PINNED_EXTENSIONS {
-                px(2.)
-            } else {
-                px(4.)
-            }
-        };
+        let height = if adaptive { PAGE_BAR_HEIGHT } else { BAR_HEIGHT };
+        let offset = (height - BAR_HEIGHT) / 2.;
         self.bars.laid_out = items
             .iter()
             .zip(&spans)
@@ -506,11 +499,8 @@ impl BrowserWindow {
                 (
                     item.clone(),
                     gpui::Bounds::new(
-                        point(left + px(span.start as f32), top + offset(item)),
-                        gpui::size(
-                            px(span.width as f32),
-                            if adaptive { PAGE_BAR_HEIGHT - offset(item) * 2. } else { BAR_HEIGHT },
-                        ),
+                        point(left + px(span.start as f32), top + offset),
+                        gpui::size(px(span.width as f32), BAR_HEIGHT),
                     ),
                 )
             })
@@ -526,10 +516,10 @@ impl BrowserWindow {
                     let pinned = if has_slot { self.pinned_extensions.clone() } else { Vec::new() };
                     for (index, extension) in pinned.into_iter().enumerate() {
                         children.push(
-                            self.toolbar_extension_button(extension, theme, cx)
+                            self.toolbar_extension_button(extension, theme, window, cx)
                                 .absolute()
                                 .left(x + step * index as f32)
-                                .top(offset(item))
+                                .top(offset)
                                 .into_any_element(),
                         );
                     }
@@ -555,7 +545,7 @@ impl BrowserWindow {
                             .aria_label(button.title.clone())
                             .absolute()
                             .left(x + step * (shown_extensions + index) as f32)
-                            .top(offset(item))
+                            .top(offset)
                             .opacity(if customizing { 0. } else { 1. })
                             .on_click(move |_, _, cx| {
                                 crate::plugins::run_from_window(&button.plugin, &button.command, None, cx);
@@ -564,15 +554,15 @@ impl BrowserWindow {
                         );
                     }
                 }
-                "address" => children.push(self.toolbar_address(x, item_width, theme, cx)),
+                "address" => children.push(self.toolbar_address(x, offset, item_width, theme, cx)),
                 "translation" => {
                     if let Some(button) = translation.take() {
-                        children.push(button.absolute().left(x).top(offset(item)).into_any_element());
+                        children.push(button.absolute().left(x).top(offset).into_any_element());
                     }
                 }
                 _ => {
                     if let Some(button) = self.toolbar_button(item, theme, window, cx) {
-                        children.push(button.absolute().left(x).top(offset(item)).into_any_element());
+                        children.push(button.absolute().left(x).top(offset).into_any_element());
                     }
                 }
             }
@@ -589,7 +579,7 @@ impl BrowserWindow {
                     .aria_label(crate::ui::settings::strings::t("browser.menu.show_chat"))
                     .absolute()
                     .left(self.from_sidebar_edge(width - px(PADDING + size), px(size), width))
-                    .top(offset(PINNED_EXTENSIONS))
+                    .top(offset)
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_chat(window, cx)))
                     .into_any_element(),
             );
@@ -603,7 +593,7 @@ impl BrowserWindow {
                 .left(left)
                 .top(top)
                 .w(width)
-                .h(if adaptive { PAGE_BAR_HEIGHT } else { BAR_HEIGHT })
+                .h(height)
                 .when(adaptive, |bar| {
                     bar.when(!self.windows.fills_screen, |bar| bar.rounded_t(theme::CONTENT_RADIUS))
                         .bg(self.toolbar_color())
@@ -670,9 +660,15 @@ impl BrowserWindow {
 
     /// The address button: the page's address centered and cut in its middle. A press
     /// opens the command bar on the page, a drag hands out its link, and its menu is the toolbar's.
-    fn toolbar_address(&mut self, x: Pixels, width: Pixels, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+    fn toolbar_address(
+        &mut self,
+        x: Pixels,
+        offset: Pixels,
+        width: Pixels,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let adaptive = self.page_toolbar();
-        let height = if adaptive { px(24.) } else { BAR_HEIGHT };
         let tab = self.session.shown_tab();
         let text = self.toolbar_title();
         let has_tab = tab.is_some();
@@ -690,9 +686,9 @@ impl BrowserWindow {
             })
             .absolute()
             .left(x)
-            .top(if adaptive { px(4.) } else { px(0.) })
+            .top(offset)
             .w(width)
-            .h(height)
+            .h(BAR_HEIGHT)
             .when(!adaptive, |button| button.rounded(theme::row_radius()).bg(theme.current_url_row))
             .when(adaptive && has_tab && width > px(0.), |button| {
                 // Paint past the title without moving it or taking clicks from Copy Link.
@@ -735,7 +731,7 @@ impl BrowserWindow {
                     .absolute()
                     .left(leading)
                     .right(leading)
-                    .top((height - TITLE_LINE_HEIGHT) / 2.)
+                    .top((BAR_HEIGHT - TITLE_LINE_HEIGHT) / 2.)
                     .h(TITLE_LINE_HEIGHT)
                     .flex()
                     .justify_center()
@@ -780,8 +776,6 @@ impl BrowserWindow {
     ) -> Option<gpui::Stateful<gpui::Div>> {
         let mut style = ButtonStyle::chrome(theme);
         if self.page_toolbar() {
-            style.width = Some(px(if item == "copyLink" { 24. } else { 32. }));
-            style.size = px(if item == "siteControls" { 28. } else { 24. });
             style.disabled_foreground = Some(theme.sidebar_chrome_disabled_foreground);
         }
         let tab = self.session.shown_tab();
@@ -974,39 +968,42 @@ impl BrowserWindow {
         &self,
         extension: crate::extensions::Extension,
         theme: &Theme,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         let id: gpui::SharedString = format!("browser.extensions.pinned.{}", extension.id).into();
         let tip = self.button_tooltip(id.clone(), TooltipContent::new(extension.name.clone()), cx);
         let icon = extension_icon(extension.icon.clone(), theme);
+        let style = ButtonStyle::chrome(theme);
         let open = extension.id.clone();
         let menu = extension.id.clone();
         let customizing = self.bars.customizing;
-        div()
-            .id(id.clone())
-            .role(Role::Button)
-            .accessibility_id(id.clone())
-            .aria_label(extension.name.clone())
-            .size(theme::CHROME_BUTTON_SIZE)
-            .rounded(px(9.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .opacity(if customizing { 0. } else { 1. })
-            .hover(|button| button.bg(theme.row_hover))
-            .child(icon)
-            .child(tooltip::anchor(&self.tooltips.anchors, id))
-            .on_hover(move |hovered, window, cx| tip(hovered, window, cx))
-            .on_mouse_down(gpui::MouseButton::Right, {
-                cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
-                    cx.stop_propagation();
-                    this.show_extension_menu(&menu, event.position, window, cx);
-                })
-            })
-            .on_click(cx.listener(move |this, _, window, cx| {
+        chrome_button_with_icon(
+            id.clone(),
+            ButtonIcon::Custom(icon),
+            style,
+            PressEffect::Compress,
+            true,
+            theme,
+            window,
+            cx,
+            tip,
+        )
+        .role(Role::Button)
+        .accessibility_id(id.clone())
+        .aria_label(extension.name.clone())
+        .opacity(if customizing { 0. } else { 1. })
+        .child(tooltip::anchor(&self.tooltips.anchors, id))
+        .on_mouse_down(gpui::MouseButton::Right, {
+            cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
                 cx.stop_propagation();
-                this.extension_button_clicked(&open, window, cx);
-            }))
+                this.show_extension_menu(&menu, event.position, window, cx);
+            })
+        })
+        .on_click(cx.listener(move |this, _, window, cx| {
+            cx.stop_propagation();
+            this.extension_button_clicked(&open, window, cx);
+        }))
     }
 
     /// The address's and the toolbar's menu, item for item as `BrowserSiteControlsNSView.urlMenu` in the toolbar.

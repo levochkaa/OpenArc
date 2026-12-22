@@ -219,10 +219,6 @@ impl BrowserWindow {
                 .on_hover(move |hovered, window, cx| tip(hovered, window, cx))
         } else {
             let mut style = ButtonStyle::chrome(theme);
-            if self.page_toolbar() {
-                style.size = px(24.);
-                style.width = Some(px(32.));
-            }
             if button != TranslateButton::Offered {
                 style.foreground = theme.primary_text;
                 style.resting_background = Some(theme.current_url_button_hover);

@@ -11,9 +11,10 @@ use crate::{
     engine::PageId,
     platform::PageSurface,
     ui::{
-        chrome_button::{ButtonStyle, PressEffect, chrome_button},
+        chrome_button::{ButtonStyle, PressEffect, chrome_button_hovered},
         motion::{Animated, Curve},
         theme::{self, Theme},
+        tooltip::{self, TooltipContent},
     },
 };
 
@@ -310,20 +311,24 @@ impl BrowserWindow {
             None => theme,
         };
         let icon = site_toolbar::extension_icon(panel.icon.clone(), header);
-        let close_style = ButtonStyle::chrome(header);
-        let close = chrome_button(
-            "browser.extension-panel.close",
+        let close_id = "browser.extension-panel.close";
+        let close_title = crate::ui::settings::strings::t("browser.extensions.close_side_panel");
+        let tip = self.button_tooltip(close_id, TooltipContent::new(close_title.clone()), cx);
+        let close = chrome_button_hovered(
+            close_id,
             "xmark",
-            close_style,
+            ButtonStyle::chrome(header),
             PressEffect::Compress,
             true,
             header,
             window,
             cx,
+            tip,
         )
+        .child(tooltip::anchor(&self.tooltips.anchors, close_id.into()))
         .role(gpui::Role::Button)
-        .accessibility_id("browser.extension-panel.close")
-        .aria_label(crate::ui::settings::strings::t("browser.extensions.close_side_panel"))
+        .accessibility_id(close_id)
+        .aria_label(close_title)
         .on_click(cx.listener(|this, _, _, cx| this.close_extension_side_panel(cx)));
         let page_height = (bottom - page_top).max(px(0.));
         // The integrated header meets the page flush. A standalone page rounds all four corners.

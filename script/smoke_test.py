@@ -3125,6 +3125,12 @@ class SmokeTest:
                 if time.monotonic() >= deadline:
                     raise CheckFailed(f"unexpected panel colors in {label}: {header}, {gap}, {body}")
 
+        def check_toolbar_buttons():
+            for button in ("site.reload", "site.copy-url", "site.controls", "site.split-view", "extension-panel.close"):
+                bounds = self.instance.control(f"anchor browser.{button}")
+                if bounds.startswith("error") or list(map(float, bounds.split()[2:4])) != [28, 28]:
+                    raise CheckFailed(f"expected a square 28 pt toolbar button for {button}, got {bounds}")
+
         before = set(self.copy_windows())
         self.instance.control(f"open-extension {extension}")
         popup = self.wait_new_window(before)
@@ -3163,8 +3169,10 @@ class SmokeTest:
                     try:
                         self.instance.control("action openarc::ToggleSiteToolbar")
                         check_header("extension-panel-toolbar", True)
+                        check_toolbar_buttons()
                         self.instance.control("pref-flag browser.settings.openArcToolbar 0")
                         check_header("extension-panel-page-toolbar", False)
+                        check_toolbar_buttons()
                     finally:
                         self.instance.control("pref-flag browser.settings.openArcToolbar 0")
                         if json.loads(self.instance.control("state"))["toolbar"]:

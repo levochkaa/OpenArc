@@ -27,7 +27,6 @@ pub enum PressEffect {
 #[derive(Clone, Copy, Debug)]
 pub struct ButtonStyle {
     pub size: Pixels,
-    pub width: Option<Pixels>,
     pub corner_radius: Pixels,
     pub symbol_size: f32,
     pub symbol_weight: Weight,
@@ -64,7 +63,6 @@ impl ButtonStyle {
     fn base(theme: &Theme, size: Pixels, corner_radius: Pixels, symbol_size: f32, weight: Weight) -> Self {
         Self {
             size,
-            width: None,
             corner_radius,
             symbol_size,
             symbol_weight: weight,
@@ -254,6 +252,30 @@ pub fn chrome_button_hovered(
     cx: &mut App,
     hovered: impl Fn(&bool, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
+    chrome_button_with_icon(id, ButtonIcon::Symbol(symbol_name), style, effect, enabled, theme, window, cx, hovered)
+}
+
+pub enum ButtonIcon<'a> {
+    Symbol(&'a str),
+    Custom(gpui::AnyElement),
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn chrome_button_with_icon(
+    id: impl Into<ElementId>,
+    icon: ButtonIcon<'_>,
+    style: ButtonStyle,
+    effect: PressEffect,
+    enabled: bool,
+    theme: &Theme,
+    window: &mut Window,
+    cx: &mut App,
+    hovered: impl Fn(&bool, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let (symbol_name, custom) = match icon {
+        ButtonIcon::Symbol(name) => (name, None),
+        ButtonIcon::Custom(element) => ("", Some(element)),
+    };
     let id = id.into();
     let motion = window.use_keyed_state(id.clone(), cx, |_, _| ButtonMotion {
         hover: Animated::new(0.),
@@ -311,7 +333,6 @@ pub fn chrome_button_hovered(
     let pressed_alpha = style.pressed_background.map_or(hover_alpha, |pressed| pressed.a);
     let fill = Rgba { a: (hover_alpha + (pressed_alpha - hover_alpha) * press) * hover, ..style.hover_background };
     let button_size = style.size;
-    let button_width = style.width.unwrap_or(button_size);
     let corner_radius = style.corner_radius;
 
     let tint = if !enabled {
@@ -321,8 +342,6 @@ pub fn chrome_button_hovered(
     } else {
         mix(style.foreground, style.pressed_foreground.unwrap_or(theme.chrome_button_pressed_foreground), press)
     };
-    let name = crate::ui::theme::themed_symbol(symbol_name);
-    let glyph = symbol(&name, style.symbol_size, style.symbol_weight);
     let mut transformation = Transformation::default();
     match effect {
         PressEffect::Up => transformation = transformation.with_translation(point(px(0.), px(-2. * press))),
@@ -442,8 +461,7 @@ pub fn chrome_button_hovered(
         .id(id)
         .relative()
         .flex_none()
-        .w(button_width)
-        .h(button_size)
+        .size(button_size)
         .when_some(style.resting_background, |button, resting| {
             button.child(div().absolute().size_full().rounded(corner_radius).bg(resting))
         })
@@ -455,7 +473,7 @@ pub fn chrome_button_hovered(
                 svg()
                     .path(old.path)
                     .absolute()
-                    .left((button_width - old.size.width) / 2.)
+                    .left((button_size - old.size.width) / 2.)
                     .top((button_size - old.size.height) / 2.)
                     .w(old.size.width)
                     .h(old.size.height)
@@ -464,6 +482,9 @@ pub fn chrome_button_hovered(
             )
         })
         .map(|button| {
+            if let Some(icon) = custom {
+                return button.child(div().absolute().inset_0().flex().items_center().justify_center().child(icon));
+            }
             if is_close_glyph(symbol_name) {
                 // Two bars, turned apart for the cross and level for the minus.
                 let turn = motion.read(cx).close_turn.value();
@@ -472,7 +493,7 @@ pub fn chrome_button_hovered(
                     svg()
                         .path(bar.path.clone())
                         .absolute()
-                        .left((button_width - bar.size.width) / 2.)
+                        .left((button_size - bar.size.width) / 2.)
                         .top((button_size - bar.size.height) / 2.)
                         .w(bar.size.width)
                         .h(bar.size.height)
@@ -480,11 +501,13 @@ pub fn chrome_button_hovered(
                         .with_transformation(transformation.clone().with_rotation(gpui::radians(angle)))
                 }));
             }
+            let name = crate::ui::theme::themed_symbol(symbol_name);
+            let glyph = symbol(&name, style.symbol_size, style.symbol_weight);
             button.child(
                 svg()
                     .path(glyph.path)
                     .absolute()
-                    .left((button_width - glyph.size.width) / 2.)
+                    .left((button_size - glyph.size.width) / 2.)
                     .top((button_size - glyph.size.height) / 2. + px(glyph_offset(&name, cfg!(target_os = "macos"))))
                     .w(glyph.size.width)
                     .h(glyph.size.height)
