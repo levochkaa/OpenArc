@@ -1,0 +1,388 @@
+Release the X11 window, its private colormap and its resize sync counter together, including on failed setup.
+
+diff --git a/gpui_platform_linux/src/linux/x11/window.rs b/gpui_platform_linux/src/linux/x11/window.rs
+index 5da80c624..1a7b9bc98 100644
+--- a/gpui_platform_linux/src/linux/x11/window.rs
++++ b/gpui_platform_linux/src/linux/x11/window.rs
+@@ -295,6 +295,39 @@ impl WmState {
+     }
+ }
+
++/// What a window owns on the X server. The colormap and the counter outlive the window there until
++/// they are freed or the connection closes, and all windows share the connection. Dropping this
++/// frees all of it, after a failed setup too.
++struct ServerWindow<C: RequestConnection> {
++    xcb: Rc<C>,
++    window: Option<xproto::Window>,
++    /// `None` with the screen's default colormap, which isn't the window's to free.
++    colormap: Option<xproto::Colormap>,
++    /// The `_NET_WM_SYNC_REQUEST` counter.
++    counter: Option<sync::Counter>,
++}
++
++impl<C: RequestConnection> Drop for ServerWindow<C> {
++    fn drop(&mut self) {
++        // The window goes first: it uses the colormap, and the window manager waits on the counter.
++        // All go out before the first check, which waits for the server, and a window that
++        // something else destroyed already doesn't keep the rest.
++        let xcb = &*self.xcb;
++        let window = self.window.map(|id| xcb.destroy_window(id));
++        let colormap = self.colormap.map(|id| xcb.free_colormap(id));
++        let counter = self.counter.map(|id| sync::destroy_counter(xcb, id));
++        for (failure, result) in [
++            ("X11 DestroyWindow failed.", window),
++            ("X11 FreeColormap failed.", colormap),
++            ("X11 sync DestroyCounter failed.", counter),
++        ] {
++            if let Some(result) = result {
++                check_reply(|| failure, result).log_err();
++            }
++        }
++    }
++}
++
+ pub(crate) struct X11WindowState {
+     parent: Option<X11WindowStatePtr>,
+     children: FxHashSet<xproto::Window>,
+@@ -304,13 +337,14 @@ pub(crate) struct X11WindowState {
+     x_root_window: xproto::Window,
+     x_screen_index: usize,
+     visual_id: u32,
+-    pub(crate) counter_id: sync::Counter,
+     pub(crate) last_sync_counter: Option<sync::Int64>,
+     bounds: Bounds<Pixels>,
+     scale_factor: f32,
+     /// Taken when the window is dropped. Its GPU objects use the X connection, so they mustn't
+     /// outlive the window, which a display mode switch relies on.
+     renderer: Option<WgpuRenderer>,
++    /// Taken when the window is dropped. Declared after the renderer, which draws in the window.
++    server: Option<ServerWindow<XCBConnection>>,
+     display: Rc<dyn PlatformDisplay>,
+     input_handler: Option<PlatformInputHandler>,
+     appearance: WindowAppearance,
+@@ -540,6 +574,12 @@ impl X11WindowState {
+         };
+         log::info!("Using {:?}", visual);
+
++        let mut server = ServerWindow {
++            xcb: xcb.clone(),
++            window: None,
++            colormap: None,
++            counter: None,
++        };
+         let colormap = if visual.colormap != 0 {
+             visual.colormap
+         } else {
+@@ -549,6 +589,7 @@ impl X11WindowState {
+                 || format!("X11 CreateColormap failed. id: {}", id),
+                 xcb.create_colormap(xproto::ColormapAlloc::NONE, id, visual_set.root, visual.id),
+             )?;
++            server.colormap = Some(id);
+             id
+         };
+
+@@ -612,9 +653,10 @@ impl X11WindowState {
+                 &win_aux,
+             ),
+         )?;
++        server.window = Some(x_window);
+
+-        // Collect errors during setup, so that window can be destroyed on failure.
+-        let setup_result = maybe!({
++        // A failure drops the renderer, a local of this block, before `server` destroys the window.
++        maybe!({
+             let pid = std::process::id();
+             check_reply(
+                 || "X11 ChangeProperty for _NET_WM_PID failed.",
+@@ -756,6 +798,7 @@ impl X11WindowState {
+                 || "X11 sync CreateCounter failed.",
+                 sync::create_counter(xcb, sync_request_counter, sync::Int64 { lo: 0, hi: 0 }),
+             )?;
++            server.counter = Some(sync_request_counter);
+
+             check_reply(
+                 || "X11 ChangeProperty32 setting sync request counter failed.",
+@@ -892,6 +935,7 @@ impl X11WindowState {
+                 bounds: bounds.to_pixels(scale_factor),
+                 scale_factor,
+                 renderer: Some(renderer),
++                server: Some(server),
+                 atoms: *atoms,
+                 input_handler: None,
+                 wm_state: WmState::default(),
+@@ -909,20 +953,9 @@ impl X11WindowState {
+                 last_insets: [0, 0, 0, 0],
+                 edge_constraints: None,
+                 accesskit_adapter: None,
+-                counter_id: sync_request_counter,
+                 last_sync_counter: None,
+             })
+-        });
+-
+-        if setup_result.is_err() {
+-            check_reply(
+-                || "X11 DestroyWindow failed while cleaning it up after setup failure.",
+-                xcb.destroy_window(x_window),
+-            )?;
+-            xcb_flush(xcb);
+-        }
+-
+-        setup_result
++        })
+     }
+
+     fn content_size(&self) -> Size<Pixels> {
+@@ -979,16 +1012,7 @@ impl Drop for X11Window {
+                 .log_err();
+         }
+
+-        maybe!({
+-            check_reply(
+-                || "X11 DestroyWindow failure.",
+-                self.0.xcb.destroy_window(self.0.x_window),
+-            )?;
+-            xcb_flush(&self.0.xcb);
+-
+-            anyhow::Ok(())
+-        })
+-        .log_err();
++        state.server.take();
+         let client = state.client.clone();
+         let executor = state.executor.clone();
+         drop(state);
+@@ -1428,10 +1452,12 @@ impl X11WindowStatePtr {
+                 state.content_size(),
+                 state.scale_factor,
+             );
+-            if let Some(value) = state.last_sync_counter.take() {
++            if let Some(value) = state.last_sync_counter.take()
++                && let Some(counter) = state.server.as_ref().and_then(|server| server.counter)
++            {
+                 check_reply(
+                     || "X11 sync SetCounter failed.",
+-                    sync::set_counter(&self.xcb, state.counter_id, value),
++                    sync::set_counter(&self.xcb, counter, value),
+                 )?;
+             }
+             result
+@@ -2351,4 +2377,220 @@ mod tests {
+             );
+         }
+     }
++
++    const DESTROY_WINDOW: u8 = xproto::DESTROY_WINDOW_REQUEST;
++    const FREE_COLORMAP: u8 = xproto::FREE_COLORMAP_REQUEST;
++    /// The fake server's major opcode of the sync extension.
++    const SYNC: u8 = 134;
++    const DESTROY_COUNTER: u8 = sync::DESTROY_COUNTER_REQUEST;
++
++    #[derive(Debug, PartialEq)]
++    enum ServerCall {
++        Destroy(u32),
++        FreeColormap(u32),
++        DestroyCounter(u32),
++        Check,
++    }
++
++    /// A server that knows the resources in `live` and answers a request for any other with an error.
++    #[derive(Default)]
++    struct FakeServer {
++        live: RefCell<Vec<u32>>,
++        calls: RefCell<Vec<ServerCall>>,
++        failed: RefCell<Vec<u64>>,
++        sent: std::cell::Cell<u64>,
++    }
++
++    impl RequestConnection for FakeServer {
++        type Buf = Vec<u8>;
++
++        fn send_request_without_reply(
++            &self,
++            bufs: &[std::io::IoSlice<'_>],
++            _fds: Vec<x11rb::utils::RawFdContainer>,
++        ) -> Result<VoidCookie<'_, Self>, ConnectionError> {
++            let request: Vec<u8> = bufs.iter().flat_map(|buf| buf.iter().copied()).collect();
++            let id = u32::from_ne_bytes(request[4..8].try_into().unwrap());
++            self.calls
++                .borrow_mut()
++                .push(match (request[0], request[1]) {
++                    (DESTROY_WINDOW, _) => ServerCall::Destroy(id),
++                    (FREE_COLORMAP, _) => ServerCall::FreeColormap(id),
++                    (SYNC, DESTROY_COUNTER) => ServerCall::DestroyCounter(id),
++                    other => panic!("unexpected request {other:?}"),
++                });
++            self.sent.set(self.sent.get() + 1);
++            let mut live = self.live.borrow_mut();
++            match live.iter().position(|known| *known == id) {
++                Some(index) => drop(live.remove(index)),
++                None => self.failed.borrow_mut().push(self.sent.get()),
++            }
++            Ok(VoidCookie::new(self, self.sent.get()))
++        }
++
++        fn check_for_raw_error(&self, sequence: u64) -> Result<Option<Vec<u8>>, ConnectionError> {
++            self.calls.borrow_mut().push(ServerCall::Check);
++            Ok(self.failed.borrow().contains(&sequence).then(Vec::new))
++        }
++
++        fn parse_error(
++            &self,
++            _error: &[u8],
++        ) -> Result<x11rb::x11_utils::X11Error, x11rb::errors::ParseError> {
++            Err(x11rb::errors::ParseError::InvalidValue)
++        }
++
++        fn extension_information(
++            &self,
++            name: &'static str,
++        ) -> Result<Option<x11rb::x11_utils::ExtensionInformation>, ConnectionError> {
++            assert_eq!(name, sync::X11_EXTENSION_NAME);
++            Ok(Some(x11rb::x11_utils::ExtensionInformation {
++                major_opcode: SYNC,
++                first_event: 0,
++                first_error: 0,
++            }))
++        }
++
++        fn send_request_with_reply<R: x11rb::x11_utils::TryParse>(
++            &self,
++            _bufs: &[std::io::IoSlice<'_>],
++            _fds: Vec<x11rb::utils::RawFdContainer>,
++        ) -> Result<Cookie<'_, Self, R>, ConnectionError> {
++            unimplemented!()
++        }
++
++        fn send_request_with_reply_with_fds<R: x11rb::x11_utils::TryParseFd>(
++            &self,
++            _bufs: &[std::io::IoSlice<'_>],
++            _fds: Vec<x11rb::utils::RawFdContainer>,
++        ) -> Result<x11rb::cookie::CookieWithFds<'_, Self, R>, ConnectionError> {
++            unimplemented!()
++        }
++
++        fn discard_reply(
++            &self,
++            _sequence: u64,
++            _kind: x11rb::connection::RequestKind,
++            _mode: x11rb::connection::DiscardMode,
++        ) {
++            unimplemented!()
++        }
++
++        fn prefetch_extension_information(
++            &self,
++            _name: &'static str,
++        ) -> Result<(), ConnectionError> {
++            unimplemented!()
++        }
++
++        fn wait_for_reply_or_raw_error(
++            &self,
++            _sequence: u64,
++        ) -> Result<x11rb::connection::ReplyOrError<Vec<u8>>, ConnectionError> {
++            unimplemented!()
++        }
++
++        fn wait_for_reply(&self, _sequence: u64) -> Result<Option<Vec<u8>>, ConnectionError> {
++            unimplemented!()
++        }
++
++        fn wait_for_reply_with_fds_raw(
++            &self,
++            _sequence: u64,
++        ) -> Result<
++            x11rb::connection::ReplyOrError<x11rb::connection::BufWithFds<Vec<u8>>, Vec<u8>>,
++            ConnectionError,
++        > {
++            unimplemented!()
++        }
++
++        fn maximum_request_bytes(&self) -> usize {
++            unimplemented!()
++        }
++
++        fn prefetch_maximum_request_bytes(&self) {
++            unimplemented!()
++        }
++
++        fn parse_event(
++            &self,
++            _event: &[u8],
++        ) -> Result<x11rb::protocol::Event, x11rb::errors::ParseError> {
++            unimplemented!()
++        }
++    }
++
++    /// Drops a window that got as far as the given resources, on a server where `live` exist.
++    fn drop_server_window(
++        live: &[u32],
++        window: Option<u32>,
++        colormap: Option<u32>,
++        counter: Option<u32>,
++    ) -> Rc<FakeServer> {
++        let server = Rc::new(FakeServer::default());
++        *server.live.borrow_mut() = live.to_vec();
++        drop(ServerWindow {
++            xcb: server.clone(),
++            window,
++            colormap,
++            counter,
++        });
++        server
++    }
++
++    #[test]
++    fn closing_a_window_frees_its_colormap_and_counter() {
++        // 90 to 92 are another window's on the same connection.
++        let server = drop_server_window(&[1, 2, 3, 90, 91, 92], Some(1), Some(2), Some(3));
++        assert_eq!(*server.live.borrow(), [90, 91, 92]);
++        assert_eq!(
++            *server.calls.borrow(),
++            [
++                ServerCall::Destroy(1),
++                ServerCall::FreeColormap(2),
++                ServerCall::DestroyCounter(3),
++                ServerCall::Check,
++                ServerCall::Check,
++                ServerCall::Check,
++            ]
++        );
++    }
++
++    #[test]
++    fn a_window_destroyed_from_outside_still_frees_the_rest() {
++        let server = drop_server_window(&[2, 3], Some(1), Some(2), Some(3));
++        assert_eq!(*server.failed.borrow(), [1]);
++        assert!(server.live.borrow().is_empty());
++    }
++
++    #[test]
++    fn a_failed_setup_frees_only_what_it_made() {
++        for (window, colormap, counter, calls) in [
++            // CreateColormap failed.
++            (None, None, None, vec![]),
++            // CreateWindow failed.
++            (None, Some(2), None, vec![ServerCall::FreeColormap(2)]),
++            // A property or CreateCounter failed.
++            (
++                Some(1),
++                Some(2),
++                None,
++                vec![ServerCall::Destroy(1), ServerCall::FreeColormap(2)],
++            ),
++            // The renderer failed, on the screen's default colormap.
++            (
++                Some(1),
++                None,
++                Some(3),
++                vec![ServerCall::Destroy(1), ServerCall::DestroyCounter(3)],
++            ),
++        ] {
++            let server = drop_server_window(&[1, 2, 3], window, colormap, counter);
++            assert!(server.failed.borrow().is_empty());
++            let sent = server.calls.borrow();
++            assert_eq!(sent[..calls.len()], calls);
++            assert_eq!(sent.len(), calls.len() * 2);
++        }
++    }
+ }
