@@ -76,6 +76,8 @@ impl BrowserWindow {
         let page =
             unsafe { self.engine.create_page_in_profile(surface.parent(), (800, 600), GITHUB_PULLS_URL, true, None) };
         let Some(page) = page else { return };
+        #[cfg(target_os = "linux")]
+        surface.set_page(page, self.engine.clone());
         let engine = self.engine.clone();
         let task = cx.spawn_in(window, async move |this, cx| {
             let mut outcome = LiveOutcome::Failed;

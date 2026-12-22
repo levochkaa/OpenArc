@@ -1492,6 +1492,10 @@ fn route(event: PageEvent, cx: &mut App) {
         history.update(cx, |store, _| store.note_private_page(*page, owner));
     }
     run_loaded_userscripts(&event, cx);
+    #[cfg(target_os = "linux")]
+    if let PageEvent::Closed(page) = &event {
+        openarc_native::PageHolder::page_closed(*page);
+    }
     if let PageEvent::Closed(page) = &event
         && cx.has_global::<Windows>()
     {

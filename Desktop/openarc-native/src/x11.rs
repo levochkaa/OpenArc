@@ -328,25 +328,83 @@ pub fn control_down() -> Option<bool> {
 /// Every corner of a holder ([`PageHolder::place_rounding`]).
 pub const ALL_CORNERS: i32 = 1 | 2 | 4 | 8;
 
+/// A page may finish closing before or after its native window. Keep detached holders
+/// until both are gone. Empty entries represent live pages whose holder is still attached.
+#[derive(Default)]
+struct DetachedHolders(std::collections::HashMap<u64, Vec<u64>>);
+
+impl DetachedHolders {
+    fn track(&mut self, page: u64) {
+        self.0.entry(page).or_default();
+    }
+
+    /// False means the engine already confirmed closure, so the caller can destroy the holder.
+    fn detach(&mut self, page: u64, holder: u64) -> bool {
+        let Some(ids) = self.0.get_mut(&page) else { return false };
+        ids.push(holder);
+        true
+    }
+
+    fn closed(&mut self, page: u64) -> Vec<u64> {
+        self.0.remove(&page).unwrap_or_default()
+    }
+}
+
+thread_local! {
+    // Only IDs, no destructors. At process exit the engine may still be closing its children.
+    static PAGE_HOLDERS: std::cell::RefCell<DetachedHolders> = std::cell::RefCell::default();
+}
+
+#[test]
+fn release_waits_for_the_right_page_and_handles_both_close_orders() {
+    let mut holders = DetachedHolders::default();
+    holders.track(4);
+    holders.track(9);
+    assert!(holders.detach(4, 11));
+    holders.track(4);
+    assert!(holders.detach(4, 12));
+    assert!(holders.closed(9).is_empty());
+    assert!(!holders.detach(9, 13));
+    assert_eq!(holders.closed(4), [11, 12]);
+    assert!(holders.closed(4).is_empty());
+    assert!(holders.0.is_empty());
+}
+
 /// An X11 window inside a GPUI window that an engine's page window goes into.
-pub struct PageHolder(u64, std::cell::Cell<bool>);
+pub struct PageHolder {
+    window: u64,
+    released: std::cell::Cell<bool>,
+    page: std::cell::Cell<Option<u64>>,
+}
 
 impl PageHolder {
     /// A holder inside the X11 window `parent`; `None` without a display.
     pub fn new(parent: u64) -> Option<Self> {
         // SAFETY: an X11 call on a window id; a bad id only makes X report an error.
         let holder = unsafe { oa_native_x11_holder_create(parent) };
-        (holder != 0).then_some(Self(holder, std::cell::Cell::new(false)))
+        (holder != 0).then(|| Self::from_window(holder))
     }
 
-    /// A holder for an existing holder's window id, which must not be dropped (it would destroy the window).
-    pub fn from_window(window: u64) -> Self {
-        Self(window, std::cell::Cell::new(false))
+    fn from_window(window: u64) -> Self {
+        Self { window, released: Default::default(), page: Default::default() }
     }
 
-    /// The holder's X11 window id.
+    /// Register only pages whose engine confirms closure on the UI thread.
+    pub fn track_page(&self, page: u64) {
+        self.page.set(Some(page));
+        PAGE_HOLDERS.with_borrow_mut(|pages| pages.track(page));
+    }
+
+    /// A still-attached holder belongs to its surface until it detaches.
+    pub fn page_closed(page: u64) {
+        for holder in PAGE_HOLDERS.with_borrow_mut(|pages| pages.closed(page)) {
+            // SAFETY: release transferred the XID to this entry, and the engine has finished.
+            unsafe { oa_native_x11_holder_destroy(holder) }
+        }
+    }
+
     pub fn window(&self) -> u64 {
-        self.0
+        self.window
     }
 
     /// Places the holder in its parent in device pixels, its corners rounded by `radius` device pixels and `holes`
@@ -365,14 +423,14 @@ impl PageHolder {
         corners: i32,
         holes: &[(i32, i32, i32, i32)],
     ) {
-        if self.1.get() {
+        if self.released.get() {
             return;
         }
         let flat: Vec<i32> = holes.iter().flat_map(|hole| [hole.0, hole.1, hole.2, hole.3]).collect();
         // SAFETY: the holder lives while `self` does; `flat` holds four ints per hole and outlives the call.
         unsafe {
             oa_native_x11_holder_place(
-                self.0,
+                self.window,
                 bounds.0,
                 bounds.1,
                 bounds.2,
@@ -388,17 +446,20 @@ impl PageHolder {
     /// Where the holder stands in its parent now, as the X server has it (x, y, width, height in device pixels);
     /// `None` while it is off the screen.
     pub fn frame(&self) -> Option<(i32, i32, i32, i32)> {
+        if self.released.get() {
+            return None;
+        }
         let mut frame = [0i32; 4];
         // SAFETY: the holder lives while `self` does; `frame` takes four ints.
-        let mapped = unsafe { oa_native_x11_holder_frame(self.0, frame.as_mut_ptr()) } == 1;
+        let mapped = unsafe { oa_native_x11_holder_frame(self.window, frame.as_mut_ptr()) } == 1;
         mapped.then_some((frame[0], frame[1], frame[2], frame[3]))
     }
 
     /// Lets the parent handle input over this page while a field in the same window has focus.
     pub fn pass_input(&self, pass: bool) {
-        if !self.1.get() {
+        if !self.released.get() {
             // SAFETY: the holder lives while `self` does.
-            unsafe { oa_native_x11_holder_pass_input(self.0, i32::from(pass)) }
+            unsafe { oa_native_x11_holder_pass_input(self.window, i32::from(pass)) }
         }
     }
 
@@ -406,23 +467,37 @@ impl PageHolder {
     /// along.
     pub fn yield_focus(&self) {
         // SAFETY: the holder lives while `self` does.
-        unsafe { oa_native_x11_holder_yield_focus(self.0) }
+        if !self.released.get() {
+            unsafe { oa_native_x11_holder_yield_focus(self.window) }
+        }
     }
 
-    /// Moves the holder out of the GPUI window and keeps it for the rest of the process, so the page's
-    /// window outlives the GPUI window while its engine closes it (as at quit).
+    /// Detach before GPUI destroys the parent. Leave untracked windows alive through engine shutdown.
     pub fn release(&self) {
-        // SAFETY: the holder lives while `self` does.
-        unsafe { oa_native_x11_holder_release(self.0) }
-        self.1.set(true);
+        if self.released.replace(true) {
+            return;
+        }
+        if let Some(page) = self.page.get()
+            && !PAGE_HOLDERS.with_borrow_mut(|pages| pages.detach(page, self.window))
+        {
+            // Closed arrived first. No live engine child needs a round trip to detach.
+            // SAFETY: the holder is ours, or GPUI has already destroyed its parent.
+            unsafe { oa_native_x11_holder_destroy(self.window) }
+            return;
+        }
+        // SAFETY: the holder is ours, or GPUI has already destroyed the parent.
+        unsafe { oa_native_x11_holder_release(self.window) }
     }
 }
 
 impl Drop for PageHolder {
     fn drop(&mut self) {
-        if !self.1.get() {
-            // SAFETY: balances `new`.
-            unsafe { oa_native_x11_holder_destroy(self.0) }
+        if self.page.get().is_some() {
+            // An asynchronous task can lose its window before it receives Closed.
+            self.release();
+        } else if !self.released.get() {
+            // SAFETY: balances `new` for holders not assigned to a page.
+            unsafe { oa_native_x11_holder_destroy(self.window) }
         }
     }
 }

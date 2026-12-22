@@ -496,6 +496,9 @@ Inspect the captures and open and dismiss the command bar in the newly visible w
 
 For X11 or XWayland set `DISPLAY` and unset `WAYLAND_DISPLAY` and `WAYLAND_SOCKET`.
 The Xvfb helpers do this explicitly so they cannot open the app on an inherited Wayland session.
+The native page holder uses Xlib and XCB on the same connection. On Ubuntu the build needs
+`libx11-dev`, `libxext-dev`, `libx11-xcb-dev` and `libxcb1-dev`. Run the two-connection regression
+test in `script/gpui_shell/test_x11_page_holder.c` under Xvfb, with Wayland variables unset.
 
 The shell builds on the Linux build host (`wsl`, Ubuntu 22.04), the program and the library the Chrome engine loads in
 one build, and lands in `~/openarc-desktop/linux`: `openarc`, the Chrome engine in `chrome-engine/` (from

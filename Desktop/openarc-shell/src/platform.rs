@@ -239,7 +239,7 @@ impl Focusable for PageSurface {
 
 #[cfg(target_os = "linux")]
 pub struct PageSurface {
-    holder: Option<openarc_native::PageHolder>,
+    holder: Option<Rc<openarc_native::PageHolder>>,
     frames: Rc<wayland::Frames>,
     passing_input: std::cell::Cell<bool>,
     focus_handle: FocusHandle,
@@ -266,10 +266,10 @@ impl PageSurface {
         } else {
             let parent = native_window(window);
             anyhow::ensure!(!parent.is_null(), "missing X11 parent for the page");
-            Some(
+            Some(Rc::new(
                 openarc_native::PageHolder::new(parent as usize as u64)
                     .ok_or_else(|| anyhow::anyhow!("no X11 display for the page holder"))?,
-            )
+            ))
         };
         Ok(Self {
             holder,
@@ -297,11 +297,28 @@ impl PageSurface {
     pub unsafe fn embed(&self, _page_view: *mut c_void) {}
 
     pub fn set_page(&self, page: PageId, engine: Rc<dyn PageEngine>) {
+        // Chromium and WebKitGTK confirm a completed close. Ladybird sends only a request to close.
+        if let Some(holder) = &self.holder
+            && page & crate::engine::LADYBIRD_PAGE_TAG == 0
+        {
+            holder.track_page(page);
+        }
         if self.holder.is_none() && self.page.borrow().as_ref().is_some_and(|(old, _)| *old != page) {
             self.frames.hide();
         }
         *self.page.borrow_mut() = Some((page, engine));
         self.placed.set(None);
+    }
+
+    /// Mail and import run in detached tasks. Their hidden child must outlive the
+    /// initiating window even when the task loses its last reference to that window.
+    pub fn detach_background_page(&self, page: PageId) {
+        if let Some(holder) = &self.holder
+            && page & crate::engine::LADYBIRD_PAGE_TAG == 0
+        {
+            holder.track_page(page);
+            holder.release();
+        }
     }
 
     /// Takes the page off the screen until its element is laid out again.
@@ -372,7 +389,8 @@ impl PageSurface {
         let Some(holder) = &self.holder else {
             return self.wayland_element();
         };
-        let holder = holder.window();
+        // Keep the release flag with the draw callback so it cannot map a detached XID again.
+        let holder = holder.clone();
         // Placed as the window paints, once everything drawn over the page has been laid out.
         let canvas = gpui::canvas(
             |_, _, _| {},
@@ -393,7 +411,7 @@ impl PageSurface {
                     || placed_corners.get() != Some((radius, corners))
                 {
                     // A page window covers GPUI's corner overlay, so the holder itself is rounded.
-                    crate::platform::place_holder(holder, device, radius, corners, &holes);
+                    holder.place_rounding(device, radius, corners, &holes);
                     placed_corners.set(Some((radius, corners)));
                     if placed.get() != Some(device)
                         && let Some((page, engine)) = page.borrow().as_ref()
@@ -445,14 +463,6 @@ impl PageSurface {
     pub fn set_corner_radii(&self, radii: gpui::Corners<gpui::Pixels>, _cx: &mut App) {
         self.corners.set(holder_rounding(radii));
     }
-}
-
-/// Moves a page holder by its X11 id.
-#[cfg(target_os = "linux")]
-fn place_holder(holder: u64, bounds: (i32, i32, i32, i32), radius: i32, corners: i32, holes: &[(i32, i32, i32, i32)]) {
-    // A holder of the same id, borrowed for the call: placing it never destroys it.
-    let borrowed = std::mem::ManuallyDrop::new(openarc_native::PageHolder::from_window(holder));
-    borrowed.place_rounding(bounds, radius, corners, holes);
 }
 
 #[cfg(target_os = "linux")]

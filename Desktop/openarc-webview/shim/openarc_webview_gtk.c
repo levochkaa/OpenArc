@@ -318,6 +318,7 @@ GtkPageSetup* gtk_print_unix_dialog_get_page_setup(GtkPrintUnixDialog* dialog);
   X(jsc_value_object_get_property)                     \
   X(jsc_value_is_object)                               \
   X(gtk_window_set_keep_above)                         \
+  X(gdk_x11_display_error_trap_pop)                    \
   X(gdk_x11_display_error_trap_push)                   \
   X(gdk_x11_display_error_trap_pop_ignored)            \
   X(g_timeout_add)                                     \
@@ -2067,11 +2068,11 @@ void oa_wv_page_close(oa_page_id id) {
   if (!page) {
     return;
   }
-  if (page->pip) {
-    GtkWidget* pip = page->pip;
+  GtkWidget* pip = page->pip;
+  if (pip) {
     page->pip = NULL;
+    F(g_signal_handlers_disconnect_matched)(pip, G_SIGNAL_MATCH_DATA, 0, 0, NULL, NULL, (gpointer)(uintptr_t)id);
     if (g_wayland) F(gtk_widget_reparent)((GtkWidget*)page->view, page->window);
-    F(gtk_widget_destroy)(pip);
   }
   page->closed = true;
   ResetSecurity(page);
@@ -2082,7 +2083,22 @@ void oa_wv_page_close(oa_page_id id) {
                                           (gpointer)(uintptr_t)page->id);
   F(g_signal_handlers_disconnect_matched)(page->content, G_SIGNAL_MATCH_DATA, 0, 0, NULL, NULL,
                                           (gpointer)(uintptr_t)page->id);
+  // The parent belongs to a different X connection. Finish GTK's unmap and destroy
+  // requests before page_closed lets the shell destroy the parent. When the server
+  // already took the entire window tree, the child's XID is gone too.
+  GdkWindow* window = !g_wayland && page->holder ? F(gtk_widget_get_window)(page->window) : NULL;
+  GdkDisplay* display = window ? F(gdk_window_get_display)(window) : NULL;
+  if (display) F(gdk_x11_display_error_trap_push)(display);
   F(gtk_widget_destroy)(page->window);
+  // On X11 the PiP window is the page's parent. Destroying it first unmaps the
+  // child behind GTK's back, turning GTK's later unmap into a BadWindow error.
+  if (pip) F(gtk_widget_destroy)(pip);
+  if (display) {
+    int error = F(gdk_x11_display_error_trap_pop)(display);
+    if (error && error != BadWindow) {
+      fprintf(stderr, "openarc webview: X error %d closing page window\n", error);
+    }
+  }
   FreeList(page->scripts, page->script_count);
   FreeList(page->frame_scripts, page->frame_script_count);
   FreeList(page->filter_names, page->filter_count);

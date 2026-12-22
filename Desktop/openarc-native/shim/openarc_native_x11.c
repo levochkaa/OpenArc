@@ -1,10 +1,11 @@
 // The X11 window a page sits in inside a GPUI window on Linux. GPUI's window has a 32-bit ARGB visual, and
 // an engine makes its page window with the screen's default visual, which X refuses as a direct child of a
-// window of another depth; this holder has the default visual, its own colormap and a border pixel, which X
+// window of another depth; this holder has the default visual, the screen's colormap and a border pixel, which X
 // allows, and the engine's window goes inside it.
 
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
+#include <X11/Xlib-xcb.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/shape.h>
 #include <math.h>
@@ -33,7 +34,7 @@ uint64_t oa_native_x11_holder_create(uint64_t parent) {
   }
   const int screen = DefaultScreen(display);
   XSetWindowAttributes attributes = {0};
-  attributes.colormap = XCreateColormap(display, (Window)parent, DefaultVisual(display, screen), AllocNone);
+  attributes.colormap = DefaultColormap(display, screen);
   attributes.border_pixel = 0;
   attributes.background_pixel = WhitePixel(display, screen);
   const Window holder =
@@ -125,15 +126,32 @@ void oa_native_x11_holder_pass_input(uint64_t holder, int pass) {
   XFlush(display);
 }
 
+// GPUI may have destroyed the parent already. Check only these requests on our Xlib connection.
+// A process-wide XSetErrorHandler would also consume unrelated errors from other clients or earlier requests.
+static void CheckDetach(xcb_connection_t* connection, xcb_void_cookie_t request, xcb_window_t holder) {
+  xcb_generic_error_t* error = xcb_request_check(connection, request);
+  if (error) {
+    if (error->error_code != XCB_WINDOW || error->resource_id != holder) {
+      fprintf(stderr, "X11 holder detach: request %u, error %u, resource %#x\n", error->major_code,
+              error->error_code, error->resource_id);
+    }
+    free(error);
+  }
+}
+
 /// Moves the holder out of its parent, to the root window and off the screen, so destroying the parent
 /// leaves the page's window inside it alive for its engine to close.
 void oa_native_x11_holder_release(uint64_t holder) {
   Display* display = HolderDisplay();
   if (display && holder) {
-    XUnmapWindow(display, (Window)holder);
-    XReparentWindow(display, (Window)holder, DefaultRootWindow(display), 0, 0);
-    // Done before GPUI's own connection destroys the parent.
-    XSync(display, False);
+    XFlush(display);
+    xcb_connection_t* connection = XGetXCBConnection(display);
+    xcb_void_cookie_t unmap = xcb_unmap_window_checked(connection, (xcb_window_t)holder);
+    xcb_void_cookie_t move =
+        xcb_reparent_window_checked(connection, (xcb_window_t)holder, (xcb_window_t)DefaultRootWindow(display), 0, 0);
+    // Complete the move before GPUI destroys its parent. The reply also covers the earlier unmap.
+    CheckDetach(connection, move, (xcb_window_t)holder);
+    CheckDetach(connection, unmap, (xcb_window_t)holder);
   }
 }
 
@@ -218,8 +236,13 @@ void oa_native_x11_holder_yield_focus(uint64_t holder) {
 void oa_native_x11_holder_destroy(uint64_t holder) {
   Display* display = HolderDisplay();
   if (display && holder) {
-    XDestroyWindow(display, (Window)holder);
     XFlush(display);
+    xcb_connection_t* connection = XGetXCBConnection(display);
+    // DestroyWindow's only core protocol error is BadWindow. Discard this exact request's reply
+    // without waiting for the server or changing the error handler on any display.
+    xcb_void_cookie_t destroy = xcb_destroy_window_checked(connection, (xcb_window_t)holder);
+    xcb_discard_reply(connection, destroy.sequence);
+    xcb_flush(connection);
   }
 }
 

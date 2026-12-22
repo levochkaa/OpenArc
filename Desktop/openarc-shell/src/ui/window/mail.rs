@@ -220,6 +220,8 @@ impl BrowserWindow {
             self.engine.create_page_in_profile(surface.parent(), (800, 600), "about:blank", true, path.as_deref())
         };
         let Some(page) = page else { return };
+        #[cfg(target_os = "linux")]
+        surface.detach_background_page(page);
         let engine = self.engine.clone();
         let tab_id = tab_id.to_owned();
         cx.spawn_in(window, async move |this, cx| {
@@ -293,6 +295,8 @@ impl BrowserWindow {
         // SAFETY: the surface's handle is live while the surface is, which outlives the page here.
         let page = unsafe { self.engine.create_page_in_profile(surface.parent(), (1200, 800), inbox, true, profile) };
         let Some(page) = page else { return };
+        #[cfg(target_os = "linux")]
+        surface.detach_background_page(page);
         self.mail_reads.reading_outlook = true;
         let engine = self.engine.clone();
         let tab_id = tab_id.to_owned();

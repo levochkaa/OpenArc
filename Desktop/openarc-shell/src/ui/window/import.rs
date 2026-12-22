@@ -89,6 +89,8 @@ impl BrowserWindow {
                 self.engine.create_page_in_profile(surface.parent(), (800, 600), "about:blank", true, path.as_deref())
             };
             let Some(page) = page else { return Task::ready(0) };
+            #[cfg(target_os = "linux")]
+            surface.detach_background_page(page);
             (page, Some(surface))
         };
         let params = serde_json::json!({ "cookies": cookies.iter().map(cookie_param).collect::<Vec<_>>() });

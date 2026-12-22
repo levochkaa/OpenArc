@@ -6,6 +6,8 @@ fn main() {
         cc::Build::new().file("shim/openarc_native_x11.c").compile("openarc_native_x11");
         println!("cargo:rustc-link-lib=dylib=X11");
         println!("cargo:rustc-link-lib=dylib=Xext");
+        println!("cargo:rustc-link-lib=dylib=X11-xcb");
+        println!("cargo:rustc-link-lib=dylib=xcb");
     }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         cc::Build::new()
