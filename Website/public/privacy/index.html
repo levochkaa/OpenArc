@@ -66,18 +66,19 @@
     <header><a href="https://github.com/levochkaa/OpenArc">OpenArc</a></header>
     <main>
       <h1>Privacy Policy</h1>
-      <p class="muted">Effective December 23, 2026</p>
+      <p class="muted">Effective December 24, 2026</p>
 
       <p>
         OpenArc is an open-source browser created by Lev Poznyakov. This policy covers the OpenArc apps for Mac, Windows, Linux,
-        iPhone and iPad, the sync and update service at api.openarcbrowser.app, and this website. Questions and requests go to
+        iPhone, iPad and Android, the sync and update service at api.openarcbrowser.app, and this website. Questions and requests go to
         <a href="mailto:support@openarcbrowser.app">support@openarcbrowser.app</a>.
       </p>
 
       <h2>Without an account</h2>
       <p>
         Your Spaces, tabs, history, passwords and website data stay on your device. The app shows no ads and sends no
-        analytics or crash reports.
+        analytics or crash reports. On Android, OpenArc keeps no passwords: the password manager you turned on in the
+        system does.
       </p>
       <p>
         Websites you visit, the search engine you choose and the extensions you install receive information under
@@ -97,7 +98,8 @@
         <li>
           What you sync: Spaces with their names, icons and order; tabs with their addresses, titles, icon addresses,
           custom titles, folders, pinned state, order and last use; on a computer, Boosts with their site, name, CSS,
-          JavaScript, hidden elements, styling and whether each is on; and the records that merge changes between
+          JavaScript, hidden elements, styling and whether each is on; the site searches you add, with their
+          name, keyword, address and color; and the records that merge changes between
           devices, including markers that keep deleted items deleted.
         </li>
       </ul>
@@ -140,13 +142,39 @@
         version. Choosing the Beta channel adds that choice to the request. The Microsoft Store updates the app you
         install from it, and the App Store updates the iPhone and iPad app; neither asks our server for updates.
       </p>
+      <p>
+        The Android app does not check for updates. You download each version from this website, which passes the file on
+        from GitHub through api.openarcbrowser.app, or from GitHub itself.
+      </p>
 
       <h2>Ad blocker</h2>
       <p>
         The ad blocker is on by default, and you can turn off each of its lists in the app's settings. The app comes
-        with filter lists and downloads fresh copies from easylist.to and secure.fanboy.co.nz about every four days.
+        with filter lists and downloads fresh copies from easylist.to and secure.fanboy.co.nz about every four days, and
+        a regional list from easylist-downloads.adblockplus.org if your system's languages include Russian, Ukrainian,
+        Belarusian, Kazakh, Tatar or Uzbek.
         Like any web request, this reveals your IP address to those sites. The lists are stored on your device, and
         blocking happens there: no record of the pages you visit leaves it.
+      </p>
+      <p>
+        The Android app also offers lists by AdGuard, uBlock Origin, HaGeZi and Steven Black. It refreshes the ones that
+        are on every day from GitHub (raw.githubusercontent.com). The first beta, build 42, gets AdGuard's from
+        filters.adtidy.org instead.
+      </p>
+
+      <h2>Dangerous sites</h2>
+      <p>
+        On Android, and on a computer with the Chromium engine, OpenArc warns about phishing and malware with Google Safe
+        Browsing. It downloads Google's lists and checks addresses on your device. When an address looks like one on a
+        list, the engine sends Google a part of its hash, a short code made from the address, to be sure. Google does not
+        get the address itself.
+      </p>
+
+      <h2>Search suggestions</h2>
+      <p>
+        While Google is your search engine, what you type in the search field goes to Google as you type, and Google
+        sends suggestions back. With another search engine, or in a private window or tab, nothing is sent until you
+        search. On a computer you can turn suggestions off in the app's settings.
       </p>
 
       <h2>Chat</h2>
@@ -155,6 +183,63 @@
         sign in with ChatGPT. Your messages, and the pages and files the assistant reads to answer them, then go from
         your computer to OpenAI under your own ChatGPT account and OpenAI's terms. They do not pass through our server.
       </p>
+      <p>Chat and page summaries on Android use the model you choose:</p>
+      <ul>
+        <li>
+          ChatGPT, after you sign in with your own account. OpenAI receives your messages and, when you ask about a page,
+          its title, address and text. It also receives a random ID made for this installation.
+        </li>
+        <li>
+          Gemini, with your own Google AI Studio key. Google receives the same messages and page text.
+        </li>
+        <li>
+          Gemini Nano, on phones that have it. It runs on the phone, and the text stays there. Private tabs and private
+          chats use only this model.
+        </li>
+      </ul>
+      <p>
+        The app talks to OpenAI and Google directly, under their terms, and asks both not to store the answers. Chats are
+        kept on your phone and are not synced.
+      </p>
+
+      <h2>The Android app</h2>
+      <p>On your device, the Android app stores:</p>
+      <ul>
+        <li>Your Spaces, tabs and archive, each tab's back and forward history, and small pictures of open tabs.</li>
+        <li>Browsing history, cookies, cached files and website data. Clear Data in the app's settings deletes them.</li>
+        <li>Site icons, which it requests from the sites themselves, filter lists, extensions, settings and chats.</li>
+        <li>Your sync sign-in, ChatGPT sign-in and API keys, encrypted with a key from Android's Keystore.</li>
+      </ul>
+      <p>
+        Downloads go to the phone's Downloads folder. Private tabs are not saved, archived or synced, and their cookies go
+        when you close the last one. The app is left out of Android's cloud backups and transfers to a new phone.
+      </p>
+      <p>Some features use other services:</p>
+      <ul>
+        <li>
+          Passwords and passkeys: the password manager you chose in Android's settings offers, fills and saves them under
+          its own terms.
+        </li>
+        <li>
+          Translation: Google's ML Kit translates on your phone, and the page's text stays there. After you agree, it
+          downloads a model for each language from Google. ML Kit registers an ID of its own for this installation with
+          Google. We removed the part of it that sends usage statistics.
+        </li>
+        <li>
+          Voice input: Android's speech recognition turns speech into text on the phone where it can. Otherwise the
+          recording goes to the phone's speech service, often Google's. If you add your own OpenAI key, recordings go to
+          OpenAI instead. OpenArc never saves them.
+        </li>
+        <li>
+          Extensions: they come from the Chrome Web Store, and OpenArc asks Google about once a day whether the ones you
+          installed have updates.
+        </li>
+        <li>
+          Chromium, the engine: at the first launch it asks Google for the time and for updates to its components, and
+          opens a connection to your search engine.
+        </li>
+      </ul>
+      <p>Websites get your camera, microphone or location only after you allow it for that site.</p>
 
       <h2>Who processes your data</h2>
       <p>
@@ -174,8 +259,8 @@
         You can use OpenArc without an account, and sign out at any time.
       </p>
       <p>
-        To delete your account, choose Delete Account in Settings › Accounts on a computer, or in Account &amp; Sync on iPhone
-        and iPad. Our server deletes the account and everything synced with it right away, and your other devices stop
+        To delete your account, choose Delete Account in Settings › Accounts on a computer, or in Account &amp; Sync on iPhone,
+        iPad and Android. Our server deletes the account and everything synced with it right away, and your other devices stop
         syncing. If you signed in with Apple, we also ask Apple to end OpenArc's access. Spaces, tabs and website data
         on your devices stay there until you remove them; the app offers to clear them when you delete the account.
       </p>
