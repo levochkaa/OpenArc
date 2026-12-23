@@ -5,4 +5,6 @@ chrome-window.patch
 desktop-android-defaults.patch
 page-dialogs.patch
 extension-installed.patch
+downloads.patch
+share-sheet.patch
 openarc-layer.patch

@@ -1,0 +1,39 @@
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/download/DownloadManagerService.java b/chrome/android/java/src/org/chromium/chrome/browser/download/DownloadManagerService.java
+--- a/chrome/android/java/src/org/chromium/chrome/browser/download/DownloadManagerService.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/download/DownloadManagerService.java
+@@ -169,11 +169,22 @@
+         }
+     }
+ 
++    private static @Nullable DownloadNotifier sNotifier;
++    private static @Nullable DownloadMessageUiController sMessages;
++
++    /** OpenArc shows downloads itself, in place of Chrome's notifications and messages. */
++    public static void setInterface(
++            DownloadNotifier notifier, DownloadMessageUiController messages) {
++        sNotifier = notifier;
++        sMessages = messages;
++    }
++
+     /** Creates DownloadManagerService. */
+     public static DownloadManagerService getDownloadManagerService() {
+         ThreadUtils.assertOnUiThread();
+         if (sDownloadManagerService == null) {
+-            DownloadNotifier downloadNotifier = new SystemDownloadNotifier();
++            DownloadNotifier downloadNotifier =
++                    sNotifier != null ? sNotifier : new SystemDownloadNotifier();
+             sDownloadManagerService =
+                     new DownloadManagerService(
+                             downloadNotifier, new Handler(), UPDATE_DELAY_MILLIS);
+@@ -263,7 +274,10 @@
+     @Initializer
+     public void onActivityLaunched(DownloadMessageUiController.Delegate delegate) {
+         if (mMessageUiController == null) {
+-            mMessageUiController = DownloadMessageUiControllerFactory.create(delegate);
++            mMessageUiController =
++                    sMessages != null
++                            ? sMessages
++                            : DownloadMessageUiControllerFactory.create(delegate);
+             // Initialize native download manager service so that resumption handler will be
+             // created.
+             getNativeDownloadManagerService();

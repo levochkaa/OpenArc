@@ -26,8 +26,15 @@ foreach(_name, _app.aars) {
 }
 
 android_resources("app_java_resources") {
-  sources = [ "res/values/themes.xml" ]
-  deps = [ "//chrome/android:chrome_app_java_resources" ]
+  sources = [
+    "res/drawable/ic_chrome.xml",
+    "res/values/themes.xml",
+  ]
+  resource_overlay = true
+  deps = [
+    "//chrome/android:chrome_app_java_resources",
+    "//components/browser_ui/styles/android:java_resources",
+  ]
 }
 
 chrome_public_apk_or_module_tmpl("openarc_apk") {

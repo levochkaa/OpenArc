@@ -1,0 +1,12 @@
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/share/ShareDelegateImpl.java b/chrome/android/java/src/org/chromium/chrome/browser/share/ShareDelegateImpl.java
+--- a/chrome/android/java/src/org/chromium/chrome/browser/share/ShareDelegateImpl.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/share/ShareDelegateImpl.java
+@@ -301,6 +301,8 @@
+ 
+     @Override
+     public boolean isSharingHubEnabled() {
++        // OpenArc shares through the system's sheet everywhere: Chrome's offers its own services.
++        if (true) return false;
+         if (DeviceInfo.isAutomotive() && !AutomotiveUtils.doesDeviceSupportOsShareSheet(mContext)) {
+             return true;
+         }

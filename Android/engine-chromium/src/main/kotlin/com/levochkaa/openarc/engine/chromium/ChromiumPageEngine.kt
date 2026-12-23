@@ -56,7 +56,10 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
 
             override fun isSelected(pageId: String) = selected?.id == pageId
 
-            override fun load(id: String, url: String) = this@ChromiumPageEngine.load(id, url)
+            /** Later: Chromium may be asking about a navigation, and one that starts meanwhile would delete it. */
+            override fun load(id: String, url: String) {
+                view.post { if (!isShutDown) this@ChromiumPageEngine.load(id, url) }
+            }
         },
     )
 
@@ -353,8 +356,10 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
     }
 
     override fun exitFullscreen(): Boolean {
-        if (!isStarted || !activity.fullscreenManager.persistentFullscreenMode) return false
-        activity.fullscreenManager.exitPersistentFullscreenMode()
+        // Not through the fullscreen manager: it would put the window right and leave the page's video as it is.
+        val access = activity.exclusiveAccess.takeIf { isStarted } ?: return false
+        if (!access.hasExclusiveAccess() && !activity.fullscreenManager.persistentFullscreenMode) return false
+        access.exitExclusiveAccess()
         return true
     }
 

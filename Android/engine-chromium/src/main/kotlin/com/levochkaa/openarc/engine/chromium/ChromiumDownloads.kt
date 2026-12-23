@@ -3,16 +3,22 @@ package com.levochkaa.openarc.engine.chromium
 import com.levochkaa.openarc.bridge.PageBridge
 import com.levochkaa.openarc.engine.EngineDownload
 import com.levochkaa.openarc.engine.EngineDownloads
+import org.chromium.base.Callback
 import org.chromium.chrome.browser.download.DownloadDelegateImpl
 import org.chromium.chrome.browser.download.DownloadDialogBridge
 import org.chromium.chrome.browser.download.DownloadInfo
 import org.chromium.chrome.browser.download.DownloadItem
 import org.chromium.chrome.browser.download.DownloadManagerService
+import org.chromium.chrome.browser.download.DownloadMessageUiController
+import org.chromium.chrome.browser.download.DownloadNotifier
 import org.chromium.chrome.browser.download.DownloadPromptStatus
 import org.chromium.chrome.browser.profiles.ProfileKey
 import org.chromium.components.download.DownloadCollectionBridge
 import org.chromium.components.download.DownloadState
 import org.chromium.components.offline_items_collection.ContentId
+import org.chromium.components.offline_items_collection.OfflineItem
+import org.chromium.components.offline_items_collection.UpdateDelta
+import org.chromium.url.GURL
 
 /**
  * Chromium's downloads, into a folder of the app's own: the browser moves a finished file to the public one itself.
@@ -125,5 +131,50 @@ class ChromiumDownloads internal constructor(private val engine: ChromiumEngine)
         override fun onDownloadItemRemoved(guid: String) = Unit
 
         override fun onAddOrReplaceDownloadSharedPreferenceEntry(id: ContentId) = Unit
+    }
+
+    /** Notifications are the browser's own. */
+    private object NoNotifier : DownloadNotifier {
+        override fun notifyDownloadSuccessful(
+            info: DownloadInfo, systemDownloadId: Long, canResolve: Boolean, isSupportedMimeType: Boolean,
+        ) = Unit
+
+        override fun notifyDownloadFailed(info: DownloadInfo) = Unit
+
+        override fun notifyDownloadProgress(info: DownloadInfo, startTime: Long, canDownloadWhileMetered: Boolean) = Unit
+
+        override fun notifyDownloadPaused(info: DownloadInfo) = Unit
+
+        override fun notifyDownloadInterrupted(info: DownloadInfo, isAutoResumable: Boolean, pendingState: Int) = Unit
+
+        override fun notifyDownloadCanceled(id: ContentId) = Unit
+
+        override fun removeDownloadNotification(notificationId: Int, info: DownloadInfo) = Unit
+    }
+
+    /** So is what the window says about a download, and the question before it, in a private page too. */
+    private object NoMessages : DownloadMessageUiController {
+        override fun onDownloadStarted() = Unit
+
+        override fun onNotificationShown(id: ContentId, notificationId: Int) = Unit
+
+        override fun addDownloadInterstitialSource(originalUrl: GURL) = Unit
+
+        override fun isDownloadInterstitialItem(originalUrl: GURL, guid: String?) = false
+
+        override fun showIncognitoDownloadMessage(callback: Callback<Boolean>) = callback.onResult(true)
+
+        override fun onItemsAdded(items: List<OfflineItem>) = Unit
+
+        override fun onItemRemoved(id: ContentId) = Unit
+
+        override fun onItemUpdated(item: OfflineItem, updateDelta: UpdateDelta?) = Unit
+
+        override fun isShowing() = false
+    }
+
+    companion object {
+        /** Before Chrome makes its service, which is with its first window. */
+        fun takeInterface() = DownloadManagerService.setInterface(NoNotifier, NoMessages)
     }
 }

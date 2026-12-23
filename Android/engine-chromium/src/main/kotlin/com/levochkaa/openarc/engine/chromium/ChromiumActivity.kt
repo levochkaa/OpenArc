@@ -68,6 +68,7 @@ abstract class ChromiumActivity : ChromeActivity() {
 
     override fun performPreInflationStartup() {
         CompositorView.setSurfaceManagerFactory(::TextureSurfaceManager)
+        ChromiumDownloads.takeInterface()
         super.performPreInflationStartup()
     }
 
@@ -79,6 +80,8 @@ abstract class ChromiumActivity : ChromeActivity() {
         checkNotNull(content.descendant<CoordinatorLayout>()) { "Chrome's layout has no coordinator" }.removeOrphans()
         content.addView(createBrowserView(savedInstanceState), 0, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
+
+    internal val exclusiveAccess get() = mRootUiCoordinator?.exclusiveAccessManager
 
     override fun getActivityType() = ActivityType.TABBED
 

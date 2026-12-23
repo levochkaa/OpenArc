@@ -191,7 +191,7 @@ internal class ChromiumPage(
         }
         if (!isMainFrame) return false
         if (!isPrivate && owner.engine.opensPrivately(url)) {
-            owner.listener?.onOpenInNewTab(url, inBackground = false, isPrivate = true)
+            owner.view.post { owner.listener?.onOpenInNewTab(url, inBackground = false, isPrivate = true) }
             return true
         }
         if (!isPrivate && owner.questions.openLinkInApp(id, documentUrl, url, hasUserGesture && isByPage, isMainFrame = true)) return true
