@@ -1,7 +1,7 @@
 # Android app
 
 The Android app is OpenArc's phone and tablet browser on its own Chromium. It does what the iOS app does
-([mobile-phone-shell.md](mobile-phone-shell.md)); [android-parity.md](android-parity.md) lists every feature and its state.
+([mobile-phone-shell.md](mobile-phone-shell.md)); [android-features.md](android-features.md) lists every feature and its state.
 Android 10 (API 29) and up, arm64 only.
 
 ## Layout
