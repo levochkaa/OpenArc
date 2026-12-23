@@ -225,10 +225,21 @@ class WindowView(
         layer.removeView(overlay.view)
         updateBack()
         if (overlays.isNotEmpty()) return
-        content.descendantFocusability = FOCUS_BEFORE_DESCENDANTS
+        updateFocus()
         focusBelow?.takeIf { it.isAttachedToWindow && findFocus() == null }?.requestFocus()
         focusBelow = null
         onOverlays()
+    }
+
+    /** Search has the keyboard: a page that is still opening takes the focus otherwise, and typing goes nowhere. */
+    var keepsFocus = false
+        set(value) {
+            field = value
+            updateFocus()
+        }
+
+    private fun updateFocus() {
+        content.descendantFocusability = if (keepsFocus || overlays.isNotEmpty()) FOCUS_BLOCK_DESCENDANTS else FOCUS_BEFORE_DESCENDANTS
     }
 
     /** The first overlay came or the last one left. */

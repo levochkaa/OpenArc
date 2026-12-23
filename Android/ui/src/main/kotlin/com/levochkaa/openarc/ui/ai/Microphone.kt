@@ -14,6 +14,7 @@ import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.kit.Alert
 import com.levochkaa.openarc.ui.kit.AlertAction
 import com.levochkaa.openarc.ui.kit.activity
+import com.levochkaa.openarc.ui.kit.onWindowFocus
 
 internal object Microphone {
     /** Asks on first use and tells whether the app may listen. Once Android no longer asks, the way to its settings shows. */
@@ -27,7 +28,7 @@ internal object Microphone {
         launcher = activity.activityResultRegistry.register("microphone", ActivityResultContracts.RequestPermission()) { isAllowed ->
             launcher?.unregister()
             if (!isAllowed && !activity.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) explain(activity)
-            onAnswer(isAllowed)
+            activity.window.decorView.onWindowFocus { onAnswer(isAllowed) }
         }
         launcher.launch(Manifest.permission.RECORD_AUDIO)
     }

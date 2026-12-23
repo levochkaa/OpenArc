@@ -11,6 +11,7 @@ import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.view.NestedScrollingParent3
@@ -583,9 +584,28 @@ fun WindowView.hideKeyboard() {
 
 fun View.showKeyboard() {
     requestFocus()
-    post {
+    onWindowFocus {
         // The field may have closed in between.
         if (isFocused) context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
             .showSoftInput(this, 0)
     }
+}
+
+/**
+ * Runs [action] once the window has the focus: soon, or when the app is in front. The system gives neither the keyboard
+ * nor the microphone to a window that is still on its way there.
+ */
+fun View.onWindowFocus(action: () -> Unit) {
+    if (hasWindowFocus()) {
+        post(action)
+        return
+    }
+    val observer = viewTreeObserver
+    observer.addOnWindowFocusChangeListener(object : ViewTreeObserver.OnWindowFocusChangeListener {
+        override fun onWindowFocusChanged(hasFocus: Boolean) {
+            if (!hasFocus) return
+            (if (observer.isAlive) observer else viewTreeObserver).removeOnWindowFocusChangeListener(this)
+            post(action)
+        }
+    })
 }

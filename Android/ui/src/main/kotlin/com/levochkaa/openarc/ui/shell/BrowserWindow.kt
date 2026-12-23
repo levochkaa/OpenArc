@@ -121,6 +121,7 @@ class BrowserWindow(
         set(value) {
             if (field == value) return
             field = value
+            view.keepsFocus = value == Mode.SEARCH
             workspace.engine.setDialogsAllowed(value == Mode.BROWSING)
             fadeLogo()
             downloads.place()

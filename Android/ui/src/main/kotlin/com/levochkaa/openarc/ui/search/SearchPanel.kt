@@ -36,6 +36,7 @@ import com.levochkaa.openarc.ui.kit.activity
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.font
 import com.levochkaa.openarc.ui.kit.frame
+import com.levochkaa.openarc.ui.kit.onWindowFocus
 import com.levochkaa.openarc.ui.kit.showKeyboard
 import com.levochkaa.openarc.ui.kit.sp
 import com.levochkaa.openarc.ui.kit.themed
@@ -208,7 +209,7 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
     fun refocus() = field.showKeyboard()
 
     fun startDictation() {
-        post { content.mic.start() }
+        onWindowFocus { if (isAttachedToWindow) content.mic.start() }
     }
 
     override fun setCapsule(frame: RectF, isBarDark: Boolean) = capsule.setCapsule(frame, isBarDark)
