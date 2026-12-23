@@ -68,6 +68,7 @@ The system's web view is WebView2 on Windows and WebKitGTK on Linux, so the edit
 `chrome` is the default: the website offers its files alone, apt and dnf install it as `openarc`, and the Microsoft Store carries it. The others come from the GitHub release or from Settings ▸ General ▸ Edition. Windows on ARM has no Ladybird, so only `chrome` and `webkit`.
 
 An installed app is the edition whose engines lie beside its program (`chrome-engine`, `ladybird`; `Desktop/openarc-update/src/edition.rs`), so nothing else records it. One feed per system lists every edition's files, each with its `edition`; the app takes the one Settings names, the installed one by default, and a changed choice installs from the release it already has. Builds up to 0.6.0 know no editions and install the feed's first file for their processor. The release scripts therefore list `full` first, so an app that came with Ladybird keeps it. The .deb and .rpm of those builds are `openarc`, which is the `chrome` edition now: `openarc-full` brings Ladybird back.
+Arch, Nix and Flatpak package the `chrome` edition's .deb alone, so Settings has no Edition there.
 
 ### Moving from CEF
 

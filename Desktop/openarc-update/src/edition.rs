@@ -37,8 +37,13 @@ pub fn installed_edition() -> &'static str {
     EDITION.get_or_init(|| app_directory().map_or(DEFAULT_EDITION, |directory| edition_of(&directory)))
 }
 
-/// The editions releases carry for this processor: Ladybird is built for x64 alone.
+/// The editions releases carry for this processor and install: Ladybird is built for x64 alone, and Arch, Nix and
+/// Flatpak package the default edition alone.
 pub fn offered_editions() -> &'static [&'static str] {
+    #[cfg(target_os = "linux")]
+    if crate::linux::single_edition() {
+        return &[DEFAULT_EDITION];
+    }
     if cfg!(target_arch = "aarch64") { &[DEFAULT_EDITION, "webkit"] } else { &EDITIONS }
 }
 

@@ -51,7 +51,9 @@ pub(super) fn render(
             colors,
             window,
         ));
-        general.push(edition_row(colors, window));
+        if offered_editions().len() > 1 {
+            general.push(edition_row(colors, window));
+        }
     }
     // What draws the pages, beside the edition that carries them.
     general.push(super::engines::engine_row(colors, window));

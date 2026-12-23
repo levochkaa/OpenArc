@@ -45,6 +45,15 @@ fn asset_kinds_of(install_kind: Option<&str>) -> &'static [&'static str] {
     }
 }
 
+/// Whether another package manager's recipe made this install from the default edition's .deb (Packaging/).
+pub(crate) fn single_edition() -> bool {
+    appimage().is_none() && single_edition_of(install_kind().as_deref())
+}
+
+fn single_edition_of(install_kind: Option<&str>) -> bool {
+    matches!(install_kind, Some("pacman" | "nix" | "flatpak"))
+}
+
 /// Only an AppImage in a folder this user can write replaces itself.
 pub fn can_install_in_place() -> bool {
     appimage().and_then(|image| image.parent().map(Path::to_path_buf)).is_some_and(|folder| writable(&folder))
@@ -176,6 +185,8 @@ mod tests {
         for kind in ["deb", "pacman", "nix", "flatpak"] {
             assert_eq!(asset_kinds_of(Some(kind)), ["deb"], "{kind}");
         }
+        assert!(["pacman", "nix", "flatpak"].into_iter().all(|kind| single_edition_of(Some(kind))));
+        assert!([Some("deb"), Some("rpm"), Some("appimage"), None].into_iter().all(|kind| !single_edition_of(kind)));
         assert_eq!(asset_kinds_of(Some("rpm")), ["rpm"]);
         assert!(asset_kinds_of(Some("appimage")).is_empty());
         assert!(asset_kinds_of(None).is_empty());
