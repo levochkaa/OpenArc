@@ -235,7 +235,7 @@ class AccountStore(
         mutableState.first { !it.isSigningIn }
         if (session == null) exchange(callback, pending)
         val isOver = session != null || System.currentTimeMillis() - pending.startedAt > WEB_SIGN_IN_MILLIS
-        if (isOver) secrets.write(WEB_SIGN_IN, null)
+        if (isOver) withContext(Dispatchers.IO) { secrets.write(WEB_SIGN_IN, null) }
         return true
     }
 
@@ -330,7 +330,8 @@ class AccountStore(
         // The last moment to cancel: what follows is one change.
         if (id != attempt) return
         try {
-            sessions.save(new)
+            // The Keystore can take a while.
+            withContext(Dispatchers.IO) { sessions.save(new) }
         } catch (_: Exception) {
             throw AccountException(AccountError.STORAGE)
         }

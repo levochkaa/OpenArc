@@ -1,5 +1,6 @@
 package com.levochkaa.openarc.data.sync
 
+import android.os.Looper
 import com.levochkaa.openarc.data.ai.SecretStore
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -111,7 +112,11 @@ class TestSecrets : SecretStore {
 
     override fun read(name: String): String? = values[name]
 
+    /** What was encrypted on the main thread, which the Keystore can hold up. */
+    val writtenOnMain = ConcurrentHashMap.newKeySet<String>()
+
     override fun write(name: String, value: String?) {
+        if (value != null && Looper.getMainLooper().isCurrentThread) writtenOnMain += name
         if (value == null) values.remove(name) else values[name] = value
     }
 }

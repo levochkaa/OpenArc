@@ -126,6 +126,8 @@ class AccountStoreTest {
         val sent = server.requests.last { it.first == "/v1/auth/email/verify" }.second
         assertEquals("Android", sent.text("devicePlatform"))
         assertEquals("true", sent.text("issueRefreshToken"))
+        assertTrue(server.token in secrets.values.values.single())
+        assertTrue(secrets.writtenOnMain.isEmpty())
     }
 
     @Test(timeout = TIMEOUT)
