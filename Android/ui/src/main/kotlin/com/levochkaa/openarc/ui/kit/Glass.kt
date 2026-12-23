@@ -47,13 +47,17 @@ data class GlassStyle(
         /** Search, the page menu and what else rises out of the bar: always dark. */
         val panel = GlassStyle(0x8C101012.toInt(), solid = 0xF51C1C1E.toInt(), blur = 32f)
 
-        /** Menus, alerts and floating controls. */
+        /** Floating controls. */
         val floatingLight =
             GlassStyle(0xB3FAFAFA.toInt(), solid = 0xFAF8F8F8.toInt(), blur = 24f, lens = 10f, edge = 0x59FFFFFF)
         val floatingDark =
             GlassStyle(0xA6262628.toInt(), solid = 0xFA2C2C2E.toInt(), blur = 24f, lens = 10f, edge = 0x2EFFFFFF)
 
         fun floating(isDark: Boolean) = if (isDark) floatingDark else floatingLight
+
+        /** Menus and alerts: their gray text has to read over a page of the opposite brightness, so less shows through. */
+        fun menu(isDark: Boolean) =
+            (if (isDark) 0xE0262628 else 0xE0FAFAFA).toInt().let { floating(isDark).copy(tint = it, bottomTint = it) }
     }
 }
 

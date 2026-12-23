@@ -46,7 +46,7 @@ internal class PageMenus(private val window: BrowserWindow) {
 
     private fun MutableList<MenuItem>.addLink(url: String, isPrivate: Boolean, preview: LinkPreview?) {
         // The address is what tells the person where the link goes.
-        add(MenuItem(menuTitle(url), isEnabled = false))
+        add(MenuItem.heading(menuTitle(url)))
         if (!isWeb(url)) {
             add(MenuItem(text(R.string.oa_copy_link), "link") { copy(url) })
             return

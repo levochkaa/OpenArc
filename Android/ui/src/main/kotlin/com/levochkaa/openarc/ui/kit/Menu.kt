@@ -33,7 +33,13 @@ class MenuItem(
     var isDivider = false
         private set
 
+    /** Names what the menu is about: gray, and does nothing. */
+    var isHeading = false
+        private set
+
     companion object {
+        fun heading(title: CharSequence) = MenuItem(title, isEnabled = false).apply { isHeading = true }
+
         fun divider() = MenuItem("").apply { isDivider = true }
     }
 }
@@ -85,7 +91,7 @@ private class MenuOverlay(
         if (!window.hasOverlays) backdrop = window.content
         setCorners(dp(18f))
         elevation = dp(12f)
-        themed { style = GlassStyle.floating(it.isDark) }
+        themed { style = GlassStyle.menu(it.isDark) }
         blockTouches()
     }
     private val card = preview?.let { CardView(context, it) }
@@ -165,7 +171,9 @@ private class MenuOverlay(
     }
 
     private fun line(item: MenuItem, onClick: () -> Unit) = context.row {
-        val color = { palette: Palette -> if (item.isDestructive) palette.red else palette.label }
+        val color = { palette: Palette ->
+            if (item.isDestructive) palette.red else if (item.isHeading) palette.secondaryLabel else palette.label
+        }
         minimumHeight = dp(48)
         padding(dp(18), dp(8))
         themed { background = pressable(it.pressed) }
@@ -184,7 +192,7 @@ private class MenuOverlay(
         symbol?.let {
             addView(context.symbol(it, 18f, color = color), linear(dp(24), dp(24)).apply { marginStart = dp(16) })
         }
-        alpha = if (item.isEnabled) 1f else 0.4f
+        alpha = if (item.isEnabled || item.isHeading) 1f else 0.4f
         isEnabled = item.isEnabled
         isSelected = item.isChecked == true
         asButton()
@@ -385,7 +393,7 @@ private class AlertOverlay(
         if (!window.hasOverlays) backdrop = window.content
         setCorners(dp(28f))
         elevation = dp(16f)
-        themed { style = GlassStyle.floating(it.isDark) }
+        themed { style = GlassStyle.menu(it.isDark) }
         blockTouches()
     }
     private val inputs = fields.map { field ->

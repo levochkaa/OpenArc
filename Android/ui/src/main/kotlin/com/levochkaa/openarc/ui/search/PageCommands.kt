@@ -130,7 +130,7 @@ internal class PageCommands private constructor(private val context: Context, pr
         return buildList {
             add(item(context.getString(R.string.oa_favorite_in_app), "iphone", PinTarget.Favorites))
             add(MenuItem.divider())
-            add(MenuItem(context.getString(R.string.oa_pin_to_space), isEnabled = false))
+            add(MenuItem.heading(context.getString(R.string.oa_pin_to_space)))
             for (each in state.spaces) add(item(each.title, each.icon, PinTarget.Pinned(each.id)))
             val folders = workspace.folders(space)
             if (folders.isEmpty()) return@buildList
