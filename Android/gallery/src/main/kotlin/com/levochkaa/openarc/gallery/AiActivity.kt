@@ -39,10 +39,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
+import okhttp3.FormBody
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 
@@ -59,7 +61,8 @@ import okhttp3.ResponseBody.Companion.toResponseBody
  *     --ez private true
  *     --ei keyboard 300                   the room a keyboard would take, in dp
  *
- * The made-up Google takes any key but `wrong-key`; `limit-key`, `region-key` and `offline-key` fail later.
+ * The made-up Google takes any key but `wrong-key`; `limit-key`, `region-key` and `offline-key` fail later. The made-up
+ * OpenAI takes any code but `wrong` at `http://127.0.0.1:1455/auth/callback?client_id=…&code=…&state=…`.
  */
 class AiActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -124,13 +127,25 @@ class AiActivity : ComponentActivity() {
     private fun services(context: Context) = fakeServices(context) { settings ->
         AiServices(
             context.applicationContext, settings, MainScope(), ScriptedModel(intent.extras ?: Bundle()), secrets = MemorySecrets(intent.getStringExtra("save")),
-            client = OkHttpClient.Builder().addInterceptor(::google).build(), voiceInput = ::ScriptedEars, voiceOutput = ::SilentVoice,
+            client = OkHttpClient.Builder().addInterceptor(::google).addInterceptor(::openAi).build(), voiceInput = ::ScriptedEars, voiceOutput = ::SilentVoice,
         )
+    }
+
+    /** The end of a sign-in with ChatGPT; nothing else of OpenAI's is here. */
+    private fun openAi(chain: Interceptor.Chain): Response {
+        val form = chain.request().body as? FormBody
+        if (chain.request().url.host != "auth.openai.com" || form == null) throw java.io.IOException("the gallery is offline")
+        val isWrong = (0 until form.size).any { form.value(it) == "wrong" }
+        val body = if (isWrong) "{}" else {
+            """{"access_token":"made-up","refresh_token":"made-up","expires_in":3600,"scope":"chatgpt.tokens.use.direct"}"""
+        }
+        return answer(chain.request(), if (isWrong) 400 else 200, body, "application/json")
     }
 
     /** Google's API as far as the app uses it. */
     private fun google(chain: Interceptor.Chain): Response {
         val request = chain.request()
+        if (request.url.host == "auth.openai.com") return chain.proceed(request)
         val key = request.header("x-goog-api-key").orEmpty()
         Thread.sleep(600)
         val isQuestion = request.method == "POST"
@@ -145,9 +160,12 @@ class AiActivity : ComponentActivity() {
                 400 to """{"error":{"code":400,"status":"FAILED_PRECONDITION","message":"User location is not supported"}}"""
             else -> 200 to "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Gemini says: **three hearts**.\"}]},\"finishReason\":\"STOP\"}]}\n\n"
         }
-        val type = (if (isQuestion && status == 200) "text/event-stream" else "application/json").toMediaType()
-        return Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(status).message("").body(body.toResponseBody(type)).build()
+        return answer(request, status, body, if (isQuestion && status == 200) "text/event-stream" else "application/json")
     }
+
+    private fun answer(request: Request, status: Int, body: String, type: String): Response =
+        Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(status).message("")
+            .body(body.toResponseBody(type.toMediaType())).build()
 
     private companion object {
         val MODELS = listOf("gemini-helium" to "Gemini Helium", "gemini-3-pro" to "Gemini 3 Pro", "gemini-3-flash" to "Gemini 3 Flash")

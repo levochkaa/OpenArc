@@ -42,7 +42,8 @@ class AiProvidersScreen(
     override fun onShow() {
         watch = scope.launch {
             ai.device.refresh()
-            combine(ai.device.state, ai.chatGpt.account.state, ai.gemini.keyHint, ai.gemini.models) { _, _, _, _ -> }
+            // Signing out of ChatGPT also changes who writes the summaries.
+            combine(ai.device.state, ai.chatGpt.account.state, ai.gemini.keyHint, ai.gemini.models, ai.summaryProvider.flow) { }
                 .collect { refresh() }
         }
     }
