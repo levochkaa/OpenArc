@@ -279,7 +279,11 @@ class Downloads(
     private suspend fun load() {
         val records = try {
             withContext(disk) {
-                folder.removeUnfinished()
+                try {
+                    folder.removeUnfinished()
+                } catch (_: IOException) {
+                    // The volume is away. What is left there goes at another launch, and the list is not on it.
+                }
                 read()
             }
         } catch (_: IOException) {

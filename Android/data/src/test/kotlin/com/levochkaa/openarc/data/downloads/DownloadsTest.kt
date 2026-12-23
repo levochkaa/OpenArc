@@ -221,6 +221,15 @@ class DownloadsTest {
     }
 
     @Test
+    fun `the list loads while the volume is away`() {
+        finish()
+        folder.isAway = true
+        downloads = launch()
+        assertEquals("report.pdf", entry.fileName)
+        assertNull(downloads.error.value)
+    }
+
+    @Test
     fun `removing from the list keeps the file and deleting does not`() = runBlocking {
         val first = finish("first.pdf")
         val second = finish("second.pdf")

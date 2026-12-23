@@ -17,10 +17,10 @@ interface PublicFolder {
 
     fun exists(uri: Uri): Boolean
 
-    /** False when the system refuses. */
+    /** False when the system refuses or the volume is away. */
     fun delete(uri: Uri): Boolean
 
-    /** Removes copies a killed process left half written. */
+    /** Removes copies a killed process left half written. Throws [IOException] while the volume is away. */
     fun removeUnfinished()
 }
 
@@ -98,6 +98,8 @@ class SystemDownloadsFolder(context: Context) : PublicFolder {
         false
     } catch (_: IllegalStateException) {
         false
+    } catch (_: IllegalArgumentException) {
+        false
     }
 
     override fun delete(uri: Uri): Boolean = try {
@@ -105,14 +107,24 @@ class SystemDownloadsFolder(context: Context) : PublicFolder {
         true
     } catch (_: SecurityException) {
         false
+    } catch (_: IllegalStateException) {
+        false
+    } catch (_: IllegalArgumentException) {
+        false
     }
 
     @Suppress("DEPRECATION") // Its replacement needs Android 11.
     override fun removeUnfinished() {
         val pending = MediaStore.setIncludePending(collection)
-        val ids = resolver.query(
-            pending, arrayOf(MediaStore.MediaColumns._ID), "${MediaStore.MediaColumns.IS_PENDING} = 1", null, null,
-        )?.use { rows -> buildList { while (rows.moveToNext()) add(rows.getLong(0)) } }.orEmpty()
+        val ids = try {
+            resolver.query(
+                pending, arrayOf(MediaStore.MediaColumns._ID), "${MediaStore.MediaColumns.IS_PENDING} = 1", null, null,
+            )?.use { rows -> buildList { while (rows.moveToNext()) add(rows.getLong(0)) } }.orEmpty()
+        } catch (error: IllegalStateException) {
+            throw IOException(error)
+        } catch (error: IllegalArgumentException) {
+            throw IOException(error)
+        }
         for (id in ids) delete(android.content.ContentUris.withAppendedId(collection, id))
     }
 
