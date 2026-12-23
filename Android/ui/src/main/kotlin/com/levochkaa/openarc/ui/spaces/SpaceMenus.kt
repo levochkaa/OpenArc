@@ -18,11 +18,12 @@ internal class SpaceMenus(private val context: Context, private val workspace: W
 
     private fun text(id: Int, vararg arguments: Any) = context.getString(id, *arguments)
 
-    fun showSpace(anchor: View) {
+    /** [listsSpaces] is for where no rail shows them all. */
+    fun showSpace(anchor: View, listsSpaces: Boolean) {
         val state = workspace.state.value
         val current = state.spaces.firstOrNull { it.id == state.selectedSpaceId }
         Menus.show(anchor, buildList {
-            state.spaces.mapTo(this) { space ->
+            if (listsSpaces) state.spaces.mapTo(this) { space ->
                 MenuItem(space.title, space.icon, isChecked = space.id == current?.id) { onSelect(space.id) }
             }
             if (isNotEmpty()) add(MenuItem.divider())

@@ -21,7 +21,9 @@ class SpacesActivity : ComponentActivity() {
         FakeShell.start(this) { shell ->
             val state = intent.getStringExtra("state")
             shell.workspace.failsArchive = state == "error"
-            if (state == "many") for (name in listOf("Travel", "School", "Music", "House", "Garden", "Money")) shell.workspace.createSpace(name, "star")
+            if (state == "many") for (name in listOf("Travel", "School", "Music", "House", "Garden", "Money", "Sport", "Recipes")) {
+                shell.workspace.createSpace(name, "star")
+            }
             SyncState.entries.find { it.name.lowercase() == state }?.let { sync ->
                 shell.account.state.update { it.copy(email = "lee@example.com", userId = "user", sync = sync, lastSync = System.currentTimeMillis()) }
             }

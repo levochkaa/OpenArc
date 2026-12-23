@@ -430,13 +430,14 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
 
     private fun measureCards() {
         if (width == 0) return
-        row = TabRow(width.toFloat(), height.toFloat(), edges.bars.top.toFloat(), tabs.size, density)
-        grid = TabGrid(width.toFloat(), height.toFloat(), edges.bars, tabs.size, density, isFoldable, painter.extraCaption, edges.spine)
+        val insets = switcherInsets(edges.bars, width, height, density)
+        row = TabRow(width.toFloat(), height.toFloat(), insets.top.toFloat(), tabs.size, density)
+        grid = TabGrid(width.toFloat(), height.toFloat(), insets, tabs.size, density, isFoldable, painter.extraCaption, edges.spine)
         painter.pageWidth = width.toFloat()
         painter.pageHeight = height.toFloat()
-        painter.cropLeft = edges.bars.left.toFloat()
-        painter.cropTop = edges.bars.top.toFloat()
-        painter.cropRight = edges.bars.right.toFloat()
+        painter.cropLeft = insets.left.toFloat()
+        painter.cropTop = insets.top.toFloat()
+        painter.cropRight = insets.right.toFloat()
         painter.restingWidth = if (isGrid) grid.cardWidth else row.cardWidth
         painter.isRtl = isRtl
         fitPictures()

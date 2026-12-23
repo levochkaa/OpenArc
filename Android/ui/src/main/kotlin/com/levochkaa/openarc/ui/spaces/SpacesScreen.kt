@@ -21,6 +21,7 @@ import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.kit.Alert
 import com.levochkaa.openarc.ui.kit.AlertAction
+import com.levochkaa.openarc.ui.kit.BarAction
 import com.levochkaa.openarc.ui.kit.Screen
 import com.levochkaa.openarc.ui.kit.SymbolWeight
 import com.levochkaa.openarc.ui.kit.TextStyle
@@ -42,28 +43,40 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-/** The Spaces of the account's computers, on a dark sheet: a page for each, their names in the bar and a strip below. */
+/** The Spaces of the account's computers, on a dark sheet: a page for each, their names in the bar and a strip below or beside. */
 class SpacesScreen(base: Context, private val shell: Shell) : Screen(base.withNight(true)) {
     private val workspace = shell.workspace
     private val menus = SpaceMenus(context, workspace, ::select)
-    private val header by lazy(LazyThreadSafetyMode.NONE) { SpaceHeader(context) { menus.showSpace(it) } }
+    private val header by lazy(LazyThreadSafetyMode.NONE) { SpaceHeader(context, ::showMenu) }
     private val pager: SpacePager by lazy(LazyThreadSafetyMode.NONE) { SpacePager(context, ::makePage) }
 
     override val title get() = context.getString(R.string.oa_spaces)
     override val titleView: View get() = header
     override val background get() = SHEET_COLOR
 
+    /** Beside a rail the Space's menu has a button of its own. */
+    override val actions
+        get() = if (hasRail) listOf(BarAction(context.getString(R.string.oa_spaces), "ellipsis", onClick = ::showMenu)) else emptyList()
+
+    private var hasRail = false
+
+    private fun showMenu(anchor: View) = menus.showSpace(anchor, listsSpaces = !hasRail)
+
     /** Back ends a drag before it closes the sheet. */
     override fun canClose() = pager.current?.cancelDrag() != true
 
     private lateinit var strip: SpaceStrip
     private val empty by lazy(LazyThreadSafetyMode.NONE) { makeEmpty() }
-    private val content: FloatingBar by lazy(LazyThreadSafetyMode.NONE) {
+    private val content: SpacesLayout by lazy(LazyThreadSafetyMode.NONE) {
         val pages = FrameLayout(context).apply {
             addView(pager, frame())
             addView(empty, frame())
         }
-        FloatingBar(context, pages, SpaceStrip.HEIGHT, ::setInsets) { SpaceStrip(context, it).also { strip = it } }
+        SpacesLayout(context, pages, { SpaceStrip(context, it).also { strip = it } }, ::setInsets) { hasRail ->
+            this.hasRail = hasRail
+            // The sheet is measuring itself now.
+            pager.post(::updateBar)
+        }
     }
 
     override fun createView(): View {
@@ -84,11 +97,13 @@ class SpacesScreen(base: Context, private val shell: Shell) : Screen(base.withNi
 
     private var topInset = 0
     private var bottomInset = 0
+    private var endInset = 0
 
-    private fun setInsets(top: Int, bottom: Int) {
+    private fun setInsets(top: Int, bottom: Int, end: Int) {
         topInset = top
         bottomInset = bottom
-        pager.shownPages.forEach { it.setBars(top, bottom) }
+        endInset = end
+        pager.shownPages.forEach { it.setBars(top, bottom, end) }
         empty.setPadding(empty.dp(32), top, empty.dp(32), bottom)
     }
 
@@ -131,7 +146,7 @@ class SpacesScreen(base: Context, private val shell: Shell) : Screen(base.withNi
     }
 
     private fun makePage(spaceId: String): SpacePage = SpacePage(context, spaceId, shell.services.favicons, PageActions(spaceId)).also {
-        it.setBars(topInset, bottomInset)
+        it.setBars(topInset, bottomInset, endInset)
         update(it, workspace.state.value)
     }
 

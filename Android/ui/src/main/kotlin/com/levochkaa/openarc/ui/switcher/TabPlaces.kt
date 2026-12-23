@@ -145,6 +145,10 @@ class TabRow(private val width: Float, private val height: Float, topInset: Floa
     }
 }
 
+/** What the cards keep clear of. A window large both ways gives them its whole width: a camera at its side covers little there. */
+fun switcherInsets(bars: Insets, width: Int, height: Int, density: Float): Insets =
+    if (min(width, height) >= 600 * density) Insets.of(0, bars.top, 0, bars.bottom) else bars
+
 /** The grid. The same frames serve drawing, touches and the way to and from the page. Lengths are pixels. */
 class TabGrid(
     private val width: Float,

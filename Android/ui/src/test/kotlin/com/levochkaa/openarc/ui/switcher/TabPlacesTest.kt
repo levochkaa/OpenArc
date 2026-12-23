@@ -62,6 +62,13 @@ class TabPlacesTest {
     }
 
     @Test
+    fun `a camera at the side narrows only a window that is not large both ways`() {
+        val camera = Insets.of(48, 24, 0, 24)
+        assertEquals(camera, switcherInsets(camera, 915, 412, 1f))
+        assertEquals(Insets.of(0, 24, 0, 24), switcherInsets(camera, 823, 707, 1f))
+    }
+
+    @Test
     fun `no tile crosses a half folded hinge`() {
         val hinge = Rect(400, 0, 440, 700)
         val grid = grid(840, 700, 9, isFoldable = true, hinge = hinge)

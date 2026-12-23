@@ -94,11 +94,11 @@ internal class SpacePage(context: Context, val spaceId: String, private val favi
         })
     }
 
-    /** The bars over the list's ends. */
-    fun setBars(top: Int, bottom: Int) {
-        if (list.paddingTop == top && list.paddingBottom == bottom) return
+    /** The bars over the list's ends, and the Spaces' rail at its [end]. */
+    fun setBars(top: Int, bottom: Int, end: Int) {
+        if (list.paddingTop == top && list.paddingBottom == bottom && list.paddingEnd == end) return
         val isAtTop = !list.canScrollVertically(-1)
-        list.setPadding(0, top, 0, bottom)
+        list.setPaddingRelative(0, top, end, bottom)
         if (isAtTop) list.scrollToPosition(0)
     }
 

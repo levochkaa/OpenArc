@@ -17,6 +17,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.levochkaa.openarc.ui.R
+import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -266,6 +267,15 @@ class WindowView(
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         refreshTheme()
+    }
+
+    /** Large both ways, as on an unfolded phone or a tablet. Known before the children measure themselves. */
+    var isRoomy = false
+        private set
+
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        isRoomy = min(MeasureSpec.getSize(widthSpec), MeasureSpec.getSize(heightSpec)) >= dp(600)
+        super.onMeasure(widthSpec, heightSpec)
     }
 
     /** A window this wide shows sheets as cards in its middle, whatever the device is. */
