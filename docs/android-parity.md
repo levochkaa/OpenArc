@@ -360,10 +360,10 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | AR-17 | While the archive changes, rows dim to 0.5 and cannot be tapped. | `BrowserMobileArchiveViewController.swift` 105-109, 257-258, 514-517 | `spaces/ArchiveScreen.kt` | — | partial |
 | AR-18 | Escape ends the search first, then closes the archive. On Android the first Back closes the keyboard, the next one the archive. | `BrowserMobileArchiveViewController.swift` 66-68, 571-578 | `spaces/ArchiveScreen.kt` | apksim, gallery: Back closes the archive; with a keyboard up not seen | partial |
 | AR-19 | The archive opens as its own sheet with Done, or pushed from Settings without it. | `BrowserMobileArchiveViewController.swift` 363-367 | `spaces/ArchiveScreen.kt` | apksim, gallery: as a sheet | partial |
-| AR-20 | Closing a regular tab archives it with its title. A blank tab and a page that closed itself are not archived. | `BrowserMobileProfileDocument.swift` 616-642; `BrowserMobileWorkspace.swift` 1268-1276 | `ProfileDocument.kt` | unit test | partial |
-| AR-21 | Restoring opens the tab on this device with a new id and removes it from the archive. | `BrowserMobileProfileDocument.swift` 645-672 | `ProfileDocument.kt` | unit test | partial |
-| AR-22 | Deleting an archived chat deletes its messages when no tab uses it. | `BrowserMobileProfileDocument.swift` 807-848 | `ProfileDocument.kt` | unit test | partial |
-| AR-23 | Auto-Archive applies to Today tabs of the Spaces, not to this device's own tabs. A tab selected in any window is never archived. | `BrowserMobileProfileDocument.swift` 112-114, 249-294, 343-346 | `ProfileDocument.kt` | unit test | partial |
+| AR-20 | Closing a regular tab archives it with its title. A blank tab and a page that closed itself are not archived. | `BrowserMobileProfileDocument.swift` 616-642; `BrowserMobileWorkspace.swift` 1268-1276 | `ProfileDocument.kt` | unit test | done |
+| AR-21 | Restoring opens the tab on this device with a new id and removes it from the archive. | `BrowserMobileProfileDocument.swift` 645-672 | `ProfileDocument.kt` | unit test | done |
+| AR-22 | Deleting an archived chat deletes its messages when no tab uses it. | `BrowserMobileProfileDocument.swift` 807-848 | `ProfileDocument.kt` | unit test | done |
+| AR-23 | Auto-Archive applies to Today tabs of the Spaces, not to this device's own tabs. A tab selected in any window is never archived. | `BrowserMobileProfileDocument.swift` 112-114, 249-294, 343-346 | `ProfileDocument.kt` | unit test | done |
 | AR-24 | Signed out, the device checks for old tabs every 60 s while in front. Signed in, the sync service does it. | `BrowserMobileProfileDocument.swift` 125, 269-294, 787-805 | `ProfileDocument.kt` | — | partial |
 | AR-25 | Auto-Archive waits until every open window has its tabs back. | `BrowserMobileProfileDocument.swift` 249-258; `BrowserMobileSceneSessions.swift` 85-90 | `ProfileDocument.kt`, `BrowserWorkspace.kt` | — | partial |
 
@@ -371,7 +371,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 
 | ID | Feature | iOS source | Android source | Checked | Status |
 | --- | --- | --- | --- | --- | --- |
-| AC-01 | Custom site searches sync through the account. | `BrowserMobileSiteSearch.swift` 6-84 | `sync/SiteSearchSync.kt` | Two test devices, local server | partial |
+| AC-01 | Custom site searches sync through the account. | `BrowserMobileSiteSearch.swift` 6-84 | `sync/SiteSearchSync.kt` | unit test: a list that cannot be read never syncs; two test devices, local server | partial |
 | AC-02 | Account & Sync screen signed out: logo, "Sync your Spaces" and "Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." | `BrowserMobileAccountViewController.swift` 214-235, 506-519 | `spaces/AccountScreen.kt` | apksim, gallery with a made-up account | done |
 | AC-03 | Sign in with Apple. iOS uses the system sheet and asks for name and email; Android uses the server's web sign-in for Apple. | `BrowserMobileAccountViewController.swift` 91-94, 672-676; `BrowserMobileAppleSignInService.swift` 145-154 | `account/AccountStore.kt`, `spaces/AccountScreen.kt` | Unit test of the callback; Apple itself not tried | partial |
 | AC-04 | Continue with Google, in a system web sign-in window that returns to the app by its scheme. | `BrowserMobileAccountViewController.swift` 329-342; `BrowserMobileWebSignInService.swift` 76-92, 140-163 | `account/AccountStore.kt`, `spaces/AccountScreen.kt` | Unit test of start and callback | partial |
@@ -676,7 +676,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | ST-47 | App Icon picker: a 236 pt sheet, a row of 64 pt icons to scroll, a ring and a check under the chosen one, a Close button. | `BrowserMobileAppIconViewController.swift` 92-159 | `AppIconScreen.kt` | apksim gallery | done |
 | ST-48 | Choosing an icon marks it at once; if the system refuses, the mark returns to the real one. The system shows its own confirmation. | `BrowserMobileAppIcon.swift` 58-70; `BrowserMobileAppIconViewController.swift` 161-173 | `AppIconScreen.kt` | apksim gallery | partial |
 | ST-49 | Licenses: one row per project from the bundled credits, sorted by name; a tap shows its notice without touching website data. | `BrowserMobileLicensesViewController.swift` 18-73 | `LicensesScreen.kt` | apksim gallery, unit test | done |
-| ST-50 | Clear Data sheet: switches Clear History, Clear Cache, Clear Cookies and Site Data, all on. Clear turns off when none is on. | `BrowserMobileClearDataViewController.swift` 7-17, 60-98, 140-142 | `ClearDataScreen.kt` | apksim | done |
+| ST-50 | Clear Data sheet: switches Clear History, Clear Cache, Clear Cookies and Site Data, all on. Clear turns off when none is on. On Android Clear History has to forget the saved history of tabs without a page too (`Workspace.forgetHistory`); the sheet does not call it yet. | `BrowserMobileClearDataViewController.swift` 7-17, 60-98, 140-142 | `ClearDataScreen.kt` | apksim; unit test of `forgetHistory` | partial |
 | ST-51 | Clear Cache removes the disk, memory, fetch and offline application caches. | `BrowserMobileClearDataViewController.swift` 123-135 | `ClearDataScreen.kt`, `WebViewEngine.kt`, `ChromiumEngine.kt` | — | partial |
 | ST-52 | Clear Cookies and Site Data removes every other kind of website data. | `BrowserMobileClearDataViewController.swift` 134 | `ClearDataScreen.kt` | apksim | done |
 | ST-53 | Clear History removes recent searches of sites' fields and every tab's back and forward list. | `BrowserMobileClearDataViewController.swift` 131-133, 155 | `ClearDataScreen.kt`, `WebViewEngine.kt`, `ChromiumEngine.kt` | — | partial |
@@ -799,10 +799,10 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | PR-04 | A private tab's card shows eyes before its title. | `BrowserMobileTabSwitcherView.swift` 19-20, 999-1001, 1078-1080 | `ui/switcher/TabCard.kt` | apksim | done |
 | PR-05 | A private tab's picture stays in memory only. | `BrowserMobileTabThumbnails.swift` 50-52, 70-77 | `ui/switcher/Thumbnails.kt` | unit test | done |
 | PR-06 | A private tab never requests or saves a site icon. | `BrowserMobileFavicons.swift` 141-145 | `ui/switcher/Favicons.kt` | — | partial |
-| PR-07 | Open Adult Sites Privately switch, off by default: known adult hosts open in private tabs once the list is downloaded. Open tabs and the archive stay as they are. | `BrowserMobilePrivacySettings.swift` 96-99, 152-153; `BrowserMobilePrivacy.swift` 125-128 | — | — | todo |
-| PR-08 | Private tabs share one in-memory store, separate from regular tabs. It is dropped when the last private tab closes. | `BrowserWebKitEngine.swift` 469-474, 550-567 | — | — | todo |
+| PR-07 | Open Adult Sites Privately switch, off by default: known adult hosts open in private tabs once the list is downloaded. Open tabs and the archive stay as they are. | `BrowserMobilePrivacySettings.swift` 96-99, 152-153; `BrowserMobilePrivacy.swift` 125-128 | `data/privacy/Privacy.kt`, `BrowserWorkspace.kt`, `ChromiumPage.kt` | unit test: the rule and typed addresses; a link in a page only compiled | partial |
+| PR-08 | Private tabs share one in-memory store, separate from regular tabs. It is dropped when the last private tab closes. | `BrowserWebKitEngine.swift` 469-474, 550-567 | `ChromiumPageEngine.kt`: Chromium's off-the-record profile | —; compiled only | partial |
 | PR-09 | A window opened by a private page is private; links opened from it too. | `BrowserWebKitEngine.swift` 925-939; `BrowserMobileWorkspace.swift` 312-320, 1187-1204 | `BrowserWorkspace.kt` | unit test | partial |
-| PR-10 | Private tabs have no extensions and never open links in other apps by themselves. | `BrowserWebKitEngine.swift` 1323-1326, 1561-1569, 1812-1818 | — | — | todo |
+| PR-10 | Private tabs have no extensions and never open links in other apps by themselves. | `BrowserWebKitEngine.swift` 1323-1326, 1561-1569, 1812-1818 | `ChromiumPage.kt`; Chromium keeps extensions out of private tabs | —; compiled only | partial |
 | PR-11 | Private tabs are never saved, synced, archived or restored; the window reopens on the last regular tab. | `BrowserMobileWorkspace.swift` 52-57, 670-683, 891-895, 1360-1370 | `BrowserWorkspace.kt` | unit test | partial |
 | PR-12 | A private tab cannot be pinned. | `BrowserMobileWorkspace.swift` 248-264 | `BrowserWorkspace.kt` | unit test | partial |
 
@@ -821,7 +821,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | SR-09 | With no tabs left the window gets a blank tab, which is the home. | `BrowserMobileWorkspace.swift` 1035-1048 | `BrowserWorkspace.kt` | unit test | partial |
 | SR-10 | All windows share one profile: tabs, Spaces, archive and downloads. A tab opened in one window shows in all. | `BrowserMobileProfileRegistry.swift` 99-136; `BrowserMobileProfileDocument.swift` 394-399 | `ProfileDocument.kt`, `BrowserWorkspace.kt` | unit test | partial |
 | SR-11 | A window that closes keeps its pages alive until the person discards it. | `BrowserMobileSceneSessions.swift` 67-150 | — | — | todo |
-| SR-12 | Up to 32 writes or 32 MB wait in memory when the database cannot be written. Past that editing stops and the window must stay open. Android counts writes only. | `BrowserMobileProfileDocument.swift` 128-129, 875-939 | `ProfileDocument.kt` | — | partial |
+| SR-12 | Up to 32 writes or 32 MB wait in memory when the database cannot be written. Past that editing stops and the window must stay open. Android counts writes only: an edit waits as a small function, not as a copy of the profile. | `BrowserMobileProfileDocument.swift` 128-129, 875-939 | `ProfileDocument.kt` | unit test | done |
 | SR-13 | Tabs of the old file format are moved once into Spaces named "Imported Window N". Android has no such old data. | `BrowserMobileProfileRegistry.swift` 34-82, 114-118 | — | — | todo |
 
 ## Large and foldable windows
@@ -860,7 +860,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | SD-17 | `BrowserMobilePagePanel.displayOptionsExpanded`: default false. | `BrowserMobilePagePanel.swift` 50, 589-608 | — | — | todo |
 | SD-18 | `browser.mobile.onboardingDone`: default false. | `BrowserMobileOnboardingViewController.swift` 10 | — | — | todo |
 | SD-19 | `BrowserMobileTips.shown`: number of tips shown. | `BrowserMobileTips.swift` 30, 68-74 | — | — | todo |
-| SD-20 | `browser.review.days`, `browser.review.lastDay`, `browser.review.version`, `browser.review.lastRequest`: the rating budget. | `BrowserMobileReview.swift` 23-45 | — | — | todo |
+| SD-20 | `browser.review.days`, `browser.review.lastDay`, `browser.review.version`, `browser.review.lastRequest`: the rating budget. | `BrowserMobileReview.swift` 23-45 | `data/system/ReviewRules.kt` | unit test | done |
 | SD-21 | `browser.settings.appLanguage`: language code, unset for System. | `BrowserAppLanguage.swift` 76-88 | `Settings.kt` | unit test | done |
 | SD-22 | `browser.settings.voiceSearchLanguages` and `browser.settings.voiceSearchLanguage`: the added languages and the checked one. | `BrowserMobileLanguagesViewController.swift` 10-44 | `Settings.kt` | apksim gallery | done |
 | SD-23 | `BrowserMobileSettings.translationTarget`, `BrowserMobileSettings.excludedLanguages`, `BrowserMobileSettings.allowedLanguages`. | `BrowserMobilePageTranslator.swift` 57-92 | `PageTranslator.kt` | unit test | done |
@@ -870,8 +870,8 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | SD-27 | `openarc.mobile.2.{filter}` and `.count`: when an extra list was downloaded and its number of parts. The adult hosts live in `Caches/openarc-private-domains.txt`. | `BrowserMobilePrivacy.swift` 65-68, 155, 173, 224-226 | `Privacy.kt`, `ListFiles.kt` | unit test | done |
 | SD-28 | `BrowserMobileSiteSettings.keepsBarExpanded`: hosts whose bar stays up. | `BrowserMobileSiteSettingsViewController.swift` 9-21 | `SiteChoices.kt` | unit test | done |
 | SD-29 | `browser.adaptiveDarkMode.enabled` (default false) and `browser.adaptiveDarkMode.excludedHosts`. | `BrowserSiteDarkMode.swift` 20-21, 51-55 | `SiteChoices.kt` | unit test | done |
-| SD-30 | `mobile.sync.serverURL`: the chosen sync server. | `BrowserMobileSyncSession.swift` 15, 163 | — | — | todo |
-| SD-31 | `downloads.json` in the downloads folder: finished downloads, at most 8 MB. | `BrowserMobileDownloadDisk.swift` 43, 53, 226-230 | — | — | todo |
+| SD-30 | `mobile.sync.serverURL`: the chosen sync server. | `BrowserMobileSyncSession.swift` 15, 163 | `data/account/AccountStore.kt` | unit test | done |
+| SD-31 | `downloads.json` in the downloads folder: finished downloads, at most 8 MB. | `BrowserMobileDownloadDisk.swift` 43, 53, 226-230 | `data/downloads/Downloads.kt`, in the app's files, with no limit | unit test | done |
 | SD-32 | `mobile.scene.<window>.tab`, `.space`, `.recent`, `.switcher`: what each window shows and its orders. | `BrowserMobileWorkspace.swift` 52-57, 199, 891-895, 916-919, 1050-1055 | `WindowMemory.kt` | unit test | partial |
 | SD-33 | `MobileProfile/` in the app's private storage: the SQLite database of tabs, Spaces, archive and the sync queue, and the Downloads folder. | `BrowserMobileProfileRegistry.swift` 106-122 | `ProfileDocument.kt` | unit test | partial |
 | SD-34 | `MobileTabDevice`: this device's id in the synced tab list, left out of backups. | `BrowserMobileProfileDocument.swift` 9-33 | `ProfileDocument.kt` | — | partial |
@@ -881,7 +881,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | SD-38 | `BrowserMobileSettings.summaryDeviceID`: the device's id for ChatGPT sign-in. | `BrowserMobileSummaryViewController.swift` 137-139 | `data/ai/ChatGptAccount.kt` (in the Keystore-sealed store) | unit test | partial |
 | SD-39 | Keychain "OpenArc Summaries": the ChatGPT tokens (this device only) and registration (synced). Android: the Keystore. | `BrowserMobileSummaries.swift` 69-83, 125-145 | `data/ai/SecretStore.kt` | unit test | partial |
 | SD-40 | `BrowserMobileExtensions.controllerIdentifier`: ties extension storage to the app across launches. | `BrowserMobileExtensions.swift` 26-40; `BrowserWebExtensionLibrary.swift` 202-211 | — | — | todo |
-| SD-41 | `WebExtensions/`: unpacked extensions and the list of installed ones. | `BrowserMobileExtensions.swift` 26-40; `BrowserWebExtensionLibrary.swift` 215-220 | — | — | todo |
+| SD-41 | `WebExtensions/`: unpacked extensions and the list of installed ones. | `BrowserMobileExtensions.swift` 26-40; `BrowserWebExtensionLibrary.swift` 215-220 | `ChromiumExtensions.kt`: `Unpacked Extensions/` holds those from a .zip, Chromium's profile the rest | —; compiled only | partial |
 
 ## Errors
 
