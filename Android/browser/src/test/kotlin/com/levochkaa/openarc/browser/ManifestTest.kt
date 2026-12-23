@@ -1,6 +1,7 @@
 package com.levochkaa.openarc.browser
 
 import android.app.Application
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -57,6 +58,10 @@ class ManifestTest {
 
         val neon = icons.all.first { it.key == "Neon" }
         icons.choose(neon)
+        assertEquals("Neon", icons.current?.key)
+        // The launcher waits until the app is off the screen.
+        assertEquals(listOf("AppIconOriginal"), entries)
+        (context.applicationContext as Application).onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
         assertEquals(listOf("AppIconNeon"), entries)
         assertEquals(setOf(neon.name), shortcuts.dynamicShortcuts.map { it.activity }.toSet())
         assertEquals(3, shortcuts.dynamicShortcuts.size)
