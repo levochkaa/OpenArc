@@ -195,7 +195,8 @@ class TabGrid(
             left = insets.left + (available - span) / 2
             rightHalf = left + (columns / 2) * (cardWidth + gap)
         }
-        val ratio = (height / max(width, 1f)).coerceIn(0.72f, 1.4f)
+        // The picture goes without the strip under the clock, so the tile does too, or the picture would lose its sides.
+        val ratio = ((height - insets.top) / max(width, 1f)).coerceIn(0.72f, 1.4f)
         // The first two rows fit a short phone, with their titles and the bar.
         val room = height - insets.top - insets.bottom - gap - BAR * density
         val limit = if (available < 600 * density && columns == 2) room / 2 else room
