@@ -138,10 +138,11 @@ class BrowserWindow(
     private val frontTab: Tab?
         get() = tab?.takeIf { mode == Mode.BROWSING && showsWebPage && voice == null && !find.isVisible }
 
-    /** The same while the person only reads it, with the whole bar under it. */
+    /** The same while the person only reads it, with the whole bar under it and no button where a tip would stand. */
     private val tippedTab: Tab?
         get() = frontTab?.takeIf {
-            canAct && !panels.isOpen && !flights.isActive && motion.hidden == 0f && it.url.startsWith("http", ignoreCase = true)
+            canAct && !panels.isOpen && !flights.isActive && motion.hidden == 0f && !extensions.storeButton.isVisible &&
+                it.url.startsWith("http", ignoreCase = true)
         }
 
     /** The whole bar's height. */
