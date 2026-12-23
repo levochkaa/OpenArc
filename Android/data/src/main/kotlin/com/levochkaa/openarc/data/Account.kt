@@ -49,8 +49,8 @@ interface Account {
      */
     suspend fun startWebSignIn(provider: AccountProvider): String?
 
-    /** `openarc-auth://callback?…`, the address the server always returns to. */
-    suspend fun finishWebSignIn(callback: String)
+    /** `openarc-auth://callback?…`, the address the server always returns to. False when no sign-in waited for it. */
+    suspend fun finishWebSignIn(callback: String): Boolean
 
     suspend fun requestEmailCode(email: String)
 

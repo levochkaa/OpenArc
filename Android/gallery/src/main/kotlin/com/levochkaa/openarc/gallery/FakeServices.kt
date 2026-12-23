@@ -309,7 +309,10 @@ class FakeAccount : Account {
         return null
     }
 
-    override suspend fun finishWebSignIn(callback: String) = request { signedIn(it, "lee@example.com") }
+    override suspend fun finishWebSignIn(callback: String): Boolean {
+        request { signedIn(it, "lee@example.com") }
+        return true
+    }
 
     override suspend fun requestEmailCode(email: String) = request { it.copy(emailSignIn = email, canResendCode = false) }
 

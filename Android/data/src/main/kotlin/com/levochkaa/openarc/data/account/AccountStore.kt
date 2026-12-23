@@ -226,12 +226,12 @@ class AccountStore(
         return url
     }
 
-    override suspend fun finishWebSignIn(callback: String) {
+    override suspend fun finishWebSignIn(callback: String): Boolean {
         started.await()
         // An answer nobody asked for, such as one from another app.
-        val pending = pendingWebSignIn() ?: return
+        val pending = pendingWebSignIn() ?: return false
         secrets.write(WEB_SIGN_IN, null)
-        if (session != null) return
+        if (session != null) return true
         signIn(AccountError.SIGN_IN_EXPIRED) { client ->
             val age = System.currentTimeMillis() - pending.startedAt
             if (pending.server != client.baseUrl || age > WEB_SIGN_IN_MILLIS) {
@@ -248,6 +248,7 @@ class AccountStore(
             }
             client.exchangeWebSignIn(code, pending.verifier)
         }
+        return true
     }
 
     private suspend fun pendingWebSignIn(): WebSignIn? = withContext(Dispatchers.IO) {

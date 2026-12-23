@@ -143,14 +143,14 @@ class AccountStoreTest {
 
         // Nobody waits for this one.
         val count = server.requests.size
-        wait { account.finishWebSignIn("openarc-auth://callback?code=web-code") }
+        assertFalse(wait { account.finishWebSignIn("openarc-auth://callback?code=web-code") })
         assertEquals(count, server.requests.size)
     }
 
     @Test(timeout = TIMEOUT)
     fun `a refused web sign-in is not an error`() {
         wait { account.startWebSignIn(AccountProvider.APPLE) }
-        wait { account.finishWebSignIn("openarc-auth://callback?error=access_denied") }
+        assertTrue(wait { account.finishWebSignIn("openarc-auth://callback?error=access_denied") })
         assertFalse(account.state.value.isSignedIn)
         assertNull(account.state.value.error)
     }

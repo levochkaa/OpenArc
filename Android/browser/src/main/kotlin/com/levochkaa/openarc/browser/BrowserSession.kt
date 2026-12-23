@@ -12,6 +12,7 @@ import com.levochkaa.openarc.ui.settings.AppLanguage
 import com.levochkaa.openarc.ui.shell.BrowserWindow
 import com.levochkaa.openarc.ui.system.Review
 import com.levochkaa.openarc.ui.system.Shortcuts
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 /**
@@ -60,12 +61,8 @@ class BrowserSession private constructor(
 
     private suspend fun finishSignIn(callback: String) {
         val account = process.services.account
-        val before = account.state.value
-        // Leaving the window does not stop it.
-        process.scope.launch { account.finishWebSignIn(callback) }.join()
-        val now = account.state.value
-        // Any app can send a callback; one nobody waits for changes nothing.
-        if (now.userId != before.userId || now.error != null && now.error != before.error) window.endSignIn()
+        // Leaving the window does not stop it. Any app can send a callback; one nobody waits for changes nothing.
+        if (process.scope.async { account.finishWebSignIn(callback) }.await()) window.endSignIn()
     }
 
     fun onStart() {
