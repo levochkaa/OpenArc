@@ -75,6 +75,9 @@ Things to know when changing it:
   the person returns, as the page's menu starts over.
 - Chromium's own questions name the browser: `product-name.patch` has GRIT write OpenArc for Chromium in every language,
   except in whom the code is by.
+- Before Android 13 the app's own language goes into Chromium's setting for it (`ChromiumLanguage`), which it reads first.
+  Set any later, it ends the app at the start. Chromium also ends the app when the language changes;
+  `locale-change.patch` waits for the last window to close, so its own questions keep the old language until then.
 - The release build strips resource names. Look Chrome's views up by class.
 - `androidx.startup` is not in Chrome's manifest: nothing of the app may rely on it.
 - Safe Browsing checks addresses on the device, as the desktop does and with the same key
