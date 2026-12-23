@@ -105,7 +105,11 @@ a:focus-visible {
 }
 
 .release + .release {
-  border-top: 2px dashed rgb(49 57 251 / 22%);
+  border-top: 2px solid transparent;
+}
+
+.release + .release::after {
+  border-color: rgb(49 57 251 / 22%);
 }
 
 /* The entry a link from the app opens at: a cream card under it, without moving the text. */
@@ -304,7 +308,7 @@ a:focus-visible {
 }
 
 @media (max-width: 820px) {
-  .site-footer .logo-mark {
+  .footer-logo {
     width: 44px;
     height: 25px;
   }

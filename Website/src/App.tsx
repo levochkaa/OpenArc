@@ -1,6 +1,6 @@
 import { releaseUrl } from "./releases/url";
 import { useEffect, useRef, useState } from "react";
-import { appStoreUrl, LogoMark, sourceUrl, Topbar } from "./Topbar";
+import { appStoreUrl, sourceUrl, Topbar } from "./Topbar";
 import { downloadPageUrl } from "./releases/download";
 import { type Release, releaseAnchors } from "./releases/render";
 import { useReleases } from "./releases/useReleases";
@@ -338,7 +338,7 @@ function App() {
           </div>
         </section>
         <div className="footer-row">
-          <LogoMark />
+          <div className="footer-logo" aria-hidden="true" />
           <div className="footer-links">
             <a href="/privacy/">Privacy policy</a>
             <a href="/terms/">Terms</a>

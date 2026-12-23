@@ -603,16 +603,16 @@ a {
   flex-wrap: wrap;
   align-items: center;
   gap: 40px;
+  position: relative;
   padding: 32px;
-  border-top: 2px dashed rgb(255 252 236 / 35%);
+  border-top: 2px solid transparent;
   font: 700 12px var(--mono);
   letter-spacing: 0.4px;
   text-transform: uppercase;
 }
 
-.footer-row .logo-mark {
-  width: 52px;
-  fill: var(--cream-light);
+.footer-row::before {
+  border-color: rgb(255 252 236 / 35%);
 }
 
 .footer-links {

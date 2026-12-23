@@ -1,6 +1,6 @@
-/* The blue field's grain and the zigzag edges, for every page.
-   Both are ready-made tiles: an SVG noise filter or CSS gradients here make the browser build GPU shaders while the
-   page scrolls, which froze a first visit for a quarter of a second at each of them. */
+/* The blue field's grain, the zigzag edges, the dashed lines and the footer's logo, for every page.
+   All are ready-made pictures: an SVG noise filter, CSS gradients, a dashed border or an SVG path here make the browser
+   build GPU shaders while the page scrolls, which froze a first visit for 0.1 to 0.25 seconds at each of them. */
 
 :root {
   /* 120 px of white noise, its alpha around 3.5%. */
@@ -31,4 +31,26 @@
 
 .teeth-blue {
   background: var(--blue);
+}
+
+/* A dashed line over a transparent 2 px top border, in place of `border-top: 2px dashed`: a solid border, which dark
+   modes recolor as they did the dashed one, cut by a mask. The page sets its color. */
+.footer-row::before,
+.release + .release::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  right: 0;
+  left: 0;
+  border-top: 2px solid;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='2'%3E%3Cpath d='M0 0h6v2H0z'/%3E%3C/svg%3E") 0 0 repeat-x border-box;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='2'%3E%3Cpath d='M0 0h6v2H0z'/%3E%3C/svg%3E") 0 0 repeat-x border-box;
+}
+
+/* The logo from `LogoMark` in `--cream-light`, four times its size on the page. A picture, not a mask over a color:
+   Chrome's dark mode paints such a color black. The top bar keeps the SVG: it's there before any scroll. */
+.footer-logo {
+  width: 52px;
+  height: 30px;
+  background: url("./logo.webp") center / contain no-repeat;
 }
