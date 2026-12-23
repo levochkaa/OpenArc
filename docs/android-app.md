@@ -57,6 +57,7 @@ script/android.sh sim ctl oa-panel quit
 
 `run` starts the app in Android CLI's `apksim`: one process, no window and no sound. It runs API 37 only, and says nothing
 about older Android versions, Chromium, or a phone's own firmware.
+It has no table of file types, so a finished download or the Downloads page with a file on it stops the app there.
 
 `Android/profiles` has a profile for each kind of window (`--profile Android/profiles/fold-inner.json`), and
 [android-matrix.md](android-matrix.md) says what was checked on which. `apksim` has no hinge and no camera: every gallery

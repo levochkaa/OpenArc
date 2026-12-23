@@ -26,7 +26,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | BR-07 | The bar slides down with page scrolling point for point until only the navigation inset strip is left; its controls fade by the same share. Scrolling moves it only while a finger tracks or a fling runs. | `BrowserMobilePhoneViewController.swift` 1192-1226 | `ui/shell/BarMotion.kt`, `ui/shell/BarView.kt` | apksim | done |
 | BR-08 | Reaching the top of the page expands the bar (0.09 s, controls 0.12 s). | `BrowserMobilePhoneViewController.swift` 1204-1207, 1267-1290 | `ui/shell/BarMotion.kt`, `ui/shell/BarView.kt` | apksim: by scrolling and by a pull at the top | done |
 | BR-09 | Let go with the bar part way down, it springs back up: critically damped, 0.18 s. After a fling it waits until the page stops plus 0.1 s. | `BrowserMobilePhoneViewController.swift` 1228-1265 | `ui/shell/BarMotion.kt` | — | partial |
-| BR-10 | A tap on the collapsed strip expands the bar. The recognizer works only while the bar is collapsed. | `BrowserMobilePhoneViewController.swift` 1292-1295 | `ui/shell/BarView.kt` | — | partial |
+| BR-10 | A tap on the collapsed strip expands the bar. The recognizer works only while the bar is collapsed. | `BrowserMobilePhoneViewController.swift` 1292-1295 | `ui/shell/BarView.kt` | apksim | done |
 | BR-11 | A site with Collapse Bottom Bar off keeps the bar expanded while scrolling. | `BrowserMobilePhoneViewController.swift` 1200-1203 | `ui/shell/BrowserWindow.kt`, `ui/shell/BarMotion.kt` | — | partial |
 | BR-12 | Tap the tab stack: opens the tab switcher. With no open tabs it opens search instead. | `BrowserMobilePhoneViewController.swift` 469, 2569-2577 | `ui/shell/BrowserWindow.kt`, `ui/shell/BarView.kt` | apksim | done |
 | BR-13 | Hold the tab stack 0.5 s: medium haptic, opens the Spaces sheet. | `BrowserMobilePhoneViewController.swift` 470-473, 3318-3323 | `ui/shell/BrowserWindow.kt` | apksim: the hold; the haptic not felt | partial |
@@ -77,14 +77,14 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | BR-58 | Home logo: a finger moving across the backdrop turns it like a wheel of 50 pt radius. Let go faster than 0.3 rad/s it coasts and slows to the next upright turn, otherwise it rolls back. Its light stays put on the screen. | `BrowserMobileHomeLogo.swift` 14-29, 90-109, 204-260 | `ui/shell/HomeLogo.kt` | unit test, apksim; haptics not felt | done |
 | BR-59 | Loading line: 2 pt high, blue head trailing through violet to lilac over 400 pt, a haze 14 pt above and 6 below and a bloom at the head. It starts at 5 percent and its head follows progress critically damped (13 per second). | `BrowserMobileLoadingLine.swift` 5-41, 94-120 | `ui/shell/LoadingLine.kt` | apksim | done |
 | BR-60 | Loading line end: once the page is loaded and the head passes 0.93 of the width it melts away from the left in 0.72 s and fades in the last 0.25 s. | `BrowserMobileLoadingLine.swift` 22-27, 80-88 | `ui/shell/LoadingLine.kt` | — | partial |
-| BR-61 | Adaptive Dark Mode: with it on and the system dark, sites without a dark theme are recolored before they draw, except excluded hosts. Open pages follow the switch and the system's appearance at once. | `BrowserSiteDarkMode.swift` 12-118 | — | — | todo |
+| BR-61 | Adaptive Dark Mode: with it on and the system dark, sites without a dark theme are recolored before they draw, except excluded hosts. Open pages follow the switch and the system's appearance at once. | `BrowserSiteDarkMode.swift` 12-118 | `SiteChoices.kt`, `WebPage.kt`, `ChromiumPage.kt` | —; the engine darkens the pages, not seen | partial |
 | BR-62 | Status band: while the page is scrolled, a light blur under the clock replaces the solid band as it slides off. | `BrowserMobileBackdrop.swift` 94-158 | `ui/shell/PageStage.kt` | —; the band stays solid | todo |
 | BR-63 | Bar material: a thin blur with a white wash in light mode (0.38 at the top to 0.2 at the bottom) and a hairline of 0.1 opacity. It turns into dark glass as a panel opens. | `BrowserMobileBackdrop.swift` 167-230, 322-363 | `ui/shell/BarView.kt`, `ui/shell/PanelSurface.kt` | apksim | done |
 | BR-64 | Pull to refresh: a 26 pt ring appears after 90 pt of stretch and the page reloads when released past 150 pt. It reloads after the page springs back (0.5 s, no bounce). | `BrowserPullToRefresh.swift` 19-21, 69-72, 93-140 | `ui/shell/PullToRefresh.kt` | apksim | done |
 | BR-65 | The refresh ring fills to 85 percent, spins once per 0.9 s, sits 21 pt under the safe area and is gray on light pages, white on dark ones. | `BrowserPullToRefresh.swift` 74-91, 143-181 | `ui/shell/PullToRefresh.kt` | apksim | done |
 | BR-66 | Pulling past the top follows a softer rubber band than the system's (dimension 850). It can be caught mid-return. | `BrowserPullToRefresh.swift` 57-67, 95-108 | `ui/shell/PullToRefresh.kt` | — | partial |
 | BR-67 | Long press on a link shows a live preview of its page and a menu titled with the address without http, https and www. | `BrowserWebKitEngine.swift` 60-93, 2067-2143 | `ui/shell/PageMenus.kt` | apksim: the menu; no live preview of the page | partial |
-| BR-68 | Tapping the link preview opens the link in the same tab. | `BrowserWebKitEngine.swift` 2124-2131 | — | no live preview | todo |
+| BR-68 | Tapping the link preview opens the link in the same tab. | `BrowserWebKitEngine.swift` 2124-2131 | — | —; the menu has no live preview | todo |
 | BR-69 | Link menu: Open Link, in the same tab. | `BrowserWebKitEngine.swift` 2091-2093 | `ui/shell/PageMenus.kt` | apksim | done |
 | BR-70 | Link menu: Open in New Tab. The preview's page becomes the tab, so it does not load twice. | `BrowserWebKitEngine.swift` 2094-2097, 961-974, 1392-1403 | `ui/shell/PageMenus.kt` | —; loads anew without a preview | partial |
 | BR-71 | Link menu: Open in Background Tab. The page loads when the tab is first shown. | `BrowserWebKitEngine.swift` 2098-2101, 476-504; `BrowserMobileWorkspace.swift` 312-341 | `ui/shell/PageMenus.kt`, `BrowserWorkspace.kt` | unit test | partial |
@@ -92,22 +92,22 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | BR-73 | Link menu: Share Link opens the share sheet. | `BrowserWebKitEngine.swift` 2105-2118 | `ui/shell/PageMenus.kt` | apksim: the intent; the share sheet is the system's | partial |
 | BR-74 | Long press on anything else shows the engine's own menu: image save and copy, text selection actions. Android needs its own for images. | `BrowserWebKitEngine.swift` 2072-2077 | `ui/shell/PageMenus.kt` | — | partial |
 | BR-75 | The engine's edge swipes go back and forward in history with the page's picture. Android gives back to system Back; forward stays in the page menu. | `BrowserWebKitEngine.swift` 1362 | `ui/shell/WindowBack.kt` | apksim: Back; the progress of the gesture not seen | partial |
-| BR-76 | The browser opens http and https addresses and `about:blank`. Any other address shows "This address is not supported. Enter an http or https address." | `BrowserWebKitEngine.swift` 417-435, 1417-1424 | — | — | todo |
+| BR-76 | The browser opens http and https addresses and `about:blank`. Any other address shows "This address is not supported. Enter an http or https address." | `BrowserWebKitEngine.swift` 417-435, 1417-1424 | `BrowserWorkspace.kt` | unit test: what the search field opens; a link to any other kind shows the engine's own error, not this text | partial |
 | BR-77 | A page that opens a window (`window.open`, `target=_blank`) gets a tab with the opener kept. Closing itself closes the tab without archiving. | `BrowserWebKitEngine.swift` 925-939, 2042-2063; `BrowserMobileWorkspace.swift` 1187-1229, 1268-1278 | `ui/shell/BrowserWindow.kt`, `BrowserWorkspace.kt` | unit test, apksim | done |
-| BR-78 | With Pop-ups blocking on, pages may open windows only from a tap. | `BrowserWebKitEngine.swift` 331-341, 1340-1341 | — | — | todo |
+| BR-78 | With Pop-ups blocking on, pages may open windows only from a tap. | `BrowserWebKitEngine.swift` 331-341, 1340-1341 | `Privacy.kt`, `WebPage.kt`, `ChromiumEngine.kt` | — | partial |
 | BR-79 | Find on Page opens with the last searched text, shared by regular tabs. Text searched in a private tab is not kept. | `BrowserWebKitEngine.swift` 797-834, 1156-1160 | `FindBar.kt` | apksim | partial |
 | BR-80 | Find on Page is off while the page loads, on an error, or under a page dialog. It closes on a tab change and on navigation, but not on a jump within the page. | `BrowserWebKitEngine.swift` 784-793, 1430-1436 | `FindBar.kt` | apksim | partial |
-| BR-81 | Page Zoom scales the text, not the layout, and lasts while the tab stays loaded, across its navigations. | `BrowserWebKitEngine.swift` 641-651, 1187-1196 | — | — | todo |
-| BR-82 | Desktop sites send a macOS Safari user agent, mobile ones an iPhone Safari one with the system's version. Android sends Chrome's. | `BrowserWebKitEngine.swift` 1639-1655, 1705-1723 | — | — | todo |
+| BR-81 | Page Zoom scales the text, not the layout, and lasts while the tab stays loaded, across its navigations. | `BrowserWebKitEngine.swift` 641-651, 1187-1196 | `ui/search/PageCommands.kt`, `WebPage.kt`, `ChromiumPage.kt` | apksim: the page and the reader; across navigations not seen | partial |
+| BR-82 | Desktop sites send a macOS Safari user agent, mobile ones an iPhone Safari one with the system's version. Android sends Chrome's. | `BrowserWebKitEngine.swift` 1639-1655, 1705-1723 | `WebViewEngine.kt`, `ChromiumPage.kt` | apksim: the mobile one; the desktop one not seen | partial |
 | BR-83 | The tab remembers its desktop or mobile choice while open. Switching reloads from the network. | `BrowserWebKitEngine.swift` 653-661, 1667-1685 | `WebPage.kt`, `ui/search/PageCommands.kt` | — | partial |
-| BR-84 | The Chrome Web Store always loads as a desktop site. | `BrowserWebKitEngine.swift` 1639-1641 | — | — | todo |
-| BR-85 | With HTTPS Only on, a page that does not answer over HTTPS fails instead of falling back to HTTP. localhost, 127.0.0.1 and [::1] are exempt. | `BrowserWebKitEngine.swift` 1710-1717 | — | — | todo |
-| BR-86 | The progress never goes back during one load. | `BrowserWebKitEngine.swift` 1486-1488 | — | — | todo |
-| BR-87 | A file the engine cannot show, or one sent as an attachment, downloads. The page stays as it was. | `BrowserWebKitEngine.swift` 1821-1852, 1503-1520 | — | — | todo |
-| BR-88 | `blob:` and `data:` links marked for download save too, with the page as their source. | `BrowserWebKitEngine.swift` 1737-1753 | — | — | todo |
-| BR-89 | Clearing history empties back and forward of every open regular tab; their pages reload. | `BrowserWebKitEngine.swift` 1061-1079 | — | — | todo |
-| BR-90 | Reload after a failed load repeats the address that failed. | `BrowserWebKitEngine.swift` 523-535, 1620-1628 | — | — | todo |
-| BR-91 | Header color detection: the topmost pinned element 1 px from the top at mid width, opaque and spanning 5 to 95 percent of it. Checked on scroll, resize, transitions and 250 ms later. | `BrowserMobilePageTools.js` 191-280 | — | — | todo |
+| BR-84 | The Chrome Web Store always loads as a desktop site. | `BrowserWebKitEngine.swift` 1639-1641 | — | —; neither engine asks for the desktop site there | todo |
+| BR-85 | With HTTPS Only on, a page that does not answer over HTTPS fails instead of falling back to HTTP. localhost, 127.0.0.1 and [::1] are exempt. | `BrowserWebKitEngine.swift` 1710-1717 | `Privacy.kt`, `ChromiumEngine.kt` | —; Chromium shows its own warning, which has a way on to HTTP | partial |
+| BR-86 | The progress never goes back during one load. | `BrowserWebKitEngine.swift` 1486-1488 | `ui/shell/LoadingLine.kt` | — | partial |
+| BR-87 | A file the engine cannot show, or one sent as an attachment, downloads. The page stays as it was. | `BrowserWebKitEngine.swift` 1821-1852, 1503-1520 | `WebPage.kt`, `WebViewDownloads.kt`, `ChromiumDownloads.kt` | apksim: attachments; a file the engine cannot show not seen | partial |
+| BR-88 | `blob:` and `data:` links marked for download save too, with the page as their source. | `BrowserWebKitEngine.swift` 1737-1753 | `WebPage.kt`, `WebViewDownloads.kt`, `ChromiumDownloads.kt` | —; apksim has no table of file types and stops there | partial |
+| BR-89 | Clearing history empties back and forward of every open regular tab; their pages reload. | `BrowserWebKitEngine.swift` 1061-1079 | `BrowserWorkspace.kt` | —; the pages do not reload, the engines empty the lists without it | partial |
+| BR-90 | Reload after a failed load repeats the address that failed. | `BrowserWebKitEngine.swift` 523-535, 1620-1628 | `WebPage.kt`, `ChromiumPage.kt` | — | partial |
+| BR-91 | Header color detection: the topmost pinned element 1 px from the top at mid width, opaque and spanning 5 to 95 percent of it. Checked on scroll, resize, transitions and 250 ms later. | `BrowserMobilePageTools.js` 191-280 | `PageTools.kt`, `BrowserMobilePageTools.js` | —; the page tools are the iOS ones, a pinned header's color not seen | partial |
 | BR-92 | In a tab opened on a blank page an entered address replaces it instead of adding a tab. | `BrowserMobileWorkspace.swift` 504-520, 480-494 | `BrowserWorkspace.kt` | unit test | partial |
 
 ## Page menu
@@ -442,7 +442,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 
 | ID | Feature | iOS source | Android source | Checked | Status |
 | --- | --- | --- | --- | --- | --- |
-| EX-01 | Extensions run on iOS 18.4 and later through the engine's WebExtensions support. Android needs the same support in its Chromium build, which upstream turns off for phones. | `BrowserMobileExtensions.swift` 14-61 | — | — | todo |
+| EX-01 | Extensions run on iOS 18.4 and later through the engine's WebExtensions support. Android needs the same support in its Chromium build, which upstream turns off for phones. | `BrowserMobileExtensions.swift` 14-61 | `ChromiumExtensions.kt` | —; only the Chromium build has them | partial |
 | EX-02 | Install: on an extension's page in the Chrome Web Store or addons.mozilla.org a floating Add to OpenArc button shows 16 pt above the bar. It hides once the extension is installed. | `BrowserWebKitEngine.swift` 1571-1606; `BrowserMobileExtensions.swift` 122-128 | `ui/extensions/WindowExtensions.kt` | apksim, made-up extensions; Chrome Web Store only | done |
 | EX-03 | "Downloading Extension…" shows while the package loads, with Cancel. | `BrowserMobileExtensions.swift` 131-164 | `ui/extensions/ExtensionInstaller.kt` | apksim, made-up extensions; behind Chromium's own dialog not seen | partial |
 | EX-04 | Add Extension sheet: icon, name, store, version, what it can do under "It Can", and Cancel and Add. Swiping it away means no. | `BrowserMobileExtensionInstallViewController.swift` 31-150, 219-227 | `ui/extensions/ExtensionInstaller.kt` | apksim, made-up extensions; the engine gives no version, and Chromium asks with its own dialog instead | partial |
@@ -466,10 +466,10 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | EX-22 | An action's popup opens as a sheet of half or full height, or a popover 360 by 520 pt in a wide window. | `BrowserMobileExtensions.swift` 336-360 | `ui/extensions/ExtensionActions.kt`, `ui/extensions/Popover.kt` | apksim, made-up extensions: sheet and popover, a popup that grows and closes | done |
 | EX-23 | The actions list is a sheet, or a popover 340 by 380 pt in a wide window. | `BrowserMobileExtensionActionsViewController.swift` 122-139 | `ui/extensions/ExtensionActions.kt`, `ui/extensions/Popover.kt` | apksim, made-up extensions | done |
 | EX-24 | An extension asking for more permissions or sites shows "Allow “NAME” to:" with Don’t Allow and Allow. The answer is remembered. | `BrowserMobileExtensions.swift` 275-328, 377-392 | — | —; Chromium's own dialog asks | partial |
-| EX-25 | An extension can open tabs, in front or in the background, and close, reload, zoom and move the pages it sees. A new window becomes tabs of the current one. | `BrowserMobileExtensions.swift` 215-259; `BrowserWebKitExtensionTabs.swift` 55-165 | — | — | todo |
+| EX-25 | An extension can open tabs, in front or in the background, and close, reload, zoom and move the pages it sees. A new window becomes tabs of the current one. | `BrowserMobileExtensions.swift` 215-259; `BrowserWebKitExtensionTabs.swift` 55-165 | `ChromiumPageEngine.kt` | —; opening and choosing tabs | partial |
 | EX-26 | An extension's own page opens in a sheet, not a tab. | `BrowserMobileExtensions.swift` 230-240; `BrowserMobileExtensionInstallViewController.swift` 232-258 | — | —; opens in a tab, as EX-18 | partial |
-| EX-27 | Extensions cannot talk to native apps: "OpenArc has no native app for this extension." | `BrowserMobileExtensions.swift` 362-375 | — | — | todo |
-| EX-28 | A package installs only from the store's own hosts and with a valid signature (Chrome) or matching checksum (Firefox); otherwise it is refused with the reason. | `BrowserWebExtensionPackage.swift` 9-34; `BrowserWebExtensionStore.swift` 96-105 | — | — | todo |
+| EX-27 | Extensions cannot talk to native apps: "OpenArc has no native app for this extension." | `BrowserMobileExtensions.swift` 362-375 | — | —; Chromium refuses the call, the text is not shown | todo |
+| EX-28 | A package installs only from the store's own hosts and with a valid signature (Chrome) or matching checksum (Firefox); otherwise it is refused with the reason. | `BrowserWebExtensionPackage.swift` 9-34; `BrowserWebExtensionStore.swift` 96-105 | `ExtensionInstaller.kt`, `ChromiumExtensions.kt` | —; Chromium checks the signature; no Firefox packages | partial |
 | EX-29 | An update check is due 23 hours after the last one. An update keeps the extension's data, site access and on or off state. | `BrowserWebExtensionStore.swift` 168-172; `BrowserWebExtensionLibrary.swift` 412-460 | `ui/extensions/ExtensionInstaller.kt` | —; the core's 23 hours, the engine keeps the data | partial |
 | EX-30 | An extension that fails to load stays off with its error, and the others still load. | `BrowserWebExtensionLibrary.swift` 228-235 | `ui/extensions/ExtensionsScreen.kt` | apksim, made-up extensions: "Failed to load" beside working ones; no real broken one | partial |
 
@@ -477,16 +477,16 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 
 | ID | Feature | iOS source | Android source | Checked | Status |
 | --- | --- | --- | --- | --- | --- |
-| DL-01 | Before a download is written, an alert asks "Download NAME?" with "from host", Cancel and Download. It appears over any sheet. Cancel drops the transfer. | `BrowserMobilePhoneViewController.swift` 3506-3534 | `ui/shell/WindowDownloads.kt` | apksim | partial |
-| DL-02 | A confirmed download shows a toast 20 pt above the bar, at most 362 pt wide; the first rises 0.1 s later on a 0.16 s spring, later ones stack newest first. | `BrowserMobilePhoneViewController.swift` 812-818, 3467-3504 | — | — | todo |
-| DL-03 | Tapping a toast removes it and opens Downloads. | `BrowserMobilePhoneViewController.swift` 3536-3540 | — | — | todo |
-| DL-04 | The toast's cross cancels a running transfer. The last toast shows the cancelled state and drops under the bar in 0.06 s; with others left it goes at once. | `BrowserMobilePhoneViewController.swift` 3542-3571 | — | — | todo |
-| DL-05 | Toasts hide (0.1 s) while a panel, search or the switcher is up and come back in 0.2 s. They ride the bar as it collapses. | `BrowserMobilePhoneViewController.swift` 110-115 | — | — | todo |
-| DL-06 | A download toast is a violet pill 51 pt high with 16 pt corners. | `BrowserMobileDownloadToasts.swift` 14-15 | — | — | todo |
-| DL-07 | Toast state while running: "1.3 MB of 3 MB", or the bytes alone when the size is unknown. | `BrowserMobileDownloadToasts.swift` 72-90 | — | — | todo |
-| DL-08 | Toast state when done: "Tap to open download". | `BrowserMobileDownloadToasts.swift` 72-90 | — | — | todo |
-| DL-09 | Toast state when stopped: "Download Cancelled", or the error's text. | `BrowserMobileDownloadToasts.swift` 72-90 | — | — | todo |
-| DL-10 | Toasts stay until closed or tapped. | `BrowserMobileDownloadToasts.swift` 7-10 | — | — | todo |
+| DL-01 | Before a download is written, an alert asks "Download NAME?" with "from host", Cancel and Download. It appears over any sheet. Cancel drops the transfer. | `BrowserMobilePhoneViewController.swift` 3506-3534 | `ui/shell/WindowDownloads.kt` | apksim | done |
+| DL-02 | A confirmed download shows a toast 20 pt above the bar, at most 362 pt wide; the first rises 0.1 s later on a 0.16 s spring, later ones stack newest first. | `BrowserMobilePhoneViewController.swift` 812-818, 3467-3504 | `ui/shell/WindowDownloads.kt`, `ui/shell/Toasts.kt` | apksim | done |
+| DL-03 | Tapping a toast removes it and opens Downloads. | `BrowserMobilePhoneViewController.swift` 3536-3540 | `ui/shell/WindowDownloads.kt`, `ui/shell/Toasts.kt` | apksim: Downloads opens | partial |
+| DL-04 | The toast's cross cancels a running transfer. The last toast shows the cancelled state and drops under the bar in 0.06 s; with others left it goes at once. | `BrowserMobilePhoneViewController.swift` 3542-3571 | `ui/shell/WindowDownloads.kt`, `ui/shell/Toasts.kt` | apksim | done |
+| DL-05 | Toasts hide (0.1 s) while a panel, search or the switcher is up and come back in 0.2 s. They ride the bar as it collapses. | `BrowserMobilePhoneViewController.swift` 110-115 | `ui/shell/WindowDownloads.kt`, `ui/shell/Toasts.kt` | apksim: over search; riding the bar not seen | partial |
+| DL-06 | A download toast is a violet pill 51 pt high with 16 pt corners. | `BrowserMobileDownloadToasts.swift` 14-15 | `ui/shell/WindowDownloads.kt`, `ui/shell/Toasts.kt` | apksim | done |
+| DL-07 | Toast state while running: "1.3 MB of 3 MB", or the bytes alone when the size is unknown. | `BrowserMobileDownloadToasts.swift` 72-90 | `ui/shell/WindowDownloads.kt`, `ui/shell/Toasts.kt` | apksim | done |
+| DL-08 | Toast state when done: "Tap to open download". | `BrowserMobileDownloadToasts.swift` 72-90 | `ui/shell/WindowDownloads.kt`, `ui/shell/Toasts.kt` | — | partial |
+| DL-09 | Toast state when stopped: "Download Cancelled", or the error's text. | `BrowserMobileDownloadToasts.swift` 72-90 | `ui/shell/WindowDownloads.kt`, `ui/shell/Toasts.kt` | apksim: the error; the cancelled state shows for 0.06 s and was not caught | partial |
+| DL-10 | Toasts stay until closed or tapped. | `BrowserMobileDownloadToasts.swift` 7-10 | `ui/shell/WindowDownloads.kt`, `ui/shell/Toasts.kt` | apksim | done |
 | DL-11 | The Downloads screen opens as its own sheet with Done, or pushed from Settings without it. | `BrowserMobileDownloadsViewController.swift` 591-603 | `spaces/DownloadsScreen.kt` | apksim, gallery with made-up transfers: as a sheet | partial |
 | DL-12 | A row shows a file icon by type: archive orange, PDF red, image teal, video indigo, audio pink, other blue. Audio is purple on Android. | `BrowserMobileDownloadsViewController.swift` 833-848 | `spaces/DownloadsScreen.kt` | apksim, gallery with made-up transfers | done |
 | DL-13 | A running row shows "Downloading · 1.3 MB of 3 MB", a progress bar when the size is known, and a cross that cancels. Android shows the amount alone and also has Pause and Resume. | `BrowserMobileDownloadsViewController.swift` 792-818 | `spaces/DownloadsScreen.kt` | apksim, gallery with made-up transfers | done |
@@ -512,11 +512,11 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 
 | ID | Feature | iOS source | Android source | Checked | Status |
 | --- | --- | --- | --- | --- | --- |
-| ME-01 | A site's own player may fill the screen only in a wide window, unless Always Use System Player is on. | `BrowserMobilePhoneViewController.swift` 719-725 | — | — | todo |
-| ME-02 | Videos play inline, without going full screen by themselves. | `BrowserWebKitEngine.swift` 1320 | — | — | todo |
-| ME-03 | After a site's full screen ends the page returns to its place under the bar. | `BrowserWebKitEngine.swift` 1148-1153, 1378-1385 | — | — | todo |
-| ME-04 | The app sets no background audio mode, so it asks the system for no playback after it leaves the screen. Android should decide on a media notification for playing pages. | `OpenArciOS-Info.plist` 75-111 | — | — | todo |
-| ME-05 | Autoplay and picture in picture follow the engine's defaults; the app changes neither. | `BrowserWebKitEngine.swift` 1316-1322 | — | — | todo |
+| ME-01 | A site's own player may fill the screen only in a wide window, unless Always Use System Player is on. | `BrowserMobilePhoneViewController.swift` 719-725 | — | — | n/a: Android has no system player over a page, so a site's player may always fill the screen |
+| ME-02 | Videos play inline, without going full screen by themselves. | `BrowserWebKitEngine.swift` 1320 | `WebPage.kt`, `ChromiumPage.kt` | —; the engines' default | partial |
+| ME-03 | After a site's full screen ends the page returns to its place under the bar. | `BrowserWebKitEngine.swift` 1148-1153, 1378-1385 | `ui/shell/BrowserWindow.kt` | — | partial |
+| ME-04 | The app sets no background audio mode, so it asks the system for no playback after it leaves the screen. Android should decide on a media notification for playing pages. | `OpenArciOS-Info.plist` 75-111 | — | —; no media notification yet, the decision is open | todo |
+| ME-05 | Autoplay and picture in picture follow the engine's defaults; the app changes neither. | `BrowserWebKitEngine.swift` 1316-1322 | `WebPage.kt`, `ChromiumPage.kt` | —; the app changes neither | partial |
 
 ## Dialogs and authentication
 
@@ -530,8 +530,8 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | DI-06 | HTTP sign-in: the origin as title, "Authentication required", the realm (control and direction characters removed, 200 characters at most), Username, Password, Cancel, Sign In. | `BrowserMobileHTTPAuthenticationPresenter.swift` 77-170 | `ui/shell/Prompts.kt` | apksim | done |
 | DI-07 | After a wrong HTTP password: "The username or password was not accepted. Try again." | `BrowserMobileHTTPAuthenticationPresenter.swift` 120-122 | `ui/shell/Prompts.kt` | — | partial |
 | DI-08 | HTTP sign-in fields offer saved passwords and turn off autocorrect and smart quotes. They are emptied when the dialog closes. | `BrowserMobileHTTPAuthenticationPresenter.swift` 129-149, 178 | `ui/shell/Prompts.kt` | — | partial |
-| DI-09 | The HTTP password goes to the server only if the same window still shows the same page. | `BrowserMobileHTTPAuthenticationPresenter.swift` 187-193 | — | — | todo |
-| DI-10 | HTTP sign-in works for Basic only, not for proxies, and is not saved between launches. | `BrowserWebKitEngine.swift` 371-388, 1242 | — | — | todo |
+| DI-09 | The HTTP password goes to the server only if the same window still shows the same page. | `BrowserMobileHTTPAuthenticationPresenter.swift` 187-193 | `PageQuestions.kt` | —; a new page cancels the question | partial |
+| DI-10 | HTTP sign-in works for Basic only, not for proxies, and is not saved between launches. | `BrowserWebKitEngine.swift` 371-388, 1242 | `WebPage.kt`, `ChromiumPage.kt` | apksim: Basic; Chromium also answers other schemes and proxies | partial |
 | DI-11 | Page dialogs come one at a time and only from the page in front, once it has drawn. | `BrowserWebKitEngine.swift` 848-868 | `ui/shell/Prompts.kt` | — | partial |
 | DI-12 | A page's file field offers the photo library, the camera and files, one or many. It is the engine's own sheet; Android uses the system pickers and a camera intent. | `BrowserWebKitEngine.swift` 1997-2144; `OpenArciOS-Info.plist` 78-79 | `WebViewPageEngine.kt` | apksim: the picker intent; it has no picker | partial |
 
@@ -542,10 +542,10 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | PE-01 | A page asking for the camera gets the engine's own question per site. The app has the system permission text for it. Android must show its own site prompt and then the system one. | `OpenArciOS-Info.plist` 78-79 | `ui/shell/Prompts.kt` | apksim: it has no camera to ask for | partial |
 | PE-02 | A page asking for the microphone gets the engine's own question per site. | `OpenArciOS-Info.plist` 82-83 | `ui/shell/Prompts.kt` | apksim: it has no camera to ask for | partial |
 | PE-03 | A page asking for the location gets the engine's own question per site; only while the app is in use. | `OpenArciOS-Info.plist` 80-81 | `ui/shell/Prompts.kt` | apksim: allowed, and asked again after Back | done |
-| PE-04 | Saving an image to photos asks for add-only access. Android needs no permission through MediaStore. | `OpenArciOS-Info.plist` 86-87 | — | — | todo |
+| PE-04 | Saving an image to photos asks for add-only access. Android needs no permission through MediaStore. | `OpenArciOS-Info.plist` 86-87 | `PublicFolder.kt` | —; the image goes to Downloads without a permission | partial |
 | PE-05 | Dictation asks for the microphone and speech recognition. | `OpenArciOS-Info.plist` 82-85 | `ui/ai/Microphone.kt` (Android has one permission for both) | apksim, gallery: asked, allowed and denied | partial |
 | PE-06 | iOS keeps no list of site permissions in Site Settings. Android's engine stores them, so it needs a place to reset them. | `BrowserMobileSiteSettingsViewController.swift` 20-150 | `SiteSettingsScreen.kt` | apksim gallery | done |
-| PE-07 | Pages under Screen Time limits are covered by the system's screen (iOS 26). | `BrowserWebKitEngine.swift` 1342 | — | — | todo |
+| PE-07 | Pages under Screen Time limits are covered by the system's screen (iOS 26). | `BrowserWebKitEngine.swift` 1342 | — | — | n/a: Screen Time is an iOS service |
 
 ## AI: summary, chat, voice and dictation
 
@@ -553,7 +553,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | --- | --- | --- | --- | --- | --- |
 | AI-01 | Voice assistant: opens on holding New Tab, knows the page's title, address and text, and answers aloud. If it hands over a search, the question opens as a web search in a new tab. | `BrowserMobilePhoneViewController.swift` 3196-3243 | `ui/ai/VoiceAssistantView.kt`, `ui/shell/BrowserWindow.kt` | apksim, gallery with a scripted voice; in the app the hold, where apksim has no recognizer | partial |
 | AI-02 | The voice assistant ends when the app goes to the background. | `BrowserMobilePhoneViewController.swift` 3450-3454 | `ui/ai/VoiceAssistantView.kt` | — | partial |
-| AI-03 | A chat is a tab: its picture, title and state are kept while the tab is open, and closing the tab ends it. Links in a chat open in a new tab. | `BrowserMobilePhoneViewController.swift` 2375-2406 | `ui/ai/ChatView.kt`, `ui/shell/BrowserWindow.kt` | apksim, gallery with a scripted model: the tab and links; closing it not seen | partial |
+| AI-03 | A chat is a tab: its picture, title and state are kept while the tab is open, and closing the tab ends it. Links in a chat open in a new tab. | `BrowserMobilePhoneViewController.swift` 2375-2406 | `ui/ai/ChatView.kt`, `ui/shell/BrowserWindow.kt` | apksim, gallery with a scripted model: the tab and links; unit test: a closed chat stops | partial |
 | AI-04 | Voice assistant screen: the page dims (white 0.115 at 0.75) under a violet, blue and red glow from the bottom half. It comes in on a 0.3 s spring and goes in 0.2 s. | `BrowserMobileVoiceAssistantView.swift` 37-61, 118-148, 176-248 | `ui/ai/VoiceAssistantView.kt` | apksim, gallery | done |
 | AI-05 | It greets "Hi! How can I help?" and then shows what it hears and its answer, 23 pt, 121 pt above the bottom and growing up. | `BrowserMobileVoiceAssistantView.swift` 14, 43-48, 65-78, 101-104 | `ui/ai/VoiceAssistantView.kt` | apksim, gallery | done |
 | AI-06 | A capsule of 11 bars (181 by 39 pt) moves with the voice while listening, runs as a wave while thinking and pulses while speaking. | `BrowserMobileVoiceAssistantView.swift` 15-21, 82-116, 159-169 | `ui/ai/VoiceAssistantView.kt` | apksim, gallery | done |
@@ -616,12 +616,12 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | TR-04 | Never Translate list: the person's preferred system languages by default; Add Language adds one, swipe to delete removes one, and a removed system language stays removed. | `BrowserMobileTranslationSettings.swift` 83-95; `BrowserMobilePageTranslator.swift` 71-92 | `TranslationScreen.kt`, `PageTranslator.kt` | apksim gallery, unit test | partial |
 | TR-05 | The page's language is found from the first 4000 characters of its text; the page's declared language counts only when that fails. | `BrowserMobilePageTranslator.swift` 95-108 | `data/ai/PageTranslator.kt`, `device-ai/MlKitTranslation.kt` | unit test | partial |
 | TR-06 | Translation runs on the device. The system asks before downloading a language pair and keeps it. Android: ML Kit translation with its own model download prompt. | `BrowserMobilePageTranslator.swift` 113-130, 160-174 | `data/ai/PageTranslator.kt`, `device-ai/MlKitTranslation.kt` | unit test | partial |
-| TR-07 | Reader Mode is offered only when Readability finds an article (100 characters, score 12), checked after each load. | `BrowserWebKitEngine.swift` 1173-1185; `BrowserMobilePageTools.js` 51-59 | — | — | todo |
-| TR-08 | The reader shows the title (28 px bold), the author or site and host, then the text at 19 px in a column of at most 680 px, white or black by the system theme. | `BrowserMobilePageTools.js` 16-46, 66-123 | — | — | todo |
-| TR-09 | A View Normal Page button on top of the reader leaves it. The page comes back untouched at its scroll place. | `BrowserMobilePageTools.js` 84-94, 125-132 | — | — | todo |
-| TR-10 | The reader's text follows the tab's Page Zoom. | `BrowserWebKitEngine.swift` 679-686 | — | — | todo |
-| TR-11 | Translation replaces text nodes and skips code, preformatted text, input fields, SVG, math, editable parts and anything marked `translate="no"` or `notranslate`. | `BrowserMobilePageTools.js` 136-188 | — | — | todo |
-| TR-12 | Any new page in the tab ends the reader and the translation. | `BrowserWebKitEngine.swift` 1893-1916 | — | — | todo |
+| TR-07 | Reader Mode is offered only when Readability finds an article (100 characters, score 12), checked after each load. | `BrowserWebKitEngine.swift` 1173-1185; `BrowserMobilePageTools.js` 51-59 | `PageTools.kt`, `BrowserMobilePageTools.js` | apksim: an article; a page without one not seen | partial |
+| TR-08 | The reader shows the title (28 px bold), the author or site and host, then the text at 19 px in a column of at most 680 px, white or black by the system theme. | `BrowserMobilePageTools.js` 16-46, 66-123 | `PageTools.kt`, `BrowserMobilePageTools.js` | apksim: dark; light not seen | partial |
+| TR-09 | A View Normal Page button on top of the reader leaves it. The page comes back untouched at its scroll place. | `BrowserMobilePageTools.js` 84-94, 125-132 | `PageTools.kt`, `BrowserMobilePageTools.js` | apksim | done |
+| TR-10 | The reader's text follows the tab's Page Zoom. | `BrowserWebKitEngine.swift` 679-686 | `PageTools.kt`, `BrowserMobilePageTools.js` | apksim | done |
+| TR-11 | Translation replaces text nodes and skips code, preformatted text, input fields, SVG, math, editable parts and anything marked `translate="no"` or `notranslate`. | `BrowserMobilePageTools.js` 136-188 | `PageTools.kt`, `BrowserMobilePageTools.js` | — | partial |
+| TR-12 | Any new page in the tab ends the reader and the translation. | `BrowserWebKitEngine.swift` 1893-1916 | `PageTools.kt`, `WebPage.kt`, `ChromiumPage.kt` | — | partial |
 
 ## Settings
 
@@ -634,7 +634,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | ST-05 | Privacy & Security opens its page. | `BrowserMobilePhoneSettingsViewController.swift` 465-477 | `SettingsScreen.kt` | apksim | done |
 | ST-06 | Extensions opens the extension list. | `BrowserMobilePhoneSettingsViewController.swift` 478-484, 397-403 | `SettingsScreen.kt` | — | partial |
 | ST-07 | Default Browser shows "OpenArc" when it is the default and opens the system's default apps page; the value refreshes on return. | `BrowserMobilePhoneSettingsViewController.swift` 92-121, 687-703, 949-959 | `SettingsScreen.kt` | — | partial |
-| ST-08 | Change App Icon opens the icon picker. | `BrowserMobilePhoneSettingsViewController.swift` 487-497 | `SettingsScreen.kt` | apksim gallery; the app has no icon aliases yet | partial |
+| ST-08 | Change App Icon opens the icon picker. | `BrowserMobilePhoneSettingsViewController.swift` 487-497 | `SettingsScreen.kt` | apksim gallery; the icon on a launcher not seen | partial |
 | ST-09 | Add to Home Screen opens the widget guide. | `BrowserMobilePhoneSettingsViewController.swift` 498-508 | `SettingsScreen.kt` | — | partial |
 | ST-10 | Translation opens its settings page. | `BrowserMobilePhoneSettingsViewController.swift` 511-522 | `SettingsScreen.kt` | apksim gallery | done |
 | ST-11 | Search Engine shows the current engine and opens a list: Google (default), Bing, Yahoo, DuckDuckGo, Ecosia, Brave, Qwant, Yandex, Baidu. | `BrowserMobilePhoneSettingsViewController.swift` 6-19, 523; `BrowserSearchEngine.swift` 7-16 | `SettingsScreen.kt` | apksim gallery | done |
@@ -643,7 +643,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | ST-14 | OpenArc Chat in that list shows ChatGPT, or the sign-in prompt, and the note "Chat with ChatGPT in an OpenArc tab. Conversations are saved on this device." | `BrowserMobilePhoneSettingsViewController.swift` 1152-1166 | `SettingsScreen.kt` | — | partial |
 | ST-15 | Ask AI First switch, off by default, disabled when the provider is Off. | `BrowserMobilePhoneSettingsViewController.swift` 405-409, 540-546 | `SettingsScreen.kt` | — | partial |
 | ST-16 | Page Summaries opens its page. | `BrowserMobilePhoneSettingsViewController.swift` 547-558 | `SettingsScreen.kt`, `ui/ai/AiProvidersScreen.kt` | apksim gallery | done |
-| ST-17 | ChatGPT row shows Signed In or Sign In and opens the account page. | `BrowserMobilePhoneSettingsViewController.swift` 559-572 | `SettingsScreen.kt` | — | partial |
+| ST-17 | ChatGPT row shows Signed In or Sign In and opens the account page. | `BrowserMobilePhoneSettingsViewController.swift` 559-572 | `SettingsScreen.kt` | —; no row of its own: ChatGPT is on the AI models page | partial |
 | ST-18 | Tab Layout is picked from a menu in place: Tab Cards or Grid. | `BrowserMobilePhoneSettingsViewController.swift` 575-595 | `SettingsScreen.kt` | apksim | done |
 | ST-19 | Move Recent Tabs to End switch: on by default with Tab Cards, off with Grid, until set by hand. | `BrowserMobilePhoneSettingsViewController.swift` 596-602; `BrowserMobileTabLayout.swift` 39-41 | `SettingsScreen.kt` | apksim | done |
 | ST-20 | Desktop Sites When Unfolded switch, foldables only, off by default. | `BrowserMobilePhoneSettingsViewController.swift` 437-445 | `SettingsScreen.kt`, `ui/shell/BrowserWindow.kt` | — | partial |
@@ -652,17 +652,17 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | ST-23 | App language row shows the current language and opens the list. | `BrowserMobilePhoneSettingsViewController.swift` 605-617 | `SettingsScreen.kt` | apksim gallery | done |
 | ST-24 | Voice Search opens the languages page. | `BrowserMobilePhoneSettingsViewController.swift` 618-629 | `SettingsScreen.kt` | apksim gallery | done |
 | ST-25 | Auto-Open Keyboard switch, on by default. | `BrowserMobilePhoneSettingsViewController.swift` 21-34, 632-640 | `SettingsScreen.kt` | — | partial |
-| ST-26 | Always Use System Player switch, off by default: "Videos fill the screen in the iOS player, not the site's". | `BrowserMobilePhoneSettingsViewController.swift` 36-61, 641-650 | `SettingsScreen.kt` | — | partial |
+| ST-26 | Always Use System Player switch, off by default: "Videos fill the screen in the iOS player, not the site's". | `BrowserMobilePhoneSettingsViewController.swift` 36-61, 641-650 | — | — | n/a: Android has no system player over a page |
 | ST-27 | Adaptive Dark Mode switch: "Light websites turn dark in Dark Mode". Open pages follow it at once. | `BrowserMobilePhoneSettingsViewController.swift` 651-660, 988-998 | `SettingsScreen.kt` | — | partial |
 | ST-28 | Whisper Dictation shows On or Off and opens the key page. | `BrowserMobilePhoneSettingsViewController.swift` 174-180, 972-986 | `SettingsScreen.kt` | apksim gallery | done |
-| ST-29 | Open App Links in… menu: Native App (default) or OpenArc. | `BrowserMobilePhoneSettingsViewController.swift` 63-76, 393-395, 853-879 | `SettingsScreen.kt` | apksim: the row; nothing reads the choice yet | partial |
+| ST-29 | Open App Links in… menu: Native App (default) or OpenArc. | `BrowserMobilePhoneSettingsViewController.swift` 63-76, 393-395, 853-879 | `SettingsScreen.kt` | apksim: the row; `BrowserProcess.kt` passes the choice to the engine, opening an app not seen | partial |
 | ST-30 | Clear Browsing Data… opens a sheet as high as its content. | `BrowserMobilePhoneSettingsViewController.swift` 664-672, 1047-1063 | `SettingsScreen.kt` | apksim | done |
 | ST-31 | Export Data shares the addresses of open tabs, one per line, without private, blank and chat tabs. Nothing happens when there are none. | `BrowserMobilePhoneSettingsViewController.swift` 343-350, 673-682, 1034-1045 | `SettingsScreen.kt` | apksim | done |
 | ST-32 | Account opens the account page; absent in a build without sync. | `BrowserMobilePhoneSettingsViewController.swift` 705-719 | `SettingsScreen.kt`, `ui/spaces/AccountScreen.kt` | apksim | partial |
 | ST-33 | Release Notes closes Settings and opens `openarcbrowser.app/releases/` in a new tab. | `BrowserMobilePhoneSettingsViewController.swift` 721-725, 782-790 | `SettingsScreen.kt` | apksim | done |
 | ST-34 | Rate OpenArc opens the store's review page and counts as a rating request. | `BrowserMobilePhoneSettingsViewController.swift` 726-737 | `SettingsScreen.kt` | — | partial |
 | ST-35 | Contact the Team starts an email to support@openarcbrowser.app with the subject "OpenArc version (build), system version". | `BrowserMobilePhoneSettingsViewController.swift` 125-143, 738-745 | `SettingsScreen.kt` | — | partial |
-| ST-36 | Show Onboarding closes Settings and shows the welcome again. | `BrowserMobilePhoneSettingsViewController.swift` 746-753, 792-799 | `SettingsScreen.kt` | apksim: the row; no welcome to show yet | partial |
+| ST-36 | Show Onboarding closes Settings and shows the welcome again. | `BrowserMobilePhoneSettingsViewController.swift` 746-753, 792-799 | `SettingsScreen.kt` | apksim: the row; opening the welcome from it not seen | partial |
 | ST-37 | Privacy Policy opens in a new tab. | `BrowserMobilePhoneSettingsViewController.swift` 754-761 | `SettingsScreen.kt` | — | partial |
 | ST-38 | Terms of Use opens in a new tab. | `BrowserMobilePhoneSettingsViewController.swift` 762-769 | `SettingsScreen.kt` | — | partial |
 | ST-39 | Open Source Licenses opens the credits page. | `BrowserMobilePhoneSettingsViewController.swift` 770-777, 1065-1067 | `LicensesScreen.kt` | apksim gallery, unit test | done |
@@ -681,7 +681,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | ST-52 | Clear Cookies and Site Data removes every other kind of website data. | `BrowserMobileClearDataViewController.swift` 134 | `ClearDataScreen.kt` | apksim | done |
 | ST-53 | Clear History removes recent searches of sites' fields and every tab's back and forward list. | `BrowserMobileClearDataViewController.swift` 131-133, 155 | `ClearDataScreen.kt`, `WebViewEngine.kt`, `ChromiumEngine.kt` | — | partial |
 | ST-54 | While clearing, the button shows a spinner, the switches lock and the sheet cannot be dismissed; it closes when done. | `BrowserMobileClearDataViewController.swift` 144-158 | `ClearDataScreen.kt` | apksim gallery | done |
-| ST-55 | Add to Home Screen page: two swipeable previews of the widgets with a page indicator, three numbered steps and Done. Android can offer the system's pin widget dialog instead of the steps. | `BrowserMobileHomeScreenViewController.swift` 9-127, 166-172 | — | — | todo |
+| ST-55 | Add to Home Screen page: two swipeable previews of the widgets with a page indicator, three numbered steps and Done. Android can offer the system's pin widget dialog instead of the steps. | `BrowserMobileHomeScreenViewController.swift` 9-127, 166-172 | `SystemRequests.kt`, `SettingsScreen.kt` | —; the system's dialog replaces the page and needs a real launcher | partial |
 | ST-56 | Voice Search page: Keyboard Language (default), added languages, Add Language…; the checked one is what the microphone listens in. | `BrowserMobileLanguagesViewController.swift` 66-155 | `LanguageScreens.kt` | apksim gallery | done |
 | ST-57 | Voice Search: swipe a language to Remove it; removing the checked one returns to Keyboard Language. | `BrowserMobileLanguagesViewController.swift` 39-44, 157-170 | `LanguageScreens.kt` | — | partial |
 | ST-58 | Add Language lists the languages the speech recognizer supports minus the added ones, by name with the native name below; search matches name, native name or code. Choosing one adds and checks it. | `BrowserMobileLanguagesViewController.swift` 183-262 | `LanguageScreens.kt` | apksim gallery | done |
@@ -760,7 +760,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | LO-05 | Choosing a language switches all strings at once without a restart; System returns to the device's language. Android 13 and later: per-app languages through LocaleManager. | `BrowserAppLanguage.swift` 76-92 | `AppLanguage.kt` | apksim gallery, unit test | partial |
 | LO-06 | The app ships in 50 languages: ar, bn, ca, cs, da, de, el, en, en-AU, en-CA, en-GB, es, es-MX, fi, fr, fr-CA, gu, he, hi, hr, hu, id, it, ja, kn, ko, ml, mr, ms, nb, nl, or, pa, pl, pt-BR, pt-PT, ro, ru, sk, sl, sv, ta, te, th, tr, uk, ur, vi, zh-Hans, zh-Hant. English is the fallback. | `BrowserAppLanguage.swift` 11-21, 44-48 | `AppLanguage.kt` | unit test | done |
 | LO-07 | Arabic, Hebrew and Urdu mirror the interface when the app starts in that language. A switch inside Settings changes the strings at once and leaves the layout direction as it was. Android mirrors through the per-app locale. | `BrowserAppLanguage.swift` 23-31, 76-92 | `AppLanguage.kt` | apksim gallery, unit test | partial |
-| LO-08 | The system's permission questions are translated too. The app icon quick actions are English only; Android can translate its shortcuts. | `OpenArciOS-Info.plist` 25-48, 78-87 | — | — | todo |
+| LO-08 | The system's permission questions are translated too. The app icon quick actions are English only; Android can translate its shortcuts. | `OpenArciOS-Info.plist` 25-48, 78-87 | `Shortcuts.kt` | —; the permission questions are the system's | partial |
 
 ## Accessibility
 
@@ -768,7 +768,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | --- | --- | --- | --- | --- | --- |
 | AX-01 | The widget's round buttons have the labels Voice Search and New Tab; the logo and field microphone are hidden from the screen reader. | `OpenArcWidgets.swift` 125, 134, 151 | `res/layout/widget_search.xml` | by reading | partial |
 | AX-02 | The area outside an open panel is a button labeled Close. | `BrowserMobilePhoneViewController.swift` 1326-1332 | `ui/shell/BrowserWindow.kt`, `ui/shell/BarView.kt` | apksim: TalkBack's tree | done |
-| AX-03 | Empty state texts scale with the system font size. | `BrowserMobilePhoneViewController.swift` 1036-1044 | — | — | todo |
+| AX-03 | Empty state texts scale with the system font size. | `BrowserMobilePhoneViewController.swift` 1036-1044 | `ui/kit/Palette.kt` | —; the sizes are in sp | partial |
 | AX-04 | Page menu zoom buttons read Smaller Text and Larger Text with the value "N%"; the row itself is not an element. | `BrowserMobilePagePanel.swift` 457-459, 541, 550-558 | `ui/search/PagePanel.kt` | apksim: TalkBack's tree, without the value | partial |
 | AX-05 | The address reads "Not Secure, host" on an `http` page. | `BrowserMobilePagePanel.swift` 343-345 | `ui/search/PagePanel.kt` | apksim: TalkBack's tree | done |
 | AX-06 | Bar labels: Tabs, New Tab, Page Menu, Spaces, Settings. | `BrowserMobilePhoneBarView.swift` 211-217 | `ui/shell/BrowserWindow.kt`, `ui/shell/BarView.kt` | apksim: TalkBack's tree | done |
@@ -781,7 +781,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | AX-13 | The home logo is skipped by the screen reader. | `BrowserMobileHomeLogo.swift` 58 | `ui/shell/Toasts.kt`, `ui/shell/LoadErrorView.kt`, `ui/shell/HomeLogo.kt` | — | partial |
 | AX-14 | Each onboarding step announces a screen change, its title is a heading, tour cards read as one element and texts scale with the system size. | `BrowserMobileOnboardingViewController.swift` 123-130, 200, 252, 341-342, 498-499 | `ui/onboarding/Onboarding.kt` | apksim: TalkBack's tree, font scale 2 | done |
 | AX-15 | An icon tile reads its name and whether it is selected. | `BrowserMobileAppIconViewController.swift` 55-58, 86 | `ui/settings/AppIconScreen.kt` | apksim: TalkBack's tree | done |
-| AX-16 | Widget previews read "Small widget: search, Voice Search and New Tab" and the same for Medium; steps read "1. text". | `BrowserMobileHomeScreenViewController.swift` 139-164, 201-204 | — | — | todo |
+| AX-16 | Widget previews read "Small widget: search, Voice Search and New Tab" and the same for Medium; steps read "1. text". | `BrowserMobileHomeScreenViewController.swift` 139-164, 201-204 | — | — | n/a: the system's dialog replaces the page with the previews |
 | AX-17 | A folder in the Spaces sheet reads Expanded or Collapsed. | `BrowserMobileTabsViewController.swift` 1256-1258 | `ui/spaces/SpacePage.kt` | apksim: TalkBack's tree | done |
 | AX-18 | The open tab's row and the current Space's button are marked selected. | `BrowserMobileTabsViewController.swift` 1247; `BrowserMobileSpaceBar.swift` 184-185 | `ui/spaces/SpacePage.kt`, `ui/spaces/SpaceStrip.kt` | apksim: TalkBack's tree | done |
 | AX-19 | Reduce Motion stops the Space strip's springs and lens and the folder's swing. | `BrowserMobileSpaceBar.swift` 340-349; `BrowserMobileSpaceLens.swift` 268; `BrowserMobileFolderIconView.swift` 157-162 | `ui/kit/Spring.kt`, `ui/spaces/FolderIcon.kt` | — | partial |
@@ -797,7 +797,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | PR-02 | Eyes in the field switch the search to Incognito: the label slides out, the panel darkens by 0.57 and the microphone goes, stopping dictation. | `BrowserMobileSearchPanel.swift` 208-216, 390-395, 761-842 | `SearchField.kt`, `SearchPanel.kt` | apksim | done |
 | PR-03 | In Incognito the suggestions give way to "You're browsing Incognito". No web suggestions are asked and there is no Ask AI. | `BrowserMobileSearchPanel.swift` 964-968, 1040-1043, 1067-1081 | `SearchField.kt`, `SearchPanel.kt` | apksim | done |
 | PR-04 | A private tab's card shows eyes before its title. | `BrowserMobileTabSwitcherView.swift` 19-20, 999-1001, 1078-1080 | `ui/switcher/TabCard.kt` | apksim | done |
-| PR-05 | A private tab's picture stays in memory only. | `BrowserMobileTabThumbnails.swift` 50-52, 70-77 | `ui/switcher/Thumbnails.kt` | unit test | done |
+| PR-05 | A private tab's picture stays in memory only. | `BrowserMobileTabThumbnails.swift` 50-52, 70-77 | `ui/switcher/Thumbnails.kt` | unit test; from Android 13 the recents show no picture of a private tab, not seen | done |
 | PR-06 | A private tab never requests or saves a site icon. | `BrowserMobileFavicons.swift` 141-145 | `ui/switcher/Favicons.kt` | — | partial |
 | PR-07 | Open Adult Sites Privately switch, off by default: known adult hosts open in private tabs once the list is downloaded. Open tabs and the archive stay as they are. | `BrowserMobilePrivacySettings.swift` 96-99, 152-153; `BrowserMobilePrivacy.swift` 125-128 | `data/privacy/Privacy.kt`, `BrowserWorkspace.kt`, `ChromiumPage.kt` | unit test: the rule and typed addresses; a link in a page only compiled | partial |
 | PR-08 | Private tabs share one in-memory store, separate from regular tabs. It is dropped when the last private tab closes. | `BrowserWebKitEngine.swift` 469-474, 550-567 | `ChromiumPageEngine.kt`: Chromium's off-the-record profile | —; compiled only | partial |
@@ -820,9 +820,9 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | SR-08 | Links that come from other apps before the tabs are back wait and open after. | `BrowserMobileWorkspace.swift` 480-494, 897-901 | `BrowserWorkspace.kt` | unit test | partial |
 | SR-09 | With no tabs left the window gets a blank tab, which is the home. | `BrowserMobileWorkspace.swift` 1035-1048 | `BrowserWorkspace.kt` | unit test | partial |
 | SR-10 | All windows share one profile: tabs, Spaces, archive and downloads. A tab opened in one window shows in all. | `BrowserMobileProfileRegistry.swift` 99-136; `BrowserMobileProfileDocument.swift` 394-399 | `ProfileDocument.kt`, `BrowserWorkspace.kt` | unit test | partial |
-| SR-11 | A window that closes keeps its pages alive until the person discards it. | `BrowserMobileSceneSessions.swift` 67-150 | — | — | todo |
+| SR-11 | A window that closes keeps its pages alive until the person discards it. | `BrowserMobileSceneSessions.swift` 67-150 | — | — | n/a: Android ends the pages of a closed task; the tabs come back from the saved session |
 | SR-12 | Up to 32 writes or 32 MB wait in memory when the database cannot be written. Past that editing stops and the window must stay open. Android counts writes only: an edit waits as a small function, not as a copy of the profile. | `BrowserMobileProfileDocument.swift` 128-129, 875-939 | `ProfileDocument.kt` | unit test | done |
-| SR-13 | Tabs of the old file format are moved once into Spaces named "Imported Window N". Android has no such old data. | `BrowserMobileProfileRegistry.swift` 34-82, 114-118 | — | — | todo |
+| SR-13 | Tabs of the old file format are moved once into Spaces named "Imported Window N". Android has no such old data. | `BrowserMobileProfileRegistry.swift` 34-82, 114-118 | — | — | n/a: there is no old data on Android |
 
 ## Large and foldable windows
 
@@ -845,7 +845,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | SD-02 | Site icons live in `Caches/Favicons/{host}.png`. | `BrowserMobileFavicons.swift` 29-34, 189-209 | `ui/switcher/Favicons.kt` | apksim | done |
 | SD-03 | `BrowserMobileSettings.searchEngine`: engine id, default `google`. | `BrowserMobilePhoneSettingsViewController.swift` 10-18 | `Settings.kt` | — | partial |
 | SD-04 | `BrowserMobileSettings.autoOpenKeyboard`: default true. | `BrowserMobilePhoneSettingsViewController.swift` 25-33 | `Settings.kt` | — | partial |
-| SD-05 | `BrowserMobileSettings.alwaysSystemPlayer`: default false. | `BrowserMobilePhoneSettingsViewController.swift` 43-52 | `Settings.kt` | — | partial |
+| SD-05 | `BrowserMobileSettings.alwaysSystemPlayer`: default false. | `BrowserMobilePhoneSettingsViewController.swift` 43-52 | — | — | n/a: Android has no system player over a page |
 | SD-06 | `BrowserMobileSettings.opensAppLinksInApps`: default true. | `BrowserMobilePhoneSettingsViewController.swift` 68-76 | `Settings.kt` | — | partial |
 | SD-07 | `BrowserMobileSettings.tabLayout`: `cards` or `grid`. | `BrowserMobileTabLayout.swift` 30, 47-54 | `Settings.kt` | apksim | done |
 | SD-08 | `BrowserMobileSettings.moveRecentToEnd`: unset follows the layout. | `BrowserMobileTabLayout.swift` 26, 39-41 | `Settings.kt` | — | partial |
@@ -880,7 +880,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | SD-37 | `BrowserMobileSettings.useChatGPTForSummaries`: ChatGPT for summaries, off by default. | `BrowserMobileSummaries.swift` 32, 65, 122 | `data/ai/AiServices.kt` (`BrowserMobileSettings.summaryProvider`) | apksim, gallery | done |
 | SD-38 | `BrowserMobileSettings.summaryDeviceID`: the device's id for ChatGPT sign-in. | `BrowserMobileSummaryViewController.swift` 137-139 | `data/ai/ChatGptAccount.kt` (in the Keystore-sealed store) | unit test | partial |
 | SD-39 | Keychain "OpenArc Summaries": the ChatGPT tokens (this device only) and registration (synced). Android: the Keystore. | `BrowserMobileSummaries.swift` 69-83, 125-145 | `data/ai/SecretStore.kt` | unit test | partial |
-| SD-40 | `BrowserMobileExtensions.controllerIdentifier`: ties extension storage to the app across launches. | `BrowserMobileExtensions.swift` 26-40; `BrowserWebExtensionLibrary.swift` 202-211 | — | — | todo |
+| SD-40 | `BrowserMobileExtensions.controllerIdentifier`: ties extension storage to the app across launches. | `BrowserMobileExtensions.swift` 26-40; `BrowserWebExtensionLibrary.swift` 202-211 | — | — | n/a: Chromium keeps extension storage in its profile |
 | SD-41 | `WebExtensions/`: unpacked extensions and the list of installed ones. | `BrowserMobileExtensions.swift` 26-40; `BrowserWebExtensionLibrary.swift` 215-220 | `ChromiumExtensions.kt`: `Unpacked Extensions/` holds those from a .zip, Chromium's profile the rest | —; compiled only | partial |
 
 ## Errors
@@ -889,22 +889,22 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | --- | --- | --- | --- | --- | --- |
 | ER-01 | Session cannot be read or saved: "Opening your tabs" or "Changes could not be saved" with the error text and a Retry button that repeats the write. | `BrowserMobilePhoneViewController.swift` 1048-1052, 1100-1115 | `ui/shell/BrowserWindow.kt`, `ui/shell/LoadErrorView.kt` | —; a failed write shows a toast with Retry | partial |
 | ER-02 | A page that failed to load shows the load error view in the page's place, centered between the status bar and the bar. Reload is in the page menu. | `BrowserMobilePhoneViewController.swift` 799-803, 1083-1085 | `ui/shell/LoadErrorView.kt` | apksim | done |
-| ER-03 | A navigation error with no page shows "Page could not load", the error and Try Again. | `BrowserMobilePhoneViewController.swift` 1104-1117 | — | — | todo |
+| ER-03 | A navigation error with no page shows "Page could not load", the error and Try Again. | `BrowserMobilePhoneViewController.swift` 1104-1117 | `ui/shell/LoadErrorView.kt` | — | n/a: Android shows every load error on the page itself, see ER-04 |
 | ER-04 | Load error view: a drawn face with crossed eyes, "Loading Error" 28 pt semibold and the error text 20 pt, light and dark colors. Text scales with the system size. | `BrowserMobileLoadErrorView.swift` 13-39, 57-80, 128-136 | `ui/shell/LoadErrorView.kt` | apksim | done |
 | ER-05 | "Couldn't save site search" alert when saving or removing a custom site fails. | `BrowserMobileSiteSearchViewController.swift` 184-192 | — | — | n/a: the sites are saved in the app's own settings, which do not refuse |
-| ER-06 | A list that failed shows "Update failed. Toggle to retry." Only an HTTPS answer of 200 with 1 KB to 16 MB of text counts; the wait is 40 s. | `BrowserMobilePrivacySettings.swift` 119-122; `BrowserMobilePrivacy.swift` 188-230 | — | — | todo |
-| ER-07 | Archive could not load: "The archive could not be loaded. Try again." with Retry. | `BrowserMobileArchiveViewController.swift` 421-428, 493-497 | — | — | todo |
-| ER-08 | Archive search too long: "Use a shorter search." with no Retry. | `BrowserMobileArchiveViewController.swift` 424-427 | — | — | todo |
-| ER-09 | Archive could not change: "The archive could not be changed. Try again." Retry repeats the same delete, clear or Auto-Archive choice. | `BrowserMobileArchiveViewController.swift` 473-477, 657-687 | — | — | todo |
-| ER-10 | Sign-in from a hidden window: "Open this window to sign in." A second one: "Sign-in is already in progress." | `BrowserMobileAppleSignInService.swift` 102-124 | — | — | todo |
-| ER-11 | With no server: "Sign out before changing the server." and "Enter an HTTPS server address without a path." for a wrong one. | `BrowserMobileSyncSession.swift` 305-317 | — | — | todo |
-| ER-12 | A failed transfer says "The download failed."; no place to write says "Couldn’t save this download." | `BrowserMobileDownloads.swift` 408-441 | — | — | todo |
-| ER-13 | Failed loading, clearing, deleting or saving of the list shows its own message above the list and Retry, which repeats what failed. | `BrowserMobileDownloads.swift` 162-165, 286-313, 609-624 | — | — | todo |
-| ER-14 | Clearing while a copy is saved: "Finish any Save to Files actions or retry pending deletions, then try Clear Completed again." | `BrowserMobileDownloadsViewController.swift` 299-316 | — | — | todo |
-| ER-15 | Saving a copy fails: "This file could not be prepared. Try Save to Files again." | `BrowserMobileDownloadsViewController.swift` 536-544 | — | — | todo |
-| ER-16 | A page whose process died reloads by itself when it is in front. A second death within 15 s shows "The page stopped responding. Tap Reload to try again." | `BrowserWebKitEngine.swift` 219, 1935-1992 | — | — | todo |
+| ER-06 | A list that failed shows "Update failed. Toggle to retry." Only an HTTPS answer of 200 with 1 KB to 16 MB of text counts; the wait is 40 s. | `BrowserMobilePrivacySettings.swift` 119-122; `BrowserMobilePrivacy.swift` 188-230 | `PrivacyScreen.kt`, `ListFiles.kt` | — | partial |
+| ER-07 | Archive could not load: "The archive could not be loaded. Try again." with Retry. | `BrowserMobileArchiveViewController.swift` 421-428, 493-497 | `ProfileDocument.kt`, `ArchiveScreen.kt` | — | partial |
+| ER-08 | Archive search too long: "Use a shorter search." with no Retry. | `BrowserMobileArchiveViewController.swift` 424-427 | `ProfileDocument.kt`, `ArchiveScreen.kt` | — | partial |
+| ER-09 | Archive could not change: "The archive could not be changed. Try again." Retry repeats the same delete, clear or Auto-Archive choice. | `BrowserMobileArchiveViewController.swift` 473-477, 657-687 | `ProfileDocument.kt`, `ArchiveScreen.kt` | — | partial |
+| ER-10 | Sign-in from a hidden window: "Open this window to sign in." A second one: "Sign-in is already in progress." | `BrowserMobileAppleSignInService.swift` 102-124 | — | — | n/a: these are texts of Apple's sign-in sheet |
+| ER-11 | With no server: "Sign out before changing the server." and "Enter an HTTPS server address without a path." for a wrong one. | `BrowserMobileSyncSession.swift` 305-317 | `AccountStore.kt`, `AccountError.kt` | —; the wrong address; the field shows only signed out, in debug builds | partial |
+| ER-12 | A failed transfer says "The download failed."; no place to write says "Couldn’t save this download." | `BrowserMobileDownloads.swift` 408-441 | `Downloads.kt`, `ui/shell/Toasts.kt` | apksim: a failed transfer; no place to write not seen | partial |
+| ER-13 | Failed loading, clearing, deleting or saving of the list shows its own message above the list and Retry, which repeats what failed. | `BrowserMobileDownloads.swift` 162-165, 286-313, 609-624 | `Downloads.kt`, `DownloadsScreen.kt` | — | partial |
+| ER-14 | Clearing while a copy is saved: "Finish any Save to Files actions or retry pending deletions, then try Clear Completed again." | `BrowserMobileDownloadsViewController.swift` 299-316 | — | — | n/a: files are saved to Downloads at once, there is no Save to Files |
+| ER-15 | Saving a copy fails: "This file could not be prepared. Try Save to Files again." | `BrowserMobileDownloadsViewController.swift` 536-544 | — | — | n/a: files are saved to Downloads at once, there is no Save to Files |
+| ER-16 | A page whose process died reloads by itself when it is in front. A second death within 15 s shows "The page stopped responding. Tap Reload to try again." | `BrowserWebKitEngine.swift` 219, 1935-1992 | `WebPage.kt`, `ChromiumPage.kt` | —; the Chromium build shows the error at the first death | partial |
 | ER-17 | A failed load shows the engine's own text. A cancelled load and a jump to another app show nothing. | `BrowserWebKitEngine.swift` 1608-1630 | `WebPage.kt`, `ui/shell/LoadErrorView.kt` | apksim | done |
-| ER-18 | A main-frame address of a kind no app can open: "This link requires an unsupported app or browser page. Open another web address." | `BrowserWebKitEngine.swift` 1754-1775 | — | — | todo |
+| ER-18 | A main-frame address of a kind no app can open: "This link requires an unsupported app or browser page. Open another web address." | `BrowserWebKitEngine.swift` 1754-1775 | — | apksim: an address with an app asks to open it; one without shows the engine's own error, not this text | todo |
 | ER-19 | A typed address that is neither http nor https: "This address cannot be opened in this browser. Use an HTTP or HTTPS address." | `BrowserMobileWorkspace.swift` 504-535, 570-578 | `BrowserWorkspace.kt` | unit test | partial |
 | ER-20 | A synced tab whose address does not work here: "This address is unavailable on this device." | `BrowserMobileWorkspace.swift` 391-399, 976-981 | `BrowserWorkspace.kt` | unit test | partial |
 | ER-21 | Unsaved changes: "Changes could not be saved. Retry before closing the browser." If retrying cannot help: "Keep this window open to preserve your unsaved work." | `BrowserMobileWorkspace.swift` 1091-1098 | `BrowserWorkspace.kt` | — | partial |
@@ -919,7 +919,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | ER-30 | Summary failed on the device: "Couldn’t summarize this page. Check your summary settings." | `BrowserMobileSummaryViewController.swift` 368-374 | `ui/ai/AiProblem.kt`, `ui/ai/SummaryScreen.kt` | apksim, gallery | done |
 | ER-31 | ChatGPT failed: "ChatGPT · HTTP 429 · …" or the network's own text. In a chat it shows under the answer with Retry. | `BrowserMobileSummaries.swift` 16-22; `BrowserMobileChatViewController.swift` 263-264, 279-287 | `ui/ai/AiProblem.kt`, `ui/ai/ChatCells.kt` (plain words for each reason, with the next step) | apksim, gallery | done |
 | ER-32 | "Couldn’t update ChatGPT sign-in" alert when signing in or out fails. | `BrowserMobileSummaryViewController.swift` 99-100, 125-133, 163-165 | `ui/ai/AiSetup.kt`, `ui/ai/AiProvidersScreen.kt` | — | partial |
-| ER-33 | "Extension Not Added" with the reason when the download or package is bad. | `BrowserMobileExtensions.swift` 152-155 | — | — | todo |
+| ER-33 | "Extension Not Added" with the reason when the download or package is bad. | `BrowserMobileExtensions.swift` 152-155 | `ExtensionInstaller.kt` | — | partial |
 
 ## Replacements
 
