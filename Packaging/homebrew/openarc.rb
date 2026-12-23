@@ -1,8 +1,11 @@
 cask "openarc" do
-  version "0.6.0,40"
-  sha256 "3dd36d08c7a9e0aea60ce7f69e34a23bdcb4fa03541c46010592655883b64a60"
+  arch arm: "arm64", intel: "x64"
 
-  url "https://github.com/levochkaa/OpenArc/releases/download/v#{version.csv.first}-#{version.csv.second}/OpenArc-Chrome-#{version.csv.first}-#{version.csv.second}.dmg"
+  version "0.6.0,40"
+  sha256 arm:   "7fc972e3820913ea4ca52525e95e20027e417c75d1a57e5696589843b60d7346",
+         intel: "f22fb7ffd56c0c5f880440aeddaf2eae9f53d3131ca546195d0d0109e94f6134"
+
+  url "https://github.com/levochkaa/OpenArc/releases/download/v#{version.csv.first}-#{version.csv.second}/OpenArc-Chrome-#{version.csv.first}-#{version.csv.second}-#{arch}.dmg"
   name "OpenArc"
   desc "Web browser with a sidebar of Spaces and tabs"
   homepage "https://openarcbrowser.app/"
