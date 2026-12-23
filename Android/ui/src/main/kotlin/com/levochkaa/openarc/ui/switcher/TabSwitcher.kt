@@ -1183,7 +1183,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         updatePoses()
         val zoom = zoom
         val isBlurred = blur > 0.01f && Motion.isOn && canvas.isHardwareAccelerated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            GlassLevel.of(context) <= GlassLevel.BLUR
+            GlassLevel.current <= GlassLevel.BLUR
         if (isBlurred) {
             drawBlurred(canvas)
         } else {

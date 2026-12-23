@@ -15,7 +15,6 @@ import android.graphics.RenderNode
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
-import android.os.PowerManager
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
@@ -73,14 +72,10 @@ enum class GlassLevel {
     SOLID;
 
     companion object {
-        /** Null follows the device. */
+        /** Null is [best]. */
         var override: GlassLevel? = null
 
-        fun of(context: Context): GlassLevel {
-            override?.let { return it }
-            val power = context.getSystemService(PowerManager::class.java)
-            return if (power?.isPowerSaveMode == true) SOLID else best
-        }
+        val current: GlassLevel get() = override ?: best
 
         /** The most this Android version can draw. */
         val best: GlassLevel = when {
@@ -195,7 +190,7 @@ class GlassView(context: Context) : FrameLayout(context) {
     private val here = IntArray(2)
     private val there = IntArray(2)
     private var picture: Bitmap? = null
-    private val level get() = GlassLevel.of(context)
+    private val level get() = GlassLevel.current
 
     /** The backdrop's children redraw without a word to this view, so it draws again with every frame that changes. */
     private val redraw = ViewTreeObserver.OnPreDrawListener {

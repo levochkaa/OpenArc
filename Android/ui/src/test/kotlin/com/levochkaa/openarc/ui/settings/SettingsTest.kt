@@ -5,12 +5,10 @@ import android.content.Context
 import android.view.View
 import androidx.test.core.app.ApplicationProvider
 import com.levochkaa.openarc.ui.R
-import com.levochkaa.openarc.ui.kit.GlassLevel
 import java.io.File
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -71,14 +69,6 @@ class SettingsTest {
     @Test
     fun `a license keeps its lines`() {
         assertEquals("MIT\nCopyright A & B", Notice.text("<pre>\nMIT\nCopyright A &amp; B\n</pre>").toString())
-    }
-
-    @Test
-    fun `the glass choice never asks for more than the device draws`() {
-        assertNull(Appearance.level("auto"))
-        assertEquals(GlassLevel.best, Appearance.level("full"))
-        assertTrue(checkNotNull(Appearance.level("simple")) >= GlassLevel.best)
-        assertEquals(GlassLevel.SOLID, Appearance.level("off"))
     }
 
     @Test

@@ -130,19 +130,10 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
                 showMenu(row, widgets.map { MenuItem(it.loadLabel(context.packageManager)) { HomeScreenWidgets.add(context, it) } })
             }
         }
-        val glass = mapOf(
-            "auto" to R.string.oa_browser_settings_general_appearance_system, "full" to R.string.oa_full,
-            "simple" to R.string.oa_simple, "off" to R.string.oa_off,
-        )
-        add(
-            menuRow(
-                "glass", context.getString(R.string.oa_glass_effects), "drop.fill", palette.teal,
-                Appearance.choices.map { it to context.getString(glass.getValue(it)) }, settings.glass.value,
-            ) {
-                settings.glass.value = it
-                context.window.content.invalidateGlass()
-            },
-        )
+        switch("glass", R.string.oa_glass_effects, "drop.fill", palette.teal, settings.glassEffects.value) {
+            settings.glassEffects.value = it
+            context.window.content.invalidateGlass()
+        }
         add(
             ListRow.Switch(
                 "motion", context.getString(R.string.oa_reduce_motion), settings.reduceMotion.value,
