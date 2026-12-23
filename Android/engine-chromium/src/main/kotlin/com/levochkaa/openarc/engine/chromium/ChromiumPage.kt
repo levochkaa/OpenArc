@@ -65,6 +65,7 @@ internal class ChromiumPage(
 
     private var documentUrl: String? = null
     private var failedUrl: String? = null
+    private var isWarning = false
     private var isCrashed = false
     private var lastCrash = 0L
     private var finder: FindInPageBridge? = null
@@ -247,6 +248,8 @@ internal class ChromiumPage(
             "(function (style) { style.setProperty('padding-bottom', '${pixels}px', 'important'); " +
                 "style.setProperty('box-sizing', 'border-box'); })(document.documentElement.style)",
         ) {}
+        // Its buttons are fixed at the window's bottom edge.
+        if (isWarning) evaluate("document.querySelector('.nav-wrapper')?.style.setProperty('bottom', '${pixels}px')") {}
     }
 
     fun evaluate(script: String, onResult: (String?) -> Unit) {
@@ -322,6 +325,17 @@ internal class ChromiumPage(
         )
     }
 
+    /** Safe Browsing's warning is a page of its own with a way back. Chromium knows of it once all were told of the error. */
+    private fun showWarning(url: String) {
+        val webContents = tab?.webContents ?: return
+        if (failedUrl != url || state.error == null || !PageBridge.showsWarning(webContents)) return
+        isWarning = true
+        update { copy(error = null) }
+        // Its colors for the bars.
+        owner.tools.onDocument(id, isSameAddress = false)
+        applyBottomInset()
+    }
+
     private val observer = object : TabObserver {
         override fun onContentChanged(tab: Tab) = attach(tab)
 
@@ -347,6 +361,7 @@ internal class ChromiumPage(
         override fun onDidFinishNavigationInPrimaryMainFrame(tab: Tab, navigation: NavigationHandle) {
             if (!navigation.hasCommitted() || navigation.isSameDocument) return updateNavigation(tab)
             val url = navigation.url.spec
+            isWarning = false
             if (navigation.isErrorPage) {
                 failedUrl = url
                 val code = navigation.errorCode()
@@ -354,7 +369,9 @@ internal class ChromiumPage(
                 val kind = if (isInsecure) PageError.Kind.INSECURE else errorKind(code)
                 val error = PageError(kind, navigation.errorDescription().orEmpty(), code)
                 owner.questions.cancel(id)
-                return update { copy(url = url, title = "", isLoading = false, error = error) }
+                update { copy(url = url, title = "", isLoading = false, error = error) }
+                if (kind == PageError.Kind.OTHER) owner.view.post { showWarning(url) }
+                return
             }
             val isSameAddress = documentUrl == url
             documentUrl = url

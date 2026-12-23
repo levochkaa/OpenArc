@@ -9,4 +9,5 @@ extension-installed.patch
 downloads.patch
 share-sheet.patch
 system-autofill.patch
+safe-browsing.patch
 openarc-layer.patch

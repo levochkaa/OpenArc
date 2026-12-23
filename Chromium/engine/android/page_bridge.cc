@@ -18,6 +18,7 @@
 #include "components/js_injection/browser/web_message.h"
 #include "components/js_injection/browser/web_message_host.h"
 #include "components/js_injection/browser/web_message_host_factory.h"
+#include "components/security_interstitials/content/security_interstitial_tab_helper.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/download_manager.h"
 #include "content/public/browser/download_request_utils.h"
@@ -161,6 +162,13 @@ static void JNI_PageBridge_Evaluate(JNIEnv* env,
           },
           std::move(callback)),
       kWorld);
+}
+
+static bool JNI_PageBridge_ShowsWarning(JNIEnv* env, content::WebContents* web_contents) {
+  auto* helper = web_contents
+                     ? security_interstitials::SecurityInterstitialTabHelper::FromWebContents(web_contents)
+                     : nullptr;
+  return helper && helper->IsDisplayingInterstitial();
 }
 
 static void JNI_PageBridge_Download(JNIEnv* env,

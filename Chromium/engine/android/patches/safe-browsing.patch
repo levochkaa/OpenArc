@@ -1,0 +1,130 @@
+diff --git a/chrome/browser/safe_browsing/BUILD.gn b/chrome/browser/safe_browsing/BUILD.gn
+--- a/chrome/browser/safe_browsing/BUILD.gn
++++ b/chrome/browser/safe_browsing/BUILD.gn
+@@ -661,6 +661,7 @@
+         "//components/safe_browsing/android:remote_database_manager",
+         "//components/safe_browsing/android:safe_browsing_mobile",
+         "//components/safe_browsing/core/browser:suspicious_site_warning_allowlist",
++        "//components/safe_browsing/core/browser/db:sb_local_database_manager",
+         "//content/public/browser",
+         "//google_apis/common:request_util",
+         "//ui/android",
+diff --git a/chrome/browser/safe_browsing/android/services_delegate_android.cc b/chrome/browser/safe_browsing/android/services_delegate_android.cc
+--- a/chrome/browser/safe_browsing/android/services_delegate_android.cc
++++ b/chrome/browser/safe_browsing/android/services_delegate_android.cc
+@@ -5,17 +5,20 @@
+ #include "chrome/browser/safe_browsing/android/services_delegate_android.h"
+ 
+ #include "base/check_op.h"
++#include "base/functional/bind.h"
+ #include "base/memory/ptr_util.h"
+ #include "base/memory/scoped_refptr.h"
+ #include "base/notreached.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/safe_browsing/download_protection/download_protection_delegate_android.h"
+ #include "chrome/browser/safe_browsing/download_protection/download_protection_service.h"
++#include "chrome/browser/safe_browsing/safe_browsing_service.h"
+ #include "chrome/browser/safe_browsing/telemetry/android/android_telemetry_service.h"
+-#include "components/safe_browsing/android/remote_database_manager.h"
+ #include "components/safe_browsing/buildflags.h"
++#include "components/safe_browsing/core/browser/db/sb_local_database_manager.h"
+ #include "components/safe_browsing/core/common/features.h"
+ #include "content/public/browser/browser_context.h"
++#include "content/public/browser/browser_task_traits.h"
+ #include "content/public/browser/browser_thread.h"
+ #include "content/public/browser/download_manager.h"
+ #include "services/network/public/cpp/shared_url_loader_factory.h"
+@@ -61,8 +64,13 @@
+ 
+ void ServicesDelegateAndroid::Initialize() {
+   if (!database_manager_set_for_tests_) {
+-    database_manager_ =
+-        base::MakeRefCounted<RemoteSafeBrowsingDatabaseManager>();
++    // OpenArc checks sites itself, as on a computer: the remote database is in
++    // Google Play services and answers only to Chrome.
++    database_manager_ = SBLocalDatabaseManager::Create(
++        SafeBrowsingServiceImpl::GetBaseFilename(),
++        content::GetUIThreadTaskRunner({}), content::GetIOThreadTaskRunner({}),
++        base::BindRepeating(
++            [] { return ExtendedReportingLevel::SBER_LEVEL_OFF; }));
+   }
+ 
+   download_service_.reset(
+diff --git a/components/safe_browsing/core/browser/db/sb_protocol_manager_util.cc b/components/safe_browsing/core/browser/db/sb_protocol_manager_util.cc
+--- a/components/safe_browsing/core/browser/db/sb_protocol_manager_util.cc
++++ b/components/safe_browsing/core/browser/db/sb_protocol_manager_util.cc
+@@ -228,7 +228,8 @@
+ PlatformType GetCurrentPlatformType() {
+ #if BUILDFLAG(IS_WIN)
+   return WINDOWS_PLATFORM;
+-#elif BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
++#elif BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_ANDROID)
++  // The server has no malware and phishing lists for Android.
+   return LINUX_PLATFORM;
+ #elif BUILDFLAG(IS_IOS)
+   return IOS_PLATFORM;
+diff --git a/chrome/browser/safe_browsing/db/chrome_sb_protocol_config_provider.cc b/chrome/browser/safe_browsing/db/chrome_sb_protocol_config_provider.cc
+--- a/chrome/browser/safe_browsing/db/chrome_sb_protocol_config_provider.cc
++++ b/chrome/browser/safe_browsing/db/chrome_sb_protocol_config_provider.cc
+@@ -31,10 +31,7 @@
+   client_name = "chromium";
+ #endif
+ 
+-  // Mark client string to allow server to differentiate mobile.
+-#if BUILDFLAG(IS_ANDROID)
+-  client_name.append("-a");
+-#endif
++  // OpenArc has no "-a" on Android: the server refuses the lists to it.
+ 
+ #endif  // BUILDFLAG(IS_WIN)
+ 
+diff --git a/chrome/browser/safe_browsing/safe_browsing_service.cc b/chrome/browser/safe_browsing/safe_browsing_service.cc
+--- a/chrome/browser/safe_browsing/safe_browsing_service.cc
++++ b/chrome/browser/safe_browsing/safe_browsing_service.cc
+@@ -48,6 +48,7 @@
+ #include "chrome/common/chrome_switches.h"
+ #include "chrome/common/pref_names.h"
+ #include "chrome/common/url_constants.h"
++#include "url/url_constants.h"
+ #include "components/download/public/common/download_item.h"
+ #include "components/prefs/pref_change_registrar.h"
+ #include "components/prefs/pref_service.h"
+@@ -421,7 +422,8 @@
+   return new SafeBrowsingUIManager(
+       std::make_unique<ChromeSafeBrowsingUIManagerDelegate>(),
+       std::make_unique<ChromeSafeBrowsingBlockingPageFactory>(),
+-      chrome::ChromeUINewTabURLAsGURL());
++      // OpenArc has no new tab page.
++      GURL(url::kAboutBlankURL));
+ }
+ 
+ void SafeBrowsingServiceImpl::RegisterAllDelayedAnalysis() {
+diff --git a/components/security_interstitials/core/base_safe_browsing_error_ui.h b/components/security_interstitials/core/base_safe_browsing_error_ui.h
+--- a/components/security_interstitials/core/base_safe_browsing_error_ui.h
++++ b/components/security_interstitials/core/base_safe_browsing_error_ui.h
+@@ -186,10 +186,8 @@
+   // - if kSafeBrowsingEnabled or kSafeBrowsingEnhanced is managed by enterprise
+   // policy, OR
+   // - if enhanced protection is on
+-  bool CanShowEnhancedProtectionMessage() {
+-    return !is_off_the_record() && is_enhanced_protection_message_enabled() &&
+-           !is_safe_browsing_managed() && !is_enhanced_protection_enabled();
+-  }
++  // OpenArc has no such setting: it checks addresses on the device only.
++  bool CanShowEnhancedProtectionMessage() { return false; }
+ 
+   SBInterstitialReason interstitial_reason() const {
+     return interstitial_reason_;
+diff --git a/components/subresource_filter/content/browser/ads_blocked_message_delegate.cc b/components/subresource_filter/content/browser/ads_blocked_message_delegate.cc
+--- a/components/subresource_filter/content/browser/ads_blocked_message_delegate.cc
++++ b/components/subresource_filter/content/browser/ads_blocked_message_delegate.cc
+@@ -41,7 +41,8 @@
+ }
+ 
+ void AdsBlockedMessageDelegate::ShowMessage() {
+-  if (message_ || ads_blocked_dialog_) {
++  // OpenArc has its own blocker and none of the settings this leads to.
++  if ((true) || message_ || ads_blocked_dialog_) {
+     // There is already an active ads blocked message or dialog.
+     return;
+   }

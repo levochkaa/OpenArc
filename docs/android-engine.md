@@ -63,7 +63,12 @@ Things to know when changing it:
 - Tabs are Chrome's, but the app's own model restores them: a restored page is a name and an address until it shows.
 - The release build strips resource names. Look Chrome's views up by class.
 - `androidx.startup` is not in Chrome's manifest: nothing of the app may rely on it.
-- The build takes the same Safe Browsing key as the desktop's ([chrome-engine.md](chrome-engine.md#safe-browsing)).
+- Safe Browsing checks addresses on the device, as the desktop does and with the same key
+  ([chrome-engine.md](chrome-engine.md#safe-browsing)): Chrome's Android build asks Google Play services instead, which
+  answer only to Chrome. The lists take about 19 MB, come 1 to 5 minutes after the first launch and stay on disk. The
+  server refuses them to Chromium's Android client name, `chromium-a`, so the patch keeps `chromium`.
+- To see what the engine asks the network for, put `_ --log-net-log=/data/data/com.levochkaa.openarc/files/net.json` into
+  `/data/local/tmp/chrome-command-line` on an emulator and start the app again. The log holds the Safe Browsing key.
   Metrics, crash reports and field trials are for Google's own Chrome builds and send nothing here.
 
 ## In the emulator

@@ -69,12 +69,13 @@ EMPTIED = [
     )
 ]
 
-# Accounts, ad measurement, installing apps and Google's own services: nothing in the app uses them.
+# Accounts, contacts, ad measurement, installing apps and Google's own services: nothing in the app uses them.
 REMOVED_PERMISSIONS = [
     "android.permission.ACCESS_ADSERVICES_ATTRIBUTION",
     "android.permission.GET_ACCOUNTS",
     "android.permission.MANAGE_ACCOUNTS",
     "android.permission.QUERY_ALL_PACKAGES",
+    "android.permission.READ_CONTACTS",
     "android.permission.REQUEST_INSTALL_PACKAGES",
     "android.permission.USE_CREDENTIALS",
     "com.android.launcher.permission.INSTALL_SHORTCUT",

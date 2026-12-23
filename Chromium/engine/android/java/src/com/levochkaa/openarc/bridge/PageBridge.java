@@ -55,6 +55,12 @@ public final class PageBridge {
         PageBridgeJni.get().evaluate(webContents, script, onResult);
     }
 
+    /** Whether Chromium's own warning, such as Safe Browsing's, stands in the page's place. */
+    public static boolean showsWarning(WebContents webContents) {
+        ThreadUtils.assertOnUiThread();
+        return PageBridgeJni.get().showsWarning(webContents);
+    }
+
     /**
      * Downloads {@code url} with the page's cookies.
      *
@@ -89,6 +95,8 @@ public final class PageBridge {
                 @JniType("content::WebContents*") WebContents webContents,
                 @JniType("std::u16string") String script,
                 Callback<@Nullable String> onResult);
+
+        boolean showsWarning(@JniType("content::WebContents*") WebContents webContents);
 
         void download(
                 @JniType("content::WebContents*") WebContents webContents,
