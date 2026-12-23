@@ -22,7 +22,6 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
-import java.util.zip.ZipInputStream
 import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.pow
@@ -172,33 +171,10 @@ class ChromiumExtensions internal constructor(private val engine: ChromiumEngine
         copy.inputStream().use { it.read(start) }
         if (String(start, Charsets.ISO_8859_1) != "PK") return copy
         // An unpacked extension runs from its folder, so it stays.
-        val folder = unpacked.resolve(name)
         try {
-            unzip(copy, folder)
-        } catch (error: IOException) {
-            folder.deleteRecursively()
-            throw error
+            return unpackExtension(copy, unpacked.resolve(name))
         } finally {
             copy.delete()
-        }
-        return folder.walkTopDown().filter { it.name == "manifest.json" }.minByOrNull { it.path.count('/'::equals) }?.parentFile
-            ?: throw IOException("The archive has no manifest.json").also { folder.deleteRecursively() }
-    }
-
-    private fun unzip(archive: File, folder: File) {
-        val root = folder.canonicalPath + File.separator
-        ZipInputStream(archive.inputStream().buffered()).use { zip ->
-            generateSequence(zip::getNextEntry).forEach { entry ->
-                val file = folder.resolve(entry.name)
-                // A name may climb out of the folder.
-                if (!file.canonicalPath.startsWith(root)) throw IOException("The archive is damaged")
-                if (entry.isDirectory) {
-                    file.mkdirs()
-                } else {
-                    file.parentFile?.mkdirs()
-                    file.outputStream().use(zip::copyTo)
-                }
-            }
         }
     }
 

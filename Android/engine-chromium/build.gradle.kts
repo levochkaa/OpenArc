@@ -11,4 +11,5 @@ dependencies {
     compileOnly(libs.appcompat)
     compileOnly(libs.constraintlayout)
     compileOnly(libs.coordinatorlayout)
+    testImplementation(libs.junit)
 }
