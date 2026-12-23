@@ -69,6 +69,8 @@ Things to know when changing it:
   (`overlayKeyboard`), and only while a page has the focus.
 - Tabs are Chrome's, but the app's own model restores them: a restored page is a name and an address until it shows.
 - Chrome keeps the choice of a desktop site for a site. The browser keeps it for a tab (`desktop-site-per-tab.patch`).
+- Chromium starts a download before the person answers, so a refused file may be complete by then: `ChromiumDownloads`
+  deletes it. What a killed app left behind goes at the next launch.
 - The release build strips resource names. Look Chrome's views up by class.
 - `androidx.startup` is not in Chrome's manifest: nothing of the app may rely on it.
 - Safe Browsing checks addresses on the device, as the desktop does and with the same key

@@ -8,6 +8,7 @@ page-dialogs.patch
 extension-installed.patch
 extension-windows.patch
 downloads.patch
+download-names.patch
 share-sheet.patch
 system-autofill.patch
 safe-browsing.patch

@@ -31,12 +31,14 @@ class SystemDownloadsFolder(context: Context) : PublicFolder {
 
     override fun save(file: File, fileName: String, mimeType: String): PublicFolder.Saved {
         val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
             put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = try {
-            resolver.insert(collection, values)
+            // Android 10 returns null for a name it will not give.
+            named(fileName) { name ->
+                resolver.insert(collection, values.apply { put(MediaStore.MediaColumns.DISPLAY_NAME, name) })
+            }
         } catch (error: RuntimeException) {
             // The provider reports a full or missing volume as IllegalStateException or IllegalArgumentException.
             throw IOException(error)
@@ -44,7 +46,7 @@ class SystemDownloadsFolder(context: Context) : PublicFolder {
         try {
             val output = resolver.openOutputStream(uri) ?: throw IOException("the system opened no file")
             val bytes = output.use { file.inputStream().use { input -> input.copyTo(it) } }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            publish(uri, fileName)
             return PublicFolder.Saved(uri, name(uri) ?: fileName, bytes)
         } catch (error: Exception) {
             delete(uri)
@@ -52,14 +54,49 @@ class SystemDownloadsFolder(context: Context) : PublicFolder {
         }
     }
 
+    /** Shows the file to other apps under its name. */
+    private fun publish(uri: Uri, fileName: String) {
+        named(fileName) { name ->
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+                if (name != fileName) put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            }
+            resolver.update(uri, values, null, null)
+        }
+    }
+
+    /**
+     * Runs [action] with [fileName], then with a number in it for as long as that fails. The system numbers a name another
+     * file has, but refuses one it still lists for a file that was deleted behind its back.
+     */
+    private fun <T : Any> named(fileName: String, action: (String) -> T?): T? {
+        val dot = fileName.lastIndexOf('.').takeIf { it > 0 } ?: fileName.length
+        var refusal: RuntimeException? = null
+        for (number in 0..MAX_NUMBER) {
+            val name = if (number == 0) fileName else "${fileName.take(dot)} ($number)${fileName.drop(dot)}"
+            try {
+                return action(name) ?: continue
+            } catch (error: RuntimeException) {
+                refusal = error
+            }
+        }
+        refusal?.let { throw it }
+        return null
+    }
+
     private fun name(uri: Uri): String? =
         resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else null
         }
 
+    /** The system can list a file that is gone, so this opens it. */
     override fun exists(uri: Uri): Boolean = try {
-        name(uri) != null
+        resolver.openFileDescriptor(uri, "r")?.close() != null
+    } catch (_: IOException) {
+        false
     } catch (_: SecurityException) {
+        false
+    } catch (_: IllegalStateException) {
         false
     }
 
@@ -77,5 +114,9 @@ class SystemDownloadsFolder(context: Context) : PublicFolder {
             pending, arrayOf(MediaStore.MediaColumns._ID), "${MediaStore.MediaColumns.IS_PENDING} = 1", null, null,
         )?.use { rows -> buildList { while (rows.moveToNext()) add(rows.getLong(0)) } }.orEmpty()
         for (id in ids) delete(android.content.ContentUris.withAppendedId(collection, id))
+    }
+
+    private companion object {
+        const val MAX_NUMBER = 20
     }
 }

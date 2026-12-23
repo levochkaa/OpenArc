@@ -1,0 +1,20 @@
+diff --git a/chrome/browser/download/android/duplicate_download_dialog_bridge_delegate.cc b/chrome/browser/download/android/duplicate_download_dialog_bridge_delegate.cc
+--- a/chrome/browser/download/android/duplicate_download_dialog_bridge_delegate.cc
++++ b/chrome/browser/download/android/duplicate_download_dialog_bridge_delegate.cc
+@@ -53,13 +53,9 @@
+   download_item->AddObserver(this);
+   download_items_.push_back(download_item);
+ 
+-  DuplicateDownloadDialogBridge::GetInstance()->Show(
+-      file_path.value(), std::string() /*page_url*/,
+-      download_item->GetTotalBytes(), false /*duplicate_request_exists*/,
+-      web_contents,
+-      base::BindOnce(&DuplicateDownloadDialogBridgeDelegate::OnConfirmed,
+-                     weak_factory_.GetWeakPtr(), download_item->GetGuid(),
+-                     file_path, std::move(file_selected_callback)));
++  // OpenArc asks before each download itself. A name in use gets a number.
++  OnConfirmed(download_item->GetGuid(), file_path,
++              std::move(file_selected_callback), true);
+ }
+ 
+ void DuplicateDownloadDialogBridgeDelegate::OnConfirmed(

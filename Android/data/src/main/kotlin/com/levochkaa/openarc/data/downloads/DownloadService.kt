@@ -72,7 +72,7 @@ class DownloadService : Service() {
         val builder = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(single?.fileName ?: getString(R.string.oa_downloading))
-            .setContentText(if (single == null) active.joinToString { it.fileName } else amount(this, single))
+            .setContentText(if (single == null) active.joinToString { it.fileName } else progress(this, single))
             .setProgress(1000, if (total == null) 0 else (received * 1000 / total).toInt(), total == null)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -117,8 +117,14 @@ class DownloadService : Service() {
             }
         }
 
+        /** The amount of a transfer, after "Paused" for one that stands still. */
+        fun progress(context: Context, download: Download): String {
+            val amount = amount(context, download)
+            return if (download.status == Download.Status.PAUSED) "${context.getString(R.string.oa_paused)} · $amount" else amount
+        }
+
         /** "1.3 MB of 3 MB", or the bytes alone while the size is unknown. */
-        fun amount(context: Context, download: Download): String {
+        private fun amount(context: Context, download: Download): String {
             val received = Formatter.formatShortFileSize(context, download.receivedBytes)
             val total = download.totalBytes?.takeIf { it > 0 } ?: return received
             return context.getString(R.string.oa_downloads_toast_progress, received, Formatter.formatShortFileSize(context, total))

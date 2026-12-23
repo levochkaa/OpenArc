@@ -297,7 +297,7 @@ private class DownloadRow(
         isFailed = entry.status == Status.FAILED
         paint(Palette.of(context))
         status.text = when (entry.status) {
-            Status.DOWNLOADING, Status.PAUSED -> DownloadService.amount(context, entry)
+            Status.DOWNLOADING, Status.PAUSED -> DownloadService.progress(context, entry)
             Status.SAVING -> context.getString(R.string.oa_saving)
             Status.COMPLETED -> listOfNotNull(Formatter.formatShortFileSize(context, entry.receivedBytes), entry.host).joinToString(" · ")
             Status.CANCELLED -> context.getString(R.string.oa_cancelled)

@@ -182,7 +182,7 @@ internal class DownloadToasts(context: Context, private val open: (Download) -> 
         Download.Status.COMPLETED, Download.Status.SAVING -> context.getString(R.string.oa_downloads_toast_open)
         Download.Status.CANCELLED -> context.getString(R.string.oa_downloads_toast_cancelled)
         Download.Status.FAILED -> download.error ?: context.getString(R.string.oa_downloads_error_transfer)
-        else -> DownloadService.amount(context, download)
+        else -> DownloadService.progress(context, download)
     }
 
     private fun makeRow(): Row {

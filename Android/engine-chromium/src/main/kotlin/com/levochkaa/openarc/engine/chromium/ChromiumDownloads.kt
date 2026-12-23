@@ -20,6 +20,7 @@ import org.chromium.components.offline_items_collection.ContentId
 import org.chromium.components.offline_items_collection.OfflineItem
 import org.chromium.components.offline_items_collection.UpdateDelta
 import org.chromium.url.GURL
+import java.io.File
 
 /**
  * Chromium's downloads, into a folder of the app's own: the browser moves a finished file to the public one itself.
@@ -50,9 +51,12 @@ class ChromiumDownloads internal constructor(private val engine: ChromiumEngine)
             })
             val folder = engine.context.getExternalFilesDir("Transfers") ?: engine.context.filesDir.resolve("Transfers")
             folder.mkdirs()
+            // What is left of an earlier launch: transfers it did not finish, and files nobody said yes to.
+            folder.listFiles()?.forEach { it.delete() }
             DownloadDialogBridge.setDownloadAndSaveFileDefaultDirectory(profile, folder.path)
             DownloadDialogBridge.setPromptForDownloadAndroid(profile, DownloadPromptStatus.DONT_SHOW)
             service.addDownloadObserver(Observer())
+            service.getAllDownloads(null)
         }
     }
 
@@ -67,7 +71,11 @@ class ChromiumDownloads internal constructor(private val engine: ChromiumEngine)
         service.pauseDownload(item.contentId, item.downloadInfo?.otrProfileId)
     }
 
-    override fun resume(id: String) = with(id) { service, item -> service.resumeDownload(item.contentId, item) }
+    /** Chrome's service has forgotten a paused transfer, and takes it back only as one that runs. */
+    override fun resume(id: String) = with(id) { service, item ->
+        val info = DownloadInfo.Builder.fromDownloadInfo(item.downloadInfo ?: return@with).setIsPaused(false).build()
+        service.resumeDownload(item.contentId, DownloadItem(false, info))
+    }
 
     override fun cancel(id: String) = with(id) { service, item ->
         service.cancelDownload(item.contentId, item.downloadInfo?.otrProfileId)
@@ -114,6 +122,9 @@ class ChromiumDownloads internal constructor(private val engine: ChromiumEngine)
         val service = DownloadManagerService.getDownloadManagerService()
         val profile = transfer.item.downloadInfo?.otrProfileId
         service.cancelDownload(transfer.item.contentId, profile)
+        // A short one is complete by now, and then its file stays.
+        val file = transfer.item.downloadInfo?.filePath?.takeIf { it.isNotEmpty() }?.let(::File)
+        if (transfer.item.downloadInfo?.state() == DownloadState.COMPLETE) file?.delete()
         service.removeDownload(id, profile, false)
         if (profile != null) ThreadUtils.postOnUiThread(engine::dropPrivateData)
     }
@@ -130,7 +141,11 @@ class ChromiumDownloads internal constructor(private val engine: ChromiumEngine)
     )
 
     private inner class Observer : DownloadManagerService.DownloadObserver {
-        override fun onAllDownloadsRetrieved(list: List<DownloadItem>, profileKey: ProfileKey) = Unit
+        /** The browser forgets the transfers of an earlier launch, so the engine does not go on with them. */
+        override fun onAllDownloadsRetrieved(list: List<DownloadItem>, profileKey: ProfileKey) {
+            val service = DownloadManagerService.getDownloadManagerService()
+            for (item in list) if (item.id !in transfers) service.removeDownload(item.id, item.downloadInfo?.otrProfileId, false)
+        }
 
         override fun onDownloadItemCreated(item: DownloadItem) = onItem(item)
 
