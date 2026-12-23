@@ -368,9 +368,14 @@ internal class ChromiumPage(
         override fun onDidFinishNavigationInPrimaryMainFrame(tab: Tab, navigation: NavigationHandle) {
             if (!navigation.hasCommitted() || navigation.isSameDocument) return updateNavigation(tab)
             val url = navigation.url.spec
+            val code = navigation.errorCode()
+            if (navigation.isErrorPage && code == ASKS_TO_SIGN_IN) {
+                // An empty page stands behind the question. After a refusal Chrome loads the server's own page.
+                failedUrl = null
+                return update { copy(url = url, title = "", isLoading = false, error = null) }
+            }
             if (navigation.isErrorPage) {
                 failedUrl = url
-                val code = navigation.errorCode()
                 val isInsecure = code == BLOCKED && owner.engine.isHttpsOnly && url.startsWith("http:")
                 val kind = if (isInsecure) PageError.Kind.INSECURE else errorKind(code)
                 val error = PageError(kind, navigation.errorDescription().orEmpty(), code)
@@ -490,6 +495,9 @@ internal class ChromiumPage(
         private val OWN_SCHEMES = setOf("chrome", "chrome-extension", "chrome-untrusted", "devtools", "filesystem")
 
         private const val CRASH_RETRY_MILLIS = 15_000L
+
+        /** `ERR_INVALID_AUTH_CREDENTIALS`. */
+        const val ASKS_TO_SIGN_IN = -338
 
         /** `ERR_BLOCKED_BY_CLIENT`. */
         private const val BLOCKED = -20
