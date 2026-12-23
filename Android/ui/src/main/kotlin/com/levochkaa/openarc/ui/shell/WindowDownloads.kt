@@ -84,12 +84,11 @@ internal class WindowDownloads(private val window: BrowserWindow) {
     fun place() {
         val rest = window.motion.top - window.view.height - activity.dp(20f)
         toasts.translationY = rest + drop.value * (window.barHeight + activity.dp(20f) + toasts.height)
-        toasts.alpha = if (window.mode == BrowserWindow.Mode.BROWSING) 1f else 0f
-        toasts.isEnabled = window.mode == BrowserWindow.Mode.BROWSING
+        toasts.isAway = window.mode != BrowserWindow.Mode.BROWSING
     }
 
-    private fun open() {
-        ids = emptyList()
+    private fun open(download: Download) {
+        ids = ids - download.id
         update()
         window.show(ShellScreen.Downloads)
     }

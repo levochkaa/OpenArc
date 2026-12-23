@@ -7,6 +7,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityManager
@@ -124,13 +125,24 @@ internal class ToastView(context: Context, text: String, symbol: String?, action
 
 /** One row per download this window started, the newest on top, above the bar until closed. */
 @SuppressLint("ViewConstructor")
-internal class DownloadToasts(context: Context, private val open: () -> Unit, private val close: (Download) -> Unit) :
+internal class DownloadToasts(context: Context, private val open: (Download) -> Unit, private val close: (Download) -> Unit) :
     FrameLayout(context) {
     private class Row(val view: View, val mark: ImageView, val title: TextView, val subtitle: TextView, val cross: View)
 
     private val rows = mutableListOf<Row>()
     private val pill = context.column { background = violet(0xFF5B63FF.toInt(), 0xFF3B38D6.toInt(), dp(16f)) }
     private var shown = emptyList<Download>()
+
+    /** Only the page has toasts: over the other surfaces they fade out and take no touches. */
+    var isAway = false
+        set(value) {
+            if (field == value) return
+            field = value
+            importantForAccessibility = if (value) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            val from = alpha
+            val target = if (value) 0f else 1f
+            animate(if (value) 0.1f else 0.2f) { if (isAway == value) alpha = lerp(from, target, it) }
+        }
 
     init {
         pill.roundCorners(dp(16f))
@@ -139,6 +151,8 @@ internal class DownloadToasts(context: Context, private val open: () -> Unit, pr
         clipToPadding = false
         visibility = GONE
     }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean = !isAway && super.dispatchTouchEvent(event)
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val width = min(context.window.edges.columnEnd(MeasureSpec.getSize(widthSpec)) - dp(40), dp(362))
@@ -158,7 +172,7 @@ internal class DownloadToasts(context: Context, private val open: () -> Unit, pr
             row.title.text = download.fileName
             row.subtitle.text = subtitle(download)
             row.view.contentDescription = "${download.fileName}, ${row.subtitle.text}"
-            row.view.setOnClickListener { open() }
+            row.view.setOnClickListener { open(download) }
             row.cross.setOnClickListener { close(download) }
         }
         visibility = if (downloads.isEmpty()) GONE else VISIBLE
