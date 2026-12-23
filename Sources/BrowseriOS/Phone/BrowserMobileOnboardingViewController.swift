@@ -305,7 +305,9 @@ final class BrowserMobileOnboardingViewController: UIViewController {
         let items: [(String, String)] = [
             (
                 String(mobile: "Swipe the bar"),
-                String(mobile: "Sideways to step through your tabs, up from the tab stack to go back to the previous one."),
+                String(
+                    mobile: "Sideways to step through your tabs, up from the tab stack to go back to the previous one.",
+                ),
             ),
             (
                 String(mobile: "Your Spaces come along"),
