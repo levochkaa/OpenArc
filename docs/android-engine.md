@@ -74,7 +74,8 @@ Things to know when changing it:
 - Tabs are Chrome's, but the app's own model restores them: a restored page is a name and an address until it shows.
 - Chrome keeps the choice of a desktop site for a site. The browser keeps it for a tab (`desktop-site-per-tab.patch`).
 - Chromium starts a download before the person answers, so a refused file may be complete by then: `ChromiumDownloads`
-  deletes it. What a killed app left behind goes at the next launch.
+  deletes it. A closed window answers its open question with no, so no transfer keeps the private profile alive. What a
+  killed app left behind, a private page's file included, goes when the engine next starts.
 - Chromium keeps a page left through a link as it was, reader and translation included. `PageScripts` puts it back when
   the person returns, as the page's menu starts over.
 - Chromium's own questions name the browser: `product-name.patch` has GRIT write OpenArc for Chromium in every language,
