@@ -736,6 +736,11 @@ class BrowserWindow(
         updateBack()
     }
 
+    private fun dismissVoice() {
+        voice?.dismiss()
+        voiceEnded()
+    }
+
     private fun voiceEnded() {
         if (voice == null) return
         voice = null
@@ -753,7 +758,7 @@ class BrowserWindow(
     internal fun closeTopmost(): Boolean {
         when {
             isFullscreen -> endFullscreen()
-            voice != null -> voice?.dismiss()
+            voice != null -> dismissVoice()
             panels.isUp -> panels.close()
             mode == Mode.SWITCHER -> switching.close()
             find.isVisible -> find.close()
@@ -793,7 +798,7 @@ class BrowserWindow(
 
     override fun showPage() {
         view.closeForPage()
-        voice?.dismiss()
+        dismissVoice()
         if (panels.isUp) panels.close()
         switching.closeInstantly()
     }
