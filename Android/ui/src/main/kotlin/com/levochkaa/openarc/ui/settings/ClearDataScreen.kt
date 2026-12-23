@@ -39,14 +39,15 @@ class ClearDataScreen(context: Context, private val shell: Shell) : SettingsList
     override fun canClose() = !isClearing
 
     override fun ListBuilder.build() {
-        section("kinds") {
+        section("kinds", footer = context.getString(R.string.oa_openarc_doesnt_store_passwords_the_password_manager_on_this_device_keeps)) {
             for (kind in WebsiteDataKind.entries) {
                 val name = when (kind) {
                     WebsiteDataKind.HISTORY -> R.string.oa_clear_history
                     WebsiteDataKind.CACHE -> R.string.oa_clear_cache
                     WebsiteDataKind.SITE_DATA -> R.string.oa_clear_cookies_and_site_data
                 }
-                add(ListRow.Switch(kind.name, context.getString(name), kind in chosen, isEnabled = !isClearing) {
+                val subtitle = if (kind == WebsiteDataKind.SITE_DATA) context.getString(R.string.oa_signs_you_out_of_websites) else null
+                add(ListRow.Switch(kind.name, context.getString(name), kind in chosen, subtitle, isEnabled = !isClearing) {
                     if (it) chosen += kind else chosen -= kind
                     button?.isEnabled = chosen.isNotEmpty()
                 })
@@ -72,7 +73,7 @@ class ClearDataScreen(context: Context, private val shell: Shell) : SettingsList
     }
 
     companion object {
-        fun show(context: Context, shell: Shell) = Sheet.show(context, ClearDataScreen(context, shell), { context.detent(205f, scaled = 150f) })
+        fun show(context: Context, shell: Shell) = Sheet.show(context, ClearDataScreen(context, shell), { context.detent(205f, scaled = 230f) })
     }
 }
 

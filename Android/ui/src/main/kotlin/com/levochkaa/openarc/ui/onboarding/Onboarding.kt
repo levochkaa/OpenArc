@@ -16,6 +16,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.edit
 import androidx.core.view.ViewCompat
+import com.levochkaa.openarc.data.privacy.ExtraList
 import com.levochkaa.openarc.data.search.AiSearch
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
@@ -59,12 +60,24 @@ import kotlin.math.min
 /** Whether the welcome still has to show: once on the first launch, and again from Settings. */
 object Onboarding {
     private const val DONE = "browser.mobile.onboardingDone"
+    private const val STEP = "browser.mobile.onboardingStep"
 
     enum class Step { WELCOME, TOUR, SEARCH, ICON, BLOCKING, DEFAULT_BROWSER, DONE }
 
     fun isNeeded(preferences: SharedPreferences) = !preferences.getBoolean(DONE, false)
 
-    internal fun markDone(preferences: SharedPreferences) = preferences.edit { putBoolean(DONE, true) }
+    internal fun markDone(preferences: SharedPreferences) = preferences.edit {
+        putBoolean(DONE, true)
+        remove(STEP)
+    }
+
+    /** The first welcome goes on where it was: a new launcher icon closes the app, and so may the system. */
+    internal fun savedStep(preferences: SharedPreferences): Step? =
+        if (isNeeded(preferences)) Step.entries.find { it.name == preferences.getString(STEP, null) } else null
+
+    internal fun saveStep(preferences: SharedPreferences, step: Step) {
+        if (isNeeded(preferences)) preferences.edit { putString(STEP, step.name) }
+    }
 
     /** The icon's step needs more than one icon, and the default browser's a device that still can be asked. */
     fun steps(hasIcons: Boolean, canBeDefaultBrowser: Boolean): List<Step> = Step.entries.filter {
@@ -113,7 +126,8 @@ private class OnboardingView(
             edges = it
             stepView?.let(::inset)
         }
-        go(0, isAnimated = false)
+        val saved = Onboarding.savedStep(shell.services.settings.preferences)
+        go(steps.indexOfFirst { it == saved }.coerceAtLeast(0), isAnimated = false)
         animate(FADE, onEnd = { if (!isClosing) window.hidesBehind = true }) { alpha = it }
     }
 
@@ -155,6 +169,7 @@ private class OnboardingView(
 
     private fun go(index: Int, isAnimated: Boolean = true) {
         this.index = index
+        Onboarding.saveStep(shell.services.settings.preferences, steps[index])
         val next = make(steps[index])
         val previous = stepView
         stepView = next
@@ -287,22 +302,58 @@ private class OnboardingView(
 
     // Bodies
 
+    /** A finger shows each move on a small phone; the list says which one it is and picks another. */
     private fun tour(): View = context.column {
-        val cards = listOf(
-            R.string.oa_swipe_the_bar to R.string.oa_sideways_to_step_through_your_tabs_up_to_bring_back_the_last_one,
-            R.string.oa_your_spaces_come_along to R.string.oa_sign_in_with_your_openarc_account_and_the_spaces_and_pinned_tabs_from_yo,
-            R.string.oa_tabs_tidy_themselves to R.string.oa_tabs_you_leave_go_to_archive_after_a_while_ready_to_bring_back,
-            R.string.oa_back_from_anywhere to R.string.oa_swipe_in_from_either_side_of_the_screen_or_press_back,
+        val details = mapOf(
+            Move.SWITCH to R.string.oa_sideways_to_step_through_your_tabs_up_to_bring_back_the_last_one,
+            Move.TABS to R.string.oa_swipe_a_card_away_to_close_its_tab,
+            Move.BACK to R.string.oa_swipe_in_from_either_side_of_the_screen_or_press_back,
         )
-        cards.forEachIndexed { index, (title, detail) ->
-            addView(context.column {
-                background = rounded(Brand.TILE, dp(14f))
-                padding(dp(16), dp(14))
-                addView(text(title, 17f, 600, Brand.INK))
-                addView(text(detail, 15f, 400, Brand.MUTED), linear().apply { topMargin = dp(3) })
-                // Read as one.
-                isFocusable = true
-            }, linear().apply { if (index > 0) topMargin = dp(10) })
+        val rows = LinkedHashMap<Move, MoveRow>()
+        val demo = MovesDemo(context) { shown -> for ((move, row) in rows) row.isSelected = move == shown }
+        for (move in Move.entries) {
+            rows[move] = MoveRow(text(move.title, 16f, 600, Brand.INK), details[move]?.let { text(it, 14f, 400, Brand.MUTED) }) { demo.pick(move) }
+        }
+        val list = context.column { for (row in rows.values) addView(row, linear()) }
+        addView(context.row {
+            gravity = Gravity.CENTER_VERTICAL
+            val phone = min((window.width - dp(48)) * 0.4f, dp(150f))
+            addView(demo, linear(phone.toInt(), (phone * MovesDemo.HEIGHT).toInt()))
+            addView(list, linear(0, WRAP, 1f).apply { marginStart = dp(12) })
+        }, linear())
+        addView(context.column {
+            background = rounded(Brand.TILE, dp(14f))
+            padding(dp(16), dp(14))
+            addView(text(R.string.oa_your_spaces_come_along, 17f, 600, Brand.INK))
+            addView(
+                text(R.string.oa_sign_in_with_your_openarc_account_and_the_spaces_and_pinned_tabs_from_yo, 15f, 400, Brand.MUTED),
+                linear().apply { topMargin = dp(3) },
+            )
+            // Read as one.
+            isFocusable = true
+        }, linear().apply { topMargin = dp(20) })
+    }
+
+    /** A move by name; what else there is to it opens under the one the phone shows. */
+    private class MoveRow(title: TextView, private val detail: TextView?, onClick: () -> Unit) : LinearLayout(title.context) {
+        init {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(48)
+            padding(dp(12), dp(9))
+            addView(title)
+            detail?.let { addView(it, linear().apply { topMargin = dp(2) }) }
+            asButton()
+            foreground = pressable(PRESSED, rounded(-1, dp(12f)))
+            setOnClickListener {
+                Haptics.selection(this)
+                onClick()
+            }
+        }
+
+        override fun setSelected(selected: Boolean) {
+            super.setSelected(selected)
+            background = if (selected) rounded(Brand.TILE, dp(12f)) else null
         }
     }
 
@@ -336,12 +387,17 @@ private class OnboardingView(
 
     private fun icons(): View = context.column {
         val tiles = mutableListOf<IconTile>()
+        val hint = text(R.string.oa_the_new_icon_appears_once_you_leave_openarc, 15f, 400, Brand.MUTED).centered().apply {
+            visibility = INVISIBLE
+            accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+        }
         val select = { for ((tile, icon) in tiles.zip(icons.all)) tile.isSelected = icon === icons.current }
         for (icon in icons.all) {
             tiles += IconTile(context, icons.title(icon), icon.info.loadIcon(context.packageManager)) {
                 icons.choose(icon)
                 Haptics.selection(this)
                 select()
+                hint.visibility = VISIBLE
             }
         }
         select()
@@ -352,6 +408,7 @@ private class OnboardingView(
                 repeat(4 - line.size) { addView(View(context), linear(0, 1, 1f)) }
             }, linear(min(dp(360), window.width - dp(48))).apply { if (index > 0) topMargin = dp(10) })
         }
+        addView(hint, linear().apply { topMargin = dp(18) })
     }
 
     /** A 62 dp icon with a ring around the launcher's. */
@@ -382,17 +439,16 @@ private class OnboardingView(
         background = rounded(Brand.TILE, dp(14f))
         padding(0, dp(4))
         val privacy = shell.services.privacy
-        blockingKinds.forEachIndexed { index, kind ->
-            if (index > 0) {
-                addView(View(context).apply { setBackgroundColor(HAIRLINE) }, linear(height = maxOf(1, dp(0.5f).toInt())).apply {
-                    marginStart = dp(16)
-                    marginEnd = dp(16)
-                })
-            }
-            addView(SwitchRow(context, text(context.blockTitle(kind), 17f, 400, Brand.INK), kind in privacy.state.value.blocked) {
-                privacy.setBlocks(kind, it)
-            }, linear())
+        val state = privacy.state.value
+        for (kind in blockingKinds) {
+            addView(SwitchRow(context, text(context.blockTitle(kind), 17f, 400, Brand.INK), kind in state.blocked) { privacy.setBlocks(kind, it) }, linear())
+            addView(View(context).apply { setBackgroundColor(HAIRLINE) }, linear(height = maxOf(1, dp(0.5f).toInt())).apply {
+                marginStart = dp(16)
+                marginEnd = dp(16)
+            })
         }
+        val popups = text(R.string.oa_on_page_popups_and_widgets, 17f, 400, Brand.INK)
+        addView(SwitchRow(context, popups, ExtraList.ANNOYANCES in state.extras) { privacy.setExtra(ExtraList.ANNOYANCES, it) }, linear())
         addView(quiet(R.string.oa_more_block_lists, Brand.BLUE) { Sheet.show(context, MoreBlockListsScreen(context, shell)) }, linear())
     }
 

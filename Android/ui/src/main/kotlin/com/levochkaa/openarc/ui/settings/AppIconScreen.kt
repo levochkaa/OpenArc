@@ -20,10 +20,14 @@ import com.levochkaa.openarc.ui.kit.Screen
 import com.levochkaa.openarc.ui.kit.Sheet
 import com.levochkaa.openarc.ui.kit.SymbolWeight
 import com.levochkaa.openarc.ui.kit.Symbols
+import com.levochkaa.openarc.ui.kit.TextStyle
 import com.levochkaa.openarc.ui.kit.asButton
+import com.levochkaa.openarc.ui.kit.centered
+import com.levochkaa.openarc.ui.kit.column
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.linear
 import com.levochkaa.openarc.ui.kit.row
+import com.levochkaa.openarc.ui.kit.text
 import com.levochkaa.openarc.ui.kit.themed
 import com.levochkaa.openarc.ui.kit.tintOf
 import com.levochkaa.openarc.ui.system.Shortcuts
@@ -119,7 +123,15 @@ class AppIconScreen(context: Context) : Screen(context) {
 
     override val title get() = context.getString(R.string.oa_app_icon)
 
-    override fun createView(): View = HorizontalScrollView(context).apply {
+    override fun createView(): View = context.column {
+        addView(tileRow(), linear())
+        addView(
+            context.text(TextStyle.FOOTNOTE, context.getString(R.string.oa_the_new_icon_appears_once_you_leave_openarc)) { it.secondaryLabel }.centered(),
+            linear().apply { setMargins(dp(20), 0, dp(20), dp(12)) },
+        )
+    }
+
+    private fun tileRow() = HorizontalScrollView(context).apply {
         isHorizontalScrollBarEnabled = false
         clipToPadding = false
         addView(context.row {
@@ -179,6 +191,6 @@ class AppIconScreen(context: Context) : Screen(context) {
     }
 
     companion object {
-        fun show(context: Context) = Sheet.show(context, AppIconScreen(context), { context.detent(236f) })
+        fun show(context: Context) = Sheet.show(context, AppIconScreen(context), { context.detent(268f) })
     }
 }
