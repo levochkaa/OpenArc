@@ -520,7 +520,10 @@ async fn the_appimage_update_information_leads_to_the_newest_zsync_of_its_channe
 async fn an_app_moving_to_another_edition_gets_its_appcast_without_deltas() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    let appcast = "<item><enclosure url=\"OpenArc-WebKit-1-2.zip\"/><sparkle:deltas><enclosure url=\"d\"/></sparkle:deltas></item>";
+    let appcast = concat!(
+        "<item><enclosure url=\"OpenArc-WebKit-1-2-arm64.zip\"/><sparkle:deltas><enclosure url=\"d\"/></sparkle:deltas></item>",
+        "<item><enclosure url=\"OpenArc-WebKit-1-2-x64.zip\"/></item>",
+    );
     let releases = json!([release_json(1, false, "2026-11-01T00:00:00Z", &["appcast.xml", "appcast-webkit.xml"])]);
     let releases: Value = serde_json::from_str(&releases.to_string().replace("{base}", &base)).unwrap();
     let app = Router::new().fallback(get(move |request: Request<Body>| {
@@ -548,7 +551,9 @@ async fn an_app_moving_to_another_edition_gets_its_appcast_without_deltas() {
         let (status, _, body) = send(app_with(&base, &[]), Request::get(path).body(Body::empty()).unwrap()).await;
         assert_eq!(status, StatusCode::OK, "{path}: {body}");
         assert_eq!(body.contains("<sparkle:deltas>"), keeps_deltas, "{path}: {body}");
-        assert!(body.contains("OpenArc-WebKit-1-2.zip"), "{path}: {body}");
+        // Without another edition Sparkle takes the first build the Mac runs, and with one the last.
+        let place = |name: &str| body.find(name).unwrap();
+        assert_eq!(place("-arm64.zip") < place("-x64.zip"), keeps_deltas, "{path}: {body}");
     }
     let (status, _, _) =
         send(app_with(&base, &[]), Request::get("/appcast.xml?from=chromium").body(Body::empty()).unwrap()).await;

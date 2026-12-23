@@ -17,7 +17,7 @@ use crate::signin::{SignInService, WebProvider};
 use crate::sync::{SyncService, parse_uuid};
 use crate::updates::{
     Channel, Download, EDITION_ERROR, UpdatesService, content_disposition, parse_channel, parse_desktop_platform,
-    parse_edition, without_deltas,
+    parse_edition, with_items_reversed, without_deltas,
 };
 use axum::Router;
 use axum::body::Body;
@@ -496,7 +496,8 @@ async fn beta_appcast(State(state): State<AppState>, request: Request) -> ApiRes
 }
 
 /// `edition` picks the appcast. `from`, the edition installed, when it
-/// differs, drops the deltas, which patch the chosen edition's own builds.
+/// differs, drops the deltas, which patch the chosen edition's own builds, and
+/// puts the Apple silicon build last, where the app looks for it then.
 async fn appcast_response(
     state: &AppState,
     channel: Channel,
@@ -509,7 +510,7 @@ async fn appcast_response(
     };
     let mut appcast = state.updates.sparkle_appcast(channel, edition).await?;
     if switching {
-        appcast = without_deltas(&appcast);
+        appcast = with_items_reversed(&without_deltas(&appcast));
     }
     let mut response = appcast.into_response();
     let headers = response.headers_mut();

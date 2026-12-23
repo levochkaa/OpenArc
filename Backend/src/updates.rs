@@ -155,6 +155,34 @@ pub fn without_deltas(appcast: &str) -> String {
     result
 }
 
+/// The appcast with its items in reverse order. A release holds one item per
+/// Mac architecture, Apple silicon first, and Sparkle takes the first of equal
+/// versions the Mac can run. But while the app moves to another edition, its
+/// version comparator calls equal versions ascending
+/// (`BrowserEditionVersionComparator`), so Sparkle takes the last one, which
+/// on Apple silicon would be the Intel build.
+pub fn with_items_reversed(appcast: &str) -> String {
+    const OPEN: &str = "<item>";
+    const CLOSE: &str = "</item>";
+    let mut items = Vec::new();
+    let mut between = Vec::new();
+    let mut rest = appcast;
+    while let Some(start) = rest.find(OPEN) {
+        let Some(length) = rest[start..].find(CLOSE) else { break };
+        let end = start + length + CLOSE.len();
+        between.push(&rest[..start]);
+        items.push(&rest[start..end]);
+        rest = &rest[end..];
+    }
+    let mut result = String::with_capacity(appcast.len());
+    for (text, item) in between.iter().zip(items.iter().rev()) {
+        result.push_str(text);
+        result.push_str(item);
+    }
+    result.push_str(rest);
+    result
+}
+
 /// `appcast.xml` → `appcast-webkit.xml`.
 fn edition_appcast_asset(main_asset: &str, edition: &str) -> String {
     match main_asset.strip_suffix(".xml") {
@@ -650,7 +678,19 @@ mod tests {
     }
 
     #[test]
+    fn items_of_an_appcast_change_places() {
+        let appcast = "<channel>\n  <item>arm64</item>\n  <item>x64</item>\n</channel>";
+        assert_eq!(with_items_reversed(appcast), "<channel>\n  <item>x64</item>\n  <item>arm64</item>\n</channel>");
+        for unchanged in ["<channel><item>one</item></channel>", "<channel><item>cut", EMPTY_APPCAST] {
+            assert_eq!(with_items_reversed(unchanged), unchanged);
+        }
+    }
+
+    #[test]
     fn asset_names_tell_their_edition() {
+        assert_eq!(asset_edition("OpenArc-Chrome-0.6.1-41-arm64.dmg"), Some("chrome"));
+        assert_eq!(asset_edition("OpenArc-Full-0.6.1-41-x64.zip"), Some("full"));
+        assert_eq!(asset_edition("OpenArc-Chrome-arm64-41-40.delta"), None);
         assert_eq!(asset_edition("OpenArc-0.5.7-20.dmg"), Some("full"));
         assert_eq!(asset_edition("OpenArc-0.5.7-20.zip"), Some("full"));
         assert_eq!(asset_edition("OpenArc-Full-0.5.8-21.dmg"), Some("full"));

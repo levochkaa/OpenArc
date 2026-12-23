@@ -505,7 +505,8 @@ paths:
           in: query
           description: >-
             The edition installed. When it differs from `edition`, the appcast comes without its deltas, which patch
-            only that edition's earlier builds.
+            only that edition's earlier builds, and with its items in reverse order: the app then installs the last
+            of the builds its Mac runs, not the first, and Apple silicon's must win.
           schema:
             type: string
             enum: [chrome, full, ladybird, webkit, cef]
@@ -3039,7 +3040,7 @@ components:
           nullable: true
           description: >-
             The edition an archive or disk image holds (chrome, full, ladybird or webkit, and cef in releases from
-            before the Chrome engine replaced CEF), from its name: `OpenArc-WebKit-<version>-<build>.dmg` is
+            before the Chrome engine replaced CEF), from its name: `OpenArc-WebKit-<version>-<build>-arm64.dmg` is
             `webkit`, and `OpenArc-<version>-<build>.dmg`, from before editions, `full`. Null for other assets.
         platform:
           type: string
