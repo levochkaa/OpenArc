@@ -17,6 +17,7 @@ import com.levochkaa.openarc.engine.PagePermission
 import com.levochkaa.openarc.engine.PageScroll
 import com.levochkaa.openarc.engine.PageText
 import com.levochkaa.openarc.engine.page.PageQuestions
+import com.levochkaa.openarc.engine.page.PageScripts
 import com.levochkaa.openarc.engine.page.PageTools
 import com.levochkaa.openarc.engine.page.displayOrigin
 import java.util.UUID
@@ -124,7 +125,11 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         if (pages[page.id] === page) listener?.onState(page.id, page.state)
     }
 
-    internal fun onPreferencesChanged() = pages.values.forEach { it.tab?.webContents?.notifyRendererPreferenceUpdate() }
+    internal fun onPreferencesChanged() {
+        pages.values.forEach { it.tab?.webContents?.notifyRendererPreferenceUpdate() }
+        // Darkening changes no style in the page, so nothing else has it report its colors again.
+        selected?.evaluate(PageScripts.REPORT_COLORS) {}
+    }
 
     // Pages
 

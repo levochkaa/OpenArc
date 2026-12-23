@@ -84,11 +84,18 @@ class ChromiumEngine(context: Context, internal val texts: PageTexts) : BrowserE
         darkMode = settings
         whenStarted { profile ->
             WebContentsDarkModeController.setGlobalUserSettings(profile, settings.isOn)
-            for (host in removed) WebContentsDarkModeController.setEnabledForUrl(profile, GURL("https://$host"), true)
-            for (host in settings.exceptions) {
-                WebContentsDarkModeController.setEnabledForUrl(profile, GURL("https://$host"), false)
-            }
+            for (host in removed) setDarkMode(profile, host, ContentSetting.DEFAULT)
+            for (host in settings.exceptions) setDarkMode(profile, host, ContentSetting.BLOCK)
             pageEngines.forEach { it.onPreferencesChanged() }
+        }
+    }
+
+    /** For the host and its `www.`, by HTTP and HTTPS and on any port. */
+    private fun setDarkMode(profile: Profile, host: String, setting: Int) {
+        for (pattern in listOf(host, "www.$host")) {
+            WebsitePreferenceBridge.setContentSettingCustomScope(
+                profile, ContentSettingsType.AUTO_DARK_WEB_CONTENT, pattern, "", setting,
+            )
         }
     }
 

@@ -28,6 +28,9 @@ class PageScripts(private val reportsColors: Boolean = true, private val read: (
 
     companion object {
         const val CHANNEL = "openArcPageTools"
+
+        /** Has a page report its colors if they changed; a page that comes back to the screen does so by itself. */
+        const val REPORT_COLORS = "window.__openArcPageObserver && window.__openArcPageObserver()"
         private const val WEBKIT_POST = "window.webkit.messageHandlers.openArcPageTools.postMessage(message)"
 
         /** What WebKit tells the iOS app itself: the page's theme color and background, and whether it plays sound. */
@@ -133,6 +136,7 @@ class PageScripts(private val reportsColors: Boolean = true, private val read: (
   new MutationObserver(observe).observe(document, { childList: true });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", schedule);
   window.addEventListener("load", schedule);
+  document.addEventListener("visibilitychange", schedule);
   document.addEventListener("transitionend", schedule, true);
   window.addEventListener("pageshow", () => { last = ""; schedule(); });
   observe();
