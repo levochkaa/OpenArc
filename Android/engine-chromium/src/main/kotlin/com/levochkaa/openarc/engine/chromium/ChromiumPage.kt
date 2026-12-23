@@ -19,6 +19,7 @@ import org.chromium.chrome.browser.tab.TabLaunchType
 import org.chromium.chrome.browser.tab.TabObserver
 import org.chromium.chrome.browser.tab.TabState
 import org.chromium.chrome.browser.tab.TabStateExtractor
+import org.chromium.chrome.browser.tab.TabUserAgent
 import org.chromium.chrome.browser.tab.TabUtils
 import org.chromium.chrome.browser.tab.WebContentsState
 import org.chromium.chrome.browser.tabmodel.TabCreator
@@ -52,8 +53,13 @@ internal class ChromiumPage(
     var textZoom = 1f
         private set
     val prefersDesktop: Boolean
-        get() = tab?.let { DesktopSiteUtils.shouldOverrideDesktopSite(it.profile, it.url, owner.activity) }
-            ?: owner.engine.isDesktopByDefault
+        get() = tab?.let {
+            when (it.userAgent) {
+                TabUserAgent.DESKTOP -> true
+                TabUserAgent.MOBILE -> false
+                else -> DesktopSiteUtils.shouldOverrideDesktopSite(it.profile, it.url, owner.activity)
+            }
+        } ?: owner.engine.isDesktopByDefault
 
     /** Told to load while Chromium was not running yet. */
     var loadsHidden = false
@@ -239,8 +245,8 @@ internal class ChromiumPage(
     fun setPrefersDesktop(prefersDesktop: Boolean) {
         if (this.prefersDesktop == prefersDesktop) return
         val tab = tab ?: return
-        // Chrome remembers the choice for the site and would undo one made for the tab alone.
-        DesktopSiteUtils.setRequestDesktopSiteContentSettingsForUrl(tab.profile, tab.url, prefersDesktop)
+        // Chrome keeps the choice for the site, in every tab. desktop-site-per-tab.patch makes it hold for this one.
+        tab.userAgent = if (prefersDesktop) TabUserAgent.DESKTOP else TabUserAgent.MOBILE
         TabUtils.switchUserAgent(tab, prefersDesktop)
     }
 

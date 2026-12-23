@@ -68,6 +68,7 @@ Things to know when changing it:
 - The pages' view keeps its size under the keyboard, so the keyboard counts as Chrome's strip above the keyboard would
   (`overlayKeyboard`), and only while a page has the focus.
 - Tabs are Chrome's, but the app's own model restores them: a restored page is a name and an address until it shows.
+- Chrome keeps the choice of a desktop site for a site. The browser keeps it for a tab (`desktop-site-per-tab.patch`).
 - The release build strips resource names. Look Chrome's views up by class.
 - `androidx.startup` is not in Chrome's manifest: nothing of the app may rely on it.
 - Safe Browsing checks addresses on the device, as the desktop does and with the same key

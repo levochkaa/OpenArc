@@ -12,4 +12,5 @@ share-sheet.patch
 system-autofill.patch
 safe-browsing.patch
 bar-over-page.patch
+desktop-site-per-tab.patch
 openarc-layer.patch
