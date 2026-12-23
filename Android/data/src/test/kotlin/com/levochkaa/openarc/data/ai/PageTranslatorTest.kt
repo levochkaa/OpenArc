@@ -74,6 +74,8 @@ class PageTranslatorTest {
         assertEquals(Reason.UNSUPPORTED, reason())
         engine.identified = null
         assertEquals(Reason.UNSUPPORTED, reason(PageText(listOf("x"), "")))
+        translator.target.value = "de"
+        assertEquals("the declared language", Reason.SAME_LANGUAGE, reason())
     }
 
     @Test(timeout = 10_000)

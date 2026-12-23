@@ -39,6 +39,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 /**
  * A chat in place of a tab's page: the talk, and the field under it. It fills the window and keeps clear of the bars by
@@ -232,6 +233,12 @@ class ChatView(
                 object : GestureDetector.SimpleOnGestureListener() {
                     override fun onSingleTapUp(event: MotionEvent): Boolean {
                         if (edges.keyboard > 0) this@ChatView.context.window.hideKeyboard()
+                        return false
+                    }
+
+                    // A talk too short to scroll is pulled down all the same.
+                    override fun onScroll(start: MotionEvent?, event: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
+                        if (edges.keyboard > 0 && -distanceY > abs(distanceX)) this@ChatView.context.window.hideKeyboard()
                         return false
                     }
                 },

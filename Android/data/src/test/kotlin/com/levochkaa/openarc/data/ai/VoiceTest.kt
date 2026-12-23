@@ -101,6 +101,20 @@ class VoiceTest {
     }
 
     @Test(timeout = 10_000)
+    fun `a question waits for 1200 ms of silence and takes 6000 characters of the page`() = runTest {
+        val device = FakeProvider(AiProviderKind.ON_DEVICE, 9000, "Yes.")
+        assistant(device, FakeProvider()).start(page.copy(text = "a".repeat(7000)), null, "", log)
+        input.listener!!.onText("Is")
+        advanceTimeBy(1000)
+        input.listener!!.onText("Is it?")
+        advanceTimeBy(1199)
+        assertTrue(device.requests.isEmpty())
+        advanceTimeBy(2)
+        assertEquals("Is it?", device.requests.single().messages.single().text)
+        assertEquals(6000, device.requests.single().page!!.text.length)
+    }
+
+    @Test(timeout = 10_000)
     fun `silence ends it`() = runTest {
         assistant(FakeProvider(), FakeProvider()).start(null, null, "", log)
         input.listener!!.onEnd(null)
