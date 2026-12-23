@@ -3245,7 +3245,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     // MARK: Tips
 
-    /// A loaded page may bring the next tip.
+    /// A loaded page may bring the next tip. It waits for another page while Add to OpenArc stands in its place.
     private func pageFinishedLoading(_ tab: BrowserMobileTab) {
         guard tipView == nil else { return }
         pagesSinceTip += 1
@@ -3266,6 +3266,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         #endif
         guard let index, mode == .browsing, voiceAssistant == nil, swipe == nil, presentedViewController == nil,
               barHidden == 0, !showsHome, !workspace.isFindInPageVisible,
+              workspace.extensionEngine?.isOfferingExtension != true,
               ["http", "https"].contains(tab.state.url?.scheme?.lowercased() ?? "")
         else { return }
         #if DEBUG

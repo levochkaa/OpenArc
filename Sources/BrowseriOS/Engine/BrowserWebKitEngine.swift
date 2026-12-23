@@ -294,6 +294,9 @@ import WebKit
         selectedRuntimeID.flatMap { extensionTabsByID[$0] as? BrowserWebKitExtensionTab }
     }
 
+    /// Whether Add to OpenArc stands over the selected page.
+    var isOfferingExtension: Bool { !storeButton.isHidden }
+
     @available(iOS 18.4,*) private var extensions: BrowserMobileExtensions? { enableExtensions ? .shared : nil }
 
     /// `extensions` runs the app's extensions in this engine's pages; a
