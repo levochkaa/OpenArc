@@ -143,7 +143,7 @@ sensitive stays masked if its type changes. The Chrome lookup uses DOM IDs from
 the top document. This is not a general redaction layer for nested frames, custom
 controls, visible text, page screenshots or arbitrary scripts.
 
-Limits: a program that can already read this user's files can also talk to the socket, so the setting trusts everything the user runs; that includes the history, notes and cookies above. Incognito windows are out of reach, their history and notes too. Chrome can capture a background viewport while the page is drawn. A hidden or occluded page may fail to produce a screenshot. Do not bring it forward without the person's request.
+Limits: a program that can already read this user's files can also talk to the socket, so the setting trusts everything the user runs; that includes the history, notes and cookies above. Incognito windows are out of reach, their history and notes too. A background tab gives a screenshot without coming forward: one that stands still is made to draw until its picture comes (`capture_page` in `agent/service.rs`). Do not bring a tab forward for a screenshot without the person's request.
 
 ## The GPUI shell
 

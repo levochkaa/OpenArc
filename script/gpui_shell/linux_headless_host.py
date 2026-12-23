@@ -415,6 +415,18 @@ def scenario(first, second, refused, service):
         first.call("close", opened["tab"], session="agent-a")
         return None if opened["tab"] not in first.call("tabs") else "the session's tab stayed after close"
 
+    @step("a background tab that stands still gives its picture")
+    def _():
+        path = WORK / "background.png"
+        opened = first.json("open", f"{SITE}/second.html", session="agent-a")
+        for _ in range(3):
+            path.unlink(missing_ok=True)
+            first.call("screenshot", str(path), session="agent-a", timeout=15)
+            if not path.exists():
+                return "no picture"
+        first.call("close", opened["tab"], session="agent-a")
+        return None
+
     @step("downloads go to the profile's folder")
     def _():
         outline = first.call("snapshot", "-i")

@@ -2513,6 +2513,57 @@ fn screenshot_format(params: &Params) -> &'static str {
     "webp"
 }
 
+/// How long a picture may take before the page is made to draw again.
+const FRAME_WAIT: Duration = Duration::from_millis(250);
+/// Draws a few frames that look the same, without touching the document.
+const DRAW_SCRIPT: &str = "document.documentElement?.animate?.({opacity: [1, .999]}, 100); 0";
+
+/// Takes the page's picture. Chrome gives it once the frame drawn for it was shown or replaced by a later one. On
+/// Linux nothing shows a background tab's frames, and a page that stands still draws no later one, so the page is made
+/// to draw until the picture comes.
+async fn capture_page(cx: &AsyncApp, page: PageId, capture: Value) -> Result<Map<String, Value>, String> {
+    let drawing = async {
+        loop {
+            cx.background_executor().timer(FRAME_WAIT).await;
+            run(cx, page, DRAW_SCRIPT).await.ok();
+        }
+    };
+    beside(devtools(cx, page, "Page.captureScreenshot", capture), drawing).await
+}
+
+/// Runs `helper` until `work` is done.
+async fn beside<T>(work: impl Future<Output = T>, helper: impl Future<Output = ()>) -> T {
+    let mut work = std::pin::pin!(work);
+    let mut helper = std::pin::pin!(helper);
+    let mut helping = true;
+    std::future::poll_fn(|cx| {
+        let done = work.as_mut().poll(cx);
+        if done.is_pending() && helping {
+            helping = helper.as_mut().poll(cx).is_pending();
+        }
+        done
+    })
+    .await
+}
+
+#[test]
+fn a_helper_runs_only_until_the_work_is_done() {
+    use std::{
+        cell::Cell,
+        future::{pending, ready},
+        task::{Context, Poll, Waker},
+    };
+    let mut cx = Context::from_waker(Waker::noop());
+    let helped = Cell::new(0);
+    let help = async || helped.set(helped.get() + 1);
+    assert_eq!(std::pin::pin!(beside(ready(1), help())).poll(&mut cx), Poll::Ready(1));
+    assert_eq!(helped.get(), 0);
+    let mut waiting = std::pin::pin!(beside(pending::<()>(), help()));
+    assert!(waiting.as_mut().poll(&mut cx).is_pending());
+    assert!(waiting.as_mut().poll(&mut cx).is_pending());
+    assert_eq!(helped.get(), 1);
+}
+
 async fn screenshot(cx: &AsyncApp, params: &Params) -> Answer {
     let (target, page) = loaded_target(cx, params).await?;
     let mut format = screenshot_format(params);
@@ -2532,14 +2583,14 @@ async fn screenshot(cx: &AsyncApp, params: &Params) -> Answer {
     }
     let annotated = flag(params, "annotate");
     let labels = if annotated { show_ref_labels(cx, &target, page).await? } else { Vec::new() };
-    let mut shot = devtools(cx, page, "Page.captureScreenshot", capture.clone()).await;
+    let mut shot = capture_page(cx, page, capture.clone()).await;
     if (shot.is_err() || shot.as_ref().ok().and_then(|s| s.get("data")).is_none()) && format != "png" {
         format = "png";
         capture["format"] = "png".into();
         if let Some(obj) = capture.as_object_mut() {
             obj.remove("quality");
         }
-        shot = devtools(cx, page, "Page.captureScreenshot", capture).await;
+        shot = capture_page(cx, page, capture).await;
     }
     let viewport_script = if annotated {
         format!(
