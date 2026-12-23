@@ -119,6 +119,8 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
     /** Pages with a tab, the selected one first. */
     internal val livePages: List<ChromiumPage> get() = pages.values.filter { it.tab != null }.sortedBy { it !== selected }
 
+    internal val hasPrivatePages get() = pages.values.any { it.isPrivate }
+
     internal fun isSelected(page: ChromiumPage) = selected === page
 
     internal fun emit(page: ChromiumPage) {
@@ -225,7 +227,11 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         forget(page)
         val tab = page.detach() ?: return
         // Chrome shows a neighbour of the selected tab it closes. By then the workspace has chosen the next one.
-        view.post { if (!isShutDown) changingTabs { closeTab(tab, page.isPrivate) } }
+        view.post {
+            if (isShutDown) return@post
+            changingTabs { closeTab(tab, page.isPrivate) }
+            if (page.isPrivate) engine.dropPrivateData()
+        }
     }
 
     private fun closeTab(tab: Tab, isPrivate: Boolean) {
@@ -253,12 +259,14 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         }
         forget(page)
         listener?.onClosed(page.id)
+        if (page.isPrivate) view.post { engine.dropPrivateData() }
     }
 
     override fun shutdown() {
         if (isShutDown) return
         isShutDown = true
         stopFinding()
+        if (hasPrivatePages) view.post { engine.dropPrivateData() }
         pages.values.forEach { it.detach() }
         pages.clear()
         selected = null

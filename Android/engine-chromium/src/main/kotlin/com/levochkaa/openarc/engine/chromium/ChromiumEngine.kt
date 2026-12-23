@@ -21,6 +21,7 @@ import org.chromium.chrome.browser.browsing_data.TimePeriod
 import org.chromium.chrome.browser.night_mode.WebContentsDarkModeController
 import org.chromium.chrome.browser.preferences.Pref
 import org.chromium.chrome.browser.profiles.Profile
+import org.chromium.chrome.browser.profiles.ProfileManager
 import org.chromium.chrome.browser.site_settings.ChromeSiteSettingsDelegate
 import org.chromium.chrome.browser.ssl.HttpsFirstModeBridge
 import org.chromium.chrome.browser.ssl.HttpsFirstModeSetting
@@ -73,6 +74,12 @@ class ChromiumEngine(context: Context, internal val texts: PageTexts) : BrowserE
 
     internal fun whenStarted(run: (Profile) -> Unit) {
         profile?.let(run) ?: waiting?.add(run)
+    }
+
+    /** Private pages of all windows share cookies, storage and cache, which end with the last page and the last transfer. */
+    internal fun dropPrivateData() {
+        if (pageEngines.any { it.hasPrivatePages } || downloads.hasPrivate) return
+        profile?.getPrimaryOtrProfile(false)?.takeIf { !it.shutdownStarted() }?.let(ProfileManager::destroyWhenAppropriate)
     }
 
     override fun createPageEngine(activity: Activity): PageEngine = (activity as ChromiumActivity).pages

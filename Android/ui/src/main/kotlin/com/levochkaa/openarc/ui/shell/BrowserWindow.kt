@@ -11,6 +11,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.WindowManager.LayoutParams.FLAG_SECURE
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
@@ -377,11 +378,12 @@ class BrowserWindow(
 
     private var isHiddenInRecents = false
 
-    /** The system's list of recent apps shows no picture of a private tab. Before Android 13 it cannot be asked to. */
+    /** The system's list of recent apps shows no picture of a private tab. Before Android 13 that also stops screenshots. */
     private fun hideInRecents(isHidden: Boolean) {
-        if (isHidden == isHiddenInRecents || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (isHidden == isHiddenInRecents) return
         isHiddenInRecents = isHidden
-        activity.setRecentsScreenshotEnabled(!isHidden)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return activity.setRecentsScreenshotEnabled(!isHidden)
+        activity.window.setFlags(if (isHidden) FLAG_SECURE else 0, FLAG_SECURE)
     }
 
     private fun loaded(tab: Tab) {

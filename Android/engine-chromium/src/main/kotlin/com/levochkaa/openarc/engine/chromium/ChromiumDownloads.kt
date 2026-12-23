@@ -4,6 +4,7 @@ import com.levochkaa.openarc.bridge.PageBridge
 import com.levochkaa.openarc.engine.EngineDownload
 import com.levochkaa.openarc.engine.EngineDownloads
 import org.chromium.base.Callback
+import org.chromium.base.ThreadUtils
 import org.chromium.chrome.browser.download.DownloadDelegateImpl
 import org.chromium.chrome.browser.download.DownloadDialogBridge
 import org.chromium.chrome.browser.download.DownloadInfo
@@ -33,6 +34,11 @@ class ChromiumDownloads internal constructor(private val engine: ChromiumEngine)
     }
 
     private val transfers = HashMap<String, Transfer>()
+
+    /** Whether a private page's file is still coming. */
+    internal val hasPrivate get() = transfers.values.any { it.item.isPrivate }
+
+    private val DownloadItem.isPrivate get() = downloadInfo?.otrProfileId != null
 
     init {
         engine.whenStarted { profile ->
@@ -100,6 +106,7 @@ class ChromiumDownloads internal constructor(private val engine: ChromiumEngine)
         // The browser forgets these too, and would list one that failed again as another.
         if (status != EngineDownload.Status.RUNNING && status != EngineDownload.Status.PAUSED) transfers.remove(id)
         listener.onChanged(info.download(id, status))
+        if (item.isPrivate) ThreadUtils.postOnUiThread(engine::dropPrivateData)
     }
 
     private fun drop(id: String, transfer: Transfer) {
@@ -108,6 +115,7 @@ class ChromiumDownloads internal constructor(private val engine: ChromiumEngine)
         val profile = transfer.item.downloadInfo?.otrProfileId
         service.cancelDownload(transfer.item.contentId, profile)
         service.removeDownload(id, profile, false)
+        if (profile != null) ThreadUtils.postOnUiThread(engine::dropPrivateData)
     }
 
     private fun DownloadInfo.download(id: String, status: EngineDownload.Status) = EngineDownload(
