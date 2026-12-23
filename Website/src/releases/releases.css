@@ -87,11 +87,6 @@ a:focus-visible {
   color: rgb(255 250 221 / 82%);
 }
 
-.zigzag {
-  height: 14px;
-  background: #fff var(--teeth-blue) 0 0 repeat-x;
-}
-
 /* Releases: version, date and channel on the left, the notes on the right. */
 
 .timeline {

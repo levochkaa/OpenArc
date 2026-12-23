@@ -16,7 +16,7 @@ npm run build
 
 The clips in `public/videos` are staged: captures of OpenArc's own windows, moved in 3D on a flat color. Each one loops, its poster (`NAME-poster.webp`) is its first frame, and it plays only while in view. The clip at the top loads with the page, the others a screen before they are reached. Every clip has two files: `NAME-av1.mp4`, and `NAME-hevc.mp4` for Safari on devices without an AV1 decoder. Keep them near 0.5 MB: no grain in the picture, no sound.
 
-Keep SVG filters and CSS gradients out of the page's backgrounds: the browser builds a GPU shader for each when it scrolls into view, and a first visit freezes there. `src/texture.css` has the grain and the zigzag as ready tiles.
+Keep SVG filters and CSS gradients out of the page's backgrounds: the browser builds a GPU shader for each when it scrolls into view, and a first visit freezes there. `src/texture.css` has the grain and the zigzag as ready tiles. Keep colors in CSS, not in a tile, or dark modes leave them behind: the zigzag tile is only a mask.
 
 The video in the `pip` clip is NASA's "Aurora Australis as seen from ISS" (SVS 31281), in the public domain; the pages shown are from Wikipedia, Wikivoyage and MDN.
 

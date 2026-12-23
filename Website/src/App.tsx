@@ -187,7 +187,14 @@ function App() {
           Details
         </a>
       </section>
-      <div className="zigzag-top" aria-hidden="true" />
+      <div className="zigzag-top" aria-hidden="true">
+        <div className="teeth">
+          <div className="teeth-blue" />
+        </div>
+        <div className="teeth teeth-up">
+          <div className="teeth-white" />
+        </div>
+      </div>
 
       <section className="feature" id="spaces" aria-labelledby="calm-title">
         <h2 id="calm-title">A browser that stays out of your way.</h2>
@@ -280,7 +287,11 @@ function App() {
         </a>
       </section>
 
-      <div className="zigzag-cream-top" aria-hidden="true" />
+      <div className="zigzag-cream-top" aria-hidden="true">
+        <div className="teeth">
+          <div className="teeth-white" />
+        </div>
+      </div>
       <section className="facts" aria-label="What comes with it">
         <div className="facts-icons" aria-hidden="true">
           <span>✦</span>
@@ -312,7 +323,11 @@ function App() {
       )}
 
       <footer className="site-footer">
-        <div className="zigzag-blue-top" aria-hidden="true" />
+        <div className="zigzag-blue-top" aria-hidden="true">
+          <div className="teeth">
+            <div className="teeth-white" />
+          </div>
+        </div>
         <section className="download" aria-labelledby="download-title">
           <h2 id="download-title">
             Make yourself at <em>home</em> again.

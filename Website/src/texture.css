@@ -5,7 +5,30 @@
 :root {
   /* 120 px of white noise, its alpha around 3.5%. */
   --noise: url("./noise.webp");
-  --teeth-blue: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cpath fill='%233139fb' d='M0 0h14L7 7z'/%3E%3C/svg%3E");
-  --teeth-white: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cpath fill='%23fff' d='M0 0h14L7 7z'/%3E%3C/svg%3E");
-  --teeth-white-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cpath fill='%23fff' d='M0 14h14L7 7z'/%3E%3C/svg%3E");
+}
+
+/* A row of teeth. The picture is only their shape: the color is CSS on the box inside, so a browser's dark mode
+   changes it together with the bands around it. The mask stays on the outer box, as dark modes take a masked
+   background for an icon. */
+.teeth {
+  height: 14px;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cpath d='M0 0h14L7 7z'/%3E%3C/svg%3E") 0 0 repeat-x;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cpath d='M0 0h14L7 7z'/%3E%3C/svg%3E") 0 0 repeat-x;
+}
+
+.teeth-up {
+  transform: scaleY(-1);
+}
+
+.teeth-white,
+.teeth-blue {
+  height: 100%;
+}
+
+.teeth-white {
+  background: #fff;
+}
+
+.teeth-blue {
+  background: var(--blue);
 }

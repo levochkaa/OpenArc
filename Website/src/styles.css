@@ -204,22 +204,20 @@ a {
 /* Zigzag edges between bands. */
 
 .zigzag-top {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   height: 67px;
-  background:
-    var(--teeth-blue) 0 0 repeat-x,
-    var(--teeth-white-up) 0 100% repeat-x,
-    var(--cream-light);
+  background: var(--cream-light);
 }
 
 .zigzag-cream-top {
-  height: 14px;
   margin-top: 48px;
-  background: var(--cream-light) var(--teeth-white) 0 0 repeat-x;
+  background: var(--cream-light);
 }
 
 .zigzag-blue-top {
-  height: 14px;
-  background: var(--blue) var(--teeth-white) 0 0 repeat-x;
+  background: var(--blue);
 }
 
 /* Feature sections: a centered blue headline, a gray line, then the thing itself. */
