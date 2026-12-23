@@ -27,9 +27,7 @@ internal class SpaceMenus(private val context: Context, private val workspace: W
                 MenuItem(space.title, space.icon, isChecked = space.id == current?.id) { onSelect(space.id) }
             }
             if (isNotEmpty()) add(MenuItem.divider())
-            add(edit(R.string.oa_new_space, "plus") {
-                ask(R.string.oa_new_space) { title -> workspace.createSpace(title)?.let(workspace::selectSpace) }
-            })
+            add(edit(R.string.oa_new_space, "plus", ::askForSpace))
             if (current == null) return@buildList
             add(edit(R.string.oa_rename_space, "pencil") {
                 ask(R.string.oa_rename_space, current.title) { workspace.renameSpace(current.id, it) }
@@ -45,6 +43,8 @@ internal class SpaceMenus(private val context: Context, private val workspace: W
             })
         })
     }
+
+    fun askForSpace() = ask(R.string.oa_new_space) { title -> workspace.createSpace(title)?.let(workspace::selectSpace) }
 
     private fun deleteSpace(id: String) {
         val spaces = workspace.state.value.spaces

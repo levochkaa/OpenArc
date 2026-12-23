@@ -50,6 +50,8 @@ struct BrowserEmptyList {
     var secondaryText: String?
     var actionTitle: String?
     var action: (() -> Void)?
+    var secondActionTitle: String?
+    var secondAction: (() -> Void)?
 }
 
 extension UIViewController {
@@ -65,6 +67,11 @@ extension UIViewController {
                     config.button.title = title
                     config.buttonProperties.primaryAction = UIAction { _ in action() }
                 }
+                if let title = value.secondActionTitle, let action = value.secondAction {
+                    config.secondaryButton = .bordered()
+                    config.secondaryButton.title = title
+                    config.secondaryButtonProperties.primaryAction = UIAction { _ in action() }
+                }
                 return config
             }
         } else {
@@ -75,11 +82,19 @@ extension UIViewController {
                 label.textAlignment = .center
                 label.textColor = .secondaryLabel
                 label.text = [value.text, value.secondaryText].compactMap(\.self).joined(separator: "\n")
-                guard let title = value.actionTitle, let action = value.action else { return label }
-                let button = UIButton(configuration: .borderedProminent(), primaryAction: UIAction(title: title) { _ in
-                    action()
-                })
-                let stack = UIStackView(arrangedSubviews: [label, button])
+                var buttons = [UIButton]()
+                if let title = value.actionTitle, let action = value.action {
+                    buttons.append(UIButton(
+                        configuration: .borderedProminent(), primaryAction: UIAction(title: title) { _ in action() },
+                    ))
+                }
+                if let title = value.secondActionTitle, let action = value.secondAction {
+                    buttons.append(UIButton(
+                        configuration: .bordered(), primaryAction: UIAction(title: title) { _ in action() },
+                    ))
+                }
+                guard !buttons.isEmpty else { return label }
+                let stack = UIStackView(arrangedSubviews: [label] + buttons)
                 stack.axis = .vertical
                 stack.alignment = .center
                 stack.spacing = 16

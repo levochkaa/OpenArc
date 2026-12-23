@@ -71,6 +71,10 @@ class SpacesScreen(base: Context, private val shell: Shell) : Screen(base.withNi
     private val signIn by lazy(LazyThreadSafetyMode.NONE) {
         AccountButton(context, R.string.oa_sign_in, AccountButton.Look.PROMINENT) { shell.show(ShellScreen.Account) }
     }
+    private val newSpace by lazy(LazyThreadSafetyMode.NONE) {
+        AccountButton(context, R.string.oa_new_space, AccountButton.Look.PLAIN) { menus.askForSpace() }
+    }
+    private val emptyHint by lazy(LazyThreadSafetyMode.NONE) { context.text(TextStyle.SUBHEADLINE) { it.secondaryLabel } }
     private val empty by lazy(LazyThreadSafetyMode.NONE) { makeEmpty() }
     private val content: SpacesLayout by lazy(LazyThreadSafetyMode.NONE) {
         val pages = FrameLayout(context).apply {
@@ -94,7 +98,7 @@ class SpacesScreen(base: Context, private val shell: Shell) : Screen(base.withNi
         strip.onSelect = ::select
         content.whileAttached {
             launch { workspace.state.collect(::update) }
-            launch { account.state.collect { signIn.isVisible = !it.isSignedIn } }
+            launch { account.state.map { it.isSignedIn }.distinctUntilChanged().collect(::showEmptyFor) }
             launch { shell.services.favicons.changes.collect { host -> pager.shownPages.forEach { it.refreshIcons(host) } } }
             launch { workspace.state.map { it.sessionError }.distinctUntilChanged().collect { if (it != null) showError(it) } }
         }
@@ -117,16 +121,21 @@ class SpacesScreen(base: Context, private val shell: Shell) : Screen(base.withNi
         gravity = Gravity.CENTER
         addView(context.symbol("square.stack", 44f, SymbolWeight.LIGHT) { it.secondaryLabel }, linear())
         val title = context.text(TextStyle.TITLE3, context.getString(R.string.oa_no_spaces_yet))
-        val hint = context.text(
-            TextStyle.SUBHEADLINE,
-            context.getString(R.string.oa_sign_in_to_sync_spaces_from_your_computer_or_choose_new_space_from_the_s),
-        ) { it.secondaryLabel }
-        for ((label, gap) in listOf(title to 12, hint to 6)) {
+        for ((label, gap) in listOf(title to 12, emptyHint to 6)) {
             label.centered()
             addView(label, linear().apply { topMargin = dp(gap) })
         }
         addView(signIn, linear(dp(240)).apply { topMargin = dp(20) })
+        addView(newSpace, linear(dp(240)).apply { topMargin = dp(10) })
         isVisible = false
+    }
+
+    private fun showEmptyFor(isSignedIn: Boolean) {
+        signIn.isVisible = !isSignedIn
+        emptyHint.setText(
+            if (isSignedIn) R.string.oa_create_a_space_to_pin_pages_to
+            else R.string.oa_sign_in_to_keep_your_spaces_and_tabs_in_step_with_openarc_on_your_comput,
+        )
     }
 
     private fun select(id: String) = pager.select(id)

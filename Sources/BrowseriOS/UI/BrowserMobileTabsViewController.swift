@@ -459,14 +459,20 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
                 var empty = BrowserEmptyList()
                 empty.image = UIImage(systemName: "square.stack")
                 empty.text = String(mobile: "No Spaces Yet")
-                empty
-                    .secondaryText =
-                    String(
-                        mobile: "Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above.",
-                    )
+                empty.secondaryText = String(mobile: "Create a Space to pin pages to.")
                 if let session = workspace.syncSession, !session.account.isAuthenticated {
+                    empty.secondaryText = String(
+                        mobile: "Sign in to keep your Spaces and tabs in step with OpenArc on your computer.",
+                    )
                     empty.actionTitle = String(mobile: "Sign In")
                     empty.action = { [weak self] in self?.showAccount(session) }
+                }
+                if document.canEdit {
+                    empty.secondActionTitle = String(mobile: "New Space")
+                    empty.secondAction = { [weak self, weak document] in
+                        guard let document else { return }
+                        self?.askForSpace(in: document)
+                    }
                 }
                 setBrowserEmptyList(empty)
             } else {
@@ -1908,6 +1914,13 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         return true
     }
 
+    private func askForSpace(in document: BrowserMobileProfileDocument) {
+        prompt(title: String(mobile: "New Space"), value: "") { [weak self, weak document] name in
+            guard let id = document?.createSpace(title: name) else { return }
+            self?.workspace.selectSpace(id: id)
+        }
+    }
+
     private func spaceMenu(_ document: BrowserMobileProfileDocument) -> UIMenu {
         var actions: [UIMenuElement] = BrowserMobileTabLayout.isDuo
             ? []
@@ -1927,13 +1940,8 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
             image: UIImage(systemName: "plus"),
             attributes: disabled,
         ) { [weak self, weak document] _ in
-            self?.prompt(title: String(mobile: "New Space"), value: "") { [
-                weak self,
-                weak document,
-            ] name in
-                guard let id = document?.createSpace(title: name) else { return }
-                self?.workspace.selectSpace(id: id)
-            }
+            guard let document else { return }
+            self?.askForSpace(in: document)
         }]
         if let id = workspace.selectedSpaceID {
             edits.append(UIAction(

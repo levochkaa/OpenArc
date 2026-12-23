@@ -140,7 +140,6 @@
 "Tabs could not be saved. Try again." = "タブを保存できませんでした。もう一度やり直してください。";
 "Tabs could not be loaded. Try again." = "タブを読み込めませんでした。もう一度試してください。";
 "No Spaces Yet" = "スペースはまだありません";
-"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "サインインしてコンピュータのスペースを同期するか、上の「スペース」ボタンから「新しいスペース」を選択してください。";
 "Downloads" = "ダウンロード";
 "Loading Downloads…" = "ダウンロードを読み込み中…";
 "No Downloads" = "ダウンロードはありません";
