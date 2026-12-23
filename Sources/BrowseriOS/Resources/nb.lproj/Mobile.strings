@@ -334,7 +334,7 @@
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc blokkerer disse på alle nettsteder. Du kan tillate dem igjen for et nettsted fra menyen.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Sveip linjen nederst for å bytte fane, eller trykk på den for å søke.";
 "Swipe the bar" = "Sveip linjen";
-"Sideways to step through your tabs, up to bring back the last one." = "Til siden for å bla gjennom fanene dine, opp for å hente tilbake den siste.";
+"Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Til siden for å bla gjennom fanene dine, opp fra fanebunken for å gå tilbake til den forrige.";
 "Your Spaces come along" = "Dine Spaces blir med";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Logg på med OpenArc-kontoen din, så er Spaces og festede faner fra datamaskinen her.";
 "Tabs tidy themselves" = "Faner rydder opp selv";
@@ -362,7 +362,7 @@
 "Search from anywhere" = "Søk fra hvor som helst";
 "Swipe up on the bar or tap the %@" = "Sveip opp på linjen eller trykk på %@";
 "Pin your favorite sites for quick access" = "Fest favorittnettstedene dine for rask tilgang";
-"Tap the %@ to create a shortcut" = "Trykk på %@ for å lage en snarvei";
+"Tap the %@ to pin the page" = "Trykk på %@ for å feste siden";
 "Ask about the page out loud" = "Spør høyt om siden";
 "Hold the %@ and speak" = "Hold inne %@ og snakk";
 "Close a tab with a swipe" = "Lukk en fane med et sveip";
@@ -451,3 +451,5 @@
 "Unpin from Space" = "Løsne fra Space";
 "OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc lagrer ikke passord. Det gjør passordbehandlingen på denne enheten.";
 "Signs you out of websites." = "Logger deg av nettsteder.";
+"AI" = "AI";
+"TIP %1$@/%2$@" = "TIPS %1$@/%2$@";

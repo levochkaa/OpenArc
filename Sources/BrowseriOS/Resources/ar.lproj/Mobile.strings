@@ -334,7 +334,7 @@
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "يحظر OpenArc هذه العناصر في كل موقع. يمكنك السماح بأحدها لموقع معين من قائمته.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "اسحب الشريط الموجود بالأسفل للتبديل بين علامات التبويب، أو اضغط عليه للبحث.";
 "Swipe the bar" = "اسحب الشريط";
-"Sideways to step through your tabs, up to bring back the last one." = "اسحب جانبيًا للتنقل بين علامات التبويب، ولأعلى لاستعادة آخر علامة.";
+"Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "جانبيًا للتنقل بين علامات التبويب، ولأعلى من رزمة علامات التبويب للعودة إلى السابقة.";
 "Your Spaces come along" = "مساحاتك ترافقك";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "سجّل الدخول بحساب OpenArc لتجد هنا مساحات الكمبيوتر وعلامات تبويبه المثبتة.";
 "Tabs tidy themselves" = "علامات التبويب ترتّب نفسها";
@@ -362,7 +362,7 @@
 "Search from anywhere" = "ابحث من أي مكان";
 "Swipe up on the bar or tap the %@" = "اسحب لأعلى على الشريط أو اضغط على %@";
 "Pin your favorite sites for quick access" = "ثبّت مواقعك المفضلة للوصول إليها بسرعة";
-"Tap the %@ to create a shortcut" = "اضغط على %@ لإنشاء اختصار";
+"Tap the %@ to pin the page" = "اضغط على %@ لتثبيت الصفحة";
 "Ask about the page out loud" = "اسأل عن الصفحة بصوت عالٍ";
 "Hold the %@ and speak" = "اضغط مطولًا على %@ وتحدث";
 "Close a tab with a swipe" = "أغلق علامة تبويب بالسحب";
@@ -451,3 +451,5 @@
 "Unpin from Space" = "إزالة التثبيت من المساحة";
 "OpenArc doesn’t store passwords. The password manager on this device keeps them." = "لا يخزّن OpenArc كلمات المرور، بل يحفظها مدير كلمات المرور على هذا الجهاز.";
 "Signs you out of websites." = "يؤدي إلى تسجيل خروجك من المواقع.";
+"AI" = "الذكاء الاصطناعي";
+"TIP %1$@/%2$@" = "نصيحة %1$@/%2$@";

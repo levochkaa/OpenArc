@@ -334,7 +334,7 @@
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc blockiert dies auf jeder Website. Im Menü einer Website können Sie es für diese wieder erlauben.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Wischen Sie über die Leiste unten, um den Tab zu wechseln, oder tippen Sie darauf, um zu suchen.";
 "Swipe the bar" = "Wischen Sie über die Leiste";
-"Sideways to step through your tabs, up to bring back the last one." = "Seitwärts, um durch Ihre Tabs zu blättern, nach oben, um den letzten zurückzuholen.";
+"Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Seitwärts, um durch Ihre Tabs zu blättern, vom Tab-Stapel nach oben, um zum vorherigen zurückzukehren.";
 "Your Spaces come along" = "Ihre Spaces kommen mit";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Melden Sie sich mit Ihrem OpenArc-Konto an, und die Spaces und angehefteten Tabs Ihres Computers sind hier.";
 "Tabs tidy themselves" = "Tabs räumen sich von selbst auf";
@@ -362,7 +362,7 @@
 "Search from anywhere" = "Suchen Sie von überall aus";
 "Swipe up on the bar or tap the %@" = "Wischen Sie auf der Leiste nach oben oder tippen Sie auf %@";
 "Pin your favorite sites for quick access" = "Heften Sie Ihre Lieblingswebsites für den schnellen Zugriff an";
-"Tap the %@ to create a shortcut" = "Tippen Sie auf %@, um eine Verknüpfung zu erstellen";
+"Tap the %@ to pin the page" = "Tippen Sie auf %@, um die Seite anzuheften";
 "Ask about the page out loud" = "Stellen Sie laut Fragen zur Seite";
 "Hold the %@ and speak" = "Halten Sie %@ gedrückt und sprechen Sie";
 "Close a tab with a swipe" = "Tab mit einem Wisch schließen";
@@ -451,3 +451,5 @@
 "Unpin from Space" = "Von Space lösen";
 "OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc speichert keine Passwörter. Der Passwortmanager dieses Geräts bewahrt sie auf.";
 "Signs you out of websites." = "Sie werden von Websites abgemeldet.";
+"AI" = "KI";
+"TIP %1$@/%2$@" = "TIPP %1$@/%2$@";

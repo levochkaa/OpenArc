@@ -334,7 +334,7 @@
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc les bloque sur tous les sites. Vous pouvez les réautoriser pour un site depuis son menu.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Faites glisser la barre en bas pour changer d'onglet ou appuyez dessus pour effectuer une recherche.";
 "Swipe the bar" = "Faites glisser la barre";
-"Sideways to step through your tabs, up to bring back the last one." = "Sur le côté pour parcourir vos onglets, vers le haut pour retrouver le dernier.";
+"Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Sur le côté pour parcourir vos onglets, vers le haut depuis la pile d'onglets pour revenir au précédent.";
 "Your Spaces come along" = "Vos espaces vous suivent";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Connectez-vous avec votre compte OpenArc pour retrouver ici les espaces et onglets épinglés de votre ordinateur.";
 "Tabs tidy themselves" = "Les onglets se rangent tout seuls";
@@ -362,7 +362,7 @@
 "Search from anywhere" = "Rechercher depuis n'importe où";
 "Swipe up on the bar or tap the %@" = "Faites glisser votre doigt vers le haut sur la barre ou touchez %@";
 "Pin your favorite sites for quick access" = "Épinglez vos sites préférés pour un accès rapide";
-"Tap the %@ to create a shortcut" = "Touchez %@ pour créer un raccourci";
+"Tap the %@ to pin the page" = "Touchez %@ pour épingler la page";
 "Ask about the page out loud" = "Posez une question sur la page à voix haute";
 "Hold the %@ and speak" = "Maintenez %@ et parlez";
 "Close a tab with a swipe" = "Fermez un onglet d'un simple glissement";
@@ -451,3 +451,5 @@
 "Unpin from Space" = "Désépingler de l'espace";
 "OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc n'enregistre pas les mots de passe. Le gestionnaire de mots de passe de cet appareil les conserve.";
 "Signs you out of websites." = "Vous déconnecte des sites Web.";
+"AI" = "IA";
+"TIP %1$@/%2$@" = "ASTUCE %1$@/%2$@";

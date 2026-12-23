@@ -305,7 +305,7 @@ private class OnboardingView(
     /** A finger shows each move on a small phone; the list says which one it is and picks another. */
     private fun tour(): View = context.column {
         val details = mapOf(
-            Move.SWITCH to R.string.oa_sideways_to_step_through_your_tabs_up_to_bring_back_the_last_one,
+            Move.SWITCH to R.string.oa_sideways_to_step_through_your_tabs_up_from_the_tab_stack_to_go_back_to_t,
             Move.TABS to R.string.oa_swipe_a_card_away_to_close_its_tab,
             Move.BACK to R.string.oa_swipe_in_from_either_side_of_the_screen_or_press_back,
         )

@@ -334,7 +334,7 @@
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc los bloquea en todos los sitios. Puedes volver a permitir uno en un sitio desde su menú.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Desliza la barra en la parte inferior para cambiar de pestaña o tócala para buscar.";
 "Swipe the bar" = "Desliza la barra";
-"Sideways to step through your tabs, up to bring back the last one." = "De lado para recorrer las pestañas y hacia arriba para recuperar la última.";
+"Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "De lado para recorrer las pestañas y hacia arriba desde la pila de pestañas para volver a la anterior.";
 "Your Spaces come along" = "Tus espacios te acompañan";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Inicia sesión con tu cuenta de OpenArc y tendrás aquí los espacios y las pestañas fijadas de tu equipo.";
 "Tabs tidy themselves" = "Las pestañas se ordenan solas";
@@ -362,7 +362,7 @@
 "Search from anywhere" = "Busca desde cualquier lugar";
 "Swipe up on the bar or tap the %@" = "Desliza hacia arriba en la barra o toca %@";
 "Pin your favorite sites for quick access" = "Fija tus sitios favoritos para un acceso rápido";
-"Tap the %@ to create a shortcut" = "Toca %@ para crear un acceso directo";
+"Tap the %@ to pin the page" = "Toca %@ para fijar la página";
 "Ask about the page out loud" = "Pregunta sobre la página en voz alta";
 "Hold the %@ and speak" = "Mantén presionado %@ y habla";
 "Close a tab with a swipe" = "Cierra una pestaña deslizando el dedo";
@@ -451,3 +451,5 @@
 "Unpin from Space" = "Dejar de fijar en el espacio";
 "OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc no guarda contraseñas. Las guarda el gestor de contraseñas de este dispositivo.";
 "Signs you out of websites." = "Cierra tu sesión en los sitios web.";
+"AI" = "IA";
+"TIP %1$@/%2$@" = "CONSEJO %1$@/%2$@";

@@ -334,7 +334,7 @@
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc는 모든 사이트에서 이 항목을 차단합니다. 사이트 메뉴에서 사이트별로 다시 허용할 수 있습니다.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "하단의 바를 스와이프하여 탭을 전환하거나, 탭하여 검색하세요.";
 "Swipe the bar" = "바를 스와이프하세요";
-"Sideways to step through your tabs, up to bring back the last one." = "옆으로 스와이프하면 탭을 차례로 이동하고, 위로 스와이프하면 마지막 탭으로 돌아갑니다.";
+"Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "옆으로 스와이프하면 탭을 차례로 이동하고, 탭 묶음에서 위로 스와이프하면 이전 탭으로 돌아갑니다.";
 "Your Spaces come along" = "공간도 그대로 함께";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "OpenArc 계정으로 로그인하면 컴퓨터의 공간과 고정된 탭이 여기에 표시됩니다.";
 "Tabs tidy themselves" = "저절로 정리되는 탭";
@@ -362,7 +362,7 @@
 "Search from anywhere" = "어디서나 검색";
 "Swipe up on the bar or tap the %@" = "바를 위로 스와이프하거나 %@을(를) 탭하세요";
 "Pin your favorite sites for quick access" = "자주 찾는 사이트를 고정하여 빠르게 열기";
-"Tap the %@ to create a shortcut" = "%@을(를) 탭하여 바로가기를 만드세요";
+"Tap the %@ to pin the page" = "%@을(를) 탭하여 페이지를 고정하세요";
 "Ask about the page out loud" = "페이지에 대해 말로 질문하기";
 "Hold the %@ and speak" = "%@을(를) 길게 누르고 말하세요";
 "Close a tab with a swipe" = "스와이프로 탭 닫기";
@@ -451,3 +451,5 @@
 "Unpin from Space" = "공간에서 고정 해제";
 "OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc는 비밀번호를 저장하지 않습니다. 비밀번호는 이 기기의 비밀번호 관리자가 보관합니다.";
 "Signs you out of websites." = "웹사이트에서 로그아웃됩니다.";
+"AI" = "AI";
+"TIP %1$@/%2$@" = "팁 %1$@/%2$@";

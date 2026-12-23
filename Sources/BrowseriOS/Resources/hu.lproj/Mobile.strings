@@ -334,7 +334,7 @@
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "Az OpenArc ezeket minden webhelyen blokkolja. Bármelyiket újra engedélyezheti egy webhelyen annak menüjében.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Húzza el az alsó sávot a lapok közötti váltáshoz, vagy koppintson rá a kereséshez.";
 "Swipe the bar" = "Húzza el a sávot";
-"Sideways to step through your tabs, up to bring back the last one." = "Oldalra húzva lépkedhet a lapok között, felfelé húzva visszahozhatja az utolsót.";
+"Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Oldalra húzva lépkedhet a lapok között, a lapok kötegétől felfelé húzva visszatérhet az előzőre.";
 "Your Spaces come along" = "A terei is Önnel tartanak";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Jelentkezzen be az OpenArc-fiókjával, és a számítógépén lévő terei és rögzített lapjai itt is megjelennek.";
 "Tabs tidy themselves" = "Maguktól rendeződő lapok";
@@ -362,7 +362,7 @@
 "Search from anywhere" = "Keresés bárhonnan";
 "Swipe up on the bar or tap the %@" = "Húzza felfelé az ujját a sávon, vagy koppintson ide: %@";
 "Pin your favorite sites for quick access" = "Rögzítse kedvenc webhelyeit a gyors eléréshez";
-"Tap the %@ to create a shortcut" = "Parancsikon létrehozásához koppintson ide: %@";
+"Tap the %@ to pin the page" = "Az oldal rögzítéséhez koppintson ide: %@";
 "Ask about the page out loud" = "Kérdezzen hangosan az oldalról";
 "Hold the %@ and speak" = "Tartsa lenyomva ezt, és beszéljen: %@";
 "Close a tab with a swipe" = "Lap bezárása húzással";
@@ -451,3 +451,5 @@
 "Unpin from Space" = "Rögzítés megszüntetése a térben";
 "OpenArc doesn’t store passwords. The password manager on this device keeps them." = "Az OpenArc nem tárol jelszavakat. Azokat az eszköz jelszókezelője őrzi.";
 "Signs you out of websites." = "Kijelentkezteti a webhelyekről.";
+"AI" = "AI";
+"TIP %1$@/%2$@" = "TIPP %1$@/%2$@";

@@ -334,7 +334,7 @@
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc блокує це на кожному сайті. Дозволити щось для певного сайту можна в його меню.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Гортайте панель унизу, щоб перемикати вкладки, або торкайтеся її, щоб шукати.";
 "Swipe the bar" = "Проведіть пальцем по панелі";
-"Sideways to step through your tabs, up to bring back the last one." = "Убік — щоб перемикати вкладки, угору — щоб повернути останню.";
+"Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Убік — щоб перемикати вкладки, угору від стосу вкладок — щоб повернутися до попередньої.";
 "Your Spaces come along" = "Ваші простори завжди з вами";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Увійдіть в обліковий запис OpenArc, і простори та закріплені вкладки з вашого комп’ютера з’являться тут.";
 "Tabs tidy themselves" = "Вкладки впорядковуються самі";
@@ -362,7 +362,7 @@
 "Search from anywhere" = "Шукайте будь-де";
 "Swipe up on the bar or tap the %@" = "Проведіть пальцем угору по панелі або торкніться %@";
 "Pin your favorite sites for quick access" = "Закріпіть улюблені сайти для швидкого доступу";
-"Tap the %@ to create a shortcut" = "Торкніться %@, щоб створити ярлик";
+"Tap the %@ to pin the page" = "Торкніться %@, щоб закріпити сторінку";
 "Ask about the page out loud" = "Запитайте про сторінку вголос";
 "Hold the %@ and speak" = "Утримуйте %@ і говоріть";
 "Close a tab with a swipe" = "Закривайте вкладку змахом";
@@ -451,3 +451,5 @@
 "Unpin from Space" = "Відкріпити від простору";
 "OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc не зберігає паролі. Їх зберігає менеджер паролів на цьому пристрої.";
 "Signs you out of websites." = "Ви вийдете з облікових записів на веб-сайтах.";
+"AI" = "ШІ";
+"TIP %1$@/%2$@" = "ПОРАДА %1$@/%2$@";

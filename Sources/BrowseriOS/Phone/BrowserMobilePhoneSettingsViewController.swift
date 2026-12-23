@@ -239,7 +239,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     override func numberOfSections(in _: UITableView) -> Int { rows.count }
 
     override func tableView(_: UITableView, titleForHeaderInSection section: Int) -> String? {
-        rows[section].first?.id == "browser.settings.aiSearch" ? "AI" : nil
+        rows[section].first?.id == "browser.settings.aiSearch" ? String(mobile: "AI") : nil
     }
 
     override func tableView(_: UITableView, numberOfRowsInSection section: Int) -> Int { rows[section].count }

@@ -43,7 +43,7 @@ enum BrowserMobileTips {
             ),
             Tip(
                 title: String(mobile: "Pin your favorite sites for quick access"),
-                subtitle: glyphLine("Tap the %@ to create a shortcut"),
+                subtitle: glyphLine("Tap the %@ to pin the page"),
                 symbol: "pin", target: .more,
             ),
             Tip(
@@ -83,7 +83,7 @@ enum BrowserMobileTips {
 
     /// The tip's place in the row, as its label says it: "TIP 3/6".
     nonisolated static func counter(index: Int, count: Int) -> String {
-        "TIP \(index + 1)/\(count)"
+        String(format: String(mobile: "TIP %1$@/%2$@"), String(index + 1), String(count))
     }
 
     /// A line with `%@` for a glyph: looked up as it is, never formatted.

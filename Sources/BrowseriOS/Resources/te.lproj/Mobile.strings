@@ -334,7 +334,7 @@
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc ప్రతి సైట్‌లో వీటిని బ్లాక్ చేస్తుంది. ఒక సైట్‌కు వీటిలో దేన్నైనా దాని మెనూ నుండి మళ్లీ అనుమతించవచ్చు.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "ట్యాబ్‌లను మార్చడానికి దిగువన ఉన్న బార్‌ను స్వైప్ చేయండి లేదా శోధించడానికి దాన్ని ట్యాప్ చేయండి.";
 "Swipe the bar" = "బార్‌ను స్వైప్ చేయండి";
-"Sideways to step through your tabs, up to bring back the last one." = "మీ ట్యాబ్‌ల మధ్య మారడానికి పక్కకు, చివరిదాన్ని తిరిగి తీసుకురావడానికి పైకి.";
+"Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "మీ ట్యాబ్‌ల మధ్య మారడానికి పక్కకు, మునుపటి ట్యాబ్‌కు తిరిగి వెళ్లడానికి ట్యాబ్‌ల దొంతర నుండి పైకి.";
 "Your Spaces come along" = "మీ స్పేస్‌లు కూడా మీ వెంటే";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "మీ OpenArc ఖాతాతో సైన్ ఇన్ చేస్తే, మీ కంప్యూటర్‌లోని స్పేస్‌లు మరియు పిన్ చేసిన ట్యాబ్‌లు ఇక్కడ కనిపిస్తాయి.";
 "Tabs tidy themselves" = "ట్యాబ్‌లు తమంతట తామే చక్కబడతాయి";
@@ -362,7 +362,7 @@
 "Search from anywhere" = "ఎక్కడి నుండైనా శోధించండి";
 "Swipe up on the bar or tap the %@" = "బార్‌పై పైకి స్వైప్ చేయండి లేదా %@ను ట్యాప్ చేయండి";
 "Pin your favorite sites for quick access" = "త్వరగా యాక్సెస్ చేయడానికి మీకు ఇష్టమైన సైట్‌లను పిన్ చేయండి";
-"Tap the %@ to create a shortcut" = "షార్ట్‌కట్‌ను సృష్టించడానికి %@ను ట్యాప్ చేయండి";
+"Tap the %@ to pin the page" = "పేజీని పిన్ చేయడానికి %@ను ట్యాప్ చేయండి";
 "Ask about the page out loud" = "పేజీ గురించి మాట్లాడి అడగండి";
 "Hold the %@ and speak" = "%@ను నొక్కి పట్టుకుని మాట్లాడండి";
 "Close a tab with a swipe" = "స్వైప్‌తో ట్యాబ్‌ను మూసివేయండి";
@@ -451,3 +451,5 @@
 "Unpin from Space" = "స్పేస్ నుండి అన్‌పిన్ చేయండి";
 "OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc పాస్‌వర్డ్‌లను నిల్వ చేయదు. ఈ పరికరంలోని పాస్‌వర్డ్ మేనేజర్ వాటిని ఉంచుతుంది.";
 "Signs you out of websites." = "మీరు వెబ్‌సైట్‌ల నుండి సైన్ అవుట్ అవుతారు.";
+"AI" = "AI";
+"TIP %1$@/%2$@" = "చిట్కా %1$@/%2$@";

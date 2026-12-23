@@ -334,7 +334,7 @@
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc bunları her sitede engeller. Bir site için istediğinize o sitenin menüsünden yeniden izin verebilirsiniz.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Sekmeler arasında geçiş yapmak için alttaki çubuğu kaydırın, arama yapmak için çubuğa dokunun.";
 "Swipe the bar" = "Çubuğu kaydırın";
-"Sideways to step through your tabs, up to bring back the last one." = "Sekmeleriniz arasında gezinmek için yana, son sekmeyi geri getirmek için yukarı.";
+"Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Sekmeleriniz arasında gezinmek için yana, önceki sekmeye dönmek için sekme yığınından yukarı.";
 "Your Spaces come along" = "Alanlarınız da sizinle gelir";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "OpenArc hesabınızla oturum açın; bilgisayarınızdaki Alanlar ve sabitlenmiş sekmeler burada olsun.";
 "Tabs tidy themselves" = "Sekmeler kendiliğinden toparlanır";
@@ -362,7 +362,7 @@
 "Search from anywhere" = "Her yerden arama yapın";
 "Swipe up on the bar or tap the %@" = "Çubukta yukarı kaydırın veya %@ simgesine dokunun";
 "Pin your favorite sites for quick access" = "Hızlı erişim için favori sitelerinizi sabitleyin";
-"Tap the %@ to create a shortcut" = "Kısayol oluşturmak için %@ simgesine dokunun";
+"Tap the %@ to pin the page" = "Sayfayı sabitlemek için %@ simgesine dokunun";
 "Ask about the page out loud" = "Sayfa hakkında yüksek sesle soru sorun";
 "Hold the %@ and speak" = "%@ simgesini basılı tutup konuşun";
 "Close a tab with a swipe" = "Sekmeyi kaydırarak kapatın";
@@ -451,3 +451,5 @@
 "Unpin from Space" = "Alandan Sabitlemeyi Kaldır";
 "OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc şifreleri saklamaz. Şifreleri bu cihazdaki şifre yöneticisi saklar.";
 "Signs you out of websites." = "Web sitelerindeki oturumlarınız kapatılır.";
+"AI" = "Yapay Zeka";
+"TIP %1$@/%2$@" = "İPUCU %1$@/%2$@";

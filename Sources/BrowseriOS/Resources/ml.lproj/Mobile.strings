@@ -334,7 +334,7 @@
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc എല്ലാ സൈറ്റുകളിലും ഇവ തടയുന്നു. ഒരു സൈറ്റിൽ ഏതെങ്കിലും വീണ്ടും അനുവദിക്കാൻ അതിൻ്റെ മെനു ഉപയോഗിക്കുക.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "ടാബുകൾ മാറാൻ താഴെയുള്ള ബാർ സ്വൈപ്പ് ചെയ്യുക, അല്ലെങ്കിൽ തിരയാൻ അതിൽ ടാപ്പ് ചെയ്യുക.";
 "Swipe the bar" = "ബാർ സ്വൈപ്പ് ചെയ്യുക";
-"Sideways to step through your tabs, up to bring back the last one." = "ടാബുകളിലൂടെ നീങ്ങാൻ വശങ്ങളിലേക്ക്, അവസാനത്തേത് തിരികെ കൊണ്ടുവരാൻ മുകളിലേക്ക്.";
+"Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "ടാബുകളിലൂടെ നീങ്ങാൻ വശങ്ങളിലേക്ക്, മുമ്പത്തെ ടാബിലേക്ക് മടങ്ങാൻ ടാബുകളുടെ അടുക്കിൽ നിന്ന് മുകളിലേക്ക്.";
 "Your Spaces come along" = "നിങ്ങളുടെ സ്‌പെയ്‌സുകളും കൂടെയുണ്ട്";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "നിങ്ങളുടെ OpenArc അക്കൗണ്ട് ഉപയോഗിച്ച് സൈൻ ഇൻ ചെയ്‌താൽ കമ്പ്യൂട്ടറിലെ സ്‌പെയ്‌സുകളും പിൻ ചെയ്‌ത ടാബുകളും ഇവിടെ ലഭിക്കും.";
 "Tabs tidy themselves" = "ടാബുകൾ സ്വയം ചിട്ടപ്പെടും";
@@ -362,7 +362,7 @@
 "Search from anywhere" = "എവിടെനിന്നും തിരയുക";
 "Swipe up on the bar or tap the %@" = "ബാറിൽ മുകളിലേക്ക് സ്വൈപ്പ് ചെയ്യുക അല്ലെങ്കിൽ %@ ടാപ്പ് ചെയ്യുക";
 "Pin your favorite sites for quick access" = "പെട്ടെന്നുള്ള ആക്‌സസിന് നിങ്ങളുടെ പ്രിയപ്പെട്ട സൈറ്റുകൾ പിൻ ചെയ്യുക";
-"Tap the %@ to create a shortcut" = "കുറുക്കുവഴി സൃഷ്‌ടിക്കാൻ %@ ടാപ്പ് ചെയ്യുക";
+"Tap the %@ to pin the page" = "പേജ് പിൻ ചെയ്യാൻ %@ ടാപ്പ് ചെയ്യുക";
 "Ask about the page out loud" = "പേജിനെക്കുറിച്ച് ശബ്‌ദം ഉപയോഗിച്ച് ചോദിക്കുക";
 "Hold the %@ and speak" = "%@ അമർത്തിപ്പിടിച്ച് സംസാരിക്കുക";
 "Close a tab with a swipe" = "സ്വൈപ്പ് ചെയ്‌ത് ടാബ് അടയ്ക്കുക";
@@ -451,3 +451,5 @@
 "Unpin from Space" = "സ്‌പെയ്‌സിൽ നിന്ന് അൺപിൻ ചെയ്യുക";
 "OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc പാസ്‌വേഡുകൾ സംഭരിക്കുന്നില്ല. ഈ ഉപകരണത്തിലെ പാസ്‌വേഡ് മാനേജർ അവ സൂക്ഷിക്കുന്നു.";
 "Signs you out of websites." = "നിങ്ങൾ വെബ്‌സൈറ്റുകളിൽ നിന്ന് സൈൻ ഔട്ട് ആകും.";
+"AI" = "AI";
+"TIP %1$@/%2$@" = "നുറുങ്ങ് %1$@/%2$@";

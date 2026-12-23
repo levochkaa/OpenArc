@@ -334,7 +334,7 @@
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc blokkeert deze op elke site. Via het menu van een site kun je ze daar weer toestaan.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Veeg over de balk onderaan om van tabblad te wisselen, of tik erop om te zoeken.";
 "Swipe the bar" = "Veeg over de balk";
-"Sideways to step through your tabs, up to bring back the last one." = "Opzij om door je tabbladen te bladeren, omhoog om het laatste terug te halen.";
+"Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Opzij om door je tabbladen te bladeren, omhoog vanaf de stapel tabbladen om terug te gaan naar het vorige.";
 "Your Spaces come along" = "Je ruimtes gaan mee";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Log in met je OpenArc-account en de ruimtes en vastgezette tabbladen van je computer staan hier.";
 "Tabs tidy themselves" = "Tabbladen ruimen zichzelf op";
@@ -362,7 +362,7 @@
 "Search from anywhere" = "Zoek vanaf elke plek";
 "Swipe up on the bar or tap the %@" = "Veeg omhoog over de balk of tik op %@";
 "Pin your favorite sites for quick access" = "Zet je favoriete sites vast voor snelle toegang";
-"Tap the %@ to create a shortcut" = "Tik op %@ om een snelkoppeling te maken";
+"Tap the %@ to pin the page" = "Tik op %@ om de pagina vast te zetten";
 "Ask about the page out loud" = "Stel hardop een vraag over de pagina";
 "Hold the %@ and speak" = "Houd %@ ingedrukt en spreek";
 "Close a tab with a swipe" = "Een tabblad sluiten met een veegbeweging";
@@ -451,3 +451,5 @@
 "Unpin from Space" = "Losmaken van ruimte";
 "OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc bewaart geen wachtwoorden. Dat doet de wachtwoordbeheerder van dit apparaat.";
 "Signs you out of websites." = "Je wordt uitgelogd bij websites.";
+"AI" = "AI";
+"TIP %1$@/%2$@" = "TIP %1$@/%2$@";

@@ -334,7 +334,7 @@
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc блокирует всё это на каждом сайте. Сделать исключение для сайта можно в его меню.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Проведите по нижней панели вбок, чтобы переключить вкладку, или коснитесь её, чтобы начать поиск.";
 "Swipe the bar" = "Жесты на нижней панели";
-"Sideways to step through your tabs, up to bring back the last one." = "Смахните вбок, чтобы перейти к соседней вкладке, или вверх, чтобы вернуть последнюю.";
+"Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Вбок — к соседней вкладке, вверх от стопки вкладок — к предыдущей.";
 "Your Spaces come along" = "Ваши пространства всегда с вами";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Войдите в аккаунт OpenArc, и здесь появятся пространства и закреплённые вкладки с вашего компьютера.";
 "Tabs tidy themselves" = "Вкладки сами приводят себя в порядок";
@@ -362,7 +362,7 @@
 "Search from anywhere" = "Поиск всегда под рукой";
 "Swipe up on the bar or tap the %@" = "Проведите вверх по панели или коснитесь %@";
 "Pin your favorite sites for quick access" = "Закрепляйте любимые сайты для быстрого доступа";
-"Tap the %@ to create a shortcut" = "Нажмите %@, чтобы закрепить страницу";
+"Tap the %@ to pin the page" = "Нажмите %@, чтобы закрепить страницу";
 "Ask about the page out loud" = "Спросите о странице голосом";
 "Hold the %@ and speak" = "Удерживайте %@ и говорите";
 "Close a tab with a swipe" = "Закрытие вкладки смахиванием";
@@ -452,3 +452,5 @@
 "Unpin from Space" = "Открепить от пространства";
 "OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc не хранит пароли. Их хранит менеджер паролей на этом устройстве.";
 "Signs you out of websites." = "Вы выйдете из аккаунтов на сайтах.";
+"AI" = "ИИ";
+"TIP %1$@/%2$@" = "СОВЕТ %1$@/%2$@";

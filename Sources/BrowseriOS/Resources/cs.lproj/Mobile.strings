@@ -334,7 +334,7 @@
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc je blokuje na všech webech. Pro jednotlivý web je můžete znovu povolit v jeho nabídce.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Přejetím po liště dole přepínáte karty, klepnutím na ni vyhledáváte.";
 "Swipe the bar" = "Přejeďte po liště";
-"Sideways to step through your tabs, up to bring back the last one." = "Do strany procházíte karty, nahoru vrátíte poslední zavřenou.";
+"Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Do strany procházíte karty, nahoru od balíčku karet se vrátíte na předchozí.";
 "Your Spaces come along" = "Vaše prostory jdou s vámi";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Přihlaste se ke svému účtu OpenArc a budete zde mít prostory a připnuté karty ze svého počítače.";
 "Tabs tidy themselves" = "Karty se uklízejí samy";
@@ -362,7 +362,7 @@
 "Search from anywhere" = "Hledejte odkudkoli";
 "Swipe up on the bar or tap the %@" = "Přejeďte prstem po liště nahoru nebo klepněte na %@";
 "Pin your favorite sites for quick access" = "Připněte si oblíbené weby pro rychlý přístup";
-"Tap the %@ to create a shortcut" = "Klepnutím na %@ vytvoříte zástupce";
+"Tap the %@ to pin the page" = "Klepnutím na %@ stránku připnete";
 "Ask about the page out loud" = "Zeptejte se na stránku nahlas";
 "Hold the %@ and speak" = "Podržte %@ a mluvte";
 "Close a tab with a swipe" = "Zavřete kartu přejetím prstem";
@@ -451,3 +451,5 @@
 "Unpin from Space" = "Odepnout z prostoru";
 "OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc hesla neukládá. Uchovává je správce hesel v tomto zařízení.";
 "Signs you out of websites." = "Odhlásí vás z webů.";
+"AI" = "AI";
+"TIP %1$@/%2$@" = "TIP %1$@/%2$@";

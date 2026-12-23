@@ -21,7 +21,7 @@ internal enum class Tip(
 ) {
     SWITCH(R.string.oa_swipe_the_bar_to_switch_tabs, R.string.oa_swipe_the_arg_sideways_for_your_last_tab, "plus", Target.NEW_TAB),
     SEARCH(R.string.oa_search_from_anywhere, R.string.oa_swipe_up_on_the_bar_or_tap_the_arg, "plus", Target.NEW_TAB),
-    PIN(R.string.oa_pin_your_favorite_sites_for_quick_access, R.string.oa_tap_the_arg_to_create_a_shortcut, "pin", Target.MORE),
+    PIN(R.string.oa_pin_your_favorite_sites_for_quick_access, R.string.oa_tap_the_arg_to_pin_the_page, "pin", Target.MORE),
     VOICE(R.string.oa_ask_about_the_page_out_loud, R.string.oa_hold_the_arg_and_speak, "plus", Target.NEW_TAB),
 
     /** The system's Back does what a swipe from the page's edge does elsewhere. */

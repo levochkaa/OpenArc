@@ -334,7 +334,7 @@
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc 會在所有網站上封鎖這些內容。您可以在網站的選單中為該網站重新允許某一項。";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "滑動底部列即可切換分頁，或點一下進行搜尋。";
 "Swipe the bar" = "滑動底部列";
-"Sideways to step through your tabs, up to bring back the last one." = "左右滑動可逐一切換分頁，向上滑動可恢復上一個分頁。";
+"Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "左右滑動可逐一切換分頁，從分頁堆疊處向上滑動可返回上一個分頁。";
 "Your Spaces come along" = "您的空間隨身同行";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "使用您的 OpenArc 帳戶登入，電腦上的空間和固定分頁就會出現在這裡。";
 "Tabs tidy themselves" = "分頁自動整理";
@@ -362,7 +362,7 @@
 "Search from anywhere" = "隨處搜尋";
 "Swipe up on the bar or tap the %@" = "在底部列上向上滑動，或點一下 %@";
 "Pin your favorite sites for quick access" = "固定您最喜愛的網站以便快速存取";
-"Tap the %@ to create a shortcut" = "點一下 %@ 以建立捷徑";
+"Tap the %@ to pin the page" = "點一下 %@ 以固定此頁面";
 "Ask about the page out loud" = "用語音詢問此頁面的內容";
 "Hold the %@ and speak" = "按住 %@ 並說話";
 "Close a tab with a swipe" = "滑動即可關閉分頁";
@@ -451,3 +451,5 @@
 "Unpin from Space" = "從空間取消固定";
 "OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc 不會儲存密碼。密碼由此裝置上的密碼管理工具保管。";
 "Signs you out of websites." = "您會從各網站登出。";
+"AI" = "AI";
+"TIP %1$@/%2$@" = "提示 %1$@/%2$@";

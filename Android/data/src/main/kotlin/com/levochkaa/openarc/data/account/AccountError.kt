@@ -13,7 +13,7 @@ enum class AccountError(@param:StringRes val text: Int) {
     SIGN_IN_AGAIN(R.string.oa_browser_sync_account_sign_in_again),
     DIFFERENT_ACCOUNT(R.string.oa_browser_sync_account_different_owner),
     STORAGE(R.string.oa_browser_sync_account_unavailable),
-    SAVING(R.string.oa_browser_session_recovery_retry_message),
+    SAVING(R.string.oa_your_changes_couldnt_be_saved_on_this_device_sync_is_paused_until_they_a),
     METHOD_UNAVAILABLE(R.string.oa_browser_sync_account_method_unavailable),
     TOO_MANY_REQUESTS(R.string.oa_browser_sync_account_too_many_requests),
     INVALID_EMAIL(R.string.oa_browser_sync_account_invalid_email),

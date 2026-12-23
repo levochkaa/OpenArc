@@ -334,7 +334,7 @@
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc els bloqueja a tots els llocs. En pots permetre un per a un lloc des del seu menú.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Fes lliscar la barra de la part inferior per canviar de pestanya o toca-la per cercar.";
 "Swipe the bar" = "Fes lliscar la barra";
-"Sideways to step through your tabs, up to bring back the last one." = "De costat per passar d'una pestanya a l'altra, cap amunt per recuperar l'última.";
+"Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "De costat per passar d'una pestanya a l'altra, cap amunt des de la pila de pestanyes per tornar a l'anterior.";
 "Your Spaces come along" = "Els teus espais t'acompanyen";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Inicia la sessió amb el teu compte d'OpenArc i tindràs aquí els espais i les pestanyes fixades de l'ordinador.";
 "Tabs tidy themselves" = "Les pestanyes s'ordenen soles";
@@ -362,7 +362,7 @@
 "Search from anywhere" = "Cerca des de qualsevol lloc";
 "Swipe up on the bar or tap the %@" = "Llisca cap amunt a la barra o toca %@";
 "Pin your favorite sites for quick access" = "Fixa els teus llocs preferits per accedir-hi ràpidament";
-"Tap the %@ to create a shortcut" = "Toca %@ per crear una drecera";
+"Tap the %@ to pin the page" = "Toca %@ per fixar la pàgina";
 "Ask about the page out loud" = "Pregunta sobre la pàgina en veu alta";
 "Hold the %@ and speak" = "Mantén premut %@ i parla";
 "Close a tab with a swipe" = "Tanca una pestanya fent lliscar el dit";
@@ -451,3 +451,5 @@
 "Unpin from Space" = "Deixa de fixar a l'espai";
 "OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc no desa les contrasenyes. Les guarda el gestor de contrasenyes d'aquest dispositiu.";
 "Signs you out of websites." = "Et tanca la sessió als llocs web.";
+"AI" = "IA";
+"TIP %1$@/%2$@" = "CONSELL %1$@/%2$@";

@@ -56,8 +56,7 @@ internal class TipView(context: Context, val tip: Tip, private val onClose: () -
 
     private val card = TipCard(context, tip) { onClose() }
     private val counter = TextView(context).apply {
-        @SuppressLint("SetTextI18n") // The same in every language, as elsewhere.
-        text = "TIP ${tip.ordinal + 1}/${Tip.entries.size}"
+        text = context.getString(R.string.oa_tip_arg_arg, "${tip.ordinal + 1}", "${Tip.entries.size}")
         font(11f, 500)
         typeface = Typeface.create(Typeface.MONOSPACE, 500, false)
         setTextColor(0x8CFFFFFF.toInt())

@@ -334,7 +334,7 @@
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc estää nämä jokaisella sivustolla. Voit sallia niitä yksittäiselle sivustolle sen valikosta.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Vaihda välilehteä pyyhkäisemällä alareunassa olevaa palkkia tai hae napauttamalla sitä.";
 "Swipe the bar" = "Pyyhkäise palkkia";
-"Sideways to step through your tabs, up to bring back the last one." = "Sivuttain siirryt välilehtien välillä, ylöspäin palautat viimeisimmän.";
+"Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Sivuttain siirryt välilehtien välillä, välilehtipinosta ylöspäin palaat edelliseen.";
 "Your Spaces come along" = "Tilasi tulevat mukaan";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Kirjaudu sisään OpenArc-tililläsi, niin tietokoneesi tilat ja kiinnitetyt välilehdet ovat täällä.";
 "Tabs tidy themselves" = "Välilehdet siistivät itsensä";
@@ -362,7 +362,7 @@
 "Search from anywhere" = "Hae mistä tahansa";
 "Swipe up on the bar or tap the %@" = "Pyyhkäise ylöspäin palkissa tai napauta %@";
 "Pin your favorite sites for quick access" = "Kiinnitä suosikkisivustosi nopeaa käyttöä varten";
-"Tap the %@ to create a shortcut" = "Luo pikakuvake napauttamalla %@";
+"Tap the %@ to pin the page" = "Kiinnitä sivu napauttamalla %@";
 "Ask about the page out loud" = "Kysy sivusta ääneen";
 "Hold the %@ and speak" = "Pidä %@ painettuna ja puhu";
 "Close a tab with a swipe" = "Sulje välilehti pyyhkäisemällä";
@@ -451,3 +451,5 @@
 "Unpin from Space" = "Irrota tilasta";
 "OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc ei tallenna salasanoja. Ne säilyttää tämän laitteen salasanojen hallinta.";
 "Signs you out of websites." = "Kirjaa sinut ulos verkkosivustoilta.";
+"AI" = "Tekoäly";
+"TIP %1$@/%2$@" = "VINKKI %1$@/%2$@";

@@ -334,7 +334,7 @@
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc บล็อกสิ่งเหล่านี้ในทุกไซต์ อนุญาตเฉพาะไซต์ได้จากเมนูของไซต์นั้น";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "ปัดแถบด้านล่างเพื่อสลับแท็บ หรือแตะเพื่อค้นหา";
 "Swipe the bar" = "ปัดแถบ";
-"Sideways to step through your tabs, up to bring back the last one." = "ปัดไปด้านข้างเพื่อเลื่อนดูแท็บ ปัดขึ้นเพื่อนำแท็บล่าสุดกลับมา";
+"Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "ปัดไปด้านข้างเพื่อเลื่อนดูแท็บ ปัดขึ้นจากกองแท็บเพื่อกลับไปยังแท็บก่อนหน้า";
 "Your Spaces come along" = "พื้นที่ของคุณตามมาด้วย";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "ลงชื่อเข้าใช้ด้วยบัญชี OpenArc แล้วพื้นที่และแท็บที่ปักหมุดจากคอมพิวเตอร์ของคุณจะอยู่ที่นี่";
 "Tabs tidy themselves" = "แท็บจัดระเบียบตัวเอง";
@@ -362,7 +362,7 @@
 "Search from anywhere" = "ค้นหาได้จากทุกที่";
 "Swipe up on the bar or tap the %@" = "ปัดขึ้นบนแถบหรือแตะ %@";
 "Pin your favorite sites for quick access" = "ปักหมุดไซต์โปรดเพื่อเข้าถึงได้อย่างรวดเร็ว";
-"Tap the %@ to create a shortcut" = "แตะ %@ เพื่อสร้างทางลัด";
+"Tap the %@ to pin the page" = "แตะ %@ เพื่อปักหมุดหน้า";
 "Ask about the page out loud" = "ถามเกี่ยวกับหน้านี้ด้วยเสียง";
 "Hold the %@ and speak" = "กด %@ ค้างไว้แล้วพูด";
 "Close a tab with a swipe" = "ปิดแท็บด้วยการปัด";
@@ -451,3 +451,5 @@
 "Unpin from Space" = "เลิกปักหมุดจากพื้นที่";
 "OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc ไม่ได้จัดเก็บรหัสผ่าน ตัวจัดการรหัสผ่านในอุปกรณ์นี้เป็นผู้เก็บไว้";
 "Signs you out of websites." = "คุณจะออกจากระบบเว็บไซต์ต่างๆ";
+"AI" = "AI";
+"TIP %1$@/%2$@" = "เคล็ดลับ %1$@/%2$@";

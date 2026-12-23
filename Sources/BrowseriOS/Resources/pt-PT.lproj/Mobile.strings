@@ -334,7 +334,7 @@
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "O OpenArc bloqueia isto em todos os sites. Para voltar a permitir algo num site, use o menu dele.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Deslize a barra na parte inferior para mudar de separador ou toque nela para pesquisar.";
 "Swipe the bar" = "Deslize a barra";
-"Sideways to step through your tabs, up to bring back the last one." = "Para os lados para percorrer os seus separadores, para cima para trazer de volta o último.";
+"Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Para os lados para percorrer os seus separadores, para cima a partir da pilha de separadores para voltar ao anterior.";
 "Your Spaces come along" = "Os seus espaços vêm consigo";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Inicie sessão com a sua conta OpenArc e os espaços e separadores fixados do seu computador estarão aqui.";
 "Tabs tidy themselves" = "Os separadores organizam-se sozinhos";
@@ -362,7 +362,7 @@
 "Search from anywhere" = "Pesquise a partir de qualquer lugar";
 "Swipe up on the bar or tap the %@" = "Deslize para cima na barra ou toque em %@";
 "Pin your favorite sites for quick access" = "Fixe os seus sites favoritos para um acesso rápido";
-"Tap the %@ to create a shortcut" = "Toque em %@ para criar um atalho";
+"Tap the %@ to pin the page" = "Toque em %@ para fixar a página";
 "Ask about the page out loud" = "Pergunte sobre a página em voz alta";
 "Hold the %@ and speak" = "Mantenha %@ premido e fale";
 "Close a tab with a swipe" = "Feche um separador deslizando";
@@ -451,3 +451,5 @@
 "Unpin from Space" = "Soltar do espaço";
 "OpenArc doesn’t store passwords. The password manager on this device keeps them." = "O OpenArc não guarda palavras-passe. São guardadas pelo gestor de palavras-passe deste dispositivo.";
 "Signs you out of websites." = "Termina as suas sessões nos sites.";
+"AI" = "IA";
+"TIP %1$@/%2$@" = "SUGESTÃO %1$@/%2$@";

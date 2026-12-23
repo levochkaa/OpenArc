@@ -334,7 +334,7 @@
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "Το OpenArc τα αποκλείει σε κάθε ιστότοπο. Μπορείτε να επιτρέψετε κάποιο ξανά για έναν ιστότοπο από το μενού του.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Σύρετε τη γραμμή στο κάτω μέρος για εναλλαγή καρτελών ή πατήστε την για αναζήτηση.";
 "Swipe the bar" = "Σύρετε τη γραμμή";
-"Sideways to step through your tabs, up to bring back the last one." = "Στο πλάι για να περάσετε από καρτέλα σε καρτέλα, προς τα επάνω για να επαναφέρετε την τελευταία.";
+"Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Στο πλάι για να περάσετε από καρτέλα σε καρτέλα, προς τα επάνω από τη στοίβα καρτελών για να επιστρέψετε στην προηγούμενη.";
 "Your Spaces come along" = "Οι χώροι σας έρχονται μαζί σας";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Συνδεθείτε με τον λογαριασμό σας OpenArc και οι χώροι και οι καρφιτσωμένες καρτέλες του υπολογιστή σας θα είναι εδώ.";
 "Tabs tidy themselves" = "Οι καρτέλες τακτοποιούνται μόνες τους";
@@ -362,7 +362,7 @@
 "Search from anywhere" = "Αναζήτηση από οπουδήποτε";
 "Swipe up on the bar or tap the %@" = "Σύρετε προς τα επάνω στη γραμμή ή πατήστε το %@";
 "Pin your favorite sites for quick access" = "Καρφιτσώστε τους αγαπημένους σας ιστοτόπους για γρήγορη πρόσβαση";
-"Tap the %@ to create a shortcut" = "Πατήστε το %@ για να δημιουργήσετε μια συντόμευση";
+"Tap the %@ to pin the page" = "Πατήστε το %@ για να καρφιτσώσετε τη σελίδα";
 "Ask about the page out loud" = "Ρωτήστε για τη σελίδα με τη φωνή σας";
 "Hold the %@ and speak" = "Κρατήστε πατημένο το %@ και μιλήστε";
 "Close a tab with a swipe" = "Κλείστε μια καρτέλα με ένα σύρσιμο";
@@ -451,3 +451,5 @@
 "Unpin from Space" = "Ξεκαρφίτσωμα από τον χώρο";
 "OpenArc doesn’t store passwords. The password manager on this device keeps them." = "Το OpenArc δεν αποθηκεύει κωδικούς πρόσβασης. Τους φυλάσσει η διαχείριση κωδικών πρόσβασης αυτής της συσκευής.";
 "Signs you out of websites." = "Σας αποσυνδέει από τους ιστοτόπους.";
+"AI" = "AI";
+"TIP %1$@/%2$@" = "ΣΥΜΒΟΥΛΗ %1$@/%2$@";

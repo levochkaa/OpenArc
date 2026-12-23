@@ -77,7 +77,7 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
                 push(SiteSearchScreen(context, shell))
             }
         }
-        section("ai", header = "AI") {
+        section("ai", header = context.getString(R.string.oa_ai)) {
             page("aiSearch", R.string.oa_browser_settings_ai_search_provider, "text.bubble.fill", palette.indigo, AiSearch.current(settings).title(context)) {
                 push(SearchChoices.aiProviders(context, shell))
             }

@@ -75,7 +75,7 @@ class SiteSettingsScreen(context: Context, private val shell: Shell) : SettingsL
                 )
             }
         }
-        section("permissions", footer = context.getString(R.string.oa_browser_settings_site_permissions_detail)) {
+        section("permissions", footer = context.getString(R.string.oa_sites_remember_your_answer_tap_one_to_change_it)) {
             val saved = engine.permissions(origin)
             for (permission in PagePermission.entries) {
                 val look = look(permission, palette) ?: continue

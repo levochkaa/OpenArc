@@ -334,7 +334,7 @@
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc menyekat semua ini pada setiap tapak. Benarkan semula mana-mana satu untuk sesuatu tapak daripada menunya.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Leret bar di bahagian bawah untuk menukar tab atau ketik untuk mencari.";
 "Swipe the bar" = "Leret bar";
-"Sideways to step through your tabs, up to bring back the last one." = "Ke sisi untuk beralih antara tab anda, ke atas untuk mengembalikan tab terakhir.";
+"Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Ke sisi untuk beralih antara tab anda, ke atas dari timbunan tab untuk kembali ke tab sebelumnya.";
 "Your Spaces come along" = "Ruang anda turut serta";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Log masuk dengan akaun OpenArc anda, dan Ruang serta tab yang disematkan daripada komputer anda akan ada di sini.";
 "Tabs tidy themselves" = "Tab mengemas sendiri";
@@ -362,7 +362,7 @@
 "Search from anywhere" = "Cari dari mana-mana sahaja";
 "Swipe up on the bar or tap the %@" = "Leret ke atas pada bar atau ketik %@";
 "Pin your favorite sites for quick access" = "Sematkan tapak kegemaran anda untuk akses pantas";
-"Tap the %@ to create a shortcut" = "Ketik %@ untuk membuat pintasan";
+"Tap the %@ to pin the page" = "Ketik %@ untuk menyemat halaman";
 "Ask about the page out loud" = "Tanya tentang halaman dengan suara";
 "Hold the %@ and speak" = "Tahan %@ dan bercakap";
 "Close a tab with a swipe" = "Tutup tab dengan meleret";
@@ -451,3 +451,5 @@
 "Unpin from Space" = "Nyahsemat daripada Ruang";
 "OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc tidak menyimpan kata laluan. Pengurus kata laluan pada peranti ini yang menyimpannya.";
 "Signs you out of websites." = "Anda akan dilog keluar daripada tapak web.";
+"AI" = "AI";
+"TIP %1$@/%2$@" = "PETUA %1$@/%2$@";

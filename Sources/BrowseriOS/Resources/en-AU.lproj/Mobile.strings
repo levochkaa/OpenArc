@@ -334,7 +334,7 @@
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc blocks these on every site. Allow one back for a site from its menu.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Swipe the bar at the bottom to switch tabs, or tap it to search.";
 "Swipe the bar" = "Swipe the bar";
-"Sideways to step through your tabs, up to bring back the last one." = "Sideways to step through your tabs, up to bring back the last one.";
+"Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Sideways to step through your tabs, up from the tab stack to go back to the previous one.";
 "Your Spaces come along" = "Your Spaces come along";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here.";
 "Tabs tidy themselves" = "Tabs tidy themselves";
@@ -362,7 +362,7 @@
 "Search from anywhere" = "Search from anywhere";
 "Swipe up on the bar or tap the %@" = "Swipe up on the bar or tap the %@";
 "Pin your favorite sites for quick access" = "Pin your favourite sites for quick access";
-"Tap the %@ to create a shortcut" = "Tap the %@ to create a shortcut";
+"Tap the %@ to pin the page" = "Tap the %@ to pin the page";
 "Ask about the page out loud" = "Ask about the page out loud";
 "Hold the %@ and speak" = "Hold the %@ and speak";
 "Close a tab with a swipe" = "Close a tab with a swipe";
@@ -451,3 +451,5 @@
 "Unpin from Space" = "Unpin from Space";
 "OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc doesn’t store passwords. The password manager on this device keeps them.";
 "Signs you out of websites." = "Signs you out of websites.";
+"AI" = "AI";
+"TIP %1$@/%2$@" = "TIP %1$@/%2$@";

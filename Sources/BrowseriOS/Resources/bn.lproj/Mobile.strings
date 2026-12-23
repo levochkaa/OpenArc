@@ -334,7 +334,7 @@
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc প্রতিটি সাইটে এগুলি ব্লক করে। কোনো সাইটের জন্য কোনোটির অনুমতি দিতে চাইলে সাইটের মেনু ব্যবহার করুন।";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "ট্যাব বদলাতে নীচের বারটি সোয়াইপ করুন, অথবা অনুসন্ধান করতে ট্যাপ করুন।";
 "Swipe the bar" = "বারটি সোয়াইপ করুন";
-"Sideways to step through your tabs, up to bring back the last one." = "এক ট্যাব থেকে অন্য ট্যাবে যেতে পাশের দিকে, শেষ ট্যাবটি ফিরিয়ে আনতে উপরের দিকে।";
+"Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "এক ট্যাব থেকে অন্য ট্যাবে যেতে পাশের দিকে, আগের ট্যাবে ফিরতে ট্যাবের স্তূপ থেকে উপরের দিকে।";
 "Your Spaces come along" = "আপনার স্পেসও সঙ্গে আসে";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "আপনার OpenArc অ্যাকাউন্ট দিয়ে সাইন ইন করলেই আপনার কম্পিউটারের স্পেস ও পিন করা ট্যাব এখানে চলে আসবে।";
 "Tabs tidy themselves" = "ট্যাব নিজে থেকেই গুছিয়ে যায়";
@@ -362,7 +362,7 @@
 "Search from anywhere" = "যেকোনো জায়গা থেকে অনুসন্ধান করুন";
 "Swipe up on the bar or tap the %@" = "বারে উপরের দিকে সোয়াইপ করুন বা %@-এ ট্যাপ করুন";
 "Pin your favorite sites for quick access" = "দ্রুত অ্যাক্সেসের জন্য আপনার প্রিয় সাইটগুলি পিন করুন";
-"Tap the %@ to create a shortcut" = "শর্টকাট তৈরি করতে %@-এ ট্যাপ করুন";
+"Tap the %@ to pin the page" = "পৃষ্ঠাটি পিন করতে %@-এ ট্যাপ করুন";
 "Ask about the page out loud" = "পৃষ্ঠাটি সম্পর্কে মুখে বলে জিজ্ঞাসা করুন";
 "Hold the %@ and speak" = "%@ ধরে রেখে কথা বলুন";
 "Close a tab with a swipe" = "সোয়াইপ করে ট্যাব বন্ধ করুন";
@@ -451,3 +451,5 @@
 "Unpin from Space" = "স্পেস থেকে আনপিন করুন";
 "OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc পাসওয়ার্ড সংরক্ষণ করে না। এই ডিভাইসের পাসওয়ার্ড ম্যানেজার সেগুলি রাখে।";
 "Signs you out of websites." = "আপনি ওয়েবসাইটগুলি থেকে সাইন আউট হয়ে যাবেন।";
+"AI" = "AI";
+"TIP %1$@/%2$@" = "টিপ %1$@/%2$@";
