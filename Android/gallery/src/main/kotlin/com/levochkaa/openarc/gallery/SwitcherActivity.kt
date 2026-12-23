@@ -61,7 +61,7 @@ class SwitcherActivity : ComponentActivity(), SwitcherStage {
             window.chrome.addView(bar, frame(MATCH, WRAP, Gravity.BOTTOM))
             window.chrome.addView(flights, frame())
             window.onEdges(bar) {
-                bar.layoutParams = bar.layoutParams.apply { height = BarView.height(it.bars.bottom / dp(1f), false).toInt().let(::dp) }
+                bar.layoutParams = bar.layoutParams.apply { height = BarView.height(it.bars.bottom / dp(1f), it.gestures.bottom / dp(1f), false).toInt().let(::dp) }
                 bar.sideInsets = it.bars.left to it.bars.right
             }
             bar.tabStack.setOnClickListener { open() }

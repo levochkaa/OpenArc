@@ -321,9 +321,14 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         const val ROUND_SIDE = 34f
         private const val TARGET = 48
 
-        /** Room for the controls and the system's navigation, or only the navigation's strip, in dp. */
-        fun height(bottom: Float, isCollapsed: Boolean): Float =
-            if (isCollapsed) max(bottom, 12f) else CONTROL_TOP + CONTROL_HEIGHT + if (bottom > BUTTONS) bottom else max(bottom - 10, 12f)
+        /**
+         * Room for the controls and the system's navigation, or only the navigation's strip, in dp. The controls stand
+         * above [gestures]: a swipe up from them there would go home.
+         */
+        fun height(bottom: Float, gestures: Float, isCollapsed: Boolean): Float = when {
+            isCollapsed -> max(bottom, 12f)
+            else -> CONTROL_TOP + CONTROL_HEIGHT + max(if (bottom > BUTTONS) bottom else max(bottom - 10, 12f), gestures)
+        }
     }
 }
 

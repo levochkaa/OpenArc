@@ -1,5 +1,6 @@
 package com.levochkaa.openarc.ui.kit
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Rect
@@ -17,6 +18,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.levochkaa.openarc.ui.R
+import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -27,7 +29,7 @@ import kotlinx.coroutines.launch
 data class WindowEdges(
     /** Bars and the cutout. */
     val bars: Insets = Insets.NONE,
-    /** Where the system's own gestures start. */
+    /** Where a finger that comes down is the system's, whatever is there: the way home at the bottom. */
     val gestures: Insets = Insets.NONE,
     /** The keyboard's height from the window's bottom edge; it follows its animation. */
     val keyboard: Int = 0,
@@ -176,11 +178,22 @@ class WindowView(
         val bars = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
         set(edges.copy(
             bars = insets.getInsets(bars),
-            gestures = insets.getInsets(WindowInsetsCompat.Type.systemGestures()),
+            gestures = insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures()).let {
+                Insets.of(it.left, it.top, it.right, max(it.bottom, homeGesture()))
+            },
             // The end state arrives before the animation starts, and the animation reports each step after.
             keyboard = keyboard
                 ?: if (keyboardAnimations > 0) edges.keyboard else insets.getInsets(WindowInsetsCompat.Type.ime()).bottom,
         ))
+    }
+
+    /** How high the way home starts. A phone that hides its line at the bottom counts no room for the gesture. */
+    @SuppressLint("DiscouragedApi", "InternalInsetResource")
+    private fun homeGesture(): Int {
+        val mode = resources.getIdentifier("config_navBarInteractionMode", "integer", "android")
+        val height = resources.getIdentifier("navigation_bar_gesture_height", "dimen", "android")
+        val isOn = mode != 0 && height != 0 && resources.getInteger(mode) == 2
+        return if (isOn) resources.getDimensionPixelSize(height) else 0
     }
 
     private fun set(new: WindowEdges) {

@@ -580,7 +580,8 @@ class BrowserWindow(
     private fun edgesChanged(edges: WindowEdges) {
         val density = view.resources.displayMetrics.density
         val bottom = edges.bars.bottom / density
-        val height = (BarView.height(bottom, isCollapsed = false) * density).roundToInt()
+        val gestures = edges.gestures.bottom / density
+        val height = (BarView.height(bottom, gestures, isCollapsed = false) * density).roundToInt()
         if (height != barHeight) {
             barHeight = height
             bar.layoutParams = frame(height = height, gravity = Gravity.BOTTOM)
@@ -588,7 +589,7 @@ class BrowserWindow(
         }
         bar.sideInsets = edges.bars.left to edges.bars.right
         val page = pageInsets(edges)
-        val collapsed = (BarView.height(bottom, isCollapsed = true) * density).roundToInt()
+        val collapsed = (BarView.height(bottom, gestures, isCollapsed = true) * density).roundToInt()
         workspace.engine.setInsetRange(page.copy(bottom = collapsed), page.copy(bottom = height))
         motion.setHeights(height, collapsed)
         find.translationY = -edges.keyboard.toFloat()

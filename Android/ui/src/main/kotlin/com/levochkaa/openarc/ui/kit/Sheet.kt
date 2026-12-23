@@ -14,6 +14,7 @@ import android.view.ViewConfiguration
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.NestedScrollingParent3
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
@@ -103,6 +104,11 @@ class Sheet(
     private val pages = FrameLayout(context)
     private val bar = SheetBar(root.context, root.background)
     private val grabber = View(root.context).apply { themed { background = rounded(it.tertiaryLabel, dp(2.5f)) } }
+
+    /** Under the system's three buttons: rows that scroll there would run into them. */
+    private val footer = View(root.context).apply {
+        themed { setBackgroundColor(ColorUtils.setAlphaComponent(root.background ?: it.groupedBackground, 235)) }
+    }
     override var isClosing = false
         private set
     private var isShown = false
@@ -122,6 +128,7 @@ class Sheet(
         addView(dim, frame())
         addView(card, frame())
         card.addView(pages, frame())
+        card.addView(footer, frame(height = 0, gravity = Gravity.BOTTOM))
         card.addView(bar, frame(height = WRAP, gravity = Gravity.TOP))
         card.addView(grabber, frame(dp(36), dp(5), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(5) })
         dim.setOnClickListener { requestClose() }
@@ -186,6 +193,9 @@ class Sheet(
                 screen.view.setPadding(screen.view.paddingLeft, bar.contentHeight, screen.view.paddingRight, bottom)
             }
         }
+        // The line of the gesture way home is thinner and lies over everything.
+        val hasButtons = !asCard && edges.bars.bottom > dp(34)
+        footer.layoutParams.height = if (hasButtons) edges.bars.bottom else 0
         card.measure(exactly(cardWidth), exactly(cardHeight))
     }
 
@@ -207,6 +217,7 @@ class Sheet(
 
     private fun place(offset: Float) {
         card.translationY = offset
+        footer.translationY = -offset
         if (closedOffset > 0) dim.alpha = 0.32f * (1 - (offset / closedOffset).coerceIn(0f, 1f))
     }
 
