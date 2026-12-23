@@ -1,16 +1,17 @@
 diff --git a/chrome/browser/chrome_browser_field_trials.cc b/chrome/browser/chrome_browser_field_trials.cc
-index 5b93ba44..91111c44 100644
+index 5b93ba44..4afe04c2 100644
 --- a/chrome/browser/chrome_browser_field_trials.cc
 +++ b/chrome/browser/chrome_browser_field_trials.cc
-@@ -44,6 +44,7 @@
+@@ -44,6 +44,8 @@
  #include "chrome/browser/media/webrtc/desktop_media_picker.h"
  #include "chrome/common/chrome_features.h"
  #include "components/autofill/core/common/autofill_features.h"
++#include "components/content_settings/core/common/features.h"
 +#include "components/security_interstitials/core/features.h"
  #include "content/common/features.h"
  #include "content/public/common/content_features.h"
  #include "gpu/config/gpu_finch_features.h"
-@@ -153,7 +154,26 @@
+@@ -153,7 +155,29 @@
    variations::FeatureOverrides feature_overrides(*feature_list);
  
  #if BUILDFLAG(IS_ANDROID)
@@ -26,6 +27,9 @@ index 5b93ba44..91111c44 100644
 +  // a renderer (frozen-tab-contents.patch).
 +  feature_overrides.EnableFeature(features::kWebContentsDiscard);
 +  feature_overrides.EnableFeature(chrome::android::kLoadAllTabsAtStartup);
++  // Adaptive Dark Mode; Chrome turns it on for its phones from its server.
++  feature_overrides.EnableFeature(
++      content_settings::kDarkenWebsitesCheckboxInThemesSetting);
 +  // What Chrome for phones has by default: pages stop in the background, and
 +  // their console stays out of the system log.
 +  feature_overrides.EnableFeature(blink::features::kStopInBackground);
