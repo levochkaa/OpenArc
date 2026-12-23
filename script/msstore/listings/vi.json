@@ -1,16 +1,16 @@
 {
-  "description": "OpenArc là trình duyệt mã nguồn mở miễn phí, xếp các tab vào thanh bên và sắp xếp chúng theo từng Không gian. OpenArc chạy trên nền Chromium, không có quảng cáo, không phân tích hành vi sử dụng và không gửi báo cáo sự cố.\n\nKHÔNG GIAN\nCông việc, du lịch và mọi thứ khác nằm gọn trong một cửa sổ. Mỗi Không gian có tab được ghim, thư mục và màu sắc riêng, và có thể dùng hồ sơ riêng.\n\nTHANH BÊN LUÔN GỌN GÀNG\nGhim những trang web bạn hay quay lại và nhóm chúng vào thư mục. Các tab bạn mở trong ngày nằm ở bên dưới, chỉ cần nhấp vào Xóa là dọn xong. Hãy ẩn thanh bên khi bạn muốn trang web chiếm trọn cửa sổ.\n\nTHANH LỆNH\nNhấn Ctrl+T rồi nhập nội dung cần tìm. OpenArc tìm trong các tab đang mở, lịch sử, dấu trang và lệnh, đồng thời gợi ý tìm kiếm trên web bằng công cụ tìm kiếm bạn chọn.\n\nCHẾ ĐỘ XEM TÁCH\nĐặt tối đa bốn trang cạnh nhau hoặc xếp chồng theo chiều dọc, và giữ cả nhóm trong một tab.\n\nPEEK\nGiữ Shift và nhấp vào liên kết để mở liên kết trong một thẻ nổi trên trang. Nhấn Escape để đóng hoặc giữ lại thành một tab.\n\nTRÌNH CHẶN TÍCH HỢP\nTrình chặn được bật sẵn và hoạt động ngay trên PC của bạn. Tính năng này chặn quảng cáo và trình theo dõi, đồng thời ẩn biểu ngữ cookie. Bạn có thể tắt từng danh sách hoặc ngừng chặn trên một trang web cụ thể.\n\nBOOST VÀ TIỆN ÍCH MỞ RỘNG\nĐổi màu sắc và phông chữ của một trang web, lần sau bạn ghé lại, trang vẫn giữ nguyên diện mạo đó. Nếu muốn tùy chỉnh sâu hơn, hãy thêm CSS hoặc JavaScript của riêng bạn. OpenArc cũng chạy được tiện ích mở rộng web.\n\nHÌNH TRONG HÌNH\nKhi bạn rời khỏi tab đang phát video, video sẽ chuyển sang một cửa sổ nhỏ. Quay lại tab đó để đưa video về chỗ cũ.\n\nĐỒNG BỘ HÓA TÙY CHỌN\nĐăng nhập để đồng bộ hóa Không gian, tab và Boost với OpenArc trên các thiết bị khác của bạn. Lịch sử, mật khẩu, cookie và dữ liệu trang web không bao giờ được đồng bộ hóa. Nếu không có tài khoản, mọi thứ chỉ nằm trên PC của bạn.\n\nCHO NHÀ PHÁT TRIỂN VÀ TÁC NHÂN AI\nLệnh openarc điều khiển trình duyệt từ cửa sổ dòng lệnh, nhờ đó các tập lệnh và tác nhân lập trình có thể mở trang, đọc nội dung và điền biểu mẫu trong các tab nền riêng. OpenArc luôn hỏi bạn trước khi cho phép một chương trình mới truy cập.\n\nMÃ NGUỒN MỞ\nMã nguồn được phát hành theo Giấy phép MIT. Xem mã nguồn và tham gia đóng góp tại openarcbrowser.app.",
+  "description": "OpenArc là trình duyệt mã nguồn mở miễn phí, xếp các tab vào thanh bên và sắp xếp chúng theo từng Không gian. OpenArc chạy trên nền Chromium, không có quảng cáo, không phân tích hành vi sử dụng và không gửi báo cáo sự cố.\n\nKHÔNG GIAN\nCông việc, du lịch và mọi thứ khác nằm gọn trong một cửa sổ. Mỗi Không gian có tab đã ghim, thư mục và màu sắc riêng, và có thể dùng hồ sơ riêng.\n\nTHANH BÊN LUÔN GỌN GÀNG\nGhim những trang web bạn hay quay lại và nhóm chúng vào thư mục. Các tab bạn mở trong ngày nằm ở bên dưới, chỉ cần nhấp vào Xóa là dọn xong. Hãy ẩn thanh bên khi bạn muốn trang web chiếm trọn cửa sổ.\n\nTHANH LỆNH\nNhấn Ctrl+T rồi nhập nội dung cần tìm. OpenArc tìm trong các tab đang mở, lịch sử, dấu trang và lệnh, đồng thời gợi ý tìm kiếm trên web bằng công cụ tìm kiếm bạn chọn.\n\nCHIA MÀN HÌNH\nĐặt tối đa bốn trang cạnh nhau hoặc xếp chồng theo chiều dọc, và giữ cả nhóm trong một tab.\n\nPEEK\nGiữ Shift và nhấp vào liên kết để mở liên kết trong một thẻ nổi trên trang. Nhấn Escape để đóng hoặc giữ lại thành một tab.\n\nTRÌNH CHẶN TÍCH HỢP\nTrình chặn được bật sẵn và hoạt động ngay trên PC của bạn. Tính năng này chặn quảng cáo và trình theo dõi, đồng thời ẩn biểu ngữ cookie. Bạn có thể tắt từng danh sách hoặc ngừng chặn trên một trang web cụ thể.\n\nBOOST VÀ TIỆN ÍCH MỞ RỘNG\nĐổi màu sắc và phông chữ của một trang web, lần sau bạn ghé lại, trang vẫn giữ nguyên diện mạo đó. Nếu muốn tùy chỉnh sâu hơn, hãy thêm CSS hoặc JavaScript của riêng bạn. OpenArc cũng chạy được tiện ích mở rộng web.\n\nHÌNH TRONG HÌNH\nKhi bạn rời khỏi tab đang phát video, video sẽ chuyển sang một cửa sổ nhỏ. Quay lại tab đó để đưa video về chỗ cũ.\n\nĐỒNG BỘ HÓA TÙY CHỌN\nĐăng nhập để đồng bộ hóa Không gian, tab và Boost với OpenArc trên các thiết bị khác của bạn. Lịch sử, mật khẩu, cookie và dữ liệu trang web không bao giờ được đồng bộ hóa. Nếu không có tài khoản, mọi thứ chỉ nằm trên PC của bạn.\n\nCHO NHÀ PHÁT TRIỂN VÀ TÁC NHÂN AI\nLệnh openarc điều khiển trình duyệt từ cửa sổ dòng lệnh, nhờ đó các tập lệnh và tác nhân lập trình có thể mở trang, đọc nội dung và điền biểu mẫu trong các tab nền riêng. OpenArc luôn hỏi bạn trước khi cho phép một chương trình mới truy cập.\n\nMÃ NGUỒN MỞ\nMã nguồn được phát hành theo Giấy phép MIT. Xem mã nguồn và tham gia đóng góp tại openarcbrowser.app.",
   "shortDescription": "Trình duyệt mã nguồn mở miễn phí với các tab nằm ở thanh bên. Sắp xếp tab theo Không gian, tìm mọi thứ bằng Ctrl+T, đọc hai trang cạnh nhau, chặn quảng cáo và trình theo dõi. Không quảng cáo, không phân tích hành vi sử dụng.",
   "features": [
-    "Không gian có tab được ghim, thư mục và màu sắc riêng",
+    "Không gian có tab đã ghim, thư mục và màu sắc riêng",
     "Tab, mục yêu thích và thư mục trong thanh bên có thể ẩn đi",
     "Thanh lệnh: nhấn Ctrl+T để tìm tab, lịch sử, dấu trang và lệnh",
-    "Chế độ xem tách với tối đa bốn trang",
+    "Chia màn hình với tối đa bốn trang",
     "Peek: giữ Shift và nhấp để mở liên kết trong một thẻ nổi trên trang",
     "Trình chặn tích hợp cho quảng cáo, trình theo dõi và biểu ngữ cookie",
     "Boost: thay đổi màu sắc, phông chữ, CSS và JavaScript của trang web",
     "Tiện ích mở rộng web",
-    "Hình trong Hình khi bạn rời khỏi video đang phát",
+    "Hình trong hình khi bạn rời khỏi video đang phát",
     "Đồng bộ hóa Không gian, tab và Boost nếu bạn muốn",
     "Dòng lệnh cho tập lệnh và tác nhân AI",
     "Mã nguồn mở theo Giấy phép MIT, không quảng cáo, không phân tích hành vi sử dụng"
@@ -29,12 +29,12 @@
     {
       "file": "spaces",
       "title": "Mỗi phần cuộc sống, một Không gian",
-      "detail": "Mục yêu thích, tab được ghim và thư mục luôn ở thanh bên"
+      "detail": "Mục yêu thích, tab đã ghim và thư mục luôn ở thanh bên"
     },
     {
       "file": "split",
       "title": "Hai trang, cạnh nhau",
-      "detail": "Chế độ xem tách đặt tối đa bốn trang trong một tab"
+      "detail": "Chia màn hình đặt tối đa bốn trang trong một tab"
     },
     {
       "file": "command",
