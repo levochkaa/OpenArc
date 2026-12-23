@@ -26,7 +26,7 @@ Tri1 403x893, Tri2 819x893, Tri3 1274x893, TabP 800x1280, TabL 1280x800, Top 412
 | Page's alert and prompt | A F | A F | A F | A F | A F | A F | A F | A F | A F | A F | A F | A F | A F | A F | A F | A | A | keys and focus stay in the question; two answers share a line only where both fit |
 | Tabs: cards | A G | A G | A G | A G | A G | A G | A G | A G | G | G | G | G | A G | A G | A G | A | A |  |
 | Tabs: grid | G | G | G | G | G | G | G F | G | A G | A G | A G | A G | G | G | G | n2 | n2 | a side camera narrowed a wide window |
-| Spaces | G | G | G | G | G | G | G F | G | G F | G F | G F | G F | G | G | G | A | A | sheet order for TalkBack; a rail of Spaces on a wide window |
+| Spaces | G | G | G | G | G | G | G F | G | G F | G F | G F | G F | G | G | G | A | A | sheet order for TalkBack; a rail of Spaces on a phone that unfolds like a passport |
 | Archive | G | G | G | G | G | G | G | G | G | G | G | G | G | G | G | A | A | date and Restore Tab spoken |
 | Account | G | G | G | G | G | G | G | G | G | G | G | G | G | G | G | A F | n2 | buttons lost their color on a resize; the keyboard hid the address |
 | Settings | G | G | G | G | G | G | G | G | G | G | G | G | G | G | G | A | A | title before the value |

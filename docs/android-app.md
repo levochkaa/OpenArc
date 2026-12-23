@@ -31,6 +31,9 @@ reads itself: the manifest, themes, strings, vector icons, and the widget's `Rem
 - `ui/kit` holds what screens share. Look there before writing a control:
   `Units` (dp, sp), `Spring` and `SpringValue` (iOS spring terms), `animate` and `Curves`, `PressFeedback`, `Haptics`,
   `Glass` (every translucent surface), `Sheet`, `ListScreen`, `Menus`, `Alerts`, `Icons`.
+- Glass is blur, a tint and light from above on the edge. From Android 13 a floating pane also bends what is behind its
+  rounded rim (`GlassLens`), over a weak blur that leaves shapes to bend; Android 12 has the blur alone, and older ones a
+  small blurred picture.
 - iOS points are dp, one to one. Timings and curves are the iOS ones.
 - Geometry comes from the window's size, insets and hinge. No check of a model, maker or "is tablet".
 - Configuration changes do not recreate the activity: views take the new size in `onSizeChanged` and `onConfigurationChanged`.

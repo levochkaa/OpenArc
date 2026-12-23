@@ -63,6 +63,10 @@ Things to know when changing it:
 - A full screen video draws with its page: Chrome's window for it lies under a hole in the page, which a `TextureView`
   cannot have (`OverlayFullscreenVideo` is off). Protected video therefore plays only in the quality a site gives
   software decoding.
+- The whole app is what gets small when a video goes on outside it (`MiniPlayer`), so the video first has to fill the
+  page. Chrome does that for one in full screen; for one in its place on the page `PageBridge.showVideoAlone` puts it in
+  full screen, in whatever frame it is, and takes it back when the window is large again. From Android 13 the system
+  makes the window small by itself once told that it may; before, the app asks for it as the person leaves.
 - The bottom bar is Chromium's own "bottom controls" (`ChromiumPageEngine.placeControls`): it sizes `svh` and `lvh`, holds
   up what a site fixes to the bottom, and ends the page above the bar. `bar-over-page.patch` still draws the page behind it.
 - The pages' view keeps its size under the keyboard, so the keyboard counts as Chrome's strip above the keyboard would
