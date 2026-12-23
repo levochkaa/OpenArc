@@ -13,8 +13,8 @@ import com.levochkaa.openarc.ui.kit.window
 import kotlin.math.max
 
 /**
- * The Spaces sheet's pages with the glass strip floating over their end, or standing as a rail at their side where the
- * window is large both ways and the sheet is wide. The pages fill the view and scroll under the bars; [setInsets] tells
+ * The Spaces sheet's pages with the glass strip floating over their end, or standing as a rail at their side on a phone
+ * that unfolds like a passport ([com.levochkaa.openarc.ui.kit.isPassportShaped]). The pages fill the view and scroll under the bars; [setInsets] tells
  * them what is covered.
  */
 @SuppressLint("ViewConstructor")
@@ -66,7 +66,7 @@ internal class SpacesLayout(
         val width = MeasureSpec.getSize(widthSpec)
         val height = MeasureSpec.getSize(heightSpec)
         setMeasuredDimension(width, height)
-        val isRail = context.window.isRoomy && width >= dp(480)
+        val isRail = context.window.isPassport && width >= dp(480)
         if (isRail != strip.isRail) {
             strip.isRail = isRail
             updateInsets()

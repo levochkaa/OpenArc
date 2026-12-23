@@ -2,8 +2,10 @@ package com.levochkaa.openarc.ui.kit
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Rect
+import android.os.Build
 import android.view.KeyEvent
 import android.view.View
 import android.widget.EditText
@@ -19,7 +21,6 @@ import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.levochkaa.openarc.ui.R
 import kotlin.math.max
-import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -311,18 +312,29 @@ class WindowView(
         refreshTheme()
     }
 
-    /** Large both ways, as on an unfolded phone or a tablet. Known before the children measure themselves. */
-    var isRoomy = false
+    /** An unfolded phone that opens wider than tall. Known before the children measure themselves. */
+    var isPassport = false
         private set
 
+    private val hasHinge = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+        context.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
+
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-        isRoomy = min(MeasureSpec.getSize(widthSpec), MeasureSpec.getSize(heightSpec)) >= dp(600)
+        val density = resources.displayMetrics.density
+        isPassport = hasHinge &&
+            isPassportShaped(MeasureSpec.getSize(widthSpec) / density, MeasureSpec.getSize(heightSpec) / density)
         super.onMeasure(widthSpec, heightSpec)
     }
 
     /** A window this wide shows sheets as cards in its middle, whatever the device is. */
     val isWide: Boolean get() = width >= dp(600)
 }
+
+/**
+ * In dp: the shape of a phone that unfolds like a passport. A tablet, a phone that unfolds into a square or a tall page,
+ * and a phone that unfolds twice, as large as a tablet, are not.
+ */
+internal fun isPassportShaped(width: Float, height: Float) = height in 480f..760f && width / height in 1.25f..1.6f
 
 val Context.window: WindowView
     get() = activity.window.decorView.getTag(R.id.kit_window) as WindowView

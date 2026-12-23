@@ -7,6 +7,7 @@ import androidx.core.graphics.Insets
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.settings.AppLanguage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,6 +18,15 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 class WindowTest {
     private val bars = Insets.of(0, 40, 0, 20)
+
+    @Test
+    fun onlyAPhoneThatUnfoldsLikeAPassportHasARail() {
+        assertTrue(isPassportShaped(840f, 600f))
+        assertFalse("A square one", isPassportShaped(820f, 740f))
+        assertFalse("On its side", isPassportShaped(600f, 840f))
+        assertFalse("As large as a tablet", isPassportShaped(1120f, 820f))
+        assertFalse("Folded", isPassportShaped(840f, 380f))
+    }
 
     @Test
     fun cardsAndMenusKeepToOneSideOfAFold() {
