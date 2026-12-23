@@ -15,6 +15,7 @@ import com.levochkaa.openarc.engine.WebsiteDataKind
 import com.levochkaa.openarc.engine.page.BlockerRules
 import com.levochkaa.openarc.engine.page.PageScripts
 import com.levochkaa.openarc.engine.page.PageTexts
+import org.chromium.base.Callback
 import org.chromium.chrome.browser.browsing_data.BrowsingDataBridge
 import org.chromium.chrome.browser.browsing_data.BrowsingDataType
 import org.chromium.chrome.browser.browsing_data.TimePeriod
@@ -32,6 +33,7 @@ import org.chromium.components.browser_ui.site_settings.WebsitePreferenceBridge
 import org.chromium.components.content_settings.ContentSetting
 import org.chromium.components.content_settings.ContentSettingsType
 import org.chromium.components.user_prefs.UserPrefs
+import org.chromium.components.webauthn.cred_man.CredManHelper
 import org.chromium.url.GURL
 import uniffi.openarc_core.coreWebExtensionChromiumVersion
 
@@ -69,6 +71,7 @@ class ChromiumEngine(context: Context, internal val texts: PageTexts) : BrowserE
         UserPrefs.get(profile).let { prefs -> CHROME_OFFERS.forEach { prefs.setBoolean(it, false) } }
         ContentBlockingBridge.setFilter(RequestFilter.address())
         PageQuestionHosts.install(this)
+        CredManHelper.sRefusalListener = Callback { contents -> pageEngines.forEach { it.onPasskeyRefused(contents) } }
         waiting?.also { waiting = null }?.forEach { it(profile) }
     }
 

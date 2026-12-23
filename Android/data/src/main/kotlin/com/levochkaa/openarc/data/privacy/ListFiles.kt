@@ -37,7 +37,8 @@ internal class ListFiles(
     private val extraUrl: (ExtraList) -> String = ExtraList::url,
 ) {
     private val folder = File(context.noBackupFilesDir, "filter-lists")
-    private val adultFile = File(context.cacheDir, "openarc-private-domains.txt")
+    /** Not in the cache, which the system empties: without the list the sites it names would open in ordinary tabs. */
+    private val adultFile = File(folder, "extra-${ExtraList.ADULT.key}.txt")
 
     /** The app's copies change with the app alone. */
     private val appVersion by lazy {
@@ -69,12 +70,16 @@ internal class ListFiles(
     fun has(list: ExtraList): Boolean = file(list).exists()
 
     fun adultHosts(): HostSet? = try {
+        if (!adultFile.exists()) {
+            folder.mkdirs()
+            File(context.cacheDir, "openarc-private-domains.txt").renameTo(adultFile)
+        }
         HostSet(HostsFile.hosts(adultFile.readBytes())).takeIf { !it.isEmpty }
     } catch (_: IOException) {
         null
     }
 
-    private fun file(list: ExtraList) = if (list == ExtraList.ADULT) adultFile else File(folder, "extra-${list.key}.txt")
+    private fun file(list: ExtraList) = File(folder, "extra-${list.key}.txt")
 
     /** Throws [IOException] when the server gives no list; the last download stays. */
     fun download(list: ExtraList) {

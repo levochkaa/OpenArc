@@ -51,6 +51,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
 
     val isOpen: Boolean get() = surface != null
     val isUp: Boolean get() = surface != null && !isClosing
+    val isPrivateSearch: Boolean get() = isUp && window.mode == BrowserWindow.Mode.SEARCH && search.isPrivate
     val isSearchingInNewTab: Boolean get() = isUp && window.mode == BrowserWindow.Mode.SEARCH && !replacesPage
 
     /** The top edge of what stands at the window's bottom, for a toast. */
@@ -470,6 +471,8 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         closeForPage()
         window.workspace.openSearchCandidate(id)
     }
+
+    override fun onIncognito() = window.updateRecents()
 
     override fun startChat(question: String) = AiSetup.whenChatReady(window.activity, window) {
         closeForPage()

@@ -37,6 +37,9 @@ interface SearchHost {
     fun openCandidate(id: String)
 
     fun startChat(question: String)
+
+    /** The field became private, or ordinary again. */
+    fun onIncognito() {}
 }
 
 /** What the shell lends the tab switcher to fly the page and the cards between the row and the bar's tab stack. */

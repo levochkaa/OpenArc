@@ -43,6 +43,10 @@ class Thumbnails(
     private val loading = HashSet<String>()
     private val missing = HashSet<String>()
 
+    /** Pictures that are only in memory. */
+    private val unsaved = HashSet<String>()
+    private var isPruned = false
+
     /** Pictures on their way to the disk: until they are there, memory may not lose them. */
     private val writing = HashMap<String, Bitmap>()
 
@@ -80,6 +84,7 @@ class Thumbnails(
         bitmap.prepareToDraw()
         memory.put(tabId, bitmap)
         changed.tryEmit(tabId)
+        if (persists) unsaved -= tabId else unsaved += tabId
         if (!persists) return
         writing[tabId] = bitmap
         scope.launch {
@@ -111,9 +116,40 @@ class Thumbnails(
         nextVersion(tabId)
         memory.remove(tabId)
         writing -= tabId
+        unsaved -= tabId
         missing += tabId
         changed.tryEmit(tabId)
         scope.launch(io) { file(tabId).delete() }
+    }
+
+    /** The tabs are gone. A picture filed under an archive's entry meanwhile stays there. */
+    fun forget(tabIds: Collection<String>) = tabIds.filter { it !in missing }.forEach(::remove)
+
+    /** Drops the files of tabs that are no more, once a launch: what closed while no window looked left them. */
+    fun keepOnly(tabIds: Set<String>) {
+        if (isPruned) return
+        isPruned = true
+        val kept = tabIds.mapTo(HashSet()) { file(it).name }
+        scope.launch(io) { folder.listFiles()?.filter { it.name !in kept }?.forEach(File::delete) }
+    }
+
+    /** With the browsing history. */
+    fun clear() {
+        val known = synchronized(versions) { versions.keys.toSet() } + memory.snapshot().keys + writing.keys
+        known.forEach { nextVersion(it) }
+        memory.evictAll()
+        writing.clear()
+        missing.clear()
+        scope.launch {
+            withContext(io) { folder.deleteRecursively() }
+            known.forEach(changed::tryEmit)
+        }
+    }
+
+    /** The window is not on screen. Private tabs have no file to read again from, so theirs go last. */
+    fun trimMemory(isAlmostOut: Boolean) {
+        if (isAlmostOut) memory.snapshot().keys.filter { it !in unsaved }.forEach(memory::remove)
+        else memory.trimToSize(memoryLimit / 4)
     }
 
     /** Pictures the tab's page as it shows now, [width] pixels wide at most. */

@@ -28,6 +28,8 @@ internal object SignInBrowser {
         val installed = packages.queryIntentServices(Intent(SERVICE), 0).mapTo(HashSet()) { it.serviceInfo.packageName }
         val browser = known.firstOrNull(installed::contains) ?: return false
         val intent = Intent(Intent.ACTION_VIEW, url.toUri()).setPackage(browser)
+            // In a task of its own: coming back by the app's icon clears what stands over the window in the app's.
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtras(Bundle().apply { putBinder(SESSION, null) })
         return try {
             context.startActivity(intent)

@@ -1,0 +1,66 @@
+diff --git a/components/webauthn/android/java/src/org/chromium/components/webauthn/Fido2CredentialRequest.java b/components/webauthn/android/java/src/org/chromium/components/webauthn/Fido2CredentialRequest.java
+--- a/components/webauthn/android/java/src/org/chromium/components/webauthn/Fido2CredentialRequest.java
++++ b/components/webauthn/android/java/src/org/chromium/components/webauthn/Fido2CredentialRequest.java
+@@ -1783,6 +1783,9 @@
+                     && makeCredentialOutcome == null) {
+                 makeCredentialOutcome = makeCredentialOutcomeCodeFromFidoError(error);
+             }
++            if (error.first == Fido2Api.NOT_ALLOWED_ERR) {
++                CredManHelper.reportRefusal(mAuthenticationContextProvider);
++            }
+         } else if (requestCallbackType == WebauthnRequestCallback.CallbackType.MAKE_CREDENTIAL) {
+             if (response instanceof MakeCredentialAuthenticatorResponse) {
+                 MakeCredentialAuthenticatorResponse creationResponse =
+diff --git a/components/webauthn/android/java/src/org/chromium/components/webauthn/cred_man/CredManHelper.java b/components/webauthn/android/java/src/org/chromium/components/webauthn/cred_man/CredManHelper.java
+--- a/components/webauthn/android/java/src/org/chromium/components/webauthn/cred_man/CredManHelper.java
++++ b/components/webauthn/android/java/src/org/chromium/components/webauthn/cred_man/CredManHelper.java
+@@ -61,6 +61,7 @@
+ import org.chromium.components.webauthn.cred_man.CredManMetricsHelper.CredManGetRequestEnum;
+ import org.chromium.components.webauthn.cred_man.CredManMetricsHelper.CredManPrepareRequestEnum;
+ import org.chromium.content_public.browser.RenderFrameHost;
++import org.chromium.content_public.browser.WebContents;
+ import org.chromium.mojo.bindings.DeserializationException;
+ 
+ import java.nio.ByteBuffer;
+@@ -87,6 +88,17 @@
+     @VisibleForTesting static final String GPM_SOURCE = "GPM";
+     @VisibleForTesting static final String REMOTE_SOURCE = "REMOTE";
+ 
++    /**
++     * OpenArc: hears of a request that ended without the system having asked the person anything, with its page. A
++     * password manager answers so to a browser it does not know.
++     */
++    public static @Nullable Callback<WebContents> sRefusalListener;
++
++    public static void reportRefusal(AuthenticationContextProvider provider) {
++        WebContents webContents = provider.getWebContents();
++        if (sRefusalListener != null && webContents != null) sRefusalListener.onResult(webContents);
++    }
++
+     private @Nullable Barrier mBarrier;
+     private final boolean mPlayServicesAvailable;
+     private boolean mRequestPasswords;
+@@ -195,6 +207,7 @@
+                                                     .build()));
+                             mMetricsHelper.recordCredManCreateRequestHistogram(
+                                     CredManCreateRequestEnum.FAILURE);
++                            reportRefusal(mAuthenticationContextProvider);
+                         }
+                     }
+ 
+@@ -574,6 +587,7 @@
+                                 callback.onComplete(
+                                         WebauthnRequestResponse.forFailedGetCredential(
+                                                 AuthenticatorStatus.NOT_ALLOWED_ERROR, metrics));
++                                reportRefusal(mAuthenticationContextProvider);
+                             }
+                         } else {
+                             // Includes:
+@@ -590,6 +604,7 @@
+                                             AuthenticatorStatus.UNKNOWN_ERROR, metrics));
+                             mMetricsHelper.reportGetCredentialMetrics(
+                                     CredManGetRequestEnum.FAILURE, mCancellableUiState);
++                            reportRefusal(mAuthenticationContextProvider);
+                         }
+                         mCancellableUiState =
+                                 options.mediation == Mediation.CONDITIONAL

@@ -45,6 +45,9 @@ class Favicons(
     private val icons = LruCache<String, Icon>(256)
     private val loading = HashSet<String>()
 
+    /** Raised by [clear], so what was on its way does not come back. */
+    @Volatile private var round = 0
+
     /** Hosts with no icon on disk. */
     private val missing = HashSet<String>()
 
@@ -87,11 +90,22 @@ class Favicons(
         }
     }
 
+    /** With the browsing history: the hosts are its trace. Open tabs ask for theirs again. */
+    fun clear() {
+        round++
+        icons.evictAll()
+        for (hosts in listOf(missing, attempted, guessed, loading)) hosts.clear()
+        afterMiss.clear()
+        scope.launch(io) { folder.deleteRecursively() }
+    }
+
     private fun find(host: String): Icon? {
         icons[host]?.let { return it }
         if (host !in missing && loading.add(host)) {
+            val round = round
             scope.launch {
                 val icon = withContext(io) { decode(file(host).takeIf(File::exists)?.readBytes()) }
+                if (round != this@Favicons.round) return@launch
                 loading -= host
                 val ask = afterMiss.remove(host)
                 if (icon == null) {
@@ -108,8 +122,12 @@ class Favicons(
 
     /** Tries [urls] in order and keeps the first picture that decodes. */
     private fun load(host: String, urls: List<String>, fromPage: Boolean) {
+        val round = round
         scope.launch {
-            val icon = withContext(io) { urls.firstNotNullOfOrNull { decode(download(it)) }?.also { save(host, it.plain) } }
+            val icon = withContext(io) {
+                urls.firstNotNullOfOrNull { decode(download(it)) }?.also { if (round == this@Favicons.round) save(host, it.plain) }
+            }
+            if (round != this@Favicons.round) return@launch
             loading -= host
             (if (fromPage) attempted else guessed) += host
             if (icon == null) return@launch

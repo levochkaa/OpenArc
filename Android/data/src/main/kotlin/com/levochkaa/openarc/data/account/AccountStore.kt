@@ -26,6 +26,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -230,8 +231,15 @@ class AccountStore(
         started.await()
         // An answer nobody asked for, such as one from another app.
         val pending = pendingWebSignIn() ?: return false
-        secrets.write(WEB_SIGN_IN, null)
-        if (session != null) return true
+        // Any page can send an answer: a wrong one must neither use up the sign-in nor get in the way of the right one.
+        mutableState.first { !it.isSigningIn }
+        if (session == null) exchange(callback, pending)
+        val isOver = session != null || System.currentTimeMillis() - pending.startedAt > WEB_SIGN_IN_MILLIS
+        if (isOver) secrets.write(WEB_SIGN_IN, null)
+        return true
+    }
+
+    private suspend fun exchange(callback: String, pending: WebSignIn) {
         signIn(AccountError.SIGN_IN_EXPIRED) { client ->
             val age = System.currentTimeMillis() - pending.startedAt
             if (pending.server != client.baseUrl || age > WEB_SIGN_IN_MILLIS) {
@@ -248,7 +256,6 @@ class AccountStore(
             }
             client.exchangeWebSignIn(code, pending.verifier)
         }
-        return true
     }
 
     private suspend fun pendingWebSignIn(): WebSignIn? = withContext(Dispatchers.IO) {

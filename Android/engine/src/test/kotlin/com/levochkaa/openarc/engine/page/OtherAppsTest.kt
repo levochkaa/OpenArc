@@ -40,7 +40,7 @@ class OtherAppsTest {
         } as PageEngine.Listener
         override val opensAppLinks get() = isOn
         override fun isSelected(pageId: String) = pageId == selectedId
-        override fun load(id: String, url: String) {
+        override fun follow(id: String, url: String) {
             loaded += url
         }
     })
@@ -161,5 +161,15 @@ class OtherAppsTest {
         assertTrue(questions.openLinkInApp("a", "https://a.com/", "https://tube.com/1", isUserAction = true, isMainFrame = true))
         val expected = Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER or Intent.FLAG_ACTIVITY_REQUIRE_DEFAULT or Intent.FLAG_ACTIVITY_NEW_TASK
         assertEquals(expected, checkNotNull(started).flags)
+    }
+
+    @Test
+    fun `a broken address is refused, not a crash`() {
+        for (url in listOf("intent://x#Intent;i.a=b;end", "intent://x#Intent;launchFlags=zz;end", "intent://x#Intent;d.a=;end", "intent:#Intent;nonsense")) {
+            assertFalse(url, apps.open(url))
+            questions.openInOtherApp("a", null, url, isUserAction = true)
+        }
+        assertNull(started)
+        assertTrue(loaded.isEmpty())
     }
 }

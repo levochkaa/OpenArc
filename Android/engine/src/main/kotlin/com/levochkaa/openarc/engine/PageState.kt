@@ -3,6 +3,8 @@ package com.levochkaa.openarc.engine
 /** What a tab's page shows, as the last event of its engine reported it. Colors are opaque ARGB. */
 data class PageState(
     val url: String? = null,
+    /** An empty document another page opened and may have written into: `about:blank` is the truth about it. */
+    val isScripted: Boolean = false,
     val title: String = "",
     val isLoading: Boolean = false,
     /** 0 to 1. */

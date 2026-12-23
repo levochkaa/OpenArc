@@ -34,7 +34,10 @@ class BrowserSession private constructor(
         val flags = activity.intent.flags
         val isBack = savedInstanceState != null || flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (!isBack) handle(activity.intent)
-        activity.lifecycleScope.launch { workspace.restore() }
+        activity.lifecycleScope.launch {
+            process.services.privacy.awaitPrivateSites()
+            workspace.restore()
+        }
         // Once the window has nothing better to do.
         Looper.myQueue().addIdleHandler {
             Shortcuts.publish(activity)

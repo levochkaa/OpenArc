@@ -10,6 +10,7 @@ import com.levochkaa.openarc.engine.ContentBlockingRules
 import com.levochkaa.openarc.engine.ContentBlockingRules.Kind
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -87,6 +88,9 @@ class Privacy internal constructor(
     @Volatile private var adultHosts: HostSet? = null
     private var isStarted = false
 
+    /** Ends once the adult sites on this device are read, or there are none to wait for. */
+    private val knowsHosts = CompletableDeferred<Unit>()
+
     /** Hands the saved choices to the engine and keeps the lists fresh. Call it once, at launch. */
     fun start() {
         if (isStarted) return
@@ -96,6 +100,7 @@ class Privacy internal constructor(
         scope.launch { settings.blockPopups.flow.collect(engine::setPopupsBlocked) }
         apply()
         current.value.extras.forEach { load(it, force = false) }
+        if (ExtraList.ADULT !in current.value.extras) knowsHosts.complete(Unit)
         scope.launch {
             // The first check waits until the launch has settled.
             delay(60_000)
@@ -149,6 +154,9 @@ class Privacy internal constructor(
         if (current.value.blocked.isNotEmpty()) scope.launch { check(force = true) }
     }
 
+    /** Before the first address of a launch: [opensPrivately] knows no site until then. A download is not waited for. */
+    suspend fun awaitPrivateSites() = knowsHosts.await()
+
     /** Whether a page of this address belongs in a private tab. */
     fun opensPrivately(url: String): Boolean {
         val hosts = adultHosts ?: return false
@@ -161,6 +169,7 @@ class Privacy internal constructor(
         downloads[list] = scope.launch {
             val preferences = settings.preferences
             val hasCopy = withContext(Dispatchers.IO) { hasCopy(list) }
+            if (list == ExtraList.ADULT) knowsHosts.complete(Unit)
             if (hasCopy) apply()
             val age = now() - preferences.getLong(list.dateKey, 0)
             var isLoaded = hasCopy && !force && age in 0 until EXTRA_PERIOD

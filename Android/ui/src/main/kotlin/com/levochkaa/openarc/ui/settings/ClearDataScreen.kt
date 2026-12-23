@@ -65,7 +65,11 @@ class ClearDataScreen(context: Context, private val shell: Shell) : SettingsList
         updateBar()
         reload()
         // Tabs without a page keep theirs in files.
-        if (WebsiteDataKind.HISTORY in chosen) shell.workspace.forgetHistory()
+        if (WebsiteDataKind.HISTORY in chosen) {
+            shell.workspace.forgetHistory()
+            shell.services.thumbnails.clear()
+            shell.services.favicons.clear()
+        }
         engine.clearWebsiteData(chosen.toSet()) {
             isClearing = false
             dismiss()

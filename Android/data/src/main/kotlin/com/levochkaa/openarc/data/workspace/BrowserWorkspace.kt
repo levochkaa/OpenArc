@@ -677,7 +677,7 @@ class BrowserWorkspace internal constructor(
             val entry = entry(pageId) ?: return
             val old = entry.tab
             // A page that has an address never goes back to a blank one: the engine reports it before a load starts.
-            val url = state.url?.takeIf { TabAddress.isLoadable(it) && (it != Tab.BLANK_URL || old.isBlank) } ?: old.url
+            val url = state.url?.takeIf { TabAddress.isLoadable(it) && (it != Tab.BLANK_URL || old.isBlank || state.isScripted) } ?: old.url
             val title = state.title.ifEmpty { if (url == old.url) old.title else "" }
             entry.tab = old.copy(url = url, title = title, page = state)
             if (url != old.url || old.page.isLoading && !state.isLoading) pageDidChange(entry)
@@ -763,6 +763,10 @@ class BrowserWorkspace internal constructor(
 
         override fun onPasswordField(pageId: String) {
             if (isOnScreen(pageId) && !engine.isPrivate(pageId)) listener?.onPasswordField()
+        }
+
+        override fun onPasskeyRefused(pageId: String) {
+            if (isOnScreen(pageId)) listener?.onPasskeyRefused()
         }
 
         override fun onFullscreen(pageId: String, isFullscreen: Boolean) {

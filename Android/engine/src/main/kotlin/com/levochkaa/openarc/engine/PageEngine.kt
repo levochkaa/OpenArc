@@ -44,6 +44,9 @@ interface PageEngine {
         /** The cursor came to a field for a password. */
         fun onPasswordField(pageId: String) {}
 
+        /** The site asked for a passkey, and no password manager offered one or asked the person anything. */
+        fun onPasskeyRefused(pageId: String) {}
+
         fun onPermissionRequest(request: PagePermissionRequest)
 
         fun onPermissionRequestGone(id: String)

@@ -146,6 +146,7 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
             stopWheel()
             content.setIncognito(!isIncognito, isAnimated = true)
             staysIncognito = isIncognito
+            host?.onIncognito()
             refresh(completes = false)
         }
         content.onClear = {

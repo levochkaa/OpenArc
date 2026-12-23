@@ -1,6 +1,8 @@
 package com.levochkaa.openarc.browser
 
 import android.app.Application
+import android.content.ComponentCallbacks2
+import android.content.res.Configuration
 import com.levochkaa.openarc.data.Settings
 import com.levochkaa.openarc.data.account.AccountStore
 import com.levochkaa.openarc.data.ai.AiServices
@@ -38,9 +40,15 @@ class BrowserProcess(app: Application, createEngine: (PageTexts) -> BrowserEngin
         val engine = createEngine(app.pageTexts())
         val searches = SiteSearches(settings)
         val secrets = KeystoreSecrets(app)
+        val favicons = Favicons(app)
+        val thumbnails = Thumbnails(app)
         val account = AccountStore(
             app, secrets, { ProfileDocument.shared(app) }, searches,
-            eraseWebsiteData = { suspendCancellableCoroutine { done -> engine.clearWebsiteData { done.resume(Unit) } } },
+            eraseWebsiteData = {
+                favicons.clear()
+                thumbnails.clear()
+                suspendCancellableCoroutine { done -> engine.clearWebsiteData { done.resume(Unit) } }
+            },
         )
         services = Services(
             settings = settings,
@@ -51,14 +59,26 @@ class BrowserProcess(app: Application, createEngine: (PageTexts) -> BrowserEngin
             privacy = Privacy(app, settings, engine, scope),
             sites = SiteChoices(settings, engine, scope),
             downloads = Downloads(app, engine.downloads, scope),
-            favicons = Favicons(app),
-            thumbnails = Thumbnails(app),
+            favicons = favicons,
+            thumbnails = thumbnails,
         )
         services.privacy.start()
         services.sites.start()
         Appearance.start(settings, scope)
         scope.launch { settings.opensAppLinksInApps.flow.collect(engine::setAppLinksAllowed) }
         ProcessGlue(app, account).start()
+        app.registerComponentCallbacks(object : ComponentCallbacks2 {
+            override fun onTrimMemory(level: Int) {
+                if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+                    thumbnails.trimMemory(isAlmostOut = level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+                }
+            }
+
+            override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+            @Deprecated("Deprecated in Java")
+            override fun onLowMemory() = Unit
+        })
     }
 
     private fun Application.pageTexts() = PageTexts(

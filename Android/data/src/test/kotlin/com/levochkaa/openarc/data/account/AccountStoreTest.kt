@@ -146,6 +146,16 @@ class AccountStoreTest {
     }
 
     @Test(timeout = TIMEOUT)
+    fun `an answer a page made up does not spoil the sign-in`() {
+        wait { account.startWebSignIn(AccountProvider.GOOGLE) }
+        wait { account.finishWebSignIn("openarc-auth://callback?error=access_denied") }
+        wait { account.finishWebSignIn("openarc-auth://callback") }
+        assertFalse(account.state.value.isSignedIn)
+        wait { account.finishWebSignIn("openarc-auth://callback?code=web-code") }
+        assertTrue(account.state.value.isSignedIn)
+    }
+
+    @Test(timeout = TIMEOUT)
     fun `a refused web sign-in is not an error`() {
         wait { account.startWebSignIn(AccountProvider.APPLE) }
         assertTrue(wait { account.finishWebSignIn("openarc-auth://callback?error=access_denied") })

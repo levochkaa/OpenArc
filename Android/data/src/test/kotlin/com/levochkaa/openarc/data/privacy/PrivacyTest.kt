@@ -15,8 +15,11 @@ import com.levochkaa.openarc.engine.EngineDownloads
 import com.levochkaa.openarc.engine.EngineExtensions
 import com.levochkaa.openarc.engine.PageEngine
 import com.levochkaa.openarc.engine.PagePermission
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -159,6 +162,25 @@ class PrivacyTest {
         waitUntil("the date") { privacy.state.value.updatedAt == now && !privacy.state.value.isUpdating }
         assertEquals(listOf("ads", "ads-ruadlist", "cookieBanners"), ids)
         assertEquals(3, server.requestCount)
+    }
+
+    private fun launched(privacy: Privacy) {
+        val waiting = CoroutineScope(Dispatchers.Main).launch { privacy.awaitPrivateSites() }
+        waitUntil("the sites") { waiting.isCompleted }
+    }
+
+    @Test
+    fun `a launch waits for the adult sites it has`() {
+        answer = { MockResponse.Builder().body(ListFilesTest.HOSTS).build() }
+        launched(privacy().apply { start() })
+        privacy().run {
+            start()
+            setExtra(ExtraList.ADULT, true)
+            waitUntil("the hosts") { opensPrivately("https://bet.example/") && !state.value.isUpdating }
+        }
+        val relaunched = privacy().apply { start() }
+        launched(relaunched)
+        assertTrue(relaunched.opensPrivately("https://bet.example/"))
     }
 
     @Test

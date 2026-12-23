@@ -38,6 +38,9 @@ import org.chromium.content_public.browser.NavigationHandle
 import org.chromium.content_public.browser.RenderCoordinates
 import org.chromium.ui.OverscrollAction
 import org.chromium.ui.OverscrollRefreshHandler
+import org.chromium.ui.base.PageTransition
+import org.chromium.url.Origin
+import uniffi.openarc_core.coreSitePermissionOrigin
 
 /** A page and, once it loads something, its tab of Chrome's. */
 internal class ChromiumPage(
@@ -47,8 +50,10 @@ internal class ChromiumPage(
     url: String?,
     title: String = "",
     private var savedState: ByteArray? = null,
+    /** Made by a page or an extension, not by the browser. */
+    private val isPopup: Boolean = false,
 ) {
-    var state = PageState(url, title)
+    var state = PageState(url, title = title)
         private set
     var tab: Tab? = null
         private set
@@ -70,7 +75,9 @@ internal class ChromiumPage(
     /** Wrong passwords given to a server since the page last changed. */
     val passwordsGiven = HashMap<String, Int>()
 
-    private var documentUrl: String? = null
+    /** The page on screen, while [PageState.url] may already name the one on its way. */
+    var documentUrl: String? = null
+        private set
     private var failedUrl: String? = null
     private var isCrashed = false
     private var lastCrash = 0L
@@ -94,7 +101,7 @@ internal class ChromiumPage(
         failedUrl = null
         passwordsGiven.clear()
         owner.questions.cancel(id)
-        update { copy(url = url, title = if (url == this.url) title else "", isLoading = true, progress = 0f, error = null) }
+        update { copy(url = url, title = if (url == this.url) title else "", isScripted = false, isLoading = true, progress = 0f, error = null) }
         val tab = tab
         if (tab != null) {
             tab.loadUrl(LoadUrlParams(url))
@@ -104,6 +111,15 @@ internal class ChromiumPage(
         } else {
             loadsHidden = true
         }
+    }
+
+    /** Goes where the page itself leads: its address shows once it has loaded, and the site hears who sent the person. */
+    fun follow(url: String) {
+        val contents = tab?.webContents ?: return load(url)
+        tab?.loadUrl(LoadUrlParams(url, PageTransition.LINK).apply {
+            isRendererInitiated = true
+            initiatorOrigin = contents.mainFrame?.lastCommittedOrigin ?: Origin.createOpaqueOrigin()
+        })
     }
 
     /** Makes the page's tab, which loads its address or goes back to its saved history, once the blocker has its rules. */
@@ -222,7 +238,8 @@ internal class ChromiumPage(
     /** Whether the browser handles this address in place of the page. [isByPage]: not typed or opened by the browser. */
     fun takesNavigation(url: String, isMainFrame: Boolean, hasUserGesture: Boolean, isByPage: Boolean): Boolean {
         if (OtherApps.matches(url) && OtherApps.scheme(url) !in OWN_SCHEMES) {
-            if (isMainFrame || hasUserGesture) owner.questions.openInOtherApp(id, state.url, url, hasUserGesture)
+            val from = if (isByPage) documentUrl ?: state.url else state.url
+            if (isMainFrame || hasUserGesture) owner.questions.openInOtherApp(id, from, url, hasUserGesture)
             return true
         }
         if (!isMainFrame) return false
@@ -334,12 +351,22 @@ internal class ChromiumPage(
     }
 
     private fun updateNavigation(tab: Tab) = update {
+        val url = failedUrl ?: address(tab.url.spec) ?: if (isPopup) BLANK else this.url
         copy(
-            url = failedUrl ?: tab.url.spec.ifEmpty { null } ?: this.url,
+            url = url,
+            isScripted = url == BLANK && (isPopup || documentUrl == BLANK),
             title = if (error != null) "" else tab.title.takeUnless { it.isNotEmpty() && it in tab.url.spec }.orEmpty(),
             canGoBack = tab.canGoBack(),
             canGoForward = tab.canGoForward(),
         )
+    }
+
+    /** A page made in memory shows the site that made it. */
+    private fun address(spec: String): String? = when {
+        spec.isEmpty() -> null
+        spec.startsWith("blob:") -> coreSitePermissionOrigin(spec.removePrefix("blob:"))?.let { "$it/" } ?: BLANK
+        spec.startsWith("$BLANK#") || spec.startsWith("$BLANK?") -> BLANK
+        else -> spec
     }
 
     /** Safe Browsing's warning is a page of its own with a way back. Chromium knows of it once all were told of the error. */
@@ -392,8 +419,8 @@ internal class ChromiumPage(
                 if (kind == PageError.Kind.OTHER) owner.view.post { showWarning(url) }
                 return
             }
-            val isSameAddress = documentUrl == url
-            documentUrl = url
+            val isSameAddress = documentUrl == address(url)
+            documentUrl = address(url)
             failedUrl = null
             isCrashed = false
             passwordsGiven.clear()
@@ -403,7 +430,7 @@ internal class ChromiumPage(
             owner.tools.onDocument(id, isSameAddress)
             // The rules may still be on their way when the first page of a launch loads.
             if (!owner.engine.rules.isReady) {
-                owner.engine.rules.hidingScript(url, url, true) { if (documentUrl == url) evaluate(it) {} }
+                owner.engine.rules.hidingScript(url, url, true) { if (documentUrl == address(url)) evaluate(it) {} }
             }
         }
 
@@ -423,7 +450,8 @@ internal class ChromiumPage(
             val hasJustCrashed = lastCrash != 0L && now - lastCrash < CRASH_RETRY_MILLIS
             lastCrash = now
             when {
-                !owner.isSelected(this@ChromiumPage) -> isCrashed = true
+                // Behind another tab or another app the memory it gave back is still wanted.
+                !owner.isSelected(this@ChromiumPage) || !owner.isOnScreen -> isCrashed = true
                 hasJustCrashed -> update { copy(error = PageError(PageError.Kind.CRASHED)) }
                 // Chrome is still telling others about the end of this one.
                 else -> owner.view.post(::reload)
@@ -507,6 +535,8 @@ internal class ChromiumPage(
     companion object {
         /** Chromium shows these itself. */
         private val OWN_SCHEMES = setOf("chrome", "chrome-extension", "chrome-untrusted", "devtools", "filesystem")
+
+        private const val BLANK = "about:blank"
 
         private const val CRASH_RETRY_MILLIS = 15_000L
 

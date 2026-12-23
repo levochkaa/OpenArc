@@ -9,6 +9,8 @@ import android.graphics.Rect
 import android.view.ViewGroup
 import androidx.activity.OnBackPressedCallback
 import androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.levochkaa.openarc.engine.LinkPreview
 import com.levochkaa.openarc.engine.PageAuthenticationResponse
 import com.levochkaa.openarc.engine.PageDialog
@@ -42,6 +44,7 @@ import org.chromium.chrome.browser.tabmodel.TabModelObserver
 import org.chromium.chrome.browser.tabmodel.TabModelSelector
 import org.chromium.chrome.browser.tabmodel.TabModelUtils
 import org.chromium.chrome.browser.ui.browser_window.ChromeAndroidTask
+import org.chromium.content_public.browser.WebContents
 import org.chromium.printing.PrintManagerDelegateImpl
 import org.chromium.printing.PrintingControllerImpl
 import org.chromium.ui.KeyboardVisibilityDelegate
@@ -68,8 +71,8 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
             override fun isSelected(pageId: String) = selected?.id == pageId
 
             /** Later: Chromium may be asking about a navigation, and one that starts meanwhile would delete it. */
-            override fun load(id: String, url: String) {
-                view.post { if (!isShutDown) this@ChromiumPageEngine.load(id, url) }
+            override fun follow(id: String, url: String) {
+                view.post { if (!isShutDown) pages[id]?.follow(url) }
             }
         },
     )
@@ -107,6 +110,9 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
 
     internal val isStarted get() = selector != null
 
+    /** False while another app covers the window. */
+    internal val isOnScreen get() = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+
     internal fun attach(holder: CompositorViewHolder) = view.attach(holder)
 
     internal fun start(selector: TabModelSelector, task: OneshotSupplier<ChromeAndroidTask>) {
@@ -119,6 +125,8 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
                 override fun keyboardVisibilityChanged(isVisible: Boolean) = type(isVisible && view.hasFocus())
             },
         )
+        // A page that ended behind another app loads again now.
+        activity.lifecycle.addObserver(LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_START) selected?.onShown() })
         placeControls()
         clearSelectionOnBack(SelectionPopupBackPressHandler(selector))
         task.runSyncOrOnAvailable { toolbar = ChromiumToolbar.add(this, it) }
@@ -363,11 +371,13 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
             if (pages.values.any { it.tab === tab }) return
             // A page's window, or a tab an extension opened.
             val url = tab.url.spec.ifEmpty { null }
-            val page = ChromiumPage(this@ChromiumPageEngine, UUID.randomUUID().toString(), tab.isOffTheRecord, url)
+            val page = ChromiumPage(this@ChromiumPageEngine, UUID.randomUUID().toString(), tab.isOffTheRecord, url, isPopup = true)
             pages[page.id] = page
             page.attach(tab)
             val opener = pages.values.firstOrNull { it.tab?.id == tab.parentId }
             listener?.onPopupCreated(page.id, url, opener?.id, inBackground = !markedForSelection)
+            // The window did not know the page yet when it was attached.
+            emit(page)
         }
 
         override fun didSelectTab(tab: Tab, type: Int, lastId: Int) {
@@ -388,7 +398,11 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
             finish(PageDialogResponse.Cancel)
             return null
         }
-        return questions.ask(page.id, kind, displayOrigin(page.state.url), message, finish)
+        return questions.ask(page.id, kind, displayOrigin(page.documentUrl ?: page.state.url), message, finish)
+    }
+
+    internal fun onPasskeyRefused(contents: WebContents) {
+        pages.values.firstOrNull { it.tab?.webContents === contents }?.let { listener?.onPasskeyRefused(it.id) }
     }
 
     internal fun askAuthentication(tab: Tab, origin: String, finish: (PageAuthenticationResponse) -> Unit): String? {

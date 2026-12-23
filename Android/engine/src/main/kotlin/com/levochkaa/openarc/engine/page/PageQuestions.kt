@@ -25,7 +25,8 @@ class PageQuestions(activity: Activity, texts: PageTexts, private val owner: Own
 
         fun isSelected(pageId: String): Boolean
 
-        fun load(id: String, url: String)
+        /** Loads an address the page brought, as the page's own navigation and not the person's. */
+        fun follow(id: String, url: String)
     }
 
     private class PendingDialog(
@@ -132,7 +133,7 @@ class PageQuestions(activity: Activity, texts: PageTexts, private val owner: Own
 
     /** An address no page can show. A web page it brings loads when no app takes the address. */
     fun openInOtherApp(pageId: String, pageUrl: String?, url: String, isUserAction: Boolean) {
-        otherApps.webPage(url)?.let { return owner.load(pageId, it) }
+        otherApps.webPage(url)?.let { return owner.follow(pageId, it) }
         if (otherApps.opensWithoutAsking(url, isUserAction)) return openFirst(pageId, listOf(url))
         pendingDialog?.takeIf { it.dialog.pageId == pageId && it.dialog.kind == PageDialog.Kind.OpenApp }?.let {
             it.otherAppUrls = listOf(it.otherAppUrls.first(), url)
@@ -148,6 +149,6 @@ class PageQuestions(activity: Activity, texts: PageTexts, private val owner: Own
 
     private fun openFirst(pageId: String, urls: List<String>) {
         if (urls.any(otherApps::open)) return
-        urls.firstNotNullOfOrNull(otherApps::fallback)?.let { owner.load(pageId, it) }
+        urls.firstNotNullOfOrNull(otherApps::fallback)?.let { owner.follow(pageId, it) }
     }
 }

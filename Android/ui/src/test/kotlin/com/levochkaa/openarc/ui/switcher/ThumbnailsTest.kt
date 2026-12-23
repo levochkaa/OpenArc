@@ -87,4 +87,44 @@ class ThumbnailsTest {
         }
         assertEquals(List(30) { 500 }, ids.map { relaunched.image(it)?.width })
     }
+
+    @Test
+    fun `pictures go with their tabs, those of the archive stay`() = runTest {
+        thumbnails().run { for (id in listOf("open", "closed", "archived", "gone")) store(id, createBitmap(2, 2), persists = true) }
+        testScheduler.advanceUntilIdle()
+        val relaunched = thumbnails()
+        relaunched.keepOnly(setOf("open", "closed", "archived"))
+        testScheduler.advanceUntilIdle()
+        assertEquals(setOf("open.jpg", "closed.jpg", "archived.jpg"), files().toSet())
+        relaunched.move("archived", "entry", persists = true)
+        relaunched.forget(listOf("closed", "archived"))
+        testScheduler.advanceUntilIdle()
+        assertEquals(setOf("open.jpg", "entry.jpg"), files().toSet())
+    }
+
+    @Test
+    fun `clearing leaves nothing, not even what is being written`() = runTest {
+        val thumbnails = thumbnails()
+        thumbnails.store("old", createBitmap(2, 2), persists = true)
+        testScheduler.advanceUntilIdle()
+        thumbnails.store("new", createBitmap(2, 2), persists = true)
+        thumbnails.clear()
+        testScheduler.advanceUntilIdle()
+        assertTrue(files().isEmpty())
+        assertNull(thumbnails.image("old"))
+        assertNull(thumbnails.image("new"))
+    }
+
+    @Test
+    fun `out of sight only pictures with a file are dropped`() = runTest {
+        val thumbnails = thumbnails()
+        thumbnails.store("tab", createBitmap(2, 2), persists = true)
+        thumbnails.store("private", createBitmap(2, 2), persists = false)
+        testScheduler.advanceUntilIdle()
+        thumbnails.trimMemory(isAlmostOut = true)
+        assertNull(thumbnails.image("tab"))
+        assertNotNull(thumbnails.image("private"))
+        testScheduler.advanceUntilIdle()
+        assertNotNull(thumbnails.image("tab"))
+    }
 }

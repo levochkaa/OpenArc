@@ -16,6 +16,7 @@ import com.levochkaa.openarc.data.profile.addPage
 import com.levochkaa.openarc.data.profile.createSpace
 import com.levochkaa.openarc.engine.PageDialog
 import com.levochkaa.openarc.engine.PageDialogResponse
+import com.levochkaa.openarc.engine.PageState
 import com.levochkaa.openarc.engine.PagePermission
 import com.levochkaa.openarc.engine.PagePermissionRequest
 import java.io.File
@@ -275,6 +276,21 @@ class BrowserWorkspaceTest {
         workspace.submitInNewTab("https://private.example/", isPrivate = true)
         engine.openPopup("private", "https://sign.example/", workspace.current.pageId)
         assertTrue(workspace.current.isPrivate)
+    }
+
+    @Test
+    fun `an empty page a site wrote into is a page and not the home`() {
+        val (workspace, engine) = process.window()
+        workspace.submit("https://bank.example/")
+        val pageId = workspace.current.pageId
+        // The engine reports the blank page before a load starts; that one stays what it was.
+        engine.listener?.onState(pageId, PageState(url = "about:blank"))
+        assertEquals("https://bank.example/", workspace.current.url)
+        engine.listener?.onState(pageId, PageState(url = "about:blank", isScripted = true))
+        assertEquals("about:blank", workspace.current.url)
+        assertFalse(workspace.current.isBlank)
+        workspace.newTab()
+        assertTrue(workspace.current.isBlank)
     }
 
     @Test

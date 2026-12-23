@@ -8,7 +8,6 @@ import android.content.pm.ResolveInfo
 import android.net.Uri
 import android.os.Build
 import androidx.core.net.toUri
-import java.net.URISyntaxException
 
 /** Which of a page's addresses go to other apps, and how: `tel:` or `intent://`, and web links an app claims. */
 class OtherApps(private val context: Context, private val texts: PageTexts) {
@@ -79,7 +78,8 @@ class OtherApps(private val context: Context, private val texts: PageTexts) {
         if (scheme(url) != INTENT) return view(url)
         val intent = try {
             Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
-        } catch (_: URISyntaxException) {
+        } catch (_: Exception) {
+            // Not only the exception it declares: a number that is none in an extra or the flags throws its own.
             return null
         }
         if (intent.scheme?.lowercase() in LOCAL || intent.`package` == context.packageName) return null

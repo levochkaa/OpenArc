@@ -28,7 +28,8 @@ data class Tab(
     /** Kept at the start of the switcher, and open when the others close. */
     val isPinned: Boolean = false,
 ) {
-    val isBlank: Boolean get() = url == BLANK_URL
+    /** Shows no page: one a site opened empty and wrote into is a page all the same. */
+    val isBlank: Boolean get() = url == BLANK_URL && !page.isScripted
 
     /** The chat this tab shows in place of a page, from `openarc://chat/<id>`. */
     val chatId: String? get() = url.removePrefix(CHAT_PREFIX).takeIf { it != url }
@@ -179,6 +180,9 @@ interface Workspace {
 
         /** The cursor of the selected, ordinary page came to a field for a password. */
         fun onPasswordField() {}
+
+        /** The selected page's site asked for a passkey, and no password manager offered one. */
+        fun onPasskeyRefused() {}
 
         fun onFullscreen(pageId: String, isFullscreen: Boolean) {}
 

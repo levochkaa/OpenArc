@@ -281,6 +281,8 @@ class BrowserWindow(
 
             override fun onPasswordField() = offerPasswordManager()
 
+            override fun onPasskeyRefused() = explainPasskey()
+
             override fun onFullscreen(pageId: String, isFullscreen: Boolean) = setFullscreen(isFullscreen)
 
             override fun onScroll(pageId: String, scroll: PageScroll) = motion.scrolled(scroll)
@@ -366,8 +368,9 @@ class BrowserWindow(
             look.shown(tab)
             endFullscreen()
         }
-        hideInRecents(tab?.isPrivate == true)
+        updateRecents()
         allowMiniPlayer()
+        if (state.isReady) updatePictures(state)
         if (tab != null) {
             if (tab.page.isLoading) look.loading(tab)
             if (wasLoading && !tab.page.isLoading) loaded(tab)
@@ -390,9 +393,28 @@ class BrowserWindow(
         if (state.isReady) opened(tab)
     }
 
+    private var picturedIds = emptySet<String>()
+
+    /** A tab's picture goes with it, whoever closed it. */
+    private fun updatePictures(state: WorkspaceState) {
+        val ids = state.tabs.mapTo(HashSet()) { it.id }
+        services.thumbnails.keepOnly(ids)
+        if (ids == picturedIds) return
+        services.thumbnails.forget(picturedIds - ids)
+        picturedIds = ids
+    }
+
+    /** Not while a private tab is merely open: before Android 13 that would forbid screenshots of every page. */
+    internal fun updateRecents() {
+        val state = workspace.state.value
+        val showsPrivate = state.selectedTab?.isPrivate == true ||
+            mode == Mode.SWITCHER && state.tabs.any { it.isPrivate } || panels.isPrivateSearch
+        hideInRecents(showsPrivate)
+    }
+
     private var isHiddenInRecents = false
 
-    /** The system's list of recent apps shows no picture of a private tab. Before Android 13 that also stops screenshots. */
+    /** The system's list of recent apps shows no picture of anything private. Before Android 13 that also stops screenshots. */
     private fun hideInRecents(isHidden: Boolean) {
         if (isHidden == isHiddenInRecents) return
         isHiddenInRecents = isHidden
@@ -804,6 +826,7 @@ class BrowserWindow(
         back.update()
         extensions.update()
         allowMiniPlayer()
+        updateRecents()
     }
 
     // Shell
@@ -928,6 +951,13 @@ class BrowserWindow(
             passwordToast = toast
             passwordPage = url
         }, 600)
+    }
+
+    /** The site only says that it did not work. */
+    private fun explainPasskey() {
+        if (mode != Mode.BROWSING || !canAct) return
+        val text = activity.getString(R.string.oa_your_password_manager_offered_no_passkey_it_may_not_know_openarc_yet_sig)
+        show(ToastView(activity, text, "lock.fill", action = null, stay = 9_000))
     }
 
     override fun share(url: String, title: String?, anchor: View?) = menus.share(url, title)
