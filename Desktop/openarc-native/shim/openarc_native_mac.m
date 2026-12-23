@@ -113,6 +113,54 @@ void oa_native_order_window_back(void* view) {
   [window orderBack:nil];
 }
 
+/// How much of a rectangle of the window of `view` (points from the window's top left) the frontmost app's windows
+/// cover, 0 to 1; 0 while this app is the frontmost one. AppKit calls a window visible while any strip of it shows.
+/// Other apps' windows do not count: a transparent overlay over the whole screen looks like any other window here.
+double oa_native_covered_by_front_app(void* view, double x, double y, double width, double height) {
+  NSWindow* window = ((__bridge NSView*)view).window;
+  NSRunningApplication* front = NSWorkspace.sharedWorkspace.frontmostApplication;
+  if (window == nil || front == nil || width <= 0 || height <= 0 ||
+      front.processIdentifier == NSProcessInfo.processInfo.processIdentifier) {
+    return 0;
+  }
+  // The window list measures from the main display's top left, AppKit from its bottom left.
+  CGFloat top = NSMaxY(NSScreen.screens.firstObject.frame) - NSMaxY(window.frame);
+  CGRect frame = CGRectMake(NSMinX(window.frame) + x, top + y, width, height);
+  NSArray<NSDictionary*>* above = CFBridgingRelease(CGWindowListCopyWindowInfo(
+      kCGWindowListOptionOnScreenAboveWindow | kCGWindowListExcludeDesktopElements, (CGWindowID)window.windowNumber));
+  NSMutableArray<NSValue*>* covers = [NSMutableArray array];
+  for (NSDictionary* info in above) {
+    CGRect bounds = CGRectZero;
+    if ([info[(id)kCGWindowOwnerPID] intValue] == front.processIdentifier &&
+        [info[(id)kCGWindowLayer] intValue] == 0 && [info[(id)kCGWindowAlpha] doubleValue] > 0 &&
+        CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)info[(id)kCGWindowBounds], &bounds)) {
+      [covers addObject:[NSValue valueWithRect:bounds]];
+    }
+  }
+  // Windows overlap, so count points of a grid instead of adding areas.
+  const int kSteps = 16;
+  int covered = 0;
+  for (int row = 0; row < kSteps; row++) {
+    for (int column = 0; column < kSteps; column++) {
+      CGPoint point = CGPointMake(CGRectGetMinX(frame) + (column + 0.5) * width / kSteps,
+                                  CGRectGetMinY(frame) + (row + 0.5) * height / kSteps);
+      for (NSValue* cover in covers) {
+        if (CGRectContainsPoint(cover.rectValue, point)) {
+          covered++;
+          break;
+        }
+      }
+    }
+  }
+  return (double)covered / (kSteps * kSteps);
+}
+
+/// Whether nobody can look at the screen: it is locked, or the main display sleeps.
+bool oa_native_screen_away(void) {
+  NSDictionary* session = CFBridgingRelease(CGSessionCopyCurrentDictionary());
+  return [session[@"CGSSessionScreenIsLocked"] boolValue] || CGDisplayIsAsleep(CGMainDisplayID());
+}
+
 /// The app's appearance as Settings ▸ Appearance keeps it ("system", "light" or "dark"), on the app and its windows,
 /// as the Mac app's `applyAppearancePreference`.
 void oa_native_set_app_appearance(const char* preference) {

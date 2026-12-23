@@ -907,14 +907,20 @@ impl BrowserWindow {
         if take_out && let Some(live) = entering.as_ref().and_then(|tab| self.pages.get(tab)) {
             self.engine.set_picture_in_picture(live.page, false);
         }
-        let Some(leaving) = leaving.filter(|_| ask) else { return };
-        if let Some(live) = self.pages.get(&leaving) {
+        if let Some(leaving) = leaving.filter(|_| ask) {
+            self.ask_picture_in_picture(leaving, cx);
+        }
+    }
+
+    /// Asks the tab's page to put its video in Picture in Picture; a page that does not go keeps its player.
+    pub(super) fn ask_picture_in_picture(&mut self, tab: String, cx: &mut Context<Self>) {
+        if let Some(live) = self.pages.get(&tab) {
             self.engine.set_picture_in_picture(live.page, true);
         }
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(Duration::from_millis(1200)).await;
             this.update(cx, |this, cx| {
-                if this.tab_media.picture_in_picture_refused(&leaving) {
+                if this.tab_media.picture_in_picture_refused(&tab) {
                     cx.notify();
                 }
             })

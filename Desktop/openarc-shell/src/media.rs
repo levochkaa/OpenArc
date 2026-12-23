@@ -404,6 +404,29 @@ impl TabMedia {
         (true, take_out)
     }
 
+    /// The window went out of the person's sight, behind another app or into the Dock: the tab on screen (`visible`,
+    /// the selected one first) whose page to ask for Picture in Picture. Unlike a tab switch, this happens many times
+    /// an hour, so a silent video, an advertisement's or a page's background, stays in its page, and a video already
+    /// in the one window is not pushed out.
+    pub fn picture_in_picture_on_leaving_window(&mut self, visible: &[String]) -> Option<String> {
+        if !self.picture_in_picture.is_empty() || self.states.values().any(|state| state.in_picture_in_picture) {
+            return None;
+        }
+        let plays = |tab: &&String| {
+            self.start_order.contains_key(*tab)
+                && self.states.get(*tab).is_some_and(|state| state.playing && state.video)
+        };
+        let tab = visible.iter().find(plays)?.clone();
+        self.picture_in_picture.insert(tab.clone());
+        Some(tab)
+    }
+
+    /// The window is back in sight: the tabs on screen whose video the shell moved to Picture in Picture, to ask to
+    /// take it out.
+    pub fn picture_in_picture_on_returning_to_window(&mut self, visible: &[String]) -> Vec<String> {
+        visible.iter().filter(|tab| self.picture_in_picture.remove(*tab)).cloned().collect()
+    }
+
     /// Whether the shell still waits for the tab's video to go to Picture in Picture.
     pub fn asked_picture_in_picture(&self, tab: &str) -> bool {
         self.picture_in_picture.contains(tab)
@@ -543,6 +566,30 @@ mod tests {
             PictureInPictureEnd::Stays,
             "not back to x, which would push y out in turn"
         );
+    }
+
+    #[test]
+    fn leaving_the_window_moves_a_video_with_sound_out_and_coming_back_ends_it() {
+        let mut media = TabMedia::default();
+        media.media_changed("quiet", false, true, false, true, String::new());
+        assert_eq!(media.picture_in_picture_on_leaving_window(&visible("quiet")), None, "it never had sound");
+        media.media_changed("x", true, true, false, true, String::new());
+        assert_eq!(media.picture_in_picture_on_leaving_window(&visible("quiet")), None, "x is not on screen");
+        let split = ["quiet".to_owned(), "x".to_owned()];
+        assert_eq!(media.picture_in_picture_on_leaving_window(&split).as_deref(), Some("x"));
+        media.picture_in_picture_changed("x", true);
+        assert_eq!(media.picture_in_picture_on_leaving_window(&split), None, "already there");
+        assert_eq!(media.picture_in_picture_on_returning_to_window(&split), ["x"]);
+        assert_eq!(media.picture_in_picture_changed("x", false), PictureInPictureEnd::Returned);
+
+        // A window the person opened stays when they come back, and is not pushed out when they leave.
+        media.picture_in_picture_changed("x", true);
+        assert_eq!(media.picture_in_picture_on_leaving_window(&split), None);
+        assert!(media.picture_in_picture_on_returning_to_window(&split).is_empty());
+        media.picture_in_picture_changed("x", false);
+
+        media.media_changed("x", true, false, true, true, String::new());
+        assert_eq!(media.picture_in_picture_on_leaving_window(&split), None, "paused");
     }
 
     #[test]

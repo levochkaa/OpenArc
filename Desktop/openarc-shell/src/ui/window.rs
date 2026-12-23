@@ -494,6 +494,7 @@ mod mouse_buttons;
 mod named_actions;
 mod notes;
 pub(crate) mod page_extras;
+mod out_of_sight;
 mod page_fullscreen;
 mod page_menu;
 mod page_note;
@@ -885,6 +886,9 @@ pub struct BrowserWindow {
     file_viewer: file_viewer::FileViewerState,
     /// Follows the window's activation: tabs count as viewed only while it is active.
     _activation: Option<Subscription>,
+    /// The person cannot see the window's page (`out_of_sight.rs`).
+    out_of_sight: bool,
+    sight_check: Option<gpui::Task<()>>,
     /// The profile's notes, and the editors of the note tabs on screen (`window/notes.rs`).
     notes: crate::notes::NotesStore,
     notes_state: notes::NotesState,
@@ -1147,6 +1151,8 @@ impl BrowserWindow {
             hover_sidebar_task: None,
             menu_state: None,
             _activation: None,
+            out_of_sight: false,
+            sight_check: None,
             #[cfg(target_os = "macos")]
             form_prompt: None,
             permissions: permission_prompt::Permissions::new(cx, |owner| &mut owner.permissions),
@@ -1270,6 +1276,7 @@ impl BrowserWindow {
             this.start_control(cx);
         }
         Self::start_page_extras(cx);
+        Self::observe_sight(window, cx);
         this._activation = Some(cx.observe_window_activation(window, |this, window, cx| {
             this.pointer_after_activation = true;
             this.session.set_viewing(window.is_window_active());

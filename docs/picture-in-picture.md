@@ -8,6 +8,12 @@ The manual Picture in Picture command can open a paused video. Automatic Picture
 requires a playing video. GPUI releases the controls when Chromium hides its video window. Chromium can reuse that
 window. Closing the last window also quits the shell when only the floating video controls remain.
 
+Leaving the window does the same for the video on screen, and coming back ends it (`ui/window/out_of_sight.rs`): on the
+Mac when other windows hide the window, the front app's windows cover half of the page or more, or the window goes to
+the Dock or stays on another Space; on Windows, X11 and Wayland when the window is minimized or the system reports it
+hidden. A video that has had no sound, one in fullscreen and a locked or sleeping screen are left alone. The same
+setting (Settings ▸ Advanced) turns both off.
+
 ## The window
 
 - **Top bar.** Back to Tab (the arrow at the left), the site's icon and host without `www.` in the middle, which also

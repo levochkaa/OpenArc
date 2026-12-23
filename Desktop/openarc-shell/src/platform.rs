@@ -576,6 +576,23 @@ pub fn take_keyboard(native: usize) {
     let _ = native;
 }
 
+/// How much of the window's column from `left`, `width` wide, the frontmost app's windows cover, 0 to 1.
+#[cfg(target_os = "macos")]
+pub fn covered_by_front_app(window: &Window, left: gpui::Pixels, width: gpui::Pixels) -> f64 {
+    let Some(view) = ns_view(window) else { return 0. };
+    let height = window.viewport_size().height;
+    // SAFETY: the window's own view, on the main thread.
+    unsafe {
+        openarc_native::covered_by_front_app(
+            view,
+            f32::from(left).into(),
+            0.,
+            f32::from(width).into(),
+            f32::from(height).into(),
+        )
+    }
+}
+
 /// The AppKit view of a GPUI window (macOS).
 #[cfg(target_os = "macos")]
 fn ns_view(window: &Window) -> Option<*mut c_void> {

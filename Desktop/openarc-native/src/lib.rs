@@ -178,6 +178,8 @@ mod ffi {
         pub fn oa_native_page_container_fit(container: *mut c_void);
         pub fn oa_native_release_view(view: *mut c_void);
         pub fn oa_native_order_window_back(view: *mut c_void);
+        pub fn oa_native_covered_by_front_app(view: *mut c_void, x: f64, y: f64, width: f64, height: f64) -> f64;
+        pub fn oa_native_screen_away() -> bool;
         pub fn oa_native_reduce_motion() -> bool;
         pub fn oa_native_order_windows_menu();
         pub fn oa_native_place_writing_tools();
@@ -447,6 +449,25 @@ impl Drop for PageContainer {
 pub unsafe fn order_window_back(view: *mut std::ffi::c_void) {
     // SAFETY: the caller vouches for the view.
     unsafe { ffi::oa_native_order_window_back(view) }
+}
+
+/// macOS: how much of a rectangle of the view's window (points from the window's top left) the frontmost app's
+/// windows cover, 0 to 1; 0 while this app is the frontmost one.
+///
+/// # Safety
+///
+/// `view` must be a live NSView.
+#[cfg(target_os = "macos")]
+pub unsafe fn covered_by_front_app(view: *mut std::ffi::c_void, x: f64, y: f64, width: f64, height: f64) -> f64 {
+    // SAFETY: the caller vouches for the view; AppKit on the main thread.
+    unsafe { ffi::oa_native_covered_by_front_app(view, x, y, width, height) }
+}
+
+/// macOS: whether nobody can look at the screen, locked or asleep.
+#[cfg(target_os = "macos")]
+pub fn screen_away() -> bool {
+    // SAFETY: reads the session's record and the main display's state.
+    unsafe { ffi::oa_native_screen_away() }
 }
 
 /// macOS: the app's appearance as Settings ▸ Appearance keeps it (`browser.settings.appearancePreference`: "system",
