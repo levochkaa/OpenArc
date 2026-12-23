@@ -142,7 +142,9 @@ import AppKit
     }
 
     private static func encoded(_ answer: [String: String]) -> String {
-        (try? JSONEncoder().encode(answer)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return (try? encoder.encode(answer)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
     }
 
     /// Takes a message from the page at `address`; `send` hands the answer to the frame that asked.
