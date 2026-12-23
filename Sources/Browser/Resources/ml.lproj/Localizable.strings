@@ -561,7 +561,7 @@
 "browser.site.show_in_sidebar" = "സൈഡ്‌ബാറിൽ കാണിക്കുക";
 "browser.site.show_full_url" = "മുഴുവൻ URL കാണിക്കുക";
 "browser.site.hide_full_url" = "മുഴുവൻ URL മറയ്ക്കുക";
-"browser.extensions.section.title" = "വിപുലീകരണങ്ങൾ";
+"browser.extensions.section.title" = "വിപുലീകരണം";
 "browser.extensions.manage" = "മാനേജ്";
 "browser.extensions.add" = "വിപുലീകരണം ചേർക്കുക…";
 "browser.extensions.close_side_panel" = "സൈഡ് പാനൽ അടയ്ക്കുക";
