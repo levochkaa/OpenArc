@@ -46,6 +46,7 @@ import org.chromium.ui.base.ViewAndroidDelegate
 import org.chromium.ui.modaldialog.ModalDialogManager
 import org.json.JSONArray
 import org.json.JSONObject
+import uniffi.openarc_core.coreWebExtensionChromeDownloadUrl
 
 /**
  * The regular profile's extensions. Chromium asks for an extension's permissions in its own dialog, whether it comes
@@ -116,8 +117,8 @@ class ChromiumExtensions internal constructor(private val engine: ChromiumEngine
     }
 
     private fun fetch(storeId: String, file: File) {
-        val query = "response=redirect&acceptformat=crx3&prodversion=${VersionInfo.getProductVersion()}&x=id%3D$storeId%26uc"
-        val connection = URL("https://clients2.google.com/service/update2/crx?$query").openConnection() as HttpURLConnection
+        val address = coreWebExtensionChromeDownloadUrl(storeId) ?: throw IOException("Not an extension's id")
+        val connection = URL(address).openConnection() as HttpURLConnection
         try {
             if (connection.responseCode != HttpURLConnection.HTTP_OK) throw IOException("HTTP ${connection.responseCode}")
             connection.inputStream.use { input -> file.outputStream().use(input::copyTo) }
@@ -233,6 +234,8 @@ class ChromiumExtensions internal constructor(private val engine: ChromiumEngine
 
     // The toolbar
 
+    override val actionsRevision = MutableStateFlow(0)
+
     override fun actions(pageId: String): List<EngineExtensionAction> {
         val (toolbar, page) = toolbar(pageId) ?: return emptyList()
         return toolbar.actions(page)
@@ -250,7 +253,7 @@ class ChromiumExtensions internal constructor(private val engine: ChromiumEngine
 
 /** A window's extension buttons. */
 internal class ChromiumToolbar(private val pages: ChromiumPageEngine, task: ChromeAndroidTask) :
-    ExtensionsToolbarBridge.ActionListDelegate {
+    ExtensionsToolbarBridge.ActionListDelegate, ExtensionsToolbarBridge.Observer {
     private val activity = pages.activity
     private val bridge = ExtensionsToolbarBridge(task, activity.originalProfile)
     private var showPopup: ((EngineExtensionPopup) -> Unit)? = null
@@ -258,6 +261,13 @@ internal class ChromiumToolbar(private val pages: ChromiumPageEngine, task: Chro
 
     init {
         bridge.setActionListDelegate(this)
+        // Chromium closes its menu before a popup and expects one to be there.
+        bridge.setMenuDelegate {}
+        bridge.addObserver(this)
+    }
+
+    override fun onActionUpdated(actionId: String) {
+        pages.engine.extensions.actionsRevision.value++
     }
 
     fun destroy() {

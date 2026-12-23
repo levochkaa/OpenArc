@@ -14,7 +14,6 @@ import com.levochkaa.openarc.engine.EngineExtensions
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.kit.ListBuilder
 import com.levochkaa.openarc.ui.kit.ListRow
-import com.levochkaa.openarc.ui.kit.ListScreen
 import com.levochkaa.openarc.ui.kit.Screen
 import com.levochkaa.openarc.ui.kit.TextStyle
 import com.levochkaa.openarc.ui.kit.WRAP
@@ -29,6 +28,7 @@ import com.levochkaa.openarc.ui.kit.rounded
 import com.levochkaa.openarc.ui.kit.row
 import com.levochkaa.openarc.ui.kit.text
 import com.levochkaa.openarc.ui.kit.themed
+import com.levochkaa.openarc.ui.settings.SettingsList
 import kotlin.math.min
 import kotlin.math.max
 
@@ -39,8 +39,9 @@ internal class ExtensionActionsScreen(
     private val pageId: String?,
     private val onPick: (EngineExtensionAction) -> Unit,
     private val onManage: () -> Unit,
-) : ListScreen(context) {
+) : SettingsList(context) {
     override val title get() = context.getString(R.string.oa_extensions)
+    override val changes get() = listOf(extensions.installed, extensions.actionsRevision)
 
     override fun ListBuilder.build() {
         val actions = pageId?.let(extensions::actions).orEmpty()

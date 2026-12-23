@@ -96,8 +96,14 @@ abstract class ChromiumActivity : ChromeActivity() {
     /** Dialogs lie over the whole window: Chrome's own place for a tab's dialog is under its toolbar. */
     override fun supportsTabModalDialogs() = false
 
-    /** The browser draws behind the system's bars itself. */
+    /** The browser draws behind the system's bars itself and says how their icons look. */
     override fun wrapContentWithEdgeToEdgeLayout() = false
+
+    override fun hasStatusBarColor() = false
+
+    override fun canColorStatusBarWithEdgeToEdgeHelper() = false
+
+    override fun shouldDrawEdgeToEdgeOnCreate() = true
 
     /** The browser lays itself out again on each change, so no change starts it over. */
     override fun doRecreateActivity() = false

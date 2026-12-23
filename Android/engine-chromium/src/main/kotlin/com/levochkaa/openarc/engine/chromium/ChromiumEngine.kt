@@ -15,7 +15,6 @@ import com.levochkaa.openarc.engine.WebsiteDataKind
 import com.levochkaa.openarc.engine.page.BlockerRules
 import com.levochkaa.openarc.engine.page.PageScripts
 import com.levochkaa.openarc.engine.page.PageTexts
-import org.chromium.base.version_info.VersionInfo
 import org.chromium.chrome.browser.browsing_data.BrowsingDataBridge
 import org.chromium.chrome.browser.browsing_data.BrowsingDataType
 import org.chromium.chrome.browser.browsing_data.TimePeriod
@@ -31,6 +30,7 @@ import org.chromium.components.browser_ui.site_settings.WebsitePreferenceBridge
 import org.chromium.components.content_settings.ContentSetting
 import org.chromium.components.content_settings.ContentSettingsType
 import org.chromium.url.GURL
+import uniffi.openarc_core.coreWebExtensionChromiumVersion
 
 /**
  * The browser's own Chromium (docs/android-engine.md). Its native side starts with the first window; settings made
@@ -54,7 +54,8 @@ class ChromiumEngine(context: Context, internal val texts: PageTexts) : BrowserE
 
     override val capabilities = EngineCapability.entries.toSet()
 
-    override val versionName get() = "Chromium ${VersionInfo.getProductVersion()}"
+    /** From the core: what Chromium's own `VersionInfo` calls the product's version is the app's. */
+    override val versionName get() = "Chromium ${coreWebExtensionChromiumVersion()}"
 
     override val downloads = ChromiumDownloads(this)
 

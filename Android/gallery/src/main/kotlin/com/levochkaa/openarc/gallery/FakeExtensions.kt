@@ -112,6 +112,8 @@ class FakeExtensions(private val context: Context) : EngineExtensions {
         handler.postDelayed({ completion(if (checks % 2 == 0) 2 else 0) }, delay)
     }
 
+    override val actionsRevision = MutableStateFlow(0)
+
     override fun actions(pageId: String) = installed.value.filter { it.isEnabled }.map {
         EngineExtensionAction(it.id, it.name, it.icon, "3".takeIf { _ -> it.hasOptions }, null, isEnabled = it.id != "colors")
     }

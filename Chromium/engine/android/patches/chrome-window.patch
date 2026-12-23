@@ -159,3 +159,26 @@ index 54c2b502..fc19efc9 100644
  
          EdgeToEdgeUtils.recordBottomEligibilityForEveryStart(mActivity);
          if (supportsTopInset()) {
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/ui/system/StatusBarColorController.java b/chrome/android/java/src/org/chromium/chrome/browser/ui/system/StatusBarColorController.java
+--- a/chrome/android/java/src/org/chromium/chrome/browser/ui/system/StatusBarColorController.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/ui/system/StatusBarColorController.java
+@@ -119,6 +119,11 @@
+          */
+         @ColorInt
+         int getBaseStatusBarColor(@Nullable Tab tab);
++
++        /** OpenArc: false when the activity draws behind the status bar and colors its icons itself. */
++        default boolean hasStatusBarColor() {
++            return true;
++        }
+     }
+ 
+     private final Window mWindow;
+@@ -524,6 +529,7 @@
+ 
+     /** Calculate and update the status bar's color. */
+     public void updateStatusBarColor() {
++        if (!mStatusBarColorProvider.hasStatusBarColor()) return;
+         @ColorInt int unscrimmedColor = calculateUnscrimmedStatusBarColor();
+         @ColorInt int scrimmedColor = applyCurrentScrimToColor(unscrimmedColor);
+         boolean isTopScalpEnabled =

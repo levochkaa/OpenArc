@@ -162,6 +162,9 @@ interface EngineExtensions {
     /** The toolbar buttons for a page, with their badge and icon there. */
     fun actions(pageId: String): List<EngineExtensionAction>
 
+    /** Counts the changes in [actions]: an icon that has loaded, a badge. */
+    val actionsRevision: StateFlow<Int>
+
     /** Runs the action; the engine calls [showPopup] when it has a popup, with a view that sizes itself. */
     fun perform(extensionId: String, pageId: String, showPopup: (EngineExtensionPopup) -> Unit)
 

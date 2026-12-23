@@ -1,0 +1,15 @@
+diff --git a/chrome/browser/ui/extensions/extension_install_ui_android.cc b/chrome/browser/ui/extensions/extension_install_ui_android.cc
+--- a/chrome/browser/ui/extensions/extension_install_ui_android.cc
++++ b/chrome/browser/ui/extensions/extension_install_ui_android.cc
+@@ -116,7 +116,10 @@
+ 
+ ExtensionInstallUIAndroid::ExtensionInstallUIAndroid(
+     content::BrowserContext* context)
+-    : ExtensionInstallUI(context) {}
++    : ExtensionInstallUI(context) {
++  // OpenArc says itself what was installed; Chrome's dialog points to its own menu.
++  SetSkipPostInstallUI(true);
++}
+ 
+ ExtensionInstallUIAndroid::~ExtensionInstallUIAndroid() = default;
+ 

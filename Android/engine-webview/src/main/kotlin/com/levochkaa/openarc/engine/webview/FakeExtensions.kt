@@ -85,6 +85,8 @@ internal class FakeExtensions(private val context: Context) : EngineExtensions {
 
     override fun checkForUpdates(completion: (updated: Int) -> Unit) = completion(0)
 
+    override val actionsRevision = MutableStateFlow(0)
+
     override fun actions(pageId: String) = installed.value.filter { it.isEnabled }.map {
         val hasNotes = it.hasOptions
         EngineExtensionAction(it.id, it.name, it.icon, if (hasNotes) "3" else null, if (hasNotes) Color.RED else null, true)
