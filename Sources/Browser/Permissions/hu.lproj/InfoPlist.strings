@@ -1,7 +1,7 @@
-"NSBluetoothAlwaysUsageDescription" = "Az Ön által engedélyezett webhelyek jelszóval bejelentkezhetnek telefonján vagy táblagépén.";
-"NSScreenCaptureUsageDescription" = "Az Ön által engedélyezett webhelyek megjeleníthetik az Ön képernyőjét vagy ablakát, akárcsak egy videohívásnál.";
+"NSBluetoothAlwaysUsageDescription" = "Az Ön által engedélyezett webhelyeken a telefonján vagy táblagépén lévő azonosítókulccsal is bejelentkezhet.";
+"NSScreenCaptureUsageDescription" = "Az Ön által engedélyezett webhelyek megjeleníthetik a képernyőjét vagy egy ablakát, például videohívás közben.";
 "NSCameraUsageDescription" = "Az Ön által engedélyezett webhelyek használhatják a kamerát.";
-"NSMicrophoneUsageDescription" = "Az Ön által engedélyezett webhelyek használhatják a mikrofont, és a Chat diktálása meghallgatja azt, miközben diktál.";
-"NSLocalNetworkUsageDescription" = "A Cast megkeresi a hálózaton lévő tévéket és hangszórókat, amelyeken oldalt vagy videót lejátszhat.";
-"NSLocationUsageDescription" = "Az Ön által engedélyezett webhelyek ismerhetik az Ön tartózkodási helyét.";
-"NSLocationWhenInUseUsageDescription" = "Az Ön által engedélyezett webhelyek ismerhetik az Ön tartózkodási helyét.";
+"NSMicrophoneUsageDescription" = "Az Ön által engedélyezett webhelyek használhatják a mikrofont, és a csevegés diktálási funkciója is ezen keresztül hallja, amikor diktál.";
+"NSLocalNetworkUsageDescription" = "Az Átküldés tévéket és hangszórókat keres a hálózaton, amelyeken lejátszhat egy oldalt vagy videót.";
+"NSLocationUsageDescription" = "Az Ön által engedélyezett webhelyek hozzáférhetnek a tartózkodási helyéhez.";
+"NSLocationWhenInUseUsageDescription" = "Az Ön által engedélyezett webhelyek hozzáférhetnek a tartózkodási helyéhez.";

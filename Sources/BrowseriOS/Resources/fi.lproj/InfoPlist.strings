@@ -1,5 +1,5 @@
-"NSCameraUsageDescription" = "Sallitut verkkosivustot voivat käyttää kameraasi.";
-"NSLocationWhenInUseUsageDescription" = "Sallitut verkkosivustot voivat tietää sijaintisi.";
+"NSCameraUsageDescription" = "Sallimasi verkkosivustot voivat käyttää kameraasi.";
+"NSLocationWhenInUseUsageDescription" = "Sallimasi verkkosivustot voivat tietää sijaintisi.";
 "NSMicrophoneUsageDescription" = "Sanelu haussa ja sallimasi verkkosivustot voivat käyttää mikrofoniasi.";
 "NSSpeechRecognitionUsageDescription" = "Sanelu haussa muuttaa sanomasi tekstiksi.";
-"NSPhotoLibraryAddUsageDescription" = "Web-sivustoilta tallentamasi kuvat menevät valokuvakirjastoosi.";
+"NSPhotoLibraryAddUsageDescription" = "Verkkosivustoilta tallentamasi kuvat menevät kuvakirjastoosi.";

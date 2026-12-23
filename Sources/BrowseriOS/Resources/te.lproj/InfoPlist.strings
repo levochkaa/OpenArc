@@ -1,5 +1,5 @@
-"NSCameraUsageDescription" = "మీరు అనుమతించే వెబ్‌సైట్‌లు మీ కెమెరాను ఉపయోగించవచ్చు.";
-"NSLocationWhenInUseUsageDescription" = "మీరు అనుమతించే వెబ్‌సైట్‌లు మీ స్థానాన్ని తెలుసుకోవచ్చు.";
-"NSMicrophoneUsageDescription" = "శోధనలో డిక్టేషన్ మరియు మీరు అనుమతించే వెబ్‌సైట్‌లు మీ మైక్రోఫోన్‌ను ఉపయోగించవచ్చు.";
-"NSSpeechRecognitionUsageDescription" = "శోధనలో డిక్టేషన్ మీరు చెప్పేది టెక్స్ట్‌గా మారుస్తుంది.";
-"NSPhotoLibraryAddUsageDescription" = "మీరు వెబ్‌సైట్‌ల నుండి సేవ్ చేసిన చిత్రాలు మీ ఫోటో లైబ్రరీకి వెళ్తాయి.";
+"NSCameraUsageDescription" = "మీరు అనుమతించే వెబ్‌సైట్‌లు మీ కెమెరాను ఉపయోగించగలవు.";
+"NSLocationWhenInUseUsageDescription" = "మీరు అనుమతించే వెబ్‌సైట్‌లు మీ లొకేషన్‌ను తెలుసుకోగలవు.";
+"NSMicrophoneUsageDescription" = "శోధనలోని డిక్టేషన్ మరియు మీరు అనుమతించే వెబ్‌సైట్‌లు మీ మైక్రోఫోన్‌ను ఉపయోగించగలవు.";
+"NSSpeechRecognitionUsageDescription" = "శోధనలోని డిక్టేషన్ మీరు చెప్పేదాన్ని టెక్స్ట్‌గా మారుస్తుంది.";
+"NSPhotoLibraryAddUsageDescription" = "మీరు వెబ్‌సైట్‌ల నుండి సేవ్ చేసే చిత్రాలు మీ ఫోటో లైబ్రరీకి వెళ్తాయి.";

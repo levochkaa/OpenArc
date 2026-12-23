@@ -1,7 +1,7 @@
-"NSBluetoothAlwaysUsageDescription" = "Site-urile web pe care le permiteți se pot conecta cu o cheie de acces pe telefon sau tabletă.";
-"NSScreenCaptureUsageDescription" = "Site-urile web pe care le permiteți vă pot afișa ecranul sau o fereastră, ca într-un apel video.";
-"NSCameraUsageDescription" = "Site-urile web pe care le permiteți vă pot folosi camera.";
-"NSMicrophoneUsageDescription" = "Site-urile web pe care le permiteți vă pot folosi microfonul, iar dictarea din Chat îl ascultă în timp ce dictați.";
-"NSLocalNetworkUsageDescription" = "Cast caută televizoare și difuzoare în rețeaua dvs. pentru a reda o pagină sau un videoclip.";
-"NSLocationUsageDescription" = "Site-urile web pe care le permiteți vă pot cunoaște locația.";
-"NSLocationWhenInUseUsageDescription" = "Site-urile web pe care le permiteți vă pot cunoaște locația.";
+"NSBluetoothAlwaysUsageDescription" = "Site-urile cărora le permiți te pot conecta cu o cheie de acces de pe telefon sau tabletă.";
+"NSScreenCaptureUsageDescription" = "Site-urile cărora le permiți îți pot afișa ecranul sau o fereastră, de exemplu într-un apel video.";
+"NSCameraUsageDescription" = "Site-urile cărora le permiți îți pot folosi camera.";
+"NSMicrophoneUsageDescription" = "Site-urile cărora le permiți îți pot folosi microfonul, iar dictarea din Chat îl ascultă în timp ce dictezi.";
+"NSLocalNetworkUsageDescription" = "Funcția Proiectează caută televizoare și difuzoare în rețeaua ta pentru a reda pe ele o pagină sau un videoclip.";
+"NSLocationUsageDescription" = "Site-urile cărora le permiți îți pot afla locația.";
+"NSLocationWhenInUseUsageDescription" = "Site-urile cărora le permiți îți pot afla locația.";

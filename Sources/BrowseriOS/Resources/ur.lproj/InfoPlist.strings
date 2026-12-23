@@ -1,4 +1,4 @@
-"NSCameraUsageDescription" = "آپ کی اجازت دی گئی ویب سائٹس آپ کا کیمرہ استعمال کر سکتی ہیں۔";
+"NSCameraUsageDescription" = "آپ جن ویب سائٹس کو اجازت دیں وہ آپ کا کیمرہ استعمال کر سکتی ہیں۔";
 "NSLocationWhenInUseUsageDescription" = "جن ویب سائٹس کو آپ اجازت دیتے ہیں وہ آپ کا مقام جان سکتی ہیں۔";
 "NSMicrophoneUsageDescription" = "تلاش میں ڈکٹیشن، اور جن ویب سائٹس کو آپ اجازت دیتے ہیں، وہ آپ کا مائیکروفون استعمال کر سکتی ہیں۔";
 "NSSpeechRecognitionUsageDescription" = "تلاش میں ڈکٹیشن آپ کی بات کو متن میں بدل دیتی ہے۔";

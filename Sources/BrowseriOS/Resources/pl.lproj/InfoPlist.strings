@@ -1,5 +1,5 @@
-"NSCameraUsageDescription" = "Witryny internetowe, na które zezwalasz, mogą korzystać z Twojego aparatu.";
-"NSLocationWhenInUseUsageDescription" = "Witryny internetowe, na które zezwalasz, mogą znać Twoją lokalizację.";
-"NSMicrophoneUsageDescription" = "Dyktowanie w wyszukiwarce i witrynach internetowych, na które zezwalasz, może korzystać z Twojego mikrofonu.";
+"NSCameraUsageDescription" = "Witryny, na które zezwalasz, mogą korzystać z Twojej kamery.";
+"NSLocationWhenInUseUsageDescription" = "Witryny, na które zezwalasz, mogą znać Twoją lokalizację.";
+"NSMicrophoneUsageDescription" = "Dyktowanie w wyszukiwaniu oraz witryny, na które zezwalasz, mogą korzystać z Twojego mikrofonu.";
 "NSSpeechRecognitionUsageDescription" = "Dyktowanie podczas wyszukiwania zamienia Twoją wypowiedź na tekst.";
 "NSPhotoLibraryAddUsageDescription" = "Obrazy zapisane ze stron internetowych trafiają do Twojej biblioteki zdjęć.";

@@ -1,7 +1,7 @@
-"NSBluetoothAlwaysUsageDescription" = "Web-mjesta koja dopustite mogu se prijaviti pomoću zaporke na vašem telefonu ili tabletu.";
-"NSScreenCaptureUsageDescription" = "Web-mjesta koja dopustite mogu prikazati vaš zaslon ili prozor, kao u videopozivu.";
-"NSCameraUsageDescription" = "Web stranice kojima dopustite mogu koristiti vašu kameru.";
-"NSMicrophoneUsageDescription" = "Web-mjesta kojima dopustite mogu koristiti vaš mikrofon, a diktat u Chatu sluša ga dok vi diktirate.";
-"NSLocalNetworkUsageDescription" = "Cast traži televizore i zvučnike na vašoj mreži za reprodukciju stranice ili videozapisa.";
-"NSLocationUsageDescription" = "Web stranice koje dopustite mogu znati vašu lokaciju.";
-"NSLocationWhenInUseUsageDescription" = "Web stranice koje dopustite mogu znati vašu lokaciju.";
+"NSBluetoothAlwaysUsageDescription" = "Web-mjesta kojima to dopustite mogu vas prijaviti pristupnim ključem s vašeg telefona ili tableta.";
+"NSScreenCaptureUsageDescription" = "Web-mjesta kojima to dopustite mogu prikazivati vaš zaslon ili prozor, primjerice u videopozivu.";
+"NSCameraUsageDescription" = "Web-mjesta kojima to dopustite mogu koristiti vašu kameru.";
+"NSMicrophoneUsageDescription" = "Web-mjesta kojima to dopustite mogu koristiti vaš mikrofon, a diktiranje u Chatu sluša ga dok diktirate.";
+"NSLocalNetworkUsageDescription" = "Emitiranje traži televizore i zvučnike na vašoj mreži na kojima može reproducirati stranicu ili videozapis.";
+"NSLocationUsageDescription" = "Web-mjesta kojima to dopustite mogu znati vašu lokaciju.";
+"NSLocationWhenInUseUsageDescription" = "Web-mjesta kojima to dopustite mogu znati vašu lokaciju.";

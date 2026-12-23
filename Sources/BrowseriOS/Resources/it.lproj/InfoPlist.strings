@@ -1,5 +1,5 @@
-"NSCameraUsageDescription" = "I siti web da te autorizzati possono utilizzare la tua fotocamera.";
+"NSCameraUsageDescription" = "I siti web che autorizzi possono usare la tua fotocamera.";
 "NSLocationWhenInUseUsageDescription" = "I siti web che autorizzi possono conoscere la tua posizione.";
 "NSMicrophoneUsageDescription" = "La dettatura nella ricerca e i siti Web consentiti possono utilizzare il microfono.";
 "NSSpeechRecognitionUsageDescription" = "La dettatura nella ricerca trasforma ciò che dici in testo.";
-"NSPhotoLibraryAddUsageDescription" = "Le immagini salvate dai siti Web vengono inserite nella libreria fotografica.";
+"NSPhotoLibraryAddUsageDescription" = "Le immagini che salvi dai siti web vengono aggiunte alla tua libreria foto.";

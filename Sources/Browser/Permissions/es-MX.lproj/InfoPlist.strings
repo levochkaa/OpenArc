@@ -1,7 +1,7 @@
-"NSBluetoothAlwaysUsageDescription" = "Los sitios web que usted permite pueden iniciar sesión con una clave de acceso en su teléfono o tableta.";
-"NSScreenCaptureUsageDescription" = "Los sitios web que usted permite pueden mostrar su pantalla o una ventana, como en una videollamada.";
-"NSCameraUsageDescription" = "Los sitios web que usted permite pueden usar su cámara.";
-"NSMicrophoneUsageDescription" = "Los sitios web que usted permite pueden usar su micrófono y el dictado en Chat lo escucha mientras usted dicta.";
-"NSLocalNetworkUsageDescription" = "Cast busca televisores y parlantes en su red para reproducir una página o un video.";
-"NSLocationUsageDescription" = "Los sitios web que usted permite pueden conocer su ubicación.";
-"NSLocationWhenInUseUsageDescription" = "Los sitios web que usted permite pueden conocer su ubicación.";
+"NSBluetoothAlwaysUsageDescription" = "Los sitios web que permitas pueden iniciar tu sesión con una clave de acceso de tu teléfono o tableta.";
+"NSScreenCaptureUsageDescription" = "Los sitios web que permitas pueden mostrar tu pantalla o una ventana, como en una videollamada.";
+"NSCameraUsageDescription" = "Los sitios web que permitas pueden usar tu cámara.";
+"NSMicrophoneUsageDescription" = "Los sitios web que permitas pueden usar tu micrófono, y el dictado en Chat lo escucha mientras dictas.";
+"NSLocalNetworkUsageDescription" = "OpenArc busca televisores y altavoces en tu red para reproducir en ellos una página o un video.";
+"NSLocationUsageDescription" = "Los sitios web que permitas pueden conocer tu ubicación.";
+"NSLocationWhenInUseUsageDescription" = "Los sitios web que permitas pueden conocer tu ubicación.";

@@ -1,5 +1,5 @@
 "NSCameraUsageDescription" = "Von Ihnen zugelassene Websites dürfen Ihre Kamera verwenden.";
-"NSLocationWhenInUseUsageDescription" = "Websites, die Sie zulassen, können Ihren Standort kennen.";
-"NSMicrophoneUsageDescription" = "Beim Diktieren in der Suche und auf Websites, die Sie zulassen, kann Ihr Mikrofon verwendet werden.";
-"NSSpeechRecognitionUsageDescription" = "Durch Diktat in der Suche wird das, was Sie sagen, in Text umgewandelt.";
-"NSPhotoLibraryAddUsageDescription" = "Bilder, die Sie von Websites speichern, werden in Ihre Fotobibliothek aufgenommen.";
+"NSLocationWhenInUseUsageDescription" = "Von Ihnen zugelassene Websites können Ihren Standort erfahren.";
+"NSMicrophoneUsageDescription" = "Die Diktierfunktion in der Suche und von Ihnen zugelassene Websites können Ihr Mikrofon verwenden.";
+"NSSpeechRecognitionUsageDescription" = "Die Diktierfunktion in der Suche wandelt Gesprochenes in Text um.";
+"NSPhotoLibraryAddUsageDescription" = "Bilder, die Sie von Websites sichern, werden in Ihre Fotomediathek aufgenommen.";

@@ -1,5 +1,5 @@
-"NSCameraUsageDescription" = "Websites die u toestaat, kunnen uw camera gebruiken.";
-"NSLocationWhenInUseUsageDescription" = "Websites die u toestaat, kunnen uw locatie kennen.";
-"NSMicrophoneUsageDescription" = "Dicteren in zoekopdrachten en websites die u toestaat, kunnen uw microfoon gebruiken.";
-"NSSpeechRecognitionUsageDescription" = "Door te dicteren tijdens het zoeken, wordt wat u zegt omgezet in tekst.";
-"NSPhotoLibraryAddUsageDescription" = "Afbeeldingen die u van websites opslaat, gaan naar uw fotobibliotheek.";
+"NSCameraUsageDescription" = "Websites die je toestaat, kunnen je camera gebruiken.";
+"NSLocationWhenInUseUsageDescription" = "Websites die je toestaat, kunnen je locatie opvragen.";
+"NSMicrophoneUsageDescription" = "De dicteerfunctie bij zoeken en websites die je toestaat, kunnen je microfoon gebruiken.";
+"NSSpeechRecognitionUsageDescription" = "De dicteerfunctie bij zoeken zet om wat je zegt in tekst.";
+"NSPhotoLibraryAddUsageDescription" = "Afbeeldingen die je van websites bewaart, gaan naar je fotobibliotheek.";

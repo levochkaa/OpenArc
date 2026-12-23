@@ -1,7 +1,7 @@
-"NSBluetoothAlwaysUsageDescription" = "אתרים שאתה מתיר יכולים להיכנס עם מפתח סיסמה בטלפון או בטאבלט שלך.";
-"NSScreenCaptureUsageDescription" = "אתרים שאתה מתיר יכולים להציג את המסך שלך או חלון, כמו בשיחת וידאו.";
-"NSCameraUsageDescription" = "אתרים שאתה מתיר יכולים להשתמש במצלמה שלך.";
-"NSMicrophoneUsageDescription" = "אתרים שאתה מתיר יכולים להשתמש במיקרופון שלך, והכתבה בצ'אט מקשיבה לו בזמן שאתה מכתיב.";
-"NSLocalNetworkUsageDescription" = "Cast מחפש טלוויזיות ורמקולים ברשת שלך כדי להפעיל דף או סרטון.";
-"NSLocationUsageDescription" = "אתרים שאתה מתיר יכולים לדעת את מיקומך.";
-"NSLocationWhenInUseUsageDescription" = "אתרים שאתה מתיר יכולים לדעת את מיקומך.";
+"NSBluetoothAlwaysUsageDescription" = "אתרים שאישרת יכולים להשתמש במפתח גישה בטלפון או בטאבלט שלך כדי להיכנס.";
+"NSScreenCaptureUsageDescription" = "אתרים שאישרת יכולים להציג את המסך שלך או חלון, כמו בשיחת וידאו.";
+"NSCameraUsageDescription" = "אתרים שאישרת יכולים להשתמש במצלמה שלך.";
+"NSMicrophoneUsageDescription" = "אתרים שאישרת יכולים להשתמש במיקרופון שלך, וההכתבה בצ׳אט מקשיבה לו בזמן שאתה מכתיב.";
+"NSLocalNetworkUsageDescription" = "התכונה ״העברה״ מחפשת טלוויזיות ורמקולים ברשת שלך כדי להפעיל בהם דף או סרטון.";
+"NSLocationUsageDescription" = "אתרים שאישרת יכולים לדעת את המיקום שלך.";
+"NSLocationWhenInUseUsageDescription" = "אתרים שאישרת יכולים לדעת את המיקום שלך.";

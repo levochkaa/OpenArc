@@ -1,4 +1,4 @@
-"NSBluetoothAlwaysUsageDescription" = "Websteder, du tillader, kan logge ind med en adgangsnøgle på din telefon eller tablet.";
+"NSBluetoothAlwaysUsageDescription" = "På websteder, du tillader, kan du logge ind med en adgangsnøgle på din telefon eller tablet.";
 "NSScreenCaptureUsageDescription" = "Websteder, du tillader, kan vise din skærm eller et vindue, som i et videoopkald.";
 "NSCameraUsageDescription" = "Websteder, du tillader, kan bruge dit kamera.";
 "NSMicrophoneUsageDescription" = "Websteder, du tillader, kan bruge din mikrofon, og diktering i Chat lytter til den, mens du dikterer.";

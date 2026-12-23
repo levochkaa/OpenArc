@@ -1,7 +1,7 @@
-"NSBluetoothAlwaysUsageDescription" = "Els llocs web que permeteu poden iniciar la sessió amb una clau d'accés al telèfon o a la tauleta.";
-"NSScreenCaptureUsageDescription" = "Els llocs web que permeteu poden mostrar la vostra pantalla o una finestra, com en una videotrucada.";
-"NSCameraUsageDescription" = "Els llocs web que permeteu poden utilitzar la vostra càmera.";
-"NSMicrophoneUsageDescription" = "Els llocs web que permeteu poden utilitzar el vostre micròfon i el dictat al xat l'escolta mentre dicteu.";
-"NSLocalNetworkUsageDescription" = "Cast cerca televisors i altaveus a la teva xarxa per reproduir una pàgina o un vídeo.";
-"NSLocationUsageDescription" = "Els llocs web que permeteu poden conèixer la vostra ubicació.";
-"NSLocationWhenInUseUsageDescription" = "Els llocs web que permeteu poden conèixer la vostra ubicació.";
+"NSBluetoothAlwaysUsageDescription" = "Els llocs web que permets poden iniciar la sessió amb una clau d'accés del teu telèfon o tauleta.";
+"NSScreenCaptureUsageDescription" = "Els llocs web que permets poden mostrar la teva pantalla o una finestra, com en una videotrucada.";
+"NSCameraUsageDescription" = "Els llocs web que permets poden utilitzar la teva càmera.";
+"NSMicrophoneUsageDescription" = "Els llocs web que permets poden utilitzar el teu micròfon, i el dictat del Xat l'escolta mentre dictes.";
+"NSLocalNetworkUsageDescription" = "Emet cerca televisors i altaveus a la teva xarxa per reproduir-hi una pàgina o un vídeo.";
+"NSLocationUsageDescription" = "Els llocs web que permets poden conèixer la teva ubicació.";
+"NSLocationWhenInUseUsageDescription" = "Els llocs web que permets poden conèixer la teva ubicació.";

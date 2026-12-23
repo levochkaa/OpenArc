@@ -1,5 +1,5 @@
-"NSCameraUsageDescription" = "אתרים שאתה מתיר יכולים להשתמש במצלמה שלך.";
-"NSLocationWhenInUseUsageDescription" = "אתרים שאתה מתיר יכולים לדעת את מיקומך.";
-"NSMicrophoneUsageDescription" = "הכתבה בחיפוש, ואתרים שאתה מתיר, יכולים להשתמש במיקרופון שלך.";
-"NSSpeechRecognitionUsageDescription" = "הכתבה בחיפוש הופכת את מה שאתה אומר לטקסט.";
+"NSCameraUsageDescription" = "אתרים שאישרת יכולים להשתמש במצלמה שלך.";
+"NSLocationWhenInUseUsageDescription" = "אתרים שאישרת יכולים לדעת את המיקום שלך.";
+"NSMicrophoneUsageDescription" = "ההכתבה בחיפוש ואתרים שאישרת יכולים להשתמש במיקרופון שלך.";
+"NSSpeechRecognitionUsageDescription" = "ההכתבה בחיפוש הופכת את מה שאתה אומר לטקסט.";
 "NSPhotoLibraryAddUsageDescription" = "תמונות שאתה שומר מאתרים עוברות לספריית התמונות שלך.";

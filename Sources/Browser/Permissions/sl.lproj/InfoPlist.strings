@@ -1,7 +1,7 @@
-"NSBluetoothAlwaysUsageDescription" = "Spletna mesta, ki jih dovolite, se lahko prijavijo z geslom v vašem telefonu ali tabličnem računalniku.";
-"NSScreenCaptureUsageDescription" = "Spletna mesta, ki jih dovolite, lahko prikažejo vaš zaslon ali okno, kot v video klicu.";
+"NSBluetoothAlwaysUsageDescription" = "Spletna mesta, ki jim to dovolite, vas lahko prijavijo s ključem za dostop v vašem telefonu ali tabličnem računalniku.";
+"NSScreenCaptureUsageDescription" = "Spletna mesta, ki jim to dovolite, lahko prikažejo vaš zaslon ali okno, na primer med videoklicem.";
 "NSCameraUsageDescription" = "Spletna mesta, ki jim dovolite, lahko uporabljajo vašo kamero.";
 "NSMicrophoneUsageDescription" = "Spletna mesta, ki jim dovolite, lahko uporabljajo vaš mikrofon, narekovanje v klepetu pa ga posluša, medtem ko narekujete.";
-"NSLocalNetworkUsageDescription" = "Cast išče televizorje in zvočnike v vašem omrežju za predvajanje strani ali videa.";
+"NSLocalNetworkUsageDescription" = "Predvajanje v napravi išče televizorje in zvočnike v vašem omrežju, na katerih je mogoče predvajati stran ali video.";
 "NSLocationUsageDescription" = "Spletna mesta, ki jim dovolite, lahko poznajo vašo lokacijo.";
 "NSLocationWhenInUseUsageDescription" = "Spletna mesta, ki jim dovolite, lahko poznajo vašo lokacijo.";

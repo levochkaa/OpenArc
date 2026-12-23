@@ -1,7 +1,7 @@
-"NSBluetoothAlwaysUsageDescription" = "I siti web che consenti possono accedere con una passkey sul tuo telefono o tablet.";
-"NSScreenCaptureUsageDescription" = "I siti web che consenti possono mostrare il tuo schermo o una finestra, come in una videochiamata.";
-"NSCameraUsageDescription" = "I siti web da te autorizzati possono utilizzare la tua fotocamera.";
-"NSMicrophoneUsageDescription" = "I siti web a cui consenti possono utilizzare il tuo microfono e la dettatura in Chat lo ascolta mentre detti.";
-"NSLocalNetworkUsageDescription" = "Cast cerca TV e altoparlanti sulla tua rete su cui riprodurre una pagina o un video.";
+"NSBluetoothAlwaysUsageDescription" = "I siti web che autorizzi possono accedere con una passkey sul tuo telefono o tablet.";
+"NSScreenCaptureUsageDescription" = "I siti web che autorizzi possono mostrare il tuo schermo o una finestra, come in una videochiamata.";
+"NSCameraUsageDescription" = "I siti web che autorizzi possono usare la tua fotocamera.";
+"NSMicrophoneUsageDescription" = "I siti web che autorizzi possono usare il tuo microfono e la dettatura in Chat lo ascolta mentre detti.";
+"NSLocalNetworkUsageDescription" = "Trasmetti cerca TV e altoparlanti sulla tua rete su cui riprodurre una pagina o un video.";
 "NSLocationUsageDescription" = "I siti web che autorizzi possono conoscere la tua posizione.";
 "NSLocationWhenInUseUsageDescription" = "I siti web che autorizzi possono conoscere la tua posizione.";

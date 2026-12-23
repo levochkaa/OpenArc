@@ -1,5 +1,5 @@
-"NSCameraUsageDescription" = "يمكن لمواقع الويب التي تسمح بها استخدام الكاميرا الخاصة بك.";
-"NSLocationWhenInUseUsageDescription" = "يمكن لمواقع الويب التي تسمح بها معرفة موقعك.";
-"NSMicrophoneUsageDescription" = "يمكن للإملاء في البحث ومواقع الويب التي تسمح بها استخدام الميكروفون الخاص بك.";
-"NSSpeechRecognitionUsageDescription" = "الإملاء في البحث يحول ما تقوله إلى نص.";
-"NSPhotoLibraryAddUsageDescription" = "الصور التي تحفظها من مواقع الويب تنتقل إلى مكتبة الصور الخاصة بك.";
+"NSCameraUsageDescription" = "يمكن للمواقع التي تسمح لها استخدام الكاميرا.";
+"NSLocationWhenInUseUsageDescription" = "يمكن للمواقع التي تسمح لها معرفة موقعك.";
+"NSMicrophoneUsageDescription" = "يمكن للإملاء في البحث وللمواقع التي تسمح لها استخدام الميكروفون.";
+"NSSpeechRecognitionUsageDescription" = "يحوّل الإملاء في البحث ما تقوله إلى نص.";
+"NSPhotoLibraryAddUsageDescription" = "تُحفظ الصور التي تحفظها من المواقع في مكتبة صورك.";

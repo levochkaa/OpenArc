@@ -1,7 +1,7 @@
 "NSBluetoothAlwaysUsageDescription" = "Tapak web yang anda benarkan boleh log masuk menggunakan kunci laluan pada telefon atau tablet anda.";
-"NSScreenCaptureUsageDescription" = "Tapak web yang anda benarkan boleh menunjukkan skrin atau tetingkap anda, seperti dalam panggilan video.";
+"NSScreenCaptureUsageDescription" = "Tapak web yang anda benarkan boleh menunjukkan skrin anda atau sesuatu tetingkap, seperti dalam panggilan video.";
 "NSCameraUsageDescription" = "Tapak web yang anda benarkan boleh menggunakan kamera anda.";
-"NSMicrophoneUsageDescription" = "Tapak web yang anda benarkan boleh menggunakan mikrofon anda dan imlak dalam Sembang mendengarnya semasa anda mengimlak.";
-"NSLocalNetworkUsageDescription" = "Cast mencari TV dan pembesar suara pada rangkaian anda untuk memainkan halaman atau video.";
+"NSMicrophoneUsageDescription" = "Tapak web yang anda benarkan boleh menggunakan mikrofon anda, dan imlak dalam Sembang mendengarnya semasa anda mengimlak.";
+"NSLocalNetworkUsageDescription" = "Fungsi Hantar mencari TV dan pembesar suara pada rangkaian anda untuk memainkan halaman atau video.";
 "NSLocationUsageDescription" = "Tapak web yang anda benarkan boleh mengetahui lokasi anda.";
 "NSLocationWhenInUseUsageDescription" = "Tapak web yang anda benarkan boleh mengetahui lokasi anda.";

@@ -1,5 +1,5 @@
 "NSCameraUsageDescription" = "İzin verdiğiniz web siteleri kameranızı kullanabilir.";
-"NSLocationWhenInUseUsageDescription" = "İzin verdiğiniz web siteleri konumunuzu bilebilir.";
+"NSLocationWhenInUseUsageDescription" = "İzin verdiğiniz web siteleri konumunuzu öğrenebilir.";
 "NSMicrophoneUsageDescription" = "Aramadaki dikte ve izin verdiğiniz web siteleri mikrofonunuzu kullanabilir.";
-"NSSpeechRecognitionUsageDescription" = "Aramada dikte, söylediklerinizi metne dönüştürür.";
-"NSPhotoLibraryAddUsageDescription" = "Web sitelerinden kaydettiğiniz görseller fotoğraf kitaplığınıza gider.";
+"NSSpeechRecognitionUsageDescription" = "Aramadaki dikte özelliği, söylediklerinizi metne dönüştürür.";
+"NSPhotoLibraryAddUsageDescription" = "Web sitelerinden kaydettiğiniz resimler fotoğraf arşivinize gider.";

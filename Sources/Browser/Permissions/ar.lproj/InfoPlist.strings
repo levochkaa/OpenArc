@@ -1,7 +1,7 @@
-"NSBluetoothAlwaysUsageDescription" = "يمكن لمواقع الويب التي تسمح بها تسجيل الدخول باستخدام مفتاح مرور على هاتفك أو جهازك اللوحي.";
-"NSScreenCaptureUsageDescription" = "يمكن لمواقع الويب التي تسمح بها أن تعرض شاشتك أو نافذتك، كما هو الحال في مكالمة فيديو.";
-"NSCameraUsageDescription" = "يمكن لمواقع الويب التي تسمح بها استخدام الكاميرا الخاصة بك.";
-"NSMicrophoneUsageDescription" = "يمكن لمواقع الويب التي تسمح بها استخدام الميكروفون الخاص بك، ويستمع إليه الإملاء في الدردشة أثناء الإملاء.";
-"NSLocalNetworkUsageDescription" = "يبحث Cast عن أجهزة التلفاز ومكبرات الصوت الموجودة على شبكتك لتشغيل صفحة أو مقطع فيديو عليها.";
-"NSLocationUsageDescription" = "يمكن لمواقع الويب التي تسمح بها معرفة موقعك.";
-"NSLocationWhenInUseUsageDescription" = "يمكن لمواقع الويب التي تسمح بها معرفة موقعك.";
+"NSBluetoothAlwaysUsageDescription" = "يمكن للمواقع التي تسمح لها تسجيل الدخول باستخدام مفتاح مرور على هاتفك أو جهازك اللوحي.";
+"NSScreenCaptureUsageDescription" = "يمكن للمواقع التي تسمح لها عرض شاشتك أو نافذة، كما في مكالمات الفيديو.";
+"NSCameraUsageDescription" = "يمكن للمواقع التي تسمح لها استخدام الكاميرا.";
+"NSMicrophoneUsageDescription" = "يمكن للمواقع التي تسمح لها استخدام الميكروفون، ويستمع إليه الإملاء في الدردشة أثناء الإملاء.";
+"NSLocalNetworkUsageDescription" = "تبحث ميزة \"بث\" عن أجهزة التلفاز ومكبرات الصوت على شبكتك لتشغيل صفحة أو فيديو عليها.";
+"NSLocationUsageDescription" = "يمكن للمواقع التي تسمح لها معرفة موقعك.";
+"NSLocationWhenInUseUsageDescription" = "يمكن للمواقع التي تسمح لها معرفة موقعك.";

@@ -1,7 +1,7 @@
-"NSBluetoothAlwaysUsageDescription" = "您允許的網站可以使用手機或平板電腦上的密碼登入。";
-"NSScreenCaptureUsageDescription" = "您允許的網站可以顯示您的螢幕或窗口，就像在視訊通話中一樣。";
+"NSBluetoothAlwaysUsageDescription" = "您允許的網站可以使用手機或平板電腦上的密碼金鑰登入。";
+"NSScreenCaptureUsageDescription" = "您允許的網站可以顯示您的螢幕或視窗，就像在視訊通話中一樣。";
 "NSCameraUsageDescription" = "您允許的網站可以使用您的相機。";
-"NSMicrophoneUsageDescription" = "您允許的網站可以使用您的麥克風，並且聊天中的聽寫功能會在您聽寫時收聽麥克風。";
-"NSLocalNetworkUsageDescription" = "Cast 會尋找網路上的電視和喇叭來播放頁面或影片。";
-"NSLocationUsageDescription" = "您允許的網站可以知道您的位置。";
-"NSLocationWhenInUseUsageDescription" = "您允許的網站可以知道您的位置。";
+"NSMicrophoneUsageDescription" = "您允許的網站可以使用您的麥克風；使用「聊天」中的聽寫功能時，也會使用麥克風聆聽。";
+"NSLocalNetworkUsageDescription" = "投放功能會尋找您網路中的電視和喇叭，以便在上面播放頁面或影片。";
+"NSLocationUsageDescription" = "您允許的網站可以取得您的位置資訊。";
+"NSLocationWhenInUseUsageDescription" = "您允許的網站可以取得您的位置資訊。";

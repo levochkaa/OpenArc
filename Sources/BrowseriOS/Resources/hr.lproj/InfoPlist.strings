@@ -1,5 +1,5 @@
-"NSCameraUsageDescription" = "Web stranice kojima dopustite mogu koristiti vašu kameru.";
-"NSLocationWhenInUseUsageDescription" = "Web stranice koje dopustite mogu znati vašu lokaciju.";
-"NSMicrophoneUsageDescription" = "Diktiranje u pretraživanju i web stranice koje dopustite mogu koristiti vaš mikrofon.";
-"NSSpeechRecognitionUsageDescription" = "Diktiranje u pretrazi pretvara ono što izgovorite u tekst.";
-"NSPhotoLibraryAddUsageDescription" = "Slike koje spremite s web stranica idu u vašu biblioteku fotografija.";
+"NSCameraUsageDescription" = "Web-mjesta kojima to dopustite mogu koristiti vašu kameru.";
+"NSLocationWhenInUseUsageDescription" = "Web-mjesta kojima to dopustite mogu znati vašu lokaciju.";
+"NSMicrophoneUsageDescription" = "Diktiranje pri pretraživanju i web-mjesta kojima to dopustite mogu koristiti vaš mikrofon.";
+"NSSpeechRecognitionUsageDescription" = "Diktiranje pri pretraživanju pretvara ono što izgovorite u tekst.";
+"NSPhotoLibraryAddUsageDescription" = "Slike koje spremite s web-mjesta odlaze u vašu fototeku.";

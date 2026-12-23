@@ -1,7 +1,7 @@
-"NSBluetoothAlwaysUsageDescription" = "Sallitut verkkosivustot voivat kirjautua sisään puhelimen tai tabletin salasanalla.";
-"NSScreenCaptureUsageDescription" = "Sallitut verkkosivustot voivat näyttää näytön tai ikkunan, kuten videopuhelussa.";
-"NSCameraUsageDescription" = "Sallitut verkkosivustot voivat käyttää kameraasi.";
-"NSMicrophoneUsageDescription" = "Sallitut verkkosivustot voivat käyttää mikrofoniasi, ja Chatin sanelu kuuntelee sitä, kun sanelet.";
+"NSBluetoothAlwaysUsageDescription" = "Sallimasi verkkosivustot voivat kirjautua sisään puhelimesi tai tablettisi pääsyavaimella.";
+"NSScreenCaptureUsageDescription" = "Sallimasi verkkosivustot voivat näyttää näyttösi tai ikkunan, kuten videopuhelussa.";
+"NSCameraUsageDescription" = "Sallimasi verkkosivustot voivat käyttää kameraasi.";
+"NSMicrophoneUsageDescription" = "Sallimasi verkkosivustot voivat käyttää mikrofoniasi, ja Chatin sanelu kuuntelee sitä, kun sanelet.";
 "NSLocalNetworkUsageDescription" = "Cast etsii verkostasi televisioita ja kaiuttimia sivun tai videon toistamista varten.";
-"NSLocationUsageDescription" = "Sallitut verkkosivustot voivat tietää sijaintisi.";
-"NSLocationWhenInUseUsageDescription" = "Sallitut verkkosivustot voivat tietää sijaintisi.";
+"NSLocationUsageDescription" = "Sallimasi verkkosivustot voivat tietää sijaintisi.";
+"NSLocationWhenInUseUsageDescription" = "Sallimasi verkkosivustot voivat tietää sijaintisi.";

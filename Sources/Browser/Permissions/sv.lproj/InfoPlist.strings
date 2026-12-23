@@ -1,7 +1,7 @@
-"NSBluetoothAlwaysUsageDescription" = "Webbplatser som du tillåter kan logga in med ett lösenord på din telefon eller surfplatta.";
+"NSBluetoothAlwaysUsageDescription" = "Webbplatser som du tillåter kan logga in med en lösennyckel på din telefon eller surfplatta.";
 "NSScreenCaptureUsageDescription" = "Webbplatser som du tillåter kan visa din skärm eller ett fönster, som i ett videosamtal.";
 "NSCameraUsageDescription" = "Webbplatser som du tillåter kan använda din kamera.";
-"NSMicrophoneUsageDescription" = "Webbplatser som du tillåter kan använda din mikrofon, och diktering i Chat lyssnar på den medan du dikterar.";
+"NSMicrophoneUsageDescription" = "Webbplatser som du tillåter kan använda din mikrofon, och dikteringen i Chatt lyssnar på den medan du dikterar.";
 "NSLocalNetworkUsageDescription" = "Cast letar efter tv-apparater och högtalare i ditt nätverk att spela upp en sida eller en video på.";
 "NSLocationUsageDescription" = "Webbplatser som du tillåter kan veta din plats.";
 "NSLocationWhenInUseUsageDescription" = "Webbplatser som du tillåter kan veta din plats.";

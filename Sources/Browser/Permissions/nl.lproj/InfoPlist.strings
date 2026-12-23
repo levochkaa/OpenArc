@@ -1,7 +1,7 @@
-"NSBluetoothAlwaysUsageDescription" = "Websites die u toestaat, kunnen inloggen met een toegangssleutel op uw telefoon of tablet.";
-"NSScreenCaptureUsageDescription" = "Websites die u toestaat, kunnen uw scherm of een venster weergeven, zoals bij een videogesprek.";
-"NSCameraUsageDescription" = "Websites die u toestaat, kunnen uw camera gebruiken.";
-"NSMicrophoneUsageDescription" = "Websites die u toestaat, kunnen uw microfoon gebruiken en het dictaat in Chat luistert ernaar terwijl u dicteert.";
-"NSLocalNetworkUsageDescription" = "Cast zoekt naar tv's en luidsprekers in uw netwerk waarop u een pagina of video kunt afspelen.";
-"NSLocationUsageDescription" = "Websites die u toestaat, kunnen uw locatie kennen.";
-"NSLocationWhenInUseUsageDescription" = "Websites die u toestaat, kunnen uw locatie kennen.";
+"NSBluetoothAlwaysUsageDescription" = "Op websites die je toestaat, kun je inloggen met een toegangssleutel op je telefoon of tablet.";
+"NSScreenCaptureUsageDescription" = "Websites die je toestaat, kunnen je scherm of een venster laten zien, zoals bij een videogesprek.";
+"NSCameraUsageDescription" = "Websites die je toestaat, kunnen je camera gebruiken.";
+"NSMicrophoneUsageDescription" = "Websites die je toestaat, kunnen je microfoon gebruiken, en de dicteerfunctie in Chat luistert mee terwijl je dicteert.";
+"NSLocalNetworkUsageDescription" = "Casten zoekt in je netwerk naar tv's en luidsprekers om een pagina of video op af te spelen.";
+"NSLocationUsageDescription" = "Websites die je toestaat, kunnen je locatie opvragen.";
+"NSLocationWhenInUseUsageDescription" = "Websites die je toestaat, kunnen je locatie opvragen.";

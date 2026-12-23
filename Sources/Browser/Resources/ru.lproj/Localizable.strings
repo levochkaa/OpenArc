@@ -757,7 +757,7 @@
 "browser.settings.manage_search" = "Управление поиском";
 "browser.settings.search_suggestions" = "Подсказки поисковой системы";
 "browser.settings.instant_answers" = "Мгновенные ответы";
-"browser.settings.ai_search_provider" = "AI-поиск";
+"browser.settings.ai_search_provider" = "ИИ-поиск";
 "browser.settings.ai_search_provider.chatgpt" = "ChatGPT";
 "browser.settings.ai_search_provider.claude" = "Claude";
 "browser.settings.ai_search_provider.gemini" = "Gemini";
@@ -1042,7 +1042,7 @@
 "browser.menu.refresh_page" = "Обновить страницу";
 "browser.menu.hide_sidebar" = "Скрыть боковую панель";
 "browser.menu.show_sidebar" = "Показать боковую панель";
-"browser.menu.close_library" = "Закрыть библиотеку";
+"browser.menu.close_library" = "Закрыть Библиотеку";
 "browser.menu.manage_extensions" = "Управление расширениями…";
 "browser.pinned_tab.edit_page" = "Изменить закреплённую страницу";
 "browser.tab.show_hover_preview" = "Показывать предпросмотр при наведении";
@@ -1233,7 +1233,7 @@
 "browser.translate.never_site" = "Никогда не переводить этот сайт";
 "browser.translate.never_language" = "Никогда не переводить %@";
 "browser.translate.always_language" = "Всегда переводить %@";
-"browser.settings.translation_choices.detail" = "Сайты и языки, которые вы выбрали всегда или никогда не переводить";
+"browser.settings.translation_choices.detail" = "Сайты и языки, которые вы решили переводить всегда или никогда";
 "browser.settings.translation_choices.reset" = "Сбросить настройки перевода";
 "browser.window.full_screen_button" = "Полноэкранный режим";
 "browser.color.red" = "Красный";
@@ -1841,14 +1841,14 @@
 "browser.chat.dictation_no_input" = "Микрофон не найден.";
 "browser.chat.dictation_nothing_heard" = "Слова не распознаны.";
 "browser.chat.dictation_unsupported_language" = "Диктовка macOS не поддерживает %@.";
-"browser.chat.dictation_service_failed" = "OpenAI не смог его расшифровать (%d): %@";
+"browser.chat.dictation_service_failed" = "OpenAI не удалось расшифровать запись (%d): %@";
 "browser.settings.chat.dictation_engine" = "Диктовка";
 "browser.settings.chat.dictation_engine_detail" = "⌘⇧D в поле сообщения чата. macOS расшифровывает на этом Mac; Whisper отправляет запись в OpenAI.";
 "browser.settings.chat.dictation_system" = "macOS";
 "browser.settings.chat.dictation_whisper" = "OpenAI Whisper";
 "browser.settings.chat.dictation_language" = "Язык диктовки";
 "browser.settings.chat.dictation_language_automatic" = "Автоматически";
-"browser.settings.chat.dictation_key" = "API-ключ OpenAI";
+"browser.settings.chat.dictation_key" = "Ключ API OpenAI";
 "browser.settings.chat.create_key" = "Создать ключ API OpenAI";
 "browser.settings.chat.shell_dictation_key_detail" = "Для диктовки через Whisper создайте ключ API на сайте OpenAI и вставьте его сюда. Для чата ключ не нужен.";
 "browser.settings.chat.dictation_key_detail" = "Для диктовки через Whisper создайте ключ API на сайте OpenAI и вставьте его сюда. Ключ сохранится в связке ключей. Для чата ключ не нужен.";
@@ -1980,7 +1980,7 @@
 "browser.split.close_pane" = "Закрыть панель";
 "browser.easel.tools" = "Инструменты холста";
 "browser.split.move_pane" = "Переместить панель";
-"browser.note.menu" = "Меню заметок";
+"browser.note.menu" = "Меню заметки";
 "browser.page_dialog.host_title" = "Сообщение с сайта %@";
 "browser.page_dialog.reload_title" = "Перезагрузить сайт?";
 "browser.page_dialog.leave_title" = "Покинуть сайт?";

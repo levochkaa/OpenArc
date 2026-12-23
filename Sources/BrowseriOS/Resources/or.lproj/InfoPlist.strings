@@ -1,5 +1,5 @@
-"NSCameraUsageDescription" = "ଆପଣ ଅନୁମତି ଦେଇଥିବା ୱେବସାଇଟ୍ ଗୁଡିକ ଆପଣଙ୍କର କ୍ୟାମେରା ବ୍ୟବହାର କରିପାରିବେ";
-"NSLocationWhenInUseUsageDescription" = "ଆପଣ ଅନୁମତି ଦେଇଥିବା ୱେବସାଇଟ୍ ଗୁଡିକ ଆପଣଙ୍କର ଅବସ୍ଥାନ ଜାଣିପାରିବେ";
-"NSMicrophoneUsageDescription" = "ସନ୍ଧାନରେ ଡ଼ିକଟେସନ୍, ଏବଂ ଆପଣ ଅନୁମତି ଦେଇଥିବା ୱେବସାଇଟ୍, ଆପଣଙ୍କର ମାଇକ୍ରୋଫୋନ୍ ବ୍ୟବହାର କରିପାରିବ";
-"NSSpeechRecognitionUsageDescription" = "ସନ୍ଧାନରେ ଡ଼ିକେସନ୍ ତୁମେ ଯାହା କହୁଛ ତାହା ପାଠ୍ୟରେ ପରିଣତ କରେ";
-"NSPhotoLibraryAddUsageDescription" = "ୱେବସାଇଟରୁ ଆପଣ ସେଭ୍ କରିଥିବା ଚିତ୍ରଗୁଡ଼ିକ ଆପଣଙ୍କର ଫଟୋ ଲାଇବ୍ରେରୀକୁ ଯାଆନ୍ତି";
+"NSCameraUsageDescription" = "ଆପଣ ଅନୁମତି ଦେଇଥିବା ୱେବସାଇଟ୍ ଆପଣଙ୍କ କ୍ୟାମେରା ବ୍ୟବହାର କରିପାରିବ।";
+"NSLocationWhenInUseUsageDescription" = "ଆପଣ ଅନୁମତି ଦେଇଥିବା ୱେବସାଇଟ୍ ଆପଣଙ୍କ ଅବସ୍ଥାନ ଜାଣିପାରିବ।";
+"NSMicrophoneUsageDescription" = "ସନ୍ଧାନର ଡିକ୍ଟେସନ୍ ଏବଂ ଆପଣ ଅନୁମତି ଦେଇଥିବା ୱେବସାଇଟ୍ ଆପଣଙ୍କ ମାଇକ୍ରୋଫୋନ୍ ବ୍ୟବହାର କରିପାରିବ।";
+"NSSpeechRecognitionUsageDescription" = "ସନ୍ଧାନର ଡିକ୍ଟେସନ୍ ଆପଣ ଯାହା କହନ୍ତି ତାହାକୁ ଟେକ୍ସଟରେ ପରିଣତ କରେ।";
+"NSPhotoLibraryAddUsageDescription" = "ଆପଣ ୱେବସାଇଟରୁ ସେଭ୍ କରୁଥିବା ଛବି ଆପଣଙ୍କ ଫଟୋ ଲାଇବ୍ରେରୀକୁ ଯାଏ।";

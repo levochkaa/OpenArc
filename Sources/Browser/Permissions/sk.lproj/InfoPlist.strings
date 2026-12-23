@@ -1,7 +1,7 @@
-"NSBluetoothAlwaysUsageDescription" = "Webové stránky, ktorým to povolíte, sa môžu na vašom telefóne alebo tablete prihlásiť pomocou prístupového kľúča.";
-"NSScreenCaptureUsageDescription" = "Webové stránky, ktoré povolíte, môžu zobrazovať vašu obrazovku alebo okno, ako pri videohovore.";
-"NSCameraUsageDescription" = "Webové stránky, ktorým to povolíte, môžu používať váš fotoaparát.";
-"NSMicrophoneUsageDescription" = "Webové stránky, ktorým to povolíte, môžu používať váš mikrofón a diktovanie v rozhovore ho počúva, zatiaľ čo vy diktujete.";
-"NSLocalNetworkUsageDescription" = "Cast vyhľadá televízory a reproduktory vo vašej sieti, na ktorých sa dá prehrať stránka alebo video.";
-"NSLocationUsageDescription" = "Webové stránky, ktoré povolíte, môžu poznať vašu polohu.";
-"NSLocationWhenInUseUsageDescription" = "Webové stránky, ktoré povolíte, môžu poznať vašu polohu.";
+"NSBluetoothAlwaysUsageDescription" = "Webové stránky, ktorým to povolíte, vás môžu prihlásiť pomocou prístupového kľúča vo vašom telefóne alebo tablete.";
+"NSScreenCaptureUsageDescription" = "Webové stránky, ktorým to povolíte, môžu zobrazovať vašu obrazovku alebo okno, napríklad pri videohovore.";
+"NSCameraUsageDescription" = "Webové stránky, ktorým to povolíte, môžu používať vašu kameru.";
+"NSMicrophoneUsageDescription" = "Webové stránky, ktorým to povolíte, môžu používať váš mikrofón a diktovanie v Chate ho používa, keď diktujete.";
+"NSLocalNetworkUsageDescription" = "Prenášanie vyhľadáva televízory a reproduktory vo vašej sieti, na ktorých sa dá prehrať stránka alebo video.";
+"NSLocationUsageDescription" = "Webové stránky, ktorým to povolíte, môžu poznať vašu polohu.";
+"NSLocationWhenInUseUsageDescription" = "Webové stránky, ktorým to povolíte, môžu poznať vašu polohu.";

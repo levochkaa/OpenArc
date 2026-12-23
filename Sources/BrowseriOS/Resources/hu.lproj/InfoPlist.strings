@@ -1,5 +1,5 @@
 "NSCameraUsageDescription" = "Az Ön által engedélyezett webhelyek használhatják a kamerát.";
-"NSLocationWhenInUseUsageDescription" = "Az Ön által engedélyezett webhelyek ismerhetik az Ön tartózkodási helyét.";
-"NSMicrophoneUsageDescription" = "A keresési diktálás és az Ön által engedélyezett webhelyek használhatják a mikrofont.";
-"NSSpeechRecognitionUsageDescription" = "A diktálás a keresésben szöveggé változtatja, amit mond.";
-"NSPhotoLibraryAddUsageDescription" = "A webhelyekről mentett képek a fotókönyvtárba kerülnek.";
+"NSLocationWhenInUseUsageDescription" = "Az Ön által engedélyezett webhelyek hozzáférhetnek a tartózkodási helyéhez.";
+"NSMicrophoneUsageDescription" = "A keresésben használt diktálás és az Ön által engedélyezett webhelyek használhatják a mikrofont.";
+"NSSpeechRecognitionUsageDescription" = "A keresésben használt diktálás szöveggé alakítja, amit mond.";
+"NSPhotoLibraryAddUsageDescription" = "A webhelyekről mentett képek a fotókönyvtárába kerülnek.";

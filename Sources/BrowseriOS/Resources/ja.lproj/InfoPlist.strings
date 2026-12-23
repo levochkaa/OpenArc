@@ -1,5 +1,5 @@
 "NSCameraUsageDescription" = "許可した Web サイトはカメラを使用できます。";
-"NSLocationWhenInUseUsageDescription" = "あなたが許可した Web サイトはあなたの位置情報を知ることができます。";
-"NSMicrophoneUsageDescription" = "Dictation in search, and websites you allow, can use your microphone.";
-"NSSpeechRecognitionUsageDescription" = "Dictation in search turns what you say into text.";
-"NSPhotoLibraryAddUsageDescription" = "Web サイトから保存した画像はフォト ライブラリに保存されます。";
+"NSLocationWhenInUseUsageDescription" = "許可した Web サイトは現在地を取得できます。";
+"NSMicrophoneUsageDescription" = "検索での音声入力と、許可した Web サイトがマイクを使用できます。";
+"NSSpeechRecognitionUsageDescription" = "検索での音声入力では、話した内容がテキストに変換されます。";
+"NSPhotoLibraryAddUsageDescription" = "Web サイトから保存した画像は、写真ライブラリに保存されます。";

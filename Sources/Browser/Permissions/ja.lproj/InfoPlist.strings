@@ -1,7 +1,7 @@
-"NSBluetoothAlwaysUsageDescription" = "Websites you allow can sign in with a passkey on your phone or tablet.";
-"NSScreenCaptureUsageDescription" = "許可した Web サイトでは、ビデオ通話のように画面またはウィンドウを表示できます。";
+"NSBluetoothAlwaysUsageDescription" = "許可した Web サイトでは、スマートフォンやタブレットのパスキーを使ってサインインできます。";
+"NSScreenCaptureUsageDescription" = "許可した Web サイトは、ビデオ通話などで画面やウィンドウを表示できます。";
 "NSCameraUsageDescription" = "許可した Web サイトはカメラを使用できます。";
-"NSMicrophoneUsageDescription" = "Websites you allow can use your microphone, and dictation in Chat listens to it while you dictate.";
-"NSLocalNetworkUsageDescription" = "キャストは、ページまたはビデオを再生するネットワーク上のテレビとスピーカーを探します。";
-"NSLocationUsageDescription" = "あなたが許可した Web サイトはあなたの位置情報を知ることができます。";
-"NSLocationWhenInUseUsageDescription" = "あなたが許可した Web サイトはあなたの位置情報を知ることができます。";
+"NSMicrophoneUsageDescription" = "許可した Web サイトはマイクを使用できます。また、チャットの音声入力中にもマイクが使用されます。";
+"NSLocalNetworkUsageDescription" = "キャストは、ページやビデオを再生するために、ネットワーク上のテレビやスピーカーを探します。";
+"NSLocationUsageDescription" = "許可した Web サイトは現在地を取得できます。";
+"NSLocationWhenInUseUsageDescription" = "許可した Web サイトは現在地を取得できます。";
