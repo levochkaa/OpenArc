@@ -63,7 +63,7 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
     var host: SearchHost? = null
 
     /** What the person typed, without the part the field filled in. */
-    val typedText: String get() = slotQuery ?: content.field.typedText
+    private val typedText: String get() = slotQuery ?: content.field.typedText
 
     /** The eyes are on. The shell opens the window's next search the same way. */
     val isPrivate: Boolean get() = content.isIncognito
@@ -126,6 +126,12 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
     private var archiveQuery = ""
 
     private val isIncognito get() = content.isIncognito
+
+    /** The person turned Incognito on; it lasts while the window is open. */
+    private var staysIncognito = false
+
+    /** What may stand in the field the next time: a private text never comes back in a search that is not. */
+    val textToKeep: String get() = typedText.takeIf { it.isNotBlank() && isIncognito == staysIncognito }.orEmpty()
     private val aiFirst get() = found.assistant != null && settings.askAIFirst.value
     private val fieldHeight get() = max(dp(46), (context.sp(19f) * 1.3f).roundToInt() + dp(20))
 
@@ -138,6 +144,7 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
         content.onIncognito = {
             stopWheel()
             content.setIncognito(!isIncognito, isAnimated = true)
+            staysIncognito = isIncognito
             refresh(completes = false)
         }
         content.onClear = {
@@ -174,7 +181,7 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
         archiveQuery = ""
         content.setSite(null, isAnimated = false)
         field.replaceText(if (replacesPage && text == Tab.BLANK_URL) "" else text)
-        content.setIncognito(isPrivate, isAnimated = false)
+        content.setIncognito(isPrivate || staysIncognito, isAnimated = false)
         pages = shell.workspace.searchCandidates()
         refresh(completes = false)
         content.update(isAnimated = false)

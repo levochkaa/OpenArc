@@ -365,7 +365,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
     }
 
     private fun keepText() {
-        if (!replacesPage) leftText = search.typedText.takeIf { it.isNotBlank() }.orEmpty()
+        if (!replacesPage) leftText = search.textToKeep
     }
 
     fun forgetText() {

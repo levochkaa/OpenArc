@@ -18,7 +18,6 @@ import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import androidx.core.graphics.PathParser
-import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.kit.Haptics
 import com.levochkaa.openarc.ui.kit.Motion
 import com.levochkaa.openarc.ui.kit.Spring
@@ -95,8 +94,7 @@ class HomeLogo(context: Context) : View(context) {
         archPaint.shader = gradient(0xFFFF9E6B.toInt(), 0xFFF54D63.toInt(), 0xFFCC3080.toInt())
         legPaint.shader = gradient(0xFF5E9EFF.toInt(), 0xFF4757F0.toInt(), 0xFF5C33C4.toInt())
         grain.shader = grain()
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-        contentDescription = context.getString(R.string.oa_browser_app_name)
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
     fun place(x: Float, y: Float) {
