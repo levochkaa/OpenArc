@@ -24,7 +24,6 @@ class Palette private constructor(val isDark: Boolean) {
     /** Behind a grouped list, and its rows. In a sheet the dark ones are a step lighter, as a raised surface is. */
     val groupedBackground = if (isDark) 0xFF1C1C1E.toInt() else 0xFFF2F2F7.toInt()
     val groupedRow = if (isDark) 0xFF2C2C2E.toInt() else 0xFFFFFFFF.toInt()
-    val elevated = if (isDark) 0xFF2C2C2E.toInt() else 0xFFFFFFFF.toInt()
     val fill = if (isDark) 0x5C787880 else 0x33787880
     val secondaryFill = if (isDark) 0x52787880 else 0x29787880
     val tertiaryFill = if (isDark) 0x3D767680 else 0x1F767680

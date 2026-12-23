@@ -153,7 +153,6 @@ class TabStackView(context: Context) : View(context) {
         const val CARD_WIDTH = 25.8f
         const val CARD_HEIGHT = 29.3f
         const val CARD_RADIUS = 3.35f
-        const val FRONT_ANGLE = 8.7f
     }
 }
 

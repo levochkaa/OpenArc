@@ -19,9 +19,6 @@ internal val AiProviderKind.title: String
 internal val AiServices.chatKind: AiProviderKind
     get() = AiProviderKind.of(chatProvider.value) ?: AiProviderKind.ON_DEVICE
 
-internal val AiServices.summaryKind: AiProviderKind
-    get() = AiProviderKind.of(summaryProvider.value) ?: AiProviderKind.ON_DEVICE
-
 /** Why there is no answer, in words, and the step that helps. */
 internal class AiProblem(val text: String, val step: Step) {
     enum class Step { NONE, RETRY, SIGN_IN, SET_UP }

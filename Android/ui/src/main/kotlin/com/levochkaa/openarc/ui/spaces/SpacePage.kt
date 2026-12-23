@@ -138,8 +138,6 @@ internal class SpacePage(context: Context, val spaceId: String, private val favi
         }
     }
 
-    fun scrollToTop() = list.scrollToPosition(0)
-
     val isDragging: Boolean get() = drag.isDragging
 
     fun cancelDrag() = drag.cancel()

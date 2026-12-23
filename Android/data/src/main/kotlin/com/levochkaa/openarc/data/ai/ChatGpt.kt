@@ -27,8 +27,6 @@ class ChatGpt internal constructor(
     override val kind = AiProviderKind.CHATGPT
     override val pageLimit = 32000
     override val disclosure = AiDisclosure(
-        AiDisclosure.Payer.CHATGPT_PLAN,
-        AiDisclosure.DataUse.OPENAI_ACCOUNT,
         accountUrl = "https://chatgpt.com/#settings",
         termsUrl = "https://openai.com/policies/privacy-policy/",
     )

@@ -5,7 +5,6 @@ import android.content.ContextWrapper
 import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
-import android.graphics.drawable.StateListDrawable
 import android.graphics.text.LineBreaker
 import android.view.Gravity
 import android.view.View
@@ -97,11 +96,6 @@ fun rounded(color: Int, radius: Float) = GradientDrawable().apply {
 /** [color] under the finger only, over what the view shows. */
 fun pressable(pressed: Int, mask: GradientDrawable? = null): RippleDrawable =
     RippleDrawable(tintOf(pressed), null, mask ?: GradientDrawable().apply { setColor(-1) })
-
-fun checkable(checked: GradientDrawable, normal: GradientDrawable) = StateListDrawable().apply {
-    addState(intArrayOf(android.R.attr.state_checked), checked)
-    addState(intArrayOf(), normal)
-}
 
 /** Clips the view and its children to round corners; without [hasBottom] only to the upper ones. */
 fun View.roundCorners(radius: Float, hasBottom: Boolean = true) {

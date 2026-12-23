@@ -17,8 +17,6 @@ class Whisper internal constructor(
     val key = ApiKey(secrets, "openai")
 
     val disclosure = AiDisclosure(
-        AiDisclosure.Payer.OPENAI_KEY,
-        AiDisclosure.DataUse.OPENAI_API,
         accountUrl = "https://platform.openai.com/api-keys",
         termsUrl = "https://openai.com/policies/",
     )

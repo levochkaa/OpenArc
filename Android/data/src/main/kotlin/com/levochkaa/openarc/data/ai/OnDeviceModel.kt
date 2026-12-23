@@ -31,8 +31,6 @@ interface OnDeviceModel : AiProvider {
 
     override val disclosure
         get() = AiDisclosure(
-            AiDisclosure.Payer.NOBODY,
-            AiDisclosure.DataUse.ON_DEVICE,
             accountUrl = null,
             termsUrl = "https://developers.google.com/ml-kit/genai-terms",
         )

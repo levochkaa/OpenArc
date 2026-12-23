@@ -602,8 +602,6 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
 
     // Touches
 
-    internal fun mirrored(x: Float) = if (painter.isRtl) width - x else x
-
     internal val direction: Int get() = if (painter.isRtl) -1 else 1
 
     /** The topmost card under a point, its title included. */
@@ -1330,8 +1328,6 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
 
     /** Whether a finger may take the cards. */
     internal val takesTouches: Boolean get() = phase == Phase.OPEN && preview == null
-
-    internal val isPinchingLayout: Boolean get() = phase == Phase.PINCHING && zoom == null
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean = touch.onWheel(event) || super.onGenericMotionEvent(event)
 

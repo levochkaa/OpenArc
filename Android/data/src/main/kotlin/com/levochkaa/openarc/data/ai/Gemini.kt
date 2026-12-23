@@ -51,8 +51,6 @@ class Gemini internal constructor(
     override val kind = AiProviderKind.GEMINI
     override val pageLimit = 32000
     override val disclosure = AiDisclosure(
-        AiDisclosure.Payer.GEMINI_KEY,
-        AiDisclosure.DataUse.GOOGLE_FREE_OR_PAID,
         accountUrl = "https://aistudio.google.com/usage",
         termsUrl = "https://ai.google.dev/gemini-api/terms",
     )

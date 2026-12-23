@@ -34,46 +34,12 @@ interface AiProvider {
     fun stream(request: AiRequest): Flow<String>
 }
 
-/** What a settings or key screen must say about a provider. The texts are the UI's. */
+/** Where a provider's own rules are; its screen says who pays and who reads what is sent. */
 data class AiDisclosure(
-    val payer: Payer,
-    val dataUse: DataUse,
     /** Where the person sees usage, limits and bills; null when there is nothing to pay. */
     val accountUrl: String?,
     val termsUrl: String,
-) {
-    enum class Payer {
-        /** Free: the model runs on the phone. */
-        NOBODY,
-
-        /** Answers count against the limits of the person's own ChatGPT plan. */
-        CHATGPT_PLAN,
-
-        /** Google counts requests against the key's free limits, or bills the key's owner when billing is on. */
-        GEMINI_KEY,
-
-        /** OpenAI bills the key's owner for each recording. */
-        OPENAI_KEY,
-    }
-
-    enum class DataUse {
-        /** Nothing leaves the phone. */
-        ON_DEVICE,
-
-        /** OpenAI gets the text under the person's ChatGPT account and its data settings; we ask it not to store it. */
-        OPENAI_ACCOUNT,
-
-        /** OpenAI gets the recording under its API terms. */
-        OPENAI_API,
-
-        /**
-         * With a free key Google uses the text and answers to improve its products, and people may read them: nothing
-         * confidential belongs there. With billing on, or in the EEA, Switzerland and the UK, Google does not. The
-         * person must be 18 or older.
-         */
-        GOOGLE_FREE_OR_PAID,
-    }
-}
+)
 
 data class AiMessage(val isUser: Boolean, val text: String)
 
