@@ -1,0 +1,24 @@
+diff --git a/tools/grit/grit/node/message.py b/tools/grit/grit/node/message.py
+--- a/tools/grit/grit/node/message.py
++++ b/tools/grit/grit/node/message.py
+@@ -14,6 +14,11 @@
+ from grit import util
+ 
+ 
++# OpenArc's name in what a person reads, in every language. Whom the code is by
++# and what it is licensed under stay as they are.
++_CHROMIUM_NAME = re.compile(r'Chromium(?![A-Za-z]|\s(?:OS|Authors|Projects?)\b)')
++_CHROMIUM_CREDIT = re.compile(r'COPYRIGHT|COMPANY_NAME|LICENSE|CREDITS')
++
+ # Matches exactly three dots ending a line or followed by whitespace.
+ _ELLIPSIS_PATTERN = re.compile(r'(?<!\.)\.\.\.(?=$|\s)')
+ _ELLIPSIS_SYMBOL = '\u2026'  # Ellipsis
+@@ -291,6 +296,8 @@
+       msg = _ELLIPSIS_PATTERN.sub(_ELLIPSIS_SYMBOL, msg)
+     # Always remove all byte order marks (\uFEFF) https://crbug.com/1033305
+     msg = msg.replace('\ufeff', '')
++    if not _CHROMIUM_CREDIT.search(self.attrs.get('name', '')):
++      msg = _CHROMIUM_NAME.sub('OpenArc', msg)
+     return msg.replace('[GRITLANGCODE]', lang)
+ 
+   def NameOrOffset(self):

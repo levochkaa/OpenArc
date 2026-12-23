@@ -71,6 +71,10 @@ Things to know when changing it:
 - Chrome keeps the choice of a desktop site for a site. The browser keeps it for a tab (`desktop-site-per-tab.patch`).
 - Chromium starts a download before the person answers, so a refused file may be complete by then: `ChromiumDownloads`
   deletes it. What a killed app left behind goes at the next launch.
+- Chromium keeps a page left through a link as it was, reader and translation included. `PageScripts` puts it back when
+  the person returns, as the page's menu starts over.
+- Chromium's own questions name the browser: `product-name.patch` has GRIT write OpenArc for Chromium in every language,
+  except in whom the code is by.
 - The release build strips resource names. Look Chrome's views up by class.
 - `androidx.startup` is not in Chrome's manifest: nothing of the app may rely on it.
 - Safe Browsing checks addresses on the device, as the desktop does and with the same key

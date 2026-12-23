@@ -1,6 +1,7 @@
 # OpenArc's changes to Chromium for the Android app, applied in this order by Chromium/engine/apply.sh.
 webview-toolchain-timestamp.patch
 chromium-version.patch
+product-name.patch
 chrome-window.patch
 desktop-android-defaults.patch
 frozen-tab-contents.patch
