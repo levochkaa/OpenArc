@@ -75,7 +75,8 @@ class LoadingLine(context: Context) : View(context) {
             if (isLoaded) reset()
             isRunning = true
             visibility = VISIBLE
-            target = max(progress, 0.05f)
+            // An engine may report less after a redirect; the line never runs back.
+            target = max(target, max(progress, 0.05f))
             start()
         } else if (isRunning && !isLoaded) {
             target = 1f
