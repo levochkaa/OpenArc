@@ -1,0 +1,88 @@
+package com.levochkaa.openarc.ui.kit
+
+import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.View
+import android.view.View.MeasureSpec
+import android.widget.FrameLayout
+import androidx.core.graphics.createBitmap
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+
+/** What glass keeps from frame to frame must not show: a used pane draws like a new one. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class GlassPictureTest {
+    private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    private val page = View(activity)
+    private val backdrop = GlassBackdrop(activity).apply { addView(page) }
+    private val root = FrameLayout(activity).apply { addView(backdrop) }
+
+    private var direction = GradientDrawable.Orientation.TL_BR
+
+    init {
+        GlassLevel.override = GlassLevel.PICTURE
+        activity.setContentView(root)
+    }
+
+    @After
+    fun restore() {
+        GlassLevel.override = null
+    }
+
+    private fun pane() = GlassView(activity).also {
+        it.backdrop = backdrop
+        root.addView(it, FrameLayout.LayoutParams(1, 1))
+    }
+
+    private fun GlassView.picture(width: Int, height: Int, style: GlassStyle, vararg colors: Int): Bitmap {
+        this.style = style
+        page.background = GradientDrawable(direction, colors)
+        layoutParams = FrameLayout.LayoutParams(width, height)
+        root.measure(MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY))
+        root.layout(0, 0, 400, 600)
+        return createBitmap(width, height).also { draw(Canvas(it)) }
+    }
+
+    @Test
+    fun `a pane shows what is right behind it`() {
+        direction = GradientDrawable.Orientation.TOP_BOTTOM
+        val clear = GlassStyle(Color.TRANSPARENT, solid = Color.RED, blur = 8f)
+        val pane = pane()
+        repeat(2) {
+            val picture = pane.picture(300, 200, clear, Color.BLACK, Color.WHITE)
+            for (y in listOf(50, 100, 150)) assertEquals(255f * y / 600, Color.green(picture.getPixel(150, y)).toFloat(), 4f)
+        }
+    }
+
+    @Test
+    fun `a pane used before draws like a new one`() {
+        val used = pane()
+        val frames = listOf<(GlassView) -> Bitmap>(
+            { it.picture(300, 200, GlassStyle.barLight, Color.RED, Color.BLUE) },
+            { it.picture(300, 200, GlassStyle.barLight, Color.GREEN, Color.BLACK) },
+            { it.picture(300, 120, GlassStyle.barLight, Color.GREEN, Color.BLACK) },
+            { it.picture(200, 300, GlassStyle.barLight.copy(bottomTint = 0x20FF0000), Color.GREEN, Color.BLACK) },
+            { it.picture(200, 300, GlassStyle.floatingLight, Color.GREEN, Color.BLACK) },
+            { it.picture(300, 200, GlassStyle.barLight, Color.RED, Color.BLUE) },
+        )
+        val drawn = frames.map { it(used) }
+        for ((index, frame) in frames.withIndex()) {
+            val new = pane()
+            assertTrue("frame $index", frame(new).sameAs(drawn[index]))
+            root.removeView(new)
+        }
+        assertFalse(drawn[0].sameAs(drawn[1]))
+        assertTrue(drawn[0].sameAs(drawn[5]))
+    }
+}

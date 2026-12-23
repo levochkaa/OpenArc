@@ -195,12 +195,19 @@ class GlassView(context: Context) : FrameLayout(context) {
     private var effectSize = 0L
     private var effectHasLens = false
     private val tint = Paint()
+
+    /** The tint that thins out toward the bottom, and what it was made for. */
+    private var tintLight: Shader? = null
+    private var tintStart = 0f
+    private var tintEnd = 0f
+    private var tintTop = 0
+    private var tintBottom = 0
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val shape = Path()
     private val rect = RectF()
     private val here = IntArray(2)
     private val there = IntArray(2)
-    private var picture: Bitmap? = null
+    private var picture: GlassPicture? = null
     private val level get() = GlassLevel.current
 
     /** The backdrop's children redraw without a word to this view, so it draws again with every frame that changes. */
@@ -285,12 +292,19 @@ class GlassView(context: Context) : FrameLayout(context) {
     }
 
     private fun drawTint(canvas: Canvas, top: Int, bottom: Int) {
-        tint.shader = if (top == bottom) null else {
-            LinearGradient(0f, height - dp(76f), 0f, height.toFloat(), top, bottom, Shader.TileMode.CLAMP)
-        }
+        tint.shader = if (top == bottom) null else tintLight(height - dp(76f), height.toFloat(), top, bottom)
         tint.color = if (top == bottom) top else Color.BLACK
         tint.alpha = ((if (top == bottom) Color.alpha(top) else 255) * paneAlpha).roundToInt()
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), tint)
+    }
+
+    private fun tintLight(start: Float, end: Float, top: Int, bottom: Int): Shader {
+        tintLight?.let { if (tintStart == start && tintEnd == end && tintTop == top && tintBottom == bottom) return it }
+        tintStart = start
+        tintEnd = end
+        tintTop = top
+        tintBottom = bottom
+        return LinearGradient(0f, start, 0f, end, top, bottom, Shader.TileMode.CLAMP).also { tintLight = it }
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
@@ -351,19 +365,20 @@ class GlassView(context: Context) : FrameLayout(context) {
     private fun drawPicture(canvas: Canvas, source: GlassBackdrop): Boolean {
         val w = max(1, width / PICTURE_SCALE)
         val h = max(1, height / PICTURE_SCALE)
-        val bitmap = picture?.takeIf { it.width == w && it.height == h }
-            ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { picture = it }
+        val small = this.picture?.takeIf { it.width == w && it.height == h } ?: GlassPicture(w, h).also { this.picture = it }
         getLocationInWindow(here)
         source.getLocationInWindow(there)
-        val small = Canvas(bitmap)
-        small.drawColor(Palette.of(context).background)
-        small.scale(w / width.toFloat(), h / height.toFloat())
-        small.translate((there[0] - here[0]).toFloat(), (there[1] - here[1]).toFloat())
-        source.drawPicture(small)
-        blur(bitmap, max(1, (dp(style.blur) / PICTURE_SCALE).roundToInt()))
+        val picture = small.canvas
+        val saved = picture.save()
+        picture.drawColor(Palette.of(context).background)
+        picture.scale(w / width.toFloat(), h / height.toFloat())
+        picture.translate((there[0] - here[0]).toFloat(), (there[1] - here[1]).toFloat())
+        source.drawPicture(picture)
+        picture.restoreToCount(saved)
+        small.blur(max(1, (dp(style.blur) / PICTURE_SCALE).roundToInt()))
         paint.alpha = (255 * paneAlpha).roundToInt()
         rect.set(0f, 0f, width.toFloat(), height.toFloat())
-        canvas.drawBitmap(bitmap, null, rect, paint)
+        canvas.drawBitmap(small.bitmap, null, rect, paint)
         return true
     }
 
@@ -389,19 +404,23 @@ internal fun edgeLight(height: Float, color: Int): LinearGradient {
     )
 }
 
-/** Three box blurs in each direction, close to a Gaussian. Opaque pixels only. */
-internal fun blur(bitmap: Bitmap, radius: Int) {
-    val width = bitmap.width
-    val height = bitmap.height
-    var from = IntArray(width * height)
-    var to = IntArray(width * height)
-    bitmap.getPixels(from, 0, width, 0, 0, width, height)
-    val pass = max(1, radius / 2)
-    repeat(3) {
-        boxBlur(from, to, width, height, pass)
-        boxBlur(to, from, height, width, pass)
+/** A small picture and what blurring it takes, kept from frame to frame. */
+internal class GlassPicture(val width: Int, val height: Int) {
+    val bitmap: Bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    private val pixels = IntArray(width * height)
+    private val turned = IntArray(width * height)
+
+    /** Three box blurs in each direction, close to a Gaussian. Opaque pixels only. */
+    fun blur(radius: Int) {
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        val pass = max(1, radius / 2)
+        repeat(3) {
+            boxBlur(pixels, turned, width, height, pass)
+            boxBlur(turned, pixels, height, width, pass)
+        }
+        bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
     }
-    bitmap.setPixels(from, 0, width, 0, 0, width, height)
 }
 
 /** Blurs along the rows and writes the result turned, so the second call blurs the columns. */
