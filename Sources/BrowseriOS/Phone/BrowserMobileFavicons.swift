@@ -31,7 +31,9 @@ import UIKit
             .urls(for: .cachesDirectory, in: .userDomainMask)
             .first?
             .appendingPathComponent("Favicons", isDirectory: true),
-        session: URLSession = .shared,
+        // Its own session: the shared one would keep the sites' answers and
+        // cookies on disk.
+        session: URLSession = URLSession(configuration: .ephemeral),
     ) {
         self.directory = directory
         self.session = session
@@ -150,8 +152,7 @@ import UIKit
             else { continue }
             let page = tab.urlString
             let finish: @MainActor ([URL]) -> Void = { [weak self] urls in
-                guard let self else { return }
-                requests.remove(host)
+                guard let self, requests.remove(host) != nil else { return }
                 let candidates = urls.isEmpty ? Self.rankedIconURLs([], pageURL: URL(string: page)) : urls
                 load(forPage: page, candidates: candidates, fromPage: fromPage)
             }
@@ -161,6 +162,35 @@ import UIKit
                 finish([])
             }
         }
+    }
+
+    /// Forgets every site's icon but those of `pages`, the ones still open,
+    /// in memory and on disk.
+    func clear(keepingPages pages: [String]) {
+        let kept = Set(pages.compactMap(Self.host(forPage:)))
+        images = images.filter { kept.contains($0.key) }
+        imagesOnDark = imagesOnDark.filter { kept.contains($0.key) }
+        // An icon still loading for another site is dropped as it arrives.
+        loading.formIntersection(kept)
+        requests.formIntersection(kept)
+        attempted.formIntersection(kept)
+        guessed.formIntersection(kept)
+        if let directory {
+            let names = Set(kept.map { fileURL(host: $0, directory: directory).lastPathComponent })
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+                where !names.contains(name)
+            {
+                try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
+            }
+        }
+        // Earlier versions loaded icons through the shared session, which kept
+        // the sites' addresses and cookies.
+        // Off the main thread: both wait for the system's network process.
+        Task.detached(priority: .utility) {
+            URLCache.shared.removeAllCachedResponses()
+            HTTPCookieStorage.shared.removeCookies(since: .distantPast)
+        }
+        NotificationCenter.default.post(name: Self.didChange, object: self)
     }
 
     /// Tries `candidates` in order and keeps the first image that decodes.
@@ -178,8 +208,7 @@ import UIKit
                 found = image
                 break
             }
-            guard let self else { return }
-            loading.remove(host)
+            guard let self, loading.remove(host) != nil else { return }
             if fromPage { attempted.insert(host) } else { guessed.insert(host) }
             guard let found else { return }
             store(UIImage(cgImage: found, scale: 3, orientation: .up), host: host, persist: true)

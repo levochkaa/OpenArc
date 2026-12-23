@@ -107,6 +107,11 @@ struct BrowserMobileClosedTabs {
         didSet { extensionEngine?.privacy = privacy }
     }
 
+    /// The sites' icons, kept in files named by host.
+    var favicons = BrowserMobileFavicons.shared
+
+    /// The tabs' pictures, which go when their tabs do.
+    var thumbnails = BrowserMobileTabThumbnails.shared
 
     /// Set while a selection leaves the switcher's order as it is.
     private var keepsRecentOrder = false
@@ -140,6 +145,8 @@ struct BrowserMobileClosedTabs {
     private var pendingOpenedLinks = [URL]()
     /// The state a popup's tab starts with while the profile document adds it.
     private var adoptedPopupState: BrowserMobilePageState?
+    /// The tabs `notify` last saw.
+    private var knownTabIDs = Set<String>()
 
     // Visual order survives preference changes independently of the history used on close.
     private var switcherIDs = [String]()
@@ -556,6 +563,17 @@ struct BrowserMobileClosedTabs {
         }
         navigationError = nil
         insertNewTab(url: url)
+        notify()
+    }
+
+    /// Deletes the icons and pictures of every site that is not open in a
+    /// tab, here or in a Space. Goes with clearing history.
+    func clearPageTraces() async {
+        guard let profileDocument else { return }
+        favicons.clear(keepingPages: (profileDocument.mobileTabs.map(\.record.urlString))
+            + profileDocument.snapshot.tabs.map(\.urlString))
+        thumbnails.removeSaved(except: Set(profileDocument.mobileTabs.map(\.id)))
+        await thumbnails.waitForDisk()
         notify()
     }
 
@@ -1019,7 +1037,9 @@ struct BrowserMobileClosedTabs {
                 downloads?.removeObserver(downloadsObserver)
             }
             downloadsObserver = nil
-            tabPins.forget(Set(tabs.filter(\.isPrivate).map(\.id)))
+            let privateIDs = Set(tabs.filter(\.isPrivate).map(\.id))
+            tabPins.forget(privateIDs)
+            privateIDs.forEach(thumbnails.remove)
             engine.shutdown()
             notify()
         }
@@ -1104,6 +1124,8 @@ struct BrowserMobileClosedTabs {
             if selectedTabID.map({ document.mobileTab(id: $0) == nil }) ?? true {
                 selectedTabID = recentTabIDs.first { document.mobileTab(id: $0) != nil } ?? document.mobileTabs.last?.id
             }
+            // Pictures of tabs that closed while the app could not delete them.
+            thumbnails.removeSaved(except: Set(document.mobileTabs.map(\.id)))
             hasRestored = true
             isRestoring = false
             isReady = true
@@ -1599,5 +1621,15 @@ struct BrowserMobileClosedTabs {
         notify()
     }
 
-    private func notify() { onChange?() }
+    private func notify() {
+        removeClosedTabsPictures()
+        onChange?()
+    }
+
+    /// Whichever way a tab left, its picture goes too.
+    private func removeClosedTabsPictures() {
+        let open = Set(tabs.map(\.id))
+        knownTabIDs.subtracting(open).forEach(thumbnails.remove)
+        knownTabIDs = open
+    }
 }

@@ -2931,8 +2931,6 @@ final class BrowserMobilePhoneViewController: UIViewController {
     @discardableResult private func closeTabs(_ ids: [String], close: () -> BrowserMobileClosedTabs?) -> Bool {
         let pictures = ids.reduce(into: [String: UIImage]()) { $0[$1] = thumbnails.image(for: $1) }
         let closed = close()
-        let open = Set(workspace.tabs.map(\.id))
-        ids.filter { !open.contains($0) }.forEach(thumbnails.remove)
         if mode == .switcher, workspace.switcherTabs.isEmpty {
             closeSwitcherInstantly()
             openSearch(text: "", replacesPage: false)
@@ -4320,8 +4318,10 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
                 workspace.selectTabInPlace(id: toID)
             }
             let pinIndex = workspace.pinIndex(id: swipe.fromID)
+            // Closing the tab takes its picture.
+            let picture = thumbnails.image(for: swipe.fromID)
             if let archiveID = workspace.closeTab(id: swipe.fromID) {
-                if let image = thumbnails.image(for: swipe.fromID) {
+                if let image = picture {
                     thumbnails.store(image, for: archiveID, persist: false)
                 }
                 if let toID = swipe.toID {

@@ -17,12 +17,15 @@ final class BrowserMobileClearDataViewController: UIViewController {
     }
 
     private let store: WKWebsiteDataStore
+    /// Clears what the app itself keeps of the sites, along with history.
+    private let clearPageTraces: @MainActor () async -> Void
     private let content = UIStackView()
     private let clear = UIButton(type: .system)
     private var switches = [Category: UISwitch]()
 
-    init(store: WKWebsiteDataStore) {
+    init(store: WKWebsiteDataStore, clearPageTraces: @escaping @MainActor () async -> Void) {
         self.store = store
+        self.clearPageTraces = clearPageTraces
         super.init(nibName: nil, bundle: nil)
         preferredContentSize = CGSize(width: 430, height: 340)
     }
@@ -149,10 +152,13 @@ final class BrowserMobileClearDataViewController: UIViewController {
         switches.values.forEach { $0.isEnabled = false }
         navigationItem.rightBarButtonItem?.isEnabled = false
         navigationController?.isModalInPresentation = true
-        Task { [store] in
+        Task { [store, clearPageTraces] in
             let types = Self.types(for: selection)
             if !types.isEmpty { await store.removeData(ofTypes: types, modifiedSince: .distantPast) }
-            if selection.contains(.history) { BrowserWebKitEngine.clearHistory(in: store) }
+            if selection.contains(.history) {
+                BrowserWebKitEngine.clearHistory(in: store)
+                await clearPageTraces()
+            }
             dismiss(animated: true)
         }
     }

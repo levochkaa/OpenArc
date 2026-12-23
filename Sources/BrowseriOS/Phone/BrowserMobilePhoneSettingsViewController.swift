@@ -1045,7 +1045,9 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     }
 
     private func confirmClearWebsiteData() {
-        let sheet = BrowserMobileClearDataViewController(store: websiteDataStore)
+        let sheet = BrowserMobileClearDataViewController(store: websiteDataStore) { [workspace] in
+            await workspace.clearPageTraces()
+        }
         let navigation = UINavigationController(rootViewController: sheet)
         navigation.overrideUserInterfaceStyle = traitCollection.userInterfaceStyle
         navigation.modalPresentationStyle = .formSheet

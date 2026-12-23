@@ -16,6 +16,9 @@ import UIKit
 
     private let directory: URL?
     private var missing = Set<String>()
+    /// Writes and removals in the order they were asked for, so a picture
+    /// still being written cannot outlive its tab.
+    private let disk = DispatchQueue(label: "BrowserMobileTabThumbnails", qos: .utility)
 
     init(
         directory: URL? = FileManager.default
@@ -54,7 +57,7 @@ import UIKit
         cache.setObject(image, forKey: tabID as NSString, cost: Self.cost(image))
         NotificationCenter.default.post(name: Self.didChange, object: self, userInfo: ["tabID": tabID])
         guard persist, let directory, let url = fileURL(tabID) else { return }
-        Task.detached(priority: .utility) {
+        disk.async {
             guard let data = image.jpegData(compressionQuality: 0.7) else { return }
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try? data.write(to: url, options: .atomic)
@@ -64,15 +67,36 @@ import UIKit
     func remove(_ tabID: String) {
         cache.removeObject(forKey: tabID as NSString)
         missing.insert(tabID)
-        if let url = fileURL(tabID) { try? FileManager.default.removeItem(at: url) }
+        guard let url = fileURL(tabID) else { return }
+        disk.async { try? FileManager.default.removeItem(at: url) }
+    }
+
+    /// Deletes the saved pictures of every tab but these: closed ones the
+    /// app did not get to clean up after.
+    func removeSaved(except tabIDs: Set<String>) {
+        guard let directory else { return }
+        let kept = Set(tabIDs.compactMap { fileURL($0)?.lastPathComponent })
+        disk.async {
+            let files = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+            for name in files where !kept.contains(name) {
+                try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
+            }
+        }
+    }
+
+    /// Returns once the pictures asked for so far are written or deleted.
+    func waitForDisk() async {
+        await withCheckedContinuation { continuation in
+            disk.async { continuation.resume() }
+        }
     }
 
     /// Captures the tab's page as it draws now.
     func capture(_ tabID: String, workspace: BrowserMobileWorkspace, width: CGFloat) {
-        let persist = workspace.tabs.first { $0.id == tabID }?.isPrivate != true
-        workspace.snapshot(tabID: tabID, width: width) { [weak self] image in
-            guard let image else { return }
-            self?.store(image, for: tabID, persist: persist)
+        workspace.snapshot(tabID: tabID, width: width) { [weak self, weak workspace] image in
+            // The tab may have closed while WebKit drew the picture.
+            guard let image, let tab = workspace?.tabs.first(where: { $0.id == tabID }) else { return }
+            self?.store(image, for: tabID, persist: !tab.isPrivate)
         }
     }
 

@@ -22,7 +22,8 @@ import Foundation
     private let session: URLSession
     private var task: Task<Void, Never>?
 
-    init(session: URLSession = .shared) {
+    /// Its own session: the shared one would keep what was typed on disk.
+    init(session: URLSession = URLSession(configuration: .ephemeral)) {
         self.session = session
     }
 
