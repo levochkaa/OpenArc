@@ -115,7 +115,7 @@ internal class WebViewPageEngine(val engine: WebViewEngine, val activity: Activi
         val page = WebPage(this, UUID.randomUUID().toString(), opener.isPrivate, url = null)
         pages[page.id] = page
         val webView = page.create()
-        listener?.onPopupCreated(page.id, null, opener.id)
+        listener?.onPopupCreated(page.id, null, opener.id, inBackground = false)
         return webView
     }
 

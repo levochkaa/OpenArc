@@ -22,8 +22,8 @@ interface PageEngine {
         /** The page closed itself. */
         fun onClosed(pageId: String)
 
-        /** A page opened a window of its own; the engine already holds its page under [pageId]. */
-        fun onPopupCreated(pageId: String, url: String?, openerId: String?)
+        /** A page or an extension opened a window or a tab of its own; the engine already holds its page under [pageId]. */
+        fun onPopupCreated(pageId: String, url: String?, openerId: String?, inBackground: Boolean)
 
         fun onDialog(dialog: PageDialog)
 

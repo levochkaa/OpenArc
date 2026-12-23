@@ -326,7 +326,7 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
             pages[page.id] = page
             page.attach(tab)
             val opener = pages.values.firstOrNull { it.tab?.id == tab.parentId }
-            listener?.onPopupCreated(page.id, url, opener?.id)
+            listener?.onPopupCreated(page.id, url, opener?.id, inBackground = !markedForSelection)
         }
 
         override fun didSelectTab(tab: Tab, type: Int, lastId: Int) {

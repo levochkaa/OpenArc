@@ -45,6 +45,9 @@ internal class WindowExtensions(
     private val installer = extensions?.let { ExtensionInstaller(activity, it) }
     private var storeId: String? = null
 
+    /** The page an extension's popup stands over, and what closes it: with another page in front it has nothing to show. */
+    private var popup: Pair<String, () -> Unit>? = null
+
     /** Stands over the bar's middle; the window moves it with the bar. */
     val storeButton: View = activity.row {
         minimumHeight = dp(48)
@@ -83,6 +86,7 @@ internal class WindowExtensions(
     /** The page, its address or what stands over it changed. */
     fun update() {
         val extensions = extensions ?: return
+        popup?.let { (pageId, close) -> if (pageId != shell.workspace.state.value.selectedTab?.pageId) close() }
         val id = storeId(page()?.url)
         storeId = id
         storeButton.isVisible = id != null && installer?.isBusy == false && extensions.installed.value.none { it.id == id }
@@ -110,12 +114,16 @@ internal class WindowExtensions(
     }
 
     private fun perform(action: EngineExtensionAction, pageId: String?) {
-        extensions?.perform(action.extensionId, pageId ?: return) { popup -> show(popup, action.title) }
+        extensions?.perform(action.extensionId, pageId ?: return) { popup -> show(popup, action.title, pageId) }
     }
 
-    private fun show(popup: EngineExtensionPopup, title: String) {
-        val close = present(ExtensionPopupScreen(activity, popup, title), width = 360, height = 520, isFixed = false, onDismiss = popup::close)
+    private fun show(popup: EngineExtensionPopup, title: String, pageId: String) {
+        val close = present(ExtensionPopupScreen(activity, popup, title), width = 360, height = 520, isFixed = false) {
+            this.popup = null
+            popup.close()
+        }
         popup.onClosed = { close {} }
+        this.popup = pageId to { close {} }
     }
 
     /** A sheet, or a popover over the bar's button in a wide window. What it returns closes it. */

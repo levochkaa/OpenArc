@@ -77,9 +77,9 @@ class FakePageEngine : PageEngine by unused {
         listener?.onState(id, PageState(url = url, title = title, canGoBack = true))
     }
 
-    fun openPopup(id: String, url: String, openerId: String) {
+    fun openPopup(id: String, url: String, openerId: String, inBackground: Boolean = false) {
         pages[id] = Page(id, url, page(openerId).isPrivate, null)
-        listener?.onPopupCreated(id, url, openerId)
+        listener?.onPopupCreated(id, url, openerId, inBackground)
     }
 
     private companion object {

@@ -646,22 +646,22 @@ class BrowserWorkspace internal constructor(
             if (entry.tab.isPrivate) removePrivate(entry) else document?.closeTab(entry.id, archives = false, displayTitle = null)
         }
 
-        override fun onPopupCreated(pageId: String, url: String?, openerId: String?) {
+        override fun onPopupCreated(pageId: String, url: String?, openerId: String?, inBackground: Boolean) {
             if (entry(pageId) != null) return
             val address = url ?: Tab.BLANK_URL
             if (!canEdit || !TabAddress.isLoadable(address)) {
                 engine.close(pageId)
                 return
             }
-            listener?.onPageOpensTab()
-            if (engine.isPrivate(pageId)) return openPrivateTab(address, pageId = pageId)
+            if (inBackground) listener?.onTabOpensInBackground() else listener?.onPageOpensTab()
+            if (engine.isPrivate(pageId)) return openPrivateTab(address, selects = !inBackground, pageId = pageId)
             popupPageId = pageId
             val id = try {
                 document?.createTab(address)
             } finally {
                 popupPageId = null
             }
-            if (id == null) engine.close(pageId) else select(id)
+            if (id == null) engine.close(pageId) else if (!inBackground) select(id)
         }
 
         override fun onDialog(dialog: PageDialog) {

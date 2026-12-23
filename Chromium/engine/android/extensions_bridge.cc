@@ -24,6 +24,8 @@
 #include "content/public/browser/web_contents.h"
 #include "extensions/browser/crx_installer.h"
 #include "extensions/browser/disable_reason.h"
+#include "extensions/browser/extension_file_task_runner.h"
+#include "extensions/browser/extension_install_prompt_client.h"
 #include "extensions/browser/extension_registrar.h"
 #include "extensions/browser/extension_util.h"
 #include "extensions/browser/install/crx_install_error.h"
@@ -33,11 +35,13 @@
 #include "extensions/browser/uninstall_reason.h"
 #include "extensions/browser/unpacked_installer.h"
 #include "extensions/common/extension.h"
+#include "extensions/common/file_util.h"
 #include "extensions/common/icons/extension_icon_set.h"
 #include "extensions/common/manifest.h"
 #include "extensions/common/manifest_handlers/description_info.h"
 #include "extensions/common/manifest_handlers/icons_handler.h"
 #include "extensions/common/manifest_handlers/options_page_info.h"
+#include "extensions/common/mojom/manifest.mojom-shared.h"
 #include "extensions/common/permissions/permission_message.h"
 #include "extensions/common/permissions/permission_set.h"
 #include "extensions/common/permissions/permissions_data.h"
@@ -102,6 +106,9 @@ base::DictValue Describe(const Extension& extension, Profile* profile) {
   }
   if (const GURL& options = extensions::OptionsPageInfo::GetOptionsPage(&extension); options.is_valid()) {
     item.Set("options", options.spec());
+  }
+  if (extensions::Manifest::IsUnpackedLocation(extension.location())) {
+    item.Set("folder", extension.path().AsUTF8Unsafe());
   }
   if (const auto* manager = extensions::PermissionsManager::Get(profile); manager->CanAffectExtension(extension)) {
     item.Set("limited", manager->HasWithheldHostPermissions(extension));
@@ -248,6 +255,72 @@ static void JNI_ExtensionsBridge_CheckForUpdates(JNIEnv* env,
   extensions::ExtensionUpdater::Get(profile)->CheckNow(std::move(params));
 }
 
+namespace {
+
+struct Unpacked {
+  scoped_refptr<Extension> extension;
+  std::u16string error;
+};
+
+Unpacked ReadUnpacked(const base::FilePath& folder) {
+  Unpacked read;
+  read.extension = extensions::file_util::LoadExtension(
+      folder, extensions::mojom::ManifestLocation::kUnpacked,
+      Extension::FOLLOW_SYMLINKS_ANYWHERE | Extension::REQUIRE_MODERN_MANIFEST_VERSION, &read.error);
+  return read;
+}
+
+void AddUnpacked(Profile* profile,
+                 const base::FilePath& folder,
+                 base::android::ScopedJavaGlobalRef<jobject> callback) {
+  // Chrome runs unpacked extensions only for developers.
+  profile->GetPrefs()->SetBoolean(prefs::kExtensionsUIDeveloperMode, true);
+  auto installer = extensions::UnpackedInstaller::Create(profile);
+  installer->set_be_noisy_on_failure(false);
+  installer->set_completion_callback(base::BindOnce(
+      [](const base::android::ScopedJavaGlobalRef<jobject>& callback, const Extension* extension,
+         const base::FilePath&, const std::u16string& error) {
+        base::android::RunOptionalStringCallbackAndroid(
+            callback, extension ? std::nullopt : std::make_optional(base::UTF16ToUTF8(error)));
+      },
+      std::move(callback)));
+  installer->Load(folder);
+}
+
+// An empty reason says that the person answered no.
+void AskAboutUnpacked(base::WeakPtr<Profile> profile,
+                      base::WeakPtr<content::WebContents> web_contents,
+                      const base::FilePath& folder,
+                      base::android::ScopedJavaGlobalRef<jobject> callback,
+                      Unpacked read) {
+  if (!read.extension || !profile || !web_contents) {
+    base::android::RunOptionalStringCallbackAndroid(callback, base::UTF16ToUTF8(read.error));
+    return;
+  }
+  auto prompt = std::make_unique<ExtensionInstallPrompt>(
+      web_contents.get(),
+      std::make_unique<extensions::InstallPromptData>(extensions::InstallPromptData::INSTALL_PROMPT));
+  ExtensionInstallPrompt* asking = prompt.get();
+  asking->ShowInstallDialog(
+      base::BindOnce(
+          [](std::unique_ptr<ExtensionInstallPrompt>, base::WeakPtr<Profile> profile, const base::FilePath& folder,
+             base::android::ScopedJavaGlobalRef<jobject> callback,
+             extensions::ExtensionInstallPromptClient::DoneCallbackPayload payload) {
+            using Result = extensions::ExtensionInstallPromptClient::Result;
+            const bool is_allowed = payload.result == Result::ACCEPTED ||
+                                    payload.result == Result::ACCEPTED_WITH_WITHHELD_PERMISSIONS;
+            if (!is_allowed || !profile) {
+              base::android::RunOptionalStringCallbackAndroid(callback, std::string());
+              return;
+            }
+            AddUnpacked(profile.get(), folder, std::move(callback));
+          },
+          std::move(prompt), profile, folder, std::move(callback)),
+      read.extension.get(), nullptr);
+}
+
+}  // namespace
+
 static void JNI_ExtensionsBridge_Install(JNIEnv* env,
                                          Profile* profile,
                                          content::WebContents* web_contents,
@@ -271,18 +344,10 @@ static void JNI_ExtensionsBridge_Install(JNIEnv* env,
     installer->InstallCrx(file);
     return;
   }
-  // Chrome runs unpacked extensions only for developers.
-  profile->GetPrefs()->SetBoolean(prefs::kExtensionsUIDeveloperMode, true);
-  auto installer = extensions::UnpackedInstaller::Create(profile);
-  installer->set_be_noisy_on_failure(false);
-  installer->set_completion_callback(base::BindOnce(
-      [](const base::android::ScopedJavaGlobalRef<jobject>& callback, const Extension* extension,
-         const base::FilePath&, const std::u16string& error) {
-        base::android::RunOptionalStringCallbackAndroid(
-            callback, extension ? std::nullopt : std::make_optional(base::UTF16ToUTF8(error)));
-      },
-      std::move(callback)));
-  installer->Load(file);
+  // Chrome adds an unpacked extension without a word, for its developer. This one came in an archive.
+  extensions::GetExtensionFileTaskRunner()->PostTaskAndReplyWithResult(
+      FROM_HERE, base::BindOnce(&ReadUnpacked, file),
+      base::BindOnce(&AskAboutUnpacked, profile->GetWeakPtr(), web_contents->GetWeakPtr(), file, std::move(callback)));
 }
 
 }  // namespace openarc

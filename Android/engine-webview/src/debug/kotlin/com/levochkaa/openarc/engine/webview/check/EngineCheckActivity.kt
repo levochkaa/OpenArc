@@ -367,7 +367,7 @@ class EngineCheckActivity : ComponentActivity(), PageEngine.Listener, EngineDown
         closed += pageId
     }
 
-    override fun onPopupCreated(pageId: String, url: String?, openerId: String?) {
+    override fun onPopupCreated(pageId: String, url: String?, openerId: String?, inBackground: Boolean) {
         popup = pageId
     }
 

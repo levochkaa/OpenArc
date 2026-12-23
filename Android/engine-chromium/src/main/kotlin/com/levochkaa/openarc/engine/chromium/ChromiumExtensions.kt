@@ -29,6 +29,7 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,6 +62,8 @@ class ChromiumExtensions internal constructor(private val engine: ChromiumEngine
     private val scope: CoroutineScope = MainScope()
     private val shown = MutableStateFlow<List<EngineExtension>>(emptyList())
     private var options = emptyMap<String, String>()
+    private var folders = emptyMap<String, File>()
+    private var reading: Job? = null
     private var bridge: ExtensionsBridge? = null
 
     override val installed: StateFlow<List<EngineExtension>> = shown
@@ -76,7 +79,10 @@ class ChromiumExtensions internal constructor(private val engine: ChromiumEngine
         val list = JSONArray(bridge?.list() ?: return)
         val rows = List(list.length(), list::getJSONObject)
         options = rows.filter { it.has("options") }.associate { it.getString("id") to it.getString("options") }
-        scope.launch { shown.value = withContext(Dispatchers.IO) { rows.map(::extension) } }
+        folders = rows.filter { it.has("folder") }.associate { it.getString("id") to File(it.getString("folder")) }
+        // Changes come in quick succession, and an older list must not land over a newer one.
+        reading?.cancel()
+        reading = scope.launch { shown.value = withContext(Dispatchers.IO) { rows.map(::extension) } }
     }
 
     private fun extension(row: JSONObject) = EngineExtension(
@@ -141,10 +147,18 @@ class ChromiumExtensions internal constructor(private val engine: ChromiumEngine
                 return@launch completion(Result.failure(error))
             }
             install(picked) {
-                if (it.isFailure || picked.isFile) picked.deleteRecursively()
+                if (it.isFailure || picked.isFile) scope.launch { delete(picked) }
                 completion(it)
             }
         }
+    }
+
+    // Chromium names an extension's folder by its real path.
+    private val unpacked by lazy { engine.context.filesDir.canonicalFile.resolve("Unpacked Extensions") }
+
+    /** The file, or everything that came out of the archive the folder is from. */
+    private suspend fun delete(picked: File) = withContext(Dispatchers.IO) {
+        generateSequence(picked, File::getParentFile).firstOrNull { it.parentFile == unpacked }.let { it ?: picked }.deleteRecursively()
     }
 
     private fun copy(context: Context, uri: Uri): File {
@@ -156,7 +170,7 @@ class ChromiumExtensions internal constructor(private val engine: ChromiumEngine
         copy.inputStream().use { it.read(start) }
         if (String(start, Charsets.ISO_8859_1) != "PK") return copy
         // An unpacked extension runs from its folder, so it stays.
-        val folder = engine.context.filesDir.resolve("Unpacked Extensions/$name")
+        val folder = unpacked.resolve(name)
         try {
             unzip(copy, folder)
         } catch (error: IOException) {
@@ -165,7 +179,7 @@ class ChromiumExtensions internal constructor(private val engine: ChromiumEngine
         } finally {
             copy.delete()
         }
-        return folder.walkTopDown().firstOrNull { it.name == "manifest.json" }?.parentFile
+        return folder.walkTopDown().filter { it.name == "manifest.json" }.minByOrNull { it.path.count('/'::equals) }?.parentFile
             ?: throw IOException("The archive has no manifest.json").also { folder.deleteRecursively() }
     }
 
@@ -203,7 +217,10 @@ class ChromiumExtensions internal constructor(private val engine: ChromiumEngine
     // What is installed
 
     override fun uninstall(id: String) {
+        // Chromium leaves an unpacked extension's folder alone, as a developer's own.
+        val folder = folders[id]?.takeIf { it.startsWith(unpacked) }
         bridge?.uninstall(id)
+        if (folder != null) scope.launch { delete(folder) }
     }
 
     override fun setEnabled(id: String, isEnabled: Boolean) {

@@ -249,6 +249,10 @@ class BrowserWorkspaceTest {
         // It closed itself, so there is nothing to bring back.
         assertTrue(workspace.archivePage("").entries.isEmpty())
 
+        engine.openPopup("behind", "https://behind.example/", opener.pageId, inBackground = true)
+        assertEquals(opener.id, workspace.current.id)
+        assertEquals("https://behind.example/", workspace.state.value.tabs.single { it.pageId == "behind" }.url)
+
         workspace.submitInNewTab("https://private.example/", isPrivate = true)
         engine.openPopup("private", "https://sign.example/", workspace.current.pageId)
         assertTrue(workspace.current.isPrivate)
