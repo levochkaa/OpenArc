@@ -6,10 +6,12 @@ import android.content.ComponentName
 import android.content.Intent
 import android.graphics.RectF
 import android.os.Build
+import com.levochkaa.openarc.engine.LinkPreview
 import com.levochkaa.openarc.engine.PageHit
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.kit.Haptics
 import com.levochkaa.openarc.ui.kit.MenuItem
+import com.levochkaa.openarc.ui.kit.MenuPreview
 import com.levochkaa.openarc.ui.kit.Menus
 import com.levochkaa.openarc.ui.kit.dp
 
@@ -22,8 +24,10 @@ internal class PageMenus(private val window: BrowserWindow) {
 
     fun show(hit: PageHit) {
         val isPrivate = window.tab?.isPrivate == true
+        val link = hit.linkUrl
+        val preview = link?.takeIf(::isWeb)?.let(workspace.engine::previewLink)
         val items = buildList {
-            hit.linkUrl?.let { addLink(it, isPrivate) }
+            link?.let { addLink(it, isPrivate, preview) }
             hit.imageUrl?.let {
                 if (isNotEmpty()) add(MenuItem.divider())
                 addImage(it, hit.copyImage, isPrivate)
@@ -34,10 +38,13 @@ internal class PageMenus(private val window: BrowserWindow) {
         val x = hit.x.toFloat()
         val y = hit.y.toFloat()
         val reach = window.view.dp(12f)
-        Menus.show(activity, RectF(x - reach, y - reach, x + reach, y + reach), items)
+        val card = preview?.let {
+            MenuPreview(it.view, text(R.string.oa_open_link), onClick = { workspace.submit(link) }, onGone = it::close)
+        }
+        Menus.show(activity, RectF(x - reach, y - reach, x + reach, y + reach), items, preview = card)
     }
 
-    private fun MutableList<MenuItem>.addLink(url: String, isPrivate: Boolean) {
+    private fun MutableList<MenuItem>.addLink(url: String, isPrivate: Boolean, preview: LinkPreview?) {
         // The address is what tells the person where the link goes.
         add(MenuItem(menuTitle(url), isEnabled = false))
         if (!isWeb(url)) {
@@ -46,7 +53,8 @@ internal class PageMenus(private val window: BrowserWindow) {
         }
         add(MenuItem(text(R.string.oa_open_link), "arrow.up.right") { workspace.submit(url) })
         add(MenuItem(text(R.string.oa_open_in_new_tab), "plus.square.on.square") {
-            workspace.openLink(url, inBackground = false, isPrivate)
+            val open = { workspace.openLink(url, inBackground = false, isPrivate) }
+            preview?.keep(open) ?: open()
         })
         add(MenuItem(text(R.string.oa_open_in_background_tab), "square.on.square") {
             workspace.openLink(url, inBackground = true, isPrivate)

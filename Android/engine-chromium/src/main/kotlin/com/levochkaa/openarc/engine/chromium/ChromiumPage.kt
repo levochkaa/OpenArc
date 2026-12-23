@@ -118,6 +118,17 @@ internal class ChromiumPage(
         if (made == null) update { copy(isLoading = false, error = PageError(PageError.Kind.OTHER)) }
     }
 
+    /** Takes the tab of a link's preview. False when the page has to load. */
+    fun adopt(preview: ChromiumLinkPreview): Boolean {
+        val made = owner.makeTab(this) { preview.join() } ?: return false
+        documentUrl = made.url.spec
+        update { copy(isLoading = made.isLoading, progress = made.progress) }
+        applyTextZoom()
+        owner.tools.onDocument(id, isSameAddress = false)
+        if (!made.isLoading) owner.tools.onLoaded(id)
+        return true
+    }
+
     private fun restore(creator: TabCreator, saved: ByteArray): Tab? {
         val version = saved.firstOrNull()?.toInt() ?: return null
         val buffer = ByteBuffer.allocateDirect(saved.size - 1).put(saved, 1, saved.size - 1)

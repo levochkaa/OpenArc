@@ -149,4 +149,18 @@ interface PageEngine {
     fun exitFullscreen(): Boolean
 
     fun print(id: String)
+
+    /** The page behind a link of the selected page, live, for the link's menu. Null where the engine has no such thing. */
+    fun previewLink(url: String): LinkPreview? = null
+}
+
+/** A page that only shows: touches do not reach it. Whoever asked for it closes it, also after [keep]. */
+interface LinkPreview {
+    /** Transparent until the page has something to show. */
+    val view: View
+
+    /** Runs [open], which opens the link in a tab; that tab takes this page instead of loading it again. */
+    fun keep(open: () -> Unit)
+
+    fun close()
 }

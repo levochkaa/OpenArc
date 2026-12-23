@@ -1,10 +1,12 @@
 package com.levochkaa.openarc.ui.kit
 
 import android.content.Context
+import android.graphics.Rect
 import android.graphics.RectF
 import android.text.InputType
 import android.text.Layout
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewStructure
 import android.widget.EditText
@@ -36,6 +38,9 @@ class MenuItem(
     }
 }
 
+/** What a menu is about, live above it or beside it. A tap closes the menu and calls [onClick]; [onGone] ends the view. */
+class MenuPreview(val view: View, val label: CharSequence, val onClick: () -> Unit, val onGone: () -> Unit)
+
 /** A glass menu growing out of the control it belongs to, inside the window. What [show] returns closes it. */
 object Menus {
     fun show(anchor: View, items: List<MenuItem>, onDismiss: () -> Unit = {}): () -> Unit {
@@ -55,10 +60,11 @@ object Menus {
         items: List<MenuItem>,
         isBeside: Boolean = false,
         onAreaClick: (() -> Unit)? = null,
+        preview: MenuPreview? = null,
         onDismiss: () -> Unit = {},
     ): () -> Unit {
         if (items.isEmpty()) return {}
-        val menu = MenuOverlay(context, area, items, isBeside, onAreaClick, onDismiss)
+        val menu = MenuOverlay(context, area, items, isBeside, onAreaClick, preview, onDismiss)
         context.window.show(menu)
         return menu::close
     }
@@ -70,6 +76,7 @@ private class MenuOverlay(
     items: List<MenuItem>,
     private val isBeside: Boolean,
     private val onAreaClick: (() -> Unit)?,
+    private val preview: MenuPreview?,
     private val onDismiss: () -> Unit,
 ) : FrameLayout(context), WindowView.Overlay {
     private val window = context.window
@@ -81,6 +88,7 @@ private class MenuOverlay(
         themed { style = GlassStyle.floating(it.isDark) }
         blockTouches()
     }
+    private val card = preview?.let { CardView(context, it) }
     private val lines = context.column { padding(0, dp(6)) }
     private val stack = mutableListOf(items)
     override var isClosing = false
@@ -89,6 +97,11 @@ private class MenuOverlay(
         pane.scaleX = lerp(0.3f, 1f, it)
         pane.scaleY = lerp(0.3f, 1f, it)
         pane.alpha = (it * 2).coerceIn(0f, 1f)
+        card?.run {
+            scaleX = lerp(0.6f, 1f, it)
+            scaleY = lerp(0.6f, 1f, it)
+            alpha = (it * 2).coerceIn(0f, 1f)
+        }
     }
 
     override val view: View get() = this
@@ -109,6 +122,7 @@ private class MenuOverlay(
                 }
             })
         }
+        card?.let(::addView)
         addView(pane)
         fill()
         window.onEdges(this) { requestLayout() }
@@ -186,12 +200,30 @@ private class MenuOverlay(
         lines.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         val wide = lines.measuredWidth.coerceIn(dp(230), max(dp(230), min(dp(320), width - dp(32))))
         pane.measure(MeasureSpec.makeMeasureSpec(wide, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(max(0, room), MeasureSpec.AT_MOST))
+        card?.let { measure(it, room(width, height)) }
     }
+
+    /** The card stands over the menu, or beside it in a window too low for both. */
+    private fun measure(card: View, room: Rect) {
+        val wide = room.width() - dp(32)
+        val above = room.height() - dp(24 + 12) - pane.measuredHeight
+        isCardBeside = above < dp(200) && wide - pane.measuredWidth - dp(12) >= dp(200)
+        val cardWidth = min(dp(400), if (isCardBeside) wide - pane.measuredWidth - dp(12) else wide)
+        val cardHeight = min((cardWidth * 1.25f).toInt(), if (isCardBeside) room.height() - dp(24) else above)
+        card.isVisible = cardHeight >= dp(96)
+        card.measure(
+            MeasureSpec.makeMeasureSpec(max(0, cardWidth), MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(max(0, cardHeight), MeasureSpec.EXACTLY),
+        )
+    }
+
+    private var isCardBeside = false
 
     private fun room(width: Int, height: Int) = window.edges.side(area.centerX(), area.centerY(), width, height)
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         if (onAreaClick != null) getChildAt(0).layout(area.left.toInt(), area.top.toInt(), area.right.toInt(), area.bottom.toInt())
+        if (card?.isVisible == true) return layout(card)
         if (isBeside) return layoutBeside()
         val gap = dp(8)
         val room = room(width, height)
@@ -205,6 +237,54 @@ private class MenuOverlay(
         pane.layout(x.toInt(), y.toInt(), x.toInt() + pane.measuredWidth, y.toInt() + pane.measuredHeight)
         pane.pivotX = (area.centerX() - x).coerceIn(0f, pane.measuredWidth.toFloat())
         pane.pivotY = if (y >= area.centerY()) 0f else pane.measuredHeight.toFloat()
+    }
+
+    private fun layout(card: View) {
+        val room = room(width, height)
+        val gap = dp(12)
+        val cardWidth = card.measuredWidth
+        val cardHeight = card.measuredHeight
+        if (isCardBeside) {
+            val x = room.centerX() - (cardWidth + gap + pane.measuredWidth) / 2
+            val cardX = if (isRtl) x + pane.measuredWidth + gap else x
+            val paneX = if (isRtl) x else x + cardWidth + gap
+            card.place(cardX, room.centerY() - cardHeight / 2)
+            pane.place(paneX, room.centerY() - max(pane.measuredHeight, cardHeight) / 2)
+        } else {
+            val x = room.centerX() - cardWidth / 2
+            val y = room.centerY() - (cardHeight + gap + pane.measuredHeight) / 2
+            card.place(x, y)
+            pane.place(if (area.centerX() < room.centerX()) x else x + cardWidth - pane.measuredWidth, y + cardHeight + gap)
+        }
+        // Both grow out of the link.
+        for (view in listOf(card, pane)) {
+            view.pivotX = (area.centerX() - view.left).coerceIn(0f, view.width.toFloat())
+            view.pivotY = (area.centerY() - view.top).coerceIn(0f, view.height.toFloat())
+        }
+    }
+
+    private fun View.place(x: Int, y: Int) = layout(x, y, x + measuredWidth, y + measuredHeight)
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        preview?.onGone?.invoke()
+    }
+
+    private inner class CardView(context: Context, preview: MenuPreview) : FrameLayout(context) {
+        init {
+            roundCorners(dp(18f))
+            elevation = dp(12f)
+            themed { setBackgroundColor(it.background) }
+            contentDescription = preview.label
+            asButton()
+            addView(preview.view, FrameLayout.LayoutParams(MATCH, MATCH))
+            setOnClickListener {
+                close()
+                preview.onClick()
+            }
+        }
+
+        override fun onInterceptTouchEvent(event: MotionEvent) = true
     }
 
     private fun layoutBeside() {

@@ -9,6 +9,7 @@ import android.graphics.Rect
 import android.view.ViewGroup
 import androidx.activity.OnBackPressedCallback
 import androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
+import com.levochkaa.openarc.engine.LinkPreview
 import com.levochkaa.openarc.engine.PageAuthenticationResponse
 import com.levochkaa.openarc.engine.PageDialog
 import com.levochkaa.openarc.engine.PageDialogResponse
@@ -159,7 +160,7 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
     /** Pages with a tab, the selected one first. */
     internal val livePages: List<ChromiumPage> get() = pages.values.filter { it.tab != null }.sortedBy { it !== selected }
 
-    internal val hasPrivatePages get() = pages.values.any { it.isPrivate }
+    internal val hasPrivatePages get() = pages.values.any { it.isPrivate } || preview?.isPrivate == true
 
     internal fun isSelected(page: ChromiumPage) = selected === page
 
@@ -179,7 +180,44 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         if (id in pages) return
         val page = ChromiumPage(this, id, isPrivate, url)
         pages[id] = page
-        page.load(url)
+        val kept = kept?.takeIf { it.url == url && it.isPrivate == isPrivate }
+        if (kept == null || !page.adopt(kept)) page.load(url)
+    }
+
+    // A link's page, live over its menu
+
+    internal var preview: ChromiumLinkPreview? = null
+        private set
+
+    /** The preview the page made next takes. */
+    private var kept: ChromiumLinkPreview? = null
+
+    override fun previewLink(url: String): LinkPreview? {
+        val page = selected ?: return null
+        val profile = page.tab?.profile ?: return null
+        val window = activity.windowAndroid ?: return null
+        // The menu may open such a link, but the private window's page is not to load outside it.
+        if (!page.isPrivate && engine.opensPrivately(url)) return null
+        val creator = activity.tabCreatorManagerSupplier.get()?.getTabCreator(page.isPrivate) ?: return null
+        preview?.close()
+        return ChromiumLinkPreview.make(this, window, creator, profile, url, page.isPrivate)?.also {
+            preview = it
+            it.load()
+        }
+    }
+
+    internal fun keepPreview(preview: ChromiumLinkPreview, open: () -> Unit) {
+        kept = preview
+        try {
+            open()
+        } finally {
+            kept = null
+        }
+    }
+
+    internal fun onPreviewOver(over: ChromiumLinkPreview) {
+        if (preview === over) preview = null
+        if (over.isPrivate) view.post { engine.dropPrivateData() }
     }
 
     override fun restorePage(id: String, url: String, title: String, state: ByteArray?) {
@@ -304,6 +342,7 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         if (isShutDown) return
         isShutDown = true
         stopFinding()
+        preview?.close()
         if (hasPrivatePages) view.post { engine.dropPrivateData() }
         pages.values.forEach { it.detach() }
         pages.clear()

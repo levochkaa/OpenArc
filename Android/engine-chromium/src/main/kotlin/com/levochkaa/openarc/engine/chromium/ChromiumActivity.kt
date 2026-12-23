@@ -14,7 +14,6 @@ import org.chromium.chrome.browser.LaunchIntentDispatcher
 import org.chromium.chrome.browser.app.ChromeActivity
 import org.chromium.chrome.browser.app.metrics.LaunchCauseMetrics
 import org.chromium.chrome.browser.app.metrics.LaunchCauseMetrics.LaunchCause
-import org.chromium.chrome.browser.app.tab_activity_glue.ActivityTabWebContentsDelegateAndroid
 import org.chromium.chrome.browser.app.tabmodel.AsyncTabParamsManagerSingleton
 import org.chromium.chrome.browser.app.tabmodel.TabModelOrchestrator
 import org.chromium.chrome.browser.compositor.CompositorViewHolder
@@ -176,19 +175,8 @@ abstract class ChromiumActivity : ChromeActivity() {
     @Suppress("DEPRECATION")
     internal val chromeControls: BrowserControlsManager get() = browserControlsManager
 
-    internal fun createDelegate(tab: Tab): TabWebContentsDelegateAndroid = ActivityTabWebContentsDelegateAndroid(
-        tab,
-        this,
-        this,
-        false,
-        chromeControls,
-        fullscreenManager,
-        checkNotNull(tabCreatorManagerSupplier.get()),
-        tabModelSelectorSupplier,
-        compositorViewHolderSupplier,
-        modalDialogManagerSupplier,
-        { snackbarManager },
-        mRootUiCoordinator.exclusiveAccessManager,
+    internal fun createDelegate(tab: Tab, isPreview: () -> Boolean): TabWebContentsDelegateAndroid = ChromiumTabDelegate(
+        tab, this, checkNotNull(tabCreatorManagerSupplier.get()), mRootUiCoordinator.exclusiveAccessManager, { snackbarManager }, isPreview,
     )
 
     /** The layout refuses views it has to place at another that is not there: the ones at Chrome's toolbar. */
