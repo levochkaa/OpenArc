@@ -125,6 +125,7 @@ class BrowserWindow(
             fadeLogo()
             downloads.place()
             updateBack()
+            if (isFullWidth) chooseSystemBars()
         }
 
     internal val tab: Tab? get() = workspace.state.value.selectedTab
@@ -308,7 +309,12 @@ class BrowserWindow(
             }
         }
         scope.launch(Dispatchers.Main) { services.settings.desktopUnfolded.flow.collect { chooseSites() } }
-        scope.launch(Dispatchers.Main) { services.settings.fullWidth.flow.collect { edgesChanged(view.edges) } }
+        scope.launch(Dispatchers.Main) {
+            services.settings.fullWidth.flow.collect {
+                chooseSystemBars()
+                edgesChanged(view.edges)
+            }
+        }
         activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
@@ -642,13 +648,23 @@ class BrowserWindow(
             find.close()
         }
         chrome.isVisible = !isOn
-        val controller = WindowInsetsControllerCompat(activity.window, view)
-        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        val bars = WindowInsetsCompat.Type.systemBars()
-        if (isOn) controller.hide(bars) else controller.show(bars)
+        chooseSystemBars()
         val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         if (isOn) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
         edgesChanged(view.edges)
+    }
+
+    /** The page alone in full screen; at full width the page and its menu go without the status bar. */
+    private fun chooseSystemBars() {
+        val controller = WindowInsetsControllerCompat(activity.window, view)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        val hidden = when {
+            isFullscreen -> WindowInsetsCompat.Type.systemBars()
+            isFullWidth && (mode == Mode.BROWSING || mode == Mode.PAGE_MENU) -> WindowInsetsCompat.Type.statusBars()
+            else -> 0
+        }
+        controller.show(WindowInsetsCompat.Type.systemBars() and hidden.inv())
+        if (hidden != 0) controller.hide(hidden)
     }
 
     private fun endFullscreen() {
