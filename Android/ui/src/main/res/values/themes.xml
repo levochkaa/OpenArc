@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.OpenArc" parent="android:Theme.Material.NoActionBar">
+        <!-- WebView tells pages the system is dark, and text toolbars are dark, unless this says otherwise. -->
+        <item name="android:isLightTheme">@bool/is_light</item>
         <item name="android:colorAccent">#0A84FF</item>
         <item name="android:windowBackground">#161625</item>
         <item name="android:statusBarColor">@android:color/transparent</item>

@@ -83,7 +83,11 @@ class BrowserSession private constructor(
     fun onDestroy() = workspace.shutdown()
 
     /** Before the activity passes the change on. */
-    fun onConfigurationChanged() = AppLanguage.apply(activity, process.services.settings)
+    fun onConfigurationChanged() {
+        AppLanguage.apply(activity, process.services.settings)
+        // The activity stays, so its theme must read the new night mode itself.
+        activity.theme.rebase()
+    }
 
     companion object {
         fun create(activity: ComponentActivity, process: BrowserProcess, savedInstanceState: Bundle?): BrowserSession {
