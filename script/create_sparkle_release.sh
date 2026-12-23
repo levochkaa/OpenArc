@@ -190,12 +190,16 @@ if [[ -n "${SPARKLE_ED_KEY_FILE:-}" ]]; then
   generate_appcast_args+=("--ed-key-file" "$SPARKLE_ED_KEY_FILE")
 fi
 
+# One at a time for this user: Sparkle unpacks the earlier archives into one cache folder named by their contents, so two
+# architectures that start from the same universal archives would clear each other's half-unpacked copies and leave
+# deltas out. Making deltas of a full bundle also takes about 8 GB of memory.
 generate_appcast() {
+  local tool=(/usr/bin/lockf -k "$HOME/Library/Caches/Sparkle_generate_appcast.lock"
+    "$SPARKLE_TOOLS_DIR/bin/generate_appcast" "${generate_appcast_args[@]}")
   if [[ -n "${SPARKLE_ED_PRIVATE_KEY:-}" ]]; then
-    printf '%s\n' "$SPARKLE_ED_PRIVATE_KEY" \
-      | "$SPARKLE_TOOLS_DIR/bin/generate_appcast" "${generate_appcast_args[@]}" --ed-key-file - "$1"
+    printf '%s\n' "$SPARKLE_ED_PRIVATE_KEY" | "${tool[@]}" --ed-key-file - "$1"
   else
-    "$SPARKLE_TOOLS_DIR/bin/generate_appcast" "${generate_appcast_args[@]}" "$1"
+    "${tool[@]}" "$1"
   fi
 }
 
