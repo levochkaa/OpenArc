@@ -102,6 +102,33 @@ class DownloadsTest {
     }
 
     @Test
+    fun `the service starts once a paused transfer runs, whoever resumed it`() {
+        downloads.start("https://example.com/report.pdf")
+        engine.change { it.copy(receivedBytes = 40) }
+        assertEquals(1, starts)
+        downloads.pause(entry.id)
+        engine.onResume = { assertEquals(1, starts) }
+        downloads.resume(entry.id)
+        assertEquals(2, starts)
+        // The engine by itself, once the network is back.
+        engine.change { it.copy(status = EngineDownload.Status.PAUSED) }
+        engine.change { it.copy(status = EngineDownload.Status.RUNNING) }
+        assertEquals(3, starts)
+    }
+
+    @Test
+    fun `a window coming back starts the service a background start was refused`() {
+        downloads.addWindow(window)
+        assertEquals(0, starts)
+        downloads.start("https://example.com/report.pdf")
+        downloads.addWindow(window)
+        assertEquals(2, starts)
+        downloads.pause(entry.id)
+        downloads.addWindow(window)
+        assertEquals(2, starts)
+    }
+
+    @Test
     fun `follows a transfer into the public folder`() {
         downloads.start("https://example.com/report.pdf")
         engine.change { it.copy(receivedBytes = 40) }

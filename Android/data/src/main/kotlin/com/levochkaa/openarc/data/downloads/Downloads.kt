@@ -85,7 +85,12 @@ class Downloads(
                 ?: if (download.status == EngineDownload.Status.FAILED) add(download, entry(download)) else return
             when (download.status) {
                 EngineDownload.Status.ASKING -> {}
-                EngineDownload.Status.RUNNING -> change(id) { it.receiving(download, Status.DOWNLOADING) }
+                EngineDownload.Status.RUNNING -> {
+                    val wasActive = isActive(id)
+                    change(id) { it.receiving(download, Status.DOWNLOADING) }
+                    // The person or the engine itself took up one that stood still, and the service has ended meanwhile.
+                    if (!wasActive) onActive(this@Downloads)
+                }
                 EngineDownload.Status.PAUSED -> change(id) { it.receiving(download, Status.PAUSED) }
                 EngineDownload.Status.CANCELLED -> finish(download, id) { it.copy(status = Status.CANCELLED, error = null) }
                 EngineDownload.Status.FAILED -> finish(download, id) { it.failed(R.string.oa_downloads_error_transfer) }
@@ -112,6 +117,8 @@ class Downloads(
     fun addWindow(window: DownloadQuestions) {
         windows.remove(window)
         windows += window
+        // Android refuses to start the service from the background; now the app is seen.
+        if (shown.value.any { it.isActive }) onActive(this)
     }
 
     /** [window] is gone, and what it still asks is answered with no. */
@@ -147,6 +154,8 @@ class Downloads(
         shown.value = shown.value.map { if (it.id == id) change(it) else it }
     }
 
+    private fun isActive(id: String) = shown.value.any { it.id == id && it.isActive }
+
     private fun Download.receiving(download: EngineDownload, status: Status) =
         copy(status = status, receivedBytes = download.receivedBytes, totalBytes = download.totalBytes, error = null)
 
@@ -180,10 +189,7 @@ class Downloads(
 
     fun pause(id: String) = transfer(id, engine::pause)
 
-    fun resume(id: String) {
-        onActive(this)
-        transfer(id, engine::resume)
-    }
+    fun resume(id: String) = transfer(id, engine::resume)
 
     fun cancel(id: String) = transfer(id, engine::cancel)
 

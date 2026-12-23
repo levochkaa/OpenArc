@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.levochkaa.openarc.data.R
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -28,18 +29,19 @@ class DownloadService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private var watching: Job? = null
+    private var lastStart = 0
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStart = startId
         val downloads = downloads
         intent?.getStringExtra(CANCEL)?.let { downloads?.cancel(it) }
         show(downloads?.entries?.value.orEmpty())
-        if (downloads == null) stop() else if (!isWatching) {
-            isWatching = true
-            scope.launch { watch(downloads) }
-        }
+        // Anew with each start: one that comes while the service ends keeps it, and its transfer may have ended too.
+        watching?.cancel()
+        if (downloads == null) stop() else watching = scope.launch { watch(downloads) }
         return START_NOT_STICKY
     }
-
-    private var isWatching = false
 
     private suspend fun watch(downloads: Downloads) {
         downloads.entries.collect { entries ->
@@ -52,7 +54,8 @@ class DownloadService : Service() {
 
     private fun stop() {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        // Not one whose next start is on its way: Android ends an app whose service goes before it answers a start.
+        stopSelf(lastStart)
     }
 
     private fun show(entries: List<Download>) {
@@ -113,7 +116,8 @@ class DownloadService : Service() {
             try {
                 ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
             } catch (_: IllegalStateException) {
-                // The app is in the background, where Android 12 and up start no service. The transfer runs without one.
+                // The app is in the background, where Android 12 and up start no service. The transfer runs without one
+                // until a window comes back ([Downloads.addWindow]).
             }
         }
 
