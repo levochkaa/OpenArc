@@ -200,7 +200,16 @@ class WindowView(
         })
     }
 
+    /** What had the focus under the first overlay. */
+    private var focusBelow: View? = null
+
     fun show(overlay: Overlay) {
+        if (overlays.isEmpty()) {
+            focusBelow = content.findFocus()
+            // Or the page would go on taking the keys.
+            content.descendantFocusability = FOCUS_BLOCK_DESCENDANTS
+            focusBelow?.clearFocus()
+        }
         overlays += overlay
         layer.addView(overlay.view, frame())
         updateBack()
@@ -211,7 +220,11 @@ class WindowView(
         if (!overlays.remove(overlay)) return
         layer.removeView(overlay.view)
         updateBack()
-        if (overlays.isEmpty()) onOverlays()
+        if (overlays.isNotEmpty()) return
+        content.descendantFocusability = FOCUS_BEFORE_DESCENDANTS
+        focusBelow?.takeIf { it.isAttachedToWindow && findFocus() == null }?.requestFocus()
+        focusBelow = null
+        onOverlays()
     }
 
     /** The first overlay came or the last one left. */

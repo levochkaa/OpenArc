@@ -21,6 +21,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.DefaultItemAnimator
@@ -59,6 +60,9 @@ sealed class ListRow {
         val depth: Int = 0,
         /** Swiping toward the start shows the first one; all are actions of the row for TalkBack. */
         val swipe: List<SwipeAction> = emptyList(),
+        /** What only TalkBack says: more about the row, and what a tap on it does. */
+        val spoken: CharSequence? = null,
+        val clickLabel: CharSequence? = null,
         val onLongClick: ((View) -> Unit)? = null,
         val onClick: ((View) -> Unit)? = null,
     ) : ListRow()
@@ -371,7 +375,7 @@ class GroupedList(context: Context) : FrameLayout(context) {
                         is ListRow.Item -> (holder.content as ItemCell).bind(row)
                         is ListRow.Switch -> (holder.content as ItemCell).bind(row)
                         is ListRow.Field -> (holder.content as FieldCell).bind(row)
-                        is ListRow.Custom -> {}
+                        is ListRow.Custom -> holder.content.run { setActions(getChildAt(0), row.swipe) }
                     }
                 }
             }
@@ -507,6 +511,19 @@ private open class CellFrame(context: Context) : LinearLayout(context) {
         padding(dp(16))
     }
 
+    private var actionIds = emptyList<Int>()
+
+    /** [actions] for TalkBack on [view], the row or what is in it. */
+    fun setActions(view: View, actions: List<SwipeAction>) {
+        for (id in actionIds) ViewCompat.removeAccessibilityAction(view, id)
+        actionIds = actions.map { action ->
+            ViewCompat.addAccessibilityAction(view, action.title) { _, _ ->
+                action.onClick()
+                true
+            }
+        }
+    }
+
     fun setPlace(isFirst: Boolean, isLast: Boolean) {
         this.isFirst = isFirst
         this.isLast = isLast
@@ -631,16 +648,10 @@ private class ItemCell(context: Context) : CellFrame(context) {
             },
         )
         isLongClickable = hold != null
-        for (id in actionIds) ViewCompat.removeAccessibilityAction(this, id)
-        actionIds = row.swipe.map { action ->
-            ViewCompat.addAccessibilityAction(this, action.title) { _, _ ->
-                action.onClick()
-                true
-            }
-        }
+        setActions(this, row.swipe)
+        ViewCompat.setStateDescription(this, row.spoken)
+        ViewCompat.replaceAccessibilityAction(this, AccessibilityActionCompat.ACTION_CLICK, row.clickLabel, null)
     }
-
-    private var actionIds = emptyList<Int>()
 
     fun bind(row: ListRow.Switch) {
         val isSameRow = switchState != null && title.text.toString() == row.title.toString()

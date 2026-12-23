@@ -303,6 +303,8 @@ private class DownloadRow(
             Status.CANCELLED -> context.getString(R.string.oa_cancelled)
             Status.FAILED -> entry.error ?: context.getString(R.string.oa_failed)
         }
+        status.contentDescription =
+            if (entry.status == Status.COMPLETED) "${context.getString(R.string.oa_completed)}, ${status.text}" else null
         isClickable = entry.status == Status.COMPLETED
         shown = entry.status
     }

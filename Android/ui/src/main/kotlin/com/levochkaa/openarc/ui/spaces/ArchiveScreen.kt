@@ -158,6 +158,10 @@ class ArchiveScreen(context: Context, private val shell: Shell) : ListScreen(con
             subtitleLines = lines,
             isEnabled = canChange,
             swipe = if (canChange) listOf(SwipeAction(context.getString(R.string.oa_delete), "trash", isDestructive = true) { delete(entry) }) else emptyList(),
+            spoken = DateUtils.formatDateTime(
+                context, entry.archivedAt, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_YEAR,
+            ),
+            clickLabel = context.getString(R.string.oa_restore_tab),
             onLongClick = { view ->
                 if (canChange) {
                     Menus.show(
