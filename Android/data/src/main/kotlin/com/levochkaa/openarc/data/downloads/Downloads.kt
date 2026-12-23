@@ -50,12 +50,22 @@ class Downloads(
 
     /** The entry of each of the engine's transfers. */
     private val entryIds = mutableMapOf<String, String>()
+
+    /** Finished transfers, by their entry, whose file is still the engine's: the public folder did not take it. */
+    private val unsaved = mutableMapOf<String, EngineDownload>()
     private var isLoaded = false
+
+    /** What went wrong with the list itself. */
+    private var listProblem: Int? = null
+        set(value) {
+            field = value
+            showProblem()
+        }
 
     /** Newest first. */
     val entries: StateFlow<List<Download>> = shown.asStateFlow()
 
-    /** What went wrong with the list itself, as a string's id; [retry] tries again. */
+    /** What went wrong with the list or with saving a file, as a string's id; [retry] tries again. */
     val error: StateFlow<Int?> = failure.asStateFlow()
 
     private class Question(val window: DownloadQuestions, val answer: (Boolean) -> Unit)
@@ -131,7 +141,9 @@ class Downloads(
 
     private fun accept(download: EngineDownload, entry: Download, answer: (Boolean) -> Unit) {
         val id = add(download, entry)
-        if ((download.totalBytes ?: 0) > freeSpace()) {
+        // The copy in the public folder is written while the engine's is still there.
+        val needed = download.totalBytes?.let { it * 2 - download.receivedBytes } ?: 0
+        if (needed > freeSpace()) {
             finish(download, id) { it.failed(R.string.oa_there_is_not_enough_free_space_on_this_device) }
             return answer(false)
         }
@@ -161,25 +173,38 @@ class Downloads(
 
     private fun Download.failed(message: Int) = copy(status = Status.FAILED, error = context.getString(message))
 
+    /** Copies the file to the public folder. The engine's own goes only after that, so [retry] can copy it again. */
     private suspend fun save(download: EngineDownload, id: String) {
         val name = shown.value.first { it.id == id }.fileName
+        val file = File(download.path.orEmpty())
+        var problem = R.string.oa_downloads_error_destination
+        var isLeft = false
         val saved = withContext(disk) {
-            val file = File(download.path.orEmpty())
             try {
-                folder.save(file, name, mimeType(name, download.mimeType))
+                folder.save(file, name, mimeType(name, download.mimeType)).also { file.delete() }
             } catch (_: IOException) {
+                isLeft = file.exists()
+                if (file.length() > freeSpace()) problem = R.string.oa_there_is_not_enough_free_space_on_this_device
                 null
-            } finally {
-                file.delete()
             }
         }
+        if (saved == null) {
+            if (isLeft) unsaved[id] = download
+            change(id) { it.failed(problem) }
+            return showProblem()
+        }
         change(id) {
-            if (saved == null) it.failed(R.string.oa_downloads_error_destination) else it.copy(
+            it.copy(
                 fileName = saved.fileName, status = Status.COMPLETED, receivedBytes = saved.bytes, totalBytes = saved.bytes,
-                uri = saved.uri,
+                error = null, uri = saved.uri,
             )
         }
-        if (saved != null) write(R.string.oa_downloads_error_save)
+        showProblem()
+        write(R.string.oa_downloads_error_save)
+    }
+
+    private fun showProblem() {
+        failure.value = listProblem ?: R.string.oa_downloads_error_destination.takeIf { unsaved.isNotEmpty() }
     }
 
     // Transfers
@@ -207,10 +232,14 @@ class Downloads(
         val entry = shown.value.firstOrNull { it.id == id }
         if (entry == null || !canRemove(id)) return false
         if (deletingFile && entry.uri != null && !withContext(disk) { folder.delete(entry.uri) }) {
-            failure.value = R.string.oa_downloads_error_remove
+            listProblem = R.string.oa_downloads_error_remove
             return false
         }
         shown.value = shown.value.filter { it.id != id }
+        unsaved.remove(id)?.let { left ->
+            withContext(disk) { File(left.path.orEmpty()).delete() }
+            showProblem()
+        }
         if (entry.uri != null) write(R.string.oa_downloads_error_remove)
         return true
     }
@@ -239,6 +268,12 @@ class Downloads(
 
     suspend fun retry() {
         if (!isLoaded) load() else write(R.string.oa_downloads_error_save)
+        for (id in unsaved.keys.toList()) {
+            val download = unsaved.remove(id) ?: continue
+            change(id) { it.copy(status = Status.SAVING, error = null) }
+            onActive(this)
+            save(download, id)
+        }
     }
 
     private suspend fun load() {
@@ -248,11 +283,11 @@ class Downloads(
                 read()
             }
         } catch (_: IOException) {
-            failure.value = R.string.oa_downloads_error_load
+            listProblem = R.string.oa_downloads_error_load
             return
         }
         isLoaded = true
-        failure.value = null
+        listProblem = null
         shown.value += records.map {
             Download(it.id, it.fileName, it.sourceUrl, Status.COMPLETED, it.bytes, it.bytes, uri = Uri.parse(it.uri))
         }
@@ -290,6 +325,6 @@ class Downloads(
                 false
             }
         }
-        failure.value = if (isWritten) null else message
+        listProblem = if (isWritten) null else message
     }
 }

@@ -37,6 +37,7 @@ class DownloadsTest {
 
     private val entry get() = downloads.entries.value.first()
 
+    private val source get() = File(checkNotNull(engine.last.path))
 
     private fun finish(name: String = "report.pdf"): String {
         engine.start("https://example.com/$name", null, null, false)
@@ -171,7 +172,8 @@ class DownloadsTest {
 
     @Test
     fun `no room, a lost connection and a refused file each say so`() {
-        freeSpace = 10
+        // Room for the 100 bytes, but not for their copy too.
+        freeSpace = 199
         downloads.start("https://example.com/report.pdf")
         assertEquals(context.getString(R.string.oa_there_is_not_enough_free_space_on_this_device), entry.error)
         assertEquals(listOf(false), engine.answers)
@@ -186,6 +188,36 @@ class DownloadsTest {
         engine.complete()
         assertEquals(context.getString(R.string.oa_downloads_error_destination), entry.error)
         assertTrue(downloads.canRemove(entry.id))
+    }
+
+    @Test
+    fun `a file the folder refused waits for Retry`() = runBlocking {
+        folder.refuses = true
+        finish()
+        assertEquals(Status.FAILED, entry.status)
+        assertTrue(source.exists())
+        assertEquals(R.string.oa_downloads_error_destination, downloads.error.value)
+        downloads.retry()
+        assertEquals(Status.FAILED, entry.status)
+        assertTrue(source.exists())
+        folder.refuses = false
+        downloads.retry()
+        assertEquals(Status.COMPLETED, entry.status)
+        assertNull(entry.error)
+        assertNull(downloads.error.value)
+        assertFalse(source.exists())
+        assertEquals(1, folder.files.size)
+
+        // One that filled up meanwhile says so, and leaving the list takes the file along.
+        folder.refuses = true
+        val id = finish("second.pdf")
+        assertTrue(downloads.remove(id, deletingFile = false))
+        assertFalse(source.exists())
+        assertNull(downloads.error.value)
+        downloads.start("https://example.com/third.pdf")
+        freeSpace = 3
+        engine.complete()
+        assertEquals(context.getString(R.string.oa_there_is_not_enough_free_space_on_this_device), entry.error)
     }
 
     @Test
