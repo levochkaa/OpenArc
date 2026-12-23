@@ -332,7 +332,6 @@
 "Pages without the noise" = "Pages without the noise";
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc blocks these on every site. Allow one back for a site from its menu.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Swipe the bar at the bottom to switch tabs, or tap it to search.";
-"Swipe the bar" = "Swipe the bar";
 "Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Sideways to step through your tabs, up from the tab stack to go back to the previous one.";
 "Your Spaces come along" = "Your Spaces come along";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here.";
@@ -453,3 +452,6 @@
 "AI" = "AI";
 "TIP %1$@/%2$@" = "TIP %1$@/%2$@";
 "Close All Tabs" = "Close All Tabs";
+"Swipe up to search" = "Swipe up to search";
+"Tap the stack to see every tab" = "Tap the stack to see every tab";
+"Swipe a card away to close its tab." = "Swipe a card away to close its tab.";

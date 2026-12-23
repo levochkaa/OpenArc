@@ -332,7 +332,6 @@
 "Pages without the noise" = "Pagini fără elemente inutile";
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc le blochează pe toate site-urile. Le poți permite din nou pentru un site din meniul acestuia.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Glisează pe bara de jos pentru a schimba filele sau atinge-o pentru a căuta.";
-"Swipe the bar" = "Glisează pe bară";
 "Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "În lateral pentru a trece prin file, în sus de la teancul de file pentru a reveni la cea anterioară.";
 "Your Spaces come along" = "Spațiile tale vin cu tine";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Conectează-te cu contul OpenArc și vei găsi aici spațiile și filele fixate de pe computer.";
@@ -453,3 +452,6 @@
 "AI" = "AI";
 "TIP %1$@/%2$@" = "SFAT %1$@/%2$@";
 "Close All Tabs" = "Închide toate filele";
+"Swipe up to search" = "Glisează în sus pentru a căuta";
+"Tap the stack to see every tab" = "Atinge teancul pentru a vedea toate filele";
+"Swipe a card away to close its tab." = "Glisează un card în lateral pentru a închide fila.";

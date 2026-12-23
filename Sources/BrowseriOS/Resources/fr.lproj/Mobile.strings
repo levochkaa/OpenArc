@@ -332,7 +332,6 @@
 "Pages without the noise" = "Des pages sans distractions";
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc les bloque sur tous les sites. Vous pouvez les réautoriser pour un site depuis son menu.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Faites glisser la barre en bas pour changer d'onglet ou appuyez dessus pour effectuer une recherche.";
-"Swipe the bar" = "Faites glisser la barre";
 "Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Sur le côté pour parcourir vos onglets, vers le haut depuis la pile d'onglets pour revenir au précédent.";
 "Your Spaces come along" = "Vos espaces vous suivent";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Connectez-vous avec votre compte OpenArc pour retrouver ici les espaces et onglets épinglés de votre ordinateur.";
@@ -453,3 +452,6 @@
 "AI" = "IA";
 "TIP %1$@/%2$@" = "ASTUCE %1$@/%2$@";
 "Close All Tabs" = "Fermer tous les onglets";
+"Swipe up to search" = "Balayez vers le haut pour rechercher";
+"Tap the stack to see every tab" = "Touchez la pile pour voir tous les onglets";
+"Swipe a card away to close its tab." = "Balayez une carte hors de l'écran pour fermer son onglet.";

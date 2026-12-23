@@ -332,7 +332,6 @@
 "Pages without the noise" = "बिना शोर वाले पेज";
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc हर साइट पर इन्हें ब्लॉक करता है। किसी साइट के लिए इनमें से किसी को फिर से अनुमति देने के लिए उसके मेनू का उपयोग करें।";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "टैब बदलने के लिए नीचे के बार को स्वाइप करें, या खोजने के लिए उस पर टैप करें।";
-"Swipe the bar" = "बार को स्वाइप करें";
 "Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "टैब के बीच जाने के लिए दाएँ-बाएँ, और पिछले टैब पर लौटने के लिए टैब के ढेर से ऊपर की ओर।";
 "Your Spaces come along" = "आपके स्पेस आपके साथ";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "अपने OpenArc खाते से साइन इन करें, और आपके कंप्यूटर के स्पेस और पिन किए गए टैब यहाँ आ जाएँगे।";
@@ -453,3 +452,6 @@
 "AI" = "AI";
 "TIP %1$@/%2$@" = "टिप %1$@/%2$@";
 "Close All Tabs" = "सभी टैब बंद करें";
+"Swipe up to search" = "खोजने के लिए ऊपर स्वाइप करें";
+"Tap the stack to see every tab" = "सभी टैब देखने के लिए टैब के ढेर पर टैप करें";
+"Swipe a card away to close its tab." = "टैब बंद करने के लिए उसका कार्ड स्वाइप करके हटाएँ।";

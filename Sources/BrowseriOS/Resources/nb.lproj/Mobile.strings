@@ -332,7 +332,6 @@
 "Pages without the noise" = "Sider uten støy";
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc blokkerer disse på alle nettsteder. Du kan tillate dem igjen for et nettsted fra menyen.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Sveip linjen nederst for å bytte fane, eller trykk på den for å søke.";
-"Swipe the bar" = "Sveip linjen";
 "Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Til siden for å bla gjennom fanene dine, opp fra fanebunken for å gå tilbake til den forrige.";
 "Your Spaces come along" = "Dine Spaces blir med";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Logg på med OpenArc-kontoen din, så er Spaces og festede faner fra datamaskinen her.";
@@ -453,3 +452,6 @@
 "AI" = "AI";
 "TIP %1$@/%2$@" = "TIPS %1$@/%2$@";
 "Close All Tabs" = "Lukk alle faner";
+"Swipe up to search" = "Sveip opp for å søke";
+"Tap the stack to see every tab" = "Trykk på bunken for å se alle fanene";
+"Swipe a card away to close its tab." = "Sveip bort et kort for å lukke fanen.";

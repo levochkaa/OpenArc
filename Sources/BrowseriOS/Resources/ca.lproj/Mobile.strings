@@ -332,7 +332,6 @@
 "Pages without the noise" = "Pàgines sense soroll";
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc els bloqueja a tots els llocs. En pots permetre un per a un lloc des del seu menú.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Fes lliscar la barra de la part inferior per canviar de pestanya o toca-la per cercar.";
-"Swipe the bar" = "Fes lliscar la barra";
 "Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "De costat per passar d'una pestanya a l'altra, cap amunt des de la pila de pestanyes per tornar a l'anterior.";
 "Your Spaces come along" = "Els teus espais t'acompanyen";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Inicia la sessió amb el teu compte d'OpenArc i tindràs aquí els espais i les pestanyes fixades de l'ordinador.";
@@ -453,3 +452,6 @@
 "AI" = "IA";
 "TIP %1$@/%2$@" = "CONSELL %1$@/%2$@";
 "Close All Tabs" = "Tanca totes les pestanyes";
+"Swipe up to search" = "Llisca cap amunt per cercar";
+"Tap the stack to see every tab" = "Toca la pila per veure totes les pestanyes";
+"Swipe a card away to close its tab." = "Llisca una targeta cap enfora per tancar-ne la pestanya.";

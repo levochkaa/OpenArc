@@ -332,7 +332,6 @@
 "Pages without the noise" = "余計なもののないページ";
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc はすべてのサイトでこれらをブロックします。サイトのメニューから、サイトごとに許可できます。";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "下部のバーをスワイプするとタブが切り替わり、タップすると検索できます。";
-"Swipe the bar" = "バーをスワイプ";
 "Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "横にスワイプするとタブを順に切り替え、タブの束から上にスワイプすると前のタブに戻ります。";
 "Your Spaces come along" = "スペースもここに";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "OpenArc アカウントでサインインすると、コンピュータのスペースと固定タブがここに表示されます。";
@@ -453,3 +452,6 @@
 "AI" = "AI";
 "TIP %1$@/%2$@" = "ヒント %1$@/%2$@";
 "Close All Tabs" = "すべてのタブを閉じる";
+"Swipe up to search" = "上にスワイプして検索";
+"Tap the stack to see every tab" = "重なったタブをタップしてすべてのタブを表示";
+"Swipe a card away to close its tab." = "カードをスワイプして消すと、そのタブが閉じます。";

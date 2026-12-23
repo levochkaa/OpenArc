@@ -332,7 +332,6 @@
 "Pages without the noise" = "방해 요소 없는 페이지";
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc는 모든 사이트에서 이 항목을 차단합니다. 사이트 메뉴에서 사이트별로 다시 허용할 수 있습니다.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "하단의 바를 스와이프하여 탭을 전환하거나, 탭하여 검색하세요.";
-"Swipe the bar" = "바를 스와이프하세요";
 "Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "옆으로 스와이프하면 탭을 차례로 이동하고, 탭 묶음에서 위로 스와이프하면 이전 탭으로 돌아갑니다.";
 "Your Spaces come along" = "공간도 그대로 함께";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "OpenArc 계정으로 로그인하면 컴퓨터의 공간과 고정된 탭이 여기에 표시됩니다.";
@@ -453,3 +452,6 @@
 "AI" = "AI";
 "TIP %1$@/%2$@" = "팁 %1$@/%2$@";
 "Close All Tabs" = "모든 탭 닫기";
+"Swipe up to search" = "위로 스와이프하여 검색";
+"Tap the stack to see every tab" = "탭 묶음을 탭하여 모든 탭 보기";
+"Swipe a card away to close its tab." = "카드를 밀어내면 해당 탭이 닫힙니다.";

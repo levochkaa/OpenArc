@@ -332,7 +332,6 @@
 "Pages without the noise" = "Σελίδες χωρίς θόρυβο";
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "Το OpenArc τα αποκλείει σε κάθε ιστότοπο. Μπορείτε να επιτρέψετε κάποιο ξανά για έναν ιστότοπο από το μενού του.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Σύρετε τη γραμμή στο κάτω μέρος για εναλλαγή καρτελών ή πατήστε την για αναζήτηση.";
-"Swipe the bar" = "Σύρετε τη γραμμή";
 "Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Στο πλάι για να περάσετε από καρτέλα σε καρτέλα, προς τα επάνω από τη στοίβα καρτελών για να επιστρέψετε στην προηγούμενη.";
 "Your Spaces come along" = "Οι χώροι σας έρχονται μαζί σας";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Συνδεθείτε με τον λογαριασμό σας OpenArc και οι χώροι και οι καρφιτσωμένες καρτέλες του υπολογιστή σας θα είναι εδώ.";
@@ -453,3 +452,6 @@
 "AI" = "AI";
 "TIP %1$@/%2$@" = "ΣΥΜΒΟΥΛΗ %1$@/%2$@";
 "Close All Tabs" = "Κλείσιμο όλων των καρτελών";
+"Swipe up to search" = "Σύρετε προς τα επάνω για αναζήτηση";
+"Tap the stack to see every tab" = "Πατήστε τη στοίβα για να δείτε όλες τις καρτέλες";
+"Swipe a card away to close its tab." = "Σύρετε μια κάρτα στο πλάι για να κλείσει η καρτέλα της.";

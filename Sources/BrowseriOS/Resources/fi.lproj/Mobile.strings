@@ -332,7 +332,6 @@
 "Pages without the noise" = "Sivut ilman häiriöitä";
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc estää nämä jokaisella sivustolla. Voit sallia niitä yksittäiselle sivustolle sen valikosta.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Vaihda välilehteä pyyhkäisemällä alareunassa olevaa palkkia tai hae napauttamalla sitä.";
-"Swipe the bar" = "Pyyhkäise palkkia";
 "Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Sivuttain siirryt välilehtien välillä, välilehtipinosta ylöspäin palaat edelliseen.";
 "Your Spaces come along" = "Tilasi tulevat mukaan";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Kirjaudu sisään OpenArc-tililläsi, niin tietokoneesi tilat ja kiinnitetyt välilehdet ovat täällä.";
@@ -453,3 +452,6 @@
 "AI" = "Tekoäly";
 "TIP %1$@/%2$@" = "VINKKI %1$@/%2$@";
 "Close All Tabs" = "Sulje kaikki välilehdet";
+"Swipe up to search" = "Hae pyyhkäisemällä ylös";
+"Tap the stack to see every tab" = "Näet kaikki välilehdet napauttamalla pinoa";
+"Swipe a card away to close its tab." = "Sulje välilehti pyyhkäisemällä sen kortti pois.";

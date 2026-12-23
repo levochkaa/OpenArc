@@ -41,9 +41,7 @@ final class BrowserMobileOnboardingViewController: UIViewController {
         case done
     }
 
-    // MARK: Private
-
-    private enum Palette {
+    enum Palette {
         static let brandBlue = UIColor(red: 0x31 / 255, green: 0x39 / 255, blue: 0xFB / 255, alpha: 1)
         static let cream = UIColor(red: 0xFF / 255, green: 0xFA / 255, blue: 0xDD / 255, alpha: 1)
         static let paper = UIColor(red: 0xFF / 255, green: 0xFC / 255, blue: 0xEC / 255, alpha: 1)
@@ -58,6 +56,8 @@ final class BrowserMobileOnboardingViewController: UIViewController {
     }
 
     private(set) var step = Step.welcome
+
+    // MARK: Private
 
     private let defaults: UserDefaults
     private let steps: [Step]
@@ -301,55 +301,53 @@ final class BrowserMobileOnboardingViewController: UIViewController {
 
     // MARK: Step bodies
 
+    /// The moves by hand, and what comes along from the computer and leaves by itself.
     private func tourBody() -> UIView {
-        let items: [(String, String)] = [
-            (
-                String(mobile: "Swipe the bar"),
-                String(
-                    mobile: "Sideways to step through your tabs, up from the tab stack to go back to the previous one.",
-                ),
-            ),
-            (
+        let moves = BrowserMobileMovesView { [unowned self] text, isTitle in
+            isTitle
+                ? label(text, style: .callout, size: 16, weight: .semibold, color: Palette.ink)
+                : label(text, style: .footnote, size: 14, weight: .regular, color: Palette.muted)
+        }
+        let stack = UIStackView(arrangedSubviews: [
+            moves,
+            card(
                 String(mobile: "Your Spaces come along"),
                 String(
                     mobile: "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here.",
                 ),
             ),
-            (
+            card(
                 String(mobile: "Tabs tidy themselves"),
                 String(mobile: "Tabs you leave go to Archive after a while, ready to bring back."),
             ),
-            (
-                String(mobile: "Back from anywhere"),
-                String(mobile: "Swipe from the left edge of a page to go back."),
-            ),
-        ]
-        let cards = items.map { title, detail in
-            let card = UIView()
-            card.backgroundColor = Palette.tile
-            card.layer.cornerRadius = 14
-            card.layer.cornerCurve = .continuous
-            let titleLabel = label(title, style: .headline, size: 17, weight: .semibold, color: Palette.ink)
-            let detailLabel = label(detail, style: .subheadline, size: 15, weight: .regular, color: Palette.muted)
-            let stack = UIStackView(arrangedSubviews: [titleLabel, detailLabel])
-            stack.axis = .vertical
-            stack.spacing = 3
-            stack.translatesAutoresizingMaskIntoConstraints = false
-            card.addSubview(stack)
-            NSLayoutConstraint.activate([
-                stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
-                stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
-                stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 14),
-                stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -14),
-            ])
-            card.isAccessibilityElement = true
-            card.accessibilityLabel = "\(title). \(detail)"
-            return card
-        }
-        let stack = UIStackView(arrangedSubviews: cards)
+        ])
         stack.axis = .vertical
         stack.spacing = 10
+        stack.setCustomSpacing(20, after: moves)
         return stack
+    }
+
+    private func card(_ title: String, _ detail: String) -> UIView {
+        let card = UIView()
+        card.backgroundColor = Palette.tile
+        card.layer.cornerRadius = 14
+        card.layer.cornerCurve = .continuous
+        let titleLabel = label(title, style: .headline, size: 17, weight: .semibold, color: Palette.ink)
+        let detailLabel = label(detail, style: .subheadline, size: 15, weight: .regular, color: Palette.muted)
+        let stack = UIStackView(arrangedSubviews: [titleLabel, detailLabel])
+        stack.axis = .vertical
+        stack.spacing = 3
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
+            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 14),
+            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -14),
+        ])
+        card.isAccessibilityElement = true
+        card.accessibilityLabel = "\(title). \(detail)"
+        return card
     }
 
     private func iconBody() -> UIView {

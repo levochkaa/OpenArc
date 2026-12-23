@@ -332,7 +332,6 @@
 "Pages without the noise" = "Sidor utan brus";
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc blockerar dessa på alla webbplatser. Du kan tillåta något igen för en webbplats via dess meny.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Svep i fältet längst ned för att byta flik, eller tryck på det för att söka.";
-"Swipe the bar" = "Svep i fältet";
 "Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "I sidled för att bläddra bland flikarna, uppåt från flikbunten för att gå tillbaka till den föregående.";
 "Your Spaces come along" = "Dina utrymmen följer med";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Logga in med ditt OpenArc-konto så finns utrymmena och de fästa flikarna från din dator här.";
@@ -453,3 +452,6 @@
 "AI" = "AI";
 "TIP %1$@/%2$@" = "TIPS %1$@/%2$@";
 "Close All Tabs" = "Stäng alla flikar";
+"Swipe up to search" = "Svep uppåt för att söka";
+"Tap the stack to see every tab" = "Tryck på bunten för att se alla flikar";
+"Swipe a card away to close its tab." = "Svep bort ett kort för att stänga dess flik.";

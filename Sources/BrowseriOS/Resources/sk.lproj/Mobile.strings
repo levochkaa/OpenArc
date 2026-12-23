@@ -332,7 +332,6 @@
 "Pages without the noise" = "Stránky bez rušivých prvkov";
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc ich blokuje na všetkých weboch. Pre jednotlivý web ich môžete znova povoliť v jeho ponuke.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Potiahnutím po lište dole prepínate karty, klepnutím na ňu vyhľadávate.";
-"Swipe the bar" = "Potiahnite po lište";
 "Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Do strany prechádzate karty, nahor od balíčka kariet sa vrátite na predchádzajúcu.";
 "Your Spaces come along" = "Vaše priestory idú s vami";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Prihláste sa do svojho účtu OpenArc a budete tu mať priestory a pripnuté karty zo svojho počítača.";
@@ -453,3 +452,6 @@
 "AI" = "AI";
 "TIP %1$@/%2$@" = "TIP %1$@/%2$@";
 "Close All Tabs" = "Zavrieť všetky karty";
+"Swipe up to search" = "Potiahnutím nahor začnete hľadať";
+"Tap the stack to see every tab" = "Klepnutím na ikonu kariet zobrazíte všetky karty";
+"Swipe a card away to close its tab." = "Kartu zatvoríte odsunutím jej náhľadu.";

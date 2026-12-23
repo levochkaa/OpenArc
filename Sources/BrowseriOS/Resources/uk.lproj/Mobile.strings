@@ -332,7 +332,6 @@
 "Pages without the noise" = "Сторінки без зайвого";
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc блокує це на кожному сайті. Дозволити щось для певного сайту можна в його меню.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Гортайте панель унизу, щоб перемикати вкладки, або торкайтеся її, щоб шукати.";
-"Swipe the bar" = "Проведіть пальцем по панелі";
 "Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Убік — щоб перемикати вкладки, угору від стосу вкладок — щоб повернутися до попередньої.";
 "Your Spaces come along" = "Ваші простори завжди з вами";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Увійдіть в обліковий запис OpenArc, і простори та закріплені вкладки з вашого комп’ютера з’являться тут.";
@@ -453,3 +452,6 @@
 "AI" = "ШІ";
 "TIP %1$@/%2$@" = "ПОРАДА %1$@/%2$@";
 "Close All Tabs" = "Закрити всі вкладки";
+"Swipe up to search" = "Проведіть угору, щоб почати пошук";
+"Tap the stack to see every tab" = "Торкніться стосу, щоб побачити всі вкладки";
+"Swipe a card away to close its tab." = "Змахніть картку вбік, щоб закрити її вкладку.";

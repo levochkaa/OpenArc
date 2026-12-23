@@ -332,7 +332,6 @@
 "Pages without the noise" = "Trang web không còn phiền nhiễu";
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc chặn những nội dung này trên mọi trang web. Bạn có thể cho phép lại trên từng trang web từ menu của trang đó.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Vuốt thanh ở dưới cùng để chuyển tab hoặc nhấn vào để tìm kiếm.";
-"Swipe the bar" = "Vuốt thanh";
 "Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Vuốt ngang để duyệt qua các tab, vuốt lên từ chồng tab để quay lại tab trước.";
 "Your Spaces come along" = "Mang theo không gian của bạn";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Đăng nhập bằng tài khoản OpenArc để có ngay các không gian và tab đã ghim từ máy tính.";
@@ -453,3 +452,6 @@
 "AI" = "AI";
 "TIP %1$@/%2$@" = "MẸO %1$@/%2$@";
 "Close All Tabs" = "Đóng tất cả tab";
+"Swipe up to search" = "Vuốt lên để tìm kiếm";
+"Tap the stack to see every tab" = "Nhấn vào chồng tab để xem tất cả các tab";
+"Swipe a card away to close its tab." = "Vuốt thẻ sang bên để đóng tab đó.";

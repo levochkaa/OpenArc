@@ -332,7 +332,6 @@
 "Pages without the noise" = "Strani brez motečih elementov";
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc jih blokira na vseh spletnih mestih. Za posamezno mesto jih lahko znova dovolite v njegovem meniju.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Povlecite po vrstici na dnu, da preklopite med zavihki, ali se je dotaknite za iskanje.";
-"Swipe the bar" = "Povlecite po vrstici";
 "Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Vstran za premikanje med zavihki, navzgor od svežnja zavihkov za vrnitev na prejšnjega.";
 "Your Spaces come along" = "Vaši prostori gredo z vami";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Prijavite se s svojim računom OpenArc in tukaj boste imeli prostore in pripete zavihke iz svojega računalnika.";
@@ -453,3 +452,6 @@
 "AI" = "AI";
 "TIP %1$@/%2$@" = "NASVET %1$@/%2$@";
 "Close All Tabs" = "Zapri vse zavihke";
+"Swipe up to search" = "Povlecite navzgor za iskanje";
+"Tap the stack to see every tab" = "Tapnite sklad, da vidite vse zavihke";
+"Swipe a card away to close its tab." = "Povlecite kartico stran, da zaprete njen zavihek.";

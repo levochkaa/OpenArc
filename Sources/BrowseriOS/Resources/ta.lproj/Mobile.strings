@@ -332,7 +332,6 @@
 "Pages without the noise" = "தொல்லை இல்லாத பக்கங்கள்";
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc இவற்றை ஒவ்வொரு தளத்திலும் தடுக்கும். ஒரு தளத்திற்கு ஏதேனும் ஒன்றை அதன் மெனுவிலிருந்து மீண்டும் அனுமதிக்கலாம்.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "தாவல்களை மாற்றக் கீழே உள்ள பட்டியை ஸ்வைப் செய்யவும் அல்லது தேட அதைத் தட்டவும்.";
-"Swipe the bar" = "பட்டியை ஸ்வைப் செய்யவும்";
 "Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "தாவல்களுக்கு இடையே மாறப் பக்கவாட்டிலும், முந்தைய தாவலுக்குத் திரும்பத் தாவல் அடுக்கிலிருந்து மேல்நோக்கியும் ஸ்வைப் செய்யவும்.";
 "Your Spaces come along" = "உங்கள் ஸ்பேஸ்களும் உடன் வரும்";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "உங்கள் OpenArc கணக்கில் உள்நுழைந்தால், உங்கள் கணினியில் உள்ள ஸ்பேஸ்களும் பின் செய்யப்பட்ட தாவல்களும் இங்கே இருக்கும்.";
@@ -453,3 +452,6 @@
 "AI" = "AI";
 "TIP %1$@/%2$@" = "குறிப்பு %1$@/%2$@";
 "Close All Tabs" = "எல்லாத் தாவல்களையும் மூடு";
+"Swipe up to search" = "தேட மேல்நோக்கி ஸ்வைப் செய்யவும்";
+"Tap the stack to see every tab" = "எல்லாத் தாவல்களையும் பார்க்க அடுக்கைத் தட்டவும்";
+"Swipe a card away to close its tab." = "தாவலை மூட அதன் கார்டை ஸ்வைப் செய்து அகற்றவும்.";

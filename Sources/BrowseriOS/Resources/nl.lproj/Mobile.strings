@@ -332,7 +332,6 @@
 "Pages without the noise" = "Pagina's zonder afleiding";
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc blokkeert deze op elke site. Via het menu van een site kun je ze daar weer toestaan.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Veeg over de balk onderaan om van tabblad te wisselen, of tik erop om te zoeken.";
-"Swipe the bar" = "Veeg over de balk";
 "Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Opzij om door je tabbladen te bladeren, omhoog vanaf de stapel tabbladen om terug te gaan naar het vorige.";
 "Your Spaces come along" = "Je ruimtes gaan mee";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Log in met je OpenArc-account en de ruimtes en vastgezette tabbladen van je computer staan hier.";
@@ -453,3 +452,6 @@
 "AI" = "AI";
 "TIP %1$@/%2$@" = "TIP %1$@/%2$@";
 "Close All Tabs" = "Sluit alle tabbladen";
+"Swipe up to search" = "Veeg omhoog om te zoeken";
+"Tap the stack to see every tab" = "Tik op de stapel om alle tabbladen te zien";
+"Swipe a card away to close its tab." = "Veeg een kaart weg om het tabblad te sluiten.";

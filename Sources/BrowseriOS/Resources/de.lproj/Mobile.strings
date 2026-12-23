@@ -332,7 +332,6 @@
 "Pages without the noise" = "Seiten ohne Ablenkung";
 "OpenArc blocks these on every site. Allow one back for a site from its menu." = "OpenArc blockiert dies auf jeder Website. Im Menü einer Website können Sie es für diese wieder erlauben.";
 "Swipe the bar at the bottom to switch tabs, or tap it to search." = "Wischen Sie über die Leiste unten, um den Tab zu wechseln, oder tippen Sie darauf, um zu suchen.";
-"Swipe the bar" = "Wischen Sie über die Leiste";
 "Sideways to step through your tabs, up from the tab stack to go back to the previous one." = "Seitwärts, um durch Ihre Tabs zu blättern, vom Tab-Stapel nach oben, um zum vorherigen zurückzukehren.";
 "Your Spaces come along" = "Ihre Spaces kommen mit";
 "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Melden Sie sich mit Ihrem OpenArc-Konto an, und die Spaces und angehefteten Tabs Ihres Computers sind hier.";
@@ -453,3 +452,6 @@
 "AI" = "KI";
 "TIP %1$@/%2$@" = "TIPP %1$@/%2$@";
 "Close All Tabs" = "Alle Tabs schließen";
+"Swipe up to search" = "Zum Suchen nach oben wischen";
+"Tap the stack to see every tab" = "Auf den Stapel tippen, um alle Tabs zu sehen";
+"Swipe a card away to close its tab." = "Wischen Sie eine Karte weg, um ihren Tab zu schließen.";

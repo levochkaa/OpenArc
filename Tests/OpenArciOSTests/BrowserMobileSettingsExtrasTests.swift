@@ -117,6 +117,27 @@ private func scratchDefaults() throws -> UserDefaults {
     )
 }
 
+@MainActor @Test func mobileOnboardingShowsEveryMoveAndStaysWithAPickedOne() throws {
+    var shown = [BrowserMobileMove]()
+    let demo = BrowserMobileMovesDemo { shown.append($0) }
+    #expect(demo.following(.switchTabs) == .search)
+    #expect(demo.following(.back) == .switchTabs)
+    demo.pick(.tabs)
+    #expect(demo.move == .tabs)
+    #expect(shown == [.tabs])
+    #expect(demo.following(.tabs) == .tabs)
+
+    let moves = BrowserMobileMovesView { text, _ in
+        let label = UILabel()
+        label.text = text
+        return label
+    }
+    #expect(moves.rows.map(\.move) == BrowserMobileMove.allCases)
+    #expect(moves.rows.filter(\.isSelected).map(\.move) == [.switchTabs])
+    try #require(moves.rows.last).sendActions(for: .touchUpInside)
+    #expect(moves.rows.filter(\.isSelected).map(\.move) == [.back])
+}
+
 @MainActor @Test func mobileOnboardingWalksItsStepsAndRemembersItWasSeen() throws {
     let defaults = try scratchDefaults()
     let onboarding = BrowserMobileOnboardingViewController(defaults: defaults, canBeDefaultBrowser: false)
