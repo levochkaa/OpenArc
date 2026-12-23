@@ -21,7 +21,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import uniffi.openarc_core.CoreMobileTabDevice
 import uniffi.openarc_core.CoreMobileTabPublication
@@ -147,9 +146,11 @@ class ProfileDocument internal constructor(
     private var lastActivityRefresh: Long? = null
     private val renamedSpaces = HashMap<String, String>()
 
-    /** Entries the person can restore without waiting for the database: closed now or listed lately. */
-    private val knownArchive = object : LinkedHashMap<String, CoreTabArchiveEntry>() {
-        override fun removeEldestEntry(eldest: Map.Entry<String, CoreTabArchiveEntry>) = size > KNOWN_ARCHIVE_LIMIT
+    // Every entry a window can offer to restore, so restoring never waits for the database: all that closed in this
+    // process, however many one Undo brings back, and what was listed lately.
+    private val closedEntries = HashMap<String, CoreTabArchiveEntry>()
+    private val listedEntries = object : LinkedHashMap<String, CoreTabArchiveEntry>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<String, CoreTabArchiveEntry>) = size > LISTED_ENTRIES_LIMIT
     }
 
     internal val defaultSpaceTitle = defaultSpaceTitle(context)
@@ -236,7 +237,7 @@ class ProfileDocument internal constructor(
             title = displayTitle?.ifBlank { null } ?: entry.record.title,
         )
         if (archived != null) {
-            knownArchive[archived.id] = archived
+            closedEntries[archived.id] = archived
             pageStates.move(id, archived.id)
             archiveRevision++
         } else {
@@ -250,17 +251,15 @@ class ProfileDocument internal constructor(
     /** Opens an archived tab again as a new tab and takes it out of the archive. */
     internal fun restoreArchivedTab(archiveId: String): String? {
         if (!canEdit || !canManageArchive) return null
-        // Only an entry nobody listed in this process is read here, while the caller waits.
-        val entry = knownArchive[archiveId] ?: runCatching {
-            runBlocking(storeDispatcher) { store.loadArchiveEntry(archiveId) }
-        }.getOrNull()
+        // One that is not known here was deleted or restored since.
+        val entry = closedEntries[archiveId] ?: listedEntries[archiveId]
         if (entry == null || entry.group != null) {
             showArchiveError(text(R.string.oa_this_archived_tab_is_no_longer_available))
             return null
         }
         val id = newId()
         archiveError = null
-        knownArchive.remove(archiveId)
+        forgetEntry(archiveId)
         pageStates.move(archiveId, id)
         pins.restore(archiveId, id)
         archiveRevision++
@@ -269,6 +268,11 @@ class ProfileDocument internal constructor(
             TabList(emptyList(), restoring = archiveId),
         )
         return id
+    }
+
+    private fun forgetEntry(id: String) {
+        closedEntries.remove(id)
+        listedEntries.remove(id)
     }
 
     private fun record(url: String, title: String?) = CoreSyncMobileTabRecord(
@@ -336,7 +340,7 @@ class ProfileDocument internal constructor(
         val archived = entry(snapshot) ?: return null
         archiveError = null
         if (!edit(archive = entry, change = deleting(id))) return null
-        knownArchive[archiveId] = archived
+        closedEntries[archiveId] = archived
         archiveRevision++
         notifyObservers()
         return archiveId
@@ -350,7 +354,7 @@ class ProfileDocument internal constructor(
     internal suspend fun loadArchive(query: String, cursor: CoreTabArchiveCursor?, limit: Int): CoreTabArchivePage {
         try {
             val page = withContext(storeDispatcher) { store.loadArchivePage(query, cursor, limit.toLong()) }
-            page.entries.forEach { knownArchive[it.id] = it }
+            page.entries.forEach { listedEntries[it.id] = it }
             return page
         } catch (error: CoreStoreException) {
             throw ArchiveException(archiveText(error, R.string.oa_the_archive_could_not_be_loaded_try_again),
@@ -368,15 +372,21 @@ class ProfileDocument internal constructor(
     internal suspend fun deleteArchived(id: String): Boolean = changeArchive {
         val url = store.loadArchiveEntry(id)?.tab?.urlString
         store.removeArchiveEntry(id)
-        listOfNotNull(url)
+        Removed(listOfNotNull(url), listOf(id))
     }.also { if (it) pageStates.delete(id) }
 
     /** Removes what was archived up to [boundary]; later entries stay. */
-    internal suspend fun clearArchive(boundary: Long): Boolean = changeArchive {
-        val chats = archivedChats()
-        store.clearArchive(boundary)
-        chats.filter { store.loadArchiveEntry(it.id) == null }.map { it.tab.urlString }
-    }.also { if (it) pageStates.prune(tabs.mapTo(HashSet()) { tab -> tab.id }) }
+    internal suspend fun clearArchive(boundary: Long): Boolean {
+        val known = closedEntries.keys + listedEntries.keys
+        return changeArchive {
+            val chats = archivedChats()
+            store.clearArchive(boundary)
+            Removed(
+                chats.filter { store.loadArchiveEntry(it.id) == null }.map { it.tab.urlString },
+                known.filter { store.loadArchiveEntry(it) == null },
+            )
+        }.also { if (it) pageStates.prune(tabs.mapTo(HashSet()) { tab -> tab.id }) }
+    }
 
     private fun archivedChats(): List<CoreTabArchiveEntry> = buildList {
         var cursor: CoreTabArchiveCursor? = null
@@ -387,17 +397,20 @@ class ProfileDocument internal constructor(
         } while (cursor != null)
     }
 
-    /** [body] runs on the store's thread and returns the addresses whose entries went. */
-    private suspend fun changeArchive(body: () -> List<String>): Boolean {
+    /** The addresses whose entries went, and the entries a window may still show. */
+    private class Removed(val urls: List<String>, val entryIds: List<String>)
+
+    /** [body] runs on the store's thread. */
+    private suspend fun changeArchive(body: () -> Removed): Boolean {
         if (!canManageArchive) return false
         isArchiveChanging = true
         archiveError = null
         notifyObservers()
         try {
             val removed = withContext(storeDispatcher) { body() }
-            knownArchive.clear()
+            removed.entryIds.forEach(::forgetEntry)
             archiveRevision++
-            removed.forEach(::deleteUnusedChat)
+            removed.urls.forEach(::deleteUnusedChat)
             return true
         } catch (error: CoreStoreException) {
             archiveError = archiveText(error, R.string.oa_the_archive_could_not_be_changed_try_again)
@@ -714,7 +727,7 @@ class ProfileDocument internal constructor(
         private const val ARCHIVAL_INTERVAL = 60_000L
         private const val ACTIVITY_INTERVAL = 300_000L
         private const val MAX_FAILED_WRITES = 32
-        private const val KNOWN_ARCHIVE_LIMIT = 300
+        private const val LISTED_ENTRIES_LIMIT = 300
 
         /** 1 January 2001 in Unix time: the core's dates of this device's tabs count from there. */
         private const val REFERENCE_DATE = 978_307_200.0

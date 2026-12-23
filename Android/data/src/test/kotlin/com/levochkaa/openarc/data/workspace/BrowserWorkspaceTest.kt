@@ -599,6 +599,29 @@ class BrowserWorkspaceTest {
     }
 
     @Test
+    fun `restoring never waits for the database, however many tabs closed`() {
+        val document = process.document
+        val tabs = (1..320).map { checkNotNull(document.createTab("https://$it.example/")) }
+        val archived = tabs.map { checkNotNull(document.closeTab(it, archives = true, displayTitle = null)) }
+        // Listing the archive pushes no closed tab out, and deleting one entry leaves the others known.
+        runBlocking {
+            document.loadArchive("", null, ProfileDocument.ARCHIVE_PAGE)
+            assertTrue(document.deleteArchived(archived[1]))
+        }
+        val gate = CountDownLatch(1)
+        CoroutineScope(document.storeDispatcher).launch { gate.await() }
+        try {
+            assertNotNull(document.restoreArchivedTab(archived[0]))
+            assertNotNull(document.restoreArchivedTab(archived[319]))
+            assertNull(document.restoreArchivedTab(archived[1]))
+            assertNull(document.restoreArchivedTab(archived[0]))
+        } finally {
+            gate.countDown()
+        }
+        assertEquals(listOf("https://1.example/", "https://320.example/"), document.tabs.map { it.record.urlString })
+    }
+
+    @Test
     fun `errors leave the tabs as they are`() {
         var opens = 0
         val memory = WindowMemory.attach(process.settings.preferences, null, ProfileDocument::newId)
