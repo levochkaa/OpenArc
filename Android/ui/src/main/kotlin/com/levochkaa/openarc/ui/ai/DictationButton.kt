@@ -24,6 +24,7 @@ import com.levochkaa.openarc.ui.kit.activity
 import com.levochkaa.openarc.ui.kit.asButton
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.frame
+import com.levochkaa.openarc.ui.kit.themed
 import com.levochkaa.openarc.ui.kit.tintOf
 
 /**
@@ -74,7 +75,7 @@ class DictationButton(
         setOnClickListener { if (isListening) dictation.finish() else start() }
         PressFeedback(this, 0.88f)
         field.doAfterTextChanged { if (!isWriting) stop() }
-        update()
+        themed { update() }
     }
 
     fun start() {
