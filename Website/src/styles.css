@@ -530,16 +530,9 @@ a {
   text-align: center;
 }
 
-.release-grid {
-  display: grid;
-  /* Three columns fill the 1100 px section; fewer cards sit in the middle. */
-  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 356px));
-  justify-content: center;
-  gap: 16px;
-  margin-top: 40px;
-}
-
 .release-card {
+  max-width: 728px;
+  margin: 40px auto 0;
   padding: 22px;
   border: 2px solid var(--blue);
   border-radius: 14px;
@@ -605,13 +598,6 @@ a {
 
 .release-more {
   text-align: center;
-}
-
-.release-more button {
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
 }
 
 /* Footer: the blue band with the last call, then mono links. */

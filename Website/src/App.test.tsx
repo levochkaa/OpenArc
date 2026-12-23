@@ -267,7 +267,7 @@ describe("App", () => {
     expect(screen.getByRole("link", { name: /download latest/i })).toHaveAttribute("href", installerDownloadURL);
   });
 
-  it("shows the newest three stable releases and the rest behind a button", async () => {
+  it("shows the latest stable release alone and links to the rest", async () => {
     const stable = releaseResponse.releases[0];
     mockFetchResponse({
       releases: [1, 2, 3, 4, 5].map((minor, index) => ({
@@ -281,13 +281,9 @@ describe("App", () => {
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: "OpenArc 1.5" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "OpenArc 1.3" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "OpenArc 1.2" })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Show 2 more" }));
-
-    expect(screen.getByRole("heading", { name: "OpenArc 1.1" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^show \d+ more$/i })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("article")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /more/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /all releases/i })).toHaveAttribute("href", "/releases/");
   });
 
   it("points primary download actions at the DMG asset when a non-DMG asset is listed first", async () => {

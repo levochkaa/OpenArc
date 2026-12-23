@@ -10,7 +10,6 @@ const releaseDateFormatter = new Intl.DateTimeFormat(undefined, {
   day: "numeric",
   year: "numeric",
 });
-const shownReleaseCount = 3;
 
 export { appStoreDevice } from "./releases/download";
 
@@ -127,7 +126,7 @@ function Clip({ name, label }: { name: string; label: string }) {
 function App() {
   const { releases, stableReleases, primary } = useReleases();
   const latestDownloadUrl = releaseUrl(primary.url);
-  const hasReleases = stableReleases.length > 0;
+  const latestRelease = stableReleases.find((release) => release.isLatestStable) ?? stableReleases[0];
 
   return (
     <main>
@@ -288,12 +287,12 @@ function App() {
         </div>
       </section>
 
-      {hasReleases && (
+      {latestRelease && (
         <section className="releases" id="releases" aria-labelledby="releases-title">
           <div className="section-heading">
             <h2 id="releases-title">What’s new.</h2>
           </div>
-          <ReleaseList releases={stableReleases} anchors={releaseAnchors(releases)} />
+          <ReleaseCard release={latestRelease} detailsUrl={`/releases/#${releaseAnchors(releases).get(latestRelease.id)}`} />
           <div className="release-more">
             <a className="text-link" href="/releases/">
               All releases →
@@ -329,34 +328,18 @@ function App() {
   );
 }
 
-function ReleaseList({ releases, anchors }: { releases: Release[]; anchors: Map<number, string> }) {
-  const [showsAll, setShowsAll] = useState(false);
-  const shownReleases = showsAll ? releases : releases.slice(0, shownReleaseCount);
-
+function ReleaseCard({ release, detailsUrl }: { release: Release; detailsUrl: string }) {
   return (
-    <>
-      <div className="release-grid">
-        {shownReleases.map((release) => (
-          <article className="release-card" key={release.id}>
-            <div className="release-card-header">
-              <div>
-                <p className="release-date">{formatReleaseDate(release.publishedAt)}</p>
-                <h3>{release.name}</h3>
-              </div>
-              {release.isLatestStable && <span className="release-channel">Latest</span>}
-            </div>
-            <ReleaseSummary release={release} detailsUrl={`/releases/#${anchors.get(release.id)}`} />
-          </article>
-        ))}
-      </div>
-      {!showsAll && releases.length > shownReleaseCount && (
-        <div className="release-more">
-          <button className="text-link" type="button" onClick={() => setShowsAll(true)}>
-            Show {releases.length - shownReleaseCount} more
-          </button>
+    <article className="release-card">
+      <div className="release-card-header">
+        <div>
+          <p className="release-date">{formatReleaseDate(release.publishedAt)}</p>
+          <h3>{release.name}</h3>
         </div>
-      )}
-    </>
+        {release.isLatestStable && <span className="release-channel">Latest</span>}
+      </div>
+      <ReleaseSummary release={release} detailsUrl={detailsUrl} />
+    </article>
   );
 }
 
