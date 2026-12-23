@@ -1,9 +1,19 @@
 package com.levochkaa.openarc.data.search
 
 import android.content.Context
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.levochkaa.openarc.data.SearchCandidate
 import com.levochkaa.openarc.data.Settings
+import com.levochkaa.openarc.data.account.DeviceIdentity
+import com.levochkaa.openarc.data.account.ServerClient
+import com.levochkaa.openarc.data.account.SessionStore
+import com.levochkaa.openarc.data.sync.SiteSearchSync
+import com.levochkaa.openarc.data.sync.TestSecrets
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -11,6 +21,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import uniffi.openarc_core.CoreAuthSession
 import uniffi.openarc_core.CoreSiteSearch
 
 @RunWith(RobolectricTestRunner::class)
@@ -40,6 +52,38 @@ class SearchTest {
         assertEquals("https://mine.example/?q=a+b", sites.url(own, "a b"))
         sites.isDisabled.value = true
         assertNull(sites.match(builtIn.keyword))
+    }
+
+    @Test
+    fun `a list of sites that cannot be read stays and never syncs`() {
+        val server = MockWebServer().apply { start() }
+        val url = server.url("/").toString().trimEnd('/')
+        val client = ServerClient(url, SessionStore(TestSecrets()), DeviceIdentity("Phone"))
+        val session = CoreAuthSession("token", "user", null, "device", url)
+        val own = CoreSiteSearch("3F2504E0-4F89-41D3-9A0C-0305E82C3301", "Mine", "mine", "https://mine.example/?q=%s", null)
+        fun sync(sites: SiteSearches) {
+            val run = MainScope().launch { SiteSearchSync(sites, settings.preferences).run(client, session) { true } }
+            repeat(500) {
+                shadowOf(Looper.getMainLooper()).idle()
+                if (run.isCompleted) return
+                Thread.sleep(10)
+            }
+            error("timed out")
+        }
+        val saved = settings.text("BrowserMobileSettings.customSiteSearches", "")
+        saved.value = "{\"version\":2}"
+        val sites = SiteSearches(settings)
+        sites.save(own)
+        sync(sites)
+        assertEquals("{\"version\":2}", saved.value)
+        assertEquals(0, server.requestCount)
+        assertTrue(sites.builtIns().isNotEmpty())
+
+        saved.value = ""
+        server.enqueue(MockResponse.Builder().code(503).build())
+        sync(SiteSearches(settings))
+        assertEquals(1, server.requestCount)
+        server.close()
     }
 
     @Test

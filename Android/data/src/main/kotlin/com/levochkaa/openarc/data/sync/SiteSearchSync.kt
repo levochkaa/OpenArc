@@ -18,6 +18,7 @@ import uniffi.openarc_core.coreSiteSearchesWrite
 /** Keeps the custom site searches in step with the account, beside the main sync. */
 class SiteSearchSync(private val searches: SiteSearches, private val preferences: SharedPreferences) {
     suspend fun run(client: ServerClient, session: CoreAuthSession, isCurrent: () -> Boolean) {
+        if (!searches.isReadable) return
         val owner = "${client.baseUrl}/${session.userId}"
         val sent = coreSiteSearchCustom(withContext(Dispatchers.Main) { sites(owner) })
         val remote = try {

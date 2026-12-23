@@ -17,7 +17,14 @@ import java.text.Collator
 /** Searches of single sites by a shortcut: the built-in ones and the person's own, which sync. One per process. */
 class SiteSearches(settings: Settings) {
     private val saved = settings.text("BrowserMobileSettings.customSiteSearches", "")
-    private val sites = MutableStateFlow(read(saved.value))
+    private val stored = read(saved.value)
+    private val sites = MutableStateFlow(stored.orEmpty())
+
+    /**
+     * False when the saved list cannot be read. It then stays as it is: an empty one in its place would take the
+     * account's sites off every device.
+     */
+    val isReadable: Boolean get() = stored != null
 
     /** On by default; the switch for the whole feature is this one turned around. */
     val isDisabled = settings.flag("BrowserMobileSettings.siteSearchDisabled", false)
@@ -30,6 +37,7 @@ class SiteSearches(settings: Settings) {
 
     /** Replaces the person's sites, from the settings or from sync. */
     fun store(sites: List<CoreSiteSearch>) {
+        if (!isReadable) return
         saved.value = coreSiteSearchesWrite(sites).decodeToString()
         this.sites.value = sites
     }
@@ -70,7 +78,7 @@ class SiteSearches(settings: Settings) {
         /** Every built-in site, hidden ones too. */
         val catalog: List<CoreSiteSearch> by lazy { coreSiteSearchDefaults() }
 
-        private fun read(text: String): List<CoreSiteSearch> =
-            if (text.isEmpty()) emptyList() else coreSiteSearchesRead(text.toByteArray()).orEmpty()
+        private fun read(text: String): List<CoreSiteSearch>? =
+            if (text.isEmpty()) emptyList() else coreSiteSearchesRead(text.toByteArray())
     }
 }
