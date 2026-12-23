@@ -96,6 +96,7 @@ class DownloadsTest {
         folder.files -= file
         downloads.refresh()
         assertEquals(Status.FAILED, entry.status)
+        assertEquals(setOf(entry.id), downloads.completedIds)
         folder.files += file
         downloads.refresh()
         assertEquals(Status.COMPLETED, entry.status)

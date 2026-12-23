@@ -189,7 +189,8 @@ class Downloads(
         return true
     }
 
-    val completedIds: Set<String> get() = shown.value.filter { it.status == Status.COMPLETED }.mapTo(HashSet()) { it.id }
+    /** What finished, also when its file has gone since. */
+    val completedIds: Set<String> get() = shown.value.filter { it.uri != null }.mapTo(HashSet()) { it.id }
 
     /** Takes [ids] off the list. The files stay in the Downloads folder. */
     suspend fun clear(ids: Set<String>) {
