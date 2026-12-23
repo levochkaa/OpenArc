@@ -2040,3 +2040,5 @@
 "browser.list.pair" = "%1$@ ja %2$@";
 "browser.list.end" = "%1$@ ja %2$@";
 "browser.list.separator" = ", ";
+"browser.sandbox_notice.title" = "OpenArc tarvitsee vielä yhden vaiheen";
+"browser.sandbox_notice.message" = "Tässä järjestelmässä verkkosivuja voivat avata turvallisesti vain ohjelmat, joilla on AppArmor-profiili, eikä Nix voi asentaa sellaista. Suorita tämä komento kerran päätteessä ja avaa OpenArc uudelleen.";

@@ -2040,3 +2040,5 @@
 "browser.list.pair" = "%1$@ și %2$@";
 "browser.list.end" = "%1$@ și %2$@";
 "browser.list.separator" = ", ";
+"browser.sandbox_notice.title" = "OpenArc mai are nevoie de un pas";
+"browser.sandbox_notice.message" = "Acest sistem permite deschiderea în siguranță a paginilor web doar programelor cu un profil AppArmor, iar Nix nu poate instala unul. Rulează această comandă o dată într-un terminal, apoi deschide din nou OpenArc.";

@@ -2040,3 +2040,5 @@
 "browser.list.pair" = "%1$@と%2$@";
 "browser.list.end" = "%1$@、%2$@";
 "browser.list.separator" = "、";
+"browser.sandbox_notice.title" = "OpenArcにはもう1つ手順が必要です";
+"browser.sandbox_notice.message" = "このシステムでWebページを安全に開けるのはAppArmorプロファイルのあるプログラムだけで、Nixはプロファイルをインストールできません。ターミナルでこのコマンドを1回実行してから、OpenArcをもう一度開いてください。";

@@ -2040,3 +2040,5 @@
 "browser.list.pair" = "%1$@ và %2$@";
 "browser.list.end" = "%1$@ và %2$@";
 "browser.list.separator" = ", ";
+"browser.sandbox_notice.title" = "OpenArc cần thêm một bước";
+"browser.sandbox_notice.message" = "Hệ thống này chỉ cho phép các chương trình có hồ sơ AppArmor mở trang web an toàn, và Nix không thể cài đặt hồ sơ đó. Chạy lệnh này một lần trong terminal, rồi mở lại OpenArc.";

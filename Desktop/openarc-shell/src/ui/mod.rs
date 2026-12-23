@@ -42,6 +42,8 @@ pub mod pip;
 pub mod plugin_view;
 #[cfg(not(target_os = "macos"))]
 pub(crate) mod popup_menu;
+#[cfg(target_os = "linux")]
+pub(crate) mod sandbox_notice;
 pub mod settings;
 pub(crate) mod shortcut_overrides;
 pub(crate) mod shortcut_text;

@@ -2040,3 +2040,5 @@
 "browser.list.pair" = "%1$@ a %2$@";
 "browser.list.end" = "%1$@ a %2$@";
 "browser.list.separator" = ", ";
+"browser.sandbox_notice.title" = "OpenArc potřebuje ještě jeden krok";
+"browser.sandbox_notice.message" = "Tento systém dovoluje bezpečně otevírat webové stránky jen programům s profilem AppArmor a Nix ho nainstalovat neumí. Spusťte tento příkaz jednou v terminálu a pak OpenArc otevřete znovu.";

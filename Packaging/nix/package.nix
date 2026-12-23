@@ -128,7 +128,9 @@ stdenv.mkDerivation (finalAttrs: {
     chmod -R u+rwX,go+rX,go-w $app
 
     # Nothing in the store is setuid: Chrome's sandbox uses user namespaces.
-    rm $app/chrome-engine/chrome-sandbox $app/apparmor-openarc
+    rm $app/chrome-engine/chrome-sandbox
+    # Where AppArmor restricts those, the app shows the command that installs this profile.
+    install -m 644 ${./apparmor-openarc} $app/apparmor-openarc
     # nixpkgs' loader finds NixOS's drivers.
     ln -sf ${lib.getLib vulkan-loader}/lib/libvulkan.so.1 $app/chrome-engine/libvulkan.so.1
     # The app leaves updates to Nix.

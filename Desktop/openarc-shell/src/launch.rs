@@ -397,6 +397,16 @@ fn chrome_keeps_the_explicit_agent_socket_alongside_the_runtime_suffix() {
 /// shell's library (`--openarc-shell`), which it loads once its browser runs ([`attach_to_chrome`]).
 #[cfg(not(target_os = "macos"))]
 fn run_on_chrome(options: LaunchOptions, executable: &str, arguments: &[String]) -> i32 {
+    #[cfg(target_os = "linux")]
+    if let Some(command) = crate::sandbox::missing_profile_command(std::path::Path::new(executable)) {
+        eprintln!("{}", crate::sandbox::explanation(&command));
+        if !options.args.iter().any(|arg| arg == crate::headless::SWITCH) {
+            // The language and the appearance chosen in Settings.
+            openarc_native::settings::set_preferences_file(data_directory().join("Preferences"));
+            ui::sandbox_notice::run(command);
+        }
+        return 1;
+    }
     let directory = std::path::Path::new(executable).parent().map(PathBuf::from).unwrap_or_default();
     let library = directory.join(if cfg!(windows) { "openarc_chrome_shell.dll" } else { "libopenarc_chrome_shell.so" });
     let data = data_directory();

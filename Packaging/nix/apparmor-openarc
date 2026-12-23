@@ -1,0 +1,11 @@
+# Ubuntu 23.10+ (AppArmor 4) lets only programs with a profile like this one make unprivileged user namespaces, which
+# Chrome's sandbox needs. Nix cannot write to /etc: OpenArc shows the command that installs this file as
+# /etc/apparmor.d/openarc-nix (docs/nix.md).
+abi <abi/4.0>,
+include <tunables/global>
+
+profile openarc-nix /nix/store/*-openarc-*/opt/openarc/chrome-engine/chrome flags=(unconfined) {
+  userns,
+
+  include if exists <local/openarc-nix>
+}

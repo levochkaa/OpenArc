@@ -11,8 +11,9 @@ desktops have them, a minimal server may not (`sudo apt install fonts-dejavu-cor
 ## Ubuntu 23.10 and later
 
 Ubuntu lets only programs with an AppArmor profile make the user namespaces that Chrome's sandbox needs. The .deb
-installs such a profile. Nix cannot write to `/etc`, so without this step OpenArc's Chrome engine does not start and its
-log says `No usable sandbox!`. Run it once:
+installs such a profile; Nix cannot write to `/etc`. Until the profile is there, OpenArc shows the command that installs
+it from the package, in the terminal and in a window with Copy, and does not start. The same by hand, once (0.6.0 and
+older need it: they end with `No usable sandbox!` in the log):
 
 ```bash
 sudo tee /etc/apparmor.d/openarc-nix > /dev/null <<'PROFILE'

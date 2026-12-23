@@ -2040,3 +2040,5 @@
 "browser.list.pair" = "%1$@ ו%2$@";
 "browser.list.end" = "%1$@ ו%2$@";
 "browser.list.separator" = ", ";
+"browser.sandbox_notice.title" = "ל-OpenArc דרוש עוד צעד אחד";
+"browser.sandbox_notice.message" = "המערכת הזו מאפשרת לפתוח דפי אינטרנט בבטחה רק לתוכניות עם פרופיל AppArmor, ו-Nix לא יכול להתקין אותו. הריצו את הפקודה הזו פעם אחת במסוף ופתחו שוב את OpenArc.";

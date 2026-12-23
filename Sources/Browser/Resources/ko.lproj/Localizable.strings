@@ -2040,3 +2040,5 @@
 "browser.list.pair" = "%1$@ 및 %2$@";
 "browser.list.end" = "%1$@ 및 %2$@";
 "browser.list.separator" = ", ";
+"browser.sandbox_notice.title" = "OpenArc에 한 단계가 더 필요합니다";
+"browser.sandbox_notice.message" = "이 시스템에서는 AppArmor 프로필이 있는 프로그램만 웹페이지를 안전하게 열 수 있으며, Nix는 프로필을 설치할 수 없습니다. 터미널에서 이 명령을 한 번 실행한 다음 OpenArc를 다시 여세요.";

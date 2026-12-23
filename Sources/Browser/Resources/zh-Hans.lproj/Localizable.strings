@@ -2040,3 +2040,5 @@
 "browser.list.pair" = "%1$@和%2$@";
 "browser.list.end" = "%1$@和%2$@";
 "browser.list.separator" = "、";
+"browser.sandbox_notice.title" = "OpenArc 还需要一步";
+"browser.sandbox_notice.message" = "此系统仅允许拥有 AppArmor 配置文件的程序安全打开网页，而 Nix 无法安装该文件。请在终端中运行一次此命令，然后重新打开 OpenArc。";

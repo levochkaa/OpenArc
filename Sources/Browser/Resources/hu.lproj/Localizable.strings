@@ -2040,3 +2040,5 @@
 "browser.list.pair" = "%1$@ és %2$@";
 "browser.list.end" = "%1$@ és %2$@";
 "browser.list.separator" = ", ";
+"browser.sandbox_notice.title" = "Az OpenArcnak még egy lépésre van szüksége";
+"browser.sandbox_notice.message" = "Ezen a rendszeren csak AppArmor-profillal rendelkező programok nyithatnak meg biztonságosan weboldalakat, és a Nix nem tud ilyet telepíteni. Futtasd ezt a parancsot egyszer egy terminálban, majd nyisd meg újra az OpenArcot.";

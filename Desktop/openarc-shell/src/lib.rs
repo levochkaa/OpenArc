@@ -25,6 +25,8 @@ pub mod platform;
 pub mod plugins;
 mod profiles;
 pub mod protocol_handlers;
+#[cfg(target_os = "linux")]
+mod sandbox;
 pub mod saved_logins;
 pub mod session;
 pub mod share;

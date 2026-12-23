@@ -2040,3 +2040,5 @@
 "browser.list.pair" = "%1$@ und %2$@";
 "browser.list.end" = "%1$@ und %2$@";
 "browser.list.separator" = ", ";
+"browser.sandbox_notice.title" = "OpenArc braucht noch einen Schritt";
+"browser.sandbox_notice.message" = "Auf diesem System können nur Programme mit einem AppArmor-Profil Webseiten sicher öffnen, und Nix kann keines installieren. Führe diesen Befehl einmal in einem Terminal aus und öffne OpenArc dann erneut.";

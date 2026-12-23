@@ -2040,3 +2040,5 @@
 "browser.list.pair" = "%1$@ ਅਤੇ %2$@";
 "browser.list.end" = "%1$@ ਅਤੇ %2$@";
 "browser.list.separator" = ", ";
+"browser.sandbox_notice.title" = "OpenArc ਨੂੰ ਇੱਕ ਹੋਰ ਕਦਮ ਚਾਹੀਦਾ ਹੈ";
+"browser.sandbox_notice.message" = "ਇਸ ਸਿਸਟਮ ’ਤੇ ਸਿਰਫ਼ AppArmor ਪ੍ਰੋਫ਼ਾਈਲ ਵਾਲੇ ਪ੍ਰੋਗਰਾਮ ਹੀ ਵੈੱਬ ਪੰਨੇ ਸੁਰੱਖਿਅਤ ਢੰਗ ਨਾਲ ਖੋਲ੍ਹ ਸਕਦੇ ਹਨ, ਅਤੇ Nix ਇਸਨੂੰ ਇੰਸਟਾਲ ਨਹੀਂ ਕਰ ਸਕਦਾ। ਟਰਮੀਨਲ ਵਿੱਚ ਇਹ ਕਮਾਂਡ ਇੱਕ ਵਾਰ ਚਲਾਓ, ਫਿਰ OpenArc ਦੁਬਾਰਾ ਖੋਲ੍ਹੋ।";

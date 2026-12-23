@@ -2040,3 +2040,5 @@
 "browser.list.pair" = "%1$@ i %2$@";
 "browser.list.end" = "%1$@ i %2$@";
 "browser.list.separator" = ", ";
+"browser.sandbox_notice.title" = "OpenArc wymaga jeszcze jednego kroku";
+"browser.sandbox_notice.message" = "Ten system pozwala bezpiecznie otwierać strony internetowe tylko programom z profilem AppArmor, a Nix nie może go zainstalować. Uruchom to polecenie raz w terminalu, a potem otwórz OpenArc ponownie.";

@@ -2040,3 +2040,5 @@
 "browser.list.pair" = "%1$@ மற்றும் %2$@";
 "browser.list.end" = "%1$@ மற்றும் %2$@";
 "browser.list.separator" = ", ";
+"browser.sandbox_notice.title" = "OpenArc-க்கு இன்னும் ஒரு படி தேவை";
+"browser.sandbox_notice.message" = "இந்த கணினியில் AppArmor சுயவிவரம் உள்ள நிரல்கள் மட்டுமே வலைப்பக்கங்களைப் பாதுகாப்பாகத் திறக்க முடியும், Nix அதை நிறுவ முடியாது. முனையத்தில் இந்தக் கட்டளையை ஒருமுறை இயக்கி, பிறகு OpenArc-ஐ மீண்டும் திறக்கவும்.";

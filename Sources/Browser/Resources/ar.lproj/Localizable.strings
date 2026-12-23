@@ -2040,3 +2040,5 @@
 "browser.list.pair" = "%1$@ و%2$@";
 "browser.list.end" = "%1$@ و%2$@";
 "browser.list.separator" = "، ";
+"browser.sandbox_notice.title" = "يحتاج OpenArc إلى خطوة أخرى";
+"browser.sandbox_notice.message" = "لا يتيح هذا النظام فتح صفحات الويب بأمان إلا للبرامج التي لها ملف تعريف AppArmor، ولا يستطيع Nix تثبيته. شغّل هذا الأمر مرة واحدة في الطرفية، ثم افتح OpenArc من جديد.";

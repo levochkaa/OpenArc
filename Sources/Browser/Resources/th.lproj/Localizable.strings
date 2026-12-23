@@ -2040,3 +2040,5 @@
 "browser.list.pair" = "%1$@ และ %2$@";
 "browser.list.end" = "%1$@ และ %2$@";
 "browser.list.separator" = ", ";
+"browser.sandbox_notice.title" = "OpenArc ต้องการอีกหนึ่งขั้นตอน";
+"browser.sandbox_notice.message" = "ระบบนี้อนุญาตให้เฉพาะโปรแกรมที่มีโปรไฟล์ AppArmor เปิดหน้าเว็บได้อย่างปลอดภัย และ Nix ติดตั้งโปรไฟล์นี้ไม่ได้ เรียกใช้คำสั่งนี้หนึ่งครั้งในเทอร์มินัล แล้วเปิด OpenArc อีกครั้ง";
