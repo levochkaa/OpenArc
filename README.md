@@ -1,6 +1,6 @@
 # OpenArc
 
-OpenArc is an open-source browser for macOS, with an app for iPhone and iPad. Its interface is the GPUI shell, written in Rust, over OpenArc's Chrome engine, a build of Chromium. The layout centers on a workspace: a sidebar of Spaces, pinned tabs, and folders, plus a command bar and split view. Accounts are optional. With an account, Spaces, tabs, and Boosts sync across Macs, iPhones, and iPads; without one, all data stays on your device. Settings ▸ General ▸ Engine can also run pages on WebKit or Ladybird.
+OpenArc is an open-source browser for macOS, with apps for iPhone, iPad and Android. Its interface is the GPUI shell, written in Rust, over OpenArc's Chrome engine, a build of Chromium. The layout centers on a workspace: a sidebar of Spaces, pinned tabs, and folders, plus a command bar and split view. Accounts are optional. With an account, Spaces, tabs, and Boosts sync across Macs, iPhones, and iPads; without one, all data stays on your device. Settings ▸ General ▸ Engine can also run pages on WebKit or Ladybird.
 
 [Lev Poznyakov](https://github.com/levochkaa) created OpenArc. Releases are on the [releases page](https://github.com/levochkaa/OpenArc/releases), and the app updates itself. The iPhone and iPad app is on the [App Store](https://apps.apple.com/app/openarc/id6832347016), and its betas are on [TestFlight](https://testflight.apple.com/join/cDCTGXg8).
 
@@ -47,6 +47,16 @@ Tabs open as cards on iPhone and in a grid on iPad and iPhone Duo. Pinch in on t
 
 Choose a search engine and an AI assistant separately. Turn on Ask AI First to send your query to the assistant when you press Return. Tap the search engine row for a web search instead.
 
+## On Android
+
+The Android app is in beta, for phones and tablets with a 64-bit ARM processor and Android 10 or later. Its APK is `OpenArc-Android-…-arm64.apk` on the [releases page](https://github.com/levochkaa/OpenArc/releases). Pages open in OpenArc's own Chromium with extensions, and tabs, Spaces and folders sync with your computers.
+
+Every APK of package `com.levochkaa.openarc` is signed with one certificate. `apksigner verify --print-certs` shows its SHA-256:
+
+```text
+F2:EC:4F:05:47:21:AA:79:D1:AF:4F:10:40:86:2E:F9:DA:4D:E0:1F:70:7D:07:C7:80:31:11:F9:20:50:D6:F0
+```
+
 ## Repository
 
 | Path | Contents |
@@ -56,6 +66,7 @@ Choose a search engine and an AI assistant separately. Turn on Ask AI First to s
 | `Sources/Browser` | What the Mac app keeps in Swift and Objective-C++: the entry that loads the shell, and the system services and native views the shell calls ([docs/appkit-ui.md](docs/appkit-ui.md)) |
 | `Sources/Shared` | Page scripts and protected media code the app shares with the Chrome engine's renderer |
 | `Sources/BrowseriOS` | iPhone and iPad app, on the App Store |
+| `Android` | Android app: Kotlin and plain Android views over the core and OpenArc's Chromium ([docs/android-app.md](docs/android-app.md)) |
 | `Chromium` | The Chrome engine: OpenArc's layer, patches and overrides for a plain Chromium checkout, and its version (`VERSION`) |
 | `Backend` | Rust server for accounts, sync, and shared links at `api.openarcbrowser.app` ([README](Backend/README.md)) |
 | `Website` | The openarcbrowser.app site: landing page, privacy policy, terms, and support |
