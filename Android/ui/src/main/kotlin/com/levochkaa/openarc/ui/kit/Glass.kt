@@ -20,6 +20,7 @@ import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
+import androidx.core.graphics.withSave
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -183,7 +184,9 @@ class GlassView(context: Context) : FrameLayout(context) {
     var bottomRadius = 0f
         private set
 
+    /** What is behind, small and blurred, and the pane that bends it. */
     private val node = RenderNode("glass")
+    private val lens = RenderNode("lens")
     private var effect: RenderEffect? = null
     private var effectSize = 0L
     private var effectHasLens = false
@@ -283,42 +286,62 @@ class GlassView(context: Context) : FrameLayout(context) {
 
     @RequiresApi(Build.VERSION_CODES.S)
     private fun drawNode(canvas: Canvas, source: GlassBackdrop, withLens: Boolean): Boolean {
+        val bends = withLens && style.lens > 0f
         val size = width.toLong() shl 32 or height.toLong()
-        if (effect == null || effectSize != size || effectHasLens != withLens) {
-            effect = makeEffect(withLens)
+        if (effect == null || effectSize != size || effectHasLens != bends) {
+            effect = makeBlur().also(node::setRenderEffect)
             effectSize = size
-            effectHasLens = withLens
-            node.setRenderEffect(effect)
+            effectHasLens = bends
+            if (bends && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) lens.setRenderEffect(makeLens())
         }
-        node.setPosition(0, 0, width, height)
-        node.alpha = paneAlpha
+        // Blurred at a quarter of the size: nothing sharp is left to lose, and most of the work goes.
+        node.setPosition(0, 0, ceil(width / SHRINK).toInt(), ceil(height / SHRINK).toInt())
         getLocationInWindow(here)
         source.getLocationInWindow(there)
-        val recording = node.beginRecording(width, height)
+        val recording = node.beginRecording()
         val isDrawn = try {
             recording.drawColor(Palette.of(context).background)
+            recording.scale(1 / SHRINK, 1 / SHRINK)
             recording.translate((there[0] - here[0]).toFloat(), (there[1] - here[1]).toFloat())
             source.drawNode(recording)
         } finally {
             node.endRecording()
         }
-        if (isDrawn) canvas.drawRenderNode(node)
-        return isDrawn
+        if (!isDrawn) return false
+        node.alpha = if (bends) 1f else paneAlpha
+        if (bends) {
+            lens.setPosition(0, 0, width, height)
+            lens.alpha = paneAlpha
+            lens.beginRecording().drawBlurred()
+            lens.endRecording()
+            canvas.drawRenderNode(lens)
+        } else {
+            canvas.drawBlurred()
+        }
+        return true
+    }
+
+    private fun Canvas.drawBlurred() = withSave {
+        scale(SHRINK, SHRINK)
+        drawRenderNode(node)
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
-    private fun makeEffect(withLens: Boolean): RenderEffect {
-        val radius = dp(style.blur)
+    private fun makeBlur(): RenderEffect {
+        val radius = dp(style.blur) / SHRINK
         val matrix = android.graphics.ColorMatrix().apply { setSaturation(style.saturation) }
         val blur = RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.MIRROR)
-        val colored = RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(matrix), blur)
-        if (!withLens || style.lens == 0f || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return colored
+        return RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(matrix), blur)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun makeLens(): RenderEffect {
         val shader = RuntimeShader(LENS).apply {
             setFloatUniform("size", width.toFloat(), height.toFloat())
             setFloatUniform("radius", topRadius)
             setFloatUniform("depth", dp(style.lens))
         }
-        return RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"), colored)
+        return RenderEffect.createRuntimeShaderEffect(shader, "content")
     }
 
     /** For Android 11 and older, and for a picture of the window: an eighth of the size, blurred on the processor. */
@@ -345,6 +368,7 @@ class GlassView(context: Context) : FrameLayout(context) {
 
     private companion object {
         const val PICTURE_SCALE = 8
+        const val SHRINK = 4f
 
         /** Near the edge the pane samples from further in, more the closer to the rim. */
         const val LENS = """

@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
@@ -110,7 +112,10 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
 
     /** The cards as one picture, for the blur and the growth behind a page. */
     private val base = RenderNode("tabs")
+    private val blurred = RenderNode("blurred tabs")
     private var isBaseOld = true
+    private val topShade = Paint()
+    private var topShadeHeight = 0f
     private var blur = 0f
     private var baseScale = 1f
     private var baseX = 0f
@@ -1193,11 +1198,28 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
             }
         }
         if (blur > 0f) canvas.drawColor((0.36f * blur * 255).roundToInt() shl 24)
+        if (isGrid) drawTopShade(canvas)
         if (zoom == null) return
         zoom.update()
         // The title of the page's place is sharp while the other tiles are out of focus.
         if (isGrid && zoom.settling != null && zoom.target == null) draw(canvas, tabs[zoom.index], tabs[zoom.index].pose, showsPage = false)
         for (side in intArrayOf(-1, 1, 0)) zoom.card(side)?.let { draw(canvas, it, zoom.poses[side + 1]) }
+    }
+
+    /** Keeps the clock readable over light pictures scrolled under it. */
+    private fun drawTopShade(canvas: Canvas) {
+        val top = edges.bars.top.toFloat()
+        val share = (scroll.offset / (24 * density)).coerceIn(0f, 1f)
+        if (top <= 0f || share == 0f) return
+        val bottom = top + 24 * density
+        if (topShadeHeight != bottom) {
+            topShadeHeight = bottom
+            topShade.shader = LinearGradient(
+                0f, 0f, 0f, bottom, intArrayOf(0xB3000000.toInt(), 0x99000000.toInt(), 0), floatArrayOf(0f, top / bottom, 1f), Shader.TileMode.CLAMP,
+            )
+        }
+        topShade.alpha = (share * 255).roundToInt()
+        canvas.drawRect(0f, 0f, width.toFloat(), bottom, topShade)
     }
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.S)
@@ -1210,13 +1232,22 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
             drawCards(recording)
             base.endRecording()
         }
-        val radius = max(0.1f, 24 * density * blur)
-        base.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP))
-        base.pivotX = baseX
-        base.pivotY = baseY
-        base.scaleX = baseScale
-        base.scaleY = baseScale
-        canvas.drawRenderNode(base)
+        // Blurred at a quarter of the size, which a wide blur does not show. A narrow one fades in over the sharp cards.
+        val radius = 24 * density * blur
+        val shown = max(radius, SHRINK * 3) / SHRINK
+        blurred.setPosition(0, 0, ceil(width / SHRINK).toInt(), ceil(height / SHRINK).toInt())
+        blurred.setRenderEffect(RenderEffect.createBlurEffect(shown, shown, Shader.TileMode.CLAMP))
+        blurred.alpha = min(radius / (SHRINK * 3), 1f)
+        val small = blurred.beginRecording()
+        small.scale(1 / SHRINK, 1 / SHRINK)
+        small.drawRenderNode(base)
+        blurred.endRecording()
+        canvas.withSave {
+            if (baseScale != 1f) scale(baseScale, baseScale, baseX, baseY)
+            if (blurred.alpha < 1) drawRenderNode(base)
+            scale(SHRINK, SHRINK)
+            drawRenderNode(blurred)
+        }
     }
 
     private fun drawCards(canvas: Canvas) {
@@ -1381,5 +1412,8 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
 
         /** How far beyond the grid's edges pictures are read, in the window's height. */
         const val AHEAD = 0.75f
+
+        /** The blurred cards are this many times smaller than the window. */
+        const val SHRINK = 4f
     }
 }
