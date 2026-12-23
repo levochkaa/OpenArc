@@ -225,6 +225,7 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         val last = selected
         selected = page
         view.isShown(page != null)
+        if (page != null) view.changePage()
         if (page == null) last?.tab?.hide(TabHidingType.TAB_SWITCHER_SHOWN)
         if (page != null && isStarted) if (page.tab == null) page.start() else show(page)
     }
@@ -558,6 +559,10 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
     internal fun isShown(isShown: Boolean) {
         isPageShown = isShown
         holder?.alpha = if (isShown) 1f else 0f
+    }
+
+    internal fun changePage() {
+        holder?.let(TextureSurfaceManager::changePage)
     }
 
     private fun place() {

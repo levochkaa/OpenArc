@@ -8,6 +8,7 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.graphics.drawable.Drawable
+import android.os.SystemClock
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
@@ -114,7 +115,7 @@ internal class TextureSurfaceManager(parent: ViewGroup, private val client: Comp
     }
 
     override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {
-        frame.isPictureOld = true
+        frame.drawn()
     }
 
     /**
@@ -126,6 +127,25 @@ internal class TextureSurfaceManager(parent: ViewGroup, private val client: Comp
         private var picture: Bitmap? = null
         private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
         private val rect = Rect()
+        private var changedAt = 0L
+        private var drawnAt = 0L
+        private var frames = 0
+
+        /** Another page is to show: until it draws, the texture holds the last one. */
+        fun changePage() {
+            changedAt = SystemClock.uptimeMillis()
+            frames = 0
+        }
+
+        fun drawn() {
+            isPictureOld = true
+            drawnAt = SystemClock.uptimeMillis()
+            frames++
+        }
+
+        /** The first frame may have been on its way before the page changed; the only one after a while is the new page's. */
+        val showsPage: Boolean
+            get() = frames > 1 || frames == 1 && (drawnAt - changedAt > ONE_FRAME || SystemClock.uptimeMillis() - changedAt > SETTLED)
 
         override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
             if (canvas.isHardwareAccelerated) return super.drawChild(canvas, child, drawingTime)
@@ -156,9 +176,17 @@ internal class TextureSurfaceManager(parent: ViewGroup, private val client: Comp
         private const val FORMAT = PixelFormat.OPAQUE
         private const val PICTURE_SCALE = 8
 
-        /** What the pages in [parent] last drew, or null before the first frame. */
+        private const val ONE_FRAME = 50
+        private const val SETTLED = 400
+
+        /** What the page in [parent] last drew, or null before its first frame. */
         fun snapshot(parent: ViewGroup, width: Int, height: Int): Bitmap? =
-            find(parent)?.takeIf { it.isAvailable }?.getBitmap(width, height)
+            find(parent)?.takeIf { it.isAvailable && (it.parent as? PageFrame)?.showsPage == true }?.getBitmap(width, height)
+
+        /** Another page is to show in [parent]. */
+        fun changePage(parent: ViewGroup) {
+            (find(parent)?.parent as? PageFrame)?.changePage()
+        }
 
         fun find(parent: ViewGroup): TextureView? {
             for (index in 0 until parent.childCount) {
