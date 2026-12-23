@@ -83,7 +83,7 @@ import WebKit
         self.account = BrowserAccountStore(
             syncClient: nil, authSessionStore: authSessionStore, syncCoordinator: nil,
             appleSignInService: identityProvider, webSignInService: webSignInService,
-            deviceIdentity: Self.deviceIdentity,
+            deviceIdentity: Self.deviceIdentity, enablesSyncOnSignIn: true,
         )
         super.init()
         document.syncSession = self
@@ -168,7 +168,7 @@ import WebKit
         account = BrowserAccountStore(
             syncClient: client, authSessionStore: authSessionStore, syncCoordinator: service,
             appleSignInService: identityProvider, webSignInService: webSignInService,
-            deviceIdentity: Self.deviceIdentity,
+            deviceIdentity: Self.deviceIdentity, enablesSyncOnSignIn: true,
         )
         observeAccount()
         service.setRuntimeActive(isForeground)

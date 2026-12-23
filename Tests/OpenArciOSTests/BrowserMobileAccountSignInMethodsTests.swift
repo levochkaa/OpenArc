@@ -71,7 +71,7 @@ import UIKit
         #expect(f.remote.exchanges.map(\.code) == ["web-code"])
         #expect(f.remote.exchanges.first?.verifier.isEmpty == false)
         #expect(f.auth.session == f.remote.session)
-        #expect(f.runtime.account.bindingState == .needsConsent)
+        #expect(f.runtime.account.bindingState == .enabled)
         #expect(f.web.anchor == nil)
         for id in [
             "account.signIn", "account.continue.google", "account.continue.github", "account.email",
@@ -79,7 +79,7 @@ import UIKit
         ] {
             #expect(!sheet.isVisible(id), "\(id) stays hidden once signed in")
         }
-        #expect(sheet.isVisible("account.enable"))
+        #expect(!sheet.isVisible("account.enable"), "signing in turns sync on")
     }
 
     @Test func emailCodeRequestThenVerificationSignsIn() async throws {

@@ -77,7 +77,7 @@ import UIKit
         #expect(f.remote.pulls.isEmpty && f.remote.pushes.isEmpty)
     }
 
-    @Test func runtimeSignInRequiresConsentThenPauseResumeAndSignOutKeepLocalData() async throws {
+    @Test func runtimeSignInTurnsSyncOnThenPauseResumeAndSignOutKeepLocalData() async throws {
         let f = try MobileSyncRuntimeFixture()
         defer { f.cleanup() }
         let host = try MobileSyncRuntimeWindow()
@@ -86,18 +86,14 @@ import UIKit
         await f.runtime.signIn(from: host.window)
         await f.drain()
         #expect(f.runtime.account.isAuthenticated)
-        #expect(f.runtime.account.bindingState == .needsConsent)
-        #expect(try f.store.syncOwner() == nil)
-        #expect(f.remote.pulls.isEmpty && f.remote.pushes.isEmpty)
+        #expect(f.runtime.account.bindingState == .enabled, "signing in is the consent")
+        #expect(try f.store.syncOwner() == f.owner)
+        #expect(!f.remote.pulls.isEmpty)
         #expect(f.remote.identityTokens == ["test-only-identity"])
         #expect(f.remote.identities.first?.platform == (UIDevice.current.userInterfaceIdiom == .pad ? "iPadOS" : "iOS"))
         #expect(throws: BrowserMobileSyncConfigurationError.self) {
             try f.runtime.configureServer("https://different.example.com")
         }
-        f.runtime.enableSync()
-        await f.drain()
-        #expect(f.runtime.account.bindingState == .enabled)
-        #expect(try f.store.syncOwner() == f.owner)
         #expect(try f.store.pendingSyncQueue(for: f.owner).isEmpty)
         f.runtime.pauseSync()
         #expect(f.runtime.account.bindingState == .paused)
@@ -126,7 +122,6 @@ import UIKit
         defer { host.close() }
         f.runtime.setSceneActive(true, sceneID: "active")
         await f.runtime.signIn(from: host.window)
-        f.runtime.enableSync()
         await f.drain()
         #expect(try f.store.syncOwner() == f.owner)
         let snapshot = f.document.snapshot
@@ -146,7 +141,7 @@ import UIKit
         #expect(try f.document.snapshot == snapshot && (f.store.loadSnapshotStrict()) == snapshot)
 
         await f.runtime.signIn(from: host.window)
-        #expect(f.runtime.account.bindingState == .needsConsent, "a new account can adopt the profile")
+        #expect(f.runtime.account.bindingState == .enabled, "a new account can adopt the profile")
         #expect(await f.runtime.deleteAccount(erasingWebsiteData: false))
         #expect(f.remote.websiteDataErasures == 1)
     }
@@ -263,7 +258,25 @@ import UIKit
         }
         #expect(f.runtime.account.isAuthenticated)
         #expect(f.auth.session == f.remote.session)
-        #expect(f.runtime.account.bindingState == .needsConsent)
+        #expect(f.runtime.account.bindingState == .enabled)
+    }
+
+    @Test func pausedSyncStaysPausedAtLaunchUntilSigningInAgain() async throws {
+        let f = try MobileSyncRuntimeFixture(cached: true)
+        defer { f.cleanup() }
+        let host = try MobileSyncRuntimeWindow()
+        defer { host.close() }
+        #expect(f.runtime.account.bindingState == .enabled, "a signed-in profile that never asked starts syncing")
+        f.runtime.setSceneActive(true, sceneID: "active")
+        await f.drain()
+        f.runtime.pauseSync()
+        let relaunched = f.makeRuntime()
+        #expect(relaunched.account.isAuthenticated)
+        #expect(relaunched.account.bindingState == .paused)
+        relaunched.signOut()
+        await relaunched.signIn(from: host.window)
+        #expect(relaunched.account.isAuthenticated)
+        #expect(relaunched.account.bindingState == .enabled, "a new sign-in turns sync on again")
     }
 }
 
@@ -313,13 +326,32 @@ import UIKit
         if cached {
             auth.session = remote.session
         }
-        self.runtime = BrowserMobileSyncSession(
+        self.runtime = Self.runtime(
+            store: store, document: document, preferences: preferences, auth: auth, identity: identity, remote: remote,
+            configured: configured,
+        )
+    }
+
+    private static func runtime(
+        store: BrowserSQLiteSessionStore, document: BrowserMobileProfileDocument, preferences: UserDefaults,
+        auth: MobileSyncRuntimeAuthStorage, identity: MobileSyncRuntimeIdentity, remote: MobileSyncRuntimeRemote,
+        configured: Bool,
+    ) -> BrowserMobileSyncSession {
+        BrowserMobileSyncSession(
             store: store, document: document, preferences: preferences, authSessionStore: auth,
             identityProvider: identity,
             environment: configured ? ["OPENARC_SYNC_BASE_URL": remote.baseURL.absoluteString] : [:],
             packagedServerURL: nil, clientFactory: { [remote] _ in remote },
             pushDebounce: .zero, pollInterval: nil, retryDelay: nil,
             eraseWebsiteData: { [remote] in remote.websiteDataErasures += 1 },
+        )
+    }
+
+    /// The session of a later launch over the same profile and credentials.
+    func makeRuntime() -> BrowserMobileSyncSession {
+        Self.runtime(
+            store: store, document: document, preferences: preferences, auth: auth, identity: identity, remote: remote,
+            configured: true,
         )
     }
 
