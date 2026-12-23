@@ -2040,6 +2040,7 @@ fn one_line_of_text_is_clipped_only_at_its_sides() {
     let line = mask(div().truncate());
     assert_eq!((line.left(), line.right()), (px(10.), px(110.)));
     assert_eq!((line.top(), line.bottom()), (px(2.), px(56.)));
+    assert_eq!(mask(div().overflow_hidden().whitespace_nowrap()), line);
     assert_eq!(mask(div().overflow_hidden()), bounds);
     assert_eq!(mask(div().overflow_hidden().line_clamp(3).text_ellipsis()), bounds);
 }

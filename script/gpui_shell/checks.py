@@ -2772,7 +2772,7 @@ def history_view_steps(driver: Driver, open_location, prefix: str) -> list[Step]
     site = driver.site
 
     def visit():
-        driver.take_keyboard()
+        # The page opens with its search focused; a click on the sidebar would take the keyboard from it.
         driver.type_text("blue.html")
         driver.key("Return")
 

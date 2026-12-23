@@ -651,11 +651,9 @@ impl Style {
                     max.y -= self.border_widths.bottom.to_pixels(rem_size);
                 }
 
-                // One line of text cut short with an ellipsis is clipped at its sides: a line box shorter
-                // than the font's line would take the tails off its letters.
-                if self.text.white_space == Some(WhiteSpace::Nowrap)
-                    && self.text.text_overflow.is_some()
-                {
+                // One line of text is clipped at its sides: a line box shorter than the font's line would
+                // take the tails off its letters.
+                if self.text.white_space == Some(WhiteSpace::Nowrap) {
                     let height = max.y - min.y;
                     min.y -= height;
                     max.y += height;

@@ -535,7 +535,7 @@ impl ArchiveWindow {
                     .h(magnifier.size.height)
                     .text_color(colors.secondary),
             )
-            .child(div().flex_1().min_w_0().overflow_hidden().child(self.search.clone()))
+            .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().child(self.search.clone()))
     }
 
     fn table_view(&self, colors: &Colors, window: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {

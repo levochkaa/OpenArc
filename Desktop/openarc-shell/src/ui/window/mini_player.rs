@@ -497,6 +497,7 @@ impl BrowserWindow {
                     .w(px(row_width))
                     .h(px(16.))
                     .overflow_hidden()
+                    .whitespace_nowrap()
                     .opacity(expansion)
                     .child(
                         div()

@@ -287,7 +287,12 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels, cx: &App) -> gpui::Statef
                 .when(look.semibold, |title| title.font_weight(gpui::FontWeight::SEMIBOLD))
                 .text_color(look.title_color)
                 .map(|title| match look.title_field {
-                    Some(field) => title.overflow_hidden().text_size(look.title_size).line_height(px(17.)).child(field),
+                    Some(field) => title
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_size(look.title_size)
+                        .line_height(px(17.))
+                        .child(field),
                     // Cut where it is cut at rest and drawn smaller with the row, as the row's layer scales it.
                     None => title.text_size(look.title_size).child(super::row_title::row_title(
                         look.title,
