@@ -307,6 +307,8 @@ internal class WebPage(
         update { copy(canGoBack = view.canGoBack(), canGoForward = view.canGoForward()) }
 
     fun clearHistory() {
+        // One not shown yet since the last launch keeps its past as saved.
+        savedState = null
         val view = webView ?: return
         view.clearHistory()
         updateHistory(view)

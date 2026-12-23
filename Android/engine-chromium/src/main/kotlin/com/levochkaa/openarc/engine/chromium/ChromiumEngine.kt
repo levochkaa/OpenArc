@@ -151,16 +151,14 @@ class ChromiumEngine(context: Context, internal val texts: PageTexts) : BrowserE
                 WebsiteDataKind.SITE_DATA -> BrowsingDataType.SITE_DATA
             }
         }
-        if (WebsiteDataKind.HISTORY in kinds) {
-            pageEngines.flatMap { it.livePages }.filter { !it.isPrivate }
-                .forEach { it.tab?.webContents?.navigationController?.clearHistory() }
-        }
+        if (WebsiteDataKind.HISTORY in kinds) pageEngines.forEach { it.clearHistory() }
         BrowsingDataBridge.getForProfile(profile).clearBrowsingData(completion, types.toIntArray(), TimePeriod.ALL_TIME)
     }
 
     override fun websiteData(completion: (List<WebsiteData>) -> Unit) = fetchWebsites { _, sites ->
         val byHost = LinkedHashMap<String, MutableSet<WebsiteData.Kind>>()
         for (site in sites) {
+            if (EXTENSION_ID.matches(site.address.host)) continue
             val kinds = byHost.getOrPut(site.address.host) { LinkedHashSet() }
             if ((site.cookiesInfo?.count ?: 0) > 0) kinds += WebsiteData.Kind.COOKIES
             if (site.localStorageInfo != null) kinds += WebsiteData.Kind.LOCAL_STORAGE
@@ -211,6 +209,9 @@ class ChromiumEngine(context: Context, internal val texts: PageTexts) : BrowserE
     }
 
     private companion object {
+        /** Extensions keep data in the store of the websites, under their ids. */
+        val EXTENSION_ID = Regex("[a-p]{32}")
+
         val PERMISSIONS = mapOf(
             PagePermission.CAMERA to ContentSettingsType.MEDIASTREAM_CAMERA,
             PagePermission.MICROPHONE to ContentSettingsType.MEDIASTREAM_MIC,

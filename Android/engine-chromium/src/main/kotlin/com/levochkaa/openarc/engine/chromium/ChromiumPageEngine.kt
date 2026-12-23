@@ -248,6 +248,8 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         }
     }
 
+    internal fun clearHistory() = pages.values.filter { !it.isPrivate }.forEach { it.clearHistory() }
+
     override fun saveState(id: String): ByteArray? = pages[id]?.saveState()
 
     override fun isPrivate(id: String): Boolean = pages[id]?.isPrivate == true

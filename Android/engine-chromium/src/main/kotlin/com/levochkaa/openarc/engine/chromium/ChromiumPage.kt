@@ -159,6 +159,14 @@ internal class ChromiumPage(
         }
     }
 
+    /** Leaves the page itself. One not shown yet since the last launch keeps its past as saved. */
+    fun clearHistory() {
+        savedState = null
+        val tab = tab ?: return
+        tab.webContents?.navigationController?.clearHistory()
+        updateNavigation(tab)
+    }
+
     fun onShown() {
         if (isCrashed) {
             isCrashed = false
