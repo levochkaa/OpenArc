@@ -39,7 +39,9 @@ class ChromiumDownloads internal constructor(private val engine: ChromiumEngine)
     /** Whether a private page's file is still coming. */
     internal val hasPrivate get() = transfers.values.any { it.item.isPrivate }
 
-    private val DownloadItem.isPrivate get() = downloadInfo?.otrProfileId != null
+    private val DownloadItem.isPrivate get() = downloadInfo?.isPrivate == true
+
+    private val DownloadInfo.isPrivate get() = otrProfileId != null
 
     init {
         engine.whenStarted { profile ->
@@ -145,6 +147,7 @@ class ChromiumDownloads internal constructor(private val engine: ChromiumEngine)
         totalBytes = bytesTotalSize.takeIf { it > 0 },
         status = status,
         path = filePath,
+        isPrivate = isPrivate,
     )
 
     private inner class Observer : DownloadManagerService.DownloadObserver {

@@ -15,6 +15,8 @@ data class Download(
     val error: String? = null,
     /** The finished file in the public Downloads folder, to open or share. */
     val uri: Uri? = null,
+    /** From a private page: the file stays, but nothing about it is written down or shown outside the app. */
+    val isPrivate: Boolean = false,
 ) {
     enum class Status { DOWNLOADING, PAUSED, SAVING, COMPLETED, CANCELLED, FAILED }
 

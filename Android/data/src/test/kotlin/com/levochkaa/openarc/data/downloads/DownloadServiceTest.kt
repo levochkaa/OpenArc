@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
+import com.levochkaa.openarc.data.R
 import com.levochkaa.openarc.engine.EngineDownload
 import com.levochkaa.openarc.engine.EngineDownloads
 import kotlinx.coroutines.CoroutineScope
@@ -77,6 +78,18 @@ class DownloadServiceTest {
     }
 
     @Test
+    fun `a private page's file has no name in the notification`() {
+        engine.run("secret.pdf", isPrivate = true)
+        val shown = deliver(1)
+        assertEquals(context.getString(R.string.oa_downloading), shown.notification.title)
+        assertFalse("secret" in shown.notification.text)
+        engine.run("report.pdf")
+        later()
+        assertEquals(context.getString(R.string.oa_downloading), shown.notification.title)
+        assertEquals("report.pdf", shown.notification.text)
+    }
+
+    @Test
     fun `a start refused in the background leaves the transfer running`() {
         val refusing = object : ContextWrapper(context) {
             override fun startForegroundService(service: Intent) = throw ForegroundServiceStartNotAllowedException("background")
@@ -103,7 +116,7 @@ class DownloadServiceTest {
 
         override fun start(url: String, referrer: String?, suggestedName: String?, isPrivate: Boolean) {
             val name = url.substringAfterLast('/')
-            transfers[name] = EngineDownload(name, url, name, null, 0, 100, EngineDownload.Status.ASKING, null)
+            transfers[name] = EngineDownload(name, url, name, null, 0, 100, EngineDownload.Status.ASKING, null, isPrivate = isPrivate)
             listener?.onAsk(transfers.getValue(name)) { change(name) { it.copy(status = EngineDownload.Status.RUNNING) } }
         }
 

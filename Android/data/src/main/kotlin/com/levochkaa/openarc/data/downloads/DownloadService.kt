@@ -68,14 +68,16 @@ class DownloadService : Service() {
         }
     }
 
+    /** Anyone who sees the screen can read it, so a private page's file has no name here. */
     private fun notification(active: List<Download>): Notification {
         val single = active.singleOrNull()
+        val names = active.filter { !it.isPrivate }.map { it.fileName }
         val received = active.sumOf { it.receivedBytes }
         val total = active.sumOf { it.totalBytes ?: 0 }.takeIf { active.isNotEmpty() && active.all { it.progress != null } }
         val builder = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(single?.fileName ?: getString(R.string.oa_downloading))
-            .setContentText(if (single == null) active.joinToString { it.fileName } else progress(this, single))
+            .setContentTitle(names.singleOrNull()?.takeIf { single != null } ?: getString(R.string.oa_downloading))
+            .setContentText(if (single == null) names.joinToString() else progress(this, single))
             .setProgress(1000, if (total == null) 0 else (received * 1000 / total).toInt(), total == null)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

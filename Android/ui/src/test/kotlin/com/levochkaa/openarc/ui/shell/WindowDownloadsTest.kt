@@ -58,7 +58,7 @@ class WindowDownloadsTest {
         fun ask() = start("https://example.com/report.pdf", null, null, true)
 
         override fun start(url: String, referrer: String?, suggestedName: String?, isPrivate: Boolean) {
-            val download = EngineDownload("1", url, "report.pdf", null, 0, 100, EngineDownload.Status.ASKING, null)
+            val download = EngineDownload("1", url, "report.pdf", null, 0, 100, EngineDownload.Status.ASKING, null, isPrivate = isPrivate)
             listener?.onAsk(download) { answers += it }
         }
 

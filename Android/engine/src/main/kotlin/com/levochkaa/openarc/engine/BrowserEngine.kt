@@ -129,6 +129,7 @@ data class EngineDownload(
     /** Where the bytes are; the browser moves a finished file to its own folder. */
     val path: String?,
     val error: String? = null,
+    val isPrivate: Boolean = false,
 ) {
     enum class Status { ASKING, RUNNING, PAUSED, COMPLETED, CANCELLED, FAILED }
 }

@@ -53,16 +53,21 @@ internal class WebViewDownloads(
 
     override var listener: EngineDownloads.Listener? = null
 
-    private val folder by lazy { File(context.cacheDir, "engine-downloads") }
+    /** Empty at first: what an earlier launch did not finish goes. */
+    private val folder by lazy { File(context.cacheDir, "engine-downloads").apply { deleteRecursively() } }
     private val main = Handler(Looper.getMainLooper())
     private val threads = Executors.newCachedThreadPool()
     private val transfers = HashMap<String, Transfer>()
+
+    init {
+        threads.execute { folder }
+    }
 
     override fun start(url: String, referrer: String?, suggestedName: String?, isPrivate: Boolean) {
         val id = UUID.randomUUID().toString()
         // A data address is the file itself: too long to keep.
         val shownUrl = if (url.startsWith("data:")) referrer.orEmpty() else url
-        val download = EngineDownload(id, shownUrl, suggestedName.orEmpty(), null, 0, null, Status.ASKING, null)
+        val download = EngineDownload(id, shownUrl, suggestedName.orEmpty(), null, 0, null, Status.ASKING, null, isPrivate = isPrivate)
         val transfer = Transfer(url, referrer, suggestedName, isPrivate, download)
         transfers[id] = transfer
         threads.execute { run(transfer) }

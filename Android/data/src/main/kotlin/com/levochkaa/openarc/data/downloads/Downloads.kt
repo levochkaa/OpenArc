@@ -31,8 +31,9 @@ fun interface DownloadQuestions {
 
 /**
  * The app's downloads, one list for every window. The engine transfers into its own folder; a finished file moves to the
- * public Downloads folder. Only finished files are kept across launches: a transfer ends with the process, and
- * [onActive] starts the service that keeps the process while one runs. Main thread only.
+ * public Downloads folder. Only finished files are kept across launches, and one from a private page leaves the list with
+ * the process. A transfer ends with the process too: [onActive] starts the service that keeps it while one runs. Main
+ * thread only.
  */
 class Downloads(
     private val context: Context,
@@ -118,6 +119,7 @@ class Downloads(
         sourceUrl = coreMobileDownloadSourceUrl(download.url, null),
         status = Status.DOWNLOADING,
         totalBytes = download.totalBytes,
+        isPrivate = download.isPrivate,
     )
 
     /**
@@ -200,7 +202,7 @@ class Downloads(
             )
         }
         showProblem()
-        write(R.string.oa_downloads_error_save)
+        if (shown.value.any { it.id == id && !it.isPrivate }) write(R.string.oa_downloads_error_save)
     }
 
     private fun showProblem() {
@@ -311,7 +313,7 @@ class Downloads(
 
     private suspend fun write(message: Int) {
         if (!isLoaded) return
-        val records = shown.value.mapNotNull { entry ->
+        val records = shown.value.filter { !it.isPrivate }.mapNotNull { entry ->
             entry.uri?.let { DownloadRecord(entry.id, entry.fileName, entry.sourceUrl, entry.receivedBytes, it.toString()) }
         }
         val isWritten = withContext(disk) {

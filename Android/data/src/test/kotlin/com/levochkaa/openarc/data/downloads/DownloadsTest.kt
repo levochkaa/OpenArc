@@ -38,9 +38,10 @@ class DownloadsTest {
     private val entry get() = downloads.entries.value.first()
 
     private val source get() = File(checkNotNull(engine.last.path))
+    private val list get() = File(context.filesDir, "downloads.json")
 
-    private fun finish(name: String = "report.pdf"): String {
-        engine.start("https://example.com/$name", null, null, false)
+    private fun finish(name: String = "report.pdf", isPrivate: Boolean = false): String {
+        engine.start("https://example.com/$name", null, null, isPrivate)
         engine.complete()
         return entry.id
     }
@@ -230,6 +231,32 @@ class DownloadsTest {
     }
 
     @Test
+    fun `a private page's file stays and its record does not`() = runBlocking {
+        val regular = finish("first.pdf")
+        finish("secret.pdf", isPrivate = true)
+        assertTrue(entry.isPrivate)
+        assertEquals(Status.COMPLETED, entry.status)
+        finish("third.pdf")
+        assertEquals(3, downloads.entries.value.size)
+        assertFalse("secret" in list.readText())
+        downloads = launch()
+        assertEquals(listOf("third.pdf", "first.pdf"), downloads.entries.value.map { it.fileName })
+        assertEquals(regular, downloads.entries.value.last().id)
+        assertEquals(3, folder.files.size)
+    }
+
+    @Test
+    fun `an older version's list still loads`() {
+        val uri = "content://downloads/1".toUri()
+        folder.files += uri
+        list.writeText("""[{"id":"a","fileName":"old.pdf","sourceUrl":"https://example.com/old.pdf","bytes":7,"uri":"$uri"}]""")
+        downloads = launch()
+        assertEquals("old.pdf", entry.fileName)
+        assertEquals(Status.COMPLETED, entry.status)
+        assertFalse(entry.isPrivate)
+    }
+
+    @Test
     fun `removing from the list keeps the file and deleting does not`() = runBlocking {
         val first = finish("first.pdf")
         val second = finish("second.pdf")
@@ -277,7 +304,7 @@ class DownloadsTest {
             val id = "transfer${++count}"
             val file = File(context.cacheDir, id).apply { writeText("content") }
             val name = url.substringAfterLast('/')
-            last = EngineDownload(id, url, name, null, 0, 100, EngineDownload.Status.ASKING, file.path)
+            last = EngineDownload(id, url, name, null, 0, 100, EngineDownload.Status.ASKING, file.path, isPrivate = isPrivate)
             listener?.onAsk(last) { accepted ->
                 answers += accepted
                 if (accepted) change { it.copy(status = EngineDownload.Status.RUNNING) }

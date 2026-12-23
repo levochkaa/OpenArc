@@ -225,7 +225,8 @@ class FakeDownloads(context: Context) : EngineDownloads {
         val name = suggestedName ?: url.substringAfterLast('/')
         val type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.'))
         val total = size.takeIf { "unknown" !in url }
-        val download = EngineDownload(id, url, name, type, 0, total, EngineDownload.Status.ASKING, File(folder, id).path)
+        val path = File(folder, id).path
+        val download = EngineDownload(id, url, name, type, 0, total, EngineDownload.Status.ASKING, path, isPrivate = isPrivate)
         transfers[id] = download
         val answer = { accepted: Boolean ->
             if (accepted) resume(id) else cancel(id)
