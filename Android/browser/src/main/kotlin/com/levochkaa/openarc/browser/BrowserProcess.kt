@@ -13,6 +13,7 @@ import com.levochkaa.openarc.data.privacy.SiteChoices
 import com.levochkaa.openarc.data.profile.ProfileDocument
 import com.levochkaa.openarc.data.search.SiteSearches
 import com.levochkaa.openarc.data.sync.ProcessGlue
+import com.levochkaa.openarc.data.updates.AppUpdates
 import com.levochkaa.openarc.deviceai.GeminiNano
 import com.levochkaa.openarc.deviceai.MlKitTranslation
 import com.levochkaa.openarc.engine.BrowserEngine
@@ -59,11 +60,13 @@ class BrowserProcess(app: Application, createEngine: (PageTexts) -> BrowserEngin
             privacy = Privacy(app, settings, engine, scope),
             sites = SiteChoices(settings, engine, scope),
             downloads = Downloads(app, engine.downloads, scope),
+            updates = AppUpdates(app, settings, scope),
             favicons = favicons,
             thumbnails = thumbnails,
         )
         services.privacy.start()
         services.sites.start()
+        services.updates.start()
         Appearance.start(settings, scope)
         scope.launch { settings.opensAppLinksInApps.flow.collect(engine::setAppLinksAllowed) }
         ProcessGlue(app, account).start()

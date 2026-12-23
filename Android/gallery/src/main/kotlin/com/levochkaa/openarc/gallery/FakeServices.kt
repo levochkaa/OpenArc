@@ -37,6 +37,7 @@ import com.levochkaa.openarc.data.downloads.PublicFolder
 import com.levochkaa.openarc.data.privacy.Privacy
 import com.levochkaa.openarc.data.privacy.SiteChoices
 import com.levochkaa.openarc.data.search.SiteSearches
+import com.levochkaa.openarc.data.updates.AppUpdates
 import com.levochkaa.openarc.engine.AdaptiveDarkMode
 import com.levochkaa.openarc.engine.BrowserEngine
 import com.levochkaa.openarc.engine.ContentBlockingRules
@@ -94,6 +95,8 @@ fun fakeServices(context: Context, ai: ((Settings) -> AiServices)? = null): Serv
         privacy = Privacy(application, settings, engine, MainScope()),
         sites = SiteChoices(settings, engine, MainScope()),
         downloads = Downloads(application, engine.downloads, MainScope(), FakeFolder(application)),
+        // Never started, so it asks nobody.
+        updates = AppUpdates(application, settings, MainScope()),
         favicons = fakeFavicons(application),
         thumbnails = Thumbnails(application),
     )

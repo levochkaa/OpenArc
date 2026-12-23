@@ -219,6 +219,7 @@ class BrowserWindow(
         view.onOverlays = {
             look.updateIcons()
             allowMiniPlayer()
+            planNews()
             if (!view.hasOverlays) afterOverlays?.let {
                 afterOverlays = null
                 view.post(it)
@@ -319,6 +320,7 @@ class BrowserWindow(
                 if (id == tab?.id) look.update()
             }
         }
+        scope.launch(Dispatchers.Main) { services.updates.available.collect { planNews() } }
         scope.launch(Dispatchers.Main) { services.settings.desktopUnfolded.flow.collect { chooseSites() } }
         scope.launch(Dispatchers.Main) {
             services.settings.fullWidth.flow.collect {
@@ -332,7 +334,10 @@ class BrowserWindow(
                     find.close()
                     if (mode == Mode.BROWSING) capture()
                 }
-                Lifecycle.Event.ON_RESUME -> panels.resumed()
+                Lifecycle.Event.ON_RESUME -> {
+                    panels.resumed()
+                    planNews()
+                }
                 Lifecycle.Event.ON_STOP -> panels.forgetText()
                 else -> {}
             }
@@ -391,6 +396,7 @@ class BrowserWindow(
             showPage()
         }
         if (state.isReady) opened(tab)
+        planNews()
     }
 
     private var picturedIds = emptySet<String>()
@@ -639,6 +645,7 @@ class BrowserWindow(
         placeAroundFold()
         panels.edgesChanged()
         look.updateIcons()
+        planNews()
     }
 
     private fun pageInsets(edges: WindowEdges): PageInsets = when {
@@ -827,6 +834,7 @@ class BrowserWindow(
         extensions.update()
         allowMiniPlayer()
         updateRecents()
+        planNews()
     }
 
     // Shell
@@ -958,6 +966,28 @@ class BrowserWindow(
         if (mode != Mode.BROWSING || !canAct) return
         val text = activity.getString(R.string.oa_your_password_manager_offered_no_passkey_it_may_not_know_openarc_yet_sig)
         show(ToastView(activity, text, "lock.fill", action = null, stay = 9_000))
+    }
+
+    private var isNewsPlanned = false
+
+    /** A new version of the app waits for a moment the person only browses. Each change of the window looks for one. */
+    private fun planNews() {
+        if (isNewsPlanned || !services.updates.hasNews) return
+        isNewsPlanned = true
+        view.postDelayed({
+            isNewsPlanned = false
+            tellNews()
+        }, 1000)
+    }
+
+    private fun tellNews() {
+        val isBusy = mode != Mode.BROWSING || !canAct || panels.isUp || flights.isActive || find.isVisible || view.edges.keyboard > 0 ||
+            toast?.isAttachedToWindow == true || tab == null || tab?.isPrivate == true
+        if (isBusy || !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        val update = services.updates.claimNews() ?: return
+        val download = ToastAction(activity.getString(R.string.oa_downloads_confirm_download)) { open(update.url) }
+        val text = activity.getString(R.string.oa_browser_updates_ready_title)
+        show(ToastView(activity, text, "arrow.down.circle.fill", download, stay = 12_000))
     }
 
     override fun share(url: String, title: String?, anchor: View?) = menus.share(url, title)

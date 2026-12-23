@@ -51,7 +51,7 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
 
     override val title get() = context.getString(R.string.oa_settings)
 
-    override val changes get() = listOf(shell.services.account.state, ai.whisper.key.hint)
+    override val changes get() = listOf(shell.services.account.state, ai.whisper.key.hint, shell.services.updates.available)
 
     override fun createView(): View = super.createView().apply { onReturn { reload(animated = false) } }
 
@@ -213,6 +213,15 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
     }
 
     private fun MutableList<ListRow>.about() {
+        shell.services.updates.available.value?.let { update ->
+            add(
+                ListRow.Item(
+                    "update", context.getString(R.string.oa_browser_updates_ready_title),
+                    context.getString(R.string.oa_version_arg, "${update.version} (${update.build})"),
+                    symbol = "arrow.down.circle.fill", tile = palette.blue, accessory = ListRow.Accessory.EXTERNAL,
+                ) { shell.open(update.url) },
+            )
+        }
         act("releases", R.string.oa_release_notes, "newspaper.fill", palette.gray) { shell.open(Support.RELEASES) }
         act("rate", R.string.oa_rate_openarc, "star.fill", palette.gray) {
             if (Support.rate(context)) Review(context, settings).recordRequest()

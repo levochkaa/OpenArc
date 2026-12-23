@@ -7,6 +7,7 @@ import com.levochkaa.openarc.data.downloads.Downloads
 import com.levochkaa.openarc.data.privacy.Privacy
 import com.levochkaa.openarc.data.privacy.SiteChoices
 import com.levochkaa.openarc.data.search.SiteSearches
+import com.levochkaa.openarc.data.updates.AppUpdates
 import com.levochkaa.openarc.engine.BrowserEngine
 import com.levochkaa.openarc.ui.switcher.Favicons
 import com.levochkaa.openarc.ui.switcher.Thumbnails
@@ -21,6 +22,7 @@ class Services(
     val privacy: Privacy,
     val sites: SiteChoices,
     val downloads: Downloads,
+    val updates: AppUpdates,
     val favicons: Favicons,
     val thumbnails: Thumbnails,
 )

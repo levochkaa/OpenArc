@@ -8,9 +8,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.core.net.toUri
+import com.levochkaa.openarc.data.system.GOOGLE_PLAY
+import com.levochkaa.openarc.data.system.installer
 import com.levochkaa.openarc.ui.kit.activity
-import com.levochkaa.openarc.ui.system.GOOGLE_PLAY
-import com.levochkaa.openarc.ui.system.installer
 
 /** The app's widgets, which the launcher adds with a question of its own. */
 object HomeScreenWidgets {

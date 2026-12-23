@@ -85,3 +85,24 @@ from an APK signed with the same key, so everyone outside the build machine gets
   password in `openarc-android.password`, on the Mac and on the build host. Neither goes into the repository.
 - The certificate's SHA-256 is in the script. An APK signed by the engine build alone has Chromium's test key: a device
   that has one must remove it before it takes the other.
+
+## Update notice
+
+A copy installed from a file asks GitHub once a day at most whether a newer APK is out (`data/updates/AppUpdates.kt`), and
+says so in a message and in About. The person downloads and installs it from the release's page. A release counts when its
+tag is `v0.6.2-42` (version and version code) and it has `OpenArc-Android-0.6.2-42-arm64.apk`; a stable one comes before a
+pre-release.
+
+Google Play updates its copies by itself and allows no other way, so there the app never asks. It takes a copy for Google
+Play's when Google Play installed it, or when the manifest has `com.levochkaa.openarc.store` = `play` as meta-data.
+
+## Servers in a debug build
+
+A debuggable build takes other servers from system properties, so a check sends nothing to the real ones:
+
+```sh
+adb shell setprop debug.openarc.releases http://127.0.0.1:8080   # GitHub's API: /repos/levochkaa/OpenArc/releases
+```
+
+`adb reverse tcp:8080 tcp:8080` brings a server of the computer to the device. An empty value takes the property back.
+Other builds ignore the properties (`data/system/Installer.kt`).

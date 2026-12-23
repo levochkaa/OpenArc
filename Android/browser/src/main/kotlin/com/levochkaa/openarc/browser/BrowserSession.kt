@@ -70,6 +70,7 @@ class BrowserSession private constructor(
 
     fun onStart() {
         workspace.setActive(true)
+        process.services.updates.appeared()
         Review(activity, process.services.settings).recordActiveDay()
     }
 
