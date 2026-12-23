@@ -5,13 +5,19 @@ import android.util.AtomicFile
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -34,37 +40,60 @@ data class ChatState(
     val isSaved: Boolean = true,
 )
 
-/** The chats kept on this device, one file each, in the folder backups skip. Tabs and the archive hold only the id. */
-class ChatFiles internal constructor(private val folder: File) {
+/**
+ * The chats kept on this device, one file each, in the folder backups skip. Tabs and the archive hold only the id.
+ *
+ * One queue for the whole process reads and writes them in the order asked, so the main thread never waits, and a chat
+ * read after a change has it. A change goes into the queue at once, whatever happens to the chat or its window next.
+ */
+class ChatFiles internal constructor(private val folder: File, private val disk: CoroutineDispatcher = queue) {
     constructor(context: Context) : this(File(context.noBackupFilesDir, "chats"))
 
-    /** Copies a chat with its messages for a duplicated tab. Returns the copy's id, or null when it was not saved. */
-    fun copy(id: String): String? {
+    private val scope = CoroutineScope(SupervisorJob() + disk)
+
+    /** Copies a chat with its messages for a duplicated tab. Returns the copy's id. */
+    fun copy(id: String): String {
         val copy = UUID.randomUUID().toString()
-        return try {
-            save(copy, load(id))
-            copy
-        } catch (_: IOException) {
-            null
-        }
+        scope.launch { write(copy, read(id)) }
+        return copy
     }
 
     fun delete(id: String) {
-        file(id)?.delete()
+        val file = file(id) ?: return
+        scope.launch {
+            unsaved.remove(file.baseFile)
+            file.delete()
+        }
     }
 
-    internal fun load(id: String): List<ChatTurn> = try {
-        file(id)?.readFully()?.let { json.decodeFromString<List<ChatTurn>>(String(it)) }.orEmpty()
-    } catch (_: IOException) {
-        emptyList()
-    } catch (_: IllegalArgumentException) {
-        emptyList()
+    internal suspend fun load(id: String): List<ChatTurn> = withContext(disk) { read(id) }
+
+    /** Whether it reached the disk. */
+    internal fun save(id: String, turns: List<ChatTurn>): Deferred<Boolean> = scope.async { write(id, turns) }
+
+    private fun read(id: String): List<ChatTurn> {
+        val file = file(id) ?: return emptyList()
+        unsaved[file.baseFile]?.let { return it }
+        return try {
+            json.decodeFromString<List<ChatTurn>>(String(file.readFully()))
+        } catch (_: IOException) {
+            emptyList()
+        } catch (_: IllegalArgumentException) {
+            emptyList()
+        }
     }
 
-    internal fun save(id: String, turns: List<ChatTurn>) {
-        val file = file(id) ?: throw IOException("Not a chat's id")
-        folder.mkdirs()
-        file.replace(json.encodeToString(turns).toByteArray())
+    private fun write(id: String, turns: List<ChatTurn>): Boolean {
+        val file = file(id) ?: return false
+        return try {
+            folder.mkdirs()
+            file.replace(json.encodeToString(turns).toByteArray())
+            unsaved.remove(file.baseFile)
+            true
+        } catch (_: IOException) {
+            unsaved[file.baseFile] = turns
+            false
+        }
     }
 
     /** Ids come from addresses, so only a UUID names a file. */
@@ -76,6 +105,10 @@ class ChatFiles internal constructor(private val folder: File) {
 
     private companion object {
         val json = Json { ignoreUnknownKeys = true }
+        val queue = Dispatchers.IO.limitedParallelism(1)
+
+        /** Chats the disk refused, until a save goes through or the process ends. Only the queue touches them. */
+        val unsaved = HashMap<File, List<ChatTurn>>()
     }
 }
 
@@ -88,8 +121,15 @@ class ChatThread internal constructor(
     private val scope: CoroutineScope,
     private val provider: () -> AiProvider,
 ) {
-    private val current = MutableStateFlow(ChatState(if (isPrivate) emptyList() else restored()))
+    private val current = MutableStateFlow(ChatState())
     private var job: Job? = null
+    private var saving: Job? = null
+
+    /** The file is read; until then a question waits, and whoever leaves the chat stops it. */
+    private var isLoaded = isPrivate
+    private var waiting: Pair<String, AiPage?>? = null
+    private var isStoppedEarly = false
+    private var isDiscarded = false
 
     val state: StateFlow<ChatState> = current.asStateFlow()
 
@@ -101,6 +141,10 @@ class ChatThread internal constructor(
         val prompt = question.trim()
         if (prompt.isEmpty() || state.value.isAnswering) return
         require(isPrivate || page?.isPrivate != true) { "A private page belongs in a private chat" }
+        if (!isLoaded) {
+            waiting = waiting ?: (prompt to page)
+            return
+        }
         val history = state.value.turns.takeLast(6).filter { it.complete && !it.isStopped && it.failure == null }
         val messages = history.flatMap { listOf(AiMessage(true, it.prompt), AiMessage(false, it.text)) }
         val request = AiRequest(
@@ -125,6 +169,7 @@ class ChatThread internal constructor(
 
     /** Ends the answer; what came so far stays. */
     fun stop() {
+        if (!isLoaded) isStoppedEarly = true
         if (!state.value.isAnswering) return
         job?.cancel()
         finish { it.copy(isStopped = true) }
@@ -138,8 +183,22 @@ class ChatThread internal constructor(
         ask(last.prompt, last.page)
     }
 
-    /** An answer cut off with the app counts as stopped. */
-    private fun restored() = files.load(id).map { if (it.complete) it else it.copy(complete = true, isStopped = true) }
+    /** Stops for good and saves nothing more. */
+    internal fun discard() {
+        isDiscarded = true
+        waiting = null
+        stop()
+    }
+
+    private fun restore(turns: List<ChatTurn>) {
+        isLoaded = true
+        // An answer cut off with the app counts as stopped.
+        current.value = ChatState(turns.map { if (it.complete) it else it.copy(complete = true, isStopped = true) })
+        val (question, page) = waiting ?: return
+        waiting = null
+        ask(question, page)
+        if (isStoppedEarly) stop()
+    }
 
     private fun change(change: (ChatTurn) -> ChatTurn) {
         val turns = state.value.turns
@@ -148,19 +207,23 @@ class ChatThread internal constructor(
 
     private fun finish(end: (ChatTurn) -> ChatTurn) {
         change { end(it).copy(complete = true) }
-        current.value = state.value.copy(isAnswering = false)
+        current.value = state.value.copy(isAnswering = false, isSaved = true)
         save()
     }
 
     private fun save() {
-        if (isPrivate) return
-        val isSaved = try {
-            files.save(id, state.value.turns)
-            true
-        } catch (_: IOException) {
-            false
+        if (isPrivate || isDiscarded) return
+        val written = files.save(id, state.value.turns)
+        // Only the latest save tells; the ones before it are written all the same.
+        saving?.cancel()
+        saving = scope.launch {
+            val isSaved = written.await()
+            current.value = state.value.copy(isSaved = isSaved)
         }
-        current.value = state.value.copy(isSaved = isSaved)
+    }
+
+    init {
+        if (!isPrivate) scope.launch { restore(files.load(id)) }
     }
 
     private companion object {
@@ -199,7 +262,7 @@ class ChatStore internal constructor(
 
     /** Stops a chat no tab ever showed and deletes it. */
     fun discard(id: String) {
-        open.remove(id)?.stop()
+        open.remove(id)?.discard()
         files.delete(id)
     }
 

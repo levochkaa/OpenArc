@@ -68,6 +68,7 @@ class ChatView(
     private var edges = WindowEdges()
     private var updates: Job? = null
     private var wasAnswering = false
+    private var wasSaved = true
 
     /** Pixels the window's bar covers at the bottom. */
     var barHeight = 0
@@ -132,9 +133,13 @@ class ChatView(
         val turn = state.turns.lastOrNull()
         if (wasAnswering && !state.isAnswering && turn != null) {
             announcer.say(turn.failure?.let { problem(it).text } ?: ChatRows.spoken(rows))
-            if (!state.isSaved) shell.toast(context.getString(R.string.oa_tabs_could_not_be_saved_try_again))
+        }
+        // Whether an answer was saved comes a moment after its end.
+        if ((wasAnswering || wasSaved) && !state.isAnswering && !state.isSaved) {
+            shell.toast(context.getString(R.string.oa_tabs_could_not_be_saved_try_again))
         }
         wasAnswering = state.isAnswering
+        wasSaved = state.isSaved
     }
 
     private fun problem(failure: AiFailure) = AiProblem.of(context, failure, kind, ai, isPrivate)

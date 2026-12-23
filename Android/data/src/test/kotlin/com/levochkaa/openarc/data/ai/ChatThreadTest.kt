@@ -2,11 +2,13 @@ package com.levochkaa.openarc.data.ai
 
 import com.levochkaa.openarc.data.ai.AiFailure.Reason
 import java.io.File
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -26,15 +28,16 @@ class ChatThreadTest {
     @get:Rule
     val folder = TemporaryFolder()
 
-    private val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher())
+    private val here = UnconfinedTestDispatcher()
+    private val scope = CoroutineScope(SupervisorJob() + here)
     private val chats get() = File(folder.root, "chats")
     private val page = AiPage("Title", "https://example.com/", "Text")
 
-    private fun store(provider: AiProvider, device: AiProvider = NoOnDeviceModel) =
-        ChatStore(ChatFiles(chats), scope, device) { provider }
+    private fun store(provider: AiProvider, device: AiProvider = NoOnDeviceModel, disk: CoroutineDispatcher = here) =
+        ChatStore(ChatFiles(chats, disk), scope, device) { provider }
 
     @Test(timeout = 10_000)
-    fun `a talk remembers what ended well and its page, and comes back`() {
+    fun `a talk remembers what ended well and its page, and comes back`() = runTest {
         val provider = FakeProvider(answers = arrayOf<Any>("First", Reason.LIMIT_REACHED, "Third"))
         val store = store(provider)
         val id = store.newId()
@@ -51,7 +54,7 @@ class ChatThreadTest {
         assertSame(chat, store.open(id))
         assertEquals(chat.state.value.turns, store(provider).open(id).state.value.turns)
 
-        val copy = store.files.copy(id)!!
+        val copy = store.files.copy(id)
         store.files.delete(id)
         assertEquals(chat.state.value.turns, store.files.load(copy))
         assertTrue(store.files.load(id).isEmpty())
@@ -99,7 +102,7 @@ class ChatThreadTest {
     }
 
     @Test(timeout = 10_000)
-    fun `a private chat stays on the device and leaves no file, and only a chat's id names one`() {
+    fun `a private chat stays on the device and leaves no file, and only a chat's id names one`() = runTest {
         val store = store(FakeProvider(answers = arrayOf("Cloud")), device = FakeProvider(answers = arrayOf("Hi")))
         val chat = store.open(store.newId(), isPrivate = true)
         chat.ask("Secret")
@@ -107,6 +110,63 @@ class ChatThreadTest {
         assertNull(chats.list())
         store.files.delete("../../settings")
         assertTrue(store.files.load("../chats/x").isEmpty())
+    }
+
+    @Test(timeout = 10_000)
+    fun `a slow disk holds nothing up and keeps the order`() = runTest {
+        val disk = StandardTestDispatcher(testScheduler)
+        val provider = FakeProvider(answers = arrayOf("First", "Second", "Third"))
+        val store = store(provider, disk = disk)
+        val id = store.newId()
+        store.open(id).ask("One")
+        // The question waits for the file, which may have a talk in it.
+        assertTrue(provider.requests.isEmpty())
+        disk.scheduler.advanceUntilIdle()
+        assertEquals("First", store.open(id).state.value.turns.single().text)
+
+        // Everything here is asked for before the disk does any of it.
+        store.open(id).ask("Two")
+        store.forget(id)
+        val copy = store.files.copy(id)
+        val reopened = store.open(id)
+        reopened.ask("Three")
+        val gone = store.open(store.newId())
+        gone.ask("Four")
+        store.discard(gone.id)
+        disk.scheduler.advanceUntilIdle()
+        assertEquals(listOf("One", "Two", "Three"), reopened.state.value.turns.map { it.prompt })
+        assertEquals(listOf("One", "Two"), store.files.load(copy).map { it.prompt })
+        assertEquals(setOf("$id.json", "$copy.json"), chats.list()?.toSet())
+        assertEquals(3, provider.requests.size)
+    }
+
+    @Test(timeout = 10_000)
+    fun `a chat left before its file was read keeps the question, stopped`() = runTest {
+        val disk = StandardTestDispatcher(testScheduler)
+        val store = store(FakeProvider(answers = arrayOf("hang")), disk = disk)
+        val id = store.newId()
+        store.open(id).ask("One")
+        store.forget(id)
+        disk.scheduler.advanceUntilIdle()
+        val turn = store.files.load(id).single()
+        assertEquals("One", turn.prompt)
+        assertTrue(turn.isStopped)
+    }
+
+    @Test(timeout = 10_000)
+    fun `a chat the disk refused stays in memory and says so`() = runTest {
+        chats.writeText("a file where the folder should be")
+        val store = store(FakeProvider(answers = arrayOf("First", "Second")))
+        val id = store.newId()
+        store.open(id).ask("One")
+        assertFalse(store.open(id).state.value.isSaved)
+        store.forget(id)
+        assertEquals("First", store.open(id).state.value.turns.single().text)
+
+        assertTrue(chats.delete())
+        store.open(id).ask("Two")
+        assertTrue(store.open(id).state.value.isSaved)
+        assertEquals(2, ChatFiles(chats, here).load(id).size)
     }
 
     @Test(timeout = 10_000)
