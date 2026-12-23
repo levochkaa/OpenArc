@@ -175,7 +175,7 @@ internal class WebPage(
             loadWithOverviewMode = true
             builtInZoomControls = true
             displayZoomControls = false
-            // Popups come through onCreateWindow; without a tap WebView refuses them.
+            // Popups come through onCreateWindow.
             setSupportMultipleWindows(true)
             // Local files are how this engine is checked without a network.
             allowFileAccess = true
@@ -204,6 +204,7 @@ internal class WebPage(
         val agents = owner.engine.userAgents
         settings.userAgentString = if (prefersDesktop) agents.desktop else agents.mobile
         settings.textZoom = (textZoom * 100).toInt()
+        settings.javaScriptCanOpenWindowsAutomatically = !owner.engine.blocksPopups
         applyDarkMode()
     }
 

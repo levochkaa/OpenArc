@@ -82,6 +82,7 @@ class WebViewEngine(
 
     override fun setPopupsBlocked(isOn: Boolean) {
         blocksPopups = isOn
+        pageEngines.forEach { it.applySettings() }
     }
 
     override fun setAppLinksAllowed(allowed: Boolean) {
