@@ -156,6 +156,8 @@ class EngineCheckActivity : ComponentActivity(), PageEngine.Listener, EngineDown
         pages.goForward("a")
         check("forward", "a") { title == "Second" && !canGoForward }
 
+        translation()
+
         dialogs()
         popups()
         permissions()
@@ -202,7 +204,7 @@ class EngineCheckActivity : ComponentActivity(), PageEngine.Listener, EngineDown
         check("closed page is gone", pages.saveState("a") == null)
         pages.select("r")
         pages.load("r", "javascript:alert(1)")
-        check("script address refused", "r") { error?.kind == PageError.Kind.OTHER }
+        check("script address refused", "r") { error?.kind == PageError.Kind.UNSUPPORTED }
         engine.clearWebsiteData { log("website data cleared") }
     }
 
@@ -253,6 +255,24 @@ class EngineCheckActivity : ComponentActivity(), PageEngine.Listener, EngineDown
         if (js("window.media") == "\"NotFoundError\"") return log("skipped camera question: no camera here")
         check("camera question", asked && permission?.permissions == setOf(PagePermission.CAMERA, PagePermission.MICROPHONE))
         permission?.let { pages.answerPermission(it.id, emptySet(), remember = false) }
+    }
+
+    private suspend fun translation() {
+        pages.load("a", "${server.url}/skipped.html")
+        check("French page", "a") { title == "La pieuvre" && !isLoading }
+        val texts = answer<PageText?> { pages.pageText("a", it) }?.texts.orEmpty()
+        val words = texts.map { it.trim() }.filter { it.isNotEmpty() }
+        check("text to translate $words", "Bonjour tout le monde" in words && "Pas moi" !in words)
+        pages.applyTranslation("a", 0, texts.map { "Hello" })
+        check("translated", "a") { isTranslated }
+        pages.load("a", "${server.url}/second.html")
+        check("a new page ends the translation", "a") { title == "Second" && !isTranslated }
+        pages.setReading("a", true)
+        check("reader of the second page", "a") { isReading }
+        pages.load("a", "${server.url}/article.html")
+        check("a new page ends the reader", "a") { title == "Der Apfelbaum" && !isReading }
+        pages.load("a", "${server.url}/second.html")
+        check("back on the second page", "a") { title == "Second" && !isLoading }
     }
 
     private suspend fun downloads() {
