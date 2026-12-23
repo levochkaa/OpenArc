@@ -50,6 +50,10 @@ internal object HtmlPreview {
     private const val MAX_TAGS = 1500
     private const val MAX_DEPTH = 20
     private const val MAX_LENGTH = 100_000
+    private const val MAX_COLUMNS = 12
+
+    /** Taller than any preview, and small enough for sums of views to stay whole numbers. */
+    private const val MAX_POINTS = 10_000f
     private val attribute = Regex("""([a-zA-Z-]+)\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+))""")
     private val space = Regex("\\s+")
     private val entity = Regex("&(#x?[0-9a-fA-F]{1,6}|[a-zA-Z]{2,8});")
@@ -154,16 +158,21 @@ internal object HtmlPreview {
 
     fun collapsed(text: String) = space.replace(text, " ").replace('\u00A0', ' ')
 
+    /** The model may write any number of digits; a `Float` reads too many as infinity. */
+    fun number(text: String?): Float? = text?.toFloatOrNull()?.takeIf { it.isFinite() }
+
     /** Points of a CSS length, null for a share or a keyword. */
     fun length(value: String?): Float? {
         val text = value?.trim() ?: return null
-        val number = text.takeWhile { it.isDigit() || it == '.' || it == '-' }.toFloatOrNull() ?: return null
-        return when (text.drop(text.takeWhile { it.isDigit() || it == '.' || it == '-' }.length)) {
+        val digits = text.takeWhile { it.isDigit() || it == '.' || it == '-' }
+        val number = number(digits) ?: return null
+        val points = when (text.drop(digits.length)) {
             "px", "" -> number
             "rem", "em" -> number * 16
             "pt" -> number * 4 / 3
-            else -> null
+            else -> return null
         }
+        return points.coerceIn(-MAX_POINTS, MAX_POINTS)
     }
 
     private val colors = mapOf(
@@ -190,9 +199,9 @@ internal object HtmlPreview {
         }
         if (text.startsWith("rgb")) {
             val parts = text.substringAfter('(').removeSuffix(")").split(',', ' ', '/').filter { it.isNotBlank() }
-            val channels = parts.take(3).map { it.trim().toFloatOrNull()?.roundToInt()?.coerceIn(0, 255) ?: return null }
+            val channels = parts.take(3).map { number(it.trim())?.roundToInt()?.coerceIn(0, 255) ?: return null }
             if (channels.size < 3) return null
-            val alpha = ((parts.getOrNull(3)?.trim()?.toFloatOrNull() ?: 1f).coerceIn(0f, 1f) * 255).roundToInt()
+            val alpha = ((number(parts.getOrNull(3)?.trim()) ?: 1f).coerceIn(0f, 1f) * 255).roundToInt()
             return (alpha shl 24) or (channels[0] shl 16) or (channels[1] shl 8) or channels[2]
         }
         return colors[text]?.toInt()
@@ -201,8 +210,8 @@ internal object HtmlPreview {
     /** How many columns `repeat(3, 1fr)` or `1fr 1fr` makes. */
     fun columns(template: String?): Int {
         val text = template?.trim().orEmpty()
-        val repeated = Regex("^repeat\\(\\s*(\\d+)").find(text)?.groupValues?.get(1)?.toInt()
-        return (repeated ?: if (text.startsWith("repeat")) 2 else text.split(space).count { it.isNotEmpty() }).coerceIn(1, 12)
+        val repeated = Regex("^repeat\\(\\s*(\\d+)").find(text)?.groupValues?.get(1)?.let { it.toIntOrNull() ?: MAX_COLUMNS }
+        return (repeated ?: if (text.startsWith("repeat")) 2 else text.split(space).count { it.isNotEmpty() }).coerceIn(1, MAX_COLUMNS)
     }
 }
 
@@ -411,13 +420,13 @@ private class HtmlDrawing(private val context: Context, private val links: LinkH
 /** Gives its child the width and height its style asks for. */
 @SuppressLint("ViewConstructor")
 private class HtmlBox(context: Context, style: Map<String, String>, private val child: View) : ViewGroup(context) {
-    private val share = style["width"]?.takeIf { it.endsWith("%") }?.dropLast(1)?.toFloatOrNull()?.div(100)?.takeIf { it < 1 }
+    private val share = style["width"]?.takeIf { it.endsWith("%") }?.dropLast(1)?.let(HtmlPreview::number)?.div(100)?.takeIf { it in 0f..<1f }
     private val fixed = HtmlPreview.length(style["width"])
     private val limit = HtmlPreview.length(style["max-width"])
     private val tall = HtmlPreview.length(style["height"] ?: style["min-height"])
 
     /** How much of a row's free width it takes. */
-    val weight = style["flex"]?.substringBefore(' ')?.toFloatOrNull() ?: style["flex-grow"]?.toFloatOrNull() ?: 0f
+    val weight = HtmlPreview.number(style["flex"]?.substringBefore(' ')) ?: HtmlPreview.number(style["flex-grow"]) ?: 0f
     val isNeeded = share != null || fixed != null || limit != null || tall != null || weight > 0
 
     init {

@@ -44,4 +44,16 @@ class HtmlPreviewTest {
         assertEquals(3, HtmlPreview.columns("repeat(3, 1fr)"))
         assertEquals(2, HtmlPreview.columns("1fr 2fr"))
     }
+
+    @Test
+    fun hugeNumbersAreBounded() {
+        val huge = "9".repeat(60)
+        assertEquals(12, HtmlPreview.columns("repeat($huge, 1fr)"))
+        assertEquals(12, HtmlPreview.columns("repeat(2147483648, 1fr)"))
+        assertNull(HtmlPreview.length("${huge}px"))
+        assertEquals(10_000f, HtmlPreview.length("99999999px"))
+        assertEquals(-10_000f, HtmlPreview.length("-99999999em"))
+        assertNull(HtmlPreview.number("1e99"))
+        assertNull(HtmlPreview.color("rgb($huge, 0, 0)"))
+    }
 }
