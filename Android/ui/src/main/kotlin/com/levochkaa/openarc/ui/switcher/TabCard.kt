@@ -194,6 +194,7 @@ class CardPainter(private val context: Context) {
     /**
      * The picture covers the card from the page's top. While the card fills the window the whole page shows; at rest the
      * parts under the system's bars are cut off, and a card taller than the page loses its sides evenly.
+     * A picture taken before the screen turned shows the page's start instead: its middle may be bare.
      */
     private fun shader(card: TabCard, bitmap: Bitmap, pose: Pose): Shader {
         val shader = card.shader?.takeIf { card.shaded === bitmap }
@@ -202,7 +203,9 @@ class CardPainter(private val context: Context) {
                 card.shaded = bitmap
             }
         val range = pageWidth - restingWidth
-        val cut = if (range > 0) ((pageWidth - pose.width) / range).coerceIn(0f, 1f) else 1f
+        val isTurned = bitmap.width > bitmap.height != pageWidth > pageHeight
+        // The bars were elsewhere when it was taken: nothing is cut off.
+        val cut = if (isTurned) 0f else if (range > 0) ((pageWidth - pose.width) / range).coerceIn(0f, 1f) else 1f
         val left = cropLeft * cut
         val top = cropTop * cut
         val visible = max(pageWidth - left - cropRight * cut, 1f)
@@ -210,7 +213,8 @@ class CardPainter(private val context: Context) {
         val scale = max(pose.width / visible, pose.height / height)
         val pixels = scale * pageWidth / bitmap.width
         matrix.setScale(pixels, pixels)
-        matrix.postTranslate(-visible * scale / 2 - left * scale, -pose.height / 2 - top * scale)
+        val start = if (isTurned) -pose.width / 2 else -visible * scale / 2
+        matrix.postTranslate(start - left * scale, -pose.height / 2 - top * scale)
         shader.setLocalMatrix(matrix)
         return shader
     }

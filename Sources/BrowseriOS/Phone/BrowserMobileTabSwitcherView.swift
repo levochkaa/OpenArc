@@ -716,7 +716,8 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     private func applyCrop(_ card: Card) {
         card.crop = Card.Crop(
             left: pageInsets.left, right: pageInsets.right, top: pageInsets.top,
-            screenWidth: bounds.width, restingWidth: isGrid ? grid.cardSize.width : cardSize.width,
+            screenWidth: bounds.width, screenHeight: bounds.height,
+            restingWidth: isGrid ? grid.cardSize.width : cardSize.width,
         )
     }
 
@@ -958,6 +959,7 @@ extension BrowserMobileTabSwitcherView {
             var right: CGFloat = 0
             var top: CGFloat = 0
             var screenWidth: CGFloat = 0
+            var screenHeight: CGFloat = 0
             var restingWidth: CGFloat = 0
         }
 
@@ -1289,7 +1291,8 @@ extension BrowserMobileTabSwitcherView {
         /// Pictures fill the card's width from the top. A card taller than the
         /// page, such as one in the tab stack's shape over a landscape page,
         /// shows the page's top at the card's height and loses its sides
-        /// evenly, so no white shows below the picture.
+        /// evenly, so no white shows below the picture. A picture taken before
+        /// the screen turned shows the page's start instead: its middle may be bare.
         private func layoutPicture() {
             // The share of the side insets cut off grows as the card shrinks
             // from the screen's width to its resting width.
@@ -1310,7 +1313,11 @@ extension BrowserMobileTabSwitcherView {
             } else if let picture, picture.size.width > 0 {
                 let pageWidth = crop.screenWidth > 0 ? crop.screenWidth : bounds.width
                 let pageHeight = pageWidth * picture.size.height / picture.size.width
-                let (scale, x) = fill(visibleWidth: pageWidth - left - right, height: pageHeight - top)
+                let isTurned = (picture.size.width > picture.size.height) != (crop.screenWidth > crop.screenHeight)
+                // The bars were elsewhere when it was taken: nothing is cut off.
+                let (left, right, top) = isTurned ? (0, 0, 0) : (left, right, top)
+                let (scale, middle) = fill(visibleWidth: pageWidth - left - right, height: pageHeight - top)
+                let x = isTurned ? 0 : middle
                 imageView.frame = CGRect(
                     x: x - left * scale, y: -top * scale, width: pageWidth * scale, height: pageHeight * scale,
                 )

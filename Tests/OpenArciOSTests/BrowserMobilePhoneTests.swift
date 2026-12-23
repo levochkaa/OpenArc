@@ -368,6 +368,21 @@ import UIKit
     #expect(white.isEmpty, "No white shows below the picture")
 }
 
+@MainActor @Test func mobileSwitcherCardShowsTheStartOfAPageTakenBeforeTheTurn() throws {
+    let switcher = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+    switcher.pageInsets.top = 62
+    let entry = BrowserMobileTabSwitcherView.Entry(id: "0", title: "", urlString: "")
+    switcher.setEntries([entry], focus: 0)
+    let page = UIGraphicsImageRenderer(size: CGSize(width: 874, height: 402)).image { _ in }
+    switcher.setPicture(page, for: entry.id)
+    let card = try #require(switcher.card(for: entry.id))
+    card.layoutIfNeeded()
+    func views(_ view: UIView) -> [UIView] { view.subviews + view.subviews.flatMap(views) }
+    let picture = try #require(views(card).compactMap { $0 as? UIImageView }.first { $0.image === page })
+    #expect(abs(picture.frame.minX) < 0.001 && abs(picture.frame.minY) < 0.001, "The page's corner is the card's")
+    #expect(picture.frame.maxX > card.bounds.width && picture.frame.maxY > card.bounds.height - 0.001)
+}
+
 @MainActor @Test func mobileSwitcherCardsBunchOlderTabsLeftAndSpaceTheNewestOut() {
     let switcher = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
     switcher.pageInsets.top = 62
