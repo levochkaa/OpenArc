@@ -145,7 +145,15 @@ class PageScripts(private val reportsColors: Boolean = true, private val read: (
   window.addEventListener("load", schedule);
   document.addEventListener("visibilitychange", schedule);
   document.addEventListener("transitionend", schedule, true);
-  window.addEventListener("pageshow", () => { last = ""; schedule(); });
+  window.addEventListener("pageshow", event => {
+    // The engine kept the page as it was left; the browser takes it for the page as it came.
+    if (event.persisted) {
+      window.__openArcPageTools.restoreText();
+      window.__openArcPageTools.exitReader();
+    }
+    last = "";
+    schedule();
+  });
   observe();
   const playing = new Set();
   function sound(event) {
