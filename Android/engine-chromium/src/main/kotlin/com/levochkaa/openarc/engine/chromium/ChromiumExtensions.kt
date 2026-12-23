@@ -260,7 +260,9 @@ class ChromiumExtensions internal constructor(private val engine: ChromiumEngine
 
     override fun actions(pageId: String): List<EngineExtensionAction> {
         val (toolbar, page) = toolbar(pageId) ?: return emptyList()
-        return toolbar.actions(page)
+        // The window's toolbar has the buttons of every extension, for a private tab too.
+        val allowed = installed.value.filter { it.isAllowedInPrivate }.map { it.id }
+        return toolbar.actions(page).filter { !page.isPrivate || it.extensionId in allowed }
     }
 
     override fun perform(extensionId: String, pageId: String, showPopup: (EngineExtensionPopup) -> Unit) {
