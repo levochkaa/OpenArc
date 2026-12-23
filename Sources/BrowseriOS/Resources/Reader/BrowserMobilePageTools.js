@@ -190,14 +190,14 @@
 
   let probe = null;
 
-  /// [r, g, b] of an opaque CSS color, or null.
-  function opaqueRGB(value) {
+  /// [r, g, b, alpha] of a CSS color, or null for one that shows nothing.
+  function visibleRGBA(value) {
     if (!value || value === "transparent") return null;
     const match = value.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/);
     if (match) {
       let alpha = match[4] === undefined ? 1 : parseFloat(match[4]);
       if (match[4] && match[4].endsWith("%")) alpha /= 100;
-      return alpha >= 0.99 ? [+match[1], +match[2], +match[3]].map(Math.round) : null;
+      return alpha > 0 ? [+match[1], +match[2], +match[3]].map(Math.round).concat(alpha) : null;
     }
     // color(), oklch() and the like: let a canvas turn them into sRGB.
     try {
@@ -206,7 +206,7 @@
       probe.fillStyle = value;
       probe.fillRect(0, 0, 1, 1);
       const data = probe.getImageData(0, 0, 1, 1).data;
-      return data[3] >= 252 ? [data[0], data[1], data[2]] : null;
+      return data[3] > 0 ? [data[0], data[1], data[2], data[3] / 255] : null;
     } catch (e) {
       return null;
     }
@@ -221,19 +221,42 @@
     return false;
   }
 
-  /// The color right under the status bar when the first opaque layer
+  /// A pinned header's color without its transparency: WebKit's own rule for
+  /// the color it extends over the area above the page. A nearly opaque color
+  /// turns solid, a fainter one is laid over the page's background.
+  function solidRGB(color) {
+    const alpha = color[3];
+    if (alpha >= 0.75) return color.slice(0, 3);
+    for (const element of [document.body, document.documentElement]) {
+      const page = element && visibleRGBA(getComputedStyle(element).backgroundColor);
+      if (page && page[3] >= 0.99) {
+        return [0, 1, 2].map((index) => Math.round(color[index] * alpha + page[index] * (1 - alpha)));
+      }
+    }
+    return null;
+  }
+
+  /// The color right under the status bar when the first layer with a color
   /// across the page's top edge belongs to a fixed or sticky element.
   function topColor() {
     const width = window.innerWidth;
     if (!width || !document.elementsFromPoint) return null;
     for (const element of document.elementsFromPoint(width / 2, 1)) {
       if (element === document.body || element === document.documentElement) return null;
-      const color = opaqueRGB(getComputedStyle(element).backgroundColor);
+      const color = visibleRGBA(getComputedStyle(element).backgroundColor);
       if (!color) continue;
       const rect = element.getBoundingClientRect();
       // A logo or button covers only part of the edge.
       if (rect.left > width * 0.05 || rect.right < width * 0.95) continue;
-      return isPinned(element) ? color : null;
+      const pinned = isPinned(element);
+      if (color[3] < 0.99) {
+        // A layer dimming the whole page leaves the header under it to decide.
+        if (!pinned || rect.height >= window.innerHeight * 0.9) continue;
+        const solid = solidRGB(color);
+        if (solid) return solid;
+        continue;
+      }
+      return pinned ? color.slice(0, 3) : null;
     }
     return null;
   }

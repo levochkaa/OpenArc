@@ -811,6 +811,33 @@ private func barHidden(
     #expect(blur.isHidden && !band.pageUnderClock)
 }
 
+@MainActor @Test func mobileStatusBandStaysSolidOverAPinnedHeader() throws {
+    let band = BrowserMobileStatusBand(frame: CGRect(x: 0, y: 0, width: 820, height: 32))
+    let blur = try #require(band.subviews.compactMap { $0 as? UIVisualEffectView }.first)
+    let gap = try #require(band.subviews.first)
+    band.isPinned = true
+    band.setScrollDistance(600)
+    #expect(blur.isHidden && gap.frame == band.bounds && !band.pageUnderClock)
+    band.isPinned = false
+    #expect(!blur.isHidden && gap.frame.isEmpty, "Without the header the page shows under the clock at once")
+}
+
+@MainActor @Test func mobileStatusBandHoldsItsBlurAfterTheAppComesBack() throws {
+    let scene = try #require(UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    let band = BrowserMobileStatusBand(frame: CGRect(x: 0, y: 0, width: 820, height: 32))
+    window.addSubview(band)
+    band.setScrollDistance(600)
+    let held = try #require(band.animator).fractionComplete
+    #expect(held < 0.2)
+    // The system runs the held animation out while the app is away.
+    band.animator?.fractionComplete = 1
+    NotificationCenter.default.post(name: UIScene.willEnterForegroundNotification, object: nil)
+    #expect(band.animator?.fractionComplete == held)
+    band.removeFromSuperview()
+    #expect(band.animator == nil)
+}
+
 // MARK: - Pull to refresh
 
 @MainActor @Test func pullToRefreshRingFillsBetweenItsStartAndTheReloadThreshold() {

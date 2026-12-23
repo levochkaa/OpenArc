@@ -395,6 +395,14 @@ import WebKit
         let unpinned = try #require(recorder.states["one"])
         #expect(unpinned.topColor == nil, "A header that scrolls away is not pinned")
         #expect(unpinned.statusColor.map(rgb) == [64, 64, 64])
+
+        for (path, title, expected) in [("translucent", "Translucent", 0), ("faint", "Faint", 153)] {
+            try engine.navigate(id: "one", url: fixture.url(path: path))
+            #expect(await eventually {
+                recorder.finished("one", title: title)
+                    && recorder.states["one"]?.topColor.map(rgb) == [expected, expected, expected]
+            }, "A translucent header's color, solid or over the white page")
+        }
     }
 
     /// Pulled down past its top for pull to refresh, and loaded again, a
@@ -908,12 +916,12 @@ private let fullscreenProbe = "String(!!document.fullscreenEnabled) + ' ' + Stri
 
 /// A black header over a white page whose theme-color is gray; `position`
 /// pins it to the top edge or lets it scroll.
-private func headerPageHTML(title: String, position: String) -> String {
+private func headerPageHTML(title: String, position: String, color: String = "#000") -> String {
     """
     <html><head><title>\(title)</title><meta name="viewport" content="width=device-width">
     <meta name="theme-color" content="#404040"><style>
     body { margin: 55px 0 0; background: #fff; }
-    header { position: \(position); top: 0; left: 0; right: 0; height: 55px; background: #000; }
+    header { position: \(position); top: 0; left: 0; right: 0; height: 55px; background: \(color); }
     header a { display: inline-block; margin: 10px; padding: 8px; background: #c33; color: #fff; }
     </style></head><body><header><a href="/first">Logo</a></header><p>Page</p></body></html>
     """
@@ -991,6 +999,10 @@ private let mobileArticleHTML = """
                         case "/article": mobileArticleHTML
                         case "/light": lightPageHTML
                         case "/pinned": headerPageHTML(title: "Pinned", position: "fixed")
+                        case "/translucent":
+                            headerPageHTML(title: "Translucent", position: "fixed", color: "rgba(0, 0, 0, 0.9)")
+                        case "/faint":
+                            headerPageHTML(title: "Faint", position: "fixed", color: "rgba(0, 0, 0, 0.4)")
                         case "/unpinned": headerPageHTML(title: "Unpinned", position: "absolute")
                         default: "<html><head><title>\(title)</title></head><body>\(title)<a id='next' href='/second'>Next</a></body></html>"
                         }

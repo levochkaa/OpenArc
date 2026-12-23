@@ -90,7 +90,9 @@ enum BrowserMobileBackdrop {
 
 // MARK: - BrowserMobileStatusBand
 
-/// The page's chosen color at the top, giving way to the page itself as it scrolls under the clock.
+/// The page's chosen color at the top, giving way to the page itself as it
+/// scrolls under the clock. Over a header the page pins to its top edge the
+/// color stays solid, as Safari keeps it.
 final class BrowserMobileStatusBand: UIView {
     private final class Fade: UIView {
         override static var layerClass: AnyClass { CAGradientLayer.self }
@@ -105,9 +107,16 @@ final class BrowserMobileStatusBand: UIView {
         @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
     }
 
+    /// The page pins a header right under the band.
+    var isPinned = false {
+        didSet { if isPinned != oldValue { update() } }
+    }
+
+    private(set) var animator: UIViewPropertyAnimator?
+
     private let gap = UIView()
     private let blur = UIVisualEffectView()
-    private var animator: UIViewPropertyAnimator?
+    private var scrollDistance: CGFloat = 0
 
     var pageUnderClock: Bool { bounds.height > 0 && gap.frame.maxY < bounds.midY }
 
@@ -118,6 +127,9 @@ final class BrowserMobileStatusBand: UIView {
         blur.isHidden = true
         addSubview(gap)
         addSubview(blur)
+        for name in [UIScene.didEnterBackgroundNotification, UIScene.willEnterForegroundNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(restoreBlur), name: name, object: nil)
+        }
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -129,6 +141,12 @@ final class BrowserMobileStatusBand: UIView {
         blur.mask = Fade(frame: bounds)
     }
 
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        // A paused animator must not outlive its run.
+        if window == nil { releaseBlur() } else { restoreBlur() }
+    }
+
     func setColor(_ color: UIColor) {
         gap.backgroundColor = color
     }
@@ -136,25 +154,42 @@ final class BrowserMobileStatusBand: UIView {
     /// Only fill the exposed inset. Once the page reaches the clock its own
     /// pixels supply the color, even on a site with a contrasting theme-color.
     func setScrollDistance(_ distance: CGFloat) {
-        let height = max(0, bounds.height - max(0, distance))
+        scrollDistance = distance
+        update()
+    }
+
+    private func update() {
+        let height = isPinned ? bounds.height : max(0, bounds.height - max(0, scrollDistance))
         let frame = CGRect(x: 0, y: 0, width: bounds.width, height: height)
         if gap.frame != frame { gap.frame = frame }
-        let atTop = height == bounds.height
-        guard blur.isHidden != atTop else { return }
-        blur.isHidden = atTop
-        if blur.isHidden {
-            animator?.stopAnimation(true)
-            animator = nil
-            blur.effect = nil
-        } else {
-            // The dark material dims even saturated colors. Use the same small
-            // fraction of the light blur in both appearances, without a tint layer.
-            let animator = UIViewPropertyAnimator(duration: 1, curve: .linear) { [blur] in
-                blur.effect = UIBlurEffect(style: .systemUltraThinMaterialLight)
-            }
-            animator.fractionComplete = 0.12
-            self.animator = animator
+        let covered = height == bounds.height
+        guard blur.isHidden != covered else { return }
+        blur.isHidden = covered
+        if covered { releaseBlur() } else { restoreBlur() }
+    }
+
+    /// Holds a small fraction of the light blur in both appearances, without a
+    /// tint layer: the dark material dims even saturated colors.
+    private func holdBlur() {
+        releaseBlur()
+        let animator = UIViewPropertyAnimator(duration: 1, curve: .linear) { [blur] in
+            blur.effect = UIBlurEffect(style: .systemUltraThinMaterialLight)
         }
+        animator.pausesOnCompletion = true
+        animator.fractionComplete = 0.12
+        self.animator = animator
+    }
+
+    private func releaseBlur() {
+        animator?.stopAnimation(true)
+        animator = nil
+        blur.effect = nil
+    }
+
+    /// The system runs a held animation to its end when the app leaves the
+    /// screen, which leaves the whole light material over the page.
+    @objc private func restoreBlur() {
+        if !blur.isHidden, window != nil { holdBlur() }
     }
 }
 

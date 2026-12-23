@@ -887,6 +887,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private func updateStatusBand() {
         let state = workspace.selectedTab?.state
         statusBand.isHidden = contentView.isHidden
+        statusBand.isPinned = state?.topColor != nil
         updateStatusScroll()
         let sideColor = state?.backgroundColor ?? state?.themeColor
         for band in sideBands {
