@@ -119,6 +119,26 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
     }
 
+    /// Leaves private tabs' pictures out of the tab stack.
+    var hidesPrivateCards = false {
+        didSet {
+            guard hidesPrivateCards != oldValue else { return }
+            if hidesPrivateCards {
+                // They are only in memory, in a cache the system empties as
+                // the app goes to the background.
+                for tab in workspace.tabs where tab.isPrivate {
+                    hiddenPictures[tab.id] = thumbnails.image(for: tab.id)
+                }
+            } else {
+                for tab in workspace.tabs where tab.isPrivate && thumbnails.image(for: tab.id) == nil {
+                    if let picture = hiddenPictures[tab.id] { thumbnails.store(picture, for: tab.id, persist: false) }
+                }
+                hiddenPictures = [:]
+            }
+            updateTabStack()
+        }
+    }
+
     lazy var javaScriptDialogPresenter =
         BrowserMobileJavaScriptDialogPresenter(host: self) { [weak self] id, response in
             self?.workspace.resolveJavaScriptDialog(id: id, response: response)
@@ -187,6 +207,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private let emptyAction = UIButton(type: .system)
     private let loadError = BrowserMobileLoadErrorView()
     private let thumbnails = BrowserMobileTabThumbnails.shared
+    /// Private tabs' pictures while they are out of the tab stack.
+    private var hiddenPictures = [String: UIImage]()
     private let favicons = BrowserMobileFavicons.shared
     private var isBackdropSampleScheduled = false
     /// A tab just switched to: until its page has loaded and drawn for a
@@ -286,6 +308,16 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private var translationService: AnyObject?
     /// The translation filling in a tab, if one is.
     private var translationRun: (id: UUID, tabID: String)?
+
+    /// What of the window the app switcher must not show.
+    var privacyContent: BrowserMobilePrivacyCover.Content {
+        let tabs = workspace.tabs
+        let isPrivate = { (id: String?) in tabs.contains { $0.id == id && $0.isPrivate } }
+        if isPrivate(workspace.selectedTabID) || mode == .search && searchPanel.isIncognito { return .privateTabs }
+        if switcher != nil, tabs.contains(where: \.isPrivate) { return .privateTabs }
+        if let swipe, isPrivate(swipe.fromID) || isPrivate(swipe.toID) { return .privateTabs }
+        return tabs.contains(where: \.isPrivate) ? .privateCards : .regular
+    }
 
     @available(iOS 18,*) private var translator: BrowserMobilePageTranslator {
         if let existing = translationService as? BrowserMobilePageTranslator { return existing }
@@ -1010,10 +1042,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let width = max(view.bounds.width, 1)
         bar.tabStack.sideCrop = (pageSafeArea.left / width, pageSafeArea.right / width)
         bar.tabStack.topCrop = pageSafeArea.top / width
-        bar.tabStack.setImages(
-            front: front.flatMap { thumbnails.image(for: $0.id) },
-            back: back.flatMap { thumbnails.image(for: $0.id) },
-        )
+        let picture = { (tab: BrowserMobileTab?) -> UIImage? in
+            guard let tab, !(self.hidesPrivateCards && tab.isPrivate) else { return nil }
+            return self.thumbnails.image(for: tab.id)
+        }
+        bar.tabStack.setImages(front: picture(front), back: picture(back))
         bar.tabStack.accessibilityValue = String(entries.count)
     }
 

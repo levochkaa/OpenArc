@@ -14,6 +14,7 @@ final class BrowserSceneDelegate: UIResponder, UIWindowSceneDelegate {
     private weak var connectionScene: UIWindowScene?
     /// Links handed over while the scene's workspace is still connecting.
     private var pendingLinks = [URL]()
+    private var privacyCover: BrowserMobilePrivacyCover?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
@@ -26,6 +27,7 @@ final class BrowserSceneDelegate: UIResponder, UIWindowSceneDelegate {
             BrowserMobileSceneSessions.shared.disconnect(connection)
         }
         connection = nil
+        privacyCover = nil
         window = nil
         connectionScene = windowScene
         connectionTask = Task { [weak self] in
@@ -39,8 +41,14 @@ final class BrowserSceneDelegate: UIResponder, UIWindowSceneDelegate {
             self.connection = connection
             let window = UIWindow(windowScene: windowScene)
             // iPhone, iPhone Duo and iPad share one browser that takes its geometry from the window.
-            window.rootViewController = BrowserMobilePhoneViewController(
+            let browser = BrowserMobilePhoneViewController(
                 workspace: connection.workspace, contentView: connection.contentView,
+            )
+            window.rootViewController = browser
+            privacyCover = BrowserMobilePrivacyCover(
+                scene: windowScene,
+                content: { [weak browser] in browser?.privacyContent ?? .regular },
+                hidePrivateCards: { [weak browser] in browser?.hidesPrivateCards = $0 },
             )
             self.window = window
             window.makeKeyAndVisible()
@@ -90,17 +98,20 @@ final class BrowserSceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneDidBecomeActive(_ scene: UIScene) {
         guard connectionScene === scene, let connection else { return }
+        privacyCover?.sceneDidBecomeActive()
         BrowserMobileReview().recordActiveDay()
         BrowserMobileSceneSessions.shared.setActive(true, for: connection)
     }
 
     func sceneWillResignActive(_ scene: UIScene) {
         guard connectionScene === scene, let connection else { return }
+        privacyCover?.sceneWillResignActive()
         BrowserMobileSceneSessions.shared.setActive(false, for: connection)
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {
         guard connectionScene === scene, let connection else { return }
+        privacyCover?.sceneDidEnterBackground()
         BrowserMobileSceneSessions.shared.setActive(false, for: connection)
         BrowserMobileSceneSessions.shared.flush(connection)
     }
@@ -115,6 +126,7 @@ final class BrowserSceneDelegate: UIResponder, UIWindowSceneDelegate {
         connection = nil
         connectionScene = nil
         pendingLinks = []
+        privacyCover = nil
         window = nil
     }
 
