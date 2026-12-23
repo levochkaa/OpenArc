@@ -25,6 +25,7 @@
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/page.h"
 #include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/weak_document_ptr.h"
 #include "content/public/browser/web_contents.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
 #include "net/url_request/referrer_policy.h"
@@ -170,8 +171,8 @@ static void JNI_PageBridge_ShowVideoAlone(JNIEnv* env, content::WebContents* web
     return;
   }
   // The video of a player that plays may be in any frame. The script leaves alone what a page has in fullscreen itself.
-  static constexpr char16_t kEnter[] = uR"((() => {
-    if (document.fullscreenElement) return;
+  static constexpr char16_t kFind[] = uR"((() => {
+    if (document.fullscreenElement) return false;
     let best = null, size = 0;
     const look = root => {
       for (const element of root.querySelectorAll('*')) {
@@ -182,9 +183,11 @@ static void JNI_PageBridge_ShowVideoAlone(JNIEnv* env, content::WebContents* web
       }
     };
     look(document);
-    if (!best) return;
     globalThis.openArcAlone = best;
-    best.requestFullscreen({navigationUI: 'hide'}).catch(() => { globalThis.openArcAlone = null; });
+    return !!best;
+  })())";
+  static constexpr char16_t kEnter[] = uR"((() => {
+    globalThis.openArcAlone?.requestFullscreen({navigationUI: 'hide'}).catch(() => { globalThis.openArcAlone = null; });
   })())";
   static constexpr char16_t kLeave[] = uR"((() => {
     const alone = globalThis.openArcAlone;
@@ -195,11 +198,24 @@ static void JNI_PageBridge_ShowVideoAlone(JNIEnv* env, content::WebContents* web
     if (!frame->IsRenderFrameLive() || !frame->IsActive()) {
       return;
     }
-    if (is_alone) {
-      // Fullscreen needs a person's action, and leaving the app is one.
-      frame->NotifyUserActivation(blink::mojom::UserActivationNotificationType::kInteraction);
+    if (!is_alone) {
+      frame->ExecuteJavaScriptInIsolatedWorld(kLeave, base::NullCallback(), kWorld);
+      return;
     }
-    frame->ExecuteJavaScriptInIsolatedWorld(is_alone ? kEnter : kLeave, base::NullCallback(), kWorld);
+    frame->ExecuteJavaScriptInIsolatedWorld(
+        kFind,
+        base::BindOnce(
+            [](content::WeakDocumentPtr document, base::Value found) {
+              content::RenderFrameHost* frame = document.AsRenderFrameHostIfValid();
+              if (!frame || !found.is_bool() || !found.GetBool()) {
+                return;
+              }
+              // Fullscreen needs a person's action, and leaving the app is one: for the frame with the video alone.
+              frame->NotifyUserActivation(blink::mojom::UserActivationNotificationType::kInteraction);
+              frame->ExecuteJavaScriptInIsolatedWorld(kEnter, base::NullCallback(), kWorld);
+            },
+            frame->GetWeakDocumentPtr()),
+        kWorld);
   });
 }
 

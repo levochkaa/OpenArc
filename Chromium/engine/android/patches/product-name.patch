@@ -1,7 +1,7 @@
 diff --git a/tools/grit/grit/node/message.py b/tools/grit/grit/node/message.py
 --- a/tools/grit/grit/node/message.py
 +++ b/tools/grit/grit/node/message.py
-@@ -14,6 +14,11 @@
+@@ -14,6 +14,16 @@
  from grit import util
  
  
@@ -9,16 +9,23 @@ diff --git a/tools/grit/grit/node/message.py b/tools/grit/grit/node/message.py
 +# and what it is licensed under stay as they are.
 +_CHROMIUM_NAME = re.compile(r'Chromium(?![A-Za-z]|\s(?:OS|Authors|Projects?)\b)')
 +_CHROMIUM_CREDIT = re.compile(r'COPYRIGHT|COMPANY_NAME|LICENSE|CREDITS')
++# Chrome for Android says Chrome in both brandings. Where the English text means
++# one of Google's own things, no language loses the name.
++_CHROME_NAME = re.compile(r'(?<![A-Za-z:/])Chrome(?![A-Za-z:/])')
++_NOT_THE_BROWSER = re.compile(
++  r'Web Store|Google Chrome|Gemini|Chrome ?(?:OS|Enterprise|Root|Sync|Apps?\b|Browser Cloud|Remote|Dino)')
 +
  # Matches exactly three dots ending a line or followed by whitespace.
  _ELLIPSIS_PATTERN = re.compile(r'(?<!\.)\.\.\.(?=$|\s)')
  _ELLIPSIS_SYMBOL = '\u2026'  # Ellipsis
-@@ -291,6 +296,8 @@
+@@ -291,6 +301,10 @@
        msg = _ELLIPSIS_PATTERN.sub(_ELLIPSIS_SYMBOL, msg)
      # Always remove all byte order marks (\uFEFF) https://crbug.com/1033305
      msg = msg.replace('\ufeff', '')
 +    if not _CHROMIUM_CREDIT.search(self.attrs.get('name', '')):
 +      msg = _CHROMIUM_NAME.sub('OpenArc', msg)
++      if not _NOT_THE_BROWSER.search(self.clique.GetMessage().GetRealContent()):
++        msg = _CHROME_NAME.sub('OpenArc', msg)
      return msg.replace('[GRITLANGCODE]', lang)
  
    def NameOrOffset(self):
