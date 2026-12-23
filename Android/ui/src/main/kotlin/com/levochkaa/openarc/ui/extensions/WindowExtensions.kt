@@ -125,7 +125,7 @@ internal class WindowExtensions(
         val window = anchor.context.window
         // A phone on its side is wide and too low for a card over the bar.
         if (!window.isWide || window.height < activity.dp(480)) {
-            val sheet = Sheet.show(activity, screen, detent = 0.55f, onDismiss = onDismiss)
+            val sheet = Sheet.show(activity, screen, detent = { 0.55f }, onDismiss = onDismiss)
             return { onEnd -> sheet.dismiss(onEnd) }
         }
         val popover = Popover(activity, anchor, screen.title, screen.view, width, height, isFixed, onDismiss).show()

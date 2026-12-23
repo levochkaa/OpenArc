@@ -16,6 +16,7 @@ import com.levochkaa.openarc.data.Sidebar
 import com.levochkaa.openarc.data.SidebarRow
 import com.levochkaa.openarc.data.Space
 import com.levochkaa.openarc.data.WorkspaceState
+import com.levochkaa.openarc.ui.kit.centered
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.kit.Alert
@@ -100,7 +101,7 @@ class SpacesScreen(base: Context, private val shell: Shell) : Screen(base.withNi
             context.getString(R.string.sign_in_to_sync_spaces_from_your_mac_or_choose_new_space_from_the_spaces),
         ) { it.secondaryLabel }
         for ((label, gap) in listOf(title to 12, hint to 6)) {
-            label.gravity = Gravity.CENTER
+            label.centered()
             addView(label, linear().apply { topMargin = dp(gap) })
         }
         isVisible = false

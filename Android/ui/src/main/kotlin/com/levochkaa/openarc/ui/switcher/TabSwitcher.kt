@@ -22,8 +22,6 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.graphics.withSave
 import androidx.core.view.ViewCompat
 import androidx.lifecycle.lifecycleScope
-import androidx.window.layout.FoldingFeature
-import androidx.window.layout.WindowInfoTracker
 import com.levochkaa.openarc.data.Tab
 import com.levochkaa.openarc.data.WorkspaceState
 import com.levochkaa.openarc.ui.R
@@ -92,7 +90,6 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     internal var grid = TabGrid(1f, 1f, androidx.core.graphics.Insets.NONE, 0, 1f, false)
         private set
     private var edges = WindowEdges()
-    private var hinge: Rect? = null
     private val scroll = Scroll(::scrolled)
 
     /** The row's card in the middle, fractional while it moves. */
@@ -434,7 +431,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     private fun measureCards() {
         if (width == 0) return
         row = TabRow(width.toFloat(), height.toFloat(), edges.bars.top.toFloat(), tabs.size, density)
-        grid = TabGrid(width.toFloat(), height.toFloat(), edges.bars, tabs.size, density, isFoldable, painter.extraCaption, hinge)
+        grid = TabGrid(width.toFloat(), height.toFloat(), edges.bars, tabs.size, density, isFoldable, painter.extraCaption, edges.spine)
         painter.pageWidth = width.toFloat()
         painter.pageHeight = height.toFloat()
         painter.cropLeft = edges.bars.left.toFloat()
@@ -1301,7 +1298,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         context.window.onEdges(this) {
-            if (it.bars == edges.bars) return@onEdges
+            if (it.bars == edges.bars && it.fold == edges.fold) return@onEdges
             edges = it
             relayout()
         }
@@ -1317,16 +1314,6 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
             },
             scope.launch { thumbnails.changes.collect { changed() } },
             scope.launch { favicons.changes.collect { changed() } },
-            scope.launch {
-                WindowInfoTracker.getOrCreate(context).windowLayoutInfo(context.activity).collect { info ->
-                    val fold = info.displayFeatures.filterIsInstance<FoldingFeature>()
-                        .firstOrNull { it.isSeparating && it.orientation == FoldingFeature.Orientation.VERTICAL }?.bounds
-                    if (fold != hinge) {
-                        hinge = fold
-                        relayout()
-                    }
-                }
-            },
         )
     }
 

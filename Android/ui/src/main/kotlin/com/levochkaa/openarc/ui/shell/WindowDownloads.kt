@@ -6,6 +6,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.downloads.Download
+import com.levochkaa.openarc.ui.kit.breakable
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.ShellScreen
 import com.levochkaa.openarc.ui.kit.Alert
@@ -46,7 +47,7 @@ internal class WindowDownloads(private val window: BrowserWindow) {
     private fun ask(download: Download, answer: (Boolean) -> Unit) {
         Alert(
             activity,
-            title = activity.getString(R.string.downloads_confirm_title, download.fileName),
+            title = activity.getString(R.string.downloads_confirm_title, breakable(download.fileName)),
             message = download.host?.let { activity.getString(R.string.downloads_confirm_source, it) },
             actions = listOf(
                 AlertAction(activity.getString(R.string.cancel), AlertAction.Role.CANCEL) { answer(false) },
@@ -72,6 +73,11 @@ internal class WindowDownloads(private val window: BrowserWindow) {
         // It rises out from under the bar once the question has gone.
         drop.snapTo(1f)
         toasts.postDelayed({ drop.animateTo(0f, Spring(0.16f), threshold = 0.002f) }, 100)
+    }
+
+    fun place(shift: Float) {
+        toasts.translationX = shift
+        toasts.requestLayout()
     }
 
     /** Twenty dp above the bar; only over the page. */

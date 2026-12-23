@@ -399,7 +399,7 @@ class FakePageEngine(private val context: Context) : PageEngine {
 
     override fun iconUrls(id: String, completion: (List<String>) -> Unit) = completion(emptyList())
 
-    override fun setInsets(insets: PageInsets) {}
+    override fun setInsets(insets: PageInsets) = view.setPadding(insets.left, 0, insets.right, 0)
 
     override fun setInsetRange(minimum: PageInsets, maximum: PageInsets) {}
 

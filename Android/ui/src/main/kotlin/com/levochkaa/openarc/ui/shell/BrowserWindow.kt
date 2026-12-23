@@ -23,7 +23,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
 import androidx.window.layout.FoldingFeature
-import androidx.window.layout.WindowInfoTracker
 import com.levochkaa.openarc.data.Tab
 import com.levochkaa.openarc.data.Workspace
 import com.levochkaa.openarc.data.WorkspaceState
@@ -65,12 +64,12 @@ import com.levochkaa.openarc.ui.spaces.SpacesScreen
 import com.levochkaa.openarc.ui.switcher.AppBackdrop
 import com.levochkaa.openarc.ui.tips.Tips
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -82,9 +81,8 @@ class BrowserWindow(
     internal val activity: ComponentActivity,
     override val services: Services,
     override val workspace: Workspace,
-    /** The fold that parts the window in two while the device stands half open. */
-    private val folds: Flow<FoldingFeature?> = WindowInfoTracker.getOrCreate(activity).windowLayoutInfo(activity)
-        .map { info -> info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull { it.isSeparating } },
+    /** Stands in for the device's own fold. */
+    folds: Flow<FoldingFeature?>? = null,
 ) : Shell {
     internal enum class Mode { BROWSING, SEARCH, PAGE_MENU, SWITCHER }
 
@@ -168,7 +166,7 @@ class BrowserWindow(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
-        view = WindowView(activity)
+        view = if (folds == null) WindowView(activity) else WindowView(activity, folds)
         backdrop = View(activity).apply { background = AppBackdrop() }
         behind = CardLayer(activity)
         shade = black()
@@ -308,12 +306,6 @@ class BrowserWindow(
         }
         scope.launch(Dispatchers.Main) { services.settings.desktopUnfolded.flow.collect { chooseSites() } }
         scope.launch(Dispatchers.Main) { services.settings.fullWidth.flow.collect { edgesChanged(view.edges) } }
-        scope.launch(Dispatchers.Main) {
-            folds.collect {
-                fold = it
-                placeAroundFold()
-            }
-        }
         activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
@@ -552,7 +544,6 @@ class BrowserWindow(
 
     // Layout
 
-    private var fold: FoldingFeature? = null
     private val isFoldable = activity.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
 
     /** The page reaches under the system's bars, by the person's choice on a foldable. */
@@ -614,17 +605,19 @@ class BrowserWindow(
 
     /** On a half-open device what stands in the middle keeps to the half before the fold, and New Tab off it. */
     private fun placeAroundFold() {
-        val bounds = fold?.bounds
-        val isBook = bounds != null && fold?.orientation == FoldingFeature.Orientation.VERTICAL
-        val isTable = bounds != null && !isBook
-        bar.hinge = if (isBook) bounds.left..bounds.right else null
-        val bars = view.edges.bars
-        val right = if (isBook) max(view.width - bounds.left, bars.right) else bars.right
-        val bottom = if (isTable) max(view.height - bounds.top, barHeight) else barHeight
-        val page = pageInsets(view.edges)
-        stage.setInsets(page.left, page.top, page.right, Rect(bars.left, bars.top, right, bottom))
-        val middle = if (isBook) bounds.left / 2f else view.width / 2f
-        logo.place(middle, if (isTable) bounds.top / 2f else view.height / 2f)
+        val edges = view.edges
+        val bars = edges.bars
+        val lying = edges.fold.takeIf { edges.spine == null }
+        bar.hinge = edges.spine?.run { left..right }
+        val shift = edges.columnShift(view.width)
+        downloads.place(shift)
+        extensions.storeButton.translationX = shift
+        val end = edges.columnEnd(view.width)
+        val bottom = if (lying != null) max(view.height - lying.top, barHeight) else barHeight
+        val page = pageInsets(edges)
+        stage.setInsets(page.left, page.top, page.right, Rect(bars.left, bars.top, view.width - end, bottom))
+        val middle = if (edges.spine != null) end / 2f else view.width / 2f
+        logo.place(middle, if (lying != null) lying.top / 2f else view.height / 2f)
     }
 
     private fun setFullscreen(isOn: Boolean) {
@@ -820,11 +813,14 @@ class BrowserWindow(
         val new = ToastView(activity, text, symbol, action)
         toast = new
         val top = panels.top ?: barTop
+        val shift = view.edges.columnShift(view.width)
         view.top.addView(new, frame(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             bottomMargin = (view.height - top + activity.dp(24.5f)).roundToInt().coerceAtMost(max(view.height - activity.dp(120), 0))
-            leftMargin = activity.dp(16)
+            // Of the same width on both sides, as the window's own middle is the start.
+            leftMargin = activity.dp(16) + abs(shift).roundToInt()
             rightMargin = leftMargin
         })
+        new.translationX = shift
     }
 
     override fun share(url: String, title: String?, anchor: View?) = menus.share(url, title)

@@ -2,7 +2,9 @@ package com.levochkaa.openarc.ui.kit
 
 import android.content.Context
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Typeface
+import android.os.Build
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.View
@@ -52,13 +54,27 @@ val Context.isNight: Boolean
     get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
 /** A context whose views are dark, or light, whatever the system is. */
-fun Context.withNight(isNight: Boolean): Context = ContextThemeWrapper(this, 0).apply {
+fun Context.withNight(isNight: Boolean): Context = NightContext(this).apply {
     applyOverrideConfiguration(
         Configuration().apply {
             fontScale = 0f
             uiMode = if (isNight) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
         },
     )
+}
+
+private class NightContext(context: Context) : ContextThemeWrapper(context, 0) {
+    /** Before Android 13 the app sets its language on the activity's resources, which these do not follow. */
+    override fun getResources(): Resources {
+        val own = super.getResources()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return own
+        val locales = baseContext.resources.configuration.locales
+        if (own.configuration.locales != locales) {
+            @Suppress("DEPRECATION") // As the activity's own are changed.
+            own.updateConfiguration(Configuration(own.configuration).apply { setLocales(locales) }, own.displayMetrics)
+        }
+        return own
+    }
 }
 
 /**

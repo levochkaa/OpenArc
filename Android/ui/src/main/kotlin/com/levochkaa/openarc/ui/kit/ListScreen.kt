@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
+import android.text.Layout
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -29,6 +30,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.levochkaa.openarc.ui.R
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.min
 
 /** One row of a [ListScreen]. Rows with the same [id] are the same row across [ListScreen.reload]. */
@@ -178,7 +180,7 @@ class GroupedList(context: Context) : FrameLayout(context) {
     private val adapter = Adapter()
     private val swipes = ItemTouchHelper(Swipe())
     private val empty = context.text(TextStyle.BODY) { it.secondaryLabel }.apply {
-        gravity = Gravity.CENTER
+        centered()
         padding(dp(32), dp(32))
         isVisible = false
     }
@@ -196,6 +198,7 @@ class GroupedList(context: Context) : FrameLayout(context) {
     init {
         addView(recycler, frame())
         addView(empty, frame())
+        recycler.addItemDecoration(Gaps())
         swipes.attachToRecyclerView(recycler)
         themed { adapter.refresh() }
     }
@@ -283,6 +286,23 @@ class GroupedList(context: Context) : FrameLayout(context) {
             // Rows hold closures, so a row that stays is bound again rather than compared.
             override fun areContentsTheSame(before: Int, after: Int) = old[before] !is Entry.Cell && old[before] == new[after]
         }).dispatchUpdatesTo(adapter)
+    }
+
+    /** Fills what opens between two rows of a group while the ones below move to a new place. */
+    private inner class Gaps : RecyclerView.ItemDecoration() {
+        private val fill = Paint()
+
+        override fun onDraw(canvas: Canvas, list: RecyclerView, state: RecyclerView.State) {
+            if (list.itemAnimator?.isRunning != true) return
+            fill.color = Palette.of(context).groupedRow
+            for (index in 1 until list.childCount) {
+                val row = list.getChildAt(index)
+                val above = list.getChildAt(index - 1)
+                if (row !is CellFrame || row.isFirst || row.isPlain || above !is CellFrame) continue
+                // Under the row above too: it may be fading in.
+                canvas.drawRect(dp(16f), above.y + above.height / 2, list.width - dp(16f), row.y + row.height / 2, fill)
+            }
+        }
     }
 
     private inner class Holder(val content: View) : RecyclerView.ViewHolder(content)
@@ -468,7 +488,8 @@ private class SearchBar(context: Context, onChange: (String) -> Unit) : FrameLay
 
 /** A row's rounded place in its group, 16 dp from the list's edges, with the hairline above every row but the first. */
 private open class CellFrame(context: Context) : LinearLayout(context) {
-    private var isFirst = true
+    var isFirst = true
+        private set
     private var isLast = true
     protected var hairlineInset = dp(16)
     private val line = Paint()
@@ -541,7 +562,19 @@ private class ItemCell(context: Context) : CellFrame(context) {
         addView(toggle, linear(WRAP, WRAP).apply { marginEnd = dp(16) })
         addView(accessory, linear(dp(20), dp(20)).apply { marginEnd = dp(12) })
         minimumHeight = dp(48)
-        value.maxWidth = dp(170)
+    }
+
+    /** The title comes first: the value gets what a title on one line leaves, and 2/5 of the room beside a long one. */
+    override fun measureChildWithMargins(child: View, widthSpec: Int, usedWidth: Int, heightSpec: Int, usedHeight: Int) {
+        if (child !== value) return super.measureChildWithMargins(child, widthSpec, usedWidth, heightSpec, usedHeight)
+        var room = MeasureSpec.getSize(widthSpec) - paddingLeft - paddingRight - dp(16 + 8 + 8)
+        if (icon.isVisible) room -= icon.layoutParams.width + (icon.layoutParams as LayoutParams).marginStart
+        if (accessory.isVisible) room -= dp(20 + 12)
+        val wanted = ceil(Layout.getDesiredWidth(title.text, title.paint)).toInt()
+        value.measure(
+            MeasureSpec.makeMeasureSpec(maxOf(room - wanted, room * 2 / 5, 0), MeasureSpec.AT_MOST),
+            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+        )
     }
 
     fun bind(row: ListRow.Item) {

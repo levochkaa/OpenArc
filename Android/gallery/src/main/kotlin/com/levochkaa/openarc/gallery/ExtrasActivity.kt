@@ -33,7 +33,7 @@ class ExtrasActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             val workspace = FakeWorkspace.create(this@ExtrasActivity, services.engine, services)
-            val window = BrowserWindow(this@ExtrasActivity, services, workspace)
+            val window = BrowserWindow(this@ExtrasActivity, services, workspace, fakeFolds()).also { cutOut(it.view) }
             setContentView(window.view)
             when (show) {
                 "store" -> workspace.openLink(

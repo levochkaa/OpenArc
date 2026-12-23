@@ -23,6 +23,7 @@ import com.levochkaa.openarc.data.Tab
 import com.levochkaa.openarc.data.ai.AiFailure
 import com.levochkaa.openarc.data.ai.AiPage
 import com.levochkaa.openarc.data.ai.VoiceAssistant
+import com.levochkaa.openarc.ui.kit.centered
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.kit.Curves
@@ -58,7 +59,7 @@ class VoiceAssistantView(context: Context, private val shell: Shell) : FrameLayo
     private val label = TextView(context).apply {
         font(23f, 500)
         setTextColor(0xE6E0C7F0.toInt())
-        gravity = Gravity.CENTER
+        centered()
         text = context.getString(R.string.hi_how_can_i_help)
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
     }
@@ -172,7 +173,7 @@ class VoiceAssistantView(context: Context, private val shell: Shell) : FrameLayo
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         super.onMeasure(widthSpec, heightSpec)
-        val wide = min(measuredWidth - edges.bars.left - edges.bars.right - dp(48), dp(420))
+        val wide = min(edges.columnEnd(measuredWidth) - edges.bars.left - dp(48), dp(420))
         label.measure(exactly(wide), MeasureSpec.makeMeasureSpec(max(0, wordsBottom() - edges.bars.top - dp(16)), MeasureSpec.AT_MOST))
         bars.measure(exactly(dp(181)), exactly(dp(39)))
         glow.measure(exactly(measuredWidth), exactly(measuredHeight / 2))
@@ -187,7 +188,7 @@ class VoiceAssistantView(context: Context, private val shell: Shell) : FrameLayo
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         dim.layout(0, 0, width, height)
         glow.layout(0, height - glow.measuredHeight, width, height)
-        val middle = (edges.bars.left + width - edges.bars.right) / 2
+        val middle = (edges.bars.left + edges.columnEnd(width)) / 2
         val words = wordsBottom()
         label.layout(middle - label.measuredWidth / 2, words - label.measuredHeight, middle + label.measuredWidth / 2, words)
         val capsuleTop = height - lift() - dp(62.5f).toInt() - bars.measuredHeight / 2

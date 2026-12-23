@@ -1,0 +1,55 @@
+package com.levochkaa.openarc.ui.kit
+
+import android.graphics.Rect
+import androidx.activity.ComponentActivity
+import androidx.core.graphics.Insets
+import com.levochkaa.openarc.ui.R
+import com.levochkaa.openarc.ui.settings.AppLanguage
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+class WindowTest {
+    private val bars = Insets.of(0, 40, 0, 20)
+
+    @Test
+    fun cardsAndMenusKeepToOneSideOfAFold() {
+        val flat = WindowEdges(bars)
+        assertEquals(Rect(0, 40, 700, 780), flat.middle(700, 800))
+        assertEquals(700, flat.columnEnd(700))
+        assertEquals(0f, flat.columnShift(700), 0f)
+
+        val book = flat.copy(fold = Rect(350, 0, 350, 800))
+        assertEquals(Rect(0, 40, 350, 780), book.middle(700, 800))
+        assertEquals(Rect(350, 40, 700, 780), book.side(600f, 10f, 700, 800))
+        assertEquals(350, book.columnEnd(700))
+        assertEquals(-175f, book.columnShift(700), 0f)
+
+        val table = flat.copy(fold = Rect(0, 400, 700, 400))
+        assertEquals(Rect(0, 400, 700, 780), table.middle(700, 800))
+        assertEquals(Rect(0, 40, 700, 400), table.side(10f, 100f, 700, 800))
+        // The keyboard lies on the lower half.
+        assertEquals(Rect(0, 40, 700, 400), table.copy(keyboard = 300).middle(700, 800))
+    }
+
+    @Test
+    @Config(sdk = [29, 32])
+    fun aDarkScreenSpeaksTheAppsLanguage() {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        AppLanguage.force(activity, "ru")
+        val dark = activity.withNight(true)
+        assertEquals(activity.getString(R.string.cancel), dark.getString(R.string.cancel))
+        assertTrue(dark.isNight)
+        AppLanguage.force(activity, "de")
+        assertEquals("Abbrechen", dark.getString(R.string.cancel))
+        AppLanguage.force(activity, "")
+    }
+
+    @Test
+    fun aFileNameBreaksAfterItsMarks() = assertEquals("a-\u200Bb_\u200Bc.\u200Bzip", breakable("a-b_c.zip"))
+}

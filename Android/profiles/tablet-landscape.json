@@ -1,0 +1,36 @@
+{
+  "name": "tablet-landscape",
+  "description": "A tablet on its side",
+  "apiLevel": 37,
+  "width": 2560,
+  "height": 1600,
+  "densityDpi": 320,
+  "locale": "en-US",
+  "night": false,
+  "fontScale": 1.0,
+  "refreshRate": 60,
+  "systemBars": true,
+  "statusBarHeight": 24,
+  "navigationBarHeight": 24,
+  "sensors": {
+    "accelerometer": [
+      0,
+      9.80665,
+      0
+    ],
+    "gyroscope": [
+      0,
+      0,
+      0
+    ],
+    "light": 300
+  },
+  "location": {
+    "enabled": true,
+    "latitude": 37.422,
+    "longitude": -122.0841,
+    "altitude": 10,
+    "accuracy": 5
+  },
+  "camera": "none"
+}

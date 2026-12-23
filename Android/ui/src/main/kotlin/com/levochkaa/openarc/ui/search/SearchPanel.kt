@@ -24,6 +24,7 @@ import com.levochkaa.openarc.data.search.SearchList
 import com.levochkaa.openarc.data.search.SearchSuggestions
 import com.levochkaa.openarc.data.search.SearchSuggestions.Kind
 import com.levochkaa.openarc.data.search.WebSuggestions
+import com.levochkaa.openarc.ui.kit.window
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.kit.Haptics
@@ -228,7 +229,8 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
         val width = MeasureSpec.getSize(widthSpec)
         val height = MeasureSpec.getSize(heightSpec)
         setMeasuredDimension(width, height)
-        val fieldWidth = min(width - dp(MARGIN) * 2, dp(MAX_WIDTH))
+        val edges = context.window.edges
+        val fieldWidth = min(edges.columnEnd(width) - edges.bars.left - dp(MARGIN) * 2, dp(MAX_WIDTH))
         val fieldHeight = fieldHeight
         capsule.measure(exactly(fieldWidth), exactly(fieldHeight))
         strip.measure(exactly(field.measuredWidth), exactly(fieldHeight))
@@ -250,7 +252,8 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
     private val listTop get() = dp(FIELD_TOP) + fieldHeight / 2
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        val x = (width - capsule.measuredWidth) / 2
+        val edges = context.window.edges
+        val x = (edges.bars.left + edges.columnEnd(width) - capsule.measuredWidth) / 2
         shade.layout(0, 0, width, height)
         capsule.layout(x, dp(FIELD_TOP), x + capsule.measuredWidth, dp(FIELD_TOP) + capsule.measuredHeight)
         clip.layout(x - dp(MARGIN), listTop, x - dp(MARGIN) + clip.measuredWidth, listTop + clip.measuredHeight)

@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.view.ViewCompat
+import com.levochkaa.openarc.ui.kit.centered
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.kit.Palette
 import com.levochkaa.openarc.ui.kit.PressFeedback
@@ -161,7 +162,7 @@ class NoticeView(context: Context) : ScrollView(context) {
 
     init {
         isFillViewport = true
-        for (view in listOf(title, message)) view.gravity = Gravity.CENTER
+        for (view in listOf(title, message)) view.centered()
         ViewCompat.setAccessibilityHeading(title, true)
         addView(words, frame())
         themed { setBackgroundColor(it.background) }

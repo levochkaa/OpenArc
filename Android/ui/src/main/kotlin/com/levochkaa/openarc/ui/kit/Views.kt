@@ -6,6 +6,7 @@ import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
+import android.graphics.text.LineBreaker
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -55,6 +56,17 @@ fun Context.symbol(
     themed { imageTintList = tintOf(color(it)) }
 }
 
+/** Lines of a text in the middle are of about one length, so none ends in a lone word. */
+fun TextView.centered() = apply {
+    gravity = Gravity.CENTER
+    breakStrategy = LineBreaker.BREAK_STRATEGY_BALANCED
+}
+
+/** A file's name that may break after its marks and not in a word. */
+fun breakable(name: String): String = name.replace(MARKS, "$0\u200B")
+
+private val MARKS = Regex("[-_.](?=.)")
+
 fun tintOf(color: Int) = android.content.res.ColorStateList.valueOf(color)
 
 /** A symbol to press in a 48 dp target. [label] is read aloud. */
@@ -88,11 +100,13 @@ fun checkable(checked: GradientDrawable, normal: GradientDrawable) = StateListDr
     addState(intArrayOf(), normal)
 }
 
-/** Clips the view and its children to round corners. */
-fun View.roundCorners(radius: Float) {
+/** Clips the view and its children to round corners; without [hasBottom] only to the upper ones. */
+fun View.roundCorners(radius: Float, hasBottom: Boolean = true) {
     clipToOutline = true
     outlineProvider = object : ViewOutlineProvider() {
-        override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, radius)
+        override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(
+            0, 0, view.width, view.height + if (hasBottom) 0 else radius.toInt(), radius,
+        )
     }
 }
 

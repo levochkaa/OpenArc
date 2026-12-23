@@ -27,6 +27,7 @@ import androidx.core.view.isVisible
 import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.Tab
+import com.levochkaa.openarc.ui.kit.padding
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.ShellScreen
@@ -175,7 +176,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         return scrollTop + body.measuredHeight + (displayCard.openHeight * (displayCard.target - inMotion)).roundToInt() + bottomRoom() - bars
     }
 
-    private fun columnWidth(width: Int) = min(width - dp(MARGIN) * 2, dp(MAX_WIDTH))
+    private fun columnWidth(width: Int) = context.window.edges.run { min(columnEnd(width) - bars.left - dp(MARGIN) * 2, dp(MAX_WIDTH)) }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val width = MeasureSpec.getSize(widthSpec)
@@ -187,7 +188,8 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        val x = (width - capsule.measuredWidth) / 2
+        val edges = context.window.edges
+        val x = (edges.bars.left + edges.columnEnd(width) - capsule.measuredWidth) / 2
         capsule.layout(x, dp(TOP), x + capsule.measuredWidth, dp(TOP) + capsule.measuredHeight)
         scroll.layout(x, scrollTop, x + scroll.measuredWidth, scrollTop + scroll.measuredHeight)
         // The panel does not clip its children, and the rows must not pass over the address.
@@ -314,9 +316,14 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         private val square = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER }
         private val label = TextView(context).apply {
             gravity = Gravity.CENTER_HORIZONTAL
-            maxLines = 2
+            // Neighbours' titles stay apart.
+            padding(dp(3))
             ellipsize = TextUtils.TruncateAt.END
-            themed { font(12f, 500) }
+            themed {
+                font(12f, 500)
+                // Twice as large, a title has a word on each line.
+                maxLines = if (resources.configuration.fontScale > 1.5f) 3 else 2
+            }
         }
         private var symbol = ""
 
@@ -355,7 +362,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         override fun onMeasure(widthSpec: Int, heightSpec: Int) {
             val side = min(dp(TILE), MeasureSpec.getSize(widthSpec) - dp(8))
             square.layoutParams = linear(side, side)
-            // The titles take two lines at most, and all four tiles room for two.
+            // All four tiles have room for two lines.
             label.minimumHeight = max(dp(32), (context.sp(12f) * 2.5f).roundToInt() + dp(6))
             super.onMeasure(widthSpec, heightSpec)
         }

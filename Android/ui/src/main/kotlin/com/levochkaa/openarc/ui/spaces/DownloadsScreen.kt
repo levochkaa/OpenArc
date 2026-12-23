@@ -18,6 +18,7 @@ import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.downloads.Download
 import com.levochkaa.openarc.data.downloads.Download.Status
 import com.levochkaa.openarc.data.downloads.DownloadService
+import com.levochkaa.openarc.ui.kit.breakable
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.kit.Alert
@@ -176,7 +177,7 @@ class DownloadsScreen(context: Context, private val shell: Shell) : ListScreen(c
         val entry = entry(id) ?: return
         // One without a file only leaves the list.
         if (entry.uri == null) return delete(id)
-        ask(context.getString(R.string.delete_download), entry.fileName, context.getString(R.string.delete)) { delete(id) }
+        ask(context.getString(R.string.delete_download), breakable(entry.fileName), context.getString(R.string.delete)) { delete(id) }
     }
 
     private fun delete(id: String) {
@@ -269,8 +270,9 @@ private class DownloadRow(
 
     fun show(entry: Download) {
         val palette = Palette.of(context)
-        if (name.text.toString() != entry.fileName || shown == null) {
-            name.text = entry.fileName
+        val title = breakable(entry.fileName)
+        if (name.text.toString() != title || shown == null) {
+            name.text = title
             val (symbol, color) = kind(entry.mimeType, entry.fileName, palette)
             icon.setImageDrawable(Symbols.drawable(context, symbol, 22f, SymbolWeight.REGULAR))
             icon.imageTintList = tintOf(color)

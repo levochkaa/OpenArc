@@ -17,6 +17,7 @@ import android.widget.TextView
 import androidx.core.content.edit
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.levochkaa.openarc.ui.kit.centered
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.kit.Haptics
@@ -169,7 +170,9 @@ private class OnboardingView(
     }
 
     /** The keyboard never shows here, so only the bars count. */
-    private fun inset(step: View) = step.setPadding(edges.bars.left, edges.bars.top, edges.bars.right, edges.bars.bottom)
+    private fun inset(step: View) = step.setPadding(
+        edges.bars.left, edges.bars.top, window.width - edges.columnEnd(window.width), edges.bars.bottom,
+    )
 
     private fun make(step: Onboarding.Step): View = when (step) {
         Onboarding.Step.WELCOME -> blueStep(
@@ -217,8 +220,8 @@ private class OnboardingView(
             gravity = Gravity.CENTER
             setPadding(dp(28), dp(24), dp(28), dp(24))
             addView(ArchMark(context), linear(dp(44), dp(40)))
-            addView(title(title, 40f, Brand.CREAM).apply { gravity = Gravity.CENTER }, linear().apply { topMargin = dp(28) })
-            addView(text(subtitle, 17f, 400, Brand.CREAM).apply { gravity = Gravity.CENTER }, linear().apply { topMargin = dp(18) })
+            addView(title(title, 40f, Brand.CREAM).centered(), linear().apply { topMargin = dp(28) })
+            addView(text(subtitle, 17f, 400, Brand.CREAM).centered(), linear().apply { topMargin = dp(18) })
         }
         val buttons = listOfNotNull(primary(action, ::advance), if (hasSkip) quiet(R.string.browser_onboarding_skip, Brand.CREAM, ::finish) else null)
         return BlueField(context).apply {

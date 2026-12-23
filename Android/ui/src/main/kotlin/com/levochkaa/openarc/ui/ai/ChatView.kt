@@ -160,7 +160,7 @@ class ChatView(
         val width = MeasureSpec.getSize(widthSpec)
         val height = MeasureSpec.getSize(heightSpec)
         setMeasuredDimension(width, height)
-        val room = width - edges.bars.left - edges.bars.right
+        val room = edges.columnEnd(width) - edges.bars.left
         val bottom = maxOf(barHeight, edges.bottom)
         composer.setMaxHeight((height - edges.bars.top - bottom) / 3)
         composer.measure(exactly(min(dp(656), room - dp(24))), MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST))
@@ -181,7 +181,7 @@ class ChatView(
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         val start = edges.bars.left
-        val room = width - start - edges.bars.right
+        val room = edges.columnEnd(width) - start
         val headingLeft = start + (room - heading.measuredWidth) / 2
         val headingTop = max(dp(10), edges.bars.top)
         heading.layout(headingLeft, headingTop, headingLeft + heading.measuredWidth, headingTop + heading.measuredHeight)

@@ -70,7 +70,7 @@ class ClearDataScreen(context: Context, shell: Shell) : SettingsList(context) {
     }
 
     companion object {
-        fun show(context: Context, shell: Shell) = Sheet.show(context, ClearDataScreen(context, shell), context.detent(205f, scaled = 150f))
+        fun show(context: Context, shell: Shell) = Sheet.show(context, ClearDataScreen(context, shell), { context.detent(205f, scaled = 150f) })
     }
 }
 

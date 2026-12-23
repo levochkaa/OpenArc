@@ -3,6 +3,7 @@ package com.levochkaa.openarc.gallery
 import android.content.Context
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.PaintDrawable
 import android.os.Bundle
@@ -23,7 +24,6 @@ import com.levochkaa.openarc.ui.kit.Palette
 import com.levochkaa.openarc.ui.kit.Sheet
 import com.levochkaa.openarc.ui.kit.SwipeAction
 import com.levochkaa.openarc.ui.kit.TextStyle
-import com.levochkaa.openarc.ui.kit.WindowView
 import com.levochkaa.openarc.ui.kit.column
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.linear
@@ -34,7 +34,7 @@ class KitActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val window = WindowView(this)
+        val window = fakeWindow()
         setContentView(window)
         window.content.background = PaintDrawable().apply {
             shape = android.graphics.drawable.shapes.RectShape()
@@ -63,13 +63,16 @@ class KitActivity : ComponentActivity() {
         GlassLevel.override = intent.getStringExtra("glass")?.let(GlassLevel::valueOf)
         when (intent.getStringExtra("show")) {
             "sheet" -> window.post { Sheet.show(this, KitList(this)) }
-            "half" -> window.post { Sheet.show(this, KitList(this), detent = 0.5f) }
+            "half" -> window.post { Sheet.show(this, KitList(this), detent = { 0.5f }) }
+            "alert" -> window.post { alert() }
+            "prompt" -> window.post { prompt() }
+            "menu" -> window.postDelayed({ Menus.show(this, RectF(dp(200f), dp(160f), dp(240f), dp(200f)), menu()) }, 300)
         }
     }
 
     private fun entries(): List<Pair<String, (android.view.View) -> Unit>> = listOf(
         "Sheet" to { _ -> Sheet.show(this, KitList(this)) },
-        "Half sheet" to { _ -> Sheet.show(this, KitList(this), detent = 0.5f) },
+        "Half sheet" to { _ -> Sheet.show(this, KitList(this), detent = { 0.5f }) },
         "Menu" to { view -> Menus.show(view, menu()) },
         "Alert" to { _ -> alert() },
         "Prompt" to { _ -> prompt() },

@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.edit
 import com.levochkaa.openarc.engine.EngineExtensionPrompt
 import com.levochkaa.openarc.engine.EngineExtensions
+import com.levochkaa.openarc.ui.kit.centered
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.kit.Alert
 import com.levochkaa.openarc.ui.kit.AlertAction
@@ -145,7 +146,7 @@ private class ExtensionPromptScreen(context: Context, private val prompt: Engine
             scaleType = ImageView.ScaleType.FIT_CENTER
             setImageDrawable(context.extensionIcon(prompt.icon, 52f))
         }, linear(dp(64), dp(64)))
-        addView(context.text(TextStyle.TITLE2, prompt.name).apply { gravity = Gravity.CENTER }, linear().apply { topMargin = dp(12) })
+        addView(context.text(TextStyle.TITLE2, prompt.name).centered(), linear().apply { topMargin = dp(12) })
         addView(context.text(TextStyle.SUBHEADLINE, context.getString(R.string.chrome_web_store)) { it.secondaryLabel }.apply {
             gravity = Gravity.CENTER
         }, linear().apply { topMargin = dp(4) })
@@ -154,7 +155,7 @@ private class ExtensionPromptScreen(context: Context, private val prompt: Engine
     companion object {
         fun show(context: Context, prompt: EngineExtensionPrompt, answer: (Boolean) -> Unit) {
             val screen = ExtensionPromptScreen(context, prompt)
-            Sheet.show(context, screen, detent = 0.6f) { answer(screen.isAllowed) }
+            Sheet.show(context, screen, detent = { 0.6f }) { answer(screen.isAllowed) }
         }
     }
 }

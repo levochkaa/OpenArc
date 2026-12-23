@@ -276,8 +276,17 @@ internal object SearchChoices {
 private class Shortcuts(context: Context, shell: Shell) : LinearLayout(context) {
     init {
         layoutParams = linear()
-        addView(button(R.string.downloads, "folder") { shell.show(ShellScreen.Downloads) }, linear(0, WRAP, 1f))
-        addView(button(R.string.archive, "archivebox") { shell.show(ShellScreen.Archive) }, linear(0, WRAP, 1f).apply { marginStart = dp(8) })
+        addView(button(R.string.downloads, "folder") { shell.show(ShellScreen.Downloads) })
+        addView(button(R.string.archive, "archivebox") { shell.show(ShellScreen.Archive) })
+        // One over the other where a large font leaves no room for two.
+        themed {
+            val isStacked = resources.configuration.fontScale >= 1.3f && !context.window.isWide
+            orientation = if (isStacked) VERTICAL else HORIZONTAL
+            getChildAt(0).layoutParams = if (isStacked) linear() else linear(0, WRAP, 1f)
+            getChildAt(1).layoutParams = (if (isStacked) linear() else linear(0, WRAP, 1f)).apply {
+                if (isStacked) topMargin = dp(8) else marginStart = dp(8)
+            }
+        }
     }
 
     private fun button(title: Int, symbol: String, onClick: () -> Unit) = context.row {

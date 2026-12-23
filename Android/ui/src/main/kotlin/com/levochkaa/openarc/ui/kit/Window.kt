@@ -2,6 +2,7 @@ package com.levochkaa.openarc.ui.kit
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.view.KeyEvent
 import android.view.View
 import android.widget.EditText
@@ -12,9 +13,16 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.lifecycleScope
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowInfoTracker
 import com.levochkaa.openarc.ui.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
-/** Room the system takes at the window's edges, in pixels. */
+/** Room the system takes at the window's edges, and the fold across it, in pixels. */
 data class WindowEdges(
     /** Bars and the cutout. */
     val bars: Insets = Insets.NONE,
@@ -22,9 +30,39 @@ data class WindowEdges(
     val gestures: Insets = Insets.NONE,
     /** The keyboard's height from the window's bottom edge; it follows its animation. */
     val keyboard: Int = 0,
+    /** What parts the window in two while the device stands half open; no control crosses it. */
+    val fold: Rect? = null,
 ) {
     /** What the bottom of a scrolling screen has to stay clear of. */
     val bottom: Int get() = maxOf(bars.bottom, keyboard)
+
+    /** An upright fold: the device is held like a book. */
+    val spine: Rect? get() = fold?.takeIf { it.height() > it.width() }
+
+    /** A column in the middle of the window, [width] wide, is between [bars]' left and this: before the spine. */
+    fun columnEnd(width: Int): Int = spine?.left ?: (width - bars.right)
+
+    /** How far such a column's middle is from the window's own. */
+    fun columnShift(width: Int): Float = if (spine == null) 0f else (bars.left + columnEnd(width) - width) / 2f
+
+    /** Clear of the bars and the keyboard, on the side of the fold where the point is. */
+    fun side(x: Float, y: Float, width: Int, height: Int): Rect {
+        val area = Rect(bars.left, bars.top, width - bars.right, height - bottom)
+        val fold = fold ?: return area
+        when {
+            spine != null -> if (x <= fold.centerX()) area.right = fold.left else area.left = fold.right
+            y <= fold.centerY() -> area.bottom = minOf(area.bottom, fold.top)
+            fold.bottom < area.bottom -> area.top = fold.bottom
+        }
+        return area
+    }
+
+    /** Where a card or a question stands: before a spine, and under a lying fold unless the keyboard leaves no room. */
+    fun middle(width: Int, height: Int): Rect {
+        val lying = fold?.takeIf { spine == null } ?: return side(0f, 0f, width, height)
+        val isUnder = height - bottom - lying.bottom >= (lying.top - bars.top) * 0.6f
+        return side(0f, if (isUnder) height.toFloat() else 0f, width, height)
+    }
 }
 
 /**
@@ -32,7 +70,11 @@ data class WindowEdges(
  * of the activity find it through [Context.window]. Everything stays in one Android window, so glass, the keyboard and
  * the state survive a fold or a rotation together.
  */
-class WindowView(context: Context) : FrameLayout(context) {
+class WindowView(
+    context: Context,
+    folds: Flow<FoldingFeature?> = WindowInfoTracker.getOrCreate(context).windowLayoutInfo(context.activity)
+        .map { info -> info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull { it.isSeparating } },
+) : FrameLayout(context) {
     /** Something over the content. Back closes the topmost one first. */
     interface Overlay {
         val view: View
@@ -91,6 +133,7 @@ class WindowView(context: Context) : FrameLayout(context) {
         addView(top, frame())
         context.activity.window.decorView.setTag(R.id.kit_window, this)
         context.activity.onBackPressedDispatcher.addCallback(back)
+        context.activity.lifecycleScope.launch(Dispatchers.Main) { folds.collect { set(edges.copy(fold = it?.bounds)) } }
         ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
             update(insets, keyboard = null)
             insets
@@ -123,13 +166,16 @@ class WindowView(context: Context) : FrameLayout(context) {
 
     private fun update(insets: WindowInsetsCompat, keyboard: Int?) {
         val bars = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-        val new = WindowEdges(
+        set(edges.copy(
             bars = insets.getInsets(bars),
             gestures = insets.getInsets(WindowInsetsCompat.Type.systemGestures()),
             // The end state arrives before the animation starts, and the animation reports each step after.
             keyboard = keyboard
                 ?: if (keyboardAnimations > 0) edges.keyboard else insets.getInsets(WindowInsetsCompat.Type.ime()).bottom,
-        )
+        ))
+    }
+
+    private fun set(new: WindowEdges) {
         if (new == edges) return
         edges = new
         edgeListeners.toList().forEach { it(new) }

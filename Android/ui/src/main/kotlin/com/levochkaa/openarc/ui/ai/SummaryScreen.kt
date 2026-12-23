@@ -29,6 +29,7 @@ import com.levochkaa.openarc.data.ai.AiFailure
 import com.levochkaa.openarc.data.ai.AiPage
 import com.levochkaa.openarc.data.ai.SummaryParagraph
 import com.levochkaa.openarc.data.ai.summaryParagraphs
+import com.levochkaa.openarc.ui.kit.alongRow
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.kit.Sheet
@@ -104,7 +105,7 @@ private class SummaryView(context: Context, private val shell: Shell, private va
     private val settings = getContext().row {
         minimumHeight = dp(48)
         addView(getContext().symbol("gearshape", 14f) { it.secondaryLabel })
-        addView(provider, linear(0, WRAP, 1f).apply { marginStart = dp(8) })
+        addView(provider.alongRow(), linear(0, WRAP, 1f).apply { marginStart = dp(8) })
         background = pressable(ChatColors.LINE)
         asButton()
         setOnClickListener { chooseModel() }
@@ -262,7 +263,7 @@ private class SummaryView(context: Context, private val shell: Shell, private va
         val width = MeasureSpec.getSize(widthSpec)
         val height = MeasureSpec.getSize(heightSpec)
         super.onMeasure(widthSpec, heightSpec)
-        val room = width - edges.bars.left - edges.bars.right
+        val room = edges.columnEnd(width) - edges.bars.left
         heading.measure(exactly(room), exactly(dp(48)))
         closeButton.measure(exactly(dp(if (isLow) 48 else 112)), exactly(dp(48)))
         scroll.measure(exactly(room), exactly(height - edges.bars.top - dp(48) - edges.bars.bottom - if (isLow) 0 else dp(4 + 48 + 8)))

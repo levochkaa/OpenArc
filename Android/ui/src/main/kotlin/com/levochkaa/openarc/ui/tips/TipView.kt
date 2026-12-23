@@ -24,6 +24,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
+import com.levochkaa.openarc.ui.kit.window
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.kit.Curves
 import com.levochkaa.openarc.ui.kit.Spring
@@ -101,13 +102,13 @@ internal class TipView(context: Context, val tip: Tip, private val onClose: () -
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val width = MeasureSpec.getSize(widthSpec)
         setMeasuredDimension(width, MeasureSpec.getSize(heightSpec))
-        val across = min(width - (dp(INSET) * 2).roundToInt(), dp(400))
+        val across = min(context.window.edges.columnEnd(width) - (dp(INSET) * 2).roundToInt(), dp(400))
         card.measure(MeasureSpec.makeMeasureSpec(max(0, across), MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
         counter.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        val x = (width - card.measuredWidth) / 2
+        val x = (context.window.edges.columnEnd(width) - card.measuredWidth) / 2
         val y = controlsMiddle - dp(31.5f).roundToInt() - card.measuredHeight
         card.layout(x, y, x + card.measuredWidth, y + card.measuredHeight)
         val inset = dp(6.5f).roundToInt()

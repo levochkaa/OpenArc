@@ -155,7 +155,7 @@ class FakeShell private constructor(
 
         fun start(activity: ComponentActivity, make: (Context) -> Services = ::fakeServices, ready: (FakeShell) -> Unit) {
             activity.enableEdgeToEdge()
-            val window = WindowView(activity)
+            val window = activity.fakeWindow()
             activity.setContentView(window)
             val services = services ?: make(activity).also { services = it }
             activity.lifecycleScope.launch {

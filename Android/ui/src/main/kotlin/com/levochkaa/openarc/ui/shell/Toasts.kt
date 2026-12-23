@@ -16,6 +16,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.levochkaa.openarc.data.downloads.Download
 import com.levochkaa.openarc.data.downloads.DownloadService
+import com.levochkaa.openarc.ui.kit.window
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.ToastAction
 import com.levochkaa.openarc.ui.kit.Curves
@@ -140,7 +141,7 @@ internal class DownloadToasts(context: Context, private val open: () -> Unit, pr
     }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-        val width = min(MeasureSpec.getSize(widthSpec) - dp(40), dp(362))
+        val width = min(context.window.edges.columnEnd(MeasureSpec.getSize(widthSpec)) - dp(40), dp(362))
         super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightSpec)
     }
 

@@ -3,6 +3,7 @@ package com.levochkaa.openarc.ui.search
 import android.annotation.SuppressLint
 import android.content.Context
 import android.text.InputType
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -70,6 +71,7 @@ class FindBar(context: Context, private val shell: Shell) : FrameLayout(context)
         hint = context.getString(R.string.find_on_page)
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         isSingleLine = true
+        ellipsize = TextUtils.TruncateAt.END
         imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
         importantForAutofill = IMPORTANT_FOR_AUTOFILL_NO
         themed {
@@ -188,8 +190,12 @@ class FindBar(context: Context, private val shell: Shell) : FrameLayout(context)
         val width = MeasureSpec.getSize(widthSpec)
         val edges = context.window.edges
         val room = if (edges.keyboard > 0) 0 else edges.bars.bottom
+        val spare = width - edges.columnEnd(width)
         val sides = max(edges.bars.left, edges.bars.right)
-        (content.layoutParams as LayoutParams).width = min(width - sides * 2, dp(MAX_WIDTH))
+        (content.layoutParams as LayoutParams).run {
+            this.width = min(if (edges.spine == null) width - sides * 2 else width - spare, dp(MAX_WIDTH))
+            rightMargin = if (edges.spine == null) 0 else spare / 2
+        }
         super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(dp(HEIGHT) + room, MeasureSpec.EXACTLY))
     }
 

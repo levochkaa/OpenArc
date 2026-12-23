@@ -84,7 +84,7 @@ class Sheet(
     context: Context,
     root: Screen,
     /** Share of the window's height it opens at; the sheet can be pulled up to full from there. Null opens it full. */
-    private val detent: Float? = null,
+    private val detent: (() -> Float)? = null,
     /** Runs once the sheet is gone, however it closed. */
     private val onDismiss: (() -> Unit)? = null,
 ) : FrameLayout(context), NestedScrollingParent3, WindowView.Overlay {
@@ -150,24 +150,31 @@ class Sheet(
 
     // Geometry
 
-    private val isCard: Boolean get() = width >= dp(600) && height >= dp(480)
+    private val isCard: Boolean get() = isCard(width, height)
+
+    private fun isCard(width: Int, height: Int) = edges.spine != null || width >= dp(600) && height >= dp(480)
 
     private val closedOffset: Float get() = (height - card.top).toFloat()
 
     private var isExpanded = detent == null
 
     private val restOffset: Float
-        get() = if (isExpanded || detent == null || isCard) 0f else max(0f, card.height - height * detent)
+        get() = if (isExpanded || isCard) 0f else detentOffset
+
+    private val detentOffset: Float get() = if (detent == null) 0f else max(0f, card.height - height * detent())
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val width = MeasureSpec.getSize(widthSpec)
         val height = MeasureSpec.getSize(heightSpec)
         setMeasuredDimension(width, height)
         dim.measure(exactly(width), exactly(height))
-        val asCard = width >= dp(600) && height >= dp(480)
-        val cardWidth = if (asCard) min(dp(560), width - dp(48)) else width - if (width > dp(480)) dp(32) else 0
-        val room = height - edges.bars.top - dp(10)
-        val cardHeight = if (asCard) min(dp(720), room - max(edges.bottom, dp(24))) else room
+        val asCard = isCard(width, height)
+        val room = edges.middle(width, height)
+        val cardWidth = if (asCard) min(dp(560), room.width() - dp(if (edges.spine == null) 48 else 24))
+        else width - 2 * max(max(edges.bars.left, edges.bars.right), if (width > dp(480)) dp(16) else 0)
+        var cardHeight = if (asCard) min(dp(720), room.height() - dp(24)) else height - room.top - dp(10)
+        // A card is no higher than what the sheet would show of itself at first.
+        if (asCard && detent != null) cardHeight = min(cardHeight, (height * detent()).roundToInt() - edges.bars.bottom)
         card.measure(exactly(cardWidth), exactly(cardHeight))
         val bottom = if (asCard) 0 else edges.bottom
         for (screen in screens) {
@@ -181,15 +188,11 @@ class Sheet(
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         dim.layout(0, 0, width, height)
-        val x = (width - card.measuredWidth) / 2
-        val y = if (isCard) {
-            edges.bars.top + (height - edges.bars.top - edges.bottom - card.measuredHeight) / 2
-        } else {
-            height - card.measuredHeight
-        }
+        val room = edges.middle(width, height)
+        val x = if (isCard) room.centerX() - card.measuredWidth / 2 else (width - card.measuredWidth) / 2
+        val y = if (isCard) room.centerY() - card.measuredHeight / 2 else height - card.measuredHeight
         card.layout(x, y, x + card.measuredWidth, y + card.measuredHeight)
-        // The bottom corners hang below the window on a narrow one, where the screen's own corners show.
-        card.roundCorners(dp(if (isCard) 28f else 24f))
+        card.roundCorners(dp(if (isCard) 28f else 24f), hasBottom = isCard)
         grabber.isVisible = !isCard
         if (isShown && !isClosing && !offset.isRunning && !isDragging) offset.snapTo(restOffset)
     }
@@ -410,7 +413,7 @@ class Sheet(
     private fun settle(velocity: Float) {
         val range = closedOffset
         val landing = offset.value + velocity * 0.15f
-        val rest = if (detent == null || isCard) 0f else max(0f, card.height - height * detent)
+        val rest = if (isCard) 0f else detentOffset
         when {
             landing > rest + (range - rest) * 0.4f && screens.all { it.canClose() } -> close(velocity)
             else -> {
@@ -467,7 +470,7 @@ class Sheet(
         private val CLOSE = Spring(0.32f)
         private val PUSH = Spring(0.38f)
 
-        fun show(context: Context, root: Screen, detent: Float? = null, onDismiss: (() -> Unit)? = null): Sheet =
+        fun show(context: Context, root: Screen, detent: (() -> Float)? = null, onDismiss: (() -> Unit)? = null): Sheet =
             Sheet(context, root, detent, onDismiss).also { it.show() }
     }
 }

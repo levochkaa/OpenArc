@@ -101,7 +101,8 @@ class AiActivity : ComponentActivity() {
         services.ai.chatProvider.value = AiProviderKind.ON_DEVICE.key
         services.settings.autoOpenKeyboard.value = false
         lifecycleScope.launch {
-            val window = BrowserWindow(this@AiActivity, services, FakeWorkspace.create(this@AiActivity, services.engine, services))
+            val window = BrowserWindow(this@AiActivity, services, FakeWorkspace.create(this@AiActivity, services.engine, services), fakeFolds())
+            cutOut(window.view)
             setContentView(window.view)
             window.view.postDelayed({ window.show(screen) }, 700)
         }

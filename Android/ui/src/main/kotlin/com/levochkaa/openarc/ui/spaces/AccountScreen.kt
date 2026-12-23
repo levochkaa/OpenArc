@@ -23,6 +23,7 @@ import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.AccountProvider
 import com.levochkaa.openarc.data.AccountState
 import com.levochkaa.openarc.data.SyncState
+import com.levochkaa.openarc.ui.kit.centered
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.kit.Alert
@@ -157,7 +158,7 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
     private fun LinearLayout.add(view: View, gap: Int = 10) = addView(view, linear().apply { topMargin = dp(gap) })
 
     private fun label(style: TextStyle = TextStyle.SUBHEADLINE, color: (Palette) -> Int): TextView =
-        context.text(style, color = color).apply { gravity = Gravity.CENTER }
+        context.text(style, color = color).centered()
 
     private fun field(hint: Int, type: Int, action: Int, autofill: String?, onSubmit: () -> Unit) = EditText(context).apply {
         setHint(hint)

@@ -30,6 +30,7 @@ import com.levochkaa.openarc.ui.kit.row
 import com.levochkaa.openarc.ui.kit.text
 import com.levochkaa.openarc.ui.kit.themed
 import kotlin.math.min
+import kotlin.math.max
 
 /** The extensions' buttons for the open page. */
 internal class ExtensionActionsScreen(
@@ -75,7 +76,8 @@ internal class ExtensionActionsScreen(
             }
             gravity = Gravity.CENTER
             minHeight = dp(20)
-            minWidth = dp(20)
+            // No narrower than high.
+            themed { minWidth = max(dp(20), lineHeight) }
             padding(dp(6))
             isVisible = !action.badge.isNullOrEmpty()
         }, linear(WRAP, WRAP).apply { marginStart = dp(12) })

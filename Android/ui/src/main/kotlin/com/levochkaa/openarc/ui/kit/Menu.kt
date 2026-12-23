@@ -2,6 +2,7 @@ package com.levochkaa.openarc.ui.kit
 
 import android.content.Context
 import android.graphics.RectF
+import android.text.Layout
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -177,25 +178,26 @@ private class MenuOverlay(
         val width = MeasureSpec.getSize(widthSpec)
         val height = MeasureSpec.getSize(heightSpec)
         setMeasuredDimension(width, height)
-        val edges = window.edges
-        val room = height - edges.bars.top - edges.bottom - dp(24)
+        val room = room(width, height).height() - dp(24)
         lines.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         val wide = lines.measuredWidth.coerceIn(dp(230), max(dp(230), min(dp(320), width - dp(32))))
         pane.measure(MeasureSpec.makeMeasureSpec(wide, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(max(0, room), MeasureSpec.AT_MOST))
     }
 
+    private fun room(width: Int, height: Int) = window.edges.side(area.centerX(), area.centerY(), width, height)
+
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         if (onAreaClick != null) getChildAt(0).layout(area.left.toInt(), area.top.toInt(), area.right.toInt(), area.bottom.toInt())
         if (isBeside) return layoutBeside()
         val gap = dp(8)
-        val edges = window.edges
-        val lowest = height - edges.bottom - dp(12) - pane.measuredHeight
+        val room = room(width, height)
+        val lowest = room.bottom - dp(12) - pane.measuredHeight
         val below = area.bottom + gap
         val above = area.top - gap - pane.measuredHeight
-        val y = (if (below <= lowest) below else if (above >= edges.bars.top + dp(12)) above else lowest.toFloat())
+        val y = (if (below <= lowest) below else if (above >= room.top + dp(12)) above else lowest.toFloat())
         val alignsStart = area.centerX() < width / 2f
         val x = (if (alignsStart) area.left else area.right - pane.measuredWidth)
-            .coerceIn(dp(12f), max(dp(12f), width - dp(12f) - pane.measuredWidth))
+            .coerceIn(room.left + dp(12f), max(room.left + dp(12f), room.right - dp(12f) - pane.measuredWidth))
         pane.layout(x.toInt(), y.toInt(), x.toInt() + pane.measuredWidth, y.toInt() + pane.measuredHeight)
         pane.pivotX = (area.centerX() - x).coerceIn(0f, pane.measuredWidth.toFloat())
         pane.pivotY = if (y >= area.centerY()) 0f else pane.measuredHeight.toFloat()
@@ -346,9 +348,13 @@ private class AlertOverlay(
         }
     }
 
-    /** Two short answers share a line; more, or long ones, stack with Cancel last. */
+    private fun paneWidth(width: Int, height: Int) = min(dp(320), window.edges.middle(width, height).width() - dp(32))
+
+    /** Two answers share a line when both fit on it; more, or long ones, stack with Cancel last. */
     private fun buttons(): View {
-        val isPair = actions.size == 2 && actions.all { it.title.length <= 14 }
+        val half = (paneWidth(window.width, window.height) - dp(2 * 20 + 10)) / 2 - dp(24)
+        val paint = context.text(TextStyle.HEADLINE).paint
+        val isPair = actions.size == 2 && actions.all { Layout.getDesiredWidth(it.title, paint) <= half }
         val ordered = if (isPair) actions.sortedBy { it.role != AlertAction.Role.CANCEL } else actions.sortedBy { it.role == AlertAction.Role.CANCEL }
         return LinearLayout(context).apply {
             orientation = if (isPair) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
@@ -392,17 +398,17 @@ private class AlertOverlay(
         val width = MeasureSpec.getSize(widthSpec)
         val height = MeasureSpec.getSize(heightSpec)
         setMeasuredDimension(width, height)
-        val room = height - window.edges.bars.top - window.edges.bottom - dp(32)
+        val room = window.edges.middle(width, height)
         pane.measure(
-            MeasureSpec.makeMeasureSpec(min(dp(320), width - dp(32)), MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(max(0, room), MeasureSpec.AT_MOST),
+            MeasureSpec.makeMeasureSpec(paneWidth(width, height), MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(max(0, room.height() - dp(32)), MeasureSpec.AT_MOST),
         )
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        val edges = window.edges
-        val x = (width - pane.measuredWidth) / 2
-        val y = edges.bars.top + (height - edges.bars.top - edges.bottom - pane.measuredHeight) / 2
+        val room = window.edges.middle(width, height)
+        val x = room.centerX() - pane.measuredWidth / 2
+        val y = room.centerY() - pane.measuredHeight / 2
         pane.layout(x, y, x + pane.measuredWidth, y + pane.measuredHeight)
     }
 
