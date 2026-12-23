@@ -236,6 +236,45 @@ prune_updates() {
   find "$1" -maxdepth 1 -type f -name '*.delta' -exec mv -f {} "$1/old_updates/" \;
 }
 
+# Makes $2 the signed app of edition $1. Further arguments go to release_edition.sh: --arch, or none for a universal app.
+build_app() {
+  local edition="$1" app="$2"
+  shift 2
+  # Editions, signing and notarization act on a copy, so the build output keeps its development signature. A clone
+  # on APFS: the full bundle is over a gigabyte.
+  cp -cR "$app_bundle" "$app" 2>/dev/null || ditto "$app_bundle" "$app"
+  if [[ "$notarize" == true ]]; then
+    "$ROOT_DIR/script/release_edition.sh" "$app" "$edition" "$@" --no-sign
+    "$ROOT_DIR/script/sign_release_app.sh" "$app" --notarize
+  else
+    "$ROOT_DIR/script/release_edition.sh" "$app" "$edition" "$@"
+  fi
+}
+
+# Packs the app $1 into the disk image $2.
+build_dmg() {
+  local dmg_args=()
+  if [[ "$notarize" == true ]]; then
+    dmg_args+=(--notarize)
+  fi
+  "$ROOT_DIR/script/make_dmg.sh" "$1" "$2" ${dmg_args[@]+"${dmg_args[@]}"}
+}
+
+# Builds an edition's disk image for either processor, which the website offers beside the two smaller ones. It is for
+# first installs only: no archive and no appcast item, so the app's first update moves it to its Mac's own build.
+# Lists what build_arch lists, in $work_dir/<edition>/universal.
+build_universal_dmg() {
+  local edition="$1" title
+  local universal_dir="$work_dir/$edition/universal"
+  title="$(openarc_edition_title "$edition")"
+  local dmg_path="$work_dir/OpenArc-$title-$short_version-$build_version.dmg"
+  mkdir -p "$universal_dir"
+  build_app "$edition" "$universal_dir/OpenArc.app"
+  build_dmg "$universal_dir/OpenArc.app" "$dmg_path"
+  printf '%s\n' "$dmg_path" >"$universal_dir/assets"
+  printf '%s universal: %s (%s)\n' "$edition" "$dmg_path" "$(du -h "$dmg_path" | cut -f1)" >"$universal_dir/summary"
+}
+
 # Builds one edition for one architecture: the signed app, its archive and disk image, its appcast and its deltas.
 # Lists the files to upload in $work_dir/<edition>/<architecture>/assets.
 #
@@ -268,23 +307,11 @@ build_arch() {
   rm -f "$archive_path" "$generated_notes_path" "$updates_dir/appcast.xml" "$updates_dir/OpenArc$build_version-"*.delta
   prune_updates "$updates_dir"
 
-  # Editions, signing and notarization act on a copy, so the build output keeps its development signature. A clone
-  # on APFS: the full bundle is over a gigabyte.
-  cp -cR "$app_bundle" "$arch_app" 2>/dev/null || ditto "$app_bundle" "$arch_app"
-  if [[ "$notarize" == true ]]; then
-    "$ROOT_DIR/script/release_edition.sh" "$arch_app" "$edition" --arch "$arch" --no-sign
-    "$ROOT_DIR/script/sign_release_app.sh" "$arch_app" --notarize
-  else
-    "$ROOT_DIR/script/release_edition.sh" "$arch_app" "$edition" --arch "$arch"
-  fi
+  build_app "$edition" "$arch_app" --arch "$arch"
 
   ditto -c -k --sequesterRsrc --keepParent "$arch_app" "$archive_path"
 
-  local dmg_args=()
-  if [[ "$notarize" == true ]]; then
-    dmg_args+=(--notarize)
-  fi
-  "$ROOT_DIR/script/make_dmg.sh" "$arch_app" "$dmg_path" ${dmg_args[@]+"${dmg_args[@]}"}
+  build_dmg "$arch_app" "$dmg_path"
 
   cp "$release_notes_for_github" "$generated_notes_path"
 
@@ -316,24 +343,30 @@ build_arch() {
 }
 
 # Builds an edition's architectures side by side and joins their appcasts into appcast-<edition>.xml, which the app's
-# feed names with edition=<edition>.
+# feed names with edition=<edition>. The default edition also gets a universal disk image.
 #
 # The default edition's appcast also goes up as the main appcast.xml, without deltas: a feed without an edition is
 # what apps from before the Chrome engine replaced CEF read (the cef edition and builds from before editions), and the
 # chrome edition's deltas patch chrome builds, not theirs. The cef edition's old directory, sparkle-updates, is no
 # longer read.
 build_edition() {
-  local edition="$1" arch arch_title pid line failed=false
+  local edition="$1" arch arch_title build pid line failed=false
   local edition_dir="$work_dir/$edition"
-  local pids=() appcasts=()
+  local pids=() appcasts=() builds=()
 
   echo "==> $edition edition"
   for arch in $OPENARC_RELEASE_ARCHS; do
     arch_title="$(openarc_arch_title "$arch")"
+    builds+=("$arch_title")
     appcasts+=("$edition_dir/$arch_title/appcast.xml")
     (build_arch "$edition" "$arch") 2>&1 | sed "s/^/[$edition $arch_title] /" &
     pids+=($!)
   done
+  if [[ "$edition" == "$OPENARC_DEFAULT_EDITION" && "$OPENARC_RELEASE_ARCHS" == "arm64 x86_64" ]]; then
+    builds+=(universal)
+    (build_universal_dmg "$edition") 2>&1 | sed "s/^/[$edition universal] /" &
+    pids+=($!)
+  fi
   for pid in "${pids[@]}"; do
     wait "$pid" || failed=true
   done
@@ -342,13 +375,12 @@ build_edition() {
     exit 1
   fi
 
-  for arch in $OPENARC_RELEASE_ARCHS; do
-    arch_title="$(openarc_arch_title "$arch")"
+  for build in "${builds[@]}"; do
     # macOS ships bash 3.2, which has no mapfile.
     while IFS= read -r line; do
       assets+=("$line")
-    done <"$edition_dir/$arch_title/assets"
-    summary+=("$(cat "$edition_dir/$arch_title/summary")")
+    done <"$edition_dir/$build/assets"
+    summary+=("$(cat "$edition_dir/$build/summary")")
   done
 
   local uploaded_appcast="$edition_dir/appcast-$edition.xml"
