@@ -671,7 +671,8 @@ class ProfileDocument internal constructor(
 
     internal fun text(id: Int, vararg arguments: Any): String = context.getString(id, *arguments)
 
-    private fun referenceTime(): Double = clock() / 1000.0 - REFERENCE_DATE
+    /** In whole seconds, as the server sends a tab back: a fraction would make every answer look like an older tab. */
+    private fun referenceTime(): Double = clock() / 1000 - REFERENCE_DATE
 
     companion object {
         internal val VERSION = coreSessionSnapshotCurrentVersion()

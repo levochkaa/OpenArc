@@ -115,6 +115,18 @@ class BrowserWorkspaceTest {
     }
 
     @Test
+    fun `a tab's dates are whole seconds, as the server sends them back`() {
+        now += 678
+        val (workspace, engine) = process.window()
+        workspace.submit("https://one.example/")
+        now += 1_111
+        engine.finish("https://one.example/a", "One")
+        val record = process.document.tabs.single().record
+        assertEquals(0.0, record.createdAt % 1, 0.0)
+        assertEquals(0.0, checkNotNull(record.lastActivityAt) % 1, 0.0)
+    }
+
+    @Test
     fun `tabs and their history survive the process`() {
         val (before, engine) = process.window()
         before.submit("https://one.example/")
