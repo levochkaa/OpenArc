@@ -37,6 +37,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.chromium.base.version_info.VersionInfo
 import org.chromium.chrome.browser.ui.browser_window.ChromeAndroidTask
+import org.chromium.chrome.browser.ui.browser_window.ChromeAndroidTaskFeature
+import org.chromium.chrome.browser.ui.browser_window.ChromeAndroidTaskFeatureKey
 import org.chromium.chrome.browser.ui.extensions.ExtensionActionPopupContents
 import org.chromium.chrome.browser.ui.extensions.ExtensionsToolbarBridge
 import org.chromium.chrome.browser.ui.toolbar.InvocationSource
@@ -275,9 +277,9 @@ class ChromiumExtensions internal constructor(private val engine: ChromiumEngine
     }
 }
 
-/** A window's extension buttons. */
-internal class ChromiumToolbar(private val pages: ChromiumPageEngine, task: ChromeAndroidTask) :
-    ExtensionsToolbarBridge.ActionListDelegate, ExtensionsToolbarBridge.Observer {
+/** A window's extension buttons. Chromium ends them right before the window: it stops the app if they outlive it. */
+internal class ChromiumToolbar private constructor(private val pages: ChromiumPageEngine, task: ChromeAndroidTask) :
+    ChromeAndroidTaskFeature, ExtensionsToolbarBridge.ActionListDelegate, ExtensionsToolbarBridge.Observer {
     private val activity = pages.activity
     private val bridge = ExtensionsToolbarBridge(task, activity.originalProfile)
     private var showPopup: ((EngineExtensionPopup) -> Unit)? = null
@@ -294,7 +296,10 @@ internal class ChromiumToolbar(private val pages: ChromiumPageEngine, task: Chro
         pages.engine.extensions.actionsRevision.value++
     }
 
-    fun destroy() {
+    override fun onAddedToTask(initInfo: ChromeAndroidTaskFeature.InitInfo) = Unit
+
+    override fun onFeatureRemoved() {
+        pages.toolbar = null
         popup?.close()
         bridge.destroy()
     }
@@ -336,8 +341,14 @@ internal class ChromiumToolbar(private val pages: ChromiumPageEngine, task: Chro
 
     private fun Bitmap.png(): ByteArray = ByteArrayOutputStream().also { compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
 
-    private companion object {
-        const val ICON_DP = 28
+    companion object {
+        private const val ICON_DP = 28
+
+        fun add(pages: ChromiumPageEngine, task: ChromeAndroidTask): ChromiumToolbar? {
+            val activity = pages.activity
+            val key = ChromeAndroidTaskFeatureKey(ChromiumToolbar::class.java, activity.originalProfile, activity.windowAndroid)
+            return task.addFeature(key) { ChromiumToolbar(pages, task) } as ChromiumToolbar?
+        }
     }
 }
 

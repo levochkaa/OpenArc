@@ -92,7 +92,6 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
     internal var selector: TabModelSelector? = null
         private set
     internal var toolbar: ChromiumToolbar? = null
-        private set
 
     /** The page whose tab is being made: Chrome announces a tab before it returns it. */
     private var creating: ChromiumPage? = null
@@ -121,7 +120,7 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         )
         placeControls()
         clearSelectionOnBack(SelectionPopupBackPressHandler(selector))
-        task.runSyncOrOnAvailable { toolbar = ChromiumToolbar(this, it) }
+        task.runSyncOrOnAvailable { toolbar = ChromiumToolbar.add(this, it) }
         pages.values.filter { it.loadsHidden || it === selected }.forEach { it.start() }
     }
 
@@ -309,8 +308,6 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         pages.values.forEach { it.detach() }
         pages.clear()
         selected = null
-        toolbar?.destroy()
-        toolbar = null
         selector = null
         listener = null
         engine.pageEngines -= this

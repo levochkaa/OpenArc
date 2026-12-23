@@ -141,7 +141,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
             surface.restTop = (view.height - height).toFloat()
             surface.contentHeight = height
         }
-        surface.place { top = surface.restTop }
+        surface.stand()
     }
 
     // Opening

@@ -165,24 +165,23 @@ class PanelSurface(
         timed = null
     }
 
-    fun open(spring: Spring = Spring(0.3f), onEnd: () -> Unit = {}) = go(spring, 0f, onEnd) {
+    private val opened: PanelState.() -> Unit = {
         top = restTop
         share = 1f
         rounding = 1f
         glass = 1f
         controls = 0f
-        card = 1f
+        if (isSearch) card = 1f
         lift = 0f
     }
 
+    fun open(spring: Spring = Spring(0.3f), onEnd: () -> Unit = {}) = go(spring, 0f, onEnd, opened)
+
+    /** At once, also when it was still on its way. */
+    fun stand() = place(opened)
+
     /** On a curve: the page menu leaves the bar at full speed and slows all the way in. */
-    fun open(seconds: Float, curve: TimeInterpolator) = run(seconds, curve, {}) {
-        top = restTop
-        share = 1f
-        rounding = 1f
-        glass = 1f
-        controls = 0f
-    }
+    fun open(seconds: Float, curve: TimeInterpolator) = run(seconds, curve, {}, opened)
 
     private val closed: PanelState.() -> Unit = {
         top = barTop
