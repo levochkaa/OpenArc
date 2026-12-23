@@ -21,6 +21,19 @@ pub enum PictureInPictureExit {
     Close,
 }
 
+/// Where a tab's video coming out of Picture in Picture leaves the person.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PictureInPictureEnd {
+    /// Where they are: the video is still in the window, or left it without them going to its tab.
+    #[default]
+    Stays,
+    /// The video came back playing and no button of the shell says why: a window without the shell's controls went
+    /// back to its tab, or the tab was selected and took its video out.
+    Returned,
+    /// Back to Tab was pressed: they want the tab in front of them, whichever app or tab they were in.
+    BackToTab,
+}
+
 /// The page reports the end within this time of the press.
 const EXIT_LIFETIME: Duration = Duration::from_secs(5);
 
@@ -121,9 +134,8 @@ impl TabMedia {
         self.states.get(tab)
     }
 
-    /// The engine reported what the tab's page plays. Returns true when the Picture in Picture window closed with
-    /// the video still playing, which "back to tab" in the window does: the shell shows the tab then, unless
-    /// another tab's video took the window over.
+    /// The engine reported what the tab's page plays. Says whether its Picture in Picture window closed and the
+    /// shell shows the tab for it.
     pub fn media_changed(
         &mut self,
         tab: &str,
@@ -132,7 +144,7 @@ impl TabMedia {
         paused: bool,
         video: bool,
         title: String,
-    ) -> bool {
+    ) -> PictureInPictureEnd {
         let reported = self.reported.entry(tab.to_owned()).or_default();
         reported.audible = audible;
         reported.playing = playing;
@@ -143,12 +155,12 @@ impl TabMedia {
     }
 
     /// A video of the tab's page went into Picture in Picture or came out. As [`Self::media_changed`].
-    pub fn picture_in_picture_changed(&mut self, tab: &str, active: bool) -> bool {
+    pub fn picture_in_picture_changed(&mut self, tab: &str, active: bool) -> PictureInPictureEnd {
         self.reported.entry(tab.to_owned()).or_default().picture_in_picture = active;
         self.apply(tab)
     }
 
-    fn apply(&mut self, tab: &str) -> bool {
+    fn apply(&mut self, tab: &str) -> PictureInPictureEnd {
         let reported = self.reported.get(tab).cloned().unwrap_or_default();
         let state = (reported.playing || reported.paused).then(|| MediaState {
             playing: reported.playing,
@@ -164,8 +176,8 @@ impl TabMedia {
     }
 
     /// A tab's media state, as the AppKit model's `handleMediaStateChange` takes it.
-    pub fn set_state(&mut self, tab: &str, state: Option<MediaState>) -> bool {
-        let mut shows_tab = false;
+    pub fn set_state(&mut self, tab: &str, state: Option<MediaState>) -> PictureInPictureEnd {
+        let mut end = PictureInPictureEnd::Stays;
         if self.states.get(tab).is_some_and(|known| known.in_picture_in_picture)
             && !state.as_ref().is_some_and(|state| state.in_picture_in_picture)
         {
@@ -177,17 +189,20 @@ impl TabMedia {
             self.picture_in_picture.remove(tab);
             let taken_over = self.picture_in_picture.iter().any(|other| other != tab)
                 || self.states.iter().any(|(other, known)| other != tab && known.in_picture_in_picture);
-            shows_tab = match take_picture_in_picture_exit() {
-                Some(PictureInPictureExit::BackToTab) => true,
-                Some(PictureInPictureExit::Minimize | PictureInPictureExit::Close) => false,
-                None => state.as_ref().is_some_and(|state| state.playing) && !taken_over,
+            end = match take_picture_in_picture_exit() {
+                Some(PictureInPictureExit::BackToTab) => PictureInPictureEnd::BackToTab,
+                Some(PictureInPictureExit::Minimize | PictureInPictureExit::Close) => PictureInPictureEnd::Stays,
+                None if state.as_ref().is_some_and(|state| state.playing) && !taken_over => {
+                    PictureInPictureEnd::Returned
+                }
+                None => PictureInPictureEnd::Stays,
             };
         }
         let Some(state) = state else {
             self.states.remove(tab);
             self.start_order.remove(tab);
             self.dismissed.remove(tab);
-            return shows_tab;
+            return end;
         };
         if state.playing && !self.states.get(tab).is_some_and(|known| known.playing) {
             self.dismissed.remove(tab);
@@ -198,7 +213,7 @@ impl TabMedia {
             self.start_order.insert(tab.to_owned(), self.next_start_order);
         }
         self.states.insert(tab.to_owned(), state);
-        shows_tab
+        end
     }
 
     /// The tab's page started or stopped recording.
@@ -484,17 +499,17 @@ mod tests {
         let tabs = tabs();
         let mut media = TabMedia::default();
         media.media_changed("x", true, true, false, true, String::new());
-        assert!(!media.picture_in_picture_changed("x", true));
+        assert_eq!(media.picture_in_picture_changed("x", true), PictureInPictureEnd::Stays);
         assert!(media.in_picture_in_picture("x"));
         assert!(media.player_tabs(&visible("y"), &tabs).is_empty());
         // Closing pauses the video: it stays behind its player.
         media.media_changed("x", true, false, true, true, String::new());
-        assert!(!media.picture_in_picture_changed("x", false));
+        assert_eq!(media.picture_in_picture_changed("x", false), PictureInPictureEnd::Stays);
         assert_eq!(media.player_tabs(&visible("y"), &tabs), ["x"]);
         // Back to tab keeps it playing: the shell shows the tab.
         media.media_changed("x", true, true, false, true, String::new());
         media.picture_in_picture_changed("x", true);
-        assert!(media.picture_in_picture_changed("x", false));
+        assert_eq!(media.picture_in_picture_changed("x", false), PictureInPictureEnd::Returned);
     }
 
     #[test]
@@ -504,11 +519,15 @@ mod tests {
         media.picture_in_picture_changed("x", true);
         // Minimize keeps the video playing behind its player, where the person is.
         record_picture_in_picture_exit(PictureInPictureExit::Minimize);
-        assert!(!media.picture_in_picture_changed("x", false));
+        assert_eq!(media.picture_in_picture_changed("x", false), PictureInPictureEnd::Stays);
         media.picture_in_picture_changed("x", true);
         record_picture_in_picture_exit(PictureInPictureExit::BackToTab);
         media.media_changed("x", true, false, true, true, String::new());
-        assert!(media.picture_in_picture_changed("x", false), "back to tab shows it even paused");
+        assert_eq!(
+            media.picture_in_picture_changed("x", false),
+            PictureInPictureEnd::BackToTab,
+            "back to tab shows it even paused"
+        );
     }
 
     #[test]
@@ -519,7 +538,11 @@ mod tests {
         media.picture_in_picture_changed("x", true);
         assert_eq!(media.picture_in_picture_on_switch(Some("y"), Some("z"), false), (true, false));
         media.picture_in_picture_changed("y", true);
-        assert!(!media.picture_in_picture_changed("x", false), "not back to x, which would push y out in turn");
+        assert_eq!(
+            media.picture_in_picture_changed("x", false),
+            PictureInPictureEnd::Stays,
+            "not back to x, which would push y out in turn"
+        );
     }
 
     #[test]

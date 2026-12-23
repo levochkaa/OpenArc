@@ -2643,17 +2643,15 @@ impl BrowserWindow {
                 }
             }
             PageEvent::MediaChanged { page, audible, playing, paused, video, title } => {
-                if let Some(tab) = tab_of(&page)
-                    && self.tab_media.media_changed(&tab, audible, playing, paused, video, title)
-                {
-                    self.picture_in_picture_ended(&tab, window, cx);
+                if let Some(tab) = tab_of(&page) {
+                    let end = self.tab_media.media_changed(&tab, audible, playing, paused, video, title);
+                    self.picture_in_picture_ended(&tab, end, window, cx);
                 }
             }
             PageEvent::PictureInPictureChanged { page, active } => {
-                if let Some(tab) = tab_of(&page)
-                    && self.tab_media.picture_in_picture_changed(&tab, active)
-                {
-                    self.picture_in_picture_ended(&tab, window, cx);
+                if let Some(tab) = tab_of(&page) {
+                    let end = self.tab_media.picture_in_picture_changed(&tab, active);
+                    self.picture_in_picture_ended(&tab, end, window, cx);
                 }
             }
             PageEvent::CaptureChanged { page, video, audio } => {
@@ -2738,10 +2736,7 @@ impl BrowserWindow {
                     if self.session.shown_tab().is_none_or(|shown| shown.id() != tab) {
                         self.select_tab(&tab, window, cx);
                     }
-                    if !crate::launch::args().iter().any(|argument| argument == "--no-activate") {
-                        window.activate_window();
-                        cx.activate(true);
-                    }
+                    self.come_forward(window, cx);
                 }
             }
             // The app posts these itself (`ui::site_notifications`), before any window.
@@ -2762,13 +2757,37 @@ impl BrowserWindow {
         self.schedule_save(cx);
     }
 
-    /// The Picture in Picture window closed through its "back to tab": the tab shows, and the window comes forward.
-    fn picture_in_picture_ended(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if self.session.shown_tab().is_some_and(|shown| shown.id() == tab) || self.session.tab(tab).is_none() {
+    /// The tab's video left Picture in Picture. Back to Tab shows the tab and brings the window to the front of every
+    /// app, also when the tab is the shown one behind another app. A video that came back by itself brings its tab
+    /// forward only when another one shows: selecting a tab takes its video out too, and an agent selecting it in the
+    /// background must not take the person's keyboard.
+    fn picture_in_picture_ended(
+        &mut self,
+        tab: &str,
+        end: crate::media::PictureInPictureEnd,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::media::PictureInPictureEnd;
+
+        if end == PictureInPictureEnd::Stays || self.session.tab(tab).is_none() {
             return;
         }
-        self.select_tab(tab, window, cx);
-        window.activate_window();
+        if self.session.shown_tab().is_none_or(|shown| shown.id() != tab) {
+            self.select_tab(tab, window, cx);
+        } else if end == PictureInPictureEnd::Returned {
+            return;
+        }
+        self.come_forward(window, cx);
+    }
+
+    /// The window comes to the front of every app with the keyboard, unless the app started in the background
+    /// (`--no-activate`).
+    fn come_forward(&self, window: &Window, cx: &mut Context<Self>) {
+        if !crate::launch::args().iter().any(|argument| argument == "--no-activate") {
+            window.activate_window();
+            cx.activate(true);
+        }
     }
 
     /// Mute or Unmute: the tab's page goes silent or plays again, as the AppKit row's speaker does.

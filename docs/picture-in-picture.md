@@ -38,13 +38,14 @@ window. Closing the last window also quits the shell when only the floating vide
 
 | Button | Window | Video | Tab |
 | --- | --- | --- | --- |
-| Back to Tab, the site, a double click | closes | keeps playing | shown |
+| Back to Tab, the site, a double click | closes | keeps playing | shown, its window in front of every app |
 | Minimize | closes | keeps playing behind the tab's mini player | stays where the user is |
 | Close | closes | pauses; the mini player stays | stays where the user is |
 
 The panel records the button (`BrowserPictureInPictureExit`) and `BrowserChromeModel` reads it when the page reports
 its video out of Picture in Picture. A window without OpenArc's controls (WebKit's) says nothing, and a video that
-keeps playing after it closed came back through its own "back to tab".
+keeps playing after it closed came back through its own "back to tab": its tab shows and its window comes forward,
+unless the tab was already the shown one.
 
 ## The bridge
 
