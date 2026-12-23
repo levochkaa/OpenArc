@@ -2776,13 +2776,19 @@ def history_view_steps(driver: Driver, open_location, prefix: str) -> list[Step]
         driver.type_text("blue.html")
         driver.key("Return")
 
+    def back():
+        # From the page as a person presses it: Ladybird on Windows does not see Alt in a posted key.
+        driver.page_shortcut(0.6, 0.5, "alt+Left")
+        time.sleep(1.0)
+        driver.release_front()
+
     history = dict(shown="History", command_bar=False, url=lambda url: (url or "").rstrip("/") == "openarc://history")
     return [
         (prefix + "history-source", open_location(f"{site}/blue.html"), dict(shown="Blue")),
         (prefix + "history-next", open_location(f"{site}/green.html"), dict(shown="Green")),
         (prefix + "openarc-page", open_location("openarc://history"), history),
         (prefix + "history-visit", visit, dict(shown="Blue", url=f"http://{site}/blue.html")),
-        (prefix + "history-back", lambda: driver.key("alt+Left"), history),
+        (prefix + "history-back", back, history),
         (prefix + "history-forward", lambda: driver.key("alt+Right"), dict(shown="Blue", url=f"http://{site}/blue.html")),
     ]
 
