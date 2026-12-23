@@ -177,13 +177,14 @@ class Sheet(
         var cardHeight = if (asCard) min(dp(720), room.height() - dp(24)) else height - room.top - dp(10)
         // A card is no higher than what the sheet would show of itself at first.
         if (asCard && detent != null) cardHeight = min(cardHeight, (height * detent()).roundToInt() - edges.bars.bottom)
-        card.measure(exactly(cardWidth), exactly(cardHeight))
+        // Before the card is measured: one that keeps its size would never lay out what asks for it afterwards.
         val bottom = if (asCard) 0 else edges.bottom
         for (screen in screens) {
             if (screen.view.paddingBottom != bottom || screen.view.paddingTop != bar.contentHeight) {
                 screen.view.setPadding(screen.view.paddingLeft, bar.contentHeight, screen.view.paddingRight, bottom)
             }
         }
+        card.measure(exactly(cardWidth), exactly(cardHeight))
     }
 
     private fun exactly(size: Int) = MeasureSpec.makeMeasureSpec(max(0, size), MeasureSpec.EXACTLY)

@@ -195,9 +195,10 @@ class GroupedList(context: Context) : FrameLayout(context) {
         layoutManager = LinearLayoutManager(context)
         adapter = this@GroupedList.adapter
         clipToPadding = false
-        itemAnimator = DefaultItemAnimator().apply { supportsChangeAnimations = false }
         isVerticalScrollBarEnabled = true
     }
+
+    private val animator = DefaultItemAnimator().apply { supportsChangeAnimations = false }
 
     init {
         addView(recycler, frame())
@@ -280,11 +281,8 @@ class GroupedList(context: Context) : FrameLayout(context) {
         entries = new
         empty.text = emptyText
         empty.isVisible = emptyText != null && sections.all { it.rows.isEmpty() }
-        if (!animated || old.isEmpty()) {
-            @SuppressLint("NotifyDataSetChanged")
-            adapter.notifyDataSetChanged()
-            return
-        }
+        // Never all at once: that makes new views for the rows, and a field being typed in loses the keyboard.
+        recycler.itemAnimator = animator.takeIf { animated }
         DiffUtil.calculateDiff(object : DiffUtil.Callback() {
             override fun getOldListSize() = old.size
 
