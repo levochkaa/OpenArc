@@ -38,7 +38,7 @@ internal class PageMenus(private val window: BrowserWindow) {
 
     private fun MutableList<MenuItem>.addLink(url: String, isPrivate: Boolean) {
         // The address is what tells the person where the link goes.
-        add(MenuItem(url, isEnabled = false))
+        add(MenuItem(menuTitle(url), isEnabled = false))
         if (!isWeb(url)) {
             add(MenuItem(text(R.string.oa_copy_link), "link") { copy(url) })
             return
@@ -81,6 +81,10 @@ internal class PageMenus(private val window: BrowserWindow) {
     }
 
     companion object {
+        private val addressStart = Regex("^https?://(www\\.)?", RegexOption.IGNORE_CASE)
+
+        internal fun menuTitle(url: String) = url.replaceFirst(addressStart, "")
+
         fun isWeb(url: String) = url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
     }
 }

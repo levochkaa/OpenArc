@@ -432,7 +432,7 @@ internal class WebPage(
 
     private inner class PageChromeClient : WebChromeClient() {
         override fun onProgressChanged(view: WebView, newProgress: Int) =
-            update { copy(isLoading = newProgress < 100 && error == null, progress = newProgress / 100f) }
+            update { copy(isLoading = isLoading && newProgress < 100 && error == null, progress = newProgress / 100f) }
 
         override fun onReceivedTitle(view: WebView, title: String?) = updateTitle(view)
 

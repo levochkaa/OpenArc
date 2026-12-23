@@ -65,7 +65,10 @@ class PageTools(
         if (body.has("topColor")) onChange(pageId) { copy(topColor = color(body.opt("topColor"))) }
         if (body.has("backgroundColor")) {
             onChange(pageId) {
-                copy(themeColor = color(body.opt("themeColor")), backgroundColor = color(body.opt("backgroundColor")))
+                copy(
+                    themeColor = color(body.opt("themeColor")), backgroundColor = color(body.opt("backgroundColor")),
+                    forbidsZoom = body.optBoolean("forbidsZoom"),
+                )
             }
         }
         if (body.has("playing")) onChange(pageId) { copy(isPlayingAudio = body.optBoolean("playing")) }

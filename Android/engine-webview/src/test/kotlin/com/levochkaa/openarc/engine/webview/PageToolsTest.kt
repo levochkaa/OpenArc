@@ -35,6 +35,9 @@ class PageToolsTest {
         assertNull(state.topColor)
         tools.onMessage("a", """{"themeColor":null,"backgroundColor":[255,300,"x"]}""")
         assertEquals(0xFFFFFF00.toInt(), state.backgroundColor)
+        assertFalse(state.forbidsZoom)
+        tools.onMessage("a", """{"themeColor":null,"backgroundColor":null,"forbidsZoom":true}""")
+        assertTrue(state.forbidsZoom)
     }
 
     @Test

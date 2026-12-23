@@ -16,6 +16,8 @@ data class PageState(
     val backgroundColor: Int? = null,
     /** The background of a header the page pins to its top edge, while it is there. */
     val topColor: Int? = null,
+    /** The page keeps its size: two fingers on it are the page's own. */
+    val forbidsZoom: Boolean = false,
     /** The loaded page reads like an article. Reader Mode is offered on every web page; extensions ask for this. */
     val canRead: Boolean = false,
     val isReading: Boolean = false,

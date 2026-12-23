@@ -282,7 +282,7 @@ class BrowserWindow(
         stage.pinch = object : PageStage.Pinch {
             override fun begin(x: Float, y: Float): Boolean {
                 val tab = tab ?: return false
-                val isPageAtRest = !showsWebPage || !workspace.engine.isZoomedIn(tab.pageId)
+                val isPageAtRest = !showsWebPage || !tab.page.forbidsZoom && !workspace.engine.isZoomedIn(tab.pageId)
                 return mode == Mode.BROWSING && isPageAtRest && switching.beginPinch(x, y)
             }
 

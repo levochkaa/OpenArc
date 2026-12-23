@@ -141,7 +141,9 @@ class FindBar(context: Context, private val shell: Shell) : FrameLayout(context)
         watch?.cancel()
         watch = context.activity.lifecycleScope.launch {
             val url = tab.url.substringBefore('#')
-            shell.workspace.state.first { state -> state.selectedTab?.let { it.id != tab.id || it.url.substringBefore('#') != url } != false }
+            shell.workspace.state.first { state ->
+                state.selectedTab?.let { it.id != tab.id || it.page.isLoading || it.url.substringBefore('#') != url } != false
+            }
             watch = null
             close()
         }

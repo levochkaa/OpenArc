@@ -106,12 +106,19 @@ class PageScripts(private val reportsColors: Boolean = true, private val read: (
       matchMedia("(prefers-color-scheme: dark)").matches;
     return isDark ? [18, 18, 18] : [255, 255, 255];
   }
+  function forbidsZoom() {
+    const metas = document.querySelectorAll('meta[name="viewport"]');
+    const content = metas.length ? metas[metas.length - 1].content.toLowerCase() : "";
+    const rules = Object.fromEntries(content.split(/[,;]/).map(rule => rule.split("=").map(part => part.trim())));
+    return ["no", "0"].includes(rules["user-scalable"]) || parseFloat(rules["maximum-scale"]) <= 1;
+  }
   let last = "";
   let timer = 0;
   function send() {
     timer = 0;
     const colors = { themeColor: themeColor(), backgroundColor: background() };
     if (isDarkened()) for (const name in colors) colors[name] = darkened(colors[name]);
+    colors.forbidsZoom = forbidsZoom();
     const key = JSON.stringify(colors);
     if (key !== last) post(colors);
     last = key;
