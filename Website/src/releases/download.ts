@@ -7,17 +7,33 @@ export const downloadPageUrl = "/download/";
 
 const ancillaryAssetNamePattern = /(^|[.\-_\s])(blockmap|checksum|checksums|debug|dsym|manifest|metadata|sha256|sha512|signature|symbols?)([.\-_\s]|$)/i;
 
-// A newer stable release may contain only Windows or Linux installers.
-function latestMacInstaller(releases: Release[]) {
-  for (const release of releases) {
-    if (release.channel !== "stable") continue;
-    const asset = getPrimaryMacOSAsset(release.assets ?? []);
-    if (asset) return { release, asset };
-  }
+type MacProcessor = "Apple silicon" | "Intel";
+
+/** The processor a Mac file is for, from its name; null for the universal builds of 0.6.0 and earlier. */
+function macProcessor({ name }: ReleaseAsset): MacProcessor | null {
+  if (/-arm64\.\w+$/i.test(name)) return "Apple silicon";
+  return /-x64\.\w+$/i.test(name) ? "Intel" : null;
 }
 
-export function latestMacDownload(releases: Release[]) {
-  return latestMacInstaller(releases)?.asset.downloadURL ?? "https://github.com/levochkaa/OpenArc/releases/latest";
+// A newer stable release may contain only Windows or Linux installers.
+function latestMacInstallers(releases: Release[]) {
+  for (const release of releases) {
+    if (release.channel !== "stable") continue;
+    const installers = (["Apple silicon", "Intel"] as const).flatMap((processor) => {
+      const asset = getPrimaryMacOSAsset((release.assets ?? []).filter((candidate) => macProcessor(candidate) === processor));
+      return asset ? [{ label: processor as string, release, asset }] : [];
+    });
+    if (installers.length) return installers;
+    const universal = getPrimaryMacOSAsset(release.assets ?? []);
+    if (universal) return [{ label: "Apple silicon & Intel", release, asset: universal }];
+  }
+  return [];
+}
+
+export function latestMacDownload(releases: Release[], processor: MacProcessor = "Apple silicon") {
+  const installers = latestMacInstallers(releases);
+  const installer = installers.find(({ label }) => label.includes(processor)) ?? installers[0];
+  return installer?.asset.downloadURL ?? "https://github.com/levochkaa/OpenArc/releases/latest";
 }
 
 function getPrimaryMacOSAsset(assets: ReleaseAsset[]) {
@@ -96,17 +112,14 @@ export function desktopDownloads(releases: Release[]) {
 
 /** The newest stable installers by platform, for the download page; a platform without one is left out. */
 export function downloadGroups(releases: Release[]) {
-  const mac = latestMacInstaller(releases);
   const installers = [
-    ...(mac
-      ? [{
-          platform: "macOS",
-          label: "Apple silicon & Intel",
-          url: mac.asset.downloadURL,
-          size: mac.asset.size,
-          version: versionOf(mac.release).version,
-        }]
-      : []),
+    ...latestMacInstallers(releases).map(({ label, release, asset }) => ({
+      platform: "macOS",
+      label,
+      url: asset.downloadURL,
+      size: asset.size,
+      version: versionOf(release).version,
+    })),
     ...desktopDownloads(releases),
   ];
   return ["macOS", "Windows", "Linux x64"].flatMap((platform) => {
@@ -129,14 +142,27 @@ type Device = Pick<Navigator, "userAgent"> & {
 
 // Chromium can advertise Win64/x64 on an Arm PC. Only request the CPU family,
 // on platforms where it changes the installer, and keep the hint on device.
-export async function deviceArchitecture(nav: Device): Promise<string> {
-  if (!/Windows|Linux/.test(nav.userAgent) || /Android/.test(nav.userAgent)) return "";
+export async function deviceArchitecture(nav: Device, gpuFormats = textureFormats): Promise<string> {
+  if (!/Windows|Linux|Macintosh/.test(nav.userAgent) || /Android/.test(nav.userAgent)) return "";
+  let architecture = "";
   try {
     const hints = await nav.userAgentData?.getHighEntropyValues(["architecture"]);
-    return hints?.architecture?.toLowerCase() ?? "";
+    architecture = hints?.architecture?.toLowerCase() ?? "";
   } catch {
-    return "";
+    // The user agent alone decides.
   }
+  if (architecture || !/Macintosh/.test(nav.userAgent)) return architecture;
+  // Safari and Firefox call every Mac an Intel one. Only Apple's own GPUs take the ETC and ASTC texture formats.
+  const formats = gpuFormats();
+  return formats.length && !formats.some((format) => /_(etc|astc)$/.test(format)) ? "x86" : "";
+}
+
+/** The WebGL extensions, empty without WebGL. */
+function textureFormats(): string[] {
+  const context = document.createElement("canvas").getContext("webgl");
+  const extensions = context?.getSupportedExtensions() ?? [];
+  context?.getExtension("WEBGL_lose_context")?.loseContext();
+  return extensions;
 }
 
 export function primaryDownload(releases: Release[], agent: string, architecture = "", maxTouchPoints = 0) {
@@ -156,5 +182,9 @@ export function primaryDownload(releases: Release[], agent: string, architecture
   if (/Windows|Android|Linux|CrOS/.test(agent)) {
     return { label: "", url: downloadPageUrl };
   }
-  return { label: "macOS", url: latestMacDownload(releases) };
+  const macDownload = latestMacDownload(releases);
+  const intelDownload = latestMacDownload(releases, "Intel");
+  return architecture === "x86" && intelDownload !== macDownload
+    ? { label: "Intel Mac", url: intelDownload }
+    : { label: "macOS", url: macDownload };
 }

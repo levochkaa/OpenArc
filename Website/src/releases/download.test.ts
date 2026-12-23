@@ -31,6 +31,29 @@ it("prefers the native CPU even with a reduced Windows user agent", async () => 
   expect(primaryDownload(releases, userAgent, fallback).url).toBe("stable-x64-setup.exe");
 });
 
+it("offers each Mac its own build, and the universal one of earlier releases", async () => {
+  const assets = ["Full-0.6.1-41-arm64", "Chrome-0.6.1-41-x64", "Chrome-0.6.1-41-arm64"]
+    .map((name) => ({ name: `OpenArc-${name}.dmg`, contentType: "", downloadURL: name }));
+  const split = { ...releases[1], tagName: "v0.6.1-41", assets } as Release;
+  expect(downloadGroups([split, releases[1]])[0].items.map(({ label, url }) => [label, url])).toEqual([
+    ["Apple silicon", "Chrome-0.6.1-41-arm64"], ["Intel", "Chrome-0.6.1-41-x64"],
+  ]);
+  expect(downloadGroups([releases[1]])[0].items.map(({ label }) => label)).toEqual(["Apple silicon & Intel"]);
+
+  const mac = { userAgent: "Macintosh; Intel Mac OS X 10_15_7" };
+  const offer = async (nav: Parameters<typeof deviceArchitecture>[0], formats: string[]) =>
+    primaryDownload([split], nav.userAgent, await deviceArchitecture(nav, () => formats));
+  const apple = { label: "macOS", url: "Chrome-0.6.1-41-arm64" };
+  const intel = { label: "Intel Mac", url: "Chrome-0.6.1-41-x64" };
+  const chromium = (architecture: string) => ({ ...mac, userAgentData: { getHighEntropyValues: async () => ({ architecture }) } });
+  expect(await offer(chromium("arm"), [])).toEqual(apple);
+  expect(await offer(chromium("x86"), [])).toEqual(intel);
+  expect(await offer(mac, ["WEBGL_compressed_texture_s3tc", "WEBGL_compressed_texture_astc"])).toEqual(apple);
+  expect(await offer(mac, ["WEBGL_compressed_texture_s3tc"])).toEqual(intel);
+  expect(await offer(mac, [])).toEqual(apple);
+  expect(primaryDownload([releases[1]], mac.userAgent, "x86")).toEqual({ label: "macOS", url: "stable.dmg" });
+});
+
 it("does not pick an incompatible installer and handles desktop-mode iPads", () => {
   for (const ua of ["Linux aarch64", "Linux; Android", "CrOS"]) {
     expect(primaryDownload(releases, ua).url).toBe("/download/");
