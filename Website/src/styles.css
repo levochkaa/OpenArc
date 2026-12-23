@@ -288,6 +288,9 @@ a {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  /* A layer of its own from the start, as a playing video has. Without it the poster is painted into the page with
+     rounded corners, which takes one more GPU shader and froze a first visit for 0.2 seconds on a slow network. */
+  will-change: transform;
 }
 
 /* A keycap, like the ones in the clips. */
