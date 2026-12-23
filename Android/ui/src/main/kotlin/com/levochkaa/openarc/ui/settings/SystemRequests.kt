@@ -9,6 +9,8 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.net.toUri
 import com.levochkaa.openarc.ui.kit.activity
+import com.levochkaa.openarc.ui.system.GOOGLE_PLAY
+import com.levochkaa.openarc.ui.system.installer
 
 /** The app's widgets, which the launcher adds with a question of its own. */
 object HomeScreenWidgets {
@@ -43,8 +45,12 @@ object Support {
     }
 
     /** The app's page in the store it came from. */
-    fun rate(context: Context): Boolean =
-        context.open(Intent(Intent.ACTION_VIEW, "market://details?id=${context.packageName}".toUri()))
+    fun rate(context: Context): Boolean {
+        val page = Intent(Intent.ACTION_VIEW, "market://details?id=${context.packageName}".toUri())
+        // A phone with two stores would ask which one to open. An app from a file has an installer that is no store.
+        val stores = listOfNotNull(context.installer, GOOGLE_PLAY)
+        return stores.any { context.open(Intent(page).setPackage(it)) } || context.open(page)
+    }
 
     /** Plain text to any app. */
     fun share(context: Context, text: String) {

@@ -20,19 +20,8 @@ class Review(private val context: Context, settings: Settings) {
     /** Does nothing in an app that did not come from Google Play, or without [showCard]. */
     fun askIfDue(activity: Activity) {
         val show = showCard ?: return
-        if (isFromPlay && rules.claimRequest()) show(activity)
+        if (context.installer == GOOGLE_PLAY && rules.claimRequest()) show(activity)
     }
-
-    private val isFromPlay: Boolean
-        get() {
-            val installer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
-            } else {
-                @Suppress("DEPRECATION")
-                context.packageManager.getInstallerPackageName(context.packageName)
-            }
-            return installer == "com.android.vending"
-        }
 
     companion object {
         /**
@@ -43,3 +32,14 @@ class Review(private val context: Context, settings: Settings) {
         var showCard: ((Activity) -> Unit)? = null
     }
 }
+
+internal const val GOOGLE_PLAY = "com.android.vending"
+
+/** The package of the app that installed this one. */
+internal val Context.installer: String?
+    get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        packageManager.getInstallSourceInfo(packageName).installingPackageName
+    } else {
+        @Suppress("DEPRECATION")
+        packageManager.getInstallerPackageName(packageName)
+    }
