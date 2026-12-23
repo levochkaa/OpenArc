@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import App, { appStoreDevice } from "./App";
@@ -158,26 +158,27 @@ describe("App", () => {
       "Boosts",
       "Picture in Picture",
     ]);
-    expect(cards.map((card) => card.querySelector("video")?.getAttribute("src"))).toEqual([
-      "/videos/peek.mp4",
-      "/videos/boost.mp4",
-      "/videos/pip.mp4",
+    expect(
+      cards.map((card) => [...card.querySelectorAll("source")].map((source) => source.getAttribute("src"))),
+    ).toEqual([
+      ["/videos/peek-av1.mp4", "/videos/peek-hevc.mp4"],
+      ["/videos/boost-av1.mp4", "/videos/boost-hevc.mp4"],
+      ["/videos/pip-av1.mp4", "/videos/pip-hevc.mp4"],
     ]);
   });
 
-  it("plays a clip only while it is in view", () => {
+  it("loads a clip a screen ahead and plays it only while it is in view", () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
-    let report: (entries: { isIntersecting: boolean }[]) => void = () => {};
-    const watched: Element[] = [];
+    const watches: { element: Element; report: (isIntersecting: boolean) => void }[] = [];
     vi.stubGlobal(
       "IntersectionObserver",
       class {
         constructor(private callback: (entries: { isIntersecting: boolean }[]) => void) {}
         observe(element: Element) {
-          watched.push(element);
-          if (element.getAttribute("src") === "/videos/pip.mp4") {
-            report = this.callback;
-          }
+          watches.push({
+            element,
+            report: (isIntersecting) => act(() => this.callback([{ isIntersecting }])),
+          });
         }
         disconnect() {}
       },
@@ -185,20 +186,36 @@ describe("App", () => {
     const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
     const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockReturnValue();
 
-    render(<App />);
+    const { container } = render(<App />);
+    const [hero, ...rest] = container.querySelectorAll("video");
+    const pip = rest[6];
+    const watch = (element: Element) => watches.filter((candidate) => candidate.element === element).at(-1)!;
 
-    expect(watched).toHaveLength(7);
+    // The first clip loads with the page, the others wait.
+    expect(hero).toHaveAttribute("preload", "auto");
+    expect(hero).toHaveAttribute("poster", "/videos/hero-poster.webp");
+    expect(rest).toHaveLength(7);
+    for (const video of rest) {
+      expect(video).toHaveAttribute("preload", "none");
+      expect(video).not.toHaveAttribute("poster");
+    }
+
+    watch(pip).report(true);
+    expect(pip).toHaveAttribute("preload", "auto");
+    expect(pip).toHaveAttribute("poster", "/videos/pip-poster.webp");
     expect(play).not.toHaveBeenCalled();
-    report([{ isIntersecting: true }]);
-    expect(play.mock.contexts).toEqual([watched[6]]);
-    report([{ isIntersecting: false }]);
-    expect(pause.mock.contexts).toEqual([watched[6]]);
 
-    const pip = watched[6].closest(".clip") as HTMLElement;
-    fireEvent.click(within(pip).getByRole("button", { name: "Pause this clip" }));
-    expect(watched).toHaveLength(7);
-    fireEvent.click(within(pip).getByRole("button", { name: "Play this clip" }));
-    expect(watched).toHaveLength(8);
+    watch(pip).report(true);
+    expect(play.mock.contexts).toEqual([pip]);
+    watch(pip).report(false);
+    expect(pause.mock.contexts).toEqual([pip]);
+
+    const clip = pip.closest(".clip") as HTMLElement;
+    const before = watches.length;
+    fireEvent.click(within(clip).getByRole("button", { name: "Pause this clip" }));
+    expect(watches).toHaveLength(before);
+    fireEvent.click(within(clip).getByRole("button", { name: "Play this clip" }));
+    expect(watches).toHaveLength(before + 1);
     play.mockRestore();
     pause.mockRestore();
   });

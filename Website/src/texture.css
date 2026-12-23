@@ -1,0 +1,11 @@
+/* The blue field's grain and the zigzag edges, for every page.
+   Both are ready-made tiles: an SVG noise filter or CSS gradients here make the browser build GPU shaders while the
+   page scrolls, which froze a first visit for a quarter of a second at each of them. */
+
+:root {
+  /* 120 px of white noise, its alpha around 3.5%. */
+  --noise: url("./noise.webp");
+  --teeth-blue: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cpath fill='%233139fb' d='M0 0h14L7 7z'/%3E%3C/svg%3E");
+  --teeth-white: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cpath fill='%23fff' d='M0 0h14L7 7z'/%3E%3C/svg%3E");
+  --teeth-white-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cpath fill='%23fff' d='M0 14h14L7 7z'/%3E%3C/svg%3E");
+}

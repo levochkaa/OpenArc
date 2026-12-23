@@ -14,7 +14,11 @@ npm run build
 
 "Install from a terminal" on that page lists the commands of `src/download/PackageManagers.tsx`. They work only once the packages are published ([Package managers](../docs/releasing.md#package-managers)), so publish before deploying the page.
 
-The clips in `public/videos` are staged: captures of OpenArc's own windows, moved in 3D on a flat color. Each one loops, its poster is its first frame, and it plays only while in view. The video in `pip.mp4` is NASA's "Aurora Australis as seen from ISS" (SVS 31281), in the public domain; the pages shown are from Wikipedia, Wikivoyage and MDN.
+The clips in `public/videos` are staged: captures of OpenArc's own windows, moved in 3D on a flat color. Each one loops, its poster (`NAME-poster.webp`) is its first frame, and it plays only while in view. The clip at the top loads with the page, the others a screen before they are reached. Every clip has two files: `NAME-av1.mp4`, and `NAME-hevc.mp4` for Safari on devices without an AV1 decoder. Keep them near 0.5 MB: no grain in the picture, no sound.
+
+Keep SVG filters and CSS gradients out of the page's backgrounds: the browser builds a GPU shader for each when it scrolls into view, and a first visit freezes there. `src/texture.css` has the grain and the zigzag as ready tiles.
+
+The video in the `pip` clip is NASA's "Aurora Australis as seen from ISS" (SVS 31281), in the public domain; the pages shown are from Wikipedia, Wikivoyage and MDN.
 
 `releases/index.html` is the release notes page, `https://openarcbrowser.app/releases`: every published release, newest first, under its version's anchor (`#0.5.12`), which the app's "See what's new" card opens. `src/releases/render.ts` renders the list into the page at build time (`OPENARC_RELEASES_JSON`, else the API) and again in the browser from the API. `script/website.sh releases` builds it from the GitHub releases and uploads that page alone; the release script runs it ([releasing.md](../docs/releasing.md#release-notes-page)).
 

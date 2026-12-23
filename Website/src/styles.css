@@ -1,4 +1,5 @@
 @import "./topbar.css";
+@import "./texture.css";
 
 /* The site's layout, type and colors.
    The display type is a rounded system face. */
@@ -12,7 +13,6 @@
   --display: ui-rounded, "SF Pro Rounded", "Nunito", -apple-system, BlinkMacSystemFont, sans-serif;
   --body: "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
   --mono: "Space Mono", ui-monospace, Menlo, monospace;
-  --noise: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .07 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
   font-family: var(--body);
   color: #000;
   /* Overscroll past the blue hero and footer shows blue; the body paints the page white. */
@@ -45,7 +45,6 @@ a {
 
 .hero {
   position: relative;
-  min-height: 920px;
   padding: 0 16px 96px;
   color: var(--cream);
   background: var(--blue) var(--noise);
@@ -54,7 +53,7 @@ a {
 
 .hero-copy {
   max-width: 640px;
-  margin: 58px auto 0;
+  margin: 20px auto 0;
   text-align: center;
 }
 
@@ -64,7 +63,7 @@ a {
   display: inline-flex;
   align-items: center;
   gap: 14px;
-  margin-bottom: 40px;
+  margin-bottom: 28px;
   padding: 12px 26px 12px 14px;
   color: var(--blue);
   text-align: left;
@@ -122,7 +121,7 @@ a {
 }
 
 .hero-byline {
-  margin-top: 30px;
+  margin-top: 22px;
   font: 700 12px/1 var(--mono);
   letter-spacing: 1.8px;
   text-transform: uppercase;
@@ -137,7 +136,10 @@ a {
 }
 
 .hero-actions {
-  margin-top: 32px;
+  flex-flow: row wrap;
+  justify-content: center;
+  gap: 8px 24px;
+  margin-top: 22px;
 }
 
 /* Secondary link under the platform download. */
@@ -188,11 +190,6 @@ a {
   text-anchor: middle;
 }
 
-.hero-shot {
-  max-width: 1160px;
-  margin: 40px auto 0;
-}
-
 .more {
   position: absolute;
   right: 78px;
@@ -206,41 +203,23 @@ a {
 
 /* Zigzag edges between bands. */
 
-.zigzag {
-  height: 14px;
-  background: var(--cream-light);
-}
-
 .zigzag-top {
-  --edge: var(--blue);
   height: 67px;
   background:
-    linear-gradient(-45deg, var(--cream-light) 7px, transparent 0) 0 0 / 14px 14px repeat-x,
-    linear-gradient(45deg, var(--cream-light) 7px, transparent 0) 0 0 / 14px 14px repeat-x,
-    var(--blue);
-  background:
-    linear-gradient(135deg, var(--blue) 7px, transparent 0) 0 0 / 14px 14px repeat-x,
-    linear-gradient(-135deg, var(--blue) 7px, transparent 0) 0 0 / 14px 14px repeat-x,
-    linear-gradient(45deg, #fff 7px, transparent 0) 0 100% / 14px 14px repeat-x,
-    linear-gradient(-45deg, #fff 7px, transparent 0) 0 100% / 14px 14px repeat-x,
+    var(--teeth-blue) 0 0 repeat-x,
+    var(--teeth-white-up) 0 100% repeat-x,
     var(--cream-light);
 }
 
 .zigzag-cream-top {
   height: 14px;
   margin-top: 48px;
-  background:
-    linear-gradient(135deg, #fff 7px, transparent 0) 0 0 / 14px 14px repeat-x,
-    linear-gradient(-135deg, #fff 7px, transparent 0) 0 0 / 14px 14px repeat-x,
-    var(--cream-light);
+  background: var(--cream-light) var(--teeth-white) 0 0 repeat-x;
 }
 
 .zigzag-blue-top {
   height: 14px;
-  background:
-    linear-gradient(135deg, #fff 7px, transparent 0) 0 0 / 14px 14px repeat-x,
-    linear-gradient(-135deg, #fff 7px, transparent 0) 0 0 / 14px 14px repeat-x,
-    var(--blue);
+  background: var(--blue) var(--teeth-white) 0 0 repeat-x;
 }
 
 /* Feature sections: a centered blue headline, a gray line, then the thing itself. */
@@ -359,6 +338,14 @@ a {
   }
 }
 
+/* The first clip fits the first screen beside the headline and the button, down to a readable size. */
+.clip-hero {
+  max-width: clamp(720px, (100svh - 440px) * 16 / 9, 1160px);
+  margin-top: 28px;
+  aspect-ratio: 1600 / 900;
+}
+
+.clip-hero,
 .clip-spaces,
 .clip-command,
 .clip-peek {
@@ -375,12 +362,6 @@ a {
 
 .clip-pip {
   background: #15173b;
-}
-
-.hero-shot img {
-  display: block;
-  width: 100%;
-  height: auto;
 }
 
 /* Two squarish clips side by side, then a wide one across both. */
@@ -462,7 +443,8 @@ a {
   font: 700 clamp(12.5px, 1.3vw, 15px) / 1.75 var(--mono);
   text-align: left;
   color: var(--cream);
-  background: var(--blue) var(--noise);
+  /* No grain: a tile inside round corners needs a GPU shader of its own, built in the middle of a scroll. */
+  background: var(--blue);
   white-space: pre-wrap;
 }
 
@@ -675,10 +657,12 @@ a {
   }
 
   /* A phone shows the front window at a readable size; the other two run off the edge. */
-  .hero-shot img {
-    width: 165%;
-    max-width: none;
-    margin-left: -7%;
+  .clip-hero {
+    aspect-ratio: 1;
+  }
+
+  .clip-hero video {
+    object-position: 6% 50%;
   }
 
   .clip {

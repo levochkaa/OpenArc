@@ -67,14 +67,26 @@ const stayCards = [
   },
 ];
 
-/** A clip staged from captures of OpenArc itself. It plays only while in view, and not at all for people who ask for less motion. */
-function Clip({ name, label }: { name: string; label: string }) {
+/** A clip staged from captures of OpenArc itself. It plays only while in view, and not at all for people who ask for less
+ * motion. Its poster and film load a screen ahead, so it is ready when the page scrolls to it; `first` loads them at once. */
+function Clip({ name, label, first = false }: { name: string; label: string; first?: boolean }) {
   const reduced = usePrefersReducedMotion();
   const video = useRef<HTMLVideoElement>(null);
   const [stopped, setStopped] = useState(false);
+  const [near, setNear] = useState(first || typeof IntersectionObserver === "undefined");
+  useEffect(() => {
+    if (near || !video.current) {
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && setNear(true), {
+      rootMargin: "100% 0px",
+    });
+    observer.observe(video.current);
+    return () => observer.disconnect();
+  }, [near]);
   useEffect(() => {
     const element = video.current;
-    if (!element || reduced || stopped || typeof IntersectionObserver === "undefined") {
+    if (!element || !near || reduced || stopped || typeof IntersectionObserver === "undefined") {
       return;
     }
     const observer = new IntersectionObserver(
@@ -93,7 +105,7 @@ function Clip({ name, label }: { name: string; label: string }) {
       observer.disconnect();
       element.pause();
     };
-  }, [reduced, stopped]);
+  }, [near, reduced, stopped]);
 
   return (
     <div className={`clip clip-${name}`}>
@@ -103,11 +115,13 @@ function Clip({ name, label }: { name: string; label: string }) {
         loop
         muted
         playsInline
-        poster={`/videos/${name}.jpg`}
-        preload="none"
+        poster={near ? `/videos/${name}-poster.webp` : undefined}
+        preload={near && !reduced ? "auto" : "none"}
         ref={video}
-        src={`/videos/${name}.mp4`}
-      />
+      >
+        <source src={`/videos/${name}-av1.mp4`} type={'video/mp4; codecs="av01.0.09M.08"'} />
+        <source src={`/videos/${name}-hevc.mp4`} type={'video/mp4; codecs="hvc1.1.6.L123.B0"'} />
+      </video>
       {!reduced && (
         <button
           aria-label={stopped ? "Play this clip" : "Pause this clip"}
@@ -162,22 +176,18 @@ function App() {
           <text x="110" y="56">OPEN SOURCE</text>
           <text x="110" y="76">FREE TO USE</text>
         </svg>
-        <div className="hero-shot">
-          <img
-            alt="Three OpenArc windows, one for each Space: Travel in orange, Work in blue and Reading in green"
-            fetchPriority="high"
-            height={1382}
-            src="/videos/hero.webp"
-            width={2160}
-          />
-        </div>
+        <Clip
+          first
+          label="Three OpenArc windows, one for each Space: Travel, Work and Reading take turns at the front"
+          name="hero"
+        />
         <a className="more" href="#spaces">
           More
           <br />
           Details
         </a>
       </section>
-      <div className="zigzag zigzag-top" aria-hidden="true" />
+      <div className="zigzag-top" aria-hidden="true" />
 
       <section className="feature" id="spaces" aria-labelledby="calm-title">
         <h2 id="calm-title">A browser that stays out of your way.</h2>
@@ -270,7 +280,7 @@ function App() {
         </a>
       </section>
 
-      <div className="zigzag zigzag-cream-top" aria-hidden="true" />
+      <div className="zigzag-cream-top" aria-hidden="true" />
       <section className="facts" aria-label="What comes with it">
         <div className="facts-icons" aria-hidden="true">
           <span>✦</span>
@@ -302,7 +312,7 @@ function App() {
       )}
 
       <footer className="site-footer">
-        <div className="zigzag zigzag-blue-top" aria-hidden="true" />
+        <div className="zigzag-blue-top" aria-hidden="true" />
         <section className="download" aria-labelledby="download-title">
           <h2 id="download-title">
             Make yourself at <em>home</em> again.
