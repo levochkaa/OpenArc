@@ -179,7 +179,7 @@ class BrowserWindow(
         veil = black()
         catcher = View(activity).apply {
             isVisible = false
-            contentDescription = activity.getString(R.string.oa_close)
+            themed { contentDescription = activity.getString(R.string.oa_close) }
         }
         bar = BarView(activity, view.content)
         flightLayer = FrameLayout(activity)
@@ -247,6 +247,7 @@ class BrowserWindow(
         bar.themed {
             bar.refreshTexts()
             stage.loadError.refreshTexts()
+            panels.refreshTheme()
             look.update()
         }
     }

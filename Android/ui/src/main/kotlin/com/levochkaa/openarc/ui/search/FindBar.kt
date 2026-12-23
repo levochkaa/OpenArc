@@ -69,7 +69,7 @@ class FindBar(context: Context, private val shell: Shell) : FrameLayout(context)
     }.apply {
         background = null
         setPadding(0, 0, 0, 0)
-        hint = context.getString(R.string.oa_find_on_page)
+        themed { hint = context.getString(R.string.oa_find_on_page) }
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         isSingleLine = true
         ellipsize = TextUtils.TruncateAt.END
@@ -123,7 +123,10 @@ class FindBar(context: Context, private val shell: Shell) : FrameLayout(context)
     }
 
     private fun button(symbol: String, label: Int, onClick: (View) -> Unit) =
-        context.symbolButton(symbol, 18f, context.getString(label), onClick = onClick).apply { minimumWidth = dp(44) }
+        context.symbolButton(symbol, 18f, context.getString(label), onClick = onClick).apply {
+            minimumWidth = dp(44)
+            themed { contentDescription = context.getString(label) }
+        }
 
     /** Closes again at once on a page that is still loading or did not load. */
     fun open() {

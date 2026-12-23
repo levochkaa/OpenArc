@@ -307,7 +307,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
     private fun zoomButton(symbol: String, label: Int, onClick: () -> Unit) = ImageView(context).apply {
         scaleType = ImageView.ScaleType.CENTER
         setImageDrawable(Symbols.drawable(context, symbol, 15f, SymbolWeight.SEMIBOLD))
-        contentDescription = context.getString(label)
+        themed { contentDescription = context.getString(label) }
         asButton()
         setOnClickListener { onClick() }
         PressFeedback(this, 0.88f)
@@ -328,6 +328,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
                 maxLines = if (resources.configuration.fontScale > 1.5f) 3 else 2
             }
         }
+        private var title = title
         private var symbol = ""
 
         init {
@@ -340,9 +341,11 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             setOnClickListener { onClick(square) }
             PressFeedback(this, 0.95f, 0.07f)
             set(title, symbol)
+            themed { set(this.title, this.symbol) }
         }
 
         fun set(title: Int, symbol: String) {
+            this.title = title
             label.setText(title)
             contentDescription = label.text
             if (symbol == this.symbol) return
@@ -383,6 +386,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             ellipsize = TextUtils.TruncateAt.END
             themed { font(17f) }
         }
+        private var title = title
         private var symbol = ""
 
         init {
@@ -397,9 +401,11 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
                 setOnClickListener { onClick.invoke() }
             }
             set(title, symbol)
+            themed { set(this.title, this.symbol) }
         }
 
         fun set(title: Int, symbol: String) {
+            this.title = title
             label.setText(title)
             if (onClick != null) contentDescription = label.text
             if (symbol == this.symbol) return
@@ -542,7 +548,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         private fun button(symbol: String, label: Int, onClick: () -> Unit) = ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER
             setImageDrawable(Symbols.drawable(context, symbol, 16f, SymbolWeight.MEDIUM))
-            contentDescription = context.getString(label)
+            themed { contentDescription = context.getString(label) }
             asButton()
             setOnClickListener { onClick() }
             PressFeedback(this, 0.88f)

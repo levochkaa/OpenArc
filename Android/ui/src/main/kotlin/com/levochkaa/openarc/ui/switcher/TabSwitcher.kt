@@ -39,6 +39,7 @@ import com.levochkaa.openarc.ui.kit.activity
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.isRtl
 import com.levochkaa.openarc.ui.kit.lerp
+import com.levochkaa.openarc.ui.kit.themed
 import com.levochkaa.openarc.ui.kit.window
 import com.levochkaa.openarc.ui.shell.SwitcherStage
 import kotlin.math.abs
@@ -137,7 +138,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         isFocusableInTouchMode = true
         defaultFocusHighlightEnabled = false
         ViewCompat.setAccessibilityDelegate(this, access)
-        ViewCompat.setAccessibilityPaneTitle(this, context.getString(R.string.oa_tabs))
+        themed { ViewCompat.setAccessibilityPaneTitle(this, context.getString(R.string.oa_tabs)) }
     }
 
     // Opening and closing

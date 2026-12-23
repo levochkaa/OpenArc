@@ -51,8 +51,10 @@ internal class SearchField(context: Context, shell: Shell) : ViewGroup(context) 
     var onMood: (Float) -> Unit = {}
 
     val field = AddressField(context).apply {
-        contentDescription = context.getString(R.string.oa_address)
-        hint = context.getString(R.string.oa_search)
+        themed {
+            contentDescription = context.getString(R.string.oa_address)
+            hint = context.getString(R.string.oa_search)
+        }
     }
     val mic = DictationButton(context, shell, field) { shell.toast(it, "mic") }.apply {
         idleColor = IDLE
@@ -111,7 +113,7 @@ internal class SearchField(context: Context, shell: Shell) : ViewGroup(context) 
     private fun button(symbol: String, label: Int, onClick: () -> Unit) = ImageView(context).apply {
         scaleType = ImageView.ScaleType.CENTER
         setImageDrawable(Symbols.drawable(context, symbol, 20f, SymbolWeight.REGULAR))
-        contentDescription = context.getString(label)
+        themed { contentDescription = context.getString(label) }
         asButton()
         setOnClickListener { onClick() }
         PressFeedback(this, 0.88f)

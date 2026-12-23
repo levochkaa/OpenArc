@@ -16,6 +16,7 @@ import com.levochkaa.openarc.ui.kit.animate
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.frame
 import com.levochkaa.openarc.ui.kit.hideKeyboard
+import com.levochkaa.openarc.ui.kit.refreshTheme
 import com.levochkaa.openarc.ui.search.PagePanel
 import com.levochkaa.openarc.ui.search.SearchPanel
 import kotlin.math.max
@@ -54,6 +55,11 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
 
     /** The top edge of what stands at the window's bottom, for a toast. */
     val top: Float? get() = surface?.takeIf { !isClosing }?.restTop
+
+    /** The closed panels are out of the window, which tells its own views of a new language or text size. */
+    fun refreshTheme() {
+        for (panel in listOf(search, menu)) if (!panel.view.isAttachedToWindow) panel.view.refreshTheme()
+    }
 
     // The keyboard
 
