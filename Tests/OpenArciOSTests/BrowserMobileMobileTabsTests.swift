@@ -207,7 +207,7 @@ import UIKit
 
 // MARK: - MobileTabsFixture
 
-@MainActor private final class MobileTabsFixture {
+@MainActor final class MobileTabsFixture {
     // MARK: Internal
 
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent("MobileTabs-\(UUID())")
@@ -256,6 +256,7 @@ import UIKit
                 return "new-\(nextID)"
             },
             dateProvider: { Date(timeIntervalSince1970: 1_800_000_000) }, mobileTabDebounce: .seconds(3600),
+            preferences: preferences,
         )
     }
 
@@ -342,7 +343,7 @@ import UIKit
 
 // MARK: - MobileTabsEngine
 
-@MainActor private final class MobileTabsEngine: BrowserMobileEngine {
+@MainActor final class MobileTabsEngine: BrowserMobileEngine {
     // MARK: Internal
 
     let hostView = UIView()

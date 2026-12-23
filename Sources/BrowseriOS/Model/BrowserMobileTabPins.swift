@@ -1,0 +1,62 @@
+// BrowserMobileTabPins.swift
+
+import Foundation
+
+/// The tabs pinned to the start of the tab switcher, in the order they were
+/// pinned. Pins stay on this device: the server knows no such field of a
+/// mobile tab. A private tab's pin is never saved.
+@MainActor final class BrowserMobileTabPins {
+    // MARK: Internal
+
+    static let key = "mobile.pinnedTabs"
+
+    var onChange: (() -> Void)?
+    private(set) var ids: [String]
+
+    // MARK: Private
+
+    private let preferences: UserDefaults?
+    private var privateIDs = Set<String>()
+
+    init(preferences: UserDefaults?) {
+        self.preferences = preferences
+        self.ids = preferences?.stringArray(forKey: Self.key) ?? []
+    }
+
+    func contains(_ id: String) -> Bool { ids.contains(id) }
+
+    func index(of id: String) -> Int? { ids.firstIndex(of: id) }
+
+    /// Pins a tab after the others, or back where it was.
+    func pin(_ id: String, isPrivate: Bool, at index: Int? = nil) {
+        guard !contains(id) else { return }
+        if isPrivate { privateIDs.insert(id) }
+        ids.insert(id, at: min(max(index ?? ids.count, 0), ids.count))
+        save()
+        onChange?()
+    }
+
+    func unpin(_ id: String) {
+        guard contains(id) else { return }
+        forget([id])
+        onChange?()
+    }
+
+    /// Drops the pins of closed tabs without telling the windows, which hear
+    /// of the closing itself.
+    func forget(_ closed: Set<String>) {
+        guard ids.contains(where: closed.contains) else { return }
+        ids.removeAll(where: closed.contains)
+        privateIDs.subtract(closed)
+        save()
+    }
+
+    /// Drops the pins of tabs that are no longer among the saved ones.
+    func keep(savedTabIDs: Set<String>) {
+        forget(Set(ids).subtracting(savedTabIDs).subtracting(privateIDs))
+    }
+
+    private func save() {
+        preferences?.set(ids.filter { !privateIDs.contains($0) }, forKey: Self.key)
+    }
+}

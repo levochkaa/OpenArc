@@ -6,22 +6,31 @@ import UIKit
 
 /// A short message in a blue tile above the bar, such as "Copied URL". It
 /// pops in, stays a little under three seconds and drops back into the bar.
+/// One with a button, such as Undo, stays longer and may take several lines.
 final class BrowserMobileToast: UIView {
-    override var intrinsicContentSize: CGSize {
-        CGSize(width: ceil(label.intrinsicContentSize.width) + 30, height: 49)
+    // MARK: Internal
+
+    struct Action {
+        let title: String
+        let perform: @MainActor () -> Void
     }
 
     // MARK: Private
 
+    private static let inset: CGFloat = 15
+
+    private let action: Action?
     private let gradient = CAGradientLayer()
     private let label = UILabel()
+    private let button = UIButton(type: .custom)
     private var isHiding = false
 
-    // MARK: Internal
+    private var buttonWidth: CGFloat { ceil(button.titleLabel?.intrinsicContentSize.width ?? 0) + 18 + Self.inset }
 
-    init(text: String) {
+    init(text: String, action: Action? = nil) {
+        self.action = action
         super.init(frame: .zero)
-        isUserInteractionEnabled = false
+        isUserInteractionEnabled = action != nil
         accessibilityIdentifier = "browser.toast"
         gradient.colors = [
             UIColor(red: 74 / 255, green: 84 / 255, blue: 1, alpha: 1).cgColor,
@@ -37,8 +46,20 @@ final class BrowserMobileToast: UIView {
         label.text = text
         label.font = .systemFont(ofSize: 17, weight: .medium)
         label.textColor = .white
-        label.textAlignment = .center
+        label.textAlignment = action == nil ? .center : .natural
+        label.numberOfLines = action == nil ? 1 : 3
         addSubview(label)
+        guard let action else {
+            accessibilityLabel = text
+            return
+        }
+        button.setTitle(action.title, for: .normal)
+        button.setTitleColor(.white, for: .normal)
+        button.setTitleColor(UIColor(white: 1, alpha: 0.5), for: .highlighted)
+        button.titleLabel?.font = .systemFont(ofSize: 17, weight: .bold)
+        button.accessibilityIdentifier = "browser.toast.action"
+        button.addAction(UIAction { [weak self] _ in self?.performAction() }, for: .touchUpInside)
+        addSubview(button)
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -46,32 +67,69 @@ final class BrowserMobileToast: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         gradient.frame = bounds
-        label.frame = bounds
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: 14).cgPath
+        guard action != nil else {
+            label.frame = bounds
+            return
+        }
+        let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
+        let buttonWidth = buttonWidth
+        let textWidth = bounds.width - Self.inset - buttonWidth
+        label.frame = CGRect(x: isRightToLeft ? buttonWidth : Self.inset, y: 0, width: textWidth, height: bounds.height)
+        button.frame = CGRect(
+            x: isRightToLeft ? 0 : bounds.width - buttonWidth, y: 0, width: buttonWidth, height: bounds.height,
+        )
     }
 
-    /// Shows `text` centred in `host` with its middle `bottomGap` above the
-    /// bar's top edge `barTop`; a newer toast replaces an older one.
-    @MainActor static func show(_ text: String, in host: UIView, barTop: CGFloat) {
+    override func sizeThatFits(_ size: CGSize) -> CGSize {
+        let text = label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 49))
+        guard action != nil else { return CGSize(width: ceil(text.width) + 2 * Self.inset, height: 49) }
+        let rest = Self.inset + buttonWidth
+        let width = min(ceil(text.width) + rest, size.width)
+        let height = label.sizeThatFits(CGSize(width: width - rest, height: .greatestFiniteMagnitude)).height
+        return CGSize(width: width, height: max(49, ceil(height) + 28))
+    }
+
+    /// Shows `text` centred in `host`, 24.5 points above the bar's top edge
+    /// `barTop`; a newer toast replaces an older one.
+    @MainActor static func show(_ text: String, action: Action? = nil, in host: UIView, barTop: CGFloat) {
         host.subviews.compactMap { $0 as? BrowserMobileToast }.forEach { $0.hide() }
-        let toast = BrowserMobileToast(text: text)
-        toast.accessibilityLabel = text
-        toast.bounds = CGRect(origin: .zero, size: toast.intrinsicContentSize)
-        toast.center = CGPoint(x: host.bounds.midX, y: barTop - 49)
+        let toast = BrowserMobileToast(text: text, action: action)
+        let safe = host.safeAreaInsets
+        let room = min(host.bounds.width - safe.left - safe.right - 40, 480)
+        toast.bounds = CGRect(origin: .zero, size: toast.sizeThatFits(CGSize(width: room, height: .infinity)))
+        // Over a panel that reaches the top of the screen it still shows whole.
+        let top = max(barTop - 24.5 - toast.bounds.height, safe.top + 8)
+        toast.center = CGPoint(x: host.bounds.midX, y: top + toast.bounds.height / 2)
+        toast.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin]
         host.addSubview(toast)
+        // The keyboard's animation may be running and would grow the text from nothing.
+        UIView.performWithoutAnimation { toast.layoutIfNeeded() }
         UIAccessibility.post(notification: .announcement, argument: text)
         toast.alpha = 0
         toast.transform = CGAffineTransform(translationX: 0, y: 18).scaledBy(x: 0.6, y: 0.6)
-        UIView.browserSpring(springDuration: 0.3, bounce: 0.25, initialSpringVelocity: 0, delay: 0, options: []) {
+        // A button takes touches while the toast is still popping in.
+        UIView.browserSpring(
+            springDuration: 0.3, bounce: 0.25, initialSpringVelocity: 0, delay: 0, options: [.allowUserInteraction],
+        ) {
             toast.alpha = 1
             toast.transform = .identity
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.8) { [weak toast] in toast?.hide() }
+        // VoiceOver needs time to reach the button.
+        let duration = action == nil ? 2.8 : UIAccessibility.isVoiceOverRunning ? 15 : 4.5
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak toast] in toast?.hide() }
+    }
+
+    func performAction() {
+        guard !isHiding else { return }
+        hide()
+        action?.perform()
     }
 
     private func hide() {
         guard !isHiding else { return }
         isHiding = true
+        isUserInteractionEnabled = false
         UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState, .curveEaseIn]) {
             self.alpha = 0
             self.transform = CGAffineTransform(translationX: 0, y: 16).scaledBy(x: 0.9, y: 0.9)

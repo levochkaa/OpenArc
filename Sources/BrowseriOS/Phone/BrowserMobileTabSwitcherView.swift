@@ -6,7 +6,7 @@ import UIKit
 // MARK: - BrowserMobileTabSwitcherView
 
 /// The tab switcher shows a scrolling grid or an overlapping row, the newest on
-/// the right and on top. Swiping sideways moves through them, a tap opens one,
+/// the right and on top, the pinned tabs before all others. Swiping sideways moves through them, a tap opens one,
 /// flicking one up closes it, and a tap between them goes back to the tab
 /// that was open. The bar's Spaces, New Tab and Settings sit over it.
 final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
@@ -18,6 +18,8 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         let urlString: String
         /// A private tab, which shows eyes before its title.
         var isPrivate = false
+        /// Pinned to the start of the switcher, which shows a pin on the card.
+        var isPinned = false
     }
 
     /// Room between neighbors to the right of the focused card, as a share of the width.
@@ -83,6 +85,9 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     private let scroller = UIScrollView()
     private lazy var gridMenu = UIContextMenuInteraction(delegate: self)
     private var cards = [String: Card]()
+    /// The grid's context menu is open or still closing.
+    private var isMenuOpen = false
+    private var menuFollowUp: (() -> Void)?
     private weak var liftGesture: UIPanGestureRecognizer?
     private var liftedCard: Card?
     private var liftedID: String?
@@ -164,7 +169,12 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         if isGrid {
             let grid = grid
             let size = CGSize(width: bounds.width, height: grid.contentHeight)
-            if scroller.contentSize != size { scroller.contentSize = size }
+            if scroller.contentSize != size {
+                scroller.contentSize = size
+                // Fewer cards may leave the grid scrolled past its end.
+                let end = max(0, size.height - bounds.height)
+                if !scroller.isTracking, scroller.contentOffset.y > end { scroller.contentOffset.y = end }
+            }
             if revealFocus, !entries.isEmpty {
                 scroller.contentOffset = CGPoint(x: 0, y: gridOffset(revealing: Int(position.rounded())))
                 revealFocus = false
@@ -382,7 +392,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
                 y: bounds.midY + verticalOffset * reveal,
             )
             copy.bounds.size = CGSize(width: bounds.width * pageScale, height: bounds.height * pageScale)
-            copy.closeIcon.alpha = 0
+            copy.cornerAlpha = 0
             copy.setZoomCorner(progress: progress, grid: isGrid)
             copy.layoutIfNeeded()
         }
@@ -392,7 +402,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     func placeZoomInSelector() {
         updatePageZoom(1)
         guard let copy = zoomCards[zoomIndex]?.copy else { return }
-        copy.closeIcon.alpha = isGrid ? 1 : 0
+        copy.cornerAlpha = isGrid ? 1 : 0
         copy.frame = cardFrame(index: zoomIndex, position: position)
         copy.layoutIfNeeded()
     }
@@ -452,12 +462,15 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         }
     }
 
-    /// Replaces the cards, keeping pictures of tabs that stay.
-    func setEntries(_ newEntries: [Entry], focus: CGFloat) {
+    /// Replaces the cards, keeping pictures of tabs that stay. Animated, the
+    /// cards that stay move to their new places, the others fade in and out.
+    func setEntries(_ newEntries: [Entry], focus: CGFloat, animated: Bool = false) {
+        let moves = animated && !holdsCards && window != nil && newEntries.map(\.id) != entries.map(\.id)
         let ids = Set(newEntries.map(\.id))
+        let added = ids.subtracting(cards.keys)
         for (id, card) in cards where !ids.contains(id) {
-            card.removeFromSuperview()
             cards.removeValue(forKey: id)
+            if moves { fadeOut(card) } else { card.removeFromSuperview() }
         }
         if entries.isEmpty { revealFocus = isGrid }
         entries = newEntries
@@ -474,15 +487,58 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         }
         // Newer cards over older ones. Cards already in that order stay where
         // they are, so one leaving keeps its place among them.
-        let views = cardsLayer.subviews
+        let current = Set(cards.values.map(ObjectIdentifier.init))
+        let views = cardsLayer.subviews.filter { current.contains(ObjectIdentifier($0)) }
         if views.count != entries.count || !zip(views, entries).allSatisfy({ $0 === cards[$1.id] }) {
             for entry in entries {
                 if let card = cards[entry.id] { cardsLayer.bringSubviewToFront(card) }
             }
         }
-        position = clampedPosition(focus)
-        setNeedsLayout()
-        layoutIfNeeded()
+        guard moves else {
+            position = clampedPosition(focus)
+            setNeedsLayout()
+            layoutIfNeeded()
+            return
+        }
+        stopSettle()
+        // New cards appear in their places instead of flying in from a corner.
+        UIView.performWithoutAnimation {
+            let shown = position
+            position = clampedPosition(focus)
+            layoutCards(where: added.contains)
+            position = shown
+            for id in added {
+                cards[id]?.alpha = 0
+                cards[id]?.layoutIfNeeded()
+            }
+        }
+        UIView.browserSpring(
+            springDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.34, bounce: 0, initialSpringVelocity: 0,
+            delay: 0, options: [.allowUserInteraction, .beginFromCurrentState],
+        ) {
+            self.position = self.clampedPosition(focus)
+            self.setNeedsLayout()
+            self.layoutIfNeeded()
+        }
+        UIView.animate(withDuration: 0.2, delay: 0.08, options: [.allowUserInteraction]) {
+            for id in added {
+                self.cards[id]?.alpha = 1
+            }
+        }
+    }
+
+    /// Fades every card out before the switcher itself goes.
+    func fadeOutAll(completion: @escaping @MainActor () -> Void) {
+        isUserInteractionEnabled = false
+        cards.values.forEach { fadeOut($0, removes: false) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { completion() }
+    }
+
+    /// Runs `action` once the grid's context menu has closed, or at once when
+    /// none is open: a menu closes onto its card, which must not move meanwhile.
+    func afterMenu(_ action: @escaping () -> Void) {
+        guard isMenuOpen else { return action() }
+        menuFollowUp = action
     }
 
     func card(for id: String) -> Card? { cards[id] }
@@ -590,6 +646,16 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
 
     func requestClose(_ id: String) {
         if isGrid { closeGridTab(id) } else { onClose?(id) }
+    }
+
+    private func fadeOut(_ card: Card, removes: Bool = true) {
+        card.isAccessibilityElement = false
+        UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+            card.alpha = 0
+            if !UIAccessibility.isReduceMotionEnabled { card.transform = CGAffineTransform(scaleX: 0.8, y: 0.8) }
+        } completion: { _ in
+            if removes { card.removeFromSuperview() }
+        }
     }
 
     private func dragOrigin(_ pan: UIPanGestureRecognizer) -> CGPoint {
@@ -906,19 +972,14 @@ extension BrowserMobileTabSwitcherView {
             UIImage.SymbolConfiguration(paletteColors: [.white, UIColor.black.withAlphaComponent(0.66)]),
         )
 
-        /// Blur just the symbol, leaving the page sharp. Render once with room
-        /// for the blur to extend past the circle.
-        private static let blurredCloseGlyph: UIImage? = {
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = 2
-            let size = CGSize(width: 55, height: 55)
-            let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
-                closeGlyph?.draw(in: CGRect(x: 14, y: 14, width: 27, height: 27))
-            }
-            guard let source = CIImage(image: image) else { return closeGlyph }
-            let blurred = source.applyingGaussianBlur(sigma: 5 * image.scale).cropped(to: source.extent)
-            return UIImage(ciImage: blurred, scale: image.scale, orientation: .up)
-        }()
+        private static let pinGlyph = UIImage(
+            systemName: "pin.circle.fill",
+            withConfiguration:
+            UIImage.SymbolConfiguration(paletteColors: [.white, UIColor.black.withAlphaComponent(0.66)]),
+        )
+
+        private static let blurredCloseGlyph = blurred(closeGlyph)
+        private static let blurredPinGlyph = blurred(pinGlyph)
 
         // MARK: Internal
 
@@ -948,7 +1009,7 @@ extension BrowserMobileTabSwitcherView {
         var titleAlpha: CGFloat = 1 {
             didSet {
                 header.alpha = titleAlpha
-                closeIcon.alpha = gridShare * titleAlpha
+                cornerAlpha = gridShare * titleAlpha
             }
         }
 
@@ -977,15 +1038,25 @@ extension BrowserMobileTabSwitcherView {
         var gridShare: CGFloat = 0 {
             didSet {
                 guard gridShare != oldValue else { return }
-                closeIcon.alpha = gridShare * titleAlpha
+                cornerAlpha = gridShare * titleAlpha
+                stackPin.alpha = 1 - gridShare
                 clip.layer.cornerRadius = BrowserMobileTabSwitcherView.cornerRadius * (1 - gridShare) + 16 * gridShare
                 setNeedsLayout()
             }
         }
 
+        /// The alpha of the close cross and the pin in the picture's corners.
+        fileprivate var cornerAlpha: CGFloat = 0 {
+            didSet {
+                closeIcon.alpha = cornerAlpha
+                pinIcon.alpha = cornerAlpha
+            }
+        }
+
         fileprivate let clip = UIView()
 
-        fileprivate let closeIcon = UIImageView(image: Card.closeGlyph)
+        private let closeIcon = UIImageView(image: Card.closeGlyph)
+        private let pinIcon = UIImageView(image: Card.pinGlyph)
 
         /// White for a card without a picture. The clip itself stays clear: a
         /// white clip shows as a hairline along the picture's edge when it
@@ -998,6 +1069,11 @@ extension BrowserMobileTabSwitcherView {
         private let icon = UIImageView()
         private let privateGlyph = UIImageView(image: UIImage(
             systemName: "eyes", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .medium),
+        ))
+
+        /// The pin beside the title in the card stack, which has no corner symbols.
+        private let stackPin = UIImageView(image: UIImage(
+            systemName: "pin.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .medium),
         ))
 
         private let titleLabel = UILabel()
@@ -1038,11 +1114,18 @@ extension BrowserMobileTabSwitcherView {
             privateGlyph.tintColor = UIColor(white: 1, alpha: 0.75)
             privateGlyph.contentMode = .center
             privateGlyph.isHidden = true
-            closeIcon.alpha = 0
-            closeIcon.contentMode = .scaleAspectFit
-            clip.addSubview(closeIcon)
+            stackPin.tintColor = UIColor(white: 1, alpha: 0.75)
+            stackPin.contentMode = .center
+            stackPin.isHidden = true
+            pinIcon.isHidden = true
+            for corner in [closeIcon, pinIcon] {
+                corner.alpha = 0
+                corner.contentMode = .scaleAspectFit
+                clip.addSubview(corner)
+            }
             header.addSubview(icon)
             header.addSubview(privateGlyph)
+            header.addSubview(stackPin)
             header.addSubview(titleLabel)
             addSubview(header)
             isAccessibilityElement = true
@@ -1074,10 +1157,14 @@ extension BrowserMobileTabSwitcherView {
                 height: 20,
             )
             closeIcon.frame = CGRect(x: bounds.width - 34, y: 7, width: 27, height: 27)
+            pinIcon.frame = CGRect(x: 7, y: 7, width: 27, height: 27)
             icon.frame = CGRect(x: 0, y: 0, width: 20, height: 20)
-            // A private tab's eyes sit between the icon and the title.
-            let titleX: CGFloat = privateGlyph.isHidden ? 26 : 26 + 24
+            // A private tab's eyes and, in the stack, a pinned tab's pin sit
+            // between the icon and the title.
+            let pinX: CGFloat = privateGlyph.isHidden ? 26 : 26 + 24
+            let titleX = pinX + (stackPin.isHidden ? 0 : 17 * (1 - gridShare))
             privateGlyph.frame = CGRect(x: 26, y: 0, width: 20, height: 20)
+            stackPin.frame = CGRect(x: pinX - 2, y: 0, width: 16, height: 20)
             var titleWidth = header.bounds.width - titleX - (10 - 6 * gridShare)
             if let titleRoom {
                 // 4 points short of the next card's icon.
@@ -1085,6 +1172,20 @@ extension BrowserMobileTabSwitcherView {
             }
             titleLabel.frame = CGRect(x: titleX, y: -2, width: max(titleWidth, 0), height: 24)
             placeholderIcon.frame = CGRect(x: bounds.midX - 24, y: bounds.height * 0.32, width: 48, height: 48)
+        }
+
+        /// Blur just the symbol, leaving the page sharp. Render once with room
+        /// for the blur to extend past the circle.
+        private static func blurred(_ glyph: UIImage?) -> UIImage? {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 2
+            let size = CGSize(width: 55, height: 55)
+            let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                glyph?.draw(in: CGRect(x: 14, y: 14, width: 27, height: 27))
+            }
+            guard let source = CIImage(image: image) else { return glyph }
+            let blurred = source.applyingGaussianBlur(sigma: 5 * image.scale).cropped(to: source.extent)
+            return UIImage(ciImage: blurred, scale: image.scale, orientation: .up)
         }
 
         /// Shows or hides the card's shadow; inside an animation, it fades
@@ -1114,6 +1215,9 @@ extension BrowserMobileTabSwitcherView {
             accessibilityLabel = entry.isPrivate
                 ? String(mobile: "\(title), Incognito")
                 : title
+            pinIcon.isHidden = !entry.isPinned
+            stackPin.isHidden = !entry.isPinned
+            accessibilityValue = entry.isPinned ? String(mobile: "Pinned") : nil
             accessibilityIdentifier = "browser.tabCard." + entry.id
             accessibilityCustomActions =
                 [UIAccessibilityCustomAction(name: String(mobile: "Close Tab")) { [weak self] _ in
@@ -1134,7 +1238,9 @@ extension BrowserMobileTabSwitcherView {
             if !movingLivePicture {
                 copy.gridShare = gridShare
                 copy.closeIcon.image = Self.blurredCloseGlyph
+                copy.pinIcon.image = Self.blurredPinGlyph
                 copy.closeIcon.contentMode = .center
+                copy.pinIcon.contentMode = .center
             }
             copy.crop = crop
             copy.picture = picture
@@ -1244,15 +1350,33 @@ extension BrowserMobileTabSwitcherView: UIContextMenuInteractionDelegate {
             let sideBySide = availableWidth > card.bounds.width + 340
             let width = min(390, card.bounds.width * (sideBySide ? 1 : 1.3))
             let available = card.window?.safeAreaLayoutGuide.layoutFrame.height ?? 785
+            // Leaves room under the preview for every item on two lines, as in Russian.
+            let menuHeight = CGFloat(menu.itemCount) * 58 + 16
             let height = min(
                 440,
-                max(140, available - (sideBySide ? 64 : 300)),
+                max(140, available - (sideBySide ? 64 : menuHeight)),
                 width * card.bounds.height / max(1, card.bounds.width),
             )
             controller.preferredContentSize = CGSize(width: width, height: height)
             controller.view = preview
             return controller
         }) { _ in menu }
+    }
+
+    func contextMenuInteraction(
+        _: UIContextMenuInteraction, willDisplayMenuFor _: UIContextMenuConfiguration,
+        animator _: (any UIContextMenuInteractionAnimating)?,
+    ) {
+        isMenuOpen = true
+    }
+
+    func contextMenuInteraction(
+        _: UIContextMenuInteraction, willEndFor _: UIContextMenuConfiguration,
+        animator: (any UIContextMenuInteractionAnimating)?,
+    ) {
+        guard animator != nil else { return menuClosed() }
+        // The menu is back on its card by then; its spring reports the end much later.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.menuClosed() }
     }
 
     func contextMenuInteraction(
@@ -1283,6 +1407,13 @@ extension BrowserMobileTabSwitcherView: UIContextMenuInteractionDelegate {
         menuTarget(configuration)
     }
 
+    private func menuClosed() {
+        isMenuOpen = false
+        let followUp = menuFollowUp
+        menuFollowUp = nil
+        followUp?()
+    }
+
     private func menuTarget(_ configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
         guard isGrid, let id = configuration.identifier as? String, let card = cards[id] else { return nil }
         let parameters = UIPreviewParameters()
@@ -1294,10 +1425,17 @@ extension BrowserMobileTabSwitcherView: UIContextMenuInteractionDelegate {
 
     func contextMenuInteraction(
         _: UIContextMenuInteraction, willPerformPreviewActionForMenuWith configuration: UIContextMenuConfiguration,
-        animator: any UIContextMenuInteractionCommitAnimating,
+        animator _: any UIContextMenuInteractionCommitAnimating,
     ) {
         guard let id = configuration.identifier as? String else { return }
-        animator.addCompletion { [weak self] in self?.onOpen?(id) }
+        afterMenu { [weak self] in self?.onOpen?(id) }
+    }
+}
+
+private extension UIMenu {
+    /// Its items, those of its groups included.
+    var itemCount: Int {
+        children.reduce(0) { $0 + (($1 as? UIMenu)?.itemCount ?? 1) }
     }
 }
 

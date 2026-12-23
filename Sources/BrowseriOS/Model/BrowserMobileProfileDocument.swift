@@ -60,6 +60,8 @@ import UIKit
     private static var defaultSpaceTitle: String { BrowserSyncOutboxProjection.defaultSpaceTitle }
 
     let downloads: BrowserMobileDownloads?
+    /// The mobile tabs pinned in the tab switcher, shared by all windows.
+    let tabPins: BrowserMobileTabPins
 
     /// The Spaces of the account's computers. This device opens their tabs
     /// as mobile tabs; it shows no Space tab as its own.
@@ -89,6 +91,7 @@ import UIKit
     private var lastLocalActivityRefresh: TimeInterval?
     private var isNotifying = false
     private var needsNotification = false
+    private var isBatching = false
     /// Mobile tabs changed here and not queued yet: a page changes its URL
     /// and title several times while it loads, so writes wait for a pause.
     private let mobileTabDevice: CoreMobileTabDevice
@@ -125,6 +128,7 @@ import UIKit
         automaticArchivalCheckInterval: BrowserDelay? = .seconds(60),
         mobileTabDebounce: BrowserDelay = .seconds(1),
         mobileTabDevice: CoreMobileTabDevice? = nil,
+        preferences: UserDefaults = .standard,
         maximumBufferedWrites: Int = 32,
         maximumBufferedBytes: Int = 32 * 1024 * 1024,
     ) throws {
@@ -142,6 +146,9 @@ import UIKit
         self.mobileTabDevice = try mobileTabDevice ?? .current()
         let saved = try (store as? any BrowserMobileTabStoring)?.loadMobileTabs() ?? []
         self.mobileTabs = coreMobileLocalTabs(tabs: saved.map(\.core)).map(BrowserSyncMobileTabEntry.init)
+        self.tabPins = BrowserMobileTabPins(preferences: preferences)
+        tabPins.keep(savedTabIDs: Set(mobileTabs.map(\.id)))
+        tabPins.onChange = { [weak self] in self?.notify() }
         reloadAutomaticTabArchivalSettings()
     }
 
@@ -574,6 +581,15 @@ import UIKit
 
     // MARK: Mobile tabs
 
+    /// Several edits that the windows hear of once.
+    func batch(_ edits: () -> Void) {
+        guard !isBatching else { return edits() }
+        isBatching = true
+        edits()
+        isBatching = false
+        if needsNotification { notify() }
+    }
+
     func mobileTab(id: String) -> BrowserSyncMobileTabEntry? {
         mobileTabs.first { $0.id == id }
     }
@@ -754,6 +770,7 @@ import UIKit
             }
         }
         mobileTabs = tabs
+        tabPins.keep(savedTabIDs: Set(tabs.map(\.id)))
         mobileTabError = nil
         mobileTabsNeedSync = !closing
         if mobileTabsNeedSync {
@@ -952,7 +969,7 @@ import UIKit
 
     private func notify() {
         needsNotification = true
-        guard !isNotifying else { return }
+        guard !isNotifying, !isBatching else { return }
         isNotifying = true
         defer { isNotifying = false }
         while needsNotification {

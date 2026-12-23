@@ -278,6 +278,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// Tabs a swipe in from the left edge closed, the last one last: the
     /// right edge brings one back while its neighbor is still showing.
     private var edgeClosedTabs = [EdgeClosedTab]()
+    /// The switcher's cards move to their new places while its tabs change.
+    private var movesSwitcherCards = false
     /// The last picture of a tab that was switched to while its page still
     /// loads, so a cold tab does not flash blank.
     private var loadingCover: (view: UIView, tabID: String)?
@@ -1753,9 +1755,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         UIPasteboard.general.url = url
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         closePanel()
-        BrowserMobileToast.show(
-            String(mobile: "Copied URL"), in: view, barTop: view.bounds.height - expandedBarHeight,
-        )
+        showToast(String(mobile: "Copied URL"))
     }
 
     /// Where Pin can put the page: Favorites, the top of any Space, or a
@@ -1812,6 +1812,14 @@ final class BrowserMobilePhoneViewController: UIViewController {
             workspace.pinSelectedTab()
         }
         updatePagePanel()
+    }
+
+    /// A message above the bar, or above the search panel when it is open.
+    private func showToast(_ text: String, action: BrowserMobileToast.Action? = nil) {
+        let barTop = mode == .search
+            ? searchPanelTop(keyboardTop: searchKeyboardTop)
+            : view.bounds.height - expandedBarHeight
+        BrowserMobileToast.show(text, action: action, in: view, barTop: barTop)
     }
 
     private func showOpenedLink() {
@@ -2541,6 +2549,14 @@ final class BrowserMobilePhoneViewController: UIViewController {
         animator.startAnimation()
     }
 
+    /// Runs a change of the tabs so that the switcher's cards move with it.
+    private func changingSwitcher(_ change: () -> Void) {
+        movesSwitcherCards = true
+        change()
+        if mode == .switcher, !isAnimatingSwitcher { refreshSwitcherEntries() }
+        movesSwitcherCards = false
+    }
+
     private func refreshSwitcherEntries() {
         guard let switcher else { return }
         let entries = switcherEntries()
@@ -2548,7 +2564,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let index = Int(switcher.position.rounded())
         let id = switcher.entries.indices.contains(index) ? switcher.entries[index].id : nil
         let focus = entries.firstIndex { $0.id == id }.map { CGFloat($0) + switcher.position - CGFloat(index) }
-        switcher.setEntries(entries, focus: focus ?? switcher.position)
+        switcher.setEntries(entries, focus: focus ?? switcher.position, animated: movesSwitcherCards)
         for entry in entries where switcher.card(for: entry.id)?.livePicture == nil {
             switcher.setPicture(thumbnails.image(for: entry.id), for: entry.id)
         }
@@ -2561,6 +2577,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             let title = $0.state.error == nil ? name : String(mobile: "Cannot Load Page")
             return .init(
                 id: $0.id, title: $0.userTitleOverride ?? title, urlString: $0.urlString, isPrivate: $0.isPrivate,
+                isPinned: workspace.isTabPinned(id: $0.id),
             )
         }
     }
@@ -2737,7 +2754,15 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     private func switcherMenu(id: String, source: UIView) -> UIMenu? {
         guard let tab = workspace.tabs.first(where: { $0.id == id }) else { return nil }
-        var quick = [UIMenuElement]()
+        let isPinned = workspace.isTabPinned(id: id)
+        let pin = UIAction(
+            title: isPinned ? String(mobile: "Unpin Tab") : String(mobile: "Pin Tab"),
+            image: UIImage(systemName: isPinned ? "pin.slash" : "pin"),
+        ) { [weak self] _ in
+            self?.switcher?.afterMenu {
+                self?.changingSwitcher { self?.workspace.setTabPinned(!isPinned, id: id) }
+            }
+        }
         var actions = [UIMenuElement]()
         if let url = BrowserMobileSession.tabURL(tab.urlString), url.scheme != "about" {
             if !tab.isPrivate, let document = workspace.profileDocument {
@@ -2746,11 +2771,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
                     .tabs
                     .filter { $0.urlString == tab.urlString && $0.placement != .temporary }
                 let pinned = saved.first { $0.spaceID == space && $0.placement == .spacePinned }?.id
-                quick.append(UIAction(
-                    title: pinned == nil ? String(mobile: "Pin") : String(mobile: "Unpin"),
-                    image: UIImage(systemName: pinned == nil
-                        ? "pin"
-                        : "pin.slash"),
+                actions.append(UIAction(
+                    title: pinned == nil ? String(mobile: "Pin to Space") : String(mobile: "Unpin from Space"),
+                    image: UIImage(systemName: pinned == nil ? "square.stack" : "square.stack.fill"),
                 ) { [weak self] _ in
                     if let pinned {
                         document.removeTab(id: pinned)
@@ -2760,7 +2783,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 })
             }
             if tab.chatID == nil {
-                quick.append(UIAction(
+                actions.append(UIAction(
                     title: String(mobile: "Share"),
                     image: UIImage(systemName: "square.and.arrow.up"),
                 ) { [
@@ -2794,14 +2817,23 @@ final class BrowserMobilePhoneViewController: UIViewController {
         ) { [weak self] _ in
             self?.switcher?.requestClose(id)
         })
-        var groups = [UIMenuElement]()
-        if !quick.isEmpty {
-            if #available(iOS 16,*), quick.count > 1 { groups.append(UIMenu(
-                options: .displayInline,
-                preferredElementSize: .medium,
-                children: quick,
-            )) } else { groups.append(UIMenu(options: .displayInline, children: quick)) }
+        if !workspace.closableTabs(besides: id).isEmpty {
+            closing.append(UIAction(
+                title: String(mobile: "Close Other Tabs"),
+                image: UIImage(systemName: "xmark.rectangle"),
+                attributes: .destructive,
+            ) { [weak self] _ in
+                self?.switcher?.afterMenu { self?.closeOtherTabs(id: id) }
+            })
+            closing.append(UIAction(
+                title: String(mobile: "Close All Tabs"),
+                image: UIImage(systemName: "xmark.circle"),
+                attributes: .destructive,
+            ) { [weak self] _ in
+                self?.switcher?.afterMenu { self?.closeAllTabs(from: id) }
+            })
         }
+        var groups: [UIMenuElement] = [UIMenu(options: .displayInline, children: [pin])]
         groups.append(UIMenu(options: .displayInline, children: actions))
         groups.append(UIMenu(options: .displayInline, children: closing))
         return UIMenu(children: groups)
@@ -2812,17 +2844,64 @@ final class BrowserMobilePhoneViewController: UIViewController {
         switcher.onOpen = { [weak self] id in self?.closeSwitcher(opening: id) }
         switcher.onClose = { [weak self] id in
             guard let self else { return }
-            thumbnails.remove(id)
             reviewTask?.cancel()
-            let archived = workspace.closeTab(id: id) != nil
-            if workspace.switcherTabs.isEmpty {
-                closeSwitcherInstantly()
-                openSearch(text: "", replacesPage: false)
-            } else if archived {
-                requestReviewAfterPause()
-            }
+            let isArchived = closeTabs([id]) { workspace.closeTabs(ids: [id]) }
+            if isArchived, mode == .switcher { requestReviewAfterPause() }
         }
         switcher.onDismiss = { [weak self] in self?.returnFromSwitcher() }
+    }
+
+    private func closeOtherTabs(id: String) {
+        reviewTask?.cancel()
+        changingSwitcher {
+            closeTabs(workspace.closableTabs(besides: id)) { workspace.closeOtherTabs(id: id) }
+        }
+    }
+
+    private func closeAllTabs(from id: String) {
+        reviewTask?.cancel()
+        let ids = workspace.closableTabs(besides: id) + [id]
+        let close = { @MainActor [weak self] in
+            guard let self else { return }
+            changingSwitcher { self.closeTabs(ids) { self.workspace.closeAllTabs(from: id) } }
+        }
+        guard let switcher, Set(ids).isSuperset(of: switcher.entries.map(\.id)) else { return close() }
+        // Nothing stays: the cards fade before the switcher goes.
+        switcher.fadeOutAll(completion: close)
+    }
+
+    /// Closes tabs with `close` and offers to bring back the ones that went
+    /// to the Archive. Returns whether any did.
+    @discardableResult private func closeTabs(_ ids: [String], close: () -> BrowserMobileClosedTabs?) -> Bool {
+        let pictures = ids.reduce(into: [String: UIImage]()) { $0[$1] = thumbnails.image(for: $1) }
+        let closed = close()
+        let open = Set(workspace.tabs.map(\.id))
+        ids.filter { !open.contains($0) }.forEach(thumbnails.remove)
+        if mode == .switcher, workspace.switcherTabs.isEmpty {
+            closeSwitcherInstantly()
+            openSearch(text: "", replacesPage: false)
+        }
+        guard let closed else { return false }
+        showToast(
+            closed.count > 1 ? String(mobile: "Tabs Closed") : BrowserStrings.toastArchived,
+            action: .init(title: BrowserStrings.contextUndo) { [weak self] in
+                self?.reopen(closed, pictures: pictures)
+            },
+        )
+        return true
+    }
+
+    /// Undo: the tabs come back in their places, and the page that showed
+    /// before shows again.
+    private func reopen(_ closed: BrowserMobileClosedTabs, pictures: [String: UIImage]) {
+        reviewTask?.cancel()
+        changingSwitcher {
+            for (oldID, id) in workspace.restoreClosedTabs(closed) {
+                if let picture = pictures[oldID] { thumbnails.store(picture, for: id) }
+            }
+        }
+        // Closing every tab opened search over the empty window.
+        if mode == .search, workspace.selectedTab?.urlString != "about:blank" { closePanel() }
     }
 
     /// Wait for a pause between closing regular tabs. Never interrupt a page or a search.
@@ -3429,8 +3508,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     @objc private func closeCurrentTab() {
         guard mode == .browsing, let id = workspace.selectedTabID else { return }
-        thumbnails.remove(id)
-        workspace.closeTab(id: id)
+        closeTabs([id]) { workspace.closeTabs(ids: [id]) }
     }
 
     @objc private func reload() { workspace.reload() }
@@ -3615,6 +3693,8 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
     /// into a card. Each picture rides in a card that clips and rounds it.
     fileprivate struct EdgeClosedTab {
         let archiveID: String
+        /// Its place among the pinned tabs, if it was pinned.
+        let pinIndex: Int?
         /// The tab that showed once it closed.
         let revealedID: String
     }
@@ -4023,6 +4103,9 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         let target: String? =
             if case .reopen(let closed)? = edge {
                 closed.archiveID
+            } else if kind == .up, workspace.isTabPinned(id: current) {
+                // A pinned tab has the newest ones after it: the stack's front card is one of them.
+                tabs.last { $0.id != current }?.id
             } else {
                 index.flatMap { index in
                     let next = toPrevious ? index - 1 : index + 1
@@ -4176,18 +4259,20 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             if let toID = swipe.toID {
                 workspace.selectTabInPlace(id: toID)
             }
+            let pinIndex = workspace.pinIndex(id: swipe.fromID)
             if let archiveID = workspace.closeTab(id: swipe.fromID) {
                 if let image = thumbnails.image(for: swipe.fromID) {
                     thumbnails.store(image, for: archiveID, persist: false)
                 }
                 if let toID = swipe.toID {
-                    edgeClosedTabs.append(EdgeClosedTab(archiveID: archiveID, revealedID: toID))
+                    edgeClosedTabs.append(EdgeClosedTab(archiveID: archiveID, pinIndex: pinIndex, revealedID: toID))
                 }
             }
             return swipe.toID
         case .reopen(let closed):
             edgeClosedTabs.removeAll { $0.archiveID == closed.archiveID }
-            guard let restoredID = workspace.restoreArchivedTab(id: closed.archiveID) else { return nil }
+            guard let restoredID = workspace.restoreArchivedTab(id: closed.archiveID, pinIndex: closed.pinIndex)
+            else { return nil }
             if let image = thumbnails.image(for: closed.archiveID) {
                 thumbnails.store(image, for: restoredID)
             }

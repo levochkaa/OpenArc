@@ -22,6 +22,29 @@ struct BrowserMobileTab: Identifiable, Equatable {
     var chatID: UUID? { BrowserMobileChatThread.id(in: urlString) }
 }
 
+// MARK: - BrowserMobileClosedTabs
+
+/// What Undo needs to bring closed tabs back where they were.
+struct BrowserMobileClosedTabs {
+    struct Tab {
+        let id: String
+        let archiveID: String
+        /// Its place among the pinned tabs, if it was pinned.
+        let pinIndex: Int?
+    }
+
+    /// The tabs that went to the Archive. Private and blank tabs are gone for good.
+    let archived: [Tab]
+    /// How many tabs closed, the blank ones included.
+    let count: Int
+
+    fileprivate let order: [String]
+    fileprivate let recent: [String]
+    fileprivate let selectedTabID: String?
+    /// No tab was left, so the window opened a blank one.
+    fileprivate let emptiedWindow: Bool
+}
+
 // MARK: - BrowserMobileWorkspace
 
 @MainActor final class BrowserMobileWorkspace {
@@ -49,11 +72,7 @@ struct BrowserMobileTab: Identifiable, Equatable {
                 }
                 recentTabIDs.removeAll { $0 == selectedTabID }
                 recentTabIDs.insert(selectedTabID, at: 0)
-                let privateIDs = Set(tabs.filter(\.isPrivate).map(\.id))
-                scenePreferences?.set(
-                    recentTabIDs.filter { !privateIDs.contains($0) },
-                    forKey: selectionKey + ".recent",
-                )
+                saveRecent()
             }
             if isReady, oldValue != selectedTabID, movesRecent {
                 reconcileSwitcher()
@@ -114,6 +133,8 @@ struct BrowserMobileTab: Identifiable, Equatable {
     // Visual order survives preference changes independently of the history used on close.
     private var switcherIDs = [String]()
     private var switcherInput: [CoreSwitcherTab]?
+    /// Pins of a workspace without a profile document.
+    private let ownPins: BrowserMobileTabPins
 
     var syncSession: BrowserMobileSyncSession? { profileDocument?.syncSession }
     var downloads: BrowserMobileDownloads? { profileDocument?.downloads }
@@ -143,10 +164,13 @@ struct BrowserMobileTab: Identifiable, Equatable {
         }
     }
 
+    /// The tab switcher's tabs from its start: the pinned ones in the order
+    /// they were pinned, then the others, the newest last.
     var switcherTabs: [BrowserMobileTab] {
         reconcileSwitcher()
         let byID = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0) })
-        return switcherIDs.compactMap { byID[$0] }
+        let pins = tabPins
+        return pins.ids.compactMap { byID[$0] } + switcherIDs.compactMap { pins.contains($0) ? nil : byID[$0] }
     }
 
     var supportsArchive: Bool { profileDocument?.supportsArchive == true }
@@ -190,6 +214,9 @@ struct BrowserMobileTab: Identifiable, Equatable {
         set { selectedTab.map { engine.setReading(id: $0.runtimeID, newValue) } }
     }
 
+    /// The pinned tabs, shared by all windows of the profile.
+    private var tabPins: BrowserMobileTabPins { profileDocument?.tabPins ?? ownPins }
+
     private var movesRecent: Bool { BrowserMobileTabLayout.movesRecent(scenePreferences ?? .standard) }
 
     private var canEdit: Bool {
@@ -206,11 +233,13 @@ struct BrowserMobileTab: Identifiable, Equatable {
         self.engine = engine
         self.store = store
         self.scenePreferences = preferences
+        self.ownPins = BrowserMobileTabPins(preferences: preferences)
         self.navigationResolver = navigationResolver
         (engine as? BrowserWebKitEngine)?
             .onPrivateNavigation = { [weak self] in self?.submitInNewPrivateTab($0.absoluteString) }
         engine.onEvent = { [weak self] event in self?.receive(event) }
         engine.onPopupCreated = { [weak self] runtimeID, url in self?.adoptPopup(runtimeID: runtimeID, url: url) }
+        ownPins.onChange = { [weak self] in self?.notify() }
     }
 
     init(
@@ -225,6 +254,7 @@ struct BrowserMobileTab: Identifiable, Equatable {
         self.profileLoader = profileLoader
         self.sceneID = sceneID
         self.scenePreferences = preferences
+        self.ownPins = BrowserMobileTabPins(preferences: nil)
         (engine as? BrowserWebKitEngine)?
             .onPrivateNavigation = { [weak self] in self?.submitInNewPrivateTab($0.absoluteString) }
         engine.onEvent = { [weak self] event in self?.receive(event) }
@@ -261,6 +291,18 @@ struct BrowserMobileTab: Identifiable, Equatable {
             profileDocument.setPageTitle(tabID: id, title: tab.title)
         }
         return id
+    }
+
+    /// Whether the tab is pinned to the start of the tab switcher.
+    func isTabPinned(id: String) -> Bool { tabPins.contains(id) }
+
+    func setTabPinned(_ pinned: Bool, id: String) {
+        guard canEdit, let tab = tabs.first(where: { $0.id == id }) else { return }
+        if pinned {
+            tabPins.pin(id, isPrivate: tab.isPrivate)
+        } else {
+            tabPins.unpin(id)
+        }
     }
 
     func openChat(id: UUID) {
@@ -377,11 +419,12 @@ struct BrowserMobileTab: Identifiable, Equatable {
         return await profileDocument.clearArchive(through: boundary)
     }
 
-    /// Opens an archived tab again as a new mobile tab.
-    @discardableResult func restoreArchivedTab(id: String) -> String? {
+    /// Opens an archived tab again as a new mobile tab, pinned at `pinIndex` if it was pinned.
+    @discardableResult func restoreArchivedTab(id: String, pinIndex: Int? = nil) -> String? {
         guard canRestoreArchivedTab,
               let restoredID = profileDocument?.restoreArchivedMobileTab(archiveID: id)
         else { return nil }
+        if let pinIndex { tabPins.pin(restoredID, isPrivate: false, at: pinIndex) }
         selectTab(id: restoredID)
         return restoredID
     }
@@ -698,6 +741,103 @@ struct BrowserMobileTab: Identifiable, Equatable {
         return nil
     }
 
+    /// The tab's place among the pinned ones, to bring it back there.
+    func pinIndex(id: String) -> Int? { tabPins.index(of: id) }
+
+    /// The unpinned tabs beside this one that "Close Other Tabs" closes: a
+    /// private tab's are private, any other's are not.
+    func closableTabs(besides id: String) -> [String] {
+        guard let tab = tabs.first(where: { $0.id == id }) else { return [] }
+        return switcherTabs
+            .filter { $0.id != id && $0.isPrivate == tab.isPrivate && !tabPins.contains($0.id) }
+            .map(\.id)
+    }
+
+    /// Shows this tab and closes the others, except pinned ones.
+    @discardableResult func closeOtherTabs(id: String) -> BrowserMobileClosedTabs? {
+        closeTabs(ids: closableTabs(besides: id), selecting: id)
+    }
+
+    /// Closes this tab, pinned or not, and all the others except pinned ones.
+    @discardableResult func closeAllTabs(from id: String) -> BrowserMobileClosedTabs? {
+        closeTabs(ids: closableTabs(besides: id) + [id])
+    }
+
+    /// Closes the tabs at once. Returns what `restoreClosedTabs` needs to
+    /// bring them back, or nil when none of them went to the Archive.
+    @discardableResult func closeTabs(ids: [String], selecting: String? = nil) -> BrowserMobileClosedTabs? {
+        let closing = Set(ids)
+        guard canEdit, tabs.contains(where: { closing.contains($0.id) }) else { return nil }
+        reconcileSwitcher()
+        let order = switcherIDs
+        let recent = recentTabIDs
+        let previousID = selectedTabID
+        if let selecting { selectTab(id: selecting) }
+        var archived = [BrowserMobileClosedTabs.Tab]()
+        let close = { [self] in
+            // The selected tab goes last, so no page shows for a moment in between.
+            for tab in tabs.filter({ closing.contains($0.id) && $0.id != selectedTabID })
+                + tabs.filter({ closing.contains($0.id) && $0.id == selectedTabID })
+            {
+                let pinIndex = tabPins.index(of: tab.id)
+                guard let archiveID = closeTab(id: tab.id) else { continue }
+                archived.append(.init(id: tab.id, archiveID: archiveID, pinIndex: pinIndex))
+            }
+        }
+        if let profileDocument {
+            profileDocument.batch(close)
+        } else {
+            close()
+        }
+        if selectedTabID != previousID { recordSelectionActivity(previousID: previousID) }
+        guard !archived.isEmpty else { return nil }
+        // Undo adds them in the order they had among the tabs.
+        archived.sort { (order.firstIndex(of: $0.id) ?? 0) < (order.firstIndex(of: $1.id) ?? 0) }
+        return BrowserMobileClosedTabs(
+            archived: archived, count: closing.count, order: order, recent: recent, selectedTabID: previousID,
+            emptiedWindow: tabs.isEmpty,
+        )
+    }
+
+    /// Brings closed tabs back in their places, pinned if they were, and shows
+    /// the tab that showed before. Returns the new ID of each restored tab by
+    /// its old one.
+    @discardableResult func restoreClosedTabs(_ closed: BrowserMobileClosedTabs) -> [String: String] {
+        guard canRestoreArchivedTab, let profileDocument else { return [:] }
+        let blank = closed.emptiedWindow
+            ? tabs.first { $0.urlString == Self.blankURL.absoluteString && !$0.isPrivate }?.id
+            : nil
+        var restored = [String: String]()
+        profileDocument.batch {
+            for tab in closed.archived {
+                guard let id = profileDocument.restoreArchivedMobileTab(archiveID: tab.archiveID) else { continue }
+                restored[tab.id] = id
+                if let pinIndex = tab.pinIndex {
+                    profileDocument.tabPins.pin(id, isPrivate: false, at: pinIndex)
+                }
+            }
+            if !restored.isEmpty, let blank { profileDocument.closeMobileTab(id: blank, archives: false) }
+        }
+        guard !restored.isEmpty else { return [:] }
+        reconcileSwitcher()
+        let open = Set(tabs.map(\.id))
+        // The previous order, with the tabs opened since after it.
+        func reordered(_ previous: [String], _ current: [String]) -> [String] {
+            let kept = previous.map { restored[$0] ?? $0 }.filter(open.contains)
+            return kept + current.filter { !kept.contains($0) && open.contains($0) }
+        }
+        switcherIDs = reordered(closed.order, switcherIDs)
+        saveSwitcher()
+        recentTabIDs = reordered(closed.recent, recentTabIDs)
+        saveRecent()
+        if let previous = closed.selectedTabID.map({ restored[$0] ?? $0 }), open.contains(previous) {
+            selectTabInPlace(id: previous)
+        } else {
+            notify()
+        }
+        return restored
+    }
+
     func goBack() {
         guard canEdit, let tab = selectedTab, tab.state.canGoBack else { return }
         engine.goBack(id: tab.runtimeID)
@@ -848,6 +988,7 @@ struct BrowserMobileTab: Identifiable, Equatable {
                 downloads?.removeObserver(downloadsObserver)
             }
             downloadsObserver = nil
+            tabPins.forget(Set(tabs.filter(\.isPrivate).map(\.id)))
             engine.shutdown()
             notify()
         }
@@ -886,6 +1027,11 @@ struct BrowserMobileTab: Identifiable, Equatable {
             switcherIDs = next
             saveSwitcher()
         }
+    }
+
+    private func saveRecent() {
+        let privateIDs = Set(tabs.filter(\.isPrivate).map(\.id))
+        scenePreferences?.set(recentTabIDs.filter { !privateIDs.contains($0) }, forKey: selectionKey + ".recent")
     }
 
     private func saveSwitcher() {
@@ -1165,6 +1311,7 @@ struct BrowserMobileTab: Identifiable, Equatable {
     private func removePrivateTab(_ tab: BrowserMobileTab) {
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         tabs.remove(at: index)
+        tabPins.forget([tab.id])
         registeredRuntimeIDs.remove(tab.runtimeID)
         recentTabIDs.removeAll { $0 == tab.id }
         if selectedTabID == tab.id {
@@ -1328,6 +1475,7 @@ struct BrowserMobileTab: Identifiable, Equatable {
     private func removeTab(runtimeID: String) {
         guard let index = tabs.firstIndex(where: { $0.runtimeID == runtimeID }) else { return }
         let removed = tabs.remove(at: index)
+        tabPins.forget([removed.id])
         if selectedTabID == removed.id {
             selectedTabID = tabs.isEmpty ? nil : tabs[min(index, tabs.count - 1)].id
         }
