@@ -102,9 +102,15 @@ internal class ChromiumPage(
         }
     }
 
-    /** Makes the page's tab, which loads its address or goes back to its saved history. */
-    fun start() {
-        if (tab != null) return
+    /** Makes the page's tab, which loads its address or goes back to its saved history, once the blocker has its rules. */
+    fun start() = owner.engine.rules.whenReady {
+        if (tab == null && owner.page(id) === this) {
+            makeTab()
+            if (owner.isSelected(this)) owner.show(this)
+        }
+    }
+
+    private fun makeTab() {
         val url = state.url ?: return
         loadsHidden = false
         val saved = savedState

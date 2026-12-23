@@ -107,7 +107,6 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         activity.fullscreenManager.addObserver(Fullscreen())
         task.runSyncOrOnAvailable { toolbar = ChromiumToolbar(this, it) }
         pages.values.filter { it.loadsHidden || it === selected }.forEach { it.start() }
-        selected?.let(::show)
     }
 
     internal fun page(tab: Tab): ChromiumPage? = creating ?: pages.values.firstOrNull { it.tab === tab }
@@ -185,13 +184,10 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         selected = page
         view.isShown(page != null)
         if (page == null) last?.tab?.hide(TabHidingType.TAB_SWITCHER_SHOWN)
-        if (page != null && isStarted) {
-            page.start()
-            show(page)
-        }
+        if (page != null && isStarted) if (page.tab == null) page.start() else show(page)
     }
 
-    private fun show(page: ChromiumPage) {
+    internal fun show(page: ChromiumPage) {
         val selector = selector ?: return
         val tab = page.tab ?: return
         changingTabs {

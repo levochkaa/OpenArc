@@ -7,7 +7,7 @@ import com.levochkaa.openarc.engine.ContentBlockingRules
 import com.levochkaa.openarc.engine.ContentBlockingRules.Kind
 import java.io.File
 import java.io.IOException
-import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import uniffi.openarc_core.CoreAllowedSites
 import uniffi.openarc_core.CoreContentBlocker
@@ -27,22 +27,37 @@ class BlockerRules(val blocker: CoreContentBlocker) {
     @Volatile var isOn = false
         private set
 
-    /** Open once the rules set last are in place: a page opened right after them must not load its ads. */
-    @Volatile private var ready = CountDownLatch(0)
+    /** Done once the rules set last are in place: a page opened before that must not load its ads. */
+    @Volatile private var ready = CompletableFuture<Unit>()
+    private var isSet = false
 
     fun setRules(rules: ContentBlockingRules) {
-        val latch = CountDownLatch(1)
-        ready = latch
+        if (isSet) ready = CompletableFuture()
+        isSet = true
+        val done = ready
         loader.execute {
             try {
                 install(rules)
             } finally {
-                latch.countDown()
+                done.complete(Unit)
             }
         }
     }
 
     private fun install(rules: ContentBlockingRules) {
+        // Before the lists: one that is in place already blocks, on the sites let through too.
+        fun blocks(kind: Kind) = rules.lists.any { it.kind == kind }
+        blocker.update(
+            CoreContentBlockingSettings(
+                blocksAds = blocks(Kind.ADS),
+                blocksTrackers = blocks(Kind.TRACKERS),
+                blocksCookieBanners = blocks(Kind.COOKIE_BANNERS),
+                allowedSites = rules.allowedSites.toList(),
+                allowedSitesByKind = rules.allowedSitesByKind.map { (kind, sites) ->
+                    CoreAllowedSites(kind.settingsName, sites.toList())
+                },
+            ),
+        )
         for (kind in Kind.entries) {
             val lists = rules.lists.filter { it.kind == kind }
             val versions = lists.map { "${it.id} ${it.version}" }
@@ -58,32 +73,36 @@ class BlockerRules(val blocker: CoreContentBlocker) {
             }
             blocker.install(kind.core, if (lists.isEmpty()) null else CoreFilterEngine.fromText(text))
         }
-        fun blocks(kind: Kind) = rules.lists.any { it.kind == kind }
-        blocker.update(
-            CoreContentBlockingSettings(
-                blocksAds = blocks(Kind.ADS),
-                blocksTrackers = blocks(Kind.TRACKERS),
-                blocksCookieBanners = blocks(Kind.COOKIE_BANNERS),
-                allowedSites = rules.allowedSites.toList(),
-                allowedSitesByKind = rules.allowedSitesByKind.map { (kind, sites) ->
-                    CoreAllowedSites(kind.settingsName, sites.toList())
-                },
-            ),
-        )
         isOn = rules.lists.isNotEmpty()
     }
 
-    val isReady get() = ready.count == 0L
+    val isReady get() = ready.isDone
 
     /** Waits for the rules set last; for the engine's own threads. */
-    fun awaitRules() = ready.await()
+    fun awaitRules() {
+        ready.join()
+    }
+
+    /** Calls [run] on the main thread, at once or when the rules are in place, but never much later. */
+    fun whenReady(run: () -> Unit) {
+        if (isReady) return run()
+        var isWaiting = true
+        val once = Runnable {
+            if (isWaiting) {
+                isWaiting = false
+                run()
+            }
+        }
+        ready.thenRun { main.post(once) }
+        main.postDelayed(once, PATIENCE)
+    }
 
     /** Calls [run] on the main thread, at once or when the rules are in place, with the script that hides a frame's ads. */
     fun hidingScript(url: String, pageUrl: String, isMainFrame: Boolean, run: (String) -> Unit) {
         fun answer() {
             if (isOn) blocker.hidingScript(url, pageUrl, isMainFrame)?.let(run)
         }
-        if (isReady) answer() else loader.execute { main.post(::answer) }
+        if (isReady) answer() else ready.thenRun { main.post(::answer) }
     }
 
     /** The same, or null while the rules are not in place. */
@@ -103,4 +122,8 @@ class BlockerRules(val blocker: CoreContentBlocker) {
             Kind.TRACKERS -> "trackers"
             Kind.COOKIE_BANNERS -> "cookieBanners"
         }
+
+    private companion object {
+        const val PATIENCE = 1500L
+    }
 }
