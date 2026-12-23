@@ -815,6 +815,11 @@ class BrowserWindow(
         Sheet.show(activity, screen)
     }
 
+    private fun showAppIcons() {
+        if (panels.isUp) panels.close()
+        AppIconScreen.show(activity)
+    }
+
     private fun showChat(screen: ShellScreen.Chat) {
         val open = {
             showPage()
@@ -903,9 +908,14 @@ class BrowserWindow(
     }
 
     private fun follow(link: AppLink) {
+        // Closing search to open it again would take the keyboard away, and search with it.
+        if (link != AppLink.APP_ICON && panels.isSearchingInNewTab && !view.hasOverlays) {
+            if (link == AppLink.VOICE_SEARCH) panels.dictate()
+            return
+        }
         showPage()
         afterOverlays = null
-        if (link == AppLink.APP_ICON) return sheet(AppIconScreen(activity))
+        if (link == AppLink.APP_ICON) return showAppIcons()
         val search = {
             newTab()
             if (link == AppLink.VOICE_SEARCH) panels.dictate()

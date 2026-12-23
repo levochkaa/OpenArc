@@ -1,9 +1,12 @@
 package com.levochkaa.openarc.ui.settings
 
+import android.app.ActivityManager
+import android.content.ComponentCallbacks2
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -44,7 +47,7 @@ class AppIcons(private val context: Context) {
 
     val all: List<Icon> = TITLES.keys.mapNotNull(found::get)
 
-    val current: Icon? get() = all.firstOrNull { isEnabled(it) } ?: all.firstOrNull()
+    val current: Icon? get() = found[chosen] ?: all.firstOrNull { isEnabled(it) } ?: all.firstOrNull()
 
     private fun isEnabled(icon: Icon): Boolean = when (packages.getComponentEnabledSetting(icon.name)) {
         PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> icon.info.enabled
@@ -53,17 +56,49 @@ class AppIcons(private val context: Context) {
 
     fun title(icon: Icon): String = context.getString(TITLES.getValue(icon.key))
 
-    /** The new one first: the launcher must never see the app without an icon. */
+    /**
+     * The launcher gets it once the app is off the screen: the system closes a window that was opened from the icon that
+     * goes, whatever is in it.
+     */
     fun choose(icon: Icon) {
+        val isWaiting = chosen != null
+        chosen = icon.key
+        if (!isWaiting) context.applicationContext.registerComponentCallbacks(Change(context.applicationContext))
+    }
+
+    /** The new one first: the launcher must never see the app without an icon. */
+    private fun apply(icon: Icon) {
         set(icon, PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
         for (other in all) if (other !== icon && isEnabled(other)) set(other, PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
         Shortcuts.publish(context)
+    }
+
+    private class Change(private val context: Context) : ComponentCallbacks2 {
+        override fun onTrimMemory(level: Int) {
+            if (level != ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return
+            // Another app's screen over a window, such as a file picker, is on its way back to it.
+            val tasks = context.getSystemService(ActivityManager::class.java).appTasks
+            if (tasks.any { it.taskInfo?.topActivity?.packageName.let { top -> top != null && top != context.packageName } }) return
+            context.unregisterComponentCallbacks(this)
+            val icons = AppIcons(context)
+            val icon = icons.current
+            chosen = null
+            icon?.let(icons::apply)
+        }
+
+        override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+        @Deprecated("Deprecated in Java")
+        override fun onLowMemory() = Unit
     }
 
     private fun set(icon: Icon, state: Int) = packages.setComponentEnabledSetting(icon.name, state, PackageManager.DONT_KILL_APP)
 
     companion object {
         const val PREFIX = "AppIcon"
+
+        /** Waits for the app to leave the screen. */
+        private var chosen: String? = null
 
         val TITLES = linkedMapOf(
             "Original" to R.string.oa_original,
