@@ -67,6 +67,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
     private val keyboards = HashMap<Int, Int>()
     private var keyboard = 0
     private var isKeyboardGone = false
+    private val pull = KeyboardPull(view)
     private var sizeChanged = 0L
     private var returned = 0L
     private val noKeyboard = Runnable {
@@ -94,6 +95,8 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
     }
 
     fun edgesChanged() {
+        // Under a finger the window may already count the keyboard as gone.
+        if (pull.isActive) return
         // The end of the keyboard's way, not a step of it.
         val insets = ViewCompat.getRootWindowInsets(view) ?: return
         val height = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
@@ -155,8 +158,13 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         surface.barTop = window.barTop
         surface.host = object : PanelSurface.Host {
             override fun released(closes: Boolean, velocity: Float) {
-                if (closes) close(velocity)
-                else surface.open(if (isSearch) Spring(0.32f, 0.1f) else Spring(0.3f))
+                if (closes) return close(velocity)
+                pull.release(hides = false)
+                surface.open(if (isSearch) Spring(0.32f, 0.1f) else Spring(0.3f))
+            }
+
+            override fun dragged(y: Float) {
+                if (isSearch && keyboard > 0) pull.drag(y, view.height - keyboard)
             }
 
             override val highest: Float get() = view.edges.bars.top.toFloat()
@@ -363,7 +371,12 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         window.mode = if (isSearch && overSwitcher) BrowserWindow.Mode.SWITCHER else BrowserWindow.Mode.BROWSING
         if (isSearch) {
             keepText()
-            view.hideKeyboard()
+            // The field keeps the keyboard until it is down: without one the system would take it back at once.
+            if (pull.isActive) pull.release(hides = true) {
+                if (window.mode != BrowserWindow.Mode.SEARCH) view.hideKeyboard()
+                edgesChanged()
+            }
+            else view.hideKeyboard()
         }
         if (!isSearch || keepsPage) dimPage(0f)
         window.catcher.visibility = View.GONE

@@ -72,6 +72,9 @@ class PanelSurface(
         /** The finger let go; true closes the panel. */
         fun released(closes: Boolean, velocity: Float)
 
+        /** The finger that holds the panel is at [y] of the window. */
+        fun dragged(y: Float)
+
         /** The highest the panel goes. */
         val highest: Float
     }
@@ -292,6 +295,13 @@ class PanelSurface(
         copy.recycle()
     }
 
+    private var fingerY = 0f
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        fingerY = event.y + translationY
+        return super.dispatchTouchEvent(event)
+    }
+
     private fun beginDrag() {
         stop()
         dragTop = state.top
@@ -304,6 +314,7 @@ class PanelSurface(
         if (if (goesUp) dy > turn + jitter else dy < turn - jitter) goesUp = !goesUp
         turn = if (goesUp) min(turn, dy) else max(turn, dy)
         hold(if (dy >= 0) dragTop + dy else dragTop - resistance(-dy))
+        host?.dragged(fingerY)
     }
 
     /** The panel under a finger at [top]: the page behind follows it. */
