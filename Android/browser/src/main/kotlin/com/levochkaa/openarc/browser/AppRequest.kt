@@ -2,6 +2,7 @@ package com.levochkaa.openarc.browser
 
 import android.app.SearchManager
 import android.content.Intent
+import android.os.BadParcelableException
 import com.levochkaa.openarc.data.downloads.DownloadService
 import com.levochkaa.openarc.data.workspace.AppLink
 
@@ -22,7 +23,14 @@ internal sealed interface AppRequest {
     companion object {
         private val link = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
 
-        fun from(intent: Intent): AppRequest? = when (intent.action) {
+        /** An extra of a class this app does not have fails when any of them is read. */
+        fun from(intent: Intent): AppRequest? = try {
+            read(intent)
+        } catch (_: BadParcelableException) {
+            null
+        }
+
+        private fun read(intent: Intent): AppRequest? = when (intent.action) {
             Intent.ACTION_VIEW -> view(intent)
             Intent.ACTION_WEB_SEARCH -> search(intent.getStringExtra(SearchManager.QUERY))
             Intent.ACTION_SEND -> search(shared(intent.getStringExtra(Intent.EXTRA_TEXT)))

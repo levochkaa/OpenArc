@@ -134,7 +134,9 @@ class VoiceAssistantView(context: Context, private val shell: Shell) : FrameLayo
 
             override fun onSearch(question: String) {
                 end()
-                shell.workspace.submitInNewTab(question)
+                // What was asked over a private tab stays out of the history too.
+                val isPrivate = shell.workspace.state.value.selectedTab?.isPrivate == true
+                shell.workspace.submitInNewTab(question, isPrivate)
             }
 
             override fun onFinish(failure: AiFailure?) {

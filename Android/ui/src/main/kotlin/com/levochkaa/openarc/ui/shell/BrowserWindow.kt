@@ -352,6 +352,7 @@ class BrowserWindow(
             endFullscreen()
         }
         renderedTab = tab
+        hideInRecents(tab?.isPrivate == true)
         if (tab != null) {
             if (tab.page.isLoading) look.loading(tab)
             if (wasLoading && !tab.page.isLoading) loaded(tab)
@@ -372,6 +373,15 @@ class BrowserWindow(
             showPage()
         }
         if (state.isReady) opened(tab)
+    }
+
+    private var isHiddenInRecents = false
+
+    /** The system's list of recent apps shows no picture of a private tab. Before Android 13 it cannot be asked to. */
+    private fun hideInRecents(isHidden: Boolean) {
+        if (isHidden == isHiddenInRecents || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        isHiddenInRecents = isHidden
+        activity.setRecentsScreenshotEnabled(!isHidden)
     }
 
     private fun loaded(tab: Tab) {
@@ -659,7 +669,10 @@ class BrowserWindow(
     private fun showChat(state: WorkspaceState, tab: Tab?) {
         if (chats.isNotEmpty()) {
             val open = state.tabs.mapNotNullTo(HashSet()) { it.chatId }
-            chats.keys.retainAll(open)
+            for (id in chats.keys - open) {
+                chats.remove(id)
+                services.ai.chats.forget(id)
+            }
         }
         val id = tab?.chatId
         if (shownChat?.chatId == id) return

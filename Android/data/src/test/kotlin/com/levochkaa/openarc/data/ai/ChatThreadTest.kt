@@ -93,8 +93,9 @@ class ChatThreadTest {
         store.open(id).ask("One")
         assertTrue(store(provider).open(id).state.value.turns.single().isStopped)
 
-        store.keepOnly(emptyList())
+        store.forget(id)
         provider.cancelled.await()
+        assertTrue(store.open(id).state.value.turns.single().isStopped)
     }
 
     @Test(timeout = 10_000)

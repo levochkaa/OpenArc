@@ -2,7 +2,6 @@ package com.levochkaa.openarc.data.ai
 
 import android.content.Context
 import android.util.AtomicFile
-import com.levochkaa.openarc.data.Tab
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -204,9 +203,8 @@ class ChatStore internal constructor(
         files.delete(id)
     }
 
-    /** Stops and forgets the chats no tab shows any more; their files stay for the archive. */
-    fun keepOnly(tabs: List<Tab>) {
-        val shown = tabs.mapNotNull { it.chatId }.toSet()
-        for (id in open.keys - shown) open.remove(id)?.stop()
+    /** Stops and forgets a chat whose tab closed; its file stays for the archive. */
+    fun forget(id: String) {
+        open.remove(id)?.stop()
     }
 }
