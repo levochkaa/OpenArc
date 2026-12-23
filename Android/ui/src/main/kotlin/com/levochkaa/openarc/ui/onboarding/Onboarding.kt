@@ -217,12 +217,14 @@ private class OnboardingView(
     }
 
     private fun blueStep(title: Int, subtitle: Int, action: Int, hasSkip: Boolean): View {
+        // A phone on its side or a flip's outer screen.
+        val isLow = resources.configuration.screenHeightDp < 440
         val content = context.column {
             gravity = Gravity.CENTER
-            setPadding(dp(28), dp(24), dp(28), dp(24))
+            setPadding(dp(28), dp(6), dp(28), dp(4))
             addView(ArchMark(context), linear(dp(44), dp(40)))
-            addView(title(title, 40f, Brand.CREAM).centered(), linear().apply { topMargin = dp(28) })
-            addView(text(subtitle, 17f, 400, Brand.CREAM).centered(), linear().apply { topMargin = dp(18) })
+            addView(title(title, if (isLow) 30f else 40f, Brand.CREAM).centered(), linear().apply { topMargin = dp(if (isLow) 12 else 28) })
+            addView(text(subtitle, 17f, 400, Brand.CREAM).centered(), linear().apply { topMargin = dp(if (isLow) 8 else 18) })
         }
         val buttons = listOfNotNull(primary(action, ::advance), if (hasSkip) quiet(R.string.oa_browser_onboarding_skip, Brand.CREAM, ::finish) else null)
         return BlueField(context).apply {

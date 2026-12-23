@@ -57,3 +57,8 @@ script/android.sh sim ctl oa-panel quit
 
 `run` starts the app in Android CLI's `apksim`: one process, no window and no sound. It runs API 37 only, and says nothing
 about older Android versions, Chromium, or a phone's own firmware.
+
+`Android/profiles` has a profile for each kind of window (`--profile Android/profiles/fold-inner.json`), and
+[android-matrix.md](android-matrix.md) says what was checked on which. `apksim` has no hinge and no camera: every gallery
+screen takes `--es fold book|table` (`--ei foldAfter MS` folds it later) and `--es cutout top|left|right`. `--ei nodes MS`
+logs what TalkBack reads, `--ez frames true` the frame times.
