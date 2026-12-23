@@ -76,7 +76,7 @@ private class MenuOverlay(
         setCorners(dp(18f))
         elevation = dp(12f)
         themed { style = GlassStyle.floating(it.isDark) }
-        isClickable = true
+        blockTouches()
     }
     private val lines = context.column { padding(0, dp(6)) }
     private val stack = mutableListOf(items)
@@ -90,7 +90,7 @@ private class MenuOverlay(
     override val view: View get() = this
 
     init {
-        contentDescription = null
+        contentDescription = context.getString(R.string.oa_close)
         setOnClickListener { close() }
         pane.addView(ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
@@ -159,8 +159,8 @@ private class MenuOverlay(
             }, linear(dp(20), dp(20)).apply { marginEnd = dp(8) })
         }
         addView(context.column {
-            addView(context.text(TextStyle.BODY, item.title, color))
-            item.subtitle?.let { addView(context.text(TextStyle.FOOTNOTE, it) { palette -> palette.secondaryLabel }) }
+            addView(context.text(TextStyle.BODY, item.title, color).alongRow(), linear())
+            item.subtitle?.let { addView(context.text(TextStyle.FOOTNOTE, it) { palette -> palette.secondaryLabel }.alongRow(), linear()) }
         }, linear(0, WRAP, 1f))
         val symbol = item.symbol ?: "chevron.forward".takeIf { item.submenu.isNotEmpty() }
         symbol?.let {
@@ -289,7 +289,7 @@ private class AlertOverlay(
         setCorners(dp(28f))
         elevation = dp(16f)
         themed { style = GlassStyle.floating(it.isDark) }
-        isClickable = true
+        blockTouches()
     }
     private val inputs = fields.map { field ->
         android.widget.EditText(context).apply {
@@ -322,7 +322,7 @@ private class AlertOverlay(
 
     init {
         setBackgroundColor(0xFF000000.toInt())
-        isClickable = true
+        blockTouches()
         val content = context.column {
             padding(dp(20), dp(22))
             title?.let { addView(context.text(TextStyle.HEADLINE, it).apply { androidx.core.view.ViewCompat.setAccessibilityHeading(this, true) }) }

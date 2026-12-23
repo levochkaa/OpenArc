@@ -16,8 +16,11 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
+import androidx.core.view.isVisible
 
 const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -110,13 +113,38 @@ fun View.roundCorners(radius: Float, hasBottom: Boolean = true) {
     }
 }
 
+/** Keeps a finger from what lies behind. A screen reader does not stop at it, as it would at a button. */
+fun View.blockTouches() {
+    isClickable = true
+    ViewCompat.setAccessibilityDelegate(
+        this,
+        object : AccessibilityDelegateCompat() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.isClickable = false
+                info.removeAction(AccessibilityActionCompat.ACTION_CLICK)
+            }
+        },
+    )
+}
+
+/**
+ * Adds [views] for a screen reader in this order. By itself Android puts the taller of two that overlap first, so a list
+ * before the bar over it.
+ */
+fun ArrayList<View>.addForAccessibility(vararg views: View) {
+    for (view in views) if (view.isVisible) {
+        if (view.isImportantForAccessibility) add(view) else view.addChildrenForAccessibility(this)
+    }
+}
+
 /** Reads as a button to TalkBack whatever its class is. */
 fun View.asButton() {
     isClickable = true
     isFocusable = true
     ViewCompat.setAccessibilityDelegate(
         this,
-        object : androidx.core.view.AccessibilityDelegateCompat() {
+        object : AccessibilityDelegateCompat() {
             override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
                 super.onInitializeAccessibilityNodeInfo(host, info)
                 info.className = android.widget.Button::class.java.name

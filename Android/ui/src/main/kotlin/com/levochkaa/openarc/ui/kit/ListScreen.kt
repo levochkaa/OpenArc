@@ -205,6 +205,11 @@ class GroupedList(context: Context) : FrameLayout(context) {
 
     private var search: SearchBar? = null
 
+    override fun addChildrenForAccessibility(out: ArrayList<View>) {
+        search?.let { out.addForAccessibility(it) }
+        out.addForAccessibility(recycler, empty)
+    }
+
     private val searchHeight: Int get() = if (search == null) 0 else dp(56)
 
     fun addSearch(hint: CharSequence, onChange: (String) -> Unit) {
@@ -466,7 +471,7 @@ private class SearchBar(context: Context, onChange: (String) -> Unit) : FrameLay
             onChange(it.toString())
         }
         themed { setBackgroundColor(it.groupedBackground and 0xFFFFFF or (0xF0 shl 24)) }
-        isClickable = true
+        blockTouches()
         addView(context.row {
             themed { background = rounded(it.tertiaryFill, dp(12f)) }
             addView(context.symbol("magnifyingglass", 16f) { it.secondaryLabel }, linear(dp(20), dp(20)).apply {

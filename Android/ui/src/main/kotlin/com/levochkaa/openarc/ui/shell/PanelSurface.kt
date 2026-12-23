@@ -14,6 +14,7 @@ import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import androidx.core.view.NestedScrollingParent3
 import androidx.core.view.ViewCompat
+import com.levochkaa.openarc.ui.kit.blockTouches
 import com.levochkaa.openarc.ui.kit.GlassBackdrop
 import com.levochkaa.openarc.ui.kit.GlassStyle
 import com.levochkaa.openarc.ui.kit.GlassView
@@ -102,7 +103,7 @@ class PanelSurface(
         addView(panel.view, frame(height = 0))
         addView(controls, frame(height = dp(72)))
         controls.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        isClickable = true
+        blockTouches()
         clipToOutline = true
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {

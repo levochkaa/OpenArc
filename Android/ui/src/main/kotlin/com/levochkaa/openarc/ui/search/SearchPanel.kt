@@ -24,6 +24,7 @@ import com.levochkaa.openarc.data.search.SearchList
 import com.levochkaa.openarc.data.search.SearchSuggestions
 import com.levochkaa.openarc.data.search.SearchSuggestions.Kind
 import com.levochkaa.openarc.data.search.WebSuggestions
+import com.levochkaa.openarc.ui.kit.addForAccessibility
 import com.levochkaa.openarc.ui.kit.window
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
@@ -224,6 +225,8 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
     }
 
     // Layout
+
+    override fun addChildrenForAccessibility(out: ArrayList<View>) = out.addForAccessibility(capsule, note, clip)
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val width = MeasureSpec.getSize(widthSpec)

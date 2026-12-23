@@ -17,6 +17,7 @@ import android.widget.TextView
 import androidx.core.content.edit
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.levochkaa.openarc.ui.kit.blockTouches
 import com.levochkaa.openarc.ui.kit.centered
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
@@ -105,7 +106,7 @@ private class OnboardingView(
     fun show() {
         window.show(this)
         window.hideKeyboard()
-        isClickable = true
+        blockTouches()
         window.onEdges(this) {
             edges = it
             stepView?.let(::inset)
@@ -225,7 +226,7 @@ private class OnboardingView(
         }
         val buttons = listOfNotNull(primary(action, ::advance), if (hasSkip) quiet(R.string.oa_browser_onboarding_skip, Brand.CREAM, ::finish) else null)
         return BlueField(context).apply {
-            isClickable = true
+            blockTouches()
             ViewCompat.setAccessibilityPaneTitle(this, context.getString(title))
             addView(page(content, buttons, sides = 24), frame())
         }
@@ -244,7 +245,7 @@ private class OnboardingView(
         val buttons = listOfNotNull(primary(action, perform), if (hasNotNow) quiet(R.string.oa_browser_onboarding_not_now, Brand.BLUE, ::advance) else null)
         return context.column {
             setBackgroundColor(Brand.PAPER)
-            isClickable = true
+            blockTouches()
             ViewCompat.setAccessibilityPaneTitle(this, context.getString(title))
             addView(quiet(R.string.oa_browser_onboarding_skip, Brand.BLUE, ::finish), linear(WRAP, WRAP).apply {
                 gravity = Gravity.END

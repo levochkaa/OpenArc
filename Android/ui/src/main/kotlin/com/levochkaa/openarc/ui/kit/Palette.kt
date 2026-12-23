@@ -90,11 +90,14 @@ fun <T : View> T.themed(style: T.(Palette) -> Unit): T {
     return this
 }
 
-/** Runs every [themed] block under this view; the window's root calls it on a configuration change. */
+/**
+ * Runs every [themed] block under this view; the window's root calls it on a configuration change. Children go first, as
+ * when they were made: a view may set the colors of a label inside it.
+ */
 fun View.refreshTheme() {
+    if (this is ViewGroup) for (index in 0 until childCount) getChildAt(index).refreshTheme()
     @Suppress("UNCHECKED_CAST")
     (getTag(R.id.kit_theme) as? (() -> Unit))?.invoke()
-    if (this is ViewGroup) for (index in 0 until childCount) getChildAt(index).refreshTheme()
 }
 
 /** The iOS text styles at the default size; sizes follow the person's font size. */

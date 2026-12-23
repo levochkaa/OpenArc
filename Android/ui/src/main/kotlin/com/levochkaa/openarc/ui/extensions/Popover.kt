@@ -5,6 +5,7 @@ import android.content.Context
 import android.view.View
 import android.widget.FrameLayout
 import androidx.core.view.ViewCompat
+import com.levochkaa.openarc.ui.kit.blockTouches
 import com.levochkaa.openarc.ui.kit.Spring
 import com.levochkaa.openarc.ui.kit.SpringValue
 import com.levochkaa.openarc.ui.kit.WRAP
@@ -38,7 +39,7 @@ internal class Popover(
         themed { setBackgroundColor(it.groupedBackground) }
         roundCorners(dp(20f))
         elevation = dp(16f)
-        isClickable = true
+        blockTouches()
         addView(content, frame(if (isFixed) MATCH_PARENT else WRAP, if (isFixed) MATCH_PARENT else WRAP))
     }
     private var isClosing = false

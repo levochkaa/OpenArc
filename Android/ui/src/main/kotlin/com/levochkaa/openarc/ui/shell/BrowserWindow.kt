@@ -209,6 +209,7 @@ class BrowserWindow(
         wireBar()
         wirePage()
         view.shellBack = back
+        view.onKey = ::onKey
         view.onOverlays = {
             look.updateIcons()
             if (!view.hasOverlays) afterOverlays?.let {
@@ -896,10 +897,12 @@ class BrowserWindow(
         if (view.hasOverlays) afterOverlays = search else search()
     }
 
-    /** Ctrl with a letter on a hardware keyboard. */
-    fun onShortcut(keyCode: Int): Boolean {
-        if (view.hasOverlays || isFullscreen) return false
-        when (keyCode) {
+    /** A hardware keyboard's Escape, and Ctrl with a letter. */
+    private fun onKey(event: KeyEvent): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return false
+        if (event.keyCode == KeyEvent.KEYCODE_ESCAPE) return closeTopmost()
+        if (!event.hasModifiers(KeyEvent.META_CTRL_ON) || isFullscreen) return false
+        when (event.keyCode) {
             KeyEvent.KEYCODE_F -> show(ShellScreen.Find)
             KeyEvent.KEYCODE_L -> if (mode == Mode.BROWSING) panels.editAddress()
             KeyEvent.KEYCODE_T -> newTab()

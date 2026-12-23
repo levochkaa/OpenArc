@@ -15,6 +15,7 @@ import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.Tab
+import com.levochkaa.openarc.ui.kit.blockTouches
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.kit.GlassStyle
@@ -115,7 +116,7 @@ class FindBar(context: Context, private val shell: Shell) : FrameLayout(context)
     init {
         addView(glass, frame())
         addView(content, frame(height = dp(HEIGHT), gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL))
-        isClickable = true
+        blockTouches()
         isVisible = false
         showCount(0, 0)
         context.window.onEdges(this) { requestLayout() }

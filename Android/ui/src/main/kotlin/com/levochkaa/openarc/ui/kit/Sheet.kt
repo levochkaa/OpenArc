@@ -93,9 +93,11 @@ class Sheet(
     private val dim = View(context).apply { setBackgroundColor(Color.BLACK) }
 
     // In the first screen's context: one that is always dark has a dark sheet.
-    private val card = FrameLayout(root.context).apply {
+    private val card = object : FrameLayout(root.context) {
+        override fun addChildrenForAccessibility(out: ArrayList<View>) = out.addForAccessibility(bar, pages)
+    }.apply {
         themed { setBackgroundColor(root.background ?: it.groupedBackground) }
-        isClickable = true
+        blockTouches()
     }
     private val pages = FrameLayout(context)
     private val bar = SheetBar(root.context, root.background)

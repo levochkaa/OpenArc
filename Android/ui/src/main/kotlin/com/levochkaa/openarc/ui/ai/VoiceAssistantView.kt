@@ -23,6 +23,7 @@ import com.levochkaa.openarc.data.Tab
 import com.levochkaa.openarc.data.ai.AiFailure
 import com.levochkaa.openarc.data.ai.AiPage
 import com.levochkaa.openarc.data.ai.VoiceAssistant
+import com.levochkaa.openarc.ui.kit.blockTouches
 import com.levochkaa.openarc.ui.kit.centered
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
@@ -76,7 +77,7 @@ class VoiceAssistantView(context: Context, private val shell: Shell) : FrameLayo
     }
 
     init {
-        isClickable = true
+        blockTouches()
         contentDescription = context.getString(R.string.oa_voice_search)
         ViewCompat.setAccessibilityPaneTitle(this, contentDescription)
         addView(dim, frame())

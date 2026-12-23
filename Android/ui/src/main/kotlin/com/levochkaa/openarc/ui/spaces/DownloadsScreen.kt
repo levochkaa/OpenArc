@@ -218,6 +218,8 @@ private class DownloadRow(
         maxLines = 2
         ellipsize = TextUtils.TruncateAt.END
     }
+    private var color: (Palette) -> Int = { it.blue }
+    private var isFailed = false
     private val status = context.text(TextStyle.FOOTNOTE).alongRow()
     private val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
         max = 1000
@@ -241,7 +243,10 @@ private class DownloadRow(
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(64)
-        themed { background = pressable(it.pressed, rounded(-1, dp(12f))) }
+        themed {
+            background = pressable(it.pressed, rounded(-1, dp(12f)))
+            paint(it)
+        }
         addView(icon, linear(dp(30), dp(30)).apply { marginStart = dp(14) })
         addView(
             context.column {
@@ -269,13 +274,13 @@ private class DownloadRow(
     }
 
     fun show(entry: Download) {
-        val palette = Palette.of(context)
         val title = breakable(entry.fileName)
         if (name.text.toString() != title || shown == null) {
             name.text = title
-            val (symbol, color) = kind(entry.mimeType, entry.fileName, palette)
+            name.contentDescription = entry.fileName
+            val (symbol, color) = kind(entry.mimeType, entry.fileName)
             icon.setImageDrawable(Symbols.drawable(context, symbol, 22f, SymbolWeight.REGULAR))
-            icon.imageTintList = tintOf(color)
+            this.color = color
         }
         val isRunning = entry.status == Status.DOWNLOADING || entry.status == Status.PAUSED
         progress.isVisible = isRunning || entry.status == Status.SAVING
@@ -289,8 +294,8 @@ private class DownloadRow(
             pause.setImageDrawable(Symbols.drawable(context, if (isPaused) "play.fill" else "pause.fill", 17f, SymbolWeight.MEDIUM))
             pause.contentDescription = context.getString(if (isPaused) R.string.oa_resume else R.string.oa_browser_mini_player_pause)
         }
-        val isFailed = entry.status == Status.FAILED
-        status.setTextColor(if (isFailed) palette.red else palette.secondaryLabel)
+        isFailed = entry.status == Status.FAILED
+        paint(Palette.of(context))
         status.text = when (entry.status) {
             Status.DOWNLOADING, Status.PAUSED -> DownloadService.amount(context, entry)
             Status.SAVING -> context.getString(R.string.oa_saving)
@@ -302,13 +307,18 @@ private class DownloadRow(
         shown = entry.status
     }
 
-    private fun kind(mimeType: String, fileName: String, palette: Palette): Pair<String, Int> = when {
-        fileName.substringAfterLast('.', "").lowercase() in ARCHIVES -> "doc.zipper" to palette.orange
-        mimeType == "application/pdf" -> "doc.richtext.fill" to palette.red
-        mimeType.startsWith("image/") -> "photo.fill" to palette.teal
-        mimeType.startsWith("video/") -> "film.fill" to palette.indigo
-        mimeType.startsWith("audio/") -> "music.note" to palette.purple
-        else -> "doc.text.fill" to palette.blue
+    private fun paint(palette: Palette) {
+        icon.imageTintList = tintOf(color(palette))
+        status.setTextColor(if (isFailed) palette.red else palette.secondaryLabel)
+    }
+
+    private fun kind(mimeType: String, fileName: String): Pair<String, (Palette) -> Int> = when {
+        fileName.substringAfterLast('.', "").lowercase() in ARCHIVES -> "doc.zipper" to { it.orange }
+        mimeType == "application/pdf" -> "doc.richtext.fill" to { it.red }
+        mimeType.startsWith("image/") -> "photo.fill" to { it.teal }
+        mimeType.startsWith("video/") -> "film.fill" to { it.indigo }
+        mimeType.startsWith("audio/") -> "music.note" to { it.purple }
+        else -> "doc.text.fill" to { it.blue }
     }
 
     private companion object {

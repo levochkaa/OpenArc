@@ -26,7 +26,7 @@ import com.levochkaa.openarc.ui.kit.themed
 import com.levochkaa.openarc.ui.kit.tintOf
 
 /** What to clear, for all sites. The sheet stays until it is done. */
-class ClearDataScreen(context: Context, shell: Shell) : SettingsList(context) {
+class ClearDataScreen(context: Context, private val shell: Shell) : SettingsList(context) {
     private val engine = shell.services.engine
     private val chosen = WebsiteDataKind.entries.toMutableSet()
     private var isClearing = false
@@ -63,6 +63,8 @@ class ClearDataScreen(context: Context, shell: Shell) : SettingsList(context) {
         button?.isBusy = true
         updateBar()
         reload()
+        // Tabs without a page keep theirs in files.
+        if (WebsiteDataKind.HISTORY in chosen) shell.workspace.forgetHistory()
         engine.clearWebsiteData(chosen.toSet()) {
             isClearing = false
             dismiss()

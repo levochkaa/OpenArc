@@ -127,6 +127,10 @@ class WindowView(
     }
 
     init {
+        // With the focus nowhere in this view, dispatchKeyEvent does not hear of a key.
+        addOnUnhandledKeyEventListener { _, event ->
+            !hasFocus() && if (overlays.isEmpty()) onKey(event) else closesOverlay(event)
+        }
         addView(content, frame())
         addView(chrome, frame())
         addView(layer, frame())
@@ -232,15 +236,19 @@ class WindowView(
         }
     }
 
-    private fun goBack() = (overlays.lastOrNull() ?: shellBack)?.onBack() ?: false
+    /** A key with no overlay open, before the page, which takes every key it gets. */
+    var onKey: (KeyEvent) -> Boolean = { false }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val isEscape = event.keyCode == KeyEvent.KEYCODE_ESCAPE && event.action == KeyEvent.ACTION_DOWN
-        // A text field would keep the key and only lose its focus. A page may want it for itself.
-        if (!(isEscape && findFocus() is EditText) && super.dispatchKeyEvent(event)) return true
-        if (!isEscape) return false
-        return (overlays.lastOrNull() ?: shellBack)?.onBack() ?: false
+        if (overlays.isEmpty()) return onKey(event) || super.dispatchKeyEvent(event)
+        // A text field would keep Escape and only lose its focus.
+        if (!(event.isEscape && findFocus() is EditText) && super.dispatchKeyEvent(event)) return true
+        return closesOverlay(event)
     }
+
+    private val KeyEvent.isEscape get() = keyCode == KeyEvent.KEYCODE_ESCAPE && action == KeyEvent.ACTION_DOWN
+
+    private fun closesOverlay(event: KeyEvent) = event.isEscape && overlays.last().onBack()
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)

@@ -1,6 +1,7 @@
 package com.levochkaa.openarc.ui.kit
 
 import android.graphics.Rect
+import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.core.graphics.Insets
 import com.levochkaa.openarc.ui.R
@@ -48,6 +49,18 @@ class WindowTest {
         AppLanguage.force(activity, "de")
         assertEquals("Abbrechen", dark.getString(R.string.oa_cancel))
         AppLanguage.force(activity, "")
+    }
+
+    @Test
+    fun aButtonsLabelKeepsItsColorInANewTheme() {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val label = activity.text(TextStyle.BODY)
+        val button = FrameLayout(activity).apply {
+            addView(label)
+            themed { label.setTextColor(it.blue) }
+        }
+        button.refreshTheme()
+        assertEquals(Palette.of(activity).blue, label.currentTextColor)
     }
 
     @Test

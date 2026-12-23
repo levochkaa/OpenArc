@@ -3,7 +3,6 @@ package com.levochkaa.openarc
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
-import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import com.levochkaa.openarc.browser.BrowserSession
 
@@ -47,7 +46,4 @@ class MainActivity : ComponentActivity() {
         session?.onConfigurationChanged()
         super.onConfigurationChanged(newConfig)
     }
-
-    override fun onKeyShortcut(keyCode: Int, event: KeyEvent): Boolean =
-        session?.onKeyShortcut(keyCode, event) == true || super.onKeyShortcut(keyCode, event)
 }

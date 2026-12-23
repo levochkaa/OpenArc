@@ -27,6 +27,7 @@ import androidx.core.view.isVisible
 import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.Tab
+import com.levochkaa.openarc.ui.kit.addForAccessibility
 import com.levochkaa.openarc.ui.kit.padding
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
@@ -177,6 +178,8 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
     }
 
     private fun columnWidth(width: Int) = context.window.edges.run { min(columnEnd(width) - bars.left - dp(MARGIN) * 2, dp(MAX_WIDTH)) }
+
+    override fun addChildrenForAccessibility(out: ArrayList<View>) = out.addForAccessibility(capsule, scroll)
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val width = MeasureSpec.getSize(widthSpec)

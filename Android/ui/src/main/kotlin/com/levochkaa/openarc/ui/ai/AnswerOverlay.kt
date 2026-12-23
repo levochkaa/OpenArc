@@ -8,6 +8,7 @@ import android.view.View
 import android.widget.FrameLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import com.levochkaa.openarc.ui.kit.blockTouches
 import com.levochkaa.openarc.ui.kit.Curves
 import com.levochkaa.openarc.ui.kit.GlassStyle
 import com.levochkaa.openarc.ui.kit.GlassView
@@ -66,7 +67,7 @@ internal abstract class AnswerOverlay(context: Context, title: String) :
     override val view: View get() = this
 
     init {
-        isClickable = true
+        blockTouches()
         addView(glass, frame())
         addView(shade, frame())
         ViewCompat.setAccessibilityPaneTitle(this, title)

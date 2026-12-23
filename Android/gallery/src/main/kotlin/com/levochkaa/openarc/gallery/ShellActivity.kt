@@ -2,7 +2,6 @@ package com.levochkaa.openarc.gallery
 
 import android.graphics.Color
 import android.os.Bundle
-import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.ui.Services
@@ -53,9 +52,6 @@ class ShellActivity : ComponentActivity() {
         "settings" -> window.show(ShellScreen.Settings)
         else -> window.toast("Tab Closed", "xmark", ToastAction("Undo") {})
     }
-
-    override fun onKeyShortcut(keyCode: Int, event: KeyEvent): Boolean =
-        window?.onShortcut(keyCode) == true || super.onKeyShortcut(keyCode, event)
 
     private companion object {
         var services: Services? = null

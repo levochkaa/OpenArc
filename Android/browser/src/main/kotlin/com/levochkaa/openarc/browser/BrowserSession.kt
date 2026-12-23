@@ -4,7 +4,6 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
-import android.view.KeyEvent
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
@@ -85,9 +84,6 @@ class BrowserSession private constructor(
 
     /** Before the activity passes the change on. */
     fun onConfigurationChanged() = AppLanguage.apply(activity, process.services.settings)
-
-    fun onKeyShortcut(keyCode: Int, event: KeyEvent): Boolean =
-        event.hasModifiers(KeyEvent.META_CTRL_ON) && window.onShortcut(keyCode)
 
     companion object {
         fun create(activity: ComponentActivity, process: BrowserProcess, savedInstanceState: Bundle?): BrowserSession {
