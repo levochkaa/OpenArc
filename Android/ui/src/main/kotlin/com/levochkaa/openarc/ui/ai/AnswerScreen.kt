@@ -18,7 +18,7 @@ class AnswerScreen(private val context: Context, private val shell: Shell, priva
 
 @SuppressLint("ViewConstructor")
 private class AnswerView(context: Context, private val shell: Shell, question: String) :
-    AnswerOverlay(context, context.getString(R.string.browser_settings_chat_section)) {
+    AnswerOverlay(context, context.getString(R.string.oa_browser_settings_chat_section)) {
     private val chat = ChatView(
         context, shell, shell.services.ai.chats.newId(), shell.workspace.state.value.selectedTab?.isPrivate == true,
     ).apply { setBackgroundColor(Color.TRANSPARENT) }

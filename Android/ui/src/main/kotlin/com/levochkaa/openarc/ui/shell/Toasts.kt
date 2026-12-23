@@ -165,9 +165,9 @@ internal class DownloadToasts(context: Context, private val open: () -> Unit, pr
     }
 
     private fun subtitle(download: Download): String = when (download.status) {
-        Download.Status.COMPLETED, Download.Status.SAVING -> context.getString(R.string.downloads_toast_open)
-        Download.Status.CANCELLED -> context.getString(R.string.downloads_toast_cancelled)
-        Download.Status.FAILED -> download.error ?: context.getString(R.string.downloads_error_transfer)
+        Download.Status.COMPLETED, Download.Status.SAVING -> context.getString(R.string.oa_downloads_toast_open)
+        Download.Status.CANCELLED -> context.getString(R.string.oa_downloads_toast_cancelled)
+        Download.Status.FAILED -> download.error ?: context.getString(R.string.oa_downloads_error_transfer)
         else -> DownloadService.amount(context, download)
     }
 
@@ -181,7 +181,7 @@ internal class DownloadToasts(context: Context, private val open: () -> Unit, pr
         val cross = FrameLayout(context).apply {
             addView(View(context).apply { background = violet(0x26FFFFFF, 0x26FFFFFF, dp(10f)) }, frame(dp(36), dp(36), Gravity.CENTER))
             addView(context.symbol("xmark", 15f, SymbolWeight.BOLD) { Color.WHITE }, frame(MATCH, MATCH, Gravity.CENTER))
-            contentDescription = context.getString(R.string.close)
+            contentDescription = context.getString(R.string.oa_close)
             asButton()
         }
         val view = context.row {

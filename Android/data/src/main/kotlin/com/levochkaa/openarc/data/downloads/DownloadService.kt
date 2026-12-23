@@ -71,7 +71,7 @@ class DownloadService : Service() {
         val total = active.sumOf { it.totalBytes ?: 0 }.takeIf { active.isNotEmpty() && active.all { it.progress != null } }
         val builder = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(single?.fileName ?: getString(R.string.downloading))
+            .setContentTitle(single?.fileName ?: getString(R.string.oa_downloading))
             .setContentText(if (single == null) active.joinToString { it.fileName } else amount(this, single))
             .setProgress(1000, if (total == null) 0 else (received * 1000 / total).toInt(), total == null)
             .setOngoing(true)
@@ -85,7 +85,7 @@ class DownloadService : Service() {
         }
         if (single != null) {
             val cancel = Intent(this, DownloadService::class.java).putExtra(CANCEL, single.id)
-            builder.addAction(0, getString(R.string.cancel), PendingIntent.getService(this, 1, cancel, FLAGS))
+            builder.addAction(0, getString(R.string.oa_cancel), PendingIntent.getService(this, 1, cancel, FLAGS))
         }
         return builder.build()
     }
@@ -108,7 +108,7 @@ class DownloadService : Service() {
         fun start(context: Context, downloads: Downloads) {
             this.downloads = downloads
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL, context.getString(R.string.downloads), NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(CHANNEL, context.getString(R.string.oa_downloads), NotificationManager.IMPORTANCE_LOW),
             )
             try {
                 ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
@@ -121,7 +121,7 @@ class DownloadService : Service() {
         fun amount(context: Context, download: Download): String {
             val received = Formatter.formatShortFileSize(context, download.receivedBytes)
             val total = download.totalBytes?.takeIf { it > 0 } ?: return received
-            return context.getString(R.string.downloads_toast_progress, received, Formatter.formatShortFileSize(context, total))
+            return context.getString(R.string.oa_downloads_toast_progress, received, Formatter.formatShortFileSize(context, total))
         }
     }
 }

@@ -71,7 +71,7 @@ internal fun ProfileDocument.folders(spaceId: String): List<SidebarRow.Folder> {
 /** The person's own name for the page, else the page's, else its host. */
 internal fun ProfileDocument.pageTitle(page: CoreTabSnapshot): String =
     page.userTitleOverride?.ifEmpty { null } ?: page.pageTitle?.ifEmpty { null }
-        ?: if (page.urlString == Tab.BLANK_URL) text(R.string.new_tab) else Uri.parse(page.urlString).host ?: page.urlString
+        ?: if (page.urlString == Tab.BLANK_URL) text(R.string.oa_new_tab) else Uri.parse(page.urlString).host ?: page.urlString
 
 internal fun ProfileDocument.page(id: String): CoreTabSnapshot? = snapshot.tabs.firstOrNull { it.id == id }
 

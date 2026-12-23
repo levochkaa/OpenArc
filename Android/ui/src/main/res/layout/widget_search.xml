@@ -32,7 +32,7 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:contentDescription="@string/search_2"
+            android:contentDescription="@string/oa_search_2"
             android:gravity="bottom">
 
             <LinearLayout
@@ -50,7 +50,7 @@
                     android:fontFamily="sans-serif-medium"
                     android:importantForAccessibility="no"
                     android:maxLines="1"
-                    android:text="@string/search_2"
+                    android:text="@string/oa_search_2"
                     android:textAlignment="viewStart"
                     android:textColor="@color/widget_secondary_label"
                     android:textSize="16sp" />
@@ -77,7 +77,7 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:contentDescription="@string/voice_search"
+            android:contentDescription="@string/oa_voice_search"
             android:gravity="top">
 
             <LinearLayout
@@ -103,7 +103,7 @@
                     android:fontFamily="sans-serif-medium"
                     android:importantForAccessibility="no"
                     android:maxLines="1"
-                    android:text="@string/voice_search"
+                    android:text="@string/oa_voice_search"
                     android:textColor="@color/widget_label"
                     android:textSize="14sp" />
             </LinearLayout>
@@ -115,7 +115,7 @@
             android:layout_height="match_parent"
             android:layout_marginStart="10dp"
             android:layout_weight="1"
-            android:contentDescription="@string/new_tab"
+            android:contentDescription="@string/oa_new_tab"
             android:gravity="top">
 
             <LinearLayout
@@ -141,7 +141,7 @@
                     android:fontFamily="sans-serif-medium"
                     android:importantForAccessibility="no"
                     android:maxLines="1"
-                    android:text="@string/new_tab"
+                    android:text="@string/oa_new_tab"
                     android:textColor="@color/widget_label"
                     android:textSize="14sp" />
             </LinearLayout>

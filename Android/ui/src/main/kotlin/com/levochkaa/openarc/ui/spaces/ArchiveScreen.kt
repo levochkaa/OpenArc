@@ -50,12 +50,12 @@ class ArchiveScreen(context: Context, private val shell: Shell) : ListScreen(con
     private var problem: Problem? = null
     private var revision: Int? = null
 
-    override val title get() = context.getString(R.string.archive)
+    override val title get() = context.getString(R.string.oa_archive)
 
-    override val searchHint get() = context.getString(R.string.search_archive)
+    override val searchHint get() = context.getString(R.string.oa_search_archive)
 
     override val actions
-        get() = listOf(BarAction(context.getString(R.string.browser_site_control_more), "ellipsis", onClick = ::showMenu))
+        get() = listOf(BarAction(context.getString(R.string.oa_browser_site_control_more), "ellipsis", onClick = ::showMenu))
 
     private val canChange get() = workspace.state.value.canManageArchive && !isChanging
 
@@ -109,9 +109,9 @@ class ArchiveScreen(context: Context, private val shell: Shell) : ListScreen(con
     override val emptyText: CharSequence?
         get() = when {
             shownProblem != null -> null
-            isLoading -> context.getString(R.string.loading_archive)
-            readQuery.isNotEmpty() -> context.getString(R.string.no_matching_tabs)
-            else -> context.getString(R.string.no_archived_tabs) + "\n" + context.getString(R.string.tabs_you_close_appear_here)
+            isLoading -> context.getString(R.string.oa_loading_archive)
+            readQuery.isNotEmpty() -> context.getString(R.string.oa_no_matching_tabs)
+            else -> context.getString(R.string.oa_no_archived_tabs) + "\n" + context.getString(R.string.oa_tabs_you_close_appear_here)
         }
 
     override fun ListBuilder.build() {
@@ -127,8 +127,8 @@ class ArchiveScreen(context: Context, private val shell: Shell) : ListScreen(con
         }
         val isEnabled = !isLoading && !isChanging
         val pages = listOfNotNull(
-            if (cursors.size > 1) pageRow(R.string.newer, isEnabled) { load(cursors.dropLast(1)) } else null,
-            if (page.cursor != null) pageRow(R.string.older, isEnabled) { load(cursors + page.cursor) } else null,
+            if (cursors.size > 1) pageRow(R.string.oa_newer, isEnabled) { load(cursors.dropLast(1)) } else null,
+            if (page.cursor != null) pageRow(R.string.oa_older, isEnabled) { load(cursors + page.cursor) } else null,
         )
         if (pages.isNotEmpty()) section("pages") { addAll(pages) }
     }
@@ -157,14 +157,14 @@ class ArchiveScreen(context: Context, private val shell: Shell) : ListScreen(con
             titleLines = lines,
             subtitleLines = lines,
             isEnabled = canChange,
-            swipe = if (canChange) listOf(SwipeAction(context.getString(R.string.delete), "trash", isDestructive = true) { delete(entry) }) else emptyList(),
+            swipe = if (canChange) listOf(SwipeAction(context.getString(R.string.oa_delete), "trash", isDestructive = true) { delete(entry) }) else emptyList(),
             onLongClick = { view ->
                 if (canChange) {
                     Menus.show(
                         view,
                         listOf(
-                            MenuItem(context.getString(R.string.restore_tab), "arrow.uturn.backward") { restore(entry) },
-                            MenuItem(context.getString(R.string.delete), "trash", isDestructive = true) { delete(entry) },
+                            MenuItem(context.getString(R.string.oa_restore_tab), "arrow.uturn.backward") { restore(entry) },
+                            MenuItem(context.getString(R.string.oa_delete), "trash", isDestructive = true) { delete(entry) },
                         ),
                     )
                 }
@@ -187,12 +187,12 @@ class ArchiveScreen(context: Context, private val shell: Shell) : ListScreen(con
             anchor,
             listOf(
                 MenuItem(
-                    context.getString(R.string.auto_archive), "timer",
+                    context.getString(R.string.oa_auto_archive), "timer",
                     subtitle = context.getString(LIFETIMES.first { it.first == lifetime }.second), submenu = times,
                     isEnabled = state.canManageArchive,
                 ),
                 MenuItem(
-                    context.getString(R.string.clear_archive), "trash", isDestructive = true, isEnabled = canChange && !isEmpty,
+                    context.getString(R.string.oa_clear_archive), "trash", isDestructive = true, isEnabled = canChange && !isEmpty,
                     onClick = ::askToClear,
                 ),
             ),
@@ -225,11 +225,11 @@ class ArchiveScreen(context: Context, private val shell: Shell) : ListScreen(con
             }
             if (!view.isAttachedToWindow) return@launch
             Alert(
-                context, context.getString(R.string.clear_archive_2),
-                context.getString(R.string.remove_all_currently_archived_tabs_including_those_hidden_by_search_tabs),
+                context, context.getString(R.string.oa_clear_archive_2),
+                context.getString(R.string.oa_remove_all_currently_archived_tabs_including_those_hidden_by_search_tabs),
                 actions = listOf(
-                    AlertAction(context.getString(R.string.clear_archive), AlertAction.Role.DESTRUCTIVE) { clear(boundary) },
-                    AlertAction(context.getString(R.string.cancel), AlertAction.Role.CANCEL),
+                    AlertAction(context.getString(R.string.oa_clear_archive), AlertAction.Role.DESTRUCTIVE) { clear(boundary) },
+                    AlertAction(context.getString(R.string.oa_cancel), AlertAction.Role.CANCEL),
                 ),
             ).show()
         }
@@ -248,7 +248,7 @@ class ArchiveScreen(context: Context, private val shell: Shell) : ListScreen(con
             if (isDone) return@launch reload()
             load(cursors, keepsPlace = true)
             loading?.join()
-            val text = workspace.state.value.archiveError ?: context.getString(R.string.the_archive_could_not_be_changed_try_again)
+            val text = workspace.state.value.archiveError ?: context.getString(R.string.oa_the_archive_could_not_be_changed_try_again)
             problem = Problem(text, retry)
             reload()
         }
@@ -266,12 +266,12 @@ class ArchiveScreen(context: Context, private val shell: Shell) : ListScreen(con
 
     private companion object {
         val LIFETIMES = listOf(
-            null to R.string.off,
-            "12h" to R.string.after_12_hours,
-            "24h" to R.string.after_1_day,
-            "3d" to R.string.after_3_days,
-            "7d" to R.string.after_7_days,
-            "30d" to R.string.after_30_days,
+            null to R.string.oa_off,
+            "12h" to R.string.oa_after_12_hours,
+            "24h" to R.string.oa_after_1_day,
+            "3d" to R.string.oa_after_3_days,
+            "7d" to R.string.oa_after_7_days,
+            "30d" to R.string.oa_after_30_days,
         )
     }
 
@@ -282,7 +282,7 @@ class ArchiveScreen(context: Context, private val shell: Shell) : ListScreen(con
         val locale = context.resources.configuration.locales[0]
         val words = RelativeDateTimeFormatter.getInstance(ULocale.forLocale(locale))
         return when {
-            days <= 0 -> context.getString(R.string.today)
+            days <= 0 -> context.getString(R.string.oa_today)
             days < 7 -> words.format(-days.toDouble(), RelativeDateTimeFormatter.RelativeDateTimeUnit.DAY)
             days < 35 -> words.formatNumeric(-(days / 7).toDouble(), RelativeDateTimeFormatter.RelativeDateTimeUnit.WEEK)
             else -> DateUtils.formatDateTime(

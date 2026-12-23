@@ -53,8 +53,8 @@ internal class ExtensionInstaller(private val context: Context, private val exte
         val run = begin() ?: return
         val isNew = extensions.installed.value.none { it.id == storeId }
         val progress = Alert(
-            context, context.getString(R.string.downloading_extension),
-            actions = listOf(AlertAction(context.getString(R.string.cancel), AlertAction.Role.CANCEL) { end(run) }),
+            context, context.getString(R.string.oa_downloading_extension),
+            actions = listOf(AlertAction(context.getString(R.string.oa_cancel), AlertAction.Role.CANCEL) { end(run) }),
         ).show()
         extensions.install(
             storeId,
@@ -109,8 +109,8 @@ internal class ExtensionInstaller(private val context: Context, private val exte
         // An engine that asked by itself gives no reason when the person said no.
         val reason = result.exceptionOrNull()?.message?.ifBlank { null } ?: return
         Alert(
-            context, context.getString(R.string.extension_not_added), reason,
-            actions = listOf(AlertAction(context.getString(R.string.ok), AlertAction.Role.CANCEL)),
+            context, context.getString(R.string.oa_extension_not_added), reason,
+            actions = listOf(AlertAction(context.getString(R.string.oa_ok), AlertAction.Role.CANCEL)),
         ).show()
     }
 }
@@ -119,10 +119,10 @@ internal class ExtensionInstaller(private val context: Context, private val exte
 private class ExtensionPromptScreen(context: Context, private val prompt: EngineExtensionPrompt) : ListScreen(context) {
     private var isAllowed = false
 
-    override val title get() = context.getString(R.string.add_extension)
+    override val title get() = context.getString(R.string.oa_add_extension)
 
     override val actions get() = listOf(
-        BarAction(context.getString(R.string.add), "checkmark", isProminent = true) {
+        BarAction(context.getString(R.string.oa_add), "checkmark", isProminent = true) {
             isAllowed = true
             dismiss()
         },
@@ -130,10 +130,10 @@ private class ExtensionPromptScreen(context: Context, private val prompt: Engine
 
     override fun ListBuilder.build() {
         section("header") { add(ListRow.Custom("header", isPlain = true, make = ::header)) }
-        section("permissions", context.getString(R.string.it_can)) {
+        section("permissions", context.getString(R.string.oa_it_can)) {
             for (line in prompt.permissions) add(ListRow.Item(line, line, symbol = "checkmark.shield"))
             if (prompt.permissions.isEmpty()) {
-                val text = context.getString(R.string.run_without_access_to_your_data)
+                val text = context.getString(R.string.oa_run_without_access_to_your_data)
                 add(ListRow.Item(text, text, symbol = "checkmark.shield"))
             }
         }
@@ -147,7 +147,7 @@ private class ExtensionPromptScreen(context: Context, private val prompt: Engine
             setImageDrawable(context.extensionIcon(prompt.icon, 52f))
         }, linear(dp(64), dp(64)))
         addView(context.text(TextStyle.TITLE2, prompt.name).centered(), linear().apply { topMargin = dp(12) })
-        addView(context.text(TextStyle.SUBHEADLINE, context.getString(R.string.chrome_web_store)) { it.secondaryLabel }.apply {
+        addView(context.text(TextStyle.SUBHEADLINE, context.getString(R.string.oa_chrome_web_store)) { it.secondaryLabel }.apply {
             gravity = Gravity.CENTER
         }, linear().apply { topMargin = dp(4) })
     }

@@ -49,7 +49,7 @@ class SpacesScreen(base: Context, private val shell: Shell) : Screen(base.withNi
     private val header by lazy(LazyThreadSafetyMode.NONE) { SpaceHeader(context) { menus.showSpace(it) } }
     private val pager: SpacePager by lazy(LazyThreadSafetyMode.NONE) { SpacePager(context, ::makePage) }
 
-    override val title get() = context.getString(R.string.spaces)
+    override val title get() = context.getString(R.string.oa_spaces)
     override val titleView: View get() = header
     override val background get() = SHEET_COLOR
 
@@ -95,10 +95,10 @@ class SpacesScreen(base: Context, private val shell: Shell) : Screen(base.withNi
     private fun makeEmpty() = context.column {
         gravity = Gravity.CENTER
         addView(context.symbol("square.stack", 44f, SymbolWeight.LIGHT) { it.secondaryLabel }, linear())
-        val title = context.text(TextStyle.TITLE3, context.getString(R.string.no_spaces_yet))
+        val title = context.text(TextStyle.TITLE3, context.getString(R.string.oa_no_spaces_yet))
         val hint = context.text(
             TextStyle.SUBHEADLINE,
-            context.getString(R.string.sign_in_to_sync_spaces_from_your_mac_or_choose_new_space_from_the_spaces),
+            context.getString(R.string.oa_sign_in_to_sync_spaces_from_your_mac_or_choose_new_space_from_the_spaces),
         ) { it.secondaryLabel }
         for ((label, gap) in listOf(title to 12, hint to 6)) {
             label.centered()
@@ -122,8 +122,8 @@ class SpacesScreen(base: Context, private val shell: Shell) : Screen(base.withNi
         Alert(
             context, message,
             actions = listOf(
-                AlertAction(context.getString(R.string.cancel), AlertAction.Role.CANCEL),
-                AlertAction(context.getString(R.string.retry), AlertAction.Role.PREFERRED) {
+                AlertAction(context.getString(R.string.oa_cancel), AlertAction.Role.CANCEL),
+                AlertAction(context.getString(R.string.oa_retry), AlertAction.Role.PREFERRED) {
                     context.activity.lifecycleScope.launch { workspace.retryPersistence() }
                 },
             ),
@@ -199,8 +199,8 @@ private class SpaceHeader(context: Context, onClick: (View) -> Unit) : FrameLayo
             name.alpha = opacity
             name.translationX = (if (isRtl) -1 else 1) * distance * pager.width / 8
         }
-        contentDescription = spaces.firstOrNull { it.id == pager.selectedId }?.title ?: context.getString(R.string.spaces)
-        if (spaces.isEmpty() && names[""] == null) names[""] = name().apply { setText(R.string.spaces) }
+        contentDescription = spaces.firstOrNull { it.id == pager.selectedId }?.title ?: context.getString(R.string.oa_spaces)
+        if (spaces.isEmpty() && names[""] == null) names[""] = name().apply { setText(R.string.oa_spaces) }
     }
 
     private fun name() = context.text(TextStyle.TITLE2).alongRow().apply {

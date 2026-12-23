@@ -77,7 +77,7 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
     /** Darkens the panel while Incognito is on. */
     private val shade = View(context).apply { setBackgroundColor(0x91000000.toInt()) }
     private val note = TextView(context).apply {
-        setText(R.string.youre_browsing_incognito)
+        setText(R.string.oa_youre_browsing_incognito)
         setTextColor(0x80FFFFFF.toInt())
         gravity = Gravity.CENTER
         themed { font(20f, 500) }
@@ -335,8 +335,8 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
     }
 
     private fun clipboardRow(offer: ClipboardOffer) = SuggestionRow(
-        context.getString(if (offer.isLink) R.string.open_link else R.string.browser_context_paste),
-        context.getString(R.string.browser_site_setting_clipboard), "doc.on.clipboard",
+        context.getString(if (offer.isLink) R.string.oa_open_link else R.string.oa_browser_context_paste),
+        context.getString(R.string.oa_browser_site_setting_clipboard), "doc.on.clipboard",
     ) {
         val text = offer.read(context)
         if (text == null) refresh(completes = false) else host?.submit(text, isIncognito)
@@ -347,16 +347,16 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
         val isTypedSearch = index == found.searchIndex && found.assistant != null
         val engine = SearchEngine.current(settings)
         val note = if (!isTypedSearch) null else if (aiFirst) context.getString(engine.title) else {
-            context.getString(R.string.browser_command_bar_ask_ai, found.assistant?.title(context))
+            context.getString(R.string.oa_browser_command_bar_ask_ai, found.assistant?.title(context))
         }
         val choose = { _: View -> choose(index) }
         return when (kind) {
             is Kind.Offer -> SuggestionRow(
-                context.getString(R.string.browser_command_bar_site_search_offer, kind.site.name),
-                context.getString(R.string.tap_or_press_space_twice), "magnifyingglass", slotText = typedText, onClick = choose,
+                context.getString(R.string.oa_browser_command_bar_site_search_offer, kind.site.name),
+                context.getString(R.string.oa_tap_or_press_space_twice), "magnifyingglass", slotText = typedText, onClick = choose,
             )
             is Kind.Site -> SuggestionRow(
-                row.title, context.getString(R.string.browser_command_bar_site_search_offer, kind.site.name),
+                row.title, context.getString(R.string.oa_browser_command_bar_site_search_offer, kind.site.name),
                 iconPage = row.iconPage, slotText = row.title, onClick = choose,
             )
             is Kind.Address ->
@@ -379,7 +379,7 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
 
     private fun showPageMenu(row: View, id: String) {
         val url = (pages + archived).firstOrNull { it.id == id }?.url ?: return
-        val remove = MenuItem(context.getString(R.string.remove_suggestion), "trash", isDestructive = true) {
+        val remove = MenuItem(context.getString(R.string.oa_remove_suggestion), "trash", isDestructive = true) {
             removed.remove(url)
             pages = shell.workspace.searchCandidates()
             archived = archived.filter { it.url != url }

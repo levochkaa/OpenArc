@@ -61,7 +61,7 @@ internal class SpaceStrip(context: Context, backdrop: GlassBackdrop) : FrameLayo
         this.backdrop = backdrop
         setCorners(dp(24f))
         addView(moreIcon, frame())
-        contentDescription = context.getString(R.string.spaces)
+        contentDescription = context.getString(R.string.oa_spaces)
         asButton()
         setOnClickListener { showMore() }
     }

@@ -44,7 +44,7 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
     private val workspace = shell.workspace
     private val palette get() = Palette.of(context)
 
-    override val title get() = context.getString(R.string.settings)
+    override val title get() = context.getString(R.string.oa_settings)
 
     override val changes get() = listOf(shell.services.account.state, ai.whisper.key.hint)
 
@@ -55,9 +55,9 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
             add(ListRow.Custom("shortcuts", isPlain = true) { Shortcuts(it, shell) })
         }
         section("privacy") {
-            page("privacy", R.string.privacy_security, "hand.raised.fill", palette.red) { push(PrivacyScreen(context, shell)) }
+            page("privacy", R.string.oa_privacy_security, "hand.raised.fill", palette.red) { push(PrivacyScreen(context, shell)) }
             if (workspace.extensions != null) {
-                page("extensions", R.string.extensions, "puzzlepiece.extension.fill", palette.teal) {
+                page("extensions", R.string.oa_extensions, "puzzlepiece.extension.fill", palette.teal) {
                     dismiss { shell.show(ShellScreen.Extensions) }
                 }
             }
@@ -65,45 +65,45 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
         section("system") { system() }
         section("search") {
             if (ai.translator.engine.languages.isNotEmpty()) {
-                page("translation", R.string.translation, "translate", palette.blue) { push(TranslationScreen(context, shell)) }
+                page("translation", R.string.oa_translation, "translate", palette.blue) { push(TranslationScreen(context, shell)) }
             }
-            page("engine", R.string.search_engine, "magnifyingglass", palette.blue, SearchChoices.engine(context, settings)) {
+            page("engine", R.string.oa_search_engine, "magnifyingglass", palette.blue, SearchChoices.engine(context, settings)) {
                 push(SearchChoices.engines(context, shell))
             }
-            page("siteSearch", R.string.browser_settings_site_search, "text.magnifyingglass", palette.blue) {
+            page("siteSearch", R.string.oa_browser_settings_site_search, "text.magnifyingglass", palette.blue) {
                 push(SiteSearchScreen(context, shell))
             }
         }
         section("ai", header = "AI") {
-            page("aiSearch", R.string.browser_settings_ai_search_provider, "text.bubble.fill", palette.indigo, AiSearch.current(settings).title(context)) {
+            page("aiSearch", R.string.oa_browser_settings_ai_search_provider, "text.bubble.fill", palette.indigo, AiSearch.current(settings).title(context)) {
                 push(SearchChoices.aiProviders(context, shell))
             }
             val hasAiSearch = AiSearch.current(settings) != AiSearch.OFF
             add(
                 ListRow.Switch(
-                    "aiFirst", context.getString(R.string.ask_ai_first), hasAiSearch && settings.askAIFirst.value,
+                    "aiFirst", context.getString(R.string.oa_ask_ai_first), hasAiSearch && settings.askAIFirst.value,
                     symbol = "sparkles", tile = palette.indigo, isEnabled = hasAiSearch,
                 ) { settings.askAIFirst.value = it },
             )
             add(
                 ListRow.Item(
-                    "models", context.getString(R.string.browser_chat_models),
-                    subtitle = "${context.getString(R.string.page_summaries)}, ChatGPT, Gemini",
+                    "models", context.getString(R.string.oa_browser_chat_models),
+                    subtitle = "${context.getString(R.string.oa_page_summaries)}, ChatGPT, Gemini",
                     symbol = "text.quote", tile = palette.purple, accessory = ListRow.Accessory.CHEVRON,
                 ) { push(AiProvidersScreen(context, shell)) },
             )
         }
         section("tabs") { tabs() }
         section("language") {
-            page("appLanguage", R.string.browser_settings_app_language, "globe", palette.blue, AppLanguage.name(context, settings.appLanguage.value)) {
+            page("appLanguage", R.string.oa_browser_settings_app_language, "globe", palette.blue, AppLanguage.name(context, settings.appLanguage.value)) {
                 push(AppLanguageScreen(context, shell))
             }
-            page("voice", R.string.voice_search, "character.bubble.fill", palette.green) { push(VoiceSearchScreen(context, shell)) }
+            page("voice", R.string.oa_voice_search, "character.bubble.fill", palette.green) { push(VoiceSearchScreen(context, shell)) }
         }
         section("pages") { pages() }
         if (shell.services.account.state.value.isConfigured) {
             section("account") {
-                page("account", R.string.account, "person.crop.circle.fill", palette.indigo, shell.services.account.state.value.email) {
+                page("account", R.string.oa_account, "person.crop.circle.fill", palette.indigo, shell.services.account.state.value.email) {
                     shell.show(ShellScreen.Account)
                 }
             }
@@ -113,27 +113,27 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
 
     private fun MutableList<ListRow>.system() {
         if (DefaultBrowser.isAvailable(context)) {
-            page("browser", R.string.default_browser, "safari.fill", palette.blue, "OpenArc".takeIf { DefaultBrowser.isDefault(context) }) {
+            page("browser", R.string.oa_default_browser, "safari.fill", palette.blue, "OpenArc".takeIf { DefaultBrowser.isDefault(context) }) {
                 DefaultBrowser.ask(context) { reload() }
             }
         }
         if (AppIcons(context).all.size > 1) {
-            act("icon", R.string.change_app_icon, "app.badge.fill", palette.blue) { AppIconScreen.show(context) }
+            act("icon", R.string.oa_change_app_icon, "app.badge.fill", palette.blue) { AppIconScreen.show(context) }
         }
         val widgets = HomeScreenWidgets.all(context)
         if (widgets.isNotEmpty()) {
-            act("widget", R.string.add_to_home_screen, "apps.iphone", palette.purple) { row ->
+            act("widget", R.string.oa_add_to_home_screen, "apps.iphone", palette.purple) { row ->
                 if (widgets.size == 1) return@act HomeScreenWidgets.add(context, widgets[0])
                 showMenu(row, widgets.map { MenuItem(it.loadLabel(context.packageManager)) { HomeScreenWidgets.add(context, it) } })
             }
         }
         val glass = mapOf(
-            "auto" to R.string.browser_settings_general_appearance_system, "full" to R.string.full,
-            "simple" to R.string.simple, "off" to R.string.off,
+            "auto" to R.string.oa_browser_settings_general_appearance_system, "full" to R.string.oa_full,
+            "simple" to R.string.oa_simple, "off" to R.string.oa_off,
         )
         add(
             menuRow(
-                "glass", context.getString(R.string.glass_effects), "drop.fill", palette.teal,
+                "glass", context.getString(R.string.oa_glass_effects), "drop.fill", palette.teal,
                 Appearance.choices.map { it to context.getString(glass.getValue(it)) }, settings.glass.value,
             ) {
                 settings.glass.value = it
@@ -142,83 +142,83 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
         )
         add(
             ListRow.Switch(
-                "motion", context.getString(R.string.reduce_motion), settings.reduceMotion.value,
+                "motion", context.getString(R.string.oa_reduce_motion), settings.reduceMotion.value,
                 symbol = "figure.walk.motion", tile = palette.green,
             ) { settings.reduceMotion.value = it },
         )
     }
 
     private fun MutableList<ListRow>.tabs() {
-        val layouts = listOf("cards" to context.getString(R.string.tab_cards), "grid" to context.getString(R.string.grid))
+        val layouts = listOf("cards" to context.getString(R.string.oa_tab_cards), "grid" to context.getString(R.string.oa_grid))
         add(
             menuRow(
-                "layout", context.getString(R.string.tab_layout), "square.grid.2x2.fill", palette.teal, layouts, settings.tabLayout.value,
+                "layout", context.getString(R.string.oa_tab_layout), "square.grid.2x2.fill", palette.teal, layouts, settings.tabLayout.value,
             ) { settings.tabLayout.value = it },
         )
-        switch("recent", R.string.move_recent_tabs_to_end, "arrow.right.to.line", palette.orange, settings.movesRecent) {
+        switch("recent", R.string.oa_move_recent_tabs_to_end, "arrow.right.to.line", palette.orange, settings.movesRecent) {
             settings.moveRecentToEnd.value = it
         }
         val hinge = android.content.pm.PackageManager.FEATURE_SENSOR_HINGE_ANGLE
         if (settings.hasLargeScreen && context.packageManager.hasSystemFeature(hinge)) {
-            switch("desktop", R.string.desktop_sites_when_unfolded, "desktopcomputer", palette.blue, settings.desktopUnfolded.value) {
+            switch("desktop", R.string.oa_desktop_sites_when_unfolded, "desktopcomputer", palette.blue, settings.desktopUnfolded.value) {
                 settings.desktopUnfolded.value = it
             }
-            switch("fullWidth", R.string.full_width, "arrow.left.and.right", palette.teal, settings.fullWidth.value) {
+            switch("fullWidth", R.string.oa_full_width, "arrow.left.and.right", palette.teal, settings.fullWidth.value) {
                 settings.fullWidth.value = it
             }
         }
         val lifetimes = listOf(
-            null to R.string.browser_settings_automatic_archival_never, "12h" to R.string.after_12_hours, "24h" to R.string.after_1_day,
-            "3d" to R.string.after_3_days, "7d" to R.string.after_7_days, "30d" to R.string.after_30_days,
+            null to R.string.oa_browser_settings_automatic_archival_never, "12h" to R.string.oa_after_12_hours, "24h" to R.string.oa_after_1_day,
+            "3d" to R.string.oa_after_3_days, "7d" to R.string.oa_after_7_days, "30d" to R.string.oa_after_30_days,
         ).map { (value, name) -> value to context.getString(name) }
         add(
             menuRow(
-                "archive", context.getString(R.string.archive_inactive_tabs), "archivebox.fill", palette.purple, lifetimes,
+                "archive", context.getString(R.string.oa_archive_inactive_tabs), "archivebox.fill", palette.purple, lifetimes,
                 workspace.tabLifetime, isEnabled = workspace.state.value.canManageArchive,
             ) { workspace.tabLifetime = it },
         )
     }
 
     private fun MutableList<ListRow>.pages() {
-        switch("keyboard", R.string.auto_open_keyboard, "keyboard.fill", palette.yellow, settings.autoOpenKeyboard.value) {
+        switch("keyboard", R.string.oa_auto_open_keyboard, "keyboard.fill", palette.yellow, settings.autoOpenKeyboard.value) {
             settings.autoOpenKeyboard.value = it
         }
         switch(
-            "player", R.string.always_use_system_player, "play.rectangle.fill", palette.indigo, settings.alwaysSystemPlayer.value,
-            R.string.videos_fill_the_screen_with_the_browsers_controls_not_the_sites,
+            "player", R.string.oa_always_use_system_player, "play.rectangle.fill", palette.indigo, settings.alwaysSystemPlayer.value,
+            R.string.oa_videos_fill_the_screen_with_the_browsers_controls_not_the_sites,
         ) { settings.alwaysSystemPlayer.value = it }
         switch(
-            "dark", R.string.adaptive_dark_mode, "moon.fill", palette.purple, sites.darkMode.value,
-            R.string.light_websites_turn_dark_in_dark_mode,
+            "dark", R.string.oa_adaptive_dark_mode, "moon.fill", palette.purple, sites.darkMode.value,
+            R.string.oa_light_websites_turn_dark_in_dark_mode,
         ) { sites.darkMode.value = it }
-        page("whisper", R.string.whisper_dictation, "waveform", palette.teal, context.onOff(ai.whisper.key.hint.value != null)) {
+        page("whisper", R.string.oa_whisper_dictation, "waveform", palette.teal, context.onOff(ai.whisper.key.hint.value != null)) {
             push(WhisperKeyScreen(context, shell))
         }
         add(
             menuRow(
-                "links", context.getString(R.string.open_app_links_in), "arrow.up.forward.app.fill", palette.blue,
-                listOf(true to context.getString(R.string.native_app), false to "OpenArc"), settings.opensAppLinksInApps.value,
+                "links", context.getString(R.string.oa_open_app_links_in), "arrow.up.forward.app.fill", palette.blue,
+                listOf(true to context.getString(R.string.oa_native_app), false to "OpenArc"), settings.opensAppLinksInApps.value,
             ) { settings.opensAppLinksInApps.value = it },
         )
-        act("clear", R.string.clear_browsing_data, "eraser.fill", palette.red) { ClearDataScreen.show(context, shell) }
+        act("clear", R.string.oa_clear_browsing_data, "eraser.fill", palette.red) { ClearDataScreen.show(context, shell) }
         add(
             ListRow.Item(
-                "export", context.getString(R.string.export_data), context.getString(R.string.share_your_open_tab_urls),
+                "export", context.getString(R.string.oa_export_data), context.getString(R.string.oa_share_your_open_tab_urls),
                 symbol = "square.and.arrow.up", tile = palette.blue,
             ) { exportedUrls(workspace)?.let { Support.share(context, it) } },
         )
     }
 
     private fun MutableList<ListRow>.about() {
-        act("releases", R.string.release_notes, "newspaper.fill", palette.gray) { shell.open(Support.RELEASES) }
-        act("rate", R.string.rate_openarc, "star.fill", palette.gray) {
+        act("releases", R.string.oa_release_notes, "newspaper.fill", palette.gray) { shell.open(Support.RELEASES) }
+        act("rate", R.string.oa_rate_openarc, "star.fill", palette.gray) {
             if (Support.rate(context)) Review(context, settings).recordRequest()
         }
-        act("contact", R.string.contact_the_team, "envelope.fill", palette.gray) { Support.contact(context) }
-        act("onboarding", R.string.show_onboarding, "hand.wave", palette.gray) { dismiss { shell.show(ShellScreen.Onboarding) } }
-        act("policy", R.string.privacy_policy, "hand.raised.fill", palette.gray) { shell.open(Support.PRIVACY_POLICY) }
-        act("terms", R.string.terms_of_use, "doc.plaintext.fill", palette.gray) { shell.open(Support.TERMS) }
-        page("licenses", R.string.open_source_licenses, "doc.text.fill", palette.gray) { push(LicensesScreen(context, shell)) }
+        act("contact", R.string.oa_contact_the_team, "envelope.fill", palette.gray) { Support.contact(context) }
+        act("onboarding", R.string.oa_show_onboarding, "hand.wave", palette.gray) { dismiss { shell.show(ShellScreen.Onboarding) } }
+        act("policy", R.string.oa_privacy_policy, "hand.raised.fill", palette.gray) { shell.open(Support.PRIVACY_POLICY) }
+        act("terms", R.string.oa_terms_of_use, "doc.plaintext.fill", palette.gray) { shell.open(Support.TERMS) }
+        page("licenses", R.string.oa_open_source_licenses, "doc.text.fill", palette.gray) { push(LicensesScreen(context, shell)) }
     }
 
     private fun MutableList<ListRow>.page(id: String, title: Int, symbol: String, tile: Int, value: String? = null, open: () -> Unit) {
@@ -248,24 +248,24 @@ internal object SearchChoices {
     fun engine(context: Context, settings: Settings): String =
         context.getString((SearchEngine.entries.firstOrNull { it.id == settings.searchEngine.value } ?: SearchEngine.GOOGLE).title)
 
-    fun engines(context: Context, shell: Shell) = ChoiceScreen(context, R.string.search_engine, shell.services.settings.searchEngine) {
+    fun engines(context: Context, shell: Shell) = ChoiceScreen(context, R.string.oa_search_engine, shell.services.settings.searchEngine) {
         listOf(ChoiceScreen.Section(SearchEngine.entries.map { ChoiceScreen.Choice(it.id, this.context.getString(it.title)) }))
     }
 
     fun aiProviders(context: Context, shell: Shell) =
-        ChoiceScreen(context, R.string.browser_settings_ai_search_provider, shell.services.settings.aiSearch) {
+        ChoiceScreen(context, R.string.oa_browser_settings_ai_search_provider, shell.services.settings.aiSearch) {
             fun choice(search: AiSearch) = ChoiceScreen.Choice(search.id, search.title(this.context))
             val model = AiProviderKind.of(shell.services.ai.chatProvider.value) ?: AiProviderKind.CHATGPT
             val chat = choice(AiSearch.OPENARC_CHAT).copy(subtitle = model.title, symbol = "bubble.left.and.bubble.right.fill")
             listOf(
                 ChoiceScreen.Section(
                     listOf(chat),
-                    footer = this.context.getString(R.string.chat_with_chatgpt_in_an_openarc_tab_conversations_are_saved_on_this_devi)
+                    footer = this.context.getString(R.string.oa_chat_with_chatgpt_in_an_openarc_tab_conversations_are_saved_on_this_devi)
                         .takeIf { model == AiProviderKind.CHATGPT },
                 ),
                 ChoiceScreen.Section(
                     (AiSearch.entries - AiSearch.OFF - AiSearch.OPENARC_CHAT).map(::choice),
-                    header = this.context.getString(R.string.websites),
+                    header = this.context.getString(R.string.oa_websites),
                 ),
                 ChoiceScreen.Section(listOf(choice(AiSearch.OFF))),
             )
@@ -276,8 +276,8 @@ internal object SearchChoices {
 private class Shortcuts(context: Context, shell: Shell) : LinearLayout(context) {
     init {
         layoutParams = linear()
-        addView(button(R.string.downloads, "folder") { shell.show(ShellScreen.Downloads) })
-        addView(button(R.string.archive, "archivebox") { shell.show(ShellScreen.Archive) })
+        addView(button(R.string.oa_downloads, "folder") { shell.show(ShellScreen.Downloads) })
+        addView(button(R.string.oa_archive, "archivebox") { shell.show(ShellScreen.Archive) })
         // One over the other where a large font leaves no room for two.
         themed {
             val isStacked = resources.configuration.fontScale >= 1.3f && !context.window.isWide

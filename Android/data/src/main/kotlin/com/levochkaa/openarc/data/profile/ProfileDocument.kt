@@ -114,7 +114,7 @@ class ProfileDocument internal constructor(
     internal var archiveRevision = 0
         private set
     internal var archiveError = if (loaded.archival != null) null else {
-        context.getString(R.string.auto_archive_settings_could_not_be_loaded_try_again)
+        context.getString(R.string.oa_auto_archive_settings_could_not_be_loaded_try_again)
     }
         private set
     private var isArchiveChanging = false
@@ -240,7 +240,7 @@ class ProfileDocument internal constructor(
             runBlocking(storeDispatcher) { store.loadArchiveEntry(archiveId) }
         }.getOrNull()
         if (entry == null || entry.group != null) {
-            showArchiveError(text(R.string.this_archived_tab_is_no_longer_available))
+            showArchiveError(text(R.string.oa_this_archived_tab_is_no_longer_available))
             return null
         }
         val id = newId()
@@ -337,7 +337,7 @@ class ProfileDocument internal constructor(
             page.entries.forEach { knownArchive[it.id] = it }
             return page
         } catch (error: CoreStoreException) {
-            throw ArchiveException(archiveText(error, R.string.the_archive_could_not_be_loaded_try_again),
+            throw ArchiveException(archiveText(error, R.string.oa_the_archive_could_not_be_loaded_try_again),
                 canRetry = error !is CoreStoreException.InvalidArchiveQuery)
         }
     }
@@ -345,7 +345,7 @@ class ProfileDocument internal constructor(
     internal suspend fun archiveBoundary(): Long? = try {
         withContext(storeDispatcher) { store.archiveClearBoundary() }
     } catch (_: CoreStoreException) {
-        showArchiveError(text(R.string.the_archive_could_not_be_changed_try_again))
+        showArchiveError(text(R.string.oa_the_archive_could_not_be_changed_try_again))
         null
     }
 
@@ -384,7 +384,7 @@ class ProfileDocument internal constructor(
             removed.forEach(::deleteUnusedChat)
             return true
         } catch (error: CoreStoreException) {
-            archiveError = archiveText(error, R.string.the_archive_could_not_be_changed_try_again)
+            archiveError = archiveText(error, R.string.oa_the_archive_could_not_be_changed_try_again)
             return false
         } finally {
             isArchiveChanging = false
@@ -405,8 +405,8 @@ class ProfileDocument internal constructor(
     private fun archiveText(error: CoreStoreException, fallback: Int): String = text(
         when (error) {
             is CoreStoreException.ArchiveAlreadyRestored, is CoreStoreException.ArchiveEntryMissing ->
-                R.string.this_archived_tab_is_no_longer_available
-            is CoreStoreException.InvalidArchiveQuery -> R.string.use_a_shorter_search
+                R.string.oa_this_archived_tab_is_no_longer_available
+            is CoreStoreException.InvalidArchiveQuery -> R.string.oa_use_a_shorter_search
             else -> fallback
         },
     )
@@ -433,7 +433,7 @@ class ProfileDocument internal constructor(
                     archiveInactivePages()
                 } catch (_: CoreStoreException) {
                     if (archival == chosen) archival = previous
-                    showArchiveError(text(R.string.auto_archive_settings_could_not_be_saved_try_again))
+                    showArchiveError(text(R.string.oa_auto_archive_settings_could_not_be_saved_try_again))
                 }
             }
         }
@@ -477,7 +477,7 @@ class ProfileDocument internal constructor(
         val isSynced = try {
             withContext(storeDispatcher) { store.syncOwner() != null }
         } catch (_: CoreStoreException) {
-            return showArchiveError(text(R.string.auto_archive_could_not_check_this_profile_try_again))
+            return showArchiveError(text(R.string.oa_auto_archive_could_not_check_this_profile_try_again))
         }
         val state = expirySchedulingState()
         if (isSynced || state == null) return
@@ -525,7 +525,7 @@ class ProfileDocument internal constructor(
                     // Trying again cannot help: forget the edit and show what the database has.
                     synchronized(lock) { writes.remove(write) }
                     scope.launch {
-                        archiveError = archiveText(error, R.string.this_archive_action_could_not_be_completed_try_again)
+                        archiveError = archiveText(error, R.string.oa_this_archive_action_could_not_be_completed_try_again)
                         showStoredSnapshot()
                     }
                     true
@@ -575,7 +575,7 @@ class ProfileDocument internal constructor(
             }
             // The tab opened or closed all the same; only the archive did not follow.
             scope.launch {
-                showArchiveError(archiveText(error, R.string.this_archive_action_could_not_be_completed_try_again))
+                showArchiveError(archiveText(error, R.string.oa_this_archive_action_could_not_be_completed_try_again))
             }
             store.saveMobileTabs(write.tabs, operations, null, null)
         }
@@ -754,7 +754,7 @@ class ProfileDocument internal constructor(
             return CoreMobileTabDevice(id.toString(), model.ifEmpty { "Android" })
         }
 
-        private fun defaultSpaceTitle(context: Context) = context.getString(R.string.browser_space_default_title, 1)
+        private fun defaultSpaceTitle(context: Context) = context.getString(R.string.oa_browser_space_default_title, 1)
 
         internal fun newId(): String = UUID.randomUUID().toString()
     }

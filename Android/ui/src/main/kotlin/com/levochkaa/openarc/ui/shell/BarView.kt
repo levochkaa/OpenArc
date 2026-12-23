@@ -113,11 +113,11 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
     }
 
     fun refreshTexts() {
-        tabStack.contentDescription = context.getString(R.string.tabs)
-        newTab.contentDescription = context.getString(R.string.new_tab)
-        more.contentDescription = context.getString(R.string.page_menu)
-        spaces.contentDescription = context.getString(R.string.spaces)
-        settings.contentDescription = context.getString(R.string.settings)
+        tabStack.contentDescription = context.getString(R.string.oa_tabs)
+        newTab.contentDescription = context.getString(R.string.oa_new_tab)
+        more.contentDescription = context.getString(R.string.oa_page_menu)
+        spaces.contentDescription = context.getString(R.string.oa_spaces)
+        settings.contentDescription = context.getString(R.string.oa_settings)
     }
 
     fun setDark(dark: Boolean, isAnimated: Boolean = true) {

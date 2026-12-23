@@ -17,9 +17,9 @@ import uniffi.openarc_core.coreSiteSearchNormalizedKeyword
 
 /** The sites the field searches by a shortcut. */
 class SiteSearchScreen(context: Context, private val shell: Shell) : ListScreen(context) {
-    override val title: CharSequence = context.getString(R.string.browser_settings_site_search)
+    override val title: CharSequence = context.getString(R.string.oa_browser_settings_site_search)
 
-    override val searchHint: CharSequence = context.getString(R.string.search)
+    override val searchHint: CharSequence = context.getString(R.string.oa_search)
 
     private val searches = shell.services.siteSearches
 
@@ -29,11 +29,11 @@ class SiteSearchScreen(context: Context, private val shell: Shell) : ListScreen(
     }
 
     override fun ListBuilder.build() {
-        section("switch", footer = context.getString(R.string.type_a_shortcut_then_tap_the_site_or_press_space_twice)) {
+        section("switch", footer = context.getString(R.string.oa_type_a_shortcut_then_tap_the_site_or_press_space_twice)) {
             add(ListRow.Switch("on", title, isOn = !searches.isDisabled.value) { searches.isDisabled.value = !it })
             add(
                 ListRow.Item(
-                    "restore", context.getString(R.string.browser_settings_site_search_restore_defaults),
+                    "restore", context.getString(R.string.oa_browser_settings_site_search_restore_defaults),
                     symbol = "arrow.counterclockwise", role = ListRow.Role.ACTION, isEnabled = searches.hidden.value.isNotEmpty(),
                 ) {
                     searches.hidden.value = emptySet()
@@ -41,10 +41,10 @@ class SiteSearchScreen(context: Context, private val shell: Shell) : ListScreen(
                 },
             )
         }
-        section("custom", footer = context.getString(R.string.custom_sites_sync_across_your_devices_with_your_openarc_account)) {
+        section("custom", footer = context.getString(R.string.oa_custom_sites_sync_across_your_devices_with_your_openarc_account)) {
             add(
                 ListRow.Item(
-                    "add", context.getString(R.string.browser_settings_site_search_add), symbol = "plus", role = ListRow.Role.ACTION,
+                    "add", context.getString(R.string.oa_browser_settings_site_search_add), symbol = "plus", role = ListRow.Role.ACTION,
                 ) { push(SiteSearchEditor(context, shell, null, isCustom = false)) },
             )
             val names = Collator.getInstance()
@@ -65,7 +65,7 @@ class SiteSearchScreen(context: Context, private val shell: Shell) : ListScreen(
         (if (isCustom) "custom:" else "built-in:") + site.id, site.name, value = site.keyword, accessory = ListRow.Accessory.CHEVRON,
         titleLines = 1,
         swipe = listOf(
-            SwipeAction(context.getString(R.string.browser_settings_site_search_remove), "trash", isDestructive = true) {
+            SwipeAction(context.getString(R.string.oa_browser_settings_site_search_remove), "trash", isDestructive = true) {
                 remove()
                 reload()
             },
@@ -80,7 +80,7 @@ class SiteSearchScreen(context: Context, private val shell: Shell) : ListScreen(
 /** A new site, one of the person's own, or a built-in one, which saves as their own in its place. */
 private class SiteSearchEditor(context: Context, shell: Shell, private val original: CoreSiteSearch?, private val isCustom: Boolean) :
     ListScreen(context) {
-    override val title: CharSequence = original?.name ?: context.getString(R.string.browser_settings_site_search_add)
+    override val title: CharSequence = original?.name ?: context.getString(R.string.oa_browser_settings_site_search_add)
 
     private val searches = shell.services.siteSearches
     private var name = original?.name.orEmpty()
@@ -95,15 +95,15 @@ private class SiteSearchEditor(context: Context, shell: Shell, private val origi
         get() = name.isNotBlank() && coreSiteSearchNormalizedKeyword(keyword) !in taken && searches.isUsable(keyword.trim(), url.trim())
 
     override val actions: List<BarAction>
-        get() = listOf(BarAction(context.getString(R.string.save), isProminent = true, isEnabled = canSave) { save() })
+        get() = listOf(BarAction(context.getString(R.string.oa_save), isProminent = true, isEnabled = canSave) { save() })
 
     override fun ListBuilder.build() {
         section(
-            "site", footer = context.getString(R.string.use_a_unique_shortcut_without_spaces_and_replace_the_query_in_the_url_wi, "%s"),
+            "site", footer = context.getString(R.string.oa_use_a_unique_shortcut_without_spaces_and_replace_the_query_in_the_url_wi, "%s"),
         ) {
-            add(field("name", R.string.browser_settings_site_search_name, name, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS, original == null) { name = it })
-            add(field("keyword", R.string.browser_settings_site_search_keyword, keyword, SiteSearchScreen.PLAIN) { keyword = it })
-            add(field("url", R.string.browser_settings_site_search_url, url, SiteSearchScreen.PLAIN or InputType.TYPE_TEXT_VARIATION_URI) { url = it })
+            add(field("name", R.string.oa_browser_settings_site_search_name, name, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS, original == null) { name = it })
+            add(field("keyword", R.string.oa_browser_settings_site_search_keyword, keyword, SiteSearchScreen.PLAIN) { keyword = it })
+            add(field("url", R.string.oa_browser_settings_site_search_url, url, SiteSearchScreen.PLAIN or InputType.TYPE_TEXT_VARIATION_URI) { url = it })
         }
     }
 

@@ -85,7 +85,7 @@ class Downloads(
                 EngineDownload.Status.RUNNING -> change(id) { it.receiving(download, Status.DOWNLOADING) }
                 EngineDownload.Status.PAUSED -> change(id) { it.receiving(download, Status.PAUSED) }
                 EngineDownload.Status.CANCELLED -> finish(download, id) { it.copy(status = Status.CANCELLED, error = null) }
-                EngineDownload.Status.FAILED -> finish(download, id) { it.failed(R.string.downloads_error_transfer) }
+                EngineDownload.Status.FAILED -> finish(download, id) { it.failed(R.string.oa_downloads_error_transfer) }
                 EngineDownload.Status.COMPLETED -> {
                     finish(download, id) { it.receiving(download, Status.SAVING) }
                     scope.launch { save(download, id) }
@@ -105,7 +105,7 @@ class Downloads(
     private fun accept(download: EngineDownload, entry: Download, answer: (Boolean) -> Unit) {
         val id = add(download, entry)
         if ((download.totalBytes ?: 0) > freeSpace()) {
-            finish(download, id) { it.failed(R.string.there_is_not_enough_free_space_on_this_device) }
+            finish(download, id) { it.failed(R.string.oa_there_is_not_enough_free_space_on_this_device) }
             return answer(false)
         }
         onActive(this)
@@ -145,12 +145,12 @@ class Downloads(
             }
         }
         change(id) {
-            if (saved == null) it.failed(R.string.downloads_error_destination) else it.copy(
+            if (saved == null) it.failed(R.string.oa_downloads_error_destination) else it.copy(
                 fileName = saved.fileName, status = Status.COMPLETED, receivedBytes = saved.bytes, totalBytes = saved.bytes,
                 uri = saved.uri,
             )
         }
-        if (saved != null) write(R.string.downloads_error_save)
+        if (saved != null) write(R.string.oa_downloads_error_save)
     }
 
     // Transfers
@@ -181,11 +181,11 @@ class Downloads(
         val entry = shown.value.firstOrNull { it.id == id }
         if (entry == null || !canRemove(id)) return false
         if (deletingFile && entry.uri != null && !withContext(disk) { folder.delete(entry.uri) }) {
-            failure.value = R.string.downloads_error_remove
+            failure.value = R.string.oa_downloads_error_remove
             return false
         }
         shown.value = shown.value.filter { it.id != id }
-        if (entry.uri != null) write(R.string.downloads_error_remove)
+        if (entry.uri != null) write(R.string.oa_downloads_error_remove)
         return true
     }
 
@@ -194,7 +194,7 @@ class Downloads(
     /** Takes [ids] off the list. The files stay in the Downloads folder. */
     suspend fun clear(ids: Set<String>) {
         shown.value = shown.value.filter { it.id !in ids || !canRemove(it.id) }
-        write(R.string.downloads_error_clear)
+        write(R.string.oa_downloads_error_clear)
     }
 
     /** Looks again which files are still there: the person can delete one in another app. */
@@ -205,13 +205,13 @@ class Downloads(
             when (it.uri) {
                 null -> it
                 in existing -> it.copy(status = Status.COMPLETED, error = null)
-                else -> it.failed(R.string.downloads_error_missingfile)
+                else -> it.failed(R.string.oa_downloads_error_missingfile)
             }
         }
     }
 
     suspend fun retry() {
-        if (!isLoaded) load() else write(R.string.downloads_error_save)
+        if (!isLoaded) load() else write(R.string.oa_downloads_error_save)
     }
 
     private suspend fun load() {
@@ -221,7 +221,7 @@ class Downloads(
                 read()
             }
         } catch (_: IOException) {
-            failure.value = R.string.downloads_error_load
+            failure.value = R.string.oa_downloads_error_load
             return
         }
         isLoaded = true
@@ -231,7 +231,7 @@ class Downloads(
         }
         refresh()
         // A file finished while the list was still read.
-        if (shown.value.count { it.uri != null } > records.size) write(R.string.downloads_error_save)
+        if (shown.value.count { it.uri != null } > records.size) write(R.string.oa_downloads_error_save)
     }
 
     private fun read(): List<DownloadRecord> = try {

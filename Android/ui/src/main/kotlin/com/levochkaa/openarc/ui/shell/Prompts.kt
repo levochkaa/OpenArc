@@ -58,11 +58,11 @@ internal class Prompts(private val activity: ComponentActivity, private val work
     private fun dialog(dialog: PageDialog): Alert {
         val kind = dialog.kind
         val answer = { response: PageDialogResponse -> workspace.answer(dialog.id, response) }
-        val cancel = AlertAction(text(R.string.cancel), AlertAction.Role.CANCEL) { answer(PageDialogResponse.Cancel) }
+        val cancel = AlertAction(text(R.string.oa_cancel), AlertAction.Role.CANCEL) { answer(PageDialogResponse.Cancel) }
         val acceptTitle = when (kind) {
-            PageDialog.Kind.OpenApp -> R.string.open
-            PageDialog.Kind.BeforeUnload -> R.string.browser_page_dialog_leave
-            else -> R.string.ok
+            PageDialog.Kind.OpenApp -> R.string.oa_open
+            PageDialog.Kind.BeforeUnload -> R.string.oa_browser_page_dialog_leave
+            else -> R.string.oa_ok
         }
         val accept = AlertAction(text(acceptTitle), AlertAction.Role.PREFERRED) { texts ->
             answer(PageDialogResponse.Accept(texts.firstOrNull()))
@@ -70,9 +70,9 @@ internal class Prompts(private val activity: ComponentActivity, private val work
         return Alert(
             activity,
             // The engine names the site; the page has no say in the title.
-            title = if (kind == PageDialog.Kind.BeforeUnload) text(R.string.browser_page_dialog_leave_title) else dialog.origin,
+            title = if (kind == PageDialog.Kind.BeforeUnload) text(R.string.oa_browser_page_dialog_leave_title) else dialog.origin,
             message = dialog.message.ifEmpty { null },
-            fields = if (kind is PageDialog.Kind.Prompt) listOf(AlertField(text(R.string.response), kind.defaultText)) else emptyList(),
+            fields = if (kind is PageDialog.Kind.Prompt) listOf(AlertField(text(R.string.oa_response), kind.defaultText)) else emptyList(),
             actions = if (kind == PageDialog.Kind.Alert) listOf(accept) else listOf(cancel, accept),
         ).show()
     }
@@ -80,19 +80,19 @@ internal class Prompts(private val activity: ComponentActivity, private val work
     private fun authentication(request: PageAuthentication): Alert {
         val message = buildList {
             add(request.origin)
-            request.realm?.let(::shownRealm)?.ifEmpty { null }?.let { add(text(R.string.realm_arg, it)) }
-            if (request.previousFailureCount > 0) add(text(R.string.the_username_or_password_was_not_accepted_try_again))
+            request.realm?.let(::shownRealm)?.ifEmpty { null }?.let { add(text(R.string.oa_realm_arg, it)) }
+            if (request.previousFailureCount > 0) add(text(R.string.oa_the_username_or_password_was_not_accepted_try_again))
         }
         return Alert(
             activity,
-            title = text(R.string.authentication_required),
+            title = text(R.string.oa_authentication_required),
             message = message.joinToString("\n"),
-            fields = listOf(AlertField(text(R.string.username)), AlertField(text(R.string.password), isSecret = true)),
+            fields = listOf(AlertField(text(R.string.oa_username)), AlertField(text(R.string.oa_password), isSecret = true)),
             actions = listOf(
-                AlertAction(text(R.string.cancel), AlertAction.Role.CANCEL) {
+                AlertAction(text(R.string.oa_cancel), AlertAction.Role.CANCEL) {
                     workspace.answer(request.id, PageAuthenticationResponse.Cancel)
                 },
-                AlertAction(text(R.string.sign_in), AlertAction.Role.PREFERRED) { (name, password) ->
+                AlertAction(text(R.string.oa_sign_in), AlertAction.Role.PREFERRED) { (name, password) ->
                     workspace.answer(request.id, PageAuthenticationResponse.Credentials(name, password))
                 },
             ),
@@ -109,13 +109,13 @@ internal class Prompts(private val activity: ComponentActivity, private val work
         val isPrivate = workspace.engine.isPrivate(request.pageId)
         return Alert(
             activity,
-            title = text(R.string.allow_arg_to, request.origin.removePrefix("https://")),
+            title = text(R.string.oa_allow_arg_to, request.origin.removePrefix("https://")),
             message = wishes.joinToString("\n"),
             actions = listOf(
-                AlertAction(text(R.string.browser_agent_consent_deny), AlertAction.Role.CANCEL) {
+                AlertAction(text(R.string.oa_browser_agent_consent_deny), AlertAction.Role.CANCEL) {
                     workspace.answerPermission(request.id, emptySet(), remember = !isPrivate)
                 },
-                AlertAction(text(R.string.allow), AlertAction.Role.PREFERRED) { allow(request, remember = !isPrivate) },
+                AlertAction(text(R.string.oa_allow), AlertAction.Role.PREFERRED) { allow(request, remember = !isPrivate) },
             ),
             // Sent away without an answer, the site may ask again.
             onBack = { workspace.answerPermission(request.id, emptySet(), remember = false) },
@@ -150,12 +150,12 @@ internal class Prompts(private val activity: ComponentActivity, private val work
 
     companion object {
         private val TEXTS = mapOf(
-            PagePermission.CAMERA to R.string.browser_site_permission_camera,
-            PagePermission.MICROPHONE to R.string.browser_site_permission_microphone,
-            PagePermission.LOCATION to R.string.browser_site_permission_location,
-            PagePermission.NOTIFICATIONS to R.string.browser_site_permission_notifications,
-            PagePermission.CLIPBOARD to R.string.browser_site_permission_clipboard,
-            PagePermission.MIDI to R.string.browser_site_permission_midi,
+            PagePermission.CAMERA to R.string.oa_browser_site_permission_camera,
+            PagePermission.MICROPHONE to R.string.oa_browser_site_permission_microphone,
+            PagePermission.LOCATION to R.string.oa_browser_site_permission_location,
+            PagePermission.NOTIFICATIONS to R.string.oa_browser_site_permission_notifications,
+            PagePermission.CLIPBOARD to R.string.oa_browser_site_permission_clipboard,
+            PagePermission.MIDI to R.string.oa_browser_site_permission_midi,
         )
 
         /** The server writes the realm: nothing in it may turn the text around or fill the alert. */

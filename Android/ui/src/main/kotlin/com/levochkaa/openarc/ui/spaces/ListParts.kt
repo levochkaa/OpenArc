@@ -21,7 +21,7 @@ internal fun ListBuilder.problem(context: Context, problem: Problem?, isEnabled:
     section("problem") {
         add(ListRow.Item("problem", problem.text, symbol = "exclamationmark.circle"))
         val retry = problem.retry ?: return@section
-        add(ListRow.Item("retry", context.getString(R.string.retry), role = ListRow.Role.ACTION, isEnabled = isEnabled) { retry() })
+        add(ListRow.Item("retry", context.getString(R.string.oa_retry), role = ListRow.Role.ACTION, isEnabled = isEnabled) { retry() })
     }
 }
 

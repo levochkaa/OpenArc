@@ -306,7 +306,7 @@ internal class SpaceRow(context: Context) : LinearLayout(context) {
             is SidebarRow.Folder -> row.title
         }
         ViewCompat.setStateDescription(
-            this, (row as? SidebarRow.Folder)?.let { context.getString(if (it.isExpanded) R.string.expanded else R.string.collapsed) },
+            this, (row as? SidebarRow.Folder)?.let { context.getString(if (it.isExpanded) R.string.oa_expanded else R.string.oa_collapsed) },
         )
         setPaddingRelative(dp(28 + INDENT * row.depth), 0, dp(28), 0)
         isDropTarget = false

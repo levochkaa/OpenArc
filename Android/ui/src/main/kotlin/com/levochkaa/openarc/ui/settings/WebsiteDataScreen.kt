@@ -18,12 +18,12 @@ class WebsiteDataScreen(context: Context, shell: Shell) : SettingsList(context) 
     private var sites = emptyList<WebsiteData>()
     private var isLoading = true
 
-    override val title get() = context.getString(R.string.website_data)
+    override val title get() = context.getString(R.string.oa_website_data)
 
-    override val searchHint get() = context.getString(R.string.browser_settings_search)
+    override val searchHint get() = context.getString(R.string.oa_browser_settings_search)
 
     override val actions get() = listOf(
-        BarAction(context.getString(R.string.clear_website_data), "trash", isEnabled = !isLoading && sites.isNotEmpty()) { confirm(null) },
+        BarAction(context.getString(R.string.oa_clear_website_data), "trash", isEnabled = !isLoading && sites.isNotEmpty()) { confirm(null) },
     )
 
     override fun onShow() = load()
@@ -42,12 +42,12 @@ class WebsiteDataScreen(context: Context, shell: Shell) : SettingsList(context) 
     override fun ListBuilder.build() {
         val shown = sites.filter { it.host.contains(query, ignoreCase = true) }
         val count = NumberFormat.getIntegerInstance(context.locale).format(shown.size)
-        section("sites", if (isLoading && sites.isEmpty()) null else "${context.getString(R.string.websites)} · $count") {
+        section("sites", if (isLoading && sites.isEmpty()) null else "${context.getString(R.string.oa_websites)} · $count") {
             for (site in shown) {
                 add(
                     ListRow.Item(
                         site.host, site.host, site.kinds.map(::name).sorted().joinToString(", "),
-                        swipe = listOf(SwipeAction(context.getString(R.string.clear_website_data), "trash", isDestructive = true) { confirm(site) }),
+                        swipe = listOf(SwipeAction(context.getString(R.string.oa_clear_website_data), "trash", isDestructive = true) { confirm(site) }),
                     ) { confirm(site) },
                 )
             }
@@ -56,9 +56,9 @@ class WebsiteDataScreen(context: Context, shell: Shell) : SettingsList(context) 
 
     private fun name(kind: WebsiteData.Kind): String = when (kind) {
         WebsiteData.Kind.COOKIES -> "Cookies"
-        WebsiteData.Kind.CACHE -> context.getString(R.string.cache)
-        WebsiteData.Kind.LOCAL_STORAGE -> context.getString(R.string.local_storage)
-        WebsiteData.Kind.SESSION_STORAGE -> context.getString(R.string.session_storage)
+        WebsiteData.Kind.CACHE -> context.getString(R.string.oa_cache)
+        WebsiteData.Kind.LOCAL_STORAGE -> context.getString(R.string.oa_local_storage)
+        WebsiteData.Kind.SESSION_STORAGE -> context.getString(R.string.oa_session_storage)
         WebsiteData.Kind.INDEXED_DB -> "IndexedDB"
         WebsiteData.Kind.SERVICE_WORKERS -> "Service Workers"
     }
@@ -66,14 +66,14 @@ class WebsiteDataScreen(context: Context, shell: Shell) : SettingsList(context) 
     private fun confirm(site: WebsiteData?) {
         Alert(
             context,
-            site?.host ?: context.getString(R.string.clear_website_data_2),
+            site?.host ?: context.getString(R.string.oa_clear_website_data_2),
             context.getString(
-                if (site == null) R.string.this_removes_cookies_caches_and_other_data_websites_keep_on_this_device
-                else R.string.remove_this_sites_stored_data_you_may_be_signed_out,
+                if (site == null) R.string.oa_this_removes_cookies_caches_and_other_data_websites_keep_on_this_device
+                else R.string.oa_remove_this_sites_stored_data_you_may_be_signed_out,
             ),
             actions = listOf(
-                AlertAction(context.getString(R.string.cancel), AlertAction.Role.CANCEL),
-                AlertAction(context.getString(R.string.clear_website_data), AlertAction.Role.DESTRUCTIVE) {
+                AlertAction(context.getString(R.string.oa_cancel), AlertAction.Role.CANCEL),
+                AlertAction(context.getString(R.string.oa_clear_website_data), AlertAction.Role.DESTRUCTIVE) {
                     if (site == null) engine.clearWebsiteData(::load) else engine.removeWebsiteData(site.host, ::load)
                 },
             ),

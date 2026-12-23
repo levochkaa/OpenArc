@@ -51,15 +51,15 @@ internal class SearchField(context: Context, shell: Shell) : ViewGroup(context) 
     var onMood: (Float) -> Unit = {}
 
     val field = AddressField(context).apply {
-        contentDescription = context.getString(R.string.address)
-        hint = context.getString(R.string.search)
+        contentDescription = context.getString(R.string.oa_address)
+        hint = context.getString(R.string.oa_search)
     }
     val mic = DictationButton(context, shell, field) { shell.toast(it, "mic") }.apply {
         idleColor = IDLE
         onListening = { update(isAnimated = false) }
     }
-    private val eyes = button("eyes.inverse", R.string.incognito) { onIncognito() }
-    private val clear = button("xmark.circle.fill", R.string.clear_text) { onClear() }.apply { imageTintList = tintOf(0xBFFFFFFF.toInt()) }
+    private val eyes = button("eyes.inverse", R.string.oa_incognito) { onIncognito() }
+    private val clear = button("xmark.circle.fill", R.string.oa_clear_text) { onClear() }.apply { imageTintList = tintOf(0xBFFFFFFF.toInt()) }
     private val chip = TextView(context).apply {
         gravity = Gravity.CENTER
         maxLines = 1
@@ -75,7 +75,7 @@ internal class SearchField(context: Context, shell: Shell) : ViewGroup(context) 
     /** Clips the word Incognito, which slides out from under the eyes. */
     private val labelClip = FrameLayout(context)
     private val label = TextView(context).apply {
-        setText(R.string.incognito)
+        setText(R.string.oa_incognito)
         setTextColor(IDLE)
         maxLines = 1
         themed { font(13f) }
@@ -145,7 +145,7 @@ internal class SearchField(context: Context, shell: Shell) : ViewGroup(context) 
         this.site = site
         if (site != null) {
             chip.text = "${site.name}  ×"
-            chip.contentDescription = context.getString(R.string.browser_command_bar_site_search_scope, site.name)
+            chip.contentDescription = context.getString(R.string.oa_browser_command_bar_site_search_scope, site.name)
             val color = 0xFF000000.toInt() or (site.colorHex?.toIntOrNull(16) ?: 0x395EBA)
             chip.background = rounded(color, dp(15f))
             chip.setTextColor(if (Color.green(color) > 165) Color.BLACK else Color.WHITE)

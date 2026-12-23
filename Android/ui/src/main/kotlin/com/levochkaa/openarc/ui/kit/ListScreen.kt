@@ -457,7 +457,7 @@ private class SearchBar(context: Context, onChange: (String) -> Unit) : FrameLay
     }
 
     init {
-        val clear = context.symbolButton("xmark.circle.fill", 15f, context.getString(R.string.clear_text), color = { it.secondaryLabel }) {
+        val clear = context.symbolButton("xmark.circle.fill", 15f, context.getString(R.string.oa_clear_text), color = { it.secondaryLabel }) {
             field.setText("")
         }
         clear.isVisible = false

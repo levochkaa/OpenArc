@@ -106,18 +106,18 @@ class DownloadsTest {
     fun `no room, a lost connection and a refused file each say so`() {
         downloads = launch(freeSpace = 10)
         downloads.start("https://example.com/report.pdf")
-        assertEquals(context.getString(R.string.there_is_not_enough_free_space_on_this_device), entry.error)
+        assertEquals(context.getString(R.string.oa_there_is_not_enough_free_space_on_this_device), entry.error)
         assertEquals(listOf(false), engine.answers)
 
         downloads = launch()
         downloads.start("https://example.com/report.pdf")
         engine.change { it.copy(status = EngineDownload.Status.FAILED) }
-        assertEquals(context.getString(R.string.downloads_error_transfer), entry.error)
+        assertEquals(context.getString(R.string.oa_downloads_error_transfer), entry.error)
 
         folder.refuses = true
         downloads.start("https://example.com/report.pdf")
         engine.complete()
-        assertEquals(context.getString(R.string.downloads_error_destination), entry.error)
+        assertEquals(context.getString(R.string.oa_downloads_error_destination), entry.error)
         assertTrue(downloads.canRemove(entry.id))
     }
 
@@ -129,7 +129,7 @@ class DownloadsTest {
         assertEquals(2, folder.files.size)
         folder.refuses = true
         assertFalse(downloads.remove(second, deletingFile = true))
-        assertEquals(R.string.downloads_error_remove, downloads.error.value)
+        assertEquals(R.string.oa_downloads_error_remove, downloads.error.value)
         folder.refuses = false
         assertTrue(downloads.remove(second, deletingFile = true))
         assertEquals(1, folder.files.size)

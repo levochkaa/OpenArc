@@ -26,20 +26,20 @@ internal class SpaceMenus(private val context: Context, private val workspace: W
                 MenuItem(space.title, space.icon, isChecked = space.id == current?.id) { onSelect(space.id) }
             }
             if (isNotEmpty()) add(MenuItem.divider())
-            add(edit(R.string.new_space, "plus") {
-                ask(R.string.new_space) { title -> workspace.createSpace(title)?.let(workspace::selectSpace) }
+            add(edit(R.string.oa_new_space, "plus") {
+                ask(R.string.oa_new_space) { title -> workspace.createSpace(title)?.let(workspace::selectSpace) }
             })
             if (current == null) return@buildList
-            add(edit(R.string.rename_space, "pencil") {
-                ask(R.string.rename_space, current.title) { workspace.renameSpace(current.id, it) }
+            add(edit(R.string.oa_rename_space, "pencil") {
+                ask(R.string.oa_rename_space, current.title) { workspace.renameSpace(current.id, it) }
             })
-            add(edit(R.string.new_folder, "folder.badge.plus") {
-                ask(R.string.new_folder) { workspace.createFolder(it, current.id) }
+            add(edit(R.string.oa_new_folder, "folder.badge.plus") {
+                ask(R.string.oa_new_folder) { workspace.createFolder(it, current.id) }
             })
-            add(MenuItem(text(R.string.delete_space), "trash", isDestructive = true, isEnabled = canEdit && state.spaces.size > 1) {
+            add(MenuItem(text(R.string.oa_delete_space), "trash", isDestructive = true, isEnabled = canEdit && state.spaces.size > 1) {
                 confirm(
-                    R.string.delete_space,
-                    text(R.string.deleting_arg_removes_its_pinned_tabs_folders_and_today_tabs_favorites_ar, current.title),
+                    R.string.oa_delete_space,
+                    text(R.string.oa_deleting_arg_removes_its_pinned_tabs_folders_and_today_tabs_favorites_ar, current.title),
                 ) { deleteSpace(current.id) }
             })
         })
@@ -67,28 +67,28 @@ internal class SpaceMenus(private val context: Context, private val workspace: W
         val isFavorite = sidebar.favorites.any { it.id == row.id }
         val isToday = sidebar.today.any { it.id == row.id }
         fun move(target: PinTarget): () -> Unit = { workspace.move(listOf(row.id), target, null) }
-        if (isToday) add(edit(R.string.pin, "pin", move(PinTarget.Pinned(spaceId))))
-        else if (!isFavorite) add(edit(R.string.unpin, "pin.slash", move(PinTarget.Today(spaceId))))
-        if (isFavorite) add(edit(R.string.remove_from_favorites, "star", move(PinTarget.Today(spaceId))))
-        else add(edit(R.string.add_to_favorites, "star", move(PinTarget.Favorites)))
-        add(edit(R.string.rename, "pencil") {
+        if (isToday) add(edit(R.string.oa_pin, "pin", move(PinTarget.Pinned(spaceId))))
+        else if (!isFavorite) add(edit(R.string.oa_unpin, "pin.slash", move(PinTarget.Today(spaceId))))
+        if (isFavorite) add(edit(R.string.oa_remove_from_favorites, "star", move(PinTarget.Today(spaceId))))
+        else add(edit(R.string.oa_add_to_favorites, "star", move(PinTarget.Favorites)))
+        add(edit(R.string.oa_rename, "pencil") {
             // An empty name brings the page's own title back.
-            ask(R.string.rename, row.title, allowsEmpty = true) { workspace.renamePage(row.id, it.ifEmpty { null }) }
+            ask(R.string.oa_rename, row.title, allowsEmpty = true) { workspace.renamePage(row.id, it.ifEmpty { null }) }
         })
         add(moveTo(row))
-        add(MenuItem(text(if (isToday) R.string.close_tab else R.string.remove), "xmark", isDestructive = true, isEnabled = canEdit) {
+        add(MenuItem(text(if (isToday) R.string.oa_close_tab else R.string.oa_remove), "xmark", isDestructive = true, isEnabled = canEdit) {
             workspace.removePage(row.id)
         })
     }
 
     private fun folder(row: SidebarRow.Folder, spaceId: String): List<MenuItem> = listOf(
-        edit(R.string.rename, "pencil") { ask(R.string.rename, row.title) { workspace.renameFolder(row.id, it) } },
-        edit(R.string.new_folder, "folder.badge.plus") {
-            ask(R.string.new_folder) { workspace.createFolder(it, spaceId, row.id) }
+        edit(R.string.oa_rename, "pencil") { ask(R.string.oa_rename, row.title) { workspace.renameFolder(row.id, it) } },
+        edit(R.string.oa_new_folder, "folder.badge.plus") {
+            ask(R.string.oa_new_folder) { workspace.createFolder(it, spaceId, row.id) }
         },
         moveTo(row),
-        MenuItem(text(R.string.delete_folder_and_contents), "trash", isDestructive = true, isEnabled = canEdit) {
-            confirm(R.string.delete_folder_and_contents, row.title) { workspace.deleteFolder(row.id) }
+        MenuItem(text(R.string.oa_delete_folder_and_contents), "trash", isDestructive = true, isEnabled = canEdit) {
+            confirm(R.string.oa_delete_folder_and_contents, row.title) { workspace.deleteFolder(row.id) }
         },
     )
 
@@ -96,11 +96,11 @@ internal class SpaceMenus(private val context: Context, private val workspace: W
     private fun moveTo(row: SidebarRow): MenuItem {
         fun target(title: String, target: PinTarget) =
             MenuItem(title, isEnabled = canEdit) { workspace.move(listOf(row.id), target, null) }
-        return MenuItem(text(R.string.move_to), "folder", isEnabled = canEdit, submenu = workspace.state.value.spaces.map { space ->
+        return MenuItem(text(R.string.oa_move_to), "folder", isEnabled = canEdit, submenu = workspace.state.value.spaces.map { space ->
             val folders = workspace.folders(space.id).associateBy { it.id }
             MenuItem(space.title, space.icon, submenu = buildList {
-                add(target(text(R.string.pinned), PinTarget.Pinned(space.id)))
-                if (row is SidebarRow.Page) add(target(text(R.string.today), PinTarget.Today(space.id)))
+                add(target(text(R.string.oa_pinned), PinTarget.Pinned(space.id)))
+                if (row is SidebarRow.Page) add(target(text(R.string.oa_today), PinTarget.Today(space.id)))
                 for (folder in folders.values) {
                     val path = generateSequence(folder) { folders[it.parentId] }.take(folders.size).toList()
                     if (path.any { it.id == row.id }) continue
@@ -116,8 +116,8 @@ internal class SpaceMenus(private val context: Context, private val workspace: W
         Alert(
             context, text(title), fields = listOf(AlertField("", value)),
             actions = listOf(
-                AlertAction(text(R.string.cancel), AlertAction.Role.CANCEL),
-                AlertAction(text(R.string.save), AlertAction.Role.PREFERRED) { texts ->
+                AlertAction(text(R.string.oa_cancel), AlertAction.Role.CANCEL),
+                AlertAction(text(R.string.oa_save), AlertAction.Role.PREFERRED) { texts ->
                     val name = texts.first().trim()
                     if (allowsEmpty || name.isNotEmpty()) onSave(name)
                 },
@@ -129,8 +129,8 @@ internal class SpaceMenus(private val context: Context, private val workspace: W
         Alert(
             context, text(title), message,
             actions = listOf(
-                AlertAction(text(R.string.cancel), AlertAction.Role.CANCEL),
-                AlertAction(text(R.string.delete), AlertAction.Role.DESTRUCTIVE) { onDelete() },
+                AlertAction(text(R.string.oa_cancel), AlertAction.Role.CANCEL),
+                AlertAction(text(R.string.oa_delete), AlertAction.Role.DESTRUCTIVE) { onDelete() },
             ),
         ).show()
     }

@@ -24,14 +24,14 @@ class SiteSettingsScreen(context: Context, private val shell: Shell) : SettingsL
     private val origin = url.toUri().run { "$scheme://$encodedAuthority" }
     private val blockedBefore = blockingKinds.filter { privacy.blocks(it, url) }
 
-    override val title get() = context.getString(R.string.site_settings)
+    override val title get() = context.getString(R.string.oa_site_settings)
 
     override val changes get() = listOf(privacy.state)
 
     override fun ListBuilder.build() {
         val palette = Palette.of(context)
         val host = SiteChoices.host(url) ?: return section { add(appSettings()) }
-        section("blocking", context.getString(R.string.arg_settings, host)) {
+        section("blocking", context.getString(R.string.oa_arg_settings, host)) {
             for (kind in blockingKinds) {
                 add(
                     ListRow.Switch(
@@ -55,13 +55,13 @@ class SiteSettingsScreen(context: Context, private val shell: Shell) : SettingsL
         section("page") {
             add(
                 ListRow.Switch(
-                    "dark", context.getString(R.string.adaptive_dark_mode), sites.isDarkModeOn(url),
+                    "dark", context.getString(R.string.oa_adaptive_dark_mode), sites.isDarkModeOn(url),
                     symbol = "moon.fill", tile = palette.indigo,
                 ) { sites.setDarkMode(it, url) },
             )
             add(
                 ListRow.Switch(
-                    "bar", context.getString(R.string.collapse_bottom_bar), sites.collapsesBar(url),
+                    "bar", context.getString(R.string.oa_collapse_bottom_bar), sites.collapsesBar(url),
                     symbol = "iphone.gen3", tile = palette.purple,
                 ) { sites.setCollapsesBar(it, url) },
             )
@@ -69,13 +69,13 @@ class SiteSettingsScreen(context: Context, private val shell: Shell) : SettingsL
                 add(zoom(tab.pageId, palette))
                 add(
                     ListRow.Switch(
-                        "desktop", context.getString(R.string.request_desktop_site),
+                        "desktop", context.getString(R.string.oa_request_desktop_site),
                         shell.workspace.engine.prefersDesktopSite(tab.pageId), symbol = "desktopcomputer", tile = palette.blue,
                     ) { shell.workspace.engine.setPrefersDesktopSite(tab.pageId, it) },
                 )
             }
         }
-        section("permissions", footer = context.getString(R.string.browser_settings_site_permissions_detail)) {
+        section("permissions", footer = context.getString(R.string.oa_browser_settings_site_permissions_detail)) {
             val saved = engine.permissions(origin)
             for (permission in PagePermission.entries) {
                 val look = look(permission, palette) ?: continue
@@ -91,7 +91,7 @@ class SiteSettingsScreen(context: Context, private val shell: Shell) : SettingsL
         val current = shell.workspace.engine.textZoom(pageId)
         val levels = ZOOMS.map { it to context.percent(it) }
         return menuRow(
-            "zoom", context.getString(R.string.page_zoom), "textformat.size", palette.green, levels,
+            "zoom", context.getString(R.string.oa_page_zoom), "textformat.size", palette.green, levels,
             ZOOMS.minBy { abs(it - current) },
         ) { shell.workspace.engine.setTextZoom(pageId, it) }
     }
@@ -99,13 +99,13 @@ class SiteSettingsScreen(context: Context, private val shell: Shell) : SettingsL
     private class Look(val title: Int, val symbol: String, val color: Int)
 
     private fun look(permission: PagePermission, palette: Palette): Look? = when (permission) {
-        PagePermission.CAMERA -> Look(R.string.browser_site_setting_camera, "camera.fill", palette.gray)
-        PagePermission.MICROPHONE -> Look(R.string.browser_site_setting_microphone, "mic.fill", palette.red)
-        PagePermission.LOCATION -> Look(R.string.browser_site_setting_location, "location.fill", palette.blue)
-        PagePermission.NOTIFICATIONS -> Look(R.string.browser_site_setting_notifications, "bell.fill", palette.red)
-        PagePermission.PROTECTED_MEDIA -> Look(R.string.browser_settings_protected_video_section, "play.rectangle.fill", palette.indigo)
-        PagePermission.MIDI -> Look(R.string.browser_site_setting_midi, "pianokeys", palette.gray)
-        PagePermission.CLIPBOARD -> Look(R.string.browser_site_setting_clipboard, "doc.on.clipboard", palette.gray)
+        PagePermission.CAMERA -> Look(R.string.oa_browser_site_setting_camera, "camera.fill", palette.gray)
+        PagePermission.MICROPHONE -> Look(R.string.oa_browser_site_setting_microphone, "mic.fill", palette.red)
+        PagePermission.LOCATION -> Look(R.string.oa_browser_site_setting_location, "location.fill", palette.blue)
+        PagePermission.NOTIFICATIONS -> Look(R.string.oa_browser_site_setting_notifications, "bell.fill", palette.red)
+        PagePermission.PROTECTED_MEDIA -> Look(R.string.oa_browser_settings_protected_video_section, "play.rectangle.fill", palette.indigo)
+        PagePermission.MIDI -> Look(R.string.oa_browser_site_setting_midi, "pianokeys", palette.gray)
+        PagePermission.CLIPBOARD -> Look(R.string.oa_browser_site_setting_clipboard, "doc.on.clipboard", palette.gray)
         // Chromium gives these without asking.
         PagePermission.SENSORS -> null
     }
@@ -113,15 +113,15 @@ class SiteSettingsScreen(context: Context, private val shell: Shell) : SettingsL
     private fun permission(permission: PagePermission, look: Look, allowed: Boolean?) = menuRow(
         "permission.$permission", context.getString(look.title), look.symbol, look.color,
         listOf(
-            null to context.getString(R.string.browser_site_setting_ask),
-            true to context.getString(R.string.allow),
-            false to context.getString(R.string.block),
+            null to context.getString(R.string.oa_browser_site_setting_ask),
+            true to context.getString(R.string.oa_allow),
+            false to context.getString(R.string.oa_block),
         ),
         allowed,
     ) { engine.setPermission(origin, permission, it) }
 
     private fun appSettings() = ListRow.Item(
-        "app", context.getString(R.string.app_settings), symbol = "gearshape.fill", tile = Palette.of(context).gray,
+        "app", context.getString(R.string.oa_app_settings), symbol = "gearshape.fill", tile = Palette.of(context).gray,
         accessory = ListRow.Accessory.CHEVRON,
     ) { dismiss { shell.show(ShellScreen.Settings) } }
 

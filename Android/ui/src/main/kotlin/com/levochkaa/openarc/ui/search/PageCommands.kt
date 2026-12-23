@@ -108,7 +108,7 @@ internal class PageCommands private constructor(private val context: Context, pr
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
         shell.showPage()
         // Android 13 and up show what was copied themselves.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) shell.toast(context.getString(R.string.copied_url), "link")
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) shell.toast(context.getString(R.string.oa_copied_url), "link")
     }
 
     fun share(anchor: View) {
@@ -128,16 +128,16 @@ internal class PageCommands private constructor(private val context: Context, pr
             onPinned()
         }
         return buildList {
-            add(item(context.getString(R.string.favorite_in_app), "iphone", PinTarget.Favorites))
+            add(item(context.getString(R.string.oa_favorite_in_app), "iphone", PinTarget.Favorites))
             add(MenuItem.divider())
-            add(MenuItem(context.getString(R.string.pin_to_space), isEnabled = false))
+            add(MenuItem(context.getString(R.string.oa_pin_to_space), isEnabled = false))
             for (each in state.spaces) add(item(each.title, each.icon, PinTarget.Pinned(each.id)))
             val folders = workspace.folders(space)
             if (folders.isEmpty()) return@buildList
             add(MenuItem.divider())
             add(
                 MenuItem(
-                    context.getString(R.string.pin_to_folder), "folder.badge.plus",
+                    context.getString(R.string.oa_pin_to_folder), "folder.badge.plus",
                     submenu = folders.map { item(it.title, it.icon ?: "folder", PinTarget.Pinned(space, it.id)) },
                 ),
             )
@@ -237,11 +237,11 @@ internal class PageCommands private constructor(private val context: Context, pr
     private suspend fun confirmDownload(languages: List<String>): ModelDownload = suspendCancellableCoroutine { waiting ->
         val names = languages.joinToString(", ", transform = ::languageName)
         val alert = Alert(
-            context, context.getString(R.string.translate),
+            context, context.getString(R.string.oa_translate),
             "$names · ${languages.size * TranslationEngine.MODEL_MEGABYTES} MB",
             actions = listOf(
-                AlertAction(context.getString(R.string.cancel), AlertAction.Role.CANCEL) { waiting.resume(ModelDownload.DECLINED) },
-                AlertAction(context.getString(R.string.downloads_confirm_download), AlertAction.Role.PREFERRED) {
+                AlertAction(context.getString(R.string.oa_cancel), AlertAction.Role.CANCEL) { waiting.resume(ModelDownload.DECLINED) },
+                AlertAction(context.getString(R.string.oa_downloads_confirm_download), AlertAction.Role.PREFERRED) {
                     waiting.resume(ModelDownload.ANY_NETWORK)
                 },
             ),
@@ -254,18 +254,18 @@ internal class PageCommands private constructor(private val context: Context, pr
         val message = when (error.reason) {
             TranslationException.Reason.DECLINED -> return
             TranslationException.Reason.SAME_LANGUAGE ->
-                context.getString(R.string.this_page_is_already_in_arg, language.orEmpty())
+                context.getString(R.string.oa_this_page_is_already_in_arg, language.orEmpty())
             TranslationException.Reason.EXCLUDED ->
-                context.getString(R.string.you_excluded_this_language_in_translation_settings)
+                context.getString(R.string.oa_you_excluded_this_language_in_translation_settings)
             TranslationException.Reason.UNSUPPORTED ->
-                context.getString(R.string.this_pages_language_cant_be_translated_on_this_device)
+                context.getString(R.string.oa_this_pages_language_cant_be_translated_on_this_device)
             TranslationException.Reason.NO_SPACE ->
-                context.getString(R.string.there_is_not_enough_free_space_on_this_device)
+                context.getString(R.string.oa_there_is_not_enough_free_space_on_this_device)
             TranslationException.Reason.NO_NETWORK, TranslationException.Reason.FAILED -> null
         }
         Alert(
-            context, context.getString(R.string.couldnt_translate), message,
-            actions = listOf(AlertAction(context.getString(R.string.ok), AlertAction.Role.CANCEL)),
+            context, context.getString(R.string.oa_couldnt_translate), message,
+            actions = listOf(AlertAction(context.getString(R.string.oa_ok), AlertAction.Role.CANCEL)),
         ).show()
     }
 
@@ -279,41 +279,41 @@ internal class PageCommands private constructor(private val context: Context, pr
         val page = page ?: return emptyList()
         fun text(id: Int) = context.getString(id)
         return buildList {
-            add(Command(text(R.string.find_on_page), "doc.text.magnifyingglass", canFind) { find() })
+            add(Command(text(R.string.oa_find_on_page), "doc.text.magnifyingglass", canFind) { find() })
             val isReading = page.page.isReading
             add(
                 Command(
-                    text(if (isReading) R.string.hide_reader_mode else R.string.reader_mode),
+                    text(if (isReading) R.string.oa_hide_reader_mode else R.string.oa_reader_mode),
                     if (isReading) "doc.plaintext.fill" else "doc.plaintext",
                 ) { toggleReader() },
             )
             if (canTranslate) {
-                add(Command(text(if (isTranslated) R.string.view_original_site else R.string.translate), "globe.americas.fill") { toggleTranslation() })
+                add(Command(text(if (isTranslated) R.string.oa_view_original_site else R.string.oa_translate), "globe.americas.fill") { toggleTranslation() })
             }
-            add(Command(text(R.string.summarize), "sparkles") { shell.show(ShellScreen.Summary) })
-            add(Command(text(R.string.share), "square.and.arrow.up") { share(it) })
-            add(Command(text(R.string.copy_link), "link") { copyLink() })
+            add(Command(text(R.string.oa_summarize), "sparkles") { shell.show(ShellScreen.Summary) })
+            add(Command(text(R.string.oa_share), "square.and.arrow.up") { share(it) })
+            add(Command(text(R.string.oa_copy_link), "link") { copyLink() })
             if (isPinned) {
-                add(Command(text(R.string.unpin), "pin.slash") {
+                add(Command(text(R.string.oa_unpin), "pin.slash") {
                     unpin()
                     shell.showPage()
                 })
             } else if (canPin) {
-                add(Command(text(R.string.pin), "pin") {
+                add(Command(text(R.string.oa_pin), "pin") {
                     (state.selectedSpaceId ?: state.spaces.firstOrNull()?.id)?.let { workspace.pin(PinTarget.Pinned(it)) }
                     shell.showPage()
                 })
             }
             add(
                 Command(
-                    text(if (prefersDesktop) R.string.request_mobile_site else R.string.request_desktop_site),
+                    text(if (prefersDesktop) R.string.oa_request_mobile_site else R.string.oa_request_desktop_site),
                     if (prefersDesktop) "iphone" else "desktopcomputer",
                 ) { toggleDesktop() },
             )
-            add(Command(text(R.string.site_settings), "gear") { shell.show(ShellScreen.SiteSettings) })
-            if (hasExtensions) add(Command(text(R.string.extensions), "puzzlepiece.extension") { shell.show(ShellScreen.Extensions) })
-            if (canAddToHome) add(Command(text(R.string.add_to_home_screen), "plus.square") { addToHome() })
-            add(Command(text(R.string.browser_context_print), "printer") { print() })
+            add(Command(text(R.string.oa_site_settings), "gear") { shell.show(ShellScreen.SiteSettings) })
+            if (hasExtensions) add(Command(text(R.string.oa_extensions), "puzzlepiece.extension") { shell.show(ShellScreen.Extensions) })
+            if (canAddToHome) add(Command(text(R.string.oa_add_to_home_screen), "plus.square") { addToHome() })
+            add(Command(text(R.string.oa_browser_context_print), "printer") { print() })
         }
     }
 

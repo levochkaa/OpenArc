@@ -32,7 +32,7 @@ class ClearDataScreen(context: Context, shell: Shell) : SettingsList(context) {
     private var isClearing = false
     private var button: ClearButton? = null
 
-    override val title get() = context.getString(R.string.clear_data)
+    override val title get() = context.getString(R.string.oa_clear_data)
 
     override val showsClose get() = !isClearing
 
@@ -42,9 +42,9 @@ class ClearDataScreen(context: Context, shell: Shell) : SettingsList(context) {
         section("kinds") {
             for (kind in WebsiteDataKind.entries) {
                 val name = when (kind) {
-                    WebsiteDataKind.HISTORY -> R.string.clear_history
-                    WebsiteDataKind.CACHE -> R.string.clear_cache
-                    WebsiteDataKind.SITE_DATA -> R.string.clear_cookies_and_site_data
+                    WebsiteDataKind.HISTORY -> R.string.oa_clear_history
+                    WebsiteDataKind.CACHE -> R.string.oa_clear_cache
+                    WebsiteDataKind.SITE_DATA -> R.string.oa_clear_cookies_and_site_data
                 }
                 add(ListRow.Switch(kind.name, context.getString(name), kind in chosen, isEnabled = !isClearing) {
                     if (it) chosen += kind else chosen -= kind
@@ -75,7 +75,7 @@ class ClearDataScreen(context: Context, shell: Shell) : SettingsList(context) {
 }
 
 private class ClearButton(context: Context, onClick: () -> Unit) : FrameLayout(context) {
-    private val pill: TextView = context.text(TextStyle.HEADLINE, context.getString(R.string.clear)) { Color.WHITE }.apply {
+    private val pill: TextView = context.text(TextStyle.HEADLINE, context.getString(R.string.oa_clear)) { Color.WHITE }.apply {
         gravity = Gravity.CENTER
         minimumHeight = dp(50)
         themed { background = rounded(it.indigo, dp(14f)) }

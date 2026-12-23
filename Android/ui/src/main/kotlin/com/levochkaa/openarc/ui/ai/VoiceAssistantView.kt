@@ -60,7 +60,7 @@ class VoiceAssistantView(context: Context, private val shell: Shell) : FrameLayo
         font(23f, 500)
         setTextColor(0xE6E0C7F0.toInt())
         centered()
-        text = context.getString(R.string.hi_how_can_i_help)
+        text = context.getString(R.string.oa_hi_how_can_i_help)
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
     }
     private val bars = Bars(context)
@@ -77,7 +77,7 @@ class VoiceAssistantView(context: Context, private val shell: Shell) : FrameLayo
 
     init {
         isClickable = true
-        contentDescription = context.getString(R.string.voice_search)
+        contentDescription = context.getString(R.string.oa_voice_search)
         ViewCompat.setAccessibilityPaneTitle(this, contentDescription)
         addView(dim, frame())
         addView(glow)
@@ -99,7 +99,7 @@ class VoiceAssistantView(context: Context, private val shell: Shell) : FrameLayo
 
     private fun begin(page: Tab?) {
         if (!assistant.isAvailable()) {
-            shell.toast(context.getString(R.string.speech_recognition_isnt_available_on_this_phone), "mic")
+            shell.toast(context.getString(R.string.oa_speech_recognition_isnt_available_on_this_phone), "mic")
             return end()
         }
         Microphone.request(context) { isAllowed ->
@@ -116,7 +116,7 @@ class VoiceAssistantView(context: Context, private val shell: Shell) : FrameLayo
 
     private fun listen(page: AiPage?) {
         if (isOver) return
-        val apology = context.getString(R.string.sorry_i_cant_answer_that)
+        val apology = context.getString(R.string.oa_sorry_i_cant_answer_that)
         assistant.start(page, Microphone.language(context, shell.services.settings), apology, object : VoiceAssistant.Listener {
             override fun onPhase(phase: VoiceAssistant.Phase) {
                 bars.phase = phase

@@ -176,26 +176,26 @@ private class OnboardingView(
 
     private fun make(step: Onboarding.Step): View = when (step) {
         Onboarding.Step.WELCOME -> blueStep(
-            R.string.browser_onboarding_welcome_title,
-            R.string.your_spaces_and_pinned_tabs_now_in_your_pocket_a_few_steps_set_it_up,
-            R.string.browser_onboarding_get_started, hasSkip = true,
+            R.string.oa_browser_onboarding_welcome_title,
+            R.string.oa_your_spaces_and_pinned_tabs_now_in_your_pocket_a_few_steps_set_it_up,
+            R.string.oa_browser_onboarding_get_started, hasSkip = true,
         )
-        Onboarding.Step.TOUR -> paperStep(R.string.made_for_one_hand, null, tour())
-        Onboarding.Step.SEARCH -> paperStep(R.string.search_2, R.string.you_can_change_it_later_in_settings, search())
-        Onboarding.Step.ICON -> paperStep(R.string.pick_an_icon_for_your_home_screen, R.string.you_can_change_it_later_in_settings, icons())
+        Onboarding.Step.TOUR -> paperStep(R.string.oa_made_for_one_hand, null, tour())
+        Onboarding.Step.SEARCH -> paperStep(R.string.oa_search_2, R.string.oa_you_can_change_it_later_in_settings, search())
+        Onboarding.Step.ICON -> paperStep(R.string.oa_pick_an_icon_for_your_home_screen, R.string.oa_you_can_change_it_later_in_settings, icons())
         Onboarding.Step.BLOCKING -> paperStep(
-            R.string.pages_without_the_noise, R.string.openarc_blocks_these_on_every_site_allow_one_back_for_a_site_from_its_me, blocking(),
+            R.string.oa_pages_without_the_noise, R.string.oa_openarc_blocks_these_on_every_site_allow_one_back_for_a_site_from_its_me, blocking(),
         )
         Onboarding.Step.DEFAULT_BROWSER -> paperStep(
-            R.string.browser_onboarding_default_title, R.string.browser_onboarding_default_subtitle, null,
-            R.string.browser_onboarding_set_default, hasNotNow = true,
+            R.string.oa_browser_onboarding_default_title, R.string.oa_browser_onboarding_default_subtitle, null,
+            R.string.oa_browser_onboarding_set_default, hasNotNow = true,
         ) {
             DefaultBrowser.ask(context) { if (steps[index] == Onboarding.Step.DEFAULT_BROWSER) advance() }
         }
         Onboarding.Step.DONE -> blueStep(
-            R.string.browser_onboarding_done_title,
-            R.string.swipe_the_bar_at_the_bottom_to_switch_tabs_or_tap_it_to_search,
-            R.string.browser_onboarding_start, hasSkip = false,
+            R.string.oa_browser_onboarding_done_title,
+            R.string.oa_swipe_the_bar_at_the_bottom_to_switch_tabs_or_tap_it_to_search,
+            R.string.oa_browser_onboarding_start, hasSkip = false,
         )
     }
 
@@ -223,7 +223,7 @@ private class OnboardingView(
             addView(title(title, 40f, Brand.CREAM).centered(), linear().apply { topMargin = dp(28) })
             addView(text(subtitle, 17f, 400, Brand.CREAM).centered(), linear().apply { topMargin = dp(18) })
         }
-        val buttons = listOfNotNull(primary(action, ::advance), if (hasSkip) quiet(R.string.browser_onboarding_skip, Brand.CREAM, ::finish) else null)
+        val buttons = listOfNotNull(primary(action, ::advance), if (hasSkip) quiet(R.string.oa_browser_onboarding_skip, Brand.CREAM, ::finish) else null)
         return BlueField(context).apply {
             isClickable = true
             ViewCompat.setAccessibilityPaneTitle(this, context.getString(title))
@@ -232,7 +232,7 @@ private class OnboardingView(
     }
 
     private fun paperStep(
-        title: Int, subtitle: Int?, body: View?, action: Int = R.string.browser_onboarding_continue, hasNotNow: Boolean = false,
+        title: Int, subtitle: Int?, body: View?, action: Int = R.string.oa_browser_onboarding_continue, hasNotNow: Boolean = false,
         perform: () -> Unit = ::advance,
     ): View {
         val content = context.column {
@@ -241,12 +241,12 @@ private class OnboardingView(
             subtitle?.let { addView(text(it, 17f, 400, Brand.MUTED), linear().apply { topMargin = dp(10) }) }
             body?.let { addView(it, linear().apply { topMargin = dp(28) }) }
         }
-        val buttons = listOfNotNull(primary(action, perform), if (hasNotNow) quiet(R.string.browser_onboarding_not_now, Brand.BLUE, ::advance) else null)
+        val buttons = listOfNotNull(primary(action, perform), if (hasNotNow) quiet(R.string.oa_browser_onboarding_not_now, Brand.BLUE, ::advance) else null)
         return context.column {
             setBackgroundColor(Brand.PAPER)
             isClickable = true
             ViewCompat.setAccessibilityPaneTitle(this, context.getString(title))
-            addView(quiet(R.string.browser_onboarding_skip, Brand.BLUE, ::finish), linear(WRAP, WRAP).apply {
+            addView(quiet(R.string.oa_browser_onboarding_skip, Brand.BLUE, ::finish), linear(WRAP, WRAP).apply {
                 gravity = Gravity.END
                 topMargin = dp(4)
                 marginEnd = dp(8)
@@ -283,10 +283,10 @@ private class OnboardingView(
 
     private fun tour(): View = context.column {
         val cards = listOf(
-            R.string.swipe_the_bar to R.string.sideways_to_step_through_your_tabs_up_to_bring_back_the_last_one,
-            R.string.your_spaces_come_along to R.string.sign_in_with_your_openarc_account_and_your_macs_spaces_and_pinned_tabs_a,
-            R.string.tabs_tidy_themselves to R.string.tabs_you_leave_go_to_archive_after_a_while_ready_to_bring_back,
-            R.string.back_from_anywhere to R.string.swipe_in_from_either_side_of_the_screen_or_press_back,
+            R.string.oa_swipe_the_bar to R.string.oa_sideways_to_step_through_your_tabs_up_to_bring_back_the_last_one,
+            R.string.oa_your_spaces_come_along to R.string.oa_sign_in_with_your_openarc_account_and_your_macs_spaces_and_pinned_tabs_a,
+            R.string.oa_tabs_tidy_themselves to R.string.oa_tabs_you_leave_go_to_archive_after_a_while_ready_to_bring_back,
+            R.string.oa_back_from_anywhere to R.string.oa_swipe_in_from_either_side_of_the_screen_or_press_back,
         )
         cards.forEachIndexed { index, (title, detail) ->
             addView(context.column {
@@ -304,9 +304,9 @@ private class OnboardingView(
         background = rounded(Brand.TILE, dp(14f))
         padding(0, dp(6))
         val settings = shell.services.settings
-        addView(picker(R.string.search_engine, { SearchChoices.engine(context, settings) }) { SearchChoices.engines(context, shell) })
+        addView(picker(R.string.oa_search_engine, { SearchChoices.engine(context, settings) }) { SearchChoices.engines(context, shell) })
         addView(
-            picker(R.string.browser_settings_ai_search_provider, { AiSearch.current(settings).title(context) }) {
+            picker(R.string.oa_browser_settings_ai_search_provider, { AiSearch.current(settings).title(context) }) {
                 SearchChoices.aiProviders(context, shell)
             },
         )
@@ -387,7 +387,7 @@ private class OnboardingView(
                 privacy.setBlocks(kind, it)
             }, linear())
         }
-        addView(quiet(R.string.more_block_lists, Brand.BLUE) { Sheet.show(context, MoreBlockListsScreen(context, shell)) }, linear())
+        addView(quiet(R.string.oa_more_block_lists, Brand.BLUE) { Sheet.show(context, MoreBlockListsScreen(context, shell)) }, linear())
     }
 
     private class SwitchRow(context: Context, title: TextView, isOn: Boolean, onChange: (Boolean) -> Unit) : LinearLayout(context) {

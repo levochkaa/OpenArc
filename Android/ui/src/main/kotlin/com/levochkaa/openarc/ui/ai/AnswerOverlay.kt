@@ -50,7 +50,7 @@ internal abstract class AnswerOverlay(context: Context, title: String) :
 
     /** A light capsule, 112 by 48 dp. */
     protected val closeButton = getContext().symbolButton(
-        "xmark", 17f, getContext().getString(R.string.close), SymbolWeight.BOLD, { Color.BLACK },
+        "xmark", 17f, getContext().getString(R.string.oa_close), SymbolWeight.BOLD, { Color.BLACK },
     ) { close() }.apply { background = rounded(0xD6FFFFFF.toInt(), dp(24f)) }
     protected var edges = WindowEdges()
         private set

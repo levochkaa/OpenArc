@@ -115,7 +115,7 @@ private class MenuOverlay(
     private fun fill() {
         lines.removeAllViews()
         if (stack.size > 1) {
-            lines.addView(line(MenuItem(context.getString(R.string.back), "chevron.backward") {}) {
+            lines.addView(line(MenuItem(context.getString(R.string.oa_back), "chevron.backward") {}) {
                 stack.removeAt(stack.lastIndex)
                 fill()
             })

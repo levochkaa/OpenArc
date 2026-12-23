@@ -43,10 +43,10 @@ class WindowTest {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         AppLanguage.force(activity, "ru")
         val dark = activity.withNight(true)
-        assertEquals(activity.getString(R.string.cancel), dark.getString(R.string.cancel))
+        assertEquals(activity.getString(R.string.oa_cancel), dark.getString(R.string.oa_cancel))
         assertTrue(dark.isNight)
         AppLanguage.force(activity, "de")
-        assertEquals("Abbrechen", dark.getString(R.string.cancel))
+        assertEquals("Abbrechen", dark.getString(R.string.oa_cancel))
         AppLanguage.force(activity, "")
     }
 

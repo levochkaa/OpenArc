@@ -40,28 +40,28 @@ internal class PageMenus(private val window: BrowserWindow) {
         // The address is what tells the person where the link goes.
         add(MenuItem(url, isEnabled = false))
         if (!isWeb(url)) {
-            add(MenuItem(text(R.string.copy_link), "link") { copy(url) })
+            add(MenuItem(text(R.string.oa_copy_link), "link") { copy(url) })
             return
         }
-        add(MenuItem(text(R.string.open_link), "arrow.up.right") { workspace.submit(url) })
-        add(MenuItem(text(R.string.open_in_new_tab), "plus.square.on.square") {
+        add(MenuItem(text(R.string.oa_open_link), "arrow.up.right") { workspace.submit(url) })
+        add(MenuItem(text(R.string.oa_open_in_new_tab), "plus.square.on.square") {
             workspace.openLink(url, inBackground = false, isPrivate)
         })
-        add(MenuItem(text(R.string.open_in_background_tab), "square.on.square") {
+        add(MenuItem(text(R.string.oa_open_in_background_tab), "square.on.square") {
             workspace.openLink(url, inBackground = true, isPrivate)
         })
-        add(MenuItem(text(R.string.copy_link), "link") { copy(url) })
-        add(MenuItem(text(R.string.share_link), "square.and.arrow.up") { window.share(url, null) })
+        add(MenuItem(text(R.string.oa_copy_link), "link") { copy(url) })
+        add(MenuItem(text(R.string.oa_share_link), "square.and.arrow.up") { window.share(url, null) })
     }
 
     private fun MutableList<MenuItem>.addImage(url: String, isPrivate: Boolean) {
         if (isWeb(url)) {
-            add(MenuItem(text(R.string.browser_context_open_image_new_tab), "photo") {
+            add(MenuItem(text(R.string.oa_browser_context_open_image_new_tab), "photo") {
                 workspace.openLink(url, inBackground = false, isPrivate)
             })
-            add(MenuItem(text(R.string.browser_context_copy_image_address), "link") { copy(url) })
+            add(MenuItem(text(R.string.oa_browser_context_copy_image_address), "link") { copy(url) })
         }
-        add(MenuItem(text(R.string.downloads_confirm_download), "square.and.arrow.down") {
+        add(MenuItem(text(R.string.oa_downloads_confirm_download), "square.and.arrow.down") {
             window.services.downloads.start(url, window.tab?.url, null, isPrivate)
         })
     }
@@ -69,7 +69,7 @@ internal class PageMenus(private val window: BrowserWindow) {
     private fun copy(url: String) {
         activity.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, url))
         // Android 13 and up show what was copied themselves.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) window.toast(text(R.string.copied_url), "link")
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) window.toast(text(R.string.oa_copied_url), "link")
     }
 
     /** The system's sheet, for web addresses only. */

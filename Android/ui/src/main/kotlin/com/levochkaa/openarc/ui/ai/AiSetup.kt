@@ -45,7 +45,7 @@ object AiSetup {
         }
         val login = scope.launch {
             try {
-                account.signIn(context.getString(R.string.browser_chat_sign_in_callback_page), anotherAccount) { url ->
+                account.signIn(context.getString(R.string.oa_browser_chat_sign_in_callback_page), anotherAccount) { url ->
                     shell.open(url)
                     tabId = workspace.state.value.selectedTabId
                 }
@@ -66,8 +66,8 @@ object AiSetup {
     internal fun fail(context: Context, shell: Shell, failure: AiFailure) {
         val problem = AiProblem.of(context, failure, AiProviderKind.CHATGPT, shell.services.ai, isPrivate = false)
         Alert(
-            context.activity, context.getString(R.string.couldnt_update_chatgpt_sign_in), problem.text,
-            actions = listOf(AlertAction(context.getString(R.string.ok), AlertAction.Role.CANCEL)),
+            context.activity, context.getString(R.string.oa_couldnt_update_chatgpt_sign_in), problem.text,
+            actions = listOf(AlertAction(context.getString(R.string.oa_ok), AlertAction.Role.CANCEL)),
         ).show()
     }
 }

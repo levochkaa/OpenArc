@@ -47,11 +47,11 @@ internal class WindowDownloads(private val window: BrowserWindow) {
     private fun ask(download: Download, answer: (Boolean) -> Unit) {
         Alert(
             activity,
-            title = activity.getString(R.string.downloads_confirm_title, breakable(download.fileName)),
-            message = download.host?.let { activity.getString(R.string.downloads_confirm_source, it) },
+            title = activity.getString(R.string.oa_downloads_confirm_title, breakable(download.fileName)),
+            message = download.host?.let { activity.getString(R.string.oa_downloads_confirm_source, it) },
             actions = listOf(
-                AlertAction(activity.getString(R.string.cancel), AlertAction.Role.CANCEL) { answer(false) },
-                AlertAction(activity.getString(R.string.downloads_confirm_download), AlertAction.Role.PREFERRED) {
+                AlertAction(activity.getString(R.string.oa_cancel), AlertAction.Role.CANCEL) { answer(false) },
+                AlertAction(activity.getString(R.string.oa_downloads_confirm_download), AlertAction.Role.PREFERRED) {
                     ids = listOf(download.id) + ids
                     answer(true)
                     update()

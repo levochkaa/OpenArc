@@ -34,10 +34,10 @@ internal object Microphone {
 
     private fun explain(context: Context) {
         Alert(
-            context, null, context.getString(R.string.dictation_needs_the_microphone_allow_it_for_openarc_in_settings),
+            context, null, context.getString(R.string.oa_dictation_needs_the_microphone_allow_it_for_openarc_in_settings),
             actions = listOf(
-                AlertAction(context.getString(R.string.browser_action_cancel), AlertAction.Role.CANCEL),
-                AlertAction(context.getString(R.string.browser_share_open_settings), AlertAction.Role.PREFERRED) {
+                AlertAction(context.getString(R.string.oa_browser_action_cancel), AlertAction.Role.CANCEL),
+                AlertAction(context.getString(R.string.oa_browser_share_open_settings), AlertAction.Role.PREFERRED) {
                     val page = Intent(
                         android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null),
                     )

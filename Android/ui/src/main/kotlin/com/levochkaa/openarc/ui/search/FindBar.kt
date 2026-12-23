@@ -68,7 +68,7 @@ class FindBar(context: Context, private val shell: Shell) : FrameLayout(context)
     }.apply {
         background = null
         setPadding(0, 0, 0, 0)
-        hint = context.getString(R.string.find_on_page)
+        hint = context.getString(R.string.oa_find_on_page)
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         isSingleLine = true
         ellipsize = TextUtils.TruncateAt.END
@@ -93,8 +93,8 @@ class FindBar(context: Context, private val shell: Shell) : FrameLayout(context)
             setTextColor(it.secondaryLabel)
         }
     }
-    private val previous = button("chevron.up", R.string.browser_find_bar_previous_match) { next(isForward = false) }
-    private val following = button("chevron.down", R.string.browser_find_bar_next_match) { next(isForward = true) }
+    private val previous = button("chevron.up", R.string.oa_browser_find_bar_previous_match) { next(isForward = false) }
+    private val following = button("chevron.down", R.string.oa_browser_find_bar_next_match) { next(isForward = true) }
     private val content = context.row {
         setPaddingRelative(dp(12), 0, dp(6), 0)
         addView(
@@ -109,7 +109,7 @@ class FindBar(context: Context, private val shell: Shell) : FrameLayout(context)
         )
         addView(previous, linear(dp(44), dp(48)).apply { marginStart = dp(4) })
         addView(following, linear(dp(44), dp(48)))
-        addView(button("xmark", R.string.browser_find_bar_close) { close() }, linear(dp(44), dp(48)))
+        addView(button("xmark", R.string.oa_browser_find_bar_close) { close() }, linear(dp(44), dp(48)))
     }
 
     init {
@@ -178,8 +178,8 @@ class FindBar(context: Context, private val shell: Shell) : FrameLayout(context)
     private fun showCount(current: Int, total: Int) {
         this.total = total
         count.isVisible = field.length() > 0
-        count.text = if (total == 0) context.getString(R.string.browser_find_bar_not_found)
-        else context.getString(R.string.arg_of_arg, current.toString(), total.toString())
+        count.text = if (total == 0) context.getString(R.string.oa_browser_find_bar_not_found)
+        else context.getString(R.string.oa_arg_of_arg, current.toString(), total.toString())
         for (button in listOf(previous, following)) {
             button.isEnabled = total > 0
             button.alpha = if (total > 0) 1f else 0.35f

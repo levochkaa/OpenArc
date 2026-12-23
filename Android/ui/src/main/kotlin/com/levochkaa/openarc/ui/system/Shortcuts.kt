@@ -22,9 +22,9 @@ object Shortcuts {
     private class Shortcut(val link: AppLink, val title: Int, val symbol: String)
 
     private val all = listOf(
-        Shortcut(AppLink.SEARCH, R.string.search_2, "magnifyingglass"),
-        Shortcut(AppLink.VOICE_SEARCH, R.string.voice_search, "mic.fill"),
-        Shortcut(AppLink.APP_ICON, R.string.change_app_icon, "app.badge.fill"),
+        Shortcut(AppLink.SEARCH, R.string.oa_search_2, "magnifyingglass"),
+        Shortcut(AppLink.VOICE_SEARCH, R.string.oa_voice_search, "mic.fill"),
+        Shortcut(AppLink.APP_ICON, R.string.oa_change_app_icon, "app.badge.fill"),
     )
 
     /**

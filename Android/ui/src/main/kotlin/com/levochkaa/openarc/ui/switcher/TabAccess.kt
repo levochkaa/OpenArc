@@ -41,11 +41,11 @@ internal class TabAccess(private val switcher: TabSwitcher) : ExploreByTouchHelp
         val context = switcher.context
         node.className = Button::class.java.name
         node.contentDescription =
-            if (card.entry.isPrivate) context.getString(R.string.arg_incognito, card.entry.title) else card.entry.title
+            if (card.entry.isPrivate) context.getString(R.string.oa_arg_incognito, card.entry.title) else card.entry.title
         node.isFocusable = true
         node.addAction(AccessibilityActionCompat.ACTION_CLICK)
         node.addAction(AccessibilityActionCompat.ACTION_LONG_CLICK)
-        node.addAction(AccessibilityActionCompat(R.id.tab_close, context.getString(R.string.close_tab)))
+        node.addAction(AccessibilityActionCompat(R.id.tab_close, context.getString(R.string.oa_close_tab)))
         switcher.bounds(card, bounds)
         @Suppress("DEPRECATION") // The helper asks for them in the parent.
         node.setBoundsInParent(bounds)

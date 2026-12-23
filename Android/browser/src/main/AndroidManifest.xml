@@ -189,7 +189,7 @@
         <receiver
             android:name="com.levochkaa.openarc.ui.system.SearchWidget"
             android:exported="false"
-            android:label="@string/search_2">
+            android:label="@string/oa_search_2">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

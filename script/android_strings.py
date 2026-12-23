@@ -30,8 +30,9 @@ PAIR = re.compile(r'^\s*(?:"((?:[^"\\]|\\.)*)"|(\w+))\s*=\s*"((?:[^"\\]|\\.)*)"\
 COMMENT = re.compile(r"/\*.*?\*/", re.S)
 ARGUMENT = re.compile(r"%(?:(\d+)\$)?(@|(?:l|ll)?[du]|\.\d+f|f|s)")
 USE = re.compile(r"R\.string\.(\w+)|@string/(\w+)")
-# Resource folders Android reads for languages whose code it changed.
-FOLDERS = {"he": "iw", "id": "in", "zh-Hans": "b+zh+Hans", "zh-Hant": "b+zh+Hant"}
+# Resource folders for languages whose code Android changed, and for scripts, whose own folders (b+zh+Hans) Chromium's
+# build cannot name.
+FOLDERS = {"he": "iw", "id": "in", "zh-Hans": "zh-rCN", "zh-Hant": "zh-rTW"}
 
 
 def unescape(text):
@@ -60,7 +61,10 @@ def slug(key):
 
 
 def tables():
-    """name -> (English key, {language: text}); the first table with a key wins."""
+    """name -> (English key, {language: text}); the first table with a key wins.
+
+    Every name starts with oa_: the APK has Chrome's strings too, and many would share a name with other words.
+    """
     found = {}
     names = {}
     everything = languages()
@@ -75,7 +79,7 @@ def tables():
     for key, texts in own.items():
         found.setdefault(key, {"en": key, **texts})
     for key in found:
-        name = slug(key)
+        name = "oa_" + slug(key)
         base, number = name, 2
         while name in names:
             name, number = f"{base}_{number}", number + 1
@@ -128,6 +132,7 @@ def write(out):
     if missing:
         sys.exit("error: no such string: " + ", ".join(missing) + "\n(find one with script/android_strings.py find TEXT, "
                  "or add it to Android/strings/android.json)")
+    written = set()
     for language in languages():
         folder = "values" if language == "en" else "values-" + FOLDERS.get(
             language, re.sub(r"^(\w+)-(\w\w)$", r"\1-r\2", language))
@@ -144,6 +149,10 @@ def write(out):
         contents = "\n".join(lines)
         if not path.exists() or path.read_text() != contents:
             path.write_text(contents)
+        written.add(path)
+    for old in set(out.glob("values*/strings.xml")) - written:
+        old.unlink()
+        old.parent.rmdir()
 
 
 def check():

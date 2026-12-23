@@ -19,11 +19,11 @@ import java.util.Locale
 class AppLanguageScreen(context: Context, private val shell: Shell) : SettingsList(context) {
     private val language = shell.services.settings.appLanguage
 
-    override val title get() = context.getString(R.string.browser_settings_app_language)
+    override val title get() = context.getString(R.string.oa_browser_settings_app_language)
 
-    override val searchHint get() = context.getString(R.string.browser_settings_search)
+    override val searchHint get() = context.getString(R.string.oa_browser_settings_search)
 
-    override val emptyText get() = context.getString(R.string.browser_find_bar_not_found)
+    override val emptyText get() = context.getString(R.string.oa_browser_find_bar_not_found)
 
     override fun ListBuilder.build() {
         section {
@@ -55,9 +55,9 @@ class LanguagePicker(
 ) : SettingsList(context) {
     override val title get() = context.getString(name)
 
-    override val searchHint get() = context.getString(R.string.browser_settings_search)
+    override val searchHint get() = context.getString(R.string.oa_browser_settings_search)
 
-    override val emptyText get() = context.getString(R.string.browser_find_bar_not_found)
+    override val emptyText get() = context.getString(R.string.oa_browser_find_bar_not_found)
 
     override fun ListBuilder.build() {
         section {
@@ -82,16 +82,16 @@ class VoiceSearchScreen(context: Context, shell: Shell) : SettingsList(context) 
     private val languages = shell.services.settings.voiceLanguages
     private val chosen = shell.services.settings.voiceLanguage
 
-    override val title get() = context.getString(R.string.voice_search)
+    override val title get() = context.getString(R.string.oa_voice_search)
 
     override fun ListBuilder.build() {
         section(
-            header = context.getString(R.string.voice_search),
-            footer = context.getString(R.string.voice_search_listens_in_the_checked_language_keyboard_language_follows_t),
+            header = context.getString(R.string.oa_voice_search),
+            footer = context.getString(R.string.oa_voice_search_listens_in_the_checked_language_keyboard_language_follows_t),
         ) {
-            add(row("", context.getString(R.string.keyboard_language), null))
+            add(row("", context.getString(R.string.oa_keyboard_language), null))
             for (tag in languages.value) add(row(tag, context.languageName(tag), nativeName(tag)))
-            add(ListRow.Item("add", context.getString(R.string.add_language), role = ListRow.Role.ACTION) { pick() })
+            add(ListRow.Item("add", context.getString(R.string.oa_add_language), role = ListRow.Role.ACTION) { pick() })
         }
     }
 
@@ -99,7 +99,7 @@ class VoiceSearchScreen(context: Context, shell: Shell) : SettingsList(context) 
         "language.$tag", name, native.takeIf { it != name },
         accessory = if (tag == chosen.value) ListRow.Accessory.CHECK else ListRow.Accessory.NONE,
         swipe = if (tag.isEmpty()) emptyList() else listOf(
-            SwipeAction(context.getString(R.string.remove), "trash", isDestructive = true) {
+            SwipeAction(context.getString(R.string.oa_remove), "trash", isDestructive = true) {
                 languages.value -= tag
                 if (chosen.value == tag) chosen.value = ""
                 reload()
@@ -112,7 +112,7 @@ class VoiceSearchScreen(context: Context, shell: Shell) : SettingsList(context) 
 
     private fun pick() = SpeechLanguages.read(context) { all ->
         push(
-            LanguagePicker(context, R.string.add_language_2, all - languages.value.toSet()) {
+            LanguagePicker(context, R.string.oa_add_language_2, all - languages.value.toSet()) {
                 languages.value += it
                 chosen.value = it
             },

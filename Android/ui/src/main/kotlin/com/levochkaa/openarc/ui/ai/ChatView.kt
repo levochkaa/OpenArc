@@ -131,7 +131,7 @@ class ChatView(
         val turn = state.turns.lastOrNull()
         if (wasAnswering && !state.isAnswering && turn != null) {
             announcer.say(turn.failure?.let { problem(it).text } ?: ChatRows.spoken(rows))
-            if (!state.isSaved) shell.toast(context.getString(R.string.tabs_could_not_be_saved_try_again))
+            if (!state.isSaved) shell.toast(context.getString(R.string.oa_tabs_could_not_be_saved_try_again))
         }
         wasAnswering = state.isAnswering
     }
@@ -335,11 +335,11 @@ class ChatView(
 
             private fun bind(cell: NoteCell, row: ChatRow.Note, isLast: Boolean) {
                 val failure = row.failure
-                if (failure == null) return cell.bind(context.getString(R.string.browser_chat_stopped), null) {}
+                if (failure == null) return cell.bind(context.getString(R.string.oa_browser_chat_stopped), null) {}
                 val problem = problem(failure)
                 val step = when (problem.step) {
-                    AiProblem.Step.SIGN_IN -> context.getString(R.string.sign_in)
-                    AiProblem.Step.SET_UP -> context.getString(R.string.choose_a_model)
+                    AiProblem.Step.SIGN_IN -> context.getString(R.string.oa_sign_in)
+                    AiProblem.Step.SET_UP -> context.getString(R.string.oa_choose_a_model)
                     // Retry stands under the answer.
                     else -> null
                 }

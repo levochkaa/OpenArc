@@ -40,22 +40,22 @@ internal class ExtensionActionsScreen(
     private val onPick: (EngineExtensionAction) -> Unit,
     private val onManage: () -> Unit,
 ) : ListScreen(context) {
-    override val title get() = context.getString(R.string.extensions)
+    override val title get() = context.getString(R.string.oa_extensions)
 
     override fun ListBuilder.build() {
         val actions = pageId?.let(extensions::actions).orEmpty()
         val isEmpty = extensions.installed.value.isEmpty()
         section(
             "actions",
-            footer = context.getString(R.string.open_an_extensions_page_in_the_chrome_web_store_and_tap_add_to_openarc).takeIf { isEmpty },
+            footer = context.getString(R.string.oa_open_an_extensions_page_in_the_chrome_web_store_and_tap_add_to_openarc).takeIf { isEmpty },
         ) {
-            if (isEmpty) add(ListRow.Item("none", context.getString(R.string.no_extensions), isEnabled = false))
+            if (isEmpty) add(ListRow.Item("none", context.getString(R.string.oa_no_extensions), isEnabled = false))
             for (action in actions) add(ListRow.Custom("action.${action.extensionId}") { button(it, action) })
         }
         section("manage") {
             add(
                 ListRow.Item(
-                    "manage", context.getString(R.string.manage_extensions), symbol = "gearshape", accessory = ListRow.Accessory.CHEVRON,
+                    "manage", context.getString(R.string.oa_manage_extensions), symbol = "gearshape", accessory = ListRow.Accessory.CHEVRON,
                 ) { onManage() },
             )
         }

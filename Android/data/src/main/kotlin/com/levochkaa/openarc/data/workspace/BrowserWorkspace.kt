@@ -189,7 +189,7 @@ class BrowserWorkspace internal constructor(
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
-            restoreError = text(R.string.tabs_could_not_be_loaded_try_again)
+            restoreError = text(R.string.oa_tabs_could_not_be_loaded_try_again)
         } finally {
             isRestoring = false
             publish()
@@ -248,7 +248,7 @@ class BrowserWorkspace internal constructor(
     private fun newTab(id: String, url: String, isPrivate: Boolean = false): Tab {
         val isKnown = TabAddress.isLoadable(url) || TabAddress.isChat(url)
         val error = if (isKnown) null else {
-            PageError(PageError.Kind.OTHER, text(R.string.this_address_is_unavailable_on_this_device))
+            PageError(PageError.Kind.OTHER, text(R.string.oa_this_address_is_unavailable_on_this_device))
         }
         return Tab(id, ProfileDocument.newId(), url, "", PageState(url = url, error = error), isPrivate)
     }
@@ -381,7 +381,7 @@ class BrowserWorkspace internal constructor(
             sidebar = spaces?.sidebar ?: Sidebar(),
             canEdit = canEdit, navigationError = navigationError,
             sessionError = restoreError ?: document?.takeIf { it.hasUncommittedWrites }?.let {
-                text(if (it.canEdit) R.string.tabs_could_not_be_saved_try_again else R.string.changes_could_not_be_saved)
+                text(if (it.canEdit) R.string.oa_tabs_could_not_be_saved_try_again else R.string.oa_changes_could_not_be_saved)
             },
             canManageArchive = canEdit && document?.canManageArchive == true,
             archiveRevision = document?.archiveRevision ?: 0, archiveError = document?.archiveError,
@@ -427,7 +427,7 @@ class BrowserWorkspace internal constructor(
     override fun submit(input: String) {
         if (!canEdit) return
         val url = resolver.resolve(input)?.url
-            ?: return fail(R.string.this_address_cannot_be_opened_in_this_browser_use_an_http_or_https_addre)
+            ?: return fail(R.string.oa_this_address_cannot_be_opened_in_this_browser_use_an_http_or_https_addre)
         load(url)
     }
 
@@ -459,7 +459,7 @@ class BrowserWorkspace internal constructor(
     override fun submitInNewTab(input: String, isPrivate: Boolean) {
         if (!canEdit) return
         val url = resolver.resolve(input)?.url
-            ?: return fail(R.string.this_address_cannot_be_opened_in_this_browser_use_an_http_or_https_addre)
+            ?: return fail(R.string.oa_this_address_cannot_be_opened_in_this_browser_use_an_http_or_https_addre)
         if (selected.let { it != null && it.tab.isBlank && it.tab.isPrivate == isPrivate }) return load(url)
         if (isPrivate) openPrivateTab(url) else openTab(url)
     }
@@ -554,7 +554,7 @@ class BrowserWorkspace internal constructor(
         if (!canEdit || tab == null) return
         val chatId = tab.chatId
         when {
-            chatId != null -> copyChat(chatId)?.let(::openChat) ?: fail(R.string.tabs_could_not_be_saved_try_again)
+            chatId != null -> copyChat(chatId)?.let(::openChat) ?: fail(R.string.oa_tabs_could_not_be_saved_try_again)
             !TabAddress.isLoadable(tab.url) -> Unit
             tab.isPrivate -> openPrivateTab(tab.url)
             else -> openTab(tab.url)
@@ -755,7 +755,7 @@ class BrowserWorkspace internal constructor(
         val page = document?.page(id)
         if (!canEdit || page == null) return
         if (!TabAddress.isLoadable(page.urlString) && !TabAddress.isChat(page.urlString)) {
-            return fail(R.string.this_address_is_unavailable_on_this_device)
+            return fail(R.string.oa_this_address_is_unavailable_on_this_device)
         }
         val open = entries.firstOrNull { !it.tab.isPrivate && it.tab.url == page.urlString }
         if (open != null) select(open.id) else openTab(page.urlString, document.pageTitle(page))
@@ -823,15 +823,15 @@ class BrowserWorkspace internal constructor(
 
     override fun searchCandidates(): List<SearchCandidate> {
         val document = document ?: return emptyList()
-        val tab = text(R.string.tab)
+        val tab = text(R.string.oa_tab)
         val open = state.value.switcherTabs.reversed().filter { !it.isPrivate }.sortedByDescending { it.id == selectedTabId }
             .map { SearchCandidate(it.id, it.title, it.url, tab) }
         val listed = open.mapTo(HashSet()) { it.url }
         val spaceTitles = state.value.spaces.associate { it.id to it.title }
         val pinned = document.snapshot.tabs.filter { it.placement != CoreTabPlacement.TEMPORARY && it.urlString !in listed }
             .mapNotNull { page ->
-                val place = text(if (page.placement == CoreTabPlacement.APP) R.string.favorites else R.string.pinned)
-                val location = spaceTitles[page.spaceId]?.let { text(R.string.arg_in_arg, place, it) } ?: place
+                val place = text(if (page.placement == CoreTabPlacement.APP) R.string.oa_favorites else R.string.oa_pinned)
+                val location = spaceTitles[page.spaceId]?.let { text(R.string.oa_arg_in_arg, place, it) } ?: place
                 page.id?.let { SearchCandidate(it, document.pageTitle(page), page.urlString, location) }
             }
         return (open + pinned).filter { it.url != Tab.BLANK_URL && it.url !in removedSuggestions }
@@ -841,7 +841,7 @@ class BrowserWorkspace internal constructor(
         val document = document
         if (document == null || query.isBlank() || limit <= 0) return emptyList()
         val open = entries.mapTo(HashSet()) { it.tab.url }
-        val location = text(R.string.archive)
+        val location = text(R.string.oa_archive)
         return try {
             document.loadArchive(query, null, ProfileDocument.ARCHIVE_PAGE).entries
                 .filter { it.group == null && it.tab.urlString !in open && it.tab.urlString !in removedSuggestions }
@@ -866,7 +866,7 @@ class BrowserWorkspace internal constructor(
     override fun archivePage(query: String, cursor: String?): ArchivePage = runBlocking { loadArchive(query, cursor) }
 
     override suspend fun loadArchive(query: String, cursor: String?): ArchivePage {
-        val document = document ?: throw ArchiveException(text(R.string.the_archive_could_not_be_loaded_try_again), true)
+        val document = document ?: throw ArchiveException(text(R.string.oa_the_archive_could_not_be_loaded_try_again), true)
         val before = cursor?.let {
             val (date, id) = it.split('|', limit = 2)
             CoreTabArchiveCursor(date.toDouble(), id)
@@ -905,7 +905,7 @@ class BrowserWorkspace internal constructor(
     override suspend fun clearArchive(): Boolean = clearArchive(archiveBoundary())
 
     override suspend fun archiveBoundary(): Long = document?.archiveBoundary()
-        ?: throw ArchiveException(text(R.string.the_archive_could_not_be_changed_try_again), canRetry = true)
+        ?: throw ArchiveException(text(R.string.oa_the_archive_could_not_be_changed_try_again), canRetry = true)
 
     override suspend fun clearArchive(boundary: Long): Boolean = canEdit && document?.clearArchive(boundary) == true
 

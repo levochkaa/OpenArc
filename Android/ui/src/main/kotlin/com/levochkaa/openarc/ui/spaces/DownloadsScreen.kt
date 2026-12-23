@@ -60,20 +60,20 @@ class DownloadsScreen(context: Context, private val shell: Shell) : ListScreen(c
     /** What went wrong with one file, until the list changes. */
     private var fileProblem: String? = null
 
-    override val title get() = context.getString(R.string.downloads)
+    override val title get() = context.getString(R.string.oa_downloads)
 
     override val actions
         get() = listOf(
             BarAction(
-                context.getString(R.string.clear_completed), "trash", isEnabled = downloads.completedIds.isNotEmpty(), onClick = { askToClear() },
+                context.getString(R.string.oa_clear_completed), "trash", isEnabled = downloads.completedIds.isNotEmpty(), onClick = { askToClear() },
             ),
         )
 
     override val emptyText: CharSequence?
         get() = when {
-            isLoading -> context.getString(R.string.loading_downloads)
+            isLoading -> context.getString(R.string.oa_loading_downloads)
             downloads.error.value != null -> null
-            else -> context.getString(R.string.no_downloads) + "\n" + context.getString(R.string.files_you_download_appear_here)
+            else -> context.getString(R.string.oa_no_downloads) + "\n" + context.getString(R.string.oa_files_you_download_appear_here)
         }
 
     override fun createView(): View = super.createView().apply {
@@ -107,7 +107,7 @@ class DownloadsScreen(context: Context, private val shell: Shell) : ListScreen(c
         problem(context, listProblem ?: fileProblem?.let { Problem(it) }, isEnabled = !isRetrying)
         section("files") {
             for (entry in downloads.entries.value) {
-                val delete = SwipeAction(context.getString(R.string.delete), "trash", isDestructive = true) { askToDelete(entry.id) }
+                val delete = SwipeAction(context.getString(R.string.oa_delete), "trash", isDestructive = true) { askToDelete(entry.id) }
                 add(ListRow.Custom(entry.id, swipe = if (downloads.canRemove(entry.id)) listOf(delete) else emptyList()) { rowView(entry.id) })
             }
         }
@@ -140,13 +140,13 @@ class DownloadsScreen(context: Context, private val shell: Shell) : ListScreen(c
         val entry = entry(id) ?: return
         if (!downloads.canRemove(id)) return
         val file = if (entry.status != Status.COMPLETED) emptyList() else listOf(
-            MenuItem(context.getString(R.string.open), "arrow.up.right") { open(id) },
-            MenuItem(context.getString(R.string.share), "square.and.arrow.up") { share(entry) },
+            MenuItem(context.getString(R.string.oa_open), "arrow.up.right") { open(id) },
+            MenuItem(context.getString(R.string.oa_share), "square.and.arrow.up") { share(entry) },
         )
-        val remove = MenuItem(context.getString(R.string.browser_downloads_remove_from_list), "minus.circle") {
+        val remove = MenuItem(context.getString(R.string.oa_browser_downloads_remove_from_list), "minus.circle") {
             scope.launch { downloads.remove(id, deletingFile = false) }
         }
-        val delete = MenuItem(context.getString(R.string.delete), "trash", isDestructive = true) { askToDelete(id) }
+        val delete = MenuItem(context.getString(R.string.oa_delete), "trash", isDestructive = true) { askToDelete(id) }
         Haptics.medium(anchor)
         Menus.show(anchor, file + remove + if (entry.status == Status.COMPLETED) listOf(delete) else emptyList())
     }
@@ -168,7 +168,7 @@ class DownloadsScreen(context: Context, private val shell: Shell) : ListScreen(c
             context.activity.startActivity(intent)
             null
         } catch (_: ActivityNotFoundException) {
-            context.getString(R.string.no_app_on_this_device_can_open_the_file)
+            context.getString(R.string.oa_no_app_on_this_device_can_open_the_file)
         }
         reload()
     }
@@ -177,14 +177,14 @@ class DownloadsScreen(context: Context, private val shell: Shell) : ListScreen(c
         val entry = entry(id) ?: return
         // One without a file only leaves the list.
         if (entry.uri == null) return delete(id)
-        ask(context.getString(R.string.delete_download), breakable(entry.fileName), context.getString(R.string.delete)) { delete(id) }
+        ask(context.getString(R.string.oa_delete_download), breakable(entry.fileName), context.getString(R.string.oa_delete)) { delete(id) }
     }
 
     private fun delete(id: String) {
         scope.launch {
             val isDeleted = downloads.remove(id, deletingFile = true)
             if (isDeleted || downloads.error.value != null) return@launch
-            fileProblem = context.getString(R.string.this_download_can_no_longer_be_deleted)
+            fileProblem = context.getString(R.string.oa_this_download_can_no_longer_be_deleted)
             reload()
         }
     }
@@ -192,7 +192,7 @@ class DownloadsScreen(context: Context, private val shell: Shell) : ListScreen(c
     private fun askToClear() {
         // Files that finish while the question waits stay.
         val ids = downloads.completedIds
-        ask(context.getString(R.string.clear_completed_downloads), null, context.getString(R.string.clear_completed_2)) {
+        ask(context.getString(R.string.oa_clear_completed_downloads), null, context.getString(R.string.oa_clear_completed_2)) {
             scope.launch { downloads.clear(ids) }
         }
     }
@@ -202,7 +202,7 @@ class DownloadsScreen(context: Context, private val shell: Shell) : ListScreen(c
             context, title, message,
             actions = listOf(
                 AlertAction(action, AlertAction.Role.DESTRUCTIVE) { onConfirm() },
-                AlertAction(context.getString(R.string.cancel), AlertAction.Role.CANCEL),
+                AlertAction(context.getString(R.string.oa_cancel), AlertAction.Role.CANCEL),
             ),
         ).show()
     }
@@ -232,7 +232,7 @@ private class DownloadRow(
         }
     }
     private val pause = context.symbolButton("pause.fill", 17f, "", color = { it.blue }) { onPause() }
-    private val cancel = context.symbolButton("xmark.circle.fill", 20f, context.getString(R.string.cancel), color = { it.secondaryLabel }) {
+    private val cancel = context.symbolButton("xmark.circle.fill", 20f, context.getString(R.string.oa_cancel), color = { it.secondaryLabel }) {
         onCancel()
     }
     private var shown: Status? = null
@@ -287,16 +287,16 @@ private class DownloadRow(
         val isPaused = entry.status == Status.PAUSED
         if (isRunning && shown != entry.status) {
             pause.setImageDrawable(Symbols.drawable(context, if (isPaused) "play.fill" else "pause.fill", 17f, SymbolWeight.MEDIUM))
-            pause.contentDescription = context.getString(if (isPaused) R.string.resume else R.string.browser_mini_player_pause)
+            pause.contentDescription = context.getString(if (isPaused) R.string.oa_resume else R.string.oa_browser_mini_player_pause)
         }
         val isFailed = entry.status == Status.FAILED
         status.setTextColor(if (isFailed) palette.red else palette.secondaryLabel)
         status.text = when (entry.status) {
             Status.DOWNLOADING, Status.PAUSED -> DownloadService.amount(context, entry)
-            Status.SAVING -> context.getString(R.string.saving)
+            Status.SAVING -> context.getString(R.string.oa_saving)
             Status.COMPLETED -> listOfNotNull(Formatter.formatShortFileSize(context, entry.receivedBytes), entry.host).joinToString(" · ")
-            Status.CANCELLED -> context.getString(R.string.cancelled)
-            Status.FAILED -> entry.error ?: context.getString(R.string.failed)
+            Status.CANCELLED -> context.getString(R.string.oa_cancelled)
+            Status.FAILED -> entry.error ?: context.getString(R.string.oa_failed)
         }
         isClickable = entry.status == Status.COMPLETED
         shown = entry.status

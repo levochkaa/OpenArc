@@ -19,14 +19,14 @@ internal enum class Tip(
     val symbol: String?,
     val target: Target,
 ) {
-    SWITCH(R.string.swipe_the_bar_to_switch_tabs, R.string.swipe_the_arg_sideways_for_your_last_tab, "plus", Target.NEW_TAB),
-    SEARCH(R.string.search_from_anywhere, R.string.swipe_up_on_the_bar_or_tap_the_arg, "plus", Target.NEW_TAB),
-    PIN(R.string.pin_your_favorite_sites_for_quick_access, R.string.tap_the_arg_to_create_a_shortcut, "pin", Target.MORE),
-    VOICE(R.string.ask_about_the_page_out_loud, R.string.hold_the_arg_and_speak, "plus", Target.NEW_TAB),
+    SWITCH(R.string.oa_swipe_the_bar_to_switch_tabs, R.string.oa_swipe_the_arg_sideways_for_your_last_tab, "plus", Target.NEW_TAB),
+    SEARCH(R.string.oa_search_from_anywhere, R.string.oa_swipe_up_on_the_bar_or_tap_the_arg, "plus", Target.NEW_TAB),
+    PIN(R.string.oa_pin_your_favorite_sites_for_quick_access, R.string.oa_tap_the_arg_to_create_a_shortcut, "pin", Target.MORE),
+    VOICE(R.string.oa_ask_about_the_page_out_loud, R.string.oa_hold_the_arg_and_speak, "plus", Target.NEW_TAB),
 
     /** The system's Back does what a swipe from the page's edge does elsewhere. */
-    BACK(R.string.back_from_anywhere, R.string.swipe_in_from_either_side_of_the_screen_or_press_back, null, Target.EDGE),
-    SPACES(R.string.switch_between_your_spaces, R.string.hold_the_arg_to_see_every_space, "square.on.square", Target.TAB_STACK),
+    BACK(R.string.oa_back_from_anywhere, R.string.oa_swipe_in_from_either_side_of_the_screen_or_press_back, null, Target.EDGE),
+    SPACES(R.string.oa_switch_between_your_spaces, R.string.oa_hold_the_arg_to_see_every_space, "square.on.square", Target.TAB_STACK),
     ;
 
     /** What gets the ring and the glow; the window's edge has only the glow. */

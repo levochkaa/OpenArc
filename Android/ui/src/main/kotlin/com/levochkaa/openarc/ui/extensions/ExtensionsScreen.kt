@@ -18,15 +18,15 @@ class ExtensionsScreen(context: Context, private val shell: Shell, private val e
     private val installer = ExtensionInstaller(context, extensions)
     private var isChecking = false
 
-    override val title get() = context.getString(R.string.extensions)
+    override val title get() = context.getString(R.string.oa_extensions)
 
     override val changes get() = listOf(extensions.installed)
 
     override fun ListBuilder.build() {
         val installed = extensions.installed.value.sortedBy { it.name.lowercase() }
-        section("installed", context.getString(R.string.installed)) {
+        section("installed", context.getString(R.string.oa_installed)) {
             if (installed.isEmpty()) {
-                add(ListRow.Item("none", context.getString(R.string.no_extensions), isEnabled = false))
+                add(ListRow.Item("none", context.getString(R.string.oa_no_extensions), isEnabled = false))
             }
             for (extension in installed) {
                 add(
@@ -40,24 +40,24 @@ class ExtensionsScreen(context: Context, private val shell: Shell, private val e
             }
         }
         section(
-            "get", context.getString(R.string.get_extensions),
-            context.getString(R.string.open_an_extensions_page_in_the_chrome_web_store_and_tap_add_to_openarc),
+            "get", context.getString(R.string.oa_get_extensions),
+            context.getString(R.string.oa_open_an_extensions_page_in_the_chrome_web_store_and_tap_add_to_openarc),
         ) {
-            add(ListRow.Item("store", context.getString(R.string.chrome_web_store), symbol = "bag", accessory = ListRow.Accessory.CHEVRON) {
+            add(ListRow.Item("store", context.getString(R.string.oa_chrome_web_store), symbol = "bag", accessory = ListRow.Accessory.CHEVRON) {
                 shell.open(STORE_URL)
             })
             add(
                 ListRow.Item(
-                    "file", context.getString(R.string.browser_extensions_add), ".crx, .zip", symbol = "folder",
+                    "file", context.getString(R.string.oa_browser_extensions_add), ".crx, .zip", symbol = "folder",
                     accessory = ListRow.Accessory.CHEVRON,
                 ) { installer.pickFile() },
             )
         }
-        section("updates", footer = context.getString(R.string.extensions_also_update_about_once_a_day_when_openarc_opens)) {
+        section("updates", footer = context.getString(R.string.oa_extensions_also_update_about_once_a_day_when_openarc_opens)) {
             add(
                 ListRow.Item(
                     "update",
-                    context.getString(if (isChecking) R.string.checking_for_updates else R.string.check_for_updates),
+                    context.getString(if (isChecking) R.string.oa_checking_for_updates else R.string.oa_check_for_updates),
                     role = ListRow.Role.ACTION, isEnabled = !isChecking && installed.isNotEmpty(),
                 ) { check() },
             )
@@ -74,9 +74,9 @@ class ExtensionsScreen(context: Context, private val shell: Shell, private val e
             if (!view.isAttachedToWindow) return@check
             Alert(
                 context,
-                if (count == 0) context.getString(R.string.extensions_are_up_to_date)
-                else context.getString(R.string.updated_num_extensions, count),
-                actions = listOf(AlertAction(context.getString(R.string.ok), AlertAction.Role.CANCEL)),
+                if (count == 0) context.getString(R.string.oa_extensions_are_up_to_date)
+                else context.getString(R.string.oa_updated_num_extensions, count),
+                actions = listOf(AlertAction(context.getString(R.string.oa_ok), AlertAction.Role.CANCEL)),
             ).show()
         }
     }
@@ -86,8 +86,8 @@ class ExtensionsScreen(context: Context, private val shell: Shell, private val e
 private fun Context.state(extension: EngineExtension): String = listOfNotNull(
     extension.version.ifEmpty { null },
     when {
-        extension.error != null -> getString(R.string.failed_to_load)
-        !extension.isEnabled -> getString(R.string.off)
+        extension.error != null -> getString(R.string.oa_failed_to_load)
+        !extension.isEnabled -> getString(R.string.oa_off)
         else -> null
     },
 ).joinToString(" · ")
@@ -119,50 +119,50 @@ class ExtensionScreen(
         }
         val extension = extension ?: return
         section("info", footer = extension.description.ifEmpty { null }) {
-            add(ListRow.Switch("enabled", context.getString(R.string.enabled), extension.isEnabled) { extensions.setEnabled(id, it) })
-            add(ListRow.Item("version", context.getString(R.string.version), value = extension.version))
+            add(ListRow.Switch("enabled", context.getString(R.string.oa_enabled), extension.isEnabled) { extensions.setEnabled(id, it) })
+            add(ListRow.Item("version", context.getString(R.string.oa_version), value = extension.version))
             extension.error?.let { add(ListRow.Item("error", it, role = ListRow.Role.DESTRUCTIVE)) }
         }
         extension.sites?.let { sites ->
             section(
-                "sites", context.getString(R.string.site_access),
-                context.getString(R.string.content_scripts_and_blocking_run_only_on_the_sites_the_extension_may_acc),
+                "sites", context.getString(R.string.oa_site_access),
+                context.getString(R.string.oa_content_scripts_and_blocking_run_only_on_the_sites_the_extension_may_acc),
             ) {
-                add(choice("all", R.string.all_requested_sites, !sites.isLimited) { extensions.setSitesLimited(id, false) })
-                add(choice("selected", R.string.only_selected_sites, sites.isLimited) { extensions.setSitesLimited(id, true) })
+                add(choice("all", R.string.oa_all_requested_sites, !sites.isLimited) { extensions.setSitesLimited(id, false) })
+                add(choice("selected", R.string.oa_only_selected_sites, sites.isLimited) { extensions.setSitesLimited(id, true) })
                 if (!sites.isLimited) return@section
                 for (host in sites.hosts.sorted()) {
                     add(
                         ListRow.Item(
                             "site.$host", host, symbol = "globe",
-                            swipe = listOf(SwipeAction(context.getString(R.string.remove), "trash", isDestructive = true) {
+                            swipe = listOf(SwipeAction(context.getString(R.string.oa_remove), "trash", isDestructive = true) {
                                 extensions.setSiteAllowed(id, host, false)
                             }),
                         ),
                     )
                 }
-                add(ListRow.Item("add", context.getString(R.string.add_site), role = ListRow.Role.ACTION) { addSite() })
+                add(ListRow.Item("add", context.getString(R.string.oa_add_site), role = ListRow.Role.ACTION) { addSite() })
             }
         }
         section(
             "private",
-            footer = context.getString(R.string.private_pages_keep_no_history_or_website_data_an_extension_allowed_there),
+            footer = context.getString(R.string.oa_private_pages_keep_no_history_or_website_data_an_extension_allowed_there),
         ) {
             add(
-                ListRow.Switch("private", context.getString(R.string.allow_in_private_browsing), extension.isAllowedInPrivate) {
+                ListRow.Switch("private", context.getString(R.string.oa_allow_in_private_browsing), extension.isAllowedInPrivate) {
                     extensions.setAllowedInPrivate(id, it)
                 },
             )
         }
         if (extension.hasOptions) {
             section("options") {
-                add(ListRow.Item("options", context.getString(R.string.extension_options), accessory = ListRow.Accessory.EXTERNAL) {
+                add(ListRow.Item("options", context.getString(R.string.oa_extension_options), accessory = ListRow.Accessory.EXTERNAL) {
                     extensions.optionsUrl(id)?.let(shell::open)
                 })
             }
         }
         section("remove") {
-            add(ListRow.Item("remove", context.getString(R.string.remove_extension), role = ListRow.Role.DESTRUCTIVE) { confirmRemove() })
+            add(ListRow.Item("remove", context.getString(R.string.oa_remove_extension), role = ListRow.Role.DESTRUCTIVE) { confirmRemove() })
         }
     }
 
@@ -172,12 +172,12 @@ class ExtensionScreen(
 
     private fun addSite() {
         Alert(
-            context, context.getString(R.string.add_site_2),
-            context.getString(R.string.the_extension_runs_on_this_site_and_its_subdomains),
+            context, context.getString(R.string.oa_add_site_2),
+            context.getString(R.string.oa_the_extension_runs_on_this_site_and_its_subdomains),
             fields = listOf(AlertField("example.com")),
             actions = listOf(
-                AlertAction(context.getString(R.string.cancel), AlertAction.Role.CANCEL),
-                AlertAction(context.getString(R.string.add), AlertAction.Role.PREFERRED) { (text) ->
+                AlertAction(context.getString(R.string.oa_cancel), AlertAction.Role.CANCEL),
+                AlertAction(context.getString(R.string.oa_add), AlertAction.Role.PREFERRED) { (text) ->
                     siteHost(text)?.let { extensions.setSiteAllowed(id, it, true) }
                 },
             ),
@@ -186,11 +186,11 @@ class ExtensionScreen(
 
     private fun confirmRemove() {
         Alert(
-            context, context.getString(R.string.remove_arg, title),
-            context.getString(R.string.its_settings_and_data_on_this_device_are_deleted),
+            context, context.getString(R.string.oa_remove_arg, title),
+            context.getString(R.string.oa_its_settings_and_data_on_this_device_are_deleted),
             actions = listOf(
-                AlertAction(context.getString(R.string.cancel), AlertAction.Role.CANCEL),
-                AlertAction(context.getString(R.string.remove_extension), AlertAction.Role.DESTRUCTIVE) { extensions.uninstall(id) },
+                AlertAction(context.getString(R.string.oa_cancel), AlertAction.Role.CANCEL),
+                AlertAction(context.getString(R.string.oa_remove_extension), AlertAction.Role.DESTRUCTIVE) { extensions.uninstall(id) },
             ),
         ).show()
     }

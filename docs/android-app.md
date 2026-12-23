@@ -39,8 +39,8 @@ reads itself: the manifest, themes, strings, vector icons, and the widget's `Rem
 
 ## Strings
 
-Code names strings as `R.string.close_other_tabs`: the English text of a key in the iOS and Mac tables, in lower case with
-underscores (`%@` reads `arg`). `script/android_strings.py find TEXT` prints the name. The Gradle build writes the
+Code names strings as `R.string.oa_close_other_tabs`: the English text of a key in the iOS and Mac tables, in lower case with
+underscores (`%@` reads `arg`), after `oa_`, which keeps them apart from Chrome's own strings in the same APK. `script/android_strings.py find TEXT` prints the name. The Gradle build writes the
 resources for the languages of those tables. A text only Android needs goes to `Android/strings/android.json` with all
 its translations, and `script/android_strings.py check` finds a missing one.
 

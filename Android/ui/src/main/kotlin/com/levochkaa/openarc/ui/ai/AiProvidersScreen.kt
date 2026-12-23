@@ -36,7 +36,7 @@ class AiProvidersScreen(
     private var watch: Job? = null
     private var isDone = false
 
-    override val title get() = context.getString(R.string.browser_chat_models)
+    override val title get() = context.getString(R.string.oa_browser_chat_models)
 
     override fun onShow() {
         watch = scope.launch {
@@ -61,11 +61,11 @@ class AiProvidersScreen(
     }
 
     override fun ListBuilder.build() {
-        val provider = context.getString(R.string.gemini_nano_runs_on_this_phone_and_sends_nothing_chatgpt_and_gemini_get)
+        val provider = context.getString(R.string.oa_gemini_nano_runs_on_this_phone_and_sends_nothing_chatgpt_and_gemini_get)
         if (onChatReady == null) {
-            section("summaries", context.getString(R.string.page_summaries)) { choices("summaries", ai.summaryProvider) }
+            section("summaries", context.getString(R.string.oa_page_summaries)) { choices("summaries", ai.summaryProvider) }
         }
-        section("chat", context.getString(R.string.browser_settings_chat_section), provider) { choices("chat", ai.chatProvider) }
+        section("chat", context.getString(R.string.oa_browser_settings_chat_section), provider) { choices("chat", ai.chatProvider) }
         device()
         chatGpt()
         gemini()
@@ -87,13 +87,13 @@ class AiProvidersScreen(
     /** What is missing before it can answer; null when nothing is. */
     private fun status(kind: AiProviderKind): String? = when (kind) {
         AiProviderKind.ON_DEVICE -> when (ai.device.state.value) {
-            OnDeviceState.Unavailable -> context.getString(R.string.unavailable_on_this_device)
+            OnDeviceState.Unavailable -> context.getString(R.string.oa_unavailable_on_this_device)
             OnDeviceState.Ready -> null
             else -> deviceStatus()
         }
         AiProviderKind.CHATGPT ->
-            if (ai.chatGpt.account.state.value.isSignedIn) null else context.getString(R.string.browser_chat_sign_in_button)
-        AiProviderKind.GEMINI -> if (ai.gemini.keyHint.value != null) null else context.getString(R.string.add_a_key)
+            if (ai.chatGpt.account.state.value.isSignedIn) null else context.getString(R.string.oa_browser_chat_sign_in_button)
+        AiProviderKind.GEMINI -> if (ai.gemini.keyHint.value != null) null else context.getString(R.string.oa_add_a_key)
     }
 
     private fun choose(kind: AiProviderKind, setting: Settings.Setting<String>) {
@@ -115,9 +115,9 @@ class AiProvidersScreen(
     private fun ListBuilder.device() {
         val state = ai.device.state.value
         val note = if (state == OnDeviceState.Unavailable) {
-            context.getString(R.string.arg_isnt_available_on_this_phone_choose_another_model, AiProviderKind.ON_DEVICE.title)
+            context.getString(R.string.oa_arg_isnt_available_on_this_phone_choose_another_model, AiProviderKind.ON_DEVICE.title)
         } else {
-            context.getString(R.string.runs_on_this_phone_nothing_is_sent)
+            context.getString(R.string.oa_runs_on_this_phone_nothing_is_sent)
         }
         section("device", AiProviderKind.ON_DEVICE.title, note) {
             add(
@@ -128,7 +128,7 @@ class AiProvidersScreen(
             )
             if (state == OnDeviceState.Downloadable) {
                 add(
-                    ListRow.Item("device.download", context.getString(R.string.downloads_confirm_download), role = ListRow.Role.ACTION) {
+                    ListRow.Item("device.download", context.getString(R.string.oa_downloads_confirm_download), role = ListRow.Role.ACTION) {
                         askToDownload {}
                     },
                 )
@@ -137,24 +137,24 @@ class AiProvidersScreen(
     }
 
     private fun deviceStatus(): String = when (val state = ai.device.state.value) {
-        OnDeviceState.Unavailable -> context.getString(R.string.unavailable_on_this_device)
-        OnDeviceState.Downloadable -> context.getString(R.string.not_downloaded)
-        OnDeviceState.Ready -> context.getString(R.string.ready)
+        OnDeviceState.Unavailable -> context.getString(R.string.oa_unavailable_on_this_device)
+        OnDeviceState.Downloadable -> context.getString(R.string.oa_not_downloaded)
+        OnDeviceState.Ready -> context.getString(R.string.oa_ready)
         is OnDeviceState.Downloading -> if (state.total > 0) {
-            context.getString(R.string.browser_chat_install_downloading, (state.bytes * 100 / state.total).toInt())
+            context.getString(R.string.oa_browser_chat_install_downloading, (state.bytes * 100 / state.total).toInt())
         } else {
-            context.getString(R.string.browser_downloads_status_in_progress)
+            context.getString(R.string.oa_browser_downloads_status_in_progress)
         }
     }
 
     private fun askToDownload(then: () -> Unit) {
         val name = AiProviderKind.ON_DEVICE.title
         Alert(
-            context, context.getString(R.string.downloads_confirm_title, name),
-            context.getString(R.string.android_downloads_the_model_once_and_shares_it_between_apps_it_is_large),
+            context, context.getString(R.string.oa_downloads_confirm_title, name),
+            context.getString(R.string.oa_android_downloads_the_model_once_and_shares_it_between_apps_it_is_large),
             actions = listOf(
-                AlertAction(context.getString(R.string.browser_action_cancel), AlertAction.Role.CANCEL),
-                AlertAction(context.getString(R.string.downloads_confirm_download), AlertAction.Role.PREFERRED) {
+                AlertAction(context.getString(R.string.oa_browser_action_cancel), AlertAction.Role.CANCEL),
+                AlertAction(context.getString(R.string.oa_downloads_confirm_download), AlertAction.Role.PREFERRED) {
                     then()
                     scope.launch {
                         try {
@@ -172,22 +172,22 @@ class AiProvidersScreen(
 
     private fun ListBuilder.chatGpt() {
         val state = ai.chatGpt.account.state.value
-        section("chatgpt", AiProviderKind.CHATGPT.title, context.getString(R.string.browser_settings_chat_detail)) {
+        section("chatgpt", AiProviderKind.CHATGPT.title, context.getString(R.string.oa_browser_settings_chat_detail)) {
             if (state.isSignedIn) {
                 add(
                     ListRow.Item(
-                        "chatgpt.state", context.getString(R.string.signed_in_3), symbol = "person.crop.circle.fill.badge.checkmark",
+                        "chatgpt.state", context.getString(R.string.oa_signed_in_3), symbol = "person.crop.circle.fill.badge.checkmark",
                     ),
                 )
             } else {
-                add(action("chatgpt.signIn", R.string.browser_chat_sign_in_button, isEnabled = !state.isSigningIn) { signIn() })
+                add(action("chatgpt.signIn", R.string.oa_browser_chat_sign_in_button, isEnabled = !state.isSigningIn) { signIn() })
             }
             if (state.isSignedIn || state.isRegistered) {
-                add(action("chatgpt.other", R.string.use_another_account, isEnabled = !state.isSigningIn) { signIn(anotherAccount = true) })
+                add(action("chatgpt.other", R.string.oa_use_another_account, isEnabled = !state.isSigningIn) { signIn(anotherAccount = true) })
             }
             if (state.isSignedIn) {
                 add(
-                    ListRow.Item("chatgpt.signOut", context.getString(R.string.sign_out_of_chatgpt), role = ListRow.Role.DESTRUCTIVE) {
+                    ListRow.Item("chatgpt.signOut", context.getString(R.string.oa_sign_out_of_chatgpt), role = ListRow.Role.DESTRUCTIVE) {
                         ai.chatGpt.account.signOut()
                     },
                 )
@@ -212,19 +212,19 @@ class AiProvidersScreen(
 
     private fun ListBuilder.gemini() {
         val hint = ai.gemini.keyHint.value
-        section("gemini", AiProviderKind.GEMINI.title, context.getString(R.string.google_bills_the_keys_owner_once_billing_is_on_openarc_pays_for_nothing)) {
+        section("gemini", AiProviderKind.GEMINI.title, context.getString(R.string.oa_google_bills_the_keys_owner_once_billing_is_on_openarc_pays_for_nothing)) {
             add(
                 ListRow.Item(
-                    "gemini.key", context.getString(R.string.gemini_api_key),
-                    value = hint ?: context.getString(R.string.add_a_key), symbol = "key",
+                    "gemini.key", context.getString(R.string.oa_gemini_api_key),
+                    value = hint ?: context.getString(R.string.oa_add_a_key), symbol = "key",
                     accessory = ListRow.Accessory.CHEVRON,
                 ) { push(GeminiKeyScreen(context, shell)) },
             )
             if (hint != null) {
                 add(
                     ListRow.Item(
-                        "gemini.model", context.getString(R.string.browser_max_provider),
-                        value = ai.gemini.chosenModel.ifEmpty { context.getString(R.string.browser_settings_general_appearance_system) },
+                        "gemini.model", context.getString(R.string.oa_browser_max_provider),
+                        value = ai.gemini.chosenModel.ifEmpty { context.getString(R.string.oa_browser_settings_general_appearance_system) },
                         symbol = "cpu.fill", accessory = ListRow.Accessory.CHEVRON,
                     ) { push(GeminiModelScreen(context, shell)) },
                 )
@@ -242,7 +242,7 @@ class GeminiKeyScreen(context: Context, private val shell: Shell, private val on
     private var text = ""
     private var isChecking = false
 
-    override val title get() = context.getString(R.string.gemini_api_key)
+    override val title get() = context.getString(R.string.oa_gemini_api_key)
 
     override fun createView(): View = super.createView().apply {
         importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
@@ -250,27 +250,27 @@ class GeminiKeyScreen(context: Context, private val shell: Shell, private val on
 
     override fun ListBuilder.build() {
         val hint = gemini.keyHint.value
-        section(footer = context.getString(R.string.the_key_stays_on_this_phone_encrypted_once_saved_only_its_last_character)) {
-            if (hint != null) add(ListRow.Item("saved", context.getString(R.string.saved_key), value = hint, symbol = "key.fill"))
-            add(keyField(context.getString(R.string.paste_your_key), text, ::check) {
+        section(footer = context.getString(R.string.oa_the_key_stays_on_this_phone_encrypted_once_saved_only_its_last_character)) {
+            if (hint != null) add(ListRow.Item("saved", context.getString(R.string.oa_saved_key), value = hint, symbol = "key.fill"))
+            add(keyField(context.getString(R.string.oa_paste_your_key), text, ::check) {
                 val couldCheck = canCheck
                 text = it
                 if (couldCheck != canCheck) reload(animated = false)
             })
-            val save = if (isChecking) R.string.checking_the_key else R.string.check_and_save
+            val save = if (isChecking) R.string.oa_checking_the_key else R.string.oa_check_and_save
             add(ListRow.Item("save", context.getString(save), role = ListRow.Role.ACTION, isEnabled = canCheck) { check() })
         }
         section(
-            footer = context.getString(R.string.with_a_free_key_google_uses_what_you_send_and_the_answers_to_improve_its) +
-                "\n\n" + context.getString(R.string.google_bills_the_keys_owner_once_billing_is_on_openarc_pays_for_nothing),
+            footer = context.getString(R.string.oa_with_a_free_key_google_uses_what_you_send_and_the_answers_to_improve_its) +
+                "\n\n" + context.getString(R.string.oa_google_bills_the_keys_owner_once_billing_is_on_openarc_pays_for_nothing),
         ) {
-            add(link("create", R.string.get_a_key_in_google_ai_studio, "https://aistudio.google.com/apikey"))
-            gemini.disclosure.accountUrl?.let { add(link("usage", R.string.usage_and_limits, it)) }
-            add(link("terms", R.string.terms_of_use, gemini.disclosure.termsUrl))
+            add(link("create", R.string.oa_get_a_key_in_google_ai_studio, "https://aistudio.google.com/apikey"))
+            gemini.disclosure.accountUrl?.let { add(link("usage", R.string.oa_usage_and_limits, it)) }
+            add(link("terms", R.string.oa_terms_of_use, gemini.disclosure.termsUrl))
         }
         if (hint != null) {
             section {
-                add(ListRow.Item("remove", context.getString(R.string.remove_key), role = ListRow.Role.DESTRUCTIVE) {
+                add(ListRow.Item("remove", context.getString(R.string.oa_remove_key), role = ListRow.Role.DESTRUCTIVE) {
                     gemini.removeKey()
                     reload()
                 })
@@ -311,7 +311,7 @@ private class GeminiModelScreen(context: Context, shell: Shell) : ListScreen(con
     private val ai = shell.services.ai
     private var problem: String? = null
 
-    override val title get() = context.getString(R.string.browser_max_provider)
+    override val title get() = context.getString(R.string.oa_browser_max_provider)
 
     override fun onShow() {
         context.activity.lifecycleScope.launch {
@@ -327,7 +327,7 @@ private class GeminiModelScreen(context: Context, shell: Shell) : ListScreen(con
 
     override fun ListBuilder.build() {
         section(footer = problem) {
-            add(row("", context.getString(R.string.browser_settings_general_appearance_system), null))
+            add(row("", context.getString(R.string.oa_browser_settings_general_appearance_system), null))
             for (model in gemini.models.value) add(row(model.id, model.name, model.id))
         }
     }
@@ -346,7 +346,7 @@ class WhisperKeyScreen(context: Context, private val shell: Shell) : ListScreen(
     private val key = shell.services.ai.whisper.key
     private var text = ""
 
-    override val title get() = context.getString(R.string.whisper_dictation)
+    override val title get() = context.getString(R.string.oa_whisper_dictation)
 
     override fun createView(): View = super.createView().apply {
         importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
@@ -355,26 +355,26 @@ class WhisperKeyScreen(context: Context, private val shell: Shell) : ListScreen(
     override fun ListBuilder.build() {
         val hint = key.hint.value
         section(
-            header = context.getString(R.string.openai_api_key),
-            footer = context.getString(R.string.with_a_key_openarc_sends_each_recording_to_openai_when_you_pause_and_ope) +
-                "\n\n" + context.getString(R.string.the_key_stays_on_this_phone_encrypted_once_saved_only_its_last_character),
+            header = context.getString(R.string.oa_openai_api_key),
+            footer = context.getString(R.string.oa_with_a_key_openarc_sends_each_recording_to_openai_when_you_pause_and_ope) +
+                "\n\n" + context.getString(R.string.oa_the_key_stays_on_this_phone_encrypted_once_saved_only_its_last_character),
         ) {
-            if (hint != null) add(ListRow.Item("saved", context.getString(R.string.saved_key), value = hint, symbol = "key.fill"))
+            if (hint != null) add(ListRow.Item("saved", context.getString(R.string.oa_saved_key), value = hint, symbol = "key.fill"))
             add(keyField("sk-…", text, ::save) {
                 val wasEmpty = text.isBlank()
                 text = it
                 if (wasEmpty != it.isBlank()) reload(animated = false)
             })
-            add(ListRow.Item("save", context.getString(R.string.save), role = ListRow.Role.ACTION, isEnabled = text.isNotBlank()) { save() })
+            add(ListRow.Item("save", context.getString(R.string.oa_save), role = ListRow.Role.ACTION, isEnabled = text.isNotBlank()) { save() })
             add(
-                ListRow.Item("create", context.getString(R.string.create_an_openai_api_key), accessory = ListRow.Accessory.EXTERNAL) {
+                ListRow.Item("create", context.getString(R.string.oa_create_an_openai_api_key), accessory = ListRow.Accessory.EXTERNAL) {
                     shell.open("https://platform.openai.com/api-keys")
                 },
             )
         }
         if (hint != null) {
             section {
-                add(ListRow.Item("remove", context.getString(R.string.remove_key), role = ListRow.Role.DESTRUCTIVE) {
+                add(ListRow.Item("remove", context.getString(R.string.oa_remove_key), role = ListRow.Role.DESTRUCTIVE) {
                     key.remove()
                     reload()
                 })
@@ -389,7 +389,7 @@ class WhisperKeyScreen(context: Context, private val shell: Shell) : ListScreen(
             context.window.hideKeyboard()
             reload()
         } else {
-            tell(context, context.getString(R.string.openai_didnt_accept_the_key))
+            tell(context, context.getString(R.string.oa_openai_didnt_accept_the_key))
         }
     }
 }
@@ -404,6 +404,6 @@ private fun keyField(hint: String, text: String, onSubmit: () -> Unit, onChange:
 
 private fun tell(context: Context, text: String) {
     Alert(
-        context, null, text, actions = listOf(AlertAction(context.getString(R.string.ok), AlertAction.Role.CANCEL)),
+        context, null, text, actions = listOf(AlertAction(context.getString(R.string.oa_ok), AlertAction.Role.CANCEL)),
     ).show()
 }

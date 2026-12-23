@@ -96,7 +96,7 @@ class HomeLogo(context: Context) : View(context) {
         legPaint.shader = gradient(0xFF5E9EFF.toInt(), 0xFF4757F0.toInt(), 0xFF5C33C4.toInt())
         grain.shader = grain()
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-        contentDescription = context.getString(R.string.browser_app_name)
+        contentDescription = context.getString(R.string.oa_browser_app_name)
     }
 
     fun place(x: Float, y: Float) {

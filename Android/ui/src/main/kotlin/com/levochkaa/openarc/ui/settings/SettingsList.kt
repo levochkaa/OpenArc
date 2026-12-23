@@ -123,7 +123,7 @@ internal fun collator(): java.text.Collator = java.text.Collator.getInstance().a
 internal fun Context.percent(share: Float): String =
     java.text.NumberFormat.getPercentInstance(resources.configuration.locales[0]).format(share)
 
-internal val Context.onOff: (Boolean) -> String get() = { getString(if (it) R.string.on else R.string.off) }
+internal val Context.onOff: (Boolean) -> String get() = { getString(if (it) R.string.oa_on else R.string.oa_off) }
 
 /** The share of the window a sheet takes to be as high as its content: a fixed part and one that grows with the font. */
 internal fun Context.detent(fixed: Float, scaled: Float = 0f): Float {

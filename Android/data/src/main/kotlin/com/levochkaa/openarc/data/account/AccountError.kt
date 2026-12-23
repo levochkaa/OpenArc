@@ -9,21 +9,21 @@ import java.io.IOException
 
 /** What went wrong, for the person. */
 enum class AccountError(@param:StringRes val text: Int) {
-    NOT_CONFIGURED(R.string.browser_sync_account_server_not_configured),
-    SIGN_IN_AGAIN(R.string.browser_sync_account_sign_in_again),
-    DIFFERENT_ACCOUNT(R.string.browser_sync_account_different_owner),
-    STORAGE(R.string.browser_sync_account_unavailable),
-    SAVING(R.string.browser_session_recovery_retry_message),
-    METHOD_UNAVAILABLE(R.string.browser_sync_account_method_unavailable),
-    TOO_MANY_REQUESTS(R.string.browser_sync_account_too_many_requests),
-    INVALID_EMAIL(R.string.browser_sync_account_invalid_email),
-    INVALID_CODE(R.string.browser_sync_account_invalid_code),
-    SIGN_IN_EXPIRED(R.string.browser_sync_account_sign_in_expired),
-    PROVIDER_FAILED(R.string.browser_sync_account_provider_failed),
-    UNREACHABLE(R.string.browser_sync_server_unreachable),
-    DELETE_SIGN_IN_AGAIN(R.string.browser_sync_account_delete_sign_in_again),
-    DELETE_FAILED(R.string.browser_sync_account_delete_failed),
-    INVALID_SERVER(R.string.enter_your_sync_server_to_sign_in),
+    NOT_CONFIGURED(R.string.oa_browser_sync_account_server_not_configured),
+    SIGN_IN_AGAIN(R.string.oa_browser_sync_account_sign_in_again),
+    DIFFERENT_ACCOUNT(R.string.oa_browser_sync_account_different_owner),
+    STORAGE(R.string.oa_browser_sync_account_unavailable),
+    SAVING(R.string.oa_browser_session_recovery_retry_message),
+    METHOD_UNAVAILABLE(R.string.oa_browser_sync_account_method_unavailable),
+    TOO_MANY_REQUESTS(R.string.oa_browser_sync_account_too_many_requests),
+    INVALID_EMAIL(R.string.oa_browser_sync_account_invalid_email),
+    INVALID_CODE(R.string.oa_browser_sync_account_invalid_code),
+    SIGN_IN_EXPIRED(R.string.oa_browser_sync_account_sign_in_expired),
+    PROVIDER_FAILED(R.string.oa_browser_sync_account_provider_failed),
+    UNREACHABLE(R.string.oa_browser_sync_server_unreachable),
+    DELETE_SIGN_IN_AGAIN(R.string.oa_browser_sync_account_delete_sign_in_again),
+    DELETE_FAILED(R.string.oa_browser_sync_account_delete_failed),
+    INVALID_SERVER(R.string.oa_enter_your_sync_server_to_sign_in),
 }
 
 class AccountException(val error: AccountError) : Exception(error.name)

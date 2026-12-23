@@ -165,7 +165,7 @@ private class TipCard(context: Context, tip: Tip, onClose: () -> Unit) : ViewGro
         ViewCompat.setAccessibilityHeading(this, true)
     }
     private val subtitle = label(13f, 400, 0x80FFFFFF.toInt()).apply { text = line(tip) }
-    private val cross = context.symbolButton("xmark", 11f, context.getString(R.string.close), SymbolWeight.SEMIBOLD, { 0x99FFFFFF.toInt() }) {
+    private val cross = context.symbolButton("xmark", 11f, context.getString(R.string.oa_close), SymbolWeight.SEMIBOLD, { 0x99FFFFFF.toInt() }) {
         onClose()
     }
 

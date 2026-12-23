@@ -75,7 +75,7 @@ object AppLanguage {
         if (tag.isEmpty()) {
             val languages = tags.mapTo(HashSet()) { Locale.forLanguageTag(it).language }
             val system = (0 until systemLocales.size()).map(systemLocales::get).firstOrNull { it.language in languages }
-            return context.getString(R.string.browser_settings_app_language_system, nativeName(known(system ?: Locale.ENGLISH)))
+            return context.getString(R.string.oa_browser_settings_app_language_system, nativeName(known(system ?: Locale.ENGLISH)))
         }
         return nativeName(tag)
     }

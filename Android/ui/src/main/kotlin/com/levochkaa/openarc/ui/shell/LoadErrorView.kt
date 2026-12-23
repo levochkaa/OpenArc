@@ -61,7 +61,7 @@ class LoadErrorView(context: Context) : ScrollView(context) {
         }
     }
 
-    fun refreshTexts() = title.setText(R.string.loading_error)
+    fun refreshTexts() = title.setText(R.string.oa_loading_error)
 
     fun setMessage(text: String) {
         message.text = text

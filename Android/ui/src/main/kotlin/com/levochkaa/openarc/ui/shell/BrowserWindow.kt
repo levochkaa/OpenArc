@@ -176,7 +176,7 @@ class BrowserWindow(
         veil = black()
         catcher = View(activity).apply {
             isVisible = false
-            contentDescription = activity.getString(R.string.close)
+            contentDescription = activity.getString(R.string.oa_close)
         }
         bar = BarView(activity, view.content)
         flightLayer = FrameLayout(activity)
@@ -424,8 +424,8 @@ class BrowserWindow(
                 view.postDelayed(restoring, 1000)
                 return
             }
-            val message = state.sessionError ?: activity.getString(R.string.restoring_this_windows_session)
-            return notice.show(R.string.opening_your_tabs, message, R.string.retry.takeIf { state.sessionError != null }) {
+            val message = state.sessionError ?: activity.getString(R.string.oa_restoring_this_windows_session)
+            return notice.show(R.string.oa_opening_your_tabs, message, R.string.oa_retry.takeIf { state.sessionError != null }) {
                 activity.lifecycleScope.launch { workspace.restore() }
             }
         }
@@ -436,8 +436,8 @@ class BrowserWindow(
         shownError = error
         if (state.sessionError != null) {
             toast(
-                activity.getString(R.string.changes_could_not_be_saved), "exclamationmark.triangle",
-                ToastAction(activity.getString(R.string.retry)) { activity.lifecycleScope.launch { workspace.retryPersistence() } },
+                activity.getString(R.string.oa_changes_could_not_be_saved), "exclamationmark.triangle",
+                ToastAction(activity.getString(R.string.oa_retry)) { activity.lifecycleScope.launch { workspace.retryPersistence() } },
             )
         } else if (error != null) {
             toast(error, "exclamationmark.triangle")

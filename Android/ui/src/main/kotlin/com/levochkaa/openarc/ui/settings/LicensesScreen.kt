@@ -20,7 +20,7 @@ class LicensesScreen(context: Context, private val shell: Shell) : SettingsList(
     private val notices = Notice.read(context.assets.open("Credits.html").bufferedReader().use { it.readText() })
         .sortedWith(compareBy(collator()) { it.name })
 
-    override val title get() = context.getString(R.string.open_source_licenses)
+    override val title get() = context.getString(R.string.oa_open_source_licenses)
 
     override fun ListBuilder.build() {
         section {

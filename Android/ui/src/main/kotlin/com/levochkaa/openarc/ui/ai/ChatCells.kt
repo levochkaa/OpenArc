@@ -215,7 +215,7 @@ internal class CopyButton(context: Context) : FrameLayout(context) {
         addView(icon, frame())
         minimumWidth = dp(48)
         minimumHeight = dp(48)
-        contentDescription = context.getString(R.string.browser_menu_copy)
+        contentDescription = context.getString(R.string.oa_browser_menu_copy)
         show("doc.on.doc")
         asButton()
         setOnClickListener {
@@ -295,7 +295,7 @@ internal class CodeCell(context: Context, private val links: LinkHandler) : Bloc
         val before = this.row
         this.row = row
         val asksForPreview = row.language == "html-preview"
-        language.text = if (asksForPreview) "HTML" else row.language.ifEmpty { context.getString(R.string.code) }
+        language.text = if (asksForPreview) "HTML" else row.language.ifEmpty { context.getString(R.string.oa_code) }
         code.font(TextStyle.BODY.size * 0.8f)
         code.typeface = Typeface.MONOSPACE
         code.setLineSpacing(0f, 1.25f)
@@ -313,7 +313,7 @@ internal class CodeCell(context: Context, private val links: LinkHandler) : Bloc
 
     private fun show() {
         toggle.isVisible = preview.childCount > 0
-        toggle.text = context.getString(if (isPreview) R.string.code else R.string.preview)
+        toggle.text = context.getString(if (isPreview) R.string.oa_code else R.string.oa_preview)
         preview.isVisible = isPreview
         scroll.isVisible = !isPreview
     }
@@ -396,7 +396,7 @@ internal class WaitingCell(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ChatColors.TEXT }
 
     init {
-        contentDescription = context.getString(R.string.browser_max_preview_loading)
+        contentDescription = context.getString(R.string.oa_browser_max_preview_loading)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
@@ -449,8 +449,8 @@ internal class ActionsCell(context: Context) : LinearLayout(context) {
             setImageDrawable(Symbols.drawable(context, "arrow.clockwise", 16f, SymbolWeight.MEDIUM))
             imageTintList = tintOf(ChatColors.MUTED)
         })
-        addView(context.text(TextStyle.FOOTNOTE, context.getString(R.string.retry)) { ChatColors.MUTED }, linear(WRAP, WRAP).apply { marginStart = dp(6) })
-        contentDescription = context.getString(R.string.retry)
+        addView(context.text(TextStyle.FOOTNOTE, context.getString(R.string.oa_retry)) { ChatColors.MUTED }, linear(WRAP, WRAP).apply { marginStart = dp(6) })
+        contentDescription = context.getString(R.string.oa_retry)
         asButton()
         PressFeedback(this, 0.92f)
     }

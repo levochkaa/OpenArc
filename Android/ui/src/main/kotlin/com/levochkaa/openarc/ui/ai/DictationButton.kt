@@ -80,7 +80,7 @@ class DictationButton(
     fun start() {
         if (isListening || isAsking) return
         if (!dictation.isAvailable()) {
-            onError(context.getString(R.string.speech_recognition_isnt_available_on_this_phone))
+            onError(context.getString(R.string.oa_speech_recognition_isnt_available_on_this_phone))
             return
         }
         isAsking = true
@@ -130,7 +130,7 @@ class DictationButton(
         val color = if (isListening) Palette.of(true).red else idleColor
         icon.setImageDrawable(Symbols.drawable(context, if (isListening) "waveform" else "mic", 20f, SymbolWeight.REGULAR))
         icon.imageTintList = tintOf(color)
-        contentDescription = context.getString(if (isListening) R.string.stop_dictation else R.string.dictate)
+        contentDescription = context.getString(if (isListening) R.string.oa_stop_dictation else R.string.oa_dictate)
         ring.color = ColorUtils.setAlphaComponent(color, 0x33)
         invalidate()
     }
@@ -153,8 +153,8 @@ class DictationButton(
 
 /** Why nothing was heard, for a toast. */
 internal fun dictationFailure(context: Context, failure: AiFailure) = when (failure.reason) {
-    AiFailure.Reason.WRONG_KEY -> context.getString(R.string.openai_didnt_accept_the_key)
-    AiFailure.Reason.NO_NETWORK -> context.getString(R.string.browser_max_chatgpt_unreachable)
-    AiFailure.Reason.LIMIT_REACHED -> context.getString(R.string.arg_has_reached_its_limit_try_again_later, "Whisper")
-    else -> context.getString(R.string.whisper_couldnt_hear_that)
+    AiFailure.Reason.WRONG_KEY -> context.getString(R.string.oa_openai_didnt_accept_the_key)
+    AiFailure.Reason.NO_NETWORK -> context.getString(R.string.oa_browser_max_chatgpt_unreachable)
+    AiFailure.Reason.LIMIT_REACHED -> context.getString(R.string.oa_arg_has_reached_its_limit_try_again_later, "Whisper")
+    else -> context.getString(R.string.oa_whisper_couldnt_hear_that)
 }

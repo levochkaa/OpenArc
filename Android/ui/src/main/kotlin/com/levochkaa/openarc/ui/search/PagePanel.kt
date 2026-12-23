@@ -93,9 +93,9 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
     private val scroll = NestedScrollView(context)
     private val body = context.column()
 
-    private val find = Tile(R.string.find_on_page, "doc.text.magnifyingglass") { commands.find() }
-    private val reader = Tile(R.string.reader_mode, "doc.plaintext") { commands.toggleReader() }
-    private val pin = Tile(R.string.pin, "pin") { tile ->
+    private val find = Tile(R.string.oa_find_on_page, "doc.text.magnifyingglass") { commands.find() }
+    private val reader = Tile(R.string.oa_reader_mode, "doc.plaintext") { commands.toggleReader() }
+    private val pin = Tile(R.string.oa_pin, "pin") { tile ->
         if (commands.isPinned) {
             commands.unpin()
             update()
@@ -103,30 +103,30 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             Menus.show(tile, commands.pinMenu(::update))
         }
     }
-    private val share = Tile(R.string.share, "square.and.arrow.up") { commands.share(it) }
+    private val share = Tile(R.string.oa_share, "square.and.arrow.up") { commands.share(it) }
     private val tiles = listOf(find, reader, pin, share)
 
-    private val header = Row(R.string.display_options, "doc.richtext", ::toggleOptions)
+    private val header = Row(R.string.oa_display_options, "doc.richtext", ::toggleOptions)
     private val chevron = ImageView(context).apply {
         scaleType = ImageView.ScaleType.CENTER
         setImageDrawable(Symbols.drawable(context, "chevron.right", 15f, SymbolWeight.SEMIBOLD))
     }
-    private val translate = Row(R.string.translate, "globe.americas.fill") { commands.toggleTranslation() }
-    private val readerRow = Row(R.string.reader_mode, "doc.plaintext") { commands.toggleReader() }
-    private val zoom = Row(R.string.page_zoom, "textformat.size", null)
-    private val smaller = zoomButton("minus", R.string.smaller_text) { changeZoom(isLarger = false) }
-    private val larger = zoomButton("plus", R.string.larger_text) { changeZoom(isLarger = true) }
+    private val translate = Row(R.string.oa_translate, "globe.americas.fill") { commands.toggleTranslation() }
+    private val readerRow = Row(R.string.oa_reader_mode, "doc.plaintext") { commands.toggleReader() }
+    private val zoom = Row(R.string.oa_page_zoom, "textformat.size", null)
+    private val smaller = zoomButton("minus", R.string.oa_smaller_text) { changeZoom(isLarger = false) }
+    private val larger = zoomButton("plus", R.string.oa_larger_text) { changeZoom(isLarger = true) }
     private val zoomLine = View(context)
     private val stepper = context.row()
-    private val desktop = Row(R.string.request_desktop_site, "desktopcomputer") { commands.toggleDesktop() }
+    private val desktop = Row(R.string.oa_request_desktop_site, "desktopcomputer") { commands.toggleDesktop() }
     private val options = Card(listOf(translate, readerRow, zoom, desktop), hasTopLine = true)
     private val displayCard = Expander()
 
-    private val summary = Row(R.string.summarize, "sparkles") { shell.show(ShellScreen.Summary) }
-    private val siteSettings = Row(R.string.site_settings, "gear") { shell.show(ShellScreen.SiteSettings) }
-    private val extensions = Row(R.string.extensions, "puzzlepiece.extension") { shell.show(ShellScreen.Extensions) }
-    private val home = Row(R.string.add_to_home_screen, "plus.square") { commands.addToHome() }
-    private val print = Row(R.string.browser_context_print, "printer") { commands.print() }
+    private val summary = Row(R.string.oa_summarize, "sparkles") { shell.show(ShellScreen.Summary) }
+    private val siteSettings = Row(R.string.oa_site_settings, "gear") { shell.show(ShellScreen.SiteSettings) }
+    private val extensions = Row(R.string.oa_extensions, "puzzlepiece.extension") { shell.show(ShellScreen.Extensions) }
+    private val home = Row(R.string.oa_add_to_home_screen, "plus.square") { commands.addToHome() }
+    private val print = Row(R.string.oa_browser_context_print, "printer") { commands.print() }
     private val pageCard = Card(listOf(summary, siteSettings, extensions, home, print), hasTopLine = false)
     private var watch: Job? = null
 
@@ -239,19 +239,19 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         find.setOn(commands.canFind)
         for (tile in listOf(reader, share)) tile.setOn(page != null)
         val isReading = page?.page?.isReading == true
-        val readerTitle = if (isReading) R.string.hide_reader_mode else R.string.reader_mode
+        val readerTitle = if (isReading) R.string.oa_hide_reader_mode else R.string.oa_reader_mode
         val readerSymbol = if (isReading) "doc.plaintext.fill" else "doc.plaintext"
         reader.set(readerTitle, readerSymbol)
-        pin.set(if (commands.isPinned) R.string.unpin else R.string.pin, if (commands.isPinned) "pin.slash" else "pin")
+        pin.set(if (commands.isPinned) R.string.oa_unpin else R.string.oa_pin, if (commands.isPinned) "pin.slash" else "pin")
         pin.setOn(commands.canPin)
         displayCard.setOn(page != null)
         translate.isVisible = commands.canTranslate
-        translate.set(if (commands.isTranslated) R.string.view_original_site else R.string.translate, "globe.americas.fill")
+        translate.set(if (commands.isTranslated) R.string.oa_view_original_site else R.string.oa_translate, "globe.americas.fill")
         readerRow.set(readerTitle, readerSymbol)
         showZoom()
         val prefersDesktop = commands.prefersDesktop
         desktop.set(
-            if (prefersDesktop) R.string.request_mobile_site else R.string.request_desktop_site,
+            if (prefersDesktop) R.string.oa_request_mobile_site else R.string.oa_request_desktop_site,
             if (prefersDesktop) "iphone" else "desktopcomputer",
         )
         for (row in listOf(summary, siteSettings, home, print)) row.setOn(page != null)
@@ -513,10 +513,10 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
 
     /** Back and forward, the site, copy and reload. */
     private inner class AddressRow(context: Context) : FrameLayout(context) {
-        private val back = button("chevron.left", R.string.back) { shell.workspace.goBack() }
-        private val forward = button("chevron.right", R.string.forward) { shell.workspace.goForward() }
-        private val copy = button("link", R.string.copy_link) { commands.copyLink() }
-        private val reload = button("arrow.clockwise", R.string.reload) { shell.workspace.reloadOrStop() }
+        private val back = button("chevron.left", R.string.oa_back) { shell.workspace.goBack() }
+        private val forward = button("chevron.right", R.string.oa_forward) { shell.workspace.goForward() }
+        private val copy = button("link", R.string.oa_copy_link) { commands.copyLink() }
+        private val reload = button("arrow.clockwise", R.string.oa_reload) { shell.workspace.reloadOrStop() }
         private val controls = listOf(back, forward, copy, reload)
         private val host = HostText(context)
         private var isLoading = false
@@ -555,7 +555,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             if (isLoading == this.isLoading) return
             this.isLoading = isLoading
             reload.setImageDrawable(Symbols.drawable(context, if (isLoading) "xmark" else "arrow.clockwise", 16f, SymbolWeight.MEDIUM))
-            reload.contentDescription = context.getString(if (isLoading) R.string.stop_loading else R.string.reload)
+            reload.contentDescription = context.getString(if (isLoading) R.string.oa_stop_loading else R.string.oa_reload)
         }
 
         private fun enable(button: ImageView, isOn: Boolean) {
@@ -593,8 +593,8 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             text = url?.let(PageCommands::displayAddress).orEmpty()
             isInsecure = url?.toUri()?.scheme.equals("http", ignoreCase = true)
             contentDescription = when {
-                text.isEmpty() -> context.getString(R.string.search_or_enter_address_2)
-                isInsecure -> context.getString(R.string.not_secure) + ", " + text
+                text.isEmpty() -> context.getString(R.string.oa_search_or_enter_address_2)
+                isInsecure -> context.getString(R.string.oa_not_secure) + ", " + text
                 else -> text
             }
             invalidate()
@@ -609,11 +609,11 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         override fun onDraw(canvas: Canvas) {
             val baseline = height / 2f - (site.ascent() + site.descent()) / 2
             if (text.isEmpty()) {
-                val hint = TextUtils.ellipsize(context.getString(R.string.search_or_enter_address_2), android.text.TextPaint(note), width.toFloat(), TextUtils.TruncateAt.END)
+                val hint = TextUtils.ellipsize(context.getString(R.string.oa_search_or_enter_address_2), android.text.TextPaint(note), width.toFloat(), TextUtils.TruncateAt.END)
                 canvas.drawText(hint, 0, hint.length, (width - note.measureText(hint, 0, hint.length)) / 2, baseline, note)
                 return
             }
-            val prefix = if (isInsecure) context.getString(R.string.not_secure) + " - " else ""
+            val prefix = if (isInsecure) context.getString(R.string.oa_not_secure) + " - " else ""
             val prefixWidth = note.measureText(prefix)
             val siteWidth = site.measureText(text)
             val room = width - prefixWidth

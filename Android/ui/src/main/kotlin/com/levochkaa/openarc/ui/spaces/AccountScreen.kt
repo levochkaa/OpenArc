@@ -69,46 +69,46 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
     private val progress = ProgressBar(context).apply { themed { indeterminateTintList = tintOf(it.secondaryLabel) } }
-    private val cancelSignIn = AccountButton(context, R.string.cancel_sign_in) { account.cancelSignIn() }
+    private val cancelSignIn = AccountButton(context, R.string.oa_cancel_sign_in) { account.cancelSignIn() }
 
     private val services = mapOf(
-        AccountProvider.GOOGLE to R.string.continue_with_google,
-        AccountProvider.GITHUB to R.string.continue_with_github,
-        AccountProvider.APPLE to R.string.browser_sync_account_continue_with_apple,
+        AccountProvider.GOOGLE to R.string.oa_continue_with_google,
+        AccountProvider.GITHUB to R.string.oa_continue_with_github,
+        AccountProvider.APPLE to R.string.oa_browser_sync_account_continue_with_apple,
     ).mapValues { (provider, title) -> AccountButton(context, title, provider = provider) { signIn(provider) } }
-    private val showOptions = AccountButton(context, R.string.show_sign_in_options) { loadProviders() }
-    private val or = label { it.secondaryLabel }.apply { setText(R.string.or) }
-    private val withEmail = AccountButton(context, R.string.sign_in_with_email, symbol = "envelope.fill") {
+    private val showOptions = AccountButton(context, R.string.oa_show_sign_in_options) { loadProviders() }
+    private val or = label { it.secondaryLabel }.apply { setText(R.string.oa_or) }
+    private val withEmail = AccountButton(context, R.string.oa_sign_in_with_email, symbol = "envelope.fill") {
         isEnteringEmail = true
         render(account.state.value)
         email.showKeyboard()
     }
-    private val email: EditText = field(R.string.email, EMAIL, EditorInfo.IME_ACTION_SEND, View.AUTOFILL_HINT_EMAIL_ADDRESS) { sendCode() }
-    private val sendCode = AccountButton(context, R.string.email_me_a_code, AccountButton.Look.PROMINENT) { sendCode() }
+    private val email: EditText = field(R.string.oa_email, EMAIL, EditorInfo.IME_ACTION_SEND, View.AUTOFILL_HINT_EMAIL_ADDRESS) { sendCode() }
+    private val sendCode = AccountButton(context, R.string.oa_email_me_a_code, AccountButton.Look.PROMINENT) { sendCode() }
     private val codeSent = label { it.secondaryLabel }
-    private val code: EditText = field(R.string.n_6_digit_code, InputType.TYPE_CLASS_NUMBER, EditorInfo.IME_ACTION_DONE, "smsOTPCode") { signInWithCode() }
-    private val signInWithCode = AccountButton(context, R.string.sign_in, AccountButton.Look.PROMINENT) { signInWithCode() }
-    private val sendAgain = AccountButton(context, R.string.send_again, AccountButton.Look.PLAIN) {
+    private val code: EditText = field(R.string.oa_n_6_digit_code, InputType.TYPE_CLASS_NUMBER, EditorInfo.IME_ACTION_DONE, "smsOTPCode") { signInWithCode() }
+    private val signInWithCode = AccountButton(context, R.string.oa_sign_in, AccountButton.Look.PROMINENT) { signInWithCode() }
+    private val sendAgain = AccountButton(context, R.string.oa_send_again, AccountButton.Look.PLAIN) {
         account.state.value.emailSignIn?.let { address -> scope.launch { account.requestEmailCode(address) } }
     }
-    private val otherEmail = AccountButton(context, R.string.use_a_different_email, AccountButton.Look.PLAIN) { account.cancelEmailSignIn() }
+    private val otherEmail = AccountButton(context, R.string.oa_use_a_different_email, AccountButton.Look.PLAIN) { account.cancelEmailSignIn() }
 
     private val consent = label { it.secondaryLabel }.apply {
-        setText(R.string.sync_shares_your_spaces_folders_and_tab_addresses_with_your_other_device)
+        setText(R.string.oa_sync_shares_your_spaces_folders_and_tab_addresses_with_your_other_device)
     }
-    private val enable = AccountButton(context, R.string.enable_sync, AccountButton.Look.PROMINENT) { account.enableSync() }
-    private val pause = AccountButton(context, R.string.pause_sync) { account.pauseSync() }
-    private val resume = AccountButton(context, R.string.resume_sync, AccountButton.Look.PROMINENT) { account.resumeSync() }
-    private val retry = AccountButton(context, R.string.retry_sync) { account.retrySync() }
-    private val signOut = AccountButton(context, R.string.sign_out) { account.signOut() }
-    private val delete = AccountButton(context, R.string.delete_account, AccountButton.Look.DESTRUCTIVE) { askToDelete() }
+    private val enable = AccountButton(context, R.string.oa_enable_sync, AccountButton.Look.PROMINENT) { account.enableSync() }
+    private val pause = AccountButton(context, R.string.oa_pause_sync) { account.pauseSync() }
+    private val resume = AccountButton(context, R.string.oa_resume_sync, AccountButton.Look.PROMINENT) { account.resumeSync() }
+    private val retry = AccountButton(context, R.string.oa_retry_sync) { account.retrySync() }
+    private val signOut = AccountButton(context, R.string.oa_sign_out) { account.signOut() }
+    private val delete = AccountButton(context, R.string.oa_delete_account, AccountButton.Look.DESTRUCTIVE) { askToDelete() }
 
     // People use the app's own server; only development builds pick another.
     private val hasServerField = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-    private val server: EditText = field(R.string.https_your_sync_server, URL, EditorInfo.IME_ACTION_DONE, null) { saveServer() }
-    private val saveServer = AccountButton(context, R.string.save_server, AccountButton.Look.PLAIN) { saveServer() }
+    private val server: EditText = field(R.string.oa_https_your_sync_server, URL, EditorInfo.IME_ACTION_DONE, null) { saveServer() }
+    private val saveServer = AccountButton(context, R.string.oa_save_server, AccountButton.Look.PLAIN) { saveServer() }
 
-    override val title get() = context.getString(R.string.account_sync)
+    override val title get() = context.getString(R.string.oa_account_sync)
 
     override fun createView(): View {
         val logo = ImageView(context).apply {
@@ -185,12 +185,12 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
         val hasEmail = AccountProvider.EMAIL in providers
         val address = state.emailSignIn.takeIf { hasEmail }
         if (!hasEmail) isEnteringEmail = false
-        heading.text = if (state.isSignedIn) state.email ?: context.getString(R.string.signed_in) else context.getString(R.string.sync_your_spaces)
+        heading.text = if (state.isSignedIn) state.email ?: context.getString(R.string.oa_signed_in) else context.getString(R.string.oa_sync_your_spaces)
         status.setText(statusText(state))
         lastSync.show(state.isSignedIn && state.sync == SyncState.ON && state.lastSync != null)
         state.lastSync?.let {
             val time = DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
-            lastSync.text = context.getString(R.string.browser_sync_account_last_synced, time)
+            lastSync.text = context.getString(R.string.oa_browser_sync_account_last_synced, time)
         }
         error.show(state.error != null)
         error.text = state.error
@@ -204,7 +204,7 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
         sendCode.show(address == null && isEnteringEmail, isFree)
         for (part in listOf(codeSent, code, signInWithCode, otherEmail)) part.show(address != null, isFree)
         sendAgain.show(address != null, isFree && state.canResendCode)
-        if (address != null) codeSent.text = context.getString(R.string.enter_the_6_digit_code_sent_to_arg, address)
+        if (address != null) codeSent.text = context.getString(R.string.oa_enter_the_6_digit_code_sent_to_arg, address)
         if ((address != null) != isEnteringCode) {
             isEnteringCode = address != null
             code.setText("")
@@ -235,17 +235,17 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
     }
 
     private fun statusText(state: AccountState): Int = when {
-        state.isDeleting -> R.string.deleting_account
-        state.isSigningIn -> R.string.signing_in
-        !state.isConfigured -> R.string.browser_sync_account_server_not_configured
-        !state.isSignedIn -> R.string.sign_in_to_keep_your_spaces_and_tabs_in_step_with_openarc_on_your_mac
+        state.isDeleting -> R.string.oa_deleting_account
+        state.isSigningIn -> R.string.oa_signing_in
+        !state.isConfigured -> R.string.oa_browser_sync_account_server_not_configured
+        !state.isSignedIn -> R.string.oa_sign_in_to_keep_your_spaces_and_tabs_in_step_with_openarc_on_your_mac
         else -> when (state.sync) {
-            SyncState.OFF -> R.string.signed_in_2
-            SyncState.NEEDS_CONFIRMATION -> R.string.choose_whether_to_sync_this_profile
-            SyncState.ON -> R.string.sync_is_enabled
-            SyncState.PAUSED -> R.string.sync_is_paused_your_data_stays_on_this_device
-            SyncState.SIGN_IN_AGAIN -> R.string.browser_sync_account_sign_in_again
-            SyncState.DIFFERENT_ACCOUNT -> R.string.this_profile_belongs_to_another_account
+            SyncState.OFF -> R.string.oa_signed_in_2
+            SyncState.NEEDS_CONFIRMATION -> R.string.oa_choose_whether_to_sync_this_profile
+            SyncState.ON -> R.string.oa_sync_is_enabled
+            SyncState.PAUSED -> R.string.oa_sync_is_paused_your_data_stays_on_this_device
+            SyncState.SIGN_IN_AGAIN -> R.string.oa_browser_sync_account_sign_in_again
+            SyncState.DIFFERENT_ACCOUNT -> R.string.oa_this_profile_belongs_to_another_account
         }
     }
 
@@ -280,12 +280,12 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
     /** Website data goes only with the second button. */
     private fun askToDelete() {
         Alert(
-            context, context.getString(R.string.delete_your_openarc_account),
-            context.getString(R.string.this_deletes_your_account_from_the_sync_server_with_the_spaces_tabs_and),
+            context, context.getString(R.string.oa_delete_your_openarc_account),
+            context.getString(R.string.oa_this_deletes_your_account_from_the_sync_server_with_the_spaces_tabs_and),
             actions = listOf(
-                AlertAction(context.getString(R.string.delete_account_2), AlertAction.Role.DESTRUCTIVE) { delete(false) },
-                AlertAction(context.getString(R.string.delete_account_and_website_data), AlertAction.Role.DESTRUCTIVE) { delete(true) },
-                AlertAction(context.getString(R.string.cancel), AlertAction.Role.CANCEL),
+                AlertAction(context.getString(R.string.oa_delete_account_2), AlertAction.Role.DESTRUCTIVE) { delete(false) },
+                AlertAction(context.getString(R.string.oa_delete_account_and_website_data), AlertAction.Role.DESTRUCTIVE) { delete(true) },
+                AlertAction(context.getString(R.string.oa_cancel), AlertAction.Role.CANCEL),
             ),
         ).show()
     }
@@ -294,9 +294,9 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
         scope.launch {
             if (!account.deleteAccount(erasingWebsiteData) || !view.isAttachedToWindow) return@launch
             Alert(
-                context, context.getString(R.string.account_deleted),
-                context.getString(R.string.spaces_and_tabs_on_this_device_stay_here_and_no_longer_sync),
-                actions = listOf(AlertAction(context.getString(R.string.ok), AlertAction.Role.PREFERRED)),
+                context, context.getString(R.string.oa_account_deleted),
+                context.getString(R.string.oa_spaces_and_tabs_on_this_device_stay_here_and_no_longer_sync),
+                actions = listOf(AlertAction(context.getString(R.string.oa_ok), AlertAction.Role.PREFERRED)),
             ).show()
         }
     }

@@ -137,7 +137,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         isFocusableInTouchMode = true
         defaultFocusHighlightEnabled = false
         ViewCompat.setAccessibilityDelegate(this, access)
-        ViewCompat.setAccessibilityPaneTitle(this, context.getString(R.string.tabs))
+        ViewCompat.setAccessibilityPaneTitle(this, context.getString(R.string.oa_tabs))
     }
 
     // Opening and closing
@@ -372,9 +372,9 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
 
     private fun entries(state: WorkspaceState): List<TabEntry> = state.switcherTabs.map { tab ->
         val name = tab.chatId?.let(shell.services.ai.chats::title) ?: tab.title
-        val title = if (tab.page.error == null) name else context.getString(R.string.cannot_load_page)
+        val title = if (tab.page.error == null) name else context.getString(R.string.oa_cannot_load_page)
         TabEntry(
-            tab.id, title.ifBlank { Favicons.host(tab.url) ?: context.getString(R.string.new_tab) }, tab.url, tab.isPrivate,
+            tab.id, title.ifBlank { Favicons.host(tab.url) ?: context.getString(R.string.oa_new_tab) }, tab.url, tab.isPrivate,
             tab.chatId != null,
         )
     }
@@ -807,8 +807,8 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         stage?.didCloseTab(isArchived = archived != null)
         if (archived == null) return
         shell.toast(
-            context.getString(R.string.browser_toast_archived), "archivebox",
-            ToastAction(context.getString(R.string.browser_context_undo)) {
+            context.getString(R.string.oa_browser_toast_archived), "archivebox",
+            ToastAction(context.getString(R.string.oa_browser_context_undo)) {
                 if (!workspace.restoreArchived(archived)) return@ToastAction
                 val restored = workspace.state.value.selectedTabId ?: return@ToastAction
                 if (picture != null) thumbnails.store(restored, picture, persists = true)

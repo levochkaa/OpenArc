@@ -52,7 +52,7 @@ internal class WindowExtensions(
         themed { background = rounded(it.blue, dp(24f)) }
         elevation = dp(6f)
         addView(context.symbol("puzzlepiece.extension.fill", 17f, SymbolWeight.SEMIBOLD) { Color.WHITE }, linear(WRAP, WRAP).apply { marginEnd = dp(8) })
-        addView(context.text(TextStyle.HEADLINE) { Color.WHITE }.apply { themed { text = context.getString(R.string.add_to_openarc) } }, linear(WRAP, WRAP))
+        addView(context.text(TextStyle.HEADLINE) { Color.WHITE }.apply { themed { text = context.getString(R.string.oa_add_to_openarc) } }, linear(WRAP, WRAP))
         asButton()
         setOnClickListener { storeId?.let { id -> installer?.install(id) } }
         PressFeedback(this, 0.96f)

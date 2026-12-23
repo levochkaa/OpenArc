@@ -81,7 +81,7 @@ class SummaryScreen(private val context: Context, private val shell: Shell) {
 
 @SuppressLint("ViewConstructor")
 private class SummaryView(context: Context, private val shell: Shell, private val tab: Tab, picture: Bitmap?) :
-    AnswerOverlay(context, context.getString(R.string.summary)) {
+    AnswerOverlay(context, context.getString(R.string.oa_summary)) {
     private val ai = shell.services.ai
 
     /** Flies between the page's place and [thumbnail], which shows the same picture and scrolls. */
@@ -186,7 +186,7 @@ private class SummaryView(context: Context, private val shell: Shell, private va
     private fun waiting() {
         progress.isVisible = true
         step.isVisible = false
-        answer.text = context.getString(R.string.summarizing)
+        answer.text = context.getString(R.string.oa_summarizing)
     }
 
     private fun display(text: String) {
@@ -204,9 +204,9 @@ private class SummaryView(context: Context, private val shell: Shell, private va
         step.isVisible = problem.step != AiProblem.Step.NONE
         step.text = context.getString(
             when (problem.step) {
-                AiProblem.Step.SIGN_IN -> R.string.sign_in
-                AiProblem.Step.SET_UP -> R.string.choose_a_model
-                else -> R.string.retry
+                AiProblem.Step.SIGN_IN -> R.string.oa_sign_in
+                AiProblem.Step.SET_UP -> R.string.oa_choose_a_model
+                else -> R.string.oa_retry
             },
         )
         step.setOnClickListener { if (problem.step == AiProblem.Step.RETRY) summarize() else chooseModel() }
@@ -214,7 +214,7 @@ private class SummaryView(context: Context, private val shell: Shell, private va
 
     private fun updateProvider() {
         val kind = ai.summaries.provider(AiPage("", "", "", tab.isPrivate)).kind
-        provider.text = context.getString(R.string.page_summaries).let { "${kind.title} · $it" }
+        provider.text = context.getString(R.string.oa_page_summaries).let { "${kind.title} · $it" }
     }
 
     private fun chooseModel() {

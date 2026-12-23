@@ -52,7 +52,7 @@ internal class ChatComposer(context: Context, shell: Shell, onError: (String) ->
         textStyle(TextStyle.BODY)
         setTextColor(Color.WHITE)
         setHintTextColor(0x99EBEBF5.toInt())
-        hint = context.getString(R.string.ask_a_follow_up)
+        hint = context.getString(R.string.oa_ask_a_follow_up)
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
         minHeight = dp(54)
@@ -106,7 +106,7 @@ internal class ChatComposer(context: Context, shell: Shell, onError: (String) ->
     private fun update() {
         send.setImageDrawable(if (isAnswering) stopIcon() else Symbols.drawable(context, "arrow.up.circle.fill", 32f, SymbolWeight.MEDIUM))
         send.imageTintList = if (isAnswering) null else tintOf(Color.WHITE)
-        send.contentDescription = context.getString(if (isAnswering) R.string.browser_chat_stop else R.string.send)
+        send.contentDescription = context.getString(if (isAnswering) R.string.oa_browser_chat_stop else R.string.oa_send)
         send.isEnabled = isAnswering || draft.isNotEmpty()
         send.alpha = if (send.isEnabled) 1f else 0.4f
     }

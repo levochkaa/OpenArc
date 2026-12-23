@@ -515,9 +515,9 @@ private class SheetBar(context: Context, color: Int?) : FrameLayout(context) {
         }
         leading.removeAllViews()
         trailing.removeAllViews()
-        if (back != null) leading.addView(round("chevron.backward", context.getString(R.string.back)) { back() })
+        if (back != null) leading.addView(round("chevron.backward", context.getString(R.string.oa_back)) { back() })
         if (close != null) {
-            val button = round("xmark", context.getString(R.string.close)) { close() }
+            val button = round("xmark", context.getString(R.string.oa_close)) { close() }
             // One button is enough where the screen's own finishes it.
             if (actions.any { it.isProminent }) leading.addView(button) else trailing.addView(button)
         }

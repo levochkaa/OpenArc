@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Two rows of cells: two cells wide it is the small widget, from four on the medium one. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:description="@string/search_search_by_voice_or_open_a_new_tab"
+    android:description="@string/oa_search_search_by_voice_or_open_a_new_tab"
     android:initialLayout="@layout/widget_search"
     android:minHeight="110dp"
     android:minResizeHeight="110dp"

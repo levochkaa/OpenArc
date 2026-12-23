@@ -66,14 +66,14 @@ class AppIcons(private val context: Context) {
         const val PREFIX = "AppIcon"
 
         val TITLES = linkedMapOf(
-            "Original" to R.string.original,
-            "Candy" to R.string.candy,
-            "Neon" to R.string.neon,
-            "Hologram" to R.string.hologram,
-            "Sunset" to R.string.sunset,
-            "Sticker" to R.string.sticker,
-            "Monochrome" to R.string.monochrome,
-            "HologramMonochrome" to R.string.hologram_monochrome,
+            "Original" to R.string.oa_original,
+            "Candy" to R.string.oa_candy,
+            "Neon" to R.string.oa_neon,
+            "Hologram" to R.string.oa_hologram,
+            "Sunset" to R.string.oa_sunset,
+            "Sticker" to R.string.oa_sticker,
+            "Monochrome" to R.string.oa_monochrome,
+            "HologramMonochrome" to R.string.oa_hologram_monochrome,
         )
     }
 }
@@ -82,7 +82,7 @@ class AppIconScreen(context: Context) : Screen(context) {
     private val icons = AppIcons(context)
     private val tiles = mutableListOf<Tile>()
 
-    override val title get() = context.getString(R.string.app_icon)
+    override val title get() = context.getString(R.string.oa_app_icon)
 
     override fun createView(): View = HorizontalScrollView(context).apply {
         isHorizontalScrollBarEnabled = false

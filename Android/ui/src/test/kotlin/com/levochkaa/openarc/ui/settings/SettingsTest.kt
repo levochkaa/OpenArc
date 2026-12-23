@@ -51,12 +51,12 @@ class SettingsTest {
     fun `before Android 13 the activity's own resources change`() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         AppLanguage.force(activity, "ru")
-        assertEquals("Настройки", activity.getString(R.string.settings))
-        assertEquals("Настройки", activity.applicationContext.getString(R.string.settings))
+        assertEquals("Настройки", activity.getString(R.string.oa_settings))
+        assertEquals("Настройки", activity.applicationContext.getString(R.string.oa_settings))
         AppLanguage.force(activity, "ar")
         assertEquals(View.LAYOUT_DIRECTION_RTL, activity.resources.configuration.layoutDirection)
         AppLanguage.force(activity, "")
-        assertEquals("Settings", activity.getString(R.string.settings))
+        assertEquals("Settings", activity.getString(R.string.oa_settings))
     }
 
     @Test
