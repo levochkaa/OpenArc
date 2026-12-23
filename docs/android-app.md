@@ -63,3 +63,14 @@ It has no table of file types, so a finished download or the Downloads page with
 [android-matrix.md](android-matrix.md) says what was checked on which. `apksim` has no hinge and no camera: every gallery
 screen takes `--es fold book|table` (`--ei foldAfter MS` folds it later) and `--es cutout top|left|right`. `--ei nodes MS`
 logs what TalkBack reads, `--ez frames true` the frame times.
+
+## Signing
+
+`script/android_sign.sh` signs `Android/app-chromium/build/OpenArc.apk` with the release key and writes
+`OpenArc-release.apk` beside it; it checks the certificate and the 16 KB page alignment. Android updates an app only
+from an APK signed with the same key, so everyone outside the build machine gets this file and the key never changes:
+
+- `~/.config/openarc-release/openarc-android.p12` (PKCS #12, alias `openarc`, RSA 4096, valid until 2076) and its
+  password in `openarc-android.password`, on the Mac and on the build host. Neither goes into the repository.
+- The certificate's SHA-256 is in the script. An APK signed by the engine build alone has Chromium's test key: a device
+  that has one must remove it before it takes the other.
