@@ -562,7 +562,7 @@
 "browser.site.show_full_url" = "മുഴുവൻ URL കാണിക്കുക";
 "browser.site.hide_full_url" = "മുഴുവൻ URL മറയ്ക്കുക";
 "browser.extensions.section.title" = "വിപുലീകരണങ്ങൾ";
-"browser.extensions.manage" = "മാനേജ് ചെയ്യുക";
+"browser.extensions.manage" = "മാനേജ്";
 "browser.extensions.add" = "വിപുലീകരണം ചേർക്കുക…";
 "browser.extensions.close_side_panel" = "സൈഡ് പാനൽ അടയ്ക്കുക";
 "browser.extensions.site_access.menu" = "ഇതിന് സൈറ്റ് ഡാറ്റ വായിക്കാനും മാറ്റാനും കഴിയും";
@@ -1388,7 +1388,7 @@
 "browser.settings.privacy.allowed_sites.detail" = "ഒരു സൈറ്റിൽ പരസ്യങ്ങൾ അനുവദിക്കാൻ അതിൻ്റെ സൈറ്റ് നിയന്ത്രണങ്ങൾ ഉപയോഗിക്കുക.";
 "browser.settings.privacy.allowed_sites.empty" = "ഇതുവരെ സൈറ്റുകളൊന്നുമില്ല.";
 "browser.settings.privacy.allowed_sites.remove" = "നീക്കം ചെയ്യുക";
-"browser.site_setting.content_blocking" = "പരസ്യങ്ങളും ട്രാക്കറുകളും";
+"browser.site_setting.content_blocking" = "പരസ്യം, ട്രാക്കർ";
 "browser.site_setting.content_blocking.block" = "പരസ്യങ്ങളും ട്രാക്കറുകളും തടയുക";
 "browser.site_setting.content_blocking.allow" = "ഈ സൈറ്റിൽ പരസ്യങ്ങൾ അനുവദിക്കുക";
 "browser.share.space" = "സ്‌പെയ്‌സ് പങ്കിടുക…";

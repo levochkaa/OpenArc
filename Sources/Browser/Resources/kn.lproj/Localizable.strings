@@ -1388,7 +1388,7 @@
 "browser.settings.privacy.allowed_sites.detail" = "ಸೈಟ್‌ನ ನಿಯಂತ್ರಣಗಳಿಂದ ಅದರ ಜಾಹೀರಾತುಗಳನ್ನು ಅನುಮತಿಸಿ.";
 "browser.settings.privacy.allowed_sites.empty" = "ಇನ್ನೂ ಯಾವುದೇ ಸೈಟ್‌ಗಳಿಲ್ಲ.";
 "browser.settings.privacy.allowed_sites.remove" = "ತೆಗೆದುಹಾಕಿ";
-"browser.site_setting.content_blocking" = "ಜಾಹೀರಾತುಗಳು ಮತ್ತು ಟ್ರ್ಯಾಕರ್‌ಗಳು";
+"browser.site_setting.content_blocking" = "ಜಾಹೀರಾತು, ಟ್ರ್ಯಾಕರ್‌ಗಳು";
 "browser.site_setting.content_blocking.block" = "ಜಾಹೀರಾತುಗಳು ಮತ್ತು ಟ್ರ್ಯಾಕರ್‌ಗಳನ್ನು ನಿರ್ಬಂಧಿಸಿ";
 "browser.site_setting.content_blocking.allow" = "ಈ ಸೈಟ್‌ನಲ್ಲಿ ಜಾಹೀರಾತುಗಳನ್ನು ಅನುಮತಿಸಿ";
 "browser.share.space" = "ಸ್ಪೇಸ್ ಹಂಚಿಕೊಳ್ಳಿ…";

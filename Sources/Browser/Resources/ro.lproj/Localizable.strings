@@ -1388,7 +1388,7 @@
 "browser.settings.privacy.allowed_sites.detail" = "Permite reclamele pe un site din comenzile acestuia.";
 "browser.settings.privacy.allowed_sites.empty" = "Încă nu există niciun site.";
 "browser.settings.privacy.allowed_sites.remove" = "Elimină";
-"browser.site_setting.content_blocking" = "Reclame și instrumente de urmărire";
+"browser.site_setting.content_blocking" = "Reclame și trackere";
 "browser.site_setting.content_blocking.block" = "Blochează reclamele și instrumentele de urmărire";
 "browser.site_setting.content_blocking.allow" = "Permite reclamele pe acest site";
 "browser.share.space" = "Distribuie spațiul…";

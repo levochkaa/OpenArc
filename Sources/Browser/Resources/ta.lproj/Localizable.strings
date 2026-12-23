@@ -1136,7 +1136,7 @@
 "browser.capture.portrait" = "போர்ட்ரெய்ட் பயன்முறையில் ஸ்கிரீன்ஷாட் எடு";
 "browser.live_folders.menu" = "நேரலைக் கோப்புறைகள்";
 "browser.site_setting.sidebar_preview" = "சுட்டி முன்னோட்டம்";
-"browser.site_setting.developer_mode" = "டெவலப்பர் பயன்முறை";
+"browser.site_setting.developer_mode" = "டெவலப்பர் முறை";
 "browser.site_setting.on" = "ஆன்";
 "browser.site_setting.off" = "ஆஃப்";
 "browser.settings.sound_effects" = "ஒலி விளைவுகளை இயக்கு";
@@ -1388,7 +1388,7 @@
 "browser.settings.privacy.allowed_sites.detail" = "ஒரு தளத்தில் விளம்பரங்களை அதன் தளக் கட்டுப்பாடுகளில் அனுமதிக்கலாம்.";
 "browser.settings.privacy.allowed_sites.empty" = "இதுவரை தளங்கள் இல்லை.";
 "browser.settings.privacy.allowed_sites.remove" = "அகற்று";
-"browser.site_setting.content_blocking" = "விளம்பரங்கள் மற்றும் டிராக்கர்கள்";
+"browser.site_setting.content_blocking" = "விளம்பரம், டிராக்கர்";
 "browser.site_setting.content_blocking.block" = "விளம்பரங்கள் மற்றும் டிராக்கர்களைத் தடு";
 "browser.site_setting.content_blocking.allow" = "இந்தத் தளத்தில் விளம்பரங்களை அனுமதி";
 "browser.share.space" = "ஸ்பேஸைப் பகிர்…";

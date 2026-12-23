@@ -1136,7 +1136,7 @@
 "browser.capture.portrait" = "Στιγμιότυπο σε λειτουργία πορτρέτου";
 "browser.live_folders.menu" = "Δυναμικοί φάκελοι";
 "browser.site_setting.sidebar_preview" = "Προεπισκόπηση κατά την κατάδειξη";
-"browser.site_setting.developer_mode" = "Λειτουργία προγραμματιστή";
+"browser.site_setting.developer_mode" = "Λειτ. προγραμματιστή";
 "browser.site_setting.on" = "Ενεργό";
 "browser.site_setting.off" = "Ανενεργό";
 "browser.settings.sound_effects" = "Αναπαραγωγή ηχητικών εφέ";

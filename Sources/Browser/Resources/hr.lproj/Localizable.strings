@@ -1136,7 +1136,7 @@
 "browser.capture.portrait" = "Snimi u portretnom načinu";
 "browser.live_folders.menu" = "Žive mape";
 "browser.site_setting.sidebar_preview" = "Pregled pri lebdenju";
-"browser.site_setting.developer_mode" = "Način rada za razvojne programere";
+"browser.site_setting.developer_mode" = "Razvojni način";
 "browser.site_setting.on" = "Uključeno";
 "browser.site_setting.off" = "Isključeno";
 "browser.settings.sound_effects" = "Reproduciraj zvučne efekte";

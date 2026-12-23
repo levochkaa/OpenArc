@@ -1388,7 +1388,7 @@
 "browser.settings.privacy.allowed_sites.detail" = "సైట్‌లో ప్రకటనలను దాని సైట్ నియంత్రణల నుండి అనుమతించండి.";
 "browser.settings.privacy.allowed_sites.empty" = "ఇంకా సైట్‌లు లేవు.";
 "browser.settings.privacy.allowed_sites.remove" = "తీసివేయండి";
-"browser.site_setting.content_blocking" = "ప్రకటనలు మరియు ట్రాకర్‌లు";
+"browser.site_setting.content_blocking" = "ప్రకటనలు, ట్రాకర్‌లు";
 "browser.site_setting.content_blocking.block" = "ప్రకటనలు మరియు ట్రాకర్‌లను బ్లాక్ చేయండి";
 "browser.site_setting.content_blocking.allow" = "ఈ సైట్‌లో ప్రకటనలను అనుమతించండి";
 "browser.share.space" = "స్పేస్‌ను షేర్ చేయండి…";
