@@ -22,6 +22,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
+import androidx.core.view.children
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.DefaultItemAnimator
@@ -696,7 +697,8 @@ private class ItemCell(context: Context) : CellFrame(context) {
             icon.roundCorners(dp(radius))
         }
         this.isEnabled = isEnabled
-        alpha = if (isEnabled) 1f else 0.4f
+        // The row's own background stays the card's.
+        for (part in children) part.alpha = if (isEnabled) 1f else 0.4f
     }
 
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
