@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The activity's launchMode: singleTask. Before Android 12 there is no singleInstancePerTask, and the mode a system
+         does not know drops a link equal to the one that started the app. -->
+    <integer name="window_launch_mode">2</integer>
+</resources>

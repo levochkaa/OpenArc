@@ -44,7 +44,7 @@
             android:name="com.levochkaa.openarc.MainActivity"
             android:configChanges="assetsPaths|colorMode|density|fontScale|fontWeightAdjustment|grammaticalGender|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
             android:exported="true"
-            android:launchMode="singleInstancePerTask"
+            android:launchMode="@integer/window_launch_mode"
             android:windowSoftInputMode="adjustNothing">
             <!-- The launcher's entry is one of the aliases under this. What the browser role needs: -->
             <intent-filter>
