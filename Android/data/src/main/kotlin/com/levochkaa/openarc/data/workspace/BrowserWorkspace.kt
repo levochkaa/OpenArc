@@ -445,9 +445,15 @@ class BrowserWorkspace internal constructor(
         publish()
     }
 
+    override fun forgetHistory() {
+        document?.pageStates?.clear()
+    }
+
     private fun saveAddress(entry: Entry) {
+        // While the disk takes nothing the profile keeps the old address, which must not come back into the page.
+        val document = document?.takeIf { it.canEdit } ?: return
         entry.savedUrl = entry.tab.url
-        document?.navigateTab(entry.id, entry.tab.url)
+        document.navigateTab(entry.id, entry.tab.url)
     }
 
     override fun submitInNewTab(input: String, isPrivate: Boolean) {

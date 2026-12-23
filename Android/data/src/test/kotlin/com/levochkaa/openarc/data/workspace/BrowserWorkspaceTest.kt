@@ -1,6 +1,7 @@
 package com.levochkaa.openarc.data.workspace
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
@@ -503,6 +504,52 @@ class BrowserWorkspaceTest {
         runBlocking { document.flush() }
         val stored = runBlocking { withContext(document.storeDispatcher) { document.store.loadSnapshot() } }
         assertEquals(document.snapshot.spaces?.map { it.title }, stored?.spaces?.map { it.title })
+    }
+
+    /** The profile's database takes no tabs, as on a full disk, until this runs again with false. */
+    private fun refuseTabs(refuses: Boolean) {
+        val file = File(context.filesDir, "MobileProfile/OpenArc.sqlite").path
+        SQLiteDatabase.openDatabase(file, null, SQLiteDatabase.OPEN_READWRITE).use {
+            it.execSQL(
+                if (!refuses) "DROP TRIGGER refuse" else
+                    "CREATE TRIGGER refuse BEFORE INSERT ON browser_mobile_tabs BEGIN SELECT RAISE(ABORT, 'full'); END",
+            )
+        }
+    }
+
+    @Test
+    fun `a page that moved while the disk was full is not driven back`() {
+        val (workspace, engine) = process.window()
+        workspace.submit("https://one.example/")
+        engine.finish("https://one.example/", "One")
+        assertTrue(runBlocking { process.document.flush() })
+
+        refuseTabs(true)
+        process.document.createTab("https://two.example/")
+        assertFalse(runBlocking { process.document.flush() })
+        repeat(40) { process.document.createSpace("Space", "globe") }
+        assertFalse(process.document.canEdit)
+        engine.finish("https://one.example/next", "Next")
+
+        refuseTabs(false)
+        assertTrue(runBlocking { process.document.flush() })
+        process.document.createTab("https://three.example/")
+        until { "https://three.example/" in workspace.urls }
+        assertEquals("https://one.example/next", engine.selected?.url)
+        assertEquals("https://one.example/next", workspace.current.url)
+        assertTrue("https://two.example/" in workspace.urls)
+    }
+
+    @Test
+    fun `clearing the history forgets where the tabs have been`() {
+        val (before, engine) = process.window()
+        before.submit("https://one.example/")
+        engine.finish("https://one.example/", "One")
+        before.setActive(false)
+        before.forgetHistory()
+        val (after, restored) = relaunch()
+        assertEquals("https://one.example/", after.current.url)
+        assertNull(restored.selected?.history)
     }
 
     @Test

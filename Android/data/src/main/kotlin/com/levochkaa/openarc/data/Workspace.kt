@@ -203,6 +203,9 @@ interface Workspace {
 
     fun duplicateTab(id: String)
 
+    /** Forgets where each tab has been, as the person clears the history; the engine does it for the pages it holds. */
+    fun forgetHistory() = Unit
+
     /** Brings back the tab closed last. */
     fun reopenClosedTab(): Boolean
 

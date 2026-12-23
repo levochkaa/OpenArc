@@ -2,10 +2,12 @@ package com.levochkaa.openarc.data.profile
 
 import android.content.Context
 import android.os.Build
+import android.util.AtomicFile
 import com.levochkaa.openarc.data.ArchiveException
 import com.levochkaa.openarc.data.R
 import com.levochkaa.openarc.data.Tab
 import com.levochkaa.openarc.data.ai.ChatFiles
+import com.levochkaa.openarc.data.ai.replace
 import com.levochkaa.openarc.data.sync.ProfileSync
 import com.levochkaa.openarc.data.sync.SyncProfile
 import kotlinx.coroutines.CoroutineDispatcher
@@ -589,6 +591,8 @@ class ProfileDocument internal constructor(
         hasFailed = failed
         sync?.setLocalPersistenceBlocked(failed)
         if (!failed) {
+            // The list waited for the disk.
+            publishTabs()
             sync?.schedulePull()
             sync?.schedulePush()
         }
@@ -743,7 +747,7 @@ class ProfileDocument internal constructor(
         private fun device(context: Context): CoreMobileTabDevice {
             val file = File(context.noBackupFilesDir, "MobileTabDevice")
             val id = runCatching { UUID.fromString(file.readText()) }.getOrNull()
-                ?: UUID.randomUUID().also { file.writeText(it.toString()) }
+                ?: UUID.randomUUID().also { AtomicFile(file).replace(it.toString().toByteArray()) }
             // The core takes up to 32 bytes without a colon.
             var model = Build.MODEL.orEmpty().replace(':', ' ').trim()
             while (model.toByteArray().size > 32) model = model.dropLast(1)

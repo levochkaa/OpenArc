@@ -133,6 +133,10 @@ class ChromiumEngine(context: Context, internal val texts: PageTexts) : BrowserE
                 WebsiteDataKind.SITE_DATA -> BrowsingDataType.SITE_DATA
             }
         }
+        if (WebsiteDataKind.HISTORY in kinds) {
+            pageEngines.flatMap { it.livePages }.filter { !it.isPrivate }
+                .forEach { it.tab?.webContents?.navigationController?.clearHistory() }
+        }
         BrowsingDataBridge.getForProfile(profile).clearBrowsingData(completion, types.toIntArray(), TimePeriod.ALL_TIME)
     }
 

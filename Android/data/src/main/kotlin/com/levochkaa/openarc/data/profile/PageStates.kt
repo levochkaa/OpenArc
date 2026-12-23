@@ -59,6 +59,12 @@ internal class PageStates(
         }
     }
 
+    /** Every tab opens by its address from now on. */
+    fun clear() {
+        cache.evictAll()
+        write { directory.listFiles()?.forEach(File::delete) }
+    }
+
     /** Drops the files of tabs that are gone. */
     fun prune(keeping: Set<String>) {
         val names = keeping.mapTo(HashSet()) { file(it).name }
