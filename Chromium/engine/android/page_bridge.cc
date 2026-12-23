@@ -171,6 +171,15 @@ static bool JNI_PageBridge_ShowsWarning(JNIEnv* env, content::WebContents* web_c
   return helper && helper->IsDisplayingInterstitial();
 }
 
+static void JNI_PageBridge_CopyImage(JNIEnv* env, content::WebContents* web_contents, jint x, jint y) {
+  if (!web_contents) {
+    return;
+  }
+  // The long press gave its frame the focus.
+  content::RenderFrameHost* frame = web_contents->GetFocusedFrame();
+  (frame ? frame : web_contents->GetPrimaryMainFrame())->CopyImageAt(x, y);
+}
+
 static void JNI_PageBridge_Download(JNIEnv* env,
                                     content::WebContents* web_contents,
                                     const std::string& url,

@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
 import android.view.ViewGroup
+import androidx.activity.OnBackPressedCallback
 import androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
 import com.levochkaa.openarc.engine.PageAuthenticationResponse
 import com.levochkaa.openarc.engine.PageDialog
@@ -27,6 +28,7 @@ import org.chromium.chrome.browser.compositor.CompositorViewHolder
 import org.chromium.chrome.browser.fullscreen.FullscreenManager
 import org.chromium.chrome.browser.fullscreen.FullscreenOptions
 import org.chromium.chrome.browser.printing.TabPrinter
+import org.chromium.chrome.browser.selection.SelectionPopupBackPressHandler
 import org.chromium.chrome.browser.tab.Tab
 import org.chromium.chrome.browser.tab.TabHidingType
 import org.chromium.chrome.browser.tabmodel.TabClosureParams
@@ -105,8 +107,20 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         this.selector = selector
         selector.addObserverToAllModels(TabsObserver())
         activity.fullscreenManager.addObserver(Fullscreen())
+        clearSelectionOnBack(SelectionPopupBackPressHandler(selector))
         task.runSyncOrOnAvailable { toolbar = ChromiumToolbar(this, it) }
         pages.values.filter { it.loadsHidden || it === selected }.forEach { it.start() }
+    }
+
+    /** Back ends a selection in the page before it does anything else. */
+    private fun clearSelectionOnBack(selection: SelectionPopupBackPressHandler) {
+        val back = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() {
+                selection.handleBackPress()
+            }
+        }
+        activity.onBackPressedDispatcher.addCallback(back)
+        selection.handleBackPressChangedSupplier.addSyncObserverAndPostIfNonNull { back.isEnabled = it }
     }
 
     internal fun page(tab: Tab): ChromiumPage? = creating ?: pages.values.firstOrNull { it.tab === tab }

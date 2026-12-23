@@ -67,4 +67,6 @@ data class PageHit(
     /** In the page view, in pixels. */
     val x: Int = 0,
     val y: Int = 0,
+    /** Puts the picture itself on the clipboard; null when the engine cannot. */
+    val copyImage: (() -> Unit)? = null,
 )

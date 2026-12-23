@@ -2,6 +2,7 @@ package com.levochkaa.openarc.ui.shell
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.RectF
 import android.os.Build
@@ -25,7 +26,7 @@ internal class PageMenus(private val window: BrowserWindow) {
             hit.linkUrl?.let { addLink(it, isPrivate) }
             hit.imageUrl?.let {
                 if (isNotEmpty()) add(MenuItem.divider())
-                addImage(it, isPrivate)
+                addImage(it, hit.copyImage, isPrivate)
             }
         }
         if (items.isEmpty()) return
@@ -54,13 +55,14 @@ internal class PageMenus(private val window: BrowserWindow) {
         add(MenuItem(text(R.string.oa_share_link), "square.and.arrow.up") { window.share(url, null) })
     }
 
-    private fun MutableList<MenuItem>.addImage(url: String, isPrivate: Boolean) {
+    private fun MutableList<MenuItem>.addImage(url: String, copyImage: (() -> Unit)?, isPrivate: Boolean) {
         if (isWeb(url)) {
             add(MenuItem(text(R.string.oa_browser_context_open_image_new_tab), "photo") {
                 workspace.openLink(url, inBackground = false, isPrivate)
             })
             add(MenuItem(text(R.string.oa_browser_context_copy_image_address), "link") { copy(url) })
         }
+        copyImage?.let { add(MenuItem(text(R.string.oa_browser_context_copy_image), "doc.on.doc", onClick = it)) }
         add(MenuItem(text(R.string.oa_downloads_confirm_download), "square.and.arrow.down") {
             window.services.downloads.start(url, window.tab?.url, null, isPrivate)
         })
@@ -77,7 +79,8 @@ internal class PageMenus(private val window: BrowserWindow) {
         if (!isWeb(url)) return
         val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
         title?.let { intent.putExtra(Intent.EXTRA_SUBJECT, it).putExtra(Intent.EXTRA_TITLE, it) }
-        activity.startActivity(Intent.createChooser(intent, null))
+        val own = arrayOf(ComponentName(activity, activity.javaClass))
+        activity.startActivity(Intent.createChooser(intent, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, own))
     }
 
     companion object {

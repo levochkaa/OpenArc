@@ -300,6 +300,9 @@ internal class ChromiumPage(
             videoUrl = params.srcUrl.spec.ifEmpty { null }.takeIf { params.isVideo },
             x = (params.triggeringTouchXDp * density).roundToInt() + owner.view.pageLeft,
             y = (params.triggeringTouchYDp * density).roundToInt() + owner.view.pageTop,
+            copyImage = tab?.webContents?.takeIf { params.isImage }?.let { contents ->
+                { PageBridge.copyImage(contents, params.triggeringTouchXDp, params.triggeringTouchYDp) }
+            },
         )
         if (hit.linkUrl != null || hit.imageUrl != null || hit.videoUrl != null) owner.listener?.onLongPress(hit)
     }

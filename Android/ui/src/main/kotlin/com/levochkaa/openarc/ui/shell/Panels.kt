@@ -68,6 +68,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
     private var keyboard = 0
     private var isKeyboardGone = false
     private var sizeChanged = 0L
+    private var returned = 0L
     private val noKeyboard = Runnable {
         // A hardware keyboard brings none.
         if (keyboard == 0 && window.mode == BrowserWindow.Mode.SEARCH && isUp) {
@@ -86,6 +87,12 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
     /** 301 dp above the keyboard; on a short window up to the top, so the rows still have room. */
     private val searchTop: Int get() = max(view.edges.bars.top, keyboardTop - view.dp(301))
 
+    /** The window came back with search up: the keyboard's going, which the window hears of only now, is no closing. */
+    fun resumed() {
+        returned = SystemClock.uptimeMillis()
+        if (window.mode == BrowserWindow.Mode.SEARCH && isUp && !view.hasOverlays) search.refocus()
+    }
+
     fun edgesChanged() {
         // The end of the keyboard's way, not a step of it.
         val insets = ViewCompat.getRootWindowInsets(view) ?: return
@@ -101,8 +108,10 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         if (hides) {
             // The keyboard goes with the field's focus and takes search along, unless the app or a sheet took it.
             val isInFront = window.activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !view.hasOverlays
-            if (isInFront && SystemClock.uptimeMillis() - sizeChanged > 1000) return close()
+            val now = SystemClock.uptimeMillis()
+            if (isInFront && now - returned > 1000 && now - sizeChanged > 1000) return close()
             isKeyboardGone = true
+            if (isInFront && now - returned <= 1000) search.refocus()
         }
         settle()
     }

@@ -61,6 +61,12 @@ public final class PageBridge {
         return PageBridgeJni.get().showsWarning(webContents);
     }
 
+    /** Copies the picture at a point of the page, in dp. */
+    public static void copyImage(WebContents webContents, int x, int y) {
+        ThreadUtils.assertOnUiThread();
+        PageBridgeJni.get().copyImage(webContents, x, y);
+    }
+
     /**
      * Downloads {@code url} with the page's cookies.
      *
@@ -97,6 +103,8 @@ public final class PageBridge {
                 Callback<@Nullable String> onResult);
 
         boolean showsWarning(@JniType("content::WebContents*") WebContents webContents);
+
+        void copyImage(@JniType("content::WebContents*") WebContents webContents, int x, int y);
 
         void download(
                 @JniType("content::WebContents*") WebContents webContents,

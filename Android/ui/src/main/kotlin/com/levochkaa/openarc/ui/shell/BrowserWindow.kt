@@ -322,6 +322,7 @@ class BrowserWindow(
                     find.close()
                     if (mode == Mode.BROWSING) capture()
                 }
+                Lifecycle.Event.ON_RESUME -> panels.resumed()
                 Lifecycle.Event.ON_STOP -> panels.forgetText()
                 else -> {}
             }

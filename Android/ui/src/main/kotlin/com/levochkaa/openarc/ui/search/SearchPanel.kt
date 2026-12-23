@@ -204,6 +204,9 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
         if (field.length() > 0) field.post { field.selectAll() }
     }
 
+    /** The keyboard comes back to a field that keeps its caret. */
+    fun refocus() = field.showKeyboard()
+
     fun startDictation() {
         post { content.mic.start() }
     }
