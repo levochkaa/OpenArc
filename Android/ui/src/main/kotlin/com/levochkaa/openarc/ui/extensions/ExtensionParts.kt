@@ -44,5 +44,5 @@ internal fun Context.extensionIcon(data: ByteArray?, size: Float): Drawable {
         pictures[bytes] ?: BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.also { pictures[bytes] = it }
     }
     return picture?.toDrawable(resources)
-        ?: Symbols.drawable(this, "puzzlepiece.extension", size).apply { setTint(Palette.of(this@extensionIcon).secondaryLabel) }
+        ?: Symbols.drawable(this, "puzzlepiece.extension", size, color = Palette.of(this).secondaryLabel)
 }

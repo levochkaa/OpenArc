@@ -29,5 +29,5 @@ internal fun ListBuilder.problem(context: Context, problem: Problem?, isEnabled:
 internal fun Context.pageIcon(favicons: Favicons, url: String, fallback: String = "globe"): Drawable {
     val icon = if (isNight) favicons.iconOnDark(url) else favicons.icon(url)
     return icon?.let { InsetDrawable(it.toDrawable(resources), dp(4)) }
-        ?: InsetDrawable(Symbols.drawable(this, fallback, 18f).apply { setTint(Palette.of(this@pageIcon).secondaryLabel) }, dp(4))
+        ?: InsetDrawable(Symbols.drawable(this, fallback, 18f, color = Palette.of(this).secondaryLabel), dp(4))
 }

@@ -28,13 +28,16 @@ object Symbols {
     private var glyphs: Map<String, Lazy<Glyph>>? = null
     private val pathData = Regex("""\bd="([^"]+)"""")
 
-    /** [name] is a symbol's name, or `emoji:🍏`. An unknown name takes the glyph of the symbol it extends, else a globe. */
-    fun drawable(context: Context, name: String, size: Float, weight: SymbolWeight = SymbolWeight.REGULAR): Drawable =
+    /**
+     * [name] is a symbol's name, or `emoji:🍏`. An unknown name takes the glyph of the symbol it extends, else a globe.
+     * [color] is the one without a tint: an image view that is told to have none takes a drawable's own tint away.
+     */
+    fun drawable(context: Context, name: String, size: Float, weight: SymbolWeight = SymbolWeight.REGULAR, color: Int = Color.BLACK): Drawable =
         if (name.startsWith(EMOJI)) {
             EmojiDrawable(name.removePrefix(EMOJI), context.dp(size))
         } else {
             val glyph = glyph(context, name) ?: checkNotNull(glyph(context, "globe"))
-            GlyphDrawable(glyph.paths, glyph.isFilled, context.dp(size * 1.2f), weight.stroke, mirrors = name == BACK)
+            GlyphDrawable(glyph.paths, glyph.isFilled, context.dp(size * 1.2f), weight.stroke, color, mirrors = name == BACK)
         }
 
     fun exists(context: Context, name: String): Boolean = name.startsWith(EMOJI) || glyph(context, name) != null
@@ -71,6 +74,7 @@ private class GlyphDrawable(
     isFilled: Boolean,
     private val side: Float,
     stroke: Float,
+    private val color: Int,
     /** Turns around in a right-to-left view. */
     private val mirrors: Boolean,
 ) : Drawable() {
@@ -80,7 +84,7 @@ private class GlyphDrawable(
         strokeWidth = stroke
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
-        color = Color.BLACK
+        color = this@GlyphDrawable.color
     }
     private var tint: ColorStateList? = null
     private var opacity = 255
@@ -111,7 +115,7 @@ private class GlyphDrawable(
     override fun onStateChange(state: IntArray): Boolean = applyTint()
 
     private fun applyTint(): Boolean {
-        val tinted = tint?.getColorForState(state, Color.BLACK) ?: Color.BLACK
+        val tinted = tint?.getColorForState(state, color) ?: color
         val color = ColorUtils.setAlphaComponent(tinted, Color.alpha(tinted) * opacity / 255)
         if (paint.color == color) return false
         paint.color = color

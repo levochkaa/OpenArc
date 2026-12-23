@@ -584,7 +584,8 @@ fun WindowView.hideKeyboard() {
 fun View.showKeyboard() {
     requestFocus()
     post {
-        context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+        // The field may have closed in between.
+        if (isFocused) context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
             .showSoftInput(this, 0)
     }
 }

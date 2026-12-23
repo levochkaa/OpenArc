@@ -591,11 +591,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
 
         init {
             fade.shader = LinearGradient(0f, 0f, dp(16f), 0f, Color.TRANSPARENT, Color.BLACK, Shader.TileMode.CLAMP)
-            themed {
-                site.textSize = context.sp(17f)
-                note.textSize = context.sp(16f)
-                invalidate()
-            }
+            themed { invalidate() }
         }
 
         fun show(url: String?) {
@@ -615,14 +611,25 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             invalidate()
         }
 
+        /** [scale] is that of the system's font size. */
+        private fun setSizes(scale: Float) {
+            site.textSize = dp(17f) * scale
+            note.textSize = dp(16f) * scale
+        }
+
         override fun onDraw(canvas: Canvas) {
+            val large = context.sp(1f) / dp(1f)
+            setSizes(large)
+            val prefix = if (isInsecure) context.getString(R.string.oa_not_secure) + " - " else ""
+            // The site matters more than its size: large type gives way to fit it, down to the normal one.
+            val total = note.measureText(prefix) + site.measureText(text)
+            if (large > 1 && text.isNotEmpty() && total > width) setSizes((large * width / total).coerceAtLeast(1f))
             val baseline = height / 2f - (site.ascent() + site.descent()) / 2
             if (text.isEmpty()) {
                 val hint = TextUtils.ellipsize(context.getString(R.string.oa_search_or_enter_address_2), android.text.TextPaint(note), width.toFloat(), TextUtils.TruncateAt.END)
                 canvas.drawText(hint, 0, hint.length, (width - note.measureText(hint, 0, hint.length)) / 2, baseline, note)
                 return
             }
-            val prefix = if (isInsecure) context.getString(R.string.oa_not_secure) + " - " else ""
             val prefixWidth = note.measureText(prefix)
             val siteWidth = site.measureText(text)
             val room = width - prefixWidth
