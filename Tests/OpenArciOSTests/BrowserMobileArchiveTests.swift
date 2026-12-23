@@ -356,7 +356,7 @@ extension BrowserMobileUITests {
             let clear = try #require(archive.toolbarItems?
                 .first { $0.accessibilityIdentifier == "browser.archive.clear" })
             try #require(await mobileArchiveEventually {
-                (archive.contentUnavailableConfiguration as? UIContentUnavailableConfiguration)?.text
+                archive.browserEmptyListText
                     == "No Archived Tabs"
             })
             #expect(!clear.isEnabled)
@@ -383,7 +383,7 @@ extension BrowserMobileUITests {
             archive.updateSearchResults(for: search)
             try #require(await mobileArchiveEventually {
                 search.isActive && !search.isBeingPresented && archive.tableView.numberOfRows(inSection: 0) == 0 &&
-                    (archive.contentUnavailableConfiguration as? UIContentUnavailableConfiguration)?.text == "No Matching Tabs"
+                    archive.browserEmptyListText == "No Matching Tabs"
             })
             #expect(clear.isEnabled)
             try sendMobileArchiveBar(clear)

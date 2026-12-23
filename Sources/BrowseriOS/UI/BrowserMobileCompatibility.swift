@@ -54,29 +54,28 @@ struct BrowserEmptyList {
     var secondAction: (() -> Void)?
 }
 
-extension UIViewController {
+extension UITableViewController {
+    /// Sits behind the rows and is named to VoiceOver, which otherwise reads a table without rows as "Empty list"
+    /// and cannot reach the message's buttons.
+    var browserEmptyListText: String? {
+        guard #available(iOS 17, *) else { return nil }
+        return (tableView.backgroundView as? BrowserEmptyListView)?.message.text
+    }
+
     func setBrowserEmptyList(_ message: BrowserEmptyList?) {
+        defer { tableView.accessibilityElements = tableView.backgroundView.map { [$0] } }
         if #available(iOS 17,*) {
-            contentUnavailableConfiguration = message.map { value in
-                var config = UIContentUnavailableConfiguration.empty()
-                config.image = value.image
-                config.text = value.text
-                config.secondaryText = value.secondaryText
-                if let title = value.actionTitle, let action = value.action {
-                    config.button = .borderedProminent()
-                    config.button.title = title
-                    config.buttonProperties.primaryAction = UIAction { _ in action() }
-                }
-                if let title = value.secondActionTitle, let action = value.secondAction {
-                    config.secondaryButton = .bordered()
-                    config.secondaryButton.title = title
-                    config.secondaryButtonProperties.primaryAction = UIAction { _ in action() }
-                }
-                return config
+            guard let message else {
+                tableView.backgroundView = nil
+                return
+            }
+            let background = tableView.backgroundView as? BrowserEmptyListView ?? BrowserEmptyListView()
+            background.message = message
+            if tableView.backgroundView !== background {
+                tableView.backgroundView = background
             }
         } else {
-            let table = (view as? UITableView) ?? view.subviews.compactMap { $0 as? UITableView }.first
-            table?.backgroundView = message.map { value -> UIView in
+            tableView.backgroundView = message.map { value -> UIView in
                 let label = UILabel()
                 label.numberOfLines = 0
                 label.textAlignment = .center
@@ -109,5 +108,49 @@ extension UIViewController {
                 return background
             }
         }
+    }
+}
+
+// MARK: - BrowserEmptyListView
+
+@available(iOS 17, *) private final class BrowserEmptyListView: UIView {
+    var message = BrowserEmptyList() {
+        didSet { content.configuration = configuration }
+    }
+
+    private let content = UIContentUnavailableView(configuration: .empty())
+
+    private var configuration: UIContentUnavailableConfiguration {
+        var config = UIContentUnavailableConfiguration.empty()
+        config.image = message.image
+        config.text = message.text
+        config.secondaryText = message.secondaryText
+        if let title = message.actionTitle, let action = message.action {
+            config.button = .borderedProminent()
+            config.button.title = title
+            config.buttonProperties.primaryAction = UIAction { _ in action() }
+        }
+        if let title = message.secondActionTitle, let action = message.secondAction {
+            config.secondaryButton = .bordered()
+            config.secondaryButton.title = title
+            config.secondaryButtonProperties.primaryAction = UIAction { _ in action() }
+        }
+        return config
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        content.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(content)
+        NSLayoutConstraint.activate([
+            content.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
+            content.leadingAnchor.constraint(equalTo: leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: trailingAnchor),
+            content.bottomAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor),
+        ])
+    }
+
+    @available(*, unavailable) required init?(coder _: NSCoder) {
+        fatalError("init(coder:) is not used")
     }
 }
