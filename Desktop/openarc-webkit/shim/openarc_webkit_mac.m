@@ -375,6 +375,7 @@ static NSString* PrintScript(void) {
 - (void)showConsole;
 - (BOOL)isVisible;
 - (NSURL*)absoluteLinkURL;
+- (void)_doAfterNextPresentationUpdate:(void (^)(void))block;
 @end
 
 /// Holds the page weakly: WebKit keeps its message handlers alive.
@@ -526,7 +527,72 @@ static NSMutableDictionary<NSNumber*, NSNumber*>* g_prompt_pages;
 
 @end
 
-@implementation OpenArcShellWebKitWebView
+@implementation OpenArcShellWebKitWebView {
+  // The width of the frame on screen while WebKit draws another, 0 when it shows the view's own, and that wait's number.
+  CGFloat _shownWidth;
+  NSUInteger _wait;
+}
+
+/// WebKit shows a new size a few frames late, and until then the older frame stands at the view's left edge. While the
+/// sidebar moves that edge and the right one stays (`openArcTrailingContents`, set by the page's container), the view
+/// stands where the older frame ends at the right edge, and takes the container's next size once its own shows.
+- (void)resizeWithOldSuperviewSize:(NSSize)oldSize {
+  BOOL filled = NSEqualSizes(self.frame.size, oldSize);
+  if (!_shownWidth && (!filled || ![self keepsRightEdge])) {
+    [super resizeWithOldSuperviewSize:oldSize];
+    return;
+  }
+  [self standAtRightEdge];
+}
+
+- (BOOL)keepsRightEdge {
+  return [[self.superview.layer valueForKey:@"openArcTrailingContents"] boolValue];
+}
+
+- (void)cutsAtOwnWidth:(BOOL)cuts {
+  for (CALayer* layer in self.layer.sublayers) {
+    layer.masksToBounds = cuts;
+  }
+}
+
+- (void)standAtRightEdge {
+  NSRect bounds = self.superview.bounds;
+  if (![self keepsRightEdge] || NSHeight(bounds) != NSHeight(self.frame) || !self.window ||
+      self.hiddenOrHasHiddenAncestor || ![self respondsToSelector:@selector(_doAfterNextPresentationUpdate:)]) {
+    _shownWidth = 0;
+    [self cutsAtOwnWidth:YES];
+    self.frame = bounds;
+    return;
+  }
+  if (!_shownWidth && NSWidth(bounds) != NSWidth(self.frame)) {
+    _shownWidth = NSWidth(self.frame);
+    NSUInteger wait = ++_wait;
+    __weak OpenArcShellWebKitWebView* weakSelf = self;
+    void (^shown)(void) = ^{
+      [weakSelf sizeShown:wait];
+    };
+    // A wider older frame reaches past the view's new width; the container cuts it at its own edges.
+    [self cutsAtOwnWidth:NO];
+    self.frame = NSMakeRect(NSMaxX(bounds) - _shownWidth, NSMinY(bounds), NSWidth(bounds), NSHeight(bounds));
+    [(NSObject*)self _doAfterNextPresentationUpdate:shown];
+    // A page that does not answer takes the container's size anyway.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC), dispatch_get_main_queue(), shown);
+    return;
+  }
+  CGFloat width = _shownWidth ?: NSWidth(self.frame);
+  [self setFrameOrigin:NSMakePoint(NSMaxX(bounds) - width, NSMinY(bounds))];
+}
+
+- (void)sizeShown:(NSUInteger)wait {
+  if (!_shownWidth || _wait != wait) {
+    return;
+  }
+  _shownWidth = 0;
+  [self cutsAtOwnWidth:YES];
+  if (self.superview) {
+    [self standAtRightEdge];
+  }
+}
 
 - (NSUndoManager*)undoManager {
   // Text edits in the page undo on their own: WebKit registers an edit outside any group, which a window's manager

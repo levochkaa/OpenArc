@@ -26,6 +26,10 @@ Unless WebKit or Ladybird is chosen, a bundle uses the Chrome engine if it carri
   page script hands it to the app.
 - **Undo.** A WebKit page's text edits use their own undo manager. The window's manager holds tab actions and never
   groups by event, and WebKit's edits used to throw there and quit the app.
+- **Sidebar slide.** WebKit shows a new width a few frames late too. While only the page's left edge moves, the GPUI
+  shell's web view (`OpenArcShellWebKitWebView`, `Desktop/openarc-webkit/shim/openarc_webkit_mac.m`) stands so that the
+  older frame ends at the still right edge, and takes the next width once WebKit says its own shows
+  (`_doAfterNextPresentationUpdate:`).
 - **The agent CLI** works in WebKit pages as in Chromium's: `BrowserWebKitPage` answers `Runtime.evaluate` and
   `Page.captureScreenshot` as Chromium does; clicks, keys and text arrive as AppKit events in the web view
   (`BrowserPeerPageInput`), and snapshots and selectors come from the page's DOM ([agent-access.md](agent-access.md)).

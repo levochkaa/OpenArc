@@ -54,6 +54,14 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
   `content/browser/renderer_host/render_widget_host_view_mac.mm`) stays on only while a password field in the
   active app's key window holds it, because leaving it on in the background blocked other apps'
   global shortcuts.
+- **The page keeps to the edge that stays still** (macOS). A page draws a new width a few frames late, and Chromium
+  shows the older frame at the view's left edge until then, so with the sidebar moving that edge the page's right side
+  ran off and came back, by up to 110 pt. The page's container (`OpenArcPageContainerView`,
+  `Desktop/openarc-native/shim/openarc_native_mac.m`) compares each new frame with the last one in the window and,
+  while only the left edge moves, sets `openArcTrailingContents` on its layer. Then the size shown follows the page's
+  own frames (`browser_compositor_view_mac.mm`) and `ui/accelerated_widget_mac/display_ca_layer_tree.mm` stands each
+  one at the right edge, in the same commit as the frame. A page that does not answer takes the view's size after
+  250 ms. The WebKit page does the same in its own view (`docs/webkit-engine.md`).
 - **Fixes to Chromium**, adapted from Ardia's Chromium patches (Apache-2.0, credited in
   `Credits.html`), are overrides of the same kind:
   - Safe Storage (`chrome/browser/browser_process_impl.cc`): the app's user data directory is never Chromium's

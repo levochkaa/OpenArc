@@ -68,9 +68,4 @@ impl BrowserWindow {
             Part::Loose => self.library_swipe_moved(dx, dy, true, window, cx),
         }
     }
-
-    /// Whether the Library follows the fingers now: pulled in over the first Space, or swiped back out.
-    pub(super) fn library_follows_fingers(&self) -> bool {
-        self.pager_swipe.as_ref().is_some_and(|swipe| swipe.pulls_library()) || self.library.follows_swipe()
-    }
 }

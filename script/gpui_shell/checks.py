@@ -725,10 +725,27 @@ def gesture_steps(driver: Driver) -> list[Step]:
 
     def list_at_rest(state: dict) -> list[str]:
         return at_rest(state) + expect(state, library=None, list_offset=0, space=lambda title: title != "Work")
+    def far_edge_still(name: str, shown: bool):
+        """The sidebar slid, and the page's edge across from it stood where it was in every frame, as did what the
+        bars keep at that edge."""
+        def check(state: dict) -> list[str]:
+            frames = traces.get(name) or []
+            problems = expect(state, sidebar=shown) + page_placed(state) + followed(name, spring=False)
+            if len({round(frame["left"]) for frame in frames}) < 4:
+                problems.append(f"{name}: the page's edge beside the sidebar did not slide")
+            edges = [frame["left"] + frame["width"] for frame in frames]
+            if edges and max(edges) - min(edges) > 1:
+                problems.append(f"{name}: the page's far edge moved between {min(edges)} and {max(edges)}")
+            return problems
+        return check
 
     sidebar, library = GESTURE_SIDEBAR, GESTURE_LIBRARY
     return [
         ("gesture-ready", first_space, closed()),
+        ("gesture-sidebar-hide", pressed("action openarc::ToggleSidebar", "gesture-sidebar-hide"),
+         far_edge_still("gesture-sidebar-hide", shown=False)),
+        ("gesture-sidebar-show", pressed("action openarc::ToggleSidebar", "gesture-sidebar-show"),
+         far_edge_still("gesture-sidebar-show", shown=True)),
         # Windows: the end comes as the fingers lift and the inertia after it, going the way the swipe went. It
         # starts no swipe of its own and leaves the spring the lift started alone.
         ("gesture-open", play(sidebar, gesture_swipe(48), "gesture-open"), opened("Downloads", "gesture-open")),

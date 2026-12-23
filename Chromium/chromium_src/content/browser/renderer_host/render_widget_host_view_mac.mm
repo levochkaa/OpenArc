@@ -1054,8 +1054,17 @@ void RenderWidgetHostViewMac::UpdateScreenInfo() {
                           browser_compositor_->GetRendererSize();
 
   if (dip_size_changed || current_display_changed) {
+    // OpenArc: see DisplayCALayerTree.
+    bool keep_right_edge = false;
+    for (CALayer* layer = [GetInProcessNSView() layer]; layer;
+         layer = layer.superlayer) {
+      if ([[layer valueForKey:@"openArcTrailingContents"] boolValue]) {
+        keep_right_edge = true;
+        break;
+      }
+    }
     browser_compositor_->UpdateSurfaceFromNSView(
-        view_bounds_in_window_dip_.size());
+        view_bounds_in_window_dip_.size(), keep_right_edge);
   }
 
   // TODO(crbug.com/40165361): Unify display info caching and change detection.

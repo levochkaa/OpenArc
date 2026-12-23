@@ -252,11 +252,6 @@ impl Default for LibraryState {
 }
 
 impl LibraryState {
-    /// Whether the swipe back to the sidebar has the Library follow the fingers now.
-    pub(super) fn follows_swipe(&self) -> bool {
-        self.close_swipe.as_ref().is_some_and(|swipe| !swipe.released)
-    }
-
     /// The swipe back to the sidebar, for a check: `fingers` while it follows them, `released` once it counted as
     /// let go with the gesture still under way.
     pub(super) fn swipe_state(&self) -> Option<&'static str> {

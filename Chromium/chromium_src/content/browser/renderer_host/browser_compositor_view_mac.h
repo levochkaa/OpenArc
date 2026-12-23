@@ -85,7 +85,10 @@ class CONTENT_EXPORT BrowserCompositorMac
   // Update the renderer's SurfaceId to reflect the current dimensions of the
   // NSView. This will allocate a new SurfaceId, so should only be called
   // when necessary.
-  void UpdateSurfaceFromNSView(const gfx::Size& new_size_dip);
+  // OpenArc: with `keep_right_edge` the frame on screen keeps its own size until
+  // the page has drawn the new one (see `ShowPageSize`).
+  void UpdateSurfaceFromNSView(const gfx::Size& new_size_dip,
+                               bool keep_right_edge = false);
 
   // Update the renderer's SurfaceId to reflect |new_size_in_pixels| in
   // anticipation of the NSView resizing during auto-resize.
@@ -183,6 +186,14 @@ class CONTENT_EXPORT BrowserCompositorMac
   void UpdateState();
   void TransitionToState(State new_state);
   void HoldForOcclusion();
+
+  // OpenArc: shows the page at the size it has just drawn, a size the view had
+  // a moment ago.
+  void ShowPageSize(const gfx::Size& size_in_pixels,
+                    const viz::LocalSurfaceId& local_surface_id);
+  // OpenArc: ends the wait for the page and shows the view's own size.
+  void ShowViewSize();
+  void ShowViewSizeNow();
   void ReleaseHeldCompositor();
 
   void OnReleaseMemory() override;
@@ -217,6 +228,9 @@ class CONTENT_EXPORT BrowserCompositorMac
   gfx::Size dfh_size_pixels_;
   gfx::Size dfh_size_dip_;
   float dfh_device_scale_factor_ = 1.f;
+  // OpenArc: runs while the size shown is older than the view's.
+  base::OneShotTimer page_size_timer_;
+  bool page_embeds_own_size_ = false;
 
   bool is_first_navigation_ = true;
 

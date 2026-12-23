@@ -17,13 +17,36 @@
 @interface OpenArcPageContainerView : NSView
 @end
 
-@implementation OpenArcPageContainerView
+@implementation OpenArcPageContainerView {
+  NSRect _placed;
+  BOOL _trailing;
+}
 
 - (instancetype)initWithFrame:(NSRect)frame {
   if ((self = [super initWithFrame:frame])) {
     self.autoresizesSubviews = YES;
   }
   return self;
+}
+
+/// A page draws a new width a few frames late. The edge that stays still in the window is the one the older frame
+/// keeps to meanwhile: the right one while the sidebar moves the left, the left one otherwise. The Chrome engine
+/// reads it in `display_ca_layer_tree.mm`.
+- (void)setFrame:(NSRect)frame {
+  NSView* parent = self.superview;
+  if (parent && self.window) {
+    NSRect placed = [parent convertRect:frame toView:nil];
+    BOOL leftMoves = fabs(NSMinX(placed) - NSMinX(_placed)) > 0.25;
+    BOOL rightMoves = fabs(NSMaxX(placed) - NSMaxX(_placed)) > 0.25;
+    if (leftMoves != rightMoves && leftMoves != _trailing) {
+      _trailing = leftMoves;
+      self.wantsLayer = YES;
+      self.clipsToBounds = YES;
+      [self.layer setValue:@(_trailing) forKey:@"openArcTrailingContents"];
+    }
+    _placed = placed;
+  }
+  [super setFrame:frame];
 }
 
 static NSView* KeyViewInside(NSView* view) {

@@ -256,10 +256,9 @@ parts to the Space pager (`sidebar.rs`) and the Library's swipe back (`library.r
   phases gives.
 
 Windows and Linux move a page by its frame alone, since the page is a window of its own above what the shell draws.
-While the Library moves, under the fingers or on its spring, the page keeps the wider of its two widths and its
-frame travels with the Library's edge, so it is laid out once at the motion's end and never stands apart from the
-edge; the sidebar's slide carries it the same way. The Mac moves the page's view through the compositor
-(`PageSurface::set_offset`) and keeps the frame still.
+While the sidebar or the Library moves, the page's near edge travels with it and the far edge stays still, so the page
+and the bars over it take a new width each frame, as they do while the chat panel opens. A page that kept its wider
+place on the way would carry its far side, and the toolbar's buttons there, past the window's edge and back.
 
 A script cannot make a precision touchpad's scroll on Windows, so the control file plays them
 (`window/gesture_check.rs`): `gesture <x> <y> <step>…` dispatches scroll events at a point of the window, 16 ms

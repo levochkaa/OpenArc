@@ -10,6 +10,7 @@
 #include <memory>
 #include <utility>
 
+#include "base/auto_reset.h"
 #include "base/command_line.h"
 #include "base/containers/circular_deque.h"
 #include "base/feature_list.h"
@@ -48,6 +49,9 @@ constexpr base::TimeDelta kUnclaimedRetiredCompositorLifetime =
     base::Milliseconds(100);
 constexpr base::TimeDelta kRetiredCompositorLifetime = base::Seconds(4);
 constexpr base::TimeDelta kRetiredCompositorOverlap = base::Milliseconds(50);
+
+// OpenArc: how long the size shown may wait for a page that does not answer.
+constexpr base::TimeDelta kPageSizeTimeout = base::Milliseconds(250);
 
 BASE_FEATURE(kHoldCompositorWhileOccluded, base::FEATURE_ENABLED_BY_DEFAULT);
 const base::FeatureParam<base::TimeDelta> kHoldCompositorWhileOccludedFor{
@@ -126,6 +130,7 @@ DelegatedFrameHost* BrowserCompositorMac::GetDelegatedFrameHost() {
 }
 
 bool BrowserCompositorMac::ForceNewSurfaceId() {
+  ShowViewSize();
   dfh_local_surface_id_allocator_.GenerateId();
   delegated_frame_host_->EmbedSurface(
       dfh_local_surface_id_allocator_.GetCurrentLocalSurfaceId(), dfh_size_dip_,
@@ -171,9 +176,78 @@ void BrowserCompositorMac::SetBackgroundColor(SkColor background_color) {
     recyclable_compositor_->compositor()->SetBackgroundColor(background_color_);
 }
 
+void BrowserCompositorMac::ShowPageSize(
+    const gfx::Size& size_in_pixels,
+    const viz::LocalSurfaceId& local_surface_id) {
+  if (local_surface_id ==
+      dfh_local_surface_id_allocator_.GetCurrentLocalSurfaceId()) {
+    page_size_timer_.Stop();
+  } else {
+    page_size_timer_.Reset();
+  }
+  gfx::Size size_dip = gfx::ToRoundedSize(
+      gfx::ConvertSizeToDips(size_in_pixels, dfh_device_scale_factor_));
+  root_layer_->SetBounds(gfx::Rect(size_dip));
+  // The page's frame is on its way to the display compositor; the one with the
+  // new size waits for it there.
+  base::AutoReset<bool> own_size(&page_embeds_own_size_, true);
+  delegated_frame_host_->EmbedSurface(local_surface_id, size_dip,
+                                      cc::DeadlinePolicy::UseDefaultDeadline());
+  if (recyclable_compositor_) {
+    display::ScreenInfo current = client_->GetCurrentScreenInfo();
+    recyclable_compositor_->UpdateSurface(
+        size_in_pixels, current.device_scale_factor,
+        current.display_color_spaces, current.display_id,
+        current.display_frequency);
+  }
+}
+
+void BrowserCompositorMac::ShowViewSize() {
+  if (!page_size_timer_.IsRunning()) {
+    return;
+  }
+  ShowViewSizeNow();
+}
+
+void BrowserCompositorMac::ShowViewSizeNow() {
+  page_size_timer_.Stop();
+  root_layer_->SetBounds(gfx::Rect(dfh_size_dip_));
+  delegated_frame_host_->EmbedSurface(
+      GetRendererLocalSurfaceId(), dfh_size_dip_,
+      cc::DeadlinePolicy::UseSpecifiedDeadline(0u));
+  if (recyclable_compositor_) {
+    display::ScreenInfo current = client_->GetCurrentScreenInfo();
+    recyclable_compositor_->UpdateSurface(
+        dfh_size_pixels_, current.device_scale_factor,
+        current.display_color_spaces, current.display_id,
+        current.display_frequency);
+  }
+}
+
 void BrowserCompositorMac::UpdateSurfaceFromNSView(
-    const gfx::Size& new_size_dip) {
+    const gfx::Size& new_size_dip,
+    bool keep_right_edge) {
   display::ScreenInfo current = client_->GetCurrentScreenInfo();
+
+  // OpenArc: at a new size the compositor would draw the page's older frame at
+  // the left edge at once. While the view's right edge is the one that stays,
+  // the size shown follows the page's frames instead, and DisplayCALayerTree
+  // stands each at the right edge.
+  if (keep_right_edge && state_ == HasOwnCompositor &&
+      !render_widget_host_is_hidden_ && !dfh_size_dip_.IsEmpty() &&
+      !new_size_dip.IsEmpty() && new_size_dip != dfh_size_dip_ &&
+      current.device_scale_factor == dfh_device_scale_factor_) {
+    dfh_size_dip_ = new_size_dip;
+    dfh_size_pixels_ = gfx::ToRoundedSize(
+        gfx::ConvertSizeToPixels(dfh_size_dip_, current.device_scale_factor));
+    dfh_local_surface_id_allocator_.GenerateId();
+    if (!page_size_timer_.IsRunning()) {
+      page_size_timer_.Start(FROM_HERE, kPageSizeTimeout, this,
+                             &BrowserCompositorMac::ShowViewSizeNow);
+    }
+    return;
+  }
+  page_size_timer_.Stop();
 
   bool needs_new_surface_id =
       new_size_dip != dfh_size_dip_ ||
@@ -208,7 +282,13 @@ void BrowserCompositorMac::UpdateSurfaceFromChild(
     float new_device_scale_factor,
     const gfx::Size& new_size_in_pixels,
     const viz::LocalSurfaceId& child_local_surface_id) {
+  if (page_size_timer_.IsRunning() && !auto_resize_enabled &&
+      child_local_surface_id.is_valid() &&
+      new_device_scale_factor == dfh_device_scale_factor_) {
+    ShowPageSize(new_size_in_pixels, child_local_surface_id);
+  }
   if (dfh_local_surface_id_allocator_.UpdateFromChild(child_local_surface_id)) {
+    ShowViewSize();
     if (auto_resize_enabled) {
       client_->SetCurrentDeviceScaleFactor(new_device_scale_factor);
       display::ScreenInfo current = client_->GetCurrentScreenInfo();
@@ -233,6 +313,9 @@ void BrowserCompositorMac::UpdateSurfaceFromChild(
 }
 
 void BrowserCompositorMac::SetRenderWidgetHostIsHidden(bool hidden) {
+  if (hidden != render_widget_host_is_hidden_) {
+    ShowViewSize();
+  }
   const bool was_held =
       state_ == HasOwnCompositor && render_widget_host_is_hidden_;
   render_widget_host_is_hidden_ = hidden;
@@ -344,6 +427,7 @@ void BrowserCompositorMac::TransitionToState(State new_state) {
   if (is_no_op)
     return;
   held_compositor_timer_.Stop();
+  ShowViewSize();
 
   // First, detach from the current compositor, if there is one.
   delegated_frame_host_->DetachFromCompositor();
@@ -488,7 +572,9 @@ cc::DeadlinePolicy BrowserCompositorMac::GetResizeDeadlinePolicy() const {
   //
   // For in-process windows (regular browser tabs, content shell, popups),
   // use deadline=0 to produce new content as quickly as possible.
-  if (client_->ShouldUseDefaultDeadlineOnResize()) {
+  //
+  // OpenArc: a size the page has drawn is worth the wait too (`ShowPageSize`).
+  if (client_->ShouldUseDefaultDeadlineOnResize() || page_embeds_own_size_) {
     return cc::DeadlinePolicy::UseDefaultDeadline();
   }
   return cc::DeadlinePolicy::UseSpecifiedDeadline(0u);
@@ -508,6 +594,7 @@ void BrowserCompositorMac::ActivatedOrEvictedFromBackForwardCache() {
 }
 
 void BrowserCompositorMac::DidNavigate() {
+  ShowViewSize();
   if (render_widget_host_is_hidden_) {
     // Navigating while hidden should not allocate a new LocalSurfaceID. Once
     // sizes are ready, or we begin to Show, we can then allocate the new
