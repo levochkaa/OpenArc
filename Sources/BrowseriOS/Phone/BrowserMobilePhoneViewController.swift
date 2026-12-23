@@ -1647,10 +1647,16 @@ final class BrowserMobilePhoneViewController: UIViewController {
         tiles.append(.init(
             title: isPinned ? String(mobile: "Unpin") : String(mobile: "Pin"),
             symbol: isPinned ? "pin.slash" : "pin", identifier: "browser.pin",
-            isEnabled: document?.canEdit == true && !workspace.spaces.isEmpty && tab?.isPrivate == false && isWebPage,
+            isEnabled: document?.canEdit == true && tab?.isPrivate == false && isWebPage,
             menu: isPinned ? nil : pinMenu(),
         ) { [weak self] in
-            self?.togglePin()
+            guard let self else { return }
+            if !isPinned, workspace.spaces.isEmpty {
+                closePanel()
+                offerSpaces()
+            } else {
+                togglePin()
+            }
         })
         tiles.append(.init(
             title: String(mobile: "Share"), symbol: "square.and.arrow.up",
@@ -1812,6 +1818,52 @@ final class BrowserMobilePhoneViewController: UIViewController {
             workspace.pinSelectedTab()
         }
         updatePagePanel()
+    }
+
+    /// With no Space to pin to, says what brings one and offers to do it.
+    private func offerSpaces() {
+        let session = workspace.syncSession
+        let offer = BrowserMobileSpaceOffer(
+            isSignedIn: session?.account.isAuthenticated == true,
+            isSyncing: session?.account.bindingState == .enabled,
+        )
+        showToast(offer.message, action: .init(title: offer.actionTitle) { [weak self] in
+            guard let self else { return }
+            switch offer {
+            case .signIn: showAccount()
+            case .enableSync:
+                switch session?.account.bindingState {
+                case .paused: session?.resumeSync()
+                case .differentAccount: showAccount()
+                default: session?.enableSync()
+                }
+            case .newSpace: promptForNewSpace()
+            }
+        })
+    }
+
+    private func showAccount() {
+        guard presentedViewController == nil, let session = workspace.syncSession else { return }
+        let navigation = UINavigationController(
+            rootViewController: BrowserMobileAccountViewController(session: session),
+        )
+        navigation.overrideUserInterfaceStyle = .dark
+        navigation.sheetPresentationController?.preferredCornerRadius = 36
+        present(navigation, animated: true)
+    }
+
+    private func promptForNewSpace() {
+        guard presentedViewController == nil else { return }
+        let title = String(mobile: "New Space")
+        let alert = UIAlertController(title: title, message: nil, preferredStyle: .alert)
+        alert.addTextField { $0.autocapitalizationType = .sentences }
+        alert.addAction(UIAlertAction(title: String(mobile: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(mobile: "Save"), style: .default) { [weak self, weak alert] _ in
+            let name = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !name.isEmpty, let id = self?.workspace.profileDocument?.createSpace(title: name) else { return }
+            self?.workspace.selectSpace(id: id)
+        })
+        present(alert, animated: true)
     }
 
     /// A message above the bar, or above the search panel when it is open.
@@ -2777,6 +2829,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 ) { [weak self] _ in
                     if let pinned {
                         document.removeTab(id: pinned)
+                    } else if self?.workspace.spaces.isEmpty == true {
+                        self?.offerSpaces()
                     } else {
                         self?.workspace.pinTab(id: id, spaceID: space)
                     }

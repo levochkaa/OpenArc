@@ -248,3 +248,9 @@ import UIKit
     let top = try #require(short.subviews.compactMap { $0 as? BrowserMobileToast }.first)
     #expect(top.center.y - top.bounds.height / 2 >= 0, "it stays on the screen over a full-height panel")
 }
+
+@MainActor @Test func pinOffersWhatBringsASpace() {
+    #expect(BrowserMobileSpaceOffer(isSignedIn: false, isSyncing: false) == .signIn)
+    #expect(BrowserMobileSpaceOffer(isSignedIn: true, isSyncing: false) == .enableSync)
+    #expect(BrowserMobileSpaceOffer(isSignedIn: true, isSyncing: true) == .newSpace)
+}

@@ -48,6 +48,8 @@ struct BrowserEmptyList {
     var image: UIImage?
     var text: String?
     var secondaryText: String?
+    var actionTitle: String?
+    var action: (() -> Void)?
 }
 
 extension UIViewController {
@@ -58,17 +60,38 @@ extension UIViewController {
                 config.image = value.image
                 config.text = value.text
                 config.secondaryText = value.secondaryText
+                if let title = value.actionTitle, let action = value.action {
+                    config.button = .borderedProminent()
+                    config.button.title = title
+                    config.buttonProperties.primaryAction = UIAction { _ in action() }
+                }
                 return config
             }
         } else {
             let table = (view as? UITableView) ?? view.subviews.compactMap { $0 as? UITableView }.first
-            table?.backgroundView = message.map {
+            table?.backgroundView = message.map { value -> UIView in
                 let label = UILabel()
                 label.numberOfLines = 0
                 label.textAlignment = .center
                 label.textColor = .secondaryLabel
-                label.text = [$0.text, $0.secondaryText].compactMap(\.self).joined(separator: "\n")
-                return label
+                label.text = [value.text, value.secondaryText].compactMap(\.self).joined(separator: "\n")
+                guard let title = value.actionTitle, let action = value.action else { return label }
+                let button = UIButton(configuration: .borderedProminent(), primaryAction: UIAction(title: title) { _ in
+                    action()
+                })
+                let stack = UIStackView(arrangedSubviews: [label, button])
+                stack.axis = .vertical
+                stack.alignment = .center
+                stack.spacing = 16
+                stack.translatesAutoresizingMaskIntoConstraints = false
+                let background = UIView()
+                background.addSubview(stack)
+                NSLayoutConstraint.activate([
+                    stack.centerYAnchor.constraint(equalTo: background.centerYAnchor),
+                    stack.leadingAnchor.constraint(equalTo: background.layoutMarginsGuide.leadingAnchor),
+                    stack.trailingAnchor.constraint(equalTo: background.layoutMarginsGuide.trailingAnchor),
+                ])
+                return background
             }
         }
     }

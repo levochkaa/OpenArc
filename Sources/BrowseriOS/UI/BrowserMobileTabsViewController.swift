@@ -1,5 +1,6 @@
 // BrowserMobileTabsViewController.swift
 
+import Combine
 import UIKit
 
 // MARK: - BrowserMobileTabsViewController
@@ -132,8 +133,9 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
 
     let workspace: BrowserMobileWorkspace
     var didSelectTab: (() -> Void)?
-
     let spaceBar = BrowserMobileSpaceBar()
+
+    private var accountObservation: AnyCancellable?
 
     private var renderedSideInsets: (CGFloat, CGFloat) = (0, 0)
 
@@ -254,6 +256,11 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         tableView.dropDelegate = self
         tableView.dragInteractionEnabled = true
         tableView.estimatedRowHeight = 60
+        // Signing in takes Sign In off the empty list. The store reports before it changes.
+        accountObservation = workspace.syncSession?
+            .objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.render() }
         for name in [
             UIScene.willDeactivateNotification,
             UIScene.didActivateNotification,
@@ -457,6 +464,10 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
                     String(
                         mobile: "Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above.",
                     )
+                if let session = workspace.syncSession, !session.account.isAuthenticated {
+                    empty.actionTitle = String(mobile: "Sign In")
+                    empty.action = { [weak self] in self?.showAccount(session) }
+                }
                 setBrowserEmptyList(empty)
             } else {
                 setBrowserEmptyList(nil)
@@ -2061,6 +2072,15 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
             image: UIImage(systemName: "folder"),
             children: spaces,
         )
+    }
+
+    private func showAccount(_ session: BrowserMobileSyncSession) {
+        guard presentedViewController == nil else { return }
+        let navigation = UINavigationController(
+            rootViewController: BrowserMobileAccountViewController(session: session),
+        )
+        navigation.overrideUserInterfaceStyle = .dark
+        present(navigation, animated: true)
     }
 
     private func createFolder(spaceID: String, parent: String?) {
