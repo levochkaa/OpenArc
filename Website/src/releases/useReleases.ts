@@ -5,7 +5,7 @@ import { releaseUrl } from "./url";
 
 const releasesApiUrl = import.meta.env.VITE_RELEASES_API_URL ?? "https://api.openarcbrowser.app/v1/releases";
 
-/** The stable releases from the API, and what to download from them on this device. Until the API answers, or when
+/** The releases from the API, the stable ones among them, and what to download from them on this device. Until the API answers, or when
  * it fails, `downloads` holds the installers built into the page. */
 export function useReleases() {
   const [releases, setReleases] = useState<Release[]>([]);
@@ -46,5 +46,5 @@ export function useReleases() {
   const downloads = stableReleases.length ? stableReleases : bundled;
   const primary = primaryDownload(downloads, navigator.userAgent, architecture, navigator.maxTouchPoints);
 
-  return { stableReleases, downloads, primary, status };
+  return { releases, stableReleases, downloads, primary, status };
 }

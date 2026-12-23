@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { latestMacDownload } from "./download";
-import { type Release, renderNotes, renderReleases, versionOf } from "./render";
+import { type Release, releaseAnchors, renderNotes, renderReleases, versionOf } from "./render";
 
 const release = (overrides: Partial<Release>): Release => ({
   id: 1,
@@ -36,13 +36,15 @@ describe("release notes page", () => {
   });
 
   it("lists releases newest first, each version's newest build under the version's anchor", () => {
-    const html = renderReleases([
+    const releases = [
       release({ id: 25, tagName: "v0.5.10-25", channel: "beta", publishedAt: "2026-12-05T17:10:40Z" }),
       release({ id: 27, tagName: "v0.5.10-27", isLatestStable: true, publishedAt: "2026-12-09T11:22:39Z" }),
       release({ id: 26, tagName: "v0.5.10-26", channel: "beta", publishedAt: "2026-12-06T22:09:45Z" }),
-    ]);
+    ];
+    const html = renderReleases(releases);
     const ids = [...html.matchAll(/<article class="release" id="([^"]+)"/g)].map((match) => match[1]);
     expect(ids).toEqual(["0.5.10", "0.5.10-26", "0.5.10-25"]);
+    expect([27, 26, 25].map((id) => releaseAnchors(releases).get(id))).toEqual(ids);
     expect(html).toContain('<span class="build-anchor" id="0.5.10-27">');
     expect(html).toContain("December 9, 2026");
     expect(html).toContain("Build 27");

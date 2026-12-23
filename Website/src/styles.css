@@ -585,39 +585,21 @@ a {
   margin-top: 8px;
 }
 
-.release-notes h4 {
-  margin-top: 16px;
-  font: 700 15px/1.4 var(--body);
-  color: var(--blue);
-}
-
-.release-notes ul {
-  padding-left: 18px;
-  list-style: disc;
-}
-
-.release-notes li + li {
-  margin-top: 4px;
-}
-
 .release-notes code {
   font: 700 13px var(--mono);
 }
 
-.release-details-toggle {
-  display: block;
-  margin-top: 14px;
-  padding: 0;
-  border: 0;
+.release-details-link {
+  display: inline-block;
+  padding: 6px 0;
   font: 700 12px/1 var(--mono);
   letter-spacing: 0.4px;
   text-transform: uppercase;
+  text-decoration: none;
   color: var(--blue);
-  background: none;
-  cursor: pointer;
 }
 
-.release-details-toggle:hover {
+.release-details-link:hover {
   text-decoration: underline;
 }
 

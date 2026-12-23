@@ -114,18 +114,33 @@ export function renderNotes(notes: string): string {
   return html || "<p>Fixes and improvements.</p>";
 }
 
+function newestFirst(releases: Release[]): Release[] {
+  return [...releases].sort((a, b) => Date.parse(b.publishedAt ?? "") - Date.parse(a.publishedAt ?? ""));
+}
+
+/** The anchor of each release's entry on `/releases/`, by release id: the version (`0.5.11`) for its newest build,
+ * else the version with the build (`0.5.11-28`). */
+export function releaseAnchors(releases: Release[]): Map<number, string> {
+  const seen = new Set<string>();
+  return new Map(
+    newestFirst(releases).map((release) => {
+      const { version, build } = versionOf(release);
+      const isNewestOfVersion = !seen.has(version);
+      seen.add(version);
+      return [release.id, isNewestOfVersion ? version : `${version}-${build ?? release.id}`];
+    }),
+  );
+}
+
 /** Published releases newest first, each under its version's anchor (`#0.5.11`, the newest build of that version)
  * and its build's (`#0.5.11-28`). */
 export function renderReleases(releases: Release[]): string {
-  const sorted = [...releases].sort((a, b) => Date.parse(b.publishedAt ?? "") - Date.parse(a.publishedAt ?? ""));
-  const seen = new Set<string>();
-  return sorted
+  const anchors = releaseAnchors(releases);
+  return newestFirst(releases)
     .map((release) => {
       const { version, build } = versionOf(release);
       const buildId = build ? `${version}-${build}` : null;
-      const firstOfVersion = !seen.has(version);
-      seen.add(version);
-      const id = firstOfVersion ? version : (buildId ?? `${version}-${release.id}`);
+      const id = anchors.get(release.id) ?? version;
       const date = formatDate(release.publishedAt);
       const isBeta = release.channel === "beta";
       const badges = [
@@ -133,7 +148,7 @@ export function renderReleases(releases: Release[]): string {
         release.isLatestStable ? `<span class="badge badge-latest">Latest</span>` : "",
       ].join("");
       return `<article class="release" id="${escapeHTML(id)}" aria-labelledby="${escapeHTML(id)}-title">${
-        firstOfVersion && buildId ? `<span class="build-anchor" id="${escapeHTML(buildId)}"></span>` : ""
+        buildId && buildId !== id ? `<span class="build-anchor" id="${escapeHTML(buildId)}"></span>` : ""
       }<header class="release-meta">${date ? `<time datetime="${escapeHTML(release.publishedAt ?? "")}">${date}</time>` : ""}<h2 id="${escapeHTML(
         id,
       )}-title"><a class="version-link" href="#${escapeHTML(id)}">${escapeHTML(version)}</a></h2><p class="release-build">${

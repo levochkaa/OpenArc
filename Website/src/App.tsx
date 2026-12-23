@@ -2,7 +2,7 @@ import { releaseUrl } from "./releases/url";
 import { useEffect, useRef, useState } from "react";
 import { appStoreUrl, LogoMark, sourceUrl, Topbar } from "./Topbar";
 import { downloadPageUrl } from "./releases/download";
-import type { Release } from "./releases/render";
+import { type Release, releaseAnchors } from "./releases/render";
 import { useReleases } from "./releases/useReleases";
 
 const releaseDateFormatter = new Intl.DateTimeFormat(undefined, {
@@ -125,7 +125,7 @@ function Clip({ name, label }: { name: string; label: string }) {
 }
 
 function App() {
-  const { stableReleases, primary } = useReleases();
+  const { releases, stableReleases, primary } = useReleases();
   const latestDownloadUrl = releaseUrl(primary.url);
   const hasReleases = stableReleases.length > 0;
 
@@ -293,7 +293,7 @@ function App() {
           <div className="section-heading">
             <h2 id="releases-title">What’s new.</h2>
           </div>
-          <ReleaseList releases={stableReleases} />
+          <ReleaseList releases={stableReleases} anchors={releaseAnchors(releases)} />
           <div className="release-more">
             <a className="text-link" href="/releases/">
               All releases →
@@ -329,7 +329,7 @@ function App() {
   );
 }
 
-function ReleaseList({ releases }: { releases: Release[] }) {
+function ReleaseList({ releases, anchors }: { releases: Release[]; anchors: Map<number, string> }) {
   const [showsAll, setShowsAll] = useState(false);
   const shownReleases = showsAll ? releases : releases.slice(0, shownReleaseCount);
 
@@ -345,7 +345,7 @@ function ReleaseList({ releases }: { releases: Release[] }) {
               </div>
               {release.isLatestStable && <span className="release-channel">Latest</span>}
             </div>
-            <ReleaseNotes notes={release.notes} />
+            <ReleaseSummary release={release} detailsUrl={`/releases/#${anchors.get(release.id)}`} />
           </article>
         ))}
       </div>
@@ -360,78 +360,27 @@ function ReleaseList({ releases }: { releases: Release[] }) {
   );
 }
 
-/** Release notes are Markdown with `##` headings, `-` lists and `code`; nothing else is rendered. */
-function ReleaseNotes({ notes }: { notes: string }) {
-  const blocks: ReleaseNotesBlock[] = [];
-  notes.split("\n").forEach((rawLine) => {
-    const line = rawLine.trim();
-    const last = blocks.at(-1);
-    if (!line) {
-      blocks.push({ kind: "paragraph", lines: [] });
-    } else if (/^#{1,6}\s/.test(line)) {
-      blocks.push({ kind: "heading", lines: [line.replace(/^#+\s+/, "")] });
-    } else if (/^[-*]\s/.test(line)) {
-      const item = line.replace(/^[-*]\s+/, "");
-      if (last?.kind === "list") {
-        last.lines.push(item);
-      } else {
-        blocks.push({ kind: "list", lines: [item] });
-      }
-    } else if (last?.kind === "paragraph") {
-      last.lines.push(line);
-    } else {
-      blocks.push({ kind: "paragraph", lines: [line] });
-    }
-  });
-  const shownBlocks = blocks.filter((block) => block.lines.length > 0);
-  const [showsDetails, setShowsDetails] = useState(false);
-
-  if (shownBlocks.length === 0) {
-    return <p className="release-notes">Fixes and improvements.</p>;
-  }
-
-  // The card shows the opening summary; headings and lists after it wait behind More.
-  const firstDetailIndex = shownBlocks.findIndex((block) => block.kind !== "paragraph");
-  const summaryBlocks = firstDetailIndex === -1 ? shownBlocks : shownBlocks.slice(0, firstDetailIndex);
-  const detailBlocks = firstDetailIndex === -1 ? [] : shownBlocks.slice(firstDetailIndex);
+/** The card shows the opening paragraphs of the notes; headings and lists after them are on the release's page. */
+function ReleaseSummary({ release, detailsUrl }: { release: Release; detailsUrl: string }) {
+  const lines = release.notes.split("\n").map((line) => line.trim());
+  const firstDetailIndex = lines.findIndex((line) => /^(#{1,6}|[-*])\s/.test(line));
+  const summary = firstDetailIndex === -1 ? lines : lines.slice(0, firstDetailIndex);
+  const paragraphs = summary.join("\n").split(/\n{2,}/).map((text) => text.trim()).filter(Boolean);
 
   return (
     <div className="release-notes">
-      {summaryBlocks.length === 0 ? <p>Fixes and improvements.</p> : renderBlocks(summaryBlocks, "summary")}
-      {showsDetails && renderBlocks(detailBlocks, "details")}
-      {detailBlocks.length > 0 && (
-        <button
-          aria-expanded={showsDetails}
-          className="release-details-toggle"
-          type="button"
-          onClick={() => setShowsDetails((shows) => !shows)}
-        >
-          {showsDetails ? "Less" : "More"}
-        </button>
+      {paragraphs.length === 0 ? (
+        <p>Fixes and improvements.</p>
+      ) : (
+        paragraphs.map((text, index) => <p key={index}>{renderInline(text)}</p>)
+      )}
+      {firstDetailIndex !== -1 && (
+        <a className="release-details-link" href={detailsUrl} aria-label={`More about ${release.name}`}>
+          More
+        </a>
       )}
     </div>
   );
-}
-
-type ReleaseNotesBlock = { kind: "heading" | "list" | "paragraph"; lines: string[] };
-
-function renderBlocks(blocks: ReleaseNotesBlock[], keyPrefix: string) {
-  return blocks.map((block, blockIndex) => {
-    const index = `${keyPrefix}-${blockIndex}`;
-    if (block.kind === "heading") {
-      return <h4 key={index}>{renderInline(block.lines[0])}</h4>;
-    }
-    if (block.kind === "list") {
-      return (
-        <ul key={index}>
-          {block.lines.map((item, itemIndex) => (
-            <li key={itemIndex}>{renderInline(item)}</li>
-          ))}
-        </ul>
-      );
-    }
-    return <p key={index}>{renderInline(block.lines.join(" "))}</p>;
-  });
 }
 
 function renderInline(text: string) {

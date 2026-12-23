@@ -253,12 +253,10 @@ describe("App", () => {
     expect(within(releaseCard!).queryByRole("heading", { name: "Tabs" })).not.toBeInTheDocument();
     expect(within(releaseCard!).queryByRole("listitem")).not.toBeInTheDocument();
 
-    fireEvent.click(within(releaseCard!).getByRole("button", { name: "More" }));
-
-    expect(within(releaseCard!).getByRole("heading", { name: "Tabs" })).toBeInTheDocument();
-    expect(within(releaseCard!).getByRole("listitem")).toHaveTextContent("Typed localhost:3000 opens.");
-    expect(within(releaseCard!).getByRole("button", { name: "Less" })).toHaveAttribute("aria-expanded", "true");
-    expect(within(releaseCard!).queryByRole("link")).not.toBeInTheDocument();
+    expect(within(releaseCard!).getByRole("link", { name: "More about OpenArc 1.4" })).toHaveAttribute(
+      "href",
+      "/releases/#1.4.0",
+    );
     expect(screen.queryByRole("heading", { name: "OpenArc 1.5 Beta 1" })).not.toBeInTheDocument();
 
     expect(screen.getByRole("link", { name: /download for macos/i })).toHaveAttribute("href", installerDownloadURL);

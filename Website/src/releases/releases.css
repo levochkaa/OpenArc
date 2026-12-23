@@ -228,6 +228,10 @@ a:focus-visible {
   color: var(--blue);
 }
 
+.release-notes > h3:first-child {
+  margin-top: 0;
+}
+
 .release-notes ul {
   margin-bottom: 0;
   padding-left: 0;
