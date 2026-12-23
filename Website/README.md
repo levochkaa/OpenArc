@@ -10,7 +10,7 @@ npm run dev
 npm run build
 ```
 
-`download/index.html` is the download page, `https://openarcbrowser.app/download/`: one screen with every stable installer, the visitor's own marked. The buttons on the landing page download that one directly and link here for the rest. The path is not `/downloads/`, which the server proxies to the API's release files; the server must not redirect `/download` elsewhere.
+`download/index.html` is the download page, `https://openarcbrowser.app/download/`: every stable installer with the visitor's own marked, and the newest Android APK, a beta included, with how to install it. Android visitors see the APK first. The buttons on the landing page download that one directly and link here for the rest. The path is not `/downloads/`, which the server proxies to the API's release files; the server must not redirect `/download` elsewhere.
 
 "Install from a terminal" on that page lists the commands of `src/download/PackageManagers.tsx`. They work only once the packages are published ([Package managers](../docs/releasing.md#package-managers)), so publish before deploying the page.
 
@@ -22,4 +22,4 @@ The video in the `pip` clip is NASA's "Aurora Australis as seen from ISS" (SVS 3
 
 `releases/index.html` is the release notes page, `https://openarcbrowser.app/releases`: every published release, newest first, under its version's anchor (`#0.5.12`), which the app's "See what's new" card opens. `src/releases/render.ts` renders the list into the page at build time (`OPENARC_RELEASES_JSON`, else the API) and again in the browser from the API. `script/website.sh releases` builds it from the GitHub releases and uploads that page alone; the release script runs it ([releasing.md](../docs/releasing.md#release-notes-page)).
 
-The landing page loads releases from `VITE_RELEASES_API_URL`, defaulting to `https://api.openarcbrowser.app/v1/releases`, served by `Backend`. Download buttons take the latest stable release, or GitHub's latest release, which skips pre-releases, while there is none; betas never appear on the page. The page shows the latest stable release's summary, linked to its notes on `/releases/`, and hides that section until the first one ships.
+The landing page loads releases from `VITE_RELEASES_API_URL`, defaulting to `https://api.openarcbrowser.app/v1/releases`, served by `Backend`. Download buttons take the latest stable release, or GitHub's latest release, which skips pre-releases, while there is none; on Android they take the newest release with an `OpenArc-Android-*-arm64.apk`, betas included. No other beta appears on the page. The page shows the latest stable release's summary, linked to its notes on `/releases/`, and hides that section until the first one ships.

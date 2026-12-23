@@ -535,3 +535,64 @@ it("points the download page to GitHub when the release list does not load", asy
     vi.unstubAllGlobals();
   }
 });
+
+describe("Android", () => {
+  const apk = {
+    id: 929881339,
+    name: "OpenArc-Android-0.6.2-42-arm64.apk",
+    contentType: "application/vnd.android.package-archive",
+    size: 213_295_736,
+    downloadCount: 0,
+    downloadURL: "https://api.openarcbrowser.app/v1/releases/assets/929881339/OpenArc-Android-0.6.2-42-arm64.apk",
+    platform: "macos",
+  };
+  const beta = { ...releaseResponse.releases[1], tagName: "v0.6.2-42", assets: [apk] };
+  const phone = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/160.0.0.0 Mobile Safari/537.36";
+  const sections = () => within(screen.getByRole("main")).getAllByRole("region").map((region) => region.getAttribute("aria-label"));
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.getElementById("download-assets")?.remove();
+  });
+
+  it("offers the beta's APK first on an Android phone", async () => {
+    vi.stubGlobal("navigator", { userAgent: phone, maxTouchPoints: 5 });
+    mockFetchResponse({ releases: [beta, releaseResponse.releases[0]] });
+
+    const landing = render(<App />);
+    expect(await screen.findByRole("link", { name: "Download for Android" })).toHaveAttribute("href", apk.downloadURL);
+    expect(screen.getByRole("link", { name: /openarc for android is in beta/i })).toHaveAttribute("href", "/download/");
+    landing.unmount();
+
+    render(<DownloadPage />);
+    const ticket = within(await screen.findByRole("region", { name: "Android" }));
+    expect(sections()[0]).toBe("Android");
+    expect(ticket.getByText("Version 0.6.2, beta")).toBeInTheDocument();
+    expect(ticket.getByText("Needs Android 10 or newer")).toBeInTheDocument();
+    expect(ticket.getByText(/allow your browser to install apps/)).toBeInTheDocument();
+    expect(ticket.getByRole("link", { name: /arm64 APK\s*213 MB/ })).toHaveClass("is-primary");
+  });
+
+  it("lists the APK after the other platforms on a computer", async () => {
+    mockFetchResponse({ releases: [beta, releaseResponse.releases[0]] });
+
+    render(<DownloadPage />);
+    const ticket = within(await screen.findByRole("region", { name: "Android" }));
+    expect(sections().slice(0, 3)).toEqual(["macOS", "iPhone & iPad", "Android"]);
+    expect(ticket.getByRole("link")).toHaveAttribute("href", apk.downloadURL);
+    expect(ticket.getByRole("link")).not.toHaveClass("is-primary");
+  });
+
+  it("offers the APK built into the page when the releases API fails", async () => {
+    vi.stubGlobal("navigator", { userAgent: phone, maxTouchPoints: 5 });
+    const bundled = document.createElement("script");
+    bundled.id = "download-assets";
+    bundled.type = "application/json";
+    bundled.textContent = JSON.stringify([beta]);
+    document.head.append(bundled);
+    mockFetchResponse({}, false);
+
+    render(<App />);
+    expect(screen.getByRole("link", { name: "Download for Android" })).toHaveAttribute("href", apk.downloadURL);
+  });
+});

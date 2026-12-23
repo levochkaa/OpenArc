@@ -1,4 +1,4 @@
-import { appStoreUrl, downloadGroups } from "../releases/download";
+import { androidDownload, appStoreUrl, downloadGroups } from "../releases/download";
 import { releaseUrl } from "../releases/url";
 import { useReleases } from "../releases/useReleases";
 import { sourceUrl, Topbar } from "../Topbar";
@@ -8,6 +8,8 @@ import { PackageManagers } from "./PackageManagers";
 export function DownloadPage() {
   const { downloads, primary, status } = useReleases();
   const groups = downloadGroups(downloads);
+  const apk = androidDownload(downloads);
+  const android = apk && <AndroidTicket apk={apk} isPrimary={apk.url === primary.url} />;
 
   return (
     <div className="download-page">
@@ -20,15 +22,17 @@ export function DownloadPage() {
         {groups.length === 0 && (
           <p className="download-status" role="status">
             {status === "loading" ? (
-              "Loading the Mac, Windows and Linux downloads…"
+              "Loading the Mac, Windows, Linux and Android downloads…"
             ) : (
               <>
                 The Mac, Windows and Linux downloads didn’t load. They’re also on{" "}
-                <a href={`${sourceUrl}/releases/latest`}>GitHub</a>.
+                <a href={`${sourceUrl}/releases/latest`}>GitHub</a>, and the Android beta is under{" "}
+                <a href={`${sourceUrl}/releases`}>all releases</a> there.
               </>
             )}
           </p>
         )}
+        {apk?.url === primary.url && android}
         <div className="download-tickets">
           {groups.map(({ platform, version, items }) => (
             <Ticket
@@ -46,6 +50,7 @@ export function DownloadPage() {
             primaryUrl={primary.url}
           />
         </div>
+        {apk?.url !== primary.url && android}
         <PackageManagers />
       </main>
       <footer>
@@ -84,6 +89,38 @@ function Ticket({ title, detail, items, primaryUrl }: TicketProps) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/** Android has no store to install and update the app, so its ticket is wide and says how. */
+function AndroidTicket({ apk, isPrimary }: { apk: NonNullable<ReturnType<typeof androidDownload>>; isPrimary: boolean }) {
+  const size = formatSize(apk.size);
+  return (
+    <section className="download-ticket download-android" aria-label="Android">
+      <div className="download-stub">
+        <h2>Android</h2>
+        <p>{`Version ${apk.version}${apk.isBeta ? ", beta" : ""}`}</p>
+      </div>
+      <div className="download-android-body">
+        <div>
+          <a className={isPrimary ? "is-primary" : undefined} href={releaseUrl(apk.url)}>
+            <span>{apk.label}</span>
+            {size && <small>{size}</small>}
+          </a>
+          <p>Needs Android 10 or newer</p>
+        </div>
+        <div>
+          <p>
+            <strong>To install,</strong> open the downloaded file. If Android asks, allow your browser to install apps.
+            OpenArc is not on Google Play.
+          </p>
+          <p>
+            <strong>To update,</strong> install the next APK from this page over the old one. Your tabs and settings
+            stay. The app doesn’t update itself yet.
+          </p>
+        </div>
+      </div>
     </section>
   );
 }

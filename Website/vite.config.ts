@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { defineConfig, type Plugin } from "vite";
 import { Topbar } from "./src/Topbar";
-import { latestMacDownload } from "./src/releases/download";
+import { latestMacDownload, releasesToBundle } from "./src/releases/download";
 import { type ReleasesResponse, releasesApiUrl, renderReleases } from "./src/releases/render";
 
 declare const process: { env: Record<string, string | undefined> };
@@ -35,12 +35,7 @@ function releaseNotes(): Plugin {
           : await (await fetch(releasesApiUrl)).json();
         html = html.replace("<!--releases-->", () => renderReleases(payload.releases));
         releases = payload.releases;
-        const installers = releases.filter((r) => r.channel === "stable").slice(0, 3).map((r) => ({
-          ...r, notes: "", assets: r.assets?.filter((a) =>
-            /\.(exe|AppImage|deb|rpm)$/i.test(a.name) || (a.edition === "chrome" && /\.dmg$/i.test(a.name)),
-          ),
-        }));
-        const data = JSON.stringify(installers).replaceAll("<", "\\u003c");
+        const data = JSON.stringify(releasesToBundle(releases)).replaceAll("<", "\\u003c");
         html = html.replace("</head>", () => `<script type="application/json" id="download-assets">${data}</script></head>`);
       } catch (error) {
         this.warn?.(`release notes not built in: ${error}`);

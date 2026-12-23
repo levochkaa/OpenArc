@@ -140,6 +140,7 @@ function Clip({ name, label, first = false }: { name: string; label: string; fir
 function App() {
   const { releases, stableReleases, primary } = useReleases();
   const latestDownloadUrl = releaseUrl(primary.url);
+  const onAndroid = primary.label === "Android";
   const latestRelease = stableReleases.find((release) => release.isLatestStable) ?? stableReleases[0];
 
   return (
@@ -147,11 +148,11 @@ function App() {
       <section className="hero" aria-labelledby="hero-title">
         <Topbar downloadUrl={latestDownloadUrl} />
         <div className="hero-copy" id="top">
-          <a className="ticket" href={appStoreUrl}>
+          <a className="ticket" href={onAndroid ? downloadPageUrl : appStoreUrl}>
             <img alt="" height={48} src="/app-icon.png" width={48} />
             <span>
-              <strong>OpenArc for iPhone and iPad is out now!</strong>
-              <span>Download it on the App Store →</span>
+              <strong>{onAndroid ? "OpenArc for Android is in beta" : "OpenArc for iPhone and iPad is out now!"}</strong>
+              <span>{onAndroid ? "See how to install it →" : "Download it on the App Store →"}</span>
             </span>
           </a>
           <h1 id="hero-title">
@@ -163,7 +164,7 @@ function App() {
               ”
             </span>
           </h1>
-          <p className="hero-byline">Free · Open source · Mac, Windows, Linux, iPhone and iPad</p>
+          <p className="hero-byline">Free · Open source · Mac, Windows, Linux, iPhone, iPad and Android</p>
           <div className="hero-actions" aria-label="Download actions">
             <a className="button" href={latestDownloadUrl}>
               {primary.label ? `Download for ${primary.label}` : "Choose a download"}

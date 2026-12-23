@@ -1,5 +1,7 @@
-import { expect, it } from "vitest";
-import { desktopDownloads, downloadGroups, primaryDownload, deviceArchitecture } from "./download";
+import { describe, expect, it } from "vitest";
+import {
+  androidDownload, desktopDownloads, deviceArchitecture, downloadGroups, isAndroid, latestMacDownload, primaryDownload, releasesToBundle,
+} from "./download";
 import type { Release } from "./render";
 
 const releases = ["beta", "stable"].map((channel) => ({
@@ -83,4 +85,52 @@ it("groups the installers by platform with each one's own version", () => {
     ["macOS", "1.3.0", 1], ["Windows", "1.4.0", 2], ["Linux x64", "1.4.0", 3],
   ]);
   expect(downloadGroups([])).toEqual([]);
+});
+
+describe("the Android APK", () => {
+  const android = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/160.0.0.0 Mobile Safari/537.36";
+  const tablet = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/160.0.0.0 Safari/537.36";
+  // The API that serves the first beta still files an APK under macOS.
+  const withApk = (build: number, platform = "macos") => ({
+    channel: "beta",
+    tagName: `v0.6.2-${build}`,
+    assets: [{
+      name: `OpenArc-Android-0.6.2-${build}-arm64.apk`, contentType: "application/vnd.android.package-archive",
+      downloadURL: `apk-${build}`, size: 213_295_736, platform,
+    }],
+  }) as unknown as Release;
+  const published = [releases[0], withApk(43, "android"), withApk(42), releases[1]];
+
+  it("comes from the newest release that has one, a beta included", () => {
+    expect(androidDownload(published)).toEqual({
+      label: "arm64 APK", url: "apk-43", size: 213_295_736, version: "0.6.2", isBeta: true,
+    });
+    expect(androidDownload([{ ...withApk(44), channel: "stable" }])?.isBeta).toBe(false);
+    expect(androidDownload(releases)).toBeNull();
+  });
+
+  it("is the main download on Android, tablets that ask for desktop sites included", () => {
+    expect(primaryDownload(published, android)).toEqual({ label: "Android", url: "apk-43" });
+    expect(primaryDownload(published, tablet, "x86", 5, true)).toEqual({ label: "Android", url: "apk-43" });
+    expect(primaryDownload(releases, android)).toEqual({ label: "", url: "/download/" });
+    expect(primaryDownload(published, tablet, "x86", 5).label).toBe("Linux AppImage");
+    expect(isAndroid("Windows NT 10.0; Win64; x64", true)).toBe(false);
+  });
+
+  it("is never offered to a computer", () => {
+    expect(latestMacDownload([withApk(42), releases[1]])).toBe("stable.dmg");
+    expect(latestMacDownload([{ ...withApk(42), channel: "stable" }, releases[1]])).toBe("stable.dmg");
+    expect(downloadGroups(published)).toEqual(downloadGroups(releases));
+  });
+
+  it("is built into the page beside the stable installers, without the rest of its release", () => {
+    const beta = withApk(43);
+    beta.assets?.push({ ...beta.assets[0], name: "OpenArc-Windows-0.6.2-43-x64-setup.exe", downloadURL: "beta.exe" });
+    const bundled = releasesToBundle([releases[0], beta, withApk(42), releases[1]]);
+    expect(bundled.map(({ assets }) => assets?.map(({ downloadURL }) => downloadURL))).toEqual([
+      ["apk-43"],
+      ["stable-x64-setup.exe", "stable-arm64-setup.exe", "stable-x86_64.AppImage", "stable_amd64.deb", "stable.x86_64.rpm"],
+    ]);
+    expect(androidDownload(bundled)?.url).toBe("apk-43");
+  });
 });

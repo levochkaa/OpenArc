@@ -1,6 +1,6 @@
 import { releaseUrl } from "./url";
 import "./releases.css";
-import { bundledDownloads, deviceArchitecture, primaryDownload } from "./download";
+import { bundledDownloads, deviceArchitecture, isTouchFirst, primaryDownload } from "./download";
 import { type Release, type ReleasesResponse, releasesApiUrl, renderReleases } from "./render";
 
 const list = document.getElementById("release-list");
@@ -26,7 +26,9 @@ const architecture = deviceArchitecture(navigator);
 async function updateDownload(releases: Release[]) {
   const link = document.querySelector<HTMLAnchorElement>(".topbar [data-download]");
   if (link) {
-    const download = primaryDownload(releases, navigator.userAgent, await architecture, navigator.maxTouchPoints);
+    const download = primaryDownload(
+      releases, navigator.userAgent, await architecture, navigator.maxTouchPoints, isTouchFirst(),
+    );
     link.href = releaseUrl(download.url);
   }
 }

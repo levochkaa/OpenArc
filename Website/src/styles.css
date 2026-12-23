@@ -657,6 +657,11 @@ a {
     font-size: 14px;
   }
 
+  /* The byline takes two lines here. */
+  .hero-byline {
+    line-height: 1.5;
+  }
+
   /* A phone shows the front window at a readable size; the other two run off the edge. */
   .clip-hero {
     aspect-ratio: 1;

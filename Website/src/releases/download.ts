@@ -132,12 +132,58 @@ export function downloadGroups(releases: Release[]) {
   });
 }
 
+const androidPattern = /^OpenArc-Android-.*-arm64\.apk$/i;
+
+/** The newest APK. The Android app is a beta, so unlike the desktop installers it may come from a pre-release. The
+ * name alone tells it: the API has listed APKs under another platform. */
+export function androidDownload(releases: Release[]) {
+  for (const release of releases) {
+    const asset = release.assets?.find(({ name }) => androidPattern.test(name));
+    if (asset) {
+      return {
+        label: "arm64 APK",
+        url: asset.downloadURL,
+        size: asset.size,
+        version: versionOf(release).version,
+        isBeta: release.channel === "beta",
+      };
+    }
+  }
+  return null;
+}
+
+/** The releases a build puts into its pages for `bundledDownloads`: the last three stable ones and the one with the
+ * newest APK, each with only the files the site offers. */
+export function releasesToBundle(releases: Release[]): Release[] {
+  const stable = releases.filter(({ channel }) => channel === "stable").slice(0, 3);
+  const apk = androidDownload(releases)?.url;
+  return releases.flatMap((release) => {
+    const assets = (release.assets ?? []).filter(
+      ({ name, edition, downloadURL }) =>
+        downloadURL === apk ||
+        (stable.includes(release) &&
+          (/\.(exe|AppImage|deb|rpm)$/i.test(name) || (edition === "chrome" && /\.dmg$/i.test(name)))),
+    );
+    return stable.includes(release) || assets.length ? [{ ...release, notes: "", assets }] : [];
+  });
+}
+
 /// iPhone and iPad visitors get the App Store as the main action. iPadOS asks for
 /// desktop sites and reports a Mac, which only a touch screen tells apart.
 export function appStoreDevice(nav: Pick<Navigator, "userAgent" | "maxTouchPoints">): "iPhone" | "iPad" | null {
   if (/iPhone|iPod/.test(nav.userAgent)) return "iPhone";
   if (/iPad/.test(nav.userAgent) || (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1)) return "iPad";
   return null;
+}
+
+/** Android tablets ask for desktop sites and report a Linux PC, which only the finger as the main pointer tells apart. */
+export function isAndroid(agent: string, touchFirst: boolean) {
+  return /Android/.test(agent) || (touchFirst && /X11; Linux x86_64/.test(agent));
+}
+
+/** Whether a finger is the main pointer here. */
+export function isTouchFirst() {
+  return window.matchMedia?.("(pointer: coarse)").matches === true;
 }
 
 type Device = Pick<Navigator, "userAgent"> & {
@@ -169,21 +215,27 @@ function textureFormats(): string[] {
   return extensions;
 }
 
-export function primaryDownload(releases: Release[], agent: string, architecture = "", maxTouchPoints = 0) {
+export function primaryDownload(
+  releases: Release[], agent: string, architecture = "", maxTouchPoints = 0, touchFirst = false,
+) {
   const mobile = appStoreDevice({ userAgent: agent, maxTouchPoints });
   if (mobile) return { label: mobile, url: appStoreUrl };
+  if (isAndroid(agent, touchFirst)) {
+    const apk = androidDownload(releases);
+    return apk ? { label: "Android", url: apk.url } : { label: "", url: downloadPageUrl };
+  }
   const choices = desktopDownloads(releases);
   const arm = /^(arm|arm64|aarch64)$/i.test(architecture) || /ARM64|aarch64/i.test(agent);
   const preferred = /Windows/.test(agent)
     ? (arm ? "ARM64" : "x64")
-    : !arm && /Linux/.test(agent) && !/Android/.test(agent) && (/x86_64|amd64/i.test(agent) || architecture === "x86")
+    : !arm && /Linux/.test(agent) && (/x86_64|amd64/i.test(agent) || architecture === "x86")
       ? "AppImage" : undefined;
   const installer = choices.find(({ label }) => label === preferred);
   if (installer) return {
     label: installer.platform === "Windows" ? `Windows ${installer.label}` : "Linux AppImage",
     url: installer.url,
   };
-  if (/Windows|Android|Linux|CrOS/.test(agent)) {
+  if (/Windows|Linux|CrOS/.test(agent)) {
     return { label: "", url: downloadPageUrl };
   }
   if (architecture === "x86") {

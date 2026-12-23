@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { bundledDownloads, deviceArchitecture, primaryDownload } from "./download";
+import { bundledDownloads, deviceArchitecture, isTouchFirst, primaryDownload } from "./download";
 import type { Release, ReleasesResponse } from "./render";
 import { releaseUrl } from "./url";
 
 const releasesApiUrl = import.meta.env.VITE_RELEASES_API_URL ?? "https://api.openarcbrowser.app/v1/releases";
 
-/** The releases from the API, the stable ones among them, and what to download from them on this device. Until the API answers, or when
- * it fails, `downloads` holds the installers built into the page. */
+/** The releases from the API, the stable ones among them, and what to download on this device. `downloads` ends with the
+ * installers built into the page, for when the API has not answered, failed, or left an older installer out. */
 export function useReleases() {
   const [releases, setReleases] = useState<Release[]>([]);
   const [status, setStatus] = useState<"loading" | "loaded" | "failed">("loading");
@@ -40,11 +40,14 @@ export function useReleases() {
     void deviceArchitecture(navigator).then(setArchitecture);
   }, []);
 
-  // Betas are for people who opt in from the app; the site lists and downloads stable releases only.
+  // Betas are for people who opt in from the app: the site lists stable releases only. The helpers that read `downloads`
+  // skip betas too, except for Android, which has nothing else.
   const stableReleases = useMemo(() => releases.filter((release) => release.channel === "stable"), [releases]);
   const bundled = useMemo(bundledDownloads, []);
-  const downloads = stableReleases.length ? stableReleases : bundled;
-  const primary = primaryDownload(downloads, navigator.userAgent, architecture, navigator.maxTouchPoints);
+  const downloads = useMemo(() => [...releases, ...bundled], [releases, bundled]);
+  const primary = primaryDownload(
+    downloads, navigator.userAgent, architecture, navigator.maxTouchPoints, isTouchFirst(),
+  );
 
   return { releases, stableReleases, downloads, primary, status };
 }
