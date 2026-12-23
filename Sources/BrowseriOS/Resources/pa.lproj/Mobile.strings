@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਮੌਜੂਦ ਸਪੇਸ ਅਤੇ ਟੈਬਾਂ ਇੱਥੇ ਹੀ ਰਹਿੰਦੀਆਂ ਹਨ ਅਤੇ ਹੁਣ ਸਿੰਕ ਨਹੀਂ ਹੁੰਦੀਆਂ।";
 "Signing in…" = "ਸਾਈਨ ਇਨ ਹੋ ਰਿਹਾ ਹੈ…";
 "Enter your sync server to sign in." = "ਸਾਈਨ ਇਨ ਕਰਨ ਲਈ ਆਪਣਾ ਸਿੰਕ ਸਰਵਰ ਦਾਖਲ ਕਰੋ।";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "ਆਪਣੀਆਂ ਸਪੇਸ ਅਤੇ ਟੈਬਾਂ ਨੂੰ ਆਪਣੇ Mac ਦੇ OpenArc ਨਾਲ ਮੇਲ ਵਿੱਚ ਰੱਖਣ ਲਈ ਸਾਈਨ ਇਨ ਕਰੋ।";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "ਆਪਣੀਆਂ ਸਪੇਸ ਅਤੇ ਟੈਬਾਂ ਨੂੰ ਆਪਣੇ ਕੰਪਿਊਟਰ ਦੇ OpenArc ਨਾਲ ਮੇਲ ਵਿੱਚ ਰੱਖਣ ਲਈ ਸਾਈਨ ਇਨ ਕਰੋ।";
 "Sync your Spaces" = "ਆਪਣੀਆਂ ਸਪੇਸ ਸਿੰਕ ਕਰੋ";
 "Signed in" = "ਸਾਈਨ ਇਨ ਕੀਤਾ ਹੋਇਆ ਹੈ";
 "or" = "ਜਾਂ";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "ਟੈਬਾਂ ਨੂੰ ਸੁਰੱਖਿਅਤ ਨਹੀਂ ਕੀਤਾ ਜਾ ਸਕਿਆ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।";
 "Tabs could not be loaded. Try again." = "ਟੈਬਾਂ ਨੂੰ ਲੋਡ ਨਹੀਂ ਕੀਤਾ ਜਾ ਸਕਿਆ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।";
 "No Spaces Yet" = "ਅਜੇ ਕੋਈ ਸਪੇਸ ਨਹੀਂ";
-"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "ਆਪਣੇ Mac ਤੋਂ ਸਪੇਸ ਸਿੰਕ ਕਰਨ ਲਈ ਸਾਈਨ ਇਨ ਕਰੋ, ਜਾਂ ਉੱਪਰ ਦਿੱਤੇ ਸਪੇਸ ਬਟਨ ਤੋਂ “ਨਵੀਂ ਸਪੇਸ” ਚੁਣੋ।";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "ਆਪਣੇ ਕੰਪਿਊਟਰ ਤੋਂ ਸਪੇਸ ਸਿੰਕ ਕਰਨ ਲਈ ਸਾਈਨ ਇਨ ਕਰੋ, ਜਾਂ ਉੱਪਰ ਦਿੱਤੇ ਸਪੇਸ ਬਟਨ ਤੋਂ “ਨਵੀਂ ਸਪੇਸ” ਚੁਣੋ।";
 "Downloads" = "ਡਾਊਨਲੋਡ";
 "Loading Downloads…" = "ਡਾਊਨਲੋਡ ਲੋਡ ਹੋ ਰਹੇ ਹਨ…";
 "No Downloads" = "ਕੋਈ ਡਾਊਨਲੋਡ ਨਹੀਂ";
@@ -248,7 +248,7 @@
 "Reader Mode" = "ਰੀਡਰ ਮੋਡ";
 "Hide Reader Mode" = "ਰੀਡਰ ਮੋਡ ਲੁਕਾਓ";
 "View Normal Page" = "ਸਧਾਰਨ ਪੰਨਾ ਦੇਖੋ";
-"This page is already in %@." = "ਇਹ ਪੰਨਾ ਪਹਿਲਾਂ ਹੀ %@ ਵਿੱਚ ਹੈ।";
+"This page is already in %@." = "ਇਹ ਪੰਨਾ ਪਹਿਲਾਂ ਹੀ %@ ਭਾਸ਼ਾ ਵਿੱਚ ਹੈ।";
 "This page's language can't be translated on this device." = "ਇਸ ਪੰਨੇ ਦੀ ਭਾਸ਼ਾ ਦਾ ਅਨੁਵਾਦ ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਨਹੀਂ ਹੋ ਸਕਦਾ।";
 "Couldn't Translate" = "ਅਨੁਵਾਦ ਨਹੀਂ ਹੋ ਸਕਿਆ";
 "Open Link" = "ਲਿੰਕ ਖੋਲ੍ਹੋ";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "ਪੱਟੀ ਨੂੰ ਸਵਾਈਪ ਕਰੋ";
 "Sideways to step through your tabs, up to bring back the last one." = "ਟੈਬਾਂ ਵਿੱਚ ਅੱਗੇ-ਪਿੱਛੇ ਜਾਣ ਲਈ ਪਾਸੇ ਵੱਲ, ਪਿਛਲੀ ਟੈਬ ਵਾਪਸ ਲਿਆਉਣ ਲਈ ਉੱਪਰ ਵੱਲ।";
 "Your Spaces come along" = "ਤੁਹਾਡੀਆਂ ਸਪੇਸ ਵੀ ਨਾਲ ਆਉਂਦੀਆਂ ਹਨ";
-"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "ਆਪਣੇ OpenArc ਖਾਤੇ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ ਅਤੇ ਤੁਹਾਡੇ Mac ਦੀਆਂ ਸਪੇਸ ਅਤੇ ਪਿੰਨ ਕੀਤੀਆਂ ਟੈਬਾਂ ਇੱਥੇ ਆ ਜਾਣਗੀਆਂ।";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "ਆਪਣੇ OpenArc ਖਾਤੇ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ ਅਤੇ ਤੁਹਾਡੇ ਕੰਪਿਊਟਰ ਦੀਆਂ ਸਪੇਸ ਅਤੇ ਪਿੰਨ ਕੀਤੀਆਂ ਟੈਬਾਂ ਇੱਥੇ ਆ ਜਾਣਗੀਆਂ।";
 "Tabs tidy themselves" = "ਟੈਬਾਂ ਆਪਣੇ ਆਪ ਸੁਥਰੀਆਂ ਰਹਿੰਦੀਆਂ ਹਨ";
 "Tabs you leave go to Archive after a while, ready to bring back." = "ਛੱਡੀਆਂ ਹੋਈਆਂ ਟੈਬਾਂ ਕੁਝ ਸਮੇਂ ਬਾਅਦ ਆਰਕਾਈਵ ਵਿੱਚ ਚਲੀਆਂ ਜਾਂਦੀਆਂ ਹਨ, ਜਿੱਥੋਂ ਵਾਪਸ ਲਿਆਂਦੀਆਂ ਜਾ ਸਕਦੀਆਂ ਹਨ।";
 "Back from anywhere" = "ਕਿਤੋਂ ਵੀ ਪਿੱਛੇ ਜਾਓ";
@@ -374,7 +374,7 @@
 "Tab Cards" = "ਕਾਰਡ";
 "Grid" = "ਗਰਿੱਡ";
 
-"On-Page Popups and Widgets" = "ਪਰੇਸ਼ਾਨ ਕਰਨ ਵਾਲੀਆਂ ਚੀਜ਼ਾਂ";
+"On-Page Popups and Widgets" = "ਪੰਨੇ ਅੰਦਰਲੇ ਪੌਪ-ਅੱਪ ਅਤੇ ਵਿਜੇਟ";
 "App Banners" = "ਐਪ ਬੈਨਰ";
 "Ask AI First" = "ਪਹਿਲਾਂ AI ਨੂੰ ਪੁੱਛੋ";
 "Cache" = "ਕੈਸ਼ੇ";
@@ -443,4 +443,11 @@
 
 "Pin Tab" = "ਟੈਬ ਪਿੰਨ ਕਰੋ";
 "Unpin Tab" = "ਟੈਬ ਅਨਪਿੰਨ ਕਰੋ";
-"Pin to Space" = "ਇਸ ਸਪੇਸ ਵਿੱਚ ਪਿੰਨ ਕਰੋ";
+"Pin to Space" = "ਸਪੇਸ ਵਿੱਚ ਪਿੰਨ ਕਰੋ";
+"Tabs Closed" = "ਟੈਬਾਂ ਬੰਦ ਕੀਤੀਆਂ ਗਈਆਂ";
+"Sign in to pin pages to your Spaces." = "ਆਪਣੀਆਂ ਸਪੇਸ ਵਿੱਚ ਪੰਨੇ ਪਿੰਨ ਕਰਨ ਲਈ ਸਾਈਨ ਇਨ ਕਰੋ।";
+"Turn on sync to pin pages to your Spaces." = "ਆਪਣੀਆਂ ਸਪੇਸ ਵਿੱਚ ਪੰਨੇ ਪਿੰਨ ਕਰਨ ਲਈ ਸਿੰਕ ਚਾਲੂ ਕਰੋ।";
+"Create a Space to pin pages to." = "ਪੰਨੇ ਪਿੰਨ ਕਰਨ ਲਈ ਇੱਕ ਸਪੇਸ ਬਣਾਓ।";
+"Unpin from Space" = "ਸਪੇਸ ਤੋਂ ਅਨਪਿੰਨ ਕਰੋ";
+"OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc ਪਾਸਵਰਡ ਸਟੋਰ ਨਹੀਂ ਕਰਦਾ। ਇਸ ਡਿਵਾਈਸ ਦਾ ਪਾਸਵਰਡ ਮੈਨੇਜਰ ਉਹਨਾਂ ਨੂੰ ਰੱਖਦਾ ਹੈ।";
+"Signs you out of websites." = "ਤੁਸੀਂ ਵੈੱਬਸਾਈਟਾਂ ਤੋਂ ਸਾਈਨ ਆਊਟ ਹੋ ਜਾਵੋਗੇ।";

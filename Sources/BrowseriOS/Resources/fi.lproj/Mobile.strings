@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Tämän laitteen tilat ja välilehdet pysyvät täällä eivätkä enää synkronoidu.";
 "Signing in…" = "Kirjaudutaan sisään…";
 "Enter your sync server to sign in." = "Kirjoita synkronointipalvelimesi kirjautuaksesi sisään.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Kirjaudu sisään, niin tilasi ja välilehtesi pysyvät ajan tasalla Macisi OpenArcin kanssa.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Kirjaudu sisään, niin tilasi ja välilehtesi pysyvät ajan tasalla tietokoneesi OpenArcin kanssa.";
 "Sync your Spaces" = "Synkronoi tilasi";
 "Signed in" = "Kirjautunut sisään";
 "or" = "tai";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Välilehtiä ei voitu tallentaa. Yritä uudelleen.";
 "Tabs could not be loaded. Try again." = "Välilehtiä ei voitu ladata. Yritä uudelleen.";
 "No Spaces Yet" = "Ei vielä tiloja";
-"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Synkronoi Macisi tilat kirjautumalla sisään tai valitse Uusi tila yllä olevasta Tilat-painikkeesta.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Synkronoi tietokoneesi tilat kirjautumalla sisään tai valitse Uusi tila yllä olevasta Tilat-painikkeesta.";
 "Downloads" = "Lataukset";
 "Loading Downloads…" = "Ladataan latauksia…";
 "No Downloads" = "Ei latauksia";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Pyyhkäise palkkia";
 "Sideways to step through your tabs, up to bring back the last one." = "Sivuttain siirryt välilehtien välillä, ylöspäin palautat viimeisimmän.";
 "Your Spaces come along" = "Tilasi tulevat mukaan";
-"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Kirjaudu sisään OpenArc-tililläsi, niin Macisi tilat ja kiinnitetyt välilehdet ovat täällä.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Kirjaudu sisään OpenArc-tililläsi, niin tietokoneesi tilat ja kiinnitetyt välilehdet ovat täällä.";
 "Tabs tidy themselves" = "Välilehdet siistivät itsensä";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Välilehdet, joilta poistut, siirtyvät jonkin ajan kuluttua arkistoon, valmiina palautettavaksi.";
 "Back from anywhere" = "Takaisin mistä tahansa";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Kortit";
 "Grid" = "Ruudukko";
 
-"On-Page Popups and Widgets" = "Häiritsevät elementit";
+"On-Page Popups and Widgets" = "Sivuilla näkyvät ikkunat ja widgetit";
 "App Banners" = "Sovellusbannerit";
 "Ask AI First" = "Kysy ensin tekoälyltä";
 "Cache" = "Välimuisti";
@@ -442,5 +442,12 @@
 "This link requires an unsupported app or browser page. Open another web address." = "Tämä linkki vaatii sovelluksen tai selainsivun, jota ei tueta. Avaa toinen verkko-osoite.";
 
 "Pin Tab" = "Kiinnitä välilehti";
-"Unpin Tab" = "Irrota välilehti";
+"Unpin Tab" = "Irrota välilehden kiinnitys";
 "Pin to Space" = "Kiinnitä tilaan";
+"Tabs Closed" = "Välilehdet suljettu";
+"Sign in to pin pages to your Spaces." = "Kirjaudu sisään, niin voit kiinnittää sivuja tiloihisi.";
+"Turn on sync to pin pages to your Spaces." = "Ota synkronointi käyttöön, niin voit kiinnittää sivuja tiloihisi.";
+"Create a Space to pin pages to." = "Luo tila, johon voit kiinnittää sivuja.";
+"Unpin from Space" = "Irrota tilasta";
+"OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc ei tallenna salasanoja. Ne säilyttää tämän laitteen salasanojen hallinta.";
+"Signs you out of websites." = "Kirjaa sinut ulos verkkosivustoilta.";

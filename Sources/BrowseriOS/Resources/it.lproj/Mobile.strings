@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Gli spazi e le schede su questo dispositivo rimangono qui e non vengono più sincronizzati.";
 "Signing in…" = "Accesso in corso…";
 "Enter your sync server to sign in." = "Inserisci il tuo server di sincronizzazione per accedere.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Accedi per mantenere spazi e schede sincronizzati con OpenArc sul tuo Mac.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Accedi per mantenere spazi e schede sincronizzati con OpenArc sul tuo computer.";
 "Sync your Spaces" = "Sincronizza i tuoi spazi";
 "Signed in" = "Effettuato l'accesso";
 "or" = "o";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Impossibile salvare le schede. Riprova.";
 "Tabs could not be loaded. Try again." = "Impossibile caricare le schede. Riprova.";
 "No Spaces Yet" = "Ancora nessuno spazio";
-"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Accedi per sincronizzare gli spazi dal tuo Mac o scegli Nuovo spazio dal pulsante Spazi in alto.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Accedi per sincronizzare gli spazi dal tuo computer o scegli Nuovo spazio dal pulsante Spazi in alto.";
 "Downloads" = "Download";
 "Loading Downloads…" = "Caricamento download…";
 "No Downloads" = "Nessun download";
@@ -267,7 +267,7 @@
 "It Can" = "Può";
 "Not Supported Here" = "Non supportato qui";
 "The extension installs without these. Parts of it that need them may not work." = "L'estensione viene installata senza queste funzionalità. Le parti che ne hanno bisogno potrebbero non funzionare.";
-"Run without access to your data" = "Esegui senza accesso ai tuoi dati";
+"Run without access to your data" = "Funzionare senza accesso ai tuoi dati";
 "Version %@" = "Versione %@";
 "Partially compatible: written for Firefox. Standard extension features work; Firefox’s own do not." = "Parzialmente compatibile: scritta per Firefox. Le funzionalità standard delle estensioni funzionano; quelle specifiche di Firefox no.";
 "Downloading Extension…" = "Download dell'estensione…";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Scorri la barra";
 "Sideways to step through your tabs, up to bring back the last one." = "Di lato per passare da una scheda all'altra, verso l'alto per recuperare l'ultima.";
 "Your Spaces come along" = "I tuoi spazi ti seguono";
-"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Accedi con il tuo account OpenArc e troverai qui gli spazi e le schede fissate del tuo Mac.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Accedi con il tuo account OpenArc e troverai qui gli spazi e le schede fissate del tuo computer.";
 "Tabs tidy themselves" = "Le schede si riordinano da sole";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Le schede che lasci vanno nell'Archivio dopo un po', pronte per essere ripristinate.";
 "Back from anywhere" = "Torna indietro da ovunque";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Carte";
 "Grid" = "Griglia";
 
-"On-Page Popups and Widgets" = "Elementi fastidiosi";
+"On-Page Popups and Widgets" = "Finestre e widget nelle pagine";
 "App Banners" = "Banner app";
 "Ask AI First" = "Chiedi prima all’IA";
 "Cache" = "Cache";
@@ -444,3 +444,10 @@
 "Pin Tab" = "Fissa scheda";
 "Unpin Tab" = "Non fissare più la scheda";
 "Pin to Space" = "Fissa nello spazio";
+"Tabs Closed" = "Schede chiuse";
+"Sign in to pin pages to your Spaces." = "Accedi per fissare pagine nei tuoi spazi.";
+"Turn on sync to pin pages to your Spaces." = "Attiva la sincronizzazione per fissare pagine nei tuoi spazi.";
+"Create a Space to pin pages to." = "Crea uno spazio in cui fissare le pagine.";
+"Unpin from Space" = "Non fissare più nello spazio";
+"OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc non salva le password. Le conserva il gestore delle password di questo dispositivo.";
+"Signs you out of websites." = "Verrai disconnesso dai siti web.";

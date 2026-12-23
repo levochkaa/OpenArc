@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Ruang dan tab pada peranti ini kekal di sini dan tidak lagi disegerakkan.";
 "Signing in…" = "Sedang log masuk…";
 "Enter your sync server to sign in." = "Masukkan pelayan penyegerakan anda untuk log masuk.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Log masuk untuk memastikan Ruang dan tab anda selaras dengan OpenArc pada Mac anda.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Log masuk untuk memastikan Ruang dan tab anda selaras dengan OpenArc pada komputer anda.";
 "Sync your Spaces" = "Segerakkan Ruang anda";
 "Signed in" = "Telah log masuk";
 "or" = "atau";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Tab tidak dapat disimpan. Cuba lagi.";
 "Tabs could not be loaded. Try again." = "Tab tidak dapat dimuatkan. Cuba lagi.";
 "No Spaces Yet" = "Belum Ada Ruang";
-"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Log masuk untuk menyegerakkan Ruang daripada Mac anda, atau pilih Ruang Baharu daripada butang Ruang di atas.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Log masuk untuk menyegerakkan Ruang daripada komputer anda, atau pilih Ruang Baharu daripada butang Ruang di atas.";
 "Downloads" = "Muat turun";
 "Loading Downloads…" = "Memuatkan Muat Turun…";
 "No Downloads" = "Tiada Muat Turun";
@@ -248,7 +248,7 @@
 "Reader Mode" = "Mod Pembaca";
 "Hide Reader Mode" = "Sembunyikan Mod Pembaca";
 "View Normal Page" = "Lihat Halaman Biasa";
-"This page is already in %@." = "Halaman ini sudah berada di %@.";
+"This page is already in %@." = "Halaman ini sudah dalam bahasa %@.";
 "This page's language can't be translated on this device." = "Bahasa halaman ini tidak boleh diterjemahkan pada peranti ini.";
 "Couldn't Translate" = "Tidak Dapat Menterjemah";
 "Open Link" = "Buka Pautan";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Leret bar";
 "Sideways to step through your tabs, up to bring back the last one." = "Ke sisi untuk beralih antara tab anda, ke atas untuk mengembalikan tab terakhir.";
 "Your Spaces come along" = "Ruang anda turut serta";
-"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Log masuk dengan akaun OpenArc anda, dan Ruang serta tab yang disematkan daripada Mac anda akan ada di sini.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Log masuk dengan akaun OpenArc anda, dan Ruang serta tab yang disematkan daripada komputer anda akan ada di sini.";
 "Tabs tidy themselves" = "Tab mengemas sendiri";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Tab yang anda tinggalkan dialihkan ke Arkib selepas beberapa ketika, sedia untuk dibuka semula.";
 "Back from anywhere" = "Kembali dari mana-mana";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Kad";
 "Grid" = "Grid";
 
-"On-Page Popups and Widgets" = "Gangguan";
+"On-Page Popups and Widgets" = "Pop Timbul dan Widget dalam Halaman";
 "App Banners" = "Sepanduk Apl";
 "Ask AI First" = "Tanya AI Dahulu";
 "Cache" = "Cache";
@@ -444,3 +444,10 @@
 "Pin Tab" = "Semat Tab";
 "Unpin Tab" = "Nyahsemat Tab";
 "Pin to Space" = "Semat pada Ruang";
+"Tabs Closed" = "Tab Ditutup";
+"Sign in to pin pages to your Spaces." = "Log masuk untuk menyemat halaman pada Ruang anda.";
+"Turn on sync to pin pages to your Spaces." = "Hidupkan penyegerakan untuk menyemat halaman pada Ruang anda.";
+"Create a Space to pin pages to." = "Cipta Ruang untuk menyemat halaman.";
+"Unpin from Space" = "Nyahsemat daripada Ruang";
+"OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc tidak menyimpan kata laluan. Pengurus kata laluan pada peranti ini yang menyimpannya.";
+"Signs you out of websites." = "Anda akan dilog keluar daripada tapak web.";

@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Az ezen az eszközön lévő terek és lapok itt maradnak, és többé nem szinkronizálódnak.";
 "Signing in…" = "Bejelentkezés…";
 "Enter your sync server to sign in." = "A bejelentkezéshez adja meg a szinkronizálási kiszolgálóját.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Jelentkezzen be, hogy a terei és lapjai szinkronban legyenek a Macen futó OpenArc-kal.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Jelentkezzen be, hogy a terei és lapjai szinkronban legyenek a számítógépén futó OpenArc-kal.";
 "Sync your Spaces" = "Szinkronizálja a tereit";
 "Signed in" = "Bejelentkezve";
 "or" = "vagy";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "A lapokat nem sikerült menteni. Próbálja újra.";
 "Tabs could not be loaded. Try again." = "A lapokat nem sikerült betölteni. Próbálja újra.";
 "No Spaces Yet" = "Még nincsenek terek";
-"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Jelentkezzen be a Macen lévő terei szinkronizálásához, vagy válassza az Új tér lehetőséget a fenti Terek gombnál.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Jelentkezzen be a számítógépén lévő terei szinkronizálásához, vagy válassza az Új tér lehetőséget a fenti Terek gombnál.";
 "Downloads" = "Letöltések";
 "Loading Downloads…" = "Letöltések betöltése…";
 "No Downloads" = "Nincs letöltés";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Húzza el a sávot";
 "Sideways to step through your tabs, up to bring back the last one." = "Oldalra húzva lépkedhet a lapok között, felfelé húzva visszahozhatja az utolsót.";
 "Your Spaces come along" = "A terei is Önnel tartanak";
-"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Jelentkezzen be az OpenArc-fiókjával, és a Macen lévő terei és rögzített lapjai itt is megjelennek.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Jelentkezzen be az OpenArc-fiókjával, és a számítógépén lévő terei és rögzített lapjai itt is megjelennek.";
 "Tabs tidy themselves" = "Maguktól rendeződő lapok";
 "Tabs you leave go to Archive after a while, ready to bring back." = "A nem használt lapok egy idő után az Archívumba kerülnek, ahonnan bármikor visszahozhatja őket.";
 "Back from anywhere" = "Vissza bárhonnan";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Kártyák";
 "Grid" = "Rács";
 
-"On-Page Popups and Widgets" = "Zavaró elemek";
+"On-Page Popups and Widgets" = "Oldalakon megjelenő ablakok és widgetek";
 "App Banners" = "Alkalmazásbannerek";
 "Ask AI First" = "Először az AI megkérdezése";
 "Cache" = "Gyorsítótár";
@@ -443,4 +443,11 @@
 
 "Pin Tab" = "Lap rögzítése";
 "Unpin Tab" = "Lap rögzítésének feloldása";
-"Pin to Space" = "Rögzítés ebben a térben";
+"Pin to Space" = "Rögzítés térben";
+"Tabs Closed" = "Lapok bezárva";
+"Sign in to pin pages to your Spaces." = "Jelentkezzen be, hogy oldalakat rögzíthessen a tereiben.";
+"Turn on sync to pin pages to your Spaces." = "Kapcsolja be a szinkronizálást, hogy oldalakat rögzíthessen a tereiben.";
+"Create a Space to pin pages to." = "Hozzon létre egy teret, amelyben oldalakat rögzíthet.";
+"Unpin from Space" = "Rögzítés megszüntetése a térben";
+"OpenArc doesn’t store passwords. The password manager on this device keeps them." = "Az OpenArc nem tárol jelszavakat. Azokat az eszköz jelszókezelője őrzi.";
+"Signs you out of websites." = "Kijelentkezteti a webhelyekről.";

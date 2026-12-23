@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "ഈ ഉപകരണത്തിലെ സ്‌പെയ്‌സുകളും ടാബുകളും ഇവിടെത്തന്നെ തുടരും, എന്നാൽ ഇനി സമന്വയിപ്പിക്കില്ല.";
 "Signing in…" = "സൈൻ ഇൻ ചെയ്യുന്നു…";
 "Enter your sync server to sign in." = "സൈൻ ഇൻ ചെയ്യാൻ നിങ്ങളുടെ സമന്വയ സെർവർ നൽകുക.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "നിങ്ങളുടെ സ്‌പെയ്‌സുകളും ടാബുകളും Mac-ലെ OpenArc-മായി സമന്വയത്തിൽ നിലനിർത്താൻ സൈൻ ഇൻ ചെയ്യുക.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "നിങ്ങളുടെ സ്‌പെയ്‌സുകളും ടാബുകളും കമ്പ്യൂട്ടറിലെ OpenArc-മായി സമന്വയത്തിൽ നിലനിർത്താൻ സൈൻ ഇൻ ചെയ്യുക.";
 "Sync your Spaces" = "നിങ്ങളുടെ സ്‌പെയ്‌സുകൾ സമന്വയിപ്പിക്കുക";
 "Signed in" = "സൈൻ ഇൻ ചെയ്തു";
 "or" = "അല്ലെങ്കിൽ";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "ടാബുകൾ സംരക്ഷിക്കാനായില്ല. വീണ്ടും ശ്രമിക്കുക.";
 "Tabs could not be loaded. Try again." = "ടാബുകൾ ലോഡ് ചെയ്യാൻ കഴിഞ്ഞില്ല. വീണ്ടും ശ്രമിക്കുക.";
 "No Spaces Yet" = "ഇതുവരെ സ്‌പെയ്‌സുകളൊന്നുമില്ല";
-"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "നിങ്ങളുടെ Mac-ലെ സ്‌പെയ്‌സുകൾ സമന്വയിപ്പിക്കാൻ സൈൻ ഇൻ ചെയ്യുക, അല്ലെങ്കിൽ മുകളിലുള്ള ‘സ്‌പെയ്‌സുകൾ’ ബട്ടണിൽ നിന്ന് ‘പുതിയ സ്‌പെയ്‌സ്’ തിരഞ്ഞെടുക്കുക.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "നിങ്ങളുടെ കമ്പ്യൂട്ടറിലെ സ്‌പെയ്‌സുകൾ സമന്വയിപ്പിക്കാൻ സൈൻ ഇൻ ചെയ്യുക, അല്ലെങ്കിൽ മുകളിലുള്ള ‘സ്‌പെയ്‌സുകൾ’ ബട്ടണിൽ നിന്ന് ‘പുതിയ സ്‌പെയ്‌സ്’ തിരഞ്ഞെടുക്കുക.";
 "Downloads" = "ഡൗൺലോഡുകൾ";
 "Loading Downloads…" = "ഡൗൺലോഡുകൾ ലോഡ് ചെയ്യുന്നു…";
 "No Downloads" = "ഡൗൺലോഡുകളൊന്നുമില്ല";
@@ -248,7 +248,7 @@
 "Reader Mode" = "റീഡർ മോഡ്";
 "Hide Reader Mode" = "റീഡർ മോഡ് മറയ്ക്കുക";
 "View Normal Page" = "സാധാരണ പേജ് കാണുക";
-"This page is already in %@." = "ഈ പേജ് ഇതിനകം %@-ലാണ്.";
+"This page is already in %@." = "ഈ പേജ് ഇതിനകം %@ ഭാഷയിലാണ്.";
 "This page's language can't be translated on this device." = "ഈ പേജിൻ്റെ ഭാഷ ഈ ഉപകരണത്തിൽ വിവർത്തനം ചെയ്യാനാകില്ല.";
 "Couldn't Translate" = "വിവർത്തനം ചെയ്യാനായില്ല";
 "Open Link" = "ലിങ്ക് തുറക്കുക";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "ബാർ സ്വൈപ്പ് ചെയ്യുക";
 "Sideways to step through your tabs, up to bring back the last one." = "ടാബുകളിലൂടെ നീങ്ങാൻ വശങ്ങളിലേക്ക്, അവസാനത്തേത് തിരികെ കൊണ്ടുവരാൻ മുകളിലേക്ക്.";
 "Your Spaces come along" = "നിങ്ങളുടെ സ്‌പെയ്‌സുകളും കൂടെയുണ്ട്";
-"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "നിങ്ങളുടെ OpenArc അക്കൗണ്ട് ഉപയോഗിച്ച് സൈൻ ഇൻ ചെയ്‌താൽ Mac-ലെ സ്‌പെയ്‌സുകളും പിൻ ചെയ്‌ത ടാബുകളും ഇവിടെ ലഭിക്കും.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "നിങ്ങളുടെ OpenArc അക്കൗണ്ട് ഉപയോഗിച്ച് സൈൻ ഇൻ ചെയ്‌താൽ കമ്പ്യൂട്ടറിലെ സ്‌പെയ്‌സുകളും പിൻ ചെയ്‌ത ടാബുകളും ഇവിടെ ലഭിക്കും.";
 "Tabs tidy themselves" = "ടാബുകൾ സ്വയം ചിട്ടപ്പെടും";
 "Tabs you leave go to Archive after a while, ready to bring back." = "നിങ്ങൾ ഉപയോഗിക്കാതെ വിടുന്ന ടാബുകൾ കുറച്ചു സമയത്തിനു ശേഷം ആർക്കൈവിലേക്ക് പോകും; എപ്പോൾ വേണമെങ്കിലും തിരികെ കൊണ്ടുവരാം.";
 "Back from anywhere" = "എവിടെനിന്നും തിരികെ പോകാം";
@@ -374,7 +374,7 @@
 "Tab Cards" = "കാർഡുകൾ";
 "Grid" = "ഗ്രിഡ്";
 
-"On-Page Popups and Widgets" = "ശല്യപ്പെടുത്തുന്നവ";
+"On-Page Popups and Widgets" = "പേജിനുള്ളിലെ പോപ്പ്-അപ്പുകളും വിജറ്റുകളും";
 "App Banners" = "ആപ്പ് ബാനറുകൾ";
 "Ask AI First" = "ആദ്യം AI-യോട് ചോദിക്കുക";
 "Cache" = "കാഷെ";
@@ -444,3 +444,10 @@
 "Pin Tab" = "ടാബ് പിൻ ചെയ്യുക";
 "Unpin Tab" = "ടാബ് അൺപിൻ ചെയ്യുക";
 "Pin to Space" = "സ്‌പെയ്‌സിലേക്ക് പിൻ ചെയ്യുക";
+"Tabs Closed" = "ടാബുകൾ അടച്ചു";
+"Sign in to pin pages to your Spaces." = "നിങ്ങളുടെ സ്‌പെയ്‌സുകളിലേക്ക് പേജുകൾ പിൻ ചെയ്യാൻ സൈൻ ഇൻ ചെയ്യുക.";
+"Turn on sync to pin pages to your Spaces." = "നിങ്ങളുടെ സ്‌പെയ്‌സുകളിലേക്ക് പേജുകൾ പിൻ ചെയ്യാൻ സമന്വയം ഓണാക്കുക.";
+"Create a Space to pin pages to." = "പേജുകൾ പിൻ ചെയ്യാൻ ഒരു സ്‌പെയ്‌സ് സൃഷ്‌ടിക്കുക.";
+"Unpin from Space" = "സ്‌പെയ്‌സിൽ നിന്ന് അൺപിൻ ചെയ്യുക";
+"OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc പാസ്‌വേഡുകൾ സംഭരിക്കുന്നില്ല. ഈ ഉപകരണത്തിലെ പാസ്‌വേഡ് മാനേജർ അവ സൂക്ഷിക്കുന്നു.";
+"Signs you out of websites." = "നിങ്ങൾ വെബ്‌സൈറ്റുകളിൽ നിന്ന് സൈൻ ഔട്ട് ആകും.";

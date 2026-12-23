@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "이 기기에 있는 공간과 탭은 그대로 유지되며 더 이상 동기화되지 않습니다.";
 "Signing in…" = "로그인 중…";
 "Enter your sync server to sign in." = "로그인하려면 동기화 서버를 입력하세요.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "로그인하면 공간과 탭이 Mac의 OpenArc와 동기화됩니다.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "로그인하면 공간과 탭이 컴퓨터의 OpenArc와 동기화됩니다.";
 "Sync your Spaces" = "공간 동기화";
 "Signed in" = "로그인됨";
 "or" = "또는";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "탭을 저장할 수 없습니다. 다시 시도해 보세요.";
 "Tabs could not be loaded. Try again." = "탭을 로드할 수 없습니다. 다시 시도해 보세요.";
 "No Spaces Yet" = "아직 공간 없음";
-"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Mac의 공간을 동기화하려면 로그인하거나, 위의 공간 버튼에서 ‘새 공간’을 선택하세요.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "컴퓨터의 공간을 동기화하려면 로그인하거나, 위의 공간 버튼에서 ‘새 공간’을 선택하세요.";
 "Downloads" = "다운로드";
 "Loading Downloads…" = "다운로드 로드 중…";
 "No Downloads" = "다운로드 없음";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "바를 스와이프하세요";
 "Sideways to step through your tabs, up to bring back the last one." = "옆으로 스와이프하면 탭을 차례로 이동하고, 위로 스와이프하면 마지막 탭으로 돌아갑니다.";
 "Your Spaces come along" = "공간도 그대로 함께";
-"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "OpenArc 계정으로 로그인하면 Mac의 공간과 고정된 탭이 여기에 표시됩니다.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "OpenArc 계정으로 로그인하면 컴퓨터의 공간과 고정된 탭이 여기에 표시됩니다.";
 "Tabs tidy themselves" = "저절로 정리되는 탭";
 "Tabs you leave go to Archive after a while, ready to bring back." = "사용하지 않는 탭은 얼마 후 아카이브로 이동하며, 언제든지 다시 가져올 수 있습니다.";
 "Back from anywhere" = "어디서나 뒤로 가기";
@@ -374,7 +374,7 @@
 "Tab Cards" = "카드";
 "Grid" = "격자";
 
-"On-Page Popups and Widgets" = "성가신 요소";
+"On-Page Popups and Widgets" = "페이지 내 팝업 및 위젯";
 "App Banners" = "앱 배너";
 "Ask AI First" = "먼저 AI에 묻기";
 "Cache" = "캐시";
@@ -444,3 +444,10 @@
 "Pin Tab" = "탭 고정";
 "Unpin Tab" = "탭 고정 해제";
 "Pin to Space" = "공간에 고정";
+"Tabs Closed" = "탭을 닫았습니다";
+"Sign in to pin pages to your Spaces." = "공간에 페이지를 고정하려면 로그인하세요.";
+"Turn on sync to pin pages to your Spaces." = "공간에 페이지를 고정하려면 동기화를 켜세요.";
+"Create a Space to pin pages to." = "페이지를 고정할 공간을 만드세요.";
+"Unpin from Space" = "공간에서 고정 해제";
+"OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc는 비밀번호를 저장하지 않습니다. 비밀번호는 이 기기의 비밀번호 관리자가 보관합니다.";
+"Signs you out of websites." = "웹사이트에서 로그아웃됩니다.";

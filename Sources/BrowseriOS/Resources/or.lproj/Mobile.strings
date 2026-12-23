@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "ଏହି ଡିଭାଇସରେ ଥିବା ସ୍ପେସ୍ ଏବଂ ଟ୍ୟାବ୍ ଏଠାରେ ରହିବ ଏବଂ ଆଉ ସିଙ୍କ୍ ହେବ ନାହିଁ।";
 "Signing in…" = "ସାଇନ୍ ଇନ୍ ହେଉଛି…";
 "Enter your sync server to sign in." = "ସାଇନ୍ ଇନ୍ କରିବାକୁ ଆପଣଙ୍କ ସିଙ୍କ୍ ସର୍ଭର ଲେଖନ୍ତୁ।";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "ଆପଣଙ୍କ ସ୍ପେସ୍ ଏବଂ ଟ୍ୟାବକୁ ଆପଣଙ୍କ Mac ର OpenArc ସହ ସମାନ ରଖିବାକୁ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ।";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "ଆପଣଙ୍କ ସ୍ପେସ୍ ଏବଂ ଟ୍ୟାବକୁ ଆପଣଙ୍କ କମ୍ପ୍ୟୁଟରର OpenArc ସହ ସମାନ ରଖିବାକୁ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ।";
 "Sync your Spaces" = "ଆପଣଙ୍କ ସ୍ପେସ୍ ସିଙ୍କ୍ କରନ୍ତୁ";
 "Signed in" = "ସାଇନ୍ ଇନ୍ ହୋଇଛି";
 "or" = "କିମ୍ବା";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "ଟ୍ୟାବ୍ ସେଭ୍ କରିହେଲା ନାହିଁ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।";
 "Tabs could not be loaded. Try again." = "ଟ୍ୟାବ୍ ଲୋଡ୍ କରିହେଲା ନାହିଁ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।";
 "No Spaces Yet" = "ଏପର୍ଯ୍ୟନ୍ତ କୌଣସି ସ୍ପେସ୍ ନାହିଁ";
-"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "ଆପଣଙ୍କ Mac ରୁ ସ୍ପେସ୍ ସିଙ୍କ୍ କରିବାକୁ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ, କିମ୍ବା ଉପରେ ଥିବା ‘ସ୍ପେସ୍’ ବଟନରୁ ‘ନୂଆ ସ୍ପେସ୍’ ବାଛନ୍ତୁ।";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "ଆପଣଙ୍କ କମ୍ପ୍ୟୁଟରରୁ ସ୍ପେସ୍ ସିଙ୍କ୍ କରିବାକୁ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ, କିମ୍ବା ଉପରେ ଥିବା ‘ସ୍ପେସ୍’ ବଟନରୁ ‘ନୂଆ ସ୍ପେସ୍’ ବାଛନ୍ତୁ।";
 "Downloads" = "ଡାଉନଲୋଡ୍";
 "Loading Downloads…" = "ଡାଉନଲୋଡ୍ ଲୋଡ୍ ହେଉଛି…";
 "No Downloads" = "କୌଣସି ଡାଉନଲୋଡ୍ ନାହିଁ";
@@ -248,7 +248,7 @@
 "Reader Mode" = "ରିଡର୍ ମୋଡ୍";
 "Hide Reader Mode" = "ରିଡର୍ ମୋଡ୍ ଲୁଚାନ୍ତୁ";
 "View Normal Page" = "ସାଧାରଣ ପୃଷ୍ଠା ଦେଖନ୍ତୁ";
-"This page is already in %@." = "ଏହି ପୃଷ୍ଠା ପୂର୍ବରୁ %@ ରେ ଅଛି।";
+"This page is already in %@." = "ଏହି ପୃଷ୍ଠା ପୂର୍ବରୁ %@ ଭାଷାରେ ଅଛି।";
 "This page's language can't be translated on this device." = "ଏହି ପୃଷ୍ଠାର ଭାଷା ଏହି ଡିଭାଇସରେ ଅନୁବାଦ କରାଯାଇପାରିବ ନାହିଁ।";
 "Couldn't Translate" = "ଅନୁବାଦ କରିହେଲା ନାହିଁ";
 "Open Link" = "ଲିଙ୍କ୍ ଖୋଲନ୍ତୁ";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "ବାରକୁ ସ୍ୱାଇପ୍ କରନ୍ତୁ";
 "Sideways to step through your tabs, up to bring back the last one." = "ଗୋଟିଏ ପରେ ଗୋଟିଏ ଟ୍ୟାବକୁ ଯିବାକୁ ପାର୍ଶ୍ୱକୁ, ଶେଷ ଟ୍ୟାବକୁ ଫେରାଇ ଆଣିବାକୁ ଉପରକୁ।";
 "Your Spaces come along" = "ଆପଣଙ୍କ ସ୍ପେସଗୁଡ଼ିକ ସାଙ୍ଗରେ ଆସେ";
-"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "ଆପଣଙ୍କ OpenArc ଆକାଉଣ୍ଟରେ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ, ଏବଂ ଆପଣଙ୍କ Mac ର ସ୍ପେସ୍ ଓ ପିନ୍ ହୋଇଥିବା ଟ୍ୟାବ୍ ଏଠାରେ ମିଳିବ।";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "ଆପଣଙ୍କ OpenArc ଆକାଉଣ୍ଟରେ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ, ଏବଂ ଆପଣଙ୍କ କମ୍ପ୍ୟୁଟରର ସ୍ପେସ୍ ଓ ପିନ୍ ହୋଇଥିବା ଟ୍ୟାବ୍ ଏଠାରେ ମିଳିବ।";
 "Tabs tidy themselves" = "ଟ୍ୟାବ୍ ନିଜେ ନିଜେ ସଜାଡ଼ି ହୁଏ";
 "Tabs you leave go to Archive after a while, ready to bring back." = "ଆପଣ ଛାଡ଼ିଦେଇଥିବା ଟ୍ୟାବ୍ କିଛି ସମୟ ପରେ ଆର୍କାଇଭକୁ ଯାଏ, ଯେଉଁଠାରୁ ସେଗୁଡ଼ିକୁ ଫେରାଇ ଆଣିହେବ।";
 "Back from anywhere" = "ଯେକୌଣସି ସ୍ଥାନରୁ ପଛକୁ";
@@ -374,7 +374,7 @@
 "Tab Cards" = "କାର୍ଡ";
 "Grid" = "ଗ୍ରିଡ୍";
 
-"On-Page Popups and Widgets" = "ବିରକ୍ତିକର ଉପାଦାନ";
+"On-Page Popups and Widgets" = "ପୃଷ୍ଠା ଭିତରର ପପ୍-ଅପ୍ ଏବଂ ୱିଜେଟ୍";
 "App Banners" = "ଆପ୍ ବ୍ୟାନର୍";
 "Ask AI First" = "ପ୍ରଥମେ AI କୁ ପଚାରନ୍ତୁ";
 "Cache" = "କ୍ୟାଶ୍";
@@ -438,9 +438,16 @@
 "Clear Cache" = "କ୍ୟାଶ୍ ସଫା କରନ୍ତୁ";
 "Clear Cookies and Site Data" = "କୁକିଜ୍ ଏବଂ ସାଇଟ୍ ଡାଟା ସଫା କରନ୍ତୁ";
 "Clear" = "ସଫା କରନ୍ତୁ";
-"The page stopped responding. Tap Reload to try again." = "ପୃଷ୍ଠାଟି ଉତ୍ତର ଦେବା ବନ୍ଦ କଲା। ପୁଣି ଚେଷ୍ଟା କରିବାକୁ “ପୁନଃ ଲୋଡ୍ କରନ୍ତୁ” ଟାପ୍ କରନ୍ତୁ।";
+"The page stopped responding. Tap Reload to try again." = "ପୃଷ୍ଠାଟି ଉତ୍ତର ଦେବା ବନ୍ଦ କଲା। ପୁଣି ଚେଷ୍ଟା କରିବାକୁ “ପୁଣି ଲୋଡ୍ କରନ୍ତୁ” ଟାପ୍ କରନ୍ତୁ।";
 "This link requires an unsupported app or browser page. Open another web address." = "ଏହି ଲିଙ୍କ୍ ପାଇଁ ଏକ ଅସମର୍ଥିତ ଆପ୍ କିମ୍ବା ବ୍ରାଉଜର୍ ପୃଷ୍ଠା ଆବଶ୍ୟକ। ଅନ୍ୟ ଏକ ୱେବ୍ ଠିକଣା ଖୋଲନ୍ତୁ।";
 
 "Pin Tab" = "ଟ୍ୟାବ୍ ପିନ୍ କରନ୍ତୁ";
 "Unpin Tab" = "ଟ୍ୟାବ୍ ଅନପିନ୍ କରନ୍ତୁ";
 "Pin to Space" = "ସ୍ପେସରେ ପିନ୍ କରନ୍ତୁ";
+"Tabs Closed" = "ଟ୍ୟାବ୍ ବନ୍ଦ ହୋଇଛି";
+"Sign in to pin pages to your Spaces." = "ଆପଣଙ୍କ ସ୍ପେସରେ ପୃଷ୍ଠା ପିନ୍ କରିବାକୁ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ।";
+"Turn on sync to pin pages to your Spaces." = "ଆପଣଙ୍କ ସ୍ପେସରେ ପୃଷ୍ଠା ପିନ୍ କରିବାକୁ ସିଙ୍କ୍ ଚାଲୁ କରନ୍ତୁ।";
+"Create a Space to pin pages to." = "ପୃଷ୍ଠା ପିନ୍ କରିବାକୁ ଏକ ସ୍ପେସ୍ ସୃଷ୍ଟି କରନ୍ତୁ।";
+"Unpin from Space" = "ସ୍ପେସରୁ ଅନପିନ୍ କରନ୍ତୁ";
+"OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc ପାସୱାର୍ଡ ସାଇତି ରଖେ ନାହିଁ। ଏହି ଡିଭାଇସର ପାସୱାର୍ଡ ମ୍ୟାନେଜର୍ ସେଗୁଡ଼ିକୁ ରଖେ।";
+"Signs you out of websites." = "ଆପଣ ୱେବସାଇଟରୁ ସାଇନ୍ ଆଉଟ୍ ହୋଇଯିବେ।";

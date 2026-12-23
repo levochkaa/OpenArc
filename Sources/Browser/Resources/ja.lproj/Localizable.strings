@@ -1075,7 +1075,7 @@
 "browser.sidebar.blank_window_tabs" = "このウィンドウ";
 "browser.capture.toast_copied" = "スクリーンショットがクリップボードにコピーされました";
 "browser.toast.copied_current_url" = "現在の URL をコピーしました";
-"browser.toast.archived" = "アーカイブ日";
+"browser.toast.archived" = "アーカイブしました";
 "browser.toast.cleared_tabs" = "タブをクリアしました";
 "browser.toast.undo_leading" = "%@！";
 "browser.toast.undo_trailing" = "で元に戻せます。";

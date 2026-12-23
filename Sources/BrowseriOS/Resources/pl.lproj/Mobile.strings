@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Przestrzenie i karty na tym urządzeniu pozostają tutaj i nie są już synchronizowane.";
 "Signing in…" = "Logowanie…";
 "Enter your sync server to sign in." = "Wprowadź swój serwer synchronizacji, aby się zalogować.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Zaloguj się, aby synchronizować przestrzenie i karty z OpenArc na Macu.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Zaloguj się, aby synchronizować przestrzenie i karty z OpenArc na komputerze.";
 "Sync your Spaces" = "Synchronizuj swoje przestrzenie";
 "Signed in" = "Zalogowano";
 "or" = "lub";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Nie udało się zapisać kart. Spróbuj ponownie.";
 "Tabs could not be loaded. Try again." = "Nie udało się wczytać kart. Spróbuj ponownie.";
 "No Spaces Yet" = "Nie ma jeszcze żadnych przestrzeni";
-"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Zaloguj się, aby zsynchronizować przestrzenie z Maca, lub wybierz Nowa przestrzeń za pomocą przycisku Przestrzenie powyżej.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Zaloguj się, aby zsynchronizować przestrzenie z komputera, lub wybierz Nowa przestrzeń za pomocą przycisku Przestrzenie powyżej.";
 "Downloads" = "Pobrane";
 "Loading Downloads…" = "Ładowanie pobranych plików…";
 "No Downloads" = "Brak pobranych plików";
@@ -235,7 +235,7 @@
 "Remove Key" = "Usuń klucz";
 "On" = "Włączone";
 "OpenAI didn't accept the key" = "OpenAI nie zaakceptowało klucza";
-"Whisper couldn't hear that" = "Whisper tego nie słyszał";
+"Whisper couldn't hear that" = "Whisper tego nie zrozumiał";
 "Create an OpenAI API Key" = "Utwórz klucz API OpenAI";
 "Create an API key on OpenAI’s website and paste it above to use Whisper. When you pause, OpenArc sends the recording to OpenAI for transcription. Without a key, dictation uses system speech recognition. iCloud Keychain syncs the key across your iPhones and iPads. On Mac, enter it separately in Settings › Chat." = "Aby korzystać z Whisper, utwórz klucz API na stronie OpenAI i wklej go powyżej. Gdy zrobisz pauzę, OpenArc wyśle nagranie do OpenAI w celu transkrypcji. Bez klucza dyktowanie korzysta z systemowego rozpoznawania mowy. Pęk kluczy iCloud synchronizuje klucz między Twoimi iPhone'ami i iPadami. Na Macu wprowadź go osobno w Ustawieniach › Czat.";
 "Always Use System Player" = "Zawsze używaj odtwarzacza systemowego";
@@ -248,7 +248,7 @@
 "Reader Mode" = "Tryb czytnika";
 "Hide Reader Mode" = "Ukryj tryb czytnika";
 "View Normal Page" = "Wyświetl normalną stronę";
-"This page is already in %@." = "Ta strona jest już w %@.";
+"This page is already in %@." = "Ta strona jest już w języku: %@.";
 "This page's language can't be translated on this device." = "Na tym urządzeniu nie można przetłumaczyć języka tej strony.";
 "Couldn't Translate" = "Nie udało się przetłumaczyć";
 "Open Link" = "Otwórz link";
@@ -272,7 +272,7 @@
 "Partially compatible: written for Firefox. Standard extension features work; Firefox’s own do not." = "Częściowo zgodny: napisany dla Firefoksa. Standardowe funkcje rozszerzeń działają, a funkcje własne Firefoksa nie.";
 "Downloading Extension…" = "Pobieram rozszerzenie…";
 "Extension Not Added" = "Rozszerzenie nie zostało dodane";
-"Allow “%@” to:" = "Zezwól „%@” na:";
+"Allow “%@” to:" = "Pozwól witrynie „%@”:";
 "Don’t Allow" = "Nie zezwalaj";
 "Allow" = "Zezwól";
 "Installed" = "Zainstalowane";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Przesuń palcem po pasku";
 "Sideways to step through your tabs, up to bring back the last one." = "W bok, aby przechodzić między kartami, w górę, aby przywrócić ostatnią.";
 "Your Spaces come along" = "Twoje przestrzenie są z Tobą";
-"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Zaloguj się na konto OpenArc, a przestrzenie i przypięte karty z Twojego Maca pojawią się tutaj.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Zaloguj się na konto OpenArc, a przestrzenie i przypięte karty z Twojego komputera pojawią się tutaj.";
 "Tabs tidy themselves" = "Karty porządkują się same";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Porzucone karty po pewnym czasie trafiają do archiwum, gotowe do przywrócenia.";
 "Back from anywhere" = "Wróć z dowolnego miejsca";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Stos";
 "Grid" = "Siatka";
 
-"On-Page Popups and Widgets" = "Uciążliwości";
+"On-Page Popups and Widgets" = "Nakładki i widżety na stronach";
 "App Banners" = "Banery aplikacji";
 "Ask AI First" = "Najpierw zapytaj AI";
 "Cache" = "Pamięć podręczna";
@@ -444,3 +444,10 @@
 "Pin Tab" = "Przypnij kartę";
 "Unpin Tab" = "Odepnij kartę";
 "Pin to Space" = "Przypnij do przestrzeni";
+"Tabs Closed" = "Karty zamknięte";
+"Sign in to pin pages to your Spaces." = "Zaloguj się, aby przypinać strony do swoich przestrzeni.";
+"Turn on sync to pin pages to your Spaces." = "Włącz synchronizację, aby przypinać strony do swoich przestrzeni.";
+"Create a Space to pin pages to." = "Utwórz przestrzeń, do której przypniesz strony.";
+"Unpin from Space" = "Odepnij od przestrzeni";
+"OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc nie przechowuje haseł. Robi to menedżer haseł na tym urządzeniu.";
+"Signs you out of websites." = "Nastąpi wylogowanie z witryn.";

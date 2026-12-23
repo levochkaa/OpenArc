@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "ఈ పరికరంలోని స్పేస్‌లు మరియు ట్యాబ్‌లు ఇక్కడే ఉంటాయి, ఇకపై సమకాలీకరించబడవు.";
 "Signing in…" = "సైన్ ఇన్ అవుతోంది…";
 "Enter your sync server to sign in." = "సైన్ ఇన్ చేయడానికి మీ సమకాలీకరణ సర్వర్‌ను నమోదు చేయండి.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "మీ స్పేస్‌లు మరియు ట్యాబ్‌లను మీ Macలోని OpenArcతో సమకాలీకరణలో ఉంచడానికి సైన్ ఇన్ చేయండి.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "మీ స్పేస్‌లు మరియు ట్యాబ్‌లను మీ కంప్యూటర్‌లోని OpenArcతో సమకాలీకరణలో ఉంచడానికి సైన్ ఇన్ చేయండి.";
 "Sync your Spaces" = "మీ స్పేస్‌లను సమకాలీకరించండి";
 "Signed in" = "సైన్ ఇన్ చేసారు";
 "or" = "లేదా";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "ట్యాబ్‌లను సేవ్ చేయడం సాధ్యపడలేదు. మళ్లీ ప్రయత్నించండి.";
 "Tabs could not be loaded. Try again." = "ట్యాబ్‌లను లోడ్ చేయడం సాధ్యపడలేదు. మళ్లీ ప్రయత్నించండి.";
 "No Spaces Yet" = "ఇంకా స్పేస్‌లు లేవు";
-"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "మీ Mac నుండి స్పేస్‌లను సమకాలీకరించడానికి సైన్ ఇన్ చేయండి లేదా పైన ఉన్న ‘స్పేస్‌లు’ బటన్ నుండి ‘కొత్త స్పేస్’ ఎంచుకోండి.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "మీ కంప్యూటర్ నుండి స్పేస్‌లను సమకాలీకరించడానికి సైన్ ఇన్ చేయండి లేదా పైన ఉన్న ‘స్పేస్‌లు’ బటన్ నుండి ‘కొత్త స్పేస్’ ఎంచుకోండి.";
 "Downloads" = "డౌన్‌లోడ్‌లు";
 "Loading Downloads…" = "డౌన్‌లోడ్‌లు లోడ్ అవుతున్నాయి…";
 "No Downloads" = "డౌన్‌లోడ్‌లు లేవు";
@@ -248,7 +248,7 @@
 "Reader Mode" = "రీడర్ మోడ్";
 "Hide Reader Mode" = "రీడర్ మోడ్‌ను దాచండి";
 "View Normal Page" = "సాధారణ పేజీని చూడండి";
-"This page is already in %@." = "ఈ పేజీ ఇప్పటికే %@లో ఉంది.";
+"This page is already in %@." = "ఈ పేజీ ఇప్పటికే %@ భాషలో ఉంది.";
 "This page's language can't be translated on this device." = "ఈ పేజీ భాషను ఈ పరికరంలో అనువదించడం సాధ్యం కాదు.";
 "Couldn't Translate" = "అనువదించడం సాధ్యపడలేదు";
 "Open Link" = "లింక్‌ను తెరవండి";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "బార్‌ను స్వైప్ చేయండి";
 "Sideways to step through your tabs, up to bring back the last one." = "మీ ట్యాబ్‌ల మధ్య మారడానికి పక్కకు, చివరిదాన్ని తిరిగి తీసుకురావడానికి పైకి.";
 "Your Spaces come along" = "మీ స్పేస్‌లు కూడా మీ వెంటే";
-"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "మీ OpenArc ఖాతాతో సైన్ ఇన్ చేస్తే, మీ Macలోని స్పేస్‌లు మరియు పిన్ చేసిన ట్యాబ్‌లు ఇక్కడ కనిపిస్తాయి.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "మీ OpenArc ఖాతాతో సైన్ ఇన్ చేస్తే, మీ కంప్యూటర్‌లోని స్పేస్‌లు మరియు పిన్ చేసిన ట్యాబ్‌లు ఇక్కడ కనిపిస్తాయి.";
 "Tabs tidy themselves" = "ట్యాబ్‌లు తమంతట తామే చక్కబడతాయి";
 "Tabs you leave go to Archive after a while, ready to bring back." = "మీరు ఉపయోగించని ట్యాబ్‌లు కొంతసేపటి తర్వాత ఆర్కైవ్‌కు వెళ్తాయి, వాటిని ఎప్పుడైనా తిరిగి తీసుకురావచ్చు.";
 "Back from anywhere" = "ఎక్కడి నుండైనా వెనక్కి";
@@ -374,7 +374,7 @@
 "Tab Cards" = "కార్డ్‌లు";
 "Grid" = "గ్రిడ్";
 
-"On-Page Popups and Widgets" = "చికాకు కలిగించేవి";
+"On-Page Popups and Widgets" = "పేజీలోని పాప్-అప్‌లు మరియు విడ్జెట్‌లు";
 "App Banners" = "యాప్ బ్యానర్‌లు";
 "Ask AI First" = "ముందుగా AIని అడగండి";
 "Cache" = "కాష్";
@@ -444,3 +444,10 @@
 "Pin Tab" = "ట్యాబ్‌ను పిన్ చేయండి";
 "Unpin Tab" = "ట్యాబ్‌ని అన్‌పిన్ చేయండి";
 "Pin to Space" = "స్పేస్‌కు పిన్ చేయండి";
+"Tabs Closed" = "ట్యాబ్‌లు మూసివేయబడ్డాయి";
+"Sign in to pin pages to your Spaces." = "మీ స్పేస్‌లకు పేజీలను పిన్ చేయడానికి సైన్ ఇన్ చేయండి.";
+"Turn on sync to pin pages to your Spaces." = "మీ స్పేస్‌లకు పేజీలను పిన్ చేయడానికి సమకాలీకరణను ఆన్ చేయండి.";
+"Create a Space to pin pages to." = "పేజీలను పిన్ చేయడానికి ఒక స్పేస్‌ను సృష్టించండి.";
+"Unpin from Space" = "స్పేస్ నుండి అన్‌పిన్ చేయండి";
+"OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc పాస్‌వర్డ్‌లను నిల్వ చేయదు. ఈ పరికరంలోని పాస్‌వర్డ్ మేనేజర్ వాటిని ఉంచుతుంది.";
+"Signs you out of websites." = "మీరు వెబ్‌సైట్‌ల నుండి సైన్ అవుట్ అవుతారు.";

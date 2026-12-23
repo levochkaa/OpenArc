@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Простори та вкладки на цьому пристрої залишаються тут і більше не синхронізуються.";
 "Signing in…" = "Вхід…";
 "Enter your sync server to sign in." = "Введіть свій сервер синхронізації, щоб увійти.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Увійдіть, щоб синхронізувати простори та вкладки з OpenArc на вашому Mac.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Увійдіть, щоб синхронізувати простори та вкладки з OpenArc на вашому комп’ютері.";
 "Sync your Spaces" = "Синхронізуйте свої простори";
 "Signed in" = "Ви ввійшли";
 "or" = "або";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Не вдалося зберегти вкладки. Спробуйте знову.";
 "Tabs could not be loaded. Try again." = "Не вдалося завантажити вкладки. Спробуйте знову.";
 "No Spaces Yet" = "Просторів ще немає";
-"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Увійдіть, щоб синхронізувати простори зі свого Mac, або натисніть кнопку «Простори» вгорі й виберіть «Новий простір».";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Увійдіть, щоб синхронізувати простори зі свого комп’ютера, або натисніть кнопку «Простори» вгорі й виберіть «Новий простір».";
 "Downloads" = "Завантаження";
 "Loading Downloads…" = "Отримання списку завантажень…";
 "No Downloads" = "Немає завантажень";
@@ -248,7 +248,7 @@
 "Reader Mode" = "Режим читання";
 "Hide Reader Mode" = "Приховати режим читання";
 "View Normal Page" = "Переглянути звичайну сторінку";
-"This page is already in %@." = "Ця сторінка вже є в %@.";
+"This page is already in %@." = "Сторінка вже цією мовою: %@.";
 "This page's language can't be translated on this device." = "Мову цієї сторінки не можна перекласти на цьому пристрої.";
 "Couldn't Translate" = "Не вдалося перекласти";
 "Open Link" = "Відкрити посилання";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Проведіть пальцем по панелі";
 "Sideways to step through your tabs, up to bring back the last one." = "Убік — щоб перемикати вкладки, угору — щоб повернути останню.";
 "Your Spaces come along" = "Ваші простори завжди з вами";
-"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Увійдіть в обліковий запис OpenArc, і простори та закріплені вкладки з вашого Mac з’являться тут.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Увійдіть в обліковий запис OpenArc, і простори та закріплені вкладки з вашого комп’ютера з’являться тут.";
 "Tabs tidy themselves" = "Вкладки впорядковуються самі";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Вкладки, які ви залишили, через деякий час переходять до архіву, звідки їх можна повернути.";
 "Back from anywhere" = "Назад звідки завгодно";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Картки";
 "Grid" = "Сітка";
 
-"On-Page Popups and Widgets" = "Набридливі елементи";
+"On-Page Popups and Widgets" = "Вікна та віджети на сторінках";
 "App Banners" = "Банери програм";
 "Ask AI First" = "Спочатку запитати ШІ";
 "Cache" = "Кеш";
@@ -390,7 +390,7 @@
 "Full Width" = "Повна ширина";
 "Gambling" = "Азартні ігри";
 "HTTPS Only" = "Тільки HTTPS";
-"Known adult sites open in private tabs after the list downloads. Existing tabs and archives stay unchanged." = "Відомі сайти для дорослих відкриваються в приватних вкладках після завантаження списку. Існуючі вкладки та архіви залишаються без змін.";
+"Known adult sites open in private tabs after the list downloads. Existing tabs and archives stay unchanged." = "Відомі сайти для дорослих відкриваються в приватних вкладках після завантаження списку. Наявні вкладки та архіви залишаються без змін.";
 "Lists download when enabled. Changes apply the next time a page loads." = "Списки завантажуються після ввімкнення. Зміни застосовуються під час наступного завантаження сторінки.";
 "Local Storage" = "Локальне сховище";
 "Malware" = "Шкідливе ПЗ";
@@ -401,7 +401,7 @@
 "No readable text on this page." = "На цій сторінці немає читабельного тексту.";
 "Open Adult Sites Privately" = "Відкривати сайти для дорослих приватно";
 "Page Summaries" = "Підсумки сторінок";
-"Pop-ups" = "Спливаючі вікна";
+"Pop-ups" = "Спливні вікна";
 "Privacy & Security" = "Конфіденційність і безпека";
 "Private summaries require Apple Intelligence." = "Для приватних підсумків потрібна Apple Intelligence.";
 "Release Notes" = "Примітки до випуску";
@@ -444,3 +444,10 @@
 "Pin Tab" = "Закріпити вкладку";
 "Unpin Tab" = "Відкріпити вкладку";
 "Pin to Space" = "Закріпити в просторі";
+"Tabs Closed" = "Вкладки закрито";
+"Sign in to pin pages to your Spaces." = "Увійдіть, щоб закріплювати сторінки у своїх просторах.";
+"Turn on sync to pin pages to your Spaces." = "Увімкніть синхронізацію, щоб закріплювати сторінки у своїх просторах.";
+"Create a Space to pin pages to." = "Створіть простір, щоб закріплювати в ньому сторінки.";
+"Unpin from Space" = "Відкріпити від простору";
+"OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc не зберігає паролі. Їх зберігає менеджер паролів на цьому пристрої.";
+"Signs you out of websites." = "Ви вийдете з облікових записів на веб-сайтах.";

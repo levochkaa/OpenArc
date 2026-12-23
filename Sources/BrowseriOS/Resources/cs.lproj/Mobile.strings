@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Prostory a karty v tomto zařízení zde zůstanou a již se nesynchronizují.";
 "Signing in…" = "Přihlašování…";
 "Enter your sync server to sign in." = "Chcete-li se přihlásit, zadejte svůj synchronizační server.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Přihlaste se, abyste měli své prostory a karty synchronizované s OpenArc na Macu.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Přihlaste se, abyste měli své prostory a karty synchronizované s OpenArc na počítači.";
 "Sync your Spaces" = "Synchronizace prostorů";
 "Signed in" = "Přihlášeno";
 "or" = "nebo";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Karty nelze uložit. Zkuste to znovu.";
 "Tabs could not be loaded. Try again." = "Karty nelze načíst. Zkuste to znovu.";
 "No Spaces Yet" = "Zatím žádné prostory";
-"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Chcete-li synchronizovat prostory ze svého Macu, přihlaste se, nebo vyberte Nový prostor pomocí tlačítka Prostory nahoře.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Chcete-li synchronizovat prostory ze svého počítače, přihlaste se, nebo vyberte Nový prostor pomocí tlačítka Prostory nahoře.";
 "Downloads" = "Stahování";
 "Loading Downloads…" = "Načítání stažených souborů…";
 "No Downloads" = "Žádné stažené soubory";
@@ -248,7 +248,7 @@
 "Reader Mode" = "Režim čtečky";
 "Hide Reader Mode" = "Skrýt režim čtečky";
 "View Normal Page" = "Zobrazit běžnou stránku";
-"This page is already in %@." = "Tato stránka je již v %@.";
+"This page is already in %@." = "Tato stránka je již v jazyce: %@.";
 "This page's language can't be translated on this device." = "Jazyk této stránky nelze v tomto zařízení přeložit.";
 "Couldn't Translate" = "Nelze přeložit";
 "Open Link" = "Otevřít odkaz";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Přejeďte po liště";
 "Sideways to step through your tabs, up to bring back the last one." = "Do strany procházíte karty, nahoru vrátíte poslední zavřenou.";
 "Your Spaces come along" = "Vaše prostory jdou s vámi";
-"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Přihlaste se ke svému účtu OpenArc a budete zde mít prostory a připnuté karty ze svého Macu.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Přihlaste se ke svému účtu OpenArc a budete zde mít prostory a připnuté karty ze svého počítače.";
 "Tabs tidy themselves" = "Karty se uklízejí samy";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Karty, které opustíte, se po chvíli přesunou do archivu, kde je můžete vrátit.";
 "Back from anywhere" = "Zpátky odkudkoliv";
@@ -371,10 +371,10 @@
 "Hold the %@ to see every Space" = "Podržením %@ zobrazíte všechny prostory";
 "Sign In with Email" = "Přihlásit se e-mailem";
 "Tab Layout" = "Rozložení karet";
-"Tab Cards" = "Platební karty";
+"Tab Cards" = "Kartičky";
 "Grid" = "Mřížka";
 
-"On-Page Popups and Widgets" = "Rušivé prvky";
+"On-Page Popups and Widgets" = "Okna a widgety na stránkách";
 "App Banners" = "Bannery aplikací";
 "Ask AI First" = "Nejprve se zeptat AI";
 "Cache" = "Mezipaměť";
@@ -444,3 +444,10 @@
 "Pin Tab" = "Připnout kartu";
 "Unpin Tab" = "Odepnout kartu";
 "Pin to Space" = "Připnout do prostoru";
+"Tabs Closed" = "Karty zavřeny";
+"Sign in to pin pages to your Spaces." = "Přihlaste se, abyste mohli připínat stránky do svých prostorů.";
+"Turn on sync to pin pages to your Spaces." = "Zapněte synchronizaci, abyste mohli připínat stránky do svých prostorů.";
+"Create a Space to pin pages to." = "Vytvořte prostor, do kterého budete připínat stránky.";
+"Unpin from Space" = "Odepnout z prostoru";
+"OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc hesla neukládá. Uchovává je správce hesel v tomto zařízení.";
+"Signs you out of websites." = "Odhlásí vás z webů.";

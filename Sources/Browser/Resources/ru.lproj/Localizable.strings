@@ -23,7 +23,7 @@
 "browser.navigation.stop_loading" = "Остановить загрузку";
 "browser.command_bar.placeholder" = "Введите запрос или адрес…";
 "browser.command_bar.site_search.placeholder" = "Поиск…";
-"browser.command_bar.site_search.offer" = "Искать: %@";
+"browser.command_bar.site_search.offer" = "Искать на сайте %@";
 "browser.command_bar.site_search.scope" = "Поиск: %@";
 "browser.site_permission.camera" = "Использовать камеру";
 "browser.site_permission.microphone" = "Использовать микрофон";
@@ -50,13 +50,13 @@
 "browser.site_permission.allow" = "Разрешить";
 "browser.site_permission.block" = "Блокировать";
 "browser.settings.site_permissions" = "Камера и микрофон";
-"browser.settings.site_permissions.detail" = "Сайты запоминают ваш ответ. Забудьте сайт, и он спросит снова.";
+"browser.settings.site_permissions.detail" = "OpenArc запоминает ваш ответ. Если его сбросить, сайт спросит снова.";
 "browser.settings.site_permissions.empty" = "Сайты ещё ничего не запрашивали.";
 "browser.settings.site_permissions.forget" = "Забыть";
 "browser.site_permission.title" = "Сайт %@ хочет";
 "browser.site_setting.camera" = "Камера";
 "browser.site_setting.microphone" = "Микрофон";
-"browser.site_setting.location" = "Геопозиция";
+"browser.site_setting.location" = "Местоположение";
 "browser.site_setting.notifications" = "Уведомления";
 "browser.site_setting.clipboard" = "Буфер обмена";
 "browser.site_setting.popups" = "Всплывающие окна и перенаправления";
@@ -249,7 +249,7 @@
 "browser.downloads.copy_file" = "Скопировать файл";
 "browser.downloads.open_image" = "Открыть изображение";
 "browser.downloads.open_in_app" = "Открыть в %@";
-"browser.downloads.remove_from_list" = "Удалить из списка";
+"browser.downloads.remove_from_list" = "Убрать из списка";
 "browser.downloads.move_to_trash" = "Переместить в Корзину";
 "browser.downloads.move_to_trash.windows" = "Удалить";
 "browser.downloads.more_actions" = "Ещё";
@@ -385,7 +385,7 @@
 "browser.settings.link_routes.remove" = "Удалить правило";
 "browser.settings.link_routes.missing_space" = "Удалённое пространство";
 "browser.settings.link_routes.other_profile_space" = "%1$@ (%2$@)";
-"browser.settings.site_search" = "Поиск по сайту";
+"browser.settings.site_search" = "Поиск по сайтам";
 "browser.settings.site_search.detail" = "Введите начало сокращения в панели команд и нажмите Tab, чтобы искать на этом сайте.";
 "browser.settings.site_search.name" = "Название";
 "browser.settings.site_search.keyword" = "Сокращение";
@@ -592,7 +592,7 @@
 "browser.settings.default_browser_section" = "Браузер по умолчанию";
 "browser.sync.account.sign_out" = "Выйти";
 "browser.sync.account.signed_in" = "Вход выполнен";
-"browser.sync.account.server_not_configured" = "Войти пока не получается. Повторите попытку позже.";
+"browser.sync.account.server_not_configured" = "Вход сейчас недоступен. Повторите попытку позже.";
 "browser.sync.account.device" = "Устройство %@";
 "browser.sync.account.enable" = "Включить синхронизацию для этого профиля";
 "browser.sync.account.enable_detail" = "Синхронизировать пространства и вкладки этого профиля с этим аккаунтом. Локальные данные и данные аккаунта будут объединены. После выхода профиль останется связан с этим аккаунтом.";
@@ -604,7 +604,7 @@
 "browser.sync.account.last_synced" = "Последняя синхронизация: %@";
 "browser.sync.account.different_owner" = "Этот профиль связан с другим аккаунтом или сервером. Войдите в связанный аккаунт или создайте в разделе «Профили» отдельный профиль для другого аккаунта.";
 "browser.sync.account.sign_in_again" = "Войдите ещё раз, чтобы подключить этот профиль к настроенному серверу синхронизации.";
-"browser.sync.account.unavailable" = "Не удалось открыть хранилище синхронизации. Профиль по-прежнему доступен локально. Перезапустите браузер, чтобы повторить попытку.";
+"browser.sync.account.unavailable" = "Не удалось открыть хранилище синхронизации. Профиль по-прежнему доступен на этом устройстве. Перезапустите браузер, чтобы повторить попытку.";
 "browser.sync.account.continue_with_apple" = "Войти через Apple";
 "browser.sync.account.continue_with_google" = "Войти через Google";
 "browser.sync.account.continue_with_github" = "Войти через GitHub";
@@ -617,9 +617,9 @@
 "browser.sync.account.load_providers" = "Показать способы входа";
 "browser.sync.account.method_unavailable" = "Этот способ входа недоступен на сервере синхронизации.";
 "browser.sync.account.too_many_requests" = "Слишком много попыток. Подождите минуту и повторите попытку.";
-"browser.sync.account.invalid_email" = "Введите действительный адрес электронной почты.";
+"browser.sync.account.invalid_email" = "Введите корректный адрес электронной почты.";
 "browser.sync.account.invalid_code" = "Код неверен или срок его действия истёк.";
-"browser.sync.account.sign_in_expired" = "Время входа истекло. Повторите попытку.";
+"browser.sync.account.sign_in_expired" = "Время на вход истекло. Повторите попытку.";
 "browser.sync.account.provider_failed" = "Вход не завершён. Повторите попытку.";
 "browser.sync.account.delete" = "Удалить аккаунт…";
 "browser.sync.account.delete_detail" = "Удаляет с сервера синхронизации аккаунт и синхронизированные с ним пространства, вкладки и бусты.";
@@ -635,7 +635,7 @@
 "browser.sync.account.deleted_message.windows" = "Пространства, вкладки и бусты на этом компьютере останутся, но больше не синхронизируются.";
 "browser.sync.account.deleted_message.linux" = "Пространства, вкладки и бусты на этом компьютере останутся, но больше не синхронизируются.";
 "browser.sync.server_unreachable" = "Не удалось связаться с сервером синхронизации. Проверьте подключение и повторите попытку.";
-"browser.sync.account.delete_sign_in_again" = "Время входа истекло. Выйдите, войдите снова и затем удалите аккаунт.";
+"browser.sync.account.delete_sign_in_again" = "Сеанс истёк. Выйдите из аккаунта, войдите снова и повторите удаление.";
 "browser.sync.account.delete_failed" = "Аккаунт не удалён. Повторите попытку позже.";
 "browser.sync.account.code_sent" = "Введите 6-значный код, отправленный на %@.";
 "browser.settings.general" = "Основные";
@@ -1394,7 +1394,7 @@
 "browser.settings.privacy.block_ads.detail" = "Скрывать рекламу и блокировать её запросы.";
 "browser.settings.privacy.block_trackers" = "Блокировать трекеры";
 "browser.settings.privacy.block_trackers.detail" = "Блокировать запросы, которые отслеживают вас на разных сайтах.";
-"browser.settings.privacy.block_cookie_banners" = "Скрывать запросы cookie";
+"browser.settings.privacy.block_cookie_banners" = "Скрывать баннеры cookie";
 "browser.settings.privacy.block_cookie_banners.detail" = "Скрывать уведомления о согласии на cookie.";
 "browser.settings.privacy.filter_lists" = "Списки фильтров";
 "browser.settings.privacy.filter_lists.bundled" = "EasyList, EasyPrivacy и EasyList Cookie List в том виде, в каком они поставляются с OpenArc. Обновляются раз в несколько дней.";
@@ -1908,7 +1908,7 @@
 "browser.chat.sign_in_button" = "Войти через ChatGPT";
 "browser.chat.sign_in_cancel" = "Отмена";
 "browser.chat.signing_in" = "Завершите вход в открывшейся вкладке.";
-"browser.chat.sign_in_port_in_use" = "Уже ожидается другой вход, например в приложении Codex. Завершите или отмените его и повторите попытку.";
+"browser.chat.sign_in_port_in_use" = "Уже выполняется другой вход, например в приложении Codex. Завершите или отмените его и повторите попытку.";
 "browser.chat.sign_in_callback_page" = "ChatGPT подключён к OpenArc. Эту вкладку можно закрыть.";
 "browser.chat.tool.open" = "Открыл";
 "browser.chat.tool.read" = "Прочитал";
@@ -1934,7 +1934,7 @@
 "browser.settings.chat.detail" = "Чат работает на вашем тарифе ChatGPT и расходует его лимиты. У OpenArc нет собственного ключа.";
 "browser.settings.chat.sign_out" = "Выйти";
 "browser.settings.chat.show_files" = "Показать файлы";
-"browser.chat.sign_in_denied" = "ChatGPT не подключился: %@";
+"browser.chat.sign_in_denied" = "Не удалось подключить ChatGPT: %@";
 "browser.settings.chat.signed_in" = "Выполнен вход в ChatGPT как %@";
 "browser.menu.exit" = "Выход";
 "browser.developer.format_json" = "Форматировать JSON";

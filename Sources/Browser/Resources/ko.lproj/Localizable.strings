@@ -1075,7 +1075,7 @@
 "browser.sidebar.blank_window_tabs" = "이 창";
 "browser.capture.toast_copied" = "스크린샷이 클립보드에 복사되었습니다";
 "browser.toast.copied_current_url" = "현재 URL을 복사했습니다";
-"browser.toast.archived" = "보관 날짜";
+"browser.toast.archived" = "보관됨";
 "browser.toast.cleared_tabs" = "탭을 지웠습니다";
 "browser.toast.undo_leading" = "%@!";
 "browser.toast.undo_trailing" = "키로 실행 취소할 수 있습니다.";

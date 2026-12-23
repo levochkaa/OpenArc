@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Rum og faner på denne enhed bliver her og synkroniseres ikke længere.";
 "Signing in…" = "Logger ind…";
 "Enter your sync server to sign in." = "Indtast din synkroniseringsserver for at logge ind.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Log ind for at holde dine rum og faner synkroniseret med OpenArc på din Mac.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Log ind for at holde dine rum og faner synkroniseret med OpenArc på din computer.";
 "Sync your Spaces" = "Synkroniser dine rum";
 "Signed in" = "Logget ind";
 "or" = "eller";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Faner kunne ikke gemmes. Prøv igen.";
 "Tabs could not be loaded. Try again." = "Faner kunne ikke indlæses. Prøv igen.";
 "No Spaces Yet" = "Ingen rum endnu";
-"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Log ind for at synkronisere rum fra din Mac, eller vælg Nyt rum via knappen Rum ovenfor.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Log ind for at synkronisere rum fra din computer, eller vælg Nyt rum via knappen Rum ovenfor.";
 "Downloads" = "Downloads";
 "Loading Downloads…" = "Indlæser downloads…";
 "No Downloads" = "Ingen downloads";
@@ -248,7 +248,7 @@
 "Reader Mode" = "Læsertilstand";
 "Hide Reader Mode" = "Skjul læsertilstand";
 "View Normal Page" = "Se normal side";
-"This page is already in %@." = "Denne side er allerede i %@.";
+"This page is already in %@." = "Denne side er allerede på %@.";
 "This page's language can't be translated on this device." = "Denne sides sprog kan ikke oversættes på denne enhed.";
 "Couldn't Translate" = "Kunne ikke oversætte";
 "Open Link" = "Åbn link";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Stryg linjen";
 "Sideways to step through your tabs, up to bring back the last one." = "Til siden for at bladre gennem dine faner, op for at hente den seneste tilbage.";
 "Your Spaces come along" = "Dine rum følger med";
-"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Log ind med din OpenArc-konto, så er rummene og de fastgjorte faner fra din Mac her.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Log ind med din OpenArc-konto, så er rummene og de fastgjorte faner fra din computer her.";
 "Tabs tidy themselves" = "Faner rydder op efter sig selv";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Faner, du ikke bruger, flyttes til arkivet efter et stykke tid, klar til at blive hentet frem igen.";
 "Back from anywhere" = "Tilbage fra alle steder";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Kort";
 "Grid" = "Gitter";
 
-"On-Page Popups and Widgets" = "Irritationsmomenter";
+"On-Page Popups and Widgets" = "Overlays og widgets på sider";
 "App Banners" = "App-bannere";
 "Ask AI First" = "Spørg AI først";
 "Cache" = "Cache";
@@ -444,3 +444,10 @@
 "Pin Tab" = "Fastgør fane";
 "Unpin Tab" = "Frigør fane";
 "Pin to Space" = "Fastgør i rum";
+"Tabs Closed" = "Faner lukket";
+"Sign in to pin pages to your Spaces." = "Log ind for at fastgøre sider i dine rum.";
+"Turn on sync to pin pages to your Spaces." = "Slå synkronisering til for at fastgøre sider i dine rum.";
+"Create a Space to pin pages to." = "Opret et rum, du kan fastgøre sider i.";
+"Unpin from Space" = "Frigør fra rum";
+"OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc gemmer ikke adgangskoder. Det gør adgangskodeadministratoren på denne enhed.";
+"Signs you out of websites." = "Logger dig ud af websteder.";

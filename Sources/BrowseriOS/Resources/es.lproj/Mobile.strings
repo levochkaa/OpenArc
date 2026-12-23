@@ -47,7 +47,7 @@
 "Next Space" = "Espacio siguiente";
 "Previous Space" = "Espacio anterior";
 "Pin" = "Fijar";
-"Pinned" = "Fijada";
+"Pinned" = "Fijadas";
 "Remove" = "Quitar";
 "Remove from Favorites" = "Eliminar de favoritos";
 "Rename" = "Cambiar nombre";
@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Los espacios y pestañas de este dispositivo permanecen aquí y ya no se sincronizan.";
 "Signing in…" = "Iniciando sesión…";
 "Enter your sync server to sign in." = "Introduce tu servidor de sincronización para iniciar sesión.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Inicia sesión para mantener tus espacios y pestañas sincronizados con OpenArc en tu Mac.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Inicia sesión para mantener tus espacios y pestañas sincronizados con OpenArc en tu equipo.";
 "Sync your Spaces" = "Sincroniza tus espacios";
 "Signed in" = "Sesión iniciada";
 "or" = "o";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "No se pudieron guardar las pestañas. Inténtalo de nuevo.";
 "Tabs could not be loaded. Try again." = "No se pudieron cargar las pestañas. Inténtalo de nuevo.";
 "No Spaces Yet" = "Aún no hay espacios";
-"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Inicia sesión para sincronizar los espacios de tu Mac o elige Nuevo espacio con el botón Espacios de arriba.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Inicia sesión para sincronizar los espacios de tu equipo o elige Nuevo espacio con el botón Espacios de arriba.";
 "Downloads" = "Descargas";
 "Loading Downloads…" = "Cargando descargas…";
 "No Downloads" = "Sin descargas";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Desliza la barra";
 "Sideways to step through your tabs, up to bring back the last one." = "De lado para recorrer las pestañas y hacia arriba para recuperar la última.";
 "Your Spaces come along" = "Tus espacios te acompañan";
-"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Inicia sesión con tu cuenta de OpenArc y tendrás aquí los espacios y las pestañas fijadas de tu Mac.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Inicia sesión con tu cuenta de OpenArc y tendrás aquí los espacios y las pestañas fijadas de tu equipo.";
 "Tabs tidy themselves" = "Las pestañas se ordenan solas";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Las pestañas que dejas pasan a Archivados después de un tiempo, listas para recuperarlas.";
 "Back from anywhere" = "Volver desde cualquier lugar";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Tarjetas";
 "Grid" = "Cuadrícula";
 
-"On-Page Popups and Widgets" = "Molestias";
+"On-Page Popups and Widgets" = "Avisos y widgets dentro de las páginas";
 "App Banners" = "Banners de apps";
 "Ask AI First" = "Preguntar a la IA primero";
 "Cache" = "Caché";
@@ -444,3 +444,10 @@
 "Pin Tab" = "Fijar pestaña";
 "Unpin Tab" = "Dejar de fijar pestaña";
 "Pin to Space" = "Fijar en el espacio";
+"Tabs Closed" = "Pestañas cerradas";
+"Sign in to pin pages to your Spaces." = "Inicia sesión para fijar páginas en tus espacios.";
+"Turn on sync to pin pages to your Spaces." = "Activa la sincronización para fijar páginas en tus espacios.";
+"Create a Space to pin pages to." = "Crea un espacio para fijar páginas en él.";
+"Unpin from Space" = "Dejar de fijar en el espacio";
+"OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc no guarda contraseñas. Las guarda el gestor de contraseñas de este dispositivo.";
+"Signs you out of websites." = "Cierra tu sesión en los sitios web.";

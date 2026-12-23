@@ -47,7 +47,7 @@
 "Next Space" = "Espace suivant";
 "Previous Space" = "Espace précédent";
 "Pin" = "Épingler";
-"Pinned" = "Épinglé";
+"Pinned" = "Épinglés";
 "Remove" = "Supprimer";
 "Remove from Favorites" = "Supprimer des favoris";
 "Rename" = "Renommer";
@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Les espaces et les onglets de cet appareil restent ici et ne sont plus synchronisés.";
 "Signing in…" = "Connexion…";
 "Enter your sync server to sign in." = "Entrez votre serveur de synchronisation pour vous connecter.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Connectez-vous pour que vos espaces et vos onglets restent synchronisés avec OpenArc sur votre Mac.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Connectez-vous pour que vos espaces et vos onglets restent synchronisés avec OpenArc sur votre ordinateur.";
 "Sync your Spaces" = "Synchronisez vos espaces";
 "Signed in" = "Connecté";
 "or" = "ou";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Les onglets n'ont pas pu être enregistrés. Réessayez.";
 "Tabs could not be loaded. Try again." = "Les onglets n'ont pas pu être chargés. Réessayez.";
 "No Spaces Yet" = "Aucun espace pour l'instant";
-"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Connectez-vous pour synchroniser les espaces de votre Mac, ou choisissez Nouvel espace à l'aide du bouton Espaces ci-dessus.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Connectez-vous pour synchroniser les espaces de votre ordinateur, ou choisissez Nouvel espace à l'aide du bouton Espaces ci-dessus.";
 "Downloads" = "Téléchargements";
 "Loading Downloads…" = "Chargement des téléchargements…";
 "No Downloads" = "Aucun téléchargement";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Faites glisser la barre";
 "Sideways to step through your tabs, up to bring back the last one." = "Sur le côté pour parcourir vos onglets, vers le haut pour retrouver le dernier.";
 "Your Spaces come along" = "Vos espaces vous suivent";
-"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Connectez-vous avec votre compte OpenArc pour retrouver ici les espaces et onglets épinglés de votre Mac.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Connectez-vous avec votre compte OpenArc pour retrouver ici les espaces et onglets épinglés de votre ordinateur.";
 "Tabs tidy themselves" = "Les onglets se rangent tout seuls";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Les onglets que vous délaissez passent dans les archives après un certain temps, prêts à être récupérés.";
 "Back from anywhere" = "Revenir en arrière de partout";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Cartes";
 "Grid" = "Grille";
 
-"On-Page Popups and Widgets" = "Éléments intrusifs";
+"On-Page Popups and Widgets" = "Fenêtres et widgets dans les pages";
 "App Banners" = "Bannières d’app";
 "Ask AI First" = "Demander d’abord à l’IA";
 "Cache" = "Cache";
@@ -444,3 +444,10 @@
 "Pin Tab" = "Épingler l'onglet";
 "Unpin Tab" = "Désépingler l'onglet";
 "Pin to Space" = "Épingler dans l'espace";
+"Tabs Closed" = "Onglets fermés";
+"Sign in to pin pages to your Spaces." = "Connectez-vous pour épingler des pages dans vos espaces.";
+"Turn on sync to pin pages to your Spaces." = "Activez la synchronisation pour épingler des pages dans vos espaces.";
+"Create a Space to pin pages to." = "Créez un espace pour y épingler des pages.";
+"Unpin from Space" = "Désépingler de l'espace";
+"OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc n'enregistre pas les mots de passe. Le gestionnaire de mots de passe de cet appareil les conserve.";
+"Signs you out of websites." = "Vous déconnecte des sites Web.";

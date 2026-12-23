@@ -59,7 +59,7 @@
 "browser.site_setting.location" = "Розташування";
 "browser.site_setting.notifications" = "Сповіщення";
 "browser.site_setting.clipboard" = "Буфер обміну";
-"browser.site_setting.popups" = "Спливаючі вікна та перенаправлення";
+"browser.site_setting.popups" = "Спливні вікна та перенаправлення";
 "browser.site_setting.sound" = "Звук";
 "browser.site_setting.automatic_downloads" = "Автоматичне завантаження";
 "browser.site_setting.midi" = "Пристрої MIDI";

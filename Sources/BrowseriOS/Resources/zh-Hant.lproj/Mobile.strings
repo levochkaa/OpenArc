@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "此裝置上的空間和分頁會保留在這裡，不再同步。";
 "Signing in…" = "正在登入…";
 "Enter your sync server to sign in." = "輸入您的同步伺服器以登入。";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "登入後，您的空間和分頁會與 Mac 上的 OpenArc 保持同步。";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "登入後，您的空間和分頁會與電腦上的 OpenArc 保持同步。";
 "Sync your Spaces" = "同步您的空間";
 "Signed in" = "已登入";
 "or" = "或";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "無法儲存分頁。請重試。";
 "Tabs could not be loaded. Try again." = "無法載入分頁。請重試。";
 "No Spaces Yet" = "還沒有空間";
-"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "登入以同步 Mac 上的空間，或從上方的「空間」按鈕中選擇「新增空間」。";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "登入以同步電腦上的空間，或從上方的「空間」按鈕中選擇「新增空間」。";
 "Downloads" = "下載";
 "Loading Downloads…" = "正在載入下載項目…";
 "No Downloads" = "沒有下載項目";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "滑動底部列";
 "Sideways to step through your tabs, up to bring back the last one." = "左右滑動可逐一切換分頁，向上滑動可恢復上一個分頁。";
 "Your Spaces come along" = "您的空間隨身同行";
-"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "使用您的 OpenArc 帳戶登入，Mac 上的空間和固定分頁就會出現在這裡。";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "使用您的 OpenArc 帳戶登入，電腦上的空間和固定分頁就會出現在這裡。";
 "Tabs tidy themselves" = "分頁自動整理";
 "Tabs you leave go to Archive after a while, ready to bring back." = "閒置的分頁會在一段時間後進入封存，隨時可以恢復。";
 "Back from anywhere" = "隨處返回";
@@ -371,10 +371,10 @@
 "Hold the %@ to see every Space" = "按住 %@ 可查看所有空間";
 "Sign In with Email" = "使用電子郵件登入";
 "Tab Layout" = "分頁版面配置";
-"Tab Cards" = "付款卡";
+"Tab Cards" = "卡片";
 "Grid" = "格狀";
 
-"On-Page Popups and Widgets" = "干擾項目";
+"On-Page Popups and Widgets" = "頁面內彈出內容與小工具";
 "App Banners" = "App 橫幅";
 "Ask AI First" = "優先詢問 AI";
 "Cache" = "快取";
@@ -444,3 +444,10 @@
 "Pin Tab" = "固定分頁";
 "Unpin Tab" = "取消固定分頁";
 "Pin to Space" = "固定到空間";
+"Tabs Closed" = "已關閉分頁";
+"Sign in to pin pages to your Spaces." = "登入後即可將頁面固定到您的空間。";
+"Turn on sync to pin pages to your Spaces." = "開啟同步後即可將頁面固定到您的空間。";
+"Create a Space to pin pages to." = "請建立一個空間來固定頁面。";
+"Unpin from Space" = "從空間取消固定";
+"OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc 不會儲存密碼。密碼由此裝置上的密碼管理工具保管。";
+"Signs you out of websites." = "您會從各網站登出。";

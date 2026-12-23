@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Els espais i les pestanyes d'aquest dispositiu es queden aquí i ja no se sincronitzen.";
 "Signing in…" = "S'està iniciant la sessió…";
 "Enter your sync server to sign in." = "Introdueix el teu servidor de sincronització per iniciar la sessió.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Inicia la sessió per mantenir els teus espais i pestanyes sincronitzats amb OpenArc al Mac.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Inicia la sessió per mantenir els teus espais i pestanyes sincronitzats amb OpenArc a l'ordinador.";
 "Sync your Spaces" = "Sincronitza els teus espais";
 "Signed in" = "Sessió iniciada";
 "or" = "o";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "No s'han pogut desar les pestanyes. Torna-ho a provar.";
 "Tabs could not be loaded. Try again." = "No s'han pogut carregar les pestanyes. Torna-ho a provar.";
 "No Spaces Yet" = "Encara no hi ha espais";
-"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Inicia la sessió per sincronitzar els espais des del Mac o tria Espai nou al botó Espais de dalt.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Inicia la sessió per sincronitzar els espais des de l'ordinador o tria Espai nou al botó Espais de dalt.";
 "Downloads" = "Baixades";
 "Loading Downloads…" = "S'estan carregant les baixades…";
 "No Downloads" = "No hi ha baixades";
@@ -248,7 +248,7 @@
 "Reader Mode" = "Mode lector";
 "Hide Reader Mode" = "Amaga el mode lector";
 "View Normal Page" = "Mostra la pàgina normal";
-"This page is already in %@." = "Aquesta pàgina ja és a %@.";
+"This page is already in %@." = "Aquesta pàgina ja és en %@.";
 "This page's language can't be translated on this device." = "L'idioma d'aquesta pàgina no es pot traduir en aquest dispositiu.";
 "Couldn't Translate" = "No s'ha pogut traduir";
 "Open Link" = "Obre l'enllaç";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Fes lliscar la barra";
 "Sideways to step through your tabs, up to bring back the last one." = "De costat per passar d'una pestanya a l'altra, cap amunt per recuperar l'última.";
 "Your Spaces come along" = "Els teus espais t'acompanyen";
-"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Inicia la sessió amb el teu compte d'OpenArc i tindràs aquí els espais i les pestanyes fixades del Mac.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Inicia la sessió amb el teu compte d'OpenArc i tindràs aquí els espais i les pestanyes fixades de l'ordinador.";
 "Tabs tidy themselves" = "Les pestanyes s'ordenen soles";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Les pestanyes que deixes van a l'arxiu al cap d'un temps, a punt per recuperar-les.";
 "Back from anywhere" = "Torna enrere des de qualsevol lloc";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Targetes";
 "Grid" = "Quadrícula";
 
-"On-Page Popups and Widgets" = "Molèsties";
+"On-Page Popups and Widgets" = "Finestres i ginys dins de les pàgines";
 "App Banners" = "Bàners d'aplicacions";
 "Ask AI First" = "Pregunta primer a la IA";
 "Cache" = "Memòria cau";
@@ -444,3 +444,10 @@
 "Pin Tab" = "Fixa la pestanya";
 "Unpin Tab" = "Deixa de fixar la pestanya";
 "Pin to Space" = "Fixa a l'espai";
+"Tabs Closed" = "Pestanyes tancades";
+"Sign in to pin pages to your Spaces." = "Inicia la sessió per fixar pàgines als teus espais.";
+"Turn on sync to pin pages to your Spaces." = "Activa la sincronització per fixar pàgines als teus espais.";
+"Create a Space to pin pages to." = "Crea un espai per fixar-hi pàgines.";
+"Unpin from Space" = "Deixa de fixar a l'espai";
+"OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc no desa les contrasenyes. Les guarda el gestor de contrasenyes d'aquest dispositiu.";
+"Signs you out of websites." = "Et tanca la sessió als llocs web.";

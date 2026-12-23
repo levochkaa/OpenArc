@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Os espaços e os separadores neste dispositivo permanecem aqui e já não são sincronizados.";
 "Signing in…" = "A iniciar sessão…";
 "Enter your sync server to sign in." = "Introduza o seu servidor de sincronização para iniciar sessão.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Inicie sessão para manter os seus espaços e separadores sincronizados com o OpenArc no seu Mac.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Inicie sessão para manter os seus espaços e separadores sincronizados com o OpenArc no seu computador.";
 "Sync your Spaces" = "Sincronize os seus espaços";
 "Signed in" = "Sessão iniciada";
 "or" = "ou";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Não foi possível guardar os separadores. Tente novamente.";
 "Tabs could not be loaded. Try again." = "Não foi possível carregar os separadores. Tente novamente.";
 "No Spaces Yet" = "Ainda não há espaços";
-"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Inicie sessão para sincronizar os espaços do seu Mac ou escolha Novo espaço no botão Espaços acima.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Inicie sessão para sincronizar os espaços do seu computador ou escolha Novo espaço no botão Espaços acima.";
 "Downloads" = "Transferências";
 "Loading Downloads…" = "A carregar transferências…";
 "No Downloads" = "Sem transferências";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Deslize a barra";
 "Sideways to step through your tabs, up to bring back the last one." = "Para os lados para percorrer os seus separadores, para cima para trazer de volta o último.";
 "Your Spaces come along" = "Os seus espaços vêm consigo";
-"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Inicie sessão com a sua conta OpenArc e os espaços e separadores fixados do seu Mac estarão aqui.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Inicie sessão com a sua conta OpenArc e os espaços e separadores fixados do seu computador estarão aqui.";
 "Tabs tidy themselves" = "Os separadores organizam-se sozinhos";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Os separadores que deixa de usar vão para o Arquivo passado algum tempo, prontos para serem trazidos de volta.";
 "Back from anywhere" = "Volte atrás de qualquer lugar";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Cartões";
 "Grid" = "Grelha";
 
-"On-Page Popups and Widgets" = "Incómodos";
+"On-Page Popups and Widgets" = "Janelas e widgets nas páginas";
 "App Banners" = "Banners de aplicações";
 "Ask AI First" = "Perguntar primeiro à IA";
 "Cache" = "Cache";
@@ -444,3 +444,10 @@
 "Pin Tab" = "Fixar separador";
 "Unpin Tab" = "Soltar separador";
 "Pin to Space" = "Fixar no espaço";
+"Tabs Closed" = "Separadores fechados";
+"Sign in to pin pages to your Spaces." = "Inicie sessão para fixar páginas nos seus espaços.";
+"Turn on sync to pin pages to your Spaces." = "Ative a sincronização para fixar páginas nos seus espaços.";
+"Create a Space to pin pages to." = "Crie um espaço para fixar páginas nele.";
+"Unpin from Space" = "Soltar do espaço";
+"OpenArc doesn’t store passwords. The password manager on this device keeps them." = "O OpenArc não guarda palavras-passe. São guardadas pelo gestor de palavras-passe deste dispositivo.";
+"Signs you out of websites." = "Termina as suas sessões nos sites.";
