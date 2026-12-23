@@ -62,6 +62,10 @@ internal abstract class AnswerOverlay(context: Context, title: String) :
         protected set
     protected var isOpen = false
         private set
+
+    /** Another page comes up under it, so it only fades: the page it came from is not there to go back to. */
+    protected var isForPage = false
+        private set
     private var hadDarkIcons = false
 
     override val view: View get() = this
@@ -132,5 +136,11 @@ internal abstract class AnswerOverlay(context: Context, title: String) :
     override fun onBack(): Boolean {
         close()
         return true
+    }
+
+    override fun onShowPage() {
+        if (isClosing) return
+        isForPage = true
+        close()
     }
 }

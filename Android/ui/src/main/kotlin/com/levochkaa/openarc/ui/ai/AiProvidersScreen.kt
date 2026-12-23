@@ -31,6 +31,8 @@ class AiProvidersScreen(
     private val shell: Shell,
     /** Closes the screen and runs once the provider chosen for chats can answer. */
     private val onChatReady: (() -> Unit)? = null,
+    /** Runs in place of coming back here when the person signed in for the page's summary. */
+    private val onSummaryReady: (() -> Unit)? = null,
 ) : ListScreen(context) {
     private val ai = shell.services.ai
     private val scope = context.activity.lifecycleScope
@@ -202,10 +204,10 @@ class AiProvidersScreen(
         val activity = context.activity
         AiSetup.signIn(activity, shell, anotherAccount) {
             chosenFor?.value = AiProviderKind.CHATGPT.key
-            if (onChatReady != null && ai.chatKind == AiProviderKind.CHATGPT) {
-                onChatReady.invoke()
-            } else {
-                Sheet.show(activity, AiProvidersScreen(activity, shell, onChatReady))
+            when {
+                onChatReady != null && ai.chatKind == AiProviderKind.CHATGPT -> onChatReady.invoke()
+                onSummaryReady != null && chosenFor === ai.summaryProvider -> onSummaryReady.invoke()
+                else -> Sheet.show(activity, AiProvidersScreen(activity, shell, onChatReady, onSummaryReady))
             }
         }
     }

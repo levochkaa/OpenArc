@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 object AiSetup {
+    private var signInTab: String? = null
+
     /** Runs [then] once the provider chosen for chats can answer; until then the person sets it up. */
     fun whenChatReady(context: Context, shell: Shell, then: () -> Unit) {
         val ai = shell.services.ai
@@ -34,8 +36,14 @@ object AiSetup {
      */
     fun signIn(context: Context, shell: Shell, anotherAccount: Boolean = false, onDone: () -> Unit) {
         val account = shell.services.ai.chatGpt.account
-        if (account.state.value.isSigningIn) return
         val workspace = shell.workspace
+        if (account.state.value.isSigningIn) {
+            // OpenAI's page is still open: the person meant to go on with it.
+            val open = signInTab?.takeIf { id -> workspace.state.value.tabs.any { it.id == id } } ?: return
+            shell.showPage()
+            workspace.selectTab(open)
+            return
+        }
         val scope = context.activity.lifecycleScope
         var tabId: String? = null
         var watch: Job? = null
@@ -48,6 +56,7 @@ object AiSetup {
                 account.signIn(context.getString(R.string.oa_browser_chat_sign_in_callback_page), anotherAccount) { url ->
                     shell.open(url)
                     tabId = workspace.state.value.selectedTabId
+                    signInTab = tabId
                 }
             } catch (error: AiException) {
                 closeTab()

@@ -32,6 +32,7 @@ import com.levochkaa.openarc.data.ai.summaryParagraphs
 import com.levochkaa.openarc.ui.kit.alongRow
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
+import com.levochkaa.openarc.ui.ShellScreen
 import com.levochkaa.openarc.ui.kit.Sheet
 import com.levochkaa.openarc.ui.kit.TextStyle
 import com.levochkaa.openarc.ui.kit.WRAP
@@ -219,7 +220,9 @@ private class SummaryView(context: Context, private val shell: Shell, private va
 
     private fun chooseModel() {
         work?.cancel()
-        Sheet.show(context.activity, AiProvidersScreen(context.activity, shell)) {
+        // OpenAI's page takes the summary's place, and the summary comes back after it.
+        val screen = AiProvidersScreen(context.activity, shell, onSummaryReady = { shell.show(ShellScreen.Summary) })
+        Sheet.show(context.activity, screen) {
             updateProvider()
             summarize()
         }
@@ -227,6 +230,7 @@ private class SummaryView(context: Context, private val shell: Shell, private va
 
     override fun onClosing() {
         work?.cancel()
+        if (isForPage) return
         flight.rect.set(slot())
         flight.radius = dp(20f)
         from.set(flight.rect)
