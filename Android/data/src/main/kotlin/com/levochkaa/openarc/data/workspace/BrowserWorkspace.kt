@@ -9,6 +9,7 @@ import android.os.Bundle
 import com.levochkaa.openarc.data.ArchiveEntry
 import com.levochkaa.openarc.data.ArchiveException
 import com.levochkaa.openarc.data.ArchivePage
+import com.levochkaa.openarc.data.ClosedTabs
 import com.levochkaa.openarc.data.DropPosition
 import com.levochkaa.openarc.data.PinTarget
 import com.levochkaa.openarc.data.R
@@ -139,6 +140,9 @@ class BrowserWorkspace internal constructor(
     private var openedLinkCount = 0
     private var pendingLinks = listOf<String>()
     private val permissions = mutableListOf<PagePermissionRequest>()
+
+    /** Pinned private tabs; the profile knows the others. */
+    private var privatePins = listOf<String>()
 
     /** Archive entries of tabs closed in this window, the latest last. */
     private val closed = ArrayDeque<String>()
@@ -287,6 +291,7 @@ class BrowserWorkspace internal constructor(
         if (id != null && !keepsOrder) {
             recent = listOf(id) + (recent - id)
             if (movesRecent && switcher.lastOrNull() != id && id in switcher) switcher = switcher - id + id
+            pinnedFirst()
         }
     }
 
@@ -306,10 +311,25 @@ class BrowserWorkspace internal constructor(
         val kept = switcher.filter(added::remove)
         switcher = kept + added
         selectedTabId?.let { if (!keepsOrder && movesRecent && it in added) switcher = switcher - it + it }
+        pinnedFirst()
     }
+
+    private val pinned: List<String> get() = document?.pinnedTabIds.orEmpty() + privatePins
+
+    private fun pinnedFirst() {
+        val first = pinned.filter { it in switcher }
+        if (first.isNotEmpty()) switcher = first + (switcher - first.toSet())
+    }
+
+    override var onLeaving: (Tab) -> Unit = {}
+
+    /** The tab whose page the engine shows. */
+    private var showing: Entry? = null
 
     private fun showSelectedPage() {
         val entry = selected
+        showing?.takeIf { it !== entry && it.isOpen && it in entries }?.let { onLeaving(it.tab) }
+        showing = entry
         val tab = entry?.tab
         if (entry != null && tab != null && !entry.isOpen && !tab.isBlank && TabAddress.isLoadable(tab.url)) {
             // Before the call: the engine may answer at once.
@@ -379,9 +399,11 @@ class BrowserWorkspace internal constructor(
             }
         }
         val names = spaces?.pageNames.orEmpty()
+        val pins = pinned.toSet()
         shown.value = WorkspaceState(
             isReady = isReady, isRestoring = isRestoring,
-            tabs = entries.map { it.tab.copy(name = if (it.tab.isPrivate) null else names[it.tab.url]) }, selectedTabId = selectedTabId, switcherTabIds = switcher,
+            tabs = entries.map { it.tab.copy(name = if (it.tab.isPrivate) null else names[it.tab.url], isPinned = it.id in pins) },
+            selectedTabId = selectedTabId, switcherTabIds = switcher,
             spaces = spaces?.list.orEmpty(), selectedSpaceId = selectedSpaceId,
             sidebar = spaces?.sidebar ?: Sidebar(),
             canEdit = canEdit, navigationError = navigationError, navigationErrorCount = navigationErrorCount,
@@ -541,19 +563,47 @@ class BrowserWorkspace internal constructor(
     private fun removePrivate(entry: Entry) {
         closePage(entry)
         entries = entries - entry
+        privatePins = privatePins - entry.id
         // The document did not change, so nothing else brings the window up to date.
         applyProfile()
     }
 
-    override fun closeOtherTabs(id: String) {
-        val kept = entries.firstOrNull { it.id == id }?.tab ?: return
-        selectTab(id)
-        entries.filter { it.id != id && it.tab.isPrivate == kept.isPrivate }.forEach { closeTab(it.id) }
+    override fun closeTabs(ids: List<String>, showing: String?): ClosedTabs? {
+        if (!canEdit) return null
+        val order = switcher
+        val selected = selectedTabId
+        showing?.takeIf { it !in ids }?.let(::selectTabInPlace)
+        // The one on screen goes last, so the others do not load in its place.
+        val archived = entries.filter { it.id in ids }.sortedBy { it.id == selectedTabId }
+            .mapNotNull { entry -> closeTab(entry.id)?.let { entry.id to it } }
+        return ClosedTabs(archived.toMap(), order, selected)
     }
 
-    override fun closeAllTabs(isPrivate: Boolean) {
-        // The one on screen goes last, so the others do not load in its place.
-        entries.filter { it.tab.isPrivate == isPrivate }.sortedBy { it.id == selectedTabId }.forEach { closeTab(it.id) }
+    override fun reopen(closed: ClosedTabs): Map<String, String> {
+        val document = document
+        if (!canEdit || document == null) return emptyMap()
+        val opened = LinkedHashMap<String, String>()
+        for (id in closed.order) {
+            val archiveId = closed.archiveIds[id] ?: continue
+            opened[id] = document.restoreArchivedTab(archiveId) ?: continue
+            this.closed.remove(archiveId)
+        }
+        if (opened.isEmpty()) return opened
+        val before = closed.order.map { opened[it] ?: it }
+        switcher = before.filter { it in switcher } + (switcher - before.toSet())
+        pinnedFirst()
+        val shown = closed.selectedId?.let { opened[it] ?: it }?.takeIf { id -> entries.any { it.id == id } }
+        if (shown != null) selectTabInPlace(shown) else publish()
+        return opened
+    }
+
+    override fun setTabPinned(id: String, isPinned: Boolean) {
+        val entry = entries.firstOrNull { it.id == id }
+        if (!canEdit || entry == null) return
+        if (!entry.tab.isPrivate) return document?.setTabPinned(id, isPinned) ?: Unit
+        privatePins = if (isPinned) privatePins - id + id else privatePins - id
+        pinnedFirst()
+        publish()
     }
 
     override fun duplicateTab(id: String) {

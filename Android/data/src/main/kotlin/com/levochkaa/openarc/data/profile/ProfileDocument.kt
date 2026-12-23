@@ -71,6 +71,7 @@ class ProfileDocument internal constructor(
     loaded: Loaded,
     private val device: CoreMobileTabDevice,
     internal val pageStates: PageStates,
+    private val pins: PinnedTabs,
     private val deleteChat: (String) -> Unit,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : SyncProfile {
@@ -189,6 +190,15 @@ class ProfileDocument internal constructor(
 
     internal fun tab(id: String): CoreSyncMobileTabEntry? = tabs.firstOrNull { it.id == id }
 
+    /** The tabs pinned in the switcher, the first pinned first. */
+    internal val pinnedTabIds: List<String> get() = pins.ids
+
+    internal fun setTabPinned(id: String, isPinned: Boolean) {
+        if (!canEdit || tab(id) == null || id in pins.ids == isPinned) return
+        if (isPinned) pins.pin(id) else pins.unpin(id)
+        notifyObservers()
+    }
+
     /** Adds a tab after the others and returns its id. */
     internal fun createTab(url: String, title: String? = null): String? {
         if (!canEdit || url.isBlank()) return null
@@ -232,6 +242,7 @@ class ProfileDocument internal constructor(
         } else {
             pageStates.delete(id)
         }
+        pins.close(id, archived?.id)
         saveTabs(tabs.filter { it.id != id }, TabList(emptyList(), isClosing = true, archiving = archived))
         return archived?.id
     }
@@ -251,6 +262,7 @@ class ProfileDocument internal constructor(
         archiveError = null
         knownArchive.remove(archiveId)
         pageStates.move(archiveId, id)
+        pins.restore(archiveId, id)
         archiveRevision++
         saveTabs(
             tabs + CoreSyncMobileTabEntry(id, record(entry.tab.urlString, entry.tab.pageTitle ?: entry.title)),
@@ -745,10 +757,12 @@ class ProfileDocument internal constructor(
                 ProfileDocument(
                     context, store, storeDispatcher, scope,
                     Loaded(snapshot, coreMobileLocalTabs(store.loadMobileTabs().orEmpty()), loadArchival(store)),
-                    device(context), pageStates, deleteChat, clock,
+                    device(context), pageStates, PinnedTabs(context), deleteChat, clock,
                 )
             }
-            pageStates.prune(document.tabs.mapTo(HashSet()) { it.id })
+            val ids = document.tabs.mapTo(HashSet()) { it.id }
+            pageStates.prune(ids)
+            document.pins.keep(ids)
             return document
         }
 

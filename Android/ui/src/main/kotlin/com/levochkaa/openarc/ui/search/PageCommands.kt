@@ -1,7 +1,5 @@
 package com.levochkaa.openarc.ui.search
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -9,7 +7,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
-import android.os.Build
 import android.view.View
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -18,6 +15,7 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.PinTarget
+import com.levochkaa.openarc.data.SyncState
 import com.levochkaa.openarc.data.Tab
 import com.levochkaa.openarc.data.ai.ModelDownload
 import com.levochkaa.openarc.data.ai.TranslationEngine
@@ -26,6 +24,7 @@ import com.levochkaa.openarc.engine.PageText
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.ShellScreen
+import com.levochkaa.openarc.ui.ToastAction
 import com.levochkaa.openarc.ui.kit.Alert
 import com.levochkaa.openarc.ui.kit.AlertAction
 import com.levochkaa.openarc.ui.kit.MenuItem
@@ -34,6 +33,7 @@ import com.levochkaa.openarc.ui.kit.Symbols
 import com.levochkaa.openarc.ui.kit.activity
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.window
+import com.levochkaa.openarc.ui.system.Clipboard
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
@@ -67,7 +67,23 @@ internal class PageCommands private constructor(private val context: Context, pr
     /** A page still loading and one that did not load have nothing to find. */
     val canFind: Boolean get() = page?.page?.let { !it.isLoading && it.error == null } == true
 
-    val canPin: Boolean get() = page?.isPrivate == false && state.canEdit && state.spaces.isNotEmpty()
+    val canPin: Boolean get() = page?.isPrivate == false && state.canEdit
+
+    /** Without Spaces there is nowhere to pin to: says what is missing and leads there. True when it did. */
+    fun explainsPin(): Boolean {
+        if (state.spaces.isNotEmpty()) return false
+        val account = shell.services.account
+        val (text, action, run) = when {
+            !account.state.value.isSignedIn ->
+                Triple(R.string.oa_sign_in_to_pin_pages_to_your_spaces, R.string.oa_sign_in) { shell.show(ShellScreen.Account) }
+            account.state.value.sync == SyncState.NEEDS_CONFIRMATION ->
+                Triple(R.string.oa_turn_on_sync_to_pin_pages_to_your_spaces, R.string.oa_enable_sync) { account.enableSync() }
+            else -> Triple(R.string.oa_create_a_space_to_pin_pages_to, R.string.oa_new_space) { shell.show(ShellScreen.Spaces) }
+        }
+        shell.showPage()
+        shell.toast(context.getString(text), "pin", ToastAction(context.getString(action), run))
+        return true
+    }
 
     val isPinned: Boolean get() = page?.let { workspace.pinnedPageId(it.url) } != null
 
@@ -104,11 +120,8 @@ internal class PageCommands private constructor(private val context: Context, pr
 
     fun copyLink() {
         val page = page ?: return
-        val clip = ClipData.newPlainText(page.title, page.url)
-        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
         shell.showPage()
-        // Android 13 and up show what was copied themselves.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) shell.toast(context.getString(R.string.oa_copied_url), "link")
+        Clipboard.copyLink(context, page.url, shell, page.title)
     }
 
     fun share(anchor: View) {
@@ -300,6 +313,7 @@ internal class PageCommands private constructor(private val context: Context, pr
                 })
             } else if (canPin) {
                 add(Command(text(R.string.oa_pin), "pin") {
+                    if (explainsPin()) return@Command
                     (state.selectedSpaceId ?: state.spaces.firstOrNull()?.id)?.let { workspace.pin(PinTarget.Pinned(it)) }
                     shell.showPage()
                 })

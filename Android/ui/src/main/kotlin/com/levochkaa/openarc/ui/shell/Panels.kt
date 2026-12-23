@@ -203,7 +203,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         if (window.mode == BrowserWindow.Mode.SWITCHER && !overSwitcher) window.switching.closeInstantly()
         if (!canRaise() || window.mode != BrowserWindow.Mode.BROWSING && !overSwitcher) return null
         // The page is whole for the last time before it becomes a card.
-        if (!overSwitcher && window.tab?.page?.isLoading != true) window.capture()
+        if (!overSwitcher) window.captureUnlessLoading()
         window.closeFind()
         this.overSwitcher = overSwitcher
         this.replacesPage = replacesPage

@@ -87,8 +87,7 @@ class SwitcherActivity : ComponentActivity(), SwitcherStage {
         val workspace = shell.workspace
         val pages = workspace.engine as FakePageEngine
         pages.isInstant = true
-        workspace.closeAllTabs(isPrivate = false)
-        workspace.closeAllTabs(isPrivate = true)
+        workspace.closeTabs(workspace.state.value.tabs.map { it.id })
         val sites = FakePage.TITLES.keys.toList()
         repeat(count) { workspace.submitInNewTab("https://" + if (it == 1 && count > 3) "fail.example" else sites[(it * 5) % sites.size]) }
         if (intent.getBooleanExtra("private", false)) workspace.submitInNewTab("https://weather.com", isPrivate = true)

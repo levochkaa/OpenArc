@@ -225,6 +225,8 @@ class BrowserWindow(
         view.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) view.post(::sizeChanged)
         }
+        // Whatever opens the next tab, a link in the page or another app, this one's picture is of how it was left.
+        workspace.onLeaving = { if (mode == Mode.BROWSING) capture(it) }
         follow()
     }
 
@@ -333,7 +335,6 @@ class BrowserWindow(
     // Following the workspace
 
     private var renderedId: String? = null
-    private var renderedTab: Tab? = null
     private var wasLoading = false
     private var openedLinks = 0
     private var showsSessionError = false
@@ -350,8 +351,6 @@ class BrowserWindow(
         val state = workspace.state.value
         val tab = state.selectedTab
         if (renderedId != tab?.id) {
-            // The page is still in the engine, as whole as it was.
-            renderedTab?.let { old -> if (mode == Mode.BROWSING && state.tabs.any { it.id == old.id }) capture(old) }
             renderedId = tab?.id
             wasLoading = false
             if (opensPopup) tab?.let { popups += it.id }
@@ -362,7 +361,6 @@ class BrowserWindow(
             look.shown(tab)
             endFullscreen()
         }
-        renderedTab = tab
         hideInRecents(tab?.isPrivate == true)
         if (tab != null) {
             if (tab.page.isLoading) look.loading(tab)
@@ -540,6 +538,12 @@ class BrowserWindow(
         else if (tab.page.error == null) services.thumbnails.capture(tab, workspace, thumbnailWidth)
     }
 
+    /** A page still loading shows less than its last picture, but more than none. */
+    internal fun captureUnlessLoading() {
+        val tab = tab ?: return
+        if (!tab.page.isLoading || services.thumbnails.image(tab.id) == null) capture(tab)
+    }
+
     /** A full picture just taken for a flight serves as the tab's. */
     internal fun keep(tab: Tab, picture: Bitmap) {
         val small = picture.scale(thumbnailWidth, (picture.height.toFloat() * thumbnailWidth / picture.width).roundToInt())
@@ -581,7 +585,8 @@ class BrowserWindow(
         val density = view.resources.displayMetrics.density
         val bottom = edges.bars.bottom / density
         val gestures = edges.gestures.bottom / density
-        val height = (BarView.height(bottom, gestures, isCollapsed = false) * density).roundToInt()
+        bar.isLow = view.height > 0 && view.height / density < BarView.LOW_WINDOW
+        val height = (BarView.height(bottom, gestures, isCollapsed = false, bar.isLow) * density).roundToInt()
         if (height != barHeight) {
             barHeight = height
             bar.layoutParams = frame(height = height, gravity = Gravity.BOTTOM)

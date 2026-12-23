@@ -1,11 +1,8 @@
 package com.levochkaa.openarc.ui.shell
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.RectF
-import android.os.Build
 import com.levochkaa.openarc.engine.LinkPreview
 import com.levochkaa.openarc.engine.PageHit
 import com.levochkaa.openarc.ui.R
@@ -14,6 +11,7 @@ import com.levochkaa.openarc.ui.kit.MenuItem
 import com.levochkaa.openarc.ui.kit.MenuPreview
 import com.levochkaa.openarc.ui.kit.Menus
 import com.levochkaa.openarc.ui.kit.dp
+import com.levochkaa.openarc.ui.system.Clipboard
 
 /** What a long press on a link or an image offers. */
 internal class PageMenus(private val window: BrowserWindow) {
@@ -48,7 +46,7 @@ internal class PageMenus(private val window: BrowserWindow) {
         // The address is what tells the person where the link goes.
         add(MenuItem.heading(menuTitle(url)))
         if (!isWeb(url)) {
-            add(MenuItem(text(R.string.oa_copy_link), "link") { copy(url) })
+            add(MenuItem(text(R.string.oa_copy_link), "link") { Clipboard.copyLink(activity, url, window) })
             return
         }
         add(MenuItem(text(R.string.oa_open_link), "arrow.up.right") { workspace.submit(url) })
@@ -59,7 +57,7 @@ internal class PageMenus(private val window: BrowserWindow) {
         add(MenuItem(text(R.string.oa_open_in_background_tab), "square.on.square") {
             workspace.openLink(url, inBackground = true, isPrivate)
         })
-        add(MenuItem(text(R.string.oa_copy_link), "link") { copy(url) })
+        add(MenuItem(text(R.string.oa_copy_link), "link") { Clipboard.copyLink(activity, url, window) })
         add(MenuItem(text(R.string.oa_share_link), "square.and.arrow.up") { window.share(url, null) })
     }
 
@@ -68,18 +66,12 @@ internal class PageMenus(private val window: BrowserWindow) {
             add(MenuItem(text(R.string.oa_browser_context_open_image_new_tab), "photo") {
                 workspace.openLink(url, inBackground = false, isPrivate)
             })
-            add(MenuItem(text(R.string.oa_browser_context_copy_image_address), "link") { copy(url) })
+            add(MenuItem(text(R.string.oa_browser_context_copy_image_address), "link") { Clipboard.copyLink(activity, url, window) })
         }
         copyImage?.let { add(MenuItem(text(R.string.oa_browser_context_copy_image), "doc.on.doc", onClick = it)) }
         add(MenuItem(text(R.string.oa_downloads_confirm_download), "square.and.arrow.down") {
             window.services.downloads.start(url, window.tab?.url, null, isPrivate)
         })
-    }
-
-    private fun copy(url: String) {
-        activity.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, url))
-        // Android 13 and up show what was copied themselves.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) window.toast(text(R.string.oa_copied_url), "link")
     }
 
     /** The system's sheet, for web addresses only. */

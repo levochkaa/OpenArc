@@ -26,7 +26,9 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** What a card says about its tab. */
-data class TabEntry(val id: String, val title: String, val url: String, val isPrivate: Boolean, val isChat: Boolean)
+data class TabEntry(
+    val id: String, val title: String, val url: String, val isPrivate: Boolean, val isChat: Boolean, val isPinned: Boolean = false,
+)
 
 /** One tab in the switcher. It outlives layouts, so a card on its way keeps going when the tabs change. */
 class TabCard(entry: TabEntry, val number: Int) {
@@ -119,6 +121,7 @@ class CardPainter(private val context: Context) {
     private val eyes = glyph("eyes", 13f, SymbolWeight.MEDIUM, 0xBFFFFFFF.toInt())
     private val globe = glyph("globe", 40f, SymbolWeight.REGULAR, 0x993C3C43.toInt())
     private val cross = glyph("xmark", 12f, SymbolWeight.BOLD, Color.WHITE)
+    private val pin = glyph("pin.fill", 12f, SymbolWeight.SEMIBOLD, Color.WHITE)
     private val chat = glyph("bubble.left.and.bubble.right.fill", 17f, SymbolWeight.REGULAR, Color.WHITE)
     private val largeChat = glyph("bubble.left.and.bubble.right.fill", 40f, SymbolWeight.REGULAR, 0x993C3C43.toInt())
 
@@ -183,7 +186,9 @@ class CardPainter(private val context: Context) {
             canvas.drawRoundRect(rect, pose.radius, pose.radius, fill)
         }
         if (isFocused) canvas.drawRoundRect(rect, pose.radius, pose.radius, ring)
-        if (pose.cross > 0f) drawCross(canvas, pose, pose.cross * pose.alpha)
+        if (pose.cross <= 0f) return
+        drawBadge(canvas, pose, cross, 1, pose.cross * pose.alpha)
+        if (card.entry.isPinned) drawBadge(canvas, pose, pin, -1, pose.cross * pose.alpha)
     }
 
     /**
@@ -224,14 +229,15 @@ class CardPainter(private val context: Context) {
         }
     }
 
-    private fun drawCross(canvas: Canvas, pose: Pose, alpha: Float) {
+    /** The cross at the picture's trailing corner, [side] 1, or a pinned tab's pin at the leading one, -1. */
+    private fun drawBadge(canvas: Canvas, pose: Pose, glyph: Drawable, side: Int, alpha: Float) {
         val radius = 13.5f * density * pose.scale
         val middle = 20.5f * density * pose.scale
-        val x = (pose.width / 2 - middle) * if (isRtl) -1 else 1
+        val x = (pose.width / 2 - middle) * if (isRtl) -side else side
         val y = -pose.height / 2 + middle
         fill.color = alpha(0xFF000000.toInt(), 0.66f * alpha)
         canvas.drawCircle(x, y, radius, fill)
-        drawGlyph(canvas, cross, x, y, 14 * density * pose.scale, alpha)
+        drawGlyph(canvas, glyph, x, y, 14 * density * pose.scale, alpha)
     }
 
     private fun drawGlyph(canvas: Canvas, glyph: Drawable, x: Float, y: Float, side: Float, alpha: Float) {
@@ -249,7 +255,10 @@ class CardPainter(private val context: Context) {
         val entry = card.entry
         val alpha = pose.caption * pose.alpha
         val iconSide = 20 * density
-        val titleAt = (if (entry.isPrivate) 50 else 26) * density
+        val pinAt = (if (entry.isPrivate) 50 else 26) * density
+        // The grid's pin is on the picture. A card of the row shows its title's side only, so the pin goes there.
+        val pinShare = if (entry.isPinned) 1 - pose.tile else 0f
+        val titleAt = pinAt + 20 * density * pinShare
         if (card.titleWidth < 0) card.titleWidth = text.measureText(entry.title)
         val width = pose.width / pose.scale
         val centered = max(4 * density, (width - card.titleWidth - titleAt) / 2)
@@ -282,6 +291,7 @@ class CardPainter(private val context: Context) {
             }
         }
         if (entry.isPrivate) drawGlyph(canvas, eyes, side(start + 36 * density - width / 2), 0f, 18 * density, alpha)
+        if (pinShare > 0f) drawGlyph(canvas, pin, side(start + pinAt + 7 * density - width / 2), 0f, 15 * density, alpha * pinShare)
         if (pose.name > 0f && room > 8 * density) {
             val title = title(card, room)
             text.alpha = (255 * alpha * pose.name).roundToInt()

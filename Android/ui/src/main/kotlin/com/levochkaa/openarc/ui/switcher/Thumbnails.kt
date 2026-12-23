@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
+import androidx.core.graphics.get
 import com.levochkaa.openarc.data.Tab
 import com.levochkaa.openarc.data.Workspace
 import java.io.File
@@ -87,6 +88,25 @@ class Thumbnails(
         }
     }
 
+    /** Files the picture under another id: a closed tab's under its archive entry, and back when the tab opens again. */
+    fun move(fromId: String, toId: String, persists: Boolean) {
+        val picture = memory[fromId] ?: writing[fromId]
+        if (picture != null) {
+            remove(fromId)
+            return store(toId, picture, persists)
+        }
+        nextVersion(fromId)
+        val version = nextVersion(toId)
+        missing += fromId
+        missing -= toId
+        loading += toId
+        scope.launch {
+            withContext(io) { file(fromId).renameTo(file(toId)) }
+            loading -= toId
+            if (isCurrent(toId, version)) changed.tryEmit(toId)
+        }
+    }
+
     fun remove(tabId: String) {
         nextVersion(tabId)
         memory.remove(tabId)
@@ -100,7 +120,7 @@ class Thumbnails(
     fun capture(tab: Tab, workspace: Workspace, width: Int) {
         val version = versions[tab.id]
         workspace.snapshot(tab.id, null, width.coerceIn(1, MAX_WIDTH)) { bitmap ->
-            if (bitmap != null && versions[tab.id] == version) store(tab.id, bitmap, persists = !tab.isPrivate)
+            if (bitmap != null && versions[tab.id] == version && !bitmap.isBlank()) store(tab.id, bitmap, persists = !tab.isPrivate)
         }
     }
 
@@ -172,7 +192,20 @@ class Thumbnails(
 
     private fun file(tabId: String) = File(folder, Uri.encode(tabId) + ".jpg")
 
+    /** One color all over: the page has not drawn yet, and a card with its icon says more. */
+    private fun Bitmap.isBlank(): Boolean {
+        if (config == Bitmap.Config.HARDWARE || width < SAMPLES || height < SAMPLES) return false
+        val first = this[width / 2, height / 2]
+        for (row in 0 until SAMPLES * 2) for (column in 0 until SAMPLES) {
+            // Below the status bar and above the bar, which the page does not fill itself.
+            val y = height / 10 + row * (height * 8 / 10) / (SAMPLES * 2)
+            if (this[column * width / SAMPLES + width / SAMPLES / 2, y] != first) return false
+        }
+        return true
+    }
+
     private companion object {
+        const val SAMPLES = 24
         const val MAX_WIDTH = 1080
 
         /** Up to 96 MB, and a fortieth of a small device's memory. */

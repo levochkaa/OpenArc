@@ -169,7 +169,7 @@ class AccountStore(
             // Credentials that could not be removed must not sign back in at launch.
             val saved = if (sync.requiresSignIn()) null else sessions.load() ?: return
             if (saved?.serverUrl != client.baseUrl) throw AccountException(AccountError.SIGN_IN_AGAIN)
-            val state = sync.bindingState(saved)
+            val state = enabled(sync, saved)
             show(saved, state)
             if (state != CoreSyncBindingState.PAUSED) sync.setSession(saved)
         } catch (error: Exception) {
@@ -328,12 +328,26 @@ class AccountStore(
             throw AccountException(AccountError.STORAGE)
         }
         sync.completeAuthentication(new)
-        show(new, sync.bindingState(new))
+        show(new, enabled(sync, new))
         sync.setSession(new)
         forgetEmail()
     }
 
     // Sync
+
+    /** An account syncs from the moment it is here. One the person paused stays paused; what fails can be turned on by hand. */
+    private suspend fun enabled(sync: SyncService, session: AuthSession): CoreSyncBindingState {
+        val state = sync.bindingState(session)
+        if (state != CoreSyncBindingState.NEEDS_CONSENT) return state
+        try {
+            sync.enable(session)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            fail(error)
+        }
+        return sync.bindingState(session)
+    }
 
     override fun enableSync() = change { sync, session -> sync.enable(session) }
 

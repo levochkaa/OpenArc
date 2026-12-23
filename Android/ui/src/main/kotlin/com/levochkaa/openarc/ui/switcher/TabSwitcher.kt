@@ -170,12 +170,15 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         if (phase != Phase.OPEN) return
         val state = workspace.state.value
         val card = tabs.firstOrNull { it.id == (tabId ?: state.selectedTabId) } ?: tabs.lastOrNull() ?: return closeInstantly()
+        // A tab opened from its menu grows on from where the menu holds it.
+        val lifted = preview?.takeIf { it.card === card }?.pose()
         endPreview()
         touch.cancel()
         phase = Phase.LEAVING
         page = card
         if (isGrid) {
             beginZoom(tabs.indexOf(card), withNeighbors = false, progress = 1f)
+            lifted?.let { zoom?.poses?.get(1)?.set(it) }
             settleZoom(tabs.indexOf(card))
             return
         }
@@ -183,9 +186,17 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         if (!wasOpen) workspace.selectTab(card.id)
         stage?.willLand(card.id)
         back = 0f
-        val flight = Glide.spring(Spring(0.26f), onChange = ::changed, onEnd = ::finish)
+        val fromBlur = blur
+        // Without motion the flight is over before it is returned.
+        var way = { 1f }
+        val flight = Glide.spring(Spring(0.26f), onChange = {
+            blur = fromBlur * (1 - way().coerceIn(0f, 1f))
+            changed()
+        }, onEnd = ::finish)
+        way = { flight.share }
         // Choosing the open tab sends the others back into the bar's stack; choosing another moves in on its card.
         if (wasOpen || tabId == null) flyIntoStack(card, flight) else moveInOn(card, flight)
+        lifted?.let(card.pose::set)
         card.start(flight, fullPage(Pose()))
         showBar(0f, if (wasOpen && tabId == null) 0.15f else 0.1f)
         changed()
@@ -381,7 +392,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         val title = tab.name ?: if (tab.page.error == null) name else context.getString(R.string.oa_cannot_load_page)
         TabEntry(
             tab.id, title.ifBlank { Favicons.host(tab.url) ?: context.getString(R.string.oa_new_tab) }, tab.url, tab.isPrivate,
-            tab.chatId != null,
+            tab.chatId != null, tab.isPinned,
         )
     }
 
@@ -399,6 +410,10 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         val focusId = tabs.getOrNull(focused)?.id
         val shift = position - focused
         val known = tabs.associateBy { it.id }
+        updatePoses()
+        val order = entries.map { it.id }
+        val isMoved = tabs.map { it.id }.filter(order::contains) != order.filter(known::contains)
+        val isBack = tabs.isNotEmpty() && order.any { it !in known }
         val leaving = cards.withIndex().filter { it.value.isLeaving }
         tabs.clear()
         cards.clear()
@@ -408,6 +423,12 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
                 cards += it
                 tabs += it
             } ?: addCard(entry)
+        }
+        // A tab that was pinned, let go or opened again takes its place while the others make room.
+        if ((isMoved || isBack) && Motion.isOn) {
+            val moving = Glide.spring(Spring(0.34f), onChange = ::changed)
+            val appearing = Glide.curve(0.2f, onChange = ::changed)
+            for (card in tabs) if (card.id in known) card.start(moving) else card.appear = appearing
         }
         for ((index, card) in leaving) cards.add(min(index, cards.size), card)
         if (tabs.isEmpty()) {
@@ -741,7 +762,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         if (phase != Phase.OPEN || card.isLeaving) return
         val index = tabs.indexOf(card)
         updatePoses()
-        val end = { leave(card) }
+        val end = { leave(card) { closeTabs(listOf(card.id)) } }
         val to = Pose().apply { set(card.pose) }
         val motion = when {
             !Motion.isOn -> null
@@ -785,7 +806,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         if (motion == null) end() else card.start(motion, to)
         access.invalidateRoot()
         // Closing the page is heavy; the flight starts first.
-        post { closeTab(card.id) }
+        post { closeTabs(listOf(card.id)) }
         changed()
     }
 
@@ -794,47 +815,81 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         if (card.live == null) card.live = thumbnails.image(card.id)
     }
 
-    private fun leave(card: TabCard) {
+    /** [close] waits for the card to go when no other tab is left: search comes up then. */
+    private fun leave(card: TabCard, close: () -> Unit) {
         cards.remove(card)
         card.motion = null
         if (tabs.isEmpty() && phase == Phase.OPEN) {
-            closeTab(card.id)
+            close()
             lastClosed()
         }
         changed()
     }
 
-    private fun closeTab(id: String) {
-        val picture = thumbnails.image(id)
-        val selected = workspace.state.value.selectedTabId
-        thumbnails.remove(id)
-        val archived = workspace.closeTab(id)
-        stage?.didCloseTab(isArchived = archived != null)
-        if (archived == null) return
+    /** Closes the tabs in the workspace and offers them back; private and blank ones are gone. */
+    private fun closeTabs(ids: List<String>, showing: String? = null) {
+        val open = workspace.state.value.tabs.associateBy { it.id }
+        val closed = workspace.closeTabs(ids.filter(open::contains), showing) ?: return
+        for (id in ids) {
+            val archiveId = closed.archiveIds[id]
+            if (archiveId == null) thumbnails.remove(id) else thumbnails.move(id, archiveId, persists = true)
+        }
+        stage?.didCloseTab(isArchived = closed.archiveIds.isNotEmpty())
+        if (closed.archiveIds.isEmpty()) return
+        var isUndone = false
         shell.toast(
-            context.getString(R.string.oa_browser_toast_archived), "archivebox",
+            context.getString(if (closed.archiveIds.size == 1) R.string.oa_browser_toast_archived else R.string.oa_tabs_closed), "archivebox",
             ToastAction(context.getString(R.string.oa_browser_context_undo)) {
-                if (!workspace.restoreArchived(archived)) return@ToastAction
-                val restored = workspace.state.value.selectedTabId ?: return@ToastAction
-                if (picture != null) thumbnails.store(restored, picture, persists = true)
-                when {
-                    phase == Phase.OPEN -> {
-                        workspace.state.value.tabs.firstOrNull { it.id == selected }?.let { workspace.selectTabInPlace(it.id) }
-                        reveal(tabs.indexOfFirst { it.id == restored }.takeIf { it >= 0 } ?: return@ToastAction)
-                    }
-                    else -> shell.showPage()
-                }
+                isUndone = true
+                val opened = workspace.reopen(closed)
+                for ((id, newId) in opened) thumbnails.move(closed.archiveIds.getValue(id), newId, persists = true)
+                val first = opened.values.firstOrNull() ?: return@ToastAction
+                if (phase != Phase.OPEN) return@ToastAction shell.showPage()
+                refresh(workspace.state.value)
+                reveal(tabs.indexOfFirst { it.id == first }.takeIf { it >= 0 } ?: return@ToastAction)
             },
         )
+        // Past Undo nothing shows a closed tab's picture.
+        postDelayed({ if (!isUndone) closed.archiveIds.values.forEach(thumbnails::remove) }, UNDO_TIME)
     }
 
-    private fun closeMany(ids: List<String>, action: () -> Unit) {
-        tabs.filter { it.id in ids }.forEach(::keepPicture)
-        // The workspace opens a blank tab after the last one, and search comes up for it.
-        val isLast = tabs.all { it.id in ids }
-        ids.forEach(thumbnails::remove)
-        action()
-        if (isLast) lastClosed()
+    /** The cards shrink away together and the ones that stay close up. */
+    private fun closeMany(ids: List<String>, showing: String?) {
+        if (phase != Phase.OPEN) return
+        val going = tabs.filter { it.id in ids && !it.isLeaving }
+        if (going.isEmpty()) return
+        updatePoses()
+        val close = { closeTabs(ids, showing) }
+        tabs.removeAll(going.toSet())
+        val fade = if (Motion.isOn) Glide.curve(0.24f, Curves.easeOut, onChange = ::changed, onEnd = {
+            cards.removeAll(going.toSet())
+            leave(going.last(), close)
+        }) else null
+        for (card in going) {
+            keepPicture(card)
+            card.isLeaving = true
+            if (fade == null) continue
+            card.start(fade, Pose().apply {
+                set(card.pose)
+                width *= 0.8f
+                height *= 0.8f
+                scale *= 0.8f
+                alpha = 0f
+            })
+        }
+        if (tabs.isNotEmpty()) {
+            val closing = Glide.spring(Spring(0.34f), onChange = ::changed)
+            for (card in tabs) card.start(closing)
+            measureCards()
+            lookAt(tabs.indexOfFirst { it.id == showing }.takeIf { it >= 0 } ?: tabs.lastIndex)
+            access.invalidateRoot()
+            post(close)
+        }
+        if (fade == null) {
+            cards.removeAll(going.toSet())
+            leave(going.last(), close)
+        }
+        changed()
     }
 
     // The tab's menu
@@ -850,8 +905,11 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     }
 
     private fun endPreview() {
-        preview?.end()
-        preview = null
+        val preview = preview ?: return
+        preview.end()
+        preview.growth.stop()
+        this.preview = null
+        hideLayer()
     }
 
     private fun duplicate(tab: Tab) {
@@ -876,8 +934,8 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         }
 
         init {
-            val items = TabMenu.items(context, shell, tab, this@TabSwitcher, { run { duplicate(tab) } }, { run { requestClose(tab.id) } }) { ids, action ->
-                run { closeMany(ids, action) }
+            val items = TabMenu.items(context, shell, tab, this@TabSwitcher, { run { duplicate(tab) } }, { run { requestClose(tab.id) } }) { ids, showing ->
+                run { closeMany(ids, showing) }
             }
             val room = RectF(
                 edges.bars.left + 12 * density, edges.bars.top + 12 * density,
@@ -906,6 +964,9 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
                 onAreaClick = { run { close(card.id) } }, onDismiss = ::end,
             )
         }
+
+        /** Where the tile is now. */
+        fun pose() = Pose().apply { mix(card.pose, to, growth.value) }
 
         /** After the menu is gone and the tile is on its way back. */
         private fun run(action: () -> Unit) {
@@ -1258,7 +1319,9 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
             if (card.isFlying || card === page && zoom == null) continue
             val isPage = zoom != null && card === tabs.getOrNull(zoom.index)
             if (isPage && !isGrid) continue
-            draw(canvas, card, card.pose, showsPage = !isPage && card !== lifted)
+            // The layer draws the lifted tile whole, and onDraw the title of a page on its way in.
+            if (card === lifted || isPage && zoom.settling != null && zoom.target == null) continue
+            draw(canvas, card, card.pose, showsPage = !isPage)
         }
         // The page is on top of what does not fly over it.
         page?.takeIf { zoom == null }?.let { draw(canvas, it, it.pose) }
@@ -1407,6 +1470,9 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     internal fun isInReach(index: Int): Boolean = isGrid || index - position > -3.2f
 
     private companion object {
+        /** Longer than any toast stays. */
+        const val UNDO_TIME = 12_000L
+
         /** The bar's stack shows two cards. */
         const val HIDDEN_SLOT = 2
 

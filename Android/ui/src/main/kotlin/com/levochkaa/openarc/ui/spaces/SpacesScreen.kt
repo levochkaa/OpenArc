@@ -19,6 +19,7 @@ import com.levochkaa.openarc.data.WorkspaceState
 import com.levochkaa.openarc.ui.kit.centered
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
+import com.levochkaa.openarc.ui.ShellScreen
 import com.levochkaa.openarc.ui.kit.Alert
 import com.levochkaa.openarc.ui.kit.AlertAction
 import com.levochkaa.openarc.ui.kit.BarAction
@@ -66,6 +67,10 @@ class SpacesScreen(base: Context, private val shell: Shell) : Screen(base.withNi
     override fun canClose() = pager.current?.cancelDrag() != true
 
     private lateinit var strip: SpaceStrip
+    private val account = shell.services.account
+    private val signIn by lazy(LazyThreadSafetyMode.NONE) {
+        AccountButton(context, R.string.oa_sign_in, AccountButton.Look.PROMINENT) { shell.show(ShellScreen.Account) }
+    }
     private val empty by lazy(LazyThreadSafetyMode.NONE) { makeEmpty() }
     private val content: SpacesLayout by lazy(LazyThreadSafetyMode.NONE) {
         val pages = FrameLayout(context).apply {
@@ -89,6 +94,7 @@ class SpacesScreen(base: Context, private val shell: Shell) : Screen(base.withNi
         strip.onSelect = ::select
         content.whileAttached {
             launch { workspace.state.collect(::update) }
+            launch { account.state.collect { signIn.isVisible = !it.isSignedIn } }
             launch { shell.services.favicons.changes.collect { host -> pager.shownPages.forEach { it.refreshIcons(host) } } }
             launch { workspace.state.map { it.sessionError }.distinctUntilChanged().collect { if (it != null) showError(it) } }
         }
@@ -119,6 +125,7 @@ class SpacesScreen(base: Context, private val shell: Shell) : Screen(base.withNi
             label.centered()
             addView(label, linear().apply { topMargin = dp(gap) })
         }
+        addView(signIn, linear(dp(240)).apply { topMargin = dp(20) })
         isVisible = false
     }
 

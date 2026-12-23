@@ -25,6 +25,8 @@ data class Tab(
     val isPrivate: Boolean = false,
     /** What the person named the page of a Space this tab shows. It goes before [title]. */
     val name: String? = null,
+    /** Kept at the start of the switcher, and open when the others close. */
+    val isPinned: Boolean = false,
 ) {
     val isBlank: Boolean get() = url == BLANK_URL
 
@@ -37,6 +39,11 @@ data class Tab(
     }
 }
 
+/** Tabs that closed together: archive entries by tab, the switcher as it was, and the tab on screen. */
+class ClosedTabs internal constructor(
+    val archiveIds: Map<String, String>, internal val order: List<String>, internal val selectedId: String?,
+)
+
 /** What a window shows. A new value replaces the old one whole. */
 data class WorkspaceState(
     val isReady: Boolean = false,
@@ -44,7 +51,7 @@ data class WorkspaceState(
     /** Oldest first: this device's tabs, then the window's private ones. */
     val tabs: List<Tab> = emptyList(),
     val selectedTabId: String? = null,
-    /** The switcher's order, oldest to newest (`coreMobileSwitcherOrder`). */
+    /** The switcher's order: pinned tabs, then the others from oldest to newest (`coreMobileSwitcherOrder`). */
     val switcherTabIds: List<String> = emptyList(),
     /** The computers' Spaces, for the Spaces sheet. */
     val spaces: List<Space> = emptyList(),
@@ -203,9 +210,17 @@ interface Workspace {
     /** Returns the archive entry's id, for Undo. */
     fun closeTab(id: String): String?
 
-    fun closeOtherTabs(id: String)
+    /** Closes several tabs at once. [showing] is a tab that stays and comes on screen; null leaves the choice open. */
+    fun closeTabs(ids: List<String>, showing: String? = null): ClosedTabs?
 
-    fun closeAllTabs(isPrivate: Boolean)
+    /**
+     * Opens the tabs of one [closeTabs] or of a single [closeTab] again, each in its place, and shows the one that
+     * showed before. Returns their new ids by the old ones; private and blank tabs are gone.
+     */
+    fun reopen(closed: ClosedTabs): Map<String, String>
+
+    /** Keeps a tab at the start of the switcher, or lets it go. */
+    fun setTabPinned(id: String, isPinned: Boolean)
 
     fun duplicateTab(id: String)
 
@@ -223,6 +238,9 @@ interface Workspace {
     fun reload()
 
     fun reloadOrStop()
+
+    /** Called while the open tab's page still shows, right before another tab takes its place. */
+    var onLeaving: (Tab) -> Unit
 
     fun snapshot(tabId: String, area: Rect?, width: Int, completion: (Bitmap?) -> Unit)
 

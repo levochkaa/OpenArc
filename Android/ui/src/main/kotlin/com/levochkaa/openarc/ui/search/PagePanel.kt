@@ -100,7 +100,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         if (commands.isPinned) {
             commands.unpin()
             update()
-        } else {
+        } else if (!commands.explainsPin()) {
             Menus.show(tile, commands.pinMenu(::update))
         }
     }

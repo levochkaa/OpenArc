@@ -44,6 +44,10 @@ class TestServer : Dispatcher() {
     @Volatile
     var tokenLife = 30L * 24 * 60 * 60
 
+    /** Of the next token only. */
+    @Volatile
+    var nextTokenLife: Long? = null
+
     @Volatile
     var acceptsRefresh = true
 
@@ -89,6 +93,8 @@ class TestServer : Dispatcher() {
 
     private fun session(): MockResponse {
         tokens++
+        val tokenLife = nextTokenLife ?: tokenLife
+        nextTokenLife = null
         val claims = """{"exp":${System.currentTimeMillis() / 1000 + tokenLife},"n":$tokens}"""
         token = "e30." + Base64.getUrlEncoder().withoutPadding().encodeToString(claims.toByteArray()) + ".sig"
         refreshToken = "refresh-$tokens"

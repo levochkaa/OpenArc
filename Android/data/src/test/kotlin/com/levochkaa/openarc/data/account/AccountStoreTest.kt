@@ -100,12 +100,11 @@ class AccountStoreTest {
 
     private fun signInAndSync() {
         signIn()
-        account.enableSync()
         waitUntil { account.state.value.sync == SyncState.ON && account.state.value.lastSync != null }
     }
 
     @Test(timeout = TIMEOUT)
-    fun `an email code signs in and sync waits for consent`() {
+    fun `an email code signs in and sync starts by itself`() {
         wait { account.loadProviders() }
         assertEquals(
             listOf(AccountProvider.APPLE, AccountProvider.GOOGLE, AccountProvider.GITHUB, AccountProvider.EMAIL),
@@ -123,8 +122,7 @@ class AccountStoreTest {
         signIn()
         assertNull(account.state.value.emailSignIn)
         assertNull(account.state.value.error)
-        assertEquals(SyncState.NEEDS_CONFIRMATION, account.state.value.sync)
-        assertFalse("/v1/sync/pull" in server.paths)
+        waitUntil { account.state.value.sync == SyncState.ON && "/v1/sync/pull" in server.paths }
         val sent = server.requests.last { it.first == "/v1/auth/email/verify" }.second
         assertEquals("Android", sent.text("devicePlatform"))
         assertEquals("true", sent.text("issueRefreshToken"))
@@ -205,14 +203,10 @@ class AccountStoreTest {
 
     @Test(timeout = TIMEOUT)
     fun `a token near its end is renewed before the request`() {
-        server.tokenLife = 60
+        server.nextTokenLife = 60
         signIn()
-        val first = server.token
-        server.tokenLife = 30L * 24 * 60 * 60
-        account.enableSync()
         waitUntil { account.state.value.lastSync != null }
         assertEquals(1, server.paths.count { it == "/v1/auth/refresh" })
-        assertFalse(first == server.token)
         assertTrue(server.token in secrets.values.values.single())
     }
 

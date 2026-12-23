@@ -23,6 +23,7 @@ import com.levochkaa.openarc.ui.kit.asButton
 import com.levochkaa.openarc.ui.kit.dp
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -84,6 +85,14 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
 
     /** Room the side controls keep clear of. */
     var sideInsets = 0 to 0
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
+
+    /** A window no taller than a phone on its side: the controls stand closer to the bar's edges. */
+    var isLow = false
         set(value) {
             if (field == value) return
             field = value
@@ -193,7 +202,9 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         material.layout(0, 0, width, bottom - top)
         hairline.layout(0, 0, width, hairline.measuredHeight)
         loadingLine.layout(0, -dp(LoadingLine.GLOW_ABOVE).roundToInt(), width, dp(LoadingLine.GLOW_BELOW).roundToInt())
-        val middle = dp(CONTROL_TOP + CONTROL_HEIGHT / 2).roundToInt()
+        val middle = dp((if (isLow) LOW_CONTROL_TOP else CONTROL_TOP) + CONTROL_HEIGHT / 2).roundToInt()
+        // Tabs are switched along the whole bar; the system's Back would take a swipe that starts at its ends.
+        systemGestureExclusionRects = listOf(Rect(0, 0, width, bottom - top))
         // Beside a side inset the controls move in by most of it.
         val start = max(sideInsets.first - dp(24), 0)
         val end = max(sideInsets.second - dp(8), 0)
@@ -266,13 +277,17 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
                 val dx = event.rawX - downX
                 val dy = event.rawY - downY
                 if (!isDragging && !isRefused && max(abs(dx), abs(dy)) > slop) {
-                    val isSideways = abs(dx) > abs(dy)
+                    val isSideways = isSideways(dx, dy)
                     val x = event.x - dx
                     val isOnStack = switcherShare == 0f && collapse < 0.5f &&
                         x >= tabStack.left - dp(8) && x <= tabStack.right + dp(8)
-                    isDragging = (isSideways || dy < 0) &&
-                        drag?.begin(event.rawX, event.rawY, isSideways, dx < 0, isOnStack) == true
-                    isRefused = !isDragging
+                    // A thumb's swipe is an arc: one that starts downward waits to show where it goes.
+                    if (isSideways || dy < 0) {
+                        isDragging = drag?.begin(event.rawX, event.rawY, isSideways, dx < 0, isOnStack) == true
+                        isRefused = !isDragging
+                    } else {
+                        isRefused = dy > slop * 4
+                    }
                 }
                 addMovement(event)
                 if (isDragging) drag?.move(event.rawX, event.rawY, dx, dy)
@@ -312,7 +327,15 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
     }
 
     companion object {
-        const val CONTROL_TOP = 12f
+        private const val CONTROL_TOP = 12f
+        private const val LOW_CONTROL_TOP = 6f
+
+        /** The most of the gesture strip kept clear: makers report up to 48, and the way home needs no more than this. */
+        private const val GESTURES = 24f
+        private const val LOW_GESTURES = 14f
+
+        /** A window lower than this is a phone on its side. */
+        const val LOW_WINDOW = 480f
         const val CONTROL_HEIGHT = 40f
 
         /** A taller strip at the bottom holds the system's buttons, which the controls must not reach into. */
@@ -325,10 +348,15 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
          * Room for the controls and the system's navigation, or only the navigation's strip, in dp. The controls stand
          * above [gestures]: a swipe up from them there would go home.
          */
-        fun height(bottom: Float, gestures: Float, isCollapsed: Boolean): Float = when {
+        fun height(bottom: Float, gestures: Float, isCollapsed: Boolean, isLow: Boolean = false): Float = when {
             isCollapsed -> max(bottom, 12f)
-            else -> CONTROL_TOP + CONTROL_HEIGHT + max(if (bottom > BUTTONS) bottom else max(bottom - 10, 12f), gestures)
+            bottom > BUTTONS -> (if (isLow) LOW_CONTROL_TOP else CONTROL_TOP) + CONTROL_HEIGHT + bottom
+            isLow -> LOW_CONTROL_TOP + CONTROL_HEIGHT + LOW_GESTURES
+            else -> CONTROL_TOP + CONTROL_HEIGHT + min(max(max(bottom - 10, 12f), gestures), GESTURES)
         }
+
+        /** A sideways swipe may rise or fall on its way; only a clear pull is up or down. */
+        fun isSideways(dx: Float, dy: Float): Boolean = abs(dx) > abs(dy) * 0.7f
     }
 }
 

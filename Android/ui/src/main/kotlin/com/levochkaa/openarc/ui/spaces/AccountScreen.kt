@@ -320,7 +320,7 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
 
 /** A button as wide as the screen: a tile, the accent for the step forward, a service's own colors, or text alone. */
 @SuppressLint("ViewConstructor")
-private class AccountButton(
+internal class AccountButton(
     context: Context, title: Int, private val look: Look = Look.TILE, symbol: String? = null, provider: AccountProvider? = null,
     onClick: () -> Unit,
 ) : LinearLayout(context) {

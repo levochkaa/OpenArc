@@ -466,10 +466,58 @@ class BrowserWorkspaceTest {
         workspace.duplicateTab(one)
         assertEquals("https://one.example/", workspace.current.url)
         assertEquals(3, workspace.state.value.tabs.size)
-        workspace.closeOtherTabs(one)
-        assertEquals(listOf(one), workspace.state.value.tabs.map { it.id })
-        workspace.closeAllTabs(isPrivate = false)
-        assertTrue(workspace.current.isBlank)
+    }
+
+    @Test
+    fun `tabs that closed together come back in their places`() {
+        val (workspace, _) = process.window()
+        workspace.submit("https://one.example/")
+        for (name in listOf("two", "three", "four")) workspace.submitInNewTab("https://$name.example/")
+        workspace.newPrivateTab()
+        val (one, two, three, four, private) = workspace.state.value.tabs.map { it.id }
+        workspace.selectTabInPlace(three)
+        val order = workspace.state.value.switcherTabs.map { it.url }
+        val closed = checkNotNull(workspace.closeTabs(listOf(one, three, four, private), showing = two))
+        assertEquals(listOf(two), workspace.state.value.tabs.map { it.id })
+        val opened = workspace.reopen(closed)
+        assertEquals(setOf(one, three, four), opened.keys)
+        assertEquals(order - "about:blank", workspace.state.value.switcherTabs.map { it.url })
+        assertEquals("https://three.example/", workspace.current.url)
+        assertTrue(workspace.archivePage("").entries.isEmpty())
+
+        workspace.closeTabs(workspace.state.value.tabs.map { it.id })
+        assertTrue(workspace.state.value.tabs.single().isBlank)
+    }
+
+    @Test
+    fun `pinned tabs stay first, through a launch and an undone close`() {
+        val (before, _) = process.window()
+        before.submit("https://one.example/")
+        for (name in listOf("two", "three", "four")) before.submitInNewTab("https://$name.example/")
+        val (one, two, three, four) = before.state.value.tabs.map { it.id }
+        before.setTabPinned(three, true)
+        before.setTabPinned(one, true)
+        assertEquals(listOf(three, one, two, four), before.state.value.switcherTabIds)
+        before.selectTab(three)
+        before.selectTab(two)
+        assertEquals(listOf(three, one, four, two), before.state.value.switcherTabIds)
+
+        val (after, _) = relaunch()
+        assertEquals(listOf(three, one), after.state.value.switcherTabs.filter { it.isPinned }.map { it.id })
+        val closed = checkNotNull(after.closeTabs(listOf(three)))
+        val again = after.reopen(closed).getValue(three)
+        assertEquals(listOf(again, one, four, two), after.state.value.switcherTabIds)
+        assertTrue(after.state.value.tabs.first { it.id == again }.isPinned)
+
+        after.setTabPinned(again, false)
+        assertEquals(listOf(one, again, four, two), after.state.value.switcherTabIds)
+        after.submitInNewTab("https://secret.example/", isPrivate = true)
+        val private = after.current.id
+        after.setTabPinned(private, true)
+        assertEquals(listOf(one, private), after.state.value.switcherTabIds.take(2))
+        after.closeTab(private)
+        after.duplicateTab(one)
+        assertFalse(after.current.isPinned)
     }
 
     @Test
