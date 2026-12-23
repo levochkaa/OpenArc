@@ -19,6 +19,9 @@ struct BrowserMobileTab: Identifiable, Equatable {
     /// synced or archived, and its page keeps website data in memory only.
     var isPrivate = false
 
+    /// No page is open in it, nor on its way as in a popup that just opened.
+    var isBlank: Bool { urlString == "about:blank" && !state.isOpeningPopup }
+
     var chatID: UUID? { BrowserMobileChatThread.id(in: urlString) }
 }
 
@@ -129,6 +132,8 @@ struct BrowserMobileClosedTabs {
     private var unloadedPersistentIDs = Set<String>()
     /// Links from other apps that arrived before the tabs were restored.
     private var pendingOpenedLinks = [URL]()
+    /// The state a popup's tab starts with while the profile document adds it.
+    private var adoptedPopupState: BrowserMobilePageState?
 
     // Visual order survives preference changes independently of the history used on close.
     private var switcherIDs = [String]()
@@ -527,7 +532,7 @@ struct BrowserMobileClosedTabs {
             return
         }
         openedLinkCount += 1
-        if let tab = selectedTab, !tab.isPrivate, tab.urlString == "about:blank", tab.state.error == nil {
+        if let tab = selectedTab, !tab.isPrivate, tab.isBlank, tab.state.error == nil {
             submit(url.absoluteString)
             return
         }
@@ -554,7 +559,7 @@ struct BrowserMobileClosedTabs {
             return
         }
         navigationError = nil
-        if let tab = selectedTab, !tab.isPrivate, tab.urlString == "about:blank", tab.state.error == nil {
+        if let tab = selectedTab, !tab.isPrivate, tab.isBlank, tab.state.error == nil {
             submit(input)
             return
         }
@@ -1106,7 +1111,7 @@ struct BrowserMobileClosedTabs {
             var tab = previous[id] ?? BrowserMobileTab(
                 id: id, runtimeID: adoptedPopupRuntimeID ?? UUID().uuidString,
                 urlString: record.urlString, title: record.title ?? "",
-                state: BrowserMobilePageState(url: URL(string: record.urlString)),
+                state: adoptedPopupState ?? BrowserMobilePageState(url: URL(string: record.urlString)),
             )
             if previous[id] == nil, adoptedPopupRuntimeID != nil {
                 registeredRuntimeIDs.insert(tab.runtimeID)
@@ -1281,7 +1286,7 @@ struct BrowserMobileClosedTabs {
 
     private func insertPrivateTab(url: URL, selects: Bool) {
         let runtimeID = UUID().uuidString
-        appendPrivateTab(runtimeID: runtimeID, url: url, selects: selects)
+        appendPrivateTab(runtimeID: runtimeID, state: BrowserMobilePageState(url: url), selects: selects)
         engine.createPrivateTab(id: runtimeID, url: url)
         if selects, selectedTab?.runtimeID == runtimeID {
             engine.selectTab(id: runtimeID)
@@ -1290,13 +1295,13 @@ struct BrowserMobileClosedTabs {
 
     /// Adds a private tab to this window only; the profile document and the
     /// saved session never hear of it.
-    private func appendPrivateTab(runtimeID: String, url: URL, selects: Bool) {
+    private func appendPrivateTab(runtimeID: String, state: BrowserMobilePageState, selects: Bool) {
         let tab = BrowserMobileTab(
             id: UUID().uuidString,
             runtimeID: runtimeID,
-            urlString: url.absoluteString,
+            urlString: (state.url ?? Self.blankURL).absoluteString,
             title: "",
-            state: BrowserMobilePageState(url: url),
+            state: state,
             isPrivate: true,
         )
         tabs.append(tab)
@@ -1343,16 +1348,23 @@ struct BrowserMobileClosedTabs {
             return
         }
         onPageOpensTab?()
+        // The page that opened the popup can write into it until its own page
+        // arrives, so the tab neither shows nor saves the address before that.
+        let state = BrowserMobilePageState(url: Self.blankURL, isOpeningPopup: url != Self.blankURL)
         if engine.isPrivateTab(id: runtimeID) {
-            appendPrivateTab(runtimeID: runtimeID, url: url, selects: true)
+            appendPrivateTab(runtimeID: runtimeID, state: state, selects: true)
             engine.selectTab(id: runtimeID)
             notify()
             return
         }
         if let profileDocument {
             adoptedPopupRuntimeID = runtimeID
-            defer { adoptedPopupRuntimeID = nil }
-            if let id = profileDocument.createMobileTab(urlString: url.absoluteString) {
+            adoptedPopupState = state
+            defer {
+                adoptedPopupRuntimeID = nil
+                adoptedPopupState = nil
+            }
+            if let id = profileDocument.createMobileTab(urlString: Self.blankURL.absoluteString) {
                 selectTab(id: id)
             } else {
                 engine.closeTab(id: runtimeID)
@@ -1362,9 +1374,9 @@ struct BrowserMobileClosedTabs {
         let tab = BrowserMobileTab(
             id: UUID().uuidString,
             runtimeID: runtimeID,
-            urlString: url.absoluteString,
+            urlString: Self.blankURL.absoluteString,
             title: "",
-            state: BrowserMobilePageState(url: url),
+            state: state,
         )
         tabs.append(tab)
         selectedTabID = tab.id

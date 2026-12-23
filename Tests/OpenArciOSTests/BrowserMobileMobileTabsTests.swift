@@ -375,6 +375,7 @@ import UIKit
     func adoptPopup(id: String, url: URL) {
         records[id] = url
         onPopupCreated?(id, url)
+        onEvent?(.state(id: id, .init(url: url)))
     }
 
     func goBack(id _: String) {}

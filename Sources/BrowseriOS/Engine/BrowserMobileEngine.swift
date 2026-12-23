@@ -27,6 +27,9 @@ struct BrowserMobilePageState: Equatable {
     var isReading = false
     /// The page's text shows translated.
     var isTranslated = false
+    /// A popup's first page is on its way: until it arrives the page that
+    /// opened the popup can write into it, so `url` stays about:blank.
+    var isOpeningPopup = false
 
     /// The color of the status bar above the page.
     var statusColor: UIColor? { topColor ?? themeColor ?? backgroundColor }
@@ -68,7 +71,9 @@ enum BrowserMobileEngineEvent {
     var hostView: UIView { get }
     var onEvent: ((BrowserMobileEngineEvent) -> Void)? { get set }
     /// The engine has registered a popup using WebKit's supplied configuration.
-    /// Adopt its runtime ID before further delegate events are delivered.
+    /// Adopt its runtime ID before further delegate events are delivered. The
+    /// address is the one the popup asks for; the tab shows about:blank until
+    /// the engine reports a page there.
     var onPopupCreated: ((String, URL?) -> Void)? { get set }
     func setDownloads(_ downloads: BrowserMobileDownloads?)
     func createTab(id: String, url: URL)

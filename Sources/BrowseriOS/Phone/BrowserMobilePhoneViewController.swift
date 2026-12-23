@@ -689,7 +689,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         performPendingAppLink()
         // A launch opens search over the last tab too, unless Settings turn that off.
         if !didAutoOpenSearch, workspace.isReady, mode == .browsing, view.window != nil,
-           tab == nil || tab?.urlString == "about:blank" || BrowserMobileAutoOpenKeyboardSetting.isOn()
+           tab?.isBlank ?? true || BrowserMobileAutoOpenKeyboardSetting.isOn()
         {
             didAutoOpenSearch = true
             let openedLinkCount = workspace.openedLinkCount
@@ -1080,7 +1080,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private func updateEmptyState() {
         let tab = workspace.selectedTab
         let error = workspace.sessionError ?? tab?.state.error ?? workspace.navigationError
-        let isBlank = tab == nil || tab?.urlString == "about:blank"
+        let isBlank = tab?.isBlank ?? true
         let home = workspace.isReady && error == nil && isBlank
         emptyState.isHidden = home || workspace.isReady && error == nil && !isBlank
         contentView.isHidden = !workspace.isReady || tab?.state.error != nil || isBlank || tab?.chatID != nil

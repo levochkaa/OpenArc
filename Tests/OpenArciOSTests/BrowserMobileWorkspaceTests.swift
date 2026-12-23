@@ -339,6 +339,8 @@ func mobileCorruptOrUnknownVersionRemainsIntactUntilSuccessfulRestoreRetry(unkno
     engine.onPopupCreated?("popup-runtime", popupURL)
     let popup = try #require(workspace.selectedTab)
     #expect(popup.runtimeID == "popup-runtime" && popup.id != original.id)
+    #expect(popup.urlString == "about:blank", "The address shows once its page is there")
+    #expect(popup.state.isOpeningPopup && !popup.isBlank)
     engine.emitState(id: popup.runtimeID, url: "https://example.com/popup", title: "Popup")
     engine.onPopupCreated?("popup-runtime", popupURL)
     #expect(workspace.tabs.count == 2 && workspace.selectedTab?.title == "Popup")

@@ -130,6 +130,8 @@ import WebKit
         let id: String
         /// The page keeps its website data in the engine's private store.
         let isPrivate: Bool
+        /// Another page opened it and may still write into its first, empty document.
+        var isPopup = false
         var webView: WKWebView?
         var state: BrowserMobilePageState
         var lastEmitted: BrowserMobilePageState?
@@ -211,6 +213,7 @@ import WebKit
         return parts.count == 3 ? parts.joined(separator: "\n;\n") : ""
     }()
 
+    private static let blankURL = URL(string: "about:blank")!
     private static let historyCleared = Notification.Name("BrowserWebKitEngine.historyCleared")
 
     let hostView: UIView = HostView(frame: .zero)
@@ -524,7 +527,7 @@ import WebKit
     }
 
     func reload(id: String) {
-        guard let record = records[id] else { return }
+        guard let record = records[id], !loadPopupAgain(record) else { return }
         if record.state.error != nil {
             switch record.retryLoad {
             case .url(let url): navigate(record: record, url: url)
@@ -540,6 +543,7 @@ import WebKit
     func stop(id: String) {
         guard let record = records[id] else { return }
         record.generation += 1
+        record.state.isOpeningPopup = false
         record.isReplacingDialogDocument = false
         cancelJavaScriptDialog(runtimeID: id)
         cancelHTTPAuthentication(runtimeID: id)
@@ -931,7 +935,14 @@ import WebKit
         // WebKit hands a popup its opener's configuration, and with it the
         // opener's website data store.
         let isPrivate = privateDataStore.map { configuration.websiteDataStore === $0 } ?? false
-        let record = Record(id: id, url: url, isPrivate: isPrivate)
+        let record = Record(id: id, url: Self.blankURL, isPrivate: isPrivate)
+        record.isPopup = true
+        if let url, url != Self.blankURL {
+            record.retryLoad = .url(url)
+            // The opener can write into the popup until its page arrives, so
+            // the address is not shown as the popup's before that.
+            record.state.isOpeningPopup = true
+        }
         records[id] = record
         openExtensionTab(record)
         let webView = ensureWebView(record, configuration: configuration)
@@ -1042,6 +1053,16 @@ import WebKit
             }
         }
         emit(record)
+    }
+
+    /// A popup whose page never arrived has nothing to reload: asks for its
+    /// page again, the address still about:blank until it comes.
+    private func loadPopupAgain(_ record: Record) -> Bool {
+        guard record.isPopup, record.committedURL == nil, let webView = record.webView,
+              case .url(let url) = record.retryLoad else { return false }
+        record.state.isOpeningPopup = true
+        begin(record, url: Self.blankURL) { webView.load(URLRequest(url: url)) }
+        return true
     }
 
     private func detachWebView(_ record: Record) {
@@ -1426,6 +1447,7 @@ import WebKit
             return
         }
         record.retryLoad = .url(url)
+        record.state.isOpeningPopup = false
         let webView = ensureWebView(record)
         begin(record, url: url) { webView.load(URLRequest(url: url)) }
     }
@@ -1612,6 +1634,7 @@ import WebKit
         guard let record = currentRecord(for: webView, navigation: navigation) else { return }
         cancelHTTPAuthentication(runtimeID: record.id)
         record.state.isLoading = false
+        record.state.isOpeningPopup = false
         // A failed provisional load leaves the previous committed document.
         record.isReplacingDialogDocument = false
         let nsError = error as NSError
@@ -1740,6 +1763,11 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
         let scheme = navigationAction.request.url?.scheme?.lowercased()
         let isGeneratedDownload = scheme == "blob" || scheme == "data"
         if navigationAction.shouldPerformDownload, Self.isAllowed(navigationAction) || isGeneratedDownload {
+            if record.state.isOpeningPopup {
+                // The popup gets a file and no page.
+                record.state.isOpeningPopup = false
+                emit(record)
+            }
             guard let downloads else {
                 decisionHandler(.cancel)
                 return
@@ -1757,6 +1785,11 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
         guard Self.isAllowed(navigationAction)
         else {
             let isMainFrame = navigationAction.targetFrame?.isMainFrame != false
+            if isMainFrame, record.state.isOpeningPopup {
+                // No page of its own comes to the popup.
+                record.state.isOpeningPopup = false
+                emit(record)
+            }
             if isMainFrame, let url = navigationAction.request.url, BrowserMobileOtherAppAddress.matches(url) {
                 // The page keeps showing; the address goes to its app.
                 decisionHandler(.cancel)
@@ -1874,6 +1907,11 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
             record.generation += 1
             record.navigationGenerations.setObject(NSNumber(value: record.generation), forKey: navigation)
             record.currentNavigation = navigation
+            // The error goes and the document under it shows again, so the
+            // failed address, never this document's, goes too.
+            if record.state.error != nil {
+                record.state.url = record.committedState?.url ?? Self.blankURL
+            }
         }
         cancelJavaScriptDialog(runtimeID: record.id, byPage: true)
         cancelHTTPAuthentication(runtimeID: record.id)
@@ -1911,6 +1949,7 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
             record.state.topColor = nil
         }
         record.committedURL = webView.url
+        record.state.isOpeningPopup = false
         record.state.canRead = false
         record.state.isReading = false
         record.state.isTranslated = false
@@ -1946,6 +1985,7 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
         record.allowsPageMetadata = false
         record.hasStartedCurrentNavigation = false
         record.state.isLoading = false
+        record.state.isOpeningPopup = false
         // iOS ends the processes of pages out of sight to free memory. Such a
         // page keeps its title and loads again when it shows; one in sight
         // loads again at once, unless it has just done so and failed again.
@@ -1978,6 +2018,7 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
         else { return }
         record.needsReloadAfterTermination = false
         record.lastTerminationReload = .now()
+        if loadPopupAgain(record) { return }
         switch record.retryLoad {
         case .html(let html, let baseURL):
             loadHTMLString(html, baseURL: baseURL, id: id)

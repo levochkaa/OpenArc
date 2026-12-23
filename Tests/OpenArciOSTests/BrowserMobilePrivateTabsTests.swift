@@ -90,8 +90,11 @@ import WebKit
 
         // A popup from the private page is private too.
         let popupURL = try #require(URL(string: "https://example.com/secret/popup"))
+        engine.addressOfNewestTab = { workspace.tabs.last?.urlString }
         engine.openPopup(id: "popup", url: popupURL)
+        #expect(engine.popupAddresses == ["about:blank"])
         let popup = try #require(workspace.selectedTab)
+        #expect(popup.urlString == popupURL.absoluteString)
         #expect(popup.isPrivate && popup.runtimeID == "popup")
 
         // A change from elsewhere keeps the private tabs and their pages.
@@ -216,6 +219,9 @@ import WebKit
     var navigated = [URL]()
     var closed = [String]()
     var selectedID: String?
+    var addressOfNewestTab: (() -> String?)?
+    /// What each popup's tab showed before its page came.
+    private(set) var popupAddresses = [String?]()
 
     // MARK: Private
 
@@ -238,6 +244,7 @@ import WebKit
     func openPopup(id: String, url: URL) {
         records[id] = selectedID.flatMap { records[$0] } ?? false
         onPopupCreated?(id, url)
+        popupAddresses.append(addressOfNewestTab?())
         onEvent?(.state(id: id, .init(url: url)))
     }
 
