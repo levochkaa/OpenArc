@@ -50,6 +50,9 @@ class ArchiveScreen(context: Context, private val shell: Shell) : ListScreen(con
     private var problem: Problem? = null
     private var revision: Int? = null
 
+    /** The Auto-Archive time chosen last, which Retry chooses again if it could not be saved. */
+    private var chosenLifetime: Pair<String?, String?>? = null
+
     override val title get() = context.getString(R.string.oa_archive)
 
     override val searchHint get() = context.getString(R.string.oa_search_archive)
@@ -103,7 +106,8 @@ class ArchiveScreen(context: Context, private val shell: Shell) : ListScreen(con
     private val shownProblem: Problem?
         get() {
             val state = workspace.state.value
-            return state.sessionError?.let { Problem(it, ::retryPersistence) } ?: problem ?: state.archiveError?.let { Problem(it) }
+            return state.sessionError?.let { Problem(it, ::retryPersistence) } ?: problem
+                ?: state.archiveError?.let { Problem(it, retryLifetime()) }
         }
 
     override val emptyText: CharSequence?
@@ -181,8 +185,7 @@ class ArchiveScreen(context: Context, private val shell: Shell) : ListScreen(con
         val lifetime = workspace.tabLifetime
         val times = LIFETIMES.map { (key, name) ->
             MenuItem(context.getString(name), isChecked = key == lifetime) {
-                workspace.tabLifetime = key
-                reload()
+                chooseLifetime(key)
             }
         }
         // An archive known to be empty has nothing to clear.
@@ -204,6 +207,17 @@ class ArchiveScreen(context: Context, private val shell: Shell) : ListScreen(con
     }
 
     // Changing
+
+    private fun chooseLifetime(key: String?) {
+        chosenLifetime = key to workspace.tabLifetime
+        workspace.tabLifetime = key
+        reload()
+    }
+
+    private fun retryLifetime(): (() -> Unit)? {
+        val (key, previous) = chosenLifetime ?: return null
+        return if (key != previous && workspace.tabLifetime == previous) ({ chooseLifetime(key) }) else null
+    }
 
     private fun restore(entry: ArchiveEntry) {
         if (!canChange) return

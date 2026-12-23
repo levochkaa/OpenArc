@@ -334,7 +334,8 @@ class BrowserWindow(
     private var renderedTab: Tab? = null
     private var wasLoading = false
     private var openedLinks = 0
-    private var shownError: String? = null
+    private var showsSessionError = false
+    private var shownErrorCount = workspace.state.value.navigationErrorCount
     private var didOpenSearch = false
     private var opensPopup = false
 
@@ -451,18 +452,22 @@ class BrowserWindow(
             }
         }
         notice.isVisible = false
-        // The page stays in use while its changes wait; the toast comes again with each new failure.
-        val error = state.sessionError ?: state.navigationError
-        if (error == shownError) return
-        shownError = error
-        if (state.sessionError != null) {
-            toast(
-                activity.getString(R.string.oa_changes_could_not_be_saved), "exclamationmark.triangle",
-                ToastAction(activity.getString(R.string.oa_retry)) { activity.lifecycleScope.launch { workspace.retryPersistence() } },
-            )
-        } else if (error != null) {
-            toast(error, "exclamationmark.triangle")
+        val hasSessionError = state.sessionError != null
+        if (hasSessionError != showsSessionError) {
+            showsSessionError = hasSessionError
+            if (hasSessionError) showUnsaved()
         }
+        if (state.navigationErrorCount == shownErrorCount) return
+        shownErrorCount = state.navigationErrorCount
+        state.navigationError?.let { toast(it, "exclamationmark.triangle") }
+    }
+
+    /** The page stays in use while its changes wait; the toast comes again when Retry fails too. */
+    private fun showUnsaved() {
+        val retry = ToastAction(activity.getString(R.string.oa_retry)) {
+            activity.lifecycleScope.launch { if (!workspace.retryPersistence()) showUnsaved() }
+        }
+        toast(activity.getString(R.string.oa_changes_could_not_be_saved), "exclamationmark.triangle", retry)
     }
 
     // The tab stack

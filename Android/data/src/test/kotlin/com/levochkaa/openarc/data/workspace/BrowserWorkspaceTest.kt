@@ -483,6 +483,8 @@ class BrowserWorkspaceTest {
 
         workspace.submit("ftp://one.example/")
         assertNotNull(workspace.state.value.navigationError)
+        workspace.submit("ftp://two.example/")
+        assertEquals(2, workspace.state.value.navigationErrorCount)
         assertTrue(workspace.current.isBlank)
         process.document.createTab("ftp://synced.example/")
         assertNotNull(workspace.state.value.tabs.last().page.error)

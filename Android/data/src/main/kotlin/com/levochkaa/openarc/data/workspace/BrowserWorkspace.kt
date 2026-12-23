@@ -132,6 +132,7 @@ class BrowserWorkspace internal constructor(
     private var popupPageId: String? = null
     private var restoreError: String? = null
     private var navigationError: String? = null
+    private var navigationErrorCount = 0
     private var openedLinkCount = 0
     private var pendingLinks = listOf<String>()
     private val permissions = mutableListOf<PagePermissionRequest>()
@@ -379,7 +380,7 @@ class BrowserWorkspace internal constructor(
             tabs = entries.map { it.tab }, selectedTabId = selectedTabId, switcherTabIds = switcher,
             spaces = spaces?.list.orEmpty(), selectedSpaceId = selectedSpaceId,
             sidebar = spaces?.sidebar ?: Sidebar(),
-            canEdit = canEdit, navigationError = navigationError,
+            canEdit = canEdit, navigationError = navigationError, navigationErrorCount = navigationErrorCount,
             sessionError = restoreError ?: document?.takeIf { it.hasUncommittedWrites }?.let {
                 text(if (it.canEdit) R.string.oa_tabs_could_not_be_saved_try_again else R.string.oa_changes_could_not_be_saved)
             },
@@ -391,6 +392,7 @@ class BrowserWorkspace internal constructor(
 
     private fun fail(message: Int) {
         navigationError = text(message)
+        navigationErrorCount++
         publish()
     }
 

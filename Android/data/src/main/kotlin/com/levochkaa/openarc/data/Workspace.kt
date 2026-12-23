@@ -51,6 +51,8 @@ data class WorkspaceState(
     val sidebar: Sidebar = Sidebar(),
     val canEdit: Boolean = true,
     val navigationError: String? = null,
+    /** Grows with each [navigationError]: two refused addresses in a row have the same text. */
+    val navigationErrorCount: Int = 0,
     val sessionError: String? = null,
     /** False while changes wait for Retry or the archive is changing. */
     val canManageArchive: Boolean = true,
