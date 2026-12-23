@@ -234,6 +234,18 @@ class WindowView(
     /** The first overlay came or the last one left. */
     var onOverlays: () -> Unit = {}
 
+    /**
+     * An opaque overlay fills the window, so nothing behind it is drawn. Android 10 also loses the overlay's round
+     * shapes otherwise: it draws them together with those behind, under the overlay's own background.
+     */
+    var hidesBehind = false
+        set(value) {
+            field = value
+            val visibility = if (value) INVISIBLE else VISIBLE
+            content.visibility = visibility
+            chrome.visibility = visibility
+        }
+
     fun closeForPage() = overlays.reversed().forEach { it.onShowPage() }
 
     val hasOverlays: Boolean get() = overlays.isNotEmpty()

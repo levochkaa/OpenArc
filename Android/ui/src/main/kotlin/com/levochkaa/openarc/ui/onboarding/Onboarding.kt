@@ -113,7 +113,7 @@ private class OnboardingView(
             stepView?.let(::inset)
         }
         go(0, isAnimated = false)
-        animate(FADE) { alpha = it }
+        animate(FADE, onEnd = { if (!isClosing) window.hidesBehind = true }) { alpha = it }
     }
 
     override fun onBack(): Boolean {
@@ -145,6 +145,7 @@ private class OnboardingView(
     private fun close(onEnd: () -> Unit = {}) {
         if (isClosing) return
         isClosing = true
+        window.hidesBehind = false
         animate(FADE, onEnd = {
             window.remove(this)
             onEnd()

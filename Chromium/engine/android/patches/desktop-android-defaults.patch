@@ -2,16 +2,18 @@ diff --git a/chrome/browser/chrome_browser_field_trials.cc b/chrome/browser/chro
 index 5b93ba44..4afe04c2 100644
 --- a/chrome/browser/chrome_browser_field_trials.cc
 +++ b/chrome/browser/chrome_browser_field_trials.cc
-@@ -44,6 +44,8 @@
+@@ -44,6 +44,10 @@
  #include "chrome/browser/media/webrtc/desktop_media_picker.h"
  #include "chrome/common/chrome_features.h"
  #include "components/autofill/core/common/autofill_features.h"
 +#include "components/content_settings/core/common/features.h"
++#include "components/omnibox/browser/aim_eligibility_service_features.h"
 +#include "components/security_interstitials/core/features.h"
++#include "components/signin/public/base/signin_switches.h"
  #include "content/common/features.h"
  #include "content/public/common/content_features.h"
  #include "gpu/config/gpu_finch_features.h"
-@@ -153,7 +155,36 @@
+@@ -153,7 +157,44 @@
    variations::FeatureOverrides feature_overrides(*feature_list);
  
  #if BUILDFLAG(IS_ANDROID)
@@ -45,6 +47,14 @@ index 5b93ba44..4afe04c2 100644
 +  // What stands on the bottom bar follows the finger with it.
 +  feature_overrides.DisableFeature(
 +      features::kBrowserControlsScrollSnapAnimation);
++  // Asked of Google at every start: for a search box and a browser sign-in
++  // OpenArc does not have, and for protected media nobody plays yet, which asks
++  // when a page needs it.
++  feature_overrides.DisableFeature(omnibox::kAimEnabled);
++  feature_overrides.DisableFeature(omnibox::kAimServerEligibilityEnabled);
++  feature_overrides.EnableFeature(
++      switches::kAvoidAutoTriggerListAccountsOnStale);
++  feature_overrides.DisableFeature(media::kMediaDrmPreprovisioning);
 +#if 0  // BUILDFLAG(IS_DESKTOP_ANDROID)
    // Nota bene: Anything here is expected to be short-lived, unless deemed too
    // risky to launch to non-desktop platforms. New features being added here
@@ -61,3 +71,22 @@ diff --git a/chrome/browser/flags/android/java/src/org/chromium/chrome/browser/f
      public static final CachedFlag sVirtualKeyboardResizesContentTransientOvershootFix =
              newCachedFlag(VIRTUAL_KEYBOARD_RESIZES_CONTENT_TRANSIENT_OVERSHOOT_FIX, true);
      public static final CachedFlag sVirtualKeyboardTransientInnerHeightFix =
+diff --git a/components/signin/public/identity_manager/identity_manager.cc b/components/signin/public/identity_manager/identity_manager.cc
+--- a/components/signin/public/identity_manager/identity_manager.cc
++++ b/components/signin/public/identity_manager/identity_manager.cc
+@@ -462,12 +462,15 @@
+ void IdentityManager::OnNetworkInitialized() {
+   gaia_cookie_manager_service_->InitCookieListener();
+   account_fetcher_service_->OnNetworkInitialized();
++#if !BUILDFLAG(IS_ANDROID)
++  // OpenArc for Android has no browser sign-in to keep up with.
+   // Trigger ListAccounts once the network is initialized to ensure the accounts
+   // in cookie jar are up to date.
+   if (base::FeatureList::IsEnabled(
+           switches::kAvoidAutoTriggerListAccountsOnStale)) {
+     gaia_cookie_manager_service_->ListAccounts();
+   }
++#endif
+ }
+ 
+ CoreAccountId IdentityManager::PickAccountIdForAccount(

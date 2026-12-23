@@ -71,6 +71,9 @@ Things to know when changing it:
   ([chrome-engine.md](chrome-engine.md#safe-browsing)): Chrome's Android build asks Google Play services instead, which
   answer only to Chrome. The lists take about 19 MB, come 1 to 5 minutes after the first launch and stay on disk. The
   server refuses them to Chromium's Android client name, `chromium-a`, so the patch keeps `chromium`.
+- At the first launch, with no page open, the engine asks Google for the time and for component updates, and opens a
+  connection to the default search engine. Requests for an AI search box, a browser sign-in and a protected media
+  certificate, which Chrome also makes, are off in `desktop-android-defaults.patch`.
 - To see what the engine asks the network for, put `_ --log-net-log=/data/data/com.levochkaa.openarc/files/net.json` into
   `/data/local/tmp/chrome-command-line` on an emulator and start the app again. The log holds the Safe Browsing key.
   Metrics, crash reports and field trials are for Google's own Chrome builds and send nothing here.
