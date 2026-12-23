@@ -272,15 +272,15 @@ extension BrowserMobileUITests {
         // UIKit can render a system Done item as an icon. Identify the mounted
         // items through their public accessibility IDs, not a label subtree.
         // iOS 27's glass bar no longer copies an item's ID to its button; the
-        // Clear button is then the one showing its title, Done the other one.
+        // Clear button is then the one showing the trash, Done the other one.
         let barButtons = clearUIBarButtons(in: bar)
-        let titledClear = barButtons.first { clearUILabel(host.clearButton.title ?? "", in: $0) }
+        let trashClear = barButtons.first { clearUISymbol("trash", in: $0) }
         let clearControl = try #require(
-            clearUIView("browser.downloads.clear-completed", in: bar) ?? titledClear,
+            clearUIView("browser.downloads.clear-completed", in: bar) ?? trashClear,
             "Clear control missing: \(clearUIHierarchy(bar))",
         )
         let doneControl = try #require(
-            clearUIView("browser.downloads.done", in: bar) ?? barButtons.first { $0 !== titledClear },
+            clearUIView("browser.downloads.done", in: bar) ?? barButtons.first { $0 !== trashClear },
             "Done control missing: \(clearUIHierarchy(bar))",
         )
         let clearRect = clearControl.convert(clearControl.bounds, to: bar)
@@ -544,6 +544,13 @@ private func clearUIEntry(
     return view.subviews.lazy.compactMap { clearUIView(id, in: $0) }.first
 }
 
+/// Whether the view draws a system symbol; the bar's copy of an item's image
+/// has its own configuration, so the images themselves do not compare equal.
+@MainActor private func clearUISymbol(_ name: String, in view: UIView) -> Bool {
+    if let image = (view as? UIImageView)?.image, image.description.contains("system: \(name))") { return true }
+    return view.subviews.contains { clearUISymbol(name, in: $0) }
+}
+
 /// The buttons a navigation bar draws for its items, leading to trailing.
 @MainActor private func clearUIBarButtons(in view: UIView) -> [UIView] {
     var found = [UIView]()
@@ -556,13 +563,6 @@ private func clearUIEntry(
     }
     visit(view)
     return found.sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
-}
-
-@MainActor private func clearUILabel(_ text: String, in view: UIView) -> Bool {
-    if let label = view as? UILabel, label.text == text {
-        return true
-    }
-    return view.subviews.contains { clearUILabel(text, in: $0) }
 }
 
 @MainActor private func clearUIHierarchy(_ view: UIView) -> String {
