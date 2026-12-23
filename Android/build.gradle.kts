@@ -53,7 +53,9 @@ subprojects {
         forkEvery = 1
         // A test that waits forever would keep the build lock from everyone else.
         timeout = java.time.Duration.ofMinutes(10)
-        // The core built for this computer (`script/rust_core_android.sh host`).
-        systemProperty("java.library.path", rootDir.resolve("../.build/rust-core/target/release").path)
+        // The core built for this computer (`script/android.sh core`). Another build of it is another test run.
+        val core = rootDir.resolve("../.build/rust-core/android/host")
+        systemProperty("java.library.path", core.path)
+        inputs.files(fileTree(core)).withPropertyName("core").withPathSensitivity(PathSensitivity.RELATIVE)
     }
 }

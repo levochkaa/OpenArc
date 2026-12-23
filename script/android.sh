@@ -13,7 +13,8 @@ usage() {
   cat <<'EOF'
 Usage: script/android.sh COMMAND [ARGUMENTS]
 
-  core                 Build openarc-core for arm64-v8a, its Kotlin bindings, and the host library unit tests load.
+  core                 Build openarc-core for arm64-v8a, its Kotlin bindings, and the host library unit tests load,
+                       and replace all of them at once.
   gallery INSTANCE [ARGS]  Build and run the gallery of screens on made-up data in apksim; it needs no engine.
   strings              Write Android/data's string resources from the iOS tables.
   build                Build the debug app.
@@ -60,9 +61,9 @@ command="${1:-}"
 [[ $# -gt 0 ]] && shift
 case "$command" in
   core)
+    # No Gradle build may read the core while it is replaced.
+    lock
     "$ROOT_DIR/script/rust_core_android.sh" build --abi arm64-v8a
-    "$ROOT_DIR/script/rust_core_android.sh" bindings --abi arm64-v8a
-    "$ROOT_DIR/script/rust_core_android.sh" host
     ;;
   strings) python3 "$ROOT_DIR/script/android_strings.py" "$@" ;;
   build) gradle :app:assembleDebug "$@" ;;

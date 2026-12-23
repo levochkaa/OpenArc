@@ -8,7 +8,7 @@ Android 10 (API 29) and up, arm64 only.
 
 | Path | What it is |
 | --- | --- |
-| `Android/core` | `openarc-core` for Android: `libopenarc_core_android.so` and its UniFFI Kotlin bindings (`uniffi.openarc_core`), written by `script/rust_core_android.sh`. |
+| `Android/core` | `openarc-core` for Android: `libopenarc_core_android.so` and its UniFFI Kotlin bindings (`uniffi.openarc_core`), written by `script/android.sh core`. |
 | `Android/engine` | The engine's interface: `BrowserEngine` (the process) and `PageEngine` (one window's pages). No Chromium and no WebView here. |
 | `Android/engine-webview` | A debug engine on the system's WebView, to check the UI without Chromium. Never in a release. |
 | `Android/data` | The model: tabs, Spaces, sync, account, settings, downloads, AI services. No views. |
@@ -57,6 +57,10 @@ script/android.sh run oa-panel --profile foldable
 script/android.sh sim screenshot oa-panel /tmp/panel.png
 script/android.sh sim ctl oa-panel quit
 ```
+
+`core` replaces the library, its Kotlin bindings and the library unit tests load all at once, in `.build/rust-core/android`.
+Each side carries a hash of the core's interface. Gradle's `:core:checkCore` fails a build where they differ, the one
+`script/chrome_engine.sh app` takes the app's libraries from included, and so does the app when it loads the core.
 
 `run` starts the app in Android CLI's `apksim`: one process, no window and no sound. It runs API 37 only, and says nothing
 about older Android versions, Chromium, or a phone's own firmware.
