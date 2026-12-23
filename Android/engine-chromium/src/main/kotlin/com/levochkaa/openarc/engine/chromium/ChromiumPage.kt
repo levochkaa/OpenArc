@@ -445,9 +445,6 @@ internal class ChromiumPage(
     }
 
     companion object {
-        /** One step of Chromium's zoom levels. */
-        private const val ZOOM_STEP = 1.2
-
         /** Chromium shows these itself. */
         private val OWN_SCHEMES = setOf("chrome", "chrome-extension", "chrome-untrusted", "devtools", "filesystem")
 
@@ -462,3 +459,6 @@ internal class ChromiumPage(
         }
     }
 }
+
+/** One of Chromium's zoom levels, as a factor. */
+internal const val ZOOM_STEP = 1.2

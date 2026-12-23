@@ -51,7 +51,10 @@ internal class ExtensionActionsScreen(
             footer = context.getString(R.string.oa_open_an_extensions_page_in_the_chrome_web_store_and_tap_add_to_openarc).takeIf { isEmpty },
         ) {
             if (isEmpty) add(ListRow.Item("none", context.getString(R.string.oa_no_extensions), isEnabled = false))
-            for (action in actions) add(ListRow.Custom("action.${action.extensionId}") { button(it, action) })
+            // A row is made once for its id, and an icon is there only after a moment.
+            for (action in actions) {
+                add(ListRow.Custom("action.${action.extensionId}.${action.icon.contentHashCode()}") { button(it, action) })
+            }
         }
         section("manage") {
             add(
@@ -92,15 +95,19 @@ internal class ExtensionActionsScreen(
 
 /** An extension's popup in a sheet, in the middle under the sheet's bar. */
 internal class ExtensionPopupScreen(context: Context, private val popup: EngineExtensionPopup, override val title: String) : Screen(context) {
-    override fun createView(): View = ExtensionPopupFrame(context, popup.view.apply { roundCorners(dp(12f)) })
+    override fun createView(): View = ExtensionPopupFrame(context, popup.view.apply { roundCorners(dp(12f)) }, popup::setRoom)
 }
 
 /**
  * Holds an extension's popup, which asks for its size through its layout parameters whenever its page changes. One that
- * wants more than there is gets what there is and scrolls inside.
+ * wants more than there is gets what there is and hears of it through [onRoom].
  */
 @SuppressLint("ViewConstructor")
-internal class ExtensionPopupFrame(context: Context, private val popup: View) : FrameLayout(context) {
+internal class ExtensionPopupFrame(
+    context: Context,
+    private val popup: View,
+    private val onRoom: (width: Int, height: Int) -> Unit,
+) : FrameLayout(context) {
     init {
         addView(popup, frame(WRAP, WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
     }
@@ -109,6 +116,7 @@ internal class ExtensionPopupFrame(context: Context, private val popup: View) : 
         val across = paddingLeft + paddingRight
         val down = paddingTop + paddingBottom
         val params = popup.layoutParams
+        onRoom((MeasureSpec.getSize(widthSpec) - across).coerceAtLeast(0), (MeasureSpec.getSize(heightSpec) - down).coerceAtLeast(0))
         popup.measure(spec(params.width, MeasureSpec.getSize(widthSpec) - across), spec(params.height, MeasureSpec.getSize(heightSpec) - down))
         setMeasuredDimension(
             size(popup.measuredWidth + across, widthSpec),

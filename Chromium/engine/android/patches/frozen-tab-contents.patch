@@ -1,0 +1,15 @@
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/tabmodel/ChromeTabCreator.java b/chrome/android/java/src/org/chromium/chrome/browser/tabmodel/ChromeTabCreator.java
+--- a/chrome/android/java/src/org/chromium/chrome/browser/tabmodel/ChromeTabCreator.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/tabmodel/ChromeTabCreator.java
+@@ -751,8 +751,9 @@
+         if (tab == null) {
+             tab =
+                     TabBuilder.createFromFrozenState(getProfile())
+-                            .setContentViewDeferred(
+-                                    ChromeFeatureList.sLoadAllTabsAtStartup.isEnabled())
++                            // Contents without a renderer: extensions that listen to tab events
++                            // crash the browser on a tab that has none.
++                            .setContentViewDeferred(true)
+                             .setId(id)
+                             .setLaunchType(type)
+                             .setTabResolver(resolver)

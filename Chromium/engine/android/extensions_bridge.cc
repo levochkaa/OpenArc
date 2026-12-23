@@ -20,6 +20,7 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/common/pref_names.h"
 #include "components/prefs/pref_service.h"
+#include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/web_contents.h"
 #include "extensions/browser/crx_installer.h"
 #include "extensions/browser/disable_reason.h"
@@ -41,6 +42,7 @@
 #include "extensions/common/permissions/permission_set.h"
 #include "extensions/common/permissions/permissions_data.h"
 #include "extensions/common/url_pattern.h"
+#include "ui/gfx/geometry/size.h"
 #include "url/gurl.h"
 
 // Must come after all headers that specialize FromJniType() / ToJniType().
@@ -164,6 +166,13 @@ static std::string JNI_ExtensionsBridge_List(JNIEnv* env, Profile* profile) {
     }
   }
   return base::WriteJson(list).value_or("[]");
+}
+
+static void JNI_ExtensionsBridge_LimitPopup(JNIEnv* env, content::WebContents* popup, jint height) {
+  // Chrome's own limits, in extension_action_popup_contents.cc, with another height.
+  if (content::RenderWidgetHostView* view = popup->GetRenderWidgetHostView()) {
+    view->EnableAutoResize(gfx::Size(25, 25), gfx::Size(800, height));
+  }
 }
 
 static void JNI_ExtensionsBridge_SetEnabled(JNIEnv* env, Profile* profile, const std::string& id, bool enabled) {

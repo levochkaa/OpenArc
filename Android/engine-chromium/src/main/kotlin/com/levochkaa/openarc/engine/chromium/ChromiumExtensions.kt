@@ -4,6 +4,7 @@ import com.levochkaa.openarc.bridge.ExtensionsBridge
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import android.util.Size
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -22,6 +23,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
 import java.util.zip.ZipInputStream
+import kotlin.math.abs
+import kotlin.math.ln
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +44,7 @@ import org.chromium.components.thinwebview.ThinWebView
 import org.chromium.components.thinwebview.ThinWebViewAttachParams
 import org.chromium.components.thinwebview.ThinWebViewConstraints
 import org.chromium.components.thinwebview.ThinWebViewFactory
+import org.chromium.content_public.browser.HostZoomMap
 import org.chromium.content_public.browser.WebContents
 import org.chromium.ui.base.ActivityWindowAndroid
 import org.chromium.ui.base.ViewAndroidDelegate
@@ -317,7 +322,10 @@ internal class ChromiumToolbar(private val pages: ChromiumPageEngine, task: Chro
     }
 }
 
-/** An extension's popup page in a view that takes the size the page asks for. */
+/**
+ * An extension's popup page in a view that takes the size the page asks for. Pages expect a computer's window: one wider
+ * than the room there is is zoomed out until it fits, and a higher one scrolls.
+ */
 private class ChromiumExtensionPopup(
     private val host: ChromiumActivity,
     private val contents: ExtensionActionPopupContents,
@@ -332,6 +340,8 @@ private class ChromiumExtensionPopup(
     private val page: ContentView
     private val drawer: ThinWebView
     private var isClosed = false
+    private var room = Size(0, 0)
+    private var limit = MAXIMUM_HEIGHT_DP
 
     init {
         val webContents = contents.webContents
@@ -359,6 +369,27 @@ private class ChromiumExtensionPopup(
         params.width = (width * density).roundToInt()
         params.height = (height * density).roundToInt()
         view.layoutParams = params
+        fit(width)
+    }
+
+    override fun setRoom(width: Int, height: Int) {
+        if (room.width == width && room.height == height) return
+        room = Size(width, height)
+        // Not from within the measuring.
+        view.post { fit(((view.layoutParams?.width ?: 0) / host.resources.displayMetrics.density).roundToInt()) }
+    }
+
+    /** [width]: what the page asks for at its present zoom. */
+    private fun fit(width: Int) {
+        if (isClosed || width <= 0 || room.width <= 0) return
+        val density = host.resources.displayMetrics.density
+        val zoom = ZOOM_STEP.pow(HostZoomMap.getZoomLevel(contents.webContents))
+        val fitting = (room.width / density * zoom / width).coerceIn(MINIMUM_ZOOM, 1.0)
+        if (abs(fitting - zoom) > 0.01) HostZoomMap.setZoomLevel(contents.webContents, ln(fitting) / ln(ZOOM_STEP))
+        val height = (room.height / density).toInt().coerceIn(MINIMUM_DP, MAXIMUM_HEIGHT_DP)
+        if (height == limit) return
+        limit = height
+        ExtensionsBridge.limitPopup(contents.webContents, height)
     }
 
     override fun handleKeyboardEvent(event: KeyEvent?) = false
@@ -383,5 +414,7 @@ private class ChromiumExtensionPopup(
 
     private companion object {
         const val MINIMUM_DP = 25
+        const val MAXIMUM_HEIGHT_DP = 600
+        const val MINIMUM_ZOOM = 0.5
     }
 }

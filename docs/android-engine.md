@@ -21,7 +21,8 @@ A change in the app needs only `app`; a change in `Chromium/engine/android` need
 Main settings (`script/chromium_host/engine_build.sh`): `target_cpu = "arm64"`, official build, proprietary codecs,
 no 32-bit WebView, and `is_desktop_android = true`. The last one is what brings extensions: upstream builds them only for
 Android on computers. `desktop-android-defaults.patch` takes back what else it means there (ChromeOS's user agent, a tab
-strip, every tab loaded at start, Vulkan by default).
+strip, Vulkan by default). Restored tabs do keep upstream's desktop behaviour of having `WebContents` without a renderer:
+an extension that listens to tab events crashes the browser on a tab without them (`frozen-tab-contents.patch`).
 
 ## How the APK is put together
 
@@ -64,6 +65,11 @@ Things to know when changing it:
 - `androidx.startup` is not in Chrome's manifest: nothing of the app may rely on it.
 - The build takes the same Safe Browsing key as the desktop's ([chrome-engine.md](chrome-engine.md#safe-browsing)).
   Metrics, crash reports and field trials are for Google's own Chrome builds and send nothing here.
+
+## In the emulator
+
+Start an Android 10 image with `-gpu host -feature -Vulkan`. Its Vulkan lacks the hardware buffer extension that devices
+must have, and Chromium then draws no canvas or WebGL at all, which also empties icons that extensions draw.
 
 ## Updating Chromium
 

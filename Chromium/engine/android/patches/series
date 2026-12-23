@@ -3,6 +3,7 @@ webview-toolchain-timestamp.patch
 chromium-version.patch
 chrome-window.patch
 desktop-android-defaults.patch
+frozen-tab-contents.patch
 page-dialogs.patch
 extension-installed.patch
 downloads.patch

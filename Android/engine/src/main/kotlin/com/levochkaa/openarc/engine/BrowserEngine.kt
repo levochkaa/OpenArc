@@ -206,5 +206,8 @@ interface EngineExtensionPopup {
 
     var onClosed: (() -> Unit)?
 
+    /** The most pixels the view can get; a page that wants more is made to fit. Called while the view is measured. */
+    fun setRoom(width: Int, height: Int) = Unit
+
     fun close()
 }

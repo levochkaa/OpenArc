@@ -73,6 +73,11 @@ public final class ExtensionsBridge {
         ExtensionsBridgeJni.get().install(mProfile, webContents, path, onDone);
     }
 
+    /** Lets a popup's page grow no higher than {@code height} dp: it scrolls then. Chrome gives every page 600. */
+    public static void limitPopup(WebContents popup, int height) {
+        ExtensionsBridgeJni.get().limitPopup(popup, height);
+    }
+
     @CalledByNative
     private void onChanged() {
         mOnChanged.run();
@@ -110,6 +115,8 @@ public final class ExtensionsBridge {
 
         void checkForUpdates(
                 @JniType("Profile*") Profile profile, Callback<@Nullable String> onDone);
+
+        void limitPopup(@JniType("content::WebContents*") WebContents popup, int height);
 
         void install(
                 @JniType("Profile*") Profile profile,
