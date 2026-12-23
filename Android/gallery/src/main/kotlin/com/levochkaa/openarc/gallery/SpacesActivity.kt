@@ -49,6 +49,7 @@ class SpacesActivity : ComponentActivity() {
             "music.example.com/song.mp3", "example.com/a-rather-long-name-of-a-spreadsheet-with-numbers-for-the-last-quarter.xlsx",
             "example.com/fail.dmg", "example.com/unknown.bin", "releases.example.com/system-image.iso",
         )
+        downloads.addWindow { _, answer -> answer(true) }
         for (site in sites) downloads.start("https://$site")
         // Long enough to look at.
         downloads.entries.value.first().let { downloads.pause(it.id) }

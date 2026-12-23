@@ -27,13 +27,16 @@ class DownloadsTest {
     private val engine = TestEngine()
     private val folder = TestFolder()
     private var starts = 0
+    private var freeSpace = 1_000L
+    private val window = DownloadQuestions { _, answer -> answer(true) }
     private var downloads = launch()
 
-    private fun launch(freeSpace: Long = 1_000) = Downloads(
+    private fun launch() = Downloads(
         context, engine, CoroutineScope(Dispatchers.Unconfined), folder, Dispatchers.Unconfined, { freeSpace }, { starts++ },
-    )
+    ).apply { addWindow(window) }
 
     private val entry get() = downloads.entries.value.first()
+
 
     private fun finish(name: String = "report.pdf"): String {
         engine.start("https://example.com/$name", null, null, false)
@@ -44,7 +47,7 @@ class DownloadsTest {
     @Test
     fun `asks before anything is written`() {
         var ask: ((Boolean) -> Unit)? = null
-        downloads.confirmation = { download, answer ->
+        downloads.addWindow { download, answer ->
             assertEquals("report.pdf", download.fileName)
             ask = answer
         }
@@ -60,6 +63,42 @@ class DownloadsTest {
         ask?.invoke(true)
         assertEquals(Status.DOWNLOADING, entry.status)
         assertEquals(1, starts)
+    }
+
+    @Test
+    fun `a closed window's open question is answered with no`() {
+        val answers = mutableListOf<(Boolean) -> Unit>()
+        val closing = DownloadQuestions { _, answer -> answers += answer }
+        downloads.addWindow(closing)
+        downloads.start("https://example.com/report.pdf", isPrivate = true)
+        downloads.start("https://example.com/second.pdf")
+        assertTrue(engine.answers.isEmpty())
+        downloads.removeWindow(closing)
+        assertEquals(listOf(false, false), engine.answers)
+        // Its buttons can still be pressed while it fades out.
+        answers.forEach { it(true) }
+        assertEquals(listOf(false, false), engine.answers)
+        assertTrue(downloads.entries.value.isEmpty())
+    }
+
+    @Test
+    fun `the window left asks after another closes, and with none the answer is no`() {
+        val asked = mutableListOf<String>()
+        val first = DownloadQuestions { _, answer -> asked += "first"; answer(true) }
+        val second = DownloadQuestions { _, answer -> asked += "second"; answer(true) }
+        downloads.removeWindow(window)
+        downloads.addWindow(first)
+        downloads.addWindow(second)
+        downloads.start("https://example.com/a.pdf")
+        downloads.addWindow(first)
+        downloads.start("https://example.com/b.pdf")
+        downloads.removeWindow(first)
+        downloads.start("https://example.com/c.pdf")
+        assertEquals(listOf("second", "first", "second"), asked)
+        downloads.removeWindow(second)
+        downloads.start("https://example.com/d.pdf")
+        assertEquals(listOf(true, true, true, false), engine.answers)
+        assertEquals(3, downloads.entries.value.size)
     }
 
     @Test
@@ -105,12 +144,12 @@ class DownloadsTest {
 
     @Test
     fun `no room, a lost connection and a refused file each say so`() {
-        downloads = launch(freeSpace = 10)
+        freeSpace = 10
         downloads.start("https://example.com/report.pdf")
         assertEquals(context.getString(R.string.oa_there_is_not_enough_free_space_on_this_device), entry.error)
         assertEquals(listOf(false), engine.answers)
 
-        downloads = launch()
+        freeSpace = 200
         downloads.start("https://example.com/report.pdf")
         engine.change { it.copy(status = EngineDownload.Status.FAILED) }
         assertEquals(context.getString(R.string.oa_downloads_error_transfer), entry.error)
@@ -163,12 +202,14 @@ class DownloadsTest {
         override var listener: EngineDownloads.Listener? = null
         val answers = mutableListOf<Boolean>()
         lateinit var last: EngineDownload
+        var onResume = {}
         private var count = 0
 
         override fun start(url: String, referrer: String?, suggestedName: String?, isPrivate: Boolean) {
             val id = "transfer${++count}"
             val file = File(context.cacheDir, id).apply { writeText("content") }
-            last = EngineDownload(id, url, url.substringAfterLast('/'), null, 0, 100, EngineDownload.Status.ASKING, file.path)
+            val name = url.substringAfterLast('/')
+            last = EngineDownload(id, url, name, null, 0, 100, EngineDownload.Status.ASKING, file.path)
             listener?.onAsk(last) { accepted ->
                 answers += accepted
                 if (accepted) change { it.copy(status = EngineDownload.Status.RUNNING) }
@@ -184,7 +225,10 @@ class DownloadsTest {
 
         override fun pause(id: String) = change { it.copy(status = EngineDownload.Status.PAUSED) }
 
-        override fun resume(id: String) = change { it.copy(status = EngineDownload.Status.RUNNING) }
+        override fun resume(id: String) {
+            onResume()
+            change { it.copy(status = EngineDownload.Status.RUNNING) }
+        }
 
         override fun cancel(id: String) = change { it.copy(status = EngineDownload.Status.CANCELLED) }
     }
@@ -192,6 +236,7 @@ class DownloadsTest {
     private class TestFolder : PublicFolder {
         var files = emptySet<Uri>()
         var refuses = false
+        var isAway = false
         private var count = 0
 
         override fun save(file: File, fileName: String, mimeType: String): PublicFolder.Saved {
@@ -208,6 +253,8 @@ class DownloadsTest {
             return !refuses
         }
 
-        override fun removeUnfinished() {}
+        override fun removeUnfinished() {
+            if (isAway) throw IOException("no volume")
+        }
     }
 }

@@ -6,6 +6,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.downloads.Download
+import com.levochkaa.openarc.data.downloads.DownloadQuestions
+import com.levochkaa.openarc.data.downloads.Downloads
 import com.levochkaa.openarc.ui.kit.breakable
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.ShellScreen
@@ -21,6 +23,17 @@ import com.levochkaa.openarc.ui.kit.frame
 import com.levochkaa.openarc.ui.spaces.askForDownloadNotifications
 import kotlinx.coroutines.launch
 
+/** Has the window of [lifecycle] ask from its start to its end; the one that came to the front last goes first. */
+internal fun Downloads.askIn(lifecycle: Lifecycle, questions: DownloadQuestions) {
+    lifecycle.addObserver(LifecycleEventObserver { _, event ->
+        when (event) {
+            Lifecycle.Event.ON_CREATE, Lifecycle.Event.ON_RESUME -> addWindow(questions)
+            Lifecycle.Event.ON_DESTROY -> removeWindow(questions)
+            else -> {}
+        }
+    })
+}
+
 /** Asks before a download is written and shows the ones this window started above the bar, which they ride. */
 internal class WindowDownloads(private val window: BrowserWindow) {
     private val activity = window.activity
@@ -32,16 +45,10 @@ internal class WindowDownloads(private val window: BrowserWindow) {
     private var isDropping = false
     private val drop = SpringValue(0f) { place() }
 
-    private val question: (Download, (Boolean) -> Unit) -> Unit = ::ask
-
     init {
         window.chrome.addView(toasts, frame(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         activity.lifecycleScope.launch { downloads.entries.collect { update() } }
-        // The window in front asks.
-        activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) downloads.confirmation = question
-            if (event == Lifecycle.Event.ON_DESTROY && downloads.confirmation === question) downloads.confirmation = null
-        })
+        downloads.askIn(activity.lifecycle, ::ask)
     }
 
     private fun ask(download: Download, answer: (Boolean) -> Unit) {

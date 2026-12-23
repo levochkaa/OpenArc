@@ -24,6 +24,11 @@ import kotlinx.serialization.json.Json
 import uniffi.openarc_core.coreMobileDownloadSafeFilename
 import uniffi.openarc_core.coreMobileDownloadSourceUrl
 
+/** A window that can ask the person about a download. */
+fun interface DownloadQuestions {
+    fun ask(download: Download, answer: (Boolean) -> Unit)
+}
+
 /**
  * The app's downloads, one list for every window. The engine transfers into its own folder; a finished file moves to the
  * public Downloads folder. Only finished files are kept across launches: a transfer ends with the process, and
@@ -53,11 +58,11 @@ class Downloads(
     /** What went wrong with the list itself, as a string's id; [retry] tries again. */
     val error: StateFlow<Int?> = failure.asStateFlow()
 
-    /**
-     * Asks the person before anything is written; false leaves no trace. The window in front sets it. Without one a
-     * transfer goes ahead.
-     */
-    var confirmation: ((Download, (Boolean) -> Unit) -> Unit)? = null
+    private class Question(val window: DownloadQuestions, val answer: (Boolean) -> Unit)
+
+    /** The one in front is last. */
+    private val windows = mutableListOf<DownloadQuestions>()
+    private val questions = mutableListOf<Question>()
 
     init {
         engine.listener = EngineEvents()
@@ -67,13 +72,11 @@ class Downloads(
     private inner class EngineEvents : EngineDownloads.Listener {
         override fun onAsk(download: EngineDownload, answer: (Boolean) -> Unit) {
             val entry = entry(download)
-            val confirm = confirmation ?: return accept(download, entry, answer)
-            var isAnswered = false
-            confirm(entry) { accepted ->
-                if (isAnswered) return@confirm
-                isAnswered = true
-                if (accepted) accept(download, entry, answer) else answer(false)
-            }
+            // Nobody is there to say yes.
+            val window = windows.lastOrNull() ?: return answer(false)
+            val question = Question(window) { accepted -> if (accepted) accept(download, entry, answer) else answer(false) }
+            questions += question
+            window.ask(entry) { accepted -> if (questions.remove(question)) question.answer(accepted) }
         }
 
         override fun onChanged(download: EngineDownload) {
@@ -101,6 +104,23 @@ class Downloads(
         status = Status.DOWNLOADING,
         totalBytes = download.totalBytes,
     )
+
+    /**
+     * [window] is there, and in front of the others: it is asked before anything is written, and no leaves no trace.
+     * Without a window every transfer is refused.
+     */
+    fun addWindow(window: DownloadQuestions) {
+        windows.remove(window)
+        windows += window
+    }
+
+    /** [window] is gone, and what it still asks is answered with no. */
+    fun removeWindow(window: DownloadQuestions) {
+        windows.remove(window)
+        val open = questions.filter { it.window === window }
+        questions.removeAll(open)
+        open.forEach { it.answer(false) }
+    }
 
     private fun accept(download: EngineDownload, entry: Download, answer: (Boolean) -> Unit) {
         val id = add(download, entry)

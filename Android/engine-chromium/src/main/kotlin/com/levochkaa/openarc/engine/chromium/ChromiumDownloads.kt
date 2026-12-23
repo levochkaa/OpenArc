@@ -94,7 +94,14 @@ class ChromiumDownloads internal constructor(private val engine: ChromiumEngine)
         if (known == null && info.state() != DownloadState.IN_PROGRESS) return
         val transfer = known ?: Transfer(item).also { transfers[id] = it }
         transfer.item = item
-        if (info.fileName.isNullOrEmpty()) return
+        if (info.fileName.isNullOrEmpty()) {
+            // It ended before it had a name to ask about.
+            if (info.state() == DownloadState.CANCELLED || info.state() == DownloadState.INTERRUPTED) {
+                drop(id, transfer)
+                listener?.onChanged(info.download(id, EngineDownload.Status.FAILED))
+            }
+            return
+        }
         val listener = listener ?: return
         if (!transfer.isAsked) {
             transfer.isAsked = true
