@@ -386,6 +386,7 @@ class BrowserWorkspace internal constructor(
             },
             canManageArchive = canEdit && document?.canManageArchive == true,
             archiveRevision = document?.archiveRevision ?: 0, archiveError = document?.archiveError,
+            tabLifetimeError = document?.tabLifetimeError,
             openedLinkCount = openedLinkCount,
         )
     }
@@ -916,6 +917,10 @@ class BrowserWorkspace internal constructor(
         set(value) {
             if (canEdit) document?.tabLifetime = value
         }
+
+    override suspend fun reloadTabLifetime() {
+        document?.reloadTabLifetime()
+    }
 
     // Lifecycle
 

@@ -59,6 +59,8 @@ data class WorkspaceState(
     /** Changes with every change of the archive: read its pages again. */
     val archiveRevision: Int = 0,
     val archiveError: String? = null,
+    /** Auto-Archive could not save, load or check: set [Workspace.tabLifetime] again or call [Workspace.reloadTabLifetime]. */
+    val tabLifetimeError: String? = null,
     /** Counts links other apps opened here, so a launch shows the page and not the search it opens with. */
     val openedLinkCount: Int = 0,
 ) {
@@ -309,6 +311,9 @@ interface Workspace {
 
     /** Null keeps inactive tabs. The keys are the iOS app's: `12h`, `24h`, `3d`, `7d`, `30d`. */
     var tabLifetime: String?
+
+    /** Reads [tabLifetime] again after [WorkspaceState.tabLifetimeError]. */
+    suspend fun reloadTabLifetime() = Unit
 
     // Lifecycle
     fun setActive(isActive: Boolean)

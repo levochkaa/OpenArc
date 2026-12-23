@@ -113,7 +113,11 @@ class ProfileDocument internal constructor(
         private set
     internal var archiveRevision = 0
         private set
-    internal var archiveError = if (loaded.archival != null) null else {
+    internal var archiveError: String? = null
+        private set
+
+    /** What went wrong with Auto-Archive; [tabLifetime] set again or [reloadTabLifetime] clears it. */
+    internal var tabLifetimeError = if (loaded.archival != null) null else {
         context.getString(R.string.oa_auto_archive_settings_could_not_be_loaded_try_again)
     }
         private set
@@ -420,9 +424,9 @@ class ProfileDocument internal constructor(
             if (value != null && value !in LIFETIMES) return
             val previous = archival
             val chosen = Archival(value != null, value ?: archival.lifetime)
-            if (chosen == previous || !canManageArchive) return
+            if (chosen == previous && tabLifetimeError == null || !canManageArchive) return
             archival = chosen
-            archiveError = null
+            tabLifetimeError = null
             notifyObservers()
             scope.launch {
                 try {
@@ -433,10 +437,20 @@ class ProfileDocument internal constructor(
                     archiveInactivePages()
                 } catch (_: CoreStoreException) {
                     if (archival == chosen) archival = previous
-                    showArchiveError(text(R.string.oa_auto_archive_settings_could_not_be_saved_try_again))
+                    tabLifetimeError = text(R.string.oa_auto_archive_settings_could_not_be_saved_try_again)
+                    notifyObservers()
                 }
             }
         }
+
+    internal suspend fun reloadTabLifetime() {
+        val loaded = withContext(storeDispatcher) { loadArchival(store) }
+        knowsArchival = loaded != null
+        if (loaded != null) archival = loaded
+        tabLifetimeError = if (loaded != null) null else text(R.string.oa_auto_archive_settings_could_not_be_loaded_try_again)
+        updateExpiry()
+        notifyObservers()
+    }
 
     internal fun updateLease(owner: Any, lease: Lease) {
         val previous = leases.put(owner, lease)
@@ -477,7 +491,8 @@ class ProfileDocument internal constructor(
         val isSynced = try {
             withContext(storeDispatcher) { store.syncOwner() != null }
         } catch (_: CoreStoreException) {
-            return showArchiveError(text(R.string.oa_auto_archive_could_not_check_this_profile_try_again))
+            tabLifetimeError = text(R.string.oa_auto_archive_could_not_check_this_profile_try_again)
+            return notifyObservers()
         }
         val state = expirySchedulingState()
         if (isSynced || state == null) return
@@ -727,21 +742,22 @@ class ProfileDocument internal constructor(
                 if (!coreProfileDocumentIsValid(snapshot, VERSION)) {
                     throw CoreStoreException.InvalidStoredData("the saved Spaces are not valid")
                 }
-                val archival = try {
-                    store.loadAutomaticTabArchivalSettings().let {
-                        Archival(it.enabled, it.lifetime?.takeIf(LIFETIMES::containsKey) ?: DEFAULT_LIFETIME)
-                    }
-                } catch (_: CoreStoreException) {
-                    null
-                }
                 ProfileDocument(
                     context, store, storeDispatcher, scope,
-                    Loaded(snapshot, coreMobileLocalTabs(store.loadMobileTabs().orEmpty()), archival),
+                    Loaded(snapshot, coreMobileLocalTabs(store.loadMobileTabs().orEmpty()), loadArchival(store)),
                     device(context), pageStates, deleteChat, clock,
                 )
             }
             pageStates.prune(document.tabs.mapTo(HashSet()) { it.id })
             return document
+        }
+
+        private fun loadArchival(store: CoreSessionStore): Archival? = try {
+            store.loadAutomaticTabArchivalSettings().let {
+                Archival(it.enabled, it.lifetime?.takeIf(LIFETIMES::containsKey) ?: DEFAULT_LIFETIME)
+            }
+        } catch (_: CoreStoreException) {
+            null
         }
 
         /** This installation's own id. It stays out of backups, so a restored phone never writes over the old one's list. */

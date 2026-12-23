@@ -107,7 +107,7 @@ class ArchiveScreen(context: Context, private val shell: Shell) : ListScreen(con
         get() {
             val state = workspace.state.value
             return state.sessionError?.let { Problem(it, ::retryPersistence) } ?: problem
-                ?: state.archiveError?.let { Problem(it, retryLifetime()) }
+                ?: state.tabLifetimeError?.let { Problem(it, ::retryLifetime) } ?: state.archiveError?.let { Problem(it) }
         }
 
     override val emptyText: CharSequence?
@@ -214,9 +214,10 @@ class ArchiveScreen(context: Context, private val shell: Shell) : ListScreen(con
         reload()
     }
 
-    private fun retryLifetime(): (() -> Unit)? {
-        val (key, previous) = chosenLifetime ?: return null
-        return if (key != previous && workspace.tabLifetime == previous) ({ chooseLifetime(key) }) else null
+    private fun retryLifetime() {
+        val (key, previous) = chosenLifetime ?: (null to null)
+        if (key != previous && workspace.tabLifetime == previous) return chooseLifetime(key)
+        scope.launch { workspace.reloadTabLifetime() }
     }
 
     private fun restore(entry: ArchiveEntry) {
