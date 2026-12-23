@@ -91,7 +91,8 @@ class ChromiumDownloads internal constructor(private val engine: ChromiumEngine)
             DownloadState.INTERRUPTED -> if (info.isResumable) EngineDownload.Status.PAUSED else EngineDownload.Status.FAILED
             else -> if (info.isPaused) EngineDownload.Status.PAUSED else EngineDownload.Status.RUNNING
         }
-        if (status == EngineDownload.Status.COMPLETED || status == EngineDownload.Status.CANCELLED) transfers.remove(id)
+        // The browser forgets these too, and would list one that failed again as another.
+        if (status != EngineDownload.Status.RUNNING && status != EngineDownload.Status.PAUSED) transfers.remove(id)
         listener.onChanged(info.download(id, status))
     }
 

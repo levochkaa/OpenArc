@@ -55,9 +55,15 @@ class DownloadService : Service() {
         stopSelf()
     }
 
-    private fun show(entries: List<Download>) = ServiceCompat.startForeground(
-        this, NOTIFICATION, notification(entries.filter { it.isActive }), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
-    )
+    private fun show(entries: List<Download>) {
+        val notification = notification(entries.filter { it.isActive })
+        try {
+            ServiceCompat.startForeground(this, NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } catch (_: IllegalStateException) {
+            // Android 15 gives this kind six hours a day, and they are used up. The transfer runs without a service.
+            stop()
+        }
+    }
 
     private fun notification(active: List<Download>): Notification {
         val single = active.singleOrNull()
