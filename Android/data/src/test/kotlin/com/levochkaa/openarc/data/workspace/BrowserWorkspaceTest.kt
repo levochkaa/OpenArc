@@ -283,6 +283,31 @@ class BrowserWorkspaceTest {
     }
 
     @Test
+    fun `a tab goes by the name its page of a Space was given`() {
+        val (workspace, engine) = process.window()
+        val space = checkNotNull(workspace.createSpace("Work"))
+        workspace.selectSpace(space)
+        workspace.submit("https://a.example/")
+        engine.finish("https://a.example/", "a")
+        assertTrue(workspace.pin(PinTarget.Pinned(space)))
+        fun tab() = workspace.state.value.selectedTab
+        assertNull(tab()?.name)
+        val page = workspace.state.value.sidebar.pinned.single().id
+        assertTrue(workspace.renamePage(page, "Mine"))
+        assertEquals("Mine", tab()?.name)
+        engine.finish("https://a.example/", "a, loaded again")
+        assertEquals("Mine", tab()?.name)
+        assertEquals("a, loaded again", tab()?.title)
+        assertEquals("Mine", workspace.searchCandidates().first().title)
+        workspace.submit("https://b.example/")
+        assertNull(tab()?.name)
+        workspace.newPrivateTab()
+        workspace.submit("https://a.example/")
+        assertTrue(checkNotNull(tab()).isPrivate)
+        assertNull(tab()?.name)
+    }
+
+    @Test
     fun `sidebar edits show at once and survive the process`() {
         val (workspace, engine) = process.window()
         val space = checkNotNull(workspace.createSpace("Work"))

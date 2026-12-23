@@ -73,6 +73,11 @@ internal fun ProfileDocument.pageTitle(page: CoreTabSnapshot): String =
     page.userTitleOverride?.ifEmpty { null } ?: page.pageTitle?.ifEmpty { null }
         ?: if (page.urlString == Tab.BLANK_URL) text(R.string.oa_new_tab) else Uri.parse(page.urlString).host ?: page.urlString
 
+/** The names the person gave to pages, by address. The first page wins where two show one address. */
+internal fun ProfileDocument.pageNames(): Map<String, String> = buildMap {
+    for (page in snapshot.tabs) page.userTitleOverride?.ifEmpty { null }?.let { putIfAbsent(page.urlString, it) }
+}
+
 internal fun ProfileDocument.page(id: String): CoreTabSnapshot? = snapshot.tabs.firstOrNull { it.id == id }
 
 private fun ProfileDocument.apply(vararg operations: CoreFolderOperation): Boolean = edit(change = applying(*operations))

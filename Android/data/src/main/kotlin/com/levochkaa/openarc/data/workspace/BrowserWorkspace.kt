@@ -33,6 +33,7 @@ import com.levochkaa.openarc.data.profile.drop
 import com.levochkaa.openarc.data.profile.folders
 import com.levochkaa.openarc.data.profile.move
 import com.levochkaa.openarc.data.profile.page
+import com.levochkaa.openarc.data.profile.pageNames
 import com.levochkaa.openarc.data.profile.pageTitle
 import com.levochkaa.openarc.data.profile.removePage
 import com.levochkaa.openarc.data.profile.renameFolder
@@ -112,6 +113,8 @@ class BrowserWorkspace internal constructor(
 
     private class Spaces(
         val snapshot: CoreSessionSnapshot, val selected: String?, val list: List<Space>, val sidebar: Sidebar,
+        /** By address. */
+        val pageNames: Map<String, String>,
     )
 
     private val resolver = AddressResolver(settings)
@@ -369,15 +372,16 @@ class BrowserWorkspace internal constructor(
                 spaces = Spaces(
                     snapshot, spaceId,
                     known.map { Space(it.id, it.title, it.systemImageName) },
-                    document.sidebar(spaceId),
+                    document.sidebar(spaceId), document.pageNames(),
                 )
                 selectedSpaceId = spaceId
                 window.spaceId = spaceId
             }
         }
+        val names = spaces?.pageNames.orEmpty()
         shown.value = WorkspaceState(
             isReady = isReady, isRestoring = isRestoring,
-            tabs = entries.map { it.tab }, selectedTabId = selectedTabId, switcherTabIds = switcher,
+            tabs = entries.map { it.tab.copy(name = if (it.tab.isPrivate) null else names[it.tab.url]) }, selectedTabId = selectedTabId, switcherTabIds = switcher,
             spaces = spaces?.list.orEmpty(), selectedSpaceId = selectedSpaceId,
             sidebar = spaces?.sidebar ?: Sidebar(),
             canEdit = canEdit, navigationError = navigationError, navigationErrorCount = navigationErrorCount,
@@ -828,7 +832,7 @@ class BrowserWorkspace internal constructor(
         val document = document ?: return emptyList()
         val tab = text(R.string.oa_tab)
         val open = state.value.switcherTabs.reversed().filter { !it.isPrivate }.sortedByDescending { it.id == selectedTabId }
-            .map { SearchCandidate(it.id, it.title, it.url, tab) }
+            .map { SearchCandidate(it.id, it.name ?: it.title, it.url, tab) }
         val listed = open.mapTo(HashSet()) { it.url }
         val spaceTitles = state.value.spaces.associate { it.id to it.title }
         val pinned = document.snapshot.tabs.filter { it.placement != CoreTabPlacement.TEMPORARY && it.urlString !in listed }

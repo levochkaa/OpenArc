@@ -23,6 +23,8 @@ data class Tab(
     val title: String,
     val page: PageState,
     val isPrivate: Boolean = false,
+    /** What the person named the page of a Space this tab shows. It goes before [title]. */
+    val name: String? = null,
 ) {
     val isBlank: Boolean get() = url == BLANK_URL
 
