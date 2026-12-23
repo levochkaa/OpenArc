@@ -1,5 +1,6 @@
 package com.levochkaa.openarc.ui.extensions
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
@@ -94,7 +95,12 @@ internal class ExtensionInstaller(private val context: Context, private val exte
             launcher?.unregister()
             file?.let(::install)
         }
-        launcher.launch(arrayOf("*/*"))
+        try {
+            launcher.launch(arrayOf("*/*"))
+        } catch (_: ActivityNotFoundException) {
+            launcher.unregister()
+            showProblem(context.getString(R.string.oa_no_app_on_this_device_can_open_the_file))
+        }
     }
 
     private fun begin(): Run? = if (isBusy) null else Run().also { run = it }
@@ -107,7 +113,10 @@ internal class ExtensionInstaller(private val context: Context, private val exte
     private fun finish(run: Run, result: Result<Unit>) {
         end(run)
         // An engine that asked by itself gives no reason when the person said no.
-        val reason = result.exceptionOrNull()?.message?.ifBlank { null } ?: return
+        result.exceptionOrNull()?.message?.ifBlank { null }?.let(::showProblem)
+    }
+
+    private fun showProblem(reason: String) {
         Alert(
             context, context.getString(R.string.oa_extension_not_added), reason,
             actions = listOf(AlertAction(context.getString(R.string.oa_ok), AlertAction.Role.CANCEL)),
