@@ -46,6 +46,41 @@ class SearchPanelTest {
     }
 
     @Test
+    fun `a keyboard that types a letter anew does not read as delete`() {
+        var edits = 0
+        val keyboard = checkNotNull(field.onCreateInputConnection(android.view.inputmethod.EditorInfo()))
+        type("l")
+        field.showCompletion("ocalhost")
+        field.onEdit = { edits++ }
+        keyboard.beginBatchEdit()
+        keyboard.deleteSurroundingText(1, 0)
+        keyboard.commitText("lo", 1)
+        keyboard.endBatchEdit()
+        assertEquals("lo", field.typedText)
+        assertFalse(field.lastEditDeleted)
+        assertEquals(1, edits)
+        field.showCompletion("calhost")
+        keyboard.beginBatchEdit()
+        keyboard.deleteSurroundingText(1, 0)
+        keyboard.endBatchEdit()
+        assertEquals("lo", field.typedText)
+        assertNull(field.completion)
+        assertTrue(field.lastEditDeleted)
+    }
+
+    @Test
+    fun `the same text sent again after delete is not typing`() {
+        type("loc")
+        field.text.delete(2, 3)
+        assertTrue(field.lastEditDeleted)
+        var edits = 0
+        field.onEdit = { edits++ }
+        field.text.replace(0, 2, "lo")
+        assertTrue(field.lastEditDeleted)
+        assertEquals(0, edits)
+    }
+
+    @Test
     fun `go and a moved caret keep the filled-in part`() {
         var went = ""
         field.onGo = { went = field.typedText }

@@ -76,6 +76,8 @@ internal class AddressField(context: Context) : EditText(context) {
     private val plate = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x4D6982FF }
     private var lastTyped = ""
     private var isWriting = false
+    private var isInBatch = false
+    private var hasEditInBatch = false
     private val keyboard: InputMethodManager? get() = context.getSystemService(InputMethodManager::class.java)
 
     val typedText: String get() = text.toString()
@@ -125,7 +127,10 @@ internal class AddressField(context: Context) : EditText(context) {
 
             override fun onTextChanged(text: CharSequence, start: Int, before: Int, count: Int) {}
 
-            override fun afterTextChanged(text: Editable) = noteEdit(text)
+            override fun afterTextChanged(text: Editable) {
+                if (isWriting) return
+                if (isInBatch) hasEditInBatch = true else noteEdit(text)
+            }
         })
         setOnEditorActionListener { _, _, event ->
             // A real Enter comes twice, down and up, and is the keyboard's while it converts. Left alone it moves the focus on.
@@ -136,9 +141,27 @@ internal class AddressField(context: Context) : EditText(context) {
         }
     }
 
+    /**
+     * A keyboard may replace a letter by taking it away and typing it again with the next one. Only what is left after
+     * both counts: the first half alone reads as Delete.
+     */
+    override fun onBeginBatchEdit() {
+        super.onBeginBatchEdit()
+        isInBatch = true
+    }
+
+    override fun onEndBatchEdit() {
+        super.onEndBatchEdit()
+        isInBatch = false
+        if (!hasEditInBatch) return
+        hasEditInBatch = false
+        noteEdit(text)
+    }
+
     private fun noteEdit(text: Editable) {
-        if (isWriting) return
         val new = text.toString()
+        // A keyboard catching up with keys the field took by itself sends the same text again.
+        if (new == lastTyped) return
         if (completion != null && new.length < lastTyped.length && lastTyped.startsWith(new)) {
             // Delete takes away the filled-in part and not the typed text.
             completion = null
