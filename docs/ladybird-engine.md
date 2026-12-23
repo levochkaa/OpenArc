@@ -185,7 +185,7 @@ a bundle without Chromium, `OPENARC_STAGE_CHROMIUM=0`; `OPENARC_STAGE_LADYBIRD_E
 libraries, helpers and the framework with the app's identity; `script/sign_release_app.sh` signs them for release.
 `script/smoke_test.sh <app> --engine ladybird` checks a build on Ladybird ([smoke-test.md](smoke-test.md)).
 
-The app is universal ([releasing.md](releasing.md#architectures)), so the framework is too. With
+A Release build is universal ([releasing.md](releasing.md#architectures)), so the framework is too. With
 `OPENARC_LADYBIRD_ARCH=x86_64`, `fetch`, `build` and `package` make the Intel one in their own tree,
 `~/ladybird-engine/ladybird-x86_64` (a worktree of the arm64 clone) and `~/ladybird-engine/dist-x86_64`. The build runs
 Ladybird's build script with an x86_64 Python (`arch -x86_64 /usr/bin/python3`), so it picks vcpkg's `x64-osx-dynamic`

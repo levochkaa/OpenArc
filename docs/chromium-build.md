@@ -129,7 +129,8 @@ grows: when C: filled, WSL's disk returned I/O errors and the host stopped. Run 
 
 ## Universal framework
 
-The Mac app is universal ([releasing.md](releasing.md#architectures)), so its engine is too. The two architectures
+A Mac Release build is universal, and the release cuts it into an Apple silicon and an Intel app
+([releasing.md](releasing.md#architectures)), so its engine is universal too. The two architectures
 build separately on the host, in the mac checkout's two out dirs:
 
 ```sh

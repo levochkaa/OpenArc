@@ -104,6 +104,18 @@ if [[ "$publish" == true && " ${editions[*]} " != *" $OPENARC_DEFAULT_EDITION "*
   exit 2
 fi
 
+for arch in $OPENARC_RELEASE_ARCHS; do
+  if ! openarc_arch_title "$arch" >/dev/null; then
+    echo "error: unknown architecture '$arch' in OPENARC_RELEASE_ARCHS (expected arm64 or x86_64)" >&2
+    exit 2
+  fi
+done
+# The appcasts name every architecture's build; one left out would keep its Macs on the release before.
+if [[ "$publish" == true && "$OPENARC_RELEASE_ARCHS" != "arm64 x86_64" ]]; then
+  echo "error: a published release carries both architectures; unset OPENARC_RELEASE_ARCHS" >&2
+  exit 2
+fi
+
 ensure_sparkle_tools
 
 if [[ "$build_app" == true ]]; then
@@ -132,14 +144,13 @@ build_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$info_plis
 tag="${tag:-v$short_version-$build_version}"
 
 release_root="${RELEASE_OUTPUT_DIR:-$ROOT_DIR/.build/releases}"
-# Each edition's Sparkle directory is this path with -<edition> appended.
+# The Sparkle directories are this path with -<edition>-<architecture> appended.
 sparkle_updates_dir="${SPARKLE_UPDATES_DIR:-$release_root/sparkle-updates}"
 work_dir="$release_root/work/$tag"
 # The server proxies downloads, so they work while the repository is private.
 download_url_prefix="${OPENARC_UPDATE_DOWNLOAD_URL_PREFIX:-https://api.openarcbrowser.app/downloads/}"
 # A prefix without a trailing slash loses its last path component.
 download_url_prefix="${download_url_prefix%/}/"
-maximum_versions="${SPARKLE_MAXIMUM_VERSIONS:-1}"
 maximum_deltas="${SPARKLE_MAXIMUM_DELTAS:-5}"
 sparkle_key_account="${SPARKLE_KEY_ACCOUNT:-OpenArc}"
 release_title="${RELEASE_TITLE:-OpenArc $short_version ($build_version)}"
@@ -166,7 +177,8 @@ generate_appcast_args=(
   "--download-url-prefix" "$download_url_prefix"
   # GitHub serves .md assets as downloads, which Sparkle cannot show.
   "--embed-release-notes"
-  "--maximum-versions" "$maximum_versions"
+  # Only this release goes into the appcast. The earlier archives beside it are there for deltas.
+  "--versions" "$build_version"
   "--maximum-deltas" "$maximum_deltas"
 )
 
@@ -190,90 +202,169 @@ generate_appcast() {
 assets=()
 summary=()
 
-# Each edition has its own Sparkle directory, sparkle-updates-<edition>, so its appcast and deltas come from its own
-# earlier archives and its users keep updating within it; its appcast goes up as appcast-<edition>.xml, which the
-# app's feed names with edition=<edition>. Every edition's archive is OpenArc-<Title>-<version>-<build>.zip.
+# The build number an archive's name carries: OpenArc-<Title>-<version>-<build>[-<architecture>].zip.
+archive_build() {
+  basename "$1" .zip | sed -E 's/-(arm64|x64)$//; s/.*-//'
+}
+
+# The archives in $1 of builds before this one, newest first.
+earlier_archives() {
+  local archive number
+  for archive in "$1"/*.zip; do
+    [[ -f "$archive" ]] || continue
+    number="$(archive_build "$archive")"
+    if [[ "$number" =~ ^[0-9]+$ && "$number" -lt "$build_version" ]]; then
+      printf '%s\t%s\n' "$number" "$archive"
+    fi
+  done | sort -rn | cut -f2-
+}
+
+# Leaves in $1 the archives this release makes deltas from, the newest $maximum_deltas, and moves older files to
+# old_updates, where generate_appcast does not look.
+prune_updates() {
+  local archive kept=0
+  mkdir -p "$1/old_updates"
+  while IFS= read -r archive; do
+    kept=$((kept + 1))
+    if [[ $kept -gt $maximum_deltas ]]; then
+      mv -f "$archive" "$1/old_updates/"
+      if [[ -f "${archive%.zip}.md" ]]; then
+        mv -f "${archive%.zip}.md" "$1/old_updates/"
+      fi
+    fi
+  done < <(earlier_archives "$1")
+  find "$1" -maxdepth 1 -type f -name '*.delta' -exec mv -f {} "$1/old_updates/" \;
+}
+
+# Builds one edition for one architecture: the signed app, its archive and disk image, its appcast and its deltas.
+# Lists the files to upload in $work_dir/<edition>/<architecture>/assets.
 #
-# The default edition's appcast also goes up as the main appcast.xml, without deltas: a feed without an edition is
-# what apps from before the Chrome engine replaced CEF read (the cef edition and builds from before editions), and the
-# chrome edition's deltas patch chrome builds, not theirs. The cef edition's old directory, sparkle-updates, is no
-# longer read.
-build_edition() {
-  local edition="$1" title updates_dir archive_base appcast_asset
+# Each has its own Sparkle directory, sparkle-updates-<edition>-<architecture>, so its deltas come from its own earlier
+# archives. Its first release starts from the edition's universal archives, the last before the Mac app was split, which
+# is what the people updating to it run.
+build_arch() {
+  local edition="$1" arch="$2" title arch_title updates_dir archive_base archive
   title="$(openarc_edition_title "$edition")"
-  archive_base="OpenArc-$title-$short_version-$build_version"
-  updates_dir="$sparkle_updates_dir-$edition"
-  appcast_asset="appcast-$edition.xml"
+  arch_title="$(openarc_arch_title "$arch")"
+  archive_base="OpenArc-$title-$short_version-$build_version-$arch_title"
+  updates_dir="$sparkle_updates_dir-$edition-$arch_title"
   local archive_path="$updates_dir/$archive_base.zip"
   # generate_appcast pairs release notes by the archive's name without .zip.
   local generated_notes_path="$updates_dir/$archive_base.md"
   # The disk image is for first installs from the release page. It stays out of
   # $updates_dir: generate_appcast would list it next to the zip.
   local dmg_path="$work_dir/$archive_base.dmg"
-  local edition_dir="$work_dir/$edition"
-  local edition_app="$edition_dir/OpenArc.app"
+  local arch_dir="$work_dir/$edition/$arch_title"
+  local arch_app="$arch_dir/OpenArc.app"
 
-  echo "==> $edition edition"
-  mkdir -p "$updates_dir" "$edition_dir"
-  rm -f "$archive_path" "$generated_notes_path"
+  mkdir -p "$arch_dir"
+  if [[ ! -d "$updates_dir" ]]; then
+    mkdir -p "$updates_dir"
+    while IFS= read -r archive; do
+      cp -c "$archive" "$updates_dir/" 2>/dev/null || cp "$archive" "$updates_dir/"
+    done < <(earlier_archives "$sparkle_updates_dir-$edition" | sed -n "1,${maximum_deltas}p")
+  fi
+  # Whatever an earlier run of this release left is made anew: its deltas lead to that run's build.
+  rm -f "$archive_path" "$generated_notes_path" "$updates_dir/appcast.xml" "$updates_dir/OpenArc$build_version-"*.delta
+  prune_updates "$updates_dir"
 
   # Editions, signing and notarization act on a copy, so the build output keeps its development signature. A clone
   # on APFS: the full bundle is over a gigabyte.
-  cp -cR "$app_bundle" "$edition_app" 2>/dev/null || ditto "$app_bundle" "$edition_app"
+  cp -cR "$app_bundle" "$arch_app" 2>/dev/null || ditto "$app_bundle" "$arch_app"
   if [[ "$notarize" == true ]]; then
-    "$ROOT_DIR/script/release_edition.sh" "$edition_app" "$edition" --no-sign
-    "$ROOT_DIR/script/sign_release_app.sh" "$edition_app" --notarize
+    "$ROOT_DIR/script/release_edition.sh" "$arch_app" "$edition" --arch "$arch" --no-sign
+    "$ROOT_DIR/script/sign_release_app.sh" "$arch_app" --notarize
   else
-    "$ROOT_DIR/script/release_edition.sh" "$edition_app" "$edition"
+    "$ROOT_DIR/script/release_edition.sh" "$arch_app" "$edition" --arch "$arch"
   fi
 
-  ditto -c -k --sequesterRsrc --keepParent "$edition_app" "$archive_path"
+  ditto -c -k --sequesterRsrc --keepParent "$arch_app" "$archive_path"
 
   local dmg_args=()
   if [[ "$notarize" == true ]]; then
     dmg_args+=(--notarize)
   fi
-  "$ROOT_DIR/script/make_dmg.sh" "$edition_app" "$dmg_path" ${dmg_args[@]+"${dmg_args[@]}"}
+  "$ROOT_DIR/script/make_dmg.sh" "$arch_app" "$dmg_path" ${dmg_args[@]+"${dmg_args[@]}"}
 
   cp "$release_notes_for_github" "$generated_notes_path"
 
   generate_appcast "$updates_dir"
 
-  local appcast_path="$updates_dir/appcast.xml"
-  if [[ ! -f "$appcast_path" ]]; then
-    echo "error: Sparkle did not generate $appcast_path" >&2
+  if [[ ! -f "$updates_dir/appcast.xml" ]]; then
+    echo "error: Sparkle did not generate $updates_dir/appcast.xml" >&2
     exit 1
   fi
 
-  # Sparkle names deltas <app name><build>-<old build>.delta, the same in every edition, and a release holds one
-  # asset per name. They go up as OpenArc-<Title>-<build>-<old build>.delta, and the uploaded appcast links those
-  # names. The files in $updates_dir keep Sparkle's names, which generate_appcast looks for next time; EdDSA signs a
-  # delta's bytes, not its name. The appcast embeds the release notes; their file goes up once, with the default
-  # edition.
-  local upload_dir="$edition_dir/upload"
-  local uploaded_appcast="$upload_dir/$appcast_asset"
-  mkdir -p "$upload_dir"
-  cp "$appcast_path" "$uploaded_appcast"
-  assets+=("$archive_path" "$dmg_path" "$uploaded_appcast")
-  if [[ "$edition" == "$OPENARC_DEFAULT_EDITION" ]]; then
-    assets+=("$generated_notes_path")
-    # Sparkle signs each archive, not the appcast, so the copy without deltas needs no new signature.
-    /usr/bin/perl -0pe 's{[ \t]*<sparkle:deltas>.*?</sparkle:deltas>[ \t]*\r?\n?}{}gs' "$appcast_path" \
-      >"$upload_dir/appcast.xml"
-    assets+=("$upload_dir/appcast.xml")
-  fi
+  # Sparkle names deltas <app name><build>-<old build>.delta, the same in every edition and architecture, and a release
+  # holds one asset per name. They go up as OpenArc-<Title>-<architecture>-<build>-<old build>.delta, and the uploaded
+  # appcast links those names. The files in $updates_dir keep Sparkle's names; EdDSA signs a delta's bytes, not its
+  # name.
+  cp "$updates_dir/appcast.xml" "$arch_dir/appcast.xml"
+  printf '%s\n' "$archive_path" "$dmg_path" >"$arch_dir/assets"
   local delta_asset delta_name uploaded_name
-  # macOS ships bash 3.2, which has no mapfile.
   while IFS= read -r delta_asset; do
     delta_name="$(basename "$delta_asset")"
-    uploaded_name="OpenArc-$title-${delta_name#OpenArc}"
-    cp -c "$delta_asset" "$upload_dir/$uploaded_name" 2>/dev/null || cp "$delta_asset" "$upload_dir/$uploaded_name"
+    uploaded_name="OpenArc-$title-$arch_title-${delta_name#OpenArc}"
+    cp -c "$delta_asset" "$arch_dir/$uploaded_name" 2>/dev/null || cp "$delta_asset" "$arch_dir/$uploaded_name"
     OLD_URL="$download_url_prefix$delta_name\"" NEW_URL="$download_url_prefix$uploaded_name\"" \
-      /usr/bin/perl -pi -e 's/\Q$ENV{OLD_URL}\E/$ENV{NEW_URL}/g' "$uploaded_appcast"
-    assets+=("$upload_dir/$uploaded_name")
-  done < <(find "$updates_dir" -maxdepth 1 -type f -name '*.delta' -print)
+      /usr/bin/perl -pi -e 's/\Q$ENV{OLD_URL}\E/$ENV{NEW_URL}/g' "$arch_dir/appcast.xml"
+    printf '%s\n' "$arch_dir/$uploaded_name" >>"$arch_dir/assets"
+  done < <(find "$updates_dir" -maxdepth 1 -type f -name '*.delta' -print | sort)
+  printf '%s %s: %s (%s), %s (%s)\n' "$edition" "$arch_title" \
+    "$archive_path" "$(du -h "$archive_path" | cut -f1)" "$dmg_path" "$(du -h "$dmg_path" | cut -f1)" \
+    >"$arch_dir/summary"
+}
 
-  summary+=("$edition: $archive_path ($(du -h "$archive_path" | cut -f1)), $dmg_path ($(du -h "$dmg_path" | cut -f1))")
+# Builds an edition's architectures side by side and joins their appcasts into appcast-<edition>.xml, which the app's
+# feed names with edition=<edition>.
+#
+# The default edition's appcast also goes up as the main appcast.xml, without deltas: a feed without an edition is
+# what apps from before the Chrome engine replaced CEF read (the cef edition and builds from before editions), and the
+# chrome edition's deltas patch chrome builds, not theirs. The cef edition's old directory, sparkle-updates, is no
+# longer read.
+build_edition() {
+  local edition="$1" arch arch_title pid line failed=false
+  local edition_dir="$work_dir/$edition"
+  local pids=() appcasts=()
+
+  echo "==> $edition edition"
+  for arch in $OPENARC_RELEASE_ARCHS; do
+    arch_title="$(openarc_arch_title "$arch")"
+    appcasts+=("$edition_dir/$arch_title/appcast.xml")
+    (build_arch "$edition" "$arch") 2>&1 | sed "s/^/[$edition $arch_title] /" &
+    pids+=($!)
+  done
+  for pid in "${pids[@]}"; do
+    wait "$pid" || failed=true
+  done
+  if [[ "$failed" == true ]]; then
+    echo "error: the $edition edition did not build" >&2
+    exit 1
+  fi
+
+  for arch in $OPENARC_RELEASE_ARCHS; do
+    arch_title="$(openarc_arch_title "$arch")"
+    # macOS ships bash 3.2, which has no mapfile.
+    while IFS= read -r line; do
+      assets+=("$line")
+    done <"$edition_dir/$arch_title/assets"
+    summary+=("$(cat "$edition_dir/$arch_title/summary")")
+  done
+
+  local uploaded_appcast="$edition_dir/appcast-$edition.xml"
+  python3 -I "$ROOT_DIR/script/merge_appcasts.py" "${appcasts[@]}" >"$uploaded_appcast"
+  assets+=("$uploaded_appcast")
+  if [[ "$edition" == "$OPENARC_DEFAULT_EDITION" ]]; then
+    # The appcast embeds the release notes; their file goes up once.
+    local notes_asset
+    notes_asset="$edition_dir/OpenArc-$(openarc_edition_title "$edition")-$short_version-$build_version.md"
+    cp "$release_notes_for_github" "$notes_asset"
+    assets+=("$notes_asset")
+    # Sparkle signs each archive, not the appcast, so the copy without deltas needs no new signature.
+    /usr/bin/perl -0pe 's{[ \t]*<sparkle:deltas>.*?</sparkle:deltas>[ \t]*\r?\n?}{}gs' "$uploaded_appcast" \
+      >"$edition_dir/appcast.xml"
+    assets+=("$edition_dir/appcast.xml")
+  fi
 }
 
 for edition in "${editions[@]}"; do

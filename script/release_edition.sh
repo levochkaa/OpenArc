@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Turns a copy of a full Release OpenArc.app into one release edition (docs/releasing.md): removes the engines the
 # edition leaves out and writes OpenArcEdition into Info.plist, which the app sends with its update checks so it keeps
-# updating within its edition. It changes APP in place; give it a copy.
+# updating within its edition. It changes APP in place; give it a copy. --arch arm64 or x86_64 also cuts a universal
+# bundle down to that architecture.
 #
-# The bundle is then signed again: by default only the app itself, with the identity of its current signature (ad
-# hoc when it has none), which keeps the nested code's signatures; --sign IDENTITY names another one, and --no-sign
-# leaves signing to the caller, as script/sign_release_app.sh does for a release.
+# The bundle is then signed again with the identity of its current signature (ad hoc when it has none): only the app
+# itself, which keeps the nested code's signatures, or with --arch, which breaks those, the nested code too.
+# --sign IDENTITY names another identity, and --no-sign leaves signing to the caller, as script/sign_release_app.sh does
+# for a release.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -13,7 +15,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT_DIR/script/bundle_engines.sh"
 
 usage() {
-  printf 'Usage: %s APP_BUNDLE EDITION [--sign IDENTITY | --no-sign]\n' "$0" >&2
+  printf 'Usage: %s APP_BUNDLE EDITION [--arch ARCH] [--sign IDENTITY | --no-sign]\n' "$0" >&2
   printf 'Editions: %s\n' "${OPENARC_EDITIONS[*]}" >&2
   exit 2
 }
@@ -24,8 +26,14 @@ edition="$2"
 shift 2
 sign=current
 identity=""
+arch=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --arch)
+      arch="${2:-}"
+      openarc_arch_title "$arch" >/dev/null || usage
+      shift 2
+      ;;
     --sign)
       sign=identity
       identity="${2:-}"
@@ -65,6 +73,11 @@ if ! openarc_edition_has "$edition" ladybird; then
   rm -rf "${app:?}/$OPENARC_LADYBIRD_ENGINE_PATH"
 fi
 
+# After the engines the edition leaves out are gone, so they are not cut for nothing.
+if [[ -n "$arch" ]]; then
+  openarc_thin_bundle "$app" "$arch"
+fi
+
 info_plist="$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :OpenArcEdition $edition" "$info_plist" 2>/dev/null ||
   /usr/libexec/PlistBuddy -c "Add :OpenArcEdition string $edition" "$info_plist"
@@ -83,7 +96,11 @@ fi
 rm -f "$app/Contents/CodeResources"
 
 if [[ "$sign" != none ]]; then
-  /usr/bin/codesign --force --sign "$identity" --timestamp=none --preserve-metadata=entitlements,flags,runtime "$app"
+  sign_args=(--force --sign "$identity" --timestamp=none "--preserve-metadata=entitlements,flags,runtime")
+  if [[ -n "$arch" ]]; then
+    sign_args+=(--deep)
+  fi
+  /usr/bin/codesign "${sign_args[@]}" "$app"
   /usr/bin/codesign --verify --deep --strict "$app"
   if [[ "$identity" == "-" ]]; then
     echo "Signed $app ad hoc"
@@ -92,4 +109,4 @@ if [[ "$sign" != none ]]; then
   fi
 fi
 
-printf 'Edition %s: %s\n' "$edition" "$app"
+printf 'Edition %s%s: %s\n' "$edition" "${arch:+ for $arch}" "$app"

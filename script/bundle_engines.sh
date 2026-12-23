@@ -131,16 +131,35 @@ openarc_check_gpui_shell() {
   fi
 }
 
-# The architectures a release bundle carries in every Mach-O file: the Mac app is universal (docs/releasing.md,
-# Architectures). OPENARC_RELEASE_ARCHS overrides it, for example arm64 for a test release built without the Intel
-# engines.
+# The architectures a release is built for. A Release build is universal, and each published app is that bundle cut down
+# to one of them (docs/releasing.md, Architectures). Apple silicon comes first: a Mac that runs both builds takes the
+# first one in the appcast. OPENARC_RELEASE_ARCHS overrides the list, for example arm64 for a test release built
+# without the Intel engines.
 OPENARC_RELEASE_ARCHS="${OPENARC_RELEASE_ARCHS:-arm64 x86_64}"
+
+# The architecture's name in file names, as in the Windows installers': OpenArc-<title>-<version>-<build>-<name>.dmg.
+openarc_arch_title() {
+  case "$1" in
+    arm64) echo "arm64" ;;
+    x86_64) echo "x64" ;;
+    *) return 1 ;;
+  esac
+}
+
+# The Mach-O files in APP, each followed by a NUL.
+openarc_mach_o_files() {
+  local file
+  while IFS= read -r -d '' file; do
+    if file -b "$file" | grep -q '^Mach-O'; then
+      printf '%s\0' "$file"
+    fi
+  done < <(find "$1" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' -o -name '*.a' \) -print0)
+}
 
 # Fails when a Mach-O file in APP lacks one of OPENARC_RELEASE_ARCHS, and lists such files.
 openarc_check_architectures() {
   local app="$1" file archs arch missing=0 count=0
   while IFS= read -r -d '' file; do
-    file -b "$file" | grep -q '^Mach-O' || continue
     count=$((count + 1))
     archs=" $(lipo -archs "$file" 2>/dev/null) "
     for arch in $OPENARC_RELEASE_ARCHS; do
@@ -150,11 +169,32 @@ openarc_check_architectures() {
         break
       fi
     done
-  done < <(find "$app" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' -o -name '*.a' \) -print0)
+  done < <(openarc_mach_o_files "$app")
   if [[ $missing -gt 0 ]]; then
     echo "error: $missing of $count Mach-O files in $app lack an architecture of '$OPENARC_RELEASE_ARCHS': build" \
       "the Intel engines (docs/releasing.md, Architectures) or set OPENARC_RELEASE_ARCHS" >&2
     return 1
   fi
   echo "All $count Mach-O files in $(basename "$app") are $OPENARC_RELEASE_ARCHS"
+}
+
+# Cuts APP down to ARCH: every Mach-O file keeps that slice alone, and the Chrome engine's V8 snapshot for the other
+# architecture (snapshot_blob.<arch>.bin) goes. The caller signs the bundle again, nested code included.
+openarc_thin_bundle() {
+  local app="$1" wanted="$2" file archs other
+  while IFS= read -r -d '' file; do
+    archs="$(lipo -archs "$file")"
+    [[ "$archs" == "$wanted" ]] && continue
+    if [[ " $archs " != *" $wanted "* ]]; then
+      echo "error: ${file#"$app/"} has no $wanted (it has $archs)" >&2
+      return 1
+    fi
+    lipo "$file" -thin "$wanted" -output "$file.thin"
+    chmod "$(stat -f %Lp "$file")" "$file.thin"
+    mv -f "$file.thin" "$file"
+  done < <(openarc_mach_o_files "$app")
+  for other in arm64 x86_64; do
+    [[ "$other" == "$wanted" ]] ||
+      find "$app/Contents/Frameworks" -type f -name "snapshot_blob.$other.bin" -delete
+  done
 }

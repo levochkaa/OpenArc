@@ -31,26 +31,28 @@ after quitting the app.
 
 Every stable and beta release publishes four app editions, each bundling a different set of engines. WebKit is a system framework, so every edition includes it.
 
-| Edition | Engines besides WebKit | Archive and disk image | Appcast asset |
+Each edition comes as two builds, for Apple silicon and for Intel ([Architectures](#architectures)): `<arch>` below is `arm64` or `x64`.
+
+| Edition | Engines besides WebKit | Archives and disk images | Appcast asset |
 | --- | --- | --- | --- |
-| `chrome` | the Chrome engine | `OpenArc-Chrome-<version>-<build>` | `appcast-chrome.xml`, and `appcast.xml` without deltas |
-| `full` | the Chrome engine, Ladybird | `OpenArc-Full-<version>-<build>` | `appcast-full.xml` |
-| `ladybird` | Ladybird | `OpenArc-Ladybird-<version>-<build>` | `appcast-ladybird.xml` |
-| `webkit` | none | `OpenArc-WebKit-<version>-<build>` | `appcast-webkit.xml` |
+| `chrome` | the Chrome engine | `OpenArc-Chrome-<version>-<build>-<arch>` | `appcast-chrome.xml`, and `appcast.xml` without deltas |
+| `full` | the Chrome engine, Ladybird | `OpenArc-Full-<version>-<build>-<arch>` | `appcast-full.xml` |
+| `ladybird` | Ladybird | `OpenArc-Ladybird-<version>-<build>-<arch>` | `appcast-ladybird.xml` |
+| `webkit` | none | `OpenArc-WebKit-<version>-<build>-<arch>` | `appcast-webkit.xml` |
 
 The Mac app runs on macOS 13 and later (`deploymentTarget` in `project.yml`, the Chrome engine's own minimum too). Ladybird needs macOS 14.4, which its build sets: on an older Mac the `full` edition runs without it (Settings leaves it out, as for a bundle without it), and the `ladybird` edition is not offered. `script/release_edition.sh` writes Ladybird's minimum into that edition's `LSMinimumSystemVersion`, so its appcast says so too (Sparkle's `generate_appcast` copies the key) and Sparkle skips it there; Settings ▸ General ▸ Edition lists only the editions this Mac runs (`core_edition_minimum_system_version`), and a saved choice it cannot run updates the installed edition instead.
 
-Zipped without the GPUI shell, a dry run in December 2026 gave `chrome` 176 MB, `full` 256 MB, `ladybird` 112 MB and `webkit` 20 MB. Every edition also carries the GPUI shell (`Contents/Frameworks/libopenarc_desktop.dylib`, [gpui-shell.md](gpui-shell.md)), which draws the app's windows; it adds about 13 MB to each zip. The shell runs on the Chrome engine, and on WebKit in an edition without it.
+Zipped without the GPUI shell and for Apple silicon alone, a dry run in December 2026 gave `chrome` 176 MB, `full` 256 MB, `ladybird` 112 MB and `webkit` 20 MB. Every edition also carries the GPUI shell (`Contents/Frameworks/libopenarc_desktop.dylib`, [gpui-shell.md](gpui-shell.md)), which draws the app's windows; it adds about 13 MB to each zip. The shell runs on the Chrome engine, and on WebKit in an edition without it.
 
-`chrome` is the default edition: the website's download button uses its disk image, and its appcast also goes up as the release's main `appcast.xml`. The other editions are published on the GitHub release page. The release index (`/v1/releases`) derives each asset's `edition` from its name: pre-edition releases published one full bundle as `OpenArc-<version>-<build>`, labeled `full`, and releases from before the Chrome engine replaced CEF also carry `OpenArc-CEF-…`, labeled `cef`.
+`chrome` is the default edition: the website's download button uses its disk image for the visitor's Mac, and its appcast also goes up as the release's main `appcast.xml`. The other editions are published on the GitHub release page. The release index (`/v1/releases`) derives each asset's `edition` from its name: pre-edition releases published one full bundle as `OpenArc-<version>-<build>`, labeled `full`, and releases from before the Chrome engine replaced CEF also carry `OpenArc-CEF-…`, labeled `cef`.
 
 `full` is the default for local builds, Debug builds, and `./build.sh build`. A bundle without the `OpenArcEdition` Info.plist key, or with a value the app does not know, is treated as `full`, whose feed installs a bundle with every engine. Install the Full zip on a development Mac.
 
-`script/release_edition.sh APP EDITION` turns a copy of a full Release bundle into an edition. It removes the excluded engines (paths are defined in `script/bundle_engines.sh`, which `script/stage_engines.sh` also stages from; an edition without the Chrome engine also loses Chromium's credits) and writes the edition to Info.plist as `OpenArcEdition`. `script/create_sparkle_release.sh` builds all editions unless `--editions` restricts the list; a published release must include `chrome`. It aborts if the bundle is missing an engine an edition requires, or still carries CEF (`Chromium Embedded Framework.framework`, left by an old incremental build). `OPENARC_RELEASE_WITHOUT_LADYBIRD_ENGINE=1` lets `full` build without Ladybird; `ladybird` still aborts, so omit it from `--editions` instead. No edition builds without the Chrome engine except `ladybird` and `webkit`.
+`script/release_edition.sh APP EDITION` turns a copy of a full Release bundle into an edition. It removes the excluded engines (paths are defined in `script/bundle_engines.sh`, which `script/stage_engines.sh` also stages from; an edition without the Chrome engine also loses Chromium's credits) and writes the edition to Info.plist as `OpenArcEdition`. With `--arch arm64` or `--arch x86_64` it also cuts the copy down to that architecture. `script/create_sparkle_release.sh` builds all editions unless `--editions` restricts the list; a published release must include `chrome`. It aborts if the bundle is missing an engine an edition requires, or still carries CEF (`Chromium Embedded Framework.framework`, left by an old incremental build). `OPENARC_RELEASE_WITHOUT_LADYBIRD_ENGINE=1` lets `full` build without Ladybird; `ladybird` still aborts, so omit it from `--editions` instead. No edition builds without the Chrome engine except `ladybird` and `webkit`.
 
-Settings ▸ General ▸ Edition selects which edition updates install; it defaults to the installed bundle's edition, and a saved choice of `cef` reads as `chrome`. The app appends `edition=<name>` to its feed URL for every edition. The server returns that edition's appcast from the newest release in the channel that includes it: stable reads stable releases, and Beta reads the newest release of either kind. A channel without that edition yet receives an empty appcast; an unknown edition returns 400. When the chosen edition differs from the installed one, the app also appends `from=<installed edition>`. The server then omits deltas from the appcast (since they patch earlier builds of the chosen edition), and the app's version comparator treats the chosen edition's build of the installed version as newer, so the switch happens on the next update check rather than waiting for the next release.
+Settings ▸ General ▸ Edition selects which edition updates install; it defaults to the installed bundle's edition, and a saved choice of `cef` reads as `chrome`. The app appends `edition=<name>` to its feed URL for every edition. The server returns that edition's appcast from the newest release in the channel that includes it: stable reads stable releases, and Beta reads the newest release of either kind. A channel without that edition yet receives an empty appcast; an unknown edition returns 400. When the chosen edition differs from the installed one, the app also appends `from=<installed edition>`. The server then omits deltas from the appcast (since they patch earlier builds of the chosen edition) and reverses the order of its builds ([Architectures](#architectures)), and the app's version comparator treats the chosen edition's build of the installed version as newer, so the switch happens on the next update check rather than waiting for the next release.
 
-Each edition uses its own Sparkle directory, `.build/releases/sparkle-updates-<edition>` (`SPARKLE_UPDATES_DIR` replaces the path before `-<edition>`), so its deltas are generated from its own earlier archives. Sparkle names deltas `OpenArc<build>-<old build>.delta` in every edition, and a GitHub release allows only one asset per filename, so deltas are uploaded as `OpenArc-<Title>-<build>-<old build>.delta` and the uploaded appcast links those names. Files in the Sparkle directory keep Sparkle's original names for the next `generate_appcast` run; the EdDSA signature covers the delta's bytes, not its filename. The appcast embeds the release notes, and their `.md` file is uploaded once, with `chrome`.
+Each edition and architecture uses its own Sparkle directory, `.build/releases/sparkle-updates-<edition>-<arch>` (`SPARKLE_UPDATES_DIR` replaces the path before `-<edition>`), so its deltas are generated from its own earlier archives. The first release for an architecture copies the newest universal archives from `sparkle-updates-<edition>`, the directory of the releases through 0.6.0: they are what the people updating to it run. A directory keeps the five newest earlier archives (`SPARKLE_MAXIMUM_DELTAS`) and older files move to its `old_updates`. Sparkle names deltas `OpenArc<build>-<old build>.delta` in every edition, and a GitHub release allows only one asset per filename, so deltas are uploaded as `OpenArc-<Title>-<arch>-<build>-<old build>.delta` and the uploaded appcast links those names. Files in the Sparkle directory keep Sparkle's original names for the next `generate_appcast` run; the EdDSA signature covers the delta's bytes, not its filename. The appcast embeds the release notes, and their `.md` file is uploaded once, with `chrome`.
 
 ### Moving from CEF
 
@@ -92,7 +94,7 @@ The result is `.build/local-release/OpenArc.app`. The app and GPUI library conta
 The prebuilt Chrome and Ladybird frameworks may also contain Intel code. The command leaves the installed
 app alone and skips notarization and publication. Rebuild if the sources or engine exports change.
 
-For distribution, keep using the universal Release and the publishing steps below.
+For distribution, use the publishing steps below, which start from a universal Release.
 
 ## Publishing
 
@@ -106,15 +108,15 @@ The script:
 
 1. Builds Release, or takes `--app`. `./build.sh build --release` builds the GPUI shell's library with `script/gpui_shell.sh build --release` (on the Linux build host when it answers, `OPENARC_GPUI_BUILD_HOST=local` on the Mac) and stages it stripped. The bundle must carry every engine the chosen editions ship: without the Chrome engine the script stops, and without Ladybird unless `OPENARC_RELEASE_WITHOUT_LADYBIRD_ENGINE=1`. A bundle that still carries CEF stops it too, and so does one without the GPUI shell, which would not start.
 
-Then, for each edition, in `.build/releases/work/<tag>/<edition>`:
+Then, for each edition, side by side for both architectures, in `.build/releases/work/<tag>/<edition>/<arch>`:
 
-2. Copies the bundle and turns the copy into the edition with `script/release_edition.sh`.
+2. Copies the bundle and turns the copy into the edition for that architecture with `script/release_edition.sh`.
 3. Signs the copy with `script/sign_release_app.sh`: Developer ID, the hardened runtime, secure timestamps (the GPUI shell's library too), `Support/OpenArc-Distribution.entitlements` and the helper entitlements. Apple does not offer Sign in with Apple to Developer ID apps, so these builds leave it out. The script embeds a Developer ID provisioning profile for the app's bundle ID (`OPENARC_PROVISIONING_PROFILE`, or the first one found in `~/Library/MobileDevice/Provisioning Profiles` or Xcode's profiles) and adds the `<team>.<bundle ID>.webauthn` keychain group, which Touch ID passkeys need. Without a profile the group is left out, since macOS stops an app whose keychain group no profile allows, and passkeys fall back to a phone or a security key. Xcode makes the profile when it exports an archive with the `developer-id` method and automatic signing.
 4. Notarizes and staples that copy.
-5. Zips it and generates the appcast, with the notes embedded and download links through `https://api.openarcbrowser.app/downloads/`, and deltas from the earlier archives in the edition's Sparkle directory. Keep those directories between releases so later updates stay small.
+5. Zips it and generates the appcast, with the notes embedded and download links through `https://api.openarcbrowser.app/downloads/`, and deltas from the earlier archives in the Sparkle directory of that edition and architecture. Keep those directories between releases so later updates stay small.
 6. Packs the same app into a disk image with `script/make_dmg.sh`: the app next to an `Applications` link, signed with the Developer ID, notarized and stapled. It is written to `.build/releases/work/<tag>`, outside the Sparkle directory, so updates keep using the zip while the website offers the disk image.
-7. For `chrome`, also writes the main `appcast.xml`: its appcast without the `<sparkle:deltas>` blocks, for the apps from before the Chrome engine replaced CEF ([Moving from CEF](#moving-from-cef)). Sparkle signs each archive and delta, not the appcast, so the copy needs no signature of its own.
-8. Last, uploads every edition's archive, disk image, appcast and deltas, the main `appcast.xml`, and the notes, to the GitHub release.
+7. Joins the edition's two appcasts into `appcast-<edition>.xml` with `script/merge_appcasts.py`, Apple silicon first. For `chrome`, also writes the main `appcast.xml`: its appcast without the `<sparkle:deltas>` blocks, for the apps from before the Chrome engine replaced CEF ([Moving from CEF](#moving-from-cef)). Sparkle signs each archive and delta, not the appcast, so the copy needs no signature of its own.
+8. Last, uploads every edition's archives, disk images, appcast and deltas, the main `appcast.xml`, and the notes, to the GitHub release.
 9. Then rebuilds the [release notes page](#release-notes-page) with the release and uploads it, when `OPENARC_WEBSITE_HOST` is set.
 
 `--no-notarize` skips Developer ID signing and notarization, for local tests of the update flow: `script/release_edition.sh` signs each edition's app again with the identity the bundle had, and the disk image is unsigned. `--no-publish` uploads nothing. With `RELEASE_OUTPUT_DIR` and a throwaway key in `SPARKLE_ED_KEY_FILE`, a run writes nothing outside that directory and leaves the keychain's key alone:
@@ -139,7 +141,15 @@ In the browser the page fetches `https://api.openarcbrowser.app/v1/releases?limi
 
 ## Architectures
 
-A Mac Release app includes arm64 and x86_64 slices for the app, helpers, GPUI, and bundled engines. Debug defaults to the current Mac. `OPENARC_MAC_ARCHS` selects the GPUI slices. `OPENARC_CHROME_ENGINE_ARCHS=universal` and `OPENARC_LADYBIRD_ARCHS=universal` require both engine builds at pull time. See [chromium-build.md](chromium-build.md#universal-framework) and [ladybird-engine.md](ladybird-engine.md). Before signing, `script/create_sparkle_release.sh` checks the bundle with `openarc_check_architectures`. Use `OPENARC_RELEASE_ARCHS=arm64` only for a local test with arm64 engines.
+Every edition is published twice, for Apple silicon (`arm64`) and for Intel (`x64`), each about half the size of the universal builds that 0.5.12 to 0.6.0 were. Both are cut from one universal Release build: `script/release_edition.sh --arch` keeps one slice of every Mach-O file with `lipo` and drops the Chrome engine's V8 snapshot for the other processor, and the result is signed again. `python3 script/test_mac_release.py` tests the cutting and the joining of the appcasts.
+
+An edition's appcast holds one item for each build, both with the same version:
+
+- The Apple silicon item comes first and carries `sparkle:hardwareRequirements` arm64, which `generate_appcast` writes for a bundle without an Intel slice. Sparkle passes over it on an Intel Mac and otherwise takes the first of equal versions. So universal builds and an Intel build running under Rosetta move to the Apple silicon build with an ordinary update.
+- While the app moves to another edition, its version comparator calls equal versions ascending, and Sparkle takes the last item, the Intel build, on every Mac. For a feed with `from=<installed edition>` the server therefore reverses the items (`with_items_reversed` in `Backend/src/updates.rs`). Deploy that server before the first release with two builds.
+- The website and the Homebrew cask pick the disk image by the ending of its name. A browser rarely tells the processor: the website asks Chromium for it, and elsewhere looks for the texture formats only Apple's own GPUs have. It offers Apple silicon when unsure.
+
+A Mac Release build includes arm64 and x86_64 slices for the app, helpers, GPUI, and bundled engines. Debug defaults to the current Mac. `OPENARC_MAC_ARCHS` selects the GPUI slices. `OPENARC_CHROME_ENGINE_ARCHS=universal` and `OPENARC_LADYBIRD_ARCHS=universal` require both engine builds at pull time. See [chromium-build.md](chromium-build.md#universal-framework) and [ladybird-engine.md](ladybird-engine.md). Before signing, `script/create_sparkle_release.sh` checks the bundle with `openarc_check_architectures`. `OPENARC_RELEASE_ARCHS=arm64` builds the Apple silicon half alone, for a local test with arm64 engines; a published release needs both.
 
 ## Windows
 
@@ -459,7 +469,7 @@ in `Packaging` and name one release by version, build and SHA-256.
 
 | | A person runs | Made from | Published by |
 | --- | --- | --- | --- |
-| Homebrew (macOS) | `brew install levochkaa/tap/openarc` | the `chrome` edition's disk image | a push to `levochkaa/homebrew-tap` |
+| Homebrew (macOS) | `brew install levochkaa/tap/openarc` | the `chrome` edition's disk images | a push to `levochkaa/homebrew-tap` |
 | Arch, Omarchy | `curl -fLO https://openarcbrowser.app/PKGBUILD && makepkg -si` | the .deb | a push of `main` here |
 | The AUR, once we have an account | `yay -S openarc-browser-bin` | the .deb | a push to the AUR |
 | Nix | `nix run github:levochkaa/OpenArc` | the .deb | a push of `main` here |
@@ -493,7 +503,8 @@ manager and only says that a new version is out. The profile stays where the .de
 ### Homebrew
 
 The cask has `auto_updates true`: the app updates itself through Sparkle, and `brew upgrade` skips it unless asked with
-`--greedy`. It links the app's `openarc` command into Homebrew's `bin`; the app's own link, `~/.local/bin/openarc`, is a
+`--greedy`. `update` writes the cask's address and checksums for both processors; 0.6.0 and earlier have no such files.
+The cask links the app's `openarc` command into Homebrew's `bin`; the app's own link, `~/.local/bin/openarc`, is a
 different file. `brew uninstall` keeps the profile and `brew uninstall --zap` moves it to the Trash.
 
 Check a change with `brew style` and `brew audit --cask --strict` in a tap of a separate Homebrew prefix, and install

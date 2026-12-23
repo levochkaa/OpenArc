@@ -373,7 +373,7 @@ WAIT=1 ./script/chrome_engine.sh package
 
 The GN arguments are a shipped Chrome's (official, PGO, ThinLTO, Chrome's codecs) with `target_os="mac"
 use_system_xcode=false`; the cross-built framework ships V8's startup snapshot (`snapshot_blob.<arch>.bin`) instead of
-the V8 context snapshot. A release's framework is universal: `pull` merges the `mac-x64` build in
+the V8 context snapshot. A Release build's framework is universal: `pull` merges the `mac-x64` build in
 ([chromium-build.md](chromium-build.md#universal-framework)).
 `pull` also brings `.chromium-version` and Chrome's credits page (`about_credits.html`, what `chrome://credits`
 shows).
