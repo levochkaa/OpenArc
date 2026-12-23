@@ -141,6 +141,8 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
             clipToPadding = false
             isFillViewport = true
             addView(stack)
+            // The keyboard takes room from the list, and other rows come in with a step of the sign-in.
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> post { keepFieldInSight(this) } }
             whileAttached {
                 launch { account.state.collect(::render) }
                 // Also after signing out here.
@@ -153,6 +155,15 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
     /** A request ends with its screen. A sign-in page open in a tab goes on: closing the screen is how one gets there. */
     override fun onHide() {
         if (account.state.value.isSigningIn) account.cancelSignIn()
+    }
+
+    /** The field being typed in and the button that sends it stay over the keyboard. */
+    private fun keepFieldInSight(list: NestedScrollView) {
+        val (field, button) = listOf(email to sendCode, code to signInWithCode, server to saveServer)
+            .firstOrNull { (field, _) -> field.isFocused && field.isShown } ?: return
+        val room = list.height - list.paddingTop - list.paddingBottom
+        val lowest = button.bottom + context.dp(12) - room
+        if (list.scrollY < lowest) list.smoothScrollTo(0, minOf(lowest, field.top - context.dp(12)))
     }
 
     private fun LinearLayout.add(view: View, gap: Int = 10) = addView(view, linear().apply { topMargin = dp(gap) })
