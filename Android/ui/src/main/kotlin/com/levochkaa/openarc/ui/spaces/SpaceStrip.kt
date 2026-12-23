@@ -4,8 +4,11 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
+import android.os.Build
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
@@ -18,6 +21,8 @@ import androidx.core.view.isVisible
 import com.levochkaa.openarc.data.Space
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.kit.GlassBackdrop
+import com.levochkaa.openarc.ui.kit.GlassLens
+import com.levochkaa.openarc.ui.kit.GlassLevel
 import com.levochkaa.openarc.ui.kit.GlassStyle
 import com.levochkaa.openarc.ui.kit.GlassView
 import com.levochkaa.openarc.ui.kit.Haptics
@@ -30,6 +35,7 @@ import com.levochkaa.openarc.ui.kit.SymbolWeight
 import com.levochkaa.openarc.ui.kit.Symbols
 import com.levochkaa.openarc.ui.kit.asButton
 import com.levochkaa.openarc.ui.kit.dp
+import com.levochkaa.openarc.ui.kit.edgeLight
 import com.levochkaa.openarc.ui.kit.font
 import com.levochkaa.openarc.ui.kit.frame
 import com.levochkaa.openarc.ui.kit.isRtl
@@ -178,6 +184,7 @@ internal class SpaceStrip(context: Context, backdrop: GlassBackdrop) : FrameLayo
         else lens.set(if (isRtl) width - along else along, height / 2f, lensAlong, shape.lensAcross)
         labels.invalidate()
         blueLabels.invalidate()
+        lens.bend(blueLabels)
     }
 
     /** The glass under the finger: a light plate at rest, a clear bubble with a bright edge once lifted. */
@@ -195,11 +202,21 @@ internal class SpaceStrip(context: Context, backdrop: GlassBackdrop) : FrameLayo
             middleX = x
             middleY = y
             shape.rewind()
-            if (width > 0f) {
-                val radius = min(width, height) / 2
-                shape.addRoundRect(x - width / 2, y - height / 2, x + width / 2, y + height / 2, radius, radius, Path.Direction.CW)
-            }
+            box.set(x - width / 2, y - height / 2, x + width / 2, y + height / 2)
+            radius = min(width, height) / 2
+            if (width > 0f) shape.addRoundRect(box, radius, radius, Path.Direction.CW)
+            edge.shader = edgeLight(height, Color.WHITE).apply { setLocalMatrix(Matrix().apply { setTranslate(0f, box.top) }) }
             invalidate()
+        }
+
+        private val box = RectF()
+        private var radius = 0f
+
+        /** Lifted, the glass bends the icons and names along its rim as it slides over them. */
+        fun bend(view: View) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || GlassLevel.current != GlassLevel.LENS) return
+            val rim = dp(12f) * lift.value.coerceIn(0f, 1f)
+            view.setRenderEffect(if (box.isEmpty || rim < 1f) null else GlassLens.effect(box, radius, rim, GlassLens.CLOSE))
         }
 
         override fun onDraw(canvas: Canvas) {
@@ -207,7 +224,7 @@ internal class SpaceStrip(context: Context, backdrop: GlassBackdrop) : FrameLayo
             fill.color = Color.argb(0.14f - 0.06f * lift.value.coerceIn(0f, 1f), 1f, 1f, 1f)
             canvas.drawPath(shape, fill)
             edge.strokeWidth = dp(1f)
-            edge.color = Color.argb(0.45f * lift.value.coerceIn(0f, 1f), 1f, 1f, 1f)
+            edge.alpha = (200 * lift.value.coerceIn(0f, 1f)).roundToInt()
             canvas.drawPath(shape, edge)
         }
     }

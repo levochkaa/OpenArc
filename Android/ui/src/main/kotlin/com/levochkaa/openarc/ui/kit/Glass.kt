@@ -12,7 +12,6 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.RenderNode
-import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import android.view.View
@@ -34,10 +33,13 @@ data class GlassStyle(
     /** Stands in for the glass where nothing is blurred: opaque or nearly. */
     val solid: Int,
     val blur: Float = 24f,
+    /** The blur under [lens]: weak, for a bent edge only shows with shapes left to bend. */
+    val lensBlur: Float = 7f,
     /** More than 1 keeps the colors behind lively under the tint. */
     val saturation: Float = 1.6f,
-    /** Bends what is behind along the edge, as a thick pane does; 0 for a flat material. */
+    /** The width of the rounded rim, which bends what is behind it ([GlassLens]); 0 for a flat material. */
     val lens: Float = 0f,
+    /** The light on the edge where it faces up. It is dim along the sides and weaker again at the bottom. */
     val edge: Int = Color.TRANSPARENT,
 ) {
     companion object {
@@ -50,9 +52,9 @@ data class GlassStyle(
 
         /** Floating controls. */
         val floatingLight =
-            GlassStyle(0xB3FAFAFA.toInt(), solid = 0xFAF8F8F8.toInt(), blur = 24f, lens = 10f, edge = 0x59FFFFFF)
+            GlassStyle(0xB8FAFAFA.toInt(), solid = 0xFAF8F8F8.toInt(), saturation = 2.4f, lens = 12f, edge = 0xE6FFFFFF.toInt())
         val floatingDark =
-            GlassStyle(0xA6262628.toInt(), solid = 0xFA2C2C2E.toInt(), blur = 24f, lens = 10f, edge = 0x2EFFFFFF)
+            GlassStyle(0xB8262628.toInt(), solid = 0xFA2C2C2E.toInt(), saturation = 2.4f, lens = 12f, edge = 0x5CFFFFFF)
 
         fun floating(isDark: Boolean) = if (isDark) floatingDark else floatingLight
 
@@ -157,7 +159,8 @@ class GlassView(context: Context) : FrameLayout(context) {
         set(value) {
             if (field == value) return
             field = value
-            effect = null
+            hasEffect = false
+            edge.shader = null
             invalidate()
         }
 
@@ -187,7 +190,8 @@ class GlassView(context: Context) : FrameLayout(context) {
     /** What is behind, small and blurred, and the pane that bends it. */
     private val node = RenderNode("glass")
     private val lens = RenderNode("lens")
-    private var effect: RenderEffect? = null
+    private var hasEffect = false
+    private var shrink = SHRINK
     private var effectSize = 0L
     private var effectHasLens = false
     private val tint = Paint()
@@ -229,9 +233,14 @@ class GlassView(context: Context) : FrameLayout(context) {
         if (top == topRadius && bottom == bottomRadius) return
         topRadius = top
         bottomRadius = bottom
-        effect = null
+        hasEffect = false
         invalidateOutline()
         invalidate()
+    }
+
+    override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight)
+        edge.shader = null
     }
 
     override fun onAttachedToWindow() {
@@ -267,8 +276,8 @@ class GlassView(context: Context) : FrameLayout(context) {
         drawTint(canvas, if (blurred) style.tint else style.solid, if (blurred) style.bottomTint else style.solid)
         if (style.edge != Color.TRANSPARENT) {
             edge.strokeWidth = max(1f, dp(0.7f))
-            edge.color = style.edge
-            edge.alpha = (Color.alpha(style.edge) * paneAlpha).roundToInt()
+            if (edge.shader == null) edge.shader = edgeLight(height.toFloat(), style.edge)
+            edge.alpha = (255 * paneAlpha).roundToInt()
             val inset = edge.strokeWidth / 2
             rect.set(inset, inset, width - inset, height - inset)
             canvas.drawRoundRect(rect, topRadius, topRadius, edge)
@@ -288,20 +297,24 @@ class GlassView(context: Context) : FrameLayout(context) {
     private fun drawNode(canvas: Canvas, source: GlassBackdrop, withLens: Boolean): Boolean {
         val bends = withLens && style.lens > 0f
         val size = width.toLong() shl 32 or height.toLong()
-        if (effect == null || effectSize != size || effectHasLens != bends) {
-            effect = makeBlur().also(node::setRenderEffect)
+        if (!hasEffect || effectSize != size || effectHasLens != bends) {
+            hasEffect = true
             effectSize = size
             effectHasLens = bends
-            if (bends && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) lens.setRenderEffect(makeLens())
+            shrink = if (bends) LENS_SHRINK else SHRINK
+            node.setRenderEffect(makeBlur(if (bends) style.lensBlur else style.blur))
+            if (bends && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                rect.set(0f, 0f, width.toFloat(), height.toFloat())
+                lens.setRenderEffect(GlassLens.effect(rect, topRadius, dp(style.lens), light = 0.12f))
+            }
         }
-        // Blurred at a quarter of the size: nothing sharp is left to lose, and most of the work goes.
-        node.setPosition(0, 0, ceil(width / SHRINK).toInt(), ceil(height / SHRINK).toInt())
+        node.setPosition(0, 0, ceil(width / shrink).toInt(), ceil(height / shrink).toInt())
         getLocationInWindow(here)
         source.getLocationInWindow(there)
         val recording = node.beginRecording()
         val isDrawn = try {
             recording.drawColor(Palette.of(context).background)
-            recording.scale(1 / SHRINK, 1 / SHRINK)
+            recording.scale(1 / shrink, 1 / shrink)
             recording.translate((there[0] - here[0]).toFloat(), (there[1] - here[1]).toFloat())
             source.drawNode(recording)
         } finally {
@@ -322,26 +335,16 @@ class GlassView(context: Context) : FrameLayout(context) {
     }
 
     private fun Canvas.drawBlurred() = withSave {
-        scale(SHRINK, SHRINK)
+        scale(shrink, shrink)
         drawRenderNode(node)
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
-    private fun makeBlur(): RenderEffect {
-        val radius = dp(style.blur) / SHRINK
+    private fun makeBlur(size: Float): RenderEffect {
+        val radius = dp(size) / shrink
         val matrix = android.graphics.ColorMatrix().apply { setSaturation(style.saturation) }
         val blur = RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.MIRROR)
         return RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(matrix), blur)
-    }
-
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private fun makeLens(): RenderEffect {
-        val shader = RuntimeShader(LENS).apply {
-            setFloatUniform("size", width.toFloat(), height.toFloat())
-            setFloatUniform("radius", topRadius)
-            setFloatUniform("depth", dp(style.lens))
-        }
-        return RenderEffect.createRuntimeShaderEffect(shader, "content")
     }
 
     /** For Android 11 and older, and for a picture of the window: an eighth of the size, blurred on the processor. */
@@ -368,32 +371,22 @@ class GlassView(context: Context) : FrameLayout(context) {
 
     private companion object {
         const val PICTURE_SCALE = 8
+
+        /** A strong blur works on a quarter of the size: nothing sharp is left to lose, and most of the work goes. */
         const val SHRINK = 4f
 
-        /** Near the edge the pane samples from further in, more the closer to the rim. */
-        const val LENS = """
-            uniform shader content;
-            uniform float2 size;
-            uniform float radius;
-            uniform float depth;
-
-            half4 main(float2 at) {
-                float2 middle = size * 0.5;
-                float2 away = at - middle;
-                float2 corner = abs(away) - middle + radius;
-                float outside = length(max(corner, 0.0)) + min(max(corner.x, corner.y), 0.0) - radius;
-                float rim = clamp(1.0 + outside / depth, 0.0, 1.0);
-                if (rim == 0.0) return content.eval(at);
-                float2 normal = corner.x > 0.0 && corner.y > 0.0
-                    ? normalize(corner)
-                    : (corner.x > corner.y ? float2(1.0, 0.0) : float2(0.0, 1.0));
-                normal *= sign(away);
-                half4 color = content.eval(at - normal * rim * rim * depth * 1.6);
-                color.rgb += half(0.10 * rim * rim * rim) * color.a;
-                return color;
-            }
-        """
+        /** Half the size is a plain average of four pixels, so under a weak blur a page still scrolls without a shimmer. */
+        const val LENS_SHRINK = 2f
     }
+}
+
+/** Light from above on the edge of a pane [height] pixels high. */
+internal fun edgeLight(height: Float, color: Int): LinearGradient {
+    val weaker = { share: Float -> color and 0xFFFFFF or ((Color.alpha(color) * share).roundToInt() shl 24) }
+    return LinearGradient(
+        0f, 0f, 0f, height, intArrayOf(color, weaker(0.2f), weaker(0.2f), weaker(0.55f)), floatArrayOf(0f, 0.35f, 0.65f, 1f),
+        Shader.TileMode.CLAMP,
+    )
 }
 
 /** Three box blurs in each direction, close to a Gaussian. Opaque pixels only. */
