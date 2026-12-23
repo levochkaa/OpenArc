@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "此设备上的空间和标签页会保留在这里，不再同步。";
 "Signing in…" = "正在登录…";
 "Enter your sync server to sign in." = "请输入您的同步服务器以登录。";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "登录后，您的空间和标签页将与 Mac 上的 OpenArc 保持同步。";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "登录后，您的空间和标签页将与 Mac 上的 OpenArc 保持同步。";
 "Sync your Spaces" = "同步您的空间";
 "Signed in" = "已登录";
 "or" = "或";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "无法保存标签页。请重试。";
 "Tabs could not be loaded. Try again." = "无法加载标签页。请重试。";
 "No Spaces Yet" = "还没有空间";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "登录以同步 Mac 上的空间，或从上方的“空间”按钮中选择“新建空间”。";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "登录以同步 Mac 上的空间，或从上方的“空间”按钮中选择“新建空间”。";
 "Downloads" = "下载";
 "Loading Downloads…" = "正在加载下载内容…";
 "No Downloads" = "没有下载内容";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "滑动底栏";
 "Sideways to step through your tabs, up to bring back the last one." = "左右滑动可逐个切换标签页，向上滑动可恢复上一个标签页。";
 "Your Spaces come along" = "您的空间随身同行";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "使用您的 OpenArc 账户登录，Mac 上的空间和固定标签页就会出现在这里。";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "使用您的 OpenArc 账户登录，Mac 上的空间和固定标签页就会出现在这里。";
 "Tabs tidy themselves" = "标签页自动整理";
 "Tabs you leave go to Archive after a while, ready to bring back." = "闲置的标签页会在一段时间后进入存档，随时可以恢复。";
 "Back from anywhere" = "随处返回";
@@ -374,7 +374,7 @@
 "Tab Cards" = "银行卡";
 "Grid" = "网格";
 
-"Annoyances" = "干扰内容";
+"On-Page Popups and Widgets" = "干扰内容";
 "App Banners" = "应用横幅";
 "Ask AI First" = "优先询问 AI";
 "Cache" = "缓存";
@@ -440,3 +440,7 @@
 "Clear" = "清除";
 "The page stopped responding. Tap Reload to try again." = "页面已停止响应。轻点“重新加载”重试。";
 "This link requires an unsupported app or browser page. Open another web address." = "此链接需要不受支持的应用或浏览器页面。请打开其他网址。";
+
+"Pin Tab" = "固定标签页";
+"Unpin Tab" = "取消固定标签页";
+"Pin to Space" = "固定到空间";

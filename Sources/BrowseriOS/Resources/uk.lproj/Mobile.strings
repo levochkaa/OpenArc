@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Простори та вкладки на цьому пристрої залишаються тут і більше не синхронізуються.";
 "Signing in…" = "Вхід…";
 "Enter your sync server to sign in." = "Введіть свій сервер синхронізації, щоб увійти.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "Увійдіть, щоб синхронізувати простори та вкладки з OpenArc на вашому Mac.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Увійдіть, щоб синхронізувати простори та вкладки з OpenArc на вашому Mac.";
 "Sync your Spaces" = "Синхронізуйте свої простори";
 "Signed in" = "Ви ввійшли";
 "or" = "або";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Не вдалося зберегти вкладки. Спробуйте знову.";
 "Tabs could not be loaded. Try again." = "Не вдалося завантажити вкладки. Спробуйте знову.";
 "No Spaces Yet" = "Просторів ще немає";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "Увійдіть, щоб синхронізувати простори зі свого Mac, або натисніть кнопку «Простори» вгорі й виберіть «Новий простір».";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Увійдіть, щоб синхронізувати простори зі свого Mac, або натисніть кнопку «Простори» вгорі й виберіть «Новий простір».";
 "Downloads" = "Завантаження";
 "Loading Downloads…" = "Отримання списку завантажень…";
 "No Downloads" = "Немає завантажень";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Проведіть пальцем по панелі";
 "Sideways to step through your tabs, up to bring back the last one." = "Убік — щоб перемикати вкладки, угору — щоб повернути останню.";
 "Your Spaces come along" = "Ваші простори завжди з вами";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "Увійдіть в обліковий запис OpenArc, і простори та закріплені вкладки з вашого Mac з’являться тут.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Увійдіть в обліковий запис OpenArc, і простори та закріплені вкладки з вашого Mac з’являться тут.";
 "Tabs tidy themselves" = "Вкладки впорядковуються самі";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Вкладки, які ви залишили, через деякий час переходять до архіву, звідки їх можна повернути.";
 "Back from anywhere" = "Назад звідки завгодно";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Картки";
 "Grid" = "Сітка";
 
-"Annoyances" = "Набридливі елементи";
+"On-Page Popups and Widgets" = "Набридливі елементи";
 "App Banners" = "Банери програм";
 "Ask AI First" = "Спочатку запитати ШІ";
 "Cache" = "Кеш";
@@ -440,3 +440,7 @@
 "Clear" = "Очистити";
 "The page stopped responding. Tap Reload to try again." = "Сторінка перестала відповідати. Натисніть «Перезавантажити», щоб спробувати ще раз.";
 "This link requires an unsupported app or browser page. Open another web address." = "Для цього посилання потрібна непідтримувана програма або сторінка браузера. Відкрийте іншу вебадресу.";
+
+"Pin Tab" = "Закріпити вкладку";
+"Unpin Tab" = "Відкріпити вкладку";
+"Pin to Space" = "Закріпити в просторі";

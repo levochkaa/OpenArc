@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "இந்தச் சாதனத்தில் உள்ள ஸ்பேஸ்களும் தாவல்களும் இங்கேயே இருக்கும், இனி ஒத்திசைக்கப்படாது.";
 "Signing in…" = "உள்நுழைகிறது…";
 "Enter your sync server to sign in." = "உள்நுழைய, உங்கள் ஒத்திசைவுச் சேவையகத்தை உள்ளிடவும்.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "உங்கள் ஸ்பேஸ்களையும் தாவல்களையும் உங்கள் Macஇல் உள்ள OpenArc உடன் ஒத்திசைவில் வைத்திருக்க உள்நுழையவும்.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "உங்கள் ஸ்பேஸ்களையும் தாவல்களையும் உங்கள் Macஇல் உள்ள OpenArc உடன் ஒத்திசைவில் வைத்திருக்க உள்நுழையவும்.";
 "Sync your Spaces" = "உங்கள் ஸ்பேஸ்களை ஒத்திசையுங்கள்";
 "Signed in" = "உள்நுழைந்துள்ளீர்கள்";
 "or" = "அல்லது";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "தாவல்களைச் சேமிக்க முடியவில்லை. மீண்டும் முயலவும்.";
 "Tabs could not be loaded. Try again." = "தாவல்களை ஏற்ற முடியவில்லை. மீண்டும் முயலவும்.";
 "No Spaces Yet" = "இன்னும் ஸ்பேஸ்கள் இல்லை";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "உங்கள் Macஇலிருந்து ஸ்பேஸ்களை ஒத்திசைக்க உள்நுழையவும் அல்லது மேலே உள்ள ஸ்பேஸ்கள் பட்டனில் ‘புதிய ஸ்பேஸ்’ என்பதைத் தேர்ந்தெடுக்கவும்.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "உங்கள் Macஇலிருந்து ஸ்பேஸ்களை ஒத்திசைக்க உள்நுழையவும் அல்லது மேலே உள்ள ஸ்பேஸ்கள் பட்டனில் ‘புதிய ஸ்பேஸ்’ என்பதைத் தேர்ந்தெடுக்கவும்.";
 "Downloads" = "பதிவிறக்கங்கள்";
 "Loading Downloads…" = "பதிவிறக்கங்கள் ஏற்றப்படுகின்றன…";
 "No Downloads" = "பதிவிறக்கங்கள் இல்லை";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "பட்டியை ஸ்வைப் செய்யவும்";
 "Sideways to step through your tabs, up to bring back the last one." = "தாவல்களுக்கு இடையே மாறப் பக்கவாட்டிலும், கடைசியாக மூடியதைத் திரும்பக் கொண்டுவர மேல்நோக்கியும் ஸ்வைப் செய்யவும்.";
 "Your Spaces come along" = "உங்கள் ஸ்பேஸ்களும் உடன் வரும்";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "உங்கள் OpenArc கணக்கில் உள்நுழைந்தால், உங்கள் Macஇல் உள்ள ஸ்பேஸ்களும் பின் செய்யப்பட்ட தாவல்களும் இங்கே இருக்கும்.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "உங்கள் OpenArc கணக்கில் உள்நுழைந்தால், உங்கள் Macஇல் உள்ள ஸ்பேஸ்களும் பின் செய்யப்பட்ட தாவல்களும் இங்கே இருக்கும்.";
 "Tabs tidy themselves" = "தாவல்கள் தானாகவே ஒழுங்காகும்";
 "Tabs you leave go to Archive after a while, ready to bring back." = "நீங்கள் பயன்படுத்தாமல் விடும் தாவல்கள் சிறிது நேரத்திற்குப் பிறகு காப்பகத்திற்குச் செல்லும், அவற்றை எப்போது வேண்டுமானாலும் மீட்டெடுக்கலாம்.";
 "Back from anywhere" = "எங்கிருந்தும் பின்செல்லலாம்";
@@ -374,7 +374,7 @@
 "Tab Cards" = "கார்டுகள்";
 "Grid" = "கட்டம்";
 
-"Annoyances" = "தொல்லைகள்";
+"On-Page Popups and Widgets" = "தொல்லைகள்";
 "App Banners" = "ஆப்ஸ் பேனர்கள்";
 "Ask AI First" = "முதலில் AIயிடம் கேள்";
 "Cache" = "தற்காலிகச் சேமிப்பு";
@@ -440,3 +440,7 @@
 "Clear" = "அழி";
 "The page stopped responding. Tap Reload to try again." = "பக்கம் பதிலளிப்பதை நிறுத்தியது. மீண்டும் முயல “மீண்டும் ஏற்றவும்” என்பதைத் தட்டவும்.";
 "This link requires an unsupported app or browser page. Open another web address." = "இந்த இணைப்பிற்கு ஆதரிக்கப்படாத ஆப்ஸ் அல்லது உலாவிப் பக்கம் தேவை. வேறொரு இணைய முகவரியைத் திறக்கவும்.";
+
+"Pin Tab" = "தாவலைப் பின் செய்";
+"Unpin Tab" = "தாவலைப் பின்நீக்கு";
+"Pin to Space" = "இந்த ஸ்பேஸில் பின் செய்";

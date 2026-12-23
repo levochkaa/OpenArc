@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "تبقى المساحات وعلامات التبويب على هذا الجهاز كما هي ولم تعد تتم مزامنتها.";
 "Signing in…" = "جارٍ تسجيل الدخول…";
 "Enter your sync server to sign in." = "أدخل خادم المزامنة لتسجيل الدخول.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "سجّل الدخول لإبقاء مساحاتك وعلامات تبويبك متزامنة مع OpenArc على جهاز Mac.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "سجّل الدخول لإبقاء مساحاتك وعلامات تبويبك متزامنة مع OpenArc على جهاز Mac.";
 "Sync your Spaces" = "مزامنة مساحاتك";
 "Signed in" = "تم تسجيل الدخول";
 "or" = "أو";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "تعذر حفظ علامات التبويب. حاول مرة أخرى.";
 "Tabs could not be loaded. Try again." = "تعذر تحميل علامات التبويب. حاول مرة أخرى.";
 "No Spaces Yet" = "لا توجد مساحات بعد";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "سجّل الدخول لمزامنة المساحات من جهاز Mac، أو اختر \"مساحة جديدة\" من زر \"المساحات\" أعلاه.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "سجّل الدخول لمزامنة المساحات من جهاز Mac، أو اختر \"مساحة جديدة\" من زر \"المساحات\" أعلاه.";
 "Downloads" = "التنزيلات";
 "Loading Downloads…" = "جارٍ تحميل التنزيلات…";
 "No Downloads" = "لا توجد تنزيلات";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "اسحب الشريط";
 "Sideways to step through your tabs, up to bring back the last one." = "اسحب جانبيًا للتنقل بين علامات التبويب، ولأعلى لاستعادة آخر علامة.";
 "Your Spaces come along" = "مساحاتك ترافقك";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "سجّل الدخول بحساب OpenArc لتجد هنا مساحات جهاز Mac وعلامات تبويبه المثبتة.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "سجّل الدخول بحساب OpenArc لتجد هنا مساحات جهاز Mac وعلامات تبويبه المثبتة.";
 "Tabs tidy themselves" = "علامات التبويب ترتّب نفسها";
 "Tabs you leave go to Archive after a while, ready to bring back." = "تنتقل علامات التبويب التي تتركها إلى الأرشيف بعد فترة، ويمكنك استعادتها متى شئت.";
 "Back from anywhere" = "الرجوع من أي مكان";
@@ -374,7 +374,7 @@
 "Tab Cards" = "البطاقات";
 "Grid" = "شبكة";
 
-"Annoyances" = "عناصر مزعجة";
+"On-Page Popups and Widgets" = "عناصر مزعجة";
 "App Banners" = "لافتات التطبيقات";
 "Ask AI First" = "سؤال الذكاء الاصطناعي أولًا";
 "Cache" = "ذاكرة التخزين المؤقت";
@@ -440,3 +440,7 @@
 "Clear" = "مسح";
 "The page stopped responding. Tap Reload to try again." = "توقفت الصفحة عن الاستجابة. اضغط على «إعادة تحميل» للمحاولة مرة أخرى.";
 "This link requires an unsupported app or browser page. Open another web address." = "يتطلب هذا الرابط تطبيقًا أو صفحة متصفح غير مدعومة. افتح عنوان ويب آخر.";
+
+"Pin Tab" = "تثبيت علامة التبويب";
+"Unpin Tab" = "إزالة تثبيت علامة التبويب";
+"Pin to Space" = "تثبيت في المساحة";

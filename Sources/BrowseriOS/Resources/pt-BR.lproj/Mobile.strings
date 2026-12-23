@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Os espaços e as guias neste dispositivo permanecem aqui e não são mais sincronizados.";
 "Signing in…" = "Fazendo login…";
 "Enter your sync server to sign in." = "Digite seu servidor de sincronização para fazer login.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "Faça login para manter seus espaços e guias em sincronia com o OpenArc no seu Mac.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Faça login para manter seus espaços e guias em sincronia com o OpenArc no seu Mac.";
 "Sync your Spaces" = "Sincronize seus espaços";
 "Signed in" = "Conectado";
 "or" = "ou";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Não foi possível salvar as guias. Tente novamente.";
 "Tabs could not be loaded. Try again." = "Não foi possível carregar as guias. Tente novamente.";
 "No Spaces Yet" = "Ainda não há espaços";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "Faça login para sincronizar os espaços do seu Mac ou escolha Novo espaço no botão Espaços acima.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Faça login para sincronizar os espaços do seu Mac ou escolha Novo espaço no botão Espaços acima.";
 "Downloads" = "Downloads";
 "Loading Downloads…" = "Carregando downloads…";
 "No Downloads" = "Sem downloads";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Deslize a barra";
 "Sideways to step through your tabs, up to bring back the last one." = "Para os lados para percorrer suas guias, para cima para trazer de volta a última.";
 "Your Spaces come along" = "Seus espaços vêm junto";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "Faça login com sua conta OpenArc, e os espaços e as guias fixadas do seu Mac estarão aqui.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Faça login com sua conta OpenArc, e os espaços e as guias fixadas do seu Mac estarão aqui.";
 "Tabs tidy themselves" = "As guias se organizam sozinhas";
 "Tabs you leave go to Archive after a while, ready to bring back." = "As guias que você deixa de usar vão para o Arquivo depois de um tempo, prontas para serem trazidas de volta.";
 "Back from anywhere" = "Volte de qualquer lugar";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Cartões";
 "Grid" = "Grade";
 
-"Annoyances" = "Elementos incômodos";
+"On-Page Popups and Widgets" = "Elementos incômodos";
 "App Banners" = "Banners de aplicativos";
 "Ask AI First" = "Perguntar à IA primeiro";
 "Cache" = "Cache";
@@ -440,3 +440,7 @@
 "Clear" = "Limpar";
 "The page stopped responding. Tap Reload to try again." = "A página parou de responder. Toque em “Recarregar” para tentar de novo.";
 "This link requires an unsupported app or browser page. Open another web address." = "Este link exige um app ou uma página do navegador sem suporte. Abra outro endereço da web.";
+
+"Pin Tab" = "Fixar guia";
+"Unpin Tab" = "Liberar guia";
+"Pin to Space" = "Fixar no espaço";

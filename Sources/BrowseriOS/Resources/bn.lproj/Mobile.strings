@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "এই ডিভাইসের স্পেস ও ট্যাব এখানেই থাকবে এবং আর সিঙ্ক হবে না।";
 "Signing in…" = "সাইন ইন করা হচ্ছে…";
 "Enter your sync server to sign in." = "সাইন ইন করতে আপনার সিঙ্ক সার্ভার লিখুন।";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "আপনার Mac-এর OpenArc-এর সাথে স্পেস ও ট্যাব মিলিয়ে রাখতে সাইন ইন করুন।";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "আপনার Mac-এর OpenArc-এর সাথে স্পেস ও ট্যাব মিলিয়ে রাখতে সাইন ইন করুন।";
 "Sync your Spaces" = "আপনার স্পেস সিঙ্ক করুন";
 "Signed in" = "সাইন ইন করা আছে";
 "or" = "বা";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "ট্যাবগুলি সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।";
 "Tabs could not be loaded. Try again." = "ট্যাব লোড করা যায়নি। আবার চেষ্টা করুন।";
 "No Spaces Yet" = "এখনও কোনো স্পেস নেই";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "Mac থেকে স্পেস সিঙ্ক করতে সাইন ইন করুন, অথবা উপরের স্পেস বোতাম থেকে \"নতুন স্পেস\" বেছে নিন।";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Mac থেকে স্পেস সিঙ্ক করতে সাইন ইন করুন, অথবা উপরের স্পেস বোতাম থেকে \"নতুন স্পেস\" বেছে নিন।";
 "Downloads" = "ডাউনলোড";
 "Loading Downloads…" = "ডাউনলোড লোড হচ্ছে…";
 "No Downloads" = "কোনো ডাউনলোড নেই";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "বারটি সোয়াইপ করুন";
 "Sideways to step through your tabs, up to bring back the last one." = "এক ট্যাব থেকে অন্য ট্যাবে যেতে পাশের দিকে, শেষ ট্যাবটি ফিরিয়ে আনতে উপরের দিকে।";
 "Your Spaces come along" = "আপনার স্পেসও সঙ্গে আসে";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "আপনার OpenArc অ্যাকাউন্ট দিয়ে সাইন ইন করলেই Mac-এর স্পেস ও পিন করা ট্যাব এখানে চলে আসবে।";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "আপনার OpenArc অ্যাকাউন্ট দিয়ে সাইন ইন করলেই Mac-এর স্পেস ও পিন করা ট্যাব এখানে চলে আসবে।";
 "Tabs tidy themselves" = "ট্যাব নিজে থেকেই গুছিয়ে যায়";
 "Tabs you leave go to Archive after a while, ready to bring back." = "অনেকক্ষণ ব্যবহার না করা ট্যাব আর্কাইভে চলে যায়, যেখান থেকে ফিরিয়ে আনা যায়।";
 "Back from anywhere" = "যেকোনো জায়গা থেকে ফিরুন";
@@ -374,7 +374,7 @@
 "Tab Cards" = "কার্ড";
 "Grid" = "গ্রিড";
 
-"Annoyances" = "বিরক্তিকর উপাদান";
+"On-Page Popups and Widgets" = "বিরক্তিকর উপাদান";
 "App Banners" = "অ্যাপ ব্যানার";
 "Ask AI First" = "প্রথমে AI-কে জিজ্ঞাসা করুন";
 "Cache" = "ক্যাশে";
@@ -440,3 +440,7 @@
 "Clear" = "সাফ করুন";
 "The page stopped responding. Tap Reload to try again." = "পৃষ্ঠাটি সাড়া দেওয়া বন্ধ করেছে। আবার চেষ্টা করতে “পুনরায় লোড করুন” ট্যাপ করুন।";
 "This link requires an unsupported app or browser page. Open another web address." = "এই লিঙ্কের জন্য একটি অসমর্থিত অ্যাপ বা ব্রাউজার পৃষ্ঠা দরকার। অন্য একটি ওয়েব ঠিকানা খুলুন।";
+
+"Pin Tab" = "ট্যাব পিন করুন";
+"Unpin Tab" = "ট্যাব আনপিন করুন";
+"Pin to Space" = "যে স্পেসে পিন করবেন";

@@ -120,7 +120,7 @@ private fun extraSwitch(context: Context, shell: Shell, list: ExtraList, state: 
     ListRow.Switch(
         "extra.${list.key}",
         when (list) {
-            ExtraList.ANNOYANCES -> context.getString(R.string.oa_annoyances)
+            ExtraList.ANNOYANCES -> context.getString(R.string.oa_on_page_popups_and_widgets)
             ExtraList.MOBILE_ADS -> context.getString(R.string.oa_mobile_ads)
             ExtraList.TRACKING -> context.getString(R.string.oa_extra_tracking_protection)
             ExtraList.APP_BANNERS -> context.getString(R.string.oa_app_banners)

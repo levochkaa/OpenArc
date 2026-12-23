@@ -2956,5 +2956,17 @@
     "vi": "Đã tạm dừng",
     "zh-Hans": "已暂停",
     "zh-Hant": "已暫停"
+  },
+  "Swipe up to search": {
+    "ru": "Проведите вверх, чтобы искать"
+  },
+  "Tap the stack to see every tab": {
+    "ru": "Коснитесь стопки, чтобы увидеть все вкладки"
+  },
+  "Swipe a card away to close its tab.": {
+    "ru": "Смахните карточку, чтобы закрыть вкладку."
+  },
+  "The new icon appears once you leave OpenArc.": {
+    "ru": "Новый значок появится, когда вы выйдете из OpenArc."
   }
 }

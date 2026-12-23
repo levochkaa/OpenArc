@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Spațiile și filele de pe acest dispozitiv rămân aici și nu se mai sincronizează.";
 "Signing in…" = "Se conectează…";
 "Enter your sync server to sign in." = "Introdu serverul de sincronizare pentru a te conecta.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "Conectează-te pentru a-ți păstra spațiile și filele sincronizate cu OpenArc de pe Mac.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Conectează-te pentru a-ți păstra spațiile și filele sincronizate cu OpenArc de pe Mac.";
 "Sync your Spaces" = "Sincronizează-ți spațiile";
 "Signed in" = "Conectat";
 "or" = "sau";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Filele nu au putut fi salvate. Încearcă din nou.";
 "Tabs could not be loaded. Try again." = "Filele nu au putut fi încărcate. Încearcă din nou.";
 "No Spaces Yet" = "Încă nu există spații";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "Conectează-te pentru a sincroniza spațiile de pe Mac sau alege Spațiu nou din butonul Spații de mai sus.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Conectează-te pentru a sincroniza spațiile de pe Mac sau alege Spațiu nou din butonul Spații de mai sus.";
 "Downloads" = "Descărcări";
 "Loading Downloads…" = "Se încarcă descărcările…";
 "No Downloads" = "Nicio descărcare";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Glisează pe bară";
 "Sideways to step through your tabs, up to bring back the last one." = "În lateral pentru a trece prin file, în sus pentru a o readuce pe ultima.";
 "Your Spaces come along" = "Spațiile tale vin cu tine";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "Conectează-te cu contul OpenArc și vei găsi aici spațiile și filele fixate de pe Mac.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Conectează-te cu contul OpenArc și vei găsi aici spațiile și filele fixate de pe Mac.";
 "Tabs tidy themselves" = "Filele se ordonează singure";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Filele pe care nu le mai folosești ajung după un timp în arhivă, de unde le poți readuce.";
 "Back from anywhere" = "Înapoi de oriunde";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Carduri";
 "Grid" = "Grilă";
 
-"Annoyances" = "Elemente deranjante";
+"On-Page Popups and Widgets" = "Elemente deranjante";
 "App Banners" = "Bannere pentru aplicații";
 "Ask AI First" = "Întreabă mai întâi AI";
 "Cache" = "Memorie cache";
@@ -440,3 +440,7 @@
 "Clear" = "Golește";
 "The page stopped responding. Tap Reload to try again." = "Pagina nu mai răspunde. Atingeți „Reîncărcați” pentru a încerca din nou.";
 "This link requires an unsupported app or browser page. Open another web address." = "Acest link necesită o aplicație sau o pagină de browser neacceptată. Deschideți altă adresă web.";
+
+"Pin Tab" = "Fixează fila";
+"Unpin Tab" = "Anulează fixarea filei";
+"Pin to Space" = "Fixează în spațiul";

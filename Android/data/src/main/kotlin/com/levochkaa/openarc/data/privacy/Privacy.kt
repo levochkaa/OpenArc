@@ -77,7 +77,7 @@ class Privacy internal constructor(
     private val current = MutableStateFlow(
         PrivacyState(
             blocked = core.kinds, exceptions = core.exceptions,
-            extras = ExtraList.entries.filterTo(mutableSetOf()) { settings.preferences.getBoolean(it.settingKey, false) },
+            extras = ExtraList.entries.filterTo(mutableSetOf()) { settings.preferences.getBoolean(it.settingKey, it.isDefault) },
         ),
     )
     val state: StateFlow<PrivacyState> = current.asStateFlow()
@@ -101,6 +101,8 @@ class Privacy internal constructor(
             delay(60_000)
             while (true) {
                 check(force = false)
+                // Without a connection at launch a list has nothing to block with yet.
+                current.value.failed.forEach { load(it, force = false) }
                 delay(60 * 60 * 1000)
             }
         }

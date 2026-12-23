@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Utrymmen och flikar på den här enheten stannar här och synkroniseras inte längre.";
 "Signing in…" = "Loggar in…";
 "Enter your sync server to sign in." = "Ange din synkroniseringsserver för att logga in.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "Logga in för att hålla dina utrymmen och flikar synkroniserade med OpenArc på din Mac.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Logga in för att hålla dina utrymmen och flikar synkroniserade med OpenArc på din Mac.";
 "Sync your Spaces" = "Synkronisera dina utrymmen";
 "Signed in" = "Inloggad";
 "or" = "eller";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Flikarna kunde inte sparas. Försök igen.";
 "Tabs could not be loaded. Try again." = "Flikarna kunde inte laddas. Försök igen.";
 "No Spaces Yet" = "Inga utrymmen än";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "Logga in för att synkronisera utrymmen från din Mac, eller välj Nytt utrymme via knappen Utrymmen ovan.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Logga in för att synkronisera utrymmen från din Mac, eller välj Nytt utrymme via knappen Utrymmen ovan.";
 "Downloads" = "Nedladdningar";
 "Loading Downloads…" = "Laddar nedladdningar…";
 "No Downloads" = "Inga nedladdningar";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Svep i fältet";
 "Sideways to step through your tabs, up to bring back the last one." = "I sidled för att bläddra bland flikarna, uppåt för att få tillbaka den senaste.";
 "Your Spaces come along" = "Dina utrymmen följer med";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "Logga in med ditt OpenArc-konto så finns utrymmena och de fästa flikarna från din Mac här.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Logga in med ditt OpenArc-konto så finns utrymmena och de fästa flikarna från din Mac här.";
 "Tabs tidy themselves" = "Flikarna städar sig själva";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Flikar du lämnar hamnar i arkivet efter ett tag, redo att tas fram igen.";
 "Back from anywhere" = "Tillbaka från var som helst";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Kort";
 "Grid" = "Rutnät";
 
-"Annoyances" = "Störmoment";
+"On-Page Popups and Widgets" = "Störmoment";
 "App Banners" = "Appbanners";
 "Ask AI First" = "Fråga AI först";
 "Cache" = "Cache";
@@ -440,3 +440,7 @@
 "Clear" = "Rensa";
 "The page stopped responding. Tap Reload to try again." = "Sidan slutade svara. Tryck på ”Ladda om” för att försöka igen.";
 "This link requires an unsupported app or browser page. Open another web address." = "Länken kräver en app eller webbläsarsida som inte stöds. Öppna en annan webbadress.";
+
+"Pin Tab" = "Fäst flik";
+"Unpin Tab" = "Lossa flik";
+"Pin to Space" = "Fäst i utrymme";

@@ -10,7 +10,7 @@ enum BrowserMobileFilter: String, CaseIterable {
     var key: String { "BrowserMobileSettings.filter." + rawValue }
     var title: String {
         switch self {
-        case .annoyances: String(mobile: "Annoyances")
+        case .annoyances: String(mobile: "On-Page Popups and Widgets")
         case .mobileAds: String(mobile: "Mobile Ads")
         case .tracking: String(mobile: "Extra Tracking Protection")
         case .banners: String(mobile: "App Banners")
@@ -24,7 +24,8 @@ enum BrowserMobileFilter: String, CaseIterable {
     }
 
     var source: URL {
-        let adguard = "https://filters.adtidy.org/extension/ublock/filters/"
+        // AdGuard's own copy on GitHub. Its list server refuses networks that ask a few times in a row.
+        let adguard = "https://raw.githubusercontent.com/AdguardTeam/FiltersRegistry/master/platforms/extension/ublock/filters/"
         let raw = "https://raw.githubusercontent.com/"
         let url =
             switch self {
@@ -42,7 +43,10 @@ enum BrowserMobileFilter: String, CaseIterable {
         return URL(string: url)!
     }
 
-    func enabled(_ defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: key) }
+    func enabled(_ defaults: UserDefaults = .standard) -> Bool {
+        // On until the person decides.
+        defaults.object(forKey: key) as? Bool ?? (self == .annoyances)
+    }
 }
 
 // MARK: - BrowserMobilePrivacy

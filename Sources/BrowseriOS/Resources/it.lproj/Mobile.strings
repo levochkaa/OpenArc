@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Gli spazi e le schede su questo dispositivo rimangono qui e non vengono più sincronizzati.";
 "Signing in…" = "Accesso in corso…";
 "Enter your sync server to sign in." = "Inserisci il tuo server di sincronizzazione per accedere.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "Accedi per mantenere spazi e schede sincronizzati con OpenArc sul tuo Mac.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Accedi per mantenere spazi e schede sincronizzati con OpenArc sul tuo Mac.";
 "Sync your Spaces" = "Sincronizza i tuoi spazi";
 "Signed in" = "Effettuato l'accesso";
 "or" = "o";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Impossibile salvare le schede. Riprova.";
 "Tabs could not be loaded. Try again." = "Impossibile caricare le schede. Riprova.";
 "No Spaces Yet" = "Ancora nessuno spazio";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "Accedi per sincronizzare gli spazi dal tuo Mac o scegli Nuovo spazio dal pulsante Spazi in alto.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Accedi per sincronizzare gli spazi dal tuo Mac o scegli Nuovo spazio dal pulsante Spazi in alto.";
 "Downloads" = "Download";
 "Loading Downloads…" = "Caricamento download…";
 "No Downloads" = "Nessun download";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Scorri la barra";
 "Sideways to step through your tabs, up to bring back the last one." = "Di lato per passare da una scheda all'altra, verso l'alto per recuperare l'ultima.";
 "Your Spaces come along" = "I tuoi spazi ti seguono";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "Accedi con il tuo account OpenArc e troverai qui gli spazi e le schede fissate del tuo Mac.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Accedi con il tuo account OpenArc e troverai qui gli spazi e le schede fissate del tuo Mac.";
 "Tabs tidy themselves" = "Le schede si riordinano da sole";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Le schede che lasci vanno nell'Archivio dopo un po', pronte per essere ripristinate.";
 "Back from anywhere" = "Torna indietro da ovunque";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Carte";
 "Grid" = "Griglia";
 
-"Annoyances" = "Elementi fastidiosi";
+"On-Page Popups and Widgets" = "Elementi fastidiosi";
 "App Banners" = "Banner app";
 "Ask AI First" = "Chiedi prima all’IA";
 "Cache" = "Cache";
@@ -440,3 +440,7 @@
 "Clear" = "Cancella";
 "The page stopped responding. Tap Reload to try again." = "La pagina non risponde più. Tocca “Ricarica” per riprovare.";
 "This link requires an unsupported app or browser page. Open another web address." = "Questo link richiede un’app o una pagina del browser non supportata. Apri un altro indirizzo web.";
+
+"Pin Tab" = "Fissa scheda";
+"Unpin Tab" = "Non fissare più la scheda";
+"Pin to Space" = "Fissa nello spazio";

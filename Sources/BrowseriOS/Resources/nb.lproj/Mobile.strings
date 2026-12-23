@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Spaces og faner på denne enheten blir her og synkroniseres ikke lenger.";
 "Signing in…" = "Logger på…";
 "Enter your sync server to sign in." = "Skriv inn synkroniseringsserveren din for å logge på.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "Logg på for å holde Spaces og faner synkronisert med OpenArc på Mac-en.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Logg på for å holde Spaces og faner synkronisert med OpenArc på Mac-en.";
 "Sync your Spaces" = "Synkroniser Spaces";
 "Signed in" = "Logget på";
 "or" = "eller";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Faner kunne ikke lagres. Prøv igjen.";
 "Tabs could not be loaded. Try again." = "Faner kunne ikke lastes inn. Prøv igjen.";
 "No Spaces Yet" = "Ingen Spaces ennå";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "Logg på for å synkronisere Spaces fra Mac-en, eller velg Nytt Space via Spaces-knappen ovenfor.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Logg på for å synkronisere Spaces fra Mac-en, eller velg Nytt Space via Spaces-knappen ovenfor.";
 "Downloads" = "Nedlastinger";
 "Loading Downloads…" = "Laster inn nedlastinger…";
 "No Downloads" = "Ingen nedlastinger";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Sveip linjen";
 "Sideways to step through your tabs, up to bring back the last one." = "Til siden for å bla gjennom fanene dine, opp for å hente tilbake den siste.";
 "Your Spaces come along" = "Dine Spaces blir med";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "Logg på med OpenArc-kontoen din, så er Spaces og festede faner fra Mac-en her.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Logg på med OpenArc-kontoen din, så er Spaces og festede faner fra Mac-en her.";
 "Tabs tidy themselves" = "Faner rydder opp selv";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Faner du ikke bruker, flyttes til arkivet etter en stund, klare til å hentes tilbake.";
 "Back from anywhere" = "Tilbake fra hvor som helst";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Kort";
 "Grid" = "Rutenett";
 
-"Annoyances" = "Forstyrrende elementer";
+"On-Page Popups and Widgets" = "Forstyrrende elementer";
 "App Banners" = "Appbannere";
 "Ask AI First" = "Spør AI først";
 "Cache" = "Buffer";
@@ -440,3 +440,7 @@
 "Clear" = "Tøm";
 "The page stopped responding. Tap Reload to try again." = "Siden svarer ikke lenger. Trykk på «Last inn på nytt» for å prøve igjen.";
 "This link requires an unsupported app or browser page. Open another web address." = "Denne lenken krever en app eller nettleserside som ikke støttes. Åpne en annen nettadresse.";
+
+"Pin Tab" = "Fest fane";
+"Unpin Tab" = "Løsne fane";
+"Pin to Space" = "Fest i Space";

@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Prostori i kartice na ovom uređaju ostaju ovdje i više se ne sinkroniziraju.";
 "Signing in…" = "Prijava…";
 "Enter your sync server to sign in." = "Unesite poslužitelj za sinkronizaciju da biste se prijavili.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "Prijavite se da bi vaši prostori i kartice bili usklađeni s OpenArcom na vašem Macu.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Prijavite se da bi vaši prostori i kartice bili usklađeni s OpenArcom na vašem Macu.";
 "Sync your Spaces" = "Sinkronizirajte svoje prostore";
 "Signed in" = "Prijavljeni";
 "or" = "ili";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Nije moguće spremiti kartice. Pokušajte ponovno.";
 "Tabs could not be loaded. Try again." = "Nije moguće učitati kartice. Pokušajte ponovno.";
 "No Spaces Yet" = "Još nema prostora";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "Prijavite se da biste sinkronizirali prostore sa svog Maca ili dodirnite gumb Prostori iznad i odaberite Novi prostor.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Prijavite se da biste sinkronizirali prostore sa svog Maca ili dodirnite gumb Prostori iznad i odaberite Novi prostor.";
 "Downloads" = "Preuzimanja";
 "Loading Downloads…" = "Učitavanje preuzimanja…";
 "No Downloads" = "Nema preuzimanja";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Prijeđite prstom po traci";
 "Sideways to step through your tabs, up to bring back the last one." = "U stranu za listanje kartica, prema gore za vraćanje posljednje.";
 "Your Spaces come along" = "Vaši prostori idu s vama";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "Prijavite se svojim OpenArc računom i ovdje će biti prostori i prikvačene kartice s vašeg Maca.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Prijavite se svojim OpenArc računom i ovdje će biti prostori i prikvačene kartice s vašeg Maca.";
 "Tabs tidy themselves" = "Kartice se same pospremaju";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Kartice koje ostavite nakon nekog vremena odlaze u arhivu, odakle ih uvijek možete vratiti.";
 "Back from anywhere" = "Natrag s bilo kojeg mjesta";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Snop";
 "Grid" = "Mreža";
 
-"Annoyances" = "Ometajući elementi";
+"On-Page Popups and Widgets" = "Ometajući elementi";
 "App Banners" = "Natpisi za aplikacije";
 "Ask AI First" = "Prvo pitaj AI";
 "Cache" = "Predmemorija";
@@ -440,3 +440,7 @@
 "Clear" = "Izbriši";
 "The page stopped responding. Tap Reload to try again." = "Stranica je prestala reagirati. Dodirnite „Ponovno učitaj” za ponovni pokušaj.";
 "This link requires an unsupported app or browser page. Open another web address." = "Ova poveznica zahtijeva nepodržanu aplikaciju ili stranicu preglednika. Otvorite drugu web-adresu.";
+
+"Pin Tab" = "Prikvači karticu";
+"Unpin Tab" = "Otkvači karticu";
+"Pin to Space" = "Prikvači u prostor";

@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Els espais i les pestanyes d'aquest dispositiu es queden aquí i ja no se sincronitzen.";
 "Signing in…" = "S'està iniciant la sessió…";
 "Enter your sync server to sign in." = "Introdueix el teu servidor de sincronització per iniciar la sessió.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "Inicia la sessió per mantenir els teus espais i pestanyes sincronitzats amb OpenArc al Mac.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Inicia la sessió per mantenir els teus espais i pestanyes sincronitzats amb OpenArc al Mac.";
 "Sync your Spaces" = "Sincronitza els teus espais";
 "Signed in" = "Sessió iniciada";
 "or" = "o";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "No s'han pogut desar les pestanyes. Torna-ho a provar.";
 "Tabs could not be loaded. Try again." = "No s'han pogut carregar les pestanyes. Torna-ho a provar.";
 "No Spaces Yet" = "Encara no hi ha espais";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "Inicia la sessió per sincronitzar els espais des del Mac o tria Espai nou al botó Espais de dalt.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Inicia la sessió per sincronitzar els espais des del Mac o tria Espai nou al botó Espais de dalt.";
 "Downloads" = "Baixades";
 "Loading Downloads…" = "S'estan carregant les baixades…";
 "No Downloads" = "No hi ha baixades";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Fes lliscar la barra";
 "Sideways to step through your tabs, up to bring back the last one." = "De costat per passar d'una pestanya a l'altra, cap amunt per recuperar l'última.";
 "Your Spaces come along" = "Els teus espais t'acompanyen";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "Inicia la sessió amb el teu compte d'OpenArc i tindràs aquí els espais i les pestanyes fixades del Mac.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Inicia la sessió amb el teu compte d'OpenArc i tindràs aquí els espais i les pestanyes fixades del Mac.";
 "Tabs tidy themselves" = "Les pestanyes s'ordenen soles";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Les pestanyes que deixes van a l'arxiu al cap d'un temps, a punt per recuperar-les.";
 "Back from anywhere" = "Torna enrere des de qualsevol lloc";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Targetes";
 "Grid" = "Quadrícula";
 
-"Annoyances" = "Molèsties";
+"On-Page Popups and Widgets" = "Molèsties";
 "App Banners" = "Bàners d'aplicacions";
 "Ask AI First" = "Pregunta primer a la IA";
 "Cache" = "Memòria cau";
@@ -440,3 +440,7 @@
 "Clear" = "Esborra";
 "The page stopped responding. Tap Reload to try again." = "La pàgina ha deixat de respondre. Toca «Torna a carregar» per tornar-ho a provar.";
 "This link requires an unsupported app or browser page. Open another web address." = "Aquest enllaç necessita una aplicació o una pàgina del navegador no compatible. Obre una altra adreça web.";
+
+"Pin Tab" = "Fixa la pestanya";
+"Unpin Tab" = "Deixa de fixar la pestanya";
+"Pin to Space" = "Fixa a l'espai";

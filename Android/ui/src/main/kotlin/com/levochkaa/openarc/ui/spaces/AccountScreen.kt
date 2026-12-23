@@ -249,7 +249,7 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
         state.isDeleting -> R.string.oa_deleting_account
         state.isSigningIn -> R.string.oa_signing_in
         !state.isConfigured -> R.string.oa_browser_sync_account_server_not_configured
-        !state.isSignedIn -> R.string.oa_sign_in_to_keep_your_spaces_and_tabs_in_step_with_openarc_on_your_mac
+        !state.isSignedIn -> R.string.oa_sign_in_to_keep_your_spaces_and_tabs_in_step_with_openarc_on_your_comput
         else -> when (state.sync) {
             SyncState.OFF -> R.string.oa_signed_in_2
             SyncState.NEEDS_CONFIRMATION -> R.string.oa_choose_whether_to_sync_this_profile

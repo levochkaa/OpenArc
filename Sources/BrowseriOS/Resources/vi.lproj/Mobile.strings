@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Không gian và tab trên thiết bị này vẫn được giữ lại và không còn đồng bộ hóa nữa.";
 "Signing in…" = "Đang đăng nhập…";
 "Enter your sync server to sign in." = "Nhập máy chủ đồng bộ hóa của bạn để đăng nhập.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "Đăng nhập để giữ cho không gian và tab luôn khớp với OpenArc trên máy Mac của bạn.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Đăng nhập để giữ cho không gian và tab luôn khớp với OpenArc trên máy Mac của bạn.";
 "Sync your Spaces" = "Đồng bộ hóa các không gian của bạn";
 "Signed in" = "Đã đăng nhập";
 "or" = "hoặc";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Không thể lưu các tab. Hãy thử lại.";
 "Tabs could not be loaded. Try again." = "Không thể tải các tab. Hãy thử lại.";
 "No Spaces Yet" = "Chưa có không gian nào";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "Đăng nhập để đồng bộ hóa không gian từ máy Mac của bạn hoặc chọn Không gian mới từ nút Không gian ở trên.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Đăng nhập để đồng bộ hóa không gian từ máy Mac của bạn hoặc chọn Không gian mới từ nút Không gian ở trên.";
 "Downloads" = "Tải xuống";
 "Loading Downloads…" = "Đang tải danh sách tải xuống…";
 "No Downloads" = "Chưa có mục tải xuống nào";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Vuốt thanh";
 "Sideways to step through your tabs, up to bring back the last one." = "Vuốt ngang để duyệt qua các tab, vuốt lên để mở lại tab vừa đóng.";
 "Your Spaces come along" = "Mang theo không gian của bạn";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "Đăng nhập bằng tài khoản OpenArc để có ngay các không gian và tab đã ghim từ máy Mac.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Đăng nhập bằng tài khoản OpenArc để có ngay các không gian và tab đã ghim từ máy Mac.";
 "Tabs tidy themselves" = "Tab tự dọn gọn";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Các tab bạn không dùng sẽ chuyển vào kho lưu trữ sau một thời gian và luôn sẵn sàng để mở lại.";
 "Back from anywhere" = "Quay lại từ mọi nơi";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Thẻ";
 "Grid" = "Lưới";
 
-"Annoyances" = "Phần tử gây phiền nhiễu";
+"On-Page Popups and Widgets" = "Phần tử gây phiền nhiễu";
 "App Banners" = "Biểu ngữ ứng dụng";
 "Ask AI First" = "Hỏi AI trước";
 "Cache" = "Bộ nhớ đệm";
@@ -440,3 +440,7 @@
 "Clear" = "Xóa";
 "The page stopped responding. Tap Reload to try again." = "Trang đã ngừng phản hồi. Chạm vào “Tải lại” để thử lại.";
 "This link requires an unsupported app or browser page. Open another web address." = "Liên kết này cần một ứng dụng hoặc trang trình duyệt không được hỗ trợ. Hãy mở địa chỉ web khác.";
+
+"Pin Tab" = "Ghim tab";
+"Unpin Tab" = "Bỏ ghim tab";
+"Pin to Space" = "Ghim vào không gian";

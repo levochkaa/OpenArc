@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "המרחבים והכרטיסיות במכשיר הזה נשארים כאן ואינם מסתנכרנים עוד.";
 "Signing in…" = "מתחבר…";
 "Enter your sync server to sign in." = "הזן את שרת הסנכרון שלך כדי להיכנס.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "היכנס כדי שהמרחבים והכרטיסיות שלך יישארו מסונכרנים עם OpenArc ב-Mac.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "היכנס כדי שהמרחבים והכרטיסיות שלך יישארו מסונכרנים עם OpenArc ב-Mac.";
 "Sync your Spaces" = "סנכרן את המרחבים שלך";
 "Signed in" = "מחובר";
 "or" = "או";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "לא ניתן היה לשמור את הכרטיסיות. נסה שוב.";
 "Tabs could not be loaded. Try again." = "לא ניתן היה לטעון את הכרטיסיות. נסה שוב.";
 "No Spaces Yet" = "עדיין אין מרחבים";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "היכנס כדי לסנכרן מרחבים מה-Mac שלך, או בחר ״מרחב חדש״ דרך הלחצן ״מרחבים״ למעלה.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "היכנס כדי לסנכרן מרחבים מה-Mac שלך, או בחר ״מרחב חדש״ דרך הלחצן ״מרחבים״ למעלה.";
 "Downloads" = "הורדות";
 "Loading Downloads…" = "טוען הורדות…";
 "No Downloads" = "אין הורדות";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "החלק את הסרגל";
 "Sideways to step through your tabs, up to bring back the last one." = "הצידה כדי לעבור בין הכרטיסיות, למעלה כדי להחזיר את האחרונה.";
 "Your Spaces come along" = "המרחבים שלך באים איתך";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "היכנס עם חשבון OpenArc שלך, והמרחבים והכרטיסיות המוצמדות מה-Mac יופיעו כאן.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "היכנס עם חשבון OpenArc שלך, והמרחבים והכרטיסיות המוצמדות מה-Mac יופיעו כאן.";
 "Tabs tidy themselves" = "הכרטיסיות מסתדרות מעצמן";
 "Tabs you leave go to Archive after a while, ready to bring back." = "כרטיסיות שאתה לא חוזר אליהן עוברות לארכיון לאחר זמן מה, ותמיד אפשר להחזיר אותן.";
 "Back from anywhere" = "חזרה מכל מקום";
@@ -374,7 +374,7 @@
 "Tab Cards" = "כרטיסים";
 "Grid" = "רשת";
 
-"Annoyances" = "הפרעות";
+"On-Page Popups and Widgets" = "הפרעות";
 "App Banners" = "באנרים של אפליקציות";
 "Ask AI First" = "שאל קודם את ה-AI";
 "Cache" = "מטמון";
@@ -440,3 +440,7 @@
 "Clear" = "נקה";
 "The page stopped responding. Tap Reload to try again." = "הדף הפסיק להגיב. יש להקיש על \"טען מחדש\" כדי לנסות שוב.";
 "This link requires an unsupported app or browser page. Open another web address." = "הקישור הזה דורש אפליקציה או דף דפדפן שאינם נתמכים. יש לפתוח כתובת אינטרנט אחרת.";
+
+"Pin Tab" = "הצמד כרטיסייה";
+"Unpin Tab" = "בטל את הצמדת הכרטיסייה";
+"Pin to Space" = "הצמד למרחב";

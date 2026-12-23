@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਮੌਜੂਦ ਸਪੇਸ ਅਤੇ ਟੈਬਾਂ ਇੱਥੇ ਹੀ ਰਹਿੰਦੀਆਂ ਹਨ ਅਤੇ ਹੁਣ ਸਿੰਕ ਨਹੀਂ ਹੁੰਦੀਆਂ।";
 "Signing in…" = "ਸਾਈਨ ਇਨ ਹੋ ਰਿਹਾ ਹੈ…";
 "Enter your sync server to sign in." = "ਸਾਈਨ ਇਨ ਕਰਨ ਲਈ ਆਪਣਾ ਸਿੰਕ ਸਰਵਰ ਦਾਖਲ ਕਰੋ।";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "ਆਪਣੀਆਂ ਸਪੇਸ ਅਤੇ ਟੈਬਾਂ ਨੂੰ ਆਪਣੇ Mac ਦੇ OpenArc ਨਾਲ ਮੇਲ ਵਿੱਚ ਰੱਖਣ ਲਈ ਸਾਈਨ ਇਨ ਕਰੋ।";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "ਆਪਣੀਆਂ ਸਪੇਸ ਅਤੇ ਟੈਬਾਂ ਨੂੰ ਆਪਣੇ Mac ਦੇ OpenArc ਨਾਲ ਮੇਲ ਵਿੱਚ ਰੱਖਣ ਲਈ ਸਾਈਨ ਇਨ ਕਰੋ।";
 "Sync your Spaces" = "ਆਪਣੀਆਂ ਸਪੇਸ ਸਿੰਕ ਕਰੋ";
 "Signed in" = "ਸਾਈਨ ਇਨ ਕੀਤਾ ਹੋਇਆ ਹੈ";
 "or" = "ਜਾਂ";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "ਟੈਬਾਂ ਨੂੰ ਸੁਰੱਖਿਅਤ ਨਹੀਂ ਕੀਤਾ ਜਾ ਸਕਿਆ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।";
 "Tabs could not be loaded. Try again." = "ਟੈਬਾਂ ਨੂੰ ਲੋਡ ਨਹੀਂ ਕੀਤਾ ਜਾ ਸਕਿਆ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।";
 "No Spaces Yet" = "ਅਜੇ ਕੋਈ ਸਪੇਸ ਨਹੀਂ";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "ਆਪਣੇ Mac ਤੋਂ ਸਪੇਸ ਸਿੰਕ ਕਰਨ ਲਈ ਸਾਈਨ ਇਨ ਕਰੋ, ਜਾਂ ਉੱਪਰ ਦਿੱਤੇ ਸਪੇਸ ਬਟਨ ਤੋਂ “ਨਵੀਂ ਸਪੇਸ” ਚੁਣੋ।";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "ਆਪਣੇ Mac ਤੋਂ ਸਪੇਸ ਸਿੰਕ ਕਰਨ ਲਈ ਸਾਈਨ ਇਨ ਕਰੋ, ਜਾਂ ਉੱਪਰ ਦਿੱਤੇ ਸਪੇਸ ਬਟਨ ਤੋਂ “ਨਵੀਂ ਸਪੇਸ” ਚੁਣੋ।";
 "Downloads" = "ਡਾਊਨਲੋਡ";
 "Loading Downloads…" = "ਡਾਊਨਲੋਡ ਲੋਡ ਹੋ ਰਹੇ ਹਨ…";
 "No Downloads" = "ਕੋਈ ਡਾਊਨਲੋਡ ਨਹੀਂ";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "ਪੱਟੀ ਨੂੰ ਸਵਾਈਪ ਕਰੋ";
 "Sideways to step through your tabs, up to bring back the last one." = "ਟੈਬਾਂ ਵਿੱਚ ਅੱਗੇ-ਪਿੱਛੇ ਜਾਣ ਲਈ ਪਾਸੇ ਵੱਲ, ਪਿਛਲੀ ਟੈਬ ਵਾਪਸ ਲਿਆਉਣ ਲਈ ਉੱਪਰ ਵੱਲ।";
 "Your Spaces come along" = "ਤੁਹਾਡੀਆਂ ਸਪੇਸ ਵੀ ਨਾਲ ਆਉਂਦੀਆਂ ਹਨ";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "ਆਪਣੇ OpenArc ਖਾਤੇ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ ਅਤੇ ਤੁਹਾਡੇ Mac ਦੀਆਂ ਸਪੇਸ ਅਤੇ ਪਿੰਨ ਕੀਤੀਆਂ ਟੈਬਾਂ ਇੱਥੇ ਆ ਜਾਣਗੀਆਂ।";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "ਆਪਣੇ OpenArc ਖਾਤੇ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ ਅਤੇ ਤੁਹਾਡੇ Mac ਦੀਆਂ ਸਪੇਸ ਅਤੇ ਪਿੰਨ ਕੀਤੀਆਂ ਟੈਬਾਂ ਇੱਥੇ ਆ ਜਾਣਗੀਆਂ।";
 "Tabs tidy themselves" = "ਟੈਬਾਂ ਆਪਣੇ ਆਪ ਸੁਥਰੀਆਂ ਰਹਿੰਦੀਆਂ ਹਨ";
 "Tabs you leave go to Archive after a while, ready to bring back." = "ਛੱਡੀਆਂ ਹੋਈਆਂ ਟੈਬਾਂ ਕੁਝ ਸਮੇਂ ਬਾਅਦ ਆਰਕਾਈਵ ਵਿੱਚ ਚਲੀਆਂ ਜਾਂਦੀਆਂ ਹਨ, ਜਿੱਥੋਂ ਵਾਪਸ ਲਿਆਂਦੀਆਂ ਜਾ ਸਕਦੀਆਂ ਹਨ।";
 "Back from anywhere" = "ਕਿਤੋਂ ਵੀ ਪਿੱਛੇ ਜਾਓ";
@@ -374,7 +374,7 @@
 "Tab Cards" = "ਕਾਰਡ";
 "Grid" = "ਗਰਿੱਡ";
 
-"Annoyances" = "ਪਰੇਸ਼ਾਨ ਕਰਨ ਵਾਲੀਆਂ ਚੀਜ਼ਾਂ";
+"On-Page Popups and Widgets" = "ਪਰੇਸ਼ਾਨ ਕਰਨ ਵਾਲੀਆਂ ਚੀਜ਼ਾਂ";
 "App Banners" = "ਐਪ ਬੈਨਰ";
 "Ask AI First" = "ਪਹਿਲਾਂ AI ਨੂੰ ਪੁੱਛੋ";
 "Cache" = "ਕੈਸ਼ੇ";
@@ -440,3 +440,7 @@
 "Clear" = "ਸਾਫ਼ ਕਰੋ";
 "The page stopped responding. Tap Reload to try again." = "ਪੰਨੇ ਨੇ ਜਵਾਬ ਦੇਣਾ ਬੰਦ ਕਰ ਦਿੱਤਾ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰਨ ਲਈ “ਰੀਲੋਡ ਕਰੋ” ’ਤੇ ਟੈਪ ਕਰੋ।";
 "This link requires an unsupported app or browser page. Open another web address." = "ਇਸ ਲਿੰਕ ਲਈ ਇੱਕ ਅਸਮਰਥਿਤ ਐਪ ਜਾਂ ਬ੍ਰਾਊਜ਼ਰ ਪੰਨਾ ਚਾਹੀਦਾ ਹੈ। ਕੋਈ ਹੋਰ ਵੈੱਬ ਪਤਾ ਖੋਲ੍ਹੋ।";
+
+"Pin Tab" = "ਟੈਬ ਪਿੰਨ ਕਰੋ";
+"Unpin Tab" = "ਟੈਬ ਅਨਪਿੰਨ ਕਰੋ";
+"Pin to Space" = "ਇਸ ਸਪੇਸ ਵਿੱਚ ਪਿੰਨ ਕਰੋ";

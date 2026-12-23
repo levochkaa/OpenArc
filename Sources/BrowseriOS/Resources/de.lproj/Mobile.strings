@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Spaces und Tabs auf diesem Gerät bleiben hier und werden nicht mehr synchronisiert.";
 "Signing in…" = "Anmeldung läuft…";
 "Enter your sync server to sign in." = "Geben Sie Ihren Synchronisierungsserver ein, um sich anzumelden.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "Melden Sie sich an, um Ihre Spaces und Tabs mit OpenArc auf Ihrem Mac synchron zu halten.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Melden Sie sich an, um Ihre Spaces und Tabs mit OpenArc auf Ihrem Mac synchron zu halten.";
 "Sync your Spaces" = "Spaces synchronisieren";
 "Signed in" = "Angemeldet";
 "or" = "oder";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Tabs konnten nicht gespeichert werden. Versuchen Sie es erneut.";
 "Tabs could not be loaded. Try again." = "Tabs konnten nicht geladen werden. Versuchen Sie es erneut.";
 "No Spaces Yet" = "Noch keine Spaces";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "Melden Sie sich an, um Spaces von Ihrem Mac zu synchronisieren, oder wählen Sie oben über die Schaltfläche „Spaces“ die Option „Neuer Space“.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Melden Sie sich an, um Spaces von Ihrem Mac zu synchronisieren, oder wählen Sie oben über die Schaltfläche „Spaces“ die Option „Neuer Space“.";
 "Downloads" = "Downloads";
 "Loading Downloads…" = "Downloads werden geladen…";
 "No Downloads" = "Keine Downloads";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Wischen Sie über die Leiste";
 "Sideways to step through your tabs, up to bring back the last one." = "Seitwärts, um durch Ihre Tabs zu blättern, nach oben, um den letzten zurückzuholen.";
 "Your Spaces come along" = "Ihre Spaces kommen mit";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "Melden Sie sich mit Ihrem OpenArc-Konto an, und die Spaces und angehefteten Tabs Ihres Mac sind hier.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Melden Sie sich mit Ihrem OpenArc-Konto an, und die Spaces und angehefteten Tabs Ihres Mac sind hier.";
 "Tabs tidy themselves" = "Tabs räumen sich von selbst auf";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Tabs, die Sie nicht mehr nutzen, wandern nach einer Weile ins Archiv und lassen sich von dort zurückholen.";
 "Back from anywhere" = "Von überall zurück";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Karten";
 "Grid" = "Raster";
 
-"Annoyances" = "Störende Elemente";
+"On-Page Popups and Widgets" = "Störende Elemente";
 "App Banners" = "App-Banner";
 "Ask AI First" = "Zuerst KI fragen";
 "Cache" = "Cache";
@@ -440,3 +440,7 @@
 "Clear" = "Löschen";
 "The page stopped responding. Tap Reload to try again." = "Die Seite reagiert nicht mehr. Tippe auf „Neu laden“, um es erneut zu versuchen.";
 "This link requires an unsupported app or browser page. Open another web address." = "Dieser Link benötigt eine nicht unterstützte App oder Browserseite. Öffne eine andere Webadresse.";
+
+"Pin Tab" = "Tab anheften";
+"Unpin Tab" = "Tab lösen";
+"Pin to Space" = "An Space anheften";

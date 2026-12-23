@@ -290,7 +290,7 @@ private class OnboardingView(
     private fun tour(): View = context.column {
         val cards = listOf(
             R.string.oa_swipe_the_bar to R.string.oa_sideways_to_step_through_your_tabs_up_to_bring_back_the_last_one,
-            R.string.oa_your_spaces_come_along to R.string.oa_sign_in_with_your_openarc_account_and_your_macs_spaces_and_pinned_tabs_a,
+            R.string.oa_your_spaces_come_along to R.string.oa_sign_in_with_your_openarc_account_and_the_spaces_and_pinned_tabs_from_yo,
             R.string.oa_tabs_tidy_themselves to R.string.oa_tabs_you_leave_go_to_archive_after_a_while_ready_to_bring_back,
             R.string.oa_back_from_anywhere to R.string.oa_swipe_in_from_either_side_of_the_screen_or_press_back,
         )

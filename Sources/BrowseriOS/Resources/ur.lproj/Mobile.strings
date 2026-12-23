@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "اس ڈیوائس پر موجود اسپیسز اور ٹیبز یہیں رہتے ہیں اور اب مطابقت پذیر نہیں ہوتے۔";
 "Signing in…" = "سائن ان ہو رہا ہے…";
 "Enter your sync server to sign in." = "سائن ان کرنے کے لیے اپنا مطابقت پذیری سرور درج کریں۔";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "اپنی اسپیسز اور ٹیبز کو اپنے میک کے OpenArc کے ساتھ مطابقت پذیر رکھنے کے لیے سائن ان کریں۔";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "اپنی اسپیسز اور ٹیبز کو اپنے میک کے OpenArc کے ساتھ مطابقت پذیر رکھنے کے لیے سائن ان کریں۔";
 "Sync your Spaces" = "اپنی اسپیسز مطابقت پذیر کریں";
 "Signed in" = "سائن ان ہے";
 "or" = "یا";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "ٹیبز محفوظ نہیں ہو سکے۔ دوبارہ کوشش کریں۔";
 "Tabs could not be loaded. Try again." = "ٹیبز لوڈ نہیں ہو سکے۔ دوبارہ کوشش کریں۔";
 "No Spaces Yet" = "ابھی تک کوئی اسپیس نہیں";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "اپنے میک کی اسپیسز مطابقت پذیر کرنے کے لیے سائن ان کریں، یا اوپر اسپیسز کے بٹن سے نئی اسپیس منتخب کریں۔";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "اپنے میک کی اسپیسز مطابقت پذیر کرنے کے لیے سائن ان کریں، یا اوپر اسپیسز کے بٹن سے نئی اسپیس منتخب کریں۔";
 "Downloads" = "ڈاؤن لوڈز";
 "Loading Downloads…" = "ڈاؤن لوڈز لوڈ ہو رہے ہیں…";
 "No Downloads" = "کوئی ڈاؤن لوڈ نہیں";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "بار کو سوائپ کریں";
 "Sideways to step through your tabs, up to bring back the last one." = "ٹیبز بدلنے کے لیے دائیں بائیں، اور آخری ٹیب واپس لانے کے لیے اوپر کی طرف۔";
 "Your Spaces come along" = "آپ کی اسپیسز ساتھ آتی ہیں";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "اپنے OpenArc اکاؤنٹ سے سائن ان کریں اور آپ کے میک کی اسپیسز اور پن کردہ ٹیبز یہاں موجود ہوں گے۔";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "اپنے OpenArc اکاؤنٹ سے سائن ان کریں اور آپ کے میک کی اسپیسز اور پن کردہ ٹیبز یہاں موجود ہوں گے۔";
 "Tabs tidy themselves" = "ٹیبز خود بخود سمٹ جاتے ہیں";
 "Tabs you leave go to Archive after a while, ready to bring back." = "جو ٹیبز آپ استعمال نہیں کرتے وہ کچھ دیر بعد آرکائیو میں چلے جاتے ہیں، جہاں سے انہیں واپس لایا جا سکتا ہے۔";
 "Back from anywhere" = "کہیں سے بھی واپس جائیں";
@@ -374,7 +374,7 @@
 "Tab Cards" = "کارڈز";
 "Grid" = "گرڈ";
 
-"Annoyances" = "خلل ڈالنے والی چیزیں";
+"On-Page Popups and Widgets" = "خلل ڈالنے والی چیزیں";
 "App Banners" = "ایپ بینرز";
 "Ask AI First" = "پہلے AI سے پوچھیں";
 "Cache" = "کیش";
@@ -440,3 +440,7 @@
 "Clear" = "صاف کریں";
 "The page stopped responding. Tap Reload to try again." = "صفحے نے جواب دینا بند کر دیا۔ دوبارہ کوشش کرنے کے لیے ”دوبارہ لوڈ کریں“ پر تھپتھپائیں۔";
 "This link requires an unsupported app or browser page. Open another web address." = "اس لنک کے لیے ایسی ایپ یا براؤزر صفحہ درکار ہے جو تعاون یافتہ نہیں۔ کوئی اور ویب پتہ کھولیں۔";
+
+"Pin Tab" = "ٹیب کو پن کریں";
+"Unpin Tab" = "ٹیب سے پن ہٹائیں";
+"Pin to Space" = "اسپیس میں پن کریں";

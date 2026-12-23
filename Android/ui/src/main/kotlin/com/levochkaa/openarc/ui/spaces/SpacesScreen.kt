@@ -113,7 +113,7 @@ class SpacesScreen(base: Context, private val shell: Shell) : Screen(base.withNi
         val title = context.text(TextStyle.TITLE3, context.getString(R.string.oa_no_spaces_yet))
         val hint = context.text(
             TextStyle.SUBHEADLINE,
-            context.getString(R.string.oa_sign_in_to_sync_spaces_from_your_mac_or_choose_new_space_from_the_spaces),
+            context.getString(R.string.oa_sign_in_to_sync_spaces_from_your_computer_or_choose_new_space_from_the_s),
         ) { it.secondaryLabel }
         for ((label, gap) in listOf(title to 12, hint to 6)) {
             label.centered()

@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Przestrzenie i karty na tym urządzeniu pozostają tutaj i nie są już synchronizowane.";
 "Signing in…" = "Logowanie…";
 "Enter your sync server to sign in." = "Wprowadź swój serwer synchronizacji, aby się zalogować.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "Zaloguj się, aby synchronizować przestrzenie i karty z OpenArc na Macu.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Zaloguj się, aby synchronizować przestrzenie i karty z OpenArc na Macu.";
 "Sync your Spaces" = "Synchronizuj swoje przestrzenie";
 "Signed in" = "Zalogowano";
 "or" = "lub";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Nie udało się zapisać kart. Spróbuj ponownie.";
 "Tabs could not be loaded. Try again." = "Nie udało się wczytać kart. Spróbuj ponownie.";
 "No Spaces Yet" = "Nie ma jeszcze żadnych przestrzeni";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "Zaloguj się, aby zsynchronizować przestrzenie z Maca, lub wybierz Nowa przestrzeń za pomocą przycisku Przestrzenie powyżej.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Zaloguj się, aby zsynchronizować przestrzenie z Maca, lub wybierz Nowa przestrzeń za pomocą przycisku Przestrzenie powyżej.";
 "Downloads" = "Pobrane";
 "Loading Downloads…" = "Ładowanie pobranych plików…";
 "No Downloads" = "Brak pobranych plików";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Przesuń palcem po pasku";
 "Sideways to step through your tabs, up to bring back the last one." = "W bok, aby przechodzić między kartami, w górę, aby przywrócić ostatnią.";
 "Your Spaces come along" = "Twoje przestrzenie są z Tobą";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "Zaloguj się na konto OpenArc, a przestrzenie i przypięte karty z Twojego Maca pojawią się tutaj.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Zaloguj się na konto OpenArc, a przestrzenie i przypięte karty z Twojego Maca pojawią się tutaj.";
 "Tabs tidy themselves" = "Karty porządkują się same";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Porzucone karty po pewnym czasie trafiają do archiwum, gotowe do przywrócenia.";
 "Back from anywhere" = "Wróć z dowolnego miejsca";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Stos";
 "Grid" = "Siatka";
 
-"Annoyances" = "Uciążliwości";
+"On-Page Popups and Widgets" = "Uciążliwości";
 "App Banners" = "Banery aplikacji";
 "Ask AI First" = "Najpierw zapytaj AI";
 "Cache" = "Pamięć podręczna";
@@ -440,3 +440,7 @@
 "Clear" = "Wyczyść";
 "The page stopped responding. Tap Reload to try again." = "Strona przestała odpowiadać. Stuknij „Załaduj ponownie”, aby spróbować ponownie.";
 "This link requires an unsupported app or browser page. Open another web address." = "Ten link wymaga nieobsługiwanej aplikacji lub strony przeglądarki. Otwórz inny adres internetowy.";
+
+"Pin Tab" = "Przypnij kartę";
+"Unpin Tab" = "Odepnij kartę";
+"Pin to Space" = "Przypnij do przestrzeni";

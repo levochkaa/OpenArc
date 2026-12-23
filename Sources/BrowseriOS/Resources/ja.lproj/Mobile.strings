@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "このデバイス上のスペースとタブはそのまま残りますが、今後は同期されません。";
 "Signing in…" = "サインイン中…";
 "Enter your sync server to sign in." = "サインインするには、同期サーバーを入力してください。";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "サインインすると、スペースとタブが Mac の OpenArc と同期されます。";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "サインインすると、スペースとタブが Mac の OpenArc と同期されます。";
 "Sync your Spaces" = "スペースを同期";
 "Signed in" = "サインイン済み";
 "or" = "または";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "タブを保存できませんでした。もう一度やり直してください。";
 "Tabs could not be loaded. Try again." = "タブを読み込めませんでした。もう一度試してください。";
 "No Spaces Yet" = "スペースはまだありません";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "サインインして Mac のスペースを同期するか、上の「スペース」ボタンから「新しいスペース」を選択してください。";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "サインインして Mac のスペースを同期するか、上の「スペース」ボタンから「新しいスペース」を選択してください。";
 "Downloads" = "ダウンロード";
 "Loading Downloads…" = "ダウンロードを読み込み中…";
 "No Downloads" = "ダウンロードはありません";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "バーをスワイプ";
 "Sideways to step through your tabs, up to bring back the last one." = "横にスワイプするとタブを順に切り替え、上にスワイプすると直前のタブに戻ります。";
 "Your Spaces come along" = "スペースもここに";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "OpenArc アカウントでサインインすると、Mac のスペースと固定タブがここに表示されます。";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "OpenArc アカウントでサインインすると、Mac のスペースと固定タブがここに表示されます。";
 "Tabs tidy themselves" = "タブは自動的に整理されます";
 "Tabs you leave go to Archive after a while, ready to bring back." = "使わなくなったタブは、しばらくするとアーカイブに移動します。いつでも元に戻せます。";
 "Back from anywhere" = "どこからでも戻れる";
@@ -374,7 +374,7 @@
 "Tab Cards" = "カード";
 "Grid" = "グリッド";
 
-"Annoyances" = "迷惑要素";
+"On-Page Popups and Widgets" = "迷惑要素";
 "App Banners" = "アプリバナー";
 "Ask AI First" = "AI を優先して質問";
 "Cache" = "キャッシュ";
@@ -440,3 +440,7 @@
 "Clear" = "消去";
 "The page stopped responding. Tap Reload to try again." = "ページが応答しなくなりました。もう一度試すには「リロード」をタップしてください。";
 "This link requires an unsupported app or browser page. Open another web address." = "このリンクには、対応していないアプリまたはブラウザページが必要です。別のWebアドレスを開いてください。";
+
+"Pin Tab" = "タブを固定";
+"Unpin Tab" = "タブの固定を解除";
+"Pin to Space" = "スペースに固定";

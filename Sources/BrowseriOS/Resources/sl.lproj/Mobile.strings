@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Prostori in zavihki v tej napravi ostanejo tukaj in se ne sinhronizirajo več.";
 "Signing in…" = "Prijavljanje …";
 "Enter your sync server to sign in." = "Za prijavo vnesite svoj sinhronizacijski strežnik.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "Prijavite se, da bodo vaši prostori in zavihki usklajeni z OpenArc v vašem Macu.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Prijavite se, da bodo vaši prostori in zavihki usklajeni z OpenArc v vašem Macu.";
 "Sync your Spaces" = "Sinhronizirajte svoje prostore";
 "Signed in" = "Prijavljeni";
 "or" = "ali";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Zavihkov ni bilo mogoče shraniti. Poskusite znova.";
 "Tabs could not be loaded. Try again." = "Zavihkov ni bilo mogoče naložiti. Poskusite znova.";
 "No Spaces Yet" = "Ni še prostorov";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "Prijavite se, če želite sinhronizirati prostore iz svojega Maca, ali izberite Nov prostor z gumbom Prostori zgoraj.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Prijavite se, če želite sinhronizirati prostore iz svojega Maca, ali izberite Nov prostor z gumbom Prostori zgoraj.";
 "Downloads" = "Prenosi";
 "Loading Downloads…" = "Nalaganje prenosov …";
 "No Downloads" = "Ni prenosov";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Povlecite po vrstici";
 "Sideways to step through your tabs, up to bring back the last one." = "Vstran za premikanje med zavihki, navzgor za vrnitev zadnjega.";
 "Your Spaces come along" = "Vaši prostori gredo z vami";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "Prijavite se s svojim računom OpenArc in tukaj boste imeli prostore in pripete zavihke iz svojega Maca.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Prijavite se s svojim računom OpenArc in tukaj boste imeli prostore in pripete zavihke iz svojega Maca.";
 "Tabs tidy themselves" = "Zavihki se pospravijo sami";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Zavihki, ki jih pustite, gredo čez nekaj časa v arhiv, od koder jih lahko vrnete.";
 "Back from anywhere" = "Nazaj od koder koli";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Plačilne kartice";
 "Grid" = "Mreža";
 
-"Annoyances" = "Moteči elementi";
+"On-Page Popups and Widgets" = "Moteči elementi";
 "App Banners" = "Pasice aplikacij";
 "Ask AI First" = "Najprej vprašaj AI";
 "Cache" = "Predpomnilnik";
@@ -440,3 +440,7 @@
 "Clear" = "Počisti";
 "The page stopped responding. Tap Reload to try again." = "Stran se ne odziva več. Tapnite »Ponovno naloži« in poskusite znova.";
 "This link requires an unsupported app or browser page. Open another web address." = "Ta povezava zahteva nepodprto aplikacijo ali stran brskalnika. Odprite drug spletni naslov.";
+
+"Pin Tab" = "Pripni zavihek";
+"Unpin Tab" = "Odpni zavihek";
+"Pin to Space" = "Pripni v prostor";

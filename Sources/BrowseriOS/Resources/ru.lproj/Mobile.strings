@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Пространства и вкладки на этом устройстве останутся, но больше не синхронизируются.";
 "Signing in…" = "Выполняется вход…";
 "Enter your sync server to sign in." = "Укажите сервер синхронизации, чтобы войти.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "Войдите, чтобы синхронизировать пространства и вкладки с OpenArc на Mac.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Войдите, чтобы синхронизировать пространства и вкладки с OpenArc на компьютере.";
 "Sync your Spaces" = "Синхронизация пространств";
 "Signed in" = "Вход выполнен";
 "or" = "или";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Не удалось сохранить вкладки. Попробуйте ещё раз.";
 "Tabs could not be loaded. Try again." = "Не удалось загрузить вкладки. Попробуйте ещё раз.";
 "No Spaces Yet" = "Пока нет пространств";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "Войдите, чтобы синхронизировать пространства с вашего Mac, или нажмите кнопку «Пространства» выше и выберите «Новое пространство».";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Войдите, чтобы синхронизировать пространства с вашего компьютера, или нажмите кнопку «Пространства» выше и выберите «Новое пространство».";
 "Downloads" = "Загрузки";
 "Loading Downloads…" = "Получаем список загрузок…";
 "No Downloads" = "Нет загрузок";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Проведите по панели";
 "Sideways to step through your tabs, up to bring back the last one." = "В сторону — чтобы переключать вкладки, вверх — чтобы вернуть последнюю.";
 "Your Spaces come along" = "Ваши пространства всегда с вами";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "Войдите в аккаунт OpenArc, и здесь появятся пространства и закреплённые вкладки с вашего Mac.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Войдите в аккаунт OpenArc, и здесь появятся пространства и закреплённые вкладки с вашего компьютера.";
 "Tabs tidy themselves" = "Вкладки сами приводят себя в порядок";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Оставленные вкладки через некоторое время уходят в архив, откуда их можно вернуть.";
 "Back from anywhere" = "Назад из любого места";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Карточки";
 "Grid" = "Сетка";
 
-"Annoyances" = "Раздражающие элементы";
+"On-Page Popups and Widgets" = "Навязчивые окна и виджеты";
 "App Banners" = "Баннеры приложений";
 "Ask AI First" = "Сначала спрашивать ИИ";
 "Cache" = "Кэш";
@@ -441,3 +441,14 @@
 "Clear" = "Очистить";
 "The page stopped responding. Tap Reload to try again." = "Страница перестала отвечать. Нажмите «Перезагрузить», чтобы попробовать ещё раз.";
 "This link requires an unsupported app or browser page. Open another web address." = "Для этой ссылки нужно неподдерживаемое приложение или страница браузера. Откройте другой веб-адрес.";
+
+"Pin Tab" = "Закрепить вкладку";
+"Unpin Tab" = "Открепить вкладку";
+"Pin to Space" = "Закрепить в пространстве";
+"Tabs Closed" = "Вкладки закрыты";
+"Sign in to pin pages to your Spaces." = "Войдите, чтобы закреплять страницы в пространствах.";
+"Turn on sync to pin pages to your Spaces." = "Включите синхронизацию, чтобы закреплять страницы в пространствах.";
+"Create a Space to pin pages to." = "Создайте пространство, чтобы закреплять в нём страницы.";
+"Unpin from Space" = "Открепить от пространства";
+"OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc не хранит пароли. Они лежат в менеджере паролей этого устройства.";
+"Signs you out of websites." = "Вы выйдете из аккаунтов на сайтах.";

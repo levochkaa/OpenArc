@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Ruang dan tab pada peranti ini kekal di sini dan tidak lagi disegerakkan.";
 "Signing in…" = "Sedang log masuk…";
 "Enter your sync server to sign in." = "Masukkan pelayan penyegerakan anda untuk log masuk.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "Log masuk untuk memastikan Ruang dan tab anda selaras dengan OpenArc pada Mac anda.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Log masuk untuk memastikan Ruang dan tab anda selaras dengan OpenArc pada Mac anda.";
 "Sync your Spaces" = "Segerakkan Ruang anda";
 "Signed in" = "Telah log masuk";
 "or" = "atau";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Tab tidak dapat disimpan. Cuba lagi.";
 "Tabs could not be loaded. Try again." = "Tab tidak dapat dimuatkan. Cuba lagi.";
 "No Spaces Yet" = "Belum Ada Ruang";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "Log masuk untuk menyegerakkan Ruang daripada Mac anda, atau pilih Ruang Baharu daripada butang Ruang di atas.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Log masuk untuk menyegerakkan Ruang daripada Mac anda, atau pilih Ruang Baharu daripada butang Ruang di atas.";
 "Downloads" = "Muat turun";
 "Loading Downloads…" = "Memuatkan Muat Turun…";
 "No Downloads" = "Tiada Muat Turun";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Leret bar";
 "Sideways to step through your tabs, up to bring back the last one." = "Ke sisi untuk beralih antara tab anda, ke atas untuk mengembalikan tab terakhir.";
 "Your Spaces come along" = "Ruang anda turut serta";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "Log masuk dengan akaun OpenArc anda, dan Ruang serta tab yang disematkan daripada Mac anda akan ada di sini.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Log masuk dengan akaun OpenArc anda, dan Ruang serta tab yang disematkan daripada Mac anda akan ada di sini.";
 "Tabs tidy themselves" = "Tab mengemas sendiri";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Tab yang anda tinggalkan dialihkan ke Arkib selepas beberapa ketika, sedia untuk dibuka semula.";
 "Back from anywhere" = "Kembali dari mana-mana";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Kad";
 "Grid" = "Grid";
 
-"Annoyances" = "Gangguan";
+"On-Page Popups and Widgets" = "Gangguan";
 "App Banners" = "Sepanduk Apl";
 "Ask AI First" = "Tanya AI Dahulu";
 "Cache" = "Cache";
@@ -440,3 +440,7 @@
 "Clear" = "Kosongkan";
 "The page stopped responding. Tap Reload to try again." = "Halaman berhenti bertindak balas. Ketik “Muat semula” untuk mencuba lagi.";
 "This link requires an unsupported app or browser page. Open another web address." = "Pautan ini memerlukan aplikasi atau halaman pelayar yang tidak disokong. Buka alamat web lain.";
+
+"Pin Tab" = "Semat Tab";
+"Unpin Tab" = "Nyahsemat Tab";
+"Pin to Space" = "Semat pada Ruang";

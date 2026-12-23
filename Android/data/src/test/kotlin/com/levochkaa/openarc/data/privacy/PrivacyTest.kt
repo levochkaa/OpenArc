@@ -48,6 +48,8 @@ class PrivacyTest {
             override fun dispatch(request: RecordedRequest) = answer(request.url.encodedPath.drop(1))
         }
         server.start()
+        // The one extra list that is on from the start has a test of its own.
+        settings.preferences.edit { putBoolean(ExtraList.ANNOYANCES.settingKey, false) }
     }
 
     @After
@@ -80,6 +82,15 @@ class PrivacyTest {
         assertNull(privacy.state.value.updatedAt)
         assertTrue(engine.isHttpsOnly == true && engine.blocksPopups == true)
         assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun `the list against popups on pages is on until the person turns it off`() {
+        settings.preferences.edit { remove(ExtraList.ANNOYANCES.settingKey) }
+        val privacy = privacy()
+        assertEquals(setOf(ExtraList.ANNOYANCES), privacy.state.value.extras)
+        privacy.setExtra(ExtraList.ANNOYANCES, false)
+        assertTrue(privacy().state.value.extras.isEmpty())
     }
 
     @Test

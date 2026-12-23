@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Οι χώροι και οι καρτέλες σε αυτήν τη συσκευή παραμένουν εδώ και δεν συγχρονίζονται πλέον.";
 "Signing in…" = "Σύνδεση…";
 "Enter your sync server to sign in." = "Εισαγάγετε τον διακομιστή συγχρονισμού για να συνδεθείτε.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "Συνδεθείτε για να διατηρείτε τους χώρους και τις καρτέλες σας συγχρονισμένα με το OpenArc στο Mac σας.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Συνδεθείτε για να διατηρείτε τους χώρους και τις καρτέλες σας συγχρονισμένα με το OpenArc στο Mac σας.";
 "Sync your Spaces" = "Συγχρονίστε τους χώρους σας";
 "Signed in" = "Έχετε συνδεθεί";
 "or" = "ή";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Δεν ήταν δυνατή η αποθήκευση των καρτελών. Δοκιμάστε ξανά.";
 "Tabs could not be loaded. Try again." = "Δεν ήταν δυνατή η φόρτωση των καρτελών. Δοκιμάστε ξανά.";
 "No Spaces Yet" = "Δεν υπάρχουν χώροι ακόμα";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "Συνδεθείτε για να συγχρονίσετε τους χώρους από το Mac σας ή επιλέξτε «Νέος χώρος» από το κουμπί χώρων παραπάνω.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Συνδεθείτε για να συγχρονίσετε τους χώρους από το Mac σας ή επιλέξτε «Νέος χώρος» από το κουμπί χώρων παραπάνω.";
 "Downloads" = "Λήψεις";
 "Loading Downloads…" = "Φόρτωση λήψεων…";
 "No Downloads" = "Δεν υπάρχουν λήψεις";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Σύρετε τη γραμμή";
 "Sideways to step through your tabs, up to bring back the last one." = "Στο πλάι για να περάσετε από καρτέλα σε καρτέλα, προς τα επάνω για να επαναφέρετε την τελευταία.";
 "Your Spaces come along" = "Οι χώροι σας έρχονται μαζί σας";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "Συνδεθείτε με τον λογαριασμό σας OpenArc και οι χώροι και οι καρφιτσωμένες καρτέλες του Mac σας θα είναι εδώ.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Συνδεθείτε με τον λογαριασμό σας OpenArc και οι χώροι και οι καρφιτσωμένες καρτέλες του Mac σας θα είναι εδώ.";
 "Tabs tidy themselves" = "Οι καρτέλες τακτοποιούνται μόνες τους";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Οι καρτέλες που αφήνετε μεταφέρονται μετά από λίγο στην αρχειοθήκη, έτοιμες να τις επαναφέρετε.";
 "Back from anywhere" = "Πίσω από οπουδήποτε";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Κάρτες";
 "Grid" = "Πλέγμα";
 
-"Annoyances" = "Ενοχλητικά στοιχεία";
+"On-Page Popups and Widgets" = "Ενοχλητικά στοιχεία";
 "App Banners" = "Banner εφαρμογών";
 "Ask AI First" = "Πρώτα ερώτηση στο AI";
 "Cache" = "Προσωρινή μνήμη";
@@ -440,3 +440,7 @@
 "Clear" = "Εκκαθάριση";
 "The page stopped responding. Tap Reload to try again." = "Η σελίδα σταμάτησε να αποκρίνεται. Πατήστε «Επαναφόρτωση» για να δοκιμάσετε ξανά.";
 "This link requires an unsupported app or browser page. Open another web address." = "Αυτός ο σύνδεσμος απαιτεί εφαρμογή ή σελίδα προγράμματος περιήγησης που δεν υποστηρίζεται. Ανοίξτε άλλη διεύθυνση ιστού.";
+
+"Pin Tab" = "Καρφίτσωμα καρτέλας";
+"Unpin Tab" = "Ξεκαρφίτσωμα καρτέλας";
+"Pin to Space" = "Καρφίτσωμα στον χώρο";

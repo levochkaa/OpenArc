@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Bu cihazdaki Alanlar ve sekmeler burada kalır ve artık senkronize edilmez.";
 "Signing in…" = "Oturum açılıyor…";
 "Enter your sync server to sign in." = "Oturum açmak için senkronizasyon sunucunuzu girin.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "Alanlarınızı ve sekmelerinizi Mac'inizdeki OpenArc ile senkronize tutmak için oturum açın.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Alanlarınızı ve sekmelerinizi Mac'inizdeki OpenArc ile senkronize tutmak için oturum açın.";
 "Sync your Spaces" = "Alanlarınızı senkronize edin";
 "Signed in" = "Oturum açıldı";
 "or" = "veya";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Sekmeler kaydedilemedi. Tekrar deneyin.";
 "Tabs could not be loaded. Try again." = "Sekmeler yüklenemedi. Tekrar deneyin.";
 "No Spaces Yet" = "Henüz Alan Yok";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "Mac'inizdeki Alanları senkronize etmek için oturum açın veya yukarıdaki Alanlar düğmesinden Yeni Alan'ı seçin.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Mac'inizdeki Alanları senkronize etmek için oturum açın veya yukarıdaki Alanlar düğmesinden Yeni Alan'ı seçin.";
 "Downloads" = "İndirilenler";
 "Loading Downloads…" = "İndirilenler Yükleniyor…";
 "No Downloads" = "İndirme Yok";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Çubuğu kaydırın";
 "Sideways to step through your tabs, up to bring back the last one." = "Sekmeleriniz arasında gezinmek için yana, son sekmeyi geri getirmek için yukarı.";
 "Your Spaces come along" = "Alanlarınız da sizinle gelir";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "OpenArc hesabınızla oturum açın; Mac'inizdeki Alanlar ve sabitlenmiş sekmeler burada olsun.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "OpenArc hesabınızla oturum açın; Mac'inizdeki Alanlar ve sabitlenmiş sekmeler burada olsun.";
 "Tabs tidy themselves" = "Sekmeler kendiliğinden toparlanır";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Kullanmadığınız sekmeler bir süre sonra Arşiv'e gider; istediğinizde geri getirebilirsiniz.";
 "Back from anywhere" = "Her yerden geri dönün";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Kartlar";
 "Grid" = "Izgara";
 
-"Annoyances" = "Rahatsız Edici Öğeler";
+"On-Page Popups and Widgets" = "Rahatsız Edici Öğeler";
 "App Banners" = "Uygulama Bannerları";
 "Ask AI First" = "Önce Yapay Zekaya Sor";
 "Cache" = "Önbellek";
@@ -440,3 +440,7 @@
 "Clear" = "Temizle";
 "The page stopped responding. Tap Reload to try again." = "Sayfa yanıt vermeyi bıraktı. Yeniden denemek için “Yeniden yükle” seçeneğine dokunun.";
 "This link requires an unsupported app or browser page. Open another web address." = "Bu bağlantı, desteklenmeyen bir uygulama veya tarayıcı sayfası gerektiriyor. Başka bir web adresi açın.";
+
+"Pin Tab" = "Sekmeyi Sabitle";
+"Unpin Tab" = "Sekmenin Sabitlemesini Kaldır";
+"Pin to Space" = "Şu Alana Sabitle";

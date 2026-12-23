@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "พื้นที่และแท็บบนอุปกรณ์นี้จะยังคงอยู่ที่นี่และไม่ซิงค์อีกต่อไป";
 "Signing in…" = "กำลังลงชื่อเข้าใช้…";
 "Enter your sync server to sign in." = "ป้อนเซิร์ฟเวอร์การซิงค์ของคุณเพื่อลงชื่อเข้าใช้";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "ลงชื่อเข้าใช้เพื่อให้พื้นที่และแท็บของคุณตรงกับ OpenArc บน Mac";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "ลงชื่อเข้าใช้เพื่อให้พื้นที่และแท็บของคุณตรงกับ OpenArc บน Mac";
 "Sync your Spaces" = "ซิงค์พื้นที่ของคุณ";
 "Signed in" = "ลงชื่อเข้าใช้แล้ว";
 "or" = "หรือ";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "บันทึกแท็บไม่ได้ ลองอีกครั้ง";
 "Tabs could not be loaded. Try again." = "โหลดแท็บไม่ได้ ลองอีกครั้ง";
 "No Spaces Yet" = "ยังไม่มีพื้นที่";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "ลงชื่อเข้าใช้เพื่อซิงค์พื้นที่จาก Mac ของคุณ หรือเลือกพื้นที่ใหม่จากปุ่มพื้นที่ด้านบน";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "ลงชื่อเข้าใช้เพื่อซิงค์พื้นที่จาก Mac ของคุณ หรือเลือกพื้นที่ใหม่จากปุ่มพื้นที่ด้านบน";
 "Downloads" = "ดาวน์โหลด";
 "Loading Downloads…" = "กำลังโหลดรายการดาวน์โหลด…";
 "No Downloads" = "ไม่มีการดาวน์โหลด";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "ปัดแถบ";
 "Sideways to step through your tabs, up to bring back the last one." = "ปัดไปด้านข้างเพื่อเลื่อนดูแท็บ ปัดขึ้นเพื่อนำแท็บล่าสุดกลับมา";
 "Your Spaces come along" = "พื้นที่ของคุณตามมาด้วย";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "ลงชื่อเข้าใช้ด้วยบัญชี OpenArc แล้วพื้นที่และแท็บที่ปักหมุดจาก Mac ของคุณจะอยู่ที่นี่";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "ลงชื่อเข้าใช้ด้วยบัญชี OpenArc แล้วพื้นที่และแท็บที่ปักหมุดจาก Mac ของคุณจะอยู่ที่นี่";
 "Tabs tidy themselves" = "แท็บจัดระเบียบตัวเอง";
 "Tabs you leave go to Archive after a while, ready to bring back." = "แท็บที่คุณไม่ได้ใช้จะย้ายไปที่เก็บถาวรหลังจากผ่านไประยะหนึ่ง และพร้อมให้นำกลับมา";
 "Back from anywhere" = "ย้อนกลับได้จากทุกที่";
@@ -374,7 +374,7 @@
 "Tab Cards" = "การ์ด";
 "Grid" = "ตาราง";
 
-"Annoyances" = "สิ่งรบกวน";
+"On-Page Popups and Widgets" = "สิ่งรบกวน";
 "App Banners" = "แบนเนอร์แอป";
 "Ask AI First" = "ถาม AI ก่อน";
 "Cache" = "แคช";
@@ -440,3 +440,7 @@
 "Clear" = "ล้าง";
 "The page stopped responding. Tap Reload to try again." = "หน้าเว็บหยุดตอบสนอง แตะ “โหลดซ้ำ” เพื่อลองอีกครั้ง";
 "This link requires an unsupported app or browser page. Open another web address." = "ลิงก์นี้ต้องใช้แอปหรือหน้าเบราว์เซอร์ที่ไม่รองรับ เปิดที่อยู่เว็บอื่น";
+
+"Pin Tab" = "ปักหมุดแท็บ";
+"Unpin Tab" = "เลิกปักหมุดแท็บ";
+"Pin to Space" = "ปักหมุดไว้ในพื้นที่";

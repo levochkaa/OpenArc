@@ -81,7 +81,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Spaces and tabs on this device stay here and no longer sync.";
 "Signing in…" = "Signing in…";
 "Enter your sync server to sign in." = "Enter your sync server to sign in.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "Sign in to keep your Spaces and tabs in step with OpenArc on your Mac.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Sign in to keep your Spaces and tabs in step with OpenArc on your computer.";
 "Sync your Spaces" = "Sync your Spaces";
 "Signed in" = "Signed in";
 "or" = "or";
@@ -147,7 +147,7 @@
 "Tabs could not be saved. Try again." = "Tabs could not be saved. Try again.";
 "Tabs could not be loaded. Try again." = "Tabs could not be loaded. Try again.";
 "No Spaces Yet" = "No Spaces Yet";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above.";
 "Downloads" = "Downloads";
 "Loading Downloads…" = "Loading Downloads…";
 "No Downloads" = "No Downloads";
@@ -345,7 +345,7 @@
 "Swipe the bar" = "Swipe the bar";
 "Sideways to step through your tabs, up to bring back the last one." = "Sideways to step through your tabs, up to bring back the last one.";
 "Your Spaces come along" = "Your Spaces come along";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here.";
 "Tabs tidy themselves" = "Tabs tidy themselves";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Tabs you leave go to Archive after a while, ready to bring back.";
 "Back from anywhere" = "Back from anywhere";
@@ -383,7 +383,7 @@
 "Tab Cards" = "Cards";
 "Grid" = "Grid";
 
-"Annoyances" = "Annoyances";
+"On-Page Popups and Widgets" = "On-Page Popups and Widgets";
 "App Banners" = "App Banners";
 "Ask AI First" = "Ask AI First";
 "Cache" = "Cache";
@@ -450,3 +450,14 @@
 "Clear" = "Clear";
 "The page stopped responding. Tap Reload to try again." = "The page stopped responding. Tap Reload to try again.";
 "This link requires an unsupported app or browser page. Open another web address." = "This link requires an unsupported app or browser page. Open another web address.";
+
+"Pin Tab" = "Pin Tab";
+"Unpin Tab" = "Unpin Tab";
+"Pin to Space" = "Pin to Space";
+"Tabs Closed" = "Tabs Closed";
+"Sign in to pin pages to your Spaces." = "Sign in to pin pages to your Spaces.";
+"Turn on sync to pin pages to your Spaces." = "Turn on sync to pin pages to your Spaces.";
+"Create a Space to pin pages to." = "Create a Space to pin pages to.";
+"Unpin from Space" = "Unpin from Space";
+"OpenArc doesn’t store passwords. The password manager on this device keeps them." = "OpenArc doesn’t store passwords. The password manager on this device keeps them.";
+"Signs you out of websites." = "Signs you out of websites.";

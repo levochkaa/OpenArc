@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "આ ઉપકરણ પરની સ્પેસ અને ટૅબ અહીં જ રહે છે અને હવે સિંક થશે નહીં.";
 "Signing in…" = "સાઇન ઇન કરી રહ્યાં છીએ…";
 "Enter your sync server to sign in." = "સાઇન ઇન કરવા માટે તમારું સિંક સર્વર દાખલ કરો.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "તમારી સ્પેસ અને ટૅબને તમારા Mac પરના OpenArc સાથે એકસરખાં રાખવા માટે સાઇન ઇન કરો.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "તમારી સ્પેસ અને ટૅબને તમારા Mac પરના OpenArc સાથે એકસરખાં રાખવા માટે સાઇન ઇન કરો.";
 "Sync your Spaces" = "તમારી સ્પેસ સિંક કરો";
 "Signed in" = "સાઇન ઇન કર્યું";
 "or" = "અથવા";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "ટૅબ સાચવી શકાયા નથી. ફરી પ્રયાસ કરો.";
 "Tabs could not be loaded. Try again." = "ટૅબ લોડ કરી શકાયા નથી. ફરી પ્રયાસ કરો.";
 "No Spaces Yet" = "હજી સુધી કોઈ સ્પેસ નથી";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "તમારા Mac ની સ્પેસ સિંક કરવા માટે સાઇન ઇન કરો, અથવા ઉપરના સ્પેસ બટનમાંથી “નવી સ્પેસ” પસંદ કરો.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "તમારા Mac ની સ્પેસ સિંક કરવા માટે સાઇન ઇન કરો, અથવા ઉપરના સ્પેસ બટનમાંથી “નવી સ્પેસ” પસંદ કરો.";
 "Downloads" = "ડાઉનલોડ";
 "Loading Downloads…" = "ડાઉનલોડ લોડ કરી રહ્યાં છીએ…";
 "No Downloads" = "કોઈ ડાઉનલોડ નથી";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "બારને સ્વાઇપ કરો";
 "Sideways to step through your tabs, up to bring back the last one." = "એક પછી એક ટૅબ પર જવા માટે બાજુ પર, છેલ્લું બંધ કરેલું પાછું લાવવા માટે ઉપર.";
 "Your Spaces come along" = "તમારી સ્પેસ સાથે આવે છે";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "તમારા OpenArc એકાઉન્ટ વડે સાઇન ઇન કરો અને તમારા Mac ની સ્પેસ અને પિન કરેલા ટૅબ અહીં મળશે.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "તમારા OpenArc એકાઉન્ટ વડે સાઇન ઇન કરો અને તમારા Mac ની સ્પેસ અને પિન કરેલા ટૅબ અહીં મળશે.";
 "Tabs tidy themselves" = "ટૅબ પોતે જ વ્યવસ્થિત થાય છે";
 "Tabs you leave go to Archive after a while, ready to bring back." = "તમે છોડી દીધેલા ટૅબ થોડા સમય પછી આર્કાઇવમાં જાય છે અને ગમે ત્યારે પાછા લાવી શકાય છે.";
 "Back from anywhere" = "ગમે ત્યાંથી પાછા જાઓ";
@@ -374,7 +374,7 @@
 "Tab Cards" = "કાર્ડ";
 "Grid" = "ગ્રિડ";
 
-"Annoyances" = "ત્રાસદાયક ઘટકો";
+"On-Page Popups and Widgets" = "ત્રાસદાયક ઘટકો";
 "App Banners" = "ઍપ બેનર";
 "Ask AI First" = "પહેલા AI ને પૂછો";
 "Cache" = "કૅશ";
@@ -440,3 +440,7 @@
 "Clear" = "સાફ કરો";
 "The page stopped responding. Tap Reload to try again." = "પૃષ્ઠે પ્રતિસાદ આપવાનું બંધ કર્યું. ફરી પ્રયાસ કરવા માટે “ફરીથી લોડ કરો” પર ટૅપ કરો.";
 "This link requires an unsupported app or browser page. Open another web address." = "આ લિંકને અસમર્થિત ઍપ અથવા બ્રાઉઝર પૃષ્ઠની જરૂર છે. બીજું વેબ સરનામું ખોલો.";
+
+"Pin Tab" = "ટૅબ પિન કરો";
+"Unpin Tab" = "ટૅબને અનપિન કરો";
+"Pin to Space" = "આ સ્પેસમાં પિન કરો";

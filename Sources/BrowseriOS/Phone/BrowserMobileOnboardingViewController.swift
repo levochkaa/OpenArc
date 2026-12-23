@@ -309,7 +309,7 @@ final class BrowserMobileOnboardingViewController: UIViewController {
             ),
             (
                 String(mobile: "Your Spaces come along"),
-                String(mobile: "Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here."),
+                String(mobile: "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here."),
             ),
             (
                 String(mobile: "Tabs tidy themselves"),

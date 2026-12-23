@@ -455,7 +455,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
                 empty
                     .secondaryText =
                     String(
-                        mobile: "Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above.",
+                        mobile: "Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above.",
                     )
                 setBrowserEmptyList(empty)
             } else {

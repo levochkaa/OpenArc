@@ -50,6 +50,9 @@ enum class ExtraList(val key: String, val author: String, internal val url: Stri
     /** The switch whose exceptions the list follows on a site. */
     val kind: Kind get() = if (this == TRACKING) Kind.TRACKERS else Kind.ADS
 
+    /** Whether it is on until the person decides. */
+    internal val isDefault get() = this == ANNOYANCES
+
     internal val settingKey get() = "BrowserMobileSettings.filter.$key"
     internal val dateKey get() = "openarc.mobile.2.$key"
 
@@ -66,7 +69,8 @@ enum class ExtraList(val key: String, val author: String, internal val url: Stri
 
 private const val GITHUB = "https://raw.githubusercontent.com/"
 private const val UASSETS = GITHUB + "uBlockOrigin/uAssets/master/filters/"
-private const val ADGUARD = "https://filters.adtidy.org/extension/ublock/filters/"
+/** AdGuard's own copy on GitHub. Its list server refuses networks that ask a few times in a row. */
+private const val ADGUARD = GITHUB + "AdguardTeam/FiltersRegistry/master/platforms/extension/ublock/filters/"
 
 internal val Kind.key: String
     get() = when (this) {

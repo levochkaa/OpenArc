@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Prostory a karty v tomto zařízení zde zůstanou a již se nesynchronizují.";
 "Signing in…" = "Přihlašování…";
 "Enter your sync server to sign in." = "Chcete-li se přihlásit, zadejte svůj synchronizační server.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "Přihlaste se, abyste měli své prostory a karty synchronizované s OpenArc na Macu.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Přihlaste se, abyste měli své prostory a karty synchronizované s OpenArc na Macu.";
 "Sync your Spaces" = "Synchronizace prostorů";
 "Signed in" = "Přihlášeno";
 "or" = "nebo";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Karty nelze uložit. Zkuste to znovu.";
 "Tabs could not be loaded. Try again." = "Karty nelze načíst. Zkuste to znovu.";
 "No Spaces Yet" = "Zatím žádné prostory";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "Chcete-li synchronizovat prostory ze svého Macu, přihlaste se, nebo vyberte Nový prostor pomocí tlačítka Prostory nahoře.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Chcete-li synchronizovat prostory ze svého Macu, přihlaste se, nebo vyberte Nový prostor pomocí tlačítka Prostory nahoře.";
 "Downloads" = "Stahování";
 "Loading Downloads…" = "Načítání stažených souborů…";
 "No Downloads" = "Žádné stažené soubory";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Přejeďte po liště";
 "Sideways to step through your tabs, up to bring back the last one." = "Do strany procházíte karty, nahoru vrátíte poslední zavřenou.";
 "Your Spaces come along" = "Vaše prostory jdou s vámi";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "Přihlaste se ke svému účtu OpenArc a budete zde mít prostory a připnuté karty ze svého Macu.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Přihlaste se ke svému účtu OpenArc a budete zde mít prostory a připnuté karty ze svého Macu.";
 "Tabs tidy themselves" = "Karty se uklízejí samy";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Karty, které opustíte, se po chvíli přesunou do archivu, kde je můžete vrátit.";
 "Back from anywhere" = "Zpátky odkudkoliv";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Platební karty";
 "Grid" = "Mřížka";
 
-"Annoyances" = "Rušivé prvky";
+"On-Page Popups and Widgets" = "Rušivé prvky";
 "App Banners" = "Bannery aplikací";
 "Ask AI First" = "Nejprve se zeptat AI";
 "Cache" = "Mezipaměť";
@@ -440,3 +440,7 @@
 "Clear" = "Vymazat";
 "The page stopped responding. Tap Reload to try again." = "Stránka přestala reagovat. Klepněte na „Znovu načíst“ a zkuste to znovu.";
 "This link requires an unsupported app or browser page. Open another web address." = "Tento odkaz vyžaduje nepodporovanou aplikaci nebo stránku prohlížeče. Otevřete jinou webovou adresu.";
+
+"Pin Tab" = "Připnout kartu";
+"Unpin Tab" = "Odepnout kartu";
+"Pin to Space" = "Připnout do prostoru";

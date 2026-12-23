@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "ಈ ಸಾಧನದಲ್ಲಿರುವ ಸ್ಪೇಸ್‌ಗಳು ಮತ್ತು ಟ್ಯಾಬ್‌ಗಳು ಇಲ್ಲಿಯೇ ಇರುತ್ತವೆ ಮತ್ತು ಇನ್ನು ಮುಂದೆ ಸಿಂಕ್ ಆಗುವುದಿಲ್ಲ.";
 "Signing in…" = "ಸೈನ್ ಇನ್ ಮಾಡಲಾಗುತ್ತಿದೆ…";
 "Enter your sync server to sign in." = "ಸೈನ್ ಇನ್ ಮಾಡಲು ನಿಮ್ಮ ಸಿಂಕ್ ಸರ್ವರ್ ಅನ್ನು ನಮೂದಿಸಿ.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "ನಿಮ್ಮ ಸ್ಪೇಸ್‌ಗಳು ಮತ್ತು ಟ್ಯಾಬ್‌ಗಳನ್ನು ನಿಮ್ಮ Mac ನಲ್ಲಿರುವ OpenArc ನೊಂದಿಗೆ ಸಿಂಕ್‌ನಲ್ಲಿ ಇರಿಸಲು ಸೈನ್ ಇನ್ ಮಾಡಿ.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "ನಿಮ್ಮ ಸ್ಪೇಸ್‌ಗಳು ಮತ್ತು ಟ್ಯಾಬ್‌ಗಳನ್ನು ನಿಮ್ಮ Mac ನಲ್ಲಿರುವ OpenArc ನೊಂದಿಗೆ ಸಿಂಕ್‌ನಲ್ಲಿ ಇರಿಸಲು ಸೈನ್ ಇನ್ ಮಾಡಿ.";
 "Sync your Spaces" = "ನಿಮ್ಮ ಸ್ಪೇಸ್‌ಗಳನ್ನು ಸಿಂಕ್ ಮಾಡಿ";
 "Signed in" = "ಸೈನ್ ಇನ್ ಮಾಡಲಾಗಿದೆ";
 "or" = "ಅಥವಾ";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "ಟ್ಯಾಬ್‌ಗಳನ್ನು ಉಳಿಸಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.";
 "Tabs could not be loaded. Try again." = "ಟ್ಯಾಬ್‌ಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.";
 "No Spaces Yet" = "ಇನ್ನೂ ಯಾವುದೇ ಸ್ಪೇಸ್‌ಗಳಿಲ್ಲ";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "ನಿಮ್ಮ Mac ನಿಂದ ಸ್ಪೇಸ್‌ಗಳನ್ನು ಸಿಂಕ್ ಮಾಡಲು ಸೈನ್ ಇನ್ ಮಾಡಿ, ಅಥವಾ ಮೇಲಿನ ‘ಸ್ಪೇಸ್‌ಗಳು’ ಬಟನ್‌ನಿಂದ ‘ಹೊಸ ಸ್ಪೇಸ್’ ಆಯ್ಕೆಮಾಡಿ.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "ನಿಮ್ಮ Mac ನಿಂದ ಸ್ಪೇಸ್‌ಗಳನ್ನು ಸಿಂಕ್ ಮಾಡಲು ಸೈನ್ ಇನ್ ಮಾಡಿ, ಅಥವಾ ಮೇಲಿನ ‘ಸ್ಪೇಸ್‌ಗಳು’ ಬಟನ್‌ನಿಂದ ‘ಹೊಸ ಸ್ಪೇಸ್’ ಆಯ್ಕೆಮಾಡಿ.";
 "Downloads" = "ಡೌನ್‌ಲೋಡ್‌ಗಳು";
 "Loading Downloads…" = "ಡೌನ್‌ಲೋಡ್‌ಗಳು ಲೋಡ್ ಆಗುತ್ತಿವೆ…";
 "No Downloads" = "ಯಾವುದೇ ಡೌನ್‌ಲೋಡ್‌ಗಳಿಲ್ಲ";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "ಬಾರ್ ಅನ್ನು ಸ್ವೈಪ್ ಮಾಡಿ";
 "Sideways to step through your tabs, up to bring back the last one." = "ಟ್ಯಾಬ್‌ಗಳ ನಡುವೆ ಚಲಿಸಲು ಪಕ್ಕಕ್ಕೆ, ಕೊನೆಯದಾಗಿ ಮುಚ್ಚಿದ ಟ್ಯಾಬ್ ಮರಳಿ ತರಲು ಮೇಲಕ್ಕೆ.";
 "Your Spaces come along" = "ನಿಮ್ಮ ಸ್ಪೇಸ್‌ಗಳೂ ಜೊತೆಗೆ ಬರುತ್ತವೆ";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "ನಿಮ್ಮ OpenArc ಖಾತೆಯೊಂದಿಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿದರೆ, ನಿಮ್ಮ Mac ನ ಸ್ಪೇಸ್‌ಗಳು ಮತ್ತು ಪಿನ್ ಮಾಡಿದ ಟ್ಯಾಬ್‌ಗಳು ಇಲ್ಲಿ ಸಿಗುತ್ತವೆ.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "ನಿಮ್ಮ OpenArc ಖಾತೆಯೊಂದಿಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿದರೆ, ನಿಮ್ಮ Mac ನ ಸ್ಪೇಸ್‌ಗಳು ಮತ್ತು ಪಿನ್ ಮಾಡಿದ ಟ್ಯಾಬ್‌ಗಳು ಇಲ್ಲಿ ಸಿಗುತ್ತವೆ.";
 "Tabs tidy themselves" = "ಟ್ಯಾಬ್‌ಗಳು ತಾವಾಗಿಯೇ ಅಚ್ಚುಕಟ್ಟಾಗುತ್ತವೆ";
 "Tabs you leave go to Archive after a while, ready to bring back." = "ನೀವು ಬಿಟ್ಟುಹೋದ ಟ್ಯಾಬ್‌ಗಳು ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಆರ್ಕೈವ್‌ಗೆ ಹೋಗುತ್ತವೆ; ಅವುಗಳನ್ನು ಯಾವಾಗ ಬೇಕಾದರೂ ಮರಳಿ ತರಬಹುದು.";
 "Back from anywhere" = "ಎಲ್ಲಿಂದಲಾದರೂ ಹಿಂದಕ್ಕೆ";
@@ -374,7 +374,7 @@
 "Tab Cards" = "ಕಾರ್ಡ್‌ಗಳು";
 "Grid" = "ಗ್ರಿಡ್";
 
-"Annoyances" = "ಕಿರಿಕಿರಿ ಉಂಟುಮಾಡುವವು";
+"On-Page Popups and Widgets" = "ಕಿರಿಕಿರಿ ಉಂಟುಮಾಡುವವು";
 "App Banners" = "ಅಪ್ಲಿಕೇಶನ್ ಬ್ಯಾನರ್‌ಗಳು";
 "Ask AI First" = "ಮೊದಲು AI ಗೆ ಕೇಳಿ";
 "Cache" = "ಕ್ಯಾಶ್";
@@ -440,3 +440,7 @@
 "Clear" = "ತೆರವುಗೊಳಿಸಿ";
 "The page stopped responding. Tap Reload to try again." = "ಪುಟವು ಪ್ರತಿಕ್ರಿಯಿಸುವುದನ್ನು ನಿಲ್ಲಿಸಿದೆ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಲು “ಮರುಲೋಡ್ ಮಾಡಿ” ಟ್ಯಾಪ್ ಮಾಡಿ.";
 "This link requires an unsupported app or browser page. Open another web address." = "ಈ ಲಿಂಕ್‌ಗೆ ಬೆಂಬಲವಿಲ್ಲದ ಆ್ಯಪ್ ಅಥವಾ ಬ್ರೌಸರ್ ಪುಟ ಬೇಕು. ಬೇರೆ ವೆಬ್ ವಿಳಾಸವನ್ನು ತೆರೆಯಿರಿ.";
+
+"Pin Tab" = "ಟ್ಯಾಬ್ ಪಿನ್ ಮಾಡಿ";
+"Unpin Tab" = "ಟ್ಯಾಬ್ ಅನ್‌ಪಿನ್ ಮಾಡಿ";
+"Pin to Space" = "ಸ್ಪೇಸ್‌ಗೆ ಪಿನ್ ಮಾಡಿ";

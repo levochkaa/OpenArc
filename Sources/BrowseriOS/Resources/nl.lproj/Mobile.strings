@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Ruimtes en tabbladen op dit apparaat blijven hier en worden niet langer gesynchroniseerd.";
 "Signing in…" = "Inloggen…";
 "Enter your sync server to sign in." = "Voer je synchronisatieserver in om in te loggen.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "Log in om je ruimtes en tabbladen gelijk te houden met OpenArc op je Mac.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Log in om je ruimtes en tabbladen gelijk te houden met OpenArc op je Mac.";
 "Sync your Spaces" = "Synchroniseer je ruimtes";
 "Signed in" = "Ingelogd";
 "or" = "of";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "Tabbladen kunnen niet worden opgeslagen. Probeer het opnieuw.";
 "Tabs could not be loaded. Try again." = "Tabbladen konden niet worden geladen. Probeer het opnieuw.";
 "No Spaces Yet" = "Nog geen ruimtes";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "Log in om ruimtes van je Mac te synchroniseren, of kies Nieuwe ruimte via de knop Ruimtes hierboven.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Log in om ruimtes van je Mac te synchroniseren, of kies Nieuwe ruimte via de knop Ruimtes hierboven.";
 "Downloads" = "Downloads";
 "Loading Downloads…" = "Downloads laden…";
 "No Downloads" = "Geen downloads";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Veeg over de balk";
 "Sideways to step through your tabs, up to bring back the last one." = "Opzij om door je tabbladen te bladeren, omhoog om het laatste terug te halen.";
 "Your Spaces come along" = "Je ruimtes gaan mee";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "Log in met je OpenArc-account en de ruimtes en vastgezette tabbladen van je Mac staan hier.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Log in met je OpenArc-account en de ruimtes en vastgezette tabbladen van je Mac staan hier.";
 "Tabs tidy themselves" = "Tabbladen ruimen zichzelf op";
 "Tabs you leave go to Archive after a while, ready to bring back." = "Tabbladen die je niet meer gebruikt, gaan na een tijdje naar het archief, waaruit je ze kunt terughalen.";
 "Back from anywhere" = "Overal terug";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Betaalkaarten";
 "Grid" = "Raster";
 
-"Annoyances" = "Storende elementen";
+"On-Page Popups and Widgets" = "Storende elementen";
 "App Banners" = "App-banners";
 "Ask AI First" = "Eerst AI vragen";
 "Cache" = "Cache";
@@ -440,3 +440,7 @@
 "Clear" = "Wissen";
 "The page stopped responding. Tap Reload to try again." = "De pagina reageert niet meer. Tik op ‘Herladen’ om het opnieuw te proberen.";
 "This link requires an unsupported app or browser page. Open another web address." = "Voor deze link is een app of browserpagina nodig die niet wordt ondersteund. Open een ander webadres.";
+
+"Pin Tab" = "Tabblad vastzetten";
+"Unpin Tab" = "Tabblad losmaken";
+"Pin to Space" = "Vastzetten in ruimte";

@@ -516,7 +516,7 @@ private extension UIFont {
                 if showsServerSettings { statusLabel.text = Self.localized("Enter your sync server to sign in.") }
             #endif
         } else if !account.isAuthenticated {
-            statusLabel.text = Self.localized("Sign in to keep your Spaces and tabs in step with OpenArc on your Mac.")
+            statusLabel.text = Self.localized("Sign in to keep your Spaces and tabs in step with OpenArc on your computer.")
         } else {
             let status =
                 switch account.bindingState {

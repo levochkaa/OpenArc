@@ -76,7 +76,7 @@
 "Spaces and tabs on this device stay here and no longer sync." = "Az ezen az eszközön lévő terek és lapok itt maradnak, és többé nem szinkronizálódnak.";
 "Signing in…" = "Bejelentkezés…";
 "Enter your sync server to sign in." = "A bejelentkezéshez adja meg a szinkronizálási kiszolgálóját.";
-"Sign in to keep your Spaces and tabs in step with OpenArc on your Mac." = "Jelentkezzen be, hogy a terei és lapjai szinkronban legyenek a Macen futó OpenArc-kal.";
+"Sign in to keep your Spaces and tabs in step with OpenArc on your computer." = "Jelentkezzen be, hogy a terei és lapjai szinkronban legyenek a Macen futó OpenArc-kal.";
 "Sync your Spaces" = "Szinkronizálja a tereit";
 "Signed in" = "Bejelentkezve";
 "or" = "vagy";
@@ -140,7 +140,7 @@
 "Tabs could not be saved. Try again." = "A lapokat nem sikerült menteni. Próbálja újra.";
 "Tabs could not be loaded. Try again." = "A lapokat nem sikerült betölteni. Próbálja újra.";
 "No Spaces Yet" = "Még nincsenek terek";
-"Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above." = "Jelentkezzen be a Macen lévő terei szinkronizálásához, vagy válassza az Új tér lehetőséget a fenti Terek gombnál.";
+"Sign in to sync Spaces from your computer, or choose New Space from the Spaces button above." = "Jelentkezzen be a Macen lévő terei szinkronizálásához, vagy válassza az Új tér lehetőséget a fenti Terek gombnál.";
 "Downloads" = "Letöltések";
 "Loading Downloads…" = "Letöltések betöltése…";
 "No Downloads" = "Nincs letöltés";
@@ -336,7 +336,7 @@
 "Swipe the bar" = "Húzza el a sávot";
 "Sideways to step through your tabs, up to bring back the last one." = "Oldalra húzva lépkedhet a lapok között, felfelé húzva visszahozhatja az utolsót.";
 "Your Spaces come along" = "A terei is Önnel tartanak";
-"Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here." = "Jelentkezzen be az OpenArc-fiókjával, és a Macen lévő terei és rögzített lapjai itt is megjelennek.";
+"Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here." = "Jelentkezzen be az OpenArc-fiókjával, és a Macen lévő terei és rögzített lapjai itt is megjelennek.";
 "Tabs tidy themselves" = "Maguktól rendeződő lapok";
 "Tabs you leave go to Archive after a while, ready to bring back." = "A nem használt lapok egy idő után az Archívumba kerülnek, ahonnan bármikor visszahozhatja őket.";
 "Back from anywhere" = "Vissza bárhonnan";
@@ -374,7 +374,7 @@
 "Tab Cards" = "Kártyák";
 "Grid" = "Rács";
 
-"Annoyances" = "Zavaró elemek";
+"On-Page Popups and Widgets" = "Zavaró elemek";
 "App Banners" = "Alkalmazásbannerek";
 "Ask AI First" = "Először az AI megkérdezése";
 "Cache" = "Gyorsítótár";
@@ -440,3 +440,7 @@
 "Clear" = "Törlés";
 "The page stopped responding. Tap Reload to try again." = "Az oldal nem válaszol. Koppints az „Újratöltés” gombra az újrapróbálkozáshoz.";
 "This link requires an unsupported app or browser page. Open another web address." = "Ehhez a hivatkozáshoz nem támogatott alkalmazás vagy böngészőoldal szükséges. Nyiss meg egy másik webcímet.";
+
+"Pin Tab" = "Lap rögzítése";
+"Unpin Tab" = "Lap rögzítésének feloldása";
+"Pin to Space" = "Rögzítés ebben a térben";
