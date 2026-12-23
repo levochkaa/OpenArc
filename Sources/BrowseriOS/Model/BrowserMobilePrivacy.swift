@@ -62,12 +62,18 @@ enum BrowserMobileFilter: String, CaseIterable {
 
     /// How long a downloaded list stays fresh.
     private static let lifetime: TimeInterval = 86400
+    private nonisolated static let hostFileName = "openarc-private-domains.txt"
 
     private(set) var failed = Set<Filter>()
+
+    /// The saved adult list is being read, so whether a site is on it is not known yet.
+    private(set) var isReadingAdultList = false
 
     private var tasks = [Filter: Task<Void, Never>]()
     private var lists = [Filter: [WKContentRuleList]]()
     private var adultHosts = Set<String>()
+    /// What waits for that answer.
+    private var waiting = [@MainActor () -> Void]()
     /// How many downloads of a list failed in a row, and the next try of each.
     private var failures = [Filter: Int]()
     private var retries = [Filter: Task<Void, Never>]()
@@ -76,18 +82,23 @@ enum BrowserMobileFilter: String, CaseIterable {
     /// The preferences `start` read, for the checks on coming to the foreground.
     private var startedDefaults: UserDefaults?
 
-    private var hostFile: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("openarc-private-domains.txt")
-    }
+    /// The saved adult list, where the system does not delete it to free space.
+    private let hostFile: URL
+    /// Where earlier versions saved it.
+    private let cachedHostFile: URL
 
     init(
         retryDelay: TimeInterval = 60,
+        directory: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("OpenArc", isDirectory: true),
+        cachesDirectory: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0],
         fetch: ((URLRequest) async throws -> (Data, URLResponse))? = nil,
     ) {
         let session = URLSession(configuration: .ephemeral)
         self.fetch = fetch ?? { try await session.data(for: $0) }
         self.retryDelay = retryDelay
+        self.hostFile = directory.appendingPathComponent(Self.hostFileName)
+        self.cachedHostFile = cachesDirectory.appendingPathComponent(Self.hostFileName)
         NotificationCenter.default.addObserver(
             self, selector: #selector(enteredForeground), name: UIApplication.willEnterForegroundNotification,
             object: nil,
@@ -142,6 +153,34 @@ enum BrowserMobileFilter: String, CaseIterable {
         min(first * pow(2, Double(max(failures - 1, 0))), 3600)
     }
 
+    /// The adult list saved at `file`, moved there from `old` first when only
+    /// an earlier version's copy exists.
+    private nonisolated static func savedHosts(at file: URL, movedFrom old: URL) -> Set<String>? {
+        let files = FileManager.default
+        if !files.fileExists(atPath: file.path), files.fileExists(atPath: old.path) {
+            try? files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? files.moveItem(at: old, to: file)
+            excludeFromBackup(file)
+        }
+        return (try? String(contentsOf: file, encoding: .utf8)).map(hosts)
+    }
+
+    private nonisolated static func saveHosts(_ data: Data, at file: URL) throws {
+        try FileManager.default.createDirectory(
+            at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
+        )
+        try data.write(to: file, options: .atomic)
+        excludeFromBackup(file)
+    }
+
+    /// The list can be downloaded again, so it takes no room in a backup.
+    private nonisolated static func excludeFromBackup(_ file: URL) {
+        var file = file
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? file.setResourceValues(values)
+    }
+
     private static func identifier(_ filter: Filter) -> String { "openarc.mobile.2." + filter.rawValue }
 
     /// Whether the list is compiled and blocks on pages.
@@ -165,6 +204,16 @@ enum BrowserMobileFilter: String, CaseIterable {
         return Self.matches(host, domains: adultHosts)
     }
 
+    /// Runs `action` once `shouldOpenPrivately` can answer: at once, unless the
+    /// saved list is still being read. A list that was never downloaded is not waited for.
+    func whenAdultListIsRead(_ action: @escaping @MainActor () -> Void) {
+        if isReadingAdultList {
+            waiting.append(action)
+        } else {
+            action()
+        }
+    }
+
     func start(_ defaults: UserDefaults, force: Bool = false) {
         startedDefaults = defaults
         for filter in Filter.allCases where filter.enabled(defaults) {
@@ -182,8 +231,20 @@ enum BrowserMobileFilter: String, CaseIterable {
         retries.removeValue(forKey: filter)?.cancel()
         failures[filter] = nil
         lists[filter] = nil
-        if filter == .adult { adultHosts = [] }
+        if filter == .adult {
+            adultHosts = []
+            finishReadingAdultList()
+        }
         notify()
+    }
+
+    private func finishReadingAdultList() {
+        isReadingAdultList = false
+        let actions = waiting
+        waiting = []
+        for action in actions {
+            action()
+        }
     }
 
     /// The app may stay in memory for days: lists that failed to download or
@@ -220,6 +281,7 @@ enum BrowserMobileFilter: String, CaseIterable {
         guard tasks[filter] == nil else { return }
         retries.removeValue(forKey: filter)?.cancel()
         let id = Self.identifier(filter)
+        if filter == .adult, adultHosts.isEmpty { isReadingAdultList = true }
         tasks[filter] = Task {
             defer {
                 if !Task.isCancelled {
@@ -227,16 +289,21 @@ enum BrowserMobileFilter: String, CaseIterable {
                     notify()
                 }
             }
+            if filter == .adult {
+                let (file, old) = (hostFile, cachedHostFile)
+                // A link that opened the app waits for this.
+                let saved = await Task
+                    .detached(priority: .userInitiated) { Self.savedHosts(at: file, movedFrom: old) }
+                    .value
+                // Turned off meanwhile: what waited already went on.
+                guard !Task.isCancelled else { return }
+                if let saved { adultHosts = saved }
+                finishReadingAdultList()
+            }
             guard let store = WKContentRuleListStore.default() else { failed.insert(filter)
                 return
             }
-            if filter == .adult {
-                let file = hostFile
-                let cached = await Task
-                    .detached(priority: .utility) { (try? String(contentsOf: file, encoding: .utf8)).map(Self.hosts) }
-                    .value
-                if !Task.isCancelled, let cached { adultHosts = cached }
-            } else {
+            if filter != .adult {
                 let count = defaults.integer(forKey: id + ".count")
                 if (1...32).contains(count) {
                     var cached = [WKContentRuleList]()
@@ -268,7 +335,7 @@ enum BrowserMobileFilter: String, CaseIterable {
                     try Task.checkCancellation()
                     guard !hosts.isEmpty else { throw URLError(.cannotParseResponse) }
                     adultHosts = hosts
-                    try data.write(to: hostFile, options: .atomic)
+                    try Self.saveHosts(data, at: hostFile)
                 } else {
                     let parts = await Task.detached(priority: .utility) {
                         let text = filter == .gambling

@@ -102,6 +102,11 @@ struct BrowserMobileClosedTabs {
     private(set) var openedLinkCount = 0
     /// Search opens pages in private tabs. It lasts while the window is open.
     var isIncognito = false
+    /// Says which sites open in private tabs.
+    var privacy = BrowserMobilePrivacy.shared {
+        didSet { extensionEngine?.privacy = privacy }
+    }
+
 
     /// Set while a selection leaves the switcher's order as it is.
     private var keepsRecentOrder = false
@@ -130,7 +135,8 @@ struct BrowserMobileClosedTabs {
     private var registeredRuntimeIDs = Set<String>()
     private var adoptedPopupRuntimeID: String?
     private var unloadedPersistentIDs = Set<String>()
-    /// Links from other apps that arrived before the tabs were restored.
+    /// Links from other apps that arrived before the tabs were restored, or
+    /// before it was known which of them open privately.
     private var pendingOpenedLinks = [URL]()
     /// The state a popup's tab starts with while the profile document adds it.
     private var adoptedPopupState: BrowserMobilePageState?
@@ -197,6 +203,9 @@ struct BrowserMobileClosedTabs {
         else { return false }
         return engine.canFindInPage(id: tab.runtimeID)
     }
+
+    /// Another app's link waits to open, so the window should not turn to search.
+    var isOpeningLink: Bool { !pendingOpenedLinks.isEmpty }
 
     var isFindInPageVisible: Bool { engine.isFindInPageVisible }
 
@@ -358,9 +367,13 @@ struct BrowserMobileClosedTabs {
     /// background, the current tab stays selected.
     func openLinkInNewTab(_ url: URL, inBackground: Bool) {
         guard canEdit, let url = BrowserMobileSession.allowedURL(url.absoluteString) else { return }
+        guard !privacy.isReadingAdultList else {
+            privacy.whenAdultListIsRead { [weak self] in self?.openLinkInNewTab(url, inBackground: inBackground) }
+            return
+        }
         if inBackground { onTabOpensInBackground?() }
         // A link from a private page stays private.
-        if selectedTab?.isPrivate == true || BrowserMobilePrivacy.shared.shouldOpenPrivately(url) {
+        if selectedTab?.isPrivate == true || privacy.shouldOpenPrivately(url) {
             insertPrivateTab(url: url, selects: !inBackground)
             notify()
             return
@@ -531,6 +544,11 @@ struct BrowserMobileClosedTabs {
             if !isReady, !isClosed { pendingOpenedLinks.append(url) }
             return
         }
+        guard !privacy.isReadingAdultList else {
+            pendingOpenedLinks.append(url)
+            privacy.whenAdultListIsRead { [weak self] in self?.openPendingLinks() }
+            return
+        }
         openedLinkCount += 1
         if let tab = selectedTab, !tab.isPrivate, tab.isBlank, tab.state.error == nil {
             submit(url.absoluteString)
@@ -556,6 +574,10 @@ struct BrowserMobileClosedTabs {
         else {
             navigationError = "This address cannot be opened in this browser. Use an HTTP or HTTPS address."
             notify()
+            return
+        }
+        guard !privacy.isReadingAdultList else {
+            privacy.whenAdultListIsRead { [weak self] in self?.submitInNewTab(input) }
             return
         }
         navigationError = nil
@@ -624,8 +646,12 @@ struct BrowserMobileClosedTabs {
             notify()
             return
         }
+        guard !privacy.isReadingAdultList || selectedTab?.isPrivate == true else {
+            privacy.whenAdultListIsRead { [weak self] in self?.submit(input) }
+            return
+        }
         navigationError = nil
-        if selectedTab?.isPrivate != true, BrowserMobilePrivacy.shared.shouldOpenPrivately(url) {
+        if selectedTab?.isPrivate != true, privacy.shouldOpenPrivately(url) {
             insertPrivateTab(url: url, selects: true)
             notify()
             return
@@ -1251,7 +1277,7 @@ struct BrowserMobileClosedTabs {
     private func insertNewTab(url: URL) {
         let isChat = BrowserMobileChatThread.id(in: url.absoluteString) != nil
         let title = isChat ? BrowserMobileAISearch.openArcChat.title : nil
-        if !isChat, BrowserMobilePrivacy.shared.shouldOpenPrivately(url) {
+        if !isChat, privacy.shouldOpenPrivately(url) {
             insertPrivateTab(url: url, selects: true)
             return
         }

@@ -221,6 +221,8 @@ import WebKit
     /// again by itself shows the error instead of looping.
     var terminationRetryInterval = BrowserDelay.seconds(15)
     var onPrivateNavigation: ((URL) -> Void)?
+    /// Says which sites open in private tabs.
+    var privacy = BrowserMobilePrivacy.shared
     var onPopupCreated: ((String, URL?) -> Void)?
 
     var onEvent: ((BrowserMobileEngineEvent) -> Void)? {
@@ -1810,11 +1812,23 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
         }
         if !record.isPrivate, navigationAction.targetFrame?.isMainFrame != false,
            navigationAction.request.httpMethod == "GET", let url = navigationAction.request.url,
-           BrowserMobilePrivacy.shared.shouldOpenPrivately(url), let onPrivateNavigation
+           url.host != nil, let onPrivateNavigation
         {
-            decisionHandler(.cancel)
-            onPrivateNavigation(url)
-            return
+            guard !privacy.isReadingAdultList else {
+                // Early in a launch, or as the setting turns on.
+                privacy.whenAdultListIsRead { [weak self, weak webView] in
+                    guard let self, let webView else { return decisionHandler(.cancel) }
+                    self.webView(webView, decidePolicyFor: navigationAction, decisionHandler: decisionHandler)
+                }
+                return
+            }
+            if privacy.shouldOpenPrivately(url) {
+                decisionHandler(.cancel)
+                onPrivateNavigation(url)
+                // A popup opened only for this site has nothing left to show.
+                if record.isPopup, record.committedURL == nil { closeTab(id: record.id) }
+                return
+            }
         }
         if let frame = navigationAction.targetFrame, frame.isMainFrame {
             BrowserWebKitContentRules.shared.apply(

@@ -688,7 +688,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         performPendingAppLink()
         // A launch opens search over the last tab too, unless Settings turn that off.
-        if !didAutoOpenSearch, workspace.isReady, mode == .browsing, view.window != nil,
+        if !didAutoOpenSearch, workspace.isReady, !workspace.isOpeningLink, mode == .browsing, view.window != nil,
            tab?.isBlank ?? true || BrowserMobileAutoOpenKeyboardSetting.isOn()
         {
             didAutoOpenSearch = true
