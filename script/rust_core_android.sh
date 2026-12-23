@@ -99,7 +99,19 @@ write_kotlin() {
   rm -rf "$KOTLIN_DIR"
   (cd "$CORE_DIR" && env "CARGO_TARGET_DIR=$OUTPUT_DIR/target" cargo run --quiet --locked -p uniffi-bindgen-jni -- \
     bindings src:openarc-core-android --config "$CORE_DIR/uniffi-kotlin.toml" "$KOTLIN_DIR" >&2)
+  fix_optional_objects
   find "$KOTLIN_DIR" -name '*.kt'
+}
+
+# UniFFI 0.33 reads a returned optional object as null unless its handle is above zero. A handle is a pointer, and
+# since Android 11 heap pointers carry a tag in the top byte, which makes them negative.
+fix_optional_objects() {
+  local file="$KOTLIN_DIR/uniffi/openarc_core/uniffi/Uniffi.kt"
+  if ! grep -q 'if (handle > 0) {' "$file"; then
+    echo "error: the bindings no longer compare handles with '> 0'; check them and drop fix_optional_objects" >&2
+    exit 1
+  fi
+  perl -pi -e 's/if \(handle > 0\) \{/if (handle != 0L) {/' "$file"
 }
 
 host_library() {
