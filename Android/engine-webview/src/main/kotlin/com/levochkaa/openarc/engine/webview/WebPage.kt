@@ -244,6 +244,8 @@ internal class WebPage(
         view.evaluateJavascript(script, onResult)
     }
 
+    override fun onPasswordField() = owner.onPasswordField(this)
+
     override fun onScroll() {
         webView?.let { owner.onScroll(this, it.pageScroll) }
     }

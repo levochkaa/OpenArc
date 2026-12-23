@@ -39,6 +39,7 @@ import com.levochkaa.openarc.ui.search.SiteSearchScreen
 import com.levochkaa.openarc.ui.spaces.ArchiveScreen
 import com.levochkaa.openarc.ui.spaces.DownloadsScreen
 import com.levochkaa.openarc.ui.system.DefaultBrowser
+import com.levochkaa.openarc.ui.system.PasswordManager
 import com.levochkaa.openarc.ui.system.Review
 
 class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(context) {
@@ -60,6 +61,7 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
         }
         section("privacy") {
             page("privacy", R.string.oa_privacy_security, "hand.raised.fill", palette.red) { push(PrivacyScreen(context, shell)) }
+            if (PasswordManager.isAvailable(context)) passwords()
             if (workspace.extensions != null) {
                 page("extensions", R.string.oa_extensions, "puzzlepiece.extension.fill", palette.teal) {
                     dismiss { shell.show(ShellScreen.Extensions) }
@@ -113,6 +115,17 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
             }
         }
         section("about", footer = "OpenArc ${Support.version(context)}") { about() }
+    }
+
+    private fun MutableList<ListRow>.passwords() {
+        val manager = PasswordManager.name(context)
+        add(
+            ListRow.Item(
+                "passwords", context.getString(R.string.oa_browser_settings_passwords),
+                context.getString(R.string.oa_turn_on_a_password_manager_to_save_your_passwords).takeIf { manager == null },
+                value = manager ?: context.onOff(false), symbol = "lock.fill", tile = palette.gray, accessory = ListRow.Accessory.CHEVRON,
+            ) { PasswordManager.choose(context) },
+        )
     }
 
     private fun MutableList<ListRow>.system() {

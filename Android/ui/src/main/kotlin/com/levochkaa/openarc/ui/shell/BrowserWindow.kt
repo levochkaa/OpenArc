@@ -26,6 +26,7 @@ import androidx.window.layout.FoldingFeature
 import com.levochkaa.openarc.data.Tab
 import com.levochkaa.openarc.data.Workspace
 import com.levochkaa.openarc.data.WorkspaceState
+import com.levochkaa.openarc.data.system.PasswordHintRules
 import com.levochkaa.openarc.data.workspace.AppLink
 import com.levochkaa.openarc.engine.PageHit
 import com.levochkaa.openarc.engine.PageInsets
@@ -63,6 +64,7 @@ import com.levochkaa.openarc.ui.spaces.ArchiveScreen
 import com.levochkaa.openarc.ui.spaces.DownloadsScreen
 import com.levochkaa.openarc.ui.spaces.SpacesScreen
 import com.levochkaa.openarc.ui.switcher.AppBackdrop
+import com.levochkaa.openarc.ui.system.PasswordManager
 import com.levochkaa.openarc.ui.tips.Tips
 import java.util.UUID
 import kotlin.math.abs
@@ -276,6 +278,8 @@ class BrowserWindow(
             override fun onLongPress(hit: PageHit) {
                 if (mode == Mode.BROWSING && canAct) menus.show(hit)
             }
+
+            override fun onPasswordField() = offerPasswordManager()
 
             override fun onFullscreen(pageId: String, isFullscreen: Boolean) = setFullscreen(isFullscreen)
 
@@ -889,7 +893,7 @@ class BrowserWindow(
         toast?.hide()
         val new = ToastView(activity, text, symbol, action)
         toast = new
-        val top = panels.top ?: barTop
+        val top = min(panels.top ?: barTop, (view.height - view.edges.keyboard).toFloat())
         val shift = view.edges.columnShift(view.width)
         view.top.addView(new, frame(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             bottomMargin = (view.height - top + activity.dp(24.5f)).roundToInt().coerceAtMost(max(view.height - activity.dp(120), 0))
@@ -898,6 +902,19 @@ class BrowserWindow(
             rightMargin = leftMargin
         })
         new.translationX = shift
+    }
+
+    private val passwordHints = PasswordHintRules(services.settings.preferences)
+
+    /** Nothing keeps the password about to be typed: says so once the keyboard is up, with the way to the system's choice. */
+    private fun offerPasswordManager() {
+        if (!PasswordManager.isAvailable(activity) || PasswordManager.isOn(activity)) return
+        val pageId = tab?.pageId
+        view.postDelayed({
+            if (mode != Mode.BROWSING || !canAct || tab?.pageId != pageId || !passwordHints.claim()) return@postDelayed
+            val turnOn = ToastAction(activity.getString(R.string.oa_browser_boost_turn_on)) { PasswordManager.choose(activity) }
+            toast(activity.getString(R.string.oa_turn_on_a_password_manager_to_save_your_passwords), "lock.fill", turnOn)
+        }, 600)
     }
 
     override fun share(url: String, title: String?, anchor: View?) = menus.share(url, title)

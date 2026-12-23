@@ -3,8 +3,11 @@ package com.levochkaa.openarc.engine.webview
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Point
+import android.text.InputType
 import android.view.MotionEvent
 import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.webkit.WebView
 import com.levochkaa.openarc.engine.PageScroll
 
@@ -15,6 +18,8 @@ internal class PageWebView(context: Context, private val events: Events) : WebVi
         fun onScroll()
 
         fun onPull(distance: Float, released: Boolean)
+
+        fun onPasswordField()
     }
 
     private var isTouching = false
@@ -40,6 +45,10 @@ internal class PageWebView(context: Context, private val events: Events) : WebVi
     override fun onScrollChanged(left: Int, top: Int, oldLeft: Int, oldTop: Int) {
         super.onScrollChanged(left, top, oldLeft, oldTop)
         events.onScroll()
+    }
+
+    override fun onCreateInputConnection(info: EditorInfo): InputConnection? = super.onCreateInputConnection(info).also {
+        if (info.inputType and InputType.TYPE_MASK_VARIATION == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD) events.onPasswordField()
     }
 
     override fun performLongClick(): Boolean = super.performLongClick().also { isLongPressed = it }

@@ -761,6 +761,10 @@ class BrowserWorkspace internal constructor(
             listener?.onLongPress(hit)
         }
 
+        override fun onPasswordField(pageId: String) {
+            if (isOnScreen(pageId) && !engine.isPrivate(pageId)) listener?.onPasswordField()
+        }
+
         override fun onFullscreen(pageId: String, isFullscreen: Boolean) {
             listener?.onFullscreen(pageId, isFullscreen)
         }

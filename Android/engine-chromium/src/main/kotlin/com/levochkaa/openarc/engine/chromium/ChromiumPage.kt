@@ -31,6 +31,8 @@ import org.chromium.components.tabs.TabAlert
 import org.chromium.content_public.browser.GestureListenerManager
 import org.chromium.content_public.browser.GestureStateListener
 import org.chromium.content_public.browser.HostZoomMap
+import org.chromium.content_public.browser.ImeAdapter
+import org.chromium.content_public.browser.ImeEventObserver
 import org.chromium.content_public.browser.LoadUrlParams
 import org.chromium.content_public.browser.NavigationHandle
 import org.chromium.content_public.browser.RenderCoordinates
@@ -201,6 +203,10 @@ internal class ChromiumPage(
         GestureListenerManager.fromWebContents(contents)?.let {
             it.removeListener(gestures)
             it.addListener(gestures, RootScrollOffsetUpdateFrequency.ALL_UPDATES)
+        }
+        ImeAdapter.fromWebContents(contents)?.let {
+            it.removeEventObserver(fields)
+            it.addEventObserver(fields)
         }
     }
 
@@ -432,6 +438,12 @@ internal class ChromiumPage(
             this@ChromiumPage.tab = null
             finder = null
             owner.onTabDestroyed(this@ChromiumPage)
+        }
+    }
+
+    private val fields = object : ImeEventObserver {
+        override fun onNodeAttributeUpdated(isEditable: Boolean, isPassword: Boolean) {
+            if (isEditable && isPassword) owner.listener?.onPasswordField(id)
         }
     }
 

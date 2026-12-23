@@ -177,6 +177,9 @@ interface Workspace {
         // The engine's events the model has no use for; see [PageEngine.Listener].
         fun onLongPress(hit: PageHit) {}
 
+        /** The cursor of the selected, ordinary page came to a field for a password. */
+        fun onPasswordField() {}
+
         fun onFullscreen(pageId: String, isFullscreen: Boolean) {}
 
         fun onScroll(pageId: String, scroll: PageScroll) {}

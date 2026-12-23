@@ -266,6 +266,10 @@ internal class WebViewPageEngine(val engine: WebViewEngine, val activity: Activi
         if (isSelected(page)) listener?.onPull(page.id, distance, released)
     }
 
+    fun onPasswordField(page: WebPage) {
+        listener?.onPasswordField(page.id)
+    }
+
     fun onLongPress(hit: PageHit) {
         listener?.onLongPress(hit)
     }

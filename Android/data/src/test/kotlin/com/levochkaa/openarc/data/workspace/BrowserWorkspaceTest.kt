@@ -225,6 +225,25 @@ class BrowserWorkspaceTest {
     }
 
     @Test
+    fun `only the ordinary page on screen tells of a password field`() {
+        val (workspace, engine) = process.window()
+        var told = 0
+        workspace.listener = object : Workspace.Listener {
+            override fun onPasswordField() {
+                told++
+            }
+        }
+        workspace.submit("https://one.example/")
+        val first = workspace.current.pageId
+        engine.listener?.onPasswordField(first)
+        assertEquals(1, told)
+        workspace.submitInNewTab("https://private.example/", isPrivate = true)
+        engine.listener?.onPasswordField(first)
+        engine.listener?.onPasswordField(workspace.current.pageId)
+        assertEquals(1, told)
+    }
+
+    @Test
     fun `a popup joins the tabs and gives the selection back to its opener`() {
         val (workspace, engine) = process.window()
         var opened = 0

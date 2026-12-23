@@ -13,6 +13,10 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <!-- The name of the password manager in use: PasswordManager. -->
+        <intent>
+            <action android:name="android.service.autofill.AutofillService" />
+        </intent>
         <!-- Browsers that can show the account's sign-in over the app: SignInBrowser. -->
         <intent>
             <action android:name="android.support.customtabs.action.CustomTabsService" />

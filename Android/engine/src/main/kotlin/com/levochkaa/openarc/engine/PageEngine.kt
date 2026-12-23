@@ -41,6 +41,9 @@ interface PageEngine {
 
         fun onLongPress(hit: PageHit)
 
+        /** The cursor came to a field for a password. */
+        fun onPasswordField(pageId: String) {}
+
         fun onPermissionRequest(request: PagePermissionRequest)
 
         fun onPermissionRequestGone(id: String)
