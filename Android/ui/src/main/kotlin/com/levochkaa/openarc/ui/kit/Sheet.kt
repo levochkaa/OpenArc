@@ -14,7 +14,6 @@ import android.view.ViewConfiguration
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.TextView
-import androidx.core.graphics.ColorUtils
 import androidx.core.view.NestedScrollingParent3
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
@@ -107,7 +106,7 @@ class Sheet(
 
     /** Under the system's three buttons: rows that scroll there would run into them. */
     private val footer = View(root.context).apply {
-        themed { setBackgroundColor(ColorUtils.setAlphaComponent(root.background ?: it.groupedBackground, 235)) }
+        themed { setBackgroundColor(root.background ?: it.groupedBackground) }
     }
     override var isClosing = false
         private set

@@ -637,7 +637,12 @@ class BrowserWindow(
         edgesChanged(view.edges)
         panels.sizeChanged()
         look.update()
+        // A picture of a wide window does for a card of a tall one only until the page has its new shape.
+        view.removeCallbacks(captureResized)
+        view.postDelayed(captureResized, 800)
     }
+
+    private val captureResized = Runnable { if (mode == Mode.BROWSING) captureUnlessLoading() }
 
     /** On a half-open device what stands in the middle keeps to the half before the fold, and New Tab off it. */
     private fun placeAroundFold() {

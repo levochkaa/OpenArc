@@ -473,7 +473,7 @@ private class SearchBar(context: Context, onChange: (String) -> Unit) : FrameLay
             clear.isVisible = !it.isNullOrEmpty()
             onChange(it.toString())
         }
-        themed { setBackgroundColor(it.groupedBackground and 0xFFFFFF or (0xF0 shl 24)) }
+        themed { setBackgroundColor(it.groupedBackground) }
         blockTouches()
         addView(context.row {
             themed { background = rounded(it.tertiaryFill, dp(12f)) }
