@@ -13,7 +13,7 @@ index 5b93ba44..4afe04c2 100644
  #include "content/common/features.h"
  #include "content/public/common/content_features.h"
  #include "gpu/config/gpu_finch_features.h"
-@@ -153,7 +157,44 @@
+@@ -153,7 +157,47 @@
    variations::FeatureOverrides feature_overrides(*feature_list);
  
  #if BUILDFLAG(IS_ANDROID)
@@ -55,6 +55,9 @@ index 5b93ba44..4afe04c2 100644
 +  feature_overrides.EnableFeature(
 +      switches::kAvoidAutoTriggerListAccountsOnStale);
 +  feature_overrides.DisableFeature(media::kMediaDrmPreprovisioning);
++  // It plays in a window of its own under a hole in the page, which a page that
++  // draws into a TextureView cannot have: the video was black.
++  feature_overrides.DisableFeature(media::kOverlayFullscreenVideo);
 +#if 0  // BUILDFLAG(IS_DESKTOP_ANDROID)
    // Nota bene: Anything here is expected to be short-lived, unless deemed too
    // risky to launch to non-desktop platforms. New features being added here

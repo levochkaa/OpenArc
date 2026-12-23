@@ -60,6 +60,9 @@ Things to know when changing it:
 
 - Pages draw into a `TextureView` (`TextureSurfaceManager`). A `SurfaceView` lies outside the window's picture, so glass
   could not blur it and cards could not move it.
+- A full screen video draws with its page: Chrome's window for it lies under a hole in the page, which a `TextureView`
+  cannot have (`OverlayFullscreenVideo` is off). Protected video therefore plays only in the quality a site gives
+  software decoding.
 - The bottom bar is Chromium's own "bottom controls" (`ChromiumPageEngine.placeControls`): it sizes `svh` and `lvh`, holds
   up what a site fixes to the bottom, and ends the page above the bar. `bar-over-page.patch` still draws the page behind it.
 - The pages' view keeps its size under the keyboard, so the keyboard counts as Chrome's strip above the keyboard would
