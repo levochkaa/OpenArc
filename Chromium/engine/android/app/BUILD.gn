@@ -25,7 +25,7 @@ foreach(_name, _app.aars) {
   _libraries += [ ":${_name}_java" ]
 }
 
-android_resources("resources") {
+android_resources("app_java_resources") {
   sources = [ "res/values/themes.xml" ]
   deps = [ "//chrome/android:chrome_app_java_resources" ]
 }
@@ -39,7 +39,7 @@ chrome_public_apk_or_module_tmpl("openarc_apk") {
   version_code = _app.version_code
   # Chrome's list of Chromium's libraries comes last, so that the app's resources win.
   deps = [
-           ":resources",
+           ":app_java_resources",
            "//openarc:bridges_java",
          ] + _libraries + _app.chromium_libraries
   loadable_modules = []

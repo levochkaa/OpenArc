@@ -6,6 +6,8 @@ import android.util.Pair
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import androidx.coordinatorlayout.widget.CoordinatorLayout
+import androidx.core.view.children
 import org.chromium.base.supplier.OneshotSupplier
 import org.chromium.chrome.browser.LaunchIntentDispatcher
 import org.chromium.chrome.browser.app.ChromeActivity
@@ -74,6 +76,7 @@ abstract class ChromiumActivity : ChromeActivity() {
         val content = findViewById<ViewGroup>(android.R.id.content)
         // Chrome's layout keeps its place above the browser's, for the sheets and bars it shows itself.
         pages.attach(checkNotNull(content.descendant<CompositorViewHolder>()) { "Chrome's layout has no page view" })
+        checkNotNull(content.descendant<CoordinatorLayout>()) { "Chrome's layout has no coordinator" }.removeOrphans()
         content.addView(createBrowserView(savedInstanceState), 0, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
@@ -173,6 +176,14 @@ abstract class ChromiumActivity : ChromeActivity() {
     ) {
         override fun canEnterFullscreenModeForTab(renderFrameHost: RenderFrameHost) =
             engine.allowsElementFullscreen && super.canEnterFullscreenModeForTab(renderFrameHost)
+    }
+
+    /** The layout refuses views it has to place at another that is not there: the ones at Chrome's toolbar. */
+    private fun CoordinatorLayout.removeOrphans() {
+        children.toList().forEach { child ->
+            val anchor = (child.layoutParams as CoordinatorLayout.LayoutParams).anchorId
+            if (anchor != View.NO_ID && findViewById<View>(anchor) == null) removeView(child)
+        }
     }
 
     private inline fun <reified T : View> ViewGroup.descendant(): T? = descendant(T::class.java)

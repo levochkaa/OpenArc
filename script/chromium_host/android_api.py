@@ -11,16 +11,16 @@ import zipfile
 
 CHROME = "gen/chrome/android/chrome_java.javac.build_config.json"
 OWN = ["obj/chrome/android/chrome_java.turbine.jar", "obj/chrome/android/base_module_java.turbine.jar"]
-BRIDGES = "obj/openarc/bridges_java.turbine.jar"
+# OpenArc's bridges. GN makes no header jar for a library this small.
+BRIDGES = "obj/openarc/bridges_java.javac.jar"
 MAVEN = ("third_party/androidx", "third_party/android_deps")
 
 
 def main():
     src, out, folder = (pathlib.Path(argument) for argument in sys.argv[1:4])
     config = json.loads((out / CHROME).read_text())
-    jars = [jar for jar in config["javac_full_interface_classpath"] if not any(name in jar for name in MAVEN)] + OWN
-    if (out / BRIDGES).exists():
-        jars.append(BRIDGES)
+    chrome = [jar for jar in config["javac_full_interface_classpath"] if not any(name in jar for name in MAVEN)]
+    jars = [*chrome, *OWN, BRIDGES]
     written = set()
     with zipfile.ZipFile(folder / "api.jar", "w", zipfile.ZIP_DEFLATED) as api:
         for jar in jars:
@@ -34,9 +34,7 @@ def main():
     modules = set()
     for maven in MAVEN:
         for module in json.loads((src / maven / "bill_of_materials.json").read_text()):
-            # Chrome's APK keeps AndroidX's window library out and talks to the system's extensions itself.
-            if module["group"] != "androidx.window":
-                modules.add(f"{module['group']}:{module['name']}")
+            modules.add(f"{module['group']}:{module['name']}")
     (folder / "libraries.txt").write_text("".join(f"{module}\n" for module in sorted(modules)))
     print(f"api.jar: {len(written)} classes; libraries.txt: {len(modules)} modules")
 

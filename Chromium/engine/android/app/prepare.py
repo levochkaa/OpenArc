@@ -41,16 +41,10 @@ REMOVED = ALIASES + [
         "browserservices.InstalledWebappBroadcastReceiver",
         "browserservices.ManageTrustedWebActivityDataActivity",
         "customtabs.CustomTabsConnectionService",
-        "document.PdfLauncherActivityAlias",
         "dragdrop.DragAndDropLauncherActivity",
         "firstrun.FirstRunActivity",
         "firstrun.LightweightFirstRunActivity",
-        "incognito.IncognitoTabLauncher",
-        "media.AudioLauncherActivity",
-        "media.MediaLauncherActivity",
         "provider.ChromeBrowserProvider",
-        "quickactionsearchwidget.QuickActionSearchWidgetProvider$QuickActionSearchWidgetProviderDino",
-        "quickactionsearchwidget.QuickActionSearchWidgetProvider$QuickActionSearchWidgetProviderSearch",
         "safe_browsing.PasswordProtectionBroadcastReceiver",
         "searchwidget.SearchActivity",
         "searchwidget.SearchWidgetProvider",
@@ -59,6 +53,19 @@ REMOVED = ALIASES + [
         "webapps.SecureWebAppLauncher",
         "webapps.WebappActivity",
         "webapps.WebappLauncherActivity",
+    )
+]
+
+# Chrome turns these on and off while it runs and stops when one is missing: they stay, but nothing leads to them.
+EMPTIED = [
+    CHROME + name
+    for name in (
+        "document.PdfLauncherActivityAlias",
+        "incognito.IncognitoTabLauncher",
+        "media.AudioLauncherActivity",
+        "media.MediaLauncherActivity",
+        "quickactionsearchwidget.QuickActionSearchWidgetProvider$QuickActionSearchWidgetProviderDino",
+        "quickactionsearchwidget.QuickActionSearchWidgetProvider$QuickActionSearchWidgetProviderSearch",
     )
 ]
 
@@ -109,18 +116,23 @@ def rendered_manifest(src):
 
 
 def app_manifest(text):
-    """Chrome's manifest for the app: `text` without REMOVED, the two entries of ALIASES and the app's own class."""
+    """Chrome's manifest for the app: `text` without REMOVED, EMPTIED without a use, ALIASES and the app's own class."""
     ElementTree.register_namespace("android", ANDROID)
     ElementTree.register_namespace("tools", TOOLS)
     root = ElementTree.fromstring(text)
     application = root.find("application")
 
-    missing = set(REMOVED)
+    missing = set(REMOVED + EMPTIED)
     for element in list(application):
         name = element.get(attribute("name"))
         if name in missing:
             missing.discard(name)
             application.remove(element)
+        if name in EMPTIED:
+            empty = ElementTree.SubElement(application, element.tag)
+            empty.set(attribute("name"), name)
+            empty.set(attribute("enabled"), "false")
+            empty.set(attribute("exported"), "false")
     if missing:
         raise SystemExit("prepare.py: Chrome's manifest no longer has " + ", ".join(sorted(missing)))
 
@@ -153,6 +165,9 @@ def app_manifest(text):
     transport = ElementTree.SubElement(application, "service")
     transport.set(attribute("name"), "com.google.android.datatransport.runtime.backends.TransportBackendDiscovery")
     transport.set(f"{{{TOOLS}}}node", "remove")
+    for alias in application.findall("activity-alias"):
+        if alias.get(attribute("name")) in EMPTIED:
+            alias.set(attribute("targetActivity"), PACKAGE + ".MainActivity")
     for name in ALIASES:
         alias = ElementTree.SubElement(application, "activity-alias")
         alias.set(attribute("name"), name)
@@ -162,14 +177,20 @@ def app_manifest(text):
 
 
 def chromium_targets(src, modules):
-    """The GN targets of the Maven modules Chromium brings, those it has under their usual names."""
+    """The GN targets of the Maven modules Chromium brings, those it has under their usual names.
+
+    A target only its neighbours may use is left out: it comes with one of them, or R8 stops at the missing class.
+    """
     found = []
     for folder in ("third_party/androidx", "third_party/android_deps"):
-        defined = set(re.findall(r'^\s*\w+\("(\w+)"\)', (src / folder / "BUILD.gn").read_text(), re.M))
+        targets = re.split(r'^\s*\w+\("(\w+)"\)', (src / folder / "BUILD.gn").read_text(), flags=re.M)[1:]
+        defined = {name for name, body in zip(targets[::2], targets[1::2]) if "visibility =" not in body}
         for module in modules:
             group = re.sub(r"[.:-]", "_", module)
             short = re.sub("^com_google_(android_gms_)?(?=play_services|android_datatransport|firebase)", "google_", group)
-            for name in (group + "_java", short + "_java"):
+            # The file of a multiplatform library (…-jvm) is behind the library's own name.
+            whole = re.sub("_(jvm|android)$", "", group)
+            for name in (group + "_java", short + "_java", whole + "_java"):
                 label = f"//{folder}:{name}"
                 if name in defined and label not in found:
                     found.append(label)

@@ -1,3 +1,4 @@
+import com.android.build.api.artifact.SingleArtifact
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 
@@ -21,7 +22,7 @@ abstract class ExportApp : DefaultTask() {
     @get:Input abstract val versionName: Property<String>
     @get:Input abstract val versionCode: Property<String>
     @get:Input abstract val names: ListProperty<String>
-    @get:InputFiles abstract val libraries: ListProperty<File>
+    @get:InputFiles abstract val files: ListProperty<File>
     /** The modules whose Chromium version the APK takes. */
     @get:Input abstract val chromium: ListProperty<String>
     @get:OutputDirectory abstract val folder: DirectoryProperty
@@ -31,7 +32,7 @@ abstract class ExportApp : DefaultTask() {
         val folder = folder.get().asFile
         folder.deleteRecursively()
         folder.mkdirs()
-        names.get().zip(libraries.get()).forEach { (name, file) -> file.copyTo(folder.resolve("$name.${file.extension}")) }
+        names.get().zip(files.get()).forEach { (name, file) -> file.copyTo(folder.resolve("$name.${file.extension}")) }
         val modules = chromium.get().sorted().joinToString { "\"$it\"" }
         folder.resolve("app.json").writeText(
             """{"versionName": "${versionName.get()}", "versionCode": "${versionCode.get()}", "chromium": [$modules]}""" + "\n",
@@ -39,33 +40,42 @@ abstract class ExportApp : DefaultTask() {
     }
 }
 
+/** The modules the app is made of, and their whole .aar files. */
+val appModules = listOf("browser", "core", "data", "device-ai", "engine", "engine-chromium", "ui")
+val moduleFiles = configurations.dependencyScope("moduleFiles").get()
+val moduleFilesPath = configurations.resolvable("moduleFilesPath") { extendsFrom(moduleFiles) }.get()
+
+dependencies { appModules.forEach { moduleFiles(project(":$it", "aar")) } }
+
 androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
-    val brought = engineFolder.resolve("libraries.txt").readLines().toSet()
-    val artifacts = variant.runtimeConfiguration.incoming.artifactView {
-        attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "aar-or-jar")
+    val list = layout.projectDirectory.file(engineFolder.resolve("libraries.txt").path)
+    // Read this way, a new list from the engine is noticed by the configuration cache.
+    val brought = providers.fileContents(list).asText.get().lines().toSet()
+    fun artifacts(type: String) = variant.runtimeConfiguration.incoming.artifactView {
+        attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, type)
     }.artifacts.resolvedArtifacts
-    val modules = artifacts.map { all ->
-        all.mapNotNull { (it.id.componentIdentifier as? ModuleComponentIdentifier)?.run { "$group:$module" } }
-            .filter { it in brought }
+    fun ResolvedArtifactResult.module() = (id.componentIdentifier as? ModuleComponentIdentifier)?.run { "$group:$module" }
+
+    // As a jar everything comes; as an .aar only the libraries that are one.
+    val jars = artifacts("jar")
+    val expected = appModules.toSet()
+    val libraries = jars.zip(artifacts("aar")) { jars, aars ->
+        val used = jars.mapNotNull { (it.id.componentIdentifier as? ProjectComponentIdentifier)?.projectPath?.drop(1) }
+        check(used.toSet() == expected) { "app-chromium uses the modules $used, but exports $expected" }
+        val whole = aars.associate { it.module() to it.file }
+        jars.mapNotNull { jar -> jar.module()?.let { it to (whole[it] ?: jar.file) } }.filter { (module, _) -> module !in brought }
     }
-    val ours = artifacts.map { all ->
-        all.mapNotNull { artifact ->
-            val name = when (val id = artifact.id.componentIdentifier) {
-                is ProjectComponentIdentifier -> id.projectPath.removePrefix(":")
-                is ModuleComponentIdentifier -> "${id.group}:${id.module}".takeIf { it !in brought }
-                else -> null
-            }
-            name?.let { it.replace(Regex("[^A-Za-z0-9]"), "_") to artifact.file }
-        }
+    val own = moduleFilesPath.incoming.artifacts.resolvedArtifacts.map { all ->
+        all.map { (it.id.componentIdentifier as ProjectComponentIdentifier).projectPath to it.file }
     }
+    val app = variant.artifacts.get(SingleArtifact.AAR).map { listOf(":app-chromium" to it.asFile) }
+    val exported = app.zip(own) { first, second -> first + second }.zip(libraries) { first, second -> first + second }
     tasks.register<ExportApp>("exportApp") {
         versionName = providers.gradleProperty("openarc.versionName")
         versionCode = providers.gradleProperty("openarc.versionCode")
         folder = layout.buildDirectory.dir("export")
-        chromium = modules
-        names = ours.map { list -> listOf("app_chromium") + list.map { it.first } }
-        libraries = variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.AAR).zip(ours) { app, list ->
-            listOf(app.asFile) + list.map { it.second }
-        }
+        chromium = jars.map { all -> all.mapNotNull { it.module() }.filter { it in brought } }
+        names = exported.map { all -> all.map { (name, _) -> name.trim(':').replace(Regex("[^A-Za-z0-9]"), "_") } }
+        files = exported.map { all -> all.map { it.second } }
     }
 }

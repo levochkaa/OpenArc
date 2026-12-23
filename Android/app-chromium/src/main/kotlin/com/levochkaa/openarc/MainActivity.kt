@@ -3,7 +3,6 @@ package com.levochkaa.openarc
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
-import android.view.KeyEvent
 import android.view.View
 import com.levochkaa.openarc.browser.BrowserSession
 import com.levochkaa.openarc.engine.chromium.ChromiumActivity
@@ -49,7 +48,4 @@ class MainActivity : ChromiumActivity() {
         session?.onConfigurationChanged()
         super.performOnConfigurationChanged(newConfig)
     }
-
-    override fun onKeyShortcut(keyCode: Int, event: KeyEvent): Boolean =
-        session?.onKeyShortcut(keyCode, event) == true || super.onKeyShortcut(keyCode, event)
 }

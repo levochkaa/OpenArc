@@ -62,7 +62,6 @@ Things to know when changing it:
 - Tabs are Chrome's, but the app's own model restores them: a restored page is a name and an address until it shows.
 - The release build strips resource names. Look Chrome's views up by class.
 - `androidx.startup` is not in Chrome's manifest: nothing of the app may rely on it.
-- `androidx.window` comes from the app. Chrome leaves it out of its APK on purpose.
 - The build takes the same Safe Browsing key as the desktop's ([chrome-engine.md](chrome-engine.md#safe-browsing)).
   Metrics, crash reports and field trials are for Google's own Chrome builds and send nothing here.
 

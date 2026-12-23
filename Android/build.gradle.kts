@@ -1,6 +1,8 @@
+import com.android.build.api.artifact.SingleArtifact
 import com.android.build.api.dsl.ApplicationExtension
 import com.android.build.api.dsl.CommonExtension
 import com.android.build.api.dsl.LibraryExtension
+import com.android.build.api.variant.LibraryAndroidComponentsExtension
 
 buildscript {
     dependencies {
@@ -30,7 +32,15 @@ fun CommonExtension.openArcDefaults() {
 }
 
 subprojects {
-    plugins.withId("com.android.library") { extensions.configure<LibraryExtension> { openArcDefaults() } }
+    plugins.withId("com.android.library") {
+        extensions.configure<LibraryExtension> { openArcDefaults() }
+        // The whole .aar, which Gradle itself never passes between modules: Chromium's build takes it (`:app-chromium`).
+        val aar = configurations.consumable("aar").get()
+        val components = extensions.getByType<LibraryAndroidComponentsExtension>()
+        components.onVariants(components.selector().withBuildType("release")) { variant ->
+            aar.outgoing.artifact(variant.artifacts.get(SingleArtifact.AAR))
+        }
+    }
     plugins.withId("com.android.application") { extensions.configure<ApplicationExtension> { openArcDefaults() } }
     tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
         // The generated bindings are the core's, not ours to clean.

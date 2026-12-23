@@ -59,8 +59,9 @@ SRC="$CHECKOUT/src"
 FRAMEWORK="OpenArc Framework.framework"
 BASE_MARKER="$SRC/.openarc-engine-base"
 CHROMIUM_TAG="${CHROMIUM_TAG:-}"
-# What the Android target builds: Chromium's browser until OpenArc's own APK target is in the layer.
-read -r -a ANDROID_TARGETS <<< "${ENGINE_ANDROID_TARGETS:-chrome_public_apk}"
+# What the Android target builds before the app's own APK (`app`): all of Chromium's browser, and the Java half of
+# OpenArc's bridges, which the app compiles against.
+read -r -a ANDROID_TARGETS <<< "${ENGINE_ANDROID_TARGETS:-chrome_public_apk openarc:bridges_java}"
 # chromium.googlesource.com answers 429 (anonymous short-term quota) when many DEPS repositories fetch at once; fewer
 # jobs and a retry with a pause get past it.
 GCLIENT_JOBS="${GCLIENT_JOBS:-8}"
