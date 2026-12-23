@@ -57,7 +57,6 @@ class BrowserProcess(app: Application, createEngine: (PageTexts) -> BrowserEngin
         services.privacy.start()
         services.sites.start()
         Appearance.start(settings, scope)
-        scope.launch { settings.alwaysSystemPlayer.flow.collect { engine.setElementFullscreenAllowed(!it) } }
         scope.launch { settings.opensAppLinksInApps.flow.collect(engine::setAppLinksAllowed) }
         ProcessGlue(app, account).start()
     }

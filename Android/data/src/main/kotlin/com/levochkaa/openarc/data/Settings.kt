@@ -15,7 +15,6 @@ class Settings(context: Context) {
     val aiSearch = text("BrowserMobileSettings.aiSearch", "googleAI")
     val askAIFirst = flag("BrowserMobileSettings.askAIFirst", false)
     val autoOpenKeyboard = flag("BrowserMobileSettings.autoOpenKeyboard", true)
-    val alwaysSystemPlayer = flag("BrowserMobileSettings.alwaysSystemPlayer", false)
     val opensAppLinksInApps = flag("BrowserMobileSettings.opensAppLinksInApps", true)
     val blockPopups = flag("BrowserMobileSettings.blockPopups", true)
     val httpsOnly = flag("BrowserMobileSettings.httpsOnly", true)

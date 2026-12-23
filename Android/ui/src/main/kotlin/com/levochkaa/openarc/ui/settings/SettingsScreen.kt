@@ -184,10 +184,6 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
             settings.autoOpenKeyboard.value = it
         }
         switch(
-            "player", R.string.oa_always_use_system_player, "play.rectangle.fill", palette.indigo, settings.alwaysSystemPlayer.value,
-            R.string.oa_videos_fill_the_screen_with_the_browsers_controls_not_the_sites,
-        ) { settings.alwaysSystemPlayer.value = it }
-        switch(
             "dark", R.string.oa_adaptive_dark_mode, "moon.fill", palette.purple, sites.darkMode.value,
             R.string.oa_light_websites_turn_dark_in_dark_mode,
         ) { sites.darkMode.value = it }
