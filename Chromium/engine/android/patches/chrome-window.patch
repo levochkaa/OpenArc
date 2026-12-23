@@ -197,3 +197,26 @@ diff --git a/chrome/android/java/src/org/chromium/chrome/browser/compositor/Comp
                  && KeyboardVisibilityDelegate.getInstance().isKeyboardObscuring(this)) {
              getWindowVisibleDisplayFrame(mCacheRect);
  
+diff --git a/chrome/browser/incognito/android/java/src/org/chromium/chrome/browser/incognito/reauth/IncognitoReauthManager.java b/chrome/browser/incognito/android/java/src/org/chromium/chrome/browser/incognito/reauth/IncognitoReauthManager.java
+--- a/chrome/browser/incognito/android/java/src/org/chromium/chrome/browser/incognito/reauth/IncognitoReauthManager.java
++++ b/chrome/browser/incognito/android/java/src/org/chromium/chrome/browser/incognito/reauth/IncognitoReauthManager.java
+@@ -5,7 +5,6 @@
+ package org.chromium.chrome.browser.incognito.reauth;
+ 
+ import android.app.Activity;
+-import android.os.Build;
+ 
+ import androidx.annotation.VisibleForTesting;
+ 
+@@ -102,9 +101,8 @@
+         if (sIsIncognitoReauthFeatureAvailableForTesting != TriState.NOT_SET) {
+             return sIsIncognitoReauthFeatureAvailableForTesting == TriState.TRUE;
+         }
+-        // The implementation relies on {@link BiometricManager} which was introduced in API
+-        // level 29. Android Q is not supported due to a potential bug in BiometricPrompt.
+-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R;
++        // OpenArc: the lock is a view of the tab switcher, which the app has its own of.
++        return false;
+     }
+ 
+     /**

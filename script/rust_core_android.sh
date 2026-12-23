@@ -61,7 +61,8 @@ rust_target() {
   esac
 }
 
-# Runs cargo for an Android target with the NDK's compiler and linker.
+# Runs cargo for an Android target with the NDK's compiler and linker. Memory pages are 16 KB on newer devices, and a
+# library that is not aligned to them does not load there.
 android_cargo() {
   local target="$1" ndk toolchain variable
   shift
@@ -75,6 +76,7 @@ android_cargo() {
     cd "$CORE_DIR"
     env "CARGO_TARGET_DIR=$OUTPUT_DIR/target" \
       "CARGO_TARGET_${variable}_LINKER=$toolchain/$target$ANDROID_API-clang" \
+      "CARGO_TARGET_${variable}_RUSTFLAGS=-Clink-arg=-Wl,-z,max-page-size=16384" \
       "CC_${target//-/_}=$toolchain/$target$ANDROID_API-clang" \
       "AR_${target//-/_}=$toolchain/llvm-ar" \
       cargo "$@" --target "$target"
