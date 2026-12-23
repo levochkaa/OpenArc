@@ -1462,7 +1462,7 @@ guest is QEMU/HVF on Apple silicon, without a network. The Linux checks ran unde
 | --- | --- | --- |
 | Windows 11 ARM64, QEMU/HVF, arm64 package, Chromium | Install, start, open pages, update to a newer build, remove | Starts and draws pages, with the renderers in Chromium's sandbox. The update keeps the profile. Removal deletes it. |
 | Same | Run a userscript, approve and run a plugin with storage and secrets, `openarc` commands from PowerShell | All passed. The REPL answered 12 of 12 calls. The config folder is the one Settings names, in `LocalCache`. |
-| Same | Ask for a plugin's approval with the command bar open | The question stays in front. Before 1649195d1 it closed with the command bar. |
+| Same | Ask for a plugin's approval with the command bar open | The question stays in front. Before 26aac367e it closed with the command bar. |
 | Same | Site notification, jump list, Set as Default Browser | The notification comes from OpenArc. The jump list has its icons. Windows took OpenArc as the default browser. |
 | Same guest, x64 package | Install, start, open pages | Emulated only. Pages open. The REPL's JavaScript host timed out, as in an unpackaged x64 copy there. |
 | Same guest, arm64 installers | Install the Chrome edition, pick another edition from the same build, then Edge WebView2 to Chrome in Settings ▸ General ▸ Edition, uninstall | Restart and Update put the chosen edition in place both ways, removed or added the Chrome engine and restored the tab. Uninstalling left no program files, registry entry or Start menu item, and kept the profile. |
@@ -1471,7 +1471,7 @@ guest is QEMU/HVF on Apple silicon, without a network. The Linux checks ran unde
 | Ubuntu 22.04 x86_64, Xvfb, Ladybird rebuilt at e73588885 | The scenario's 48 Ladybird steps: switch from Chromium and back, History, find, passwords, dialogs, permissions, downloads, blocker, fullscreen, input method, drops, controls, menus | All passed. Three History steps failed at first because the check clicked the sidebar, which takes the keyboard from the page's search. |
 | Same | Ctrl+, twice with the page focused | The page gets the first press. The second one, which it declines, opens Settings. |
 | Windows 11 x64, native, Ladybird rebuilt at e73588885 | The same 48 steps, and Ctrl+, twice | All passed. Going back to History with Alt+Left failed at first because Ladybird does not see Alt in the check's posted keys. The step now uses the system's keyboard. |
-| Windows 11 x64, native, the x64 package's files unpacked | Site controls, command bar and sidebar in all 50 languages | Labels fit and letters keep their tails. Seven languages' site controls had shorter texts written for them, and one-line labels cut the tails off letters before 54eca94b4. |
+| Windows 11 x64, native, the x64 package's files unpacked | Site controls, command bar and sidebar in all 50 languages | Labels fit and letters keep their tails. Seven languages' site controls had shorter texts written for them, and one-line labels cut the tails off letters before 52c7bbd18. |
 | Windows 11 x64, native, x64 package | Skipped | Windows accepts the test certificate only with Developer Mode, which was off. |
 | Windows App Certification Kit | Skipped | Not run. Partner Center validated the upload. |
 | Ubuntu 22.04 container | `apt install` openarc, then openarc-full, openarc-webkitgtk and openarc again, then remove | Each took the other's place, with its own engines, the repository file and the setuid sandbox helper. Removal left nothing in `/opt`. |
