@@ -20,6 +20,7 @@ import com.levochkaa.openarc.ui.kit.ListRow
 import com.levochkaa.openarc.ui.kit.MenuItem
 import com.levochkaa.openarc.ui.kit.Palette
 import com.levochkaa.openarc.ui.kit.PressFeedback
+import com.levochkaa.openarc.ui.kit.Screen
 import com.levochkaa.openarc.ui.kit.SymbolWeight
 import com.levochkaa.openarc.ui.kit.TextStyle
 import com.levochkaa.openarc.ui.kit.WRAP
@@ -34,6 +35,8 @@ import com.levochkaa.openarc.ui.kit.text
 import com.levochkaa.openarc.ui.kit.themed
 import com.levochkaa.openarc.ui.kit.window
 import com.levochkaa.openarc.ui.search.SiteSearchScreen
+import com.levochkaa.openarc.ui.spaces.ArchiveScreen
+import com.levochkaa.openarc.ui.spaces.DownloadsScreen
 import com.levochkaa.openarc.ui.system.DefaultBrowser
 import com.levochkaa.openarc.ui.system.Review
 
@@ -52,7 +55,7 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
 
     override fun ListBuilder.build() {
         section("shortcuts") {
-            add(ListRow.Custom("shortcuts", isPlain = true) { Shortcuts(it, shell) })
+            add(ListRow.Custom("shortcuts", isPlain = true) { Shortcuts(it, shell, ::push) })
         }
         section("privacy") {
             page("privacy", R.string.oa_privacy_security, "hand.raised.fill", palette.red) { push(PrivacyScreen(context, shell)) }
@@ -269,11 +272,11 @@ internal object SearchChoices {
 }
 
 /** Downloads and Archive side by side above the list. */
-private class Shortcuts(context: Context, shell: Shell) : LinearLayout(context) {
+private class Shortcuts(context: Context, shell: Shell, push: (Screen) -> Unit) : LinearLayout(context) {
     init {
         layoutParams = linear()
-        addView(button(R.string.oa_downloads, "folder") { shell.show(ShellScreen.Downloads) })
-        addView(button(R.string.oa_archive, "archivebox") { shell.show(ShellScreen.Archive) })
+        addView(button(R.string.oa_downloads, "folder") { push(DownloadsScreen(context, shell)) })
+        addView(button(R.string.oa_archive, "archivebox") { push(ArchiveScreen(context, shell)) })
         // One over the other where a large font leaves no room for two.
         themed {
             val isStacked = resources.configuration.fontScale >= 1.3f && !context.window.isWide

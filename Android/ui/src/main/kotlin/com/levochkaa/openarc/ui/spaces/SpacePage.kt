@@ -167,6 +167,11 @@ internal class SpacePage(context: Context, val spaceId: String, private val favi
     /** What a finger does to the list before the drag takes it. */
     fun passTouch(event: MotionEvent) = super.dispatchTouchEvent(event)
 
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility != VISIBLE) drag.cancel()
+    }
+
     override fun onDetachedFromWindow() {
         drag.cancel()
         super.onDetachedFromWindow()

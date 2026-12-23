@@ -12,8 +12,8 @@ import com.levochkaa.openarc.ui.spaces.SpacesScreen
 import kotlinx.coroutines.flow.update
 
 /**
- * `--es show spaces|archive|downloads|account`, and `--es state` with `empty`, `many` (Spaces), `error` (archive, account)
- * or a [SyncState] in lowercase.
+ * `--es show spaces|archive|downloads|account`, and `--es state` with `empty`, `many` (Spaces), `error` (archive, account),
+ * `slow` (archive), `locked` or a [SyncState] in lowercase.
  */
 class SpacesActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -21,6 +21,8 @@ class SpacesActivity : ComponentActivity() {
         FakeShell.start(this) { shell ->
             val state = intent.getStringExtra("state")
             shell.workspace.failsArchive = state == "error"
+            if (state == "slow") shell.workspace.archiveDelay = 2f
+            if (state == "locked") shell.workspace.isLocked = true
             if (state == "many") for (name in listOf("Travel", "School", "Music", "House", "Garden", "Money", "Sport", "Recipes")) {
                 shell.workspace.createSpace(name, "star")
             }

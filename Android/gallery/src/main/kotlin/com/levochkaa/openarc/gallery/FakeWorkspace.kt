@@ -21,6 +21,7 @@ import com.levochkaa.openarc.data.ArchiveException
 import com.levochkaa.openarc.data.ArchivePage
 import com.levochkaa.openarc.data.PinTarget
 import com.levochkaa.openarc.data.Workspace
+import com.levochkaa.openarc.data.WorkspaceState
 import com.levochkaa.openarc.data.workspace.BrowserWorkspace
 import com.levochkaa.openarc.engine.BrowserEngine
 import com.levochkaa.openarc.engine.PageAuthenticationResponse
@@ -38,6 +39,8 @@ import com.levochkaa.openarc.ui.kit.frame
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import uniffi.openarc_core.CoreSessionStore
 import uniffi.openarc_core.CoreTabArchiveCloseKind
 import uniffi.openarc_core.CoreTabArchiveEntry
@@ -48,8 +51,23 @@ import uniffi.openarc_core.CoreTabSnapshot
 class FakeWorkspace private constructor(private val real: Workspace) : Workspace by real {
     var failsArchive = false
 
-    /** Seconds each reading of the archive takes. */
+    /** Seconds each reading and change of the archive takes. */
     var archiveDelay = 0f
+
+    /** Nothing can be changed, as while the profile is not read. The state stays as it was then. */
+    var isLocked = false
+        set(value) {
+            field = value
+            locked.value = real.state.value.copy(canEdit = false, canManageArchive = false)
+        }
+    private val locked = MutableStateFlow(real.state.value)
+
+    override val state: StateFlow<WorkspaceState> get() = if (isLocked) locked else real.state
+
+    override suspend fun deleteArchived(id: String): Boolean {
+        delay((archiveDelay * 1000).toLong())
+        return real.deleteArchived(id)
+    }
 
     override suspend fun loadArchive(query: String, cursor: String?): ArchivePage {
         delay((archiveDelay * 1000).toLong())
