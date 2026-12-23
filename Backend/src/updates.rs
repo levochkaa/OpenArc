@@ -135,6 +135,8 @@ fn asset_platform(asset_name: &str) -> &'static str {
         || name.ends_with(".rpm")
     {
         "linux"
+    } else if name.ends_with(".apk") {
+        "android"
     } else {
         "macos"
     }
@@ -762,6 +764,7 @@ mod tests {
         assert_eq!(asset_platform("OpenArc-0.5.10-27-x86_64.AppImage"), "linux");
         assert_eq!(asset_platform("openarc_0.5.10-27_amd64.deb"), "linux");
         assert_eq!(asset_platform("OpenArc-Linux-0.5.10-27-x86_64.AppImage.zsync"), "linux");
+        assert_eq!(asset_platform("OpenArc-Android-0.6.2-42-arm64.apk"), "android");
         assert_eq!(asset_platform("openarc-0.5.10.27-1.x86_64.rpm"), "linux");
         assert_eq!(appimage_zsync_edition("OpenArc-Linux-0.5.10-27-x86_64.AppImage.zsync"), Some("full"));
         assert_eq!(appimage_zsync_edition("OpenArc-Linux-Chrome-0.6.1-41-x86_64.AppImage.zsync"), Some("chrome"));

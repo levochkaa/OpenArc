@@ -3059,7 +3059,7 @@ components:
             name it after the system (`OpenArc-Windows-Full-…`, `openarc-full_…`). Null for other assets.
         platform:
           type: string
-          enum: [macos, windows, linux]
+          enum: [macos, windows, linux, android]
           description: >-
             The system a file is for, from its name: `OpenArc-Windows-…` and `.exe` or `.msi` files are Windows',
             `.AppImage`, `.deb` and `.rpm` files Linux's, the rest the Mac's.

@@ -11,7 +11,7 @@ export type ReleaseAsset = {
   size: number | null;
   downloadCount: number | null;
   downloadURL: string;
-  platform?: "macos" | "windows" | "linux";
+  platform?: "macos" | "windows" | "linux" | "android";
   /** The edition an archive or disk image holds: chrome, the default, or another set of engines; cef in older releases. */
   edition?: "chrome" | "full" | "ladybird" | "webkit" | "cef" | null;
 };

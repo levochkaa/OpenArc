@@ -1,6 +1,6 @@
 # Releasing
 
-This covers the Mac app, the Windows app in **Windows** and the Linux app in **Linux** below, and Homebrew, the AUR, Nix and Flatpak in **Package managers**. The iOS app ships through TestFlight, see [ios-testflight.md](ios-testflight.md).
+This covers the Mac app, the Windows app in **Windows**, the Linux app in **Linux** and the Android app in **Android** below, and Homebrew, the AUR, Nix and Flatpak in **Package managers**. The iOS app ships through TestFlight, see [ios-testflight.md](ios-testflight.md).
 
 Releases are GitHub releases of `levochkaa/OpenArc`, served to the app by the server in `Backend` at `https://api.openarcbrowser.app`. The app reads its Sparkle feed from `https://api.openarcbrowser.app/appcast.xml?edition=<edition>` ([Editions](#editions)): the newest release that is not a pre-release, or with `channel=beta`, which the Beta channel in Settings adds, the newest release of any kind. The server reads releases with `GITHUB_RELEASE_TOKEN` and proxies their downloads, so updates work while the repository is private. Publish with `--prerelease` to reach only the Beta channel.
 
@@ -548,6 +548,23 @@ $tool keygen --out /tmp/test.key > /tmp/test.pub
   for it) and the AppImage carries no embedded signature; the feed's Ed25519 signatures are what the updater checks.
 - zypper: the .rpm writes no `/etc/zypp/repos.d` file, though the dnf repository serves zypper as it is.
 - arm64 builds and Snap.
+
+## Android
+
+The Android app takes its version from `openarc.versionName` and `openarc.versionCode` in `Android/gradle.properties`:
+the same version and build number as `project.yml`. Android installs an APK over another only when its build number is
+not lower.
+
+```bash
+OPENARC_CHROME_ENGINE_TARGET=android ./script/chrome_engine.sh app
+script/android_sign.sh --compress Android/app-chromium/build/OpenArc.apk OpenArc-Android-0.6.2-42-arm64.apk
+gh release create v0.6.2-42 OpenArc-Android-0.6.2-42-arm64.apk --repo levochkaa/OpenArc --verify-tag --prerelease \
+  --title "OpenArc 0.6.2 (42)" --notes-file notes.md
+```
+
+The release may carry the APK alone: each update feed reads the newest release that has its own platform's file, so
+desktop apps on the Beta channel stay on theirs. The Android app does not update itself; people install the next APK over
+the old one. [android-app.md](android-app.md#signing) covers the key.
 
 ## Package managers
 
