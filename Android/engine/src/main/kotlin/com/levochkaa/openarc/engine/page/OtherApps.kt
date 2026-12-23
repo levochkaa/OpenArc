@@ -19,6 +19,9 @@ class OtherApps(private val context: Context, private val texts: PageTexts) {
 
     private fun isOwn(url: String) = intent(url)?.let(::resolve)?.activityInfo?.packageName == context.packageName
 
+    /** Whether the address can be read at all and leads out of the browser. */
+    fun isValid(url: String): Boolean = intent(url) != null
+
     /** Names the app when the system tells which one it is. */
     fun question(url: String): String {
         val name = intent(url)?.let(::resolve)?.takeUnless { it.activityInfo.packageName == "android" }?.loadLabel(packages)

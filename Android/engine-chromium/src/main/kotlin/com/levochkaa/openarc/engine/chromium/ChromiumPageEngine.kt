@@ -370,7 +370,7 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
             if (made != null) return made.attach(tab)
             if (pages.values.any { it.tab === tab }) return
             // A page's window, or a tab an extension opened.
-            val url = tab.url.spec.ifEmpty { null }
+            val url = ChromiumPage.address(tab.url.spec)
             val page = ChromiumPage(this@ChromiumPageEngine, UUID.randomUUID().toString(), tab.isOffTheRecord, url, isPopup = true)
             pages[page.id] = page
             page.attach(tab)

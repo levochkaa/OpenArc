@@ -555,7 +555,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         }
 
         fun show(tab: Tab?) {
-            host.show(tab?.url)
+            host.show(tab?.url, isScripted = tab?.page?.isScripted == true)
             enable(back, tab?.page?.canGoBack == true)
             enable(forward, tab?.page?.canGoForward == true)
             enable(copy, commands.page != null)
@@ -594,8 +594,9 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             themed { invalidate() }
         }
 
-        fun show(url: String?) {
-            text = url?.let(PageCommands::displayAddress).orEmpty()
+        /** [isScripted]: an empty page a site wrote into. It must not pass for the home. */
+        fun show(url: String?, isScripted: Boolean) {
+            text = if (isScripted) Tab.BLANK_URL else url?.let(PageCommands::displayAddress).orEmpty()
             isInsecure = url?.toUri()?.scheme.equals("http", ignoreCase = true)
             contentDescription = when {
                 text.isEmpty() -> context.getString(R.string.oa_search_or_enter_address_2)

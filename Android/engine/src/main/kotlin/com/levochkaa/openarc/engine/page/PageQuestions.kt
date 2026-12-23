@@ -133,6 +133,7 @@ class PageQuestions(activity: Activity, texts: PageTexts, private val owner: Own
 
     /** An address no page can show. A web page it brings loads when no app takes the address. */
     fun openInOtherApp(pageId: String, pageUrl: String?, url: String, isUserAction: Boolean) {
+        if (!otherApps.isValid(url)) return
         otherApps.webPage(url)?.let { return owner.follow(pageId, it) }
         if (otherApps.opensWithoutAsking(url, isUserAction)) return openFirst(pageId, listOf(url))
         pendingDialog?.takeIf { it.dialog.pageId == pageId && it.dialog.kind == PageDialog.Kind.OpenApp }?.let {

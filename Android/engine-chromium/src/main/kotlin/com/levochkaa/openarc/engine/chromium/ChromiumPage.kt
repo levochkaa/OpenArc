@@ -361,14 +361,6 @@ internal class ChromiumPage(
         )
     }
 
-    /** A page made in memory shows the site that made it. */
-    private fun address(spec: String): String? = when {
-        spec.isEmpty() -> null
-        spec.startsWith("blob:") -> coreSitePermissionOrigin(spec.removePrefix("blob:"))?.let { "$it/" } ?: BLANK
-        spec.startsWith("$BLANK#") || spec.startsWith("$BLANK?") -> BLANK
-        else -> spec
-    }
-
     /** Safe Browsing's warning is a page of its own with a way back. Chromium knows of it once all were told of the error. */
     private fun showWarning(url: String) {
         val webContents = tab?.webContents ?: return
@@ -539,6 +531,14 @@ internal class ChromiumPage(
         private const val BLANK = "about:blank"
 
         private const val CRASH_RETRY_MILLIS = 15_000L
+
+        /** What the browser shows for Chromium's address: a page made in memory is of the site that made it. */
+        fun address(spec: String): String? = when {
+            spec.isEmpty() -> null
+            spec.startsWith("blob:") -> coreSitePermissionOrigin(spec.removePrefix("blob:"))?.let { "$it/" } ?: BLANK
+            spec.startsWith("$BLANK#") || spec.startsWith("$BLANK?") -> BLANK
+            else -> spec
+        }
 
         /** `ERR_INVALID_AUTH_CREDENTIALS`. */
         const val ASKS_TO_SIGN_IN = -338

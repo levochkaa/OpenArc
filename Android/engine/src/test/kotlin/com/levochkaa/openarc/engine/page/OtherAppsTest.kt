@@ -171,5 +171,6 @@ class OtherAppsTest {
         }
         assertNull(started)
         assertTrue(loaded.isEmpty())
+        assertTrue("there is nothing to ask about", dialogs.isEmpty())
     }
 }
