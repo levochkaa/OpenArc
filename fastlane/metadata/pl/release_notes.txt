@@ -1,1 +1,1 @@
-OpenArc działa teraz na iOS 15 i nowszych wersjach. Zsuń lub rozsuń dwa palce, aby przełączyć się między siatką a stosem kart. Możesz też otworzyć ChatGPT na karcie, poprosić o podsumowanie strony oraz wybrać osobno wyszukiwarkę i usługę AI.
+Pasek stanu pozostaje nieprzezroczysty nad przypiętymi nagłówkami stron. Pasek przestrzeni i przycisk Więcej już się nie zlewają. Poprawiliśmy też tłumaczenia w 46 językach.

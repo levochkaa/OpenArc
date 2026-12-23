@@ -1,1 +1,1 @@
-O OpenArc já funciona no iOS 15 e em versões posteriores. Aproxime ou afaste dois dedos para alternar entre uma grelha de separadores e uma pilha de cartões. Pode ainda abrir o ChatGPT num separador, obter um resumo da página e escolher em separado o motor de pesquisa e o serviço de IA.
+A barra de estado mantém-se opaca sobre os cabeçalhos fixos das páginas. A barra de espaços e o botão Mais já não se misturam. Também corrigimos traduções em 46 idiomas.

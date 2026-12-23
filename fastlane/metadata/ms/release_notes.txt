@@ -1,1 +1,1 @@
-OpenArc kini berfungsi pada iOS 15 dan versi lebih baharu. Rapatkan atau renggangkan dua jari untuk beralih antara grid tab dan tindanan kad. Anda juga boleh membuka ChatGPT dalam tab, mendapatkan ringkasan halaman serta memilih enjin carian dan perkhidmatan AI secara berasingan.
+Bar status kekal legap di atas pengepala halaman yang disemat. Jalur Ruang dan butang Lagi tidak lagi bercantum. Kami juga membetulkan terjemahan dalam 46 bahasa.

@@ -1,1 +1,1 @@
-OpenArc zdaj deluje v sistemu iOS 15 in novejših različicah. Približajte ali razmaknite dva prsta, da preklopite med mrežo zavihkov in kupom kartic. V zavihku lahko odprete ChatGPT, dobite povzetek strani ter ločeno izberete iskalnik in storitev umetne inteligence.
+Vrstica stanja ostane nad pripetimi glavami strani neprosojna. Vrstica prostorov in gumb Več se ne zlivata več. Popravili smo tudi prevode v 46 jezikih.

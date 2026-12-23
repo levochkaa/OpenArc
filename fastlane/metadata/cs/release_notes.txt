@@ -1,1 +1,1 @@
-OpenArc teď funguje na iOS 15 a novějších verzích. Sevřením nebo rozevřením dvou prstů přepnete mezi mřížkou panelů a balíčkem karet. Můžete také otevřít ChatGPT v panelu, nechat si shrnout stránku a vybrat si zvlášť vyhledávač a službu AI.
+Stavový řádek zůstává nad připnutými záhlavími stránek neprůhledný. Pruh prostorů a tlačítko Více už nesplývají. Opravili jsme také překlady ve 46 jazycích.

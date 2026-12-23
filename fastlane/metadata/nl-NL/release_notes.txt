@@ -1,1 +1,1 @@
-OpenArc werkt nu op iOS 15 en hoger. Beweeg twee vingers naar elkaar toe of uit elkaar om te wisselen tussen een raster met tabbladen en een stapel kaarten. Je kunt ook ChatGPT in een tabblad openen, een pagina laten samenvatten en je zoekmachine en AI-dienst apart kiezen.
+De statusbalk blijft ondoorzichtig boven vastgezette paginakoppen. De balk met ruimtes en de knop Meer lopen niet meer in elkaar over. We hebben ook vertalingen in 46 talen verbeterd.

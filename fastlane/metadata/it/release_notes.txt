@@ -1,1 +1,1 @@
-OpenArc ora funziona da iOS 15 in poi. Avvicina o allontana due dita per passare dalla griglia dei pannelli alla pila di schede. Puoi anche aprire ChatGPT in un pannello, ottenere un riassunto della pagina e scegliere separatamente il motore di ricerca e il servizio di IA.
+La barra di stato resta opaca sopra le intestazioni fisse delle pagine. La barra degli spazi e il pulsante Altro non si fondono più. Abbiamo anche corretto le traduzioni in 46 lingue.

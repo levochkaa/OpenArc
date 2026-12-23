@@ -1,1 +1,1 @@
-OpenArc fonctionne désormais à partir d’iOS 15. Rapprochez ou écartez deux doigts pour passer de la grille d’onglets à la pile de cartes. Vous pouvez aussi ouvrir ChatGPT dans un onglet, obtenir un résumé de la page et choisir séparément votre moteur de recherche et votre service d’IA.
+La barre d’état reste opaque au-dessus des en-têtes de page fixes. La barre des espaces et le bouton Plus ne se confondent plus. Nous avons aussi corrigé les traductions dans 46 langues.

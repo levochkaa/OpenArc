@@ -1,1 +1,1 @@
-OpenArc fungerer nå på iOS 15 og nyere. Knip sammen eller spre to fingre for å bytte mellom et rutenett med faner og en kortstokk. Du kan også åpne ChatGPT i en fane, få et sammendrag av siden og velge søkemotor og KI-tjeneste hver for seg.
+Statuslinjen forblir ugjennomsiktig over festede sidetopper. Spaces-linjen og Mer-knappen flyter ikke lenger sammen. Vi har også rettet oversettelser på 46 språk.

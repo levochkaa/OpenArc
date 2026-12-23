@@ -1,1 +1,1 @@
-OpenArc ahora funciona en iOS 15 y versiones posteriores. Junta o separa dos dedos para alternar entre una cuadrícula de pestañas y una pila de tarjetas. También puedes abrir ChatGPT en una pestaña, obtener un resumen de la página y elegir por separado el buscador y el servicio de IA.
+La barra de estado se mantiene opaca sobre las cabeceras fijas de las páginas. La barra de espacios y el botón Más ya no se juntan. También hemos corregido las traducciones en 46 idiomas.

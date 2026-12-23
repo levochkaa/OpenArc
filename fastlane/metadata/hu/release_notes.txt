@@ -1,1 +1,1 @@
-Az OpenArc már iOS 15-ön és újabb rendszereken is működik. Két ujja összehúzásával vagy szétnyitásával válthat a lapok rácsnézete és a kártyapakli között. A ChatGPT külön lapon is megnyitható, kérhet összefoglalót az oldalról, és külön választhat keresőmotort és MI-szolgáltatást.
+Az állapotsor átlátszatlan marad a rögzített oldalfejlécek felett. A terek sávja és a Továbbiak gomb már nem olvad össze. 46 nyelven a fordításokat is javítottuk.

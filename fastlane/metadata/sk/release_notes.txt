@@ -1,1 +1,1 @@
-OpenArc teraz funguje na iOS 15 a novších verziách. Stiahnutím alebo roztiahnutím dvoch prstov prepnete medzi mriežkou tabov a balíčkom kariet. Môžete tiež otvoriť ChatGPT v tabe, získať zhrnutie stránky a vybrať si samostatne vyhľadávač a službu AI.
+Stavový riadok zostáva nad pripnutými hlavičkami stránok nepriehľadný. Pás priestorov a tlačidlo Viac už nesplývajú. Opravili sme aj preklady v 46 jazykoch.

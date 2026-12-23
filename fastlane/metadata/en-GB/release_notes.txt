@@ -1,1 +1,1 @@
-OpenArc now runs on iOS 15 and later. Pinch to switch between a grid of tabs and a stack of cards. You can also open ChatGPT in a tab, get a page summary, and choose your preferred search engine and AI service separately.
+The status bar stays solid over pinned page headers. The Spaces strip and the More button no longer run into each other. We also corrected translations in 46 languages.

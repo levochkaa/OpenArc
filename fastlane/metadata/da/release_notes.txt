@@ -1,1 +1,1 @@
-OpenArc virker nu på iOS 15 og nyere. Knib to fingre sammen eller spred dem for at skifte mellem et gitter af faner og en stak kort. Du kan også åbne ChatGPT i en fane, få et resumé af siden og vælge søgemaskine og AI-tjeneste hver for sig.
+Statuslinjen forbliver ugennemsigtig over fastgjorte sidehoveder. Linjen med rum og knappen Mere flyder ikke længere sammen. Vi har også rettet oversættelser på 46 sprog.
