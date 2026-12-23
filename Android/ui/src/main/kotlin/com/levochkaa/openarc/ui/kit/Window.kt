@@ -275,6 +275,9 @@ class WindowView(
 
     val hasOverlays: Boolean get() = overlays.isNotEmpty()
 
+    /** The one that stays on top, if any. */
+    val topOverlay: Overlay? get() = overlays.lastOrNull { !it.isClosing }
+
     /** A sheet, menu or question is over the page and stays there. */
     val isCovered: Boolean get() = overlays.any { !it.isClosing }
 

@@ -807,7 +807,8 @@ class BrowserWindow(
     /** The server's web sign-in came back: its page goes, and the account shows how it went. */
     fun endSignIn() {
         tab?.id?.takeIf { it == openedId }?.let(workspace::closeTab)
-        show(ShellScreen.Account)
+        // Another browser had the page, and the account waited under it.
+        if ((view.topOverlay as? Sheet)?.topScreen !is AccountScreen) show(ShellScreen.Account)
     }
 
     override fun openInBackground(url: String) = workspace.openLink(url, inBackground = true, tab?.isPrivate == true)
