@@ -1,7 +1,11 @@
 package com.levochkaa.openarc.engine.chromium
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.graphics.drawable.Drawable
 import android.view.Surface
@@ -9,6 +13,7 @@ import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
 import org.chromium.chrome.browser.compositor.CompositorSurfaceManager
 
 /**
@@ -18,6 +23,7 @@ import org.chromium.chrome.browser.compositor.CompositorSurfaceManager
 internal class TextureSurfaceManager(parent: ViewGroup, private val client: CompositorSurfaceManager.SurfaceManagerCallbackTarget) :
     CompositorSurfaceManager, TextureView.SurfaceTextureListener {
     private val view = TextureView(parent.context).apply { surfaceTextureListener = this@TextureSurfaceManager }
+    private val frame = PageFrame(parent.context).apply { addView(view, MATCH_PARENT, MATCH_PARENT) }
     private var surface: Surface? = null
 
     /** Chromium wants a surface; it may ask before there is one. */
@@ -27,7 +33,7 @@ internal class TextureSurfaceManager(parent: ViewGroup, private val client: Comp
     private var height = 0
 
     init {
-        parent.addView(view, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        parent.addView(frame, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
     override fun requestSurface(format: Int) {
@@ -55,9 +61,9 @@ internal class TextureSurfaceManager(parent: ViewGroup, private val client: Comp
     /** The graphics process is gone, and its side of the surface with it: a view attached again makes a new one. */
     override fun recreateSurface() {
         view.post {
-            val parent = view.parent as? ViewGroup ?: return@post
-            parent.removeView(view)
-            parent.addView(view, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            if (frame.parent == null) return@post
+            frame.removeView(view)
+            frame.addView(view, MATCH_PARENT, MATCH_PARENT)
         }
     }
 
@@ -70,7 +76,7 @@ internal class TextureSurfaceManager(parent: ViewGroup, private val client: Comp
         disown(isGone = true)
         isRequested = false
         view.surfaceTextureListener = null
-        (view.parent as? ViewGroup)?.removeView(view)
+        (frame.parent as? ViewGroup)?.removeView(frame)
         surface?.release()
         surface = null
     }
@@ -107,10 +113,48 @@ internal class TextureSurfaceManager(parent: ViewGroup, private val client: Comp
         return true
     }
 
-    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {
+        frame.isPictureOld = true
+    }
+
+    /**
+     * A texture view draws nothing into a picture the processor makes, and the glass before Android 12 blurs such a
+     * picture. This frame puts the page there, small, read back at most once for each frame of the page.
+     */
+    private class PageFrame(context: Context) : FrameLayout(context) {
+        var isPictureOld = true
+        private var picture: Bitmap? = null
+        private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+        private val rect = Rect()
+
+        override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+            if (canvas.isHardwareAccelerated) return super.drawChild(canvas, child, drawingTime)
+            if (child !is TextureView || !child.isAvailable || width < PICTURE_SCALE || height < PICTURE_SCALE) return false
+            val w = width / PICTURE_SCALE
+            val h = height / PICTURE_SCALE
+            val small = picture?.takeIf { it.width == w && it.height == h }
+                ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+                    picture = it
+                    isPictureOld = true
+                }
+            if (isPictureOld) {
+                child.getBitmap(small)
+                isPictureOld = false
+            }
+            rect.set(0, 0, width, height)
+            canvas.drawBitmap(small, null, rect, paint)
+            return false
+        }
+
+        override fun onDetachedFromWindow() {
+            super.onDetachedFromWindow()
+            picture = null
+        }
+    }
 
     companion object {
         private const val FORMAT = PixelFormat.OPAQUE
+        private const val PICTURE_SCALE = 8
 
         /** What the pages in [parent] last drew, or null before the first frame. */
         fun snapshot(parent: ViewGroup, width: Int, height: Int): Bitmap? =
