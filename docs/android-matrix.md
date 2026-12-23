@@ -25,18 +25,18 @@ Tri1 403x893, Tri2 819x893, Tri3 1274x893, TabP 800x1280, TabL 1280x800, Top 412
 | Full screen | A F | A F | A F | A F | A F | A F | A F | A F | A F | A F | A F | A F | A F | A F | A F |  |  | Escape went to the page |
 | Page's alert and prompt | A F | A F | A F | A F | A F | A F | A F | A F | A F | A F | A F | A F | A F | A F | A F |  |  | keys and focus stay in the question; two answers share a line only where both fit |
 | Tabs: cards | A G | A G | A G | A G | A G | A G | A G | A G | G | G | G | G | A G | A G | A G |  |  |  |
-| Tabs: grid | G | G | G | G | G | G | G | G | A G | A G | A G | A G | G | G | G |  |  |  |
-| Spaces | G | G | G | G | G | G | G | G | G | G | G | G | G | G | G |  |  | sheet order for TalkBack |
+| Tabs: grid | G | G | G | G | G | G | G F | G | A G | A G | A G | A G | G | G | G |  |  | a side camera narrowed a wide window |
+| Spaces | G | G | G | G | G | G | G F | G | G F | G F | G F | G F | G | G | G |  |  | sheet order for TalkBack; a rail of Spaces on a wide window |
 | Archive | G | G | G | G | G | G | G | G | G | G | G | G | G | G | G |  |  | date and Restore Tab spoken |
 | Account | G | G | G | G | G | G | G | G | G | G | G | G | G | G | G |  |  | buttons lost their color on a resize |
 | Settings | G | G | G | G | G | G | G | G | G | G | G | G | G | G | G |  |  | title before the value |
-| Settings: subpages, licenses | G | G | G | G | G | G | G F | G | G F | G F | G F | G F | G | G | G |  |  | a short sheet is a short card |
+| Settings: subpages, licenses | G | G | G | G | G | G | G F | G | G F | G F | G F | G F | G | G | G |  |  | a short sheet is a short card; an unsaved key says why |
 | Chat, HTML answer | G | G | G | G | G | G | G | G | G | G | G | G | G | G | G |  |  |  |
 | Summary | G | G | G | G | G | G | G | G | G | G | G | G | G | G | G |  |  |  |
 | Voice | G | G | G | G | G | G | G | G | G | G | G | G | G | G | G |  |  | kept beside a fold |
 | Downloads list, toast, question | G | G | G | G | G | G | G | G | G | G | G | G | G | G | G |  |  | colors in a new theme; Delete for TalkBack |
 | Extensions, their menus and store | G | G | G | G | G | G | G | G | G | G | G | G | G | G | G |  |  |  |
-| Tips | G | G | G | G | G | G | G | G | G | G | G | G | G | G | G |  |  |  |
+| Tips | G | G F | G | G | G | G | G | G | G | G | G | G | G | G | G |  |  | covered Add to OpenArc on a store page |
 
 In the app each size was also rotated with Search, Find, the page menu, the tabs, an alert and full screen open.
 
@@ -55,7 +55,7 @@ TalkBack: the tree's labels, order and 48 dp targets, P412, FoldI. Hinges and ca
 | Find on Page | G | G | G | G F | G | G | A G | G | n2 | G |  |  |
 | Full screen | n3 | n3 | n3 | n4 | n4 | n4 | A | n3 | n3 | n3 |  |  |
 | Alert, prompt, menu | G | G | G F | G F | G F | G F | A G | G | G | G F |  |  |
-| Tabs: cards, grid | G | G | G | G | G | G | A G | G | G | G |  |  |
+| Tabs: cards, grid | G | G | G | G | G | G F | A G | G | G | G |  |  |
 | Spaces, archive, account | G | G | G | G F | G F | G F | G F | G | n2 | G F |  |  |
 | Settings and subpages | G | G F | G | G F | G F | G F | G | G | G | G F |  |  |
 | Chat, summary, voice | G | G | G | G F | G F | G | G n5 | G | n2 | G |  |  |
