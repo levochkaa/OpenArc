@@ -2750,10 +2750,16 @@ class SmokeTest:
             details["tab_row"] = row and row[1]
             if row:
                 details["right_click"] = str(self.cua.call("right_click", {"element_token": row[0]}))[:600]
-                time.sleep(1)
-                after = self.cua.state(pid, window_id)
+                after = {}
+
+                def plugin_item() -> tuple[str, str] | None:
+                    nonlocal after
+                    after = self.cua.state(pid, window_id)
+                    return find_row(after, r"menu ?item", r"Smoke Example: Say Hello")
+
+                # A busy Mac opens the menu late.
+                menu_item = wait_until(plugin_item, 8, 0.5)
                 details["menu_rows"] = [text for _, text in tree_rows(after) if "menu" in text.lower()][:15]
-                menu_item = find_row(after, r"menu ?item", r"Smoke Example: Say Hello")
                 details["tab_menu_item"] = menu_item and menu_item[1]
                 if menu_item:
                     self.cua.press(pid, window_id, menu_item[0])
