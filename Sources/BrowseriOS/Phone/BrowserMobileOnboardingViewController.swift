@@ -309,7 +309,9 @@ final class BrowserMobileOnboardingViewController: UIViewController {
             ),
             (
                 String(mobile: "Your Spaces come along"),
-                String(mobile: "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here."),
+                String(
+                    mobile: "Sign in with your OpenArc account, and the Spaces and pinned tabs from your computer appear here.",
+                ),
             ),
             (
                 String(mobile: "Tabs tidy themselves"),
@@ -442,29 +444,40 @@ final class BrowserMobileOnboardingViewController: UIViewController {
         card.isLayoutMarginsRelativeArrangement = true
         card.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16)
         let settings = BrowserMobileContentBlocking.settings(defaults)
-        for (index, kind) in BrowserFilterListKind.mobileOrder.enumerated() {
-            let title = label(kind.mobileTitle, style: .body, size: 17, weight: .regular, color: Palette.ink)
+        func add(_ name: String, id: String, isOn: Bool, change: @escaping (Bool) -> Void) {
+            let title = label(name, style: .body, size: 17, weight: .regular, color: Palette.ink)
+            title.numberOfLines = 0
             let toggle = UISwitch()
-            toggle.isOn = settings.blocks(kind)
+            toggle.isOn = isOn
             toggle.onTintColor = Palette.brandBlue
-            toggle.accessibilityLabel = kind.mobileTitle
-            toggle.accessibilityIdentifier = "browser.onboarding.blocking.\(kind.rawValue)"
-            toggle.addAction(UIAction { [weak self, weak toggle] _ in
-                guard let self, let toggle else { return }
-                BrowserMobileContentBlocking.update(defaults) { $0.setBlocks(kind, toggle.isOn) }
+            toggle.accessibilityLabel = name
+            toggle.accessibilityIdentifier = "browser.onboarding.blocking.\(id)"
+            toggle.addAction(UIAction { [weak toggle] _ in
+                if let toggle { change(toggle.isOn) }
             }, for: .valueChanged)
             toggle.setContentHuggingPriority(.required, for: .horizontal)
+            toggle.setContentCompressionResistancePriority(.required, for: .horizontal)
             let row = UIStackView(arrangedSubviews: [title, toggle])
             row.alignment = .center
             row.spacing = 12
             row.heightAnchor.constraint(greaterThanOrEqualToConstant: 52).isActive = true
-            if index > 0 {
+            if !card.arrangedSubviews.isEmpty {
                 let line = UIView()
                 line.backgroundColor = Palette.ink.withAlphaComponent(0.1)
                 line.heightAnchor.constraint(equalToConstant: 1 / max(traitCollection.displayScale, 1)).isActive = true
                 card.addArrangedSubview(line)
             }
             card.addArrangedSubview(row)
+        }
+        let defaults = defaults
+        for kind in BrowserFilterListKind.mobileOrder {
+            add(kind.mobileTitle, id: kind.rawValue, isOn: settings.blocks(kind)) { isOn in
+                BrowserMobileContentBlocking.update(defaults) { $0.setBlocks(kind, isOn) }
+            }
+        }
+        let annoyances = BrowserMobileFilter.annoyances
+        add(annoyances.title, id: annoyances.rawValue, isOn: annoyances.enabled(defaults)) { isOn in
+            BrowserMobilePrivacy.shared.set(annoyances, on: isOn, defaults: defaults)
         }
         let extra = UIButton(type: .system)
         extra.setTitle(String(mobile: "More Block Lists"), for: .normal)

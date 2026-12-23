@@ -1,5 +1,6 @@
 // BrowserMobilePrivacy.swift
 
+import UIKit
 import WebKit
 
 // MARK: - BrowserMobileFilter
@@ -59,16 +60,38 @@ enum BrowserMobileFilter: String, CaseIterable {
     static let https = "BrowserMobileSettings.httpsOnly"
     static let changed = Notification.Name("BrowserMobilePrivacy.changed")
 
+    /// How long a downloaded list stays fresh.
+    private static let lifetime: TimeInterval = 86400
+
     private(set) var failed = Set<Filter>()
 
     private var tasks = [Filter: Task<Void, Never>]()
     private var lists = [Filter: [WKContentRuleList]]()
     private var adultHosts = Set<String>()
-    private let session = URLSession(configuration: .ephemeral)
+    /// How many downloads of a list failed in a row, and the next try of each.
+    private var failures = [Filter: Int]()
+    private var retries = [Filter: Task<Void, Never>]()
+    private let fetch: (URLRequest) async throws -> (Data, URLResponse)
+    private let retryDelay: TimeInterval
+    /// The preferences `start` read, for the checks on coming to the foreground.
+    private var startedDefaults: UserDefaults?
 
     private var hostFile: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("openarc-private-domains.txt")
+    }
+
+    init(
+        retryDelay: TimeInterval = 60,
+        fetch: ((URLRequest) async throws -> (Data, URLResponse))? = nil,
+    ) {
+        let session = URLSession(configuration: .ephemeral)
+        self.fetch = fetch ?? { try await session.data(for: $0) }
+        self.retryDelay = retryDelay
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(enteredForeground), name: UIApplication.willEnterForegroundNotification,
+            object: nil,
+        )
     }
 
     static func enabled(
@@ -113,6 +136,17 @@ enum BrowserMobileFilter: String, CaseIterable {
         }
     }
 
+    /// The time before a list that failed to download `failures` times in a
+    /// row is tried again: twice as long each time, at most an hour.
+    nonisolated static func retryInterval(first: TimeInterval, failures: Int) -> TimeInterval {
+        min(first * pow(2, Double(max(failures - 1, 0))), 3600)
+    }
+
+    private static func identifier(_ filter: Filter) -> String { "openarc.mobile.2." + filter.rawValue }
+
+    /// Whether the list is compiled and blocks on pages.
+    func isApplied(_ filter: Filter) -> Bool { lists[filter]?.isEmpty == false }
+
     func loading(_ filter: Filter) -> Bool { tasks[filter] != nil }
 
     func apply(to controller: WKUserContentController, settings: BrowserContentBlockingSettings, url: String?) {
@@ -132,6 +166,7 @@ enum BrowserMobileFilter: String, CaseIterable {
     }
 
     func start(_ defaults: UserDefaults, force: Bool = false) {
+        startedDefaults = defaults
         for filter in Filter.allCases where filter.enabled(defaults) {
             load(filter, defaults: defaults, force: force)
         }
@@ -144,9 +179,36 @@ enum BrowserMobileFilter: String, CaseIterable {
             return
         }
         tasks.removeValue(forKey: filter)?.cancel()
+        retries.removeValue(forKey: filter)?.cancel()
+        failures[filter] = nil
         lists[filter] = nil
         if filter == .adult { adultHosts = [] }
         notify()
+    }
+
+    /// The app may stay in memory for days: lists that failed to download or
+    /// grew old are fetched when it comes back.
+    @objc private func enteredForeground() {
+        guard let defaults = startedDefaults else { return }
+        for filter in Filter.allCases where filter.enabled(defaults) {
+            let last = defaults.object(forKey: Self.identifier(filter)) as? Date
+            if failed.contains(filter) || last.map({ Date().timeIntervalSince($0) >= Self.lifetime }) ?? true {
+                load(filter, defaults: defaults)
+            }
+        }
+    }
+
+    private func retryLater(_ filter: Filter, defaults: UserDefaults) {
+        let count = (failures[filter] ?? 0) + 1
+        failures[filter] = count
+        let delay = Self.retryInterval(first: retryDelay, failures: count)
+        retries[filter]?.cancel()
+        retries[filter] = Task { [weak self] in
+            try? await Task.browserSleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self, filter.enabled(defaults) else { return }
+            retries[filter] = nil
+            load(filter, defaults: defaults)
+        }
     }
 
     private func notify() {
@@ -156,7 +218,8 @@ enum BrowserMobileFilter: String, CaseIterable {
 
     private func load(_ filter: Filter, defaults: UserDefaults, force: Bool = false) {
         guard tasks[filter] == nil else { return }
-        let id = "openarc.mobile.2." + filter.rawValue
+        retries.removeValue(forKey: filter)?.cancel()
+        let id = Self.identifier(filter)
         tasks[filter] = Task {
             defer {
                 if !Task.isCancelled {
@@ -188,11 +251,14 @@ enum BrowserMobileFilter: String, CaseIterable {
             }
             guard !Task.isCancelled else { return }
             if !force, filter == .adult ? !adultHosts.isEmpty : lists[filter] != nil,
-               let last = defaults.object(forKey: id) as? Date, Date().timeIntervalSince(last) < 86400 { return }
+               let last = defaults.object(forKey: id) as? Date, Date().timeIntervalSince(last) < Self.lifetime
+            {
+                return
+            }
             do {
                 var request = URLRequest(url: filter.source)
                 request.timeoutInterval = 40
-                let (data, response) = try await session.data(for: request)
+                let (data, response) = try await fetch(request)
                 try Task.checkCancellation()
                 guard (response as? HTTPURLResponse)?.statusCode == 200, response.url?.scheme == "https",
                       (1024...16_000_000).contains(data.count),
@@ -229,8 +295,11 @@ enum BrowserMobileFilter: String, CaseIterable {
                 }
                 defaults.set(Date(), forKey: id)
                 failed.remove(filter)
+                failures[filter] = nil
             } catch {
-                if !Task.isCancelled { failed.insert(filter) }
+                guard !Task.isCancelled else { return }
+                failed.insert(filter)
+                retryLater(filter, defaults: defaults)
             }
         }
         NotificationCenter.default.post(name: Self.changed, object: nil)
