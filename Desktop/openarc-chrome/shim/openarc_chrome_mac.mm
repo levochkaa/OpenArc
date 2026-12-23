@@ -1318,7 +1318,7 @@ int oa_chrome_main(int argc,
   [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidBecomeActiveNotification
                                                   object:nil
                                                    queue:NSOperationQueue.mainQueue
-                                              usingBlock:^(NSNotification* notification) {
+                                              usingBlock:^(NSNotification*) {
                                                 oa_chrome_update_passkeys();
                                               }];
   return g_main(argc, argv, ^{
