@@ -916,7 +916,12 @@ impl Element for TextElement {
             input.last_bounds = Some(bounds);
             input.paint_caret(active, cx)
         });
-        window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
+        // Clipped only at its sides, as one line of text is (ThirdParty/gpui/patches/0075): the tails of letters may
+        // reach past the line's box.
+        let mut sides = bounds;
+        sides.origin.y -= bounds.size.height;
+        sides.size.height *= 3.;
+        window.with_content_mask(Some(gpui::ContentMask { bounds: sides }), |window| {
             if let Some(selection) = prepaint.selection.take() {
                 window.paint_quad(selection)
             }

@@ -746,6 +746,7 @@ impl BrowserWindow {
                     .justify_center()
                     .items_center()
                     .overflow_hidden()
+                    .whitespace_nowrap()
                     .when(dangerous, |row| {
                         let lock = symbol("lock.slash.fill", 11., Weight::Semibold);
                         row.child(
