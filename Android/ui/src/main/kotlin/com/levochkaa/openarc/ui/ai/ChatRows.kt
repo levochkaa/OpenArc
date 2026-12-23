@@ -25,7 +25,7 @@ internal sealed interface ChatRow {
 
     data class Note(val isStopped: Boolean, val failure: AiFailure?) : ChatRow
 
-    data class Actions(val answer: String, val isLast: Boolean) : ChatRow
+    data class Actions(val answer: String, val answeredBy: String?, val isLast: Boolean) : ChatRow
 }
 
 /** Where a row of an answer stands. */
@@ -58,7 +58,7 @@ internal object ChatRows {
         }
         if (!turn.complete) return@buildList
         if (turn.isStopped || turn.failure != null) add(ChatRow.Note(turn.isStopped, turn.failure))
-        if (turn.text.isNotEmpty() || isLast) add(ChatRow.Actions(turn.text, isLast))
+        if (turn.text.isNotEmpty() || isLast) add(ChatRow.Actions(turn.text, turn.answeredBy, isLast))
     }
 
     /** [first] is the place of the first block; the ones after it keep its levels. */

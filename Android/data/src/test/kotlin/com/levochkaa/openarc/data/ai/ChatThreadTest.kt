@@ -81,11 +81,12 @@ class ChatThreadTest {
 
         chat.stop()
         provider.cancelled.await()
-        assertEquals(ChatTurn("One", "So far", complete = true, isStopped = true, page = page), chat.state.value.turns.single())
+        assertEquals(ChatTurn("One", "So far", complete = true, isStopped = true, page = page, answeredBy = "ChatGPT"), chat.state.value.turns.single())
         assertFalse(chat.state.value.isAnswering)
 
+        provider.model = "gpt-6"
         chat.retry()
-        assertEquals(ChatTurn("One", "Whole", complete = true, page = page), chat.state.value.turns.single())
+        assertEquals(ChatTurn("One", "Whole", complete = true, page = page, answeredBy = "ChatGPT (gpt-6)"), chat.state.value.turns.single())
     }
 
     @Test(timeout = 10_000)
@@ -178,10 +179,12 @@ class ChatThreadTest {
         assertEquals(listOf("L", "Lead\n## Point\nMore"), summaries.summarize(page).toList())
         assertEquals(listOf("Lead\n## Point\nMore"), summaries.summarize(page).toList())
         assertEquals("", cloud.requests.single().page!!.url)
+        assertEquals("ChatGPT", summaries.answeredBy(page))
         val hidden = page.copy(isPrivate = true)
         assertEquals("Private one", summaries.summarize(hidden).last())
         assertEquals("Private two", summaries.summarize(hidden).last())
         assertNull(summaries.cached(hidden))
+        assertEquals("Gemini Nano", summaries.answeredBy(hidden))
         assertEquals(Reason.NOTHING_TO_READ, failure { summaries.summarize(page.copy(text = " ")).last() }.reason)
         assertEquals(
             listOf(SummaryParagraph.Kind.LEAD, SummaryParagraph.Kind.HEADING, SummaryParagraph.Kind.BODY),

@@ -341,7 +341,9 @@ class ChatView(
                     is ChatRow.Rule -> (holder.itemView as RuleCell).bind(row)
                     ChatRow.Waiting -> {}
                     is ChatRow.Note -> bind(holder.itemView as NoteCell, row, isLast = position >= shown.lastIndex - 1)
-                    is ChatRow.Actions -> (holder.itemView as ActionsCell).bind(row) { retry() }
+                    is ChatRow.Actions -> (holder.itemView as ActionsCell).bind(
+                        row, onReport = { ReportScreen.show(this@ChatView.context, shell, row.answer, row.answeredBy) }, onRetry = ::retry,
+                    )
                 }
             }
 

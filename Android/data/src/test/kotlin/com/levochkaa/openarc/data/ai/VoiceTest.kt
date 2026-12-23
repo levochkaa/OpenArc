@@ -40,12 +40,16 @@ class VoiceTest {
 
     private class Log : VoiceAssistant.Listener {
         val events = mutableListOf<String>()
+        val answers = mutableListOf<String>()
 
         override fun onPhase(phase: VoiceAssistant.Phase) {
             events += phase.name
         }
         override fun onText(text: String) {
             events += text
+        }
+        override fun onAnswer(text: String, answeredBy: String) {
+            answers += "$answeredBy: $text"
         }
         override fun onLevel(level: Float) = Unit
         override fun onSearch(question: String) {
@@ -83,6 +87,8 @@ class VoiceTest {
         say("Sure?")
         assertEquals(listOf("Is it?", "Yes.", "Sure?"), device.requests.last().messages.map { it.text })
         assertEquals(listOf("Yes.", "Sorry."), output.said)
+        // An apology is the app's own.
+        assertEquals(listOf("Gemini Nano: Yes."), log.answers)
     }
 
     @Test(timeout = 10_000)

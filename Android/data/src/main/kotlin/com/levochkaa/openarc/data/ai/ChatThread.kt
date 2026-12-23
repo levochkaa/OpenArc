@@ -31,6 +31,8 @@ data class ChatTurn(
     val failure: AiFailure? = null,
     /** The page the person asked about. */
     val page: AiPage? = null,
+    /** The service and the model that wrote [text]; null in a chat saved before it was kept. */
+    val answeredBy: String? = null,
 )
 
 data class ChatState(
@@ -157,7 +159,7 @@ class ChatThread internal constructor(
         val provider = provider()
         job = scope.launch {
             val failure = try {
-                provider.answer(request).collect { text -> change { it.copy(text = text) } }
+                provider.answer(request).collect { text -> change { it.copy(text = text, answeredBy = provider.signature) } }
                 null
             } catch (error: AiException) {
                 ensureActive()

@@ -24,6 +24,10 @@ class ChatGpt internal constructor(
     @Volatile
     private var choice: Choice? = null
 
+    @Volatile
+    override var model: String? = null
+        private set
+
     override val kind = AiProviderKind.CHATGPT
     override val pageLimit = 32000
     override val disclosure = AiDisclosure(
@@ -70,6 +74,7 @@ class ChatGpt internal constructor(
             .header("Authorization", "Bearer $key")
             .post(body(request, model).toBody())
             .build()
+        this@ChatGpt.model = model
         val answer = StringBuilder()
         var isFinished = false
         client.serverEvents(call, ::failure).collect { event ->

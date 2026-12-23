@@ -59,6 +59,7 @@ internal class FakeProvider(
     val requests = mutableListOf<AiRequest>()
     val cancelled = CompletableDeferred<Unit>()
     var ready = true
+    override var model: String? = null
 
     override val disclosure get() = NoOnDeviceModel.disclosure
 

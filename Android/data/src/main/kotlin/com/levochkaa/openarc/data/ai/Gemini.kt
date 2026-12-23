@@ -46,7 +46,7 @@ class Gemini internal constructor(
     val chosenModel: String get() = chosen.value
 
     /** The model that answers: the person's choice, else [DEFAULT_MODEL] or the nearest the key has. */
-    val model: String get() = chosen.value.ifEmpty { defaultModel(loaded.value) }
+    override val model: String get() = chosen.value.ifEmpty { defaultModel(loaded.value) }
 
     override val kind = AiProviderKind.GEMINI
     override val pageLimit = 32000

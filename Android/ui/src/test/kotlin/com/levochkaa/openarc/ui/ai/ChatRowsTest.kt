@@ -15,6 +15,13 @@ class ChatRowsTest {
     }
 
     @Test
+    fun aWholeAnswerCanBeReportedWithWhoWroteIt() {
+        val turn = ChatTurn("q", "a", complete = false, answeredBy = "ChatGPT")
+        assertTrue(ChatRows.of(turn, isLast = true).none { it is ChatRow.Actions })
+        assertEquals(ChatRow.Actions("a", "ChatGPT", isLast = false), ChatRows.of(turn.copy(complete = true), isLast = false).last())
+    }
+
+    @Test
     fun listsBecomeRowsWithTheirMarkers() {
         val texts = rows("Lead\n\n3. one\n\n   more\n4. two\n   - inner").filterIsInstance<ChatRow.Text>()
         assertEquals(listOf("Lead", "one", "more", "two", "inner"), texts.map { it.runs.plain() })

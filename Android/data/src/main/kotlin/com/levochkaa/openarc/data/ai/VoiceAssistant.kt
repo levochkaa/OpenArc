@@ -47,6 +47,9 @@ class VoiceAssistant internal constructor(
 
         fun onLevel(level: Float)
 
+        /** The model answered with what [onText] shows. */
+        fun onAnswer(text: String, answeredBy: String) = Unit
+
         /** Nothing here can answer: search the web for what was said. The conversation is over. */
         fun onSearch(question: String)
 
@@ -133,14 +136,17 @@ class VoiceAssistant internal constructor(
             val messages = talk + AiMessage(true, question)
             val isLocal = provider.kind == AiProviderKind.ON_DEVICE
             var text = ""
+            var isAnswer = true
             try {
                 provider.answer(AiRequest(INSTRUCTIONS, messages, page.takeIf { isLocal }?.trimmed(PAGE_LIMIT))).collect { text = it }
                 talk = messages + AiMessage(false, text)
             } catch (_: AiException) {
                 ensureActive()
                 text = apology
+                isAnswer = false
             }
             listener?.onText(text)
+            if (isAnswer) listener?.onAnswer(text, provider.signature)
             enter(Phase.SPEAKING)
             output.speak(text, language)
             listen()

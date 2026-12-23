@@ -102,6 +102,7 @@ private class SummaryView(context: Context, private val shell: Shell, private va
         background = rounded(ChatColors.BUBBLE, dp(24f))
         asButton()
     }
+    private val report = getContext().reportButton().apply { isVisible = false }
     private val provider = getContext().text(TextStyle.FOOTNOTE) { it.secondaryLabel }
     private val settings = getContext().row {
         minimumHeight = dp(48)
@@ -142,7 +143,7 @@ private class SummaryView(context: Context, private val shell: Shell, private va
                 linear().apply { topMargin = dp(4) },
             )
         }
-        for (child in listOf(thumbnail, metadata, progress, answer, step, settings)) content.addView(child)
+        for (child in listOf(thumbnail, metadata, progress, answer, step, report, settings)) content.addView(child)
         addView(announcer, frame(1, 1))
         addView(scroll)
         addView(heading)
@@ -178,6 +179,9 @@ private class SummaryView(context: Context, private val shell: Shell, private va
                     delay(100)
                 }
                 announcer.say(summaryParagraphs(last).joinToString("\n") { it.text })
+                val author = ai.summaries.answeredBy(page)
+                report.isVisible = true
+                report.setOnClickListener { ReportScreen.show(context, shell, last, author) }
             } catch (error: AiException) {
                 explain(error.failure)
             }
@@ -187,6 +191,7 @@ private class SummaryView(context: Context, private val shell: Shell, private va
     private fun waiting() {
         progress.isVisible = true
         step.isVisible = false
+        report.isVisible = false
         answer.text = context.getString(R.string.oa_summarizing)
     }
 
@@ -325,6 +330,8 @@ private class SummaryView(context: Context, private val shell: Shell, private va
             if (progress.isVisible) put(progress, 0, y + dp(1), dp(20), dp(20))
             y += put(answer, lead, y, width - lead) + dp(14)
             if (step.isVisible) y += put(step, 0, y, min(width, dp(220))) + dp(6)
+            // The glyph lines up with the text, its target hangs over.
+            if (report.isVisible) y += put(report, -dp(14), y - dp(8), dp(48), dp(48)) - dp(8)
             y += put(settings, 0, y, width)
             return y + dp(12)
         }

@@ -182,6 +182,7 @@ eyes.inverse eye
 face.smiling mood-smile
 figure.walk.motion walk
 film.fill movie
+flag flag
 flag.fill flag!
 flame.fill flame!
 folder folder

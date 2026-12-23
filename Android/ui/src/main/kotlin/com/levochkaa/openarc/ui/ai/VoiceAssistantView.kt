@@ -17,6 +17,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.levochkaa.openarc.data.Tab
@@ -37,6 +38,7 @@ import com.levochkaa.openarc.ui.kit.animate
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.font
 import com.levochkaa.openarc.ui.kit.frame
+import com.levochkaa.openarc.ui.kit.isRtl
 import com.levochkaa.openarc.ui.kit.rounded
 import com.levochkaa.openarc.ui.kit.window
 import kotlin.math.abs
@@ -65,6 +67,9 @@ class VoiceAssistantView(context: Context, private val shell: Shell) : FrameLayo
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
     }
     private val bars = Bars(context)
+
+    /** Beside the bars from an answer until the next question. */
+    private val report = context.reportButton().apply { isVisible = false }
     private var edges = WindowEdges()
     private var isOver = false
     private val rise = SpringValue(0f) {
@@ -84,6 +89,7 @@ class VoiceAssistantView(context: Context, private val shell: Shell) : FrameLayo
         addView(glow)
         addView(label)
         addView(bars)
+        addView(report)
         for (child in listOf(dim, glow, label, bars)) child.alpha = 0f
         setOnClickListener { end() }
         context.window.onEdges(this) {
@@ -121,6 +127,7 @@ class VoiceAssistantView(context: Context, private val shell: Shell) : FrameLayo
         assistant.start(page, Microphone.language(context, shell.services.settings), apology, object : VoiceAssistant.Listener {
             override fun onPhase(phase: VoiceAssistant.Phase) {
                 bars.phase = phase
+                if (phase == VoiceAssistant.Phase.THINKING) report.isVisible = false
                 // The words being heard are the person's own; a screen reader says only the answer.
                 val isAnswer = phase == VoiceAssistant.Phase.SPEAKING
                 label.accessibilityLiveRegion = if (isAnswer) ACCESSIBILITY_LIVE_REGION_NONE else ACCESSIBILITY_LIVE_REGION_POLITE
@@ -128,6 +135,15 @@ class VoiceAssistantView(context: Context, private val shell: Shell) : FrameLayo
 
             override fun onText(text: String) {
                 label.text = text
+            }
+
+            override fun onAnswer(text: String, answeredBy: String) {
+                report.isVisible = true
+                report.setOnClickListener {
+                    // Nothing listens or talks while the person writes.
+                    end()
+                    ReportScreen.show(context, shell, text, answeredBy)
+                }
             }
 
             override fun onLevel(level: Float) = bars.hear(level)
@@ -179,6 +195,7 @@ class VoiceAssistantView(context: Context, private val shell: Shell) : FrameLayo
         val wide = min(edges.columnEnd(measuredWidth) - edges.bars.left - dp(48), dp(420))
         label.measure(exactly(wide), MeasureSpec.makeMeasureSpec(max(0, wordsBottom() - edges.bars.top - dp(16)), MeasureSpec.AT_MOST))
         bars.measure(exactly(dp(181)), exactly(dp(39)))
+        report.measure(exactly(dp(48)), exactly(dp(48)))
         glow.measure(exactly(measuredWidth), exactly(measuredHeight / 2))
     }
 
@@ -196,6 +213,10 @@ class VoiceAssistantView(context: Context, private val shell: Shell) : FrameLayo
         label.layout(middle - label.measuredWidth / 2, words - label.measuredHeight, middle + label.measuredWidth / 2, words)
         val capsuleTop = height - lift() - dp(62.5f).toInt() - bars.measuredHeight / 2
         bars.layout(middle - bars.measuredWidth / 2, capsuleTop, middle + bars.measuredWidth / 2, capsuleTop + bars.measuredHeight)
+        val gap = bars.measuredWidth / 2 + dp(12)
+        val reportLeft = if (isRtl) max(edges.bars.left, middle - gap - dp(48)) else min(middle + gap, edges.columnEnd(width) - dp(48))
+        val reportTop = capsuleTop + (bars.measuredHeight - dp(48)) / 2
+        report.layout(reportLeft, reportTop, reportLeft + dp(48), reportTop + dp(48))
     }
 
     private fun exactly(size: Int) = MeasureSpec.makeMeasureSpec(max(0, size), MeasureSpec.EXACTLY)

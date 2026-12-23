@@ -8,14 +8,6 @@ import com.levochkaa.openarc.data.ai.AiServices
 import com.levochkaa.openarc.data.ai.OnDeviceState
 import com.levochkaa.openarc.ui.R
 
-/** Product names are the same in every language. */
-internal val AiProviderKind.title: String
-    get() = when (this) {
-        AiProviderKind.ON_DEVICE -> "Gemini Nano"
-        AiProviderKind.CHATGPT -> "ChatGPT"
-        AiProviderKind.GEMINI -> "Gemini"
-    }
-
 internal val AiServices.chatKind: AiProviderKind
     get() = AiProviderKind.of(chatProvider.value) ?: AiProviderKind.ON_DEVICE
 

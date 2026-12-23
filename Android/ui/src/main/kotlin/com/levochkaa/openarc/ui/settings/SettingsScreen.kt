@@ -14,7 +14,6 @@ import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.ShellScreen
 import com.levochkaa.openarc.ui.ai.AiProvidersScreen
 import com.levochkaa.openarc.ui.ai.WhisperKeyScreen
-import com.levochkaa.openarc.ui.ai.title
 import com.levochkaa.openarc.ui.kit.ListBuilder
 import com.levochkaa.openarc.ui.kit.ListRow
 import com.levochkaa.openarc.ui.kit.MenuItem

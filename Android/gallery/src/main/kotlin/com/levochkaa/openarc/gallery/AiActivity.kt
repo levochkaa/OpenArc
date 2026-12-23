@@ -58,6 +58,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
  *     --es device unavailable|downloadable|downloading
  *     --es provider chatGPT|gemini        who answers instead of the on-device model
  *     --es save full|broken               the disk is full, or the phone cannot store a key
+ *     --es report 429|500                 what the server says to a report of an answer in place of taking it
  *     --ez private true
  *     --ei keyboard 300                   the room a keyboard would take, in dp
  *
@@ -127,8 +128,16 @@ class AiActivity : ComponentActivity() {
     private fun services(context: Context) = fakeServices(context) { settings ->
         AiServices(
             context.applicationContext, settings, MainScope(), ScriptedModel(intent.extras ?: Bundle()), secrets = MemorySecrets(intent.getStringExtra("save")),
-            client = OkHttpClient.Builder().addInterceptor(::google).addInterceptor(::openAi).build(), voiceInput = ::ScriptedEars, voiceOutput = ::SilentVoice,
+            client = OkHttpClient.Builder().addInterceptor(::reports).addInterceptor(::google).addInterceptor(::openAi).build(),
+            voiceInput = ::ScriptedEars, voiceOutput = ::SilentVoice,
         )
+    }
+
+    /** OpenArc's server takes each report and keeps none. */
+    private fun reports(chain: Interceptor.Chain): Response {
+        if (chain.request().url.encodedPath != "/v1/issues") return chain.proceed(chain.request())
+        Thread.sleep(900)
+        return answer(chain.request(), intent.getStringExtra("report")?.toInt() ?: 202, """{"accepted":true}""", "application/json")
     }
 
     /** The end of a sign-in with ChatGPT; nothing else of OpenAI's is here. */

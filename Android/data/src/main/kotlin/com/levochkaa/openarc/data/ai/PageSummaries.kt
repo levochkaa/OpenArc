@@ -8,13 +8,20 @@ import kotlinx.coroutines.flow.flow
 
 /** Summaries of pages, asked for by the person. */
 class PageSummaries internal constructor(private val device: AiProvider, private val chosen: () -> AiProvider) {
-    private val answers = LruCache<String, String>(24)
+    private class Summary(val text: String, val answeredBy: String)
+
+    private val answers = LruCache<String, Summary>(24)
 
     /** Who summarizes [page]: the person's choice, but only the on-device model for a private tab. */
     fun provider(page: AiPage): AiProvider = if (page.isPrivate) device else chosen()
 
     /** The summary written before for the same page, text and provider. */
-    fun cached(page: AiPage): String? = key(page)?.let(answers::get)
+    fun cached(page: AiPage): String? = saved(page)?.text
+
+    /** Who wrote the summary [summarize] just gave: the service and its model. */
+    fun answeredBy(page: AiPage): String = saved(page)?.answeredBy ?: provider(page).signature
+
+    private fun saved(page: AiPage) = key(page)?.let(answers::get)
 
     /** The summary so far, as it is written; [summaryParagraphs] reads it. Fails with [AiException]. */
     fun summarize(page: AiPage): Flow<String> = flow {
@@ -31,7 +38,7 @@ class PageSummaries internal constructor(private val device: AiProvider, private
             summary = it
             emit(it)
         }
-        if (key != null) answers.put(key, summary)
+        if (key != null) answers.put(key, Summary(summary, provider(page).signature))
     }
 
     internal fun clear() = answers.evictAll()

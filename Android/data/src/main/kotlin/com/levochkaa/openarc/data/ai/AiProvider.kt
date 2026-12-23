@@ -6,11 +6,11 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.Serializable
 import uniffi.openarc_core.coreMaxTrimmed
 
-/** Who answers. [key] is what the settings store. */
-enum class AiProviderKind(val key: String) {
-    ON_DEVICE("device"),
-    CHATGPT("chatGPT"),
-    GEMINI("gemini"),
+/** Who answers. [key] is what the settings store; [title] is a product's name, the same in every language. */
+enum class AiProviderKind(val key: String, val title: String) {
+    ON_DEVICE("device", "Gemini Nano"),
+    CHATGPT("chatGPT", "ChatGPT"),
+    GEMINI("gemini", "Gemini"),
     ;
 
     companion object {
@@ -24,6 +24,9 @@ interface AiProvider {
 
     val disclosure: AiDisclosure
 
+    /** The one of its models that answers now, as the service names it; null when it has only one. */
+    val model: String? get() = null
+
     /** The most page text one request carries, in characters. */
     val pageLimit: Int
 
@@ -33,6 +36,9 @@ interface AiProvider {
     /** The answer so far, each value longer than the last. Fails with [AiException]; cancelling stops the request. */
     fun stream(request: AiRequest): Flow<String>
 }
+
+/** Who answers now, for a report of the answer: "Gemini (gemini-3-flash)". */
+internal val AiProvider.signature: String get() = model?.let { "${kind.title} ($it)" } ?: kind.title
 
 /** Where a provider's own rules are; its screen says who pays and who reads what is sent. */
 data class AiDisclosure(

@@ -9,8 +9,9 @@ import okhttp3.OkHttpClient
 
 /**
  * Every AI service of the app, one per process. Nothing here goes to the network until the person asks, and then only
- * to the provider they chose. [scope] runs on the main thread. Pass `device-ai`'s `GeminiNano` and `MlKitTranslation`;
- * without them the on-device model and translation report themselves unavailable.
+ * to the provider they chose, or to OpenArc when they report an answer. [scope] runs on the main thread. Pass
+ * `device-ai`'s `GeminiNano` and `MlKitTranslation`; without them the on-device model and translation report themselves
+ * unavailable.
  */
 class AiServices(
     private val context: Context,
@@ -27,6 +28,7 @@ class AiServices(
     val chatGpt = ChatGpt(ChatGptAccount(secrets, client), client)
     val gemini = Gemini(secrets, settings, client)
     val whisper = Whisper(secrets, client)
+    val reports = AnswerReports(context, client)
     val translator = PageTranslator(translation, settings)
 
     /** Page Summaries: an [AiProviderKind.key]. Private tabs always use the on-device model. */

@@ -170,6 +170,7 @@ class ChatGptTest {
 
         assertEquals(listOf("Because."), chat.stream(question()).toList())
         assertEquals("Again.", chat.stream(question()).last())
+        assertEquals("ChatGPT (gpt-6.9-luna)", chat.signature)
 
         val requests = List(6) { server.takeRequest() }
         assertEquals(listOf("/v1/models", "/token", "/v1/models", "/v1/responses", "/v1/responses", "/v1/responses"), requests.map { it.target })

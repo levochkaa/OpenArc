@@ -102,6 +102,7 @@ A debuggable build takes other servers from system properties, so a check sends 
 
 ```sh
 adb shell setprop debug.openarc.releases http://127.0.0.1:8080   # GitHub's API: /repos/levochkaa/OpenArc/releases
+adb shell setprop debug.openarc.reports http://127.0.0.1:8080    # reports of AI answers: /v1/issues
 ```
 
 `adb reverse tcp:8080 tcp:8080` brings a server of the computer to the device. An empty value takes the property back.

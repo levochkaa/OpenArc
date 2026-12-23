@@ -442,6 +442,7 @@ internal class NoteCell(context: Context) : LinearLayout(context) {
 
 internal class ActionsCell(context: Context) : LinearLayout(context) {
     private val copy = CopyButton(context)
+    private val report = context.reportButton()
     private val retry = context.row {
         minimumHeight = dp(48)
         padding(dp(12))
@@ -460,14 +461,17 @@ internal class ActionsCell(context: Context) : LinearLayout(context) {
         // The glyphs line up with the text, their targets hang over.
         setPaddingRelative(0, dp(2), 0, 0)
         addView(copy, linear(dp(48), dp(48)).apply { marginStart = -dp(14) })
+        addView(report, linear(dp(48), dp(48)))
         addView(retry, linear(WRAP, WRAP))
         clipToPadding = false
         clipChildren = false
     }
 
-    fun bind(row: ChatRow.Actions, onRetry: () -> Unit) {
+    fun bind(row: ChatRow.Actions, onReport: () -> Unit, onRetry: () -> Unit) {
         copy.isVisible = row.answer.isNotEmpty()
         copy.text = { row.answer }
+        report.isVisible = copy.isVisible
+        report.setOnClickListener { onReport() }
         retry.isVisible = row.isLast
         (retry.layoutParams as LayoutParams).marginStart = if (copy.isVisible) 0 else -dp(12)
         retry.setOnClickListener { onRetry() }

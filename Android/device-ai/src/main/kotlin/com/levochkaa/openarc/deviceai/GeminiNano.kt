@@ -28,7 +28,7 @@ import kotlinx.coroutines.flow.onCompletion
 
 /** Gemini Nano in the system's AICore, through ML Kit. */
 class GeminiNano(context: Context) : OnDeviceModel {
-    private val model by lazy {
+    private val client by lazy {
         startMlKit(context)
         Generation.getClient()
     }
@@ -38,7 +38,7 @@ class GeminiNano(context: Context) : OnDeviceModel {
 
     override suspend fun refresh(): OnDeviceState {
         val status = try {
-            model.checkStatus()
+            client.checkStatus()
         } catch (_: GenAiException) {
             // A device without AICore answers with an error.
             FeatureStatus.UNAVAILABLE
@@ -55,7 +55,7 @@ class GeminiNano(context: Context) : OnDeviceModel {
 
     override suspend fun download() {
         var total = 0L
-        model.download()
+        client.download()
             .catch { throw failure(it) }
             .onCompletion { error -> if (error != null) current.value = OnDeviceState.Downloadable }
             .collect { status ->
@@ -74,12 +74,12 @@ class GeminiNano(context: Context) : OnDeviceModel {
 
     override fun stream(request: AiRequest): Flow<String> = flow {
         if (refresh() != OnDeviceState.Ready) throw AiException(Reason.NOT_READY)
-        val prompt = prompt(request.rendered(), hasInstructions = Feature.SYSTEM_PROMPT in model.getAvailableFeatures())
-        if (model.countTokens(prompt).totalTokens + ANSWER_TOKENS > model.getTokenLimit()) {
+        val prompt = prompt(request.rendered(), hasInstructions = Feature.SYSTEM_PROMPT in client.getAvailableFeatures())
+        if (client.countTokens(prompt).totalTokens + ANSWER_TOKENS > client.getTokenLimit()) {
             throw AiException(Reason.TOO_LONG)
         }
         val answer = StringBuilder()
-        model.generateContentStream(prompt).collect { response ->
+        client.generateContentStream(prompt).collect { response ->
             val candidate = response.candidates.firstOrNull() ?: return@collect
             if (candidate.text.isNotEmpty()) emit(answer.append(candidate.text).toString())
             if (candidate.finishReason == Candidate.FinishReason.OTHER && answer.isEmpty()) {
