@@ -16,4 +16,5 @@ safe-browsing.patch
 bar-over-page.patch
 desktop-site-per-tab.patch
 locale-change.patch
+app-languages.patch
 openarc-layer.patch

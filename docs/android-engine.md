@@ -78,6 +78,9 @@ Things to know when changing it:
 - Before Android 13 the app's own language goes into Chromium's setting for it (`ChromiumLanguage`), which it reads first.
   Set any later, it ends the app at the start. Chromium also ends the app when the language changes;
   `locale-change.patch` waits for the last window to close, so its own questions keep the old language until then.
+- The app carries Chromium's texts only in the languages OpenArc is translated into: `app-languages.patch` leaves the
+  other 33 out. The same patch keeps OpenArc's own English for Australia and Canada and Spanish for Mexico, which
+  Chromium does not have and would drop. A new OpenArc language comes out of the patch's list.
 - The release build strips resource names. Look Chrome's views up by class.
 - `androidx.startup` is not in Chrome's manifest: nothing of the app may rely on it.
 - Safe Browsing checks addresses on the device, as the desktop does and with the same key

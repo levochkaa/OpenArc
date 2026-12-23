@@ -1,0 +1,106 @@
+diff --git a/build/config/locales.gni b/build/config/locales.gni
+index 736f5f1..59eb655 100644
+--- a/build/config/locales.gni
++++ b/build/config/locales.gni
+@@ -284,6 +284,53 @@ if (!enable_pseudolocales) {
+   platform_pak_locales -= pseudolocales
+ }
+ 
++# OpenArc ships only the languages it is translated into. The rest are still
++# translated and compiled, as Chromium expects, and left out of the app.
++if (is_android) {
++  platform_pak_locales -= [
++    "af",
++    "am",
++    "as",
++    "az",
++    "be",
++    "bg",
++    "bs",
++    "et",
++    "eu",
++    "fa",
++    "fil",
++    "gl",
++    "hy",
++    "is",
++    "ka",
++    "kk",
++    "km",
++    "ky",
++    "lo",
++    "lt",
++    "lv",
++    "mk",
++    "mn",
++    "my",
++    "ne",
++    "si",
++    "sq",
++    "sr",
++    "sr-Latn",
++    "sw",
++    "uz",
++    "zh-HK",
++    "zu",
++  ]
++}
++
++# OpenArc has texts of its own for these, Chromium doesn't.
++openarc_only_locales = [
++  "en-AU",
++  "en-CA",
++  "es-MX",
++]
++
+ if (is_apple) {
+   # Same as the locales list but in the format Mac expects for output files:
+   # it uses underscores instead of hyphens, and "en" instead of "en-US".
+diff --git a/chrome/android/chrome_public_apk_tmpl.gni b/chrome/android/chrome_public_apk_tmpl.gni
+index 1f3bd38..0dc6d29 100644
+--- a/chrome/android/chrome_public_apk_tmpl.gni
++++ b/chrome/android/chrome_public_apk_tmpl.gni
+@@ -51,7 +51,6 @@ chrome_test_apk_locales = [
+   "ko",
+   "pt-BR",
+   "ru",
+-  "sw",
+   "zh-CN",
+   "zh-TW",
+ ]
+@@ -270,7 +269,7 @@ template("chrome_common_apk_or_module_tmpl") {
+     if (_is_test) {
+       aapt_locale_allowlist = chrome_test_apk_locales
+     } else {
+-      aapt_locale_allowlist = platform_pak_locales
++      aapt_locale_allowlist = platform_pak_locales + openarc_only_locales
+     }
+ 
+     resource_exclusion_regex = common_resource_exclusion_regex
+diff --git a/chrome/android/modules/chrome_bundle_tmpl.gni b/chrome/android/modules/chrome_bundle_tmpl.gni
+index 4d8861e..d1943a3 100644
+--- a/chrome/android/modules/chrome_bundle_tmpl.gni
++++ b/chrome/android/modules/chrome_bundle_tmpl.gni
+@@ -173,7 +173,8 @@ template("chrome_bundle") {
+     }
+     enable_language_splits = true
+     extra_modules = _extra_modules
+-    system_image_locale_allowlist = platform_pak_locales - extended_locales
++    system_image_locale_allowlist =
++        filter_exclude(platform_pak_locales, extended_locales)
+     validate_services = true
+     if (enable_silent_java_assert_reporting) {
+       custom_assertion_handler = crash_reporting_assertion_handler
+diff --git a/chrome/android/modules/chrome_feature_module_tmpl.gni b/chrome/android/modules/chrome_feature_module_tmpl.gni
+index 54ae53c..e01fd64 100644
+--- a/chrome/android/modules/chrome_feature_module_tmpl.gni
++++ b/chrome/android/modules/chrome_feature_module_tmpl.gni
+@@ -103,7 +103,7 @@ template("chrome_feature_module") {
+     }
+ 
+     # Don't embed more translations than required (http://crbug.com/40613919).
+-    aapt_locale_allowlist = platform_pak_locales
++    aapt_locale_allowlist = platform_pak_locales + openarc_only_locales
+     proguard_enabled = !is_java_debug
+     module_name = _module_desc.name
+ 
