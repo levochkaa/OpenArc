@@ -8,4 +8,5 @@ page-dialogs.patch
 extension-installed.patch
 downloads.patch
 share-sheet.patch
+system-autofill.patch
 openarc-layer.patch

@@ -47,7 +47,7 @@ class BrowserProcess(app: Application, createEngine: (PageTexts) -> BrowserEngin
             account = account,
             engine = engine,
             siteSearches = searches,
-            ai = AiServices(app, settings, scope, GeminiNano(), MlKitTranslation(), secrets),
+            ai = AiServices(app, settings, scope, GeminiNano(app), MlKitTranslation(app), secrets),
             privacy = Privacy(app, settings, engine, scope),
             sites = SiteChoices(settings, engine, scope),
             downloads = Downloads(app, engine.downloads, scope),

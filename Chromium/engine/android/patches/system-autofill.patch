@@ -1,0 +1,38 @@
+diff --git a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/AutofillClientProviderUtils.java b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/AutofillClientProviderUtils.java
+--- a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/AutofillClientProviderUtils.java
++++ b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/AutofillClientProviderUtils.java
+@@ -98,32 +98,8 @@
+         if (!AutofillManagerWrapper.isAutofillSupported(manager)) {
+             return AndroidAutofillAvailabilityStatus.ANDROID_AUTOFILL_NOT_SUPPORTED;
+         }
+-        final @Nullable String autofillServicePackage = getAutofillServicePackage(manager);
+-        if (autofillServicePackage == null) {
+-            return AndroidAutofillAvailabilityStatus.UNKNOWN_ANDROID_AUTOFILL_SERVICE;
+-        }
+-        if (AWG_PACKAGE_NAME.equals(autofillServicePackage)) {
+-            return AndroidAutofillAvailabilityStatus.ANDROID_AUTOFILL_SERVICE_IS_GOOGLE;
+-        }
+-        // If the user explicitly chose the current Autofill Service before, use it again. The
+-        // browser may default to built-in Autofill while the preferred provider is unavailable.
+-        String storedPackage =
+-                prefs.getString(Pref.AUTOFILL_THIRD_PARTY_PACKAGE_USED_FOR_PLATFORM_AUTOFILL);
+-        // The check for "/" here is to migrate old clients that used to use the component name to
+-        // the new convention of using the package name.
+-        if (storedPackage != null && storedPackage.contains("/")) {
+-            ComponentName component = ComponentName.unflattenFromString(storedPackage);
+-            storedPackage = component != null ? component.getPackageName() : "";
+-            prefs.setString(
+-                    Pref.AUTOFILL_THIRD_PARTY_PACKAGE_USED_FOR_PLATFORM_AUTOFILL, storedPackage);
+-        }
+-        if (autofillServicePackage.equals(storedPackage)) {
+-            return AndroidAutofillAvailabilityStatus.AVAILABLE;
+-        }
+-        // If the user used platform autofill before, keep using it — even with a new service.
+-        return prefs.getBoolean(Pref.AUTOFILL_USING_PLATFORM_AUTOFILL)
+-                ? AndroidAutofillAvailabilityStatus.AVAILABLE
+-                : AndroidAutofillAvailabilityStatus.SETTING_TURNED_OFF;
++        // OpenArc keeps no sign-ins itself: whichever service the person chose fills them, Google's too.
++        return AndroidAutofillAvailabilityStatus.AVAILABLE;
+     }
+ 
+     @CalledByNative

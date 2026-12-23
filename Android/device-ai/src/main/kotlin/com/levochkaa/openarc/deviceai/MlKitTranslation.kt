@@ -1,5 +1,6 @@
 package com.levochkaa.openarc.deviceai
 
+import android.content.Context
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.common.MlKitException
 import com.google.mlkit.common.model.DownloadConditions
@@ -21,9 +22,15 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 /** Google's ML Kit: about 60 languages, every pair through English, whose model comes with the app. */
-class MlKitTranslation : TranslationEngine {
-    private val models by lazy { RemoteModelManager.getInstance() }
-    private val identifier by lazy { LanguageIdentification.getClient() }
+class MlKitTranslation(private val context: Context) : TranslationEngine {
+    private val models by lazy {
+        startMlKit(context)
+        RemoteModelManager.getInstance()
+    }
+    private val identifier by lazy {
+        startMlKit(context)
+        LanguageIdentification.getClient()
+    }
 
     override val languages: List<String> = TranslateLanguage.getAllLanguages()
 
@@ -48,6 +55,7 @@ class MlKitTranslation : TranslationEngine {
     }
 
     override fun translate(texts: List<TranslatedText>, source: String, target: String): Flow<TranslatedText> = flow {
+        startMlKit(context)
         val options = TranslatorOptions.Builder().setSourceLanguage(code(source)).setTargetLanguage(code(target)).build()
         Translation.getClient(options).use { translator ->
             for (text in texts) emit(text.copy(text = translator.translate(text.text).await()))

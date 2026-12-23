@@ -1,5 +1,6 @@
 package com.levochkaa.openarc.deviceai
 
+import android.content.Context
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.GenAiException
@@ -26,8 +27,11 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onCompletion
 
 /** Gemini Nano in the system's AICore, through ML Kit. */
-class GeminiNano : OnDeviceModel {
-    private val model by lazy { Generation.getClient() }
+class GeminiNano(context: Context) : OnDeviceModel {
+    private val model by lazy {
+        startMlKit(context)
+        Generation.getClient()
+    }
     private val current = MutableStateFlow<OnDeviceState>(OnDeviceState.Unavailable)
 
     override val state = current.asStateFlow()

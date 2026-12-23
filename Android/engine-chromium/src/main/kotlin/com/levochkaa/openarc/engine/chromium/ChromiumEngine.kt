@@ -19,6 +19,7 @@ import org.chromium.chrome.browser.browsing_data.BrowsingDataBridge
 import org.chromium.chrome.browser.browsing_data.BrowsingDataType
 import org.chromium.chrome.browser.browsing_data.TimePeriod
 import org.chromium.chrome.browser.night_mode.WebContentsDarkModeController
+import org.chromium.chrome.browser.preferences.Pref
 import org.chromium.chrome.browser.profiles.Profile
 import org.chromium.chrome.browser.site_settings.ChromeSiteSettingsDelegate
 import org.chromium.chrome.browser.ssl.HttpsFirstModeBridge
@@ -29,6 +30,7 @@ import org.chromium.components.browser_ui.site_settings.WebsitePermissionsFetche
 import org.chromium.components.browser_ui.site_settings.WebsitePreferenceBridge
 import org.chromium.components.content_settings.ContentSetting
 import org.chromium.components.content_settings.ContentSettingsType
+import org.chromium.components.user_prefs.UserPrefs
 import org.chromium.url.GURL
 import uniffi.openarc_core.coreWebExtensionChromiumVersion
 
@@ -65,6 +67,7 @@ class ChromiumEngine(context: Context, internal val texts: PageTexts) : BrowserE
     internal fun onStarted(profile: Profile) {
         if (this.profile != null) return
         this.profile = profile
+        UserPrefs.get(profile).let { prefs -> CHROME_OFFERS.forEach { prefs.setBoolean(it, false) } }
         ContentBlockingBridge.setFilter(RequestFilter.address())
         PageQuestionHosts.install(this)
         waiting?.also { waiting = null }?.forEach { it(profile) }
@@ -203,6 +206,19 @@ class ChromiumEngine(context: Context, internal val texts: PageTexts) : BrowserE
             PagePermission.MIDI to ContentSettingsType.MIDI_SYSEX,
             PagePermission.CLIPBOARD to ContentSettingsType.CLIPBOARD_READ_WRITE,
             PagePermission.SENSORS to ContentSettingsType.SENSORS,
+        )
+
+        /**
+         * What Chrome offers by itself, partly through Google's servers. OpenArc translates on the device, and the
+         * system's autofill service keeps sign-ins, addresses and cards.
+         */
+        val CHROME_OFFERS = listOf(
+            Pref.OFFER_TRANSLATE_ENABLED,
+            Pref.CREDENTIALS_ENABLE_SERVICE,
+            Pref.CREDENTIALS_ENABLE_AUTOSIGNIN,
+            Pref.AUTOFILL_PROFILE_ENABLED,
+            Pref.AUTOFILL_CREDIT_CARD_ENABLED,
+            Pref.SEARCH_SUGGEST_ENABLED,
         )
     }
 }
