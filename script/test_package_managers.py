@@ -15,7 +15,8 @@ SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 import package_managers as packaging  # noqa: E402
 
-DMG = "a" * 64
+ARM64 = "a" * 64
+X64 = "c" * 64
 DEB = "b" * 64
 
 
@@ -26,7 +27,8 @@ def release(**changes):
         "isDraft": False,
         "publishedAt": "2027-01-02T03:04:05Z",
         "assets": [
-            {"name": "OpenArc-Chrome-1.2.3-45.dmg", "digest": f"sha256:{DMG}", "size": 10},
+            {"name": "OpenArc-Chrome-1.2.3-45-arm64.dmg", "digest": f"sha256:{ARM64}", "size": 10},
+            {"name": "OpenArc-Chrome-1.2.3-45-x64.dmg", "digest": f"sha256:{X64}", "size": 11},
             {"name": "openarc_1.2.3.45-1_amd64.deb", "digest": f"sha256:{DEB}", "size": 20},
         ],
     } | changes
@@ -52,7 +54,11 @@ class PackagingTests(unittest.TestCase):
     def test_a_release_fills_every_file(self):
         packaging.update(self.root, packaging.release_facts(release()))
         self.assertEqual(packaging.check(self.root), "1.2.3-45")
-        self.assertIn(f'version "1.2.3,45"\n  sha256 "{DMG}"', self.text(packaging.CASK))
+        cask = self.text(packaging.CASK)
+        self.assertIn(f'version "1.2.3,45"\n  sha256 arm:   "{ARM64}",\n         intel: "{X64}"\n', cask)
+        self.assertIn("-#{arch}.dmg\"\n  name \"OpenArc\"\n", cask)
+        # A second release finds the shape the first one wrote.
+        self.assertEqual(packaging.update_cask(cask, packaging.release_facts(release())), cask)
         self.assertIn(f"sha256sums=('{DEB}')", self.text(packaging.PKGBUILD))
         info = self.text(packaging.SRCINFO)
         self.assertIn("\tpkgver = 1.2.3.45\n", info)

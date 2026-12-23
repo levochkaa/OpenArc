@@ -87,13 +87,15 @@ def release_facts(release):
             raise PackagingError(f"{tag} has no {name} with a SHA-256")
         return digest.removeprefix("sha256:"), assets[name]["size"]
 
-    dmg_sha256, _ = asset(f"OpenArc-Chrome-{version}-{build}.dmg")
+    arm64_sha256, _ = asset(f"OpenArc-Chrome-{version}-{build}-arm64.dmg")
+    x64_sha256, _ = asset(f"OpenArc-Chrome-{version}-{build}-x64.dmg")
     deb_sha256, deb_size = asset(f"openarc_{version}.{build}-1_amd64.deb")
     return {
         "version": version,
         "build": build,
         "date": release["publishedAt"][:10],
-        "dmg_sha256": dmg_sha256,
+        "arm64_sha256": arm64_sha256,
+        "x64_sha256": x64_sha256,
         "deb_sha256": deb_sha256,
         "deb_size": str(deb_size),
     }
@@ -110,8 +112,17 @@ def read_release(tag):
 
 
 def update_cask(text, facts):
-    text = replace(text, r'^  version "([^"]+)"$', f"{facts['version']},{facts['build']}")
-    return replace(text, r'^  sha256 "([^"]+)"$', facts["dmg_sha256"])
+    """The cask's head, from its first stanza to `name`, written anew: a disk image for each Mac processor."""
+    return replace(text, r'^cask "openarc" do\n((?:.*\n)*?)  name "', f'''\
+  arch arm: "arm64", intel: "x64"
+
+  version "{facts['version']},{facts['build']}"
+  sha256 arm:   "{facts['arm64_sha256']}",
+         intel: "{facts['x64_sha256']}"
+
+  url "https://github.com/{REPOSITORY}/releases/download/v#{{version.csv.first}}-#{{version.csv.second}}/'''
+        '''OpenArc-Chrome-#{version.csv.first}-#{version.csv.second}-#{arch}.dmg"
+''')
 
 
 def update_pkgbuild(text, facts):
