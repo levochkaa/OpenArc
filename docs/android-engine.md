@@ -60,6 +60,10 @@ Things to know when changing it:
 
 - Pages draw into a `TextureView` (`TextureSurfaceManager`). A `SurfaceView` lies outside the window's picture, so glass
   could not blur it and cards could not move it.
+- The bottom bar is Chromium's own "bottom controls" (`ChromiumPageEngine.placeControls`): it sizes `svh` and `lvh`, holds
+  up what a site fixes to the bottom, and ends the page above the bar. `bar-over-page.patch` still draws the page behind it.
+- The pages' view keeps its size under the keyboard, so the keyboard counts as Chrome's strip above the keyboard would
+  (`overlayKeyboard`), and only while a page has the focus.
 - Tabs are Chrome's, but the app's own model restores them: a restored page is a name and an address until it shows.
 - The release build strips resource names. Look Chrome's views up by class.
 - `androidx.startup` is not in Chrome's manifest: nothing of the app may rely on it.

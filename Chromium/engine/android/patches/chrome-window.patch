@@ -182,3 +182,18 @@ diff --git a/chrome/android/java/src/org/chromium/chrome/browser/ui/system/Statu
          @ColorInt int unscrimmedColor = calculateUnscrimmedStatusBarColor();
          @ColorInt int scrimmedColor = applyCurrentScrimToColor(unscrimmedColor);
          boolean isTopScalpEnabled =
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/compositor/CompositorViewHolder.java b/chrome/android/java/src/org/chromium/chrome/browser/compositor/CompositorViewHolder.java
+--- a/chrome/android/java/src/org/chromium/chrome/browser/compositor/CompositorViewHolder.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/compositor/CompositorViewHolder.java
+@@ -564,7 +564,10 @@
+         //
+         // [1] -
+         // https://developer.android.com/reference/android/view/WindowManager.LayoutParams.html#FLAG_FULLSCREEN
+-        if (mShowingFullscreen
++        // OpenArc: the keyboard always lies over the page there and counts as an inset, in
++        // fullscreen too, so its height is not taken off here once more.
++        if (false
++                && mShowingFullscreen
+                 && KeyboardVisibilityDelegate.getInstance().isKeyboardObscuring(this)) {
+             getWindowVisibleDisplayFrame(mCacheRect);
+ 

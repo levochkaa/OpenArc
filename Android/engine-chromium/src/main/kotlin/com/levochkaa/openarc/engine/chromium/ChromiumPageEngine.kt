@@ -23,13 +23,16 @@ import com.levochkaa.openarc.engine.page.PageTools
 import com.levochkaa.openarc.engine.page.displayOrigin
 import java.util.UUID
 import kotlin.math.roundToInt
+import org.chromium.base.supplier.ObservableSuppliers
 import org.chromium.base.supplier.OneshotSupplier
+import org.chromium.cc.input.BrowserControlsState
 import org.chromium.chrome.browser.compositor.CompositorViewHolder
 import org.chromium.chrome.browser.fullscreen.FullscreenManager
 import org.chromium.chrome.browser.fullscreen.FullscreenOptions
 import org.chromium.chrome.browser.printing.TabPrinter
 import org.chromium.chrome.browser.selection.SelectionPopupBackPressHandler
 import org.chromium.chrome.browser.tab.Tab
+import org.chromium.chrome.browser.tab.TabBrowserControlsConstraintsHelper
 import org.chromium.chrome.browser.tab.TabHidingType
 import org.chromium.chrome.browser.tabmodel.TabClosureParams
 import org.chromium.chrome.browser.tabmodel.TabCreator
@@ -40,6 +43,8 @@ import org.chromium.chrome.browser.tabmodel.TabModelUtils
 import org.chromium.chrome.browser.ui.browser_window.ChromeAndroidTask
 import org.chromium.printing.PrintManagerDelegateImpl
 import org.chromium.printing.PrintingControllerImpl
+import org.chromium.ui.KeyboardVisibilityDelegate
+import org.chromium.ui.base.WindowAndroid
 import org.chromium.url.GURL
 import uniffi.openarc_core.coreFaviconRankedUrls
 
@@ -76,8 +81,12 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
 
     private val pages = LinkedHashMap<String, ChromiumPage>()
     private var selected: ChromiumPage? = null
+    private var minimumInsets = PageInsets()
     private var maximumInsets = PageInsets()
     private var finding: ChromiumPage? = null
+
+    /** The keyboard is up for the page and covers the bar. */
+    private var isTyping = false
 
     /** Null until Chromium's native side runs, and after the window closes. */
     internal var selector: TabModelSelector? = null
@@ -96,9 +105,6 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         engine.pageEngines += this
     }
 
-    /** What the bars cover at the bottom at most; the document ends above it. */
-    internal val bottomInset get() = maxOf(maximumInsets.bottom, view.insets.bottom)
-
     internal val isStarted get() = selector != null
 
     internal fun attach(holder: CompositorViewHolder) = view.attach(holder)
@@ -107,9 +113,31 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         this.selector = selector
         selector.addObserverToAllModels(TabsObserver())
         activity.fullscreenManager.addObserver(Fullscreen())
+        activity.windowAndroid?.let(::overlayKeyboard)
+        activity.windowAndroid?.keyboardDelegate?.addKeyboardVisibilityListener(
+            object : KeyboardVisibilityDelegate.KeyboardVisibilityListener {
+                override fun keyboardVisibilityChanged(isVisible: Boolean) = type(isVisible && view.hasFocus())
+            },
+        )
+        placeControls()
         clearSelectionOnBack(SelectionPopupBackPressHandler(selector))
         task.runSyncOrOnAvailable { toolbar = ChromiumToolbar(this, it) }
         pages.values.filter { it.loadsHidden || it === selected }.forEach { it.start() }
+    }
+
+    /**
+     * Chromium takes it that the keyboard makes the pages' view smaller. This view stays as it is, so the keyboard counts
+     * as something lying over it, as Chrome's strip above the keyboard does. The keyboard of the browser's own fields
+     * leaves the page alone.
+     */
+    private fun overlayKeyboard(window: WindowAndroid) {
+        val keyboard = window.insetObserver?.supplierForKeyboardInset ?: return
+        val covered = ObservableSuppliers.createNonNull(0)
+        keyboard.addSyncObserver { covered.set(if (view.hasFocus()) it else 0) }
+        window.applicationBottomInsetTracker.run {
+            setKeyboardInsetSupplier(null)
+            setKeyboardAccessoryInsetSupplier(covered)
+        }
     }
 
     /** Back ends a selection in the page before it does anything else. */
@@ -345,7 +373,10 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
     // The page on screen
 
     internal fun onScroll(page: ChromiumPage, scroll: PageScroll) {
-        if (isSelected(page)) listener?.onScroll(page.id, scroll)
+        if (!isSelected(page)) return
+        listener?.onScroll(page.id, scroll)
+        view.removeCallbacks(settle)
+        view.postDelayed(settle, 200)
     }
 
     internal fun onPull(page: ChromiumPage, distance: Float, released: Boolean) {
@@ -361,16 +392,40 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
     }
 
     override fun setInsets(insets: PageInsets) {
-        val bottom = bottomInset
         view.insets = insets
-        if (bottom != bottomInset) selected?.applyBottomInset()
+        settleControls()
     }
 
     override fun setInsetRange(minimum: PageInsets, maximum: PageInsets) {
-        val bottom = bottomInset
+        minimumInsets = minimum
         maximumInsets = maximum
-        if (bottom != bottomInset) pages.values.forEach { it.applyBottomInset() }
+        placeControls()
     }
+
+    /** Chromium takes the bottom bar for its own, so what a site fixes to the bottom stands on it and moves with it. */
+    private fun placeControls() {
+        if (!isStarted) return
+        if (view.isFullscreen || isTyping) activity.chromeControls.setBottomControlsHeight(0, 0)
+        else activity.chromeControls.setBottomControlsHeight(maximumInsets.bottom, minimumInsets.bottom)
+        settleControls()
+    }
+
+    private fun type(isTyping: Boolean) {
+        if (this.isTyping == isTyping) return
+        this.isTyping = isTyping
+        placeControls()
+    }
+
+    /** A scroll moves the bar and Chromium's idea of it alike; where the bar comes to rest decides. */
+    private fun settleControls() {
+        val height = view.insets.bottom
+        if (height > minimumInsets.bottom && height < maximumInsets.bottom) return
+        val tab = selected?.tab?.takeIf { it.webContents != null } ?: return
+        val state = if (height == maximumInsets.bottom) BrowserControlsState.SHOWN else BrowserControlsState.HIDDEN
+        TabBrowserControlsConstraintsHelper.update(tab, state, true)
+    }
+
+    private val settle = Runnable(::settleControls)
 
     override fun setPullOffset(offset: Float) {
         view.pull = offset
@@ -384,6 +439,7 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         private fun onChanged(tab: Tab, isFullscreen: Boolean) {
             if (view.isFullscreen == isFullscreen) return
             view.isFullscreen = isFullscreen
+            placeControls()
             page(tab)?.let { listener?.onFullscreen(it.id, isFullscreen) }
         }
     }
@@ -466,7 +522,7 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
 
 /**
  * Holds Chromium's page view behind the browser's bars. The page starts below the top inset, which the browser fills
- * with an opaque strip anyway, and reaches behind the bottom bar, whose height it learns as a safe area.
+ * with an opaque strip anyway, and reaches behind the bottom bar, which Chromium knows as its own bottom controls.
  */
 class PageHost internal constructor(activity: ChromiumActivity) : android.widget.FrameLayout(activity) {
     private var holder: CompositorViewHolder? = null

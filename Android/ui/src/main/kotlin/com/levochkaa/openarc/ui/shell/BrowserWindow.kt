@@ -664,12 +664,15 @@ class BrowserWindow(
     /** The page alone in full screen; at full width the page and its menu go without the status bar. */
     private fun chooseSystemBars() {
         val controller = WindowInsetsControllerCompat(activity.window, view)
-        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         val hidden = when {
             isFullscreen -> WindowInsetsCompat.Type.systemBars()
             isFullWidth && (mode == Mode.BROWSING || mode == Mode.PAGE_MENU) -> WindowInsetsCompat.Type.statusBars()
             else -> 0
         }
+        // Only with bars hidden: Android 10 takes it for a full screen by itself.
+        controller.systemBarsBehavior =
+            if (hidden == 0) WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+            else WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller.show(WindowInsetsCompat.Type.systemBars() and hidden.inv())
         if (hidden != 0) controller.hide(hidden)
     }

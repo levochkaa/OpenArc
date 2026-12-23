@@ -1,7 +1,6 @@
 package com.levochkaa.openarc.engine.chromium
 
 import com.levochkaa.openarc.bridge.PageBridge
-import android.graphics.Rect
 import android.os.SystemClock
 import com.levochkaa.openarc.engine.PageError
 import com.levochkaa.openarc.engine.PageHit
@@ -65,7 +64,6 @@ internal class ChromiumPage(
 
     private var documentUrl: String? = null
     private var failedUrl: String? = null
-    private var isWarning = false
     private var isCrashed = false
     private var lastCrash = 0L
     private var finder: FindInPageBridge? = null
@@ -75,11 +73,8 @@ internal class ChromiumPage(
     fun update(change: PageState.() -> PageState) {
         val next = state.change()
         if (next == state) return
-        val changesReader = next.isReading != state.isReading
         state = next
         owner.emit(this)
-        // The reader is a document of its own, with none of the page's styles.
-        if (changesReader) applyBottomInset()
     }
 
     // Loading
@@ -180,7 +175,6 @@ internal class ChromiumPage(
             it.removeListener(gestures)
             it.addListener(gestures, RootScrollOffsetUpdateFrequency.ALL_UPDATES)
         }
-        applyBottomInset()
     }
 
     /** Lets go of the tab, which its owner closes. */
@@ -237,19 +231,6 @@ internal class ChromiumPage(
         // Chrome remembers the choice for the site and would undo one made for the tab alone.
         DesktopSiteUtils.setRequestDesktopSiteContentSettingsForUrl(tab.profile, tab.url, prefersDesktop)
         TabUtils.switchUserAgent(tab, prefersDesktop)
-    }
-
-    fun applyBottomInset() {
-        val contents = tab?.webContents ?: return
-        val inset = owner.bottomInset
-        contents.setDisplayCutoutSafeArea(Rect(0, 0, 0, inset))
-        val pixels = inset / owner.activity.resources.displayMetrics.density
-        evaluate(
-            "(function (style) { style.setProperty('padding-bottom', '${pixels}px', 'important'); " +
-                "style.setProperty('box-sizing', 'border-box'); })(document.documentElement.style)",
-        ) {}
-        // Its buttons are fixed at the window's bottom edge.
-        if (isWarning) evaluate("document.querySelector('.nav-wrapper')?.style.setProperty('bottom', '${pixels}px')") {}
     }
 
     fun evaluate(script: String, onResult: (String?) -> Unit) {
@@ -332,11 +313,9 @@ internal class ChromiumPage(
     private fun showWarning(url: String) {
         val webContents = tab?.webContents ?: return
         if (failedUrl != url || state.error == null || !PageBridge.showsWarning(webContents)) return
-        isWarning = true
         update { copy(error = null) }
         // Its colors for the bars.
         owner.tools.onDocument(id, isSameAddress = false)
-        applyBottomInset()
     }
 
     private val observer = object : TabObserver {
@@ -364,7 +343,6 @@ internal class ChromiumPage(
         override fun onDidFinishNavigationInPrimaryMainFrame(tab: Tab, navigation: NavigationHandle) {
             if (!navigation.hasCommitted() || navigation.isSameDocument) return updateNavigation(tab)
             val url = navigation.url.spec
-            isWarning = false
             if (navigation.isErrorPage) {
                 failedUrl = url
                 val code = navigation.errorCode()
@@ -394,7 +372,6 @@ internal class ChromiumPage(
         override fun onDocumentLoadedInPrimaryMainFrame(tab: Tab) {
             if (state.error != null) return
             owner.tools.onLoaded(id)
-            applyBottomInset()
         }
 
         override fun onAlertStateChanged(tab: Tab, alertState: Int) =
