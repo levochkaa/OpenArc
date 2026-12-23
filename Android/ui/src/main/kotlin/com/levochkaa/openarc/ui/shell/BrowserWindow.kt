@@ -535,6 +535,8 @@ class BrowserWindow(
     /** Takes the open tab's picture for the switcher and the stack, unless the page is a card just now. */
     internal fun capture(tab: Tab? = this.tab) {
         if (tab == null || !stage.isWhole || view.width == 0 || swipes.isActive || swipes.covers(tab.id) || tab.isBlank) return
+        // A video filling the screen or the mini player's window is not the page.
+        if (isFullscreen || activity.isInPictureInPictureMode) return
         val source = drawn(tab)
         if (source != null) draw(source, 0.66f)?.let { services.thumbnails.store(tab.id, it, persists = false) }
         else if (tab.page.error == null) services.thumbnails.capture(tab, workspace, thumbnailWidth)
