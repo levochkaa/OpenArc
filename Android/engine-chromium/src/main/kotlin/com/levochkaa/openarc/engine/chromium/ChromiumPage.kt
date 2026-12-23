@@ -273,9 +273,12 @@ internal class ChromiumPage(
 
     fun onLongPress(params: ContextMenuParams) {
         val density = owner.activity.resources.displayMetrics.density
+        // The menu opens a link for the browser, not for the page, which would let a site into pages an extension keeps
+        // to itself.
+        val isKept = params.linkUrl.scheme == "chrome-extension" && params.pageUrl.scheme != "chrome-extension"
         val hit = PageHit(
             id,
-            linkUrl = params.linkUrl.spec.ifEmpty { null }.takeIf { params.isAnchor },
+            linkUrl = params.linkUrl.spec.ifEmpty { null }.takeIf { params.isAnchor && !isKept },
             linkText = params.linkText.trim().ifEmpty { null },
             imageUrl = params.srcUrl.spec.ifEmpty { null }.takeIf { params.isImage },
             videoUrl = params.srcUrl.spec.ifEmpty { null }.takeIf { params.isVideo },

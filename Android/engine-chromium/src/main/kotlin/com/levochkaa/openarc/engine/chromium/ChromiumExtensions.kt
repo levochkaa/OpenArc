@@ -153,6 +153,9 @@ class ChromiumExtensions internal constructor(private val engine: ChromiumEngine
         val folder = engine.context.filesDir.resolve("Unpacked Extensions/$name")
         try {
             unzip(copy, folder)
+        } catch (error: IOException) {
+            folder.deleteRecursively()
+            throw error
         } finally {
             copy.delete()
         }
