@@ -347,6 +347,26 @@ class BrowserWorkspaceTest {
     }
 
     @Test
+    fun `Auto-Archive waits until every window has its tabs back`() {
+        val document = process.document
+        val space = checkNotNull(document.createSpace("Work", "globe"))
+        document.addPage("https://old.example/", "Old", PinTarget.Today(space), space, now)
+        val (workspace, _) = process.window()
+        workspace.selectSpace(space)
+        workspace.tabLifetime = "12h"
+        val opening = Any()
+        document.updateLease(opening, ProfileDocument.Lease(null, isActive = false, isReady = false))
+
+        now += 13 * 3_600_000L
+        runBlocking { document.archiveInactivePages() }
+        assertEquals(1, workspace.state.value.sidebar.today.size)
+
+        document.updateLease(opening, ProfileDocument.Lease(null, isActive = false, isReady = true))
+        runBlocking { document.archiveInactivePages() }
+        assertTrue(workspace.state.value.sidebar.today.isEmpty())
+    }
+
+    @Test
     fun `two windows share the tabs but not the selection`() {
         val (left, leftEngine) = process.window()
         left.submit("https://one.example/")

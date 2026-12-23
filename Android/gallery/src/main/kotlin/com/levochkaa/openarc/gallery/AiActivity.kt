@@ -290,9 +290,11 @@ Ask me for more about any of these."""
 /** Hears one question a word at a time. */
 private class ScriptedEars : VoiceInput {
     private var work: Job? = null
+    private var listener: VoiceInput.Listener? = null
 
     override fun start(language: String?, listener: VoiceInput.Listener) {
         stop()
+        this.listener = listener
         work = MainScope().launch {
             launch {
                 var time = 0f
@@ -311,10 +313,15 @@ private class ScriptedEars : VoiceInput {
         }
     }
 
-    override fun finish() = stop()
+    override fun finish() {
+        val listener = listener
+        stop()
+        listener?.onEnd(null)
+    }
 
     override fun stop() {
         work?.cancel()
+        listener = null
     }
 }
 
