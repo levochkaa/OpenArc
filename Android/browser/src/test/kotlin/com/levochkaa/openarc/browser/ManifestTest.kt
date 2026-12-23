@@ -7,9 +7,12 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ShortcutManager
 import android.net.Uri
+import android.view.View
+import android.widget.FrameLayout
 import androidx.test.core.app.ApplicationProvider
 import com.levochkaa.openarc.data.workspace.AppLink
 import com.levochkaa.openarc.ui.settings.AppIcons
+import com.levochkaa.openarc.ui.system.SearchWidget
 import com.levochkaa.openarc.ui.system.Shortcuts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -17,6 +20,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** What the phone reads in the manifest and what the app makes of what comes in. */
@@ -65,6 +69,22 @@ class ManifestTest {
         assertEquals(listOf("AppIconNeon"), entries)
         assertEquals(setOf(neon.name), shortcuts.dynamicShortcuts.map { it.activity }.toSet())
         assertEquals(3, shortcuts.dynamicShortcuts.size)
+    }
+
+    @Test
+    fun `the widget opens the browser whatever icon is chosen`() {
+        for (key in listOf("Original", "Neon")) {
+            val icons = AppIcons(context)
+            icons.choose(icons.all.first { it.key == key })
+            (context.applicationContext as Application).onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+            val parent = FrameLayout(context)
+            val widget = SearchWidget.views(context, 340).apply(context, parent)
+            widget.findViewById<View>(android.R.id.background).performClick()
+            val intent = shadowOf(context as Application).nextStartedActivity
+            // An alias goes with its icon, and a widget on the Home Screen keeps the intent it was made with.
+            assertEquals("com.levochkaa.openarc.MainActivity", intent.component?.className)
+            assertEquals(Intent.ACTION_MAIN, intent.action)
+        }
     }
 
     @Test

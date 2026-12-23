@@ -51,9 +51,19 @@ class SearchWidget : AppWidgetProvider() {
             setOnClickPendingIntent(R.id.widget_field, open(context, AppLink.SEARCH))
             setOnClickPendingIntent(R.id.widget_voice, open(context, AppLink.VOICE_SEARCH))
             setOnClickPendingIntent(R.id.widget_new_tab, open(context, AppLink.NEW_TAB))
-            context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-                setOnClickPendingIntent(android.R.id.background, pending(context, it))
-            }
+            launchIntent(context)?.let { setOnClickPendingIntent(android.R.id.background, pending(context, it)) }
+        }
+
+        /**
+         * Opens the browser itself. The launcher's entry is the alias of the chosen icon, and a widget that names it
+         * opens nothing once another icon is chosen.
+         */
+        internal fun launchIntent(context: Context): Intent? {
+            val packages = context.packageManager
+            val launch = packages.getLaunchIntentForPackage(context.packageName) ?: return null
+            val entry = launch.component ?: return launch
+            val target = packages.getActivityInfo(entry, 0).targetActivity ?: return launch
+            return launch.setClassName(context, target)
         }
 
         private fun open(context: Context, link: AppLink) = pending(context, link.intent(context))
