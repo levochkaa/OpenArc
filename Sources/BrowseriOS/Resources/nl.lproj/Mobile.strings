@@ -438,3 +438,5 @@
 "Clear Cache" = "Cache wissen";
 "Clear Cookies and Site Data" = "Cookies en sitegegevens wissen";
 "Clear" = "Wissen";
+"The page stopped responding. Tap Reload to try again." = "De pagina reageert niet meer. Tik op ‘Herladen’ om het opnieuw te proberen.";
+"This link requires an unsupported app or browser page. Open another web address." = "Voor deze link is een app of browserpagina nodig die niet wordt ondersteund. Open een ander webadres.";

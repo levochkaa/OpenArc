@@ -448,3 +448,5 @@
 "Clear Cache" = "Clear Cache";
 "Clear Cookies and Site Data" = "Clear Cookies and Site Data";
 "Clear" = "Clear";
+"The page stopped responding. Tap Reload to try again." = "The page stopped responding. Tap Reload to try again.";
+"This link requires an unsupported app or browser page. Open another web address." = "This link requires an unsupported app or browser page. Open another web address.";

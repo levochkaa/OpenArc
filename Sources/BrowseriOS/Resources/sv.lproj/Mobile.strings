@@ -438,3 +438,5 @@
 "Clear Cache" = "Rensa cache";
 "Clear Cookies and Site Data" = "Rensa cookies och webbplatsdata";
 "Clear" = "Rensa";
+"The page stopped responding. Tap Reload to try again." = "Sidan slutade svara. Tryck på ”Ladda om” för att försöka igen.";
+"This link requires an unsupported app or browser page. Open another web address." = "Länken kräver en app eller webbläsarsida som inte stöds. Öppna en annan webbadress.";

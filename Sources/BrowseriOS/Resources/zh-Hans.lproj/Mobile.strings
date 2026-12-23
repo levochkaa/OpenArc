@@ -438,3 +438,5 @@
 "Clear Cache" = "清除缓存";
 "Clear Cookies and Site Data" = "清除 Cookie 和网站数据";
 "Clear" = "清除";
+"The page stopped responding. Tap Reload to try again." = "页面已停止响应。轻点“重新加载”重试。";
+"This link requires an unsupported app or browser page. Open another web address." = "此链接需要不受支持的应用或浏览器页面。请打开其他网址。";

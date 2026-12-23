@@ -3200,6 +3200,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         guard voiceAssistant == nil else { return }
         closeTip()
         let assistant = BrowserMobileVoiceAssistant()
+        let isPrivate = workspace.selectedTab?.isPrivate == true
         let overlay = BrowserMobileVoiceAssistantView(frame: view.bounds)
         overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(overlay)
@@ -3215,7 +3216,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
         assistant.onFinish = { [weak self] in self?.endVoiceAssistant() }
         assistant.onSearch = { [weak self] question in
             self?.endVoiceAssistant()
-            self?.workspace.submitInNewTab(question)
+            if isPrivate {
+                self?.workspace.submitInNewPrivateTab(question)
+            } else {
+                self?.workspace.submitInNewTab(question)
+            }
         }
         let language = BrowserMobileVoiceSearchLanguages.language(keyboard: nil)
         guard let tab = workspace.selectedTab, tab.urlString != "about:blank" else {

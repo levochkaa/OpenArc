@@ -438,3 +438,5 @@
 "Clear Cache" = "Tyhjennä välimuisti";
 "Clear Cookies and Site Data" = "Tyhjennä evästeet ja sivustotiedot";
 "Clear" = "Tyhjennä";
+"The page stopped responding. Tap Reload to try again." = "Sivu lakkasi vastaamasta. Yritä uudelleen napauttamalla ”Lataa uudelleen”.";
+"This link requires an unsupported app or browser page. Open another web address." = "Tämä linkki vaatii sovelluksen tai selainsivun, jota ei tueta. Avaa toinen verkko-osoite.";

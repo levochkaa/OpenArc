@@ -438,3 +438,5 @@
 "Clear Cache" = "Hapus Cache";
 "Clear Cookies and Site Data" = "Hapus Cookie dan Data Situs";
 "Clear" = "Hapus";
+"The page stopped responding. Tap Reload to try again." = "Halaman berhenti merespons. Ketuk “Muat ulang” untuk mencoba lagi.";
+"This link requires an unsupported app or browser page. Open another web address." = "Tautan ini memerlukan aplikasi atau halaman browser yang tidak didukung. Buka alamat web lain.";

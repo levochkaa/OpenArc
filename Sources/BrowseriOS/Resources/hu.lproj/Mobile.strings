@@ -438,3 +438,5 @@
 "Clear Cache" = "Gyorsítótár törlése";
 "Clear Cookies and Site Data" = "Cookie-k és webhelyadatok törlése";
 "Clear" = "Törlés";
+"The page stopped responding. Tap Reload to try again." = "Az oldal nem válaszol. Koppints az „Újratöltés” gombra az újrapróbálkozáshoz.";
+"This link requires an unsupported app or browser page. Open another web address." = "Ehhez a hivatkozáshoz nem támogatott alkalmazás vagy böngészőoldal szükséges. Nyiss meg egy másik webcímet.";

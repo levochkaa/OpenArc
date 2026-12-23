@@ -438,3 +438,5 @@
 "Clear Cache" = "清除快取";
 "Clear Cookies and Site Data" = "清除 Cookie 與網站資料";
 "Clear" = "清除";
+"The page stopped responding. Tap Reload to try again." = "頁面已停止回應。點一下「重新載入」再試一次。";
+"This link requires an unsupported app or browser page. Open another web address." = "此連結需要不支援的 App 或瀏覽器頁面。請打開其他網址。";

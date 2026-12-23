@@ -438,3 +438,5 @@
 "Clear Cache" = "Očisti predmemoriju";
 "Clear Cookies and Site Data" = "Izbriši kolačiće i podatke web-mjesta";
 "Clear" = "Izbriši";
+"The page stopped responding. Tap Reload to try again." = "Stranica je prestala reagirati. Dodirnite „Ponovno učitaj” za ponovni pokušaj.";
+"This link requires an unsupported app or browser page. Open another web address." = "Ova poveznica zahtijeva nepodržanu aplikaciju ili stranicu preglednika. Otvorite drugu web-adresu.";

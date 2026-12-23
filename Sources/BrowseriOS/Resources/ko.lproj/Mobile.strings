@@ -438,3 +438,5 @@
 "Clear Cache" = "캐시 지우기";
 "Clear Cookies and Site Data" = "쿠키 및 사이트 데이터 지우기";
 "Clear" = "지우기";
+"The page stopped responding. Tap Reload to try again." = "페이지가 응답하지 않습니다. 다시 시도하려면 ‘새로고침’을 탭하세요.";
+"This link requires an unsupported app or browser page. Open another web address." = "이 링크에는 지원되지 않는 앱 또는 브라우저 페이지가 필요합니다. 다른 웹 주소를 여세요.";

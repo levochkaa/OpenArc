@@ -438,3 +438,5 @@
 "Clear Cache" = "Esborra la memòria cau";
 "Clear Cookies and Site Data" = "Esborra les galetes i les dades dels llocs";
 "Clear" = "Esborra";
+"The page stopped responding. Tap Reload to try again." = "La pàgina ha deixat de respondre. Toca «Torna a carregar» per tornar-ho a provar.";
+"This link requires an unsupported app or browser page. Open another web address." = "Aquest enllaç necessita una aplicació o una pàgina del navegador no compatible. Obre una altra adreça web.";

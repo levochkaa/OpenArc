@@ -438,3 +438,5 @@
 "Clear Cache" = "Εκκαθάριση προσωρινής μνήμης";
 "Clear Cookies and Site Data" = "Εκκαθάριση cookies και δεδομένων ιστοτόπων";
 "Clear" = "Εκκαθάριση";
+"The page stopped responding. Tap Reload to try again." = "Η σελίδα σταμάτησε να αποκρίνεται. Πατήστε «Επαναφόρτωση» για να δοκιμάσετε ξανά.";
+"This link requires an unsupported app or browser page. Open another web address." = "Αυτός ο σύνδεσμος απαιτεί εφαρμογή ή σελίδα προγράμματος περιήγησης που δεν υποστηρίζεται. Ανοίξτε άλλη διεύθυνση ιστού.";

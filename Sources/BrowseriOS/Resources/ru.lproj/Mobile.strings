@@ -439,3 +439,5 @@
 "Clear Cache" = "Очистить кэш";
 "Clear Cookies and Site Data" = "Удалить cookie и данные сайтов";
 "Clear" = "Очистить";
+"The page stopped responding. Tap Reload to try again." = "Страница перестала отвечать. Нажмите «Перезагрузить», чтобы попробовать ещё раз.";
+"This link requires an unsupported app or browser page. Open another web address." = "Для этой ссылки нужно неподдерживаемое приложение или страница браузера. Откройте другой веб-адрес.";

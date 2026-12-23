@@ -438,3 +438,5 @@
 "Clear Cache" = "Wyczyść pamięć podręczną";
 "Clear Cookies and Site Data" = "Wyczyść pliki cookie i dane witryn";
 "Clear" = "Wyczyść";
+"The page stopped responding. Tap Reload to try again." = "Strona przestała odpowiadać. Stuknij „Załaduj ponownie”, aby spróbować ponownie.";
+"This link requires an unsupported app or browser page. Open another web address." = "Ten link wymaga nieobsługiwanej aplikacji lub strony przeglądarki. Otwórz inny adres internetowy.";

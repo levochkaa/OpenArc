@@ -438,3 +438,5 @@
 "Clear Cache" = "مسح ذاكرة التخزين المؤقت";
 "Clear Cookies and Site Data" = "مسح ملفات تعريف الارتباط وبيانات المواقع";
 "Clear" = "مسح";
+"The page stopped responding. Tap Reload to try again." = "توقفت الصفحة عن الاستجابة. اضغط على «إعادة تحميل» للمحاولة مرة أخرى.";
+"This link requires an unsupported app or browser page. Open another web address." = "يتطلب هذا الرابط تطبيقًا أو صفحة متصفح غير مدعومة. افتح عنوان ويب آخر.";

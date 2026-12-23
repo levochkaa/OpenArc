@@ -438,3 +438,5 @@
 "Clear Cache" = "Xóa bộ nhớ đệm";
 "Clear Cookies and Site Data" = "Xóa cookie và dữ liệu trang web";
 "Clear" = "Xóa";
+"The page stopped responding. Tap Reload to try again." = "Trang đã ngừng phản hồi. Chạm vào “Tải lại” để thử lại.";
+"This link requires an unsupported app or browser page. Open another web address." = "Liên kết này cần một ứng dụng hoặc trang trình duyệt không được hỗ trợ. Hãy mở địa chỉ web khác.";

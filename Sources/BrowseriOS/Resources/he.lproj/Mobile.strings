@@ -438,3 +438,5 @@
 "Clear Cache" = "נקה מטמון";
 "Clear Cookies and Site Data" = "נקה קובצי Cookie ונתוני אתרים";
 "Clear" = "נקה";
+"The page stopped responding. Tap Reload to try again." = "הדף הפסיק להגיב. יש להקיש על \"טען מחדש\" כדי לנסות שוב.";
+"This link requires an unsupported app or browser page. Open another web address." = "הקישור הזה דורש אפליקציה או דף דפדפן שאינם נתמכים. יש לפתוח כתובת אינטרנט אחרת.";

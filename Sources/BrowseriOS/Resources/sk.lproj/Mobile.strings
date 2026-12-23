@@ -438,3 +438,5 @@
 "Clear Cache" = "Vymazať vyrovnávaciu pamäť";
 "Clear Cookies and Site Data" = "Vymazať súbory cookie a údaje webov";
 "Clear" = "Vymazať";
+"The page stopped responding. Tap Reload to try again." = "Stránka prestala reagovať. Ťuknite na „Znovu načítať“ a skúste to znova.";
+"This link requires an unsupported app or browser page. Open another web address." = "Tento odkaz vyžaduje nepodporovanú aplikáciu alebo stránku prehliadača. Otvorte inú webovú adresu.";

@@ -438,3 +438,5 @@
 "Clear Cache" = "ক্যাশে সাফ করুন";
 "Clear Cookies and Site Data" = "কুকি ও সাইটের ডেটা সাফ করুন";
 "Clear" = "সাফ করুন";
+"The page stopped responding. Tap Reload to try again." = "পৃষ্ঠাটি সাড়া দেওয়া বন্ধ করেছে। আবার চেষ্টা করতে “পুনরায় লোড করুন” ট্যাপ করুন।";
+"This link requires an unsupported app or browser page. Open another web address." = "এই লিঙ্কের জন্য একটি অসমর্থিত অ্যাপ বা ব্রাউজার পৃষ্ঠা দরকার। অন্য একটি ওয়েব ঠিকানা খুলুন।";

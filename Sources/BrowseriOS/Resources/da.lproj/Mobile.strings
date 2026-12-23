@@ -438,3 +438,5 @@
 "Clear Cache" = "Ryd cache";
 "Clear Cookies and Site Data" = "Ryd cookies og webstedsdata";
 "Clear" = "Ryd";
+"The page stopped responding. Tap Reload to try again." = "Siden svarer ikke længere. Tryk på »Genindlæs« for at prøve igen.";
+"This link requires an unsupported app or browser page. Open another web address." = "Dette link kræver en app eller browserside, der ikke understøttes. Åbn en anden webadresse.";

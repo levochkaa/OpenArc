@@ -1767,9 +1767,8 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
                 return
             }
             if isMainFrame {
-                record.state.error = BrowserAppLanguage.localized(
-                    "This link requires an unsupported app or browser page. Open another web address.",
-                    comment: "Unsupported mobile navigation.",
+                record.state.error = String(
+                    mobile: "This link requires an unsupported app or browser page. Open another web address.",
                 )
                 emit(record)
             }
@@ -1955,9 +1954,7 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
             .map { $0.elapsed(until: now) < terminationRetryInterval } ?? false
         if failedAgain, isShown(record) {
             record.needsReloadAfterTermination = false
-            record.state.error = BrowserAppLanguage.localized(
-                "The page stopped responding. Tap Reload to try again.", comment: "WebKit process recovery.",
-            )
+            record.state.error = String(mobile: "The page stopped responding. Tap Reload to try again.")
             emit(record)
             return
         }

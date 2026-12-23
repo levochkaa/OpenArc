@@ -438,3 +438,5 @@
 "Clear Cache" = "കാഷെ മായ്‌ക്കുക";
 "Clear Cookies and Site Data" = "കുക്കികളും സൈറ്റ് ഡാറ്റയും മായ്‌ക്കുക";
 "Clear" = "മായ്‌ക്കുക";
+"The page stopped responding. Tap Reload to try again." = "പേജ് പ്രതികരിക്കുന്നത് നിർത്തി. വീണ്ടും ശ്രമിക്കാൻ “വീണ്ടും ലോഡുചെയ്യുക” ടാപ്പ് ചെയ്യുക.";
+"This link requires an unsupported app or browser page. Open another web address." = "ഈ ലിങ്കിന് പിന്തുണയില്ലാത്ത ആപ്പോ ബ്രൗസർ പേജോ ആവശ്യമാണ്. മറ്റൊരു വെബ് വിലാസം തുറക്കുക.";

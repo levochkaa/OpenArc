@@ -438,3 +438,5 @@
 "Clear Cache" = "Tøm buffer";
 "Clear Cookies and Site Data" = "Fjern informasjonskapsler og nettstedsdata";
 "Clear" = "Tøm";
+"The page stopped responding. Tap Reload to try again." = "Siden svarer ikke lenger. Trykk på «Last inn på nytt» for å prøve igjen.";
+"This link requires an unsupported app or browser page. Open another web address." = "Denne lenken krever en app eller nettleserside som ikke støttes. Åpne en annen nettadresse.";

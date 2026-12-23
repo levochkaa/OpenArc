@@ -438,3 +438,5 @@
 "Clear Cache" = "Vymazat mezipaměť";
 "Clear Cookies and Site Data" = "Vymazat soubory cookie a data webů";
 "Clear" = "Vymazat";
+"The page stopped responding. Tap Reload to try again." = "Stránka přestala reagovat. Klepněte na „Znovu načíst“ a zkuste to znovu.";
+"This link requires an unsupported app or browser page. Open another web address." = "Tento odkaz vyžaduje nepodporovanou aplikaci nebo stránku prohlížeče. Otevřete jinou webovou adresu.";

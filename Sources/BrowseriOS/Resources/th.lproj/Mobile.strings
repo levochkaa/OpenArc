@@ -438,3 +438,5 @@
 "Clear Cache" = "ล้างแคช";
 "Clear Cookies and Site Data" = "ล้างคุกกี้และข้อมูลไซต์";
 "Clear" = "ล้าง";
+"The page stopped responding. Tap Reload to try again." = "หน้าเว็บหยุดตอบสนอง แตะ “โหลดซ้ำ” เพื่อลองอีกครั้ง";
+"This link requires an unsupported app or browser page. Open another web address." = "ลิงก์นี้ต้องใช้แอปหรือหน้าเบราว์เซอร์ที่ไม่รองรับ เปิดที่อยู่เว็บอื่น";

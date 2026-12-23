@@ -438,3 +438,5 @@
 "Clear Cache" = "Önbelleği Temizle";
 "Clear Cookies and Site Data" = "Çerezleri ve Site Verilerini Temizle";
 "Clear" = "Temizle";
+"The page stopped responding. Tap Reload to try again." = "Sayfa yanıt vermeyi bıraktı. Yeniden denemek için “Yeniden yükle” seçeneğine dokunun.";
+"This link requires an unsupported app or browser page. Open another web address." = "Bu bağlantı, desteklenmeyen bir uygulama veya tarayıcı sayfası gerektiriyor. Başka bir web adresi açın.";

@@ -438,3 +438,5 @@
 "Clear Cache" = "キャッシュを消去";
 "Clear Cookies and Site Data" = "Cookie とサイトデータを消去";
 "Clear" = "消去";
+"The page stopped responding. Tap Reload to try again." = "ページが応答しなくなりました。もう一度試すには「リロード」をタップしてください。";
+"This link requires an unsupported app or browser page. Open another web address." = "このリンクには、対応していないアプリまたはブラウザページが必要です。別のWebアドレスを開いてください。";

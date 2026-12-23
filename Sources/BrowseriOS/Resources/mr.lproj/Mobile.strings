@@ -438,3 +438,5 @@
 "Clear Cache" = "कॅशे साफ करा";
 "Clear Cookies and Site Data" = "कुकी आणि साइट डेटा साफ करा";
 "Clear" = "साफ करा";
+"The page stopped responding. Tap Reload to try again." = "पृष्ठाने प्रतिसाद देणे थांबवले. पुन्हा प्रयत्न करण्यासाठी “रीलोड करा” वर टॅप करा.";
+"This link requires an unsupported app or browser page. Open another web address." = "या लिंकसाठी समर्थित नसलेले ॲप किंवा ब्राउझर पृष्ठ आवश्यक आहे. दुसरा वेब पत्ता उघडा.";

@@ -438,3 +438,5 @@
 "Clear Cache" = "Golește memoria cache";
 "Clear Cookies and Site Data" = "Șterge cookie-urile și datele site-urilor";
 "Clear" = "Golește";
+"The page stopped responding. Tap Reload to try again." = "Pagina nu mai răspunde. Atingeți „Reîncărcați” pentru a încerca din nou.";
+"This link requires an unsupported app or browser page. Open another web address." = "Acest link necesită o aplicație sau o pagină de browser neacceptată. Deschideți altă adresă web.";
