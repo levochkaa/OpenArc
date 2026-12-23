@@ -58,8 +58,8 @@ internal abstract class AnswerOverlay(context: Context, title: String) :
 
     /** What fades in with the title once the blur is on its way. */
     protected abstract val appearing: List<View>
-    protected var isClosing = false
-        private set
+    override var isClosing = false
+        protected set
     protected var isOpen = false
         private set
     private var hadDarkIcons = false

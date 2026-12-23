@@ -2,9 +2,12 @@ package com.levochkaa.openarc.ui.kit
 
 import android.content.Context
 import android.graphics.RectF
+import android.text.InputType
 import android.text.Layout
 import android.view.Gravity
 import android.view.View
+import android.view.ViewStructure
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -80,7 +83,8 @@ private class MenuOverlay(
     }
     private val lines = context.column { padding(0, dp(6)) }
     private val stack = mutableListOf(items)
-    private var isClosing = false
+    override var isClosing = false
+        private set
     private val growth = SpringValue(0f) {
         pane.scaleX = lerp(0.3f, 1f, it)
         pane.scaleY = lerp(0.3f, 1f, it)
@@ -250,7 +254,20 @@ class AlertAction(
     enum class Role { NORMAL, PREFERRED, CANCEL, DESTRUCTIVE }
 }
 
-class AlertField(val hint: CharSequence, val text: String = "", val isSecret: Boolean = false)
+class AlertField(
+    val hint: CharSequence,
+    val text: String = "",
+    val isSecret: Boolean = false,
+    /** The site this signs in to: the phone offers what it saved for it, and the field is emptied with the alert. */
+    val signInHost: String? = null,
+)
+
+private class AlertInput(context: Context, val signInHost: String?) : EditText(context) {
+    override fun onProvideAutofillStructure(structure: ViewStructure, flags: Int) {
+        super.onProvideAutofillStructure(structure, flags)
+        signInHost?.let(structure::setWebDomain)
+    }
+}
 
 /** A question in the middle of the window that waits for an answer. Back takes the Cancel action when there is one. */
 class Alert(
@@ -292,13 +309,16 @@ private class AlertOverlay(
         blockTouches()
     }
     private val inputs = fields.map { field ->
-        android.widget.EditText(context).apply {
+        AlertInput(context, field.signInHost).apply {
             hint = field.hint
             setText(field.text)
             setSingleLine()
             if (field.isSecret) {
-                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            } else if (field.signInHost != null) {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             }
+            if (field.signInHost != null) setAutofillHints(if (field.isSecret) AUTOFILL_HINT_PASSWORD else AUTOFILL_HINT_USERNAME)
             // Last: the lines above put the cursor back at the start.
             setSelection(length())
             textStyle(TextStyle.BODY)
@@ -310,7 +330,8 @@ private class AlertOverlay(
             padding(dp(14), dp(11))
         }
     }
-    private var isClosing = false
+    override var isClosing = false
+        private set
     private val share = SpringValue(0f) {
         pane.scaleX = lerp(1.12f, 1f, it)
         pane.scaleY = lerp(1.12f, 1f, it)
@@ -391,6 +412,7 @@ private class AlertOverlay(
         if (isClosing) return
         isClosing = true
         window.hideKeyboard()
+        inputs.forEach { if (it.signInHost != null) it.text.clear() }
         share.animateTo(0f, Spring(0.2f), threshold = 0.01f) { window.remove(this) }
     }
 

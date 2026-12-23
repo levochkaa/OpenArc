@@ -42,7 +42,8 @@ internal class Popover(
         blockTouches()
         addView(content, frame(if (isFixed) MATCH_PARENT else WRAP, if (isFixed) MATCH_PARENT else WRAP))
     }
-    private var isClosing = false
+    override var isClosing = false
+        private set
     private var afterClose: (() -> Unit)? = null
     private val growth = SpringValue(0f) {
         pane.scaleX = lerp(0.6f, 1f, it)

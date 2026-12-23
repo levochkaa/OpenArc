@@ -50,6 +50,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
 
     val isOpen: Boolean get() = surface != null
     val isUp: Boolean get() = surface != null && !isClosing
+    val isSearchingInNewTab: Boolean get() = isUp && window.mode == BrowserWindow.Mode.SEARCH && !replacesPage
 
     /** The top edge of what stands at the window's bottom, for a toast. */
     val top: Float? get() = surface?.takeIf { !isClosing }?.restTop

@@ -102,7 +102,8 @@ class Sheet(
     private val pages = FrameLayout(context)
     private val bar = SheetBar(root.context, root.background)
     private val grabber = View(root.context).apply { themed { background = rounded(it.tertiaryLabel, dp(2.5f)) } }
-    private var isClosing = false
+    override var isClosing = false
+        private set
     private var isShown = false
     private var edges = WindowEdges()
 
@@ -197,7 +198,10 @@ class Sheet(
         card.layout(x, y, x + card.measuredWidth, y + card.measuredHeight)
         card.roundCorners(dp(if (isCard) 28f else 24f), hasBottom = isCard)
         grabber.isVisible = !isCard
-        if (isShown && !isClosing && !offset.isRunning && !isDragging) offset.snapTo(restOffset)
+        if (!isShown || isClosing || isDragging) return
+        if (!offset.isRunning) offset.snapTo(restOffset)
+        // The keyboard left while the sheet was on its way.
+        else if (offset.target != restOffset) offset.animateTo(restOffset, OPEN)
     }
 
     private fun place(offset: Float) {

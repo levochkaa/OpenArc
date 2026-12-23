@@ -80,6 +80,9 @@ class WindowView(
     interface Overlay {
         val view: View
 
+        /** On its way out: it no longer stands in the way of what comes next. */
+        val isClosing: Boolean get() = false
+
         /** Back was pressed or Escape hit; false leaves it to what is below. */
         fun onBack(): Boolean
 
@@ -234,6 +237,9 @@ class WindowView(
     fun closeForPage() = overlays.reversed().forEach { it.onShowPage() }
 
     val hasOverlays: Boolean get() = overlays.isNotEmpty()
+
+    /** A sheet, menu or question is over the page and stays there. */
+    val isCovered: Boolean get() = overlays.any { !it.isClosing }
 
     private fun updateBack() {
         back.isEnabled = overlays.isNotEmpty() || shellBack != null

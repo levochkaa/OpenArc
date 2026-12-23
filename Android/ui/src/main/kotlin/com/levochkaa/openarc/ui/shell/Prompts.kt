@@ -1,12 +1,14 @@
 package com.levochkaa.openarc.ui.shell
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.Workspace
 import com.levochkaa.openarc.engine.PageAuthentication
@@ -19,11 +21,15 @@ import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.kit.Alert
 import com.levochkaa.openarc.ui.kit.AlertAction
 import com.levochkaa.openarc.ui.kit.AlertField
+import com.levochkaa.openarc.ui.kit.WindowView
+import com.levochkaa.openarc.ui.kit.window
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /** What pages ask the person: dialogs, credentials and permissions. The workspace sends them one at a time. */
 internal class Prompts(private val activity: ComponentActivity, private val workspace: Workspace) {
+    private val windowView: WindowView get() = (activity as Context).window
+
     /** What waits for Android's own answer about [Manifest.permission]s. */
     private var onSystemAnswer: (() -> Unit)? = null
     private val system: ActivityResultLauncher<Array<String>> =
@@ -55,9 +61,17 @@ internal class Prompts(private val activity: ComponentActivity, private val work
 
     private fun text(id: Int, vararg values: Any) = activity.getString(id, *values)
 
-    private fun dialog(dialog: PageDialog): Alert {
+    /** The app is away or something else is up: the page gets its answer at once and never hangs. */
+    private val cannotAsk: Boolean
+        get() = windowView.isCovered || !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+
+    private fun dialog(dialog: PageDialog): Alert? {
         val kind = dialog.kind
         val answer = { response: PageDialogResponse -> workspace.answer(dialog.id, response) }
+        if (cannotAsk) {
+            answer(PageDialogResponse.Cancel)
+            return null
+        }
         val cancel = AlertAction(text(R.string.oa_cancel), AlertAction.Role.CANCEL) { answer(PageDialogResponse.Cancel) }
         val acceptTitle = when (kind) {
             PageDialog.Kind.OpenApp -> R.string.oa_open
@@ -77,7 +91,11 @@ internal class Prompts(private val activity: ComponentActivity, private val work
         ).show()
     }
 
-    private fun authentication(request: PageAuthentication): Alert {
+    private fun authentication(request: PageAuthentication): Alert? {
+        if (cannotAsk) {
+            workspace.answer(request.id, PageAuthenticationResponse.Cancel)
+            return null
+        }
         val message = buildList {
             add(request.origin)
             request.realm?.let(::shownRealm)?.ifEmpty { null }?.let { add(text(R.string.oa_realm_arg, it)) }
@@ -87,7 +105,10 @@ internal class Prompts(private val activity: ComponentActivity, private val work
             activity,
             title = text(R.string.oa_authentication_required),
             message = message.joinToString("\n"),
-            fields = listOf(AlertField(text(R.string.oa_username)), AlertField(text(R.string.oa_password), isSecret = true)),
+            fields = listOf(
+                AlertField(text(R.string.oa_username), signInHost = request.origin),
+                AlertField(text(R.string.oa_password), isSecret = true, signInHost = request.origin),
+            ),
             actions = listOf(
                 AlertAction(text(R.string.oa_cancel), AlertAction.Role.CANCEL) {
                     workspace.answer(request.id, PageAuthenticationResponse.Cancel)

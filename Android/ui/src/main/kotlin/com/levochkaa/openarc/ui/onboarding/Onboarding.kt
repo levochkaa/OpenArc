@@ -98,7 +98,8 @@ private class OnboardingView(
     private val icons by lazy(LazyThreadSafetyMode.NONE) { AppIcons(context) }
     private var index = 0
     private var stepView: View? = null
-    private var isClosing = false
+    override var isClosing = false
+        private set
     private var edges = WindowEdges()
 
     override val view: View get() = this
