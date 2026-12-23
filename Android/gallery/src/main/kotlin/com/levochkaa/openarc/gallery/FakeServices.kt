@@ -11,6 +11,8 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.system.ErrnoException
+import android.system.OsConstants
 import android.view.Gravity
 import android.view.View
 import androidx.activity.ComponentActivity
@@ -26,10 +28,10 @@ import com.levochkaa.openarc.data.SyncState
 import com.levochkaa.openarc.data.ai.AiRequest
 import com.levochkaa.openarc.data.ai.AiServices
 import com.levochkaa.openarc.data.ai.NoTranslationEngine
-import com.levochkaa.openarc.data.ai.TranslationEngine
 import com.levochkaa.openarc.data.ai.OnDeviceModel
 import com.levochkaa.openarc.data.ai.OnDeviceState
 import com.levochkaa.openarc.data.ai.SecretStore
+import com.levochkaa.openarc.data.ai.TranslationEngine
 import com.levochkaa.openarc.data.downloads.Downloads
 import com.levochkaa.openarc.data.downloads.PublicFolder
 import com.levochkaa.openarc.data.privacy.Privacy
@@ -372,12 +374,16 @@ class FakeOnDeviceModel : OnDeviceModel {
     }
 }
 
-class MemorySecrets : SecretStore {
+/** [problem] `full` or `broken` fails each write. */
+class MemorySecrets(private val problem: String? = null) : SecretStore {
     private val values = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     override fun read(name: String): String? = values[name]
 
     override fun write(name: String, value: String?) {
+        if (value != null && problem != null) {
+            throw IOException(problem, ErrnoException("write", if (problem == "full") OsConstants.ENOSPC else OsConstants.EIO))
+        }
         if (value == null) values.remove(name) else values[name] = value
     }
 }

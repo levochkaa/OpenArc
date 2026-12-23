@@ -61,14 +61,15 @@ class Gemini internal constructor(
 
     /**
      * Checks a key with Google and saves it when it is accepted. Google checks only that the key exists: an account
-     * without a free tier or billing still fails at the first question.
+     * without a free tier or billing still fails at the first question. Returns what kept it from being saved here.
      */
-    suspend fun saveKey(value: String) {
+    suspend fun saveKey(value: String): KeyProblem? {
         val trimmed = value.trim()
-        if (!ApiKey.isPlausible(trimmed)) throw AiException(Reason.WRONG_KEY)
+        if (!ApiKey.isPlausible(trimmed)) return KeyProblem.NOT_A_KEY
         val found = models(trimmed)
-        if (!key.save(trimmed)) throw AiException(Reason.SERVICE)
+        key.save(trimmed)?.let { return it }
         loaded.value = found
+        return null
     }
 
     fun removeKey() {

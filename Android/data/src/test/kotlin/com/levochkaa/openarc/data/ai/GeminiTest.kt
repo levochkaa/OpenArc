@@ -1,6 +1,10 @@
 package com.levochkaa.openarc.data.ai
 
+import android.system.ErrnoException
+import android.system.OsConstants
 import com.levochkaa.openarc.data.ai.AiFailure.Reason
+import java.io.IOException
+import java.security.GeneralSecurityException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.last
@@ -93,7 +97,7 @@ class GeminiTest {
     fun `a key is saved only once Google takes it, and only its end is shown`() = runBlocking {
         val secrets = MemorySecrets()
         val gemini = gemini(secrets)
-        assertEquals(Reason.WRONG_KEY, failure { gemini.saveKey("два слова") }.reason)
+        assertEquals(KeyProblem.NOT_A_KEY, gemini.saveKey("два слова"))
         server.enqueue(reply(400, """{"error":{"details":[{"reason":"API_KEY_INVALID"}]}}"""))
         assertEquals(Reason.WRONG_KEY, failure { gemini.saveKey(key) }.reason)
         assertTrue(secrets.values.isEmpty())
@@ -107,7 +111,7 @@ class GeminiTest {
                     """{"name":"models/gemini-embedding-1","supportedGenerationMethods":["embedContent"]}]}""",
             ),
         )
-        gemini.saveKey(" $key\n")
+        assertNull(gemini.saveKey(" $key\n"))
 
         assertEquals("…abcd", gemini.keyHint.value)
         assertEquals(listOf(GeminiModel("gemini-3-flash", "Gemini 3 Flash")), gemini.models.value)
@@ -116,6 +120,24 @@ class GeminiTest {
         gemini.removeKey()
         assertNull(gemini.keyHint.value)
         assertFalse(gemini.isReady())
+    }
+
+    @Test
+    fun `a key the device did not store says why and leaves the old one`() {
+        fun save(error: IOException): KeyProblem? {
+            val key = ApiKey(
+                object : SecretStore {
+                    override fun read(name: String) = "old-key-0123456789wxyz"
+
+                    override fun write(name: String, value: String?) = throw error
+                },
+                "gemini",
+            )
+            return key.save(this.key).also { assertEquals("…wxyz", key.hint.value) }
+        }
+        val full = IOException("Failed to create new file", IOException(ErrnoException("open", OsConstants.ENOSPC)))
+        assertEquals(KeyProblem.NO_SPACE, save(full))
+        assertEquals(KeyProblem.NOT_STORED, save(IOException(GeneralSecurityException())))
     }
 
     @Test(timeout = 10_000)

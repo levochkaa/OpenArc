@@ -5,6 +5,8 @@ import android.os.Build
 import android.security.KeyStoreException
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.system.ErrnoException
+import android.system.OsConstants
 import android.util.AtomicFile
 import java.io.File
 import java.io.IOException
@@ -126,6 +128,16 @@ internal fun AtomicFile.replace(data: ByteArray) {
     }
 }
 
+/** Why [ApiKey] did not save a key. */
+enum class KeyProblem {
+    /** Too short, or with letters no key has. */
+    NOT_A_KEY,
+    NO_SPACE,
+
+    /** The device could not encrypt or write it. */
+    NOT_STORED,
+}
+
 /** A key the person pasted. Once saved, only its last characters are ever shown. */
 class ApiKey internal constructor(private val secrets: SecretStore, private val name: String) {
     private val current by lazy { MutableStateFlow(hint(value())) }
@@ -133,17 +145,19 @@ class ApiKey internal constructor(private val secrets: SecretStore, private val 
     /** `…a1b2` while a key is saved. */
     val hint: StateFlow<String?> get() = current.asStateFlow()
 
-    /** Saves the key; false when it cannot be one, or the disk did not take it. */
-    fun save(key: String): Boolean {
+    /** Null once the key is saved; else the old one stays. */
+    fun save(key: String): KeyProblem? {
         val value = key.trim()
-        if (!isPlausible(value)) return false
+        if (!isPlausible(value)) return KeyProblem.NOT_A_KEY
         try {
             secrets.write(name, value)
-        } catch (_: IOException) {
-            return false
+        } catch (error: IOException) {
+            val isFull = generateSequence<Throwable>(error) { it.cause }
+                .any { it is ErrnoException && (it.errno == OsConstants.ENOSPC || it.errno == OsConstants.EDQUOT) }
+            return if (isFull) KeyProblem.NO_SPACE else KeyProblem.NOT_STORED
         }
         current.value = hint(value)
-        return true
+        return null
     }
 
     fun remove() {

@@ -23,6 +23,7 @@ import com.levochkaa.openarc.ui.ai.AiProvidersScreen
 import com.levochkaa.openarc.ui.ai.AnswerScreen
 import com.levochkaa.openarc.ui.ai.ChatView
 import com.levochkaa.openarc.ui.ai.DictationButton
+import com.levochkaa.openarc.ui.ai.GeminiKeyScreen
 import com.levochkaa.openarc.ui.ai.SummaryScreen
 import com.levochkaa.openarc.ui.ai.VoiceAssistantView
 import com.levochkaa.openarc.ui.ai.WhisperKeyScreen
@@ -48,12 +49,13 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 /**
  * The AI screens over scripted providers; nothing leaves the process.
  *
- *     --es show chat|answer|summary|providers|whisper|voice|dictation
+ *     --es show chat|answer|summary|providers|gemini|whisper|voice|dictation
  *     --es show window|windowVoice        a chat or the assistant in the browser window
  *     --es answer short|long|html|rtl     what the on-device model says
  *     --es fail LIMIT_REACHED             an `AiFailure.Reason` in place of the answer, or `ALL` in turn
  *     --es device unavailable|downloadable|downloading
  *     --es provider chatGPT|gemini        who answers instead of the on-device model
+ *     --es save full|broken               the disk is full, or the phone cannot store a key
  *     --ez private true
  *     --ei keyboard 300                   the room a keyboard would take, in dp
  *
@@ -78,6 +80,7 @@ class AiActivity : ComponentActivity() {
                 "answer" -> AnswerScreen(this, shell, "How many hearts does an octopus have?").show()
                 "summary" -> shell.window.postDelayed({ SummaryScreen(this, shell).show() }, 700)
                 "providers" -> Sheet.show(this, AiProvidersScreen(this, shell))
+                "gemini" -> Sheet.show(this, GeminiKeyScreen(this, shell))
                 "whisper" -> Sheet.show(this, WhisperKeyScreen(this, shell))
                 "voice" -> {
                     val view = VoiceAssistantView(this, shell)
@@ -120,7 +123,7 @@ class AiActivity : ComponentActivity() {
 
     private fun services(context: Context) = fakeServices(context) { settings ->
         AiServices(
-            context.applicationContext, settings, MainScope(), ScriptedModel(intent.extras ?: Bundle()), secrets = MemorySecrets(),
+            context.applicationContext, settings, MainScope(), ScriptedModel(intent.extras ?: Bundle()), secrets = MemorySecrets(intent.getStringExtra("save")),
             client = OkHttpClient.Builder().addInterceptor(::google).build(), voiceInput = ::ScriptedEars, voiceOutput = ::SilentVoice,
         )
     }

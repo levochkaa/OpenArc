@@ -7,6 +7,7 @@ import android.view.inputmethod.EditorInfo
 import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.ai.AiException
 import com.levochkaa.openarc.data.ai.AiProviderKind
+import com.levochkaa.openarc.data.ai.KeyProblem
 import com.levochkaa.openarc.data.ai.OnDeviceState
 import com.levochkaa.openarc.data.Settings
 import com.levochkaa.openarc.ui.R
@@ -287,10 +288,11 @@ class GeminiKeyScreen(context: Context, private val shell: Shell, private val on
         reload()
         context.activity.lifecycleScope.launch {
             try {
-                gemini.saveKey(text)
-                text = ""
+                val problem = gemini.saveKey(text)
+                if (problem == null) text = ""
                 isChecking = false
                 reload()
+                if (problem != null) return@launch tell(context, problem)
                 onSaved()
                 pop()
             } catch (error: AiException) {
@@ -384,13 +386,10 @@ class WhisperKeyScreen(context: Context, private val shell: Shell) : ListScreen(
 
     private fun save() {
         if (text.isBlank()) return
-        if (key.save(text)) {
-            text = ""
-            context.window.hideKeyboard()
-            reload()
-        } else {
-            tell(context, context.getString(R.string.oa_openai_didnt_accept_the_key))
-        }
+        key.save(text)?.let { return tell(context, it) }
+        text = ""
+        context.window.hideKeyboard()
+        reload()
     }
 }
 
@@ -400,6 +399,17 @@ private fun keyField(hint: String, text: String, onSubmit: () -> Unit, onChange:
     imeAction = EditorInfo.IME_ACTION_DONE,
     onSubmit = onSubmit,
     onChange = onChange,
+)
+
+private fun tell(context: Context, problem: KeyProblem) = tell(
+    context,
+    context.getString(
+        when (problem) {
+            KeyProblem.NOT_A_KEY -> R.string.oa_this_isnt_a_whole_key_copy_it_and_paste_it_again
+            KeyProblem.NO_SPACE -> R.string.oa_there_is_not_enough_free_space_on_this_device
+            KeyProblem.NOT_STORED -> R.string.oa_changes_could_not_be_saved
+        },
+    ),
 )
 
 private fun tell(context: Context, text: String) {
