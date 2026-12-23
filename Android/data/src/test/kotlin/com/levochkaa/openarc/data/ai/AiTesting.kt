@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.levochkaa.openarc.data.Settings
 import com.levochkaa.openarc.data.ai.AiFailure.Reason
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -17,7 +18,11 @@ internal class MemorySecrets(vararg values: Pair<String, String>) : SecretStore 
 
     override fun read(name: String): String? = values[name]
 
+    /** The disk is full. */
+    var refuses = false
+
     override fun write(name: String, value: String?) {
+        if (refuses && value != null) throw IOException("No space left on device")
         if (value == null) values.remove(name) else values[name] = value
     }
 }

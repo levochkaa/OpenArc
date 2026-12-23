@@ -64,6 +64,10 @@ class ChatGptAccount internal constructor(
     private val port: Int = 1455,
 ) {
     private val renewal = Mutex()
+
+    /** What the disk did not take yet. OpenAI has dropped the token this one replaced, so the process goes on with it. */
+    @Volatile
+    private var unsaved: ChatGptCredential? = null
     private val current by lazy {
         MutableStateFlow(ChatGptState(credential() != null, isRegistered = secrets.read(CLIENT) != null))
     }
@@ -105,6 +109,7 @@ class ChatGptAccount internal constructor(
 
     /** Forgets the tokens. OpenAI's registration of this device stays for the next sign-in. */
     fun signOut() {
+        unsaved = null
         secrets.write(TOKENS, null)
         current.update { it.copy(isSignedIn = false) }
         onSignOut()
@@ -112,6 +117,7 @@ class ChatGptAccount internal constructor(
 
     /** A token that works now. [rejected] is one OpenAI just refused. */
     internal suspend fun token(rejected: String? = null): String = renewal.withLock {
+        unsaved?.let(::save)
         val credential = credential() ?: throw AiException(Reason.SIGN_IN_REQUIRED)
         if (credential.access != rejected && credential.expires > System.currentTimeMillis()) {
             return@withLock credential.access
@@ -136,13 +142,23 @@ class ChatGptAccount internal constructor(
         val credential = credential(reply.body, clientId)
         // Signed out while the token was on its way.
         if (isRenewal && credential() == null) throw AiException(Reason.SIGN_IN_REQUIRED)
-        secrets.write(TOKENS, Json.encodeToString(credential))
-        secrets.write(CLIENT, clientId)
+        save(credential)
         current.update { it.copy(isSignedIn = true, isRegistered = true) }
         credential
     }
 
-    private fun credential(): ChatGptCredential? = try {
+    private fun save(credential: ChatGptCredential) {
+        unsaved = credential
+        try {
+            secrets.write(TOKENS, Json.encodeToString(credential))
+            secrets.write(CLIENT, credential.clientId)
+            unsaved = null
+        } catch (_: IOException) {
+            // A full disk; the next request tries again.
+        }
+    }
+
+    private fun credential(): ChatGptCredential? = unsaved ?: try {
         secrets.read(TOKENS)?.let { Json.decodeFromString<ChatGptCredential>(it) }
     } catch (_: SerializationException) {
         null
@@ -152,7 +168,13 @@ class ChatGptAccount internal constructor(
 
     /** Names this installation to OpenAI. */
     private fun device(): String =
-        secrets.read(DEVICE) ?: UUID.randomUUID().toString().also { secrets.write(DEVICE, it) }
+        secrets.read(DEVICE) ?: UUID.randomUUID().toString().also {
+            try {
+                secrets.write(DEVICE, it)
+            } catch (_: IOException) {
+                // The next sign-in names it again.
+            }
+        }
 
     private suspend fun listen(): ServerSocket = withContext(Dispatchers.IO) {
         val server = ServerSocket()

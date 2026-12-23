@@ -125,6 +125,28 @@ class ChatGptTest {
     }
 
     @Test(timeout = 10_000)
+    fun `a renewed token the disk refuses goes on and is saved later`() = runBlocking {
+        val secrets = signedIn(expires = 0)
+        val account = account(secrets)
+        secrets.refuses = true
+        server.enqueue(token("new", "refresh-2"))
+        assertEquals("new", account.token())
+        assertEquals("new", account.token())
+        assertTrue("refresh-1" in secrets.read("chatgpt")!!)
+
+        secrets.refuses = false
+        assertEquals("new", account.token())
+        assertTrue("refresh-2" in secrets.read("chatgpt")!!)
+        assertEquals(1, server.requestCount)
+
+        secrets.refuses = true
+        server.enqueue(token("newer", "refresh-3"))
+        assertEquals("newer", account.token(rejected = "new"))
+        account.signOut()
+        assertEquals(Reason.SIGN_IN_REQUIRED, failure { account.token() }.reason)
+    }
+
+    @Test(timeout = 10_000)
     fun `a revoked sign-in ends, a server failure does not end it`() = runBlocking {
         val secrets = signedIn(expires = 0)
         val account = account(secrets)

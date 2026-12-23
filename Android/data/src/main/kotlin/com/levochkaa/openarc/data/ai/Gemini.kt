@@ -67,7 +67,7 @@ class Gemini internal constructor(
         val trimmed = value.trim()
         if (!ApiKey.isPlausible(trimmed)) throw AiException(Reason.WRONG_KEY)
         val found = models(trimmed)
-        key.save(trimmed)
+        if (!key.save(trimmed)) throw AiException(Reason.SERVICE)
         loaded.value = found
     }
 

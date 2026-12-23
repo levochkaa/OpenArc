@@ -1,6 +1,8 @@
 package com.levochkaa.openarc.data.ai
 
 import android.content.Context
+import android.os.Build
+import android.security.KeyStoreException
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
@@ -21,7 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 interface SecretStore {
     fun read(name: String): String?
 
-    /** Null removes the value. */
+    /** Null removes the value, which never fails. Throws only [IOException], and then the old value stays. */
     fun write(name: String, value: String?)
 }
 
@@ -55,22 +57,32 @@ class KeystoreSecrets(context: Context) : SecretStore {
     override fun write(name: String, value: String?) {
         val file = AtomicFile(File(folder, name))
         if (value == null) return file.delete()
-        // The Keystore can be busy for a moment. A new key loses every other secret, so it comes last.
-        val data = encrypted(name, value) ?: encrypted(name, value) ?: run {
-            KeyStore.getInstance(KEYSTORE).apply { load(null) }.deleteEntry(ALIAS)
-            encrypt(name, value)
+        val data = try {
+            // The Keystore can be busy for a moment. A new key loses every other secret, so it comes last.
+            encrypted(name, value) ?: encrypted(name, value, isLast = true) ?: run {
+                KeyStore.getInstance(KEYSTORE).apply { load(null) }.deleteEntry(ALIAS)
+                encrypt(name, value)
+            }
+        } catch (error: GeneralSecurityException) {
+            throw IOException(error)
+        } catch (error: ProviderException) {
+            throw IOException(error)
         }
         folder.mkdirs()
         file.replace(data)
     }
 
-    private fun encrypted(name: String, value: String): ByteArray? = try {
+    /** Null when the key is of no use; a failure that passes by itself is thrown the [isLast] time. */
+    private fun encrypted(name: String, value: String, isLast: Boolean = false): ByteArray? = try {
         encrypt(name, value)
-    } catch (_: GeneralSecurityException) {
-        null
-    } catch (_: ProviderException) {
-        null
+    } catch (error: GeneralSecurityException) {
+        if (isLast && passes(error)) throw error else null
+    } catch (error: ProviderException) {
+        if (isLast && passes(error)) throw error else null
     }
+
+    private fun passes(error: Exception): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        generateSequence<Throwable>(error) { it.cause }.any { it is KeyStoreException && it.isTransientFailure }
 
     private fun encrypt(name: String, value: String): ByteArray {
         val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -121,11 +133,15 @@ class ApiKey internal constructor(private val secrets: SecretStore, private val 
     /** `…a1b2` while a key is saved. */
     val hint: StateFlow<String?> get() = current.asStateFlow()
 
-    /** Saves the key; false when it cannot be one. */
+    /** Saves the key; false when it cannot be one, or the disk did not take it. */
     fun save(key: String): Boolean {
         val value = key.trim()
         if (!isPlausible(value)) return false
-        secrets.write(name, value)
+        try {
+            secrets.write(name, value)
+        } catch (_: IOException) {
+            return false
+        }
         current.value = hint(value)
         return true
     }
