@@ -10,6 +10,10 @@ Link/form downloads retain the source document, runtime and browser history. A r
 
 Generated downloads use a safe source-page URL when available. The coordinator also sanitizes the original-request fallback: only HTTP(S) URLs with a host or `about:blank` can become durable provenance. Blob tokens, data payloads and file URLs are never persisted as download provenance. This is a scheme restriction, not general redaction of HTTP URL queries.
 
+A file from a private tab is saved without any source address. Its name stays in the manifest: the file is in the app's own folder, and only the list leads to it.
+
+`BrowserMobileDownloadQuestions` holds the profile's windows and what they still ask. The window in front asks. One that disconnects or goes away answers no, and once every window is gone new transfers are refused.
+
 ## Profile lifetime and storage
 
 The profile owns transfers independently of a tab, engine or mounted scene. Once adopted, a transfer can finish after its source tab or engine closes. This does not grant background execution or survival across process termination.

@@ -1532,7 +1532,7 @@ import WebKit
         }
         // Bind the profile-owned WKDownloadDelegate before returning to WebKit;
         // this preserves the original request's cookies, body and credentials.
-        coordinator.adopt(download, sourceURL: handoff.sourceURL)
+        coordinator.adopt(download, sourceURL: handoff.sourceURL, isPrivate: record.isPrivate)
     }
 
     private func emit(_ record: Record) {

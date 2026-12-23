@@ -400,6 +400,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    isolated deinit { confirmingDownloads?.questions.remove(ObjectIdentifier(self)) }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         NotificationCenter.default.addObserver(
@@ -3580,8 +3582,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// Search is open only with its field focused: a field that could not
     /// take focus while the app was starting or away takes it now.
     @objc private func sceneBecameActive(_ notification: Notification) {
-        guard let scene = notification.object as? UIWindowScene, scene === view.window?.windowScene,
-              mode == .search, surface != nil, searchPanel.isFieldExpanded, presentedViewController == nil,
+        guard let scene = notification.object as? UIWindowScene, scene === view.window?.windowScene else { return }
+        confirmingDownloads?.questions.bringToFront(ObjectIdentifier(self))
+        guard mode == .search, surface != nil, searchPanel.isFieldExpanded, presentedViewController == nil,
               !searchPanel.field.isFirstResponder else { return }
         searchPanel.field.becomeFirstResponder()
     }
@@ -3596,6 +3599,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
         guard let scene = notification.object as? UIWindowScene, scene === view.window?.windowScene else { return }
         reviewTask?.cancel()
         workspace.dismissFindInPage()
+        if notification.name == UIScene.didDisconnectNotification {
+            confirmingDownloads?.questions.remove(ObjectIdentifier(self))
+        }
         if let id = workspace.selectedTabID, mode == .browsing {
             thumbnails.capture(id, workspace: workspace, width: thumbnailWidth)
         }
@@ -3608,11 +3614,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private func updateDownloadToasts() {
         let downloads = workspace.downloads
         if confirmingDownloads !== downloads {
-            confirmingDownloads?.confirmation = nil
+            confirmingDownloads?.questions.remove(ObjectIdentifier(self))
             confirmingDownloads = downloads
             toastDownloadIDs = []
-            downloads?.confirmation = { [weak self] download, answer in
-                guard let self else { return answer(true) }
+            downloads?.questions.add(ObjectIdentifier(self)) { [weak self] download, answer in
+                guard let self else { return answer(false) }
                 confirmDownload(download, answer: answer)
             }
         }

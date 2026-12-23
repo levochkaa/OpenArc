@@ -255,6 +255,27 @@ import WebKit
         }
     }
 
+    @Test func privatePagesFileIsKeptWithoutTheAddressItCameFrom() async throws {
+        try await withDownloadWebKit { f in
+            f.workspace.submitInNewPrivateTab(f.sourceURL.absoluteString)
+            try await downloadWait {
+                f.workspace.selectedTab?.isPrivate == true && f.workspace.selectedTab?.title == "Download source"
+                    && f.workspace.selectedTab?.state.isLoading == false
+            }
+            let runtime = try #require(f.workspace.selectedTab?.runtimeID)
+            let view = try #require(f.engine.webView(for: runtime))
+            _ = try await view.evaluateJavaScript("document.getElementById('attachment').click()")
+            try await downloadWait { f.downloads.entries.first?.status == .completed }
+            let entry = try #require(f.downloads.entries.first)
+            #expect(entry.sourceURL == nil)
+            let data = try Data(contentsOf: f.downloadDirectory.appendingPathComponent("downloads.json"))
+            #expect(try !#require(String(data: data, encoding: .utf8)).contains("127.0.0.1"))
+            let reopened = BrowserMobileDownloads(directory: f.downloadDirectory)
+            await reopened.load()
+            #expect(try await Data(contentsOf: reopened.exportURL(id: entry.id)) == DownloadHTTPFixture.bytes)
+        }
+    }
+
     @Test func finishedFileSurvivesManifestFailureAndCoordinatorRetryPublishesItExactlyOnce() async throws {
         try await withDownloadWebKit { f in
             let manifest = f.downloadDirectory.appendingPathComponent("downloads.json", isDirectory: true)

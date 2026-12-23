@@ -181,6 +181,54 @@ import Testing
         try await disk.discard(id: entry.id)
         #expect(!FileManager.default.fileExists(atPath: destination.path))
     }
+
+    @Test func aClosedWindowAnswersNoAndTheOneLeftAsksNext() {
+        let questions = BrowserMobileDownloadQuestions()
+        let first = NSObject()
+        let second = NSObject()
+        var asked = [String]()
+        var pending = [BrowserMobileDownloadQuestions.Answer]()
+        var answers = [Bool]()
+        let entry = { (name: String) in DownloadDiskFixture().entry(filename: name) }
+        // Nobody could ever ask here.
+        questions.ask(about: entry("a")) { answers.append($0) }
+        #expect(answers == [true])
+
+        questions.add(ObjectIdentifier(first)) { _, answer in
+            asked.append("first")
+            pending.append(answer)
+        }
+        questions.add(ObjectIdentifier(second)) { _, answer in
+            asked.append("second")
+            pending.append(answer)
+        }
+        questions.ask(about: entry("b")) { answers.append($0) }
+        questions.remove(ObjectIdentifier(second))
+        #expect(answers == [true, false])
+        // The alert's button can still be pressed on its way out.
+        pending[0](true)
+        #expect(answers == [true, false])
+
+        questions.ask(about: entry("c")) { answers.append($0) }
+        #expect(asked == ["second", "first"])
+        pending[1](true)
+        #expect(answers == [true, false, true])
+        questions.remove(ObjectIdentifier(first))
+        questions.ask(about: entry("d")) { answers.append($0) }
+        #expect(answers == [true, false, true, false])
+    }
+
+    @Test func theWindowInFrontAsks() {
+        let questions = BrowserMobileDownloadQuestions()
+        let first = NSObject()
+        let second = NSObject()
+        var asked = [String]()
+        questions.add(ObjectIdentifier(first)) { _, _ in asked.append("first") }
+        questions.add(ObjectIdentifier(second)) { _, _ in asked.append("second") }
+        questions.bringToFront(ObjectIdentifier(first))
+        questions.ask(about: DownloadDiskFixture().entry()) { _ in }
+        #expect(asked == ["first"])
+    }
 }
 
 // MARK: - DownloadDiskFixture

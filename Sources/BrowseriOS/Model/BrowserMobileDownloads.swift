@@ -119,6 +119,52 @@ enum BrowserMobileDownloadClearResult: Equatable {
     }
 }
 
+// MARK: - BrowserMobileDownloadQuestions
+
+/// The profile's windows that can ask about a download, and what they still ask.
+/// WebKit waits for each answer, so a window that goes away answers no.
+@MainActor final class BrowserMobileDownloadQuestions {
+    // MARK: Internal
+
+    typealias Answer = @MainActor (Bool) -> Void
+    typealias Ask = @MainActor (BrowserMobileDownload, _ answer: @escaping Answer) -> Void
+
+    // MARK: Private
+
+    /// The one in front is last.
+    private var windows = [(id: ObjectIdentifier, ask: Ask)]()
+    private var open = [UUID: (window: ObjectIdentifier, answer: Answer)]()
+    private var hadWindow = false
+
+    func add(_ window: ObjectIdentifier, ask: @escaping Ask) {
+        hadWindow = true
+        windows.removeAll { $0.id == window }
+        windows.append((window, ask))
+    }
+
+    func bringToFront(_ window: ObjectIdentifier) {
+        guard let index = windows.firstIndex(where: { $0.id == window }) else { return }
+        windows.append(windows.remove(at: index))
+    }
+
+    func remove(_ window: ObjectIdentifier) {
+        windows.removeAll { $0.id == window }
+        for (id, question) in open where question.window == window {
+            open.removeValue(forKey: id)
+            question.answer(false)
+        }
+    }
+
+    /// With every window gone the answer is no. A profile that never had one lets its transfers go ahead.
+    func ask(about download: BrowserMobileDownload, answer: @escaping Answer) {
+        guard let window = windows.last else { return answer(!hadWindow) }
+        open[download.id] = (window.id, answer)
+        window.ask(download) { [weak self] accepted in
+            self?.open.removeValue(forKey: download.id)?.answer(accepted)
+        }
+    }
+}
+
 // MARK: - BrowserMobileDownloads
 
 /// A profile owns this coordinator independently of its windows and page views.
@@ -132,9 +178,11 @@ enum BrowserMobileDownloadClearResult: Equatable {
 
         let id: UUID
         let download: WKDownload
+        let isPrivate: Bool
 
-        init(id: UUID, download: WKDownload) { self.id = id
+        init(id: UUID, download: WKDownload, isPrivate: Bool) { self.id = id
             self.download = download
+            self.isPrivate = isPrivate
         }
     }
 
@@ -142,9 +190,8 @@ enum BrowserMobileDownloadClearResult: Equatable {
 
     private(set) var entries = [BrowserMobileDownload]()
     /// Asked once a transfer knows its file name, before anything is written:
-    /// `answer(false)` drops the transfer and its entry. Without it, every
-    /// transfer goes ahead.
-    var confirmation: (@MainActor (BrowserMobileDownload, _ answer: @escaping @MainActor (Bool) -> Void) -> Void)?
+    /// no drops the transfer and its entry.
+    let questions = BrowserMobileDownloadQuestions()
     private(set) var isLoading = false
     private(set) var error: String?
 
@@ -325,7 +372,9 @@ enum BrowserMobileDownloadClearResult: Equatable {
         }
     }
 
-    func adopt(_ download: WKDownload, sourceURL: URL?) {
+    /// A private page's file is kept without the address it came from. Its name stays: the file is in the app's own
+    /// folder, and only the list leads to it.
+    func adopt(_ download: WKDownload, sourceURL: URL?, isPrivate: Bool) {
         let key = ObjectIdentifier(download)
         guard transfers[key] == nil else { return }
         let entry = BrowserMobileDownload(
@@ -334,7 +383,7 @@ enum BrowserMobileDownloadClearResult: Equatable {
             status: .downloading, receivedBytes: 0, totalBytes: nil, error: nil,
             isGenerated: Self.isGenerated(download.originalRequest?.url),
         )
-        transfers[key] = Transfer(id: entry.id, download: download)
+        transfers[key] = Transfer(id: entry.id, download: download, isPrivate: isPrivate)
         entries.insert(entry, at: 0)
         download.delegate = self
         startProgressUpdates()
@@ -385,11 +434,11 @@ enum BrowserMobileDownloadClearResult: Equatable {
             $0.isGenerated = $0.isGenerated || Self.isGenerated(response.url)
         }
         notify()
-        guard let confirmation, let entry = entries.first(where: { $0.id == transfer.id }) else {
+        guard let entry = entries.first(where: { $0.id == transfer.id }) else {
             prepareDestination(key: key, transfer: transfer, filename: filename, completionHandler: completionHandler)
             return
         }
-        confirmation(entry) { [weak self] accepted in
+        questions.ask(about: entry) { [weak self] accepted in
             guard let self, transfers[key] === transfer else {
                 completionHandler(nil)
                 return
@@ -411,13 +460,16 @@ enum BrowserMobileDownloadClearResult: Equatable {
     func downloadDidFinish(_ download: WKDownload) {
         let key = ObjectIdentifier(download)
         guard let transfer = transfers.removeValue(forKey: key),
-              let entry = entries.first(where: { $0.id == transfer.id }) else { return }
+              var entry = entries.first(where: { $0.id == transfer.id }) else { return }
+        if transfer.isPrivate {
+            entry.sourceURL = nil
+        }
         download.delegate = nil
         stopProgressUpdatesIfIdle()
         pendingCompletions[entry.id] = entry
         update(entry.id) { $0.status = .saving }
         notify()
-        Task { [self] in await commitCompletion(entry) }
+        Task { [self, entry] in await commitCompletion(entry) }
     }
 
     func download(_ download: WKDownload, didFailWithError _: Error, resumeData _: Data?) {
