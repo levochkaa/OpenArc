@@ -9,7 +9,7 @@ const ancillaryAssetNamePattern = /(^|[.\-_\s])(blockmap|checksum|checksums|debu
 
 type MacProcessor = "Apple silicon" | "Intel";
 
-/** The processor a Mac file is for, from its name; null for the universal builds of 0.6.0 and earlier. */
+/** The processor a Mac file is for, from its name; null for a universal build. */
 function macProcessor({ name }: ReleaseAsset): MacProcessor | null {
   if (/-arm64\.\w+$/i.test(name)) return "Apple silicon";
   return /-x64\.\w+$/i.test(name) ? "Intel" : null;
@@ -19,20 +19,21 @@ function macProcessor({ name }: ReleaseAsset): MacProcessor | null {
 function latestMacInstallers(releases: Release[]) {
   for (const release of releases) {
     if (release.channel !== "stable") continue;
-    const installers = (["Apple silicon", "Intel"] as const).flatMap((processor) => {
+    const installers = (["Apple silicon", "Intel", null] as const).flatMap((processor) => {
       const asset = getPrimaryMacOSAsset((release.assets ?? []).filter((candidate) => macProcessor(candidate) === processor));
-      return asset ? [{ label: processor as string, release, asset }] : [];
+      return asset ? [{ label: processor ?? "Universal", release, asset }] : [];
     });
+    // Before 0.6.0 the universal build was the only one.
+    if (installers.length === 1 && installers[0].label === "Universal") installers[0].label = "Apple silicon & Intel";
     if (installers.length) return installers;
-    const universal = getPrimaryMacOSAsset(release.assets ?? []);
-    if (universal) return [{ label: "Apple silicon & Intel", release, asset: universal }];
   }
   return [];
 }
 
-export function latestMacDownload(releases: Release[], processor: MacProcessor = "Apple silicon") {
+/** The build for a processor, or without one the universal build, which moves to the Mac's own with its first update. */
+export function latestMacDownload(releases: Release[], processor: MacProcessor | "Universal" = "Universal") {
   const installers = latestMacInstallers(releases);
-  const installer = installers.find(({ label }) => label.includes(processor)) ?? installers[0];
+  const installer = installers.find(({ label }) => label === processor) ?? installers[0];
   return installer?.asset.downloadURL ?? "https://github.com/levochkaa/OpenArc/releases/latest";
 }
 
@@ -152,9 +153,9 @@ export async function deviceArchitecture(nav: Device, gpuFormats = textureFormat
     // The user agent alone decides.
   }
   if (architecture || !/Macintosh/.test(nav.userAgent)) return architecture;
-  // Safari and Firefox call every Mac an Intel one. Only Apple's own GPUs take the ETC and ASTC texture formats.
-  const formats = gpuFormats();
-  return formats.length && !formats.some((format) => /_(etc|astc)$/.test(format)) ? "x86" : "";
+  // Safari and Firefox call every Mac an Intel one. Only Apple's own GPUs take the ETC and ASTC texture formats; a
+  // browser that lists neither may still run on one.
+  return gpuFormats().some((format) => /_(etc|astc)$/.test(format)) ? "arm" : "";
 }
 
 /** The WebGL extensions, empty without WebGL. */
@@ -182,9 +183,9 @@ export function primaryDownload(releases: Release[], agent: string, architecture
   if (/Windows|Android|Linux|CrOS/.test(agent)) {
     return { label: "", url: downloadPageUrl };
   }
-  const macDownload = latestMacDownload(releases);
-  const intelDownload = latestMacDownload(releases, "Intel");
-  return architecture === "x86" && intelDownload !== macDownload
-    ? { label: "Intel Mac", url: intelDownload }
-    : { label: "macOS", url: macDownload };
+  if (architecture === "x86") {
+    const intel = latestMacDownload(releases, "Intel");
+    return { label: intel === latestMacDownload(releases) ? "macOS" : "Intel Mac", url: intel };
+  }
+  return { label: "macOS", url: latestMacDownload(releases, arm ? "Apple silicon" : "Universal") };
 }

@@ -31,12 +31,12 @@ it("prefers the native CPU even with a reduced Windows user agent", async () => 
   expect(primaryDownload(releases, userAgent, fallback).url).toBe("stable-x64-setup.exe");
 });
 
-it("offers each Mac its own build, and the universal one of earlier releases", async () => {
-  const assets = ["Full-0.6.1-41-arm64", "Chrome-0.6.1-41-x64", "Chrome-0.6.1-41-arm64"]
+it("offers each Mac its own build, then the universal one", async () => {
+  const assets = ["Full-0.6.1-41-arm64", "Chrome-0.6.1-41", "Chrome-0.6.1-41-x64", "Chrome-0.6.1-41-arm64"]
     .map((name) => ({ name: `OpenArc-${name}.dmg`, contentType: "", downloadURL: name }));
   const split = { ...releases[1], tagName: "v0.6.1-41", assets } as Release;
   expect(downloadGroups([split, releases[1]])[0].items.map(({ label, url }) => [label, url])).toEqual([
-    ["Apple silicon", "Chrome-0.6.1-41-arm64"], ["Intel", "Chrome-0.6.1-41-x64"],
+    ["Apple silicon", "Chrome-0.6.1-41-arm64"], ["Intel", "Chrome-0.6.1-41-x64"], ["Universal", "Chrome-0.6.1-41"],
   ]);
   expect(downloadGroups([releases[1]])[0].items.map(({ label }) => label)).toEqual(["Apple silicon & Intel"]);
 
@@ -45,12 +45,13 @@ it("offers each Mac its own build, and the universal one of earlier releases", a
     primaryDownload([split], nav.userAgent, await deviceArchitecture(nav, () => formats));
   const apple = { label: "macOS", url: "Chrome-0.6.1-41-arm64" };
   const intel = { label: "Intel Mac", url: "Chrome-0.6.1-41-x64" };
+  const universal = { label: "macOS", url: "Chrome-0.6.1-41" };
   const chromium = (architecture: string) => ({ ...mac, userAgentData: { getHighEntropyValues: async () => ({ architecture }) } });
   expect(await offer(chromium("arm"), [])).toEqual(apple);
   expect(await offer(chromium("x86"), [])).toEqual(intel);
   expect(await offer(mac, ["WEBGL_compressed_texture_s3tc", "WEBGL_compressed_texture_astc"])).toEqual(apple);
-  expect(await offer(mac, ["WEBGL_compressed_texture_s3tc"])).toEqual(intel);
-  expect(await offer(mac, [])).toEqual(apple);
+  expect(await offer(mac, ["WEBGL_compressed_texture_s3tc"])).toEqual(universal);
+  expect(await offer(mac, [])).toEqual(universal);
   expect(primaryDownload([releases[1]], mac.userAgent, "x86")).toEqual({ label: "macOS", url: "stable.dmg" });
 });
 
