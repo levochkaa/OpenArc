@@ -5,10 +5,11 @@ param([string]$Root = "C:\lb", [int]$Jobs = 16)
 . "$PSScriptRoot\env.ps1" -Root $Root
 Set-Location "$Root\src"
 $env:VCPKG_MAX_CONCURRENCY = "$Jobs"
-$code = 0
-if (-not (Test-Path "Build\release\build.ninja")) {
-    "== vcpkg $(Get-Date)"
-    python Meta\ladybird.py vcpkg --preset Release
+"== vcpkg $(Get-Date)"
+# Each time: another Ladybird commit may want another vcpkg, and the ports' versions come with it.
+python Meta\ladybird.py vcpkg --preset Release
+$code = $LASTEXITCODE
+if ($code -eq 0 -and -not (Test-Path "Build\release\build.ninja")) {
     "== configure $(Get-Date)"
     # Release without debug information: the laptop's disk holds no PDBs of LibWeb. No Qt: OpenArc's host is the UI.
     cmake --preset Release -B Build\release -DLADYBIRD_BASELINE_CPU_TARGET=ON -DCMAKE_BUILD_TYPE=Release `
