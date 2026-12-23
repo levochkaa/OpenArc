@@ -33,6 +33,8 @@ REMOVED = ALIASES + [
     CHROME + name
     for name in (
         "AutofillOptionsLauncher",
+        # Of Chrome's own agent, which the app does not have.
+        "actor.ActorForegroundService",
         "ChromeTabbedActivity2",
         "LauncherShortcutActivity",
         "autofill.AutofillThirdPartyModeContentProvider",
@@ -69,15 +71,21 @@ EMPTIED = [
     )
 ]
 
-# Accounts, contacts, ad measurement, installing apps and Google's own services: nothing in the app uses them.
+# Accounts, contacts, ad measurement, installing apps, Google's own services, and what only Chrome's desktop windows and
+# its agent ask for: nothing in the app uses them.
 REMOVED_PERMISSIONS = [
     "android.permission.ACCESS_ADSERVICES_ATTRIBUTION",
+    "android.permission.ACCESS_HID",
+    "android.permission.CAPTURE_KEYBOARD",
     "android.permission.GET_ACCOUNTS",
     "android.permission.MANAGE_ACCOUNTS",
+    "android.permission.POST_PROMOTED_NOTIFICATIONS",
     "android.permission.QUERY_ALL_PACKAGES",
     "android.permission.READ_CONTACTS",
+    "android.permission.REPOSITION_SELF_WINDOWS",
     "android.permission.REQUEST_INSTALL_PACKAGES",
     "android.permission.USE_CREDENTIALS",
+    "android.permission.USE_PINNED_WINDOWING_LAYER",
     "com.android.launcher.permission.INSTALL_SHORTCUT",
     "com.chrome.permission.DEVICE_EXTRAS",
     "com.google.android.apps.now.CURRENT_ACCOUNT_ACCESS",
@@ -162,6 +170,10 @@ def app_manifest(text):
     # Chromium turns acceleration on itself, once it knows the device.
     activity.set(attribute("hardwareAccelerated"), "false")
     activity.set(attribute("supportsPictureInPicture"), "true")
+    # Who updates the app. script/android_bundle.py turns it into `play`, the same length on purpose.
+    store = ElementTree.SubElement(application, "meta-data")
+    store.set(attribute("name"), PACKAGE + ".store")
+    store.set(attribute("value"), "site")
     # ML Kit would send its usage to Google through this; without it the log goes nowhere.
     transport = ElementTree.SubElement(application, "service")
     transport.set(attribute("name"), "com.google.android.datatransport.runtime.backends.TransportBackendDiscovery")
