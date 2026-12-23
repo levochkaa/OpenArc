@@ -620,7 +620,8 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         override fun onDraw(canvas: Canvas) {
             val large = context.sp(1f) / dp(1f)
             setSizes(large)
-            val prefix = if (isInsecure) context.getString(R.string.oa_not_secure) + " - " else ""
+            // Before the site in every language, so its end faces the site.
+            val prefix = if (isInsecure) "\u200E" + context.getString(R.string.oa_not_secure) + " - " else ""
             // The site matters more than its size: large type gives way to fit it, down to the normal one.
             val total = note.measureText(prefix) + site.measureText(text)
             if (large > 1 && text.isNotEmpty() && total > width) setSizes((large * width / total).coerceAtLeast(1f))
