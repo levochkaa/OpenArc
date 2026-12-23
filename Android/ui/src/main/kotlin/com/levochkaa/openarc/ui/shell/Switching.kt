@@ -33,6 +33,7 @@ internal class Switching(private val window: BrowserWindow) : SwitcherStage {
 
     private fun make(): TabSwitcher? {
         if (switcher != null || window.mode != BrowserWindow.Mode.BROWSING || !window.canAct) return null
+        if (!window.workspace.state.value.isReady) return null
         if (window.panels.isOpen) {
             if (window.panels.isUp) return null
             window.panels.closeInstantly()
