@@ -36,6 +36,7 @@ internal class BarMotion(private val window: BrowserWindow) {
     /** The finger, or the fling it left behind, moves the page: scripts that scroll leave the bar alone. */
     private var isCarried = false
     private var lastScroll = 0L
+    private var atTop = true
     private val snap = Runnable(::snapBack)
 
     /** The bar's top edge in the window. */
@@ -63,6 +64,7 @@ internal class BarMotion(private val window: BrowserWindow) {
         val now = SystemClock.uptimeMillis()
         isCarried = scroll.isTouching || window.stage.isTouched || isCarried && now - lastScroll < 200
         lastScroll = now
+        atTop = scroll.atTop
         val movement = scrolling.move(scroll.offset)
         if (window.mode != BrowserWindow.Mode.BROWSING || !isCarried) return
         if (scroll.atTop || !window.collapsesBar) return expand()
@@ -77,11 +79,14 @@ internal class BarMotion(private val window: BrowserWindow) {
     fun reset() {
         scrolling.reset(0)
         isCarried = false
+        atTop = true
         show()
     }
 
-    /** A finger let go of a page held still still owes the bar its place. */
-    fun touchEnded() = scheduleSnap()
+    /** A finger let go of a page held still still owes the bar its place, and at the top all of it: nothing scrolls there. */
+    fun touchEnded() {
+        if (atTop && window.mode == BrowserWindow.Mode.BROWSING) expand() else scheduleSnap()
+    }
 
     private fun scheduleSnap() {
         bar.removeCallbacks(snap)

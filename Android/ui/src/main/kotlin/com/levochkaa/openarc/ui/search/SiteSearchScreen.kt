@@ -5,6 +5,8 @@ import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
+import com.levochkaa.openarc.ui.kit.Alert
+import com.levochkaa.openarc.ui.kit.AlertAction
 import com.levochkaa.openarc.ui.kit.BarAction
 import com.levochkaa.openarc.ui.kit.ListBuilder
 import com.levochkaa.openarc.ui.kit.ListRow
@@ -119,6 +121,14 @@ private class SiteSearchEditor(context: Context, shell: Shell, private val origi
         }
 
     private fun save() {
+        // A list this app cannot read stays as it is.
+        if (!searches.isReadable) {
+            Alert(
+                context, null, context.getString(R.string.oa_couldnt_save_site_search),
+                actions = listOf(AlertAction(context.getString(R.string.oa_ok), AlertAction.Role.CANCEL)),
+            ).show()
+            return
+        }
         val id = original?.id?.takeIf { isCustom } ?: UUID.randomUUID().toString().uppercase()
         searches.save(CoreSiteSearch(id, name.trim(), coreSiteSearchNormalizedKeyword(keyword), url.trim(), original?.colorHex))
         pop()
