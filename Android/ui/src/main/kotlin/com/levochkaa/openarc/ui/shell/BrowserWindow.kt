@@ -1,7 +1,6 @@
 package com.levochkaa.openarc.ui.shell
 
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -51,6 +50,7 @@ import com.levochkaa.openarc.ui.kit.WindowView
 import com.levochkaa.openarc.ui.kit.animate
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.frame
+import com.levochkaa.openarc.ui.kit.isFoldable
 import com.levochkaa.openarc.ui.kit.isNight
 import com.levochkaa.openarc.ui.kit.themed
 import com.levochkaa.openarc.ui.onboarding.Onboarding
@@ -580,7 +580,7 @@ class BrowserWindow(
 
     // Layout
 
-    private val isFoldable = activity.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
+    private val isFoldable = activity.isFoldable
 
     /** The page reaches under the system's bars, by the person's choice on a foldable. */
     private val isFullWidth: Boolean get() = isFoldable && services.settings.fullWidth.value

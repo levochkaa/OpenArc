@@ -117,6 +117,7 @@ private class OnboardingView(
     private var edges = WindowEdges()
 
     override val view: View get() = this
+    override val hasDarkIcons get() = steps[index] != Onboarding.Step.WELCOME && steps[index] != Onboarding.Step.DONE
 
     fun show() {
         window.show(this)
@@ -175,11 +176,9 @@ private class OnboardingView(
         stepView = next
         inset(next)
         addView(next, frame())
-        val step = steps[index]
-        val isBlue = step == Onboarding.Step.WELCOME || step == Onboarding.Step.DONE
-        context.activity.window.run {
-            hasDarkStatusIcons = !isBlue
-            hasDarkNavigationIcons = !isBlue
+        context.activity.window.let {
+            it.hasDarkStatusIcons = hasDarkIcons
+            it.hasDarkNavigationIcons = hasDarkIcons
         }
         if (previous == null) return
         if (!isAnimated || !Motion.isOn) return removeView(previous)

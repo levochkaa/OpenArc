@@ -95,6 +95,11 @@ internal class PageLook(private val window: BrowserWindow) {
     }
 
     fun updateIcons(tab: Tab? = window.tab) {
+        window.view.hasDarkIcons?.let {
+            window.activity.window.hasDarkStatusIcons = it
+            window.activity.window.hasDarkNavigationIcons = it
+            return
+        }
         val isDark = when (window.mode) {
             BrowserWindow.Mode.SWITCHER -> true
             BrowserWindow.Mode.SEARCH -> !window.panels.keepsPage || isStatusDark(tab)

@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Rect
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import android.os.Build
 import android.view.KeyEvent
 import android.view.View
@@ -85,6 +87,9 @@ class WindowView(
 
         /** On its way out: it no longer stands in the way of what comes next. */
         val isClosing: Boolean get() = false
+
+        /** Fills the window up to the system's bars and says how their icons look on it; null leaves that to what is below. */
+        val hasDarkIcons: Boolean? get() = null
 
         /** Back was pressed or Escape hit; false leaves it to what is below. */
         fun onBack(): Boolean
@@ -275,6 +280,9 @@ class WindowView(
 
     val hasOverlays: Boolean get() = overlays.isNotEmpty()
 
+    /** What the topmost overlay with a say wants of the system's icons. */
+    val hasDarkIcons: Boolean? get() = overlays.asReversed().firstNotNullOfOrNull { it.hasDarkIcons }
+
     /** The one that stays on top, if any. */
     val topOverlay: Overlay? get() = overlays.lastOrNull { !it.isClosing }
 
@@ -319,12 +327,11 @@ class WindowView(
     var isPassport = false
         private set
 
-    private val hasHinge = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-        context.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
+    private val isFoldable = context.isFoldable
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val density = resources.displayMetrics.density
-        isPassport = hasHinge &&
+        isPassport = isFoldable &&
             isPassportShaped(MeasureSpec.getSize(widthSpec) / density, MeasureSpec.getSize(heightSpec) / density)
         super.onMeasure(widthSpec, heightSpec)
     }
@@ -332,6 +339,13 @@ class WindowView(
     /** A window this wide shows sheets as cards in its middle, whatever the device is. */
     val isWide: Boolean get() = width >= dp(600)
 }
+
+/** Not every maker names the feature, so the sensor itself counts too. */
+internal val Context.isFoldable: Boolean
+    get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && (
+        packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE) ||
+            getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE) != null
+        )
 
 /**
  * In dp: the shape of a phone that unfolds like a passport. A tablet, a phone that unfolds into a square or a tall page,

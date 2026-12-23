@@ -69,6 +69,7 @@ internal abstract class AnswerOverlay(context: Context, title: String) :
     private var hadDarkIcons = false
 
     override val view: View get() = this
+    override val hasDarkIcons get() = false
 
     init {
         blockTouches()

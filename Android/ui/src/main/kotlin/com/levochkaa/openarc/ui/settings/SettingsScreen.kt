@@ -26,6 +26,7 @@ import com.levochkaa.openarc.ui.kit.TextStyle
 import com.levochkaa.openarc.ui.kit.WRAP
 import com.levochkaa.openarc.ui.kit.asButton
 import com.levochkaa.openarc.ui.kit.dp
+import com.levochkaa.openarc.ui.kit.isFoldable
 import com.levochkaa.openarc.ui.kit.linear
 import com.levochkaa.openarc.ui.kit.padding
 import com.levochkaa.openarc.ui.kit.rounded
@@ -152,8 +153,7 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
         switch("recent", R.string.oa_move_recent_tabs_to_end, "arrow.right.to.line", palette.orange, settings.movesRecent) {
             settings.moveRecentToEnd.value = it
         }
-        val hinge = android.content.pm.PackageManager.FEATURE_SENSOR_HINGE_ANGLE
-        if (settings.hasLargeScreen && context.packageManager.hasSystemFeature(hinge)) {
+        if (settings.hasLargeScreen && context.isFoldable) {
             switch("desktop", R.string.oa_desktop_sites_when_unfolded, "desktopcomputer", palette.blue, settings.desktopUnfolded.value) {
                 settings.desktopUnfolded.value = it
             }

@@ -2,7 +2,6 @@ package com.levochkaa.openarc.ui.switcher
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -39,6 +38,7 @@ import com.levochkaa.openarc.ui.kit.SpringValue
 import com.levochkaa.openarc.ui.kit.WindowEdges
 import com.levochkaa.openarc.ui.kit.activity
 import com.levochkaa.openarc.ui.kit.dp
+import com.levochkaa.openarc.ui.kit.isFoldable
 import com.levochkaa.openarc.ui.kit.isRtl
 import com.levochkaa.openarc.ui.kit.lerp
 import com.levochkaa.openarc.ui.kit.themed
@@ -73,7 +73,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     private val favicons = shell.services.favicons
     private val density = resources.displayMetrics.density
     private val painter = CardPainter(context)
-    private val isFoldable = context.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
+    private val isFoldable = context.isFoldable
 
     private val prefersGrid: Boolean get() = settings.tabLayout.value == "grid"
 
