@@ -148,6 +148,9 @@ interface PageEngine {
     /** Ends fullscreen if the page has it. */
     fun exitFullscreen(): Boolean
 
+    /** Whether the selected page's video may go on in a small window when the person leaves the app. */
+    fun setMiniPlayerAllowed(isAllowed: Boolean) {}
+
     fun print(id: String)
 
     /** The page behind a link of the selected page, live, for the link's menu. Null where the engine has no such thing. */

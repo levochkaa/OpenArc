@@ -195,6 +195,8 @@ internal class ChromiumPage(
     private fun connect(tab: Tab) {
         val contents = tab.webContents ?: return
         PageBridge.connect(contents, bridgeClient)
+        owner.activity.miniPlayer.watch(contents)
+        if (owner.isSelected(this)) owner.activity.miniPlayer.show(contents)
         contents.setOverscrollRefreshHandler(pull)
         GestureListenerManager.fromWebContents(contents)?.let {
             it.removeListener(gestures)

@@ -216,6 +216,7 @@ class BrowserWindow(
         view.onKey = ::onKey
         view.onOverlays = {
             look.updateIcons()
+            allowMiniPlayer()
             if (!view.hasOverlays) afterOverlays?.let {
                 afterOverlays = null
                 view.post(it)
@@ -362,6 +363,7 @@ class BrowserWindow(
             endFullscreen()
         }
         hideInRecents(tab?.isPrivate == true)
+        allowMiniPlayer()
         if (tab != null) {
             if (tab.page.isLoading) look.loading(tab)
             if (wasLoading && !tab.page.isLoading) loaded(tab)
@@ -777,9 +779,16 @@ class BrowserWindow(
     internal val hasSomethingOpen: Boolean
         get() = isFullscreen || voice != null || mode != Mode.BROWSING || find.isVisible
 
+    /** The small window would show a sheet or a panel in place of the video, and a private page to anyone near. */
+    private fun allowMiniPlayer() {
+        val isCovered = view.hasOverlays || voice != null || mode != Mode.BROWSING || find.isVisible
+        workspace.engine.setMiniPlayerAllowed(!isCovered && tab?.isPrivate != true)
+    }
+
     private fun updateBack() {
         back.update()
         extensions.update()
+        allowMiniPlayer()
     }
 
     // Shell

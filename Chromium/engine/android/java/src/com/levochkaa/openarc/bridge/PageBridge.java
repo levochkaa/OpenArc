@@ -55,6 +55,15 @@ public final class PageBridge {
         PageBridgeJni.get().evaluate(webContents, script, onResult);
     }
 
+    /**
+     * Puts the playing video, in whichever frame, over the whole page, or back where it was. A page that has something
+     * in fullscreen by itself is left as it is.
+     */
+    public static void showVideoAlone(WebContents webContents, boolean isAlone) {
+        ThreadUtils.assertOnUiThread();
+        PageBridgeJni.get().showVideoAlone(webContents, isAlone);
+    }
+
     /** Whether Chromium's own warning, such as Safe Browsing's, stands in the page's place. */
     public static boolean showsWarning(WebContents webContents) {
         ThreadUtils.assertOnUiThread();
@@ -101,6 +110,9 @@ public final class PageBridge {
                 @JniType("content::WebContents*") WebContents webContents,
                 @JniType("std::u16string") String script,
                 Callback<@Nullable String> onResult);
+
+        void showVideoAlone(
+                @JniType("content::WebContents*") WebContents webContents, boolean isAlone);
 
         boolean showsWarning(@JniType("content::WebContents*") WebContents webContents);
 

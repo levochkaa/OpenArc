@@ -28,6 +28,7 @@
 #include "content/public/browser/web_contents.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
 #include "net/url_request/referrer_policy.h"
+#include "third_party/blink/public/mojom/frame/user_activation_notification_type.mojom.h"
 #include "url/gurl.h"
 
 // Must come after all headers that specialize FromJniType() / ToJniType().
@@ -162,6 +163,44 @@ static void JNI_PageBridge_Evaluate(JNIEnv* env,
           },
           std::move(callback)),
       kWorld);
+}
+
+static void JNI_PageBridge_ShowVideoAlone(JNIEnv* env, content::WebContents* web_contents, bool is_alone) {
+  if (!web_contents) {
+    return;
+  }
+  // The video of a player that plays may be in any frame. The script leaves alone what a page has in fullscreen itself.
+  static constexpr char16_t kEnter[] = uR"((() => {
+    if (document.fullscreenElement) return;
+    let best = null, size = 0;
+    const look = root => {
+      for (const element of root.querySelectorAll('*')) {
+        if (element.shadowRoot) look(element.shadowRoot);
+        if (!(element instanceof HTMLVideoElement) || element.paused || element.ended || !element.videoWidth) continue;
+        const box = element.getBoundingClientRect(), area = box.width * box.height * (element.muted ? 0.01 : 1);
+        if (area > size) { best = element; size = area; }
+      }
+    };
+    look(document);
+    if (!best) return;
+    globalThis.openArcAlone = best;
+    best.requestFullscreen({navigationUI: 'hide'}).catch(() => { globalThis.openArcAlone = null; });
+  })())";
+  static constexpr char16_t kLeave[] = uR"((() => {
+    const alone = globalThis.openArcAlone;
+    globalThis.openArcAlone = null;
+    if (alone && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  })())";
+  web_contents->GetPrimaryMainFrame()->ForEachRenderFrameHost([is_alone](content::RenderFrameHost* frame) {
+    if (!frame->IsRenderFrameLive() || !frame->IsActive()) {
+      return;
+    }
+    if (is_alone) {
+      // Fullscreen needs a person's action, and leaving the app is one.
+      frame->NotifyUserActivation(blink::mojom::UserActivationNotificationType::kInteraction);
+    }
+    frame->ExecuteJavaScriptInIsolatedWorld(is_alone ? kEnter : kLeave, base::NullCallback(), kWorld);
+  });
 }
 
 static bool JNI_PageBridge_ShowsWarning(JNIEnv* env, content::WebContents* web_contents) {

@@ -1,6 +1,7 @@
 package com.levochkaa.openarc.engine.chromium
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.util.Pair
 import android.view.View
@@ -43,6 +44,8 @@ abstract class ChromiumActivity : ChromeActivity() {
 
     /** The window's pages. They take calls before Chromium's native side is up and load once it is. */
     val pages: ChromiumPageEngine by lazy { ChromiumPageEngine(engine, this) }
+
+    internal val miniPlayer by lazy(LazyThreadSafetyMode.NONE) { MiniPlayer(this) }
 
     private var orchestrator: ChromiumTabs? = null
 
@@ -93,6 +96,23 @@ abstract class ChromiumActivity : ChromeActivity() {
         super.onNewIntent(newIntent, oldIntent)
         val tabId = IntentHandler.getBringTabToFrontId(newIntent)
         if (tabId != Tab.INVALID_TAB_ID) engine.pageEngines.any { it.show(tabId, from = this) }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (!isFinishing) miniPlayer.leave()
+    }
+
+    override fun onPictureInPictureModeChanged(isSmall: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isSmall, newConfig)
+        miniPlayer.modeChanged(isSmall)
+    }
+
+    @Deprecated("Android's own, still the one every start goes through")
+    @Suppress("DEPRECATION")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        miniPlayer.launches()
+        super.startActivityForResult(intent, requestCode, options)
     }
 
     override fun createAppMenuPropertiesDelegate(): AppMenuPropertiesDelegate =

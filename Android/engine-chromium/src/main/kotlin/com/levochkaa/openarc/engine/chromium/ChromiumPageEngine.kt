@@ -266,6 +266,7 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         view.isShown(page != null)
         if (page != null) view.changePage()
         if (page == null) last?.tab?.hide(TabHidingType.TAB_SWITCHER_SHOWN)
+        if (page?.tab == null) activity.miniPlayer.show(null)
         if (page != null && isStarted) if (page.tab == null) page.start() else show(page)
     }
 
@@ -277,6 +278,7 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
             TabModelUtils.setIndex(selector.getModel(page.isPrivate), selector.getModel(page.isPrivate).indexOf(tab))
         }
         page.onShown()
+        activity.miniPlayer.show(tab.webContents)
     }
 
     override fun load(id: String, url: String) {
@@ -481,6 +483,10 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
             placeControls()
             page(tab)?.let { listener?.onFullscreen(it.id, isFullscreen) }
         }
+    }
+
+    override fun setMiniPlayerAllowed(isAllowed: Boolean) {
+        activity.miniPlayer.isAllowed = isAllowed
     }
 
     override fun exitFullscreen(): Boolean {
