@@ -49,6 +49,7 @@ import com.levochkaa.openarc.ui.kit.textStyle
 import com.levochkaa.openarc.ui.kit.themed
 import com.levochkaa.openarc.ui.kit.tintOf
 import com.levochkaa.openarc.ui.kit.window
+import com.levochkaa.openarc.ui.system.SignInBrowser
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -264,7 +265,10 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
 
     private fun signIn(provider: AccountProvider) {
         context.window.hideKeyboard()
-        scope.launch { account.startWebSignIn(provider)?.let(shell::open) }
+        scope.launch {
+            val url = account.startWebSignIn(provider) ?: return@launch
+            if (!SignInBrowser.open(context, url)) shell.open(url)
+        }
     }
 
     private fun loadProviders() {
