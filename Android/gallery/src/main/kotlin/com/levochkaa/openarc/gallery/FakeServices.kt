@@ -182,7 +182,6 @@ class FakeEngine(context: Context) : BrowserEngine {
 
     override fun setAdaptiveDarkMode(settings: AdaptiveDarkMode) {}
 
-    override fun setElementFullscreenAllowed(allowed: Boolean) {}
 
     override fun clearWebsiteData(completion: () -> Unit) = clearWebsiteData(WebsiteDataKind.entries.toSet(), completion)
 

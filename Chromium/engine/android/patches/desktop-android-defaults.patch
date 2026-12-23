@@ -1,8 +1,16 @@
 diff --git a/chrome/browser/chrome_browser_field_trials.cc b/chrome/browser/chrome_browser_field_trials.cc
-index 5b93ba44..5f71a055 100644
+index 5b93ba44..91111c44 100644
 --- a/chrome/browser/chrome_browser_field_trials.cc
 +++ b/chrome/browser/chrome_browser_field_trials.cc
-@@ -153,7 +153,22 @@ void ChromeBrowserFieldTrials::RegisterFeatureOverrides(
+@@ -44,6 +44,7 @@
+ #include "chrome/browser/media/webrtc/desktop_media_picker.h"
+ #include "chrome/common/chrome_features.h"
+ #include "components/autofill/core/common/autofill_features.h"
++#include "components/security_interstitials/core/features.h"
+ #include "content/common/features.h"
+ #include "content/public/common/content_features.h"
+ #include "gpu/config/gpu_finch_features.h"
+@@ -153,7 +154,26 @@
    variations::FeatureOverrides feature_overrides(*feature_list);
  
  #if BUILDFLAG(IS_ANDROID)
@@ -22,6 +30,10 @@ index 5b93ba44..5f71a055 100644
 +  // their console stays out of the system log.
 +  feature_overrides.EnableFeature(blink::features::kStopInBackground);
 +  feature_overrides.DisableFeature(features::kLogJsConsoleMessages);
++  // A site without HTTPS ends on an error page, which the app covers with its
++  // own, and not under a dialog that has a way on to HTTP.
++  feature_overrides.DisableFeature(
++      security_interstitials::features::kHttpsFirstDialogUi);
 +#if 0  // BUILDFLAG(IS_DESKTOP_ANDROID)
    // Nota bene: Anything here is expected to be short-lived, unless deemed too
    // risky to launch to non-desktop platforms. New features being added here

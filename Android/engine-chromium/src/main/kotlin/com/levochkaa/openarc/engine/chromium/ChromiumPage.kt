@@ -2,6 +2,7 @@ package com.levochkaa.openarc.engine.chromium
 
 import com.levochkaa.openarc.bridge.PageBridge
 import android.graphics.Rect
+import android.os.SystemClock
 import com.levochkaa.openarc.engine.PageError
 import com.levochkaa.openarc.engine.PageHit
 import com.levochkaa.openarc.engine.PageScroll
@@ -65,6 +66,7 @@ internal class ChromiumPage(
     private var documentUrl: String? = null
     private var failedUrl: String? = null
     private var isCrashed = false
+    private var lastCrash = 0L
     private var finder: FindInPageBridge? = null
     private var onFound: ((Int, Int, Boolean) -> Unit)? = null
     private var isTouching = false
@@ -111,7 +113,7 @@ internal class ChromiumPage(
             (if (saved != null) restore(creator, saved) else null)
                 ?: creator.createNewTab(LoadUrlParams(url), TabLaunchType.FROM_LONGPRESS_BACKGROUND, null)
         }
-        if (made == null) update { copy(isLoading = false, error = PageError(PageError.Kind.OTHER, "The page did not open")) }
+        if (made == null) update { copy(isLoading = false, error = PageError(PageError.Kind.OTHER)) }
     }
 
     private fun restore(creator: TabCreator, saved: ByteArray): Tab? {
@@ -190,6 +192,11 @@ internal class ChromiumPage(
             return true
         }
         if (!isMainFrame) return false
+        if (OtherApps.scheme(url) == "ftp") {
+            // Chromium dropped it and would leave the link without a word.
+            owner.view.post { update { copy(error = PageError(PageError.Kind.UNSUPPORTED)) } }
+            return true
+        }
         if (!isPrivate && owner.engine.opensPrivately(url)) {
             owner.view.post { owner.listener?.onOpenInNewTab(url, inBackground = false, isPrivate = true) }
             return true
@@ -336,8 +343,10 @@ internal class ChromiumPage(
             val url = navigation.url.spec
             if (navigation.isErrorPage) {
                 failedUrl = url
-                val name = navigation.errorDescription().orEmpty()
-                val error = PageError(errorKind(navigation.errorCode()), name, navigation.errorCode())
+                val code = navigation.errorCode()
+                val isInsecure = code == BLOCKED && owner.engine.isHttpsOnly && url.startsWith("http:")
+                val kind = if (isInsecure) PageError.Kind.INSECURE else errorKind(code)
+                val error = PageError(kind, navigation.errorDescription().orEmpty(), code)
                 owner.questions.cancel(id)
                 return update { copy(url = url, title = "", isLoading = false, error = error) }
             }
@@ -369,10 +378,14 @@ internal class ChromiumPage(
         override fun onCrash(tab: Tab) {
             owner.questions.cancel(id)
             update { copy(isLoading = false, isReading = false, isTranslated = false, isPlayingAudio = false) }
-            if (owner.isSelected(this@ChromiumPage)) {
-                update { copy(error = PageError(PageError.Kind.CRASHED, "The page stopped responding")) }
-            } else {
-                isCrashed = true
+            val now = SystemClock.elapsedRealtime()
+            val hasJustCrashed = lastCrash != 0L && now - lastCrash < CRASH_RETRY_MILLIS
+            lastCrash = now
+            when {
+                !owner.isSelected(this@ChromiumPage) -> isCrashed = true
+                hasJustCrashed -> update { copy(error = PageError(PageError.Kind.CRASHED)) }
+                // Chrome is still telling others about the end of this one.
+                else -> owner.view.post(::reload)
             }
         }
 
@@ -448,13 +461,19 @@ internal class ChromiumPage(
         /** Chromium shows these itself. */
         private val OWN_SCHEMES = setOf("chrome", "chrome-extension", "chrome-untrusted", "devtools", "filesystem")
 
+        private const val CRASH_RETRY_MILLIS = 15_000L
+
+        /** `ERR_BLOCKED_BY_CLIENT`. */
+        private const val BLOCKED = -20
+
         /** Chromium's net errors by their ranges (`net/base/net_error_list.h`). */
         fun errorKind(code: Int): PageError.Kind = when (code) {
             -106 -> PageError.Kind.OFFLINE
             -105, -137 -> PageError.Kind.NAME_NOT_RESOLVED
             -7, -118 -> PageError.Kind.TIMED_OUT
+            -301, -302 -> PageError.Kind.UNSUPPORTED
             in -299..-200 -> PageError.Kind.CERTIFICATE
-            in -199..-100 -> PageError.Kind.CONNECTION
+            in -199..-100, -324 -> PageError.Kind.CONNECTION
             else -> if (code / 100 == -8) PageError.Kind.NAME_NOT_RESOLVED else PageError.Kind.OTHER
         }
     }

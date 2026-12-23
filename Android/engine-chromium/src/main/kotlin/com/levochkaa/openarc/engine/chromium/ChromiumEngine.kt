@@ -43,8 +43,6 @@ class ChromiumEngine(context: Context, internal val texts: PageTexts) : BrowserE
     internal val pageEngines = LinkedHashSet<ChromiumPageEngine>()
     internal val scripts = PageScripts(this.context.assets)
     internal val rules by lazy { BlockerRules(RequestFilter.blocker) }
-    internal var allowsElementFullscreen = true
-        private set
     internal var opensAppLinks = true
         private set
     internal var opensPrivately: (String) -> Boolean = { false }
@@ -94,13 +92,15 @@ class ChromiumEngine(context: Context, internal val texts: PageTexts) : BrowserE
         }
     }
 
-    override fun setElementFullscreenAllowed(allowed: Boolean) {
-        allowsElementFullscreen = allowed
-    }
+    internal var isHttpsOnly = false
+        private set
 
-    override fun setHttpsOnly(isOn: Boolean) = whenStarted { profile ->
-        HttpsFirstModeBridge(profile)
-            .updatePrefs(if (isOn) HttpsFirstModeSetting.ENABLED_FULL else HttpsFirstModeSetting.DISABLED)
+    override fun setHttpsOnly(isOn: Boolean) {
+        isHttpsOnly = isOn
+        whenStarted { profile ->
+            HttpsFirstModeBridge(profile)
+                .updatePrefs(if (isOn) HttpsFirstModeSetting.ENABLED_FULL else HttpsFirstModeSetting.DISABLED)
+        }
     }
 
     /** One choice for all windows: Chromium keeps it in the profile. */

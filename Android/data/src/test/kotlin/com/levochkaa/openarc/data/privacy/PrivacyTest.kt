@@ -212,7 +212,6 @@ private class RecordingEngine : BrowserEngine {
         darkMode = settings
     }
 
-    override fun setElementFullscreenAllowed(allowed: Boolean) = Unit
 
     override fun setHttpsOnly(isOn: Boolean) {
         isHttpsOnly = isOn

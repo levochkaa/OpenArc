@@ -9,6 +9,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.children
 import org.chromium.base.supplier.OneshotSupplier
+import org.chromium.chrome.browser.IntentHandler
 import org.chromium.chrome.browser.LaunchIntentDispatcher
 import org.chromium.chrome.browser.app.ChromeActivity
 import org.chromium.chrome.browser.app.metrics.LaunchCauseMetrics
@@ -32,7 +33,6 @@ import org.chromium.chrome.browser.ui.RootUiCoordinator
 import org.chromium.chrome.browser.ui.appmenu.AppMenuPropertiesDelegate
 import org.chromium.chrome.browser.ui.browser_window.BrowserWindowType
 import org.chromium.chrome.browser.compositor.CompositorView
-import org.chromium.content_public.browser.RenderFrameHost
 
 /**
  * A browser window over Chromium's own activity, which its tabs, extensions, dialogs and permissions expect. Chrome's
@@ -87,6 +87,13 @@ abstract class ChromiumActivity : ChromeActivity() {
 
     override fun createLaunchCauseMetrics(): LaunchCauseMetrics = object : LaunchCauseMetrics(this) {
         override fun computeIntentLaunchCause() = LaunchCause.OTHER
+    }
+
+    /** Chrome's notification about a page, such as the one while it plays, leads back to its tab. */
+    override fun onNewIntent(newIntent: Intent, oldIntent: Intent) {
+        super.onNewIntent(newIntent, oldIntent)
+        val tabId = IntentHandler.getBringTabToFrontId(newIntent)
+        if (tabId != Tab.INVALID_TAB_ID) engine.pageEngines.any { it.show(tabId, from = this) }
     }
 
     override fun createAppMenuPropertiesDelegate(): AppMenuPropertiesDelegate =
@@ -169,7 +176,7 @@ abstract class ChromiumActivity : ChromeActivity() {
     @Suppress("DEPRECATION")
     internal val chromeControls: BrowserControlsManager get() = browserControlsManager
 
-    internal fun createDelegate(tab: Tab): TabWebContentsDelegateAndroid = object : ActivityTabWebContentsDelegateAndroid(
+    internal fun createDelegate(tab: Tab): TabWebContentsDelegateAndroid = ActivityTabWebContentsDelegateAndroid(
         tab,
         this,
         this,
@@ -182,10 +189,7 @@ abstract class ChromiumActivity : ChromeActivity() {
         modalDialogManagerSupplier,
         { snackbarManager },
         mRootUiCoordinator.exclusiveAccessManager,
-    ) {
-        override fun canEnterFullscreenModeForTab(renderFrameHost: RenderFrameHost) =
-            engine.allowsElementFullscreen && super.canEnterFullscreenModeForTab(renderFrameHost)
-    }
+    )
 
     /** The layout refuses views it has to place at another that is not there: the ones at Chrome's toolbar. */
     private fun CoordinatorLayout.removeOrphans() {

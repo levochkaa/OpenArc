@@ -66,7 +66,7 @@ class EngineCheckActivity : ComponentActivity(), PageEngine.Listener, EngineDown
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         server = CheckServer(assets)
-        engine = WebViewEngine(this, PageTexts("View Normal Page", "Open in another app?") { "Open in $it?" }, hasFakeExtensions = true)
+        engine = WebViewEngine(this, PageTexts({ "View Normal Page" }, { "Open in another app?" }) { "Open in $it?" }, hasFakeExtensions = true)
         engine.downloads.listener = this
         pages = engine.createPageEngine(this) as WebViewPageEngine
         pages.listener = this

@@ -26,7 +26,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [29, 36])
 class OtherAppsTest {
     private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-    private val texts = PageTexts("Normal", "Another app?", { "Open in $it?" })
+    private val texts = PageTexts({ "Normal" }, { "Another app?" }, { "Open in $it?" })
     private val apps = OtherApps(activity, texts)
     private val dialogs = mutableListOf<PageDialog>()
     private val loaded = mutableListOf<String>()

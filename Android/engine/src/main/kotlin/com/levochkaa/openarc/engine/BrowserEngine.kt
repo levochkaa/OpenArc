@@ -25,9 +25,6 @@ interface BrowserEngine {
 
     fun setAdaptiveDarkMode(settings: AdaptiveDarkMode)
 
-    /** Whether a page may fill the screen with its own element. */
-    fun setElementFullscreenAllowed(allowed: Boolean)
-
     /** Loads sites over HTTPS alone, this device's own servers aside; one without it shows an error. */
     fun setHttpsOnly(isOn: Boolean) {}
 

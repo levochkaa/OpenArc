@@ -40,8 +40,6 @@ class WebViewEngine(
     internal val privateProfile = PrivateProfile()
     internal var darkMode = AdaptiveDarkMode(false, emptySet())
         private set
-    internal var allowsElementFullscreen = true
-        private set
     internal var blocksPopups = true
         private set
     internal var opensAppLinks = true
@@ -80,10 +78,6 @@ class WebViewEngine(
     override fun setAdaptiveDarkMode(settings: AdaptiveDarkMode) {
         darkMode = settings
         pageEngines.forEach { it.applyDarkMode() }
-    }
-
-    override fun setElementFullscreenAllowed(allowed: Boolean) {
-        allowsElementFullscreen = allowed
     }
 
     override fun setPopupsBlocked(isOn: Boolean) {

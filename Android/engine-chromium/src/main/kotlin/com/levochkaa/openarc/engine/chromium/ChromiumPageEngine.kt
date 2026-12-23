@@ -1,5 +1,7 @@
 package com.levochkaa.openarc.engine.chromium
 
+import android.app.Activity
+import android.app.ActivityManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -327,6 +329,14 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         if (isSelected(page)) listener?.onPull(page.id, distance, released)
     }
 
+    /** Shows Chrome's tab [tabId], with its window when that is not [from]. False when it is not here. */
+    internal fun show(tabId: Int, from: Activity): Boolean {
+        val page = pages.values.firstOrNull { it.tab?.id == tabId } ?: return false
+        if (activity !== from) activity.getSystemService(ActivityManager::class.java).moveTaskToFront(activity.taskId, 0)
+        listener?.onActivate(page.id)
+        return true
+    }
+
     override fun setInsets(insets: PageInsets) {
         val bottom = bottomInset
         view.insets = insets
@@ -419,7 +429,7 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
     override fun setReading(id: String, isReading: Boolean) {
         val state = pages[id]?.state ?: return
         if (state.isReading == isReading) return
-        tools.setReading(id, isReading, engine.texts.normalPage, state.url?.let { GURL(it).host }.orEmpty())
+        tools.setReading(id, isReading, engine.texts.normalPage(), state.url?.let { GURL(it).host }.orEmpty())
     }
 
     override fun pageText(id: String, completion: (PageText?) -> Unit) = tools.pageText(id, completion)

@@ -62,8 +62,8 @@ class BrowserProcess(app: Application, createEngine: (PageTexts) -> BrowserEngin
     }
 
     private fun Application.pageTexts() = PageTexts(
-        normalPage = getString(R.string.oa_view_normal_page),
-        openInAnotherApp = getString(R.string.oa_open_this_page_in_another_app),
+        normalPage = { getString(R.string.oa_view_normal_page) },
+        openInAnotherApp = { getString(R.string.oa_open_this_page_in_another_app) },
         openInApp = { getString(R.string.oa_open_this_page_in_arg, it) },
     )
 }

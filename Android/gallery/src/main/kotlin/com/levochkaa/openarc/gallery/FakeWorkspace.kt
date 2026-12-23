@@ -270,7 +270,7 @@ class FakePageEngine(private val context: Context) : PageEngine {
 
         fun finish() {
             load?.let(view::removeCallbacks)
-            val error = if ("fail" !in picture.url) null else PageError(PageError.Kind.NAME_NOT_RESOLVED, "The server could not be found.")
+            val error = if ("fail" !in picture.url) null else PageError(PageError.Kind.NAME_NOT_RESOLVED)
             change {
                 it.copy(
                     title = picture.title, isLoading = false, progress = 1f, error = error, topColor = picture.color,

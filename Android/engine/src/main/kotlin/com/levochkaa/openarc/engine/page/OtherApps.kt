@@ -23,7 +23,7 @@ class OtherApps(private val context: Context, private val texts: PageTexts) {
     /** Names the app when the system tells which one it is. */
     fun question(url: String): String {
         val name = intent(url)?.let(::resolve)?.takeUnless { it.activityInfo.packageName == "android" }?.loadLabel(packages)
-        return if (name.isNullOrBlank()) texts.openInAnotherApp else texts.openInApp(name.toString())
+        return if (name.isNullOrBlank()) texts.openInAnotherApp() else texts.openInApp(name.toString())
     }
 
     /** False when no app takes the address. */

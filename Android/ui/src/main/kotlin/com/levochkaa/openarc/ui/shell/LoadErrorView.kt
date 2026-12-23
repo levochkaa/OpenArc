@@ -11,8 +11,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.view.ViewCompat
-import com.levochkaa.openarc.ui.kit.centered
+import com.levochkaa.openarc.engine.PageError
 import com.levochkaa.openarc.ui.R
+import com.levochkaa.openarc.ui.kit.centered
 import com.levochkaa.openarc.ui.kit.Palette
 import com.levochkaa.openarc.ui.kit.PressFeedback
 import com.levochkaa.openarc.ui.kit.TextStyle
@@ -43,6 +44,7 @@ class LoadErrorView(context: Context) : ScrollView(context) {
         addView(message, linear().apply { topMargin = dp(14) })
     }
     private val area = Rect()
+    private var error: PageError? = null
 
     init {
         isFillViewport = true
@@ -61,11 +63,29 @@ class LoadErrorView(context: Context) : ScrollView(context) {
         }
     }
 
-    fun refreshTexts() = title.setText(R.string.oa_loading_error)
+    fun refreshTexts() {
+        title.setText(R.string.oa_loading_error)
+        error?.let(::setError)
+    }
 
-    fun setMessage(text: String) {
-        message.text = text
-        message.visibility = if (text.isEmpty()) GONE else VISIBLE
+    fun setError(error: PageError) {
+        this.error = error
+        message.text = when (error.kind) {
+            PageError.Kind.OFFLINE -> context.getString(R.string.oa_there_is_no_internet_connection)
+            PageError.Kind.NAME_NOT_RESOLVED -> context.getString(R.string.oa_the_site_was_not_found_check_the_address)
+            PageError.Kind.TIMED_OUT -> context.getString(R.string.oa_the_site_took_too_long_to_answer)
+            PageError.Kind.CONNECTION -> context.getString(R.string.oa_couldnt_connect_to_the_site)
+            PageError.Kind.CERTIFICATE ->
+                context.getString(R.string.oa_the_sites_certificate_is_not_valid_so_the_page_was_not_opened)
+            PageError.Kind.INSECURE -> context.getString(R.string.oa_the_site_does_not_support_https_to_open_it_turn_off_https_only_in_settin)
+            PageError.Kind.UNSUPPORTED -> context.getString(R.string.oa_this_link_requires_an_unsupported_app_or_browser_page_open_another_web_a)
+            PageError.Kind.CRASHED ->
+                context.getString(R.string.oa_the_page_stopped_responding_tap_reload_to_try_again)
+            // The engine's own name for a failure without words here; the browser's reason is words already.
+            PageError.Kind.OTHER ->
+                if (error.code == 0 && error.detail.isNotEmpty()) error.detail
+                else listOf(context.getString(R.string.oa_page_could_not_load), error.detail).filter { it.isNotEmpty() }.joinToString("\n")
+        }
     }
 
     fun setInsets(insets: Rect) {

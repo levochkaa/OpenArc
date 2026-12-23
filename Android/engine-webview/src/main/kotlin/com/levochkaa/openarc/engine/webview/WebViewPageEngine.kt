@@ -283,7 +283,7 @@ internal class WebViewPageEngine(val engine: WebViewEngine, val activity: Activi
     override fun setPullOffset(offset: Float) = view.pull(offset)
 
     fun enterFullscreen(page: WebPage, content: View, callback: WebChromeClient.CustomViewCallback) {
-        if (!engine.allowsElementFullscreen || !isSelected(page) || fullscreen != null) return callback.onCustomViewHidden()
+        if (!isSelected(page) || fullscreen != null) return callback.onCustomViewHidden()
         fullscreen = page to callback
         view.showFullscreen(content)
         listener?.onFullscreen(page.id, true)
@@ -380,7 +380,7 @@ internal class WebViewPageEngine(val engine: WebViewEngine, val activity: Activi
     override fun setReading(id: String, isReading: Boolean) {
         val state = pages[id]?.state ?: return
         if (state.isReading == isReading) return
-        tools.setReading(id, isReading, engine.texts.normalPage, state.url?.let(WebPage::host).orEmpty())
+        tools.setReading(id, isReading, engine.texts.normalPage(), state.url?.let(WebPage::host).orEmpty())
     }
 
     override fun pageText(id: String, completion: (PageText?) -> Unit) = tools.pageText(id, completion)

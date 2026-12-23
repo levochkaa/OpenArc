@@ -27,9 +27,18 @@ data class PageState(
     val statusColor: Int? get() = topColor ?: themeColor ?: backgroundColor
 }
 
-/** Why the page did not load. [message] is the engine's own text in the app's language. */
-data class PageError(val kind: Kind, val message: String, val code: Int = 0) {
-    enum class Kind { OFFLINE, NAME_NOT_RESOLVED, TIMED_OUT, CONNECTION, CERTIFICATE, CRASHED, OTHER }
+/** Why the page did not load. The browser has words for every kind; [detail] tells more about [Kind.OTHER]. */
+data class PageError(val kind: Kind, val detail: String = "", val code: Int = 0) {
+    enum class Kind {
+        OFFLINE, NAME_NOT_RESOLVED, TIMED_OUT, CONNECTION, CERTIFICATE,
+
+        /** The site has no HTTPS while [BrowserEngine.setHttpsOnly] asks for it. */
+        INSECURE,
+
+        /** No app and no part of the browser opens such an address. */
+        UNSUPPORTED,
+        CRASHED, OTHER,
+    }
 }
 
 /** The page's text for translation, one string per text node, and the document's declared language. */

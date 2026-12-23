@@ -398,7 +398,7 @@ class BrowserWindow(
         showChat(state, tab)
         stage.showsPage = state.isReady && error == null && !isBlank && tab.chatId == null
         stage.loadError.isVisible = state.isReady && error != null
-        error?.let { stage.loadError.setMessage(it.message) }
+        error?.let { stage.loadError.setError(it) }
         if (home != isHome) {
             isHome = home
             if (mode == Mode.BROWSING) motion.show()

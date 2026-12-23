@@ -88,7 +88,7 @@ internal class WebPage(
     fun load(url: String) {
         if (OtherApps.matches(url)) return owner.openInOtherApp(this, url, isUserAction = false)
         if (OtherApps.scheme(url) !in LOADABLE) {
-            return update { copy(error = PageError(PageError.Kind.OTHER, "This address is not supported")) }
+            return update { copy(error = PageError(PageError.Kind.UNSUPPORTED)) }
         }
         val view = webView ?: create().also(::restore)
         begin(url)
@@ -387,7 +387,7 @@ internal class WebPage(
             handler.cancel()
             // A picture's bad certificate is not the page's.
             if (host(error.url) != state.url?.let(::host)) return
-            fail(error.url, PageError.Kind.CERTIFICATE, "The site's certificate is not valid", error.primaryError)
+            fail(error.url, PageError.Kind.CERTIFICATE, "", error.primaryError)
         }
 
         override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String, realm: String?) {
@@ -422,7 +422,7 @@ internal class WebPage(
             update { copy(isLoading = false, isReading = false, isTranslated = false, isPlayingAudio = false) }
             if (!owner.isSelected(this@WebPage)) return true
             if (hasJustCrashed) {
-                update { copy(error = PageError(PageError.Kind.CRASHED, "The page stopped responding")) }
+                update { copy(error = PageError(PageError.Kind.CRASHED)) }
             } else {
                 show()
             }
