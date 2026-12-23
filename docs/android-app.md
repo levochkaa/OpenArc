@@ -66,6 +66,10 @@ logs what TalkBack reads, `--ez frames true` the frame times.
 
 ## Signing
 
+An APK handed out as a file is signed with `script/android_sign.sh --compress`: its native libraries are compressed
+(213 MB instead of 370) and unpacked when the app is installed, so it takes about 120 MB more on the device. Google Play
+compresses what it sends by itself, so for it the libraries stay as the build leaves them.
+
 `script/android_sign.sh` signs `Android/app-chromium/build/OpenArc.apk` with the release key and writes
 `OpenArc-release.apk` beside it; it checks the certificate and the 16 KB page alignment. Android updates an app only
 from an APK signed with the same key, so everyone outside the build machine gets this file and the key never changes:
