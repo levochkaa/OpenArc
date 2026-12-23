@@ -7,8 +7,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
-import com.levochkaa.openarc.ui.kit.blockTouches
+import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.kit.Curves
 import com.levochkaa.openarc.ui.kit.GlassStyle
 import com.levochkaa.openarc.ui.kit.GlassView
@@ -18,15 +17,16 @@ import com.levochkaa.openarc.ui.kit.WindowEdges
 import com.levochkaa.openarc.ui.kit.WindowView
 import com.levochkaa.openarc.ui.kit.activity
 import com.levochkaa.openarc.ui.kit.animate
+import com.levochkaa.openarc.ui.kit.blockTouches
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.frame
+import com.levochkaa.openarc.ui.kit.hasDarkStatusIcons
 import com.levochkaa.openarc.ui.kit.hideKeyboard
 import com.levochkaa.openarc.ui.kit.rounded
 import com.levochkaa.openarc.ui.kit.symbolButton
 import com.levochkaa.openarc.ui.kit.text
 import com.levochkaa.openarc.ui.kit.window
 import com.levochkaa.openarc.ui.kit.withNight
-import com.levochkaa.openarc.ui.R
 
 /** The full-window reading surface for a page's summary and an answer: a dark blur that comes in over the page. */
 @SuppressLint("ViewConstructor")
@@ -84,9 +84,8 @@ internal abstract class AnswerOverlay(context: Context, title: String) :
     fun show() {
         window.hideKeyboard()
         window.show(this)
-        val bars = statusBar()
-        hadDarkIcons = bars.isAppearanceLightStatusBars
-        bars.isAppearanceLightStatusBars = false
+        hadDarkIcons = context.activity.window.hasDarkStatusIcons
+        context.activity.window.hasDarkStatusIcons = false
         val fading = listOf(heading, closeButton) + appearing
         fading.forEach { it.alpha = 0f }
         post {
@@ -110,7 +109,7 @@ internal abstract class AnswerOverlay(context: Context, title: String) :
         onClosing()
         val from = glass.paneAlpha
         animate(0.32f, onEnd = {
-            statusBar().isAppearanceLightStatusBars = hadDarkIcons
+            context.activity.window.hasDarkStatusIcons = hadDarkIcons
             window.remove(this)
             onClosed()
         }) {
@@ -120,8 +119,6 @@ internal abstract class AnswerOverlay(context: Context, title: String) :
             moveOut(it)
         }
     }
-
-    private fun statusBar() = WindowCompat.getInsetsController(context.activity.window, this)
 
     protected open fun moveIn(share: Float) {}
 

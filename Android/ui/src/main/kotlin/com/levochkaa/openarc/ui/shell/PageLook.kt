@@ -4,9 +4,10 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
 import android.os.SystemClock
-import androidx.core.view.WindowInsetsControllerCompat
 import com.levochkaa.openarc.data.Tab
 import com.levochkaa.openarc.ui.kit.dp
+import com.levochkaa.openarc.ui.kit.hasDarkNavigationIcons
+import com.levochkaa.openarc.ui.kit.hasDarkStatusIcons
 import kotlin.math.roundToInt
 
 /**
@@ -15,7 +16,6 @@ import kotlin.math.roundToInt
  */
 internal class PageLook(private val window: BrowserWindow) {
     private val bar = window.bar
-    private val controller = WindowInsetsControllerCompat(window.activity.window, window.view)
     private val picture = Rect()
     private var settlingId: String? = null
     private var settlingUntil = 0L
@@ -100,9 +100,11 @@ internal class PageLook(private val window: BrowserWindow) {
             BrowserWindow.Mode.SEARCH -> !window.panels.keepsPage || isStatusDark(tab)
             else -> window.swipes.isRow || isStatusDark(tab)
         }
-        val isBottomDark = if (window.view.hasOverlays) window.isNight else window.panels.isOpen || bar.isDark
-        controller.isAppearanceLightStatusBars = !isDark
-        controller.isAppearanceLightNavigationBars = !isBottomDark
+        // Search is always dark, the page menu has the bar's color.
+        val isSearching = window.mode == BrowserWindow.Mode.SEARCH && window.panels.isOpen
+        val isBottomDark = if (window.view.hasOverlays) window.isNight else isSearching || bar.isDark
+        window.activity.window.hasDarkStatusIcons = !isDark
+        window.activity.window.hasDarkNavigationIcons = !isBottomDark
     }
 
     private fun isStatusDark(tab: Tab?): Boolean {

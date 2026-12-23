@@ -16,9 +16,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.edit
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsControllerCompat
-import com.levochkaa.openarc.ui.kit.blockTouches
-import com.levochkaa.openarc.ui.kit.centered
+import com.levochkaa.openarc.data.search.AiSearch
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.kit.Haptics
@@ -33,10 +31,14 @@ import com.levochkaa.openarc.ui.kit.WindowView
 import com.levochkaa.openarc.ui.kit.activity
 import com.levochkaa.openarc.ui.kit.animate
 import com.levochkaa.openarc.ui.kit.asButton
+import com.levochkaa.openarc.ui.kit.blockTouches
+import com.levochkaa.openarc.ui.kit.centered
 import com.levochkaa.openarc.ui.kit.column
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.font
 import com.levochkaa.openarc.ui.kit.frame
+import com.levochkaa.openarc.ui.kit.hasDarkNavigationIcons
+import com.levochkaa.openarc.ui.kit.hasDarkStatusIcons
 import com.levochkaa.openarc.ui.kit.hideKeyboard
 import com.levochkaa.openarc.ui.kit.linear
 import com.levochkaa.openarc.ui.kit.padding
@@ -52,7 +54,6 @@ import com.levochkaa.openarc.ui.settings.SearchChoices
 import com.levochkaa.openarc.ui.settings.blockTitle
 import com.levochkaa.openarc.ui.settings.blockingKinds
 import com.levochkaa.openarc.ui.system.DefaultBrowser
-import com.levochkaa.openarc.data.search.AiSearch
 import kotlin.math.min
 
 /** Whether the welcome still has to show: once on the first launch, and again from Settings. */
@@ -161,9 +162,9 @@ private class OnboardingView(
         addView(next, frame())
         val step = steps[index]
         val isBlue = step == Onboarding.Step.WELCOME || step == Onboarding.Step.DONE
-        WindowInsetsControllerCompat(context.activity.window, this).run {
-            isAppearanceLightStatusBars = !isBlue
-            isAppearanceLightNavigationBars = !isBlue
+        context.activity.window.run {
+            hasDarkStatusIcons = !isBlue
+            hasDarkNavigationIcons = !isBlue
         }
         if (previous == null) return
         if (!isAnimated || !Motion.isOn) return removeView(previous)
