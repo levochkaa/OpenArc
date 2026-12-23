@@ -56,7 +56,14 @@ private fun View.glow(size: Float) {
 
 /** A short message in a blue tile above the bar. It pops in, stays a little under three seconds and drops into the bar. */
 @SuppressLint("ViewConstructor")
-internal class ToastView(context: Context, text: String, symbol: String?, action: ToastAction?) : LinearLayout(context) {
+internal class ToastView(
+    context: Context,
+    text: String,
+    symbol: String?,
+    action: ToastAction?,
+    /** Milliseconds it stays for. */
+    stay: Int = if (action == null) 2800 else 4500,
+) : LinearLayout(context) {
     private val share = SpringValue(0f) {
         alpha = it.coerceIn(0f, 1f)
         scaleX = lerp(0.6f, 1f, it)
@@ -77,8 +84,8 @@ internal class ToastView(context: Context, text: String, symbol: String?, action
             this.text = text
             themed { font(17f, 500) }
             setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            maxLines = 3
+            gravity = if (action == null) Gravity.CENTER else Gravity.START
+            maxLines = if (action == null) 3 else 6
             ellipsize = TextUtils.TruncateAt.END
         }, linear(WRAP, WRAP, 1f))
         action?.let {
@@ -99,12 +106,11 @@ internal class ToastView(context: Context, text: String, symbol: String?, action
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
         // A person who needs longer to read or to reach a button sets how much in the system's settings.
         val content = AccessibilityManager.FLAG_CONTENT_TEXT or if (action == null) 0 else AccessibilityManager.FLAG_CONTENT_CONTROLS
-        val stay = context.getSystemService(AccessibilityManager::class.java)
-            .getRecommendedTimeoutMillis(if (action == null) 2800 else 4500, content)
+        val asked = context.getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(stay, content)
         share.snapTo(0f)
         post {
             share.animateTo(1f, Spring(0.3f, 0.25f), threshold = 0.002f)
-            postDelayed(leave, stay.toLong())
+            postDelayed(leave, asked.toLong())
         }
     }
 

@@ -146,8 +146,8 @@ class BrowserWindow(
     /** The same while the person only reads it, with the whole bar under it and no button where a tip would stand. */
     private val tippedTab: Tab?
         get() = frontTab?.takeIf {
-            canAct && !panels.isOpen && !flights.isActive && motion.hidden == 0f && !extensions.storeButton.isVisible &&
-                it.url.startsWith("http", ignoreCase = true)
+            canAct && !panels.isOpen && !flights.isActive && toast?.isAttachedToWindow != true && view.edges.keyboard == 0 &&
+                motion.hidden == 0f && !extensions.storeButton.isVisible && it.url.startsWith("http", ignoreCase = true)
         }
 
     /** The whole bar's height. */
@@ -408,6 +408,10 @@ class BrowserWindow(
     }
 
     private fun updateStage(state: WorkspaceState, tab: Tab?) {
+        if (passwordToast != null && tab?.url != passwordPage) {
+            passwordToast?.hide()
+            passwordToast = null
+        }
         val error = tab?.page?.error
         val isBlank = tab == null || tab.isBlank
         val home = state.isReady && error == null && isBlank
@@ -889,9 +893,10 @@ class BrowserWindow(
 
     private var toast: ToastView? = null
 
-    override fun toast(text: String, symbol: String?, action: ToastAction?) {
+    override fun toast(text: String, symbol: String?, action: ToastAction?) = show(ToastView(activity, text, symbol, action))
+
+    private fun show(new: ToastView) {
         toast?.hide()
-        val new = ToastView(activity, text, symbol, action)
         toast = new
         val top = min(panels.top ?: barTop, (view.height - view.edges.keyboard).toFloat())
         val shift = view.edges.columnShift(view.width)
@@ -904,16 +909,24 @@ class BrowserWindow(
         new.translationX = shift
     }
 
+    /** Speaks of the page's own field: it leaves together with the page. */
+    private var passwordToast: ToastView? = null
+    private var passwordPage: String? = null
     private val passwordHints = PasswordHintRules(services.settings.preferences)
 
     /** Nothing keeps the password about to be typed: says so once the keyboard is up, with the way to the system's choice. */
     private fun offerPasswordManager() {
         if (!PasswordManager.isAvailable(activity) || PasswordManager.isOn(activity)) return
         val pageId = tab?.pageId
+        val url = tab?.url
         view.postDelayed({
             if (mode != Mode.BROWSING || !canAct || tab?.pageId != pageId || !passwordHints.claim()) return@postDelayed
             val turnOn = ToastAction(activity.getString(R.string.oa_browser_boost_turn_on)) { PasswordManager.choose(activity) }
-            toast(activity.getString(R.string.oa_turn_on_a_password_manager_to_save_your_passwords), "lock.fill", turnOn)
+            // Long enough to finish typing and still find the button.
+            val text = activity.getString(R.string.oa_turn_on_a_password_manager_to_save_your_passwords)
+            show(ToastView(activity, text, "lock.fill", turnOn, stay = 12_000))
+            passwordToast = toast
+            passwordPage = url
         }, 600)
     }
 
