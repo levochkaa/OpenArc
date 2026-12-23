@@ -1,0 +1,23 @@
+Clip one line of text cut short with an ellipsis only at its sides. A line box shorter than the font's line took the tails off letters such as g and y, and more off Arabic, Thai and Tamil ones, most of all with the fonts of Windows and Linux.
+
+diff --git a/gpui/src/style.rs b/gpui/src/style.rs
+index 60fca5db2..76ccc2b56 100644
+--- a/gpui/src/style.rs
++++ b/gpui/src/style.rs
+@@ -651,6 +651,16 @@ impl Style {
+                     max.y -= self.border_widths.bottom.to_pixels(rem_size);
+                 }
+ 
++                // One line of text cut short with an ellipsis is clipped at its sides: a line box shorter
++                // than the font's line would take the tails off its letters.
++                if self.text.white_space == Some(WhiteSpace::Nowrap)
++                    && self.text.text_overflow.is_some()
++                {
++                    let height = max.y - min.y;
++                    min.y -= height;
++                    max.y += height;
++                }
++
+                 let bounds = match (
+                     self.overflow.x == Overflow::Visible,
+                     self.overflow.y == Overflow::Visible,

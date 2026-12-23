@@ -651,6 +651,16 @@ impl Style {
                     max.y -= self.border_widths.bottom.to_pixels(rem_size);
                 }
 
+                // One line of text cut short with an ellipsis is clipped at its sides: a line box shorter
+                // than the font's line would take the tails off its letters.
+                if self.text.white_space == Some(WhiteSpace::Nowrap)
+                    && self.text.text_overflow.is_some()
+                {
+                    let height = max.y - min.y;
+                    min.y -= height;
+                    max.y += height;
+                }
+
                 let bounds = match (
                     self.overflow.x == Overflow::Visible,
                     self.overflow.y == Overflow::Visible,

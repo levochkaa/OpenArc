@@ -2027,6 +2027,23 @@ fn fill_recent_pages(
     rows
 }
 
+/// ThirdParty/gpui/patches/0075: a label's box may be shorter than its font's line, as the "Switch to Tab" label's is.
+#[test]
+fn one_line_of_text_is_clipped_only_at_its_sides() {
+    use gpui::{Bounds, Refineable as _, Styled as _, div, point, px, size};
+    let bounds = Bounds::new(point(px(10.), px(20.)), size(px(100.), px(18.)));
+    let mask = |mut element: gpui::Div| {
+        let mut style = gpui::Style::default();
+        style.refine(element.style());
+        style.overflow_mask(bounds, px(16.)).unwrap().bounds
+    };
+    let line = mask(div().truncate());
+    assert_eq!((line.left(), line.right()), (px(10.), px(110.)));
+    assert_eq!((line.top(), line.bottom()), (px(2.), px(56.)));
+    assert_eq!(mask(div().overflow_hidden()), bounds);
+    assert_eq!(mask(div().overflow_hidden().line_clamp(3).text_ellipsis()), bounds);
+}
+
 #[test]
 fn centered_panel_keeps_its_optical_offset_and_short_window_clearance() {
     assert_eq!(top_inset(px(1410.)), px(536.5));
