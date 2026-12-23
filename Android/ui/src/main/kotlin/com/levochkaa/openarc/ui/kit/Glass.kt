@@ -30,7 +30,7 @@ data class GlassStyle(
     val tint: Int,
     /** The tint at the bottom edge, when it thins out toward it. */
     val bottomTint: Int = tint,
-    /** Stands in for the glass where nothing is blurred: opaque or nearly. */
+    /** Stands in for the glass where nothing is blurred: opaque, or texts behind show as ghosts. */
     val solid: Int,
     val blur: Float = 24f,
     /** The blur under [lens]: weak, for a bent edge only shows with shapes left to bend. */
@@ -44,17 +44,17 @@ data class GlassStyle(
 ) {
     companion object {
         /** The bottom bar over a light and a dark page. */
-        val barLight = GlassStyle(0x99F8F8F8.toInt(), 0x66F8F8F8, solid = 0xF2F6F6F6.toInt(), blur = 20f)
-        val barDark = GlassStyle(0x99161616.toInt(), solid = 0xF21C1C1E.toInt(), blur = 20f)
+        val barLight = GlassStyle(0x99F8F8F8.toInt(), 0x66F8F8F8, solid = 0xFFF6F6F6.toInt(), blur = 20f)
+        val barDark = GlassStyle(0x99161616.toInt(), solid = 0xFF1C1C1E.toInt(), blur = 20f)
 
         /** Search, the page menu and what else rises out of the bar: always dark. */
-        val panel = GlassStyle(0x8C101012.toInt(), solid = 0xF51C1C1E.toInt(), blur = 32f)
+        val panel = GlassStyle(0x8C101012.toInt(), solid = 0xFF1C1C1E.toInt(), blur = 32f)
 
         /** Floating controls. */
         val floatingLight =
-            GlassStyle(0xB8FAFAFA.toInt(), solid = 0xFAF8F8F8.toInt(), saturation = 2.4f, lens = 12f, edge = 0xE6FFFFFF.toInt())
+            GlassStyle(0xB8FAFAFA.toInt(), solid = 0xFFF8F8F8.toInt(), saturation = 2.4f, lens = 12f, edge = 0xE6FFFFFF.toInt())
         val floatingDark =
-            GlassStyle(0xB8262628.toInt(), solid = 0xFA2C2C2E.toInt(), saturation = 2.4f, lens = 12f, edge = 0x5CFFFFFF)
+            GlassStyle(0xB8262628.toInt(), solid = 0xFF2C2C2E.toInt(), saturation = 2.4f, lens = 12f, edge = 0x5CFFFFFF)
 
         fun floating(isDark: Boolean) = if (isDark) floatingDark else floatingLight
 
