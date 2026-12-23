@@ -305,6 +305,25 @@ class AccountStoreTest {
     }
 
     @Test(timeout = TIMEOUT)
+    fun `a profile that opens late still syncs`() {
+        signIn()
+        var opens = 0
+        account = AccountStore(
+            context = ApplicationProvider.getApplicationContext<Context>(),
+            secrets = secrets,
+            openProfile = { if (opens++ == 0) error("full") else profile },
+            packagedServer = server.url,
+            scope = main,
+        )
+        wait { account.start() }
+        assertFalse(account.state.value.isSignedIn)
+        assertNotNull(account.state.value.error)
+        account.setActive(true)
+        waitUntil { account.state.value.email == TestServer.EMAIL }
+        assertNull(account.state.value.error)
+    }
+
+    @Test(timeout = TIMEOUT)
     fun `only HTTPS or this device is a server`() {
         for (address in listOf("", "example.com", "http://example.com", "https://example.com/api", "https://a@b.com")) {
             assertFalse(address, account.setServer(address))

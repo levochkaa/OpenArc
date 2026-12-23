@@ -287,6 +287,8 @@ class ServerClient(
         val JSON = "application/json".toMediaType()
         val answers = Json { ignoreUnknownKeys = true }
         val http = OkHttpClient.Builder()
+            // A redirect to plain HTTP would carry the tokens along.
+            .followSslRedirects(false)
             .readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .writeTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .build()

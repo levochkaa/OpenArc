@@ -79,7 +79,7 @@ class AccountStore(
     private var failedPhase: CoreSyncPhase? = null
     private var isRefused = false
 
-    /** Signs in with the saved session. Call once, when the process starts. */
+    /** Signs in with the saved session, when the process starts and again while the profile does not open. */
     suspend fun start() {
         try {
             profile = openProfile()
@@ -104,6 +104,8 @@ class AccountStore(
     fun setActive(isActive: Boolean) {
         this.isActive = isActive
         server?.sync?.setActive(isActive)
+        // The profile did not open as the process started; a window may have opened it since.
+        if (isActive && started.isCompleted && !::profile.isInitialized) scope.launch { start() }
     }
 
     fun networkIsBack() {
@@ -360,6 +362,7 @@ class AccountStore(
     override fun retrySync() {
         scope.launch {
             started.await()
+            if (!::profile.isInitialized) return@launch start()
             val sync = server?.sync ?: return@launch
             if (profile.hasUncommittedWrites && !profile.retryPersistence()) return@launch
             clearError()
