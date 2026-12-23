@@ -1,9 +1,9 @@
 cask "openarc" do
   arch arm: "arm64", intel: "x64"
 
-  version "0.6.0,40"
-  sha256 arm:   "7fc972e3820913ea4ca52525e95e20027e417c75d1a57e5696589843b60d7346",
-         intel: "f22fb7ffd56c0c5f880440aeddaf2eae9f53d3131ca546195d0d0109e94f6134"
+  version "0.6.1,41"
+  sha256 arm:   "2c0ba568e535039c5ae96554d4b2b75a7724419d13d76728df7df041ee28588e",
+         intel: "7d6d170ec84380e3589b3aefaf37b0235523e5a27481a7607052e0c20cbc3747"
 
   url "https://github.com/levochkaa/OpenArc/releases/download/v#{version.csv.first}-#{version.csv.second}/OpenArc-Chrome-#{version.csv.first}-#{version.csv.second}-#{arch}.dmg"
   name "OpenArc"
