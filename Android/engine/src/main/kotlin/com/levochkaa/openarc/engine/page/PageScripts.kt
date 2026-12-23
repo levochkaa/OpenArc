@@ -53,6 +53,39 @@ class PageScripts(private val reportsColors: Boolean = true, private val read: (
       return null;
     }
   }
+  /// Whether the engine darkens this page's light colors itself; computed styles still have the light ones.
+  function isDarkened() {
+    const root = document.documentElement;
+    const scheme = getComputedStyle(root).colorScheme;
+    if (!matchMedia("(prefers-color-scheme: dark)").matches || /dark|only/.test(scheme)) return false;
+    const element = document.createElement("div");
+    element.style.cssText = "display: none; color-scheme: light; background-color: canvas";
+    root.append(element);
+    const color = getComputedStyle(element).backgroundColor;
+    element.remove();
+    return color !== "rgb(255, 255, 255)";
+  }
+  /// A background as the engine darkens it: lightness turned over in Lab, near-black grays at 18.
+  function darkened(color) {
+    if (!color || (color[0] * 299 + color[1] * 587 + color[2] * 114) / 1000 <= 205) return color;
+    const [r, g, b] = color.map((c) => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    const root = (t) => t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116;
+    const x = root((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505);
+    const y = root(0.2126 * r + 0.7152 * g + 0.0722 * b);
+    const z = root((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089);
+    const lightness = Math.min(110 - (116 * y - 16), 100);
+    const flipped = (lightness + 16) / 116;
+    const cube = (t) => t > 6 / 29 ? t ** 3 : (116 * t - 16) * 27 / 24389;
+    const [X, Y, Z] = [cube(flipped + x - y) * 0.9505, cube(flipped), cube(flipped + z - y) * 1.089];
+    const dark = [
+      3.2406 * X - 1.5372 * Y - 0.4986 * Z, -0.9689 * X + 1.8758 * Y + 0.0415 * Z, 0.0557 * X - 0.204 * Y + 1.057 * Z,
+    ].map((c) => {
+      const value = c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
+      return Math.round(Math.min(Math.max(value, 0), 1) * 255);
+    });
+    const isGray = Math.max(...dark) - Math.min(...dark) <= 1;
+    return isGray && dark[0] < 32 && dark[0] > 18 ? [18, 18, 18] : dark;
+  }
   function themeColor() {
     for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
       if (meta.media && !matchMedia(meta.media).matches) continue;
@@ -75,6 +108,7 @@ class PageScripts(private val reportsColors: Boolean = true, private val read: (
   function send() {
     timer = 0;
     const colors = { themeColor: themeColor(), backgroundColor: background() };
+    if (isDarkened()) for (const name in colors) colors[name] = darkened(colors[name]);
     const key = JSON.stringify(colors);
     if (key !== last) post(colors);
     last = key;
