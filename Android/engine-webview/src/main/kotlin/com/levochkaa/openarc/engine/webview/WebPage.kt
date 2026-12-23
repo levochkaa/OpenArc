@@ -51,7 +51,7 @@ internal class WebPage(
     title: String = "",
     private var savedState: ByteArray? = null,
 ) : PageWebView.Events {
-    var state = PageState(url, title)
+    var state = PageState(url, title = title)
         private set
     var webView: PageWebView? = null
         private set

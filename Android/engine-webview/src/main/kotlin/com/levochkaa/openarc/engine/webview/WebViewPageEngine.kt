@@ -63,7 +63,7 @@ internal class WebViewPageEngine(val engine: WebViewEngine, val activity: Activi
 
             override fun isSelected(pageId: String) = selected?.id == pageId
 
-            override fun load(id: String, url: String) = this@WebViewPageEngine.load(id, url)
+            override fun follow(id: String, url: String) = load(id, url)
         },
     )
 
