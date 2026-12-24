@@ -56,7 +56,8 @@ script/smoke_test.sh .build/xcode/Build/Products/Debug/OpenArc.app            # 
 script/gpui_shell/parity.py prepare .build/xcode/Build/Products/Debug/OpenArc.app
 script/gpui_shell/parity.py run                              # background tier: AX presses, posted keys
 OPENARC_PARITY_ALLOW_FRONT=1 script/gpui_shell/parity.py run --pointer   # real pointer; only on a free Mac
-script/gpui_shell/parity.py run tab-row-press close-button-press         # named steps
+script/gpui_shell/parity.py run tab-row-press close-button-press         # named steps, after the ones they need
+script/gpui_shell/parity.py run --area tabs,settings         # the steps of what a change touched
 ```
 
 The smoke test runs in the background ([smoke-test.md](smoke-test.md)). The scenario run writes a report with each
@@ -70,6 +71,8 @@ thing to these journeys on the Mac.
 script/gpui_shell.sh windows-build
 script/gpui_shell/windows_check.py                           # the scenario of script/gpui_shell/checks.py
 script/gpui_shell/windows_check.py person-sidebar-button-hides person-hover person-hover-leaves-to-page
+script/gpui_shell/windows_check.py --area=tabs,settings      # the steps of what a change touched
+script/gpui_shell/windows_check.py --ladybird                # with Ladybird's steps, which a run leaves out
 script/gpui_shell/windows_check.py --engine=webkit
 ```
 
@@ -82,7 +85,7 @@ Most steps press through the control file. The `person-…` steps move the syste
 
 ```sh
 script/gpui_shell.sh linux-build
-script/gpui_shell/linux_check.py                             # the same scenario, input through xdotool
+script/gpui_shell/linux_check.py                             # the same scenario and flags, input through xdotool
 script/gpui_shell.sh linux-run -- --wslg                     # a real window, for a journey played by hand
 ```
 

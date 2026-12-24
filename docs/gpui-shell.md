@@ -449,9 +449,9 @@ so `windows-build` only compiles it; `windows-package` lays it out for a release
 same bytecode on both. Ladybird is built for x64 only: the arm64 layout has no `ladybird\`, so Settings offers no
 Ladybird there.
 
-`script/gpui_shell/windows_check.py` plays the scenario of `checks.py` there (60 steps, the parity scenario's and the
-Chrome engine's; [gpui-parity.md](gpui-parity.md)), from `parity.py prepare`'s fixture, with the pages served from
-the Linux build host over the shared loopback (`networkingMode=mirrored`), its own data and download folders under
+`script/gpui_shell/windows_check.py` plays the scenario of `checks.py` there (the parity scenario's steps and the
+Chrome engine's; named steps or `--area=` for a short run, [gpui-parity.md](gpui-parity.md)), from
+`parity.py prepare`'s fixture, with the pages served from the Linux build host over the shared loopback (`networkingMode=mirrored`), its own data and download folders under
 `C:\Users\lev\OpenArcGPUI` and its own sign-ins (`--runtime-suffix=parity-check`, taken out of the credential
 store at the end); `linux_check.py` plays the same on Linux.
 
@@ -469,7 +469,11 @@ or the Alt press the shell itself sends to bring a window of its own forward (`a
 Windows of the desktop session are out of reach from SSH (session 0), so `windows_check.ps1` runs itself as a
 scheduled task in the user's session (`schtasks /IT`), under a headless console host (`conhost --headless`), so no
 console window comes up on the user's desktop or takes its focus. Such a task runs only while someone is signed in
-to the desktop: after a restart, at the sign-in screen, `start` says so instead of starting the shell. Its input is posted to the shell's windows: clicks and text
+to the desktop: after a restart, at the sign-in screen, `start` says so instead of starting the shell. A run starts one
+such task at its beginning (`helper`, `serve`), which answers on the laptop's loopback for the whole run, over one
+connection the SSH server forwards (`ssh -W`), to whoever knows the token it was started with; without it each action
+takes a connection, a task and a PowerShell of its own, some seconds. Actions that own a window or switch the keyboard's
+input method (`drag-in`, `emoji`, `ime-*`) still start their own. Its input is posted to the shell's windows: clicks and text
 work, and a shortcut holds Ctrl down in the shell's thread's keyboard state while its keys are handled. The wheel
 (`wheel`) does not scroll a page there: Chromium sends a wheel message on to the window under its screen point,
 and the shell's window is behind the user's windows. The profile is

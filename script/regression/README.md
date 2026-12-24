@@ -65,7 +65,9 @@ The convention for new steps:
    an accessibility press does not count for a `real-pointer` journey: such a step goes to `exercised_by`.
 3. The change that adds the step adds its name to the journey's `automated_by` for each platform the script plays
    on, and moves that platform's `status` to `covered`, or to `partly` while lines of `expect` stay unasserted.
-4. A test in a file (Swift Testing, a Rust `#[test]`) keeps its own name; the plan lists the file's path.
+4. A new step goes into its scene, with the areas it belongs to: `script/gpui_shell/scenes.py` for `parity.py`,
+   `desktop_scenes.py` for `checks.py`. That is how a short run finds the steps it needs.
+5. A test in a file (Swift Testing, a Rust `#[test]`) keeps its own name; the plan lists the file's path.
 
 ## A journey as a `.ui` file
 

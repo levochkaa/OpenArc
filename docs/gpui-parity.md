@@ -16,10 +16,43 @@ Linux. Record unsupported cases and missing hardware separately from passing che
 
 ```sh
 script/gpui_shell/parity.py prepare .build/xcode/Build/Products/Debug/OpenArc.app   # copies and profile fixture
-script/gpui_shell/parity.py run                       # every step; or name steps: run sidebar-hide next-space
-script/gpui_shell/parity.py run --accept              # the same, and keep this run as the reference
+script/gpui_shell/parity.py run                       # every step, in several lanes at once
+script/gpui_shell/parity.py run sidebar-hide next-space   # these steps, after the ones they need
+script/gpui_shell/parity.py run --area tabs,settings  # these areas' steps (--list prints them and plays nothing)
+script/gpui_shell/parity.py run --accept              # keep this run as the reference
+script/gpui_shell/parity.py slowest 20                # where the last report's slowest steps spent their time
 script/gpui_shell/parity.py stop
 ```
+
+**A full run and a short one.** While working on a change, play the steps of what it touches; a full run belongs
+before a release and after a change that reaches everything. The scenario is divided into scenes
+(`script/gpui_shell/scenes.py`, `desktop_scenes.py` for Windows and Linux): a run of consecutive steps that starts
+from the fixture or from the scenes it names, with the areas it belongs to. Named steps and `--area` bring in the
+rest of what they need up to the last one asked for, so a step on its own finds the state it finds in a full run. A new
+step goes into the scene it continues, or into one of its own; `test_scenes.py` fails when a step is in none or a scene
+names what is gone.
+
+**Lanes.** A full run on the Mac plays the scenes that do not depend on each other side by side, in five copies of
+the app (`--lanes`), each with its own bundle id, profile, pasteboard, pages, sockets and display. A lane takes the
+next scenes whenever it is free, the longest first, so all end within a minute or two of each other. A run of up to 40
+steps takes one lane. The report is one, in the scenario's order. Input goes to a process and captures read a window,
+so the lanes do not get in each other's way. `--skip sync,share` leaves steps out by name, for a host that is
+away, and the report says so.
+
+**Stillness and pictures.** `parity/still.swift` runs for the whole run and reads a window's pixels, and those of the
+windows attached to it, from the window server, in some 50 ms a picture. A step's picture waits until those stay the
+same for 0.75 s. The picture is what `screencapture -o -l` writes, pixel for pixel; one with a popover, whose
+material only the system can draw over what is behind it, comes from ScreenCaptureKit. `screencapture` itself takes a
+second and more on a busy Mac and refuses when several lanes ask at once. Before that wait a step still pauses for its
+`settle`, up to when what it shows late would have come: a picture alone does not say that nothing more follows.
+
+**The person's menu bar.** While the person works in full screen and points at the top edge, macOS slides the windows
+of every display down by the menu bar's height, the lanes' too. A window no one sees on each lane's display
+(`Beacon` in `still.swift`) tells: pictures, places and clicks wait until the screens are back, and a step that failed
+while they slid plays again at the end, marked `played_again`.
+
+`results.json` has each step's seconds and the phases they went to: `wait` (the step's pause and conditions), `still`,
+`capture`, `helper` (accessibility, keys), `comparing`. The run ends with a line of its total and median.
 
 For Release timing, pass `--bundled-shell` to both commands. This keeps the library that shipped with the app
 in the isolated, re-signed copy. The run checks it against the prepared binaries and saves SHA-256 hashes of
@@ -132,9 +165,11 @@ making its next window key as a window closes. The copies never touch the person
 `pasteboardWithName:` with the general name, as the engine's clipboard does) and gets a pasteboard of its own,
 `com.levochkaa.OpenArc.parity.<suffix>` (the runtime suffix, else the web app bundle's name), the find text one with
 `.find` after it. The run reads and clears that one (`parity/pasteboard.swift`, `Copy.pasteboard`) and only counts the
-person's: after each step it compares the general pasteboard's change count with the one before; a step that moved
-it fails with `clipboard_problem`, and unless someone used the Mac meanwhile (whose copy it may have been) the run
-stops there. Each step also reports what the copies' `--parity-background` stopped
+person's: after each step it compares the general pasteboard's change count with the one before. A change with
+no key or click of the person's in the 3 s before it puts the step under suspicion, and a second one stops every lane. The steps under suspicion then
+play again: one that changes the clipboard each time fails with `clipboard_problem`, and what was left stays unplayed,
+as a failure; if none does, someone else copied and the rest plays. Each step also reports what the copies'
+`--parity-background` stopped
 (`parity-background:` lines in their logs). Steps that opened Settings, About or the Task Manager run again, and
 cua-driver's background click is allowed there; window close buttons (`browser.window.control.0`, of the window by its
 number, as two windows can share a corner) and Settings' panes are pressed over accessibility (`ax closewindow`,
@@ -186,6 +221,15 @@ The whole scenario runs after each change to shared code, so a fix in one place 
   after its pause, until the picture stays the same for 0.75 s (at most 4 s more), which also waits out the
   search engine's suggestions arriving over the network. Steps that record motion are timed from each window's own
   first moving frame. `--mac-free` runs the pointer steps while the owner is away.
+- Windows and Linux: a step ends as soon as the window shows what it wants, not after a fixed wait. The state is read
+  every 50 ms for up to 10 s. When it is still the one from before the action, it counts only after 0.8 s without a
+  change, so a step whose wanted state was already there cannot pass before its action arrived. It has to hold
+  through the picture too, and a step that fails keeps a picture of what it failed on. One helper on the host stays for
+  the whole run (`host_shell.py` on Linux, `windows_check.ps1 serve` in the laptop's desktop session): it runs the
+  commands, watches the screen and keeps the pictures, which come over in one transfer at the end, each checked
+  against its SHA-256. `linux_check.py STEP...`, `--area=tabs,settings` and `--slowest=20` work as on the Mac.
+  Ladybird's steps are left out unless named, asked for with `--ladybird` or by their area; the summary counts them
+  apart from the steps that passed.
 - Linux: `script/gpui_shell/linux_check.py` plays the scenario's steps on the Linux build host (Xvfb, the Chrome
   engine, `parity.py`'s fixture and pages): presses through the shell's control file (`OPENARC_SHELL_CONTROL`,
   `ui/window/control.rs`, as no accessibility API reaches the shell from a script there), which click the control in
