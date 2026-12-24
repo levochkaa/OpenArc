@@ -3973,7 +3973,12 @@ impl BrowserWindow {
                 this.confirm_with_instant_links(suggestion.clone(), window, cx)
             }
             CommandBarEvent::Dismissed if this.new_tab_closes_bar() => {}
-            CommandBarEvent::Dismissed => this.dismiss_command_bar(window, cx),
+            CommandBarEvent::Dismissed => {
+                if bar.read(cx).left && this.opens_new_tab() {
+                    this.note_new_tab_left();
+                }
+                this.dismiss_command_bar(window, cx);
+            }
         });
         // Mouse down on an address can focus the window root before the click opens the field.
         // Dismissing that field should send keys back to the shown pane. A shortcut still
@@ -4155,7 +4160,7 @@ impl BrowserWindow {
                 // (an app in the background cannot take the front) stays until it is used or dismissed.
                 root.update(cx, |_, cx| {
                     let was_active = std::cell::Cell::new(false);
-                    cx.observe_window_activation(popup, move |_, popup, cx| {
+                    cx.observe_window_activation(popup, move |bar: &mut CommandBar, popup, cx| {
                         if popup.is_window_active() {
                             was_active.set(true);
                         } else if was_active.get() {
@@ -4163,7 +4168,7 @@ impl BrowserWindow {
                             if openarc_native::is_active_popup(crate::platform::native_window(popup) as usize) {
                                 return;
                             }
-                            cx.emit(CommandBarEvent::Dismissed);
+                            bar.leave(cx);
                         }
                     })
                     .detach();
@@ -4173,6 +4178,14 @@ impl BrowserWindow {
             .map_err(|error| log::error!("cannot open the command bar: {error:#}"))
             .ok()?;
         Some(popup)
+    }
+
+    /// What a click in this window does first where the command bar has a window of its own: it takes the keyboard
+    /// from it. For a click given inside the app, which moves no keyboard.
+    pub(crate) fn leave_command_bar_popup(&self, cx: &mut Context<Self>) {
+        if let Some(open) = self.command_bar.as_ref().filter(|open| open.popup.is_some()) {
+            open.bar.update(cx, |bar, cx| bar.leave(cx));
+        }
     }
 
     /// Fits the pop-up window to the command bar's suggestions.

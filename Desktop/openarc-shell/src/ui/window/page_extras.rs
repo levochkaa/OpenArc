@@ -5,7 +5,10 @@
 //! them; on Windows and Linux the shell draws them (`ui::page_sheets`).
 
 use super::boosts::BoostsHost as _;
-use std::{cell::RefCell, time::Duration};
+use std::{
+    cell::RefCell,
+    time::{Duration, Instant},
+};
 
 use gpui::{Context, Entity, Task, Window, actions};
 
@@ -27,6 +30,8 @@ pub struct ReopenClosedTab(pub String);
 const RECENTLY_CLOSED: usize = 12;
 /// How long a press on New Tab is held to list the closed tabs.
 const NEW_TAB_HOLD: Duration = Duration::from_millis(500);
+/// How long after the command bar's own window lost the keyboard a press on New Tab still counts as what took it.
+const NEW_TAB_LEFT: Duration = Duration::from_millis(300);
 /// Fetched answers wait for typing to pause this long.
 const ANSWER_DEBOUNCE: Duration = Duration::from_millis(250);
 /// How often due watches are looked for.
@@ -52,6 +57,8 @@ pub(super) struct PageExtrasState {
     new_tab_held: bool,
     /// New Tab is held down while its own command bar is open: the release closes the bar, not the press.
     new_tab_closes: bool,
+    /// When New Tab's command bar last closed because its own window lost the keyboard.
+    new_tab_left: Option<Instant>,
     /// Where a press on the address row began, until it moves far enough to drag the page's link.
     link_drag: Option<gpui::Point<gpui::Pixels>>,
 }
@@ -339,6 +346,11 @@ impl BrowserWindow {
             self.page_extras.new_tab_closes = true;
             return;
         }
+        // The press took the keyboard from the bar's window, which closed it: the click must not open it again.
+        if self.page_extras.new_tab_left.take().is_some_and(|left| left.elapsed() < NEW_TAB_LEFT) {
+            self.page_extras.new_tab_held = true;
+            return;
+        }
         self.page_extras.new_tab_hold = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(NEW_TAB_HOLD).await;
             this.update_in(cx, |this, window, cx| {
@@ -362,7 +374,11 @@ impl BrowserWindow {
         self.page_extras.new_tab_closes
     }
 
-    /// Whether the click that ends a press on New Tab was a long press, which showed the menu instead.
+    pub(super) fn note_new_tab_left(&mut self) {
+        self.page_extras.new_tab_left = Some(Instant::now());
+    }
+
+    /// Whether the press on New Tab already did its work: a long one showed the menu, or it closed the command bar.
     pub(super) fn take_new_tab_long_press(&mut self) -> bool {
         std::mem::take(&mut self.page_extras.new_tab_held)
     }

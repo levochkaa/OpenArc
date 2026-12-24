@@ -268,6 +268,8 @@ pub struct CommandBar {
     /// Whether that window is clear around the panel, which then draws its own corners and border: Windows rounds a
     /// window's corners less than the panel's.
     pub clear_popup: bool,
+    /// Whether its pop-up window lost the keyboard, which dismisses it.
+    pub left: bool,
     #[cfg(target_os = "linux")]
     clipped_size: Option<(gpui::Size<Pixels>, f32)>,
     /// The standalone launcher and small window search have an explicit close button.
@@ -479,6 +481,7 @@ impl CommandBar {
             selected: 0,
             width: theme::COMMAND_BAR_WIDTH,
             in_popup: false,
+            left: false,
             clear_popup: false,
             #[cfg(target_os = "linux")]
             clipped_size: None,
@@ -794,6 +797,12 @@ impl CommandBar {
     }
 
     /// The panel's height for its suggestions, which a pop-up window takes.
+    /// The person left its pop-up window for another, as with a click there.
+    pub fn leave(&mut self, cx: &mut Context<Self>) {
+        self.left = true;
+        cx.emit(CommandBarEvent::Dismissed);
+    }
+
     /// The clear room its own pop-up window keeps around the panel, where the panel's shadow falls: the system draws
     /// no shadow for a window that is clear around a card (Windows).
     pub fn popup_margin(&self) -> gpui::Edges<Pixels> {
