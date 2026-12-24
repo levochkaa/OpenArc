@@ -15,6 +15,8 @@ import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.ShellScreen
 import com.levochkaa.openarc.ui.ai.AiProvidersScreen
 import com.levochkaa.openarc.ui.ai.WhisperKeyScreen
+import com.levochkaa.openarc.ui.kit.Alert
+import com.levochkaa.openarc.ui.kit.AlertAction
 import com.levochkaa.openarc.ui.kit.ListBuilder
 import com.levochkaa.openarc.ui.kit.ListRow
 import com.levochkaa.openarc.ui.kit.MenuItem
@@ -50,6 +52,7 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
     private val workspace = shell.workspace
     private val updates = shell.services.updates
     private val palette get() = Palette.of(context)
+    private var isCheckingUpdates = false
 
     override val title get() = context.getString(R.string.oa_settings)
 
@@ -215,7 +218,8 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
     }
 
     private fun MutableList<ListRow>.about() {
-        updates.available.value?.let { update ->
+        val update = updates.available.value
+        if (update != null) {
             val version = context.getString(R.string.oa_version_arg, "${update.version} (${update.build})")
             val state = updates.install.entries.value.firstOrNull()?.let { DownloadToasts.subtitle(context, it) }
             add(
@@ -225,6 +229,9 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
                     symbol = "arrow.down.circle.fill", tile = palette.blue,
                 ) { updates.install.proceed() },
             )
+        } else if (updates.isEnabled) {
+            val title = if (isCheckingUpdates) R.string.oa_checking_for_updates else R.string.oa_check_for_updates
+            act("update", title, "arrow.triangle.2.circlepath", palette.blue) { checkUpdates() }
         }
         act("releases", R.string.oa_release_notes, "newspaper.fill", palette.gray) { shell.open(Support.RELEASES) }
         act("rate", R.string.oa_rate_openarc, "star.fill", palette.gray) {
@@ -235,6 +242,26 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
         act("policy", R.string.oa_privacy_policy, "hand.raised.fill", palette.gray) { shell.open(Support.PRIVACY_POLICY) }
         act("terms", R.string.oa_terms_of_use, "doc.plaintext.fill", palette.gray) { shell.open(Support.TERMS) }
         page("licenses", R.string.oa_open_source_licenses, "doc.text.fill", palette.gray) { push(LicensesScreen(context, shell)) }
+    }
+
+    /** A newer version takes the row's place, so only its absence needs words. */
+    private fun checkUpdates() {
+        if (isCheckingUpdates) return
+        isCheckingUpdates = true
+        reload()
+        updates.checkNow { didAnswer ->
+            isCheckingUpdates = false
+            reload()
+            // The person may have left meanwhile.
+            if (updates.available.value != null || !view.isAttachedToWindow) return@checkNow
+            val app = context.packageManager.getPackageInfo(context.packageName, 0)
+            Alert(
+                context,
+                context.getString(if (didAnswer) R.string.oa_browser_updates_up_to_date_title else R.string.oa_browser_updates_unavailable),
+                if (didAnswer) context.getString(R.string.oa_browser_updates_up_to_date_message, app.versionName, app.longVersionCode.toString()) else null,
+                actions = listOf(AlertAction(context.getString(R.string.oa_ok), AlertAction.Role.CANCEL)),
+            ).show()
+        }
     }
 
     private fun MutableList<ListRow>.page(id: String, title: Int, symbol: String, tile: Int, value: String? = null, open: () -> Unit) {

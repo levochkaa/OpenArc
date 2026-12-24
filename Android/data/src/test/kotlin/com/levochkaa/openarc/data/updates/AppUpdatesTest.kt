@@ -6,12 +6,15 @@ import android.os.Build
 import android.os.Bundle
 import androidx.test.core.app.ApplicationProvider
 import com.levochkaa.openarc.data.Settings
+import com.levochkaa.openarc.data.account.AccountStore
 import com.levochkaa.openarc.data.system.GOOGLE_PLAY
 import com.levochkaa.openarc.data.system.debugAddress
 import com.levochkaa.openarc.data.system.isFromGooglePlay
+import com.levochkaa.openarc.data.updates.AppUpdates.Companion.FILES
 import com.levochkaa.openarc.data.updates.AppUpdates.Companion.PERIOD
 import com.levochkaa.openarc.data.updates.AppUpdates.Companion.RETRY
 import com.levochkaa.openarc.data.updates.AppUpdates.Companion.SETTLING
+import com.levochkaa.openarc.data.updates.AppUpdates.Companion.TELLING
 import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
@@ -70,17 +73,16 @@ class AppUpdatesTest {
 
     private fun release(
         tag: String,
-        isPrerelease: Boolean = true,
-        isDraft: Boolean = false,
+        channel: String = "beta",
         asset: String = "OpenArc-Android-${tag.drop(1)}-arm64.apk",
-        apk: String = "${server.url("/")}$asset",
-        size: Long = 213,
-    ) = """{"tag_name":"$tag","draft":$isDraft,"prerelease":$isPrerelease,"assets":[
-        {"name":"notes.txt","browser_download_url":"${server.url("/notes.txt")}","size":1},
-        {"name":"$asset","browser_download_url":"$apk","size":$size}]}"""
+        apk: String = "${server.url("${FILES}7/")}$asset",
+        size: Long? = 213,
+    ) = """{"id":1,"tagName":"$tag","name":"OpenArc","channel":"$channel","notes":"New","assets":[
+        {"id":6,"name":"notes.txt","downloadURL":"${server.url("${FILES}6/notes.txt")}","size":1},
+        {"id":7,"name":"$asset","downloadURL":"$apk","size":$size,"platform":"android","edition":null}]}"""
 
     private fun reply(vararg releases: String, tag: String = "\"one\"") =
-        MockResponse.Builder().addHeader("ETag", tag).body(releases.joinToString(",", "[", "]")).build()
+        MockResponse.Builder().addHeader("ETag", tag).body(releases.joinToString(",", """{"releases":[""", "]}")).build()
 
     private fun status(code: Int) = MockResponse.Builder().code(code).build()
 
@@ -125,56 +127,55 @@ class AppUpdatesTest {
         settle(1)
 
         val request = server.takeRequest()
-        assertEquals("/repos/levochkaa/OpenArc/releases?per_page=20", request.target)
+        assertEquals("/v1/releases?limit=20", request.target)
         assertEquals("OpenArc", request.headers["User-Agent"])
         assertNull(request.headers["Authorization"])
         assertNull(request.headers["If-None-Match"])
         assertEquals(
-            AppUpdate("0.6.3", 50, server.url("/OpenArc-Android-0.6.3-50-arm64.apk").toString(), 213), updates.available.value,
+            AppUpdate("0.6.3", 50, server.url("${FILES}7/OpenArc-Android-0.6.3-50-arm64.apk").toString(), 213), updates.available.value,
         )
     }
 
     @Test(timeout = 20_000)
     fun `a newer stable version comes before a newer pre-release`() {
-        assertEquals("0.6.3 50", choice(release("v0.7.0-60"), release("v0.6.3-50", isPrerelease = false), release("v0.6.2-48", isPrerelease = false)))
-        assertEquals("0.7.0 60", choice(release("v0.7.0-55"), release("v0.7.0-60"), release("v0.6.2-42", isPrerelease = false)))
+        assertEquals("0.6.3 50", choice(release("v0.7.0-60"), release("v0.6.3-50", channel = "stable"), release("v0.6.2-48", channel = "stable")))
+        assertEquals("0.7.0 60", choice(release("v0.7.0-55"), release("v0.7.0-60"), release("v0.6.2-42", channel = "stable")))
         assertNull(choice(release("v0.7.0-60"), installed = 60))
         assertNull(choice())
     }
 
     @Test(timeout = 20_000)
-    fun `a release without this app's APK, a draft and a foreign page do not count`() {
+    fun `a release without this app's APK and a foreign file do not count`() {
         for (release in listOf(
-            release("v0.6.3-50", isDraft = true),
             release("v0.6.3-50", asset = "OpenArc-0.6.3-50-arm64.dmg"),
             release("v0.6.3-50", asset = "OpenArc-Android-0.6.2-42-arm64.apk"),
             release("nightly-50", asset = "OpenArc-Android-0.6.3-50-arm64.apk"),
             release("v0.6.3-99999999999999999999"),
             release("v0.6.3-50", size = 0),
+            release("v0.6.3-50", size = null),
             release("v0.6.3-50", apk = "https://github.com/levochkaa/OpenArc/releases/download/v0.6.3-50/OpenArc-Android-0.6.3-50-arm64.apk"),
             release("v0.6.3-50", apk = "javascript:alert(1)"),
         )) assertNull(release, choice(release))
     }
 
     @Test
-    fun `from GitHub only the project's own files count`() {
+    fun `from the server only its own files count`() {
         val json = Json { ignoreUnknownKeys = true }
         fun choice(apk: String) = AppUpdates.newest(
-            json.decodeFromString("[${release("v0.6.3-50", apk = apk)}]"), 42, AppUpdates.GITHUB_FILES,
+            json.decodeFromString("[${release("v0.6.3-50", apk = apk)}]"), 42, AccountStore.OFFICIAL_SERVER + FILES,
         )?.apk
-        val own = "https://github.com/levochkaa/OpenArc/releases/download/v0.6.3-50/OpenArc-Android-0.6.3-50-arm64.apk"
+        val own = "https://api.openarcbrowser.app/v1/releases/assets/7/OpenArc-Android-0.6.3-50-arm64.apk"
         assertEquals(own, choice(own))
         for (foreign in listOf(
             own.replace("https:", "http:"),
-            own.replace("github.com", "github.com.example.org"),
-            own.replace("github.com", "github.com@example.org"),
-            own.replace("OpenArc/releases", "OpenArcade/releases"),
-            own.replace("download/", "download/../../../other/app/"),
+            own.replace("browser.app", "browser.app.example.org"),
+            own.replace("browser.app", "browser.app@example.org"),
+            own.replace("assets/", "assets/../../../other/"),
         )) assertNull(foreign, choice(foreign))
     }
 
     @Test(timeout = 20_000)
-    fun `it asks once a day, also after a restart, and at once when the clock went back`() {
+    fun `it asks every six hours, also after a restart, and at once when the clock went back`() {
         repeat(4) { server.enqueue(reply()) }
         val updates = updates().launch()
         assertEquals(1, server.requestCount)
@@ -218,7 +219,7 @@ class AppUpdatesTest {
     }
 
     @Test(timeout = 20_000)
-    fun `each version is told of once a day until it is installed`() {
+    fun `it tells once a day until the version is installed, also when a newer one comes the same day`() {
         server.enqueue(reply(release("v0.6.3-50")))
         server.enqueue(reply(release("v0.6.4-55")))
         val updates = updates().launch()
@@ -226,15 +227,53 @@ class AppUpdatesTest {
         assertEquals(50L, updates.claimNews()?.build)
         assertNull(updates.claimNews())
 
+        updates.appear(PERIOD)
+        assertEquals(55L, updates.available.value?.build)
+        assertFalse(updates.hasNews)
         val restarted = updates()
-        assertFalse(restarted.hasNews)
-        assertEquals(50L, restarted.available.value?.build)
-        time += PERIOD - 1
+        time += TELLING - PERIOD - 1
         assertFalse(restarted.hasNews)
         time += 1
+        assertEquals(55L, restarted.claimNews()?.build)
+        time += TELLING
         assertTrue(restarted.hasNews)
-        assertEquals(55L, restarted.launch().claimNews()?.build)
         assertNull(updates(installed = 55).available.value)
+    }
+
+    @Test(timeout = 20_000)
+    fun `asked by the person it looks at once, and no message says today what they saw`() {
+        server.enqueue(reply())
+        server.enqueue(status(503))
+        server.enqueue(reply(release("v0.6.3-50")))
+        val updates = updates().launch()
+        fun ask(): Boolean? {
+            var answer: Boolean? = null
+            updates.checkNow { answer = it }
+            settle()
+            return answer
+        }
+        assertEquals(false, ask())
+        assertNull(updates.available.value)
+        assertEquals(true, ask())
+        assertEquals(50L, updates.available.value?.build)
+        assertEquals(3, server.requestCount)
+        assertFalse(updates.hasNews)
+        time += TELLING
+        assertTrue(updates.hasNews)
+    }
+
+    @Test(timeout = 20_000)
+    fun `the person's question joins a look that already runs`() {
+        server.enqueue(reply(release("v0.6.3-50")))
+        val updates = updates()
+        updates.start()
+        clock.advanceTimeBy(SETTLING.milliseconds)
+        clock.runCurrent()
+        var answers = 0
+        repeat(2) { updates.checkNow { answers++ } }
+        settle()
+        assertEquals(2, answers)
+        assertEquals(1, server.requestCount)
     }
 
     @Test(timeout = 20_000)
