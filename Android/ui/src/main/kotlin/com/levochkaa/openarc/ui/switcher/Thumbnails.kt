@@ -9,8 +9,11 @@ import android.util.LruCache
 import androidx.core.graphics.get
 import com.levochkaa.openarc.data.Tab
 import com.levochkaa.openarc.data.Workspace
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +27,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * The last pictures of tabs for the switcher and the bar's tab stack. Memory holds the recent ones; the cache folder
- * keeps JPEGs, so there are pictures after a relaunch. Main thread only; files are read and written off it.
+ * keeps JPEGs, so there are pictures after a relaunch, and memory keeps those of private tabs. Main thread only; files
+ * are read and written off it.
  */
 class Thumbnails(
     context: Context,
@@ -43,11 +47,11 @@ class Thumbnails(
     private val loading = HashSet<String>()
     private val missing = HashSet<String>()
 
-    /** Pictures that are only in memory. */
-    private val unsaved = HashSet<String>()
+    /** Pictures that must not reach the disk, as JPEGs. */
+    private val unsaved = HashMap<String, ByteArray>()
     private var isPruned = false
 
-    /** Pictures on their way to the disk: until they are there, memory may not lose them. */
+    /** Pictures on their way to the disk or to [unsaved]: until they are there, memory may not lose them. */
     private val writing = HashMap<String, Bitmap>()
 
     /** How wide the pictures from the disk have to be. */
@@ -84,11 +88,15 @@ class Thumbnails(
         bitmap.prepareToDraw()
         memory.put(tabId, bitmap)
         changed.tryEmit(tabId)
-        if (persists) unsaved -= tabId else unsaved += tabId
-        if (!persists) return
+        unsaved -= tabId
         writing[tabId] = bitmap
         scope.launch {
-            withContext(io) { write(tabId, bitmap, version) }
+            if (persists) {
+                withContext(io) { write(tabId, bitmap, version) }
+            } else {
+                val bytes = withContext(io) { ByteArrayOutputStream().also { bitmap.writeJpeg(it) }.toByteArray() }
+                if (isCurrent(tabId, version)) unsaved[tabId] = bytes
+            }
             if (writing[tabId] === bitmap) writing -= tabId
         }
     }
@@ -100,10 +108,16 @@ class Thumbnails(
             remove(fromId)
             return store(toId, picture, persists)
         }
+        val bytes = unsaved.remove(fromId)
         nextVersion(fromId)
         val version = nextVersion(toId)
         missing += fromId
         missing -= toId
+        if (bytes != null) {
+            if (!persists) unsaved[toId] = bytes
+            changed.tryEmit(toId)
+            return
+        }
         loading += toId
         scope.launch {
             withContext(io) { file(fromId).renameTo(file(toId)) }
@@ -135,10 +149,11 @@ class Thumbnails(
 
     /** With the browsing history. */
     fun clear() {
-        val known = synchronized(versions) { versions.keys.toSet() } + memory.snapshot().keys + writing.keys
+        val known = synchronized(versions) { versions.keys.toSet() } + memory.snapshot().keys
         known.forEach { nextVersion(it) }
         memory.evictAll()
         writing.clear()
+        unsaved.clear()
         missing.clear()
         scope.launch {
             withContext(io) { folder.deleteRecursively() }
@@ -146,11 +161,8 @@ class Thumbnails(
         }
     }
 
-    /** The window is not on screen. Private tabs have no file to read again from, so theirs go last. */
-    fun trimMemory(isAlmostOut: Boolean) {
-        if (isAlmostOut) memory.snapshot().keys.filter { it !in unsaved }.forEach(memory::remove)
-        else memory.trimToSize(memoryLimit / 4)
-    }
+    /** No window is on screen. */
+    fun trimMemory(isAlmostOut: Boolean) = memory.trimToSize(if (isAlmostOut) 0 else memoryLimit / 4)
 
     /** Pictures the tab's page as it shows now, [width] pixels wide at most. */
     fun capture(tab: Tab, workspace: Workspace, width: Int) {
@@ -171,8 +183,9 @@ class Thumbnails(
     private fun read(tabId: String) {
         val version = versions[tabId]
         val width = width
+        val bytes = unsaved[tabId]
         scope.launch {
-            val bitmap = withContext(io) { decode(file(tabId).path, width) }
+            val bitmap = withContext(io) { decode(width) { bytes?.inputStream() ?: file(tabId).takeIf(File::exists)?.inputStream() } }
             loading -= tabId
             if (!isCurrent(tabId, version)) return@launch
             if (bitmap == null) missing += tabId else memory.put(tabId, bitmap)
@@ -180,9 +193,14 @@ class Thumbnails(
         }
     }
 
-    private fun decode(path: String, width: Int): Bitmap? {
+    private fun decode(width: Int, open: () -> InputStream?): Bitmap? {
+        fun read(options: BitmapFactory.Options) = try {
+            open()?.use { BitmapFactory.decodeStream(it, null, options) }
+        } catch (_: IOException) {
+            null
+        }
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(path, options)
+        read(options)
         options.inJustDecodeBounds = false
         if (options.outWidth > width) {
             options.inSampleSize = Integer.highestOneBit(options.outWidth / width)
@@ -190,7 +208,7 @@ class Thumbnails(
             options.inDensity = options.outWidth / options.inSampleSize
             options.inTargetDensity = width
         }
-        return BitmapFactory.decodeFile(path, options)?.apply {
+        return read(options)?.apply {
             density = Bitmap.DENSITY_NONE
             prepareToDraw()
         }
@@ -202,7 +220,7 @@ class Thumbnails(
         val file = file(tabId)
         val draft = File(folder, "${file.name}.$version")
         try {
-            draft.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 70, it) }
+            draft.outputStream().use { bitmap.writeJpeg(it) }
             draft.renameTo(file)
             // The tab may have closed meanwhile.
             if (!isCurrent(tabId, version)) file.delete()
@@ -225,6 +243,8 @@ class Thumbnails(
             file.delete()
         }
     }
+
+    private fun Bitmap.writeJpeg(output: OutputStream) = compress(Bitmap.CompressFormat.JPEG, 70, output)
 
     private fun file(tabId: String) = File(folder, Uri.encode(tabId) + ".jpg")
 

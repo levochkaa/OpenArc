@@ -116,15 +116,26 @@ class ThumbnailsTest {
     }
 
     @Test
-    fun `out of sight only pictures with a file are dropped`() = runTest {
+    fun `every picture comes back after memory is taken`() = runTest {
         val thumbnails = thumbnails()
         thumbnails.store("tab", createBitmap(2, 2), persists = true)
         thumbnails.store("private", createBitmap(2, 2), persists = false)
         testScheduler.advanceUntilIdle()
         thumbnails.trimMemory(isAlmostOut = true)
         assertNull(thumbnails.image("tab"))
-        assertNotNull(thumbnails.image("private"))
+        assertNull(thumbnails.image("private"))
         testScheduler.advanceUntilIdle()
         assertNotNull(thumbnails.image("tab"))
+        assertNotNull(thumbnails.image("private"))
+        assertEquals(listOf("tab.jpg"), files())
+        thumbnails.trimMemory(isAlmostOut = true)
+        thumbnails.move("private", "again", persists = false)
+        thumbnails.image("again")
+        testScheduler.advanceUntilIdle()
+        assertNotNull(thumbnails.image("again"))
+        thumbnails.remove("again")
+        thumbnails.image("again")
+        testScheduler.advanceUntilIdle()
+        assertNull(thumbnails.image("again"))
     }
 }

@@ -20,6 +20,7 @@ import com.levochkaa.openarc.engine.BrowserEngine
 import com.levochkaa.openarc.engine.page.PageTexts
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Services
+import com.levochkaa.openarc.ui.settings.AppIcons
 import com.levochkaa.openarc.ui.settings.Appearance
 import com.levochkaa.openarc.ui.switcher.Favicons
 import com.levochkaa.openarc.ui.switcher.Thumbnails
@@ -70,11 +71,13 @@ class BrowserProcess(app: Application, createEngine: (PageTexts) -> BrowserEngin
         Appearance.start(settings, scope)
         scope.launch { settings.opensAppLinksInApps.flow.collect(engine::setAppLinksAllowed) }
         ProcessGlue(app, account).start()
+        WindowsAway(app) {
+            thumbnails.trimMemory(isAlmostOut = false)
+            AppIcons(app).applyChosen()
+        }.start()
         app.registerComponentCallbacks(object : ComponentCallbacks2 {
             override fun onTrimMemory(level: Int) {
-                if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
-                    thumbnails.trimMemory(isAlmostOut = level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
-                }
+                if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) thumbnails.trimMemory(isAlmostOut = true)
             }
 
             override fun onConfigurationChanged(newConfig: Configuration) = Unit

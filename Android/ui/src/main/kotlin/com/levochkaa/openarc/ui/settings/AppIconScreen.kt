@@ -1,18 +1,17 @@
 package com.levochkaa.openarc.ui.settings
 
 import android.app.ActivityManager
-import android.content.ComponentCallbacks2
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
-import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import androidx.core.content.edit
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.kit.Palette
 import com.levochkaa.openarc.ui.kit.PressFeedback
@@ -40,6 +39,10 @@ class AppIcons(private val context: Context) {
     class Icon(val name: ComponentName, val key: String, val info: ActivityInfo)
 
     private val packages = context.packageManager
+    private val memory = context.getSharedPreferences("AppIcon", Context.MODE_PRIVATE)
+
+    /** Waits for the app to leave the screen. */
+    private val chosen get() = memory.getString(CHOSEN, null)
 
     private val found: Map<String, Icon> = run {
         val flags = PackageManager.GET_ACTIVITIES or PackageManager.MATCH_DISABLED_COMPONENTS
@@ -62,12 +65,18 @@ class AppIcons(private val context: Context) {
 
     /**
      * The launcher gets it once the app is off the screen: the system closes a window that was opened from the icon that
-     * goes, whatever is in it.
+     * goes, whatever is in it. The choice is on the disk until then.
      */
-    fun choose(icon: Icon) {
-        val isWaiting = chosen != null
-        chosen = icon.key
-        if (!isWaiting) context.applicationContext.registerComponentCallbacks(Change(context.applicationContext))
+    fun choose(icon: Icon) = memory.edit { putString(CHOSEN, icon.key) }
+
+    /** The last window left the screen: the launcher gets the chosen icon. */
+    fun applyChosen() {
+        val icon = found[chosen] ?: return
+        // Another app's screen over a window, such as a file picker, is on its way back to it.
+        val tasks = context.getSystemService(ActivityManager::class.java).appTasks
+        if (tasks.any { it.taskInfo?.topActivity?.packageName.let { top -> top != null && top != context.packageName } }) return
+        apply(icon)
+        memory.edit { remove(CHOSEN) }
     }
 
     /** The new one first: the launcher must never see the app without an icon. */
@@ -77,32 +86,12 @@ class AppIcons(private val context: Context) {
         Shortcuts.publish(context)
     }
 
-    private class Change(private val context: Context) : ComponentCallbacks2 {
-        override fun onTrimMemory(level: Int) {
-            if (level != ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return
-            // Another app's screen over a window, such as a file picker, is on its way back to it.
-            val tasks = context.getSystemService(ActivityManager::class.java).appTasks
-            if (tasks.any { it.taskInfo?.topActivity?.packageName.let { top -> top != null && top != context.packageName } }) return
-            context.unregisterComponentCallbacks(this)
-            val icons = AppIcons(context)
-            val icon = icons.current
-            chosen = null
-            icon?.let(icons::apply)
-        }
-
-        override fun onConfigurationChanged(newConfig: Configuration) = Unit
-
-        @Deprecated("Deprecated in Java")
-        override fun onLowMemory() = Unit
-    }
-
     private fun set(icon: Icon, state: Int) = packages.setComponentEnabledSetting(icon.name, state, PackageManager.DONT_KILL_APP)
 
     companion object {
         const val PREFIX = "AppIcon"
 
-        /** Waits for the app to leave the screen. */
-        private var chosen: String? = null
+        private const val CHOSEN = "chosen"
 
         val TITLES = linkedMapOf(
             "Original" to R.string.oa_original,
