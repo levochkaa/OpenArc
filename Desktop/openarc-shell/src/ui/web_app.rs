@@ -370,6 +370,7 @@ impl WebApp {
 
     fn push(&mut self, id: PageId, surface: PageSurface, url: &str) {
         if let Some(shown) = self.pages.last() {
+            shown.surface.yield_focus();
             self.engine.set_hidden(shown.id, true);
         }
         self.pages.push(Page {

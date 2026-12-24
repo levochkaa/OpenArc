@@ -1526,6 +1526,10 @@ impl BrowserWindow {
                 && let Some(live) = self.pages.get(tab)
             {
                 let hidden = hidden || self.shows_editor(tab);
+                if hidden {
+                    // X11 leaves the keyboard with no window when the page's window goes before the one that holds it.
+                    live.surface.yield_focus();
+                }
                 self.engine.set_hidden(page, hidden);
                 #[cfg(target_os = "linux")]
                 if !hidden {
