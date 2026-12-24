@@ -12,6 +12,9 @@
 
 ## Build Verification
 
+- While working, run only the checks of what the change touches: the unit tests of the changed module and the named scenario steps of the changed surface. The full scenario runs once, just before the task is finished, not after every edit.
+- The Mac on the Chrome engine comes first: a task is finished when it works there. Windows and Linux checks follow when the change can affect them, and do not hold back a task that is about the Mac. The WebKit engine is checked when its own code changes.
+- Ladybird scenario runs belong to a Ladybird update (`engine-update` skill) or a change in `Ladybird/`; no other task runs them.
 - Keep a separate Codex action named `Build` that runs `./build.sh build`.
 - Keep a separate Codex action named `Test` that runs `./build.sh test`.
 - For desktop compatibility checks, keep each build's reports and update the [scenario matrix](docs/desktop-compatibility.md). Separate native, emulated and build-only results. Record skips and their reasons.
