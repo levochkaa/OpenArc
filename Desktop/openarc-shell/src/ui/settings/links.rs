@@ -7,7 +7,10 @@ use gpui::{
 };
 use openarc_core::preferences::{CoreLinkRoute, CoreLinkRouteDestination};
 
-use super::{SettingsWindow, controls, controls::Colors, picker, prefs, prefs::key, refresh, t, toggle};
+use super::{
+    SettingsWindow, controls, controls::Colors, drawings::Drawing, picker, picture_toggle, prefs, prefs::key, refresh,
+    t, toggle,
+};
 use crate::ui::{
     symbols::{self, Weight},
     text_input::TextInput,
@@ -42,7 +45,8 @@ pub(super) fn render(
     );
     // The Mac alone opens a small window for ⌥⌘-clicked links and from any app.
     let mac = cfg!(target_os = "macos");
-    let mut small_window = vec![toggle(
+    let mut small_window = vec![picture_toggle(
+        Drawing::SmallWindow,
         "small-window-links",
         "browser.settings.little_arc",
         Some("browser.settings.little_arc.detail"),
@@ -75,7 +79,8 @@ pub(super) fn render(
     }
     small_window.push(lifetime);
     let peek = vec![
-        toggle(
+        picture_toggle(
+            Drawing::Peek,
             "peek",
             "browser.settings.peek",
             Some("browser.settings.peek.detail"),

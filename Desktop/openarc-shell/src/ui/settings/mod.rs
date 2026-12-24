@@ -1,16 +1,16 @@
-//! Settings: the AppKit interface's Settings window (`BrowserSettingsViewController` in a `SettingsWindowController`
-//! with toolbar items), pane for pane. The window is 684 pt wide, its title and a row of panes on top and the pane's
-//! sections under it; it opens centered over the browser window and stays with it. On Wayland the shell draws its own
-//! title and close button even when the compositor leaves floating windows undecorated.
+//! Settings: the list of panes in a sidebar, with a search over every setting, and beside it the pane shown, under its
+//! title and the Back and Forward buttons. It opens centered over the browser window and stays with it. The Mac's
+//! traffic lights are in the sidebar; on Windows, and on Wayland, where the compositor may leave floating windows
+//! undecorated, the shell draws the close button.
 //!
-//! Every setting reads and writes the AppKit interface's key in the app's defaults (`prefs`), so a change in either
-//! interface shows in the other. What the shell does not act on yet still shows and is kept, as
-//! docs/gpui-parity.md lists.
+//! Every setting is kept under the Mac app's key in the app's defaults (`prefs`).
 
 pub(crate) mod accounts;
 pub(crate) mod advanced;
 pub(crate) use advanced::{date_time, medium_date, short_date};
+mod appearance;
 pub mod controls;
+mod drawings;
 mod engines;
 mod general;
 mod icon;
@@ -27,6 +27,8 @@ pub(crate) mod import_fixture;
 mod import_secrets;
 mod language;
 pub(crate) mod links;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod login_item;
 mod max;
 mod max_pictures;
 pub(crate) mod passwords;
@@ -34,23 +36,24 @@ pub use max::{feature_enabled as max_feature_enabled, set_features as set_max_fe
 pub mod prefs;
 pub(crate) mod profiles;
 pub(crate) mod registry;
+mod search;
 pub(crate) mod shortcut_catalog;
 pub(crate) mod shortcuts;
 pub mod strings;
+mod tabs;
 
 use std::{collections::HashMap, sync::Arc};
 
 use gpui::{
-    AnyElement, App, AppContext as _, Bounds, ClickEvent, Context, Entity, FocusHandle, FontWeight, Global, Role,
-    ScrollHandle, SharedString, Subscription, TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions,
-    actions, div, point, prelude::*, px, size, svg,
+    AnyElement, App, AppContext as _, Bounds, Context, Entity, FocusHandle, Global, Role, ScrollHandle, SharedString,
+    Subscription, TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions, actions, div, point, prelude::*,
+    px, size,
 };
 
 use crate::ui::{
-    symbols::{self, Weight},
     text_input::{TextInput, TextInputEvent},
     theme,
-    window::{CloseTab, CloseWindow},
+    window::{CloseTab, CloseWindow, FindInPage},
 };
 pub(crate) use advanced::import_locations;
 use controls::Colors;
@@ -60,51 +63,65 @@ pub use strings::{t, tf, ts};
 
 actions!(openarc, [OpenSettings]);
 
-/// The panes, in the toolbar's order (`BrowserSettingsPane`).
+/// The panes, in the sidebar's order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Pane {
     Accounts,
     General,
+    Appearance,
+    Tabs,
+    Search,
+    Links,
     Profiles,
     Passwords,
+    Privacy,
     Max,
     Chat,
-    Links,
+    Plugins,
     Shortcuts,
-    Icon,
     Advanced,
 }
 
 impl Pane {
-    pub const ALL: [Pane; 10] = [
-        Pane::Accounts,
-        Pane::General,
-        Pane::Profiles,
-        Pane::Passwords,
-        Pane::Max,
-        Pane::Chat,
-        Pane::Links,
-        Pane::Shortcuts,
-        Pane::Icon,
-        Pane::Advanced,
+    /// The panes as the sidebar groups them, a gap between two groups.
+    const GROUPS: [&[Pane]; 4] = [
+        &[Pane::Accounts, Pane::General, Pane::Appearance],
+        &[Pane::Tabs, Pane::Search, Pane::Links],
+        &[Pane::Profiles, Pane::Passwords, Pane::Privacy],
+        &[Pane::Max, Pane::Chat, Pane::Plugins, Pane::Shortcuts, Pane::Advanced],
     ];
 
-    /// The panes this build shows: Accounts only with the hosted service.
+    /// Accounts shows only with the hosted service.
+    fn is_available(self) -> bool {
+        self != Pane::Accounts || accounts::hosted_service_enabled()
+    }
+
+    /// The panes this build shows.
     pub fn available() -> Vec<Pane> {
-        Self::ALL.into_iter().filter(|pane| *pane != Pane::Accounts || accounts::hosted_service_enabled()).collect()
+        Self::GROUPS.iter().flat_map(|group| group.iter().copied()).filter(|pane| pane.is_available()).collect()
+    }
+
+    /// The pane of this id. "icon" was a pane of its own before Appearance had the icons.
+    fn named(id: &str) -> Option<Pane> {
+        let id = if id == "icon" { "appearance" } else { id };
+        Self::available().into_iter().find(|pane| pane.id() == id)
     }
 
     pub fn id(self) -> &'static str {
         match self {
             Pane::Accounts => "accounts",
             Pane::General => "general",
+            Pane::Appearance => "appearance",
+            Pane::Tabs => "tabs",
+            Pane::Search => "search",
+            Pane::Links => "links",
             Pane::Profiles => "profiles",
             Pane::Passwords => "passwords",
+            Pane::Privacy => "privacy",
             Pane::Max => "max",
             Pane::Chat => "chat",
-            Pane::Links => "links",
+            Pane::Plugins => "plugins",
             Pane::Shortcuts => "shortcuts",
-            Pane::Icon => "icon",
             Pane::Advanced => "advanced",
         }
     }
@@ -113,29 +130,39 @@ impl Pane {
         t(match self {
             Pane::Accounts => "browser.settings.accounts",
             Pane::General => "browser.settings.general",
+            Pane::Appearance => "browser.settings.general.appearance",
+            Pane::Tabs => "browser.menu.tabs",
+            Pane::Search => "browser.settings.search",
+            Pane::Links => "browser.settings.links_tab",
             Pane::Profiles => "browser.settings.profiles",
             Pane::Passwords => "browser.settings.passwords",
+            Pane::Privacy => "browser.settings.privacy",
             Pane::Max => "browser.max.title",
             Pane::Chat => "browser.settings.chat.section",
-            Pane::Links => "browser.settings.links_tab",
+            Pane::Plugins => "browser.settings.plugins.section",
             Pane::Shortcuts => "browser.settings.shortcuts",
-            Pane::Icon => "browser.settings.icon_tab",
             Pane::Advanced => "browser.settings.advanced",
         })
     }
 
-    fn symbol(self) -> &'static str {
+    /// Its symbol and the color of the square behind it.
+    fn badge(self) -> (&'static str, controls::SystemColor) {
+        use controls::SystemColor::*;
         match self {
-            Pane::Accounts => "person.crop.circle",
-            Pane::General => "gearshape",
-            Pane::Profiles => "person.2",
-            Pane::Passwords => "key",
-            Pane::Max => "sparkles",
-            Pane::Chat => "text.bubble",
-            Pane::Links => "link",
-            Pane::Shortcuts => "keyboard",
-            Pane::Icon => "app.badge",
-            Pane::Advanced => "gearshape.2",
+            Pane::Accounts => ("person.crop.circle.fill", Blue),
+            Pane::General => ("gearshape.fill", Gray),
+            Pane::Appearance => ("circle.lefthalf.filled", Indigo),
+            Pane::Tabs => ("square.on.square.fill", Orange),
+            Pane::Search => ("magnifyingglass", Blue),
+            Pane::Links => ("link", Green),
+            Pane::Profiles => ("person.2.fill", Teal),
+            Pane::Passwords => ("key.fill", Gray),
+            Pane::Privacy => ("hand.raised.fill", Blue),
+            Pane::Max => ("sparkles", Purple),
+            Pane::Chat => ("bubble.left.fill", Teal),
+            Pane::Plugins => ("puzzlepiece.extension.fill", Purple),
+            Pane::Shortcuts => ("keyboard.fill", Red),
+            Pane::Advanced => ("slider.horizontal.3", Gray),
         }
     }
 }
@@ -159,9 +186,7 @@ fn window(cx: &App) -> Option<WindowHandle<SettingsWindow>> {
 
 /// Opens Settings on the pane with this id ("max"), for the checks; false for no such pane.
 pub fn open_named(id: &str, cx: &mut App) -> bool {
-    let Some(pane) = Pane::available().into_iter().find(|pane| pane.id() == id) else {
-        return false;
-    };
+    let Some(pane) = Pane::named(id) else { return false };
     open(Some(pane), cx);
     true
 }
@@ -248,12 +273,16 @@ pub fn open(pane: Option<Pane>, cx: &mut App) {
         cx.set_global(OpenWindow(None));
     }
     let width = controls::WINDOW_WIDTH;
-    let height = controls::toolbar_height() + controls::CONTENT_HEIGHT;
     let parent = front_browser_window(cx);
-    let parent_frame = parent.and_then(|parent| {
-        parent.update(cx, |_, window, cx| (window.bounds(), window.display(cx).map(|display| display.id()))).ok()
+    let parent_frame =
+        parent.and_then(|parent| parent.update(cx, |_, window, cx| (window.bounds(), window.display(cx))).ok());
+    let (parent_bounds, display) = parent_frame.map_or((None, None), |(bounds, display)| (Some(bounds), display));
+    let screen = display.clone().or_else(|| cx.primary_display()).map(|display| display.visible_bounds());
+    let display_id = display.map(|display| display.id());
+    // A short screen (a laptop at 150 %) takes a shorter window; the panes scroll.
+    let height = screen.map_or(controls::WINDOW_HEIGHT, |screen| {
+        controls::WINDOW_HEIGHT.min(f32::from(screen.size.height) - 48.).max(320.)
     });
-    let (parent_bounds, display_id) = (parent_frame.map(|(bounds, _)| bounds), parent_frame.and_then(|(_, id)| id));
     let origin = match parent_bounds {
         Some(bounds) => point(
             bounds.origin.x + (bounds.size.width - px(width)) / 2.,
@@ -273,8 +302,9 @@ pub fn open(pane: Option<Pane>, cx: &mut App) {
         window_decorations: super::wayland_popups().then_some(gpui::WindowDecorations::Client),
         titlebar: (!super::wayland_popups()).then_some(TitlebarOptions {
             title: Some(pane.title().into()),
-            appears_transparent: cfg!(target_os = "macos"),
-            traffic_light_position: Some(point(px(9.), px(9.))),
+            // Windows' own title bar gives way to the shell's close button (`caption`).
+            appears_transparent: cfg!(any(target_os = "macos", target_os = "windows")),
+            traffic_light_position: Some(point(px(19.), px(18.))),
         }),
         is_resizable: false,
         is_minimizable: false,
@@ -302,6 +332,11 @@ pub fn open(pane: Option<Pane>, cx: &mut App) {
 pub struct SettingsWindow {
     focus: FocusHandle,
     pub(crate) pane: Pane,
+    /// The panes shown one after another, and the place among them.
+    visited: Vec<Pane>,
+    visit: usize,
+    /// How often the search revealed a setting: the last one alone takes its mark away.
+    reveals: usize,
     scrolls: HashMap<Pane, ScrollHandle>,
     language: language::Popover,
     /// Text fields by their place, kept across renders so typing survives a refresh.
@@ -350,6 +385,8 @@ impl SettingsWindow {
             cx.observe_window_activation(window, |view, window, cx| {
                 if window.is_window_active() {
                     view.saved_space_profiles = None;
+                    #[cfg(any(target_os = "macos", target_os = "linux"))]
+                    login_item::forget();
                 }
                 // Sign-ins kept in a browser window meanwhile show as Settings comes forward.
                 if view.pane == Pane::Passwords && window.is_window_active() {
@@ -387,6 +424,9 @@ impl SettingsWindow {
         Self {
             focus: cx.focus_handle(),
             pane,
+            visited: vec![pane],
+            visit: 0,
+            reveals: 0,
             scrolls: HashMap::new(),
             language: Default::default(),
             fields: HashMap::new(),
@@ -420,8 +460,16 @@ impl SettingsWindow {
             }
             return;
         }
+        if self.visited.get(self.visit) != Some(&pane) {
+            self.visited.truncate(self.visit + 1);
+            self.visited.push(pane);
+            self.visit += 1;
+        }
         self.pane = pane;
-        window.focus(&self.focus, cx);
+        controls::reveal(None);
+        if self.search_text(cx).is_empty() {
+            window.focus(&self.focus, cx);
+        }
         self.language.close(cx);
         self.recording = None;
         self.plugin_secrets.clear();
@@ -519,136 +567,23 @@ impl SettingsWindow {
         match pane {
             Pane::Accounts => accounts::render(self, colors, window, cx),
             Pane::General => general::render(self, colors, window, cx),
+            Pane::Appearance => appearance::render(self, colors, window, cx),
+            Pane::Tabs => tabs::render(self, colors, window, cx),
+            Pane::Search => profiles::render_search(self, colors, window, cx),
+            Pane::Links => links::render(self, colors, window, cx),
             Pane::Profiles => profiles::render(self, colors, window, cx),
-            Pane::Passwords => passwords::render(self, colors, window, cx),
+            Pane::Passwords => {
+                let mut sections = passwords::render(self, colors, window, cx);
+                sections.extend(profiles::autofill_sections(self, colors));
+                sections
+            }
+            Pane::Privacy => profiles::render_privacy(self, colors, window, cx),
             Pane::Max => max::render(self, colors, window, cx),
             Pane::Chat => advanced::render_chat(self, colors, window, cx),
-            Pane::Links => links::render(self, colors, window, cx),
+            Pane::Plugins => general::render_plugins(self, colors, cx),
             Pane::Shortcuts => shortcuts::render(self, colors, window, cx),
-            Pane::Icon => icon::render(self, colors, window, cx),
             Pane::Advanced => advanced::render(self, colors, window, cx),
         }
-    }
-
-    fn toolbar(&self, colors: &Colors, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let panes: Vec<_> = Pane::available()
-            .into_iter()
-            .filter(|pane| pane_for_profile(*pane, &self.window_profile) == *pane)
-            .collect();
-        let mut items = div().flex().flex_row().justify_center().gap(px(1.));
-        for pane in panes {
-            let title = pane.title();
-            let label_width = f32::from(controls::text_width(&title, 11., FontWeight::NORMAL, window));
-            let selected = pane == self.pane;
-            // A toolbar item draws its symbol at the system font's 20 pt and the medium scale, its picture centered
-            // 16 pt under the item's top.
-            let glyph = symbols::symbol(&format!("toolbar:{}", pane.symbol()), 20., Weight::Regular);
-            // The item takes whole points: its title's width rounded up and 12 pt, 55 pt at least.
-            let width = (label_width.ceil() + 12.).max(55.);
-            let glyph_top = px(16.) - glyph.size.height / 2.;
-            // A window in the background dims its toolbar: the symbols to the secondary color, the titles a step
-            // further.
-            let (symbol_tint, title_tint) = match (selected, colors.active) {
-                (true, true) => (colors.label, colors.label),
-                (false, true) => (colors.secondary, colors.secondary),
-                (true, false) => (colors.secondary, colors.secondary),
-                (false, false) => (colors.secondary, colors.tertiary),
-            };
-            items = items.child(
-                div()
-                    .id(SharedString::from(format!("browser.settings.pane.{}", pane.id())))
-                    .role(Role::Button)
-                    .accessibility_id(SharedString::from(format!("browser.settings.pane.{}", pane.id())))
-                    .aria_label(SharedString::from(title.clone()))
-                    .when(selected, |item| item.aria_selected(true))
-                    .w(px(width))
-                    .h(px(48.))
-                    .rounded(px(8.))
-                    .when(selected, |item| item.bg(colors.toolbar_selection))
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .child(
-                        div().h(px(30.)).flex().items_start().justify_center().child(
-                            svg()
-                                .path(glyph.path)
-                                .mt(glyph_top)
-                                .w(glyph.size.width)
-                                .h(glyph.size.height)
-                                .flex_none()
-                                .text_color(symbol_tint),
-                        ),
-                    )
-                    // The title sits right under the symbol's 29 pt slot, as the toolbar item's label does.
-                    .child(div().mt(px(-1.)).child(controls::text(title, 11., FontWeight::NORMAL, title_tint)))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| this.show(pane, window, cx))),
-            );
-        }
-        div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .w_full()
-            .h(px(controls::toolbar_height()))
-            .bg(colors.toolbar)
-            .border_b_1()
-            .border_color(colors.toolbar_separator)
-            // The window's title, where the system's title bar does not show it.
-            .when(cfg!(target_os = "macos") || super::wayland_popups(), |toolbar| {
-                toolbar.child(div().absolute().top(px(7.)).w_full().flex().justify_center().child(controls::text(
-                    self.pane.title(),
-                    13.,
-                    FontWeight::BOLD,
-                    if colors.active { colors.label } else { colors.window_title_inactive },
-                )))
-            })
-            .when(super::wayland_popups(), |toolbar| {
-                let cross = symbols::symbol("xmark", 12., Weight::Semibold);
-                let hover = colors.toolbar_selection;
-                toolbar
-                    .child(
-                        div()
-                            .absolute()
-                            .top_0()
-                            .left_0()
-                            // A move grab takes the mouse-up away from the close button.
-                            .right(px(36.))
-                            .h(px(32.))
-                            .on_mouse_down(gpui::MouseButton::Left, |_, window, _| window.start_window_move()),
-                    )
-                    .child(
-                        div()
-                            .id("browser.settings.close")
-                            .role(Role::Button)
-                            .accessibility_id("browser.settings.close")
-                            .aria_label(SharedString::from(t("browser.command_bar.close")))
-                            .absolute()
-                            .top(px(2.))
-                            .right(px(6.))
-                            .size(px(28.))
-                            .rounded(px(8.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .hover(move |button| button.bg(hover))
-                            .child(
-                                svg()
-                                    .path(cross.path)
-                                    .w(cross.size.width)
-                                    .h(cross.size.height)
-                                    .text_color(colors.label),
-                            )
-                            .on_click(|_, window, cx| crate::platform::perform_close(window, cx)),
-                    )
-            })
-            .child(
-                div()
-                    .absolute()
-                    .top(px(controls::toolbar_height() - controls::TOOLBAR_ROW_HEIGHT))
-                    .w_full()
-                    .child(items),
-            )
-            .into_any_element()
     }
 }
 
@@ -670,6 +605,7 @@ impl Render for SettingsWindow {
         let pane = self.pane;
         let sections = self.sections(pane, &colors, window, cx);
         let scroll = self.scrolls.entry(pane).or_default().clone();
+        let sidebar = self.sidebar(&colors, window, cx);
         div()
             .id("browser.settings")
             .track_focus(&self.focus)
@@ -678,6 +614,8 @@ impl Render for SettingsWindow {
             // takes the keys itself.
             .on_action(cx.listener(|this, _: &CloseTab, window, cx| this.close_by_key(window, cx)))
             .on_action(cx.listener(|this, _: &CloseWindow, window, cx| this.close_by_key(window, cx)))
+            .on_action(cx.listener(|this, _: &FindInPage, window, cx| this.focus_search(window, cx)))
+            .on_key_down(cx.listener(Self::sidebar_key))
             .size_full()
             .bg(colors.window)
             .font_family(theme::ui_font_family())
@@ -690,23 +628,26 @@ impl Render for SettingsWindow {
                     .aria_role_description("scroll area")
                     .accessibility_id(SharedString::from(format!("browser.settings.{}", pane.id())))
                     .absolute()
-                    .top(px(controls::toolbar_height()))
-                    .left_0()
-                    .w_full()
+                    .top(px(controls::HEADER_HEIGHT))
+                    .left(px(controls::SIDEBAR_WIDTH))
+                    .right_0()
                     .bottom_0()
                     .overflow_y_scroll()
                     .track_scroll(&scroll)
                     .child(
                         div()
                             .w_full()
-                            .p(px(controls::CONTENT_PADDING))
+                            .px(px(controls::CONTENT_PADDING))
+                            .pt(px(8.))
+                            .pb(px(controls::CONTENT_PADDING))
                             .flex()
                             .flex_col()
                             .gap(px(controls::CONTENT_SPACING))
                             .children(sections),
                     ),
             )
-            .child(self.toolbar(&colors, window, cx))
+            .child(self.header(&colors, window, cx))
+            .child(sidebar)
     }
 }
 
@@ -722,15 +663,43 @@ pub(crate) fn toggle(
     after: impl Fn(bool, &mut App) + 'static,
 ) -> AnyElement {
     let title = t(title_key);
+    let control = flag_switch(id, &title, prefs::flag(key, default), key, colors, after);
+    controls::setting_row(title, detail_key.map(t), control, colors).into_any_element()
+}
+
+/// [`toggle`] for a flag that changes how OpenArc looks, beside a drawing of what it does.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn picture_toggle(
+    drawing: fn(bool) -> drawings::Drawing,
+    id: &str,
+    title_key: &str,
+    detail_key: Option<&str>,
+    key: &'static str,
+    default: bool,
+    colors: &Colors,
+    after: impl Fn(bool, &mut App) + 'static,
+) -> AnyElement {
+    let title = t(title_key);
     let on = prefs::flag(key, default);
-    let control =
-        controls::switch(format!("browser.settings.{id}"), title.clone(), on, true, colors, move |value, _, cx| {
-            prefs::set_flag(key, value);
-            after(value, cx);
-            crate::ui::window::windows::redraw_all(cx);
-            refresh(cx);
-        });
-    controls::setting_row(Some(id), title, detail_key.map(t), control, colors).into_any_element()
+    let control = flag_switch(id, &title, on, key, colors, after);
+    drawings::row(drawing(on), title, detail_key.map(t), control, colors)
+}
+
+/// The switch of a stored flag.
+fn flag_switch(
+    id: &str,
+    title: &str,
+    on: bool,
+    key: &'static str,
+    colors: &Colors,
+    after: impl Fn(bool, &mut App) + 'static,
+) -> gpui::Stateful<gpui::Div> {
+    controls::switch(format!("browser.settings.{id}"), title.to_owned(), on, true, colors, move |value, _, cx| {
+        prefs::set_flag(key, value);
+        after(value, cx);
+        crate::ui::window::windows::redraw_all(cx);
+        refresh(cx);
+    })
 }
 
 /// A pop-up row for a stored choice: `BrowserSettingsViewController.picker`, its options by stored value and title.
@@ -766,7 +735,7 @@ pub(crate) fn picker(
         },
     );
     registry::note_values(id, &stored);
-    controls::setting_row(Some(id), title, detail_key.map(t), controls::picker_column(popup), colors).into_any_element()
+    controls::setting_row(title, detail_key.map(t), controls::picker_column(popup), colors).into_any_element()
 }
 
 /// A pop-up row for a stored string among options of stored value and title key, `default` when none is stored.

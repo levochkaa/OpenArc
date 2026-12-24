@@ -1,4 +1,4 @@
-//! Windows: the app icon chosen in Settings ▸ Icon. The system draws an app's icon in three places and takes each
+//! Windows: the app icon chosen in Settings ▸ Appearance. The system draws an app's icon in three places and takes each
 //! from somewhere else:
 //!
 //! - a window's title bar, its row in Alt+Tab and its thumbnail's title show the window's own icon (`WM_SETICON`,

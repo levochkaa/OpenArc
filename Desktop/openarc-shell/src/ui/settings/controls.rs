@@ -13,18 +13,15 @@ use crate::ui::{
     theme,
 };
 
-/// `BrowserSettingsLayout`.
-pub const WINDOW_WIDTH: f32 = 684.;
-/// The window's content under the toolbar.
-pub const CONTENT_HEIGHT: f32 = 562.;
-/// Leave room for the window title when OpenArc draws it above the tabs.
-pub fn toolbar_height() -> f32 {
-    TOOLBAR_ROW_HEIGHT + if cfg!(target_os = "macos") || crate::ui::wayland_popups() { 32. } else { 6. }
-}
-/// The row of panes: 48 pt items and 8 pt under them.
-pub const TOOLBAR_ROW_HEIGHT: f32 = 56.;
+/// The list of panes, and beside it the pane shown.
+pub const SIDEBAR_WIDTH: f32 = 216.;
+pub const PANE_WIDTH: f32 = 684.;
+pub const WINDOW_WIDTH: f32 = SIDEBAR_WIDTH + PANE_WIDTH;
+pub const WINDOW_HEIGHT: f32 = 660.;
+/// The pane's title and the Back and Forward buttons over it.
+pub const HEADER_HEIGHT: f32 = 52.;
 pub const CONTENT_PADDING: f32 = 24.;
-pub const CONTENT_SPACING: f32 = 16.;
+pub const CONTENT_SPACING: f32 = 22.;
 pub const PICKER_WIDTH: f32 = 190.;
 pub const CARD_RADIUS: f32 = 10.;
 pub const CARD_HORIZONTAL_PADDING: f32 = 14.;
@@ -51,10 +48,12 @@ pub struct Colors {
     /// The window is the key window: switches and the selected pane take the accent then.
     pub active: bool,
     pub window: Rgba,
+    pub sidebar: Rgba,
+    pub sidebar_separator: Rgba,
+    pub sidebar_hover: Rgba,
+    /// The bar at a window's top, and lists drawn on it.
     pub toolbar: Rgba,
-    pub toolbar_separator: Rgba,
     pub toolbar_selection: Rgba,
-    pub window_title_inactive: Rgba,
     pub card_fill: Rgba,
     pub card_stroke: Rgba,
     pub separator: Rgba,
@@ -82,10 +81,11 @@ impl Colors {
                 dark,
                 active,
                 window: rgba(30, 30, 30, 1.),
+                sidebar: rgba(46, 46, 49, 1.),
+                sidebar_separator: rgba(16, 16, 17, 1.),
+                sidebar_hover: white(0.06),
                 toolbar: rgba(27, 27, 27, 1.),
-                toolbar_separator: rgba(35, 35, 35, 1.),
                 toolbar_selection: white(0.05),
-                window_title_inactive: white(0.28),
                 card_fill: white(0.05),
                 card_stroke: white(0.08),
                 separator: white(0.1),
@@ -105,10 +105,11 @@ impl Colors {
                 dark,
                 active,
                 window: rgba(236, 236, 236, 1.),
+                sidebar: rgba(222, 222, 226, 1.),
+                sidebar_separator: rgba(205, 205, 210, 1.),
+                sidebar_hover: black(0.05),
                 toolbar: rgba(232, 232, 232, 1.),
-                toolbar_separator: rgba(214, 214, 214, 1.),
                 toolbar_selection: black(0.06),
-                window_title_inactive: black(0.26),
                 card_fill: white(1.),
                 card_stroke: black(0.08),
                 separator: black(0.1),
@@ -157,78 +158,6 @@ impl SystemColor {
     }
 }
 
-/// `BrowserSettingsIcon.icons`: the badge of each setting by its ID.
-pub fn badge_of(id: &str) -> Option<(&'static str, SystemColor)> {
-    use SystemColor::*;
-    // Each plugin's switch shares one badge; its own settings rows stay without one, under it.
-    let id = if id.starts_with("plugin:") && id.matches(':').count() == 1 { "plugin" } else { id };
-    Some(match id {
-        "automatic-updates" => ("arrow.down.circle.fill", Gray),
-        "chat-account" => ("bubble.left.and.text.bubble.right.fill", Teal),
-        "chat-agent" => ("shippingbox.fill", Teal),
-        "chat-button" => ("bubble.left.fill", Teal),
-        "dictation-engine" => ("mic.fill", Teal),
-        "update-channel" => ("shippingbox.fill", Gray),
-        "update-edition" => ("square.stack.3d.up.fill", Gray),
-        "engine" => ("cpu.fill", Orange),
-        "interface" => ("sidebar.left", Indigo),
-        "appearance" => ("circle.lefthalf.filled", Indigo),
-        "adaptive-dark-mode" => ("moon.fill", Indigo),
-        "theme" => ("paintpalette.fill", Indigo),
-        "plugin" => ("puzzlepiece.extension.fill", Purple),
-        "sidebar-position" => ("sidebar.left", Indigo),
-        "recent-pages-previews" => ("rectangle.stack.fill", Blue),
-        "mail-previews" => ("envelope.fill", Blue),
-        "calendar-previews" => ("calendar", Blue),
-        "meeting-reminder" => ("bell", Blue),
-        "folder-previews" => ("folder.fill", Blue),
-        "warn-before-quitting" => ("exclamationmark.triangle.fill", Orange),
-        "confirm-profile-moves" => ("person.2.fill", Teal),
-        "blurred-background" => ("camera.filters", Purple),
-        "split-focus-ring" => ("rectangle.split.2x1", Teal),
-        "battery-saver" => ("battery.75percent", Green),
-        "block-ads" => ("hand.raised.fill", Red),
-        "block-trackers" => ("eye.slash.fill", Blue),
-        "block-cookie-banners" => ("checkmark.shield.fill", Orange),
-        "filter-lists" => ("list.bullet.rectangle.fill", Gray),
-        "small-window-links" => ("macwindow", Green),
-        "little-window-option-command-click" => ("command", Green),
-        "little-window-any-app" => ("square.on.square", Green),
-        "small-window-lifetime" => ("timer", Green),
-        "peek" => ("eye.fill", Purple),
-        "email-links" => ("envelope.fill", Blue),
-        "peek-other-sites" => ("arrow.up.forward.square.fill", Purple),
-        "temporary-tab-lifetime" | "automatic-tab-archival" => ("archivebox.fill", Orange),
-        "search-engine" => ("magnifyingglass", Blue),
-        "search-suggestions" => ("text.magnifyingglass", Blue),
-        "instant-answers" => ("bolt.fill", Orange),
-        "ai-search-suggestion" => ("sparkles", Purple),
-        "ai-search-provider" => ("sparkle.magnifyingglass", Purple),
-        "new-documents-app" => ("doc.badge.plus", Gray),
-        "download-location" => ("arrow.down.to.line", Blue),
-        "sound-effects" => ("speaker.wave.2.fill", Blue),
-        "haptic-feedback" => ("hand.tap.fill", Blue),
-        "restore-windows" => ("macwindow.on.rectangle", Green),
-        "window-dragging-from-page-top" => ("rectangle.topthird.inset.filled", Green),
-        "bookmarks-bar" => ("bookmark.fill", Red),
-        "openarc-toolbar" => ("menubar.rectangle", Blue),
-        "toolbar-full-url" => ("ellipsis.rectangle.fill", Red),
-        "picture-in-picture" => ("pip.fill", Purple),
-        "streaming-in-webkit" => ("play.tv.fill", Red),
-        "fairplay-in-chromium" => ("lock.shield.fill", Indigo),
-        "passkeys-through-chrome" => ("key", Blue),
-        "site-engines-reset" => ("arrow.uturn.backward", Gray),
-        "share-theme-with-websites" => ("paintpalette.fill", Purple),
-        "agent-access" => ("terminal.fill", Gray),
-        "agent-auto-approve" => ("checkmark.shield.fill", Gray),
-        "account.sync" => ("arrow.triangle.2.circlepath", Blue),
-        "app-language" => ("globe", Teal),
-        "default-browser" => ("globe", Blue),
-        "default-browser-ask-again" => ("bell", Blue),
-        _ => return None,
-    })
-}
-
 /// A white symbol on a rounded square of its color, 20 pt a side.
 pub fn badge(symbol: &str, color: SystemColor, colors: &Colors) -> Div {
     let glyph = symbols::symbol(symbol, 11., Weight::Semibold);
@@ -272,30 +201,61 @@ pub fn line_height(size: f32) -> f32 {
     }
 }
 
+/// What the sidebar's search found, by its title: the pane scrolls to it and marks it.
+#[derive(Default)]
+struct Reveal {
+    title: Option<String>,
+    /// Its place in the window, once drawn.
+    bounds: Option<gpui::Bounds<Pixels>>,
+}
+
+thread_local! {
+    static REVEAL: std::cell::RefCell<Reveal> = std::cell::RefCell::default();
+}
+
+/// Marks the setting or section of this title in the pane, or none.
+pub(super) fn reveal(title: Option<String>) {
+    REVEAL.set(Reveal { title, bounds: None });
+}
+
+/// Where the marked setting was drawn last.
+pub(super) fn revealed_bounds() -> Option<gpui::Bounds<Pixels>> {
+    REVEAL.with_borrow(|reveal| reveal.bounds)
+}
+
+/// The mark behind the label of the setting the search found.
+fn mark(title: &str) -> Option<impl IntoElement + use<>> {
+    if !REVEAL.with_borrow(|reveal| reveal.title.as_deref() == Some(title)) {
+        return None;
+    }
+    let color = Hsla { a: 0.22, ..theme::accent_color() };
+    let probe = gpui::canvas(|area, _, _| REVEAL.with_borrow_mut(|reveal| reveal.bounds = Some(area)), |_, _, _, _| {});
+    Some(
+        div()
+            .absolute()
+            .top(px(-4.))
+            .bottom(px(-4.))
+            .left(px(-7.))
+            .right(px(-7.))
+            .rounded(px(6.))
+            .bg(color)
+            .child(probe.size_full()),
+    )
+}
+
 /// A setting's title and, under it, its detail in the secondary color.
 pub fn title_detail(title: impl Into<SharedString>, detail: Option<String>, colors: &Colors) -> Div {
-    let mut column =
-        div().flex().flex_col().gap(px(2.)).min_w_0().child(text(title, 13., FontWeight::NORMAL, colors.label));
+    let title: SharedString = title.into();
+    let mut column = div().relative().flex().flex_col().gap(px(2.)).min_w_0().children(mark(&title)).child(text(
+        title,
+        13.,
+        FontWeight::NORMAL,
+        colors.label,
+    ));
     if let Some(detail) = detail {
         column = column.child(text(detail, 12., FontWeight::NORMAL, colors.secondary));
     }
     column
-}
-
-/// A setting's badge before its label, when the setting has one.
-pub fn with_badge(id: Option<&str>, label: impl IntoElement, colors: &Colors) -> AnyElement {
-    match id.and_then(badge_of) {
-        Some((symbol, color)) => div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(10.))
-            .min_w_0()
-            .child(badge(symbol, color, colors))
-            .child(div().flex_1().min_w_0().child(label))
-            .into_any_element(),
-        None => label.into_any_element(),
-    }
 }
 
 /// A row among others like it, under an element ID of its own: rows repeat their controls' identifiers, as the
@@ -316,31 +276,41 @@ pub fn row(label: impl IntoElement, control: impl IntoElement) -> Div {
         .child(div().flex_none().child(control))
 }
 
-/// A row of a title, an optional detail and the setting's badge, then its control.
+/// A row of a title and an optional detail, then its control.
 pub fn setting_row(
-    id: Option<&str>,
     title: impl Into<SharedString>,
     detail: Option<String>,
     control: impl IntoElement,
     colors: &Colors,
 ) -> Div {
-    row(with_badge(id, title_detail(title, detail, colors), colors), control)
+    row(title_detail(title, detail, colors), control)
 }
 
-/// A section: its title in the secondary color, then its rows in a card.
+/// A section: its title over the card of its rows.
 pub fn section(title: impl Into<SharedString>, rows: Vec<AnyElement>, colors: &Colors) -> Div {
     section_with(title, rows, true, colors)
 }
 
 /// A section whose rows draw their own lines between them ([`card_with`]).
 pub fn section_with(title: impl Into<SharedString>, rows: Vec<AnyElement>, dividers: bool, colors: &Colors) -> Div {
+    group(title, vec![card_with(rows, dividers, colors).into_any_element()], colors)
+}
+
+/// A section of several pieces under one title: choices and the cards that go with them.
+pub fn group(title: impl Into<SharedString>, pieces: Vec<AnyElement>, colors: &Colors) -> Div {
+    let title: SharedString = title.into();
     div()
         .flex()
         .flex_col()
-        .gap(px(8.))
+        .gap(px(12.))
         .w_full()
-        .child(div().px(px(4.)).child(text(title, 13., FontWeight::SEMIBOLD, colors.secondary)))
-        .child(card_with(rows, dividers, colors))
+        .child(div().flex().px(px(4.)).mb(px(-4.)).child(div().relative().children(mark(&title)).child(text(
+            title,
+            13.,
+            FontWeight::SEMIBOLD,
+            colors.label,
+        ))))
+        .children(pieces)
 }
 
 /// A rounded, outlined card around rows, a hairline between each two.

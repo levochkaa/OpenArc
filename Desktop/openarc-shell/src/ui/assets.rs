@@ -77,7 +77,7 @@ const WINDOW_CONTROLS: &[(&str, &[u8])] = &[
     ("FullscreenPressed.svg", include_bytes!("../../assets/window-controls/FullscreenPressed.svg")),
 ];
 
-/// The app icons Settings ▸ Icon offers, as pictures for Windows and Linux, where the app has no asset catalog to draw
+/// The app icons Settings ▸ Appearance offers, as pictures for Windows and Linux, where the app has no asset catalog to draw
 /// them from: the app's own artwork, 128 pixels a side (the standard one 256, for About and Accounts too).
 const APP_ICONS: &[(&str, &[u8])] = &[
     ("standard", include_bytes!("../../assets/app-icons/standard.png")),
@@ -96,7 +96,7 @@ pub fn app_icon(name: &str) -> Option<Vec<u8>> {
     APP_ICONS.iter().find(|(icon, _)| *icon == name).map(|(_, png)| png.to_vec())
 }
 
-/// The running app's icon as a PNG: the system's on macOS, the one chosen in Settings ▸ Icon elsewhere.
+/// The running app's icon as a PNG: the system's on macOS, the one chosen in Settings ▸ Appearance elsewhere.
 pub fn application_icon_png(points: f64, scale: f64) -> Option<Vec<u8>> {
     if cfg!(target_os = "macos") {
         openarc_native::settings::application_icon_png(points, scale)

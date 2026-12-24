@@ -99,7 +99,7 @@ pub(super) fn engine_row(colors: &Colors, window: &Window) -> AnyElement {
     } else {
         engines.webkit.then(|| engine_detail("browser.settings.engine.webkit.only"))
     };
-    controls::setting_row(Some("engine"), t("browser.settings.engine"), detail, controls::picker_column(popup), colors)
+    controls::setting_row(t("browser.settings.engine"), detail, controls::picker_column(popup), colors)
         .into_any_element()
 }
 

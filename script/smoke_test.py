@@ -2721,8 +2721,8 @@ class SmokeTest:
         # Settings › Plugins shows the plugin's text setting; what is typed there reaches the plugin.
         self.instance.cli("command", "openSettings")
         try:
-            self.instance.cli("ui", "wait", "browser.settings.pane.general")
-            self.instance.cli("ui", "click", "browser.settings.pane.general")
+            self.instance.cli("ui", "wait", "browser.settings.pane.plugins")
+            self.instance.cli("ui", "click", "browser.settings.pane.plugins")
             self.instance.cli("ui", "fill", "browser.settings.plugin-example.greeting", "Ahoy from Settings")
             self.instance.cli("ui", "press", "Enter")
             picture = self.out_dir / "plugin-settings.png"

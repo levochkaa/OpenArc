@@ -33,7 +33,8 @@ LADYBIRD_NAMES = {
     "switch": "ladybird-switch", "back": "ladybird-back",
 }
 PANES = {"settings-" + pane for pane in (
-    "accounts", "general", "profiles", "passwords", "max", "links", "shortcuts", "icon", "advanced"
+    "accounts", "general", "appearance", "tabs", "search", "links", "profiles", "passwords", "privacy", "max", "chat",
+    "plugins", "shortcuts", "advanced"
 )}
 FIELDS = ("id", "platform", "version", "arch", "ui", "engine", "mode", "build", "kind")
 

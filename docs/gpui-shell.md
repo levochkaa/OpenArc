@@ -311,6 +311,12 @@ installed sites and the other windows keep the system's.
   keys (Copy, Paste) and those only the Mac has are left out.
 - On Linux the strip's window also resizes by its edges.
 
+## Open at Login
+
+Settings ▸ General has Open at Login on macOS and Linux (`openarc-native/src/login_item.rs`). The Mac uses
+`SMAppService`; Linux writes the app's desktop file into `~/.config/autostart`, and a Flatpak asks the desktop's
+Background portal. The switch reads the system's answer each time Settings comes forward.
+
 ## Symbols and pictures
 
 On the Mac the shell asks AppKit for SF Symbols and images drawn at runtime (`ui/symbols.rs`, `openarc_native::settings`). SF Symbols' license keeps them on Apple's systems, so on
@@ -327,8 +333,8 @@ Windows and Linux:
   and fails for one the map lacks: add it to `symbols.py` and run it.
 - **Settings ▸ Max's pictures and banner** are the Mac's scenes drawn again (`settings/max_pictures.rs`): their shapes
   and symbols as an SVG rendered into a picture, their words GPUI text over it.
-- **App icons** (Settings ▸ Icon, Accounts, About) are the app's own artwork, exported once from the Mac app's assets
-  into `Desktop/openarc-shell/assets/app-icons`. On Windows the icon chosen in Settings ▸ Icon shows in three
+- **App icons** (Settings ▸ Appearance ▸ App Icon, Accounts, About) are the app's own artwork, exported once from the Mac app's assets
+  into `Desktop/openarc-shell/assets/app-icons`. On Windows the icon chosen in Settings ▸ Appearance shows in three
   places, each of which takes it from somewhere else (`openarc-native/src/app_icon_windows.rs`):
   - the title bar of a window that keeps the system's, Alt+Tab and its thumbnail's title show the window's own icon: `set_window_icons` makes a
     big and a small icon from the picture, sends `WM_SETICON` to every titled top-level window of the process and
@@ -670,7 +676,7 @@ only, and dragging a file from Explorer still needs an interactive check.
 
 View → Show Toolbar places a 32 pt bar against the page. GPUI samples the top center of the page
 after loading with `OpenArcToolbarColor.js`. A click on the address opens the command bar in the center of the window.
-Settings → Advanced → OpenArc Toolbar restores the Space theme and editing at the toolbar field. Clicking the
+Settings → Appearance → Toolbar → OpenArc Toolbar restores the Space theme and editing at the toolbar field. Clicking the
 address in either sidebar still edits it there. New Tab and ⌘T open the command bar in the center.
 
 The Split View button offers right, left, top and bottom before opening search. An existing split keeps its

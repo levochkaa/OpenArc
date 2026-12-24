@@ -240,7 +240,7 @@ wheel.
 
 ## The app icon on Windows
 
-Settings ▸ Icon's choice on a test install beside the real one (`script/release_windows.sh --app-id
+Settings ▸ Appearance ▸ App Icon's choice on a test install beside the real one (`script/release_windows.sh --app-id
 OpenArcInstallTest`, optimized, Windows 11 at 150 %), started in the background and driven through the control
 file's `app-icon`, the taskbar judged from pictures of the screen. What Windows 11 shows where
 ([gpui-shell.md](gpui-shell.md), **Symbols and pictures**):

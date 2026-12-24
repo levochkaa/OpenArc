@@ -828,7 +828,7 @@ impl BrowserWindow {
         }));
     }
 
-    /// Settings ▸ Advanced ▸ Boosts: every Boost on or off in every window's open pages at once, as the Mac app's
+    /// Settings ▸ Plugins ▸ Boosts: every Boost on or off in every window's open pages at once, as the Mac app's
     /// switch applies it, a stylesheet restyled in place and JavaScript reloading its page.
     pub(crate) fn set_boosts_enabled(enabled: bool, cx: &mut App) {
         let windows: Vec<_> = super::windows::handles(cx)

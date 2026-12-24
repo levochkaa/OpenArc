@@ -4,19 +4,27 @@ wait browser.settings.pane.general
 expect browser.settings.pane.accounts
 click browser.settings.pane.general
 coverage
+click browser.settings.pane.appearance
+coverage
+click browser.settings.pane.tabs
+coverage
+click browser.settings.pane.search
+coverage
+click browser.settings.pane.links
+coverage
 click browser.settings.pane.profiles
 coverage
 click browser.settings.pane.passwords
+coverage
+click browser.settings.pane.privacy
 coverage
 click browser.settings.pane.max
 coverage
 click browser.settings.pane.chat
 coverage
-click browser.settings.pane.links
+click browser.settings.pane.plugins
 coverage
 click browser.settings.pane.shortcuts
-coverage
-click browser.settings.pane.icon
 coverage
 click browser.settings.pane.advanced
 coverage

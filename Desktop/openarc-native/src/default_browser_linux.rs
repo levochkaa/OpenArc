@@ -16,7 +16,7 @@ fn home() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
 }
 
-fn config_home() -> PathBuf {
+pub(crate) fn config_home() -> PathBuf {
     std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
@@ -145,7 +145,7 @@ fn with_defaults(text: &str, desktop_file: &str, types: &[&str]) -> String {
 }
 
 /// The program a desktop file starts: the AppImage itself when running from one, else this executable.
-fn launcher() -> Option<PathBuf> {
+pub(crate) fn launcher() -> Option<PathBuf> {
     if let Some(image) = std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|path| path.is_file()) {
         return Some(image);
     }
@@ -160,7 +160,7 @@ fn launcher_for(exe: &Path) -> Option<PathBuf> {
 }
 
 /// Only the main command handles incoming links. An action can still name a different binary.
-fn starts_program(text: &str, program: &Path) -> bool {
+pub(crate) fn starts_program(text: &str, program: &Path) -> bool {
     let mut main = false;
     let mut exec = None;
     for line in text.lines().map(str::trim) {

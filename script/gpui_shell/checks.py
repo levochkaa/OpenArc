@@ -591,8 +591,8 @@ def scenario(driver: Driver) -> list[Step]:
         ("max-settings-closed", lambda: (driver.command("settings-close"), driver.rest(1)), dict(sidebar=True)),
         # Every Settings pane, captured for its symbols and pictures; Accounts shows only with the hosted service.
         *[(f"settings-{pane}", lambda pane=pane: (driver.command(f"settings {pane}"), driver.rest(2)), lambda state: [])
-          for pane in ["accounts", "general", "profiles", "passwords", "max", "links", "shortcuts", "icon",
-                       "advanced"]],
+          for pane in ["accounts", "general", "appearance", "tabs", "search", "links", "profiles", "passwords", "privacy",
+                       "max", "chat", "plugins", "shortcuts", "advanced"]],
         ("settings-panes-closed", lambda: (driver.command("settings-close"), driver.rest(1)), dict(sidebar=True)),
         *chat_steps(driver),
         *max_steps(driver),

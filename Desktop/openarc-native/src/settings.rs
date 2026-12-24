@@ -33,6 +33,8 @@ mod ffi {
         );
         pub fn oa_settings_date_time(seconds_since_1970: f64) -> *mut c_char;
         pub fn oa_settings_is_default_browser() -> bool;
+        pub fn oa_settings_opens_at_login() -> bool;
+        pub fn oa_settings_set_opens_at_login(on: bool) -> bool;
         pub fn oa_settings_set_default_browser(include_saved_pages: bool);
         pub fn oa_settings_set_email_app(on: bool);
         pub fn oa_settings_current_default_browser() -> *mut c_char;
@@ -342,6 +344,18 @@ pub fn can_be_default_browser() -> bool {
     return crate::default_browser_linux::can_be_default();
     #[cfg(not(any(windows, target_os = "linux")))]
     true
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn opens_at_login() -> bool {
+    // SAFETY: takes nothing and returns a flag.
+    unsafe { ffi::oa_settings_opens_at_login() }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn set_opens_at_login(on: bool) -> bool {
+    // SAFETY: takes and returns a flag.
+    unsafe { ffi::oa_settings_set_opens_at_login(on) }
 }
 
 /// Asks the system to make the app the default browser; macOS confirms it with the person.

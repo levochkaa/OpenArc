@@ -244,7 +244,7 @@ pub fn profile_search_engine(profile: &str) -> openarc_core::web::search_engine:
     }
 }
 
-/// The sidebar stands at the window's right edge (Settings ▸ General ▸ Sidebar Position, View ▸ Move Sidebar), read
+/// The sidebar stands at the window's right edge (Settings ▸ Appearance ▸ Sidebar Position, View ▸ Move Sidebar), read
 /// as each window lays out, so a change shows at once.
 pub fn sidebar_on_right() -> bool {
     choice(key::SIDEBAR_POSITION, &["left", "right"], "left") == "right"
@@ -296,6 +296,9 @@ pub mod key {
     pub const FOLDER_PREVIEWS: &str = "browser.settings.folderPreviewsEnabled";
     pub const SHARES_THEME: &str = "browser.settings.sharesThemeWithWebsites";
     pub const BOOSTS_ENABLED: &str = "browser.settings.boostsEnabled";
+    /// A Flatpak's last answer from the desktop's portal; elsewhere the system keeps it.
+    #[cfg(target_os = "linux")]
+    pub const OPENS_AT_LOGIN: &str = "browser.settings.opensAtLogin";
     pub const SOUND_EFFECTS: &str = "browser.settings.soundEffectsEnabled";
     pub const RECENT_PAGES_PREVIEWS: &str = "browser.settings.recentPagesPreviewsEnabled";
     pub const MAIL_PREVIEWS: &str = "browser.settings.mailPreviewsEnabled";

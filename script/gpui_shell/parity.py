@@ -6344,7 +6344,7 @@ PLUGIN_STEPS: list[dict] = [
      "plugin_fixture": True, "pointer": True},
     {"name": "plugin-tab-menu", "menu": "browser.sidebar.tab.", "label": "Orange", "plugin_fixture": True,
      "pointer": True},
-    # Settings ▸ General ▸ Plugins: its switch pressed twice in the background window, off and on again, goes by what
+    # Settings ▸ Plugins: its switch pressed twice in the background window, off and on again, goes by what
     # the plugin is, not by what a covered window last drew.
     {"name": "plugin-settings-off-on", "plugin": "settings", "presses": 2, "settle": 1.0},
     {"name": "plugin-theme", "plugin": "theme", "theme": "plugin:example/ember", "settle": 1.5},
@@ -6357,10 +6357,11 @@ SCENARIO.extend(PLUGIN_STEPS)
 
 # The Settings window, pane by pane, as it opens over the browser window: OpenArc ▸ Settings… in AppKit (the copy's
 # menus take a press over accessibility), the same action through the control file in the GPUI copy. Each step shows
-# a pane through its toolbar item and captures the window. They run last: the Settings window stays open, and other
+# a pane through its sidebar row and captures the window. They run last: the Settings window stays open, and other
 # steps count windows of its size as browser windows. Profiles reads the copy's own keychain items, kept apart from
 # the person's by the runtime suffix.
-SETTINGS_PANES = ["Accounts", "General", "Profiles", "Passwords", "Max", "Chat", "Links", "Shortcuts", "Icon", "Advanced"]
+SETTINGS_PANES = ["Accounts", "General", "Appearance", "Tabs", "Search", "Links", "Profiles", "Passwords", "Privacy", "Max",
+                  "Chat", "Plugins", "Shortcuts", "Advanced"]
 SETTINGS_STEPS: list[dict] = [
     {"name": f"settings-{pane.lower()}", "settings": pane, "settle": 1.5} for pane in SETTINGS_PANES
 ]
@@ -6428,7 +6429,7 @@ INPUT_STEPS: list[dict] = [
     {"name": "answers-off-lookup-open", "keys": ["cmd", "t"], "settle": 0.8},
     {"name": "answers-off-lookup", "type": "tom hanks", "settle": 3.0},
     {"name": "answers-off-closed", "keys": ["escape"], "settle": 0.6},
-    {"name": "answers-off-settings", "settings": "Profiles", "settle": 1.5},
+    {"name": "answers-off-settings", "settings": "Search", "settle": 1.5},
     {"name": "answers-on", "relaunch_defaults": {"browser.settings.instantAnswersEnabled": True,
                                                  "browser.settings.searchEngineSuggestionsEnabled": True},
      "settle": 2.5},
@@ -6609,14 +6610,14 @@ def share_frames_step(copies: tuple[Copy, ...], pages: Pages, out: Path) -> dict
 
 
 def settings_window(copy: Copy) -> dict | None:
-    """The copy's Settings window: on screen, beside its browser window, 684 pt wide."""
+    """The copy's Settings window: on screen, beside its browser window, 900 pt wide."""
     found = cua("list_windows", {"pid": copy.pid}).get("windows", [])
     return next((w for w in found if w["window_id"] != copy.window and w.get("is_on_screen")
-                 and round(w["bounds"]["width"]) == 684 and w.get("title") != "OpenArc Engine Host"), None)
+                 and round(w["bounds"]["width"]) == 900 and w.get("title") != "OpenArc Engine Host"), None)
 
 
 def press_toolbar_item(copy: Copy, window: dict, title: str) -> bool:
-    """Shows a pane: GPUI's toolbar items carry identifiers; AppKit's are buttons titled with the pane, pressed by
+    """Shows a pane: GPUI's sidebar rows carry identifiers; AppKit's are buttons titled with the pane, pressed by
     their row in a fresh accessibility read (its tree lists the toolbar after the pane's content)."""
     if copy.gpui:
         return bool(wait_until(lambda: copy.press(f"browser.settings.pane.{title.lower()}"), 5, 0.5))

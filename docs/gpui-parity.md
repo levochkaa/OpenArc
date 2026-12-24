@@ -834,7 +834,7 @@ earlier builds. The Mac now runs only GPUI. See [the remaining differences](gpui
   sidebar and carried 60 pt; both widen to 288 pt).
   Tabs ▸ Reveal Tab in Sidebar brings it out until the pointer moves, a pinned tab's closed section opened and the
   tab's row scrolled into view (`reveal-hidden`, `reveal-tab` 0.2 %, `reveal-pinned`). The sidebar on the right:
-  see Settings ▸ General ▸ Sidebar Position below (`sidebar-right` and the steps after it).
+  see Sidebar Position under Settings below (`sidebar-right` and the steps after it).
 - Sidebar resizing: snap to the default within 14 pt, double click restores it, below 82 pt hides it, at most
   500 pt, haptics (`BrowserNativeResizeHandle`). GPUI: all of it, the trackpad's alignment tap as the width snaps
   included, and the handle's line once the pointer has rested on the edge (0.5 s) or while it drags.
@@ -1802,7 +1802,7 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   channel as descriptor 3; it answers every request the core allowed: `ui.toast`, `settings.get`, `tabs.list`,
   `tabs.open`, `tabs.group` (a Today folder), `tabs.move`, tab and navigation events, storage, secrets (Keychain
   items of the copy's runtime) and `net.fetch` (a redirect off the manifest's hosts refused). `openarc plugins
-  enable|disable|run` and Settings ▸ General ▸ Plugins (a switch per plugin, its text and toggle settings while on)
+  enable|disable|run` and Settings ▸ Plugins (a switch per plugin, its text and toggle settings while on)
   act on it. Checked live on an isolated copy with the smoke test's plugin: the consent panel, then `hello` twice
   (setting and stored count, the toast), the `tabs` view's tree (25 nodes), `open`, `fetch` (200 from 127.0.0.1,
   example.com refused), `arrange` (folder, moved order), a navigation event, `disable` (the host gone) and Settings'
@@ -2412,10 +2412,12 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   video's position differs, 0:01 against 0:25) and
   `pip-back` presses Back to Tab.
 - Settings (`BrowserSettingsViewController`, `BrowserMaxSettingsViewController`): OpenArc ▸ Settings… (⌘,) opens
-  `ui/settings/` over the browser window, its child, 684 × 650 pt with the title and the row of panes drawn by the
-  shell (symbols at the large symbol scale, dimmed in a window in the background) and each pane's sections in cards.
-  On Windows and Linux the system's title bar carries the title and the close button, and the content is the row of
-  panes and the cards (684 × 624 pt); Close Tab's and Close Window's keys close the window on every platform, but
+  `ui/settings/` over the browser window, its child, 900 × 660 pt. A sidebar at the left lists the panes under a search
+  field that finds single settings (`settings/search.rs`): Accounts, General, Appearance, Tabs, Search, Links, Profiles,
+  Passwords, Privacy, Max, Chat, Plugins, Shortcuts and Advanced. The pane's title is over its cards, with Back and
+  Forward beside it. Settings that change how the window looks have a small drawing of the result
+  (`settings/drawings.rs`). On Windows and Linux the window draws its own close button
+  at the top right; Close Tab's and Close Window's keys close the window on every platform, but
   while a shortcut is being recorded. A switch redraws the browser windows too, which read many settings as they
   lay out (the bookmarks bar).
   Every setting reads and writes the AppKit interface's key in the app's defaults (`settings/prefs.rs` over
@@ -2427,7 +2429,7 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   the system theme …", the welcome's import texts and the sync account's "this computer"), the command list from `BrowserKeyboardShortcuts.swift`
   (`script/gpui_shell/shortcut_catalog.py` writes `settings/shortcut_catalog.rs`). Steps `settings-<pane>`:
   Accounts 0.9 %, General 1.7 %, Profiles 1.5 %, Max 5.2 %, Links 1.4 %, Shortcuts 3.2 %, Icon 0.8 %, Advanced 1.5 %
-  (the first screen of each pane; text rendering makes most of what remains; Max 3.1 % since its rows keep AppKit's
+  (measured on the earlier window with its panes in a row at the top; text rendering makes most of what remains; Max 3.1 % since its rows keep AppKit's
   heights). What the shell acts on at once: the search engine, Appearance (`set_app_appearance`), Adaptive Dark Mode,
   the content blocker and its allowed sites, Picture in Picture, haptics, Ask before moving to another profile,
   Restore windows, the download folder, the temporary tabs' lifetime (kept with the session), the Dock icon, agent

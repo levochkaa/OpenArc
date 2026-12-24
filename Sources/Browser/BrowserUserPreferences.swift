@@ -588,7 +588,7 @@ final class BrowserUserPreferencesStore: ObservableObject {
         didSet { userDefaults.set(boostsEnabled, forKey: Key.boostsEnabled) }
     }
 
-    /// Settings ▸ Advanced ▸ Performance: background tabs unload under memory pressure.
+    /// Settings ▸ Tabs ▸ Performance: background tabs unload under memory pressure.
     @Published var tabSleepUnloadEnabled: Bool {
         didSet { userDefaults.set(tabSleepUnloadEnabled, forKey: Key.tabSleepUnloadEnabled) }
     }

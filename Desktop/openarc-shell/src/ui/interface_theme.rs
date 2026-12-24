@@ -1,4 +1,4 @@
-//! The interface theme picked in Settings ▸ General ▸ Theme, `openarc themes use` or `config.json` (docs/plugins.md):
+//! The interface theme picked in Settings ▸ Appearance ▸ Theme, `openarc themes use` or `config.json` (docs/plugins.md):
 //! `<config>/themes/<name>.json`, or a theme a plugin that is on offers (`plugin:<plugin>/<id>`), which the core reads
 //! and checks. Its colors go over the chrome's for each
 //! appearance (`Theme::for_window`); a color role the shell does not draw is skipped. The choice and the file are

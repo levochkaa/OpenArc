@@ -12,7 +12,7 @@ Leaving the window does the same for the video on screen, and coming back ends i
 Mac when other windows hide the window, the front app's windows cover half of the page or more, or the window goes to
 the Dock or stays on another Space; on Windows, X11 and Wayland when the window is minimized or the system reports it
 hidden. A video that has had no sound, one in fullscreen and a locked or sleeping screen are left alone. The same
-setting (Settings ▸ Advanced) turns both off.
+setting (Settings ▸ Tabs) turns both off.
 
 ## The window
 

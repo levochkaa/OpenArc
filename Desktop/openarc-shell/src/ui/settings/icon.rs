@@ -1,4 +1,4 @@
-//! Icon: the app icons to pick from, each a row with its radio button, picture and name (`configureIcon`).
+//! Appearance's app icons to pick from, each its picture over its name.
 
 use gpui::{
     AnyElement, Context, FontWeight, IntoElement, ParentElement, Role, SharedString, Styled, Window, div, prelude::*,
@@ -40,6 +40,8 @@ pub(crate) fn choose(icon: &str, cx: &mut gpui::App) -> bool {
     true
 }
 
+const COLUMNS: usize = 4;
+
 pub(super) fn render(
     view: &mut SettingsWindow,
     colors: &Colors,
@@ -47,37 +49,48 @@ pub(super) fn render(
     _cx: &mut Context<SettingsWindow>,
 ) -> Vec<AnyElement> {
     let chosen = prefs::choice(key::APP_ICON, &ICONS, "standard");
-    let rows = ICONS
+    let cells: Vec<AnyElement> = ICONS
         .iter()
         .map(|icon| {
             let icon = *icon;
             let resource = if icon == "standard" { "AppIcon".to_owned() } else { format!("openarc-icon-{icon}") };
             let picture = view.picture(&format!("app-icon-choice:{icon}"), || {
                 if cfg!(target_os = "macos") {
-                    openarc_native::settings::app_image_png(&resource, 52., 2.)
+                    openarc_native::settings::app_image_png(&resource, 64., 2.)
                 } else {
                     crate::ui::assets::app_icon(icon)
                 }
             });
             let selected = icon == chosen;
+            let accent = if colors.active { crate::ui::theme::accent_color() } else { colors.secondary.into() };
             let id = SharedString::from(format!("browser.settings.app-icon.{icon}"));
+            let hover = colors.sidebar_hover;
             div()
                 .id(id.clone())
                 .role(Role::RadioButton)
                 .accessibility_id(id)
                 .aria_label(SharedString::from(t(&title_key(icon))))
                 .aria_toggled(if selected { gpui::Toggled::True } else { gpui::Toggled::False })
-                .py(px(6.))
+                .flex_1()
+                .py(px(10.))
+                .rounded(px(10.))
+                .border_2()
+                .border_color(if selected { accent } else { gpui::transparent_black() })
+                .when(!selected, |cell| cell.hover(move |cell| cell.bg(hover)))
                 .flex()
-                .flex_row()
+                .flex_col()
                 .items_center()
-                .gap(px(12.))
-                .child(radio(selected, colors))
+                .gap(px(6.))
                 .child(match picture {
-                    Some(picture) => controls::picture(&picture, 52.).into_any_element(),
-                    None => div().size(px(52.)).into_any_element(),
+                    Some(picture) => controls::picture(&picture, 64.).into_any_element(),
+                    None => div().size(px(64.)).into_any_element(),
                 })
-                .child(controls::text(t(&title_key(icon)), 13., FontWeight::MEDIUM, colors.label))
+                .child(controls::text(
+                    t(&title_key(icon)),
+                    12.,
+                    FontWeight::NORMAL,
+                    if selected { colors.label } else { colors.secondary },
+                ))
                 .on_click(move |_, _, cx| {
                     choose(icon, cx);
                     refresh(cx);
@@ -85,7 +98,16 @@ pub(super) fn render(
                 .into_any_element()
         })
         .collect();
-    vec![controls::section(t("browser.settings.icon_tab"), rows, colors).into_any_element()]
+    let mut cells = cells.into_iter();
+    let mut rows = Vec::new();
+    loop {
+        let row: Vec<AnyElement> = cells.by_ref().take(COLUMNS).collect();
+        if row.is_empty() {
+            break;
+        }
+        rows.push(div().flex().flex_row().gap(px(8.)).py(px(4.)).children(row).into_any_element());
+    }
+    vec![controls::section_with(t("browser.settings.icon_tab"), rows, false, colors).into_any_element()]
 }
 
 /// Windows: the chosen icon on the app's windows, those open and those opened later; [`apply_to_system`] puts it
@@ -172,19 +194,4 @@ fn an_app_icon_makes_an_ico_of_every_size() {
     assert_eq!(&ico[..6], &[0, 0, 1, 0, 9, 0]);
     let decoded = image::load_from_memory_with_format(&ico, image::ImageFormat::Ico).expect("a readable ico");
     assert_eq!((decoded.width(), decoded.height()), (256, 256));
-}
-
-/// The system's radio button, 16 pt: a ring, filled with the accent and a white dot when chosen.
-fn radio(selected: bool, colors: &Colors) -> gpui::Div {
-    let ring = div().flex_none().size(px(16.)).rounded_full().flex().items_center().justify_center();
-    if selected {
-        let fill = if colors.active {
-            gpui::Rgba::from(crate::ui::theme::accent_color())
-        } else {
-            colors.control_fill_pressed
-        };
-        ring.bg(fill).child(div().size(px(6.)).rounded_full().bg(gpui::white()))
-    } else {
-        ring.bg(colors.control_fill).border_1().border_color(colors.field_stroke)
-    }
 }

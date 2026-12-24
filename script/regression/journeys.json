@@ -732,7 +732,7 @@
         },
         {
           "do": "click",
-          "target": "View > Move Sidebar to the Right in the menu bar on macOS; Settings > General > Sidebar Position > Right on Windows and Linux",
+          "target": "View > Move Sidebar to the Right in the menu bar on macOS; Settings > Appearance > Sidebar Position > Right on Windows and Linux",
           "detail": ""
         },
         {
@@ -1091,13 +1091,13 @@
       "preconditions": [
         "Two browser windows over a colorful window or desktop picture",
         "Bookmarks bar shown in both",
-        "Settings > General open, \"Blur Browser Background\" on",
+        "Settings > Appearance open, \"Blur Browser Background\" on",
         "Pointer resting over the Settings window"
       ],
       "steps": [
         {
           "do": "click",
-          "target": "\"Blur Browser Background\" switch in Settings > General",
+          "target": "\"Blur Browser Background\" switch in Settings > Appearance",
           "detail": "turn it off; do not move the pointer over a browser window"
         },
         {"do": "wait", "target": "Desktop", "detail": "0.5 s; capture both browser windows"},
@@ -5575,7 +5575,7 @@
       "priority": "p0",
       "preconditions": [
         "Toolbar shown (View > Show Toolbar)",
-        "Play once with the standard toolbar and once with Settings > Advanced > OpenArc Toolbar on",
+        "Play once with the standard toolbar and once with Settings > Appearance > Toolbar set to OpenArc Toolbar",
         "One tab that loaded the page Red and then the page Blue: Back is enabled, Forward is not",
         "Pointer resting on the page"
       ],
@@ -6174,7 +6174,7 @@
       "platforms": ["macos-gpui", "windows", "linux"],
       "priority": "p1",
       "preconditions": [
-        "Toolbar shown, Settings > Advanced > OpenArc Toolbar off",
+        "Toolbar shown, Settings > Appearance > Toolbar set to the page toolbar",
         "Local pages: one with a solid red background, two with the same dark background that link to each other, one with a white background",
         "Adaptive Dark Mode off at the start, dark appearance",
         "Screen recorded at 60 frames a second"
@@ -6193,7 +6193,7 @@
         {"do": "click", "target": "the link to the second dark page, in the page", "detail": "then the link back"},
         {
           "do": "click",
-          "target": "Adaptive Dark Mode switch in Settings > General",
+          "target": "Adaptive Dark Mode switch in Settings > Appearance",
           "detail": "turn it on, close Settings"
         },
         {
@@ -6203,8 +6203,8 @@
         },
         {
           "do": "click",
-          "target": "OpenArc Toolbar switch in Settings > Advanced",
-          "detail": "turn it on, capture the window, turn it off"
+          "target": "OpenArc Toolbar among the toolbar pictures in Settings > Appearance",
+          "detail": "choose it, capture the window, choose the page toolbar again"
         }
       ],
       "expect": [
@@ -6269,7 +6269,7 @@
       "priority": "p1",
       "preconditions": [
         "Toolbar shown and never customized, Show Chat button on",
-        "Play with the standard toolbar and with Settings > Advanced > OpenArc Toolbar on",
+        "Play with the standard toolbar and with Settings > Appearance > Toolbar set to OpenArc Toolbar",
         "Sidebar on the left"
       ],
       "steps": [
@@ -6307,7 +6307,7 @@
         {"do": "launch", "target": "OpenArc with the fresh profile", "detail": "read the bar's state"},
         {
           "do": "click",
-          "target": "Show Bookmarks Bar switch in Settings > Advanced",
+          "target": "Show Bookmarks Bar switch in Settings > Appearance",
           "detail": "then look at the browser window without touching anything else"
         },
         {"do": "click", "target": "the same switch", "detail": "off again"},
@@ -7663,7 +7663,7 @@
       "priority": "p2",
       "preconditions": [
         "The Ask row on in Settings > Max",
-        "Assistant set in Settings > Profiles to ChatGPT, then Claude, Gemini, Perplexity and DeepSeek in turn",
+        "Assistant set in Settings > Search to ChatGPT, then Claude, Gemini, Perplexity and DeepSeek in turn",
         "Command bar closed"
       ],
       "steps": [
@@ -7680,7 +7680,7 @@
         },
         {
           "do": "command",
-          "target": "Settings > Profiles",
+          "target": "Settings > Search",
           "detail": "choose the next assistant and play the three steps again"
         }
       ],
@@ -8239,7 +8239,7 @@
       "preconditions": [
         "Dark theme",
         "A two-pane Split View of two loaded pages",
-        "Settings ▸ General ▸ Highlight Focused Split View Pane on"
+        "Settings ▸ Appearance ▸ Highlight Focused Split View Pane on"
       ],
       "steps": [
         {"do": "click", "target": "The right pane's page", "detail": "capture the window at 2x"},
@@ -8277,17 +8277,17 @@
       "preconditions": ["One browser window with a tab", "Settings closed"],
       "steps": [
         {"do": "key", "target": "browser window", "detail": "Cmd+, on macOS, Ctrl+, on Windows and Linux"},
-        {"do": "wait", "target": "Settings window", "detail": "read its frame; screenshot its title bar"},
+        {"do": "wait", "target": "Settings window", "detail": "read its frame; screenshot its top"},
         {
           "do": "click",
-          "target": "Close button of the Settings window: the red button at its top left on macOS, the X caption button at its top right on Windows and Linux",
+          "target": "Close button of the Settings window: the red button at its top left on macOS, the X button at its top right on Windows and Linux",
           "detail": ""
         },
         {"do": "key", "target": "browser window", "detail": "Cmd+, on macOS, Ctrl+, on Windows and Linux"},
         {"do": "key", "target": "Settings window", "detail": "Cmd+W on macOS, Ctrl+W on Windows and Linux"}
       ],
       "expect": [
-        "Settings opens centred over the browser window, 684 pt wide, as high as its pane bar plus content area (about 620 to 650 pt): well under the screen's height, and it does not grow with the content",
+        "Settings opens centred over the browser window, 900 by 660 pt, its panes listed in a sidebar at the left: well under the screen's height, and it does not grow with the content",
         "A close button is visible in the window's title bar: the window buttons on macOS, the system's title bar with its X on Windows and Linux",
         "The click on the close button closes Settings; the browser window stays open with its tab",
         "The close shortcut closes Settings too and does not close the tab under it (state `tabs` unchanged)"
@@ -8312,7 +8312,7 @@
     {
       "id": "settings-first-open-shows-whole-pane",
       "area": "settings",
-      "title": "Every Settings pane shows its first row below the pane bar from the first open",
+      "title": "Every Settings pane shows its first row below the pane's title from the first open",
       "platforms": ["macos-gpui", "windows", "linux"],
       "priority": "p1",
       "preconditions": ["OpenArc just launched; Settings not opened in this launch"],
@@ -8321,14 +8321,14 @@
         {"do": "wait", "target": "Settings window", "detail": "screenshot at once and again after 1 s"},
         {
           "do": "click",
-          "target": "Each pane's button in the pane bar in turn: General, Profiles, Passwords, Links, Shortcuts, Icon, Advanced",
+          "target": "Each pane in the sidebar in turn",
           "detail": "screenshot each pane as it shows"
         },
-        {"do": "click", "target": "General in the pane bar", "detail": "screenshot"}
+        {"do": "click", "target": "General in the sidebar", "detail": "screenshot"}
       ],
       "expect": [
-        "In every screenshot the first row of the pane is fully readable below the pane bar: no blurred or tinted strip covers it",
-        "The first screenshot of a pane equals a later screenshot of the same pane in the region under the pane bar"
+        "In every screenshot the first row of the pane is fully readable below the pane's title: no blurred or tinted strip covers it",
+        "The first screenshot of a pane equals a later screenshot of the same pane in the region under the pane's title"
       ],
       "needs": ["screenshot"],
       "sources": ["settings-005"],
@@ -8348,7 +8348,7 @@
       "platforms": ["macos-gpui", "windows", "linux"],
       "priority": "p1",
       "preconditions": [
-        "Settings open on Advanced; the bookmarks bar hidden",
+        "Settings open on Appearance; the bookmarks bar hidden",
         "Display scale 100 %; on Windows repeated at 125 % and 150 %"
       ],
       "steps": [
@@ -8419,7 +8419,7 @@
       "preconditions": ["Two profiles, Default and Profile 2; no window and no Space uses Profile 2"],
       "steps": [
         {"do": "key", "target": "browser window", "detail": "Cmd+, on macOS, Ctrl+, on Windows and Linux"},
-        {"do": "click", "target": "Profiles in the pane bar", "detail": ""},
+        {"do": "click", "target": "Profiles in the sidebar", "detail": ""},
         {"do": "click", "target": "Delete of Profile 2's row (`browser.settings.profiles.delete`)", "detail": ""},
         {"do": "click", "target": "The deleting button of the confirmation card", "detail": ""},
         {"do": "relaunch", "target": "OpenArc", "detail": "quit and start again"},
@@ -8454,13 +8454,13 @@
     {
       "id": "settings-icon-row-selects-and-applies",
       "area": "settings",
-      "title": "A click anywhere on an icon's row in Settings selects it and changes the app's icon, and the choice survives a restart",
+      "title": "A click anywhere on an icon in Settings selects it and changes the app's icon, and the choice survives a restart",
       "platforms": ["macos-gpui", "windows", "linux"],
       "priority": "p1",
-      "preconditions": ["The standard app icon chosen", "Settings open on Icon"],
+      "preconditions": ["The standard app icon chosen", "Settings open on Appearance, scrolled to App Icon"],
       "steps": [
-        {"do": "click", "target": "Preview picture of an unselected icon's row", "detail": ""},
-        {"do": "click", "target": "Title text of another unselected row", "detail": ""},
+        {"do": "click", "target": "Picture of an unselected icon", "detail": ""},
+        {"do": "click", "target": "Title of another unselected icon", "detail": ""},
         {
           "do": "wait",
           "target": "app icon",
@@ -8470,7 +8470,7 @@
         {
           "do": "key",
           "target": "browser window",
-          "detail": "Cmd+, on macOS, Ctrl+, on Windows and Linux; open Icon and read the selected row and the app's icon"
+          "detail": "Cmd+, on macOS, Ctrl+, on Windows and Linux; open Appearance and read the selected icon and the app's icon"
         }
       ],
       "expect": [
@@ -8512,7 +8512,7 @@
         {"do": "command", "target": "the system's identity prompt", "detail": "pass the check"},
         {"do": "click", "target": "Edit of the second row (`browser.settings.password.edit`)", "detail": ""},
         {"do": "type", "target": "username field of the sheet", "detail": "a new username; then click Save"},
-        {"do": "click", "target": "General in the pane bar, then Passwords again", "detail": ""},
+        {"do": "click", "target": "General in the sidebar, then Passwords again", "detail": ""},
         {"do": "click", "target": "Copy of the first row", "detail": ""}
       ],
       "expect": [
@@ -8548,18 +8548,18 @@
       "priority": "p2",
       "preconditions": ["Signed out of the OpenArc account", "Settings open; dark appearance, then light"],
       "steps": [
-        {"do": "click", "target": "Each pane's button in the pane bar in turn", "detail": "screenshot each pane"},
+        {"do": "click", "target": "Each pane in the sidebar in turn", "detail": "screenshot each pane"},
         {
           "do": "click",
-          "target": "Profiles in the pane bar",
+          "target": "General in the sidebar",
           "detail": "find the row \"Ask before moving tabs or Spaces to another profile\""
         },
         {
           "do": "click",
-          "target": "General in the pane bar, then the control of the Temporary Tabs card that turns automatic archiving off",
+          "target": "Tabs in the sidebar, then the control of the Temporary Tabs card that turns automatic archiving off",
           "detail": "screenshot the card; turn archiving on again and screenshot"
         },
-        {"do": "click", "target": "Accounts in the pane bar", "detail": "screenshot"}
+        {"do": "click", "target": "Accounts in the sidebar", "detail": "screenshot"}
       ],
       "expect": [
         "Every section sits on a rounded card (10 pt radius) with a faint outline: 8 % white in dark appearance, 8 % black in light",
@@ -8597,7 +8597,7 @@
           "target": "Pop-up of the row Engine (`browser.settings.engine`)",
           "detail": "click the title, take a screenshot, press Escape, then click the chevrons and compare. Repeat after scrolling the pane"
         },
-        {"do": "click", "target": "Advanced in the pane bar", "detail": "read the pane's rows"}
+        {"do": "click", "target": "Advanced in the sidebar", "detail": "read the pane's rows"}
       ],
       "expect": [
         "Archive tabs after is one row, a label and a pop-up menu, not a list of radio buttons; its items are 12 Hours, 24 Hours, 3 Days, 7 Days and 30 Days (Default)",
@@ -8625,10 +8625,10 @@
       "priority": "p2",
       "preconditions": ["Default site searches", "Settings open"],
       "steps": [
-        {"do": "click", "target": "Profiles in the pane bar", "detail": "scroll to Site Search; screenshot"},
+        {"do": "click", "target": "Search in the sidebar", "detail": "scroll to Site Search; screenshot"},
         {"do": "click", "target": "Shortcut of one site search row", "detail": "it becomes editable in place"},
         {"do": "type", "target": "the shortcut's field", "detail": "yt2, then Return"},
-        {"do": "click", "target": "Advanced in the pane bar", "detail": "scroll to the import rows; screenshot"}
+        {"do": "click", "target": "Advanced in the sidebar", "detail": "scroll to the import rows; screenshot"}
       ],
       "expect": [
         "Site Search rows stand in fixed columns under headings: the name, the shortcut in a tag, the address in small gray text; no value sits in a bordered text field",
@@ -8657,7 +8657,7 @@
         {"do": "key", "target": "browser window", "detail": "Cmd+, on macOS, Ctrl+, on Windows and Linux"},
         {
           "do": "click",
-          "target": "Advanced in the pane bar",
+          "target": "Advanced in the sidebar",
           "detail": "scroll to the Protected Video card; read its rows"
         },
         {"do": "click", "target": "Pop-up of the card's Engine row", "detail": "macOS; read its items; Escape"}

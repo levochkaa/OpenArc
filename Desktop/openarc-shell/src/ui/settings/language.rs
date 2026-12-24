@@ -54,8 +54,7 @@ pub(super) fn row(colors: &Colors, cx: &mut Context<SettingsWindow>) -> AnyEleme
     })
     .child(svg().path(chevron.path).w(chevron.size.width).h(chevron.size.height).text_color(colors.secondary))
     .child(probe);
-    controls::setting_row(Some("app-language"), t("browser.settings.app_language"), None, button, colors)
-        .into_any_element()
+    controls::setting_row(t("browser.settings.app_language"), None, button, colors).into_any_element()
 }
 
 /// Prefer below the button. On a short display use the side with more room and scroll the results.

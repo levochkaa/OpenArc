@@ -716,6 +716,11 @@ pub(super) fn render(
         let panel = sign_in_panel(view, colors, window, cx);
         elements.push(controls::card(vec![panel], colors).person_only().into_any_element());
     }
+    elements
+}
+
+/// OpenArc as the default browser, and whether it asks again.
+pub(super) fn default_browser_rows(colors: &Colors) -> Vec<AnyElement> {
     let default_browser = openarc_native::settings::is_default_browser();
     let button = controls::button(
         "browser.settings.default-browser",
@@ -727,37 +732,28 @@ pub(super) fn render(
             refresh(cx);
         },
     );
-    elements.push(
-        controls::section(
-            t("browser.settings.default_browser_section"),
-            vec![
-                controls::setting_row(
-                    Some("default-browser"),
-                    t(if default_browser {
-                        "browser.onboarding.default_done"
-                    } else {
-                        "browser.settings.default_browser.prompt"
-                    }),
-                    None,
-                    button,
-                    colors,
-                )
-                .into_any_element(),
-                super::toggle(
-                    "default-browser-ask-again",
-                    "browser.settings.default_browser.ask_again",
-                    None,
-                    crate::ui::default_browser_prompt::ENABLED,
-                    true,
-                    colors,
-                    |_, _| {},
-                ),
-            ],
+    vec![
+        controls::setting_row(
+            t(if default_browser {
+                "browser.onboarding.default_done"
+            } else {
+                "browser.settings.default_browser.prompt"
+            }),
+            None,
+            button,
             colors,
         )
         .into_any_element(),
-    );
-    elements
+        super::toggle(
+            "default-browser-ask-again",
+            "browser.settings.default_browser.ask_again",
+            None,
+            crate::ui::default_browser_prompt::ENABLED,
+            true,
+            colors,
+            |_, _| {},
+        ),
+    ]
 }
 
 /// The signed-in account: its initial in a circle, the address and this device, Sign Out; the binding's row; an
@@ -921,7 +917,7 @@ fn sync_row(on: bool, colors: &Colors, cx: &App) -> AnyElement {
             window.refresh();
         },
     );
-    controls::row(controls::with_badge(Some("account.sync"), label, colors), switch).into_any_element()
+    controls::row(label, switch).into_any_element()
 }
 
 /// A secondary note in a card, 10 pt above and below (`BrowserSettingsViewController.note`).

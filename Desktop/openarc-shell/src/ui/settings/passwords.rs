@@ -330,7 +330,6 @@ fn passkeys(colors: &Colors) -> Option<AnyElement> {
         );
         let off = controls::switch(format!("browser.settings.{ID}"), t(TITLE), false, false, colors, |_, _, _| {});
         controls::setting_row(
-            Some(ID),
             t(TITLE),
             Some(t("browser.settings.passkeys.chrome.missing")),
             div().flex().flex_row().items_center().gap(px(10.)).child(get).child(off),

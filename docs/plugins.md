@@ -117,7 +117,7 @@ document.documentElement.dataset.promos = "hidden";
   sidebar lays out and redraws, re-resolving layer colours.
 - `sidebarWidth` and `addressField` apply once, when the theme becomes active; the person can change them after.
 - A Space's own theme still colours its sidebar and row titles: a theme's row text shows where no Space theme sets one.
-- Picked in Settings › General › Theme, with `openarc themes use <name>|default`, or by editing `config.json`
+- Picked in Settings › Appearance › Theme, with `openarc themes use <name>|default`, or by editing `config.json`
   (`core_config_with_theme` keeps the file's other keys). Plugins offer themes as `plugin:<plugin>/<id>`.
 
 ## Plugins

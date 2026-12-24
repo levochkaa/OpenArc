@@ -1,4 +1,4 @@
-//! Settings ▸ Advanced ▸ Performance, as the Mac app's `BrowserTabSleep` does it: every 10 s the window samples each
+//! Settings ▸ Tabs ▸ Performance, as the Mac app's `BrowserTabSleep` does it: every 10 s the window samples each
 //! background page's CPU and the system's memory pressure, and the Rust core (`tab_sleep`) says which tabs give up
 //! their page (keeping their row, their scroll and their changed form fields, put back when they load again) and which
 //! freeze until they are shown (`Page.setWebLifecycleState`, the Chrome engine's).

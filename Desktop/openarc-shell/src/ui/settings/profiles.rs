@@ -238,12 +238,11 @@ pub(super) fn render(
     );
     sections.push(div().flex().flex_row().gap(px(12.)).child(new_profile).child(delete_unused).into_any_element());
     let profile = settings_profile(view);
-    let pages = DataPages::current();
-    if let Some(picker) = settings_profile_picker(&profile, colors, window, cx) {
+    if let Some(picker) = settings_profile_picker(&profile, true, colors, window, cx) {
         sections.push(picker);
     }
     sections.extend([
-        controls::section(t("browser.settings.search"), search_rows(&profile, pages, colors, window), colors)
+        controls::section(t("browser.settings.downloads"), vec![download_location_row(&profile, colors)], colors)
             .into_any_element(),
         controls::section(
             t("browser.settings.new_documents.title"),
@@ -251,27 +250,76 @@ pub(super) fn render(
             colors,
         )
         .into_any_element(),
-        controls::section(t("browser.settings.downloads"), vec![download_location_row(&profile, colors)], colors)
+    ]);
+    sections
+}
+
+/// Search: the profile's search engine and what the command bar suggests, then the site searches.
+pub(super) fn render_search(
+    view: &mut SettingsWindow,
+    colors: &Colors,
+    window: &mut Window,
+    cx: &mut Context<SettingsWindow>,
+) -> Vec<AnyElement> {
+    let profile = settings_profile(view);
+    let picker = settings_profile_picker(&profile, true, colors, window, cx);
+    picker
+        .into_iter()
+        .chain([
+            controls::card(search_rows(&profile, DataPages::current(), colors, window), colors).into_any_element(),
+            controls::section(t("browser.settings.site_search"), site_search_rows(view, colors, window, cx), colors)
+                .into_any_element(),
+        ])
+        .collect()
+}
+
+/// Saved addresses and cards are kept in the Mac's keychain; Windows and Linux have none to list.
+pub(super) fn autofill_sections(view: &SettingsWindow, colors: &Colors) -> Vec<AnyElement> {
+    if !cfg!(target_os = "macos") || super::registry::collecting() {
+        return Vec::new();
+    }
+    vec![
+        controls::section(t("browser.settings.addresses"), address_rows(&view.window_profile, colors), colors)
             .into_any_element(),
-        controls::section(t("browser.settings.site_search"), site_search_rows(view, colors, window, cx), colors)
+        controls::section(t("browser.settings.cards"), card_rows(&view.window_profile, colors), colors)
             .into_any_element(),
+    ]
+}
+
+/// Privacy: the content blocker, then the profile's camera and microphone answers and its browsing data.
+pub(super) fn render_privacy(
+    view: &mut SettingsWindow,
+    colors: &Colors,
+    window: &mut Window,
+    cx: &mut Context<SettingsWindow>,
+) -> Vec<AnyElement> {
+    let mut sections = super::general::blocking_sections(colors);
+    // Nothing reads the theme switch on Windows and Linux.
+    if cfg!(target_os = "macos") {
+        let share = toggle(
+            "share-theme-with-websites",
+            "browser.settings.share_theme_with_websites",
+            None,
+            key::SHARES_THEME,
+            true,
+            colors,
+            |_, _| {},
+        );
+        sections.push(controls::card(vec![share], colors).into_any_element());
+    }
+    let profile = settings_profile(view);
+    sections.extend(settings_profile_picker(&profile, false, colors, window, cx));
+    sections.push(
         controls::section(
-            t("browser.settings.temporary_tabs.title"),
-            temporary_tab_rows(view, colors, window, cx),
+            t("browser.settings.site_permissions"),
+            super::advanced::site_permissions(&profile, colors),
             colors,
         )
         .into_any_element(),
-    ]);
-    // Saved addresses and cards are kept in the Mac's keychain; Windows and Linux have none to list.
-    if cfg!(target_os = "macos") && !super::registry::collecting() {
-        sections.extend([
-            controls::section(t("browser.settings.addresses"), address_rows(&view.window_profile, colors), colors)
-                .into_any_element(),
-            controls::section(t("browser.settings.cards"), card_rows(&view.window_profile, colors), colors)
-                .into_any_element(),
-        ]);
-    }
+    );
+    let pages = DataPages::current();
     let mut data = Vec::new();
+    // WebKit and Ladybird expose no list of notification exceptions.
     if pages == DataPages::Chromium {
         data.extend([
             controls::link_row(
@@ -287,17 +335,6 @@ pub(super) fn render(
                 data_page(&profile, NOTIFICATIONS_URL),
             ),
         ]);
-    } else {
-        // The shell remembers camera and microphone decisions for the selected profile.
-        // These engines do not expose Chromium's list of notification exceptions.
-        sections.push(
-            controls::section(
-                t("browser.settings.site_permissions"),
-                super::advanced::site_permissions(&profile, colors),
-                colors,
-            )
-            .into_any_element(),
-        );
     }
     if pages.can_clear(&profile) {
         data.push(controls::link_row(
@@ -324,6 +361,7 @@ fn settings_profile(view: &SettingsWindow) -> String {
 /// With more than one profile, picks whose settings the sections below show (`settingsProfileSection`).
 fn settings_profile_picker(
     shown: &str,
+    explained: bool,
     colors: &Colors,
     window: &Window,
     cx: &mut Context<SettingsWindow>,
@@ -354,9 +392,8 @@ fn settings_profile_picker(
         },
     );
     let row = controls::setting_row(
-        None,
         t("browser.settings.profile_settings.profile"),
-        Some(t("browser.settings.profile_settings.detail")),
+        explained.then(|| t("browser.settings.profile_settings.detail")),
         picker,
         colors,
     );
@@ -589,7 +626,7 @@ fn ad_blocker_row(directory: &str, colors: &Colors, window: &Window, cx: &App) -
     // No running blocker selects the explicit “None” entry. Only a mix leaves the menu unchecked.
     let detail = selected.is_none().then(|| t("browser.settings.profiles.ad_blocker.several"));
     Some(
-        controls::setting_row(None, t("browser.settings.profiles.ad_blocker"), detail, popup, colors)
+        controls::setting_row(t("browser.settings.profiles.ad_blocker"), detail, popup, colors)
             .pl(px(34.))
             .into_any_element(),
     )
@@ -615,6 +652,9 @@ fn open_profile(directory: String, cx: &mut App) {
     });
 }
 
+/// The least a profile's name keeps beside its buttons.
+const PROFILE_NAME_WIDTH: f32 = 140.;
+
 fn profile_rows(
     owner: &str,
     colors: &Colors,
@@ -638,25 +678,25 @@ fn profile_rows(
                 .child(div().size(px(24.)).flex().items_center().justify_center().child(
                     svg().path(icon.path.clone()).w(icon.size.width).h(icon.size.height).text_color(colors.label),
                 ))
-                .child(controls::title_detail(name.clone(), None, colors));
-            let mut actions = div().flex().flex_row().items_center().gap(px(16.));
-            actions = if current {
-                actions.child(controls::text(
-                    t("browser.settings.profiles.current_profile"),
-                    12.,
-                    FontWeight::SEMIBOLD,
-                    colors.secondary,
-                ))
-            } else {
+                .child(
+                    controls::title_detail(
+                        name.clone(),
+                        current.then(|| t("browser.settings.profiles.current_profile")),
+                        colors,
+                    )
+                    .flex_1(),
+                );
+            let mut actions = div().flex().flex_row().items_center().gap(px(8.));
+            if !current {
                 let directory = directory.clone();
-                actions.child(controls::button(
+                actions = actions.child(controls::button(
                     format!("browser.settings.profile.open.{directory}"),
                     t("browser.settings.profiles.open_profile"),
                     crate::ui::window::windows::can_open_profile(&directory, cx),
                     colors,
                     move |_, cx| open_profile(directory.clone(), cx),
-                ))
-            };
+                ));
+            }
             let renamed = (directory.clone(), profile.name.clone(), name.clone());
             actions = actions.child(controls::button(
                 format!("browser.settings.profile.rename.{directory}"),
@@ -727,7 +767,19 @@ fn profile_rows(
             div()
                 .flex()
                 .flex_col()
-                .child(controls::row(label, actions))
+                .child(
+                    // Under the name where a language's buttons leave it no room.
+                    div()
+                        .flex()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_x(px(16.))
+                        .gap_y(px(6.))
+                        .py(px(8.))
+                        .child(label.flex_1().min_w(px(PROFILE_NAME_WIDTH)))
+                        .child(actions.flex_none().ml_auto()),
+                )
                 .children(ad_blocker_row(&directory, colors, window, cx))
                 .into_any_element()
         })
@@ -794,7 +846,7 @@ fn search_rows(profile: &str, pages: DataPages, colors: &Colors, window: &Window
                 refresh(cx);
             },
         );
-        controls::setting_row(Some("search-suggestions"), title, None, control, colors).into_any_element()
+        controls::setting_row(title, None, control, colors).into_any_element()
     };
     let mut rows = vec![
         profile_picker(
@@ -1132,7 +1184,7 @@ fn archival_reply<Id: Eq, Owner, Store>(
 
 /// Temporary tabs: archive after a time or never, kept with the session as the Mac app keeps them; a profile with an
 /// account has the synced setting instead (Off, or a time), which sync's expiry follows on every device.
-fn temporary_tab_rows(
+pub(super) fn temporary_tab_rows(
     view: &SettingsWindow,
     colors: &Colors,
     window: &Window,
@@ -1225,7 +1277,8 @@ fn temporary_tab_rows(
             windows::archive_expired_today_tabs(&storage, cx);
         },
     );
-    vec![picker, controls::note(t("browser.settings.temporary_tabs.description"), colors)]
+    // The note leads to the choice.
+    vec![controls::note(t("browser.settings.temporary_tabs.description"), colors), picker]
 }
 
 /// The profile's download folder: the chosen one while it exists, else Downloads (`BrowserDownloadLocation`).
@@ -1243,12 +1296,7 @@ fn download_location_row(profile: &str, colors: &Colors) -> AnyElement {
         Some(rest) if !home.is_empty() => format!("~{rest}"),
         _ => folder.clone(),
     };
-    let label = div()
-        .flex()
-        .flex_col()
-        .gap(px(2.))
-        .min_w_0()
-        .child(controls::text(t("browser.settings.download_location"), 13., FontWeight::NORMAL, colors.label))
+    let label = controls::title_detail(t("browser.settings.download_location"), None, colors)
         .child(controls::text(shown, 12., FontWeight::NORMAL, colors.secondary).truncate());
     let mut buttons = div().flex().flex_row().gap(px(8.));
     if custom {
@@ -1309,7 +1357,7 @@ fn download_location_row(profile: &str, colors: &Colors) -> AnyElement {
                 .detach();
         },
     ));
-    controls::row(controls::with_badge(Some("download-location"), label, colors), buttons).into_any_element()
+    controls::row(label, buttons).into_any_element()
 }
 
 /// The keychain service of the window profile's saved items, as the Mac app names it (`BrowserKeychain*Store`), with

@@ -1,5 +1,5 @@
-//! Advanced: the browser's switches, agents, protected video, the sites' camera and microphone answers, Boosts,
-//! importing and the engine's own settings pages (`configureAdvanced`).
+//! Advanced: importing, agents, protected video, the engine's own settings pages and the data export; and the Chat
+//! pane.
 
 use std::path::PathBuf;
 
@@ -11,7 +11,7 @@ use openarc_core::import::{CoreImportEngine, CoreImportLocations, CoreImportSour
 use crate::engine::switching::ladybird_store;
 use crate::ui::window::QuitIntent;
 
-use super::{SettingsWindow, controls, controls::Colors, prefs, prefs::key, refresh, t, tf, toggle};
+use super::{SettingsWindow, controls, controls::Colors, picture_toggle, prefs, prefs::key, refresh, t, tf, toggle};
 
 /// `BrowserSettingsRoute`: the engine's own settings pages.
 pub(super) const ROOT_URL: &str = "openarc://settings/";
@@ -21,13 +21,9 @@ pub(super) fn render(
     view: &mut SettingsWindow,
     colors: &Colors,
     _window: &Window,
-    cx: &mut Context<SettingsWindow>,
+    _cx: &mut Context<SettingsWindow>,
 ) -> Vec<AnyElement> {
-    let performance = performance_rows(view, colors, cx);
     let owner = view.owner_window;
-    let switch = |id: &str, title: &str, key: &'static str, default: bool| {
-        toggle(id, title, None, key, default, colors, |_, _| {})
-    };
     let mut agents = vec![
         toggle(
             "agent-access",
@@ -38,7 +34,15 @@ pub(super) fn render(
             colors,
             |_, _| {},
         ),
-        switch("agent-auto-approve", "browser.settings.agent_auto_approve", key::AGENT_AUTO_APPROVE, false),
+        toggle(
+            "agent-auto-approve",
+            "browser.settings.agent_auto_approve",
+            None,
+            key::AGENT_AUTO_APPROVE,
+            false,
+            colors,
+            |_, _| {},
+        ),
     ];
     agents.extend(agent_approvals(colors));
     let mut protected_video = Vec::new();
@@ -87,7 +91,6 @@ pub(super) fn render(
     ));
     protected_video.push(
         controls::setting_row(
-            Some("site-engines-reset"),
             t("browser.settings.protected_video.reset.detail"),
             None,
             controls::button(
@@ -108,119 +111,70 @@ pub(super) fn render(
         )
         .into_any_element(),
     );
-    // Haptics, dragging the window by a page's top and the theme websites may read are the Mac's alone: nothing
-    // reads those switches on Windows and Linux.
-    let mac = cfg!(target_os = "macos");
-    let mut browser = vec![switch("sound-effects", "browser.settings.sound_effects", key::SOUND_EFFECTS, true)];
-    if mac {
-        browser.push(switch("haptic-feedback", "browser.settings.content.haptic_feedback", key::HAPTIC_FEEDBACK, true));
-    }
-    browser.extend([
-        switch("restore-windows", "browser.settings.content.restore_windows", key::RESTORE_WINDOWS, true),
-        switch("confirm-profile-moves", "browser.settings.confirm_profile_moves", key::CONFIRMS_PROFILE_MOVES, true),
-        switch("picture-in-picture", "browser.settings.content.picture_in_picture", key::PICTURE_IN_PICTURE, true),
-    ]);
-    if mac {
-        browser.push(switch(
-            "window-dragging-from-page-top",
-            "browser.settings.content.window_dragging_from_page_top",
-            key::WINDOW_DRAGGING_FROM_PAGE_TOP,
-            true,
-        ));
-    }
-    browser.extend([
-        switch("bookmarks-bar", "browser.settings.content.show_bookmarks_bar", key::BOOKMARKS_BAR, false),
-        switch("openarc-toolbar", "browser.settings.openarc_toolbar", key::OPENARC_TOOLBAR, false),
-        switch("toolbar-full-url", "browser.settings.toolbar_full_url", key::TOOLBAR_FULL_URL, false),
-    ]);
-    if mac {
-        browser.push(switch(
-            "share-theme-with-websites",
-            "browser.settings.share_theme_with_websites",
-            key::SHARES_THEME,
-            true,
-        ));
-    }
-    vec![
-        controls::section(t("browser.settings.advanced"), browser, colors).into_any_element(),
-        controls::section(t("browser.settings.agents_section"), agents, colors).person_only().into_any_element(),
-        controls::section(t("browser.settings.protected_video.section"), protected_video, colors).into_any_element(),
-        controls::section(
-            t("browser.settings.site_permissions"),
-            site_permissions(&view.window_profile, colors),
+    let more = [
+        controls::link_row(
+            "browser.settings.more-settings",
+            t("browser.settings.content.more_settings"),
             colors,
-        )
-        .into_any_element(),
-        controls::section(t("browser.settings.performance"), performance, colors).into_any_element(),
-        controls::section(
-            t("browser.settings.boosts"),
-            vec![toggle(
-                "boosts",
-                "browser.settings.boosts.enabled",
-                Some("browser.settings.boosts.detail"),
-                key::BOOSTS_ENABLED,
+            |_, cx| super::open_url(ROOT_URL, cx),
+        ),
+        controls::link_row(
+            "browser.settings.translate-site-prompts",
+            t("browser.settings.content.translate_site_prompts"),
+            colors,
+            |_, cx| super::open_url(LANGUAGE_URL, cx),
+        ),
+        controls::setting_row(
+            t("browser.settings.translation_choices.detail"),
+            None,
+            controls::button(
+                "browser.settings.translation-choices.reset",
+                t("browser.settings.translation_choices.reset"),
                 true,
                 colors,
-                crate::ui::window::BrowserWindow::set_boosts_enabled,
-            )],
+                |_, cx| {
+                    crate::ui::window::reset_translation_choices();
+                    cx.refresh_windows();
+                },
+            ),
             colors,
         )
         .into_any_element(),
+        controls::setting_row(
+            t("browser.settings.export_data.detail"),
+            None,
+            controls::button(
+                "browser.settings.export-data",
+                t("browser.settings.export_data"),
+                owner.is_some(),
+                colors,
+                move |window, cx| {
+                    if let Some(owner) = owner {
+                        export_data(owner, window, cx);
+                    }
+                },
+            ),
+            colors,
+        )
+        .into_any_element(),
+    ];
+    // Dragging the window by a page's top is the Mac's alone.
+    let dragging = cfg!(target_os = "macos").then(|| {
+        toggle(
+            "window-dragging-from-page-top",
+            "browser.settings.content.window_dragging_from_page_top",
+            None,
+            key::WINDOW_DRAGGING_FROM_PAGE_TOP,
+            true,
+            colors,
+            |_, _| {},
+        )
+    });
+    vec![
         controls::section(t("browser.settings.import_section"), import_rows(view, colors), colors).into_any_element(),
-        controls::section(
-            t("browser.settings.advanced"),
-            vec![
-                controls::link_row(
-                    "browser.settings.more-settings",
-                    t("browser.settings.content.more_settings"),
-                    colors,
-                    |_, cx| super::open_url(ROOT_URL, cx),
-                ),
-                controls::link_row(
-                    "browser.settings.translate-site-prompts",
-                    t("browser.settings.content.translate_site_prompts"),
-                    colors,
-                    |_, cx| super::open_url(LANGUAGE_URL, cx),
-                ),
-                controls::setting_row(
-                    None,
-                    t("browser.settings.translation_choices.detail"),
-                    None,
-                    controls::button(
-                        "browser.settings.translation-choices.reset",
-                        t("browser.settings.translation_choices.reset"),
-                        true,
-                        colors,
-                        |_, cx| {
-                            crate::ui::window::reset_translation_choices();
-                            cx.refresh_windows();
-                        },
-                    ),
-                    colors,
-                )
-                .into_any_element(),
-                controls::setting_row(
-                    None,
-                    t("browser.settings.export_data.detail"),
-                    None,
-                    controls::button(
-                        "browser.settings.export-data",
-                        t("browser.settings.export_data"),
-                        owner.is_some(),
-                        colors,
-                        move |window, cx| {
-                            if let Some(owner) = owner {
-                                export_data(owner, window, cx);
-                            }
-                        },
-                    ),
-                    colors,
-                )
-                .into_any_element(),
-            ],
-            colors,
-        )
-        .into_any_element(),
+        controls::section(t("browser.settings.agents_section"), agents, colors).person_only().into_any_element(),
+        controls::section(t("browser.settings.protected_video.section"), protected_video, colors).into_any_element(),
+        controls::card(dragging.into_iter().chain(more).collect(), colors).into_any_element(),
     ]
 }
 
@@ -587,16 +541,8 @@ pub(super) fn render_chat(
 ) -> Vec<AnyElement> {
     let mut rows: Vec<AnyElement> = crate::ui::chat::settings_rows(cx)
         .into_iter()
-        .zip(["chat-agent", "chat-account"])
-        .map(|(row, icon)| {
-            let (symbol, color) = controls::badge_of(icon).unwrap_or(("bubble.left.fill", controls::SystemColor::Teal));
-            let label = div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(10.))
-                .child(controls::badge(symbol, color, colors))
-                .child(controls::title_detail(row.title, Some(row.detail), colors));
+        .map(|row| {
+            let label = controls::title_detail(row.title, Some(row.detail), colors);
             let buttons = div().flex().flex_row().gap(px(8.)).person_only().children(row.buttons.into_iter().map(
                 |(title, command)| {
                     controls::button(format!("browser.settings.chat.{command}"), title, true, colors, move |_, cx| {
@@ -607,7 +553,8 @@ pub(super) fn render_chat(
             controls::row(label, buttons).into_any_element()
         })
         .collect();
-    rows.push(toggle(
+    rows.push(picture_toggle(
+        super::drawings::Drawing::ChatButton,
         "chat-button",
         "browser.settings.chat.button",
         Some("browser.settings.chat.button_detail"),
@@ -661,7 +608,7 @@ fn shell_dictation_rows(
     );
     rows.push(
         controls::row(
-            chat_label("dictation-language", "browser.settings.chat.dictation_language", None, colors),
+            controls::title_detail(t("browser.settings.chat.dictation_language"), None, colors),
             controls::picker_column(picker),
         )
         .into_any_element(),
@@ -682,17 +629,11 @@ fn shell_dictation_rows(
     });
     rows.push(
         controls::row(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(10.))
-                .child(controls::badge("mic.fill", controls::SystemColor::Teal, colors))
-                .child(controls::title_detail(
-                    t("browser.settings.chat.dictation_key"),
-                    Some(t("browser.settings.chat.shell_dictation_key_detail")),
-                    colors,
-                )),
+            controls::title_detail(
+                t("browser.settings.chat.dictation_key"),
+                Some(t("browser.settings.chat.shell_dictation_key_detail")),
+                colors,
+            ),
             div()
                 .id("browser.settings.dictation-key")
                 .accessibility_id("browser.settings.dictation-key")
@@ -745,7 +686,7 @@ fn dictation_rows(
     );
     rows.push(
         controls::row(
-            chat_label("dictation-language", "browser.settings.chat.dictation_language", None, colors),
+            controls::title_detail(t("browser.settings.chat.dictation_language"), None, colors),
             controls::picker_column(picker),
         )
         .into_any_element(),
@@ -767,10 +708,9 @@ fn dictation_rows(
     });
     rows.push(
         controls::row(
-            chat_label(
-                "dictation-key",
-                "browser.settings.chat.dictation_key",
-                Some("browser.settings.chat.dictation_key_detail"),
+            controls::title_detail(
+                t("browser.settings.chat.dictation_key"),
+                Some(t("browser.settings.chat.dictation_key_detail")),
                 colors,
             ),
             div()
@@ -782,18 +722,6 @@ fn dictation_rows(
         )
         .into_any_element(),
     );
-}
-
-/// A chat row's label: its badge, its title and its detail.
-fn chat_label(id: &str, title: &str, detail: Option<&str>, colors: &Colors) -> gpui::Div {
-    let (symbol, color) = controls::badge_of(id).unwrap_or(("mic.fill", controls::SystemColor::Teal));
-    div()
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap(px(10.))
-        .child(controls::badge(symbol, color, colors))
-        .child(controls::title_detail(t(title), detail.map(t), colors))
 }
 
 /// Where other browsers keep their data on this machine (the home, and macOS's Application Support, Windows'
@@ -916,48 +844,6 @@ fn import_row(
             }
         });
     controls::row(label, button).into_any_element()
-}
-
-/// Performance: background tabs unload under memory pressure and pause while they burn the CPU, but the sites listed
-/// (`crate::ui::window::tab_sleep`).
-fn performance_rows(view: &mut SettingsWindow, colors: &Colors, cx: &mut Context<SettingsWindow>) -> Vec<AnyElement> {
-    const EXCEPTIONS: &str = "browser.settings.tabSleepExceptions";
-    let field = view.field(
-        "tab-sleep-exceptions",
-        &prefs::text(EXCEPTIONS).unwrap_or_default(),
-        &t("browser.settings.tab_sleep.exceptions.placeholder"),
-        colors,
-        |text, _| prefs::set_text(EXCEPTIONS, Some(text)),
-        cx,
-    );
-    vec![
-        toggle(
-            "tab-sleep-unload",
-            "browser.settings.tab_sleep.unload",
-            Some("browser.settings.tab_sleep.unload.detail"),
-            "browser.settings.tabSleepUnloadEnabled",
-            true,
-            colors,
-            |_, _| {},
-        ),
-        toggle(
-            "tab-sleep-freeze",
-            "browser.settings.tab_sleep.freeze",
-            Some("browser.settings.tab_sleep.freeze.detail"),
-            "browser.settings.tabSleepFreezeEnabled",
-            true,
-            colors,
-            |_, _| {},
-        ),
-        controls::setting_row(
-            None,
-            t("browser.settings.tab_sleep.exceptions"),
-            Some(t("browser.settings.tab_sleep.exceptions.detail")),
-            super::links::field_box(field, Some(220.), colors),
-            colors,
-        )
-        .into_any_element(),
-    ]
 }
 
 #[cfg(all(test, target_os = "macos"))]

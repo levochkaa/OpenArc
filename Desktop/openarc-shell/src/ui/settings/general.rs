@@ -1,11 +1,11 @@
-//! General: updates, appearance, previews and the browser's own behavior, plugins, privacy (the content blocker)
-//! and the sites allowed to show ads (`configureGeneral`).
+//! General: the default browser, the language, what happens at launch and on quitting, updates and the engine. Plugins
+//! and the content blocker's part of Privacy are here too.
 
 use std::{cell::Cell, path::PathBuf, rc::Rc};
 
 use gpui::{
-    AnyElement, App, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement as _, Styled, Window, div, px,
+    AnyElement, App, Context, InteractiveElement as _, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement as _, Styled, Window, div,
 };
 use openarc_core::content_blocking::blocker::CoreContentBlockingSettings;
 
@@ -14,34 +14,68 @@ use super::{
 };
 
 pub(super) fn render(
-    view: &mut SettingsWindow,
+    _view: &mut SettingsWindow,
     colors: &Colors,
     window: &mut Window,
     cx: &mut Context<SettingsWindow>,
 ) -> Vec<AnyElement> {
-    let hosted = super::accounts::hosted_service_enabled();
-    // Windows and Linux update an installed build (`ui/updates.rs`); a build run where it was built has no updater.
-    let updates = crate::ui::updates::available();
-    let mut general = Vec::new();
-    general.extend(updates.then(|| {
-        toggle(
-            "automatic-updates",
-            "browser.settings.general.automatic_updates",
-            // The Mac's updater waits for Wi-Fi; Windows and Linux download on any connection.
-            Some(if cfg!(target_os = "macos") {
-                "browser.settings.general.automatic_updates.detail"
-            } else {
-                "browser.settings.general.automatic_updates.detail_desktop"
-            }),
-            key::AUTOMATIC_UPDATES,
-            true,
+    let switch = |id: &str, title: &str, key: &'static str| toggle(id, title, None, key, true, colors, |_, _| {});
+    let mut first = vec![
+        super::language::row(colors, cx),
+        switch("sound-effects", "browser.settings.sound_effects", key::SOUND_EFFECTS),
+    ];
+    // Nothing reads the haptics switch on Windows and Linux.
+    if cfg!(target_os = "macos") {
+        first.push(switch("haptic-feedback", "browser.settings.content.haptic_feedback", key::HAPTIC_FEEDBACK));
+    }
+    let startup = vec![
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        super::login_item::row(colors),
+        switch("restore-windows", "browser.settings.content.restore_windows", key::RESTORE_WINDOWS),
+        switch("warn-before-quitting", "browser.settings.general.warn_before_quitting", key::WARN_BEFORE_QUITTING),
+        switch("confirm-profile-moves", "browser.settings.confirm_profile_moves", key::CONFIRMS_PROFILE_MOVES),
+    ];
+    let mut sections = vec![
+        controls::section(
+            t("browser.settings.default_browser_section"),
+            super::accounts::default_browser_rows(colors),
             colors,
-            // The updater takes it at once, as the toast's checkbox does.
-            |on, cx| crate::ui::updates::set_automatic(on, cx),
         )
-    }));
-    if hosted && updates {
-        general.push(string_picker(
+        .into_any_element(),
+        controls::card(first, colors).into_any_element(),
+        controls::section(t("browser.settings.startup"), startup, colors).into_any_element(),
+    ];
+    let updates = update_rows(colors, window);
+    if !updates.is_empty() {
+        sections.push(controls::section(t("browser.settings.updates"), updates, colors).into_any_element());
+    }
+    // What draws the pages.
+    sections.push(controls::card(vec![super::engines::engine_row(colors, window)], colors).into_any_element());
+    sections
+}
+
+/// Windows and Linux update an installed build (`ui/updates.rs`); a build run where it was built has no updater.
+fn update_rows(colors: &Colors, window: &Window) -> Vec<AnyElement> {
+    if !crate::ui::updates::available() {
+        return Vec::new();
+    }
+    let mut rows = vec![toggle(
+        "automatic-updates",
+        "browser.settings.general.automatic_updates",
+        // The Mac's updater waits for Wi-Fi; Windows and Linux download on any connection.
+        Some(if cfg!(target_os = "macos") {
+            "browser.settings.general.automatic_updates.detail"
+        } else {
+            "browser.settings.general.automatic_updates.detail_desktop"
+        }),
+        key::AUTOMATIC_UPDATES,
+        true,
+        colors,
+        // The updater takes it at once, as the toast's checkbox does.
+        |on, cx| crate::ui::updates::set_automatic(on, cx),
+    )];
+    if super::accounts::hosted_service_enabled() {
+        rows.push(string_picker(
             "update-channel",
             "browser.settings.general.update_channel",
             Some("browser.settings.general.update_channel.detail"),
@@ -52,139 +86,47 @@ pub(super) fn render(
             window,
         ));
         if offered_editions().len() > 1 {
-            general.push(edition_row(colors, window));
+            rows.push(edition_row(colors, window));
         }
     }
-    // What draws the pages, beside the edition that carries them.
-    general.push(super::engines::engine_row(colors, window));
-    general.push(super::language::row(colors, cx));
-    general.push(appearance_row(colors, window));
-    general.push(toggle(
-        "adaptive-dark-mode",
-        "browser.settings.general.adaptive_dark_mode",
-        Some("browser.settings.general.adaptive_dark_mode.detail"),
-        key::ADAPTIVE_DARK_MODE,
-        false,
-        colors,
-        |_, _| {},
-    ));
-    general.push(theme_row(colors, window));
-    general.extend([
-        string_picker(
-            "sidebar-position",
-            "browser.settings.sidebar_position",
-            None,
-            key::SIDEBAR_POSITION,
-            &[("left", "browser.settings.sidebar_position.left"), ("right", "browser.settings.sidebar_position.right")],
-            "left",
-            colors,
-            window,
-        ),
-        toggle(
-            "recent-pages-previews",
-            "browser.settings.recent_pages_previews",
-            None,
-            key::RECENT_PAGES_PREVIEWS,
-            true,
-            colors,
-            |_, _| {},
-        ),
-        toggle("mail-previews", "browser.settings.mail_previews", None, key::MAIL_PREVIEWS, false, colors, |_, _| {}),
-        toggle(
-            "calendar-previews",
-            "browser.settings.calendar_previews",
-            None,
-            key::CALENDAR_PREVIEWS,
-            true,
-            colors,
-            |_, cx| cx.refresh_windows(),
-        ),
-        string_picker(
-            "meeting-reminder",
-            "browser.settings.meeting_reminder",
-            None,
-            key::MEETING_REMINDER,
-            &[
-                ("off", "browser.settings.meeting_reminder.off"),
-                ("1", "browser.settings.meeting_reminder.1"),
-                ("5", "browser.settings.meeting_reminder.5"),
-                ("10", "browser.settings.meeting_reminder.10"),
-            ],
-            "1",
-            colors,
-            window,
-        ),
-        toggle(
-            "folder-previews",
-            "browser.settings.folder_previews",
-            None,
-            key::FOLDER_PREVIEWS,
-            true,
-            colors,
-            |_, _| {},
-        ),
-        toggle(
-            "warn-before-quitting",
-            "browser.settings.general.warn_before_quitting",
-            None,
-            key::WARN_BEFORE_QUITTING,
-            true,
-            colors,
-            |_, _| {},
-        ),
-        toggle(
-            "blurred-background",
-            "browser.settings.general.blurred_background",
-            None,
-            key::BLURRED_BACKGROUND,
-            true,
-            colors,
-            // The browser windows blur what lies behind them, or take their solid color, at once.
-            |_, cx| crate::ui::window::windows::redraw_all(cx),
-        ),
-        toggle(
-            "split-focus-ring",
-            "browser.settings.general.split_focus_ring",
-            None,
-            key::SPLIT_FOCUS_RING,
-            true,
-            colors,
-            |_, cx| crate::ui::window::windows::redraw_all(cx),
-        ),
-    ]);
-    #[cfg(target_os = "macos")]
-    general.push(toggle(
-        "battery-saver",
-        "browser.settings.general.battery_saver",
-        Some("browser.settings.general.battery_saver.detail"),
-        key::BATTERY_SAVER,
-        true,
-        colors,
-        |enabled, _| openarc_chrome::enable_battery_saver(enabled),
-    ));
-    let blocking = crate::content_blocking::stored_settings();
+    rows
+}
+
+/// Plugins: those in the config folder, and Boosts, which change single sites.
+pub(super) fn render_plugins(
+    view: &mut SettingsWindow,
+    colors: &Colors,
+    cx: &mut Context<SettingsWindow>,
+) -> Vec<AnyElement> {
     vec![
-        controls::section(t("browser.settings.general"), general, colors).into_any_element(),
-        controls::section(t("browser.settings.plugins.section"), plugin_rows(view, colors, cx), colors)
-            .into_any_element(),
+        controls::card(plugin_rows(view, colors, cx), colors).into_any_element(),
         controls::section(
-            t("browser.settings.privacy"),
+            t("browser.settings.boosts"),
+            vec![toggle(
+                "boosts",
+                "browser.settings.boosts.enabled",
+                Some("browser.settings.boosts.detail"),
+                key::BOOSTS_ENABLED,
+                true,
+                colors,
+                crate::ui::window::BrowserWindow::set_boosts_enabled,
+            )],
+            colors,
+        )
+        .into_any_element(),
+    ]
+}
+
+/// The content blocker, and the sites it leaves alone.
+pub(super) fn blocking_sections(colors: &Colors) -> Vec<AnyElement> {
+    let blocking = crate::content_blocking::stored_settings();
+    let blocker = |kind, id, title| blocker_toggle(kind, id, title, &blocking, colors);
+    vec![
+        controls::card(
             vec![
-                blocker_toggle(Kind::Ads, "block-ads", "browser.settings.privacy.block_ads", &blocking, colors),
-                blocker_toggle(
-                    Kind::Trackers,
-                    "block-trackers",
-                    "browser.settings.privacy.block_trackers",
-                    &blocking,
-                    colors,
-                ),
-                blocker_toggle(
-                    Kind::CookieBanners,
-                    "block-cookie-banners",
-                    "browser.settings.privacy.block_cookie_banners",
-                    &blocking,
-                    colors,
-                ),
+                blocker(Kind::Ads, "block-ads", "browser.settings.privacy.block_ads"),
+                blocker(Kind::Trackers, "block-trackers", "browser.settings.privacy.block_trackers"),
+                blocker(Kind::CookieBanners, "block-cookie-banners", "browser.settings.privacy.block_cookie_banners"),
                 filter_lists_row(&blocking, colors),
             ],
             colors,
@@ -276,31 +218,6 @@ fn chosen_edition() -> &'static str {
     crate::ui::updates::chosen_edition()
 }
 
-fn appearance_row(colors: &Colors, window: &Window) -> AnyElement {
-    let options = [
-        ("system", "browser.settings.general.appearance.system"),
-        ("light", "browser.settings.general.appearance.light"),
-        ("dark", "browser.settings.general.appearance.dark"),
-    ];
-    let values: Vec<&str> = options.iter().map(|(value, _)| *value).collect();
-    let current = prefs::choice(key::APPEARANCE, &values, "system");
-    picker(
-        "appearance",
-        "browser.settings.general.appearance",
-        Some("browser.settings.general.appearance.detail"),
-        options.iter().map(|(value, title)| ((*value).to_owned(), t(title))).collect(),
-        values.iter().position(|value| *value == current),
-        true,
-        colors,
-        window,
-        |value, cx| {
-            prefs::set_text(key::APPEARANCE, Some(value));
-            crate::platform::set_app_appearance(value, cx);
-            crate::ui::window::windows::redraw_all(cx);
-        },
-    )
-}
-
 /// The config folder (`core_config_directory`): the copy's own with a runtime suffix.
 pub(super) fn config_folder() -> PathBuf {
     crate::userscripts::config_folder()
@@ -316,7 +233,7 @@ fn themes() -> (Vec<String>, Option<String>) {
     (names, chosen)
 }
 
-fn theme_row(colors: &Colors, window: &Window) -> AnyElement {
+pub(super) fn theme_row(colors: &Colors, window: &Window) -> AnyElement {
     let (names, chosen) = themes();
     let mut options = vec![(String::new(), t("browser.settings.general.theme.default"))];
     options.extend(names.iter().map(|name| (name.clone(), name.clone())));
@@ -485,9 +402,7 @@ fn plugin_rows(view: &mut SettingsWindow, colors: &Colors, cx: &mut Context<Sett
                 let name = name.clone();
                 move |_, _, cx| crate::plugins::toggle_from_settings(&name, cx)
             });
-        rows.push(
-            controls::setting_row(Some(&format!("plugin:{name}")), title, detail, control, colors).into_any_element(),
-        );
+        rows.push(controls::setting_row(title, detail, control, colors).into_any_element());
         let Some(manifest) = manifest.filter(|_| enabled) else { continue };
         for setting in manifest.settings.iter().filter(|setting| setting.kind != "toggle") {
             if setting.kind == "secret" {
@@ -576,7 +491,7 @@ fn blocker_toggle(
             }
             save_blocking(settings, cx);
         });
-    controls::setting_row(Some(id), title, Some(t(&format!("{title_key}.detail"))), control, colors).into_any_element()
+    controls::setting_row(title, Some(t(&format!("{title_key}.detail"))), control, colors).into_any_element()
 }
 
 pub(super) fn save_blocking(settings: CoreContentBlockingSettings, cx: &mut App) {
@@ -633,12 +548,7 @@ fn filter_lists_row(settings: &CoreContentBlockingSettings, colors: &Colors) -> 
         None => t("browser.settings.privacy.filter_lists.bundled"),
     };
     let enabled = settings.blocks_ads || settings.blocks_trackers || settings.blocks_cookie_banners;
-    let label = div()
-        .flex()
-        .flex_col()
-        .gap(px(2.))
-        .child(controls::text(t("browser.settings.privacy.filter_lists"), 13., FontWeight::NORMAL, colors.label))
-        .child(controls::text(status, 12., FontWeight::NORMAL, colors.secondary));
+    let label = controls::title_detail(t("browser.settings.privacy.filter_lists"), Some(status), colors);
     let updating = crate::content_blocking::updating();
     let button = controls::button(
         "browser.settings.filter-lists.update",
@@ -651,7 +561,7 @@ fn filter_lists_row(settings: &CoreContentBlockingSettings, colors: &Colors) -> 
         colors,
         |_, cx| crate::content_blocking::update_lists(true, cx),
     );
-    controls::row(controls::with_badge(Some("filter-lists"), label, colors), button).into_any_element()
+    controls::row(label, button).into_any_element()
 }
 
 fn allowed_sites(settings: &CoreContentBlockingSettings, colors: &Colors) -> Vec<AnyElement> {

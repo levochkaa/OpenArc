@@ -4,6 +4,7 @@
 #import <Cocoa/Cocoa.h>
 #import "openarc_native_alert_mac.h"
 #import <Security/Security.h>
+#import <ServiceManagement/ServiceManagement.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 static NSString* OpenArcString(const char* value) {
@@ -192,6 +193,42 @@ bool oa_settings_is_default_browser(void) {
   @autoreleasepool {
     NSString* handler = OpenArcWebHandler();
     return handler && [handler caseInsensitiveCompare:NSBundle.mainBundle.bundleIdentifier] == NSOrderedSame;
+  }
+}
+
+/// Whether macOS opens the app at login.
+bool oa_settings_opens_at_login(void) {
+  @autoreleasepool {
+    return SMAppService.mainAppService.status == SMAppServiceStatusEnabled;
+  }
+}
+
+/// Adds the app to the login items or takes it out. Where the person switched it off in System Settings, only they
+/// can switch it on again: its list opens.
+bool oa_settings_set_opens_at_login(bool on) {
+  @autoreleasepool {
+    SMAppService* service = SMAppService.mainAppService;
+    NSError* error = nil;
+    if (on) {
+      const bool added = [service registerAndReturnError:&error];
+      if (service.status == SMAppServiceStatusRequiresApproval) {
+        [SMAppService openSystemSettingsLoginItems];
+        return true;
+      }
+      if (!added) {
+        NSLog(@"cannot open at login: %@", error);
+      }
+      return added;
+    }
+    const SMAppServiceStatus status = service.status;
+    if (status == SMAppServiceStatusNotRegistered || status == SMAppServiceStatusNotFound) {
+      return true;
+    }
+    const bool removed = [service unregisterAndReturnError:&error];
+    if (!removed) {
+      NSLog(@"cannot stop opening at login: %@", error);
+    }
+    return removed;
   }
 }
 

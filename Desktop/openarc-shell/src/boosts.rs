@@ -247,7 +247,7 @@ impl BoostStore {
         (count, scripts)
     }
 
-    /// Whether pages run the Boosts (Settings ▸ Advanced ▸ Boosts).
+    /// Whether pages run the Boosts (Settings ▸ Plugins ▸ Boosts).
     pub fn is_enabled(&self) -> bool {
         self.enabled
     }

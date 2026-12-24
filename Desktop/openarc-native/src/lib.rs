@@ -43,6 +43,8 @@ pub mod devtools;
 pub mod devtools;
 pub mod idle;
 pub mod intelligence;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub mod login_item;
 pub mod microphone;
 pub mod page_tools;
 #[cfg(target_os = "macos")]
@@ -950,11 +952,11 @@ pub struct MenuItem {
     pub checked: bool,
     /// The shortcut it shows: a key and [`modifiers`].
     pub shortcut: Option<(String, u32)>,
-    /// An SF Symbol shown as its image.
-    pub symbol: Option<String>,
     /// The shortcut is the platform's own already. Without this Windows and Linux take it for the Mac's and show
     /// theirs in its place.
     pub own_shortcut: bool,
+    /// An SF Symbol shown as its image.
+    pub symbol: Option<String>,
     /// Makes it a submenu of the system's sharing services for this address, with this subject. A service chosen
     /// shares there and then.
     pub share: Option<(String, String)>,
