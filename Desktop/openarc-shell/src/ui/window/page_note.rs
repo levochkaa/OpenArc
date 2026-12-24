@@ -498,7 +498,14 @@ impl BrowserWindow {
             self.bars.developer.then(|| self.page_top()),
             window.viewport_size().width - content_left - content_width,
         );
-        let corner = div().absolute().top(top).right(right);
+        let corner = div()
+            .id("browser.page-note.corner")
+            .role(gpui::Role::Status)
+            .accessibility_id("browser.page-note")
+            .aria_label(self.page_note_text().unwrap_or_default())
+            .absolute()
+            .top(top)
+            .right(right);
         let share_icon = || {
             let icon = display_symbol("square.and.arrow.up", 13., Weight::Semibold, window.scale_factor());
             svg().path(icon.path).w(icon.size.width).h(icon.size.height).text_color(ink)
@@ -595,9 +602,12 @@ impl BrowserWindow {
                     })
             }
             PageNoteKind::Copied(png) => {
-                let button = |id: &'static str| {
+                let button = |id: &'static str, label: String| {
                     div()
                         .id(id)
+                        .role(gpui::Role::Button)
+                        .accessibility_id(id)
+                        .aria_label(label)
                         .h(px(28.))
                         .flex()
                         .items_center()
@@ -618,7 +628,7 @@ impl BrowserWindow {
                     .items_center()
                     .child(label(t("browser.capture.toast_copied").into()))
                     .child(
-                        button("browser.page-note.save")
+                        button("browser.page-note.save", t("browser.capture.toast_save"))
                             .ml(px(10.))
                             .w(px(48.))
                             .text_size(px(13.))
@@ -629,11 +639,13 @@ impl BrowserWindow {
                     )
                     .when(crate::platform::SHARES, |note| {
                         note.child(
-                            button("browser.page-note.share").ml(px(6.)).w(px(32.)).child(share_icon()).on_click(
-                                cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                            button("browser.page-note.share", t("browser.tab.share_action"))
+                                .ml(px(6.))
+                                .w(px(32.))
+                                .child(share_icon())
+                                .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
                                     this.share_copied(&png, event.position(), window, cx)
-                                }),
-                            ),
+                                })),
                         )
                     })
             }

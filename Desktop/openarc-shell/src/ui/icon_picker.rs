@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use crate::ui::settings::ts;
 use gpui::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla, Pixels, Rgba, ScrollStrategy,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla, Pixels, Rgba, Role, ScrollStrategy,
     Subscription, UniformListScrollHandle, Window, div, prelude::*, px, svg, uniform_list,
 };
 use openarc_core::icon_catalog;
@@ -199,6 +199,9 @@ impl IconPicker {
             let hand = self.tone_choices.get(usize::from(self.skin_tone)).cloned().unwrap_or_default();
             return div()
                 .id("browser.icon-picker.skin-tone")
+                .role(Role::Button)
+                .accessibility_id("browser.icon-picker.skin-tone")
+                .aria_label(hand.clone())
                 .absolute()
                 .left(SIZE - px(34.))
                 .top(px(46.))
@@ -230,6 +233,10 @@ impl IconPicker {
             strip = strip.child(
                 div()
                     .id(("icon-picker-tone", index))
+                    .role(Role::Button)
+                    .accessibility_id(format!("browser.icon-picker.skin-tone.{index}"))
+                    .aria_label(emoji.clone())
+                    .when(tone == self.skin_tone, |cell| cell.aria_selected(true))
                     .absolute()
                     .left(width * index as f32)
                     .top(px(0.))
@@ -269,6 +276,10 @@ impl IconPicker {
             cells = cells.child(
                 div()
                     .id(("icon-picker-item", index))
+                    .role(Role::Button)
+                    .accessibility_id(format!("browser.icon-picker.item.{name}"))
+                    // An emoji is spoken by its name in the person's language, a symbol by its own.
+                    .aria_label(icon_catalog::emoji_of(name.clone()).unwrap_or_else(|| name.clone()))
                     .absolute()
                     .left(LEADING + COLUMN_WIDTH * column as f32)
                     .top(px(4.))
@@ -320,6 +331,13 @@ impl Render for IconPicker {
         let tab_cell = |title: &'static str, tab: Tab, selected: bool, cx: &mut Context<Self>| {
             div()
                 .id(title)
+                .role(Role::Tab)
+                .accessibility_id(match tab {
+                    Tab::Emoji => "browser.icon-picker.tab.emoji",
+                    Tab::Icon => "browser.icon-picker.tab.icon",
+                })
+                .aria_label(title)
+                .when(selected, |cell| cell.aria_selected(true))
                 .flex_1()
                 .h_full()
                 .flex()
@@ -430,6 +448,15 @@ impl Render for IconPicker {
                 bar = bar.child(
                     div()
                         .id(("icon-picker-category", index))
+                        .role(Role::Button)
+                        .accessibility_id(format!("browser.icon-picker.category.{name}"))
+                        // Its first emoji names it.
+                        .aria_label(
+                            self.items
+                                .get(start)
+                                .and_then(|item| icon_catalog::emoji_of(item.clone()))
+                                .unwrap_or_else(|| name.clone()),
+                        )
                         .absolute()
                         .left(width * index as f32)
                         .top(px(4.))
