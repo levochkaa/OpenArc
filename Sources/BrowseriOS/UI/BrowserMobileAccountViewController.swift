@@ -68,7 +68,7 @@ private extension UIFont {
 // MARK: - BrowserMobileAccountViewController
 
 @MainActor final class BrowserMobileAccountViewController: UIViewController, UIAdaptivePresentationControllerDelegate,
-    UITextFieldDelegate
+                                                           UITextFieldDelegate
 {
     #if DEBUG
         var showsServerSettings = ProcessInfo.processInfo.arguments.contains("--show-sync-server")
@@ -109,6 +109,7 @@ private extension UIFont {
     private let enableButton = UIButton(type: .system)
     private let pauseButton = UIButton(type: .system)
     private let resumeButton = UIButton(type: .system)
+    private let signInAgainButton = UIButton(type: .system)
     private let signOutButton = UIButton(type: .system)
     private let deleteAccountButton = UIButton(type: .system)
     private let retryButton = UIButton(type: .system)
@@ -257,6 +258,10 @@ private extension UIFont {
             self?.session.resumeSync()
         }
         configure(retryButton, title: "Retry Sync", id: "account.retry") { [weak self] in self?.session.retrySync() }
+        // The ways to sign in show once the ended session is gone.
+        configure(signInAgainButton, title: "Sign In", id: "account.signInAgain", prominent: true) { [weak self] in
+            self?.session.signOut()
+        }
         configure(signOutButton, title: "Sign Out", id: "account.signOut") { [weak self] in
             self?.cancelOwnedSignIn()
             self?.session.signOut()
@@ -268,7 +273,9 @@ private extension UIFont {
             self?.confirmAccountDeletion()
         }
         deleteAccountButton.configuration?.baseForegroundColor = .systemRed
-        for button in [enableButton, pauseButton, resumeButton, retryButton, signOutButton, cancelButton] {
+        for button in [
+            enableButton, pauseButton, resumeButton, retryButton, signInAgainButton, signOutButton, cancelButton,
+        ] {
             stack.addArrangedSubview(button)
         }
         stack.addArrangedSubview(deleteAccountButton)
@@ -484,13 +491,20 @@ private extension UIFont {
         renderOtherSignInMethods(account)
         enableButton.isHidden = !account.isAuthenticated || account.bindingState != .needsConsent
         consentLabel.isHidden = enableButton.isHidden
-        pauseButton.isHidden = !account.isAuthenticated || account.bindingState != .enabled
+        let error = localError ?? account.lastError ?? session.lastSyncError
+        // The server ended the session. The status says so, and nothing here works until a new sign-in.
+        let hasEndedSession = account.isAuthenticated && account.bindingState == .enabled
+            && error == BrowserStrings.syncAccountSignInAgain
+        pauseButton.isHidden = !account.isAuthenticated || account.bindingState != .enabled || hasEndedSession
         resumeButton.isHidden = !account.isAuthenticated || account.bindingState != .paused
         signOutButton.isHidden = !account.isAuthenticated
         cancelButton.isHidden = !account.isSigningIn || signInTask == nil
         deleteAccountButton.isHidden = !account.isAuthenticated
         let isDeleting = account.isDeletingAccount || deleteTask != nil
-        for button in [deleteAccountButton, signOutButton, enableButton, pauseButton, resumeButton, retryButton] {
+        signInAgainButton.isHidden = !hasEndedSession
+        for button in [
+            deleteAccountButton, signInAgainButton, signOutButton, enableButton, pauseButton, resumeButton, retryButton,
+        ] {
             button.isEnabled = !isDeleting
         }
         if account.isSigningIn || isDeleting {
@@ -499,10 +513,9 @@ private extension UIFont {
             progress.stopAnimating()
         }
         progress.isHidden = !account.isSigningIn && !isDeleting
-        let error = localError ?? account.lastError ?? session.lastSyncError
         errorLabel.text = error
-        errorLabel.isHidden = error == nil
-        retryButton.isHidden = session.lastSyncError == nil || account.bindingState != .enabled
+        errorLabel.isHidden = error == nil || hasEndedSession
+        retryButton.isHidden = session.lastSyncError == nil || account.bindingState != .enabled || hasEndedSession
         titleLabel.text = account.isAuthenticated
             ? account.session?.userEmail ?? Self.localized("Signed in")
             : Self.localized("Sync your Spaces")
@@ -518,6 +531,8 @@ private extension UIFont {
         } else if !account.isAuthenticated {
             statusLabel.text = Self
                 .localized("Sign in to keep your Spaces and tabs in step with OpenArc on your computer.")
+        } else if hasEndedSession {
+            statusLabel.text = error
         } else {
             let status =
                 switch account.bindingState {

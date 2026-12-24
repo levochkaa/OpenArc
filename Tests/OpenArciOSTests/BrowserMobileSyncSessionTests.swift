@@ -261,6 +261,38 @@ import UIKit
         #expect(f.runtime.account.bindingState == .enabled)
     }
 
+    @Test func aSessionTheServerEndedAsksForASignInInsteadOfSayingSyncIsEnabled() async throws {
+        let f = try MobileSyncRuntimeFixture(cached: true)
+        defer { f.cleanup() }
+        let host = try MobileSyncRuntimeWindow()
+        defer { host.close() }
+        let container = try #require(host.window.rootViewController)
+        let sheet = BrowserMobileAccountViewController(session: f.runtime)
+        container.addChild(sheet)
+        container.view.addSubview(sheet.view)
+        sheet.didMove(toParent: container)
+        func control(_ id: String) throws -> UIControl {
+            try #require(sheet.view.runtimeAccountControl(id))
+        }
+
+        f.remote.hasEndedSession = true
+        f.runtime.setSceneActive(true, sceneID: "active")
+        await f.drain()
+        for _ in 0..<100 where try control("account.signInAgain").isHidden {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(f.runtime.lastSyncError == BrowserStrings.syncAccountSignInAgain)
+        #expect(try !control("account.signInAgain").isHidden)
+        #expect(try control("account.pause").isHidden && control("account.retry").isHidden)
+
+        try control("account.signInAgain").sendActions(for: .touchUpInside)
+        for _ in 0..<100 where try control("account.signIn").isHidden {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(!f.runtime.account.isAuthenticated)
+        #expect(try control("account.signInAgain").isHidden && !control("account.signIn").isHidden)
+    }
+
     @Test func pausedSyncStaysPausedAtLaunchUntilSigningInAgain() async throws {
         let f = try MobileSyncRuntimeFixture(cached: true)
         defer { f.cleanup() }
@@ -376,6 +408,7 @@ import UIKit
     var pushes = [BrowserSyncMutation]()
     var events = [BrowserSyncEvent]()
     var pullFails = false
+    var hasEndedSession = false
     var authenticationGates = [MobileSyncRuntimeGate]()
     var deletions = [BrowserAuthSession]()
     var deletionError: Error?
@@ -428,6 +461,9 @@ import UIKit
 
     func pull(cursor: Int, authSession _: BrowserAuthSession) throws -> BrowserSyncPullResponse {
         pulls.append(cursor)
+        if hasEndedSession {
+            throw BrowserSyncAccountError.signInRequired
+        }
         if pullFails {
             throw URLError(.cannotConnectToHost)
         }
