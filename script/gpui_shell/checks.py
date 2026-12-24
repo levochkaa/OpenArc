@@ -2086,11 +2086,15 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         return [] if not answer.startswith("error") else [f"no toolbar button: {answer}"]
 
     def press_button():
-        # A real click on the button, through the system.
+        # A real click on the button, through the system. The pointer rests on it first, as a hand's does: in the
+        # sidebar's address row the button is there only under the pointer, from the next frame on.
         answer = driver.command(f"anchor {button_id()}")
         if not answer.startswith("error"):
             x, y, width, height, scale = (float(value) for value in answer.split())
-            driver.click_point(x + width / 2, y + height / 2, scale)
+            place = (x + width / 2, y + height / 2, scale)
+            driver.person_move(*place)
+            time.sleep(0.5)
+            driver.person_click(*place)
 
     def popup_ran(state: dict) -> list[str]:
         # The popup shows, saw this page as the active tab, and told the page through the service worker.
