@@ -65,7 +65,7 @@ interface PageEngine {
 
     /**
      * Brings a page back with the session history [saveState] returned, without loading it until it is selected.
-     * Falls back to loading [url].
+     * Falls back to loading [url], as it does without a [state].
      */
     fun restorePage(id: String, url: String, title: String, state: ByteArray?)
 

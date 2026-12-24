@@ -81,7 +81,8 @@ import uniffi.openarc_core.coreMobileSwitcherOrder
  * One window over the shared [ProfileDocument]. The document's tabs show in every window, each window with its own
  * selection, order and pages; private tabs belong to this window and live only in its memory.
  *
- * A tab gets a page in the engine when it is first shown, from its saved history or else from its address.
+ * A tab gets a page in the engine when it is first shown, from its saved history or else from its address. With an
+ * extension on, the others get theirs after the launch, without loading: an extension sees only tabs with a page.
  */
 class BrowserWorkspace internal constructor(
     private val context: Context,
@@ -143,6 +144,8 @@ class BrowserWorkspace internal constructor(
     /** Pinned private tabs; the profile knows the others. */
     private var privatePins = listOf<String>()
     private var saving: Job? = null
+    private var hasExtensions = false
+    private var opening: Job? = null
 
     private val shown = MutableStateFlow(WorkspaceState())
     private val shownDialog = MutableStateFlow<PageDialog?>(null)
@@ -160,6 +163,14 @@ class BrowserWorkspace internal constructor(
 
     init {
         engine.listener = PageEvents()
+        extensions?.let {
+            scope.launch {
+                it.installed.collect { all ->
+                    hasExtensions = all.any { it.isEnabled }
+                    openWaiting()
+                }
+            }
+        }
     }
 
     /** Keeps which window this is through the activity's recreation and the process's death. */
@@ -247,6 +258,7 @@ class BrowserWorkspace internal constructor(
         arrangeSwitcher()
         showSelectedPage()
         publish()
+        openWaiting()
     }
 
     private fun newTab(id: String, url: String, isPrivate: Boolean = false): Tab {
@@ -338,13 +350,35 @@ class BrowserWorkspace internal constructor(
         if (entry != null && tab != null && !entry.isOpen && !tab.isBlank && TabAddress.isLoadable(tab.url)) {
             // Before the call: the engine may answer at once.
             entry.isOpen = true
-            val history = if (tab.isPrivate) null else document?.pageStates?.read(tab.id, tab.url)
+            val history = history(tab)
             if (history == null) engine.createPage(tab.pageId, tab.url, tab.isPrivate)
             else engine.restorePage(tab.pageId, tab.url, tab.title, history)
         }
         engine.select(selected?.takeIf { it.isOpen }?.tab?.pageId)
         selectionDidChange()
     }
+
+    private fun history(tab: Tab): ByteArray? = if (tab.isPrivate) null else document?.pageStates?.read(tab.id, tab.url)
+
+    /** Gives the tabs nobody has shown yet their pages, one at a time, so that the window stays quick. */
+    private fun openWaiting() {
+        if (!hasExtensions || opening?.isActive == true || waiting() == null) return
+        opening = scope.launch {
+            delay(OPEN_DELAY)
+            while (hasExtensions) {
+                val entry = waiting() ?: break
+                document?.pageStates?.preload(listOf(entry.id))
+                if (entry === waiting()) {
+                    entry.isOpen = true
+                    entry.tab.let { engine.restorePage(it.pageId, it.url, it.title, history(it)) }
+                }
+                delay(OPEN_INTERVAL)
+            }
+        }
+    }
+
+    private fun waiting(): Entry? =
+        if (canEdit) entries.firstOrNull { !it.isOpen && !it.tab.isPrivate && TabAddress.isWeb(it.tab.url) } else null
 
     private fun selectionDidChange() {
         val pageId = selected?.tab?.pageId
@@ -1024,6 +1058,10 @@ class BrowserWorkspace internal constructor(
         private const val CHAT_TITLE = "OpenArc Chat"
         private const val PRELOADED_TABS = 20
         private const val SAVE_DELAY = 2_000L
+
+        /** By then the launch has settled. */
+        private const val OPEN_DELAY = 3_000L
+        private const val OPEN_INTERVAL = 60L
 
         /**
          * The workspace of [activity]'s window; call [restore] next and [shutdown] in `onDestroy`. [savedInstanceState]

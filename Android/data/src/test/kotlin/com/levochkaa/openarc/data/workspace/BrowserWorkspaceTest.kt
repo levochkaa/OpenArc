@@ -14,12 +14,16 @@ import com.levochkaa.openarc.data.Workspace
 import com.levochkaa.openarc.data.profile.ProfileDocument
 import com.levochkaa.openarc.data.profile.addPage
 import com.levochkaa.openarc.data.profile.createSpace
+import com.levochkaa.openarc.engine.EngineExtension
+import com.levochkaa.openarc.engine.EngineExtensions
 import com.levochkaa.openarc.engine.PageDialog
 import com.levochkaa.openarc.engine.PageDialogResponse
 import com.levochkaa.openarc.engine.PageState
 import com.levochkaa.openarc.engine.PagePermission
 import com.levochkaa.openarc.engine.PagePermissionRequest
 import java.io.File
+import java.lang.reflect.Proxy
+import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
@@ -27,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -62,11 +67,11 @@ class BrowserWorkspaceTest {
         }
         private val windows = mutableListOf<WindowMemory>()
 
-        fun window(savedId: String? = null): Pair<BrowserWorkspace, FakePageEngine> {
+        fun window(savedId: String? = null, extensions: EngineExtensions? = null): Pair<BrowserWorkspace, FakePageEngine> {
             val engine = FakePageEngine()
             val memory = WindowMemory.attach(settings.preferences, savedId, ProfileDocument::newId).also(windows::add)
             val workspace = BrowserWorkspace(
-                context, memory, engine, null, settings, { document }, scope,
+                context, memory, engine, extensions, settings, { document }, scope,
                 copyChat = { null }, opensPrivately = { false }, clock = { now },
             )
             runBlocking { workspace.restore() }
@@ -660,6 +665,46 @@ class BrowserWorkspaceTest {
             gate.countDown()
         }
         assertEquals(listOf("https://1.example/", "https://320.example/"), document.tabs.map { it.record.urlString })
+    }
+
+    @Test
+    fun `an extension sees the tabs nobody has shown since the launch`() {
+        val (workspace, web) = process.window()
+        workspace.submit("https://one.example/")
+        web.finish("https://one.example/", "One")
+        workspace.submitInNewTab("https://two.example/")
+        web.finish("https://two.example/", "Two")
+        process.document.createTab("https://three.example/")
+        workspace.newTab()
+        workspace.selectTab(workspace.state.value.tabs[1].id)
+        val installed = MutableStateFlow(emptyList<EngineExtension>())
+        val extensions = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(EngineExtensions::class.java)) { _, _, _ -> installed } as EngineExtensions
+        // Histories are saved a moment after a page changes.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+        process.die()
+        process = Process()
+        val (after, restored) = process.window(extensions = extensions)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
+        assertEquals(listOf("https://two.example/"), restored.pages.values.map { it.url })
+
+        val extension = EngineExtension("id", "Name", "1", "", isEnabled = false, false, emptyList(), null, false)
+        installed.value = listOf(extension)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
+        assertEquals(1, restored.pages.size)
+        installed.value = listOf(extension.copy(isEnabled = true))
+        until {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            restored.pages.size == 3
+        }
+        assertEquals(listOf("https://two.example/", "https://one.example/", "https://three.example/"), restored.pages.values.map { it.url })
+        assertEquals("history of https://one.example/", restored.pages.values.elementAt(1).history)
+        assertEquals("https://two.example/", restored.selected?.url)
+        assertEquals("One", after.state.value.tabs.first().title)
+
+        // A page that is there already is only selected.
+        after.selectTab(after.state.value.tabs.first().id)
+        assertEquals("https://one.example/", restored.selected?.url)
+        assertEquals(3, restored.loads.size)
     }
 
     @Test

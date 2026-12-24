@@ -97,8 +97,9 @@ Things to know when changing it:
   desktop draws; `fullscreen-hint-keys.patch` takes them out.
 - A link another app sends while Chromium starts was dropped, as the page it is for did not exist yet.
   `intent-at-start.patch` keeps it.
-- An extension sees the tabs opened since the launch. One restored and not shown yet has no page, so a tab manager such as
-  OneTab neither lists nor closes it.
+- An extension sees the tabs that have a page, and a tab gets its page when it first shows. With an extension on, the
+  workspace hands the engine the others too, one by one, a few seconds after the launch; `ChromiumPage.wait` makes each a
+  frozen tab from its saved history, which loads when it shows. Forty of them take about 14 MB.
 - The tab groups API takes it that every tab is in one of the browser's windows. A private one is not for an extension that
   may not see it, and the browser crashed; `extension-private-tabs.patch` answers with no window.
 - Chromium keeps a page left through a link as it was, reader and translation included. `PageScripts` puts it back when

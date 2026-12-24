@@ -142,6 +142,13 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         clearSelectionOnBack(SelectionPopupBackPressHandler(selector))
         task.runSyncOrOnAvailable { toolbar = ChromiumToolbar.add(this, it) }
         pages.values.filter { it.loadsHidden || it === selected }.forEach { it.start() }
+        pages.values.filter { it.isWaiting }.forEach(::makeWaiting)
+    }
+
+    /** Extensions see the tabs Chromium has, so a page that is not on screen gets one too, asleep. */
+    private fun makeWaiting(page: ChromiumPage) = engine.rules.whenReady {
+        val profile = selector?.getModel(false)?.profile
+        if (profile != null && pages[page.id] === page && page.isWaiting) page.wait(profile)
     }
 
     /**
@@ -260,6 +267,8 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         val page = ChromiumPage(this, id, isPrivate = false, url, title, state)
         pages[id] = page
         emit(page)
+        // The one to show is selected right after this.
+        view.post { makeWaiting(page) }
     }
 
     /** Runs [make], which makes [page]'s tab. */

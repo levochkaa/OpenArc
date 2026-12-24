@@ -17,6 +17,7 @@ import org.chromium.cc.mojom.RootScrollOffsetUpdateFrequency
 import org.chromium.chrome.browser.desktop_site.DesktopSiteUtils
 import org.chromium.chrome.browser.pdf.PdfPage
 import org.chromium.chrome.browser.pdf.PdfUtils
+import org.chromium.chrome.browser.profiles.Profile
 import org.chromium.chrome.browser.tab.Tab
 import org.chromium.chrome.browser.tab.TabLaunchType
 import org.chromium.chrome.browser.tab.TabObserver
@@ -44,6 +45,7 @@ import org.chromium.content_public.browser.WebContents
 import org.chromium.ui.OverscrollAction
 import org.chromium.ui.OverscrollRefreshHandler
 import org.chromium.ui.base.PageTransition
+import org.chromium.url.GURL
 import org.chromium.url.Origin
 import uniffi.openarc_core.coreSitePermissionOrigin
 
@@ -87,6 +89,9 @@ internal class ChromiumPage(
     private var isCrashed = false
     private var lastCrash = 0L
     private var isAsleep = false
+
+    /** Chromium made no tab for it to wait in. */
+    private var isStuck = false
 
     /** When it was last on screen, or made. */
     var lastShown = SystemClock.elapsedRealtime()
@@ -152,6 +157,22 @@ internal class ChromiumPage(
         if (made == null) update { copy(isLoading = false, error = PageError(PageError.Kind.OTHER)) }
     }
 
+    /** Whether the page came from an earlier launch and nobody has looked at it yet: it has no tab. */
+    val isWaiting: Boolean
+        get() = tab == null && !isPrivate && !isStuck && !owner.isSelected(this) && state.url?.let(::GURL)?.scheme in setOf("http", "https")
+
+    /** Makes the page's tab without loading it. It loads when it shows, as after a sleep. */
+    fun wait(profile: Profile) {
+        val url = state.url ?: return
+        val made = owner.makeTab(this) { creator ->
+            savedState?.let { restore(creator, it) }
+                ?: WebContentsState.createSingleNavigationWebContentsState(profile, state.title, LoadUrlParams(url))?.let { restore(creator, it) }
+        }
+        isStuck = made == null
+        isAsleep = made != null
+        if (made != null) savedState = null
+    }
+
     /** Takes the tab of a link's preview. False when the page has to load. */
     fun adopt(preview: ChromiumLinkPreview): Boolean {
         val made = owner.makeTab(this) { preview.join() } ?: return false
@@ -166,8 +187,12 @@ internal class ChromiumPage(
     private fun restore(creator: TabCreator, saved: ByteArray): Tab? {
         val version = saved.firstOrNull()?.toInt() ?: return null
         val buffer = ByteBuffer.allocateDirect(saved.size - 1).put(saved, 1, saved.size - 1)
+        return restore(creator, WebContentsState(buffer, version))
+    }
+
+    private fun restore(creator: TabCreator, contents: WebContentsState): Tab? {
         val tabState = TabState().apply {
-            contentsState = WebContentsState(buffer, version).also { it.setFallbackUrlForRestorationFailure(state.url.orEmpty()) }
+            contentsState = contents.also { it.setFallbackUrlForRestorationFailure(state.url.orEmpty()) }
             isIncognito = false
             timestampMillis = System.currentTimeMillis()
             tabLaunchTypeAtCreation = TabLaunchType.FROM_RESTORE
