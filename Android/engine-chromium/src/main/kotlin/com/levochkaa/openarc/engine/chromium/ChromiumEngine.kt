@@ -44,6 +44,7 @@ import uniffi.openarc_core.coreWebExtensionChromiumVersion
 class ChromiumEngine(context: Context, internal val texts: PageTexts) : BrowserEngine {
     internal val context: Context = context.applicationContext
     internal val pageEngines = LinkedHashSet<ChromiumPageEngine>()
+    internal val sleepingPages = SleepingPages(this.context) { pageEngines.flatMap { it.livePages } }
     internal val scripts = PageScripts(this.context.assets)
     internal val rules by lazy { BlockerRules(RequestFilter.blocker) }
     internal var opensAppLinks = true

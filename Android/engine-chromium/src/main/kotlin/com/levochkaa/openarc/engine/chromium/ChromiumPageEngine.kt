@@ -125,8 +125,13 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
                 override fun keyboardVisibilityChanged(isVisible: Boolean) = type(isVisible && view.hasFocus())
             },
         )
-        // A page that ended behind another app loads again now.
-        activity.lifecycle.addObserver(LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_START) selected?.onShown() })
+        activity.lifecycle.addObserver(
+            LifecycleEventObserver { _, event ->
+                // A page that ended behind another app loads again now.
+                if (event == Lifecycle.Event.ON_START) selected?.onShown()
+                if (event == Lifecycle.Event.ON_STOP) view.post { if (engine.pageEngines.none { it.isOnScreen }) engine.sleepingPages.onLeft() }
+            },
+        )
         placeControls()
         clearSelectionOnBack(SelectionPopupBackPressHandler(selector))
         task.runSyncOrOnAvailable { toolbar = ChromiumToolbar.add(this, it) }
@@ -270,6 +275,8 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         selected?.let { questions.cancel(it.id) }
         view.pull = 0f
         val last = selected
+        last?.onSeen()
+        page?.onSeen()
         selected = page
         view.isShown(page != null)
         if (page != null) view.changePage()
@@ -287,6 +294,8 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         }
         page.onShown()
         activity.miniPlayer.show(tab.webContents)
+        // Once Chrome has hidden the page before it.
+        view.post { engine.sleepingPages.settle() }
     }
 
     override fun load(id: String, url: String) {

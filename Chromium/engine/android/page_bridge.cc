@@ -13,11 +13,14 @@
 #include "base/memory/weak_ptr.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/values.h"
+#include "chrome/browser/performance_manager/policies/page_discarding_helper.h"
 #include "chrome/common/chrome_isolated_world_ids.h"
 #include "components/download/public/common/download_url_parameters.h"
 #include "components/js_injection/browser/web_message.h"
 #include "components/js_injection/browser/web_message_host.h"
 #include "components/js_injection/browser/web_message_host_factory.h"
+#include "components/performance_manager/public/graph/page_node.h"
+#include "components/performance_manager/public/performance_manager.h"
 #include "components/security_interstitials/content/security_interstitial_tab_helper.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/download_manager.h"
@@ -224,6 +227,20 @@ static bool JNI_PageBridge_ShowsWarning(JNIEnv* env, content::WebContents* web_c
                      ? security_interstitials::SecurityInterstitialTabHelper::FromWebContents(web_contents)
                      : nullptr;
   return helper && helper->IsDisplayingInterstitial();
+}
+
+static bool JNI_PageBridge_Sleep(JNIEnv* env, content::WebContents* web_contents) {
+  using performance_manager::PerformanceManager;
+  if (!web_contents || web_contents->WasDiscarded() || !PerformanceManager::IsAvailable()) {
+    return false;
+  }
+  auto* helper =
+      performance_manager::policies::PageDiscardingHelper::GetFromGraph(PerformanceManager::GetGraph());
+  const base::WeakPtr<performance_manager::PageNode> page =
+      PerformanceManager::GetPrimaryPageNodeForWebContents(web_contents);
+  // It leaves alone a page that would lose something: sound, a call, a form a person has filled in.
+  return helper && page &&
+         helper->ImmediatelyDiscardMultiplePages({page.get()}, mojom::LifecycleUnitDiscardReason::PROACTIVE);
 }
 
 static void JNI_PageBridge_CopyImage(JNIEnv* env, content::WebContents* web_contents, jint x, jint y) {

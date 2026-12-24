@@ -70,6 +70,15 @@ public final class PageBridge {
         return PageBridgeJni.get().showsWarning(webContents);
     }
 
+    /**
+     * Ends the page's process and keeps its tab with its history; the page loads again when it shows. False when
+     * the page is on screen or would lose something, such as sound, a call or a form a person has filled in.
+     */
+    public static boolean sleep(WebContents webContents) {
+        ThreadUtils.assertOnUiThread();
+        return PageBridgeJni.get().sleep(webContents);
+    }
+
     /** Copies the picture at a point of the page, in dp. */
     public static void copyImage(WebContents webContents, int x, int y) {
         ThreadUtils.assertOnUiThread();
@@ -115,6 +124,8 @@ public final class PageBridge {
                 @JniType("content::WebContents*") WebContents webContents, boolean isAlone);
 
         boolean showsWarning(@JniType("content::WebContents*") WebContents webContents);
+
+        boolean sleep(@JniType("content::WebContents*") WebContents webContents);
 
         void copyImage(@JniType("content::WebContents*") WebContents webContents, int x, int y);
 

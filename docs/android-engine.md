@@ -72,6 +72,10 @@ Things to know when changing it:
 - The pages' view keeps its size under the keyboard, so the keyboard counts as Chrome's strip above the keyboard would
   (`overlayKeyboard`), and only while a page has the focus.
 - Tabs are Chrome's, but the app's own model restores them: a restored page is a name and an address until it shows.
+- Every live page has a process of its own, and nothing in Chrome's Java ends one before Android is short of memory: fifty
+  tabs took 4.6 GB on a 6 GB tablet. `SleepingPages` keeps the pages shown last and puts the others to sleep through
+  `PageBridge.sleep`, which is Chromium's own tab discard with its own rules for what must stay live. An open DevTools
+  connection keeps a page live too.
 - Chrome keeps the choice of a desktop site for a site. The browser keeps it for a tab (`desktop-site-per-tab.patch`).
 - Chromium starts a download before the person answers, so a refused file may be complete by then: `ChromiumDownloads`
   deletes it. A closed window answers its open question with no, so no transfer keeps the private profile alive. What a

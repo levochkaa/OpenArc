@@ -81,6 +81,11 @@ internal class ChromiumPage(
     private var failedUrl: String? = null
     private var isCrashed = false
     private var lastCrash = 0L
+    private var isAsleep = false
+
+    /** When it was last on screen, or made. */
+    var lastShown = SystemClock.elapsedRealtime()
+        private set
     private var finder: FindInPageBridge? = null
     private var onFound: ((Int, Int, Boolean) -> Unit)? = null
     private var isTouching = false
@@ -183,6 +188,22 @@ internal class ChromiumPage(
         val tab = tab ?: return
         tab.webContents?.navigationController?.clearHistory()
         updateNavigation(tab)
+    }
+
+    fun onSeen() {
+        lastShown = SystemClock.elapsedRealtime()
+    }
+
+    /** Whether the page is live behind others and loads again as it was: a translation, the reader and a script's page would not. */
+    val isAwake: Boolean
+        get() = !isAsleep && !isCrashed && !owner.isSelected(this) && state.run {
+            !isLoading && !isPlayingAudio && !isReading && !isTranslated && !isScripted && error == null
+        } && tab?.url?.scheme in setOf("http", "https")
+
+    fun sleep() {
+        val contents = tab?.webContents ?: return
+        isAsleep = true
+        isAsleep = PageBridge.sleep(contents)
     }
 
     fun onShown() {
@@ -382,12 +403,14 @@ internal class ChromiumPage(
         }
 
         override fun onLoadStarted(tab: Tab, toDifferentDocument: Boolean) {
+            isAsleep = false
             if (toDifferentDocument) update { copy(isLoading = true, progress = 0f) }
         }
 
         override fun onLoadStopped(tab: Tab, toDifferentDocument: Boolean) {
             updateNavigation(tab)
             update { copy(isLoading = false, progress = 1f) }
+            if (!owner.isSelected(this@ChromiumPage)) owner.view.post { owner.engine.sleepingPages.settle() }
         }
 
         override fun onLoadProgressChanged(tab: Tab, progress: Float) = update { copy(progress = progress) }
@@ -436,6 +459,7 @@ internal class ChromiumPage(
 
         /** Android ends the processes of pages to free memory. Such a page loads again when it shows. */
         override fun onCrash(tab: Tab) {
+            if (isAsleep) return
             owner.questions.cancel(id)
             update { copy(isLoading = false, isReading = false, isTranslated = false, isPlayingAudio = false) }
             val now = SystemClock.elapsedRealtime()
