@@ -1,0 +1,14 @@
+openarc open {site}/red.html
+press Mod+Shift+D
+wait browser.sidebar.url --gone
+wait --settled
+click browser.site-toolbar.url
+expect browser.command.query --value {site}/red.html --state focused
+press x
+expect browser.command.query --value x
+press Escape
+wait browser.command.query --gone
+expect button Red --state selected
+press Mod+Shift+D
+wait browser.site-toolbar.url --gone
+wait --settled

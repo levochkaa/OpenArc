@@ -1,0 +1,12 @@
+openarc open {site}/red.html
+openarc open {site}/blue.html
+press Mod+T
+# Typed, so that no suggestion has the tab's name.
+fill browser.command.query zzz
+click button Red
+wait browser.command.query --gone
+expect button Red --state selected
+press Mod+T
+press Escape
+wait browser.command.query --gone
+expect button Red --state selected

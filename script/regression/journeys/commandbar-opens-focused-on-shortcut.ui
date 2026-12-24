@@ -1,0 +1,10 @@
+openarc open {site}/engine-input.html
+openarc click body
+press Mod+T
+expect browser.command.query --state focused
+press a
+press b
+press c
+expect browser.command.query --value abc
+press Escape
+wait browser.command.query --gone

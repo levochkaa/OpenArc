@@ -1,0 +1,10 @@
+openarc open {site}/red.html
+click browser.sidebar.new-tab
+wait --settled
+expect browser.command.query --state focused
+expect browser.sidebar.new-tab --state selected
+press a
+expect browser.command.query --value a
+click browser.sidebar.new-tab
+wait browser.command.query --gone
+expect button Red --state selected

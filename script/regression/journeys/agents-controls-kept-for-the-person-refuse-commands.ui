@@ -1,0 +1,16 @@
+# A site's question.
+openarc open {site}/engine-permission.html
+openarc click body
+wait browser.site-permission.allow
+! click browser.site-permission.allow
+! rclick browser.site-permission.allow
+! press Enter
+! press Escape
+expect browser.site-permission.allow
+# What agents may do.
+press Mod+,
+click browser.settings.pane.advanced
+! click browser.settings.agent-access
+! openarc settings set agent-access off
+! openarc settings set agent-auto-approve off
+press Mod+W

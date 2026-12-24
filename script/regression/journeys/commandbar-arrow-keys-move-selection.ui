@@ -1,0 +1,21 @@
+openarc open {site}/green.html
+openarc open {site}/gray.html
+openarc open {site}/red.html
+press Mod+T
+press g
+press r
+wait browser.command.suggestion.openTab||Gray|* --state selected
+press ArrowDown
+expect browser.command.suggestion.openTab||Gray|* --state not-selected
+press ArrowUp
+expect browser.command.suggestion.openTab||Gray|* --state selected
+press Enter
+wait browser.command.query --gone
+expect button Gray --state selected
+press Mod+T
+fill browser.command.query 12*(3+4)
+wait browser.command.instant-answer
+press ArrowUp
+expect browser.command.instant-answer --state selected
+press Escape
+wait browser.command.query --gone

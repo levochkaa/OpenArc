@@ -1,0 +1,18 @@
+openarc open {site}/red.html
+openarc navigate {site}/blue.html
+expect browser.site.forward --state disabled
+click browser.site.back
+wait button Red --state selected
+click browser.site.forward
+wait button Blue --state selected
+# The same with the toolbar's buttons.
+press Mod+Shift+D
+wait browser.sidebar.url --gone
+wait --settled
+click browser.site.back
+wait button Red --state selected
+click browser.site.forward
+wait button Blue --state selected
+press Mod+Shift+D
+wait browser.site-toolbar.url --gone
+wait --settled

@@ -60,6 +60,8 @@ STEP_SCRIPTS = {
     "linux_check.py": "script/gpui_shell/linux_check.py",
     "smoke_test.py": "script/smoke_test.py",
 }
+# Journeys written as `openarc ui run` files, each named by its journey (`script/ui_journeys.py` plays them).
+UI_JOURNEYS = "script/regression/journeys"
 # A step written for a journey carries the journey's id: `j-<journey id>`, or `j-<journey id>--<part>`.
 JOURNEY_STEP = re.compile(r'"(j-([a-z0-9]+(?:-[a-z0-9]+)+)(?:--[a-z0-9]+(?:-[a-z0-9]+)*)?)"')
 
@@ -105,8 +107,8 @@ class CheckNames:
         return None
 
     def journey_steps(self) -> list[tuple[str, str]]:
-        """Every `j-…` step of the scripts, as (`<script>:<step>`, journey id)."""
-        found = []
+        """Every `j-…` step of the scripts and every `.ui` file, as (check name, journey id)."""
+        found = [(f"{UI_JOURNEYS}/{path.name}", path.stem) for path in sorted((self.root / UI_JOURNEYS).glob("*.ui"))]
         for script, relative in STEP_SCRIPTS.items():
             for step, journey in JOURNEY_STEP.findall(self.source(relative) or ""):
                 found.append((f"{script}:{step}", journey))
@@ -220,6 +222,11 @@ def check_journey(journey, names: CheckNames | None) -> list[str]:
             bad(f"partly on {platform} with no check in `automated_by` or `exercised_by`")
         elif state == "uncovered" and (right or touched):
             bad(f"uncovered on {platform} though checks are named")
+        for check in right + touched:
+            if check.endswith(".ui") and check != f"{UI_JOURNEYS}/{label}.ui":
+                bad(f"{platform}: {check} plays another journey")
+        if real and any(check.endswith(".ui") for check in right):
+            bad(f"{platform}: a `.ui` file gives its input inside the app; list it in `exercised_by`")
         if names is not None:
             for check in right + touched:
                 problem = names.problem(check)

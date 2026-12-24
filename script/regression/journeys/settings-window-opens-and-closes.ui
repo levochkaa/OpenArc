@@ -1,0 +1,25 @@
+openarc open {site}/red.html
+press Mod+,
+wait browser.settings.pane.general
+expect browser.settings.pane.accounts
+click browser.settings.pane.general
+coverage
+click browser.settings.pane.profiles
+coverage
+click browser.settings.pane.passwords
+coverage
+click browser.settings.pane.max
+coverage
+click browser.settings.pane.chat
+coverage
+click browser.settings.pane.links
+coverage
+click browser.settings.pane.shortcuts
+coverage
+click browser.settings.pane.icon
+coverage
+click browser.settings.pane.advanced
+coverage
+press Mod+W
+wait browser.settings.pane.general --gone
+expect button Red --state selected

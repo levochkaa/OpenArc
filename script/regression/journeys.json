@@ -205,7 +205,12 @@
         "linux": ["checks.py:person-sidebar-button-hides"]
       },
       "exercised_by": {
-        "macos-gpui": ["parity.py:address-split-toggle", "parity.py:sidebar-hide", "parity.py:sidebar-show"],
+        "macos-gpui": [
+          "parity.py:address-split-toggle",
+          "parity.py:sidebar-hide",
+          "parity.py:sidebar-show",
+          "script/regression/journeys/window-sidebar-toggle-button-hides-and-shows.ui"
+        ],
         "windows": [
           "checks.py:sidebar-hide",
           "checks.py:sidebar-show",
@@ -1898,7 +1903,12 @@
         "linux": ["checks.py:person-tab-close-button"]
       },
       "exercised_by": {
-        "macos-gpui": ["parity.py:close-button-press", "parity.py:close-tab", "Desktop/openarc-shell/src/session.rs"],
+        "macos-gpui": [
+          "parity.py:close-button-press",
+          "parity.py:close-tab",
+          "Desktop/openarc-shell/src/session.rs",
+          "script/regression/journeys/tabs-close-button-closes-tab.ui"
+        ],
         "windows": ["Desktop/openarc-shell/src/session.rs", "checks.py:close-tab", "checks.py:keys-ctrl-w", "checks.py:reload"],
         "linux": ["Desktop/openarc-shell/src/session.rs", "checks.py:close-tab", "checks.py:keys-ctrl-w", "checks.py:reload"]
       },
@@ -2071,7 +2081,7 @@
       "sources": ["tabs-057"],
       "reported_dates": 1,
       "automated_by": {
-        "macos-gpui": [],
+        "macos-gpui": ["script/regression/journeys/tabs-page-opened-tab-becomes-selected.ui"],
         "windows": [],
         "linux": []
       },
@@ -4515,7 +4525,13 @@
       "reported_dates": 3,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": ["checks.py:row-menu"]},
       "exercised_by": {
-        "macos-gpui": ["parity.py:tab-menu", "parity.py:pinned-tab-menu", "parity.py:favorite-menu", "parity.py:today-folder"],
+        "macos-gpui": [
+          "parity.py:tab-menu",
+          "parity.py:pinned-tab-menu",
+          "parity.py:favorite-menu",
+          "parity.py:today-folder",
+          "script/regression/journeys/menus-tab-row-context-menus.ui"
+        ],
         "windows": ["checks.py:row-menu"]
       },
       "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
@@ -4566,7 +4582,11 @@
         "linux": ["checks.py:person-address-menu"]
       },
       "exercised_by": {
-        "macos-gpui": ["parity.py:address-show-toolbar", "parity.py:bookmarks-bar"]
+        "macos-gpui": [
+          "parity.py:address-show-toolbar",
+          "parity.py:bookmarks-bar",
+          "script/regression/journeys/menus-address-row-context-menu.ui"
+        ]
       },
       "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"},
       "note": "Open on Windows as of 2026-12-18: the sidebar address row opened no menu."
@@ -5559,7 +5579,11 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:nav-click-back", "Desktop/openarc-shell/src/ui/window/header.rs"],
+        "macos-gpui": [
+          "parity.py:nav-click-back",
+          "Desktop/openarc-shell/src/ui/window/header.rs",
+          "script/regression/journeys/toolbar-back-and-forward-buttons-navigate.ui"
+        ],
         "windows": ["checks.py:nav-click-back", "checks.py:keys-alt-left", "checks.py:keys-alt-right"],
         "linux": ["checks.py:nav-click-back", "checks.py:keys-alt-left", "checks.py:keys-alt-right"]
       },
@@ -5648,7 +5672,11 @@
         "linux": ["checks.py:person-toolbar-address-opens", "checks.py:person-toolbar-address-closed"]
       },
       "exercised_by": {
-        "macos-gpui": ["parity.py:address-*", "Desktop/openarc-shell/src/ui/command_bar.rs"]
+        "macos-gpui": [
+          "parity.py:address-*",
+          "Desktop/openarc-shell/src/ui/command_bar.rs",
+          "script/regression/journeys/toolbar-address-click-opens-command-bar.ui"
+        ]
       },
       "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"},
       "note": "open on Windows as of 2026-12-18"
@@ -5700,7 +5728,10 @@
       "reported_dates": 2,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:copy-small-url"]
+        "macos-gpui": [
+          "parity.py:copy-small-url",
+          "script/regression/journeys/toolbar-copy-url-button-copies-and-releases.ui"
+        ]
       },
       "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"},
       "note": "open on Windows as of 2026-12-18"
@@ -5759,7 +5790,11 @@
         ]
       },
       "exercised_by": {
-        "macos-gpui": ["parity.py:site-controls", "Desktop/openarc-shell/src/ui/window/site_controls.rs"]
+        "macos-gpui": [
+          "parity.py:site-controls",
+          "Desktop/openarc-shell/src/ui/window/site_controls.rs",
+          "script/regression/journeys/toolbar-site-control-center-button-toggles-popover.ui"
+        ]
       },
       "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"},
       "note": "Open on Windows in the installed build as of 2026-12-18. The person-* steps assert the open and closed state, not where the popover hangs."
@@ -5809,7 +5844,11 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["Core/openarc-core/src/toolbar.rs", "Desktop/openarc-shell/src/ui/window/split.rs"],
+        "macos-gpui": [
+          "Core/openarc-core/src/toolbar.rs",
+          "Desktop/openarc-shell/src/ui/window/split.rs",
+          "script/regression/journeys/toolbar-split-view-button-opens-split-menu.ui"
+        ],
         "windows": ["Core/openarc-core/src/toolbar.rs", "checks.py:person-hover", "Desktop/openarc-shell/src/ui/window/split.rs"],
         "linux": ["Core/openarc-core/src/toolbar.rs", "checks.py:person-hover", "Desktop/openarc-shell/src/ui/window/split.rs"]
       },
@@ -6603,7 +6642,11 @@
         "linux": ["checks.py:page-shortcut", "checks.py:shortcut-from-page"]
       },
       "exercised_by": {
-        "macos-gpui": ["parity.py:command-bar", "parity.py:command-bar-typed"],
+        "macos-gpui": [
+          "parity.py:command-bar",
+          "parity.py:command-bar-typed",
+          "script/regression/journeys/commandbar-opens-focused-on-shortcut.ui"
+        ],
         "windows": ["checks.py:command-bar-typed"],
         "linux": ["checks.py:command-bar-typed"]
       },
@@ -6636,7 +6679,7 @@
       "reported_dates": 2,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:command-bar"],
+        "macos-gpui": ["parity.py:command-bar", "script/regression/journeys/commandbar-shortcut-toggles-closed.ui"],
         "windows": ["checks.py:page-shortcut", "checks.py:page-shortcut-closed"],
         "linux": ["checks.py:page-shortcut", "checks.py:page-shortcut-closed"]
       },
@@ -6680,7 +6723,10 @@
         "linux": ["checks.py:person-new-tab-button"]
       },
       "exercised_by": {
-        "macos-gpui": ["parity.py:address-*"],
+        "macos-gpui": [
+          "parity.py:address-*",
+          "script/regression/journeys/commandbar-new-tab-button-opens-and-stays.ui"
+        ],
         "windows": ["checks.py:command-bar"],
         "linux": ["checks.py:command-bar"]
       },
@@ -6763,7 +6809,11 @@
       "reported_dates": 2,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:text-typed", "Core/openarc-core/src/command_bar.rs"],
+        "macos-gpui": [
+          "parity.py:text-typed",
+          "Core/openarc-core/src/command_bar.rs",
+          "script/regression/journeys/commandbar-space-types-a-space.ui"
+        ],
         "windows": ["Core/openarc-core/src/command_bar.rs", "checks.py:command-bar-typed"],
         "linux": ["Core/openarc-core/src/command_bar.rs", "checks.py:command-bar-typed"]
       },
@@ -6809,7 +6859,8 @@
           "parity.py:answer-arrow-up",
           "parity.py:answer-arrow-opened",
           "parity.py:command-bar-internal-up",
-          "Desktop/openarc-shell/src/ui/command_bar.rs"
+          "Desktop/openarc-shell/src/ui/command_bar.rs",
+          "script/regression/journeys/commandbar-arrow-keys-move-selection.ui"
         ],
         "windows": ["Desktop/openarc-shell/src/ui/command_bar.rs"],
         "linux": ["Desktop/openarc-shell/src/ui/command_bar.rs"]
@@ -6852,7 +6903,11 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:address-submit", "Core/openarc-core/src/web/navigation.rs"],
+        "macos-gpui": [
+          "parity.py:address-submit",
+          "Core/openarc-core/src/web/navigation.rs",
+          "script/regression/journeys/commandbar-return-opens-address-or-search.ui"
+        ],
         "windows": ["Core/openarc-core/src/web/navigation.rs", "checks.py:command-bar-typed"],
         "linux": ["Core/openarc-core/src/web/navigation.rs", "checks.py:command-bar-typed"]
       },
@@ -6897,7 +6952,10 @@
       "reported_dates": 3,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:command-bar-closed"],
+        "macos-gpui": [
+          "parity.py:command-bar-closed",
+          "script/regression/journeys/commandbar-closes-on-escape-sidebar-click-and-page-click.ui"
+        ],
         "windows": ["checks.py:command-bar-closed", "checks.py:person-toolbar-address-closed"],
         "linux": ["checks.py:command-bar-closed", "checks.py:person-toolbar-address-closed"]
       },
@@ -8217,7 +8275,7 @@
         "linux": []
       },
       "exercised_by": {
-        "macos-gpui": ["parity.py:settings-*"],
+        "macos-gpui": ["parity.py:settings-*", "script/regression/journeys/settings-window-opens-and-closes.ui"],
         "windows": ["checks.py:settings-*", "checks.py:settings-panes-closed"],
         "linux": ["checks.py:settings-*", "checks.py:settings-panes-closed"]
       },
@@ -10795,7 +10853,10 @@
       "sources": ["pages-003", "pages-004", "pages-005"],
       "reported_dates": 5,
       "automated_by": {
-        "macos-gpui": ["Core/openarc-core/src/web/internal_urls.rs"],
+        "macos-gpui": [
+          "Core/openarc-core/src/web/internal_urls.rs",
+          "script/regression/journeys/pages-internal-pages-open-under-openarc-scheme.ui"
+        ],
         "windows": ["Core/openarc-core/src/web/internal_urls.rs", "checks.py:keys-ctrl-h"],
         "linux": ["Core/openarc-core/src/web/internal_urls.rs", "checks.py:keys-ctrl-h"]
       },
@@ -12061,6 +12122,49 @@
         "ios": "uncovered",
         "ipados": "uncovered"
       }
+    },
+    {
+      "id": "agents-controls-kept-for-the-person-refuse-commands",
+      "area": "agents",
+      "title": "An agent's click, key or setting never answers a question or changes a switch kept for the person",
+      "platforms": ["macos-gpui", "windows", "linux"],
+      "priority": "p0",
+      "preconditions": ["Agents may control OpenArc", "Settings closed"],
+      "steps": [
+        {
+          "do": "command",
+          "target": "A page that asks for a permission",
+          "detail": "`openarc click` on the page, which makes it ask"
+        },
+        {
+          "do": "command",
+          "target": "Allow in the site's question (`browser.site-permission.allow`)",
+          "detail": "`openarc ui click` and `rclick`, then `openarc ui press Enter` and `Escape`"
+        },
+        {
+          "do": "command",
+          "target": "Settings > Advanced > Agents (`browser.settings.agent-access`)",
+          "detail": "`openarc ui click`, then `openarc settings set agent-access off` and `agent-auto-approve off`"
+        }
+      ],
+      "expect": [
+        "Every one of these commands is refused with a line that says the control is for the person only",
+        "The site's question still shows, unanswered, after them",
+        "Both switches keep their values"
+      ],
+      "needs": [],
+      "sources": [],
+      "reported_dates": 0,
+      "automated_by": {
+        "macos-gpui": ["script/regression/journeys/agents-controls-kept-for-the-person-refuse-commands.ui"],
+        "windows": [],
+        "linux": []
+      },
+      "exercised_by": {
+        "windows": ["Core/openarc-core/src/agent/ui.rs"],
+        "linux": ["Core/openarc-core/src/agent/ui.rs"]
+      },
+      "status": {"macos-gpui": "covered", "windows": "partly", "linux": "partly"}
     },
     {
       "id": "agents-isolated-copy-keeps-running-apps-socket",

@@ -1,0 +1,15 @@
+openarc open {site}/orange.html
+openarc open {site}/red.html
+click button Orange
+rclick button Orange
+expect menuitem "Copy Link"
+expect menuitem "Archive Tab"
+press Escape
+wait menuitem "Copy Link" --gone
+rclick button Red
+expect menuitem "Copy Link"
+expect menuitem "Archive Tab"
+coverage
+click menuitem "Archive Tab"
+wait button Red --gone
+expect button Orange --state selected

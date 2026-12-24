@@ -1,0 +1,23 @@
+openarc open {site}/red.html
+hover browser.sidebar.url
+click browser.site.copy-url
+wait browser.command.query --gone
+press Mod+T
+press Mod+V
+expect browser.command.query --value {site}/red.html
+press Escape
+# The toolbar's own.
+openarc navigate {site}/blue.html
+press Mod+Shift+D
+wait browser.sidebar.url --gone
+wait --settled
+click browser.site.copy-url
+press Mod+T
+press Mod+V
+expect browser.command.query --value {site}/blue.html
+press Escape
+# The note covers the toolbar's end for five seconds.
+wait browser.page-note.action --gone --ms 8000
+press Mod+Shift+D
+wait browser.site-toolbar.url --gone
+wait --settled

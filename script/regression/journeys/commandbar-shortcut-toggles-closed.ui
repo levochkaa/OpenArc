@@ -1,0 +1,14 @@
+openarc open {site}/red.html
+press Mod+T
+expect browser.command.query
+press Mod+T
+wait browser.command.query --gone
+press Mod+T
+fill browser.command.query abc
+press Mod+T
+wait browser.command.query --gone
+press Mod+T
+expect browser.command.query --value ""
+press Escape
+wait browser.command.query --gone
+expect button Red --state selected

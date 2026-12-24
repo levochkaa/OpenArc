@@ -1,0 +1,5 @@
+openarc open {site}/engine-opener.html
+expect button Opener --state selected
+openarc click body
+wait button "Opener answered" --state not-selected
+openarc tabs

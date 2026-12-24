@@ -1,0 +1,7 @@
+openarc open {site}/red.html
+press Mod+T
+fill browser.command.query {host}/green.html
+press Enter
+wait browser.command.query --gone
+wait button Green --state selected
+expect button Red --state not-selected

@@ -51,6 +51,7 @@ A check is named as the plan's `automated_by` and `exercised_by` name it:
 | `checks.py:<step>` | a step of the shared Windows and Linux scenario, `script/gpui_shell/checks.py` |
 | `parity.py:<step>` | a step of the Mac scenario, `script/gpui_shell/parity.py` |
 | `smoke_test.py:<check>` | a check of the engine smoke test, `script/smoke_test.py` |
+| `script/regression/journeys/<journey id>.ui` | the journey as `openarc ui run` commands, played by `script/ui_journeys.py` |
 | a path | a file of tests or a live script: `Tests/OpenArcTests/<File>.swift`, `Desktop/openarc-shell/src/<file>.rs`, `Backend/tests/<file>.ts` |
 
 The convention for new steps:
@@ -66,8 +67,31 @@ The convention for new steps:
    on, and moves that platform's `status` to `covered`, or to `partly` while lines of `expect` stay unasserted.
 4. A test in a file (Swift Testing, a Rust `#[test]`) keeps its own name; the plan lists the file's path.
 
+## A journey as a `.ui` file
+
+`script/regression/journeys/<journey id>.ui` plays the journey in OpenArc's own interface, one `openarc ui` command a
+line ([agent-access.md](../../docs/agent-access.md)). `script/ui_journeys.py` starts a background copy of the Debug
+build and plays every file in about half a minute; `--only <journey id>` plays one, and `--socket` with `--cli` plays
+them in a copy that already runs, on any system.
+
+```
+openarc open {site}/red.html
+click browser.sidebar.new-tab
+expect browser.command.query --state focused
+! click browser.settings.agent-access
+```
+
+`{site}` is the server of the fixture pages (`script/gpui_shell/parity/pages`) and `{host}` the same without the
+scheme. A line that starts with `!` passes when OpenArc refuses it. `coverage` fails when something in sight takes a
+click and has no role or name; every file ends with one. Name controls by id, or by the English title where they have
+none, and wait for what shows (`wait`, `expect`), never for a time.
+
+Write a new check of a menu, a dialog, a pane or a field as such a file. The clicks and keys are given inside the app,
+so a journey that needs `real-pointer` or `real-keyboard` lists its file in `exercised_by`: the file shows that the
+interface does the right thing with a click, the pointer step that a real click arrives.
+
 `validate.py` holds both ends: a `j-…` step whose journey is not in the plan fails it, a `j-X` step the journey `X`
-does not list fails it, and so does a listed name that no longer exists. Steps written before the convention (the
+does not list fails it, and so does a listed name that no longer exists. A `.ui` file is held the same way. Steps written before the convention (the
 `person-…` steps, the Mac pointer steps) keep their names and are listed the same way.
 
 ## Changing the plan

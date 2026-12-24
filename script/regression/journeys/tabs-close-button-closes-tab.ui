@@ -1,0 +1,18 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+click button Green
+expect button Green --state selected
+hover button Green
+click browser.sidebar.close-tab.*
+wait button Green --gone
+expect button Red
+expect button Blue --state selected
+# The next tab opens and stays after a reload.
+press Mod+T
+fill browser.command.query {host}/orange.html
+press Enter
+wait button Orange --state selected
+press Mod+R
+wait button Orange --state selected
+expect button Blue --state not-selected

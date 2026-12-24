@@ -1,0 +1,9 @@
+openarc open {site}/red.html
+press Mod+T
+press r
+press e
+press Space
+press d
+expect browser.command.query --value "re d"
+press Escape
+wait browser.command.query --gone

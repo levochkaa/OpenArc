@@ -1,0 +1,10 @@
+openarc open {site}/red.html
+click browser.sidebar.toggle
+wait browser.sidebar.new-tab --gone
+press Mod+S
+wait browser.sidebar.new-tab
+press Mod+S
+wait browser.sidebar.new-tab --gone
+press Mod+S
+wait browser.sidebar.new-tab
+expect button Red --state selected

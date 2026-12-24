@@ -1,0 +1,16 @@
+openarc open {site}/red.html
+press Mod+Shift+D
+wait browser.sidebar.url --gone
+wait --settled
+click browser.site.controls
+wait browser.extensions.control-center
+coverage
+click browser.site.controls
+wait browser.extensions.control-center --gone
+click browser.site.controls
+wait browser.extensions.control-center
+press Escape
+wait browser.extensions.control-center --gone
+press Mod+Shift+D
+wait browser.site-toolbar.url --gone
+wait --settled

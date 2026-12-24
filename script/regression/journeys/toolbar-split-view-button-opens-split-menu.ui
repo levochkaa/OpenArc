@@ -1,0 +1,22 @@
+openarc open {site}/red.html
+press Mod+Shift+D
+wait browser.sidebar.url --gone
+wait --settled
+click browser.site.split-view
+expect menuitem "Add Left Split"
+expect menuitem "Add Top Split"
+expect menuitem "Add Bottom Split"
+click menuitem "Add Right Split"
+wait browser.command.query --state focused
+press Escape
+wait browser.command.query --gone
+click browser.site.split-view
+click menuitem "Add Bottom Split"
+wait browser.command.query --state focused
+fill browser.command.query {host}/blue.html
+press Enter
+wait button Blue
+expect button Red
+press Mod+Shift+D
+wait browser.site-toolbar.url --gone
+wait --settled

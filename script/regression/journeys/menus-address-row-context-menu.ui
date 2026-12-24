@@ -1,0 +1,23 @@
+openarc open {site}/red.html
+rclick browser.sidebar.url
+expect menuitem "Copy URL"
+expect menuitem "Show Bookmarks Bar"
+click menuitem "Show as Toolbar"
+wait browser.site-toolbar.url
+expect button "{host}"
+rclick browser.site-toolbar.url
+click menuitem "Show Full URL"
+wait button "{site}/red.html"
+rclick browser.site-toolbar.url
+click menuitem "Hide Full URL"
+wait button "{host}"
+rclick browser.site-toolbar.url
+click menuitem "Show Bookmarks Bar"
+wait browser.bookmarks.bar
+coverage
+rclick browser.bookmarks.bar
+click menuitem "Hide Bookmarks Bar"
+wait browser.bookmarks.bar --gone
+rclick browser.site-toolbar.url
+click menuitem "Show in Sidebar"
+wait browser.sidebar.url

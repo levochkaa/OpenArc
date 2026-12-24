@@ -1,0 +1,8 @@
+press Mod+T
+fill browser.command.query openarc://settings
+press Enter
+wait button Settings --state selected
+press Mod+T
+fill browser.command.query openarc://credits
+press Enter
+wait button Credits --state selected
