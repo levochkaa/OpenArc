@@ -151,6 +151,18 @@ class BrowserWorkspaceTest {
     }
 
     @Test
+    fun `where the page on screen is scrolled survives the process`() {
+        val (before, engine) = process.window()
+        before.submit("https://one.example/")
+        engine.finish("https://one.example/", "One")
+        before.setActive(false)
+        before.setActive(true)
+        engine.scroll = 300
+        before.setActive(false)
+        assertEquals("history of https://one.example/ at 300", relaunch().second.selected?.history)
+    }
+
+    @Test
     fun `a tab without its history opens by its address`() {
         val (before, engine) = process.window()
         before.submit("https://one.example/")

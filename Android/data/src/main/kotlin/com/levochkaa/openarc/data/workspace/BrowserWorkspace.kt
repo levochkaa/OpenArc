@@ -796,8 +796,9 @@ class BrowserWorkspace internal constructor(
         }
     }
 
-    private fun saveHistories() {
-        for (entry in entries) if (entry.isDirty) saveHistory(entry)
+    /** A page scrolls without a word, so the one on screen is saved again when its window leaves. */
+    private fun saveHistories(isLeaving: Boolean = false) {
+        for (entry in entries) if (entry.isDirty || isLeaving && entry === showing) saveHistory(entry)
     }
 
     private fun saveHistory(entry: Entry) {
@@ -991,7 +992,7 @@ class BrowserWorkspace internal constructor(
         // A tab read for hours counts as used when its window leaves the front too.
         if (!isActive) recordActivity()
         this.isActive = isActive
-        if (isActive) recordActivity() else saveHistories()
+        if (isActive) recordActivity() else saveHistories(isLeaving = true)
         updateLease()
         if (!isActive) document?.publishTabsNow()
     }

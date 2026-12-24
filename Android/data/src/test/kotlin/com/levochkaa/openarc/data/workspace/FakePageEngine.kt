@@ -31,7 +31,11 @@ class FakePageEngine : PageEngine by unused {
         loads.add(page.url)
     }
 
-    override fun saveState(id: String): ByteArray? = page(id).takeIf { !it.isPrivate }?.let { "history of ${it.url}".toByteArray() }
+    /** How far the pages are scrolled, which their saved state holds and nothing reports. */
+    var scroll = 0
+
+    override fun saveState(id: String): ByteArray? = page(id).takeIf { !it.isPrivate }
+        ?.let { "history of ${it.url}${if (scroll == 0) "" else " at $scroll"}".toByteArray() }
 
     override fun isPrivate(id: String) = page(id).isPrivate
 
