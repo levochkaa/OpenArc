@@ -17,7 +17,7 @@ const releaseResponse = {
       isLatestStable: true,
       publishedAt: "2026-05-20T12:00:00.000Z",
       htmlURL: "https://github.com/levochkaa/OpenArc/releases/tag/v1.4.0",
-      notes: "OpenArc 1.4 has workspace polish and signed update fixes.\n\n## Tabs\n\n- Typed `localhost:3000` opens.",
+      notes: "Workspace polish and signed update fixes.\n\n## Tabs\n\n- Typed `localhost:3000` opens.",
       assets: [
         {
           id: 200,
@@ -262,17 +262,15 @@ describe("App", () => {
 
     expect(fetchMock).toHaveBeenCalledWith(releasesApiUrl, expect.objectContaining({ signal: expect.any(AbortSignal) }));
 
-    const releaseCard = (await screen.findByRole("heading", { name: "May 20, 2026" })).closest("article");
+    const releaseCard = (await screen.findByRole("heading", { name: "OpenArc 1.4" })).closest("article");
     expect(releaseCard).not.toBeNull();
     expect(screen.getByRole("link", { name: "Releases" })).toHaveAttribute("href", "/releases/");
     expect(within(releaseCard!).getByText("Latest")).toBeInTheDocument();
-    expect(within(releaseCard!).getByText("OpenArc has workspace polish and signed update fixes.")).toBeInTheDocument();
-    // Version numbers are for the release notes page.
-    expect(releaseCard).not.toHaveTextContent(/1\.4/);
+    expect(within(releaseCard!).getByText("Workspace polish and signed update fixes.")).toBeInTheDocument();
     expect(within(releaseCard!).queryByRole("heading", { name: "Tabs" })).not.toBeInTheDocument();
     expect(within(releaseCard!).queryByRole("listitem")).not.toBeInTheDocument();
 
-    expect(within(releaseCard!).getByRole("link", { name: "More May 20, 2026" })).toHaveAttribute(
+    expect(within(releaseCard!).getByRole("link", { name: "More about OpenArc 1.4" })).toHaveAttribute(
       "href",
       "/releases/#1.4.0",
     );
@@ -292,14 +290,14 @@ describe("App", () => {
       releases: [1, 2, 3, 4, 5].map((minor, index) => ({
         ...stable,
         id: minor,
-        publishedAt: `2026-05-2${6 - minor}T12:00:00.000Z`,
+        name: `OpenArc 1.${6 - minor}`,
         isLatestStable: index === 0,
       })),
     });
 
     render(<App />);
 
-    expect(await screen.findByRole("heading", { name: "May 25, 2026" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "OpenArc 1.5" })).toBeInTheDocument();
     expect(screen.getAllByRole("article")).toHaveLength(1);
     expect(screen.queryByRole("button", { name: /more/i })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /all releases/i })).toHaveAttribute("href", "/releases/");

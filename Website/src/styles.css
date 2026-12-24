@@ -544,8 +544,13 @@ a {
   gap: 12px;
 }
 
+.release-date {
+  font: 700 12px var(--mono);
+  letter-spacing: 0.4px;
+}
+
 .release-card h3 {
-  margin: 0;
+  margin: 4px 0 0;
   font: 700 24px var(--display);
   letter-spacing: -0.8px;
 }
