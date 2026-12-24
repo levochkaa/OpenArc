@@ -26,6 +26,8 @@ data class PageState(
     val isTranslated: Boolean = false,
     /** A PDF file, shown by a viewer: it has no text to read, translate or resize as a page. */
     val isPdf: Boolean = false,
+    /** The PDF viewer has a search. */
+    val canFindInPdf: Boolean = true,
     /** The PDF viewer's own search is open. */
     val isFindingInPdf: Boolean = false,
     /** The page plays sound, so its tab must not be put to sleep. */

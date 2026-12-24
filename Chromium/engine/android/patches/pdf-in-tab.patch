@@ -45,12 +45,28 @@ diff --git a/chrome/browser/ui/android/pdf/java/src/org/chromium/chrome/browser/
 diff --git a/chrome/browser/ui/android/pdf/java/src/org/chromium/chrome/browser/pdf/PdfPage.java b/chrome/browser/ui/android/pdf/java/src/org/chromium/chrome/browser/pdf/PdfPage.java
 --- a/chrome/browser/ui/android/pdf/java/src/org/chromium/chrome/browser/pdf/PdfPage.java
 +++ b/chrome/browser/ui/android/pdf/java/src/org/chromium/chrome/browser/pdf/PdfPage.java
-@@ -355,6 +355,16 @@
-      */
-     public boolean findInPage() {
+@@ -18,7 +18,6 @@ import org.chromium.chrome.browser.tab.Tab;
+ import org.chromium.chrome.browser.ui.native_page.BasicNativePage;
+ import org.chromium.chrome.browser.ui.native_page.NativePage;
+ import org.chromium.chrome.browser.ui.native_page.NativePageHost;
+-import org.chromium.chrome.modules.on_demand.OnDemandModule;
+ import org.chromium.components.embedder_support.util.UrlConstants;
+ import org.chromium.content_public.browser.LoadUrlParams;
+ import org.chromium.url.GURL;
+@@ -80,8 +79,7 @@ public class PdfPage extends BasicNativePage {
+                         : pdfInfo.filename;
+         mUrl = url;
+         mPdfCoordinator =
+-                OnDemandModule.getImpl()
+-                        .getPdfEntryPoint()
++                PdfUtils.getViewer()
+                         .createPdfCoordinator(
+                                 host,
+                                 profile,
+@@ -357,6 +355,16 @@ public class PdfPage extends BasicNativePage {
          return mPdfCoordinator.findInPage();
-+    }
-+
+     }
+ 
 +    /** OpenArc: whether the find in page UI is up. */
 +    public boolean isFindInPageShown() {
 +        return mPdfCoordinator.isFindInPageShown();
@@ -59,9 +75,11 @@ diff --git a/chrome/browser/ui/android/pdf/java/src/org/chromium/chrome/browser/
 +    /** OpenArc: takes the find in page UI away. */
 +    public void closeFindInPage() {
 +        mPdfCoordinator.closeFindInPage();
-     }
- 
++    }
++
      /**
+      * Retrieve uri of the pdf document.
+      *
 diff --git a/chrome/browser/ui/android/pdf/internal/java/src/org/chromium/chrome/browser/pdf/PdfCoordinator.java b/chrome/browser/ui/android/pdf/internal/java/src/org/chromium/chrome/browser/pdf/PdfCoordinator.java
 --- a/chrome/browser/ui/android/pdf/internal/java/src/org/chromium/chrome/browser/pdf/PdfCoordinator.java
 +++ b/chrome/browser/ui/android/pdf/internal/java/src/org/chromium/chrome/browser/pdf/PdfCoordinator.java
@@ -82,3 +100,40 @@ diff --git a/chrome/browser/ui/android/pdf/internal/java/src/org/chromium/chrome
      }
  
      @VisibleForTesting
+diff --git a/chrome/browser/ui/android/pdf/java/src/org/chromium/chrome/browser/pdf/PdfUtils.java b/chrome/browser/ui/android/pdf/java/src/org/chromium/chrome/browser/pdf/PdfUtils.java
+--- a/chrome/browser/ui/android/pdf/java/src/org/chromium/chrome/browser/pdf/PdfUtils.java
++++ b/chrome/browser/ui/android/pdf/java/src/org/chromium/chrome/browser/pdf/PdfUtils.java
+@@ -195,6 +195,8 @@ public class PdfUtils {
+                     UrlConstants.DATA_SCHEME);
+     private static final Set<String> PERMANENT_PDF_SCHEMES =
+             Set.of(UrlConstants.CONTENT_SCHEME, UrlConstants.FILE_SCHEME);
++    // OpenArc: the app's own viewer, for a system without the module Chrome's needs.
++    private static @Nullable PdfEntryPoint sOldSystemViewer;
+     private static boolean sShouldOpenPdfInlineForTesting;
+     private static @Nullable Boolean sInlinePdfV2EditEnabledForTesting;
+ 
+@@ -253,10 +255,20 @@ public class PdfUtils {
+     @CalledByNative
+     public static boolean shouldOpenPdfInline(boolean isIncognito) {
+         if (sShouldOpenPdfInlineForTesting) return true;
+-        if (isIncognito) {
+-            return ChromeFeatureList.sInlinePdfV2Incognito.isEnabled();
+-        }
+-        return isPlatformSupported();
++        // OpenArc: in a private tab too, whose file stays in memory.
++        return isPlatformSupported() || sOldSystemViewer != null;
++    }
++
++    /** OpenArc: sets what shows PDF files where Chrome's viewer cannot. */
++    public static void setOldSystemViewer(PdfEntryPoint viewer) {
++        sOldSystemViewer = viewer;
++    }
++
++    /** OpenArc: the viewer for this system. */
++    static PdfEntryPoint getViewer() {
++        PdfEntryPoint viewer = sOldSystemViewer;
++        if (viewer != null && !isPlatformSupported()) return viewer;
++        return OnDemandModule.getImpl().getPdfEntryPoint();
+     }
+ 
+     private static boolean isPlatformSupported() {

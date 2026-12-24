@@ -5,7 +5,6 @@ import android.graphics.Color
 import android.graphics.Rect
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.get
-import kotlin.math.max
 
 /** Relative luminance under which a page counts as dark: where white and black text have the same contrast on it. */
 private const val DARK_BELOW = 0.179
@@ -25,17 +24,21 @@ private fun channel(from: Int, to: Int, share: Float) = (from + (to - from) * sh
 
 /** Whether this part of a picture is dark on the whole; null for an empty part or a picture that cannot be read. */
 internal fun Bitmap.isDark(area: Rect): Boolean? {
+    val colors = samples(area) ?: return null
+    return colors.sumOf(ColorUtils::calculateLuminance) / colors.size < DARK_BELOW
+}
+
+/** The color most of this part has; null as in [isDark]. */
+internal fun Bitmap.mainColor(area: Rect): Int? = samples(area)?.groupingBy { it }?.eachCount()?.maxByOrNull { it.value }?.key
+
+private fun Bitmap.samples(area: Rect): List<Int>? {
     val part = Rect(area)
     if (config == Bitmap.Config.HARDWARE || !part.intersect(0, 0, width, height)) return null
-    var sum = 0.0
-    var count = 0
-    for (row in 0 until SAMPLES) for (column in 0 until SAMPLES) {
-        val x = part.left + part.width() * (2 * column + 1) / (2 * SAMPLES)
-        val y = part.top + part.height() * (2 * row + 1) / (2 * SAMPLES)
-        sum += ColorUtils.calculateLuminance(this[x, y] or (0xFF shl 24))
-        count++
+    return List(SAMPLES * SAMPLES) {
+        val x = part.left + part.width() * (2 * (it % SAMPLES) + 1) / (2 * SAMPLES)
+        val y = part.top + part.height() * (2 * (it / SAMPLES) + 1) / (2 * SAMPLES)
+        this[x, y] or (0xFF shl 24)
     }
-    return sum / max(count, 1) < DARK_BELOW
 }
 
 private const val SAMPLES = 8

@@ -15,8 +15,8 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
- * The page's place: the engine's view or a chat, the bands of the page's color beside the cutout and under the status
- * bar, and what stands in for a page that did not load. It shrinks into a card as one, behind search and in flights.
+ * The page's place: the engine's view or a chat, the bands of the page's color beside the cutout, under the status bar
+ * and, for a PDF, under the bar, and what stands in for a page that did not load. It shrinks into a card as one, behind search and in flights.
  */
 @SuppressLint("ViewConstructor")
 class PageStage(context: Context, private val page: View) : FrameLayout(context) {
@@ -27,6 +27,7 @@ class PageStage(context: Context, private val page: View) : FrameLayout(context)
     private val statusBand = View(context)
     private val leftBand = View(context)
     private val rightBand = View(context)
+    private val floor = View(context).apply { visibility = GONE }
     private val dimming = View(context).apply {
         setBackgroundColor(Color.BLACK)
         alpha = 0f
@@ -39,8 +40,8 @@ class PageStage(context: Context, private val page: View) : FrameLayout(context)
     private var radius = 0f
 
     init {
-        for (view in listOf(page, statusBand, leftBand, rightBand, refresh, chats, loadError, notice, dimming)) addView(view, frame())
-        for (view in listOf(statusBand, leftBand, rightBand, refresh, dimming)) {
+        for (view in listOf(page, floor, statusBand, leftBand, rightBand, refresh, chats, loadError, notice, dimming)) addView(view, frame())
+        for (view in listOf(floor, statusBand, leftBand, rightBand, refresh, dimming)) {
             view.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         outlineProvider = object : ViewOutlineProvider() {
@@ -61,12 +62,24 @@ class PageStage(context: Context, private val page: View) : FrameLayout(context)
             field = value
             page.visibility = if (value) VISIBLE else INVISIBLE
             for (band in listOf(statusBand, leftBand, rightBand)) band.visibility = page.visibility
+            if (!value) floor.visibility = GONE
         }
 
     fun setColors(status: Int, side: Int?) {
         statusBand.setBackgroundColor(status)
         for (band in listOf(leftBand, rightBand)) band.setBackgroundColor(side ?: status)
     }
+
+    /** A PDF ends where the bar begins; its [color] goes on under the bar, [height] from the bottom. */
+    fun setFloor(color: Int?, height: Int) {
+        floor.visibility = if (color != null && showsPage) VISIBLE else GONE
+        if (color != null) floor.setBackgroundColor(color)
+        if (floorHeight == height) return
+        floorHeight = height
+        requestLayout()
+    }
+
+    private var floorHeight = 0
 
     /** Room the bands fill at the top and the sides; [middle] is what the words of a notice keep clear of. */
     fun setInsets(left: Int, top: Int, right: Int, middle: Rect) {
@@ -83,6 +96,7 @@ class PageStage(context: Context, private val page: View) : FrameLayout(context)
         val width = right - left
         val height = bottom - top
         statusBand.layout(0, 0, width, insets.top)
+        floor.layout(0, height - floorHeight, width, height)
         leftBand.layout(0, 0, insets.left, height)
         rightBand.layout(width - insets.right, 0, width, height)
     }

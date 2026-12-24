@@ -294,7 +294,10 @@ class BrowserWindow(
             override fun onPull(pageId: String, distance: Float, released: Boolean) =
                 refresh.pull(distance, released, tab?.page?.backgroundColor?.let(::isDark) ?: isNight)
         }
-        stage.onTouchEnd = motion::touchEnded
+        stage.onTouchEnd = {
+            motion.touchEnded()
+            look.touched()
+        }
         stage.pinch = object : PageStage.Pinch {
             override fun begin(x: Float, y: Float): Boolean {
                 val tab = tab ?: return false

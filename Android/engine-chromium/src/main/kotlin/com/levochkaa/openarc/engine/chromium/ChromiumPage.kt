@@ -391,6 +391,8 @@ internal class ChromiumPage(
 
     private val bridgeClient = object : PageBridge.Client {
         override fun onMessage(message: String) {
+            // The empty document under a PDF, which nobody sees.
+            if (pdf != null) return
             // Chromium hears more than the script does: sound a page makes without an element.
             if (!message.startsWith("{\"playing\"")) owner.tools.onMessage(id, message)
         }
@@ -401,7 +403,8 @@ internal class ChromiumPage(
 
     private fun updateNavigation(tab: Tab) = update {
         val url = failedUrl ?: address(tab.url.spec) ?: if (isPopup) BLANK else this.url
-        copy(
+        val page = if (pdf == null) this else copy(themeColor = null, backgroundColor = null, topColor = null, forbidsZoom = false)
+        page.copy(
             url = url,
             isScripted = url == BLANK && (isPopup || documentUrl == BLANK),
             title = when {
@@ -411,6 +414,7 @@ internal class ChromiumPage(
                 else -> tab.title.takeUnless { it.isNotEmpty() && it in tab.url.spec }.orEmpty()
             },
             isPdf = pdf != null,
+            canFindInPdf = !PdfViewer.isUsed,
             canGoBack = tab.canGoBack(),
             canGoForward = tab.canGoForward(),
         )

@@ -66,7 +66,7 @@ internal class PageCommands private constructor(private val context: Context, pr
     val page: Tab? get() = tab?.takeIf { isWeb(it.url) }
 
     /** A page still loading and one that did not load have nothing to find. */
-    val canFind: Boolean get() = page?.page?.let { !it.isLoading && it.error == null } == true
+    val canFind: Boolean get() = page?.page?.let { !it.isLoading && it.error == null && (!it.isPdf || it.canFindInPdf) } == true
 
     val canPin: Boolean get() = page?.isPrivate == false && state.canEdit
 

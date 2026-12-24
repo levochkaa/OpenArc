@@ -9,6 +9,8 @@ import android.graphics.Rect
 import android.view.ViewGroup
 import androidx.activity.OnBackPressedCallback
 import androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
+import androidx.core.graphics.withClip
+import androidx.core.graphics.withTranslation
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
@@ -700,9 +702,17 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
         picture.recycle()
         page.pdf?.view?.let { viewer ->
             // Views drawn over Chromium's own surface.
-            canvas.translate((holder.left - source.left) * scale, (holder.top - source.top) * scale)
-            canvas.scale(scale, scale)
-            runCatching { viewer.draw(canvas) }
+            val end = ((holder.top - source.top + viewer.height) * scale).toInt()
+            canvas.withTranslation((holder.left - source.left) * scale, (holder.top - source.top) * scale) {
+                scale(scale, scale)
+                runCatching { viewer.draw(this) }
+            }
+            // The viewer ends where the bar begins. What most of its last line has goes on under the bar.
+            if (end in 1..<bitmap.height) {
+                val line = IntArray(width).also { bitmap.getPixels(it, 0, width, 0, end - 1, width, 1) }
+                val color = line.toList().groupingBy { it }.eachCount().maxBy { it.value }.key
+                canvas.withClip(0, end, width, bitmap.height) { drawColor(color) }
+            }
         }
         return bitmap
     }

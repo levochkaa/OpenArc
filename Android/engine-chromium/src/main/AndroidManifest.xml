@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Reads PDF files from the web, so it may do nothing else: no files, no network, no permissions. -->
+        <service
+            android:name=".PdfReaderService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":pdf" />
+    </application>
+</manifest>

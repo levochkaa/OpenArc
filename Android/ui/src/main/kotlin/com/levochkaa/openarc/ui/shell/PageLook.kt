@@ -21,30 +21,49 @@ internal class PageLook(private val window: BrowserWindow) {
     private var settlingUntil = 0L
     private val settled = Runnable(::update)
     private var isSampling = false
+    private var looks = 0
     private val sampling = Runnable { sample() }
 
     /** The page's bottom as last read from its pixels, for a page that reports no color. */
     private var sampledId: String? = null
     private var sampledDark = false
 
+    /** What most of it has, for a PDF. */
+    private var paper: Int? = null
+
+    private fun paper(tab: Tab?): Int? = if (tab?.page?.isPdf == true && tab.id == sampledId) paper else null
+
     /** Another tab shows. */
     fun shown(tab: Tab?) {
         settlingId = tab?.id
         settlingUntil = SystemClock.uptimeMillis() + SETTLE
+        looks = 0
+    }
+
+    /** A PDF draws its pages and scrolls without a word, so it is looked at a few times after it shows or is touched. */
+    fun touched() {
+        if (window.tab?.page?.isPdf != true) return
+        looks = 0
+        isSampling = true
+        bar.removeCallbacks(sampling)
+        bar.postDelayed(sampling, 150)
     }
 
     /** While the page loads it goes on changing. */
     fun loading(tab: Tab) {
+        looks = 0
         if (settlingId == tab.id) settlingUntil = SystemClock.uptimeMillis() + SETTLE
     }
 
     fun update() {
         val tab = window.tab
         updateBar(tab)
-        val color = tab?.page?.statusColor
+        val paper = paper(tab)
+        val color = tab?.page?.statusColor ?: paper
+        window.stage.setFloor(paper, window.barHeight)
         window.stage.setColors(
             color ?: if ((tab?.let { isTopDark(it.id) } ?: window.isNight)) Color.BLACK else Color.WHITE,
-            tab?.page?.run { backgroundColor ?: themeColor },
+            tab?.page?.run { backgroundColor ?: themeColor } ?: paper,
         )
         updateIcons(tab)
     }
@@ -76,13 +95,25 @@ internal class PageLook(private val window: BrowserWindow) {
         isSampling = false
         val tab = window.tab ?: return
         if (window.mode == BrowserWindow.Mode.SWITCHER || !window.showsWebPage || tab.page.backgroundColor != null) return
+        if (tab.page.isPdf && looks < LOOKS.size) {
+            isSampling = true
+            bar.postDelayed(sampling, LOOKS[looks++])
+        }
         val view = window.view
-        window.workspace.snapshot(tab.id, Rect(0, view.height - window.barHeight, view.width, view.height), 32) { strip ->
+        val area = Rect(0, view.height - window.barHeight, view.width, view.height)
+        // A PDF ends above the bar.
+        if (tab.page.isPdf) area.offset(0, -window.barHeight)
+        window.workspace.snapshot(tab.id, area, 32) { strip ->
             if (window.tab?.id != tab.id || strip == null) return@snapshot
-            strip.isDark(Rect(0, 0, strip.width, strip.height))?.let {
+            val whole = Rect(0, 0, strip.width, strip.height)
+            strip.isDark(whole)?.let {
+                val color = strip.mainColor(whole)
+                val isNew = sampledId != tab.id || paper != color
                 sampledId = tab.id
                 sampledDark = it
+                paper = color
                 bar.setDark(it)
+                if (isNew && tab.page.isPdf) update()
             }
         }
     }
@@ -112,7 +143,7 @@ internal class PageLook(private val window: BrowserWindow) {
         if (!window.showsWebPage) return window.isNight
         // A page still loading under its picture reports an empty background; the picture is what shows.
         if (window.swipes.covers(tab.id)) isTopDark(tab.id)?.let { return it }
-        return tab.page.statusColor?.let(::isDark) ?: isTopDark(tab.id) ?: bar.isDark
+        return (tab.page.statusColor ?: paper(tab))?.let(::isDark) ?: isTopDark(tab.id) ?: bar.isDark
     }
 
     private fun image(tabId: String): Bitmap? = window.services.thumbnails.image(tabId)?.takeIf { window.view.width > 0 }
@@ -136,5 +167,6 @@ internal class PageLook(private val window: BrowserWindow) {
 
     private companion object {
         const val SETTLE = 600L
+        val LOOKS = longArrayOf(500, 1_500, 3_000)
     }
 }

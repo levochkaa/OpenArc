@@ -20,6 +20,7 @@ import org.chromium.chrome.browser.browsing_data.BrowsingDataBridge
 import org.chromium.chrome.browser.browsing_data.BrowsingDataType
 import org.chromium.chrome.browser.browsing_data.TimePeriod
 import org.chromium.chrome.browser.night_mode.WebContentsDarkModeController
+import org.chromium.chrome.browser.pdf.PdfUtils
 import org.chromium.chrome.browser.preferences.Pref
 import org.chromium.chrome.browser.profiles.Profile
 import org.chromium.chrome.browser.profiles.ProfileManager
@@ -64,6 +65,10 @@ class ChromiumEngine(context: Context, internal val texts: PageTexts) : BrowserE
     override val downloads = ChromiumDownloads(this)
 
     override val extensions = ChromiumExtensions(this)
+
+    init {
+        PdfUtils.setOldSystemViewer(PdfViewer)
+    }
 
     /** The regular profile, once the native side runs. */
     internal fun onStarted(profile: Profile) {

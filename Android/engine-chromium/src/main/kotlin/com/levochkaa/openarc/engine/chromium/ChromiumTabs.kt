@@ -92,7 +92,7 @@ internal class ChromiumTabDelegates(private val activity: ChromiumActivity, priv
     override fun createBrowserControlsVisibilityDelegate(tab: Tab): BrowserControlsVisibilityDelegate =
         BrowserControlsVisibilityDelegate(BrowserControlsState.BOTH)
 
-    /** The only page Chrome draws with its own views is a PDF, on the systems that can show one. Others download it. */
+    /** The only page Chrome draws with its own views is a PDF ([PdfViewer] where its viewer does not work). */
     override fun createNativePage(url: String, candidatePage: NativePage?, tab: Tab, pdfInfo: PdfInfo?): NativePage? =
         NativePageFactory.createNativePageForCustomTab(
             url, candidatePage, tab, pdfInfo, activity.chromeControls, activity.tabModelSelector, activity,

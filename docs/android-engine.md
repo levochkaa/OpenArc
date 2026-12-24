@@ -87,6 +87,12 @@ Things to know when changing it:
 - A PDF is a "native page": `androidx.pdf` in place of a web page, over Chromium's surface. Chrome first saves the file into
   the cache, in a folder that only Chrome's own start-up makes; `pdf-in-tab.patch` makes it, and lets the browser close the
   viewer's search. Its address starts with `chrome-native://pdf`, and `ChromiumPage.address` turns that back into the file's.
+- `androidx.pdf` needs a newer system PDF module, which Android 10 and 11 and some 12 to 14 lack. There `PdfViewer` stands
+  in for it, through Chromium's own `PdfEntryPoint`: `PdfReader` draws the pages with Android's `PdfRenderer` in an isolated
+  process, one for each file, and `PdfPagesView` scrolls and zooms them. It has no search and no selection of text.
+- A PDF of a private tab opens in the tab as well: Chromium keeps the file in memory instead of the cache.
+- A PDF ends where the bar begins and reports no color, so the browser reads one off its last lines and goes on with it
+  under the bar and the status bar (`PageLook`).
 - With a keyboard connected Chromium says how to leave the full screen with a key, and marks the key with bars that only the
   desktop draws; `fullscreen-hint-keys.patch` takes them out.
 - A link another app sends while Chromium starts was dropped, as the page it is for did not exist yet.
