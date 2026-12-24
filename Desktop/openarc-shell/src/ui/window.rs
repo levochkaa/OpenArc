@@ -1023,6 +1023,8 @@ pub struct BrowserWindow {
     focus_handle: FocusHandle,
     /// The tab `show_current_tab` last gave the keyboard: shown again, it leaves the keyboard where it is.
     keyboard_tab: Option<String>,
+    /// A field lost the keyboard to another window: the page takes it when this one is active again.
+    page_awaits_keyboard: bool,
     save_task: Option<Task<()>>,
     /// This window’s events for the shared session log. Private windows record nothing.
     journal: issue::Journal,
@@ -1264,6 +1266,7 @@ impl BrowserWindow {
             },
             focus_handle: cx.focus_handle(),
             keyboard_tab: None,
+            page_awaits_keyboard: false,
             save_task: None,
             journal: issue::Journal::new(opening.incognito),
             save_watch: Default::default(),
@@ -1300,6 +1303,12 @@ impl BrowserWindow {
                 .detach();
             }
             if window.is_window_active() {
+                if std::mem::take(&mut this.page_awaits_keyboard)
+                    && this.command_bar.is_none()
+                    && this.focus_handle.is_focused(window)
+                {
+                    this.focus_page(window, cx);
+                }
                 this.publish_active_profile(window);
                 this.came_forward(cx);
                 this.refresh_live_folders_if_due(window, cx);
@@ -2287,23 +2296,6 @@ impl BrowserWindow {
         live.surface.focus_handle(cx).is_focused(window)
     }
 
-    /// Whether the command bar or another pop-up this window owns has the keyboard, or is about to.
-    fn popup_has_keyboard(&self) -> bool {
-        if self.command_bar.is_some() {
-            return true;
-        }
-        #[cfg(windows)]
-        if self
-            .session
-            .shown_tab()
-            .and_then(|tab| self.pages.get(tab.id()))
-            .is_some_and(|live| live.surface.window_has_active_popup())
-        {
-            return true;
-        }
-        false
-    }
-
     fn focus_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.focus_history(window, cx) || self.focus_shown_note(window, cx) || self.focus_shown_easel(window, cx) {
             return;
@@ -2322,14 +2314,16 @@ impl BrowserWindow {
     /// What had the keyboard is no longer among the window's elements: a row's title field gone with the hidden
     /// sidebar or a closed folder. The window's shortcuts and menu commands reach nothing from there, so the rename
     /// ends as it does when its field is left, and the page takes the keyboard, or the window where no page shows.
-    /// A pop-up that took the keyboard from the field keeps it: the page would take it back and close the pop-up.
+    /// A pop-up that took the keyboard from the field keeps it: the page would take it back and close the pop-up. The
+    /// page has it once this window is active again.
     fn restore_lost_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if window.focused(cx).is_some_and(|focused| focused.is_rendered(window)) {
             return;
         }
         self.finish_rename(true, window, cx);
-        if self.popup_has_keyboard() {
+        if self.command_bar.is_some() || !window.is_window_active() {
             window.focus(&self.focus_handle, cx);
+            self.page_awaits_keyboard = true;
             return;
         }
         self.focus_page(window, cx);
@@ -5755,6 +5749,8 @@ impl Render for BrowserWindow {
                 log::debug!("mouse down at {:?}", event.position);
                 // Mouse-down can arrive before the popup's queued loss of focus.
                 this.extension_mouse_down(event, cx);
+                // The place pressed says who has the keyboard now.
+                this.page_awaits_keyboard = false;
                 // A press hides the tooltip and stops one about to show, as in AppKit: a button that opens a popover
                 // otherwise left its tooltip, still waiting on the hover, over the popover and after it.
                 crate::ui::tooltip::dismiss(this, cx);

@@ -442,8 +442,19 @@ class Windows(Driver):
 
     def take_keyboard(self) -> None:
         width, height = self.window()
+        shown = self.state().get("shown")
         windows("click", str(int(width * 0.06)), str(int(height * 0.85)))
         time.sleep(0.5)
+        # Late in the run the rows reach this place: a click that chose another tab goes back to the one shown, whose
+        # own row takes the keyboard for its title.
+        if shown and self.state().get("shown") != shown:
+            self.command(f"press-tab {shown}")
+            time.sleep(0.5)
+            place = self.command(f"tab-anchor {shown}")
+            if not place.startswith("error"):
+                x, y, width, height, scale = (float(value) for value in place.split())
+                self.click_point(x + width / 2, y + height / 2, scale)
+                time.sleep(0.5)
 
     def click_page(self, fx: float, fy: float) -> None:
         width, height = self.window()
