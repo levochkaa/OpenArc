@@ -90,7 +90,8 @@ from an APK signed with the same key, so everyone outside the build machine gets
 
 `script/android_bundle.py` makes the signed `Android/app-chromium/build/OpenArc.aab` from the finished APK: GN has no
 target for a bundle of ours, and this way both carry the same code. It needs Java 21 and the SDK's `aapt2` and fetches
-Google's bundletool once. The bundle is 176 MB; a device downloads about 158 MB, of the 200 Google Play allows an app.
+Google's bundletool once. The bundle is 176 MB; a device downloads about 158 MB, under the 200 from which
+Google Play warns of a large download.
 In the manifest the store becomes `play`, so such a copy never speaks of versions on GitHub.
 
 To see what Google Play would install:

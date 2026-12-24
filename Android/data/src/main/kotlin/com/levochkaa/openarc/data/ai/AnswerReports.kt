@@ -48,7 +48,7 @@ class AnswerReport(
     }
 }
 
-/** Sends reports of answers to OpenArc's own server, whichever one the account uses. Needs no account. */
+/** Sends reports of answers to OpenArc's own server. Needs no account. */
 class AnswerReports(client: OkHttpClient, val version: String, private val address: () -> String) {
     internal constructor(context: Context, client: OkHttpClient) : this(
         client, context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty(),
