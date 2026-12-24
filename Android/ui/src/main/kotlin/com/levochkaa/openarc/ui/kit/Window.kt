@@ -10,6 +10,9 @@ import android.hardware.SensorManager
 import android.os.Build
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.EditText
 import android.widget.FrameLayout
 import androidx.activity.BackEventCompat
@@ -18,6 +21,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.children
 import androidx.lifecycle.lifecycleScope
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
@@ -107,7 +111,15 @@ class WindowView(
     val content = GlassBackdrop(context)
 
     /** The shell's own controls between the content and the overlays: glass over [content] cannot be inside it. */
-    val chrome = FrameLayout(context)
+    val chrome: FrameLayout = object : FrameLayout(context) {
+        override fun addChildrenForAccessibility(out: ArrayList<View>) {
+            super.addChildrenForAccessibility(out)
+            catcher?.let(out::readLast)
+        }
+    }
+
+    /** Lies in [chrome] under a panel; a touch closes that. */
+    var catcher: View? = null
     private val overlays = mutableListOf<Overlay>()
     private val layer = FrameLayout(context)
 
@@ -226,11 +238,47 @@ class WindowView(
         })
     }
 
+    /** A panel of the shell's is over the page: a screen reader stays in it. */
+    var hasPanel = false
+        set(value) {
+            if (field == value) return
+            if (value) markReading()
+            field = value
+            updateBack()
+            if (!value) goOnReading()
+        }
+
+    /** What a screen reader was at before a panel or an overlay came up. */
+    private var readBelow: View? = null
+
+    private fun markReading() {
+        if (readBelow?.isAttachedToWindow == true) return
+        val manager = context.getSystemService(AccessibilityManager::class.java)
+        readBelow = if (manager?.isTouchExplorationEnabled == true) read(this) else null
+    }
+
+    private fun read(view: View): View? {
+        if (view.isAccessibilityFocused) return view
+        return (view as? ViewGroup)?.children?.firstNotNullOfOrNull(::read)
+    }
+
+    /** Back at the button that opened what is gone now, and not at the top of the window. */
+    private fun goOnReading() {
+        if (overlays.isNotEmpty() || hasPanel) return
+        val view = readBelow ?: return
+        readBelow = null
+        // The controls are only on their way back.
+        postDelayed({
+            if (view.isAttachedToWindow) view.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        }, 100)
+    }
+
     /** What had the focus under the first overlay. */
     private var focusBelow: View? = null
 
     fun show(overlay: Overlay) {
         if (overlays.isEmpty()) {
+            markReading()
             focusBelow = content.findFocus()
             // Or the page would go on taking the keys.
             content.descendantFocusability = FOCUS_BLOCK_DESCENDANTS
@@ -250,6 +298,7 @@ class WindowView(
         updateFocus()
         focusBelow?.takeIf { it.isAttachedToWindow && findFocus() == null }?.requestFocus()
         focusBelow = null
+        goOnReading()
         onOverlays()
     }
 
@@ -295,10 +344,10 @@ class WindowView(
 
     private fun updateBack() {
         back.isEnabled = overlays.isNotEmpty() || shellBack != null
-        val hidden = if (overlays.isEmpty()) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
-        else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        content.importantForAccessibility = hidden
-        chrome.importantForAccessibility = hidden
+        fun reading(isHidden: Boolean) =
+            if (isHidden) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        content.importantForAccessibility = reading(overlays.isNotEmpty() || hasPanel)
+        chrome.importantForAccessibility = reading(overlays.isNotEmpty())
         overlays.forEachIndexed { index, overlay ->
             overlay.view.importantForAccessibility = if (index == overlays.lastIndex) {
                 View.IMPORTANT_FOR_ACCESSIBILITY_AUTO

@@ -51,10 +51,8 @@ internal class SearchField(context: Context, shell: Shell) : ViewGroup(context) 
     var onMood: (Float) -> Unit = {}
 
     val field = AddressField(context).apply {
-        themed {
-            contentDescription = context.getString(R.string.oa_address)
-            hint = context.getString(R.string.oa_search)
-        }
+        // No description: a screen reader would say it in place of what is typed.
+        themed { hint = context.getString(R.string.oa_search) }
     }
     val mic = DictationButton(context, shell, field) { shell.toast(it, "mic") }.apply {
         idleColor = IDLE

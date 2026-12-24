@@ -132,6 +132,11 @@ fun ArrayList<View>.addForAccessibility(vararg views: View) {
     }
 }
 
+/** What only closes the thing over it is read after what is in that thing. */
+fun ArrayList<View>.readLast(view: View) {
+    if (remove(view)) add(view)
+}
+
 /** Reads as a button to TalkBack whatever its class is. */
 fun View.asButton() {
     isClickable = true

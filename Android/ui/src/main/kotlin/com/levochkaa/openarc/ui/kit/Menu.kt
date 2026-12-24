@@ -13,6 +13,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import com.levochkaa.openarc.ui.R
 import kotlin.math.max
@@ -81,7 +82,7 @@ private class MenuOverlay(
     private val area: RectF,
     items: List<MenuItem>,
     private val isBeside: Boolean,
-    private val onAreaClick: (() -> Unit)?,
+    onAreaClick: (() -> Unit)?,
     private val preview: MenuPreview?,
     private val onDismiss: () -> Unit,
 ) : FrameLayout(context), WindowView.Overlay {
@@ -95,6 +96,21 @@ private class MenuOverlay(
         blockTouches()
     }
     private val card = preview?.let { CardView(context, it) }
+    private val around = View(context).apply {
+        contentDescription = context.getString(R.string.oa_close)
+        setOnClickListener { close() }
+    }
+
+    /** Over what the menu came from. */
+    private val source = onAreaClick?.let { click ->
+        View(context).apply {
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            setOnClickListener {
+                close()
+                click()
+            }
+        }
+    }
     private val lines = context.column { padding(0, dp(6)) }
     private val stack = mutableListOf(items)
     override var isClosing = false
@@ -113,21 +129,12 @@ private class MenuOverlay(
     override val view: View get() = this
 
     init {
-        contentDescription = context.getString(R.string.oa_close)
-        setOnClickListener { close() }
+        addView(around)
         pane.addView(ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
             addView(lines)
         }, frame(height = WRAP))
-        onAreaClick?.let { click ->
-            addView(View(context).apply {
-                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-                setOnClickListener {
-                    close()
-                    click()
-                }
-            })
-        }
+        source?.let(::addView)
         card?.let(::addView)
         addView(pane)
         fill()
@@ -195,9 +202,18 @@ private class MenuOverlay(
         alpha = if (item.isEnabled || item.isHeading) 1f else 0.4f
         isEnabled = item.isEnabled
         isSelected = item.isChecked == true
-        asButton()
-        setOnClickListener { onClick() }
+        if (item.isHeading) {
+            ViewCompat.setAccessibilityHeading(this, true)
+        } else {
+            asButton()
+            setOnClickListener { onClick() }
+        }
         layoutParams = LinearLayout.LayoutParams(MATCH, WRAP)
+    }
+
+    override fun addChildrenForAccessibility(out: ArrayList<View>) {
+        super.addChildrenForAccessibility(out)
+        out.readLast(around)
     }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
@@ -230,7 +246,8 @@ private class MenuOverlay(
     private fun room(width: Int, height: Int) = window.edges.side(area.centerX(), area.centerY(), width, height)
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        if (onAreaClick != null) getChildAt(0).layout(area.left.toInt(), area.top.toInt(), area.right.toInt(), area.bottom.toInt())
+        around.layout(0, 0, width, height)
+        source?.layout(area.left.toInt(), area.top.toInt(), area.right.toInt(), area.bottom.toInt())
         if (card?.isVisible == true) return layout(card)
         if (isBeside) return layoutBeside()
         val gap = dp(8)

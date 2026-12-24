@@ -724,6 +724,8 @@ private class FieldCell(context: Context) : CellFrame(context) {
     private var isBinding = false
 
     init {
+        field.id = generateViewId()
+        title.labelFor = field.id
         addView(title, linear(WRAP, WRAP).apply { marginStart = dp(16) })
         addView(field, linear(0, WRAP, 1f).apply {
             marginStart = dp(16)
@@ -745,7 +747,6 @@ private class FieldCell(context: Context) : CellFrame(context) {
         title.text = row.title
         title.isVisible = row.title != null
         field.hint = row.hint
-        field.contentDescription = row.title
         if (field.inputType != row.inputType) {
             field.inputType = row.inputType
             field.font(TextStyle.BODY.size)

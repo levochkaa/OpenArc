@@ -6,6 +6,8 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.widget.Button
+import android.widget.GridView
+import android.widget.HorizontalScrollView
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.customview.widget.ExploreByTouchHelper
@@ -55,6 +57,8 @@ internal class TabAccess(private val switcher: TabSwitcher) : ExploreByTouchHelp
         if (switcher.canScroll(1)) node.addAction(AccessibilityActionCompat.ACTION_SCROLL_FORWARD)
         if (switcher.canScroll(-1)) node.addAction(AccessibilityActionCompat.ACTION_SCROLL_BACKWARD)
         node.isScrollable = switcher.canScroll(1) || switcher.canScroll(-1)
+        // TalkBack scrolls on to the cards out of view only in what it knows for a list.
+        node.className = if (switcher.isGrid) GridView::class.java.name else HorizontalScrollView::class.java.name
     }
 
     override fun onPerformActionForVirtualView(number: Int, action: Int, arguments: Bundle?): Boolean {

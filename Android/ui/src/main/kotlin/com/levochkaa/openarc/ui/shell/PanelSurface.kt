@@ -139,7 +139,7 @@ class PanelSurface(
             this.radius = radius
             invalidateOutline()
         }
-        if (isSearch) glass.style = mixed(state.glass.coerceIn(0f, 1f))
+        glass.style = mixed(state.glass.coerceIn(0f, 1f))
         controls.alpha = state.controls.coerceIn(0f, 1f)
         onMove(state)
     }
@@ -150,7 +150,7 @@ class PanelSurface(
     private fun mixed(share: Float): GlassStyle {
         if (share == mixedShare) return mixedStyle
         mixedShare = share
-        val panel = GlassStyle.panel
+        val panel = if (isSearch) GlassStyle.panel else if (bar.isDark) GlassStyle.menuDark else GlassStyle.menuLight
         // One blur the whole way: changing it makes the glass's effect again.
         mixedStyle = panel.copy(
             tint = mix(barStyle.tint, panel.tint, share), bottomTint = mix(barStyle.bottomTint, panel.bottomTint, share),

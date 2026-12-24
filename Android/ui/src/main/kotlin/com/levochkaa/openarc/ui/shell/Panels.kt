@@ -174,6 +174,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         isClosing = false
         window.chrome.addView(surface, window.chrome.indexOfChild(bar) + 1, frame())
         bar.isCovered = true
+        view.hasPanel = true
         showCatcher()
         return surface
     }
@@ -423,6 +424,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         surface.removeAllViews()
         window.chrome.removeView(surface)
         bar.isCovered = false
+        view.hasPanel = false
         window.catcher.visibility = View.GONE
         surface.panel.onClosed()
     }
