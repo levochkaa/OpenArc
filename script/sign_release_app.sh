@@ -90,6 +90,14 @@ sign() {
   /usr/bin/codesign --force --timestamp --options runtime --sign "$identity" "$@"
 }
 
+# Signs the dynamic libraries in a folder, a few at a time: they contain no other code, and each signature waits for
+# Apple's timestamp server. Fails when one of them fails.
+sign_libraries() {
+  [[ -d "$1" ]] || return 0
+  find "$1" -maxdepth 1 -type f -name '*.dylib' -print0 |
+    xargs -0 -n 1 -P 6 /usr/bin/codesign --force --timestamp --options runtime --sign "$identity"
+}
+
 # Fails the signing when a helper lacks an entitlement it runs on.
 require_entitlement() {
   if ! codesign -d --entitlements - --xml "$1" 2>/dev/null | grep -q "$2"; then
@@ -107,9 +115,7 @@ require_entitlement() {
 engine="$frameworks/OpenArc Framework.framework"
 if [[ -d "$engine" ]]; then
   engine_version="$engine/Versions/Current"
-  for library in "$engine_version/Libraries/"*.dylib; do
-    [[ -e "$library" ]] && sign "$library"
-  done
+  sign_libraries "$engine_version/Libraries"
   for helper in "$engine_version/Helpers/"*.app; do
     case "$(basename "$helper")" in
       *" Renderer).app" | *"(Renderer).app")
@@ -137,9 +143,7 @@ fi
 # the entitlements Ladybird signs them with, then the framework.
 ladybird="$frameworks/OpenArc Ladybird.framework"
 if [[ -d "$ladybird" ]]; then
-  for library in "$ladybird/Versions/A/Libraries/"*.dylib; do
-    [[ -e "$library" ]] && sign "$library"
-  done
+  sign_libraries "$ladybird/Versions/A/Libraries"
   for tool in "$ladybird/Versions/A/Helpers/"*; do
     [[ -f "$tool" && -x "$tool" ]] || continue
     sign --entitlements "$ladybird/Versions/A/Resources/Entitlements/$(basename "$tool").entitlements" "$tool"
