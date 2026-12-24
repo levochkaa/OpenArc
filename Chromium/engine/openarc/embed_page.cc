@@ -2397,7 +2397,7 @@ void DownloadPageImage(oa_chrome_page_id page,
   Page* found = Find(page);
   const GURL url(address ? address : "");
   if (!found || !found->contents() || !url.is_valid()) {
-    done(context, nullptr, 0);
+    CallShell(done, context, nullptr, 0);
     return;
   }
   found->contents()->DownloadImage(
@@ -2408,11 +2408,11 @@ void DownloadPageImage(oa_chrome_page_id page,
             if (!bitmaps.empty()) {
               auto png = gfx::PNGCodec::EncodeBGRASkBitmap(bitmaps.front(), /*discard_transparency=*/false);
               if (png) {
-                done(context, png->data(), png->size());
+                CallShell(done, context, png->data(), png->size());
                 return;
               }
             }
-            done(context, nullptr, 0);
+            CallShell(done, context, nullptr, 0);
           },
           done, context));
 }
