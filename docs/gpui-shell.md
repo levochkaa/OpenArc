@@ -428,12 +428,12 @@ The crates the shell links beyond the core's, on all three systems, are listed w
 `Credits.html` (its "Rust crates of the GPUI shell" section); `script/gpui_shell.sh credits` rewrites it after a
 crate update or a new GPUI.
 
-`./build.sh build` builds the library first with `script/gpui_shell.sh build` (`--release` for `--release`), here or on the
-Linux build host as below, and stops if it fails; `OPENARC_BUILD_GPUI_SHELL=0` skips that step and stages the
+`./build.sh build` builds the library with `script/gpui_shell.sh build` (`--release` for `--release`), here or on the
+Linux build host as below, while Xcode compiles the app, and stops if it fails; `OPENARC_BUILD_GPUI_SHELL=0` skips that step and stages the
 library built last, failing when there is none. A `--release` build is universal like the app ([releasing.md](releasing.md#architectures)): it
 builds `aarch64-apple-darwin` and `x86_64-apple-darwin` and merges them with `lipo` into
 `Desktop/target/universal/release`. Development builds use the current Mac's architecture. `OPENARC_MAC_ARCHS` accepts `arm64`, `x86_64`, or `arm64 x86_64`.
-Xcode's build then stages it (`script/stage_engines.sh`): the debug profile's library in a
+Xcode's build waits for it and stages it (`script/stage_engines.sh`): the debug profile's library in a
 Debug app (about 130 MB), the release profile's stripped of local symbols and debug information in a Release one
 (about 33 MB for arm64 alone, 13 MB zipped), with `@rpath/libopenarc_desktop.dylib` as its id and signed with the app's identity.
 `OPENARC_GPUI_SHELL_LIBRARY=PATH` stages another library. Staging fails the build when there is no library to

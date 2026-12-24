@@ -171,10 +171,25 @@ stage_ladybird_engine() {
   cp -cR "$source" "$LADYBIRD_ENGINE_DEST" 2>/dev/null || ditto "$source" "$LADYBIRD_ENGINE_DEST"
 }
 
-# The GPUI shell's library (docs/gpui-shell.md), which ./build.sh build builds first with script/gpui_shell.sh: the
+# ./build.sh compiles the shell beside this build: the file holds its process while it runs and "failed" after it failed.
+wait_for_gpui_shell() {
+  local state="$ROOT_DIR/.build/gpui-shell-${CONFIGURATION:-Debug}.building" pid
+  while pid="$(cat "$state" 2>/dev/null)"; do
+    if [[ "$pid" == failed ]]; then
+      echo "error: the GPUI shell did not build" >&2
+      exit 1
+    fi
+    # A leftover of a build that was killed.
+    [[ -z "$pid" ]] || kill -0 "$pid" 2>/dev/null || return 0
+    sleep 0.1
+  done
+}
+
+# The GPUI shell's library (docs/gpui-shell.md), which ./build.sh build builds beside Xcode's own build with script/gpui_shell.sh: the
 # debug profile's for a Debug app, the release profile's, stripped, for a Release one. OPENARC_GPUI_SHELL_LIBRARY
 # names another. The shell is the app's only interface, so a build without it fails here: the app would not start.
 stage_gpui_shell() {
+  wait_for_gpui_shell
   rm -f "$GPUI_SHELL_DEST"
   local source="${OPENARC_GPUI_SHELL_LIBRARY:-}" profile=()
   [[ "$APP_CONFIGURATION" != "Release" ]] || profile=(--release)

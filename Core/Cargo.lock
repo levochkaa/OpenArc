@@ -1072,6 +1072,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "openarc-core-static"
+version = "0.1.0"
+dependencies = [
+ "openarc-core",
+]
+
+[[package]]
 name = "openarc-foundation-json"
 version = "0.1.0"
 dependencies = [

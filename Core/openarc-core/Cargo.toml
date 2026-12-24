@@ -6,9 +6,6 @@ license.workspace = true
 publish.workspace = true
 description = "OpenArc's platform-neutral browser logic, shared by every app through UniFFI."
 
-[lib]
-crate-type = ["lib", "staticlib"]
-
 [dependencies]
 aes = "0.8.4"
 # Chromium on Windows seals saved passwords and cookies with AES-256-GCM.

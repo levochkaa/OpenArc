@@ -381,27 +381,54 @@ xcodebuild_arguments() {
   fi
 }
 
-# The GPUI shell's library (docs/gpui-shell.md), the app's interface, which the app's build then stages into
-# Contents/Frameworks (script/stage_engines.sh). Cargo builds it: Debug here, Release on the Linux build host when it
-# answers (OPENARC_GPUI_BUILD_HOST=local builds here). A failed build stops the app's; OPENARC_BUILD_GPUI_SHELL=0 skips
-# it, and the app then stages the library built last, failing when there is none.
-build_gpui_shell() {
+# The GPUI shell's library (docs/gpui-shell.md), the app's interface, which the app's build stages into
+# Contents/Frameworks. Cargo builds it: Debug here, Release on the Linux build host when it answers
+# (OPENARC_GPUI_BUILD_HOST=local builds here). It compiles beside the app: script/stage_engines.sh, the build's last
+# phase, waits while the file below names a running process. A failed build stops the app's; OPENARC_BUILD_GPUI_SHELL=0
+# skips it, and the app then stages the library built last, failing when there is none.
+start_gpui_shell() {
+  gpui_shell_pid=""
+  gpui_shell_state="$ROOT_DIR/.build/gpui-shell-$CONFIGURATION.building"
+  rm -f "$gpui_shell_state"
   if [[ "${OPENARC_BUILD_GPUI_SHELL:-1}" == "0" ]]; then
     echo "note: OPENARC_BUILD_GPUI_SHELL=0; the app takes the GPUI shell built last"
     return
   fi
-  local arguments=(build)
+  local arguments=(build) build_shell
   [[ "$CONFIGURATION" != "Release" ]] || arguments+=(--release)
-  if ! "$ROOT_DIR/script/gpui_shell.sh" "${arguments[@]}"; then
-    echo "error: the GPUI shell did not build (script/gpui_shell.sh ${arguments[*]}); OPENARC_BUILD_GPUI_SHELL=0" \
-      "builds the app without building it" >&2
-    exit 1
+  # This shell's process, xcodebuild's parent: $$ stays build.sh's in local_release's subshells.
+  build_shell="$(exec /bin/sh -c 'echo $PPID')"
+  mkdir -p "$ROOT_DIR/.build"
+  {
+    if "$ROOT_DIR/script/gpui_shell.sh" "${arguments[@]}"; then
+      rm -f "$gpui_shell_state"
+    else
+      echo failed >"$gpui_shell_state"
+      pkill -TERM -P "$build_shell" -x xcodebuild || true
+      exit 1
+    fi
+  } &
+  gpui_shell_pid=$!
+  # A build that already ended has removed the file or left its failure in it.
+  if kill -0 "$gpui_shell_pid" 2>/dev/null; then
+    (set -o noclobber && echo "$gpui_shell_pid" >"$gpui_shell_state") 2>/dev/null || true
   fi
 }
 
+finish_gpui_shell() {
+  [[ -n "$gpui_shell_pid" ]] || return 0
+  local status=0
+  wait "$gpui_shell_pid" || status=1
+  rm -f "$gpui_shell_state"
+  [[ "$status" == 0 ]] ||
+    echo "error: the GPUI shell did not build (script/gpui_shell.sh build); OPENARC_BUILD_GPUI_SHELL=0 builds the app" \
+      "without building it" >&2
+  return "$status"
+}
+
 # The Rust core, the `openarc` tool and the plugin host (script/rust_core.sh), which the app's build phases take from
-# there. They compile beside the shell instead of after it. A failure is reported by the "Build Rust Core" phase, which
-# runs the same build.
+# there: a head start, beside the shell, while Xcode plans its build. A failure is reported by the "Build Rust Core"
+# phase, which runs the same build.
 start_rust_core() {
   local archs
   archs="$(uname -m)"
@@ -419,12 +446,14 @@ build_prepared_app() {
   local CONFIGURATION="${1:-$CONFIGURATION}"
   local DERIVED_DATA_PATH="${2:-$DERIVED_DATA_PATH}"
   local APP_BUNDLE="$DERIVED_DATA_PATH/Build/Products/$CONFIGURATION/$APP_NAME.app"
-  local rust_core_pid
+  local rust_core_pid gpui_shell_pid gpui_shell_state status=0
+  start_gpui_shell
   start_rust_core
-  build_gpui_shell
-  wait "$rust_core_pid" || true
   xcodebuild_arguments
-  run_with_xcode_output xcodebuild "${XCODEBUILD_ARGS[@]}" build
+  run_with_xcode_output xcodebuild "${XCODEBUILD_ARGS[@]}" build || status=$?
+  finish_gpui_shell || status=1
+  wait "$rust_core_pid" || true
+  [[ "$status" == 0 ]] || exit "$status"
   echo "$APP_NAME $CONFIGURATION build succeeded"
 }
 

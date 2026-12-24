@@ -55,9 +55,9 @@ PY
 
 build() {
   (cd "$CORE_DIR" && CARGO_TARGET_DIR="$OUTPUT_DIR/target" \
-    cargo build --quiet --locked --release -p openarc-core --features bundled-sqlite)
+    cargo build --quiet --locked --release -p openarc-core-static --features bundled-sqlite)
   mkdir -p "$LINUX_DIR"
-  cp "$OUTPUT_DIR/target/release/libopenarc_core.a" "$LINUX_DIR/"
+  cp "$OUTPUT_DIR/target/release/libopenarc_core_static.a" "$LINUX_DIR/libopenarc_core.a"
   write_header
   echo "$LINUX_DIR"
 }

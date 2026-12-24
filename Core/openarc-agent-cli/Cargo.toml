@@ -6,9 +6,6 @@ license.workspace = true
 publish.workspace = true
 description = "The openarc command-line tool and MCP server, with bindings of their own: the tool links only this."
 
-[lib]
-crate-type = ["lib", "staticlib"]
-
 [[bin]]
 name = "openarc"
 path = "src/main.rs"

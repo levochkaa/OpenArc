@@ -1,0 +1,18 @@
+[package]
+name = "openarc-core-static"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "openarc-core as the static library the Apple apps and the Linux C++ apps link."
+
+# A crate of its own: a library that is also a staticlib makes Cargo hold back the crates that use it until all its
+# code is generated, and the GPUI shell uses openarc-core.
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+openarc-core = { path = "../openarc-core" }
+
+[features]
+bundled-sqlite = ["openarc-core/bundled-sqlite"]

@@ -9,6 +9,8 @@ CORE_DIR="$ROOT_DIR/Core"
 OUTPUT_DIR="$ROOT_DIR/.build/rust-core"
 BINDINGS_DIR="$ROOT_DIR/Sources/Core/Generated"
 LIBRARY_NAME="libopenarc_core.a"
+# What Cargo names it (Core/openarc-core-static).
+BUILT_LIBRARY_NAME="libopenarc_core_static.a"
 
 # shellcheck source=script/rust_env.sh
 source "$ROOT_DIR/script/rust_env.sh"
@@ -186,7 +188,7 @@ build_package() {
   ensure_targets "${targets[@]}"
   for target in "${targets[@]}"; do target_flags+=(--target "$target"); done
   if [[ "$platform" == macosx ]]; then
-    packages=(-p openarc-core -p openarc-agent-cli -p openarc-plugin-host)
+    packages=(-p openarc-core-static -p openarc-agent-cli -p openarc-plugin-host)
   fi
   if [[ " ${packages[*]} " == *" openarc-plugin-host "* ]]; then
     # QuickJS is C: its build script compiles against the macOS SDK, which Xcode's environment doesn't reach.
@@ -198,8 +200,8 @@ build_package() {
 
 build_library() {
   local platform="$1" targets
-  build_package "$platform" openarc-core
-  install_built "$LIBRARY_NAME" "$OUTPUT_DIR/$platform/$configuration/$LIBRARY_NAME" "${targets[@]}"
+  build_package "$platform" openarc-core-static
+  install_built "$BUILT_LIBRARY_NAME" "$OUTPUT_DIR/$platform/$configuration/$LIBRARY_NAME" "${targets[@]}"
 }
 
 # Builds executable $2 of package $1 for macOS, copies it to $3 and signs it with $4 (ad hoc when empty).
@@ -218,7 +220,7 @@ generate_bindings() {
   # One architecture's library: the bindings are the same for all, and uniffi reads no universal archive.
   selected="$(rust_targets "$platform")"
   built="$OUTPUT_DIR/target/${selected%%$'\n'*}/$profile_dir"
-  generate_library_bindings "$built/$LIBRARY_NAME" openarc_core "$destination"
+  generate_library_bindings "$built/$BUILT_LIBRARY_NAME" openarc_core "$destination"
 }
 
 generate_library_bindings() {
