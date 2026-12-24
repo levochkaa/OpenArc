@@ -4024,6 +4024,10 @@ impl BrowserWindow {
         cx.notify();
     }
 
+    pub(crate) fn shows_extension_popup(&self) -> bool {
+        self.extension_popup.is_some()
+    }
+
     /// Whether the command bar is open for a new tab.
     pub(super) fn opens_new_tab(&self) -> bool {
         self.command_bar.as_ref().is_some_and(|open| open.mode == CommandBarMode::NewTab)

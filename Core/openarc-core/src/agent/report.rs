@@ -258,6 +258,9 @@ pub fn budget(text: String, limit: u32) -> String {
     output.join("\n")
 }
 
+/// What [`changes`] says when nothing did.
+pub const NO_CHANGES: &str = "(no visible changes)";
+
 /// The controls an action added, changed and removed, from the `-i` outlines before and after it:
 ///
 /// ```text
@@ -318,7 +321,7 @@ pub fn changes(before: String, after: String, limit: u32) -> String {
         output.push(format!("- {} removed: {}{more}", removed.len(), refs.join(" ")));
     }
     if output.is_empty() {
-        return "(no visible changes)".to_owned();
+        return NO_CHANGES.to_owned();
     }
     let mut text = String::new();
     let mut used = 0;

@@ -79,7 +79,8 @@ a command above or `openarc command <id>`, then `openarc settings`, then `openar
   `ui expect <target> --value <text>` check a result. `ui screenshot --annotate` shows it.
 - Controls marked `[person only]` approve something, sign in or change what agents may do. They
   refuse clicks and keys. Tell the person where the control is; never look for a way around it.
-- macOS's own menus, sheets and panels are not in a snapshot: `openarc computer` sees those.
+- A `system window` line is macOS's own panel (save, open, print) or an extension's popup:
+  `openarc computer` sees what is in it, and the menu bar.
 - `openarc chat new "<message>" --wait` asks OpenArc's own chat; `openarc chat help` lists the rest.
 
 ## Without a display (Linux)

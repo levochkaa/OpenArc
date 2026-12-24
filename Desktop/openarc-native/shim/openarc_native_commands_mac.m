@@ -416,6 +416,20 @@ char* oa_native_system_version(void) {
   return OpenArcCommandsCopyString(NSProcessInfo.processInfo.operatingSystemVersionString);
 }
 
+/// The titles, a line each, of the system's own windows open in this process: save, open and print panels, alerts. The
+/// caller frees it.
+char* oa_native_system_windows(void) {
+  NSMutableArray<NSString*>* titles = [NSMutableArray array];
+  for (NSWindow* window in NSApp.windows) {
+    BOOL isPanel = [window isKindOfClass:NSSavePanel.class] || window == NSApp.modalWindow || window.sheetParent;
+    if (!window.visible || !isPanel || [NSStringFromClass(window.class) hasPrefix:@"GPUI"]) {
+      continue;
+    }
+    [titles addObject:[window.title stringByReplacingOccurrencesOfString:@"\n" withString:@" "]];
+  }
+  return OpenArcCommandsCopyString([titles componentsJoinedByString:@"\n"]);
+}
+
 // MARK: Look Up
 
 /// A text view's Look Up: the system's definition panel for `text`, its baseline at (`x`, `y`) from the top left of

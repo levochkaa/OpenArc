@@ -386,9 +386,25 @@ fn snapshot(params: &Params, cx: &mut App) -> Answer {
     }
     let windows = views(&reads);
     note_shown(&windows, cx);
-    let outline = core::outline(&windows, flag(params, "interactive"), flag(params, "ids"));
+    let mut outline = core::outline(&windows, flag(params, "interactive"), flag(params, "ids"));
+    if text(params, "target").is_none() {
+        for line in system_windows(cx) {
+            outline += &format!("\n{line}");
+        }
+    }
     let outline = if flag(params, "full") { outline } else { report::budget(outline, report::snapshot_budget()) };
     Ok(json!({"snapshot": outline}))
+}
+
+/// A line for each window OpenArc shows but does not draw: the system's panels and an extension's popup.
+fn system_windows(cx: &mut App) -> Vec<String> {
+    let mut titles = openarc_native::commands::system_windows();
+    for handle in windows::agent_windows(cx) {
+        if handle.read(cx).is_ok_and(BrowserWindow::shows_extension_popup) {
+            titles.push("Extension".to_owned());
+        }
+    }
+    titles.iter().map(|title| format!("- system window \"{title}\" [use openarc computer]")).collect()
 }
 
 /// Waits until the target shows (or is gone, has the value, or the interface stands still), reading every few
@@ -495,12 +511,12 @@ async fn wait_for_person(cx: &AsyncApp) -> Result<(), String> {
 
 async fn act(cx: &AsyncApp, method: &str, params: &Params, caller: Option<&Caller>) -> Answer {
     wait_for_person(cx).await?;
-    let before = cx.update(|cx| {
+    let (before, system_before) = cx.update(|cx| {
         let view = windows::agent_windows(cx).first().and_then(|handle| handle.entity(cx).ok());
         if let (Some(view), Some(caller)) = (view, caller) {
             crate::agent::show_presence(view.entity_id(), caller, cx);
         }
-        views(&read(cx))
+        (views(&read(cx)), system_windows(cx))
     });
     ACTING.set(Some(Instant::now() + ACTION_LIMIT));
     let result = run(cx, method, params).await;
@@ -525,6 +541,10 @@ async fn act(cx: &AsyncApp, method: &str, params: &Params, caller: Option<&Calle
         core::outline(&after, true, false),
         report::changes_budget(),
     );
+    for line in cx.update(system_windows).iter().filter(|line| !system_before.contains(line)) {
+        let line = line.replacen('-', "+", 1);
+        changes = if changes == report::NO_CHANGES { line } else { format!("{changes}\n{line}") };
+    }
     if !still {
         changes += "\n(still changing)";
     }

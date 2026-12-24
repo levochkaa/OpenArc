@@ -54,6 +54,7 @@ mod ffi {
         pub fn oa_native_find_pasteboard_change_count() -> std::ffi::c_long;
         pub fn oa_native_set_find_pasteboard_string(text: *const c_char);
         pub fn oa_native_system_version() -> *mut c_char;
+        pub fn oa_native_system_windows() -> *mut c_char;
         pub fn oa_native_watch_page_typing(typed: extern "C" fn());
         pub fn oa_native_watch_command_hold(changed: extern "C" fn(bool));
         pub fn oa_native_look_up(view: *mut c_void, x: f64, y: f64, text: *const c_char);
@@ -810,6 +811,17 @@ pub fn system_name() -> String {
         .unwrap_or_else(|| "Linux".to_owned());
     #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
     String::new()
+}
+
+/// The titles of the system's own windows open in the app (save, open and print panels, alerts), which the shell does
+/// not draw. Only macOS shows them in the app's process.
+pub fn system_windows() -> Vec<String> {
+    #[cfg(target_os = "macos")]
+    // SAFETY: the answer is ours to free.
+    if let Some(titles) = take_string(unsafe { ffi::oa_native_system_windows() }).filter(|titles| !titles.is_empty()) {
+        return titles.split('\n').map(str::to_owned).collect();
+    }
+    Vec::new()
 }
 
 /// The system's version as Copy OpenArc Info writes it, such as "Version 26.1 (Build 25B78)" on macOS, "Build 26100"
