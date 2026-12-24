@@ -24,8 +24,9 @@ use openarc_native::settings::AlertActions;
 pub use openarc_native::{LinkAnswer, RemoveButton};
 
 /// Whether the shell draws the dialog that opens now.
+#[cfg(target_os = "macos")]
 fn drawn() -> bool {
-    !cfg!(target_os = "macos") || crate::agent::ui_acting()
+    crate::agent::ui_acting()
 }
 
 thread_local! {
