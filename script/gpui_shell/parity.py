@@ -4865,8 +4865,9 @@ def web_app_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             # More's menu opens over accessibility, its items are read, and one is chosen, which closes it.
             pid = str(WEB_APPS.get(copy.kind, 0))
             run([str(BIN / "ax"), "press", pid, "browser.webapp.more"], check=False)
-            pause(0.6)
-            result[f"{copy.kind}_more"] = run([str(BIN / "ax"), "menuitems", pid], check=False).stdout.splitlines()
+            # A new window's accessibility tree is built once a client asks for it: the first answer can be empty.
+            result[f"{copy.kind}_more"] = wait_until(
+                lambda: run([str(BIN / "ax"), "menuitems", pid], check=False).stdout.splitlines(), 5, 0.3) or []
             if run([str(BIN / "ax"), "menupress", pid, step["choose"]], check=False).returncode:
                 result[f"{copy.kind}_problem"] = f"no {step['choose']} in More"
             note_own_input()
