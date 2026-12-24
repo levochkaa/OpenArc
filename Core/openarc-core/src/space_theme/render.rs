@@ -25,6 +25,14 @@ fn lab(color: &crate::import::sidebar::CoreThemeColor) -> [f32; 3] {
     [values[0], values[1], values[2]]
 }
 
+/// How much of the window's blur the light material covers. Under a black theme it fades with the intensity, so a
+/// weaker one shows the blur; a paler color keeps the whole material, which keeps its surface light.
+fn light_material(lightness: f32, intensity: f32) -> f32 {
+    let dark = (1. - lightness / 0.25).clamp(0., 1.);
+    let fade = 1. - intensity.clamp(0., 1.).powi(2);
+    0.82 * (1. - dark * fade)
+}
+
 fn encode(value: f32) -> f32 {
     let magnitude = value.abs();
     let result = if magnitude <= 0.0031308 { magnitude * 12.92 } else { 1.055 * magnitude.powf(1. / 2.4) - 0.055 };
@@ -72,7 +80,7 @@ fn gradient(theme: &CoreSpaceTheme, aspect: f64, is_dark: bool) -> Option<impl F
     let backing_color: f32 = if is_dark { 0. } else { 1. };
     let backing_alpha: f32 = if is_dark { (coverage * 0.35).min(0.175) } else { 0.5 };
     // Composite the light material below the backing, leaving room for the native window blur.
-    let material = if theme.light_backdrop { 0.82 } else { 0. };
+    let material = if theme.light_backdrop { light_material(first[0], theme.intensity as f32) } else { 0. };
     let backing_white = backing_color * backing_alpha + material * (1. - backing_alpha);
     let backing_alpha = backing_alpha + material * (1. - backing_alpha);
     // The base axis runs corner to corner in a square of the window's width.
@@ -350,6 +358,28 @@ mod tests {
         // Coverage 0.475 for intensity 0.5, backed by black at 0.166.
         assert!((corner[3] - (0.475 + 0.16625 * 0.525)).abs() < 1e-4);
         assert!(corner[2] > corner[0]);
+    }
+
+    #[test]
+    fn a_weaker_black_theme_shows_the_blur_and_a_pale_one_keeps_its_light_surface() {
+        use crate::space_theme::color;
+        // How much of what lies behind the window shows, at its top and its bottom.
+        let shows = |key: CoreThemeColor, intensity: f64| {
+            let mut theme = theme(vec![key.clone(), key.clone(), key]);
+            theme.light_backdrop = true;
+            theme.intensity = intensity;
+            let pixels = pixels(theme, 1.6, true, 64).unwrap();
+            [1. - pixel(&pixels, 0, 0)[3], 1. - pixel(&pixels, 0, pixels.height - 1)[3]]
+        };
+        let black = |intensity| shows(color(0., 0., 0.), intensity);
+        assert!(black(1.)[0] < 0.05 && black(1.)[1] < 0.02);
+        assert!(black(0.5)[0] > 0.3);
+        assert!(black(0.2)[0] > 0.55 && black(0.2)[1] > 0.35);
+        for step in 0..10 {
+            let (weaker, stronger) = (black(f64::from(step) / 10.), black(f64::from(step + 1) / 10.));
+            assert!(weaker[0] > stronger[0] && weaker[1] > stronger[1]);
+        }
+        assert!(shows(color(0.64, 0.57, 0.29), 0.2)[0] < 0.18);
     }
 
     #[test]
