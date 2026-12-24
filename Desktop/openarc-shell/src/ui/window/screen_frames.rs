@@ -102,7 +102,7 @@ fn from_cocoa(frame: [f32; 4], screens: &[Screen], primary_height: f32) -> Optio
 }
 
 /// A point of `window` (from its top left) among all the displays: from the primary display's top left, y down.
-pub(super) fn global_point(window: &Window, local: Point<Pixels>, cx: &App) -> Point<Pixels> {
+pub(crate) fn global_point(window: &Window, local: Point<Pixels>, cx: &App) -> Point<Pixels> {
     let origin = window.display(cx).map_or(point(px(0.), px(0.)), |display| screen(display.as_ref()).origin);
     origin + window.bounds().origin + local
 }

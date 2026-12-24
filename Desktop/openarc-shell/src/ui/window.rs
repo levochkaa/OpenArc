@@ -519,7 +519,7 @@ use page_tools::PageToolsHost as _;
 mod peek;
 mod row_title;
 mod sad_tab;
-mod screen_frames;
+pub(crate) mod screen_frames;
 mod share;
 mod side_panel;
 mod sidebar;

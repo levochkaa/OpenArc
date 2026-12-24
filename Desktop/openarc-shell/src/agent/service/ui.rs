@@ -766,11 +766,15 @@ struct Aim {
     point: Point<Pixels>,
 }
 
-/// Where in its window an action would land, in points from the window's top left, and where that window is.
+/// Where in its window an action would land, in points from the window's top left, and where that window is
+/// among all the displays, from the primary one's top left.
 fn place(aim: &Aim, cx: &mut App) -> Result<Map<String, Value>, String> {
-    let (title, bounds, scale) = aim
+    let (title, origin, extent, scale) = aim
         .handle
-        .update(cx, |_, window, _| (window.window_title(), window.bounds(), window.scale_factor()))
+        .update(cx, |_, window, cx| {
+            let origin = crate::ui::window::screen_frames::global_point(window, Point::default(), cx);
+            (window.window_title(), origin, window.bounds().size, window.scale_factor())
+        })
         .map_err(|_| "The window closed.".to_owned())?;
     let number = |value: Pixels| Value::from(f64::from(f32::from(value)));
     Ok(Map::from_iter([
@@ -778,10 +782,10 @@ fn place(aim: &Aim, cx: &mut App) -> Result<Map<String, Value>, String> {
         ("window".to_owned(), title.into()),
         ("x".to_owned(), number(aim.point.x)),
         ("y".to_owned(), number(aim.point.y)),
-        ("left".to_owned(), number(bounds.origin.x)),
-        ("top".to_owned(), number(bounds.origin.y)),
-        ("width".to_owned(), number(bounds.size.width)),
-        ("height".to_owned(), number(bounds.size.height)),
+        ("left".to_owned(), number(origin.x)),
+        ("top".to_owned(), number(origin.y)),
+        ("width".to_owned(), number(extent.width)),
+        ("height".to_owned(), number(extent.height)),
         ("scale".to_owned(), f64::from(scale).into()),
     ]))
 }
@@ -1001,18 +1005,15 @@ fn fill(cx: &AsyncApp, aim: &Aim, words: &str) -> Result<(), String> {
         if words.is_empty() {
             return press(aim.handle, &parse("backspace")?, cx);
         }
-        for character in words.chars() {
-            let key = match character {
-                '\n' => parse("shift-enter")?,
-                ' ' => parse("space")?,
-                other => Keystroke {
-                    modifiers: Modifiers::default(),
-                    key: other.to_lowercase().to_string(),
-                    key_char: Some(other.to_string()),
-                    ..Keystroke::default()
-                },
-            };
-            press(aim.handle, &key, cx)?;
+        // A line at once, as pasted: a field that acts on each change (Find) sees the words, not every beginning.
+        for (index, line) in words.split('\n').enumerate() {
+            if index > 0 {
+                press(aim.handle, &parse("shift-enter")?, cx)?;
+            }
+            if !line.is_empty() {
+                let text = Keystroke { key_char: Some(line.to_owned()), ..Keystroke::default() };
+                press(aim.handle, &text, cx)?;
+            }
         }
         Ok(())
     })
