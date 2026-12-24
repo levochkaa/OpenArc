@@ -1,0 +1,87 @@
+@import "../i18n/language.css";
+
+/* The privacy policy, the terms and support: plain text on a quiet ground. */
+
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Text",
+    "Helvetica Neue", Arial, sans-serif;
+  color: #101216;
+  background: #f7f8fb;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+}
+
+header,
+main,
+footer {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 28px;
+}
+
+header .language-button {
+  margin-inline-end: -12px;
+}
+
+header > a {
+  color: #101216;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+h1 {
+  font-size: 40px;
+  letter-spacing: -0.02em;
+  margin: 48px 0 8px;
+}
+
+h2 {
+  font-size: 20px;
+  margin: 36px 0 8px;
+}
+
+p,
+li {
+  line-height: 1.6;
+  color: #2a2f37;
+}
+
+.muted {
+  color: #5d6572;
+}
+
+.notice {
+  padding: 12px 16px;
+  border: 1px solid rgba(16, 18, 22, 0.12);
+  border-radius: 9px;
+}
+
+a {
+  color: #1f65ff;
+}
+
+footer {
+  margin-top: 56px;
+  padding-bottom: 48px;
+  border-top: 1px solid rgba(16, 18, 22, 0.12);
+  padding-top: 20px;
+  color: #5d6572;
+  font-size: 14px;
+}
+
+/* A long word of another language stays on one line of a phone. */
+@media (max-width: 560px) {
+  :root:not(:lang(en)) h1 {
+    font-size: 32px;
+  }
+}

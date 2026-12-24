@@ -1,8 +1,10 @@
 import { releaseUrl } from "./url";
 import "./releases.css";
-import { bundledDownloads, deviceArchitecture, isTouchFirst, primaryDownload } from "./download";
+import { siteFromDocument } from "../i18n/site";
+import { bundledDownloads, deviceArchitecture, isTouchFirst, localDownloadUrl, primaryDownload } from "./download";
 import { type Release, type ReleasesResponse, releasesApiUrl, renderReleases } from "./render";
 
+const site = siteFromDocument();
 const list = document.getElementById("release-list");
 const status = document.getElementById("release-status");
 const failureNote = status?.innerHTML ?? "";
@@ -29,7 +31,7 @@ async function updateDownload(releases: Release[]) {
     const download = primaryDownload(
       releases, navigator.userAgent, await architecture, navigator.maxTouchPoints, isTouchFirst(),
     );
-    link.href = releaseUrl(download.url);
+    link.href = releaseUrl(localDownloadUrl(site.language, download.url));
   }
 }
 
@@ -40,7 +42,7 @@ async function refresh() {
     if (!response.ok) throw new Error(`Release lookup failed with ${response.status}`);
     const payload = (await response.json()) as ReleasesResponse;
     void updateDownload(payload.releases);
-    const html = renderReleases(payload.releases);
+    const html = renderReleases(payload.releases, site);
     const template = document.createElement("template");
     template.innerHTML = html;
     const ids = (root: ParentNode) => [...root.querySelectorAll("article")].map((article) => article.id).join(" ");
@@ -63,7 +65,7 @@ async function refresh() {
 
 // A page built without the API shows a loading line until the list comes.
 if (list && !list.children.length && status) {
-  status.textContent = "Loading release notes…";
+  status.textContent = site.t("Loading release notes…");
   status.removeAttribute("hidden");
 }
 revealTarget();

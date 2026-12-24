@@ -62,13 +62,18 @@ a:focus-visible {
 }
 
 .topbar {
-  flex-flow: row wrap;
-  column-gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  column-gap: 22px;
+}
+
+.topbar .language-button {
+  position: static;
+  margin-inline-start: auto;
 }
 
 .topbar-links {
   position: static;
-  margin-left: auto;
 }
 
 .band-copy {

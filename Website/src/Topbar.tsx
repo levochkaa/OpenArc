@@ -1,22 +1,26 @@
+import { LanguageButton } from "./i18n/LanguageMenu";
+import { useSite } from "./i18n/site";
 import { appStoreUrl } from "./releases/download";
 
 export const sourceUrl = "https://github.com/levochkaa/OpenArc";
 export { appStoreUrl };
 
 export function Topbar({ downloadUrl, onReleases = false }: { downloadUrl: string; onReleases?: boolean }) {
+  const { t, href } = useSite();
   return (
-    <nav className="topbar" aria-label="Primary">
-      <a className="logo" href="/" aria-label="OpenArc home">
+    <nav className="topbar" aria-label={t("Primary")}>
+      <a className="logo" href={href("/")} aria-label={t("OpenArc home")}>
         <LogoMark />
       </a>
+      <LanguageButton />
       <div className="topbar-links">
-        <a href="/releases/" aria-current={onReleases ? "page" : undefined}>
-          Releases
+        <a href={href("/releases/")} aria-current={onReleases ? "page" : undefined}>
+          {t("Releases")}
         </a>
-        <a href={sourceUrl}>Source</a>
+        <a href={sourceUrl}>{t("Source")}</a>
         <a href={appStoreUrl}>App Store</a>
         <a href={downloadUrl} data-download>
-          Download
+          {t("Download")}
         </a>
       </div>
     </nav>

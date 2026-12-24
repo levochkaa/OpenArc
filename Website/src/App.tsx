@@ -1,27 +1,24 @@
 import { releaseUrl } from "./releases/url";
 import { useEffect, useRef, useState } from "react";
+import { LanguageButton, LanguageList } from "./i18n/LanguageMenu";
+import { bold, formatDate, rich, type Translate, useInBrowser, useSite } from "./i18n/site";
 import { appStoreUrl, sourceUrl, Topbar } from "./Topbar";
 import { downloadPageUrl } from "./releases/download";
 import { type Release, releaseAnchors } from "./releases/render";
 import { useReleases } from "./releases/useReleases";
 
-const releaseDateFormatter = new Intl.DateTimeFormat(undefined, {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
-
 export { appStoreDevice } from "./releases/download";
 
-const importItems = [
-  "Spaces and pinned tabs",
-  "Bookmarks",
-  "Passwords",
-  "History",
-  "Sign-ins",
-  "Extensions",
+const importItems = (t: Translate) => [
+  t("Spaces and pinned tabs"),
+  t("Bookmarks"),
+  t("Passwords"),
+  t("History"),
+  t("Sign-ins"),
+  t("Extensions"),
 ];
 
+/** A terminal's text, in English as the command prints it. */
 const agentLines = [
   ["$ openarc open github.com/pulls", ""],
   ["$ openarc snapshot -i", ""],
@@ -32,53 +29,51 @@ const agentLines = [
   ["", "OpenArc asks you. The agent never sees the password."],
 ];
 
-const facts = [
-  ["Your Arc, imported in a minute.", "Import"],
-  ["Chrome extensions just work.", "Extensions"],
-  ["Passkeys with Touch ID or your phone.", "Passkeys"],
-  ["Every command in one bar.", "⌘T"],
+const facts = (t: Translate) => [
+  [t("Your Arc, imported in a minute."), t("Import")],
+  [t("Chrome extensions just work."), t("Extensions")],
+  [t("Passkeys with Touch ID or your phone."), t("Passkeys")],
+  [t("Every command in one bar."), "⌘T"],
 ];
 
-function usePrefersReducedMotion() {
-  const [reduced] = useState(
-    () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true,
-  );
-  return reduced;
-}
-
-const stayCards = [
+const stayCards = (t: Translate) => [
   {
     name: "peek",
-    title: "Peek",
-    text: "Shift-click a link to open a card. Escape closes it, ⌘O keeps the tab.",
-    label: "A Shift-click on Cascais in a Lisbon travel guide opens its page in a card, which scrolls and closes again",
+    title: t("Peek"),
+    text: t("Shift-click a link to open a card. Escape closes it, ⌘O keeps the tab."),
+    label: t("A Shift-click on Cascais in a Lisbon travel guide opens its page in a card, which scrolls and closes again"),
   },
   {
     name: "boost",
-    title: "Boosts",
-    text: "Change a site's colors and fonts, and it stays that way next time.",
-    label: "The Boost panel gives a Wikipedia article a new font, drags its color from sand through pink to blue, turns it dark, then resets it",
+    title: t("Boosts"),
+    text: t("Change a site's colors and fonts, and it stays that way next time."),
+    label: t(`The Boost panel gives a Wikipedia article a new font, drags its color from sand through pink to blue,
+      turns it dark, then resets it`),
   },
   {
     name: "pip",
-    title: "Picture in Picture",
-    text: "Leave a playing video and it pops out. Return to put it back.",
-    label: "Switching to another tab lifts a playing video of an aurora out of the window, and switching back puts it in its page",
+    title: t("Picture in Picture"),
+    text: t("Leave a playing video and it pops out. Return to put it back."),
+    label: t(`Switching to another tab lifts a playing video of an aurora out of the window, and switching back puts it
+      in its page`),
   },
 ];
 
 /** A clip staged from captures of OpenArc itself. It plays only while in view, and not at all for people who ask for less
  * motion. Its poster and film load a screen ahead, so it is ready when the page scrolls to it; `first` loads them at once. */
 function Clip({ name, label, first = false }: { name: string; label: string; first?: boolean }) {
-  const reduced = usePrefersReducedMotion();
+  const { t } = useSite();
+  const inBrowser = useInBrowser();
+  const reduced = inBrowser && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
   const video = useRef<HTMLVideoElement>(null);
   const [stopped, setStopped] = useState(false);
-  const [near, setNear] = useState(first || typeof IntersectionObserver === "undefined");
+  const [seen, setSeen] = useState(first);
+  const near = seen || (inBrowser && typeof IntersectionObserver === "undefined");
   useEffect(() => {
     if (near || !video.current) {
       return;
     }
-    const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && setNear(true), {
+    const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && setSeen(true), {
       rootMargin: "100% 0px",
     });
     observer.observe(video.current);
@@ -124,7 +119,7 @@ function Clip({ name, label, first = false }: { name: string; label: string; fir
       </video>
       {!reduced && (
         <button
-          aria-label={stopped ? "Play this clip" : "Pause this clip"}
+          aria-label={stopped ? t("Play this clip") : t("Pause this clip")}
           type="button"
           onClick={() => setStopped(!stopped)}
         >
@@ -138,6 +133,8 @@ function Clip({ name, label, first = false }: { name: string; label: string; fir
 }
 
 function App() {
+  const { t, href } = useSite();
+  const inBrowser = useInBrowser();
   const { releases, stableReleases, primary } = useReleases();
   const latestDownloadUrl = releaseUrl(primary.url);
   const onAndroid = primary.label === "Android";
@@ -148,44 +145,42 @@ function App() {
       <section className="hero" aria-labelledby="hero-title">
         <Topbar downloadUrl={latestDownloadUrl} />
         <div className="hero-copy" id="top">
-          <a className="ticket" href={onAndroid ? downloadPageUrl : appStoreUrl}>
+          <a className="ticket" href={onAndroid ? href(downloadPageUrl) : appStoreUrl}>
             <img alt="" height={48} src="/app-icon.png" width={48} />
             <span>
-              <strong>{onAndroid ? "OpenArc for Android is in beta" : "OpenArc for iPhone and iPad is out now!"}</strong>
-              <span>{onAndroid ? "See how to install it →" : "Download it on the App Store →"}</span>
+              <strong>{onAndroid ? t("OpenArc for Android is in beta") : t("OpenArc for iPhone and iPad is out now!")}</strong>
+              <span>{onAndroid ? t("See how to install it →") : t("Download it on the App Store →")}</span>
             </span>
           </a>
           <h1 id="hero-title">
-            <span className="quote-mark" aria-hidden="true">
-              “
-            </span>
-            The browser you loved, still open.
-            <span className="quote-mark" aria-hidden="true">
-              ”
-            </span>
+            <span className="quote-mark quote-open" aria-hidden="true" />
+            {t("The browser you loved, still open.")}
+            <span className="quote-mark quote-close" aria-hidden="true" />
           </h1>
-          <p className="hero-byline">Free · Open source · Mac, Windows, Linux, iOS and Android (beta)</p>
-          <div className="hero-actions" aria-label="Download actions">
+          <p className="hero-byline">{t("Free · Open source · Mac, Windows, Linux, iOS and Android (beta)")}</p>
+          <div className={inBrowser ? "hero-actions" : "hero-actions is-pending"} role="group" aria-label={t("Download actions")}>
             <a className="button" href={latestDownloadUrl}>
-              {primary.label ? `Download for ${primary.label}` : "Choose a download"}
+              {primary.label ? t("Download for {device}", { device: primary.label }) : t("Choose a download")}
             </a>
-            {primary.label && <a className="text-action" href={downloadPageUrl}>All downloads</a>}
+            {primary.label && (
+              <a className="text-action" href={href(downloadPageUrl)}>
+                {t("All downloads")}
+              </a>
+            )}
           </div>
         </div>
         <svg className="stamp" viewBox="0 0 220 120" aria-hidden="true">
           <ellipse cx="110" cy="60" rx="104" ry="52" />
-          <text x="110" y="56">OPEN SOURCE</text>
-          <text x="110" y="76">FREE TO USE</text>
+          <text x="110" y="56">{t("OPEN SOURCE")}</text>
+          <text x="110" y="76">{t("FREE TO USE")}</text>
         </svg>
         <Clip
           first
-          label="Three OpenArc windows, one for each Space: Travel, Work and Reading take turns at the front"
+          label={t("Three OpenArc windows, one for each Space: Travel, Work and Reading take turns at the front")}
           name="hero"
         />
         <a className="more" href="#spaces">
-          More
-          <br />
-          Details
+          {t("More details")}
         </a>
       </section>
       <div className="zigzag-top" aria-hidden="true">
@@ -198,48 +193,62 @@ function App() {
       </div>
 
       <section className="feature" id="spaces" aria-labelledby="calm-title">
-        <h2 id="calm-title">A browser that stays out of your way.</h2>
+        <h2 id="calm-title">{t("A browser that stays out of your way.")}</h2>
         <p className="sub">
-          A <strong>sidebar</strong> instead of a tab strip, and nothing on screen but the page you came for.
+          {rich(t("A <b>sidebar</b> instead of a tab strip, and nothing on screen but the page you came for."), bold)}
         </p>
-        <Clip name="sidebar" label="⌘S hides the sidebar so the page fills the OpenArc window, then brings it back" />
+        <Clip name="sidebar" label={t("⌘S hides the sidebar so the page fills the OpenArc window, then brings it back")} />
       </section>
 
       <section className="feature" aria-labelledby="spaces-title">
-        <h2 id="spaces-title">A Space for every side of you.</h2>
+        <h2 id="spaces-title">{t("A Space for every side of you.")}</h2>
         <p className="sub">
-          Work, study and everything else in one window, each with its own pins, color and profile, using{" "}
-          <strong>Spaces</strong>.
+          {rich(
+            t(`Work, study and everything else in one window, each with its own pins, color and profile, using
+              <b>Spaces</b>.`),
+            bold,
+          )}
         </p>
-        <Clip name="spaces" label="A swipe moves from the orange Travel Space to blue Work, then to green Reading, each with its own tabs" />
+        <Clip
+          name="spaces"
+          label={t("A swipe moves from the orange Travel Space to blue Work, then to green Reading, each with its own tabs")}
+        />
       </section>
 
       <section className="feature" aria-labelledby="command-title">
-        <h2 id="command-title">Everything is one keystroke away.</h2>
+        <h2 id="command-title">{t("Everything is one keystroke away.")}</h2>
         <p className="sub">
-          Press <strong>⌘T</strong> for tabs in every Space, your history, bookmarks and every command, ranked as you
-          type.
+          {rich(
+            t("Press <b>⌘T</b> for tabs in every Space, your history, bookmarks and every command, ranked as you type."),
+            bold,
+          )}
         </p>
         <Clip
           name="command"
-          label="⌘T opens the command bar, three letters find a tab in another Space, and Return switches to it"
+          label={t("⌘T opens the command bar, three letters find a tab in another Space, and Return switches to it")}
         />
       </section>
 
       <section className="feature" aria-labelledby="split-title">
-        <h2 id="split-title">Set it up your way.</h2>
+        <h2 id="split-title">{t("Set it up your way.")}</h2>
         <p className="sub">
-          Arrange pages with <strong>Split View</strong>, color each Space, and drag only the buttons you want onto the{" "}
-          <strong>toolbar</strong>.
+          {rich(
+            t(`Arrange pages with <b>Split View</b>, color each Space, and drag only the buttons you want onto the
+              <b>toolbar</b>.`),
+            bold,
+          )}
         </p>
-        <Clip name="split" label="A page about Belém Tower flies in beside a Lisbon travel guide and docks as a Split View" />
+        <Clip
+          name="split"
+          label={t("A page about Belém Tower flies in beside a Lisbon travel guide and docks as a Split View")}
+        />
       </section>
 
       <section className="feature" aria-labelledby="stay-title">
-        <h2 id="stay-title">Stay right where you are.</h2>
-        <p className="sub">Preview links, restyle sites, and keep videos playing without losing your place.</p>
+        <h2 id="stay-title">{t("Stay right where you are.")}</h2>
+        <p className="sub">{t("Preview links, restyle sites, and keep videos playing without losing your place.")}</p>
         <ul className="cards">
-          {stayCards.map(({ name, title, text, label }) => (
+          {stayCards(t).map(({ name, title, text, label }) => (
             <li key={name}>
               <Clip label={label} name={name} />
               <h3>{title}</h3>
@@ -250,25 +259,31 @@ function App() {
       </section>
 
       <section className="feature" aria-labelledby="import-title">
-        <h2 id="import-title">Bring your Arc with you.</h2>
+        <h2 id="import-title">{t("Bring your Arc with you.")}</h2>
         <p className="sub">
-          The welcome window finds <strong>Arc</strong>, <strong>Chrome</strong> and <strong>Dia</strong> and copies
-          what you pick. Your other browser stays exactly as it was.
+          {rich(
+            t(`The welcome window finds <b>Arc</b>, <b>Chrome</b> and <b>Dia</b> and copies what you pick. Your other
+              browser stays exactly as it was.`),
+            bold,
+          )}
         </p>
         <ul className="checklist">
-          {importItems.map((item) => (
+          {importItems(t).map((item) => (
             <li key={item}>{item}</li>
           ))}
         </ul>
       </section>
 
       <section className="feature" id="agents" aria-labelledby="agents-title">
-        <h2 id="agents-title">Lend it to an agent.</h2>
+        <h2 id="agents-title">{t("Lend it to an agent.")}</h2>
         <p className="sub">
-          Agents can open, read and click through the <strong>openarc</strong> command or its MCP server, with your
-          sign-ins. Passwords are typed by the browser after you agree, and never reach the agent.
+          {rich(
+            t(`Agents can open, read and click through the <b>openarc</b> command or its MCP server, with your sign-ins.
+              Passwords are typed by the browser after you agree, and never reach the agent.`),
+            bold,
+          )}
         </p>
-        <pre className="terminal" aria-label="An agent using the openarc command">
+        <pre className="terminal" aria-label={t("An agent using the openarc command")} dir="ltr" lang="en">
           {agentLines.map(([command, output]) => (
             <span className={command ? "terminal-command" : "terminal-output"} key={command + output}>
               {command || output}
@@ -279,12 +294,12 @@ function App() {
       </section>
 
       <section className="feature feature-last" aria-labelledby="own-title">
-        <h2 id="own-title">The comfort of owning it.</h2>
+        <h2 id="own-title">{t("The comfort of owning it.")}</h2>
         <p className="sub">
-          OpenArc is open source and needs no account. Your tabs, history and passwords stay on your device.
+          {t("OpenArc is open source and needs no account. Your tabs, history and passwords stay on your device.")}
         </p>
         <a className="text-link" href={sourceUrl}>
-          Read the source →
+          {t("Read the source →")}
         </a>
       </section>
 
@@ -293,17 +308,17 @@ function App() {
           <div className="teeth-white" />
         </div>
       </div>
-      <section className="facts" aria-label="What comes with it">
+      <section className="facts" aria-label={t("What comes with it")}>
         <div className="facts-icons" aria-hidden="true">
           <span>✦</span>
           <span>♥</span>
           <span>☺</span>
         </div>
         <div className="facts-grid">
-          {facts.map(([text, tag]) => (
+          {facts(t).map(([text, tag]) => (
             <figure key={tag}>
               <p>{text}</p>
-              <figcaption>{tag}</figcaption>
+              <figcaption dir="auto">{tag}</figcaption>
             </figure>
           ))}
         </div>
@@ -312,12 +327,15 @@ function App() {
       {latestRelease && (
         <section className="releases" id="releases" aria-labelledby="releases-title">
           <div className="section-heading">
-            <h2 id="releases-title">What’s new.</h2>
+            <h2 id="releases-title">{t("What’s new.")}</h2>
           </div>
-          <ReleaseCard release={latestRelease} detailsUrl={`/releases/#${releaseAnchors(releases).get(latestRelease.id)}`} />
+          <ReleaseCard
+            release={latestRelease}
+            detailsUrl={`${href("/releases/")}#${releaseAnchors(releases).get(latestRelease.id)}`}
+          />
           <div className="release-more">
-            <a className="text-link" href="/releases/">
-              All releases →
+            <a className="text-link" href={href("/releases/")}>
+              {t("All releases →")}
             </a>
           </div>
         </section>
@@ -331,46 +349,57 @@ function App() {
         </div>
         <section className="download" aria-labelledby="download-title">
           <h2 id="download-title">
-            Make yourself at <em>home</em> again.
+            {rich(t("Make yourself at <em>home</em> again."), { em: (inner) => <em>{inner}</em> })}
           </h2>
           <div className="download-actions">
-            {primary.label && <a className="button" href={latestDownloadUrl}>Download latest</a>}
-            <a className="text-action" href={downloadPageUrl}>All downloads</a>
+            {primary.label && (
+              <a className="button" href={latestDownloadUrl}>
+                {t("Download latest")}
+              </a>
+            )}
+            <a className="text-action" href={href(downloadPageUrl)}>
+              {t("All downloads")}
+            </a>
           </div>
         </section>
         <div className="footer-row">
           <div className="footer-logo" aria-hidden="true" />
           <div className="footer-links">
-            <a href="/privacy/">Privacy policy</a>
-            <a href="/terms/">Terms</a>
-            <a href="/releases/">Release notes</a>
+            <a href={href("/privacy/")}>{t("Privacy policy")}</a>
+            <a href={href("/terms/")}>{t("Terms")}</a>
+            <a href={href("/releases/")}>{t("Release notes")}</a>
             <a href={sourceUrl}>GitHub</a>
             <a href={appStoreUrl}>App Store</a>
           </div>
-          <span>Not affiliated with The Browser Company</span>
+          <LanguageButton />
+          <span>{t("Not affiliated with The Browser Company")}</span>
         </div>
+        <LanguageList />
       </footer>
     </main>
   );
 }
 
 function ReleaseCard({ release, detailsUrl }: { release: Release; detailsUrl: string }) {
+  const { language, t } = useSite();
   return (
     <article className="release-card">
       <div className="release-card-header">
         <div>
-          <p className="release-date">{formatReleaseDate(release.publishedAt)}</p>
+          <p className="release-date">{formatDate(language, release.publishedAt, "short") ?? t("Unpublished")}</p>
           <h3>{release.name}</h3>
         </div>
-        {release.isLatestStable && <span className="release-channel">Latest</span>}
+        {release.isLatestStable && <span className="release-channel">{t("Latest")}</span>}
       </div>
       <ReleaseSummary release={release} detailsUrl={detailsUrl} />
     </article>
   );
 }
 
-/** The card shows the opening paragraphs of the notes; headings and lists after them are on the release's page. */
+/** The card shows the opening paragraphs of the notes, which are in English; headings and lists after them are on the
+ * release's page. */
 function ReleaseSummary({ release, detailsUrl }: { release: Release; detailsUrl: string }) {
+  const { t } = useSite();
   const lines = release.notes.split("\n").map((line) => line.trim());
   const firstDetailIndex = lines.findIndex((line) => /^(#{1,6}|[-*])\s/.test(line));
   const summary = firstDetailIndex === -1 ? lines : lines.slice(0, firstDetailIndex);
@@ -379,13 +408,13 @@ function ReleaseSummary({ release, detailsUrl }: { release: Release; detailsUrl:
   return (
     <div className="release-notes">
       {paragraphs.length === 0 ? (
-        <p>Fixes and improvements.</p>
+        <p>{t("Fixes and improvements.")}</p>
       ) : (
-        paragraphs.map((text, index) => <p key={index}>{renderInline(text)}</p>)
+        paragraphs.map((text, index) => <p dir="ltr" key={index} lang="en">{renderInline(text)}</p>)
       )}
       {firstDetailIndex !== -1 && (
-        <a className="release-details-link" href={detailsUrl} aria-label={`More about ${release.name}`}>
-          More
+        <a className="release-details-link" href={detailsUrl} aria-label={t("More about {release}", { release: release.name })}>
+          {t("More")}
         </a>
       )}
     </div>
@@ -396,19 +425,6 @@ function renderInline(text: string) {
   return text.split(/(`[^`]+`)/).map((part, index) =>
     part.startsWith("`") && part.endsWith("`") && part.length > 1 ? <code key={index}>{part.slice(1, -1)}</code> : part,
   );
-}
-
-function formatReleaseDate(value: string | null) {
-  if (!value) {
-    return "Unpublished";
-  }
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return "Unpublished";
-  }
-
-  return releaseDateFormatter.format(date);
 }
 
 export default App;

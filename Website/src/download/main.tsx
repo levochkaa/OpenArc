@@ -1,11 +1,6 @@
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
 import "../styles.css";
 import "./download.css";
+import { hydrate } from "../hydrate";
 import { DownloadPage } from "./DownloadPage";
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <DownloadPage />
-  </StrictMode>,
-);
+hydrate(DownloadPage);

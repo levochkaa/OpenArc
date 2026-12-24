@@ -1,9 +1,15 @@
+import { type Language, localPath } from "../i18n/languages";
 import type { Release, ReleaseAsset } from "./render";
 
 export const appStoreUrl = "https://apps.apple.com/app/openarc/id6832347016";
 
 /** Not `/downloads/`: the site proxies that path to the API, which serves release files there. */
 export const downloadPageUrl = "/download/";
+
+/** A download's address; the download page, given where no file fits the device, in the page's language. */
+export function localDownloadUrl(language: Language, url: string): string {
+  return url === downloadPageUrl ? localPath(language, url) : url;
+}
 
 const ancillaryAssetNamePattern = /(^|[.\-_\s])(blockmap|checksum|checksums|debug|dsym|manifest|metadata|sha256|sha512|signature|symbols?)([.\-_\s]|$)/i;
 

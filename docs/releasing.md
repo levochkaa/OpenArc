@@ -146,7 +146,7 @@ RELEASE_OUTPUT_DIR=/tmp/openarc-release SPARKLE_ED_KEY_FILE=/tmp/ed_private.txt 
 
 `https://openarcbrowser.app/releases` lists every published release, newest first: version, build, date, channel (Stable or Beta, and Latest on the newest stable) and the release body. Each version's newest build sits under the version's anchor (`#0.5.12`), every build under its own (`#0.5.12-29`). The app's "See what's new" card in the sidebar after an update, Help ▸ What's New in OpenArc and its command open the page at the running version (`whats_new` in the core).
 
-`script/website.sh releases` builds `Website/` with the releases `gh` reads built into `releases/index.html` and uploads that page and its assets to `/var/www/openarc.su` on `OPENARC_WEBSITE_HOST` (with `OPENARC_WEBSITE_SSH_KEY`); the rest of the site stays. `create_sparkle_release.sh` runs it after publishing:
+`script/website.sh releases` builds `Website/` with the releases `gh` reads built into `releases/index.html` and its translations (`ru/releases/index.html`; the notes stay in English) and uploads those pages and their assets to `/var/www/openarc.su` on `OPENARC_WEBSITE_HOST` (with `OPENARC_WEBSITE_SSH_KEY`); the rest of the site stays. `create_sparkle_release.sh` runs it after publishing:
 
 ```bash
 OPENARC_WEBSITE_HOST="$SERVICES_SSH_USER@$SERVICES_SSH_HOST" OPENARC_WEBSITE_SSH_KEY="$SERVICES_SSH_KEY" \

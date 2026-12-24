@@ -1,59 +1,77 @@
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import react from "@vitejs/plugin-react";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { defineConfig, type Plugin } from "vite";
-import { Topbar } from "./src/Topbar";
-import { latestMacDownload, releasesToBundle } from "./src/releases/download";
-import { type ReleasesResponse, releasesApiUrl, renderReleases } from "./src/releases/render";
+import { catalogProblems, readTranslations } from "./build/catalog";
+import { pages, renderPage } from "./build/pages";
+import { type Language, languages, localPath } from "./src/i18n/languages";
+import { type Release, type ReleasesResponse, releasesApiUrl } from "./src/releases/render";
 
-declare const process: { env: Record<string, string | undefined> };
+const root = import.meta.dirname;
+const paths = Object.keys(pages);
+const file = (path: string) => `${path.slice(1)}index.html`;
 
-const page = (path: string) => decodeURIComponent(new URL(path, import.meta.url).pathname);
-
-function withTopbar(html: string, releases: ReleasesResponse["releases"]) {
-  const downloadUrl = latestMacDownload(releases);
-  return html.replace("<!--topbar-->", () => renderToStaticMarkup(createElement(Topbar, { downloadUrl, onReleases: true })));
+/** The releases built into the pages, so they show before a script runs; the pages fetch the list again and add
+ * releases published since. `OPENARC_RELEASES_JSON` names a saved response instead of the API. */
+async function readReleases(): Promise<Release[]> {
+  const saved = process.env.OPENARC_RELEASES_JSON;
+  const payload: ReleasesResponse = saved
+    ? JSON.parse(await readFile(saved, "utf8"))
+    : await (await fetch(releasesApiUrl)).json();
+  return payload.releases;
 }
 
-/** Builds the release list into `/releases/` from the API, so the page shows it before its script runs; the page
- * fetches the list again and adds releases published since. `OPENARC_RELEASES_JSON` names a saved response instead.
- * A build without the API keeps the list empty and lets the page load it. */
-function releaseNotes(): Plugin {
+/** Writes every page in every language: from the built templates into `dist`, or as the dev server serves them. */
+function languagePages(): Plugin {
+  let outDir = "";
   return {
-    name: "openarc-release-notes",
-    // Embed the same navigation as the landing page, including when JavaScript is off.
-    async transformIndexHtml(html, context) {
-      const notesPage = context.path.startsWith("/releases/");
-      if (!notesPage && !process.env.OPENARC_RELEASES_JSON) return html;
-      let releases: ReleasesResponse["releases"] = [];
-      if (context.server) return notesPage ? withTopbar(html, releases) : html;
-      try {
-        const source = process.env.OPENARC_RELEASES_JSON;
-        const fs = "node:fs/promises";
-        const payload: ReleasesResponse = source
-          ? JSON.parse(await (await import(/* @vite-ignore */ fs)).readFile(source, "utf8"))
-          : await (await fetch(releasesApiUrl)).json();
-        html = html.replace("<!--releases-->", () => renderReleases(payload.releases));
-        releases = payload.releases;
-        const data = JSON.stringify(releasesToBundle(releases)).replaceAll("<", "\\u003c");
-        html = html.replace("</head>", () => `<script type="application/json" id="download-assets">${data}</script></head>`);
-      } catch (error) {
-        this.warn?.(`release notes not built in: ${error}`);
+    name: "openarc-language-pages",
+    configResolved(config) {
+      outDir = join(root, config.build.outDir);
+    },
+    buildStart() {
+      const problems = this.meta.watchMode ? [] : catalogProblems();
+      if (problems.length) {
+        const rest = problems.length > 40 ? `\n…and ${problems.length - 40} more` : "";
+        this.error(`the website's texts are incomplete (README.md, "Languages"):\n${problems.slice(0, 40).join("\n")}${rest}`);
       }
-      return notesPage ? withTopbar(html, releases) : html;
+    },
+    configureServer(server) {
+      server.middlewares.use((request, _response, next) => {
+        const language = request.url?.split("/")[1] as Language;
+        if (languages.includes(language)) request.url = request.url!.slice(language.length + 1);
+        next();
+      });
+    },
+    transformIndexHtml(html, { originalUrl, server }) {
+      if (!server) return html;
+      const [, first, ...rest] = (originalUrl ?? "/").split(/[?#]/)[0].split("/");
+      const isLanguage = languages.includes(first as Language);
+      const path = `/${(isLanguage ? rest : [first, ...rest]).join("/")}`.replace(/index\.html$/, "");
+      return renderPage(html, path, isLanguage ? (first as Language) : "en", readTranslations());
+    },
+    async writeBundle() {
+      if (this.meta.watchMode) return;
+      let releases: Release[] = [];
+      try {
+        releases = await readReleases();
+      } catch (error) {
+        this.warn(`release notes not built in: ${error}`);
+      }
+      const translations = readTranslations();
+      for (const path of paths) {
+        const template = await readFile(join(outDir, file(path)), "utf8");
+        for (const language of languages) {
+          const target = join(outDir, file(localPath(language, path)));
+          await mkdir(dirname(target), { recursive: true });
+          await writeFile(target, renderPage(template, path, language, translations, releases));
+        }
+      }
     },
   };
 }
 
 export default defineConfig({
-  plugins: [react(), releaseNotes()],
-  build: {
-    rollupOptions: {
-      input: {
-        main: page("./index.html"),
-        releases: page("./releases/index.html"),
-        download: page("./download/index.html"),
-      },
-    },
-  },
+  plugins: [react(), languagePages()],
+  build: { rollupOptions: { input: paths.map((path) => join(root, file(path))) } },
 });

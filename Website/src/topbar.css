@@ -1,3 +1,5 @@
+@import "./i18n/language.css";
+
 .topbar {
   position: relative;
   display: flex;
@@ -15,7 +17,7 @@
 
 .topbar-links {
   position: absolute;
-  right: 32px;
+  inset-inline-end: 32px;
   display: flex;
   gap: 22px;
   font: 700 12px/1 var(--mono);
@@ -42,29 +44,47 @@
   border-radius: 4px;
 }
 
-@media (max-width: 820px) {
+.topbar .language-button {
+  position: absolute;
+  inset-inline-start: 20px;
+}
+
+/* One row while everything fits beside the logo; the links take a second one after that. */
+@media (max-width: 1100px) {
   .topbar {
-    justify-content: space-between;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    column-gap: 18px;
     padding-top: 19px;
   }
 
+  .topbar .language-button {
+    position: static;
+    margin-inline-start: auto;
+  }
+
+  .topbar-links {
+    position: static;
+  }
+}
+
+@media (max-width: 820px) {
   .topbar .logo-mark {
     width: 44px;
     height: 25px;
   }
 
-  .topbar-links {
-    position: static;
-    gap: 18px;
+  /* A page about as wide as a phone has room for the globe alone. */
+  .topbar .language-button span {
+    display: none;
   }
 }
 
-@media (max-width: 379px) {
-  .topbar {
-    flex-direction: column;
-  }
-
+@media (max-width: 560px) {
   .topbar-links {
-    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 12px;
+    width: 100%;
   }
 }

@@ -1,6 +1,10 @@
 /** The release notes page (`/releases`): every published version, newest first. The same function renders the list
  * into the page at build time and again in the browser from the live API, so a release published after the deploy
- * shows without one. */
+ * shows without one. The notes are in English; what surrounds them is in the page's language. */
+
+import { createSite, formatDate, type Site } from "../i18n/site";
+
+const english = createSite("en", "/releases/", {});
 
 export type ReleaseChannel = "stable" | "beta";
 
@@ -46,19 +50,6 @@ export function versionOf(release: Pick<Release, "tagName" | "name">): { version
   return { version: release.tagName.replace(/^v/, ""), build: null };
 }
 
-const dateFormatter = new Intl.DateTimeFormat("en-US", {
-  month: "long",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
-export function formatDate(value: string | null): string | null {
-  if (!value) return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : dateFormatter.format(date);
-}
-
 function escapeHTML(text: string): string {
   return text.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
 }
@@ -81,7 +72,7 @@ export function renderInline(text: string): string {
 }
 
 /** Release notes are Markdown with headings, `-` lists, paragraphs and inline marks; nothing else is rendered. */
-export function renderNotes(notes: string): string {
+export function renderNotes(notes: string, { t }: Site = english): string {
   type Block = { kind: "heading" | "list" | "paragraph"; lines: string[] };
   const blocks: Block[] = [];
   for (const rawLine of notes.replace(/\r\n?/g, "\n").split("\n")) {
@@ -111,7 +102,7 @@ export function renderNotes(notes: string): string {
       return `<p>${renderInline(block.lines.join(" "))}</p>`;
     })
     .join("");
-  return html || "<p>Fixes and improvements.</p>";
+  return html || `<p>${escapeHTML(t("Fixes and improvements."))}</p>`;
 }
 
 function newestFirst(releases: Release[]): Release[] {
@@ -134,26 +125,30 @@ export function releaseAnchors(releases: Release[]): Map<number, string> {
 
 /** Published releases newest first, each under its version's anchor (`#0.5.11`, the newest build of that version)
  * and its build's (`#0.5.11-28`). */
-export function renderReleases(releases: Release[]): string {
+export function renderReleases(releases: Release[], site: Site = english): string {
+  const { language, t } = site;
   const anchors = releaseAnchors(releases);
   return newestFirst(releases)
     .map((release) => {
       const { version, build } = versionOf(release);
       const buildId = build ? `${version}-${build}` : null;
       const id = anchors.get(release.id) ?? version;
-      const date = formatDate(release.publishedAt);
+      const date = formatDate(language, release.publishedAt, "long");
       const isBeta = release.channel === "beta";
       const badges = [
-        `<span class="badge ${isBeta ? "badge-beta" : "badge-stable"}">${isBeta ? "Beta" : "Stable"}</span>`,
-        release.isLatestStable ? `<span class="badge badge-latest">Latest</span>` : "",
+        `<span class="badge ${isBeta ? "badge-beta" : "badge-stable"}">${escapeHTML(isBeta ? t("Beta") : t("Stable"))}</span>`,
+        release.isLatestStable ? `<span class="badge badge-latest">${escapeHTML(t("Latest"))}</span>` : "",
       ].join("");
       return `<article class="release" id="${escapeHTML(id)}" aria-labelledby="${escapeHTML(id)}-title">${
         buildId && buildId !== id ? `<span class="build-anchor" id="${escapeHTML(buildId)}"></span>` : ""
       }<header class="release-meta">${date ? `<time datetime="${escapeHTML(release.publishedAt ?? "")}">${date}</time>` : ""}<h2 id="${escapeHTML(
         id,
       )}-title"><a class="version-link" href="#${escapeHTML(id)}">${escapeHTML(version)}</a></h2><p class="release-build">${
-        build ? `Build ${escapeHTML(build)}` : ""
-      }</p><div class="badges">${badges}</div></header><div class="release-notes">${renderNotes(release.notes)}</div></article>`;
+        build ? escapeHTML(t("Build {number}", { number: build })) : ""
+      }</p><div class="badges">${badges}</div></header><div class="release-notes"${release.notes.trim() ? ' lang="en" dir="ltr"' : ""}>${renderNotes(
+        release.notes,
+        site,
+      )}</div></article>`;
     })
     .join("");
 }

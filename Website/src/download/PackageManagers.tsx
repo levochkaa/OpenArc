@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useInBrowser, useSite } from "../i18n/site";
 
 /** Commands match docs/releasing.md, "Package managers", which says how each one is published. */
 export const packageManagers = [
@@ -10,32 +11,33 @@ export const packageManagers = [
 
 /** One command at a time, so the page stays on one screen. */
 export function PackageManagers() {
-  const [shown, setShown] = useState(() =>
-    /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) ? 1 : 0,
-  );
+  const { t } = useSite();
+  const onLinux = useInBrowser() && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+  const [chosen, setChosen] = useState<number | null>(null);
+  const shown = chosen ?? (onLinux ? 1 : 0);
   const [result, setResult] = useState("");
   const { command } = packageManagers[shown];
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(command);
-      setResult("Copied");
+      setResult(t("Copied"));
     } catch {
-      setResult("Select and copy");
+      setResult(t("Select and copy"));
     }
   }
 
   return (
     <section className="packages" aria-labelledby="packages-title">
-      <h2 id="packages-title">Or install from a terminal</h2>
-      <div className="packages-names" role="group" aria-label="Package manager">
+      <h2 id="packages-title">{t("Or install from a terminal")}</h2>
+      <div className="packages-names" role="group" aria-label={t("Package manager")}>
         {packageManagers.map((manager, index) => (
           <button
             aria-pressed={index === shown}
             key={manager.name}
             type="button"
             onClick={() => {
-              setShown(index);
+              setChosen(index);
               setResult("");
             }}
           >
@@ -44,9 +46,9 @@ export function PackageManagers() {
         ))}
       </div>
       <div className="packages-command">
-        <code>{command}</code>
+        <code dir="ltr">{command}</code>
         <button type="button" onClick={copy}>
-          <span aria-live="polite">{result || "Copy"}</span>
+          <span aria-live="polite">{result || t("Copy")}</span>
         </button>
       </div>
     </section>

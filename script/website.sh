@@ -14,7 +14,7 @@ Usage: script/website.sh ACTION [--repo OWNER/REPO]
 
 Actions:
   build      Build Website/dist with the releases of --repo (default levochkaa/OpenArc) built into /releases/.
-  releases   Build, then upload /releases/ and its assets to OPENARC_WEBSITE_HOST (user@host) with
+  releases   Build, then upload /releases/ in every language and its assets to OPENARC_WEBSITE_HOST (user@host) with
              OPENARC_WEBSITE_SSH_KEY, into /var/www/openarc.su. The rest of the site stays as it is.
 EOF
 }
@@ -81,12 +81,16 @@ upload_releases() {
   local ssh_args=(-o BatchMode=yes)
   [[ -n "$key" ]] && ssh_args+=(-i "$key")
   # Only local build outputs. The installer URL also includes /assets/.
-  local asset files=(fonts releases/index.html)
+  local asset files=(fonts)
+  while IFS= read -r asset; do
+    files+=("$asset")
+  done < <(cd "$WEBSITE_DIR/dist" && find . -path '*/releases/index.html' | cut -c3- | sort)
+  # Every language's page loads the same assets.
   while IFS= read -r asset; do
     files+=("$asset")
   done < <(grep -Eo '"/assets/[[:alnum:]_.-]+' "$WEBSITE_DIR/dist/releases/index.html" | cut -c3- | sort -u)
-  (cd "$WEBSITE_DIR/dist" && COPYFILE_DISABLE=1 tar --no-xattrs -cf - "${files[@]}") |
-    ssh "${ssh_args[@]}" "$host" 'tar -xf - --no-same-owner -C /var/www/openarc.su'
+  (cd "$WEBSITE_DIR/dist" && COPYFILE_DISABLE=1 tar --no-xattrs -czf - "${files[@]}") |
+    ssh "${ssh_args[@]}" "$host" 'tar -xzf - --no-same-owner -C /var/www/openarc.su'
   printf 'Uploaded https://openarcbrowser.app/releases/ (%s files)\n' "${#files[@]}"
 }
 

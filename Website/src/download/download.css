@@ -50,6 +50,8 @@
 }
 
 .download-ticket {
+  /* The tear between a name and its files side by side, from the left edge. */
+  --tear-x: var(--tear);
   color: var(--blue);
   background: var(--cream-light);
   border-radius: 14px;
@@ -148,17 +150,23 @@
 /* Android's ticket is as wide as the others together, torn from top to bottom. */
 .download-android {
   --stub: 285px;
+  --stub-x: var(--stub);
   display: grid;
   grid-template-columns: var(--stub) minmax(0, 1fr);
   width: 100%;
   max-width: 1188px;
   margin-top: 16px;
   -webkit-mask:
-    radial-gradient(circle at var(--stub) 0, transparent 9px, #000 9.5px) top / 100% 51% no-repeat,
-    radial-gradient(circle at var(--stub) 100%, transparent 9px, #000 9.5px) bottom / 100% 51% no-repeat;
+    radial-gradient(circle at var(--stub-x) 0, transparent 9px, #000 9.5px) top / 100% 51% no-repeat,
+    radial-gradient(circle at var(--stub-x) 100%, transparent 9px, #000 9.5px) bottom / 100% 51% no-repeat;
   mask:
-    radial-gradient(circle at var(--stub) 0, transparent 9px, #000 9.5px) top / 100% 51% no-repeat,
-    radial-gradient(circle at var(--stub) 100%, transparent 9px, #000 9.5px) bottom / 100% 51% no-repeat;
+    radial-gradient(circle at var(--stub-x) 0, transparent 9px, #000 9.5px) top / 100% 51% no-repeat,
+    radial-gradient(circle at var(--stub-x) 100%, transparent 9px, #000 9.5px) bottom / 100% 51% no-repeat;
+}
+
+[dir="rtl"] .download-ticket {
+  --tear-x: calc(100% - var(--tear));
+  --stub-x: calc(100% - var(--stub));
 }
 
 /* First on an Android device, under the lead. */
@@ -196,8 +204,8 @@
   display: grid;
   grid-template-columns: minmax(0, 253px);
   margin: 16px 0;
-  padding: 0 24px 0 20px;
-  border-left: 2px dashed rgb(49 57 251 / 35%);
+  padding-inline: 20px 24px;
+  border-inline-start: 2px dashed rgb(49 57 251 / 35%);
 }
 
 /* The same app from a package manager: names as keycaps, one command under them. */
@@ -255,7 +263,8 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 8px 8px 20px;
+  padding-block: 8px;
+  padding-inline: 20px 8px;
   border-radius: 14px;
   background: #1b1d3a;
 }
@@ -334,11 +343,11 @@
     display: grid;
     grid-template-columns: var(--tear) minmax(0, 1fr);
     -webkit-mask:
-      radial-gradient(circle at var(--tear) 0, transparent 7px, #000 7.5px) top / 100% 51% no-repeat,
-      radial-gradient(circle at var(--tear) 100%, transparent 7px, #000 7.5px) bottom / 100% 51% no-repeat;
+      radial-gradient(circle at var(--tear-x) 0, transparent 7px, #000 7.5px) top / 100% 51% no-repeat,
+      radial-gradient(circle at var(--tear-x) 100%, transparent 7px, #000 7.5px) bottom / 100% 51% no-repeat;
     mask:
-      radial-gradient(circle at var(--tear) 0, transparent 7px, #000 7.5px) top / 100% 51% no-repeat,
-      radial-gradient(circle at var(--tear) 100%, transparent 7px, #000 7.5px) bottom / 100% 51% no-repeat;
+      radial-gradient(circle at var(--tear-x) 0, transparent 7px, #000 7.5px) top / 100% 51% no-repeat,
+      radial-gradient(circle at var(--tear-x) 100%, transparent 7px, #000 7.5px) bottom / 100% 51% no-repeat;
   }
 
   .download-android {
@@ -363,7 +372,8 @@
 
   .download-stub {
     height: auto;
-    padding: 10px 8px 10px 14px;
+    padding-block: 10px;
+    padding-inline: 14px 8px;
   }
 
   .download-android .download-stub {
@@ -374,7 +384,7 @@
     margin: 0 14px;
     padding: 14px 0;
     border-top: 2px dashed rgb(49 57 251 / 35%);
-    border-left: 0;
+    border-inline-start: 0;
   }
 
   .download-stub h2 {
@@ -389,7 +399,7 @@
     padding: 0 12px;
     align-content: center;
     border-top: 0;
-    border-left: 2px dashed rgb(49 57 251 / 35%);
+    border-inline-start: 2px dashed rgb(49 57 251 / 35%);
   }
 
   .download-ticket a {
@@ -410,7 +420,7 @@
   }
 
   .packages-command {
-    padding-left: 14px;
+    padding-inline-start: 14px;
   }
 
   .packages-command code {

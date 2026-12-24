@@ -1,0 +1,239 @@
+/* The language list, and what the letters of each language need. For every page, the plain text ones included. */
+
+.language-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+
+.topbar .language-button {
+  font: 700 12px/1 var(--mono);
+  letter-spacing: 0.4px;
+}
+
+.language-button svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+
+.language-button:hover span {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.language-button:hover svg {
+  stroke-width: 2.2;
+}
+
+.language-button:focus-visible,
+.language-list a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+/* A sheet of cream paper over the page. Without popovers in the browser it is a list where it stands. */
+.language-list {
+  width: min(920px, 100vw - 32px);
+  max-height: min(640px, 100dvh - 32px);
+  padding: 16px;
+  border: 2px solid #3139fb;
+  border-radius: 14px;
+  font: 700 15px/1.3 "Inter", system-ui, sans-serif;
+  letter-spacing: 0;
+  text-align: start;
+  text-transform: none;
+  color: #3139fb;
+  background: #fffcec;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.language-list::backdrop {
+  background: rgb(27 29 58 / 45%);
+}
+
+.language-list ul {
+  columns: 200px;
+  column-gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.language-list li {
+  line-height: inherit;
+  color: inherit;
+  break-inside: avoid;
+}
+
+.language-list a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 12px;
+  border-radius: 9px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.language-list a:hover {
+  background: #f3efd6;
+}
+
+.language-list a[aria-current] {
+  color: #fffcec;
+  background: #3139fb;
+}
+
+/* The height leaves half a row showing: there is more below. */
+@media (max-width: 560px) {
+  .language-list {
+    max-height: min(604px, 100dvh - 32px);
+    padding: 8px;
+    font-size: 14px;
+  }
+
+  .language-list ul {
+    columns: 2;
+    column-gap: 4px;
+  }
+
+  .language-list a {
+    padding: 4px 8px;
+  }
+}
+
+/* English headlines sit tighter than their size. Accents, tails and longer words of the other languages need the room,
+   and a word longer than the line breaks before it leaves the screen. */
+:root:not(:lang(en)) :is(h1, h2, h3, .facts p, .ticket strong) {
+  line-height: 1.08;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+/* A hyphen only in the longest words, such as a German compound. */
+@supports (hyphenate-limit-chars: 14 6 6) {
+  :root:not(:lang(en)) :is(h1, h2, h3, .facts p, .footer-links a) {
+    hyphens: auto;
+    hyphenate-limit-chars: 14 6 6;
+  }
+}
+
+:root:not(:lang(en)) :is(.hero-byline, .ticket span span, .text-action, .button) {
+  line-height: 1.4;
+}
+
+/* Tracking breaks the joints of Arabic and the bars over Indic words, and squeezes square letters together. Space Mono
+   has none of these scripts, and what a browser picks for it is a typewriter's face: thin Arabic, Hebrew and Thai. */
+:root:is(:lang(ar), :lang(ur), :lang(he), :lang(hi), :lang(mr), :lang(bn), :lang(pa), :lang(gu), :lang(or), :lang(ta), :lang(te), :lang(kn), :lang(ml), :lang(th), :lang(ja), :lang(ko), :lang(zh)) {
+  --mono: "Space Mono", "Inter", system-ui, sans-serif;
+}
+
+:root:is(:lang(ar), :lang(ur)) {
+  --mono: "Space Mono", "Geeza Pro", "Segoe UI", "Noto Sans Arabic", system-ui, sans-serif;
+}
+
+:root:lang(he) {
+  --mono: "Space Mono", "Arial Hebrew", "Segoe UI", "Noto Sans Hebrew", system-ui, sans-serif;
+  --body: "Inter", "Arial Hebrew", "Segoe UI", "Noto Sans Hebrew", system-ui, sans-serif;
+  --display: ui-rounded, "SF Pro Rounded", "Nunito", "Arial Hebrew", "Segoe UI", "Noto Sans Hebrew", system-ui, sans-serif;
+}
+
+/* Beside Inter a Mac draws the letters of "agent" apart, with a dotted circle; its system face joins them. */
+:root:lang(ml) {
+  --mono: system-ui, "Nirmala UI", "Noto Sans Malayalam", sans-serif;
+  --body: var(--mono);
+  --display: var(--mono);
+}
+
+/* The plain text pages have no faces of their own to replace. */
+:root:is(:lang(he), :lang(ml)) {
+  font-family: var(--body);
+}
+
+:root:lang(th) {
+  --mono: "Space Mono", "Thonburi", "Leelawadee UI", "Noto Sans Thai", system-ui, sans-serif;
+}
+
+:root:is(:lang(ar), :lang(ur), :lang(he), :lang(hi), :lang(mr), :lang(bn), :lang(pa), :lang(gu), :lang(or), :lang(ta), :lang(te), :lang(kn), :lang(ml), :lang(th), :lang(ja), :lang(ko), :lang(zh)) :not(:lang(en) *) {
+  letter-spacing: 0;
+}
+
+/* Capitals fill a small label; these letters are as small as lowercase in the same size. */
+:root:is(:lang(ar), :lang(ur), :lang(he), :lang(hi), :lang(mr), :lang(bn), :lang(pa), :lang(gu), :lang(or), :lang(ta), :lang(te), :lang(kn), :lang(ml), :lang(th)) :is(.topbar-links, .topbar .language-button, .hero-byline, .facts figcaption, .footer-row, .download-page footer) {
+  font-size: 13.5px;
+}
+
+/* Letters with marks above and below. */
+:root:is(:lang(ar), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(pa), :lang(gu), :lang(or), :lang(ta), :lang(te), :lang(kn), :lang(ml), :lang(th)) :is(h1, h2, h3, .facts p, .ticket strong) {
+  line-height: 1.35;
+}
+
+:root:is(:lang(te), :lang(kn)) :is(h1, h2, h3, .facts p) {
+  line-height: 1.5;
+}
+
+:root:is(:lang(ja), :lang(ko), :lang(zh)) :is(h1, h2, h3, .facts p, .ticket strong) {
+  line-height: 1.2;
+}
+
+/* Korean breaks lines between words, Japanese between phrases where the browser knows them, Chinese headlines after
+   their punctuation. */
+:root:lang(ko) {
+  word-break: keep-all;
+}
+
+:root:lang(ja) :is(h1, h2, h3, .facts p) {
+  word-break: auto-phrase;
+}
+
+:root:lang(zh) :is(h1, h2, h3, .facts p) {
+  word-break: keep-all;
+}
+
+@media (max-width: 560px) {
+  :root:not(:lang(en)) .hero-copy h1 {
+    padding: 0 8px;
+  }
+
+  :root:is(:lang(ja), :lang(ko), :lang(zh)) .hero-copy h1 {
+    font-size: 36px;
+  }
+
+  :root:is(:lang(ja), :lang(ko), :lang(zh)) .feature h2 {
+    padding: 0;
+    font-size: 32px;
+  }
+
+  :root:not(:lang(en)) .facts p {
+    font-size: 22px;
+    letter-spacing: -0.6px;
+  }
+}
+
+/* Four longer words in one row on a phone. */
+@media (max-width: 430px) {
+  :root:not(:lang(en)) .topbar .topbar-links {
+    column-gap: 8px;
+    font-size: 11.5px;
+    letter-spacing: 0;
+  }
+
+  :root:is(:lang(ml), :lang(ta)) h1 {
+    font-size: 34px;
+  }
+}
