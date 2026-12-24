@@ -58,4 +58,6 @@ wayland-headless-display.patch linux
 # Use the shell's active page for chrome.action.openPopup() and brand the install confirmation.
 extension-action-popup.patch mac
 extension-install-title.patch
+# The dialog after an install has no window to show over there.
+extension-post-install.patch linux win
 extension-side-panel.patch

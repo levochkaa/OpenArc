@@ -5,7 +5,7 @@
 #     Sources/Shared (openarc/shared)
 #   - copies the hooks headers to chrome/browser (openarc_engine_hooks.h, openarc_permission_hooks.h) and
 #     components (openarc_password_hooks.h, openarc_autofill_hooks.h)
-#   - OpenArc's branding (the framework is "OpenArc Framework", its helpers "OpenArc Helper (…)")
+#   - OpenArc's branding (the framework is "OpenArc Framework", its helpers "OpenArc Helper (…)") and app icon
 #   - every file of Chromium/chromium_src (OPENARC_OVERRIDES_DIR overrides it: chromium_watch.py's merged set), full
 #     copies of Chromium files with OpenArc's changes; one dropped since the last run gets its upstream file back
 #   - OpenArc's changes to Chrome's own code (patches/series); a patch already in is left alone, and a changed one
@@ -46,6 +46,8 @@ apply_desktop_files() {
   copy_if_changed "$HERE/hooks/openarc_autofill_hooks.h" \
     "$SRC/components/autofill/core/browser/openarc_autofill_hooks.h"
   copy_if_changed "$HERE/branding/BRANDING" "$SRC/chrome/app/theme/chromium/BRANDING"
+  # Windows lists the browser under its engine's program: chrome.exe takes the app's icon.
+  copy_if_changed "$ROOT/Desktop/openarc-desktop/windows/openarc.ico" "$SRC/chrome/app/theme/chromium/win/chromium.ico"
 }
 
 # What the Android layer takes from the desktop one as it is.

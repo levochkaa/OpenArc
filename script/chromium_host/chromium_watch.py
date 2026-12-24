@@ -71,10 +71,11 @@ ENGINE_TARGETS = os.environ.get("OPENARC_ENGINE_TARGETS", "mac mac-x64 linux win
 # The branch whose committed engine the automation builds; another one only to try the automation itself.
 MAIN_REF = os.environ.get("OPENARC_AUTOMATION_REF", "main")
 # The files of the repository the host needs: the engine (Chromium/), its build tools, and the headers
-# Chromium/engine/apply.sh copies into the tree. script/chrome_engine.sh pushes the same set.
+# and icon Chromium/engine/apply.sh copies into the tree. script/chrome_engine.sh pushes the same set.
 REPO_PATHS = (
     "Chromium",
     "script/chromium_host",
+    "Desktop/openarc-desktop/windows/openarc.ico",
     "Sources/Browser/ChromeEngine/BrowserChromeEngine.h",
     "Sources/Shared/BrowserFairPlayBridgeScript.h",
     "Sources/Shared/BrowserFormObserverScript.h",
@@ -921,7 +922,7 @@ def main_fingerprint(checkout: Path) -> dict:
 
 
 def sync_main(checkout: Path, dry_run: bool) -> bool:
-    """Pushes main's engine (Chromium/), build tools and the headers apply.sh copies (committed files only) to the
+    """Pushes main's engine (Chromium/), build tools and what apply.sh copies (committed files only) to the
     host's openarc/main/repo, at their repository paths."""
     state = read_json(mac_state_file(), {})
     try:

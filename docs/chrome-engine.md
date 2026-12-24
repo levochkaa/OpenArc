@@ -311,6 +311,10 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
   - `no-page-discards.patch`, `extension-tabs-placeholder.patch`, `translate-bubble.patch`, `download-bubble.patch`,
     `zoom-bubble.patch`, `content-blocking.patch`, `devtools-undocked.patch`, `page-bridge.patch`,
     `autofill-off.patch`, `cast-dialog.patch`: see above.
+  - `extension-post-install.patch` (Windows and Linux): Chrome opens no dialog after an extension is installed. It
+    stood over the hidden window, off the screen and modal, so OpenArc's window took no clicks and could not close.
+  - No patch, a file: `apply.sh` puts OpenArc's Windows icon (`Desktop/openarc-desktop/windows/openarc.ico`) in place of
+    `chromium.ico`, so Task Manager lists the engine's `chrome.exe` with it. `push_tools` sends it to the build host.
   - `manifest-v2-extensions.patch`: Manifest V2 extensions, the full uBlock Origin among them, install and stay on, and
     `openarc://extensions` does not call them unsupported. Chromium turns every one off, unpacked ones included; one it
     turned off in an earlier version comes back on at the next launch. The Chrome Web Store no longer serves them, so

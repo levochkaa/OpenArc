@@ -1,0 +1,17 @@
+diff --git a/chrome/browser/ui/extensions/extension_install_ui_desktop.cc b/chrome/browser/ui/extensions/extension_install_ui_desktop.cc
+--- a/chrome/browser/ui/extensions/extension_install_ui_desktop.cc
++++ b/chrome/browser/ui/extensions/extension_install_ui_desktop.cc
+@@ -121,6 +121,13 @@
+     return;
+   }
+ 
++  // OpenArc: on Windows and Linux the pages' Browser has a window that never
++  // shows. Chrome's dialog after an install came up over it, off the screen
++  // and modal: OpenArc's window took no clicks and could not be closed.
++  if (!extension->is_app()) {
++    return;
++  }
++
+   if (!profile()) {
+     // TODO(zelidrag): Figure out what exact conditions cause crash
+     // http://crbug.com/40293301 and write browser test to cover it.

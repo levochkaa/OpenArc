@@ -61,7 +61,7 @@ resolve_version() {
 # repository paths so apply.sh runs unchanged. chromium_watch.py's sync pushes the same set from main.
 push_tools() {
   local repo="$REMOTE_ROOT/openarc/repo"
-  remote "mkdir -p \"$(remote_path_expr "$repo")/script\" \"$(remote_path_expr "$repo")/Sources/Browser/ChromeEngine\" \"$(remote_path_expr "$repo")/Sources/Shared\""
+  remote "mkdir -p \"$(remote_path_expr "$repo")/script\" \"$(remote_path_expr "$repo")/Sources/Browser/ChromeEngine\" \"$(remote_path_expr "$repo")/Sources/Shared\" \"$(remote_path_expr "$repo")/Desktop/openarc-desktop/windows\""
   rsync -a --delete --exclude .gitkeep --exclude .DS_Store "$ROOT_DIR/Chromium/" "$REMOTE_HOST:$repo/Chromium/"
   rsync -a --delete "$ROOT_DIR/script/chromium_host/" "$REMOTE_HOST:$repo/script/chromium_host/"
   rsync -a "$ROOT_DIR/Sources/Browser/ChromeEngine/BrowserChromeEngine.h" "$REMOTE_HOST:$repo/Sources/Browser/ChromeEngine/"
@@ -70,6 +70,8 @@ push_tools() {
     "$ROOT_DIR/Sources/Shared/BrowserProtectedMediaObserverScript.h" \
     "$ROOT_DIR/Sources/Shared/BrowserProtectedVideoBridgeScript.h" \
     "$REMOTE_HOST:$repo/Sources/Shared/"
+  # The app's icon, which chrome.exe takes (Chromium/engine/apply.sh).
+  rsync -a "$ROOT_DIR/Desktop/openarc-desktop/windows/openarc.ico" "$REMOTE_HOST:$repo/Desktop/openarc-desktop/windows/"
   echo "Pushed Chromium/, script/chromium_host and the engine's headers to $REMOTE_HOST:$repo"
 }
 
