@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "ക്രമീകരണങ്ങൾ ബാധകമായ പ്രൊഫൈൽ";
 "browser.settings.profile_settings.detail" = "ഓരോ പ്രൊഫൈലിനും അതിൻ്റേതായ തിരയൽ എഞ്ചിനും പുതിയ ഡോക്യുമെൻ്റുകൾക്കുള്ള ആപ്പും ഡൗൺലോഡ് ഫോൾഡറും ഉണ്ട്.";
 "browser.settings.search" = "തിരയൽ";
+"browser.search.clear" = "തിരയൽ മായ്ക്കുക";
 "browser.settings.search.empty" = "ക്രമീകരണങ്ങളൊന്നും കണ്ടെത്തിയില്ല";
 "browser.settings.startup" = "തുടക്കവും അടയ്ക്കലും";
 "browser.settings.open_at_login" = "ലോഗിൻ ചെയ്യുമ്പോൾ തുറക്കുക";

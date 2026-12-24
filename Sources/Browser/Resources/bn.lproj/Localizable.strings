@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "যে প্রোফাইলের সেটিংস";
 "browser.settings.profile_settings.detail" = "প্রতিটি প্রোফাইলের নিজস্ব সার্চ ইঞ্জিন, নতুন ডকুমেন্ট অ্যাপ এবং ডাউনলোড ফোল্ডার রয়েছে।";
 "browser.settings.search" = "অনুসন্ধান";
+"browser.search.clear" = "অনুসন্ধান মুছুন";
 "browser.settings.search.empty" = "কোনও সেটিং পাওয়া যায়নি";
 "browser.settings.startup" = "চালু ও বন্ধ করা";
 "browser.settings.open_at_login" = "লগ-ইনের সময় খুলুন";

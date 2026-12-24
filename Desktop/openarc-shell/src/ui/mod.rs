@@ -44,6 +44,7 @@ pub mod plugin_view;
 pub(crate) mod popup_menu;
 #[cfg(target_os = "linux")]
 pub(crate) mod sandbox_notice;
+pub(crate) mod search_clear;
 pub mod settings;
 pub(crate) mod shortcut_overrides;
 pub(crate) mod shortcut_text;

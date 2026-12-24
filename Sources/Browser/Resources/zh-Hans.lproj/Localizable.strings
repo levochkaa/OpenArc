@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "设置对象";
 "browser.settings.profile_settings.detail" = "每个配置文件都有自己的搜索引擎、新建文档应用和下载文件夹。";
 "browser.settings.search" = "搜索";
+"browser.search.clear" = "清除搜索";
 "browser.settings.search.empty" = "未找到设置";
 "browser.settings.startup" = "启动与退出";
 "browser.settings.open_at_login" = "登录时打开";

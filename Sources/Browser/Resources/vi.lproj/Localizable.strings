@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "Cài đặt cho";
 "browser.settings.profile_settings.detail" = "Mỗi hồ sơ có công cụ tìm kiếm, ứng dụng cho tài liệu mới và thư mục tải xuống riêng.";
 "browser.settings.search" = "Tìm kiếm";
+"browser.search.clear" = "Xóa tìm kiếm";
 "browser.settings.search.empty" = "Không tìm thấy cài đặt";
 "browser.settings.startup" = "Khởi động và thoát";
 "browser.settings.open_at_login" = "Mở khi đăng nhập";

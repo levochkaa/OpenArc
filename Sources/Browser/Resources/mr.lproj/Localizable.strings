@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "या प्रोफाइलची सेटिंग्ज";
 "browser.settings.profile_settings.detail" = "प्रत्येक प्रोफाइलचे स्वतःचे शोध इंजिन, नवीन दस्तऐवज ॲप आणि डाउनलोड फोल्डर असते.";
 "browser.settings.search" = "शोध";
+"browser.search.clear" = "शोध साफ करा";
 "browser.settings.search.empty" = "सेटिंग्ज सापडल्या नाहीत";
 "browser.settings.startup" = "सुरू करणे आणि बंद करणे";
 "browser.settings.open_at_login" = "लॉगइन करताना उघडा";

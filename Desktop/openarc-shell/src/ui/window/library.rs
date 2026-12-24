@@ -938,6 +938,8 @@ impl BrowserWindow {
                         ),
                 )
                 .children(self.library.search.clone().map(|search| {
+                    let empty = search.read(cx).text().is_empty();
+                    let clear = if empty { 0. } else { crate::ui::search_clear::SIDE + 4. };
                     let prompt = t("browser.library.search_format").replace("%@", &section.localized_title());
                     let width = crate::ui::settings::controls::text_width(&prompt, 14., FontWeight::MEDIUM, window);
                     let prompt = if width > px(search_width - 57.) { t("browser.settings.search") } else { prompt };
@@ -954,13 +956,24 @@ impl BrowserWindow {
                         .absolute()
                         .left(px(43.))
                         .top(px((SEARCH_HEIGHT - 18.) / 2.))
-                        .w(px((search_width - 43. - 10.).max(0.)))
+                        .w(px((search_width - 43. - 10. - clear).max(0.)))
                         .h(px(18.))
                         .text_size(px(14.))
                         .line_height(line(14.))
                         .font_weight(FontWeight::MEDIUM)
                         .child(search)
                     // SEARCH_FIELD_MARK
+                }))
+                .children(self.library.search.as_ref().and_then(|search| {
+                    let clear = crate::ui::search_clear::button(
+                        "browser.library.search-clear",
+                        search,
+                        theme.library_search_icon,
+                        theme.primary_text,
+                        cx,
+                    )?;
+                    let top = (SEARCH_HEIGHT - crate::ui::search_clear::SIDE) / 2.;
+                    Some(div().absolute().right(px(10.)).top(px(top)).child(clear))
                 })),
         );
         if let Some((label, filter_width)) = filter {

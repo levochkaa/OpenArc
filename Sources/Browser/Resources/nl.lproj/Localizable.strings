@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "Instellingen voor";
 "browser.settings.profile_settings.detail" = "Elk profiel heeft zijn eigen zoekmachine, app voor nieuwe documenten en downloadmap.";
 "browser.settings.search" = "Zoeken";
+"browser.search.clear" = "Wis zoekopdracht";
 "browser.settings.search.empty" = "Geen instellingen gevonden";
 "browser.settings.startup" = "Starten en stoppen";
 "browser.settings.open_at_login" = "Openen bij inloggen";

@@ -382,7 +382,14 @@ pub(super) fn render(
         .gap(px(2.5))
         .text_size(px(13.))
         .child(svg().path(magnifier.path).w(magnifier.size.width).h(magnifier.size.height).text_color(colors.secondary))
-        .child(div().flex_1().child(search));
+        .child(div().flex_1().min_w_0().child(search.clone()))
+        .children(crate::ui::search_clear::button(
+            "browser.settings.shortcuts.search-clear",
+            &search,
+            colors.secondary,
+            colors.label,
+            cx,
+        ));
     let header = div()
         .w_full()
         .flex()
@@ -435,6 +442,9 @@ pub(super) fn render(
             &focus,
             colors,
         ));
+    }
+    if rows.is_empty() {
+        rows.push(controls::note(t("browser.find_bar.not_found"), colors));
     }
     let mut sections = vec![header.into_any_element()];
     if let Some(message) = &view.shortcut_message {

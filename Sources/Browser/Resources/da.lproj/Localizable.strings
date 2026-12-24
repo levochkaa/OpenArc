@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "Indstillinger for";
 "browser.settings.profile_settings.detail" = "Hver profil har sin egen søgemaskine, app til nye dokumenter og downloadmappe.";
 "browser.settings.search" = "Søg";
+"browser.search.clear" = "Ryd søgning";
 "browser.settings.search.empty" = "Ingen indstillinger fundet";
 "browser.settings.startup" = "Start og afslutning";
 "browser.settings.open_at_login" = "Åbn ved login";

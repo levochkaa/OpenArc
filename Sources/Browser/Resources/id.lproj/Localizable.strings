@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "Pengaturan untuk";
 "browser.settings.profile_settings.detail" = "Setiap profil memiliki mesin pencari sendiri, aplikasi dokumen baru, dan folder unduhan.";
 "browser.settings.search" = "Pencarian";
+"browser.search.clear" = "Hapus Pencarian";
 "browser.settings.search.empty" = "Pengaturan Tidak Ditemukan";
 "browser.settings.startup" = "Memulai dan Keluar";
 "browser.settings.open_at_login" = "Buka saat Masuk";

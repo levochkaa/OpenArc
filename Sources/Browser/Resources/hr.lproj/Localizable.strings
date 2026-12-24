@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "Postavke za";
 "browser.settings.profile_settings.detail" = "Svaki profil ima vlastitu tražilicu, aplikaciju za nove dokumente i mapu za preuzimanje.";
 "browser.settings.search" = "Pretraživanje";
+"browser.search.clear" = "Obriši pretragu";
 "browser.settings.search.empty" = "Nema pronađenih postavki";
 "browser.settings.startup" = "Pokretanje i zatvaranje";
 "browser.settings.open_at_login" = "Otvori pri prijavi";

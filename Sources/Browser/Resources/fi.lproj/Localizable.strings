@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "Asetukset profiilille";
 "browser.settings.profile_settings.detail" = "Jokaisella profiililla on oma hakukone, uusien asiakirjojen sovellus ja latauskansio.";
 "browser.settings.search" = "Haku";
+"browser.search.clear" = "Tyhjennä haku";
 "browser.settings.search.empty" = "Asetuksia ei löytynyt";
 "browser.settings.startup" = "Käynnistys ja lopetus";
 "browser.settings.open_at_login" = "Avaa sisäänkirjautuessa";

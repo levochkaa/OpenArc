@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "Definições para";
 "browser.settings.profile_settings.detail" = "Cada perfil tem o seu próprio motor de pesquisa, aplicação para novos documentos e pasta de transferências.";
 "browser.settings.search" = "Pesquisa";
+"browser.search.clear" = "Limpar pesquisa";
 "browser.settings.search.empty" = "Nenhuma definição encontrada";
 "browser.settings.startup" = "Arranque e saída";
 "browser.settings.open_at_login" = "Abrir ao iniciar sessão";

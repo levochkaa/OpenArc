@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "ಸೆಟ್ಟಿಂಗ್‌ಗಳು ಇದಕ್ಕಾಗಿ";
 "browser.settings.profile_settings.detail" = "ಪ್ರತಿಯೊಂದು ಪ್ರೊಫೈಲ್ ತನ್ನದೇ ಆದ ಹುಡುಕಾಟ ಎಂಜಿನ್, ಹೊಸ ಡಾಕ್ಯುಮೆಂಟ್‌ಗಳ ಅಪ್ಲಿಕೇಶನ್ ಮತ್ತು ಡೌನ್‌ಲೋಡ್ ಫೋಲ್ಡರ್ ಅನ್ನು ಹೊಂದಿದೆ.";
 "browser.settings.search" = "ಹುಡುಕಾಟ";
+"browser.search.clear" = "ಹುಡುಕಾಟ ತೆರವುಗೊಳಿಸಿ";
 "browser.settings.search.empty" = "ಯಾವುದೇ ಸೆಟ್ಟಿಂಗ್ ಕಂಡುಬಂದಿಲ್ಲ";
 "browser.settings.startup" = "ಪ್ರಾರಂಭ ಮತ್ತು ಮುಚ್ಚುವಿಕೆ";
 "browser.settings.open_at_login" = "ಲಾಗಿನ್ ಆದಾಗ ತೆರೆಯಿರಿ";

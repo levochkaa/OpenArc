@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "ਇਸ ਪ੍ਰੋਫਾਈਲ ਦੀਆਂ ਸੈਟਿੰਗਾਂ";
 "browser.settings.profile_settings.detail" = "ਹਰੇਕ ਪ੍ਰੋਫਾਈਲ ਦਾ ਆਪਣਾ ਖੋਜ ਇੰਜਣ, ਨਵੇਂ ਦਸਤਾਵੇਜ਼ਾਂ ਲਈ ਐਪ ਅਤੇ ਡਾਊਨਲੋਡ ਫੋਲਡਰ ਹੁੰਦਾ ਹੈ।";
 "browser.settings.search" = "ਖੋਜ";
+"browser.search.clear" = "ਖੋਜ ਸਾਫ਼ ਕਰੋ";
 "browser.settings.search.empty" = "ਕੋਈ ਸੈਟਿੰਗ ਨਹੀਂ ਮਿਲੀ";
 "browser.settings.startup" = "ਸ਼ੁਰੂ ਅਤੇ ਬੰਦ ਕਰਨਾ";
 "browser.settings.open_at_login" = "ਲੌਗ ਇਨ ਵੇਲੇ ਖੋਲ੍ਹੋ";

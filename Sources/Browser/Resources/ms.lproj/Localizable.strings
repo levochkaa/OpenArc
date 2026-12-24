@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "Tetapan untuk";
 "browser.settings.profile_settings.detail" = "Setiap profil mempunyai enjin carian sendiri, apl dokumen baharu dan folder muat turun.";
 "browser.settings.search" = "Cari";
+"browser.search.clear" = "Kosongkan Carian";
 "browser.settings.search.empty" = "Tiada Tetapan Ditemui";
 "browser.settings.startup" = "Permulaan dan Berhenti";
 "browser.settings.open_at_login" = "Buka semasa Log Masuk";

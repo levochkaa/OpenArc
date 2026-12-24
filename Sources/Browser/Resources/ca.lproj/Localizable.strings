@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "Configuració per a";
 "browser.settings.profile_settings.detail" = "Cada perfil té el seu propi motor de cerca, aplicació per als documents nous i carpeta de baixades.";
 "browser.settings.search" = "Cerca";
+"browser.search.clear" = "Esborra la cerca";
 "browser.settings.search.empty" = "No s’ha trobat cap configuració";
 "browser.settings.startup" = "Inici i sortida";
 "browser.settings.open_at_login" = "Obre en iniciar la sessió";

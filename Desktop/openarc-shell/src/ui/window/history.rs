@@ -309,7 +309,14 @@ impl Render for HistoryView {
                             .gap(px(7.))
                             .text_size(px(14.))
                             .child(gpui::svg().path(magnifier.path).size(px(14.)).text_color(colors.secondary))
-                            .child(div().flex_1().min_w_0().overflow_hidden().child(self.input.clone())),
+                            .child(div().flex_1().min_w_0().overflow_hidden().child(self.input.clone()))
+                            .children(crate::ui::search_clear::button(
+                                "browser.history.search-clear",
+                                &self.input,
+                                colors.secondary,
+                                colors.label,
+                                cx,
+                            )),
                     )
                     .when(self.rows.is_empty() && self.loading.is_none(), |body| {
                         let key = if self.input.read(cx).text().is_empty() {

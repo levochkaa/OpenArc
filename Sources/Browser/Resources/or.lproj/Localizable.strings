@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "କାହା ପାଇଁ ସେଟିଂସମୂହ";
 "browser.settings.profile_settings.detail" = "ପ୍ରତ୍ୟେକ ପ୍ରୋଫାଇଲର ନିଜସ୍ୱ ସର୍ଚ୍ଚ ଇଞ୍ଜିନ୍, ନୂଆ ଡକ୍ୟୁମେଣ୍ଟ୍ ଆପ୍ ଏବଂ ଡାଉନଲୋଡ୍ ଫୋଲ୍ଡର ଅଛି।";
 "browser.settings.search" = "ସନ୍ଧାନ";
+"browser.search.clear" = "ସନ୍ଧାନ ଖାଲି କରନ୍ତୁ";
 "browser.settings.search.empty" = "କୌଣସି ସେଟିଂ ମିଳିଲା ନାହିଁ";
 "browser.settings.startup" = "ଆରମ୍ଭ ଏବଂ ବନ୍ଦ କରିବା";
 "browser.settings.open_at_login" = "ଲଗ୍ ଇନ୍ ସମୟରେ ଖୋଲନ୍ତୁ";

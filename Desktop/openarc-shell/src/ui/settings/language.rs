@@ -242,7 +242,14 @@ impl Render for Panel {
                     .h(search_icon.size.height)
                     .text_color(colors.secondary),
             )
-            .child(div().flex_1().min_w_0().text_size(px(13.)).child(self.field.clone()));
+            .child(div().flex_1().min_w_0().text_size(px(13.)).child(self.field.clone()))
+            .children(crate::ui::search_clear::button(
+                "browser.settings.language-filter-clear",
+                &self.field,
+                colors.secondary,
+                colors.label,
+                cx,
+            ));
         let mut list = div()
             .id("language-results")
             .flex_1()

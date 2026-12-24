@@ -537,6 +537,13 @@ impl ArchiveWindow {
                     .text_color(colors.secondary),
             )
             .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().child(self.search.clone()))
+            .children(crate::ui::search_clear::button(
+                "browser.archive.search-clear",
+                &self.search,
+                colors.secondary,
+                colors.label,
+                cx,
+            ))
     }
 
     fn table_view(&self, colors: &Colors, window: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {

@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "ตั้งค่าสำหรับ";
 "browser.settings.profile_settings.detail" = "แต่ละโปรไฟล์มีเครื่องมือค้นหา แอปสำหรับเอกสารใหม่ และโฟลเดอร์ดาวน์โหลดของตัวเอง";
 "browser.settings.search" = "การค้นหา";
+"browser.search.clear" = "ล้างการค้นหา";
 "browser.settings.search.empty" = "ไม่พบการตั้งค่า";
 "browser.settings.startup" = "การเริ่มต้นและการออก";
 "browser.settings.open_at_login" = "เปิดเมื่อเข้าสู่ระบบ";

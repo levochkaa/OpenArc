@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "Settings for";
 "browser.settings.profile_settings.detail" = "Each profile has its own search engine, new documents app, and download folder.";
 "browser.settings.search" = "Search";
+"browser.search.clear" = "Clear Search";
 "browser.settings.search.empty" = "No Settings Found";
 "browser.settings.startup" = "Startup and Quitting";
 "browser.settings.open_at_login" = "Open at Login";

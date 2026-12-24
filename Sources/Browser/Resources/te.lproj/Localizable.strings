@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "దీని కోసం సెట్టింగ్‌లు";
 "browser.settings.profile_settings.detail" = "ప్రతి ప్రొఫైల్‌కు దాని స్వంత శోధన ఇంజిన్, కొత్త డాక్యుమెంట్‌ల యాప్ మరియు డౌన్‌లోడ్ ఫోల్డర్ ఉంటాయి.";
 "browser.settings.search" = "శోధన";
+"browser.search.clear" = "శోధనను క్లియర్ చేయి";
 "browser.settings.search.empty" = "సెట్టింగ్‌లు ఏవీ కనుగొనబడలేదు";
 "browser.settings.startup" = "ప్రారంభం మరియు నిష్క్రమణ";
 "browser.settings.open_at_login" = "లాగిన్ అయినప్పుడు తెరువు";

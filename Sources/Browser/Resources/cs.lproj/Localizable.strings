@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "Nastavení pro";
 "browser.settings.profile_settings.detail" = "Každý profil má vlastní vyhledávač, aplikaci pro nové dokumenty a složku pro stahování.";
 "browser.settings.search" = "Vyhledávání";
+"browser.search.clear" = "Vymazat hledání";
 "browser.settings.search.empty" = "Žádná nastavení nenalezena";
 "browser.settings.startup" = "Spuštění a ukončení";
 "browser.settings.open_at_login" = "Otevřít při přihlášení";

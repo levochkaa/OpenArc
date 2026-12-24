@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "இதற்கான அமைப்புகள்";
 "browser.settings.profile_settings.detail" = "ஒவ்வொரு சுயவிவரத்திற்கும் சொந்தத் தேடுபொறி, புதிய ஆவணங்களுக்கான ஆப்ஸ், பதிவிறக்கக் கோப்புறை உண்டு.";
 "browser.settings.search" = "தேடல்";
+"browser.search.clear" = "தேடலை அழி";
 "browser.settings.search.empty" = "அமைப்புகள் எதுவும் கிடைக்கவில்லை";
 "browser.settings.startup" = "தொடக்கமும் வெளியேறுதலும்";
 "browser.settings.open_at_login" = "உள்நுழையும்போது திற";

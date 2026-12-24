@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "આના માટે સેટિંગ્સ";
 "browser.settings.profile_settings.detail" = "દરેક પ્રોફાઇલનું પોતાનું શોધ એન્જિન, નવા દસ્તાવેજો માટેની ઍપ અને ડાઉનલોડ ફોલ્ડર હોય છે.";
 "browser.settings.search" = "શોધ";
+"browser.search.clear" = "શોધ સાફ કરો";
 "browser.settings.search.empty" = "કોઈ સેટિંગ મળ્યું નથી";
 "browser.settings.startup" = "શરૂઆત અને બંધ કરવું";
 "browser.settings.open_at_login" = "લૉગ ઇન વખતે ખોલો";

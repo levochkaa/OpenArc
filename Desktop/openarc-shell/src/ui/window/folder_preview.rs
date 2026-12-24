@@ -671,7 +671,14 @@ impl Render for PreviewList {
                             .h(glass.size.height)
                             .text_color(theme.secondary_text),
                     )
-                    .child(div().flex_1().min_w_0().child(self.search.clone())),
+                    .child(div().flex_1().min_w_0().child(self.search.clone()))
+                    .children(crate::ui::search_clear::button(
+                        "browser.folder-preview.search-clear",
+                        &self.search,
+                        theme.secondary_text,
+                        theme.primary_text,
+                        cx,
+                    )),
             )
             .child(
                 div()

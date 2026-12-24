@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "Ustawienia dla";
 "browser.settings.profile_settings.detail" = "Każdy profil ma własną wyszukiwarkę, aplikację do nowych dokumentów i folder pobierania.";
 "browser.settings.search" = "Wyszukiwanie";
+"browser.search.clear" = "Wyczyść wyszukiwanie";
 "browser.settings.search.empty" = "Nie znaleziono ustawień";
 "browser.settings.startup" = "Uruchamianie i zamykanie";
 "browser.settings.open_at_login" = "Otwieraj podczas logowania";

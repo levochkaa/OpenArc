@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "Einstellungen für";
 "browser.settings.profile_settings.detail" = "Jedes Profil hat seine eigene Suchmaschine, App für neue Dokumente und seinen eigenen Download-Ordner.";
 "browser.settings.search" = "Suche";
+"browser.search.clear" = "Suche löschen";
 "browser.settings.search.empty" = "Keine Einstellungen gefunden";
 "browser.settings.startup" = "Starten und Beenden";
 "browser.settings.open_at_login" = "Bei der Anmeldung öffnen";

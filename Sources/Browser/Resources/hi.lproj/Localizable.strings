@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "इसके लिए सेटिंग्स";
 "browser.settings.profile_settings.detail" = "हर प्रोफ़ाइल का अपना सर्च इंजन, नए दस्तावेज़ों का ऐप और डाउनलोड फ़ोल्डर होता है।";
 "browser.settings.search" = "खोज";
+"browser.search.clear" = "खोज साफ़ करें";
 "browser.settings.search.empty" = "कोई सेटिंग नहीं मिली";
 "browser.settings.startup" = "शुरुआत और बंद करना";
 "browser.settings.open_at_login" = "लॉगइन पर खोलें";

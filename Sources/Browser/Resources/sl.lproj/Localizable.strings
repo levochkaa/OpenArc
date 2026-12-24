@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "Nastavitve za";
 "browser.settings.profile_settings.detail" = "Vsak profil ima svoj iskalnik, aplikacijo za nove dokumente in mapo za prenos.";
 "browser.settings.search" = "Iskanje";
+"browser.search.clear" = "Počisti iskanje";
 "browser.settings.search.empty" = "Ni najdenih nastavitev";
 "browser.settings.startup" = "Zagon in izhod";
 "browser.settings.open_at_login" = "Odpri ob prijavi";

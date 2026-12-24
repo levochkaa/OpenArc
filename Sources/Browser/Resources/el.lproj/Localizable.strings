@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "Ρυθμίσεις για";
 "browser.settings.profile_settings.detail" = "Κάθε προφίλ έχει τη δική του μηχανή αναζήτησης, εφαρμογή για νέα έγγραφα και φάκελο λήψεων.";
 "browser.settings.search" = "Αναζήτηση";
+"browser.search.clear" = "Απαλοιφή αναζήτησης";
 "browser.settings.search.empty" = "Δεν βρέθηκαν ρυθμίσεις";
 "browser.settings.startup" = "Εκκίνηση και τερματισμός";
 "browser.settings.open_at_login" = "Άνοιγμα κατά τη σύνδεση";

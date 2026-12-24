@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "إعدادات الملف الشخصي";
 "browser.settings.profile_settings.detail" = "لكل ملف شخصي محرك بحث وتطبيق للمستندات الجديدة ومجلد تنزيلات خاص به.";
 "browser.settings.search" = "بحث";
+"browser.search.clear" = "مسح البحث";
 "browser.settings.search.empty" = "لم يتم العثور على إعدادات";
 "browser.settings.startup" = "بدء التشغيل والإنهاء";
 "browser.settings.open_at_login" = "الفتح عند تسجيل الدخول";

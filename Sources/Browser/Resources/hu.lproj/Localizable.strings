@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "Beállítások a következőhöz:";
 "browser.settings.profile_settings.detail" = "Minden profilnak saját keresőmotorja, új dokumentumokhoz használt alkalmazása és letöltési mappája van.";
 "browser.settings.search" = "Keresés";
+"browser.search.clear" = "Keresés törlése";
 "browser.settings.search.empty" = "Nincs találat a beállítások között";
 "browser.settings.startup" = "Indítás és kilépés";
 "browser.settings.open_at_login" = "Megnyitás bejelentkezéskor";

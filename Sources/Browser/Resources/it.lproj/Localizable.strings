@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "Impostazioni per";
 "browser.settings.profile_settings.detail" = "Ogni profilo ha il proprio motore di ricerca, la propria app per i nuovi documenti e la propria cartella di download.";
 "browser.settings.search" = "Ricerca";
+"browser.search.clear" = "Cancella ricerca";
 "browser.settings.search.empty" = "Nessuna impostazione trovata";
 "browser.settings.startup" = "Avvio e uscita";
 "browser.settings.open_at_login" = "Apri al login";

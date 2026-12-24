@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "הגדרות עבור";
 "browser.settings.profile_settings.detail" = "לכל פרופיל יש מנוע חיפוש, אפליקציה למסמכים חדשים ותיקיית הורדות משלו.";
 "browser.settings.search" = "חיפוש";
+"browser.search.clear" = "ניקוי החיפוש";
 "browser.settings.search.empty" = "לא נמצאו הגדרות";
 "browser.settings.startup" = "הפעלה וסיום";
 "browser.settings.open_at_login" = "פתיחה בעת התחברות";

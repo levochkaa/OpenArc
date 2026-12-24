@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "設定對象";
 "browser.settings.profile_settings.detail" = "每個設定檔都有自己的搜尋引擎、新增文件的應用程式和下載資料夾。";
 "browser.settings.search" = "搜尋";
+"browser.search.clear" = "清除搜尋";
 "browser.settings.search.empty" = "找不到設定";
 "browser.settings.startup" = "啟動與結束";
 "browser.settings.open_at_login" = "登入時打開";

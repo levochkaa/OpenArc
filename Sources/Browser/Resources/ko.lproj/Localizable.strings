@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "설정 대상";
 "browser.settings.profile_settings.detail" = "각 프로필에는 자체 검색 엔진, 새 문서 앱 및 다운로드 폴더가 있습니다.";
 "browser.settings.search" = "검색";
+"browser.search.clear" = "검색 지우기";
 "browser.settings.search.empty" = "설정을 찾을 수 없음";
 "browser.settings.startup" = "시작 및 종료";
 "browser.settings.open_at_login" = "로그인 시 열기";

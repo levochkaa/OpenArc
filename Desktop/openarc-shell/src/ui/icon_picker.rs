@@ -436,7 +436,14 @@ impl Render for IconPicker {
                             .h(magnifier.size.height)
                             .text_color(gpui::hsla(0., 0., 1., 0.55)),
                     )
-                    .child(div().flex_1().child(self.search.clone()))
+                    .child(div().flex_1().min_w_0().child(self.search.clone()))
+                    .children(crate::ui::search_clear::button(
+                        "browser.icon-picker.search-clear",
+                        &self.search,
+                        gpui::hsla(0., 0., 1., 0.55),
+                        gpui::white(),
+                        cx,
+                    ))
                     .when(self.choosing_tone, |field| field.invisible()),
             );
             root = root.child(self.render_tone(cx));

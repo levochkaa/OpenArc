@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "Налаштування для";
 "browser.settings.profile_settings.detail" = "Кожен профіль має власну пошукову систему, програму для нових документів і папку для завантажень.";
 "browser.settings.search" = "Пошук";
+"browser.search.clear" = "Очистити пошук";
 "browser.settings.search.empty" = "Налаштувань не знайдено";
 "browser.settings.startup" = "Запуск і завершення";
 "browser.settings.open_at_login" = "Відкривати під час входу";

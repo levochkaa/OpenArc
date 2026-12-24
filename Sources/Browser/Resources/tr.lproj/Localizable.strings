@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "Şunun ayarları:";
 "browser.settings.profile_settings.detail" = "Her profilin kendi arama motoru, yeni belge uygulaması ve indirme klasörü vardır.";
 "browser.settings.search" = "Arama";
+"browser.search.clear" = "Aramayı Temizle";
 "browser.settings.search.empty" = "Ayar Bulunamadı";
 "browser.settings.startup" = "Başlatma ve Çıkış";
 "browser.settings.open_at_login" = "Oturum Açıldığında Aç";

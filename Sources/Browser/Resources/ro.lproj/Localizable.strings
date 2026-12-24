@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "Setări pentru";
 "browser.settings.profile_settings.detail" = "Fiecare profil are propriul motor de căutare, propria aplicație pentru documente noi și propriul dosar de descărcări.";
 "browser.settings.search" = "Căutare";
+"browser.search.clear" = "Șterge căutarea";
 "browser.settings.search.empty" = "Nu s-au găsit configurări";
 "browser.settings.startup" = "Pornire și închidere";
 "browser.settings.open_at_login" = "Deschide la autentificare";

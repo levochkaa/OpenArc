@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "ترتیبات برائے";
 "browser.settings.profile_settings.detail" = "ہر پروفائل کا اپنا سرچ انجن، نئی دستاویزات کی ایپ اور ڈاؤن لوڈ فولڈر ہوتا ہے۔";
 "browser.settings.search" = "تلاش";
+"browser.search.clear" = "تلاش صاف کریں";
 "browser.settings.search.empty" = "کوئی سیٹنگ نہیں ملی";
 "browser.settings.startup" = "آغاز اور بند کرنا";
 "browser.settings.open_at_login" = "لاگ اِن پر کھولیں";

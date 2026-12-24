@@ -393,7 +393,14 @@ impl SettingsWindow {
                     .h(magnifier.size.height)
                     .text_color(colors.secondary),
             )
-            .child(div().flex_1().min_w_0().child(field));
+            .child(div().flex_1().min_w_0().child(field.clone()))
+            .children(crate::ui::search_clear::button(
+                "browser.settings.search-clear",
+                &field,
+                colors.secondary,
+                colors.label,
+                cx,
+            ));
         let rows: Vec<AnyElement> = if query.is_empty() {
             let shown = self.shown_panes();
             let mut rows = Vec::new();
@@ -492,7 +499,12 @@ impl SettingsWindow {
             .when(selected, |row| row.bg(selection))
             .when(!selected, |row| row.hover(move |row| row.bg(hover)))
             .child(controls::badge(symbol, color, colors))
-            .child(div().flex_1().min_w_0().truncate().child(controls::text(title, 13., FontWeight::NORMAL, colors.label)))
+            .child(div().flex_1().min_w_0().truncate().child(controls::text(
+                title,
+                13.,
+                FontWeight::NORMAL,
+                colors.label,
+            )))
             .on_click(cx.listener(move |this, _, window, cx| this.show(pane, window, cx)))
             .into_any_element()
     }

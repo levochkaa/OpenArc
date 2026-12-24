@@ -744,6 +744,7 @@
 "browser.settings.profile_settings.profile" = "設定の対象";
 "browser.settings.profile_settings.detail" = "検索エンジン、新しいドキュメントのアプリ、ダウンロードフォルダーは、プロファイルごとに設定できます。";
 "browser.settings.search" = "検索";
+"browser.search.clear" = "検索を消去";
 "browser.settings.search.empty" = "設定が見つかりません";
 "browser.settings.startup" = "起動と終了";
 "browser.settings.open_at_login" = "ログイン時に開く";
