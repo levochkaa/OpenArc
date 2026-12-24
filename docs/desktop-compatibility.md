@@ -1509,21 +1509,21 @@ WebView2, WebKitGTK and Ladybird, whose pages still fill the holder as before.
 
 | System | Build | Result |
 | --- | --- | --- |
-| macOS 26.7.1 arm64, Chrome engine, background steps | `b4e3df244` with the lanes, Debug | 576 steps in 7.2 min, none failed, the 24 journeys among them; 10–12 min while other work loads the Mac |
-| Linux x86_64 under WSL2, Xvfb without a window manager | `61b2074fd` | stopped at step 225 after 8.2 min (median 1.2 s a step, 6.7 s on 17 December), 21 failed; 7 of 24 journeys |
+| macOS 26.7.1 arm64, Chrome engine, background steps | `1b967a351` with the lanes, Debug | 576 steps in 7.2 min, none failed, the 24 journeys among them; 10–12 min while other work loads the Mac |
+| Linux x86_64 under WSL2, Xvfb without a window manager | `ed51cf046` | stopped at step 225 after 8.2 min (median 1.2 s a step, 6.7 s on 17 December), 21 failed; 7 of 24 journeys |
 | Windows 11 x64 | none | not run |
 
 - The Mac run left out 132 steps: those for the real pointer or the active window, `sync` and `share`.
-- A later full run on the Mac, at `3a7f35173`: 576 steps in 8.1 min, one failed. The find bar read 2/2 because `ui fill`
+- A later full run on the Mac, at `8b758c0b3`: 576 steps in 8.1 min, one failed. The find bar read 2/2 because `ui fill`
   typed letter by letter into a field that searches on each change. It now enters a line at once, and the step passes.
 - `script/ui_journeys.py` and the smoke test now open their copy on a virtual display. With the main display watched
   every 30 ms, none of the copy's windows showed there: 24 of 24 journeys (44 s), 24 of 24 with the system's presses
   (137 s) and five smoke checks.
 - The Linux failures were `permission` and `password` commands refused, since the prompts are windows of their own
-  there (fixed in `8e82fb0ee`). The run stopped at `page-menu-capture-image`: the engine laid out on the host is older
+  there (fixed in `a68df23a3`). The run stopped at `page-menu-capture-image`: the engine laid out on the host is older
   than its fix, `a45068fe4`.
 - The Mac app was also built once with the prompts and the command bar in windows of their own and without the
-  system's window order, as on X11. With the fixes up to `3a7f35173`, 24 of 24 journeys passed there, and both prompts
+  system's window order, as on X11. With the fixes up to `8b758c0b3`, 24 of 24 journeys passed there, and both prompts
   took their answers. That stands in for neither system.
 - Not verified on Linux and Windows: the journeys and the prompts with these fixes, the steps after
   `page-menu-capture-image`, the journeys with the system's pointer (`person-j-…`), and every step on Windows.
