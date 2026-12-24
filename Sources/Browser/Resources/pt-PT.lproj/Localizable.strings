@@ -666,7 +666,7 @@
 "browser.updates.channel.stable" = "Estável";
 "browser.updates.channel.beta" = "Beta";
 "browser.updates.edition.chrome" = "Chrome (predefinição)";
-"browser.updates.edition.full" = "Completo";
+"browser.updates.edition.full" = "Completa";
 "browser.updates.edition.ladybird" = "Ladybird";
 "browser.updates.edition.webkit" = "WebKit";
 "browser.updates.disabled" = "Atualizações automáticas desativadas";

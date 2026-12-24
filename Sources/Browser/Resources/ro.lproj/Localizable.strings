@@ -736,7 +736,7 @@
 "browser.settings.passkeys" = "Chei de acces";
 "browser.settings.passkeys.chrome" = "Chei de acces prin Google Chrome";
 "browser.settings.passkeys.chrome.detail" = "Site-urile cer cheile de acces într-o mică fereastră Google Chrome, care poate folosi Parole de la Apple și aplicații precum 1Password. Cheile salvate în OpenArc se deschid în continuare aici.";
-"browser.settings.passkeys.chrome.missing" = "Instalați Google Chrome pentru a folosi în OpenArc cheile de acces din Parole de la Apple și din aplicații precum 1Password.";
+"browser.settings.passkeys.chrome.missing" = "Instalează Google Chrome pentru a folosi în OpenArc cheile de acces din Parole de la Apple și din aplicații precum 1Password.";
 "browser.settings.passkeys.get_chrome" = "Obțineți Google Chrome";
 "browser.passkeys.keep_here.title" = "Salvați cheia de acces pentru %@ în OpenArc?";
 "browser.passkeys.keep_here.message" = "Nu a fost salvată în fereastra Google Chrome. O cheie de acces salvată în OpenArc rămâne pe acest Mac și funcționează doar în OpenArc.";

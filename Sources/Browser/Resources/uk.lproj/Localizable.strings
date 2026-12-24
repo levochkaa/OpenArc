@@ -575,7 +575,7 @@
 "browser.extensions.unpin" = "Відкріпити";
 "browser.extensions.manage_extension" = "Керувати розширенням";
 "browser.extensions.view_web_permissions" = "Переглянути веб-дозволи";
-"browser.extensions.inspect_popup" = "Перевірити спливаюче вікно";
+"browser.extensions.inspect_popup" = "Перевірити спливне вікно";
 "browser.tab.rename_action" = "Перейменувати…";
 "browser.tab.customize_page_action" = "Налаштувати сторінку…";
 "browser.tab.rename_prompt.title" = "Перейменувати вкладку";

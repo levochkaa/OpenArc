@@ -236,7 +236,7 @@
 "OpenAI didn't accept the key" = "OpenAI neprijala kľúč";
 "Whisper couldn't hear that" = "Whisper nič nerozpoznal";
 "Create an OpenAI API Key" = "Vytvoriť kľúč API OpenAI";
-"Create an API key on OpenAI’s website and paste it above to use Whisper. When you pause, OpenArc sends the recording to OpenAI for transcription. Without a key, dictation uses system speech recognition. iCloud Keychain syncs the key across your iPhones and iPads. On Mac, enter it separately in Settings › Chat." = "Ak chcete použiť Whisper, vytvorte kľúč API na webe OpenAI a prilepte ho vyššie. Keď sa odmlčíte, OpenArc odošle nahrávku do OpenAI na prepis. Bez kľúča diktovanie používa systémové rozpoznávanie reči. Kľúčenka na iCloude synchronizuje kľúč medzi vašimi iPhonmi a iPadmi. Na Macu ho zadajte samostatne v časti Nastavenia › Chat.";
+"Create an API key on OpenAI’s website and paste it above to use Whisper. When you pause, OpenArc sends the recording to OpenAI for transcription. Without a key, dictation uses system speech recognition. iCloud Keychain syncs the key across your iPhones and iPads. On Mac, enter it separately in Settings › Chat." = "Ak chcete použiť Whisper, vytvorte kľúč API na webe OpenAI a prilepte ho vyššie. Keď sa odmlčíte, OpenArc odošle nahrávku do OpenAI na prepis. Bez kľúča diktovanie používa systémové rozpoznávanie reči. iCloud Kľúčenka synchronizuje kľúč medzi vašimi iPhonmi a iPadmi. Na Macu ho zadajte samostatne v časti Nastavenia › Chat.";
 "Always Use System Player" = "Vždy používať systémový prehrávač";
 "Videos fill the screen in the iOS player, not the site's" = "Videá vyplnia obrazovku v prehrávači iOS, nie v prehrávači webu";
 "Adaptive Dark Mode" = "Adaptívny tmavý režim";
@@ -423,7 +423,7 @@
 "You excluded this language in Translation settings." = "Tento jazyk ste v nastaveniach Preklad vylúčili.";
 "Apple Intelligence processes text on your device. Choosing ChatGPT sends page text to OpenAI only when you tap Summarize. Private tabs always use Apple Intelligence." = "Apple Intelligence spracúva text vo vašom zariadení. S ChatGPT sa text stránky odošle do OpenAI len vtedy, keď klepnete na Zhrnúť. Karty inkognito vždy používajú Apple Intelligence.";
 "Use Another Account" = "Použiť iný účet";
-"iCloud Keychain shares the ChatGPT registration. Confirm sign-in on each device." = "Kľúčenka na iCloude zdieľa registráciu ChatGPT. Potvrďte prihlásenie na každom zariadení.";
+"iCloud Keychain shares the ChatGPT registration. Confirm sign-in on each device." = "iCloud Kľúčenka zdieľa registráciu ChatGPT. Potvrďte prihlásenie na každom zariadení.";
 "Ask a follow-up…" = "Pýtajte sa ďalej…";
 "Send" = "Odoslať";
 "Code" = "Kód";

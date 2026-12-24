@@ -752,7 +752,7 @@
 "browser.settings.previews" = "Vorschauen";
 "browser.settings.toolbar" = "Symbolleiste";
 "browser.settings.toolbar.sidebar" = "In der Seitenleiste";
-"browser.settings.toolbar.sidebar.detail" = "Adresse und Tasten bleiben über deinen Tabs.";
+"browser.settings.toolbar.sidebar.detail" = "Adresse und Tasten bleiben über Ihren Tabs.";
 "browser.settings.toolbar.page" = "Passend zur Seite";
 "browser.settings.toolbar.page.detail" = "Eine Leiste über der Seite in ihren Farben.";
 "browser.settings.toolbar.openarc.detail" = "Eine Leiste in den Farben des Fensters.";

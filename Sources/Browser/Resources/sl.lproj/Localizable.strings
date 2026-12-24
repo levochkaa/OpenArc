@@ -84,7 +84,7 @@
 "browser.settings.site_permissions.blocked" = "Blokirano";
 "browser.bookmarks.add_current_page" = "Dodaj zaznamek";
 "browser.bookmarks.remove_current_page" = "Odstrani zaznamek";
-"browser.settings.agent_access" = "Dovoli agentom upravljanje OpenArc";
+"browser.settings.agent_access" = "Dovoli agentom upravljanje OpenArca";
 "browser.settings.agent_access_detail" = "Programi, ki jih zaženete v tem Macu, lahko z ukazom `openarc` ali njegovim strežnikom MCP odpirajo strani, jih berejo in klikajo po njih. OpenArc vas vpraša, ko se posamezen agent prvič poveže. Za shranjena gesla vas OpenArc vpraša enkrat na 24 ur za vsakega agenta in programu niso nikoli prikazana. 1Password vas vpraša sam. Ko to vklopite, se v ~/.local/bin ustvari povezava do ukaza.";
 "browser.settings.agent_access_detail.windows" = "Programi, ki jih zaženete v tem računalniku, lahko z ukazom `openarc` ali njegovim strežnikom MCP odpirajo strani, jih berejo in klikajo po njih. OpenArc vas vpraša, ko se posamezen agent prvič poveže. Za shranjena gesla vas OpenArc vpraša enkrat na 24 ur za vsakega agenta in programu niso nikoli prikazana. 1Password vas vpraša sam.";
 "browser.settings.agent_access_detail.linux" = "Programi, ki jih zaženete v tem računalniku, lahko z ukazom `openarc` ali njegovim strežnikom MCP odpirajo strani, jih berejo in klikajo po njih. OpenArc vas vpraša, ko se posamezen agent prvič poveže. Za shranjena gesla vas OpenArc vpraša enkrat na 24 ur za vsakega agenta in programu niso nikoli prikazana. 1Password vas vpraša sam.";
@@ -104,7 +104,7 @@
 "browser.agent.consent_deny" = "Ne dovoli";
 "browser.agent.consent_refused" = "Oseba ni dovolila, da %@ uporablja OpenArc: zavrnila je ali ni odgovorila v 2 minutah. Prosite jo, naj to dovoli, ko OpenArc znova vpraša, ali v Nastavitve > Napredno.";
 "browser.settings.agent_auto_approve" = "Dovoli agentom dostop brez vprašanja";
-"browser.settings.agent_approvals_detail" = "Agenti, ki ste jim dovolili uporabo OpenArc. Če katerega pozabite, bo OpenArc zanj znova vprašal.";
+"browser.settings.agent_approvals_detail" = "Agenti, ki ste jim dovolili uporabo OpenArca. Če katerega pozabite, bo OpenArc zanj znova vprašal.";
 "browser.settings.agent_approvals_empty" = "Dovoljen ni še noben agent.";
 "browser.settings.agent_approvals_forget" = "Pozabi";
 "browser.agent.signin_deny" = "Ne dovoli";
@@ -178,7 +178,7 @@
 "browser.onboarding.safari_export_hint" = "Safari hrani svoje podatke izven dosega drugih aplikacij. V Safariju izberite Datoteka › Izvozi podatke brskanja v datoteko, nato izberite ZIP, ki ga shrani.";
 "browser.onboarding.choose_safari_export" = "Izberi izvoz iz Safarija …";
 "browser.onboarding.choose_another" = "Izberi drugo …";
-"browser.menu.show_welcome" = "Dobrodošli v OpenArc …";
+"browser.menu.show_welcome" = "Dobrodošli v OpenArcu …";
 "browser.onboarding.import_nothing_done" = "Nič ni bilo uvoženo. Če je macOS zahteval vaše geslo, dovolite dostop in poskusite znova.";
 "browser.onboarding.import_nothing_done.windows" = "Nič ni bilo uvoženo. Zaprite ta brskalnik in poskusite znova.";
 "browser.onboarding.import_nothing_done.linux" = "Nič ni bilo uvoženo. Zaprite ta brskalnik in poskusite znova.";
@@ -420,7 +420,7 @@
 "browser.sidebar_import.unreadable" = "Stranske vrstice brskalnika %@ ni bilo mogoče prebrati.";
 "browser.sidebar_import.nothing" = "Stranska vrstica brskalnika %@ nima prostorov ali priljubljenih za uvoz.";
 "browser.sidebar_import.unavailable" = "Poskusite znova, ko se okno konča z nalaganjem.";
-"browser.sidebar_import.already_imported" = "Prostori brskalnika %@ so že v OpenArc.";
+"browser.sidebar_import.already_imported" = "Prostori brskalnika %@ so že v OpenArcu.";
 "browser.sidebar_import.result" = "Prostori × %d · Pripeti zavihki × %d · Mape × %d · Priljubljene × %d";
 "browser.menu.developer_tools" = "Orodja za razvijalce";
 "browser.menu.view_source" = "Ogled vira";
@@ -492,7 +492,7 @@
 "browser.web_app.uninstall_prompt.message.linux" = "Želite %@ premakniti v koš? Njegovi ločeni podatki o brskanju bodo ostali v tem računalniku.";
 "browser.web_app.uninstall_prompt.uninstall" = "Premakni v koš";
 "browser.web_app.uninstall_prompt.uninstall.windows" = "Odstrani";
-"browser.web_app.info.installed_with" = "Nameščeno z OpenArc";
+"browser.web_app.info.installed_with" = "Nameščeno z OpenArcom";
 "browser.web_app.info.done_action" = "Končano";
 "browser.web_app.error.applications_directory_unavailable" = "Vaša mapa z aplikacijami ni na voljo.";
 "browser.web_app.error.invalid_host_bundle" = "Paket aplikacije OpenArc je neveljaven.";
@@ -570,7 +570,7 @@
 "browser.extensions.site_access.current_site" = "Na %@";
 "browser.extensions.site_access.all_sites" = "Na vseh spletnih mestih";
 "browser.extensions.site_access.learn_more" = "Več o dostopu do spletnega mesta";
-"browser.extensions.remove_from_openarc" = "Odstrani iz OpenArc";
+"browser.extensions.remove_from_openarc" = "Odstrani iz OpenArca";
 "browser.extensions.pin" = "Pripni";
 "browser.extensions.unpin" = "Odpni";
 "browser.extensions.manage_extension" = "Upravljaj razširitev";
@@ -1043,7 +1043,7 @@
 "browser.menu.contact_team" = "Stik z ekipo";
 "browser.menu.privacy_policy" = "Politika zasebnosti";
 "browser.menu.terms_of_use" = "Pogoji uporabe";
-"browser.menu.whats_new" = "Kaj je novega v OpenArc";
+"browser.menu.whats_new" = "Kaj je novega v OpenArcu";
 "browser.whats_new.card_title" = "Posodobljeno na različico %@";
 "browser.whats_new.card_action" = "Poglejte, kaj je novega";
 "browser.whats_new.card_label" = "OpenArc je posodobljen na različico %@. Poglejte, kaj je novega.";
@@ -1052,8 +1052,8 @@
 "browser.report.attach" = "Priloži diagnostični dnevnik";
 "browser.report.sent" = "Poročilo poslano";
 "browser.report.failed" = "Pošiljanje ni uspelo. Poskusite znova ali pošljite e-pošto.";
-"browser.menu.reveal_data" = "Pokaži podatke OpenArc";
-"browser.menu.copy_info" = "Kopiraj informacije o OpenArc";
+"browser.menu.reveal_data" = "Pokaži podatke OpenArca";
+"browser.menu.copy_info" = "Kopiraj informacije o OpenArcu";
 "browser.menu.go_back" = "Pojdi nazaj";
 "browser.menu.go_forward" = "Pojdi naprej";
 "browser.menu.refresh_page" = "Osveži stran";
@@ -1571,11 +1571,11 @@
 "browser.easel.export_page_message" = "Stojalo se shrani kot mapa s spletno stranjo, ki se odpre v katerem koli brskalniku.";
 "browser.easel.export_prompt" = "Izvozi";
 "browser.easel.export_archive_name" = "OpenArc Easels.zip";
-"browser.easel.export_footer" = "Shranjeno iz OpenArc dne %@";
+"browser.easel.export_footer" = "Shranjeno iz OpenArca dne %@";
 "browser.easel.export_all_easels" = "Vsa stojala";
 "browser.easel.export_index_title" = "Stojala";
-"browser.easel.export_index_summary_one" = "1 stojalo, shranjeno iz OpenArc dne %@.";
-"browser.easel.export_index_summary" = "Stojala: %d, shranjena iz OpenArc dne %@.";
+"browser.easel.export_index_summary_one" = "1 stojalo, shranjeno iz OpenArca dne %@.";
+"browser.easel.export_index_summary" = "Stojala: %d, shranjena iz OpenArca dne %@.";
 "browser.easel.export_failed" = "Izvoz se ni dokončal";
 "browser.easel.copy_image" = "Kopiraj kot sliko";
 "browser.easel.missing" = "Risba tega stojala je v drugem Macu.";
@@ -1909,7 +1909,7 @@
 "browser.chat.sign_in_cancel" = "Prekliči";
 "browser.chat.signing_in" = "Dokončajte prijavo na zavihku, ki se je odprl.";
 "browser.chat.sign_in_port_in_use" = "Čaka že druga prijava, na primer iz aplikacije Codex. Dokončajte jo ali prekličite in poskusite znova.";
-"browser.chat.sign_in_callback_page" = "ChatGPT je povezan z OpenArc. Ta zavihek lahko zaprete.";
+"browser.chat.sign_in_callback_page" = "ChatGPT je povezan z OpenArcom. Ta zavihek lahko zaprete.";
 "browser.chat.tool.open" = "Odprto";
 "browser.chat.tool.read" = "Prebrano";
 "browser.chat.tool.read_file" = "Prebrana datoteka";

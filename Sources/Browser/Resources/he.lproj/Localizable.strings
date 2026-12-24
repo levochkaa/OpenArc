@@ -1950,7 +1950,7 @@
 "browser.command_bar.action.run_extension" = "הרץ %@";
 "browser.command_bar.action.undo" = "בטל: %@";
 "browser.command_bar.action.redo" = "בצע שוב: %@";
-"browser.command_bar.action.open_settings_pane" = "פתח את ההגדרות ▸ %@";
+"browser.command_bar.action.open_settings_pane" = "פתח את ההגדרות › %@";
 "browser.capture.portrait.wallpaper" = "תמונת רקע";
 "browser.capture.portrait.wallpaper_help" = "השתמש בתמונת הרקע של שולחן העבודה";
 "browser.capture.portrait.site_color" = "צבע האתר";
@@ -1967,7 +1967,7 @@
 "browser.settings.tab_sleep.exceptions" = "השאר את האתרים האלה פעילים";
 "browser.settings.tab_sleep.exceptions.detail" = "הכרטיסיות שלהם לעולם לא ישוחררו או יושהו. הפרד בין אתרים בפסיקים.";
 "browser.settings.tab_sleep.exceptions.placeholder" = "example.com, mail.google.com";
-"browser.protocol_handler.prompt_message" = "הדף שלו יפתח קישורי %1$@ באתרים, ואם תאפשר זאת בהגדרות, גם מאפליקציות אחרות. אפשר להסיר את %2$@ בהגדרות ▸ קישורים.";
+"browser.protocol_handler.prompt_message" = "הדף שלו יפתח קישורי %1$@ באתרים, ואם תאפשר זאת בהגדרות, גם מאפליקציות אחרות. אפשר להסיר את %2$@ בהגדרות › קישורים.";
 "browser.protocol_handler.allow" = "אפשר";
 "browser.protocol_handler.deny" = "אל תאפשר";
 "browser.settings.email_links_section" = "קישורי אימייל";

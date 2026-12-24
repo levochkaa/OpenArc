@@ -1950,7 +1950,7 @@
 "browser.command_bar.action.run_extension" = "%@ چلائیں";
 "browser.command_bar.action.undo" = "کالعدم کریں: %@";
 "browser.command_bar.action.redo" = "دوبارہ کریں: %@";
-"browser.command_bar.action.open_settings_pane" = "ترتیبات ▸ %@ کھولیں";
+"browser.command_bar.action.open_settings_pane" = "ترتیبات › %@ کھولیں";
 "browser.capture.portrait.wallpaper" = "وال پیپر";
 "browser.capture.portrait.wallpaper_help" = "ڈیسک ٹاپ وال پیپر استعمال کریں";
 "browser.capture.portrait.site_color" = "سائٹ کا رنگ";
@@ -1967,7 +1967,7 @@
 "browser.settings.tab_sleep.exceptions" = "ان سائٹس کو فعال رکھیں";
 "browser.settings.tab_sleep.exceptions.detail" = "ان کے ٹیبز کبھی ان لوڈ یا موقوف نہیں ہوتے۔ سائٹس کو کوما سے الگ کریں۔";
 "browser.settings.tab_sleep.exceptions.placeholder" = "example.com، mail.google.com";
-"browser.protocol_handler.prompt_message" = "اس کا صفحہ ویب سائٹس کے %1$@ لنکس کھولے گا، اور اگر آپ ترتیبات میں اجازت دیں تو دیگر ایپس کے بھی۔ آپ %2$@ کو ترتیبات ▸ لنکس میں ہٹا سکتے ہیں۔";
+"browser.protocol_handler.prompt_message" = "اس کا صفحہ ویب سائٹس کے %1$@ لنکس کھولے گا، اور اگر آپ ترتیبات میں اجازت دیں تو دیگر ایپس کے بھی۔ آپ %2$@ کو ترتیبات › لنکس میں ہٹا سکتے ہیں۔";
 "browser.protocol_handler.allow" = "اجازت دیں";
 "browser.protocol_handler.deny" = "اجازت نہ دیں";
 "browser.settings.email_links_section" = "ای میل لنکس";

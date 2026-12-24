@@ -1334,8 +1334,8 @@
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix i Disney+ es queden a Chromium, amb les teves extensions: la pàgina obté el FairPlay d'Apple i un reproductor natiu reprodueix les cançons i mostra el vídeo. Experimental.";
 "browser.settings.protected_video.reset" = "Oblida les opcions dels llocs web";
 "browser.settings.protected_video.reset.detail" = "Els llocs web que has obert a l'altre motor amb Visualització › Obre la pàgina a WebKit o Chromium, o que s'han mogut a WebKit pel seu vídeo, es tornen a obrir com es recomana.";
-"browser.settings.protected_video.reset.detail.windows" = "Els llocs web que heu obert a l'altre motor des del menú Visualització, o que s'han mogut a la vista web del sistema pel seu vídeo, es tornen a obrir com es recomana.";
-"browser.settings.protected_video.reset.detail.linux" = "Els llocs web que heu obert a l'altre motor des del menú Visualització, o que s'han mogut a la vista web del sistema pel seu vídeo, es tornen a obrir com es recomana.";
+"browser.settings.protected_video.reset.detail.windows" = "Els llocs web que has obert a l'altre motor des del menú Visualització, o que s'han mogut a la vista web del sistema pel seu vídeo, es tornen a obrir com es recomana.";
+"browser.settings.protected_video.reset.detail.linux" = "Els llocs web que has obert a l'altre motor des del menú Visualització, o que s'han mogut a la vista web del sistema pel seu vídeo, es tornen a obrir com es recomana.";
 "browser.menu.boost_this_site" = "Boost nou";
 "browser.menu.edit_boost" = "Edita el Boost";
 "browser.menu.view_boosts" = "Mostra els Boosts";

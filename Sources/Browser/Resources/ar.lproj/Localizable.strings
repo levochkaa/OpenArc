@@ -1950,7 +1950,7 @@
 "browser.command_bar.action.run_extension" = "تشغيل %@";
 "browser.command_bar.action.undo" = "تراجع عن %@";
 "browser.command_bar.action.redo" = "إعادة %@";
-"browser.command_bar.action.open_settings_pane" = "فتح الإعدادات ▸ %@";
+"browser.command_bar.action.open_settings_pane" = "فتح الإعدادات › %@";
 "browser.capture.portrait.wallpaper" = "خلفية";
 "browser.capture.portrait.wallpaper_help" = "استخدام خلفية سطح المكتب";
 "browser.capture.portrait.site_color" = "لون الموقع";
@@ -1967,7 +1967,7 @@
 "browser.settings.tab_sleep.exceptions" = "إبقاء هذه المواقع نشطة";
 "browser.settings.tab_sleep.exceptions.detail" = "لا يُلغى تحميل علامات تبويبها ولا تتوقف مؤقتًا أبدًا. افصل بين المواقع بفواصل.";
 "browser.settings.tab_sleep.exceptions.placeholder" = "example.com, mail.google.com";
-"browser.protocol_handler.prompt_message" = "ستفتح صفحته روابط %1$@ على مواقع الويب، ومن التطبيقات الأخرى أيضًا إذا سمحت بذلك في الإعدادات. يمكنك إزالة %2$@ في الإعدادات ▸ الروابط.";
+"browser.protocol_handler.prompt_message" = "ستفتح صفحته روابط %1$@ على مواقع الويب، ومن التطبيقات الأخرى أيضًا إذا سمحت بذلك في الإعدادات. يمكنك إزالة %2$@ في الإعدادات › الروابط.";
 "browser.protocol_handler.allow" = "السماح";
 "browser.protocol_handler.deny" = "عدم السماح";
 "browser.settings.email_links_section" = "روابط البريد الإلكتروني";
