@@ -443,6 +443,20 @@ import WebKit
         #expect(await eventually { abs(scrollView.contentOffset.y - end - 76) < 1 })
     }
 
+    /// The frames iPhone Duo sends last as it unfolds and folds with the
+    /// keyboard up, against those of a real keyboard and its shortcuts bar.
+    @Test func aKeyboardOnItsSideIsToldFromARealOne() {
+        for frame in [CGRect(x: 0, y: 0, width: 61, height: 669), CGRect(x: 0, y: 144, width: 304, height: 534)] {
+            #expect(BrowserPageWebView.isKeyboardOnItsSide(frame))
+        }
+        for frame in [
+            CGRect(x: 0, y: 306, width: 466, height: 372), CGRect(x: 0, y: 337, width: 951, height: 332),
+            CGRect(x: 0, y: 601, width: 951, height: 68), .zero,
+        ] {
+            #expect(!BrowserPageWebView.isKeyboardOnItsSide(frame))
+        }
+    }
+
     /// Pulled down past its top for pull to refresh, and loaded again, a
     /// page keeps its pinned header's color in the bar above it, as Safari
     /// does, instead of falling back to its theme-color meanwhile.

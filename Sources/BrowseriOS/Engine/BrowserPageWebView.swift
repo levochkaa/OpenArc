@@ -14,7 +14,8 @@ import WebKit
 /// Before iOS 26 a page has no obscured insets of its own, and the engine sets
 /// the scroll view's instead.
 final class BrowserPageWebView: WKWebView {
-    // MARK: Internal
+    /// The room left between a field brought back and the keyboard.
+    private static let fieldMargin: CGFloat = 20
 
     /// What the status bar and the browser's bar cover of the page.
     var coveredInsets = UIEdgeInsets.zero {
@@ -26,12 +27,16 @@ final class BrowserPageWebView: WKWebView {
         }
     }
 
-    // MARK: Private
-
     /// What the page adds to the system's adjustment. Only the bottom, as a
     /// rule: the system turns the rest along with the screen, and the page
     /// keeps its place.
     private var addedInsets = UIEdgeInsets.zero
+
+    private var needsKeyboardReload = false
+    private var keyboardReload: Task<Void, Never>?
+
+    /// The part of the page that has the keyboard, when it does.
+    private var focusedView: UIView? { scrollView.subviews.first(where: \.isFirstResponder) }
 
     private var restingEnd: CGFloat {
         scrollView.contentSize.height + scrollView.adjustedContentInset.bottom - scrollView.bounds.height
@@ -39,7 +44,11 @@ final class BrowserPageWebView: WKWebView {
 
     override init(frame: CGRect, configuration: WKWebViewConfiguration) {
         super.init(frame: frame, configuration: configuration)
-        if #available(iOS 26,*) { scrollView.contentInsetAdjustmentBehavior = .always }
+        guard #available(iOS 26,*) else { return }
+        scrollView.contentInsetAdjustmentBehavior = .always
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(keyboardDidShow), name: UIResponder.keyboardDidShowNotification, object: nil,
+        )
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -47,6 +56,47 @@ final class BrowserPageWebView: WKWebView {
     override func safeAreaInsetsDidChange() {
         super.safeAreaInsetsDidChange()
         if #available(iOS 26,*) { updateScrollInsets(followsBar: false) }
+    }
+
+    /// Whether a keyboard's frame is on its side: taller than wide, which no keyboard is.
+    static func isKeyboardOnItsSide(_ frame: CGRect) -> Bool { frame.height > frame.width }
+
+    /// Unfolding or folding iPhone Duo with the keyboard up, the system ends
+    /// with a frame turned on its side, and WebKit makes room for a keyboard as
+    /// tall as the screen. Loading the keyboard again brings its real frame,
+    /// once the system has sent all of those it sends while the screen turns.
+    @objc private func keyboardDidShow(_ notification: Notification) {
+        guard let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
+              focusedView != nil else { return }
+        if Self.isKeyboardOnItsSide(frame) { needsKeyboardReload = true }
+        guard needsKeyboardReload else { return }
+        keyboardReload?.cancel()
+        keyboardReload = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled, let self else { return }
+            needsKeyboardReload = false
+            guard let focusedView else { return }
+            focusedView.reloadInputViews()
+            await revealFocusedField()
+        }
+    }
+
+    /// Brings back the field that went off the screen with the wrong frame.
+    private func revealFocusedField() async {
+        let script = """
+        (() => {
+            const field = document.activeElement?.getBoundingClientRect();
+            return field ? [field.x + scrollX, field.y + scrollY, field.width, field.height] : [];
+        })()
+        """
+        guard let field = try? await evaluateJavaScript(script, contentWorld: .defaultClient) as? [Double],
+              field.count == 4 else { return }
+        let zoom = scrollView.zoomScale
+        let rect = CGRect(x: field[0] * zoom, y: field[1] * zoom, width: field[2] * zoom, height: field[3] * zoom)
+            .insetBy(dx: 0, dy: -Self.fieldMargin)
+        // An editor taller than the space over the keyboard stays where it is.
+        guard rect.height <= scrollView.bounds.inset(by: scrollView.adjustedContentInset).height else { return }
+        scrollView.scrollRectToVisible(rect, animated: true)
     }
 
     private func updateScrollInsets(followsBar: Bool) {
