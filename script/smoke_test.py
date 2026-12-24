@@ -719,16 +719,6 @@ class Instance:
 # MARK: - System state readers
 
 
-def frontmost_bundle_id() -> str | None:
-    """The front app's bundle id, to give the front back after a step that took it on purpose."""
-    asn = run(["/usr/bin/lsappinfo", "front"], check=False, timeout=5).stdout.strip()
-    if not asn:
-        return None
-    info = run(["/usr/bin/lsappinfo", "info", "-only", "bundleid", asn], check=False, timeout=5).stdout
-    match = re.search(r'"([^"]+)"\s*$', info.strip())
-    return match.group(1) if match else None
-
-
 def frontmost_pid() -> int | None:
     result = run(["/usr/bin/lsappinfo", "front"], check=False, timeout=5)
     asn = result.stdout.strip()
@@ -937,9 +927,6 @@ class SmokeTest:
         self.instance = Instance(options.app, self.out_dir, options.identity, FIXTURES / "extension", options.engine,
                                  options.arch)
         self.tabs: dict[str, str] = {}
-        # Steps that bring the copy forward by design (Settings activates OpenArc, a context menu shows in front):
-        # (start, end, why). background-launch lists their samples apart and fails only on the rest.
-        self.foreground_steps: list[tuple[float, float, str]] = []
         self.focus = FocusWatch(lambda: self.instance.pid)
         self.banners = BannerWatch(self.cua, self.out_dir)
         self.system_log = LogWatch(self.out_dir)
@@ -2504,33 +2491,6 @@ class SmokeTest:
         return {"evidence": f"smoke.json took (rows 48 pt, Courier New 17 pt, red row text); {hidden_note}; an edit "
                             "to 30 pt applied live; default restored 36 pt rows", **details}
 
-    def edit_plugin_greeting(self, window_id: int) -> None:
-        # GPUI exposes rows outside the visible area. Scroll the pane and measure the
-        # field again in each new capture before clicking it.
-        target = {"pid": self.instance.pid, "window_id": window_id}
-        for attempt in range(4):
-            image = self.cua.call("get_window_state", {**target, "tree_format": "elements", "max_elements": 1500})
-            width, height = image["screenshot_width"], image["screenshot_height"]
-            frame = next((el.get("screenshot_frame") for el in image["elements"]
-                          if el.get("label") == "Greeting" and el["role"] == "AXTextField"), None)
-            if not frame or frame["w"] <= 0 or frame["h"] <= 0:
-                raise RuntimeError("the plugin's Greeting field has no bounds")
-            x, y = frame["x"] + frame["w"] / 2, frame["y"] + frame["h"] / 2
-            if 0 < x < width and height * 0.17 < y < height:
-                self.cua.call("click", {**target, "x": x, "y": y})
-                break
-            if attempt == 3:
-                raise RuntimeError(f"Greeting is outside the Settings pane at {frame}")
-            self.cua.call("scroll", {**target, "direction": "down" if y >= height else "up", "amount": 17,
-                                     "x": width / 2, "y": height * 0.6})
-            time.sleep(1)
-        # Cua's type_text requires a native AX focused text input. Send real keys to
-        # the isolated process after the click and verify the plugin's answer below.
-        time.sleep(0.3)
-        ax = ROOT / "script/gpui_shell/parity/ax.swift"
-        keys = ["space" if c == " " else c for c in "Ahoy from Settings"]
-        run(["/usr/bin/xcrun", "swift", str(ax), "post", str(self.instance.pid), "cmd+a", *keys, "return"])
-
     def check_plugins(self) -> dict:
         """The fixture plugin, copied into the copy's config folder, runs only after its consent sheet is approved;
         then its command answers through the sandboxed host with storage and its setting, its view shows in a
@@ -2725,108 +2685,46 @@ class SmokeTest:
             raise CheckFailed("the link.opening hook didn't redirect one link from another app and drop the other",
                               details)
 
-        # The tab menu and Settings steps may bring the copy forward (a context menu shows in front, Settings
-        # activates OpenArc); background-launch sets their samples apart. OPENARC_SMOKE_FOREGROUND=0 leaves them out.
-        foreground = os.environ.get("OPENARC_SMOKE_FOREGROUND", "1") != "0"
-        front_before = frontmost_bundle_id() if foreground else None
+        # The tab's context menu lists the plugin's command; pressing it runs the command. `openarc ui` presses inside
+        # the app: the menu and Settings open behind the other apps.
+        start = self.start_tab()
+        self.select(start)
+        try:
+            self.instance.cli("ui", "rclick", f"browser.sidebar.tab.{start}")
+            details["tab_menu_item"] = self.instance.cli("ui", "click", "menuitem", "Smoke Example: Say Hello")
+        except RuntimeError as error:
+            self.instance.cli("ui", "press", "Escape")
+            raise CheckFailed(f"the tab menu didn't run the plugin's command: {error}", details) from None
+        # The menu runs the command once it closes. Asking for the count counts too.
+        asked = 0
 
-        def give_front_back(started: float, why: str) -> None:
-            """Hands the front back to the app that had it, then records the step as one that took it."""
-            if front_before and front_before != COPY_BUNDLE_ID and frontmost_pid() == self.instance.pid:
-                run(["/usr/bin/open", "-b", front_before], check=False, timeout=15)
-                wait_until(lambda: frontmost_pid() != self.instance.pid, 5, 0.25)
-            self.foreground_steps.append((started, time.time() + 1, why))
+        def menu_ran() -> bool:
+            nonlocal asked
+            asked += 1
+            details["count_after_menu"] = [count, run_plugin("hello").get("count"), asked]
+            return details["count_after_menu"][1] == count + asked + 1
 
-        # The tab's context menu lists the plugin's command; pressing it runs the command.
-        if foreground:
-            menu_started = time.time()
-            self.select(self.start_tab())
-            tree = self.cua.state(pid, window_id)
-            title = self.instance.eval("document.title", self.start_tab()) or "Smoke One"
-            # The sidebar's row of the tab, not the window that carries the same title.
-            row = next(((token, text) for token, text in tree_rows(tree)
-                        if re.search(re.escape(title), text) and "browser.sidebar.tab." in text), None)
-            details["title_rows"] = [text for _, text in tree_rows(tree) if title in text][:6]
-            menu_item = None
-            details["tab_row"] = row and row[1]
-            if row:
-                details["right_click"] = str(self.cua.call("right_click", {"element_token": row[0]}))[:600]
-                after = {}
-
-                def plugin_item() -> tuple[str, str] | None:
-                    nonlocal after
-                    after = self.cua.state(pid, window_id)
-                    return find_row(after, r"menu ?item", r"Smoke Example: Say Hello")
-
-                # A busy Mac opens the menu late.
-                menu_item = wait_until(plugin_item, 8, 0.5)
-                details["menu_rows"] = [text for _, text in tree_rows(after) if "menu" in text.lower()][:15]
-                details["tab_menu_item"] = menu_item and menu_item[1]
-                if menu_item:
-                    self.cua.press(pid, window_id, menu_item[0])
-                    # The menu runs the command once it closes.
-                    time.sleep(1.5)
-                else:
-                    self.cua.call("press_key", {"pid": pid, "window_id": window_id, "key": "escape"})
-            after_menu = run_plugin("hello").get("count")
-            give_front_back(menu_started, "plugins: the tab's context menu")
-            details["count_after_menu"] = [count, after_menu]
-            if not menu_item or after_menu != count + 2:
-                raise CheckFailed("the tab menu didn't run the plugin's command", details)
-        else:
-            details["tab_menu_item"] = "skipped: OPENARC_SMOKE_FOREGROUND=0"
+        if not wait_until(menu_ran, 3, 0.3):
+            raise CheckFailed("the tab menu didn't run the plugin's command", details)
 
         # Settings › Plugins shows the plugin's text setting; what is typed there reaches the plugin.
-        if foreground:
-            settings_started = time.time()
-            before_settings = set(self.copy_windows())
-            self.instance.cli("command", "openSettings")
-            settings = self.wait_new_window(before_settings, 10)
-            field = None
-            if settings:
-                def greeting_field():
-                    state = self.cua.state(pid, settings["window_id"], max_elements=1500)
-                    return state if find_row(state, r"id=browser\.settings\.plugin-example\.greeting") else None
-
-                # The window may not take a press while it is still opening: the pane's button again until it shows.
-                state = None
-                for _ in range(4):
-                    general = find_row(self.cua.state(pid, settings["window_id"], max_elements=200),
-                                       r"id=browser\.settings\.pane\.general")
-                    if general:
-                        self.cua.press(pid, settings["window_id"], general[0])
-                    state = wait_until(greeting_field, 3, 0.5)
-                    if state:
-                        break
-                state = state or self.cua.state(pid, settings["window_id"], max_elements=1500)
-                field = find_row(state, r"id=browser\.settings\.plugin-example\.greeting")
-                details["settings_window"] = settings.get("title")
-                details["settings_rows"] = [text for _, text in tree_rows(state)
-                                            if "plugin" in text.lower() or "Greeting" in text or "Smoke" in text][:10]
-                details["settings_row_count"] = len(tree_rows(state))
-                screenshots.append(self.shot("plugin-settings-window", settings["window_id"]))
-                if field:
-                    try:
-                        self.edit_plugin_greeting(settings["window_id"])
-                    except RuntimeError as error:
-                        details["settings_untyped"] = str(error)[:200]
-                    time.sleep(0.5)
-                    screenshots.append(self.shot("plugin-settings", settings["window_id"]))
-                close = find_row(self.cua.state(pid, settings["window_id"], max_elements=40), r"AXCloseButton|close button")
-                if close:
-                    try:
-                        self.cua.press(pid, settings["window_id"], close[0])
-                    except RuntimeError:
-                        pass
-            greeting = run_plugin("hello").get("greeting")
-            give_front_back(settings_started, "plugins: Settings")
-            details["settings_greeting"] = greeting
-            if not field or "settings_untyped" in details or greeting != "Ahoy from Settings":
-                details["screenshots"] = screenshots
-                raise CheckFailed(f"the Greeting setting didn't reach the plugin (field {bool(field)}, got {greeting!r})",
-                                  details)
-        else:
-            details["settings_greeting"] = "skipped: OPENARC_SMOKE_FOREGROUND=0"
+        self.instance.cli("command", "openSettings")
+        try:
+            self.instance.cli("ui", "wait", "browser.settings.pane.general")
+            self.instance.cli("ui", "click", "browser.settings.pane.general")
+            self.instance.cli("ui", "fill", "browser.settings.plugin-example.greeting", "Ahoy from Settings")
+            self.instance.cli("ui", "press", "Enter")
+            picture = self.out_dir / "plugin-settings.png"
+            self.instance.cli("ui", "screenshot", str(picture))
+            screenshots.append(str(picture))
+        except RuntimeError as error:
+            details["settings_error"] = str(error)[:400]
+        self.instance.cli("ui", "press", "Mod+W")
+        greeting = run_plugin("hello").get("greeting")
+        details["settings_greeting"] = greeting
+        if greeting != "Ahoy from Settings":
+            details["screenshots"] = screenshots
+            raise CheckFailed(f"the Greeting setting didn't reach the plugin (got {greeting!r})", details)
 
         try:
             blocked = self.instance.cli("open", "--background", self.server.url("two.html?plugin-blocked"))
@@ -2865,7 +2763,6 @@ class SmokeTest:
             raise CheckFailed("a tab still didn't open after the plugin was turned off", details)
         if details["toolbar_after_disable"]:
             raise CheckFailed("the plugin's toolbar button stayed after disable", details)
-        menu = "its tab menu item ran it; its Settings field reached it; " if foreground else ""
         return {"status": "pass",
                 "evidence": "the consent panel listed its reach and Turn On started it; hello answered with its "
                             "setting and a stored count (1, 2); the tabs view opened in a panel with a row for each "
@@ -2873,8 +2770,8 @@ class SmokeTest:
                             "showed; the command bar listed it; tabs.open opened a tab and tab events reached it; a "
                             "Keychain secret round-tripped; net.fetch reached its host and was refused another; group "
                             "and move took; a navigation event arrived; link.opening redirected one link from another "
-                            f"app and dropped the other; {menu}its tab.opening hook "
-                            "stopped a tab; its theme applied; disable removed it all", **details}
+                            "app and dropped the other; its tab menu item ran it; its Settings field reached it; its "
+                            "tab.opening hook stopped a tab; its theme applied; disable removed it all", **details}
 
     def check_print_preview(self) -> dict:
         window = self.require_window()
@@ -3504,13 +3401,7 @@ class SmokeTest:
     def check_background(self) -> dict:
         details = {"samples": self.focus.samples, "frontmost_hits": len(self.focus.hits),
                    "method": "lsappinfo front every 0.5 s while the copy ran"}
-        # Samples during steps that bring the copy forward on purpose are listed apart.
-        expected = [hit for hit in self.focus.hits
-                    if any(start <= hit <= end for start, end, _ in self.foreground_steps)]
-        hits = [hit for hit in self.focus.hits if hit not in expected]
-        if expected:
-            details["expected_frontmost"] = {"samples": len(expected),
-                                             "steps": sorted({why for _, _, why in self.foreground_steps})}
+        hits = self.focus.hits
         # Which checks were running when the copy was in front, to find the one that took focus.
         during: dict[str, int] = {}
         for hit in hits:
@@ -3522,9 +3413,7 @@ class SmokeTest:
         if hits:
             raise CheckFailed(f"the copy was the frontmost app in {len(hits)} of "
                               f"{self.focus.samples} samples, during {during}", details)
-        apart = (f"; {len(expected)} more during steps that bring it forward on purpose "
-                 f"({', '.join(details['expected_frontmost']['steps'])})") if expected else ""
-        return {"evidence": f"the copy was never frontmost unasked ({self.focus.samples} samples){apart}", **details}
+        return {"evidence": f"the copy was never frontmost ({self.focus.samples} samples)", **details}
 
     def check_stability(self) -> dict:
         alive = self.instance.alive()
