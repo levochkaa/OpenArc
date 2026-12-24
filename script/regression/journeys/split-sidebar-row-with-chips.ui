@@ -1,0 +1,27 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+click button Red
+rclick button Green
+click menuitem "Open in Split View"
+wait group "Split View: Red, Green"
+expect button Blue --state not-selected
+wait button Green --state selected
+click button Red
+wait button Red --state selected
+expect button Green --state not-selected
+click button Green
+wait button Green --state selected
+rclick group "Split View: Red, Green"
+click menuitem "Separate All Tabs"
+wait group "Split View: Red, Green" --gone
+click button Red
+rclick button Green
+click menuitem "Open in Split View"
+wait group "Split View: Red, Green"
+hover button Green
+click browser.sidebar.split-member.close.*
+wait group "Split View: Red, Green" --gone
+wait button Green --gone
+expect button Red --state selected
+expect button Blue

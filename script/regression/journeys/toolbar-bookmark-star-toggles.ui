@@ -1,0 +1,14 @@
+openarc open {site}/teal.html
+press Mod+Shift+B
+click button "Add Bookmark"
+wait button "Remove Bookmark"
+expect browser.bookmarks.item.*
+# The note covers the star for four seconds.
+wait browser.page-note --gone --ms 8000
+click browser.bookmarks.toggle-current
+wait button "Add Bookmark"
+wait browser.bookmarks.item.* --gone
+expect button Teal --state selected
+press Mod+Shift+B
+wait browser.bookmarks.toggle-current --gone
+wait browser.page-note --gone --ms 8000

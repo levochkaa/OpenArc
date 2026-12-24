@@ -5,7 +5,7 @@ a person takes to see it, and the result that must show. A journey is played wit
 pointer, real keys, a finger) on every platform it applies to. A fix is done when its journey passes there; a check
 that calls the handler and reads the model back does not count for a journey that needs the pointer.
 
-The plan is [`script/regression/journeys.json`](../script/regression/journeys.json): 357 journeys that cover 830
+The plan is [`script/regression/journeys.json`](../script/regression/journeys.json): 358 journeys that cover 830
 reports from April to December 2026. Its fields, the validator and the naming of check steps are in
 [`script/regression/README.md`](../script/regression/README.md). This page has the coverage, the first-priority list,
 what today's checks cannot see, and the order in which to automate.
@@ -50,7 +50,7 @@ platform:
 ```sh
 ./build.sh build && ./build.sh test                          # Swift unit tests of what the shell calls on the Mac
 script/gpui_shell.sh test                                    # the shell's Rust tests (logic; no view is drawn)
-script/ui_journeys.py                                        # the journeys written as `openarc ui` commands, 30 s
+script/ui_journeys.py                                        # the journeys written as `openarc ui` commands, 1 min
 script/smoke_test.sh .build/xcode/Build/Products/Debug/OpenArc.app            # engines, through pages and AX
 script/gpui_shell/parity.py prepare .build/xcode/Build/Products/Debug/OpenArc.app
 script/gpui_shell/parity.py run                              # background tier: AX presses, posted keys
@@ -122,13 +122,13 @@ table and the next).
 | Area | Journeys | Mac | Windows | Linux | iOS | iPadOS | web |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `window` | 43 | 0/31/12 | 0/11/23 | 0/11/23 |  |  |  |
-| `tabs` | 37 | 0/34/3 | 0/26/11 | 0/26/11 |  |  |  |
+| `tabs` | 38 | 0/35/3 | 0/26/12 | 0/26/12 |  |  |  |
 | `pointer` | 17 | 0/16/1 | 0/12/2 | 0/12/2 |  |  |  |
 | `menus` | 22 | 0/21/1 | 0/8/11 | 0/8/11 |  |  |  |
-| `toolbar` | 25 | 0/22/3 | 0/13/12 | 0/13/12 |  |  |  |
+| `toolbar` | 25 | 1/22/2 | 0/13/12 | 0/13/12 |  |  |  |
 | `commandbar` | 24 | 0/23/1 | 0/20/4 | 0/20/4 |  |  |  |
 | `shortcuts` | 6 | 0/6/0 | 0/6/0 | 0/6/0 |  |  |  |
-| `split` | 6 | 0/6/0 | 0/5/1 | 0/5/1 |  |  |  |
+| `split` | 6 | 1/5/0 | 0/5/1 | 0/5/1 |  |  |  |
 | `settings` | 11 | 0/11/0 | 0/9/2 | 0/9/2 |  |  |  |
 | `onboarding` | 9 | 0/8/1 | 0/4/4 | 0/3/4 |  |  |  |
 | `defaultbrowser` | 1 | 0/0/1 | 0/0/1 | 0/0/1 |  |  |  |
@@ -146,7 +146,7 @@ table and the next).
 | `crash` | 12 | 0/7/5 | 0/7/5 | 0/6/6 |  |  |  |
 | `ios` | 46 | 0/1/0 | 0/1/0 | 0/1/0 | 0/34/12 | 0/30/7 |  |
 | `web` | 8 |  |  |  |  |  | 2/3/3 |
-| **all** | 357 | 3/245/55 | 6/179/100 | 6/177/100 | 0/40/15 | 0/36/10 | 5/5/3 |
+| **all** | 358 | 5/245/54 | 6/179/101 | 6/177/101 | 0/40/15 | 0/36/10 | 5/5/3 |
 
 Read with the classes below: on Windows and Linux 102 of 284 journeys have no check and 6 are covered; on the Mac
 most journeys are `partly`, because the scenario run saves pictures for review and never fails.

@@ -1,0 +1,25 @@
+openarc open {site}/article.html
+wait --settled
+press Mod+F
+wait browser.find.query --state focused
+fill browser.find.query posuere
+wait browser.find.count --value 1/2
+press Enter
+wait browser.find.count --value 2/2
+press Enter
+wait browser.find.count --value 1/2
+click browser.find.close
+wait browser.find.query --gone
+press Mod+F
+wait browser.find.query --state focused
+press Escape
+wait browser.find.query --gone
+# The app's own pages take the same bar.
+openarc open openarc://settings
+wait --settled
+press Mod+F
+wait browser.find.query --state focused
+fill browser.find.query Appearance
+wait browser.find.count
+press Escape
+wait browser.find.query --gone

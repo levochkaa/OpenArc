@@ -1,0 +1,20 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+rclick button Red
+click menuitem "Change Icon"
+wait browser.icon-picker.search
+coverage
+expect browser.icon-picker.tab.emoji --state selected
+fill browser.icon-picker.search rocket
+click browser.icon-picker.item.*
+wait browser.icon-picker.search --gone
+rclick button Green
+click menuitem "Change Icon"
+wait browser.icon-picker.search
+click browser.icon-picker.tab.icon
+wait browser.icon-picker.tab.icon --state selected
+coverage
+click button "star"
+wait browser.icon-picker.tab.icon --gone
+click button Red
+expect button Red --state selected

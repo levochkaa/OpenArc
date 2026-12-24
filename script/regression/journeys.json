@@ -3585,6 +3585,33 @@
       "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
     },
     {
+      "id": "tabs-change-icon-picks-emoji-or-symbol",
+      "area": "tabs",
+      "title": "A tab takes an emoji or a symbol as its icon, and its chip in a split shows it",
+      "platforms": ["macos-gpui", "windows", "linux"],
+      "priority": "p2",
+      "preconditions": ["Two temporary tabs, Red and Green"],
+      "steps": [
+        {"do": "right-click", "target": "Red's row (`browser.sidebar.tab.`)", "detail": "choose Change Icon, search for `rocket`, click the emoji (`browser.icon-picker.item.`)"},
+        {"do": "right-click", "target": "Green's row (`browser.sidebar.tab.`)", "detail": "choose Change Icon, open the Icon tab (`browser.icon-picker.tab.icon`), click the star"},
+        {"do": "right-click", "target": "Green's row (`browser.sidebar.tab.`)", "detail": "with Red shown, choose Open in Split View"}
+      ],
+      "expect": [
+        "Each click on an icon closes the picker and the row shows that icon in place of the site's",
+        "The chips of the split's row show the rocket and the star",
+        "Every emoji, symbol, category and tab of the picker has a role and a name"
+      ],
+      "needs": [],
+      "sources": [],
+      "reported_dates": 0,
+      "automated_by": {
+        "macos-gpui": ["script/regression/journeys/tabs-change-icon-picks-emoji-or-symbol.ui"],
+        "windows": [],
+        "linux": []
+      },
+      "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"}
+    },
+    {
       "id": "pointer-traffic-lights-hit-area",
       "area": "pointer",
       "title": "The window buttons in the sidebar header react to hover and clicks exactly where they are drawn",
@@ -6365,11 +6392,11 @@
       "sources": ["toolbar-025"],
       "reported_dates": 1,
       "automated_by": {
-        "macos-gpui": [],
+        "macos-gpui": ["script/regression/journeys/toolbar-bookmark-star-toggles.ui"],
         "windows": [],
         "linux": []
       },
-      "status": {"macos-gpui": "uncovered", "windows": "uncovered", "linux": "uncovered"}
+      "status": {"macos-gpui": "covered", "windows": "uncovered", "linux": "uncovered"}
     },
     {
       "id": "toolbar-bookmarks-bar-edit-reorder-rename",
@@ -8118,14 +8145,14 @@
       "sources": ["split-004"],
       "reported_dates": 1,
       "automated_by": {
-        "macos-gpui": ["Desktop/openarc-shell/src/session/split.rs"],
+        "macos-gpui": ["Desktop/openarc-shell/src/session/split.rs", "script/regression/journeys/split-sidebar-row-with-chips.ui"],
         "windows": ["Desktop/openarc-shell/src/session/split.rs"],
         "linux": ["Desktop/openarc-shell/src/session/split.rs"]
       },
       "exercised_by": {
         "macos-gpui": ["parity.py:split-open", "parity.py:split-row-menu"]
       },
-      "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
+      "status": {"macos-gpui": "covered", "windows": "partly", "linux": "partly"}
     },
     {
       "id": "split-add-shows-empty-pane-with-command-bar",
@@ -12418,7 +12445,7 @@
       "sources": ["other-005", "other-011", "other-019"],
       "reported_dates": 4,
       "automated_by": {
-        "macos-gpui": [],
+        "macos-gpui": ["script/regression/journeys/other-find-bar-in-page-area-counts-and-scrolls.ui"],
         "windows": ["checks.py:find-matches"],
         "linux": ["checks.py:find-matches"]
       },
