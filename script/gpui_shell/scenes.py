@@ -240,7 +240,6 @@ settings settings-max
 settings settings-chat
 settings settings-links
 settings settings-shortcuts
-settings settings-icon
 settings settings-advanced
 settings about
 settings task-manager
