@@ -25,7 +25,7 @@ use crate::{
             t,
         },
         symbols::{Weight, symbol},
-        text_input::{TextInput, TextInputEvent},
+        text_input::{MoveDown, MoveUp, TextInput, TextInputEvent},
         theme,
     },
 };
@@ -262,6 +262,13 @@ impl ArchiveWindow {
         cx.notify();
     }
 
+    fn field_arrow(&mut self, down: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.search.read(cx).has_marked_text() {
+            self.move_selection(down, window, cx);
+            cx.stop_propagation();
+        }
+    }
+
     fn request_clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.prompt.is_some() {
             return;
@@ -462,7 +469,7 @@ fn activate_owner(owner: WindowHandle<BrowserWindow>, cx: &mut gpui::App) {
     });
 }
 
-pub(super) fn adjacent(selected: Option<usize>, count: usize, down: bool) -> Option<usize> {
+pub(crate) fn adjacent(selected: Option<usize>, count: usize, down: bool) -> Option<usize> {
     let last = count.checked_sub(1)?;
     Some(match (selected, down) {
         (None, true) => 0,
@@ -689,6 +696,9 @@ impl Render for ArchiveWindow {
             .on_action(cx.listener(|this, _: &FindInPage, window, cx| this.focus_search(window, cx)))
             .on_action(cx.listener(|this, _: &ViewArchive, window, cx| this.focus_search(window, cx)))
             .on_action(cx.listener(|this, _: &ClearArchive, window, cx| this.request_clear(window, cx)))
+            // The search field's arrows go to the list; on the Mac the field alone would move its caret.
+            .capture_action(cx.listener(|this, _: &MoveUp, window, cx| this.field_arrow(false, window, cx)))
+            .capture_action(cx.listener(|this, _: &MoveDown, window, cx| this.field_arrow(true, window, cx)))
             .on_key_down(cx.listener(Self::key_down))
             .size_full()
             .p(px(16.))

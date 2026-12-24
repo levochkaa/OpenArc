@@ -51,7 +51,7 @@ use gpui::{
 };
 
 use crate::ui::{
-    text_input::{TextInput, TextInputEvent},
+    text_input::{Confirm, MoveDown, MoveUp, TextInput, TextInputEvent},
     theme,
     window::{CloseTab, CloseWindow, FindInPage},
 };
@@ -343,6 +343,7 @@ pub struct SettingsWindow {
     /// How often the search revealed a setting: the last one alone takes its mark away.
     reveals: usize,
     scrolls: HashMap<Pane, ScrollHandle>,
+    results: search::Results,
     language: language::Popover,
     /// Text fields by their place, kept across renders so typing survives a refresh.
     fields: HashMap<String, Entity<TextInput>>,
@@ -433,6 +434,7 @@ impl SettingsWindow {
             visit: 0,
             reveals: 0,
             scrolls: HashMap::new(),
+            results: Default::default(),
             language: Default::default(),
             fields: HashMap::new(),
             plugin_secrets: HashMap::new(),
@@ -620,6 +622,9 @@ impl Render for SettingsWindow {
             .on_action(cx.listener(|this, _: &CloseTab, window, cx| this.close_by_key(window, cx)))
             .on_action(cx.listener(|this, _: &CloseWindow, window, cx| this.close_by_key(window, cx)))
             .on_action(cx.listener(|this, _: &FindInPage, window, cx| this.focus_search(window, cx)))
+            .capture_action(cx.listener(|this, _: &MoveUp, window, cx| this.search_arrow(false, window, cx)))
+            .capture_action(cx.listener(|this, _: &MoveDown, window, cx| this.search_arrow(true, window, cx)))
+            .capture_action(cx.listener(|this, _: &Confirm, window, cx| this.search_return(window, cx)))
             .on_key_down(cx.listener(Self::sidebar_key))
             .size_full()
             .bg(colors.window)

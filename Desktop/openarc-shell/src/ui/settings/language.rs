@@ -16,9 +16,9 @@ use crate::{
     platform,
     ui::{
         symbols::{self, Weight},
-        text_input::{TextInput, TextInputEvent},
+        text_input::{MoveDown, MoveUp, TextInput, TextInputEvent},
         theme,
-        window::site_controls::PressDismissal,
+        window::{adjacent, site_controls::PressDismissal},
     },
 };
 
@@ -150,12 +150,13 @@ impl Popover {
                 .detach();
                 cx.subscribe_in(&field, popup, |panel: &mut Panel, _, event, popup, cx| match event {
                     TextInputEvent::Changed { .. } => {
+                        panel.chosen = None;
                         panel.scroll.set_offset(point(px(0.), px(0.)));
                         cx.notify();
                     }
                     TextInputEvent::Confirmed => {
-                        let first = panel.options(cx).next().map(|(code, _)| code);
-                        if let Some(code) = first {
+                        let chosen = panel.options(cx).nth(panel.chosen.unwrap_or(0)).map(|(code, _)| code);
+                        if let Some(code) = chosen {
                             panel.choose(code, popup, cx);
                         }
                     }
@@ -166,7 +167,7 @@ impl Popover {
                 if let Some(index) = LANGUAGES.iter().position(|(code, _)| *code == current) {
                     scroll.scroll_to_item(index + 1);
                 }
-                Panel { field, scroll, current, system: strings::system_label(), arrow, handle }
+                Panel { field, scroll, chosen: None, current, system: strings::system_label(), arrow, handle }
             })
         });
         match opened {
@@ -186,6 +187,8 @@ impl Popover {
 pub(super) struct Panel {
     field: Entity<TextInput>,
     scroll: ScrollHandle,
+    /// The row the arrows chose; Return takes it, else the first.
+    chosen: Option<usize>,
     current: String,
     system: String,
     arrow: f32,
@@ -198,6 +201,21 @@ impl Panel {
         std::iter::once(("", self.system.as_str()))
             .chain(LANGUAGES.iter().copied())
             .filter(move |(code, name)| strings::matches_language(code, name, &query))
+    }
+
+    /// The field's arrows go through the list, from the current language at first.
+    fn step(&mut self, down: bool, cx: &mut Context<Self>) {
+        if self.field.read(cx).has_marked_text() {
+            return;
+        }
+        cx.stop_propagation();
+        let from = self.chosen.or_else(|| self.options(cx).position(|(code, _)| code == self.current));
+        let count = self.options(cx).count();
+        self.chosen = adjacent(from, count, down);
+        if let Some(index) = self.chosen {
+            self.scroll.scroll_to_item(index);
+        }
+        cx.notify();
     }
 
     fn choose(&self, code: &str, window: &mut Window, cx: &mut App) {
@@ -258,7 +276,8 @@ impl Render for Panel {
             .bg(colors.field_fill)
             .overflow_y_scroll()
             .track_scroll(&self.scroll);
-        for (code, name) in self.options(cx) {
+        for (index, (code, name)) in self.options(cx).enumerate() {
+            let chosen = self.chosen == Some(index);
             let id: SharedString = format!("browser.settings.language.{code}").into();
             let check = symbols::symbol("checkmark", 12., Weight::Bold);
             let row = div()
@@ -266,12 +285,14 @@ impl Render for Panel {
                 .role(Role::Button)
                 .accessibility_id(id)
                 .aria_label(name.to_owned())
+                .aria_selected(chosen)
                 .h(px(ROW_HEIGHT))
                 .rounded(px(5.))
                 .px(px(6.))
                 .flex()
                 .items_center()
                 .gap(px(8.))
+                .when(chosen, |row| row.bg(colors.control_fill_pressed))
                 .hover(|style| style.bg(colors.control_fill_pressed))
                 .child(div().w(px(14.)).flex().justify_center().when(code == self.current, |slot| {
                     slot.child(
@@ -292,6 +313,8 @@ impl Render for Panel {
             .font_family(theme::ui_font_family())
             .text_color(colors.label)
             .text_size(px(13.))
+            .capture_action(cx.listener(|panel, _: &MoveUp, _, cx| panel.step(false, cx)))
+            .capture_action(cx.listener(|panel, _: &MoveDown, _, cx| panel.step(true, cx)))
             .on_key_down(|event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" {
                     window.remove_window();

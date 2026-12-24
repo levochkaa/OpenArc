@@ -458,6 +458,7 @@ mod calendar;
 use boosts::BoostsHost as _;
 pub(crate) mod auto_archive;
 mod list_commands;
+pub(crate) use archive::adjacent;
 pub(crate) use auto_archive::expiry_scheduling_state;
 pub use list_commands::{
     AddBottomSplit, AddLeftSplit, AddRightSplit, AddTopSplit, MuteAllTabs, ShowMobileTabs, TranslatePage, UnmuteAllTabs,

@@ -5,8 +5,8 @@
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, Context, FontWeight, KeyDownEvent, Role, SharedString, Window, WindowControlArea, div, point,
-    prelude::*, px, svg,
+    AnyElement, Context, FontWeight, KeyDownEvent, Role, ScrollHandle, SharedString, Window, WindowControlArea, div,
+    point, prelude::*, px, svg,
 };
 
 use super::{
@@ -17,7 +17,10 @@ use super::{
 use crate::ui::{
     caption::{self, CaptionButton},
     symbols::{self, Weight},
-    window::window_drag::{self, BarPress},
+    window::{
+        adjacent,
+        window_drag::{self, BarPress},
+    },
 };
 
 const FIELD: &str = "settings-search";
@@ -134,6 +137,20 @@ const INDEX: &[(Pane, &str, On)] = {
     ]
 };
 
+/// The sidebar's list: how far it is scrolled, and the found setting the arrows or a click chose, with the search it
+/// was found by, so other words start over.
+#[derive(Default)]
+pub(super) struct Results {
+    scroll: ScrollHandle,
+    chosen: Option<(String, usize)>,
+}
+
+impl Results {
+    fn chosen(&self, query: &str) -> Option<usize> {
+        self.chosen.as_ref().filter(|(by, _)| by == query).map(|(_, index)| *index)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Found {
     pub(super) pane: Pane,
@@ -206,12 +223,61 @@ impl SettingsWindow {
         cx.notify();
     }
 
-    /// The arrows step through the panes, Return in the search opens what it found first, Escape clears it.
+    fn searching(&self, window: &Window, cx: &gpui::App) -> bool {
+        self.fields.get(FIELD).is_some_and(|field| gpui::Focusable::focus_handle(field.read(cx), cx).is_focused(window))
+    }
+
+    /// The search field's arrows, before the field moves its caret by them.
+    pub(super) fn search_arrow(&mut self, down: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let composing = self.fields.get(FIELD).is_some_and(|field| field.read(cx).has_marked_text());
+        if composing || !self.searching(window, cx) {
+            return;
+        }
+        cx.stop_propagation();
+        self.sidebar_arrow(down, window, cx);
+        // Showing a pane takes the focus from an empty search; the arrows leave it there.
+        self.focus_search(window, cx);
+    }
+
+    /// Return in the search opens the setting chosen, else the first one found.
+    pub(super) fn search_return(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.searching(window, cx) {
+            return;
+        }
+        cx.stop_propagation();
+        let index = self.results.chosen(&self.search_text(cx)).unwrap_or(0);
+        self.choose(index, window, cx);
+    }
+
+    /// Through what the search found, else through the panes.
+    fn sidebar_arrow(&mut self, down: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let query = self.search_text(cx);
+        if query.is_empty() {
+            let panes = self.shown_panes();
+            let place = panes.iter().position(|pane| *pane == self.pane);
+            if let Some(next) = place.and_then(|place| adjacent(Some(place), panes.len(), down)) {
+                self.show(panes[next], window, cx);
+            }
+            return;
+        }
+        let chosen = self.results.chosen(&query);
+        if let Some(next) = adjacent(chosen, self.found(cx).len(), down).filter(|next| Some(*next) != chosen) {
+            self.choose(next, window, cx);
+        }
+    }
+
+    /// Marks a found setting in the list and shows it in its pane.
+    fn choose(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(found) = self.found(cx).into_iter().nth(index) else { return };
+        self.results.chosen = Some((self.search_text(cx), index));
+        self.results.scroll.scroll_to_item(index);
+        self.reveal(found, window, cx);
+    }
+
+    /// The arrows step through the list and Escape clears the search. A focused search field takes the arrows and
+    /// Return itself (`search_arrow`, `search_return`).
     pub(super) fn sidebar_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let searching = self
-            .fields
-            .get(FIELD)
-            .is_some_and(|field| gpui::Focusable::focus_handle(field.read(cx), cx).is_focused(window));
+        let searching = self.searching(window, cx);
         if self.recording.is_some()
             || !(searching || self.focus.is_focused(window))
             || event.keystroke.modifiers.modified()
@@ -219,20 +285,8 @@ impl SettingsWindow {
             return;
         }
         match event.keystroke.key.as_str() {
-            "enter" if searching => {
-                if let Some(first) = self.found(cx).into_iter().next() {
-                    self.reveal(first, window, cx);
-                }
-            }
             "escape" if searching => self.clear_search(window, cx),
-            step @ ("up" | "down") if self.search_text(cx).is_empty() => {
-                let panes = self.shown_panes();
-                let Some(place) = panes.iter().position(|pane| *pane == self.pane) else { return };
-                let next = if step == "up" { place.checked_sub(1) } else { Some(place + 1) };
-                if let Some(pane) = next.and_then(|next| panes.get(next)) {
-                    self.show(*pane, window, cx);
-                }
-            }
+            step @ ("up" | "down") => self.sidebar_arrow(step == "down", window, cx),
             _ => return,
         }
         cx.stop_propagation();
@@ -429,7 +483,12 @@ impl SettingsWindow {
                         .into_any_element(),
                 ]
             } else {
-                found.into_iter().enumerate().map(|(index, found)| self.found_row(index, found, colors, cx)).collect()
+                let chosen = self.results.chosen(&query);
+                found
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, found)| self.found_row(index, found, chosen == Some(index), colors, cx))
+                    .collect()
             }
         };
         div()
@@ -461,6 +520,7 @@ impl SettingsWindow {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
+                    .track_scroll(&self.results.scroll)
                     .px(px(SIDEBAR_PADDING))
                     .py(px(10.))
                     .flex()
@@ -509,15 +569,24 @@ impl SettingsWindow {
             .into_any_element()
     }
 
-    fn found_row(&self, index: usize, found: Found, colors: &Colors, cx: &mut Context<Self>) -> AnyElement {
+    fn found_row(
+        &self,
+        index: usize,
+        found: Found,
+        selected: bool,
+        colors: &Colors,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let (symbol, color) = found.pane.badge();
         let id = SharedString::from(format!("browser.settings.found.{index}"));
         let hover = colors.sidebar_hover;
+        let selection = colors.control_fill_pressed;
         div()
             .id(id.clone())
             .role(Role::Button)
             .accessibility_id(id)
             .aria_label(SharedString::from(found.title.clone()))
+            .aria_selected(selected)
             .min_h(px(RESULT_HEIGHT))
             .py(px(5.))
             .flex_none()
@@ -527,7 +596,8 @@ impl SettingsWindow {
             .flex_row()
             .items_center()
             .gap(px(9.))
-            .hover(move |row| row.bg(hover))
+            .when(selected, |row| row.bg(selection))
+            .when(!selected, |row| row.hover(move |row| row.bg(hover)))
             .child(controls::badge(symbol, color, colors))
             .child(
                 div()
@@ -542,7 +612,7 @@ impl SettingsWindow {
                     )
                     .child(controls::text(found.pane.title(), 11., FontWeight::NORMAL, colors.secondary).truncate()),
             )
-            .on_click(cx.listener(move |this, _, window, cx| this.reveal(found.clone(), window, cx)))
+            .on_click(cx.listener(move |this, _, window, cx| this.choose(index, window, cx)))
             .into_any_element()
     }
 }
@@ -567,6 +637,13 @@ mod tests {
         assert!(find("block ads", |_| true).iter().any(|found| found.title == "Block Ads"));
         assert!(find("   ", |_| true).is_empty());
         assert!(find("password", |pane| pane != Pane::Passwords).iter().all(|found| found.pane != Pane::Passwords));
+    }
+
+    #[test]
+    fn other_words_start_the_choice_over() {
+        let results = Results { chosen: Some(("tab".into(), 1)), ..Default::default() };
+        assert_eq!(results.chosen("tab"), Some(1));
+        assert_eq!(results.chosen("tabs"), None);
     }
 
     #[test]
