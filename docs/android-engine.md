@@ -80,6 +80,12 @@ Things to know when changing it:
 - Chromium starts a download before the person answers, so a refused file may be complete by then: `ChromiumDownloads`
   deletes it. A closed window answers its open question with no, so no transfer keeps the private profile alive. What a
   killed app left behind, a private page's file included, goes when the engine next starts.
+- `downloads.patch` also keeps Chrome's job that resumes a download from being scheduled: it shows Chrome's own
+  notification and holds a service in the foreground. The engine resumes by itself when the network is back, while the
+  browser's `DownloadService` keeps the process. `download-names.patch` takes out Chrome's questions about an
+  unencrypted source and a full disk: the browser's own question names the first, and a transfer the disk stopped says so.
+- An extension sees the tabs opened since the launch. One restored and not shown yet has no page, so a tab manager such as
+  OneTab neither lists nor closes it.
 - Chromium keeps a page left through a link as it was, reader and translation included. `PageScripts` puts it back when
   the person returns, as the page's menu starts over.
 - Chromium's own questions name the browser: `product-name.patch` has GRIT write OpenArc for Chromium in every language,
