@@ -148,22 +148,24 @@ class CardPainter(private val context: Context) {
 
     /**
      * [bitmap] null and [isLoading]: its picture is on the way, so nothing white flashes meanwhile. [showsPage] false
-     * draws only the title, for a card whose page flies elsewhere.
+     * draws only the title, for a card whose page flies elsewhere. [hidden] is [Pose.hiddenUnder] the next card.
      */
     fun draw(
         canvas: Canvas, card: TabCard, pose: Pose, bitmap: Bitmap?, icon: Bitmap?,
-        isLoading: Boolean = false, showsPage: Boolean = true, isFocused: Boolean = false,
+        isLoading: Boolean = false, showsPage: Boolean = true, isFocused: Boolean = false, hidden: Float = 0f,
     ) {
         if (pose.alpha <= 0f || pose.width <= 0f) return
         canvas.save()
         canvas.translate(pose.x, pose.y)
         if (pose.angle != 0f) canvas.rotate(pose.angle)
-        if (showsPage) drawPage(canvas, card, pose, bitmap, icon, isLoading, isFocused)
+        if (showsPage) drawPage(canvas, card, pose, bitmap, icon, isLoading, isFocused, hidden)
         if (pose.caption > 0f) drawCaption(canvas, card, pose, icon)
         canvas.restore()
     }
 
-    private fun drawPage(canvas: Canvas, card: TabCard, pose: Pose, bitmap: Bitmap?, icon: Bitmap?, isLoading: Boolean, isFocused: Boolean) {
+    private fun drawPage(
+        canvas: Canvas, card: TabCard, pose: Pose, bitmap: Bitmap?, icon: Bitmap?, isLoading: Boolean, isFocused: Boolean, hidden: Float,
+    ) {
         val halfWidth = pose.width / 2
         val halfHeight = pose.height / 2
         if (pose.shadow > 0f) {
@@ -171,7 +173,7 @@ class CardPainter(private val context: Context) {
             rect.set(-halfWidth, -halfHeight + density, halfWidth, halfHeight + density)
             canvas.drawRoundRect(rect, pose.radius, pose.radius, shadow)
         }
-        rect.set(-halfWidth, -halfHeight, halfWidth, halfHeight)
+        rect.set(-halfWidth + if (isRtl) hidden else 0f, -halfHeight, halfWidth - if (isRtl) 0f else hidden, halfHeight)
         if (bitmap != null) {
             picture.shader = shader(card, bitmap, pose)
             picture.alpha = (255 * pose.alpha).roundToInt()

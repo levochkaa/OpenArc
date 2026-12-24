@@ -1336,8 +1336,15 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         if (shown.right < 0 || shown.left > width || shown.bottom < 0 || shown.top > height) return
         painter.draw(
             canvas, card, pose, picture, favicons.iconOnDark(card.entry.url), thumbnails.isLoading(card.id), showsPage,
-            isFocused = access.isFocused(card),
+            isFocused = access.isFocused(card), hidden = hidden(card, pose),
         )
+    }
+
+    /** In the row the next card covers most of this one: drawn whole, the cards under each other filled the screen many times over. */
+    private fun hidden(card: TabCard, pose: Pose): Float {
+        if (isGrid || isAnimating || pose !== card.pose || access.isFocused(card)) return 0f
+        val front = tabs.getOrNull(tabs.indexOf(card) + 1) ?: return 0f
+        return if (front.isFlying || front.isLeaving) 0f else pose.hiddenUnder(front.pose, painter.isRtl)
     }
 
     /** Over the bar: cards on their way to or from its stack, and the tile whose menu is open. */

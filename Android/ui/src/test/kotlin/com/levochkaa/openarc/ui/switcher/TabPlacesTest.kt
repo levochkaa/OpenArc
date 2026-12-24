@@ -107,4 +107,42 @@ class TabPlacesTest {
         for (frame in 0..90) held.follow(pinch, frame / 60f)
         assertTrue(held.neighbors > 0.9f)
     }
+
+    @Test
+    fun `what the next card of the row covers is not drawn`() {
+        val row = TabRow(1280f, 800f, 24f, 40, 1f)
+        val front = Pose()
+        var position = 5f
+        while (position <= 6f) {
+            for (index in 0 until 8) {
+                row.place(index, position, pose)
+                row.place(index + 1, position, front)
+                val hidden = pose.hiddenUnder(front, isRtl = false)
+                // Its own corners start to round only under the next card, past that one's.
+                if (hidden > 0f) assertTrue("card $index at $position", pose.right - hidden - pose.radius >= front.left + front.radius - 0.01f)
+                val middle = pose.x
+                pose.x = 1280f - pose.x
+                front.x = 1280f - front.x
+                assertEquals("mirrored card $index at $position", hidden, pose.hiddenUnder(front, isRtl = true), 0.01f)
+                pose.x = middle
+            }
+            row.place(2, position, pose)
+            row.place(3, position, front)
+            assertTrue(pose.hiddenUnder(front, isRtl = false) > pose.width / 2)
+            position += 0.25f
+        }
+    }
+
+    @Test
+    fun `a card nothing covers whole is drawn whole`() {
+        val row = TabRow(1280f, 800f, 24f, 2, 1f)
+        val front = Pose()
+        row.place(0, 0f, pose)
+        row.place(1, 0f, front)
+        front.y += 40f
+        assertEquals("the front one is dragged", 0f, pose.hiddenUnder(front, isRtl = false), 0f)
+        row.place(1, 0f, front)
+        front.alpha = 0.5f
+        assertEquals("the front one fades", 0f, pose.hiddenUnder(front, isRtl = false), 0f)
+    }
 }

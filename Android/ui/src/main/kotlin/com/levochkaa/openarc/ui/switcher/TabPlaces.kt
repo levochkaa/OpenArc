@@ -69,6 +69,20 @@ class Pose {
         cross = lerp(from.cross, to.cross, part)
     }
 
+    /**
+     * How much of its picture's trailing side need not be drawn under [front], the card that lies over it. Its corners
+     * are round, so the picture ends as much under it as its own corners take.
+     */
+    fun hiddenUnder(front: Pose, isRtl: Boolean): Float {
+        if (front.alpha < 1f || angle != 0f || front.angle != 0f || front.top > top || front.bottom < bottom) return 0f
+        val reach = front.radius + radius
+        val hidden = when {
+            isRtl -> if (front.left > left) 0f else front.right - reach - left
+            else -> if (front.right < right) 0f else right - front.left - reach
+        }
+        return hidden.coerceIn(0f, max(0f, width - 2 * radius))
+    }
+
     fun contains(px: Float, py: Float) = px in left..right && py in top..bottom
 }
 

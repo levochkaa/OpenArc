@@ -9,15 +9,21 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.RadialGradient
 import android.graphics.Rect
+import android.graphics.RenderNode
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
+import androidx.core.graphics.withTranslation
 
 /** The app's own dark backdrop, behind the tab cards and where no page is open: deep blue with a warm glow at the right. */
 class AppBackdrop : Drawable() {
     private val base = Paint(Paint.DITHER_FLAG)
     private val glow = Paint(Paint.DITHER_FLAG)
 
+    /** Both gradients as one kept picture: painted anew with every frame of scrolling cards, they took most of its time. */
+    private val layer = RenderNode("backdrop").apply { setUseCompositingLayer(true, null) }
+
     override fun onBoundsChange(bounds: Rect) {
+        layer.discardDisplayList()
         val width = bounds.width().toFloat()
         val height = bounds.height().toFloat()
         if (width <= 0 || height <= 0) return
@@ -33,6 +39,18 @@ class AppBackdrop : Drawable() {
     }
 
     override fun draw(canvas: Canvas) {
+        if (!canvas.isHardwareAccelerated || bounds.isEmpty) return paint(canvas)
+        if (!layer.hasDisplayList()) {
+            layer.setPosition(0, 0, bounds.width(), bounds.height())
+            val recording = layer.beginRecording()
+            recording.translate(-bounds.left.toFloat(), -bounds.top.toFloat())
+            paint(recording)
+            layer.endRecording()
+        }
+        canvas.withTranslation(bounds.left.toFloat(), bounds.top.toFloat()) { drawRenderNode(layer) }
+    }
+
+    private fun paint(canvas: Canvas) {
         canvas.drawRect(bounds, base)
         canvas.drawRect(bounds, glow)
     }
