@@ -143,8 +143,10 @@
         install from it, and the App Store updates the iPhone and iPad app; neither asks our server for updates.
       </p>
       <p>
-        The Android app does not check for updates. You download each version from this website, which passes the file on
-        from GitHub through api.openarcbrowser.app, or from GitHub itself.
+        The Android app you install from a file asks api.github.com about once a day whether a newer version is out, and
+        tells you. It downloads nothing by itself: you get each version from its page on GitHub, or from this website,
+        which passes the file on from GitHub through api.openarcbrowser.app. Google Play updates the copies you install
+        from it, and those ask nobody.
       </p>
 
       <h2>Ad blocker</h2>
@@ -200,6 +202,17 @@
       <p>
         The app talks to OpenAI and Google directly, under their terms, and asks both not to store the answers. Chats are
         kept on your phone and are not synced.
+      </p>
+
+      <h2>Reports you send</h2>
+      <p>
+        On Android you can report an answer of the assistant. The report holds the answer, the model's name, the app's
+        version, your reason and your comment, and the app shows them before you send. It leaves out your question and the
+        page's address. On a computer you can report a problem in your own words and attach a log of the session.
+      </p>
+      <p>
+        Reports go through our server to our support mailbox by the email delivery service. They carry no account, and we
+        use them only to look into what you reported.
       </p>
 
       <h2>The Android app</h2>
