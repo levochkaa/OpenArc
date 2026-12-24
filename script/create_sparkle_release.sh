@@ -192,7 +192,7 @@ fi
 
 # One at a time for this user: Sparkle unpacks the earlier archives into one cache folder named by their contents, so two
 # architectures that start from the same universal archives would clear each other's half-unpacked copies and leave
-# deltas out. Making deltas of a full bundle also takes about 8 GB of memory.
+# deltas out. The deltas themselves are there by then (script/make_deltas.py): it signs the ones it finds.
 generate_appcast() {
   local tool=(/usr/bin/lockf -k "$HOME/Library/Caches/Sparkle_generate_appcast.lock"
     "$SPARKLE_TOOLS_DIR/bin/generate_appcast" "${generate_appcast_args[@]}")
@@ -279,8 +279,7 @@ build_universal_dmg() {
   printf '%s universal: %s (%s)\n' "$edition" "$dmg_path" "$(du -h "$dmg_path" | cut -f1)" >"$universal_dir/summary"
 }
 
-# Builds one edition for one architecture: the signed app, its archive and disk image, its appcast and its deltas.
-# Lists the files to upload in $work_dir/<edition>/<architecture>/assets.
+# Builds one edition for one architecture: the signed app, its archive and its disk image.
 #
 # Each has its own Sparkle directory, sparkle-updates-<edition>-<architecture>, so its deltas come from its own earlier
 # archives. Its first release starts from the edition's universal archives, the last before the Mac app was split, which
@@ -318,12 +317,31 @@ build_arch() {
   build_dmg "$arch_app" "$dmg_path"
 
   cp "$release_notes_for_github" "$generated_notes_path"
+}
+
+# Writes the appcast of what build_arch made, once its deltas are there, and lists the files to upload in
+# $work_dir/<edition>/<architecture>/assets.
+finish_arch() {
+  local edition="$1" title arch_title updates_dir archive_base
+  title="$(openarc_edition_title "$edition")"
+  arch_title="$(openarc_arch_title "$2")"
+  archive_base="OpenArc-$title-$short_version-$build_version-$arch_title"
+  updates_dir="$sparkle_updates_dir-$edition-$arch_title"
+  local archive_path="$updates_dir/$archive_base.zip" dmg_path="$work_dir/$archive_base.dmg"
+  local arch_dir="$work_dir/$edition/$arch_title"
 
   generate_appcast "$updates_dir"
 
   if [[ ! -f "$updates_dir/appcast.xml" ]]; then
     echo "error: Sparkle did not generate $updates_dir/appcast.xml" >&2
     exit 1
+  fi
+  # generate_appcast leaves out a delta it cannot use and still succeeds; a delta that saves too little is left out too.
+  local made listed
+  made="$(find "$updates_dir" -maxdepth 1 -type f -name '*.delta' | wc -l | tr -d ' ')"
+  listed="$(grep -c 'sparkle:deltaFrom=' "$updates_dir/appcast.xml" || true)"
+  if [[ "$made" != "$listed" ]]; then
+    echo "warning: $updates_dir/appcast.xml lists $listed of $made deltas" >&2
   fi
 
   # Sparkle names deltas <app name><build>-<old build>.delta, the same in every edition and architecture, and a release
@@ -346,37 +364,26 @@ build_arch() {
     >"$arch_dir/summary"
 }
 
-# Builds an edition's architectures side by side and joins their appcasts into appcast-<edition>.xml, which the app's
-# feed names with edition=<edition>. The default edition also gets a universal disk image.
+# Joins the appcasts of an edition's architectures into appcast-<edition>.xml, which the app's feed names with
+# edition=<edition>, and adds the edition's files to the release.
 #
 # The default edition's appcast also goes up as the main appcast.xml, without deltas: a feed without an edition is
 # what apps from before the Chrome engine replaced CEF read (the cef edition and builds from before editions), and the
 # chrome edition's deltas patch chrome builds, not theirs. The cef edition's old directory, sparkle-updates, is no
 # longer read.
-build_edition() {
-  local edition="$1" arch arch_title build pid line failed=false
+finish_edition() {
+  local edition="$1" arch arch_title build line
   local edition_dir="$work_dir/$edition"
-  local pids=() appcasts=() builds=()
+  local appcasts=() builds=()
 
-  echo "==> $edition edition"
   for arch in $OPENARC_RELEASE_ARCHS; do
     arch_title="$(openarc_arch_title "$arch")"
     builds+=("$arch_title")
     appcasts+=("$edition_dir/$arch_title/appcast.xml")
-    (build_arch "$edition" "$arch") 2>&1 | sed "s/^/[$edition $arch_title] /" &
-    pids+=($!)
+    finish_arch "$edition" "$arch"
   done
-  if [[ "$edition" == "$OPENARC_DEFAULT_EDITION" && "$OPENARC_RELEASE_ARCHS" == "arm64 x86_64" ]]; then
+  if has_universal_dmg "$edition"; then
     builds+=(universal)
-    (build_universal_dmg "$edition") 2>&1 | sed "s/^/[$edition universal] /" &
-    pids+=($!)
-  fi
-  for pid in "${pids[@]}"; do
-    wait "$pid" || failed=true
-  done
-  if [[ "$failed" == true ]]; then
-    echo "error: the $edition edition did not build" >&2
-    exit 1
   fi
 
   for build in "${builds[@]}"; do
@@ -403,8 +410,51 @@ build_edition() {
   fi
 }
 
+# The default edition also gets a universal disk image.
+has_universal_dmg() {
+  [[ "$1" == "$OPENARC_DEFAULT_EDITION" && "$OPENARC_RELEASE_ARCHS" == "arm64 x86_64" ]]
+}
+
+# Starts a build beside the others, its output under its name, once fewer than $build_jobs run: most of a build is
+# waiting for Apple's timestamps and notarization, and the rest packs the app on one core.
+build_jobs="${OPENARC_RELEASE_JOBS:-5}"
+build_pids=()
+start_build() {
+  local name="$1"
+  shift
+  while [[ "$(jobs -pr | wc -l)" -ge "$build_jobs" ]]; do
+    sleep 1
+  done
+  ("$@") > >(sed "s/^/[$name] /") 2>&1 &
+  build_pids+=($!)
+}
+
+updates_dirs=()
 for edition in "${editions[@]}"; do
-  build_edition "$edition"
+  for arch in $OPENARC_RELEASE_ARCHS; do
+    updates_dirs+=("$sparkle_updates_dir-$edition-$(openarc_arch_title "$arch")")
+    start_build "$edition $(openarc_arch_title "$arch")" build_arch "$edition" "$arch"
+  done
+  if has_universal_dmg "$edition"; then
+    start_build "$edition universal" build_universal_dmg "$edition"
+  fi
+done
+failed=false
+for pid in "${build_pids[@]}"; do
+  wait "$pid" || failed=true
+done
+if [[ "$failed" == true ]]; then
+  echo "error: a build of the release failed" >&2
+  exit 1
+fi
+
+if [[ "$maximum_deltas" -gt 0 ]]; then
+  "$ROOT_DIR/script/make_deltas.py" --tool "$SPARKLE_TOOLS_DIR/bin/BinaryDelta" --build "$build_version" \
+    --maximum "$maximum_deltas" "${updates_dirs[@]}"
+fi
+
+for edition in "${editions[@]}"; do
+  finish_edition "$edition"
 done
 
 if [[ "$publish" == true ]]; then

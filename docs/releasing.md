@@ -126,16 +126,21 @@ The script:
 
 1. Builds Release, or takes `--app`. `./build.sh build --release` builds the GPUI shell's library with `script/gpui_shell.sh build --release` (on the Linux build host when it answers, `OPENARC_GPUI_BUILD_HOST=local` on the Mac) and stages it stripped. The bundle must carry every engine the chosen editions ship: without the Chrome engine the script stops, and without Ladybird unless `OPENARC_RELEASE_WITHOUT_LADYBIRD_ENGINE=1`. A bundle that still carries CEF stops it too, and so does one without the GPUI shell, which would not start.
 
-Then, for each edition, side by side for both architectures, in `.build/releases/work/<tag>/<edition>/<arch>`:
+Then, for each edition and architecture in `.build/releases/work/<tag>/<edition>/<arch>`, up to five at a time (`OPENARC_RELEASE_JOBS`):
 
 2. Copies the bundle and turns the copy into the edition for that architecture with `script/release_edition.sh`.
 3. Signs the copy with `script/sign_release_app.sh`: Developer ID, the hardened runtime, secure timestamps (the GPUI shell's library too), `Support/OpenArc-Distribution.entitlements` and the helper entitlements. Apple does not offer Sign in with Apple to Developer ID apps, so these builds leave it out. The script embeds a Developer ID provisioning profile for the app's bundle ID (`OPENARC_PROVISIONING_PROFILE`, or the first one found in `~/Library/MobileDevice/Provisioning Profiles` or Xcode's profiles) and adds the `<team>.<bundle ID>.webauthn` keychain group, which Touch ID passkeys need. Without a profile the group is left out, since macOS stops an app whose keychain group no profile allows, and passkeys fall back to a phone or a security key. Xcode makes the profile when it exports an archive with the `developer-id` method and automatic signing.
 4. Notarizes and staples that copy.
-5. Zips it and generates the appcast, with the notes embedded and download links through `https://api.openarcbrowser.app/downloads/`, and deltas from the earlier archives in the Sparkle directory of that edition and architecture. Keep those directories between releases so later updates stay small.
+5. Zips it into the Sparkle directory of that edition and architecture. Keep those directories between releases so later updates stay small.
 6. Packs the same app into a disk image with `script/make_dmg.sh`: the app next to an `Applications` link, signed with the Developer ID, notarized and stapled. It is written to `.build/releases/work/<tag>`, outside the Sparkle directory, so updates keep using the zip while the website offers the disk image. For `chrome`, a third job makes a universal disk image the same way.
-7. Joins the edition's two appcasts into `appcast-<edition>.xml` with `script/merge_appcasts.py`, Apple silicon first. For `chrome`, also writes the main `appcast.xml`: its appcast without the `<sparkle:deltas>` blocks, for the apps from before the Chrome engine replaced CEF ([Moving from CEF](#moving-from-cef)). Sparkle signs each archive and delta, not the appcast, so the copy needs no signature of its own.
-8. Last, uploads every edition's archives, disk images, appcast and deltas, the main `appcast.xml`, and the notes, to the GitHub release.
-9. Then rebuilds the [release notes page](#release-notes-page) with the release and uploads it, when `OPENARC_WEBSITE_HOST` is set.
+
+When all of them are ready:
+
+7. Makes the deltas from the earlier archives with `script/make_deltas.py`, several at a time, six at most. A delta takes up to 7 GB, so another starts only while the Mac has that much unused and 6 GB more; with less they go one by one. `generate_appcast` makes them one after another, about four minutes each, which took two and a half hours for the 40 of a release. Each delta is applied to its old app before it counts, and one that fails stops the release.
+8. Generates each appcast, with the notes embedded and download links through `https://api.openarcbrowser.app/downloads/`. `generate_appcast` finds the deltas made and signs them.
+9. Joins the edition's two appcasts into `appcast-<edition>.xml` with `script/merge_appcasts.py`, Apple silicon first. For `chrome`, also writes the main `appcast.xml`: its appcast without the `<sparkle:deltas>` blocks, for the apps from before the Chrome engine replaced CEF ([Moving from CEF](#moving-from-cef)). Sparkle signs each archive and delta, not the appcast, so the copy needs no signature of its own.
+10. Last, uploads every edition's archives, disk images, appcast and deltas, the main `appcast.xml`, and the notes, to the GitHub release.
+11. Then rebuilds the [release notes page](#release-notes-page) with the release and uploads it, when `OPENARC_WEBSITE_HOST` is set.
 
 `--no-notarize` skips Developer ID signing and notarization, for local tests of the update flow: `script/release_edition.sh` signs each edition's app again with the identity the bundle had, and the disk image is unsigned. `--no-publish` uploads nothing. With `RELEASE_OUTPUT_DIR` and a throwaway key in `SPARKLE_ED_KEY_FILE`, a run writes nothing outside that directory and leaves the keychain's key alone:
 
@@ -207,7 +212,9 @@ Store's package out. The script, for each processor:
 3. Signs every program and library without a signature with Authenticode, when a certificate is given (below).
 4. Writes an installer for each edition, from the layout without the engines it leaves out, with NSIS
    (`script/windows/installer.nsi`; `makensis` from Debian's package, unpacked into `~/openarc-desktop/tools` on the
-   build host without root), and signs it and its uninstaller.
+   build host without root), and signs it and its uninstaller. NSIS compresses on one core, up to ten minutes for an
+   edition, so the installers and the Store's package are packed side by side while the next processor's build goes
+   on; signing takes one at a time. Their output comes once all are done.
 5. Packs the `chrome` edition for the Microsoft Store (below), then deletes the layout.
 6. Writes `desktop-windows.json` with `openarc-update-tool` (`Desktop/openarc-update`): the version, build, notes,
    and each installer (`arch` `x86_64` or `aarch64`) with its size, SHA-256 and Ed25519 signature with the release key, the same key Sparkle signs the

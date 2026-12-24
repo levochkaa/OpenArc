@@ -168,7 +168,33 @@ arch_editions() {
   done
 }
 
-# One processor's installers, x64 or arm64: steps 1 to 3.
+# What packs on the build host beside the rest: an installer is one core's work for up to ten minutes. The output
+# comes once all of them are done.
+packing=()
+packing_logs="$(mktemp -d)"
+cleanup_key=""
+clean_up() {
+  [[ -z "$cleanup_key" ]] || rm -f "$cleanup_key"
+  local pid
+  for pid in ${packing[@]+"${packing[@]}"}; do kill "$pid" 2>/dev/null || true; done
+  rm -rf "$packing_logs"
+}
+trap clean_up EXIT
+start_packing() {
+  local name="$1"
+  shift
+  "$@" > "$packing_logs/$name" 2>&1 &
+  packing+=("$!")
+}
+wait_for_packing() {
+  local pid failed=0
+  for pid in ${packing[@]+"${packing[@]}"}; do wait "$pid" || failed=1; done
+  packing=()
+  find "$packing_logs" -type f -exec cat {} +
+  [[ "$failed" == 0 ]] || { echo "error: an installer or package was not made" >&2; exit 1; }
+}
+
+# One processor's installers, x64 or arm64: steps 1 to 3, whose packing goes on beside the next processor's build.
 build_installers() {
   local arch="$1" engine_target=win feed_arch=x86_64
   if [[ "$arch" == arm64 ]]; then
@@ -236,6 +262,9 @@ build_installers() {
     ssh "$HOST" "cat > $sign_script <<'SIGN'
 #!/usr/bin/env bash
 set -euo pipefail
+# One at a time: installers are packed side by side, and a hardware key takes one request.
+exec 9> \"\${0%/*}/../sign.lock\"
+flock 9
 $sign_line
 SIGN
 chmod +x $sign_script"
@@ -274,17 +303,17 @@ chmod +x $sign_script"
       esac
       cd $edition_layout
       { find . -mindepth 1 -type f | sed 's|^\\./|F |'; find . -mindepth 1 -type d | sort -r | sed 's|^\\./|D |'; } |
-        sed 's|/|\\\\|g' > ../installed-files.txt
-      echo 'F installed-files.txt' >> ../installed-files.txt
-      mv ../installed-files.txt installed-files.txt
-      du -sh $edition_layout
-      cd \$HOME/$HOST_ROOT
+        sed 's|/|\\\\|g' > ../$edition-files.txt
+      echo 'F installed-files.txt' >> ../$edition-files.txt
+      mv ../$edition-files.txt installed-files.txt
+      du -sh $edition_layout"
+    start_packing "$arch-$edition" ssh "$HOST" "set -e; cd \$HOME/$HOST_ROOT
       NSISDIR=$tools/share/nsis nice $tools/bin/makensis -V2 -DAPP_ID=$app_id '-DAPP_NAME=$app_name' -DVERSION=$version \
         -DBUILD=$build -DARCH=$arch -DSOURCE=$edition_layout -DOUTPUT=\$HOME/$HOST_ROOT/$setup_name \
         -DICON=\$HOME/$HOST_ROOT/openarc.ico ${sign_setup:+-DSIGN_COMMAND=$sign_setup} installer.nsi
       rm -rf $edition_layout
       ls -la \$HOME/$HOST_ROOT/$setup_name"
-    scp -q "$HOST:$HOST_ROOT/$setup_name" "$out/$setup_name"
+    packed+=("$HOST_ROOT/$setup_name")
     feed_args+=(--asset "exe/$edition:$feed_arch:$out/$setup_name")
     setup_files+=("$out/$setup_name")
   done
@@ -293,12 +322,11 @@ chmod +x $sign_script"
     ssh "$HOST" "rm -rf $LAYOUT/ladybird && mkdir -p \$HOME/$MSIX_ROOT"
     scp -q "$ROOT_DIR/script/windows/msix.sh" "$ROOT_DIR/script/windows/AppxManifest.xml" \
       "$ROOT_DIR/Sources/Browser/Assets.xcassets/AppIcon.appiconset/icon_1024.png" "$HOST:$MSIX_ROOT/"
-    ssh "$HOST" "$(msix_environment) nice bash \$HOME/$MSIX_ROOT/msix.sh pack $LAYOUT $arch $msix_version \
+    start_packing "$arch-store" ssh "$HOST" "$(msix_environment) nice bash \$HOME/$MSIX_ROOT/msix.sh pack $LAYOUT $arch $msix_version \
       \$HOME/$MSIX_ROOT/$app_id-$arch.msix"
     msix_files+=("\$HOME/$MSIX_ROOT/$app_id-$arch.msix")
   fi
-  # The certificate goes with the layouts.
-  ssh "$HOST" "rm -rf \$HOME/$HOST_ROOT"
+  layouts+=("\$HOME/$HOST_ROOT")
 }
 
 # The Store's package. Its version cannot start with 0 and must end with .0 (the Store's own part): 0.6.0 (40) is
@@ -327,9 +355,17 @@ if [[ "$app_id" != "OpenArc" ]]; then
 fi
 feed_args=()
 setup_files=()
+packed=()
+layouts=()
 for arch in "${arches[@]}"; do
   build_installers "$arch"
 done
+wait_for_packing
+for file in ${packed[@]+"${packed[@]}"}; do
+  scp -q "$HOST:$file" "$out/"
+done
+# The certificate goes with the layouts.
+[[ ${#layouts[@]} -eq 0 ]] || ssh "$HOST" "rm -rf ${layouts[*]}"
 if has_format msix; then
   msix_bundle="$app_id-Windows-Store-$version-$build.msixbundle"
   ssh "$HOST" "bash \$HOME/$MSIX_ROOT/msix.sh bundle $msix_version \$HOME/$MSIX_ROOT/$msix_bundle ${msix_files[*]}"
@@ -344,7 +380,6 @@ has_format exe || exit 0
 (cd "$ROOT_DIR/Desktop" && env -u SDKROOT cargo build -q --release -p openarc-update --bin openarc-update-tool)
 tool="$ROOT_DIR/Desktop/target/release/openarc-update-tool"
 key_file="${SPARKLE_ED_KEY_FILE:-}"
-cleanup_key=""
 if [[ -z "$key_file" && -z "${SPARKLE_ED_PRIVATE_KEY:-}" ]]; then
   ensure_sparkle_tools
   key_file="$(mktemp)"
@@ -352,7 +387,6 @@ if [[ -z "$key_file" && -z "${SPARKLE_ED_PRIVATE_KEY:-}" ]]; then
   rm -f "$key_file"
   "$SPARKLE_TOOLS_DIR/bin/generate_keys" --account "${OPENARC_SPARKLE_KEY_ACCOUNT:-OpenArc}" -x "$key_file" >/dev/null
 fi
-trap '[[ -z "$cleanup_key" ]] || rm -f "$cleanup_key"' EXIT
 feed_args=(feed --os windows --version "$version" --build "$build" --base-url "$base_url"
   --published "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --page "https://openarcbrowser.app/download" "${feed_args[@]}")
 [[ -z "$notes" ]] || feed_args+=(--notes "$notes")

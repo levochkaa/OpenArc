@@ -110,6 +110,8 @@ test "$(wc -l < hits)" -ne {fail_at}
                 path.write_text("#!/bin/bash\nset -eu\n" + script + "\n")
                 path.chmod(0o700)
 
+            stub("flock", ":")  # The build host's; the Mac has none.
+
             # Synthetic PE headers are enough for the preflight. The signature stub treats these as signed.
             payload = root / "payload"
             (payload / "chrome-engine").mkdir(parents=True)
