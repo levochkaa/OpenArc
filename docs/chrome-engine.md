@@ -70,6 +70,8 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
   has drawn its new size, for up to 12 frames. A page that only travels, as between Spaces, takes its window along. An
   older engine, Ladybird and the system web views fill the holder as before. On Wayland the shell draws the page's
   picture itself and keeps an older one at its own size, at the edge that stands still (`platform/wayland.rs`).
+- **The product's name**: Chromium's own messages say OpenArc (`patches/product-name.patch`, the same file as in
+  `android/patches`). Names of Google's products, such as Chrome Web Store, stay.
 - **Fixes to Chromium**, adapted from Ardia's Chromium patches (Apache-2.0, credited in
   `Credits.html`), are overrides of the same kind:
   - Safe Storage (`chrome/browser/browser_process_impl.cc`): the app's user data directory is never Chromium's

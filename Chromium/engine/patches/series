@@ -61,3 +61,5 @@ extension-install-title.patch
 # The dialog after an install has no window to show over there.
 extension-post-install.patch linux win
 extension-side-panel.patch
+# Chromium's own messages say OpenArc. The same file as in android/patches.
+product-name.patch
