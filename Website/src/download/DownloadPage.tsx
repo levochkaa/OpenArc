@@ -93,7 +93,7 @@ function Ticket({ title, detail, items, primaryUrl }: TicketProps) {
   );
 }
 
-/** Android has no store to install and update the app, so its ticket is wide and says how. */
+/** Android has no store to install the app, so its ticket is wide and says how, and how it updates. */
 function AndroidTicket({ apk, isPrimary }: { apk: NonNullable<ReturnType<typeof androidDownload>>; isPrimary: boolean }) {
   const size = formatSize(apk.size);
   return (
@@ -119,8 +119,8 @@ function AndroidTicket({ apk, isPrimary }: { apk: NonNullable<ReturnType<typeof 
             OpenArc is not on Google Play.
           </p>
           <p>
-            <strong>To update,</strong> install the next APK from this page over the old one. Your tabs and settings
-            stay. The app doesn’t update itself yet.
+            <strong>To update,</strong> tap Update when OpenArc says a new version is out, or Check for Updates in
+            Settings. Your tabs and settings stay. From build 42, install this APK over the old one first.
           </p>
         </div>
       </div>
