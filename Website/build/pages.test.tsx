@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { languages, localPath } from "../src/i18n/languages";
+import type { Release } from "../src/releases/render";
 import { readTranslations } from "./catalog";
 import { pages, renderPage } from "./pages";
 
@@ -55,4 +56,24 @@ it("keeps shortcuts in order between right-to-left words", () => {
   const page = open("/", "ar");
   expect(page.body.textContent).toContain("\u200e⌘T");
   for (const caption of page.querySelectorAll("figcaption")) expect(caption.getAttribute("dir")).toBe("auto");
+});
+
+it("puts translated release notes on the releases page and in the landing page's card", () => {
+  const [tag, { en, de }] = Object.entries(translations.notes)[0];
+  const release: Release = {
+    id: 1, tagName: tag, name: "OpenArc", channel: "stable", isLatestStable: true,
+    publishedAt: "2026-12-20T10:00:00Z", htmlURL: "", notes: en,
+  };
+  const built = (path: string, language: (typeof languages)[number]) =>
+    new DOMParser().parseFromString(
+      renderPage(template(path), path, language, translations, [release]), "text/html",
+    );
+  const notes = built("/releases/", "de").querySelector<HTMLElement>(".release-notes")!;
+  expect(notes.dataset.release).toBe(tag);
+  expect(notes.textContent).toContain(de.split("\n")[0]);
+  expect(JSON.parse(built("/", "de").getElementById("latest-notes")!.textContent!).notes).toBe(de);
+  for (const language of ["en", "en-GB"] as const) {
+    expect(built("/releases/", language).querySelector(".release-notes")?.textContent).toContain(en.split("\n")[0]);
+    expect(built("/", language).getElementById("latest-notes")).toBeNull();
+  }
 });

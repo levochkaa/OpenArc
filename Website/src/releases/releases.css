@@ -92,7 +92,7 @@ a:focus-visible {
   color: rgb(255 250 221 / 82%);
 }
 
-/* Releases: version, date and channel on the left, the notes on the right. */
+/* Releases: version and date at the start, the notes after them. */
 
 .timeline {
   /* The band's 1100 px column plus this side padding, so the list lines up under the headline. */
@@ -185,25 +185,12 @@ a:focus-visible {
   padding: 4px 10px;
   border: 2px solid var(--blue);
   border-radius: 8px;
+  color: var(--blue);
+  background: var(--cream);
   font: 700 11px/1 var(--mono);
   letter-spacing: 0.4px;
   text-transform: uppercase;
   white-space: nowrap;
-}
-
-.badge-stable {
-  color: #fff;
-  background: var(--blue);
-}
-
-.badge-beta {
-  color: var(--blue);
-  background: #fff;
-}
-
-.badge-latest {
-  color: var(--blue);
-  background: var(--cream);
 }
 
 .release-notes {
@@ -235,19 +222,19 @@ a:focus-visible {
 
 .release-notes ul {
   margin-bottom: 0;
-  padding-left: 0;
+  padding-inline-start: 0;
   list-style: none;
 }
 
 .release-notes li {
   position: relative;
-  padding-left: 22px;
+  padding-inline-start: 22px;
 }
 
 .release-notes li::before {
   content: "";
   position: absolute;
-  left: 4px;
+  inset-inline-start: 4px;
   top: 0.62em;
   width: 7px;
   height: 7px;

@@ -1,8 +1,9 @@
-/** The release notes page (`/releases`): every published version, newest first. The same function renders the list
- * into the page at build time and again in the browser from the live API, so a release published after the deploy
- * shows without one. The notes are in English; what surrounds them is in the page's language. */
+/** The release notes page (`/releases`): every stable version, newest first; betas are on GitHub alone. The
+ * same function renders the list into the page at build time and again in the browser from the live API, so a release published after the deploy
+ * shows without one, in English until the site has its translation. */
 
 import { createSite, formatDate, type Site } from "../i18n/site";
+import { fingerprint, type TranslatedNotes } from "./translation";
 
 const english = createSite("en", "/releases/", {});
 
@@ -109,12 +110,14 @@ function newestFirst(releases: Release[]): Release[] {
   return [...releases].sort((a, b) => Date.parse(b.publishedAt ?? "") - Date.parse(a.publishedAt ?? ""));
 }
 
-/** The anchor of each release's entry on `/releases/`, by release id: the version (`0.5.11`) for its newest build,
+const stable = (releases: Release[]) => newestFirst(releases.filter(({ channel }) => channel === "stable"));
+
+/** The anchor of each stable release's entry on `/releases/`, by release id: the version (`0.5.11`) for its newest build,
  * else the version with the build (`0.5.11-28`). */
 export function releaseAnchors(releases: Release[]): Map<number, string> {
   const seen = new Set<string>();
   return new Map(
-    newestFirst(releases).map((release) => {
+    stable(releases).map((release) => {
       const { version, build } = versionOf(release);
       const isNewestOfVersion = !seen.has(version);
       seen.add(version);
@@ -123,32 +126,39 @@ export function releaseAnchors(releases: Release[]): Map<number, string> {
   );
 }
 
-/** Published releases newest first, each under its version's anchor (`#0.5.11`, the newest build of that version)
+/** Where a beta's notes are, for the page opened at a beta's anchor, as the app does on the Beta channel. */
+export function betaAddress(releases: Release[], anchor: string): string | undefined {
+  return newestFirst(releases).find((release) => {
+    const { version, build } = versionOf(release);
+    return release.channel === "beta" && (anchor === version || anchor === `${version}-${build}`);
+  })?.htmlURL;
+}
+
+/** Stable releases newest first, each under its version's anchor (`#0.5.11`, the newest build of that version)
  * and its build's (`#0.5.11-28`). */
-export function renderReleases(releases: Release[], site: Site = english): string {
+export function renderReleases(releases: Release[], site: Site = english, translated: TranslatedNotes = {}): string {
   const { language, t } = site;
   const anchors = releaseAnchors(releases);
-  return newestFirst(releases)
+  return stable(releases)
     .map((release) => {
       const { version, build } = versionOf(release);
       const buildId = build ? `${version}-${build}` : null;
       const id = anchors.get(release.id) ?? version;
       const date = formatDate(language, release.publishedAt, "long");
-      const isBeta = release.channel === "beta";
-      const badges = [
-        `<span class="badge ${isBeta ? "badge-beta" : "badge-stable"}">${escapeHTML(isBeta ? t("Beta") : t("Stable"))}</span>`,
-        release.isLatestStable ? `<span class="badge badge-latest">${escapeHTML(t("Latest"))}</span>` : "",
-      ].join("");
+      const translation = translated[release.tagName];
+      const isTranslated = translation?.source === fingerprint(release.notes);
+      const notesAttributes = isTranslated
+        ? ` data-release="${escapeHTML(release.tagName)}" data-source="${translation.source}"`
+        : release.notes.trim() ? ' lang="en" dir="ltr"' : "";
       return `<article class="release" id="${escapeHTML(id)}" aria-labelledby="${escapeHTML(id)}-title">${
         buildId && buildId !== id ? `<span class="build-anchor" id="${escapeHTML(buildId)}"></span>` : ""
       }<header class="release-meta">${date ? `<time datetime="${escapeHTML(release.publishedAt ?? "")}">${date}</time>` : ""}<h2 id="${escapeHTML(
         id,
       )}-title"><a class="version-link" href="#${escapeHTML(id)}">${escapeHTML(version)}</a></h2><p class="release-build">${
         build ? escapeHTML(t("Build {number}", { number: build })) : ""
-      }</p><div class="badges">${badges}</div></header><div class="release-notes"${release.notes.trim() ? ' lang="en" dir="ltr"' : ""}>${renderNotes(
-        release.notes,
-        site,
-      )}</div></article>`;
+      }</p>${
+        release.isLatestStable ? `<div class="badges"><span class="badge">${escapeHTML(t("Latest"))}</span></div>` : ""
+      }</header><div class="release-notes"${notesAttributes}>${isTranslated ? translation.html : renderNotes(release.notes, site)}</div></article>`;
     })
     .join("");
 }

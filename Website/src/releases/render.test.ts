@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { createSite } from "../i18n/site";
 import { latestMacDownload } from "./download";
-import { type Release, releaseAnchors, renderNotes, renderReleases, versionOf } from "./render";
+import { betaAddress, type Release, releaseAnchors, renderNotes, renderReleases, versionOf } from "./render";
+import { fingerprint, translatedNotesIn } from "./translation";
 
 const release = (overrides: Partial<Release>): Release => ({
   id: 1,
@@ -35,20 +37,42 @@ describe("release notes page", () => {
     expect(renderNotes("[x](javascript:alert(1))")).not.toContain("<a");
   });
 
-  it("lists releases newest first, each version's newest build under the version's anchor", () => {
-    const releases = [
-      release({ id: 25, tagName: "v0.5.10-25", channel: "beta", publishedAt: "2026-12-05T17:10:40Z" }),
-      release({ id: 27, tagName: "v0.5.10-27", isLatestStable: true, publishedAt: "2026-12-09T11:22:39Z" }),
-      release({ id: 26, tagName: "v0.5.10-26", channel: "beta", publishedAt: "2026-12-06T22:09:45Z" }),
-    ];
+  const releases = [
+    release({ id: 25, tagName: "v0.5.10-25", publishedAt: "2026-12-05T17:10:40Z" }),
+    release({ id: 27, tagName: "v0.5.10-27", isLatestStable: true, publishedAt: "2026-12-09T11:22:39Z", notes: "Faster." }),
+    release({ id: 28, tagName: "v0.6.0-28", channel: "beta", publishedAt: "2026-12-10T22:09:45Z", htmlURL: "https://github.com/beta" }),
+  ];
+
+  it("lists stable releases newest first, each version's newest build under the version's anchor", () => {
     const html = renderReleases(releases);
     const ids = [...html.matchAll(/<article class="release" id="([^"]+)"/g)].map((match) => match[1]);
-    expect(ids).toEqual(["0.5.10", "0.5.10-26", "0.5.10-25"]);
-    expect([27, 26, 25].map((id) => releaseAnchors(releases).get(id))).toEqual(ids);
+    expect(ids).toEqual(["0.5.10", "0.5.10-25"]);
+    expect([27, 25].map((id) => releaseAnchors(releases).get(id))).toEqual(ids);
     expect(html).toContain('<span class="build-anchor" id="0.5.10-27">');
     expect(html).toContain("December 9, 2026");
     expect(html).toContain("Build 27");
-    expect(html).toContain('<span class="badge badge-latest">Latest</span>');
-    expect(html.match(/badge-beta/g)).toHaveLength(2);
+    expect(html.match(/class="badge"/g)).toHaveLength(1);
+  });
+
+  it("sends a beta's anchor to GitHub, and no stable one", () => {
+    expect(betaAddress(releases, "0.6.0")).toBe("https://github.com/beta");
+    expect(betaAddress(releases, "0.6.0-28")).toBe("https://github.com/beta");
+    expect(betaAddress(releases, "0.5.10")).toBeUndefined();
+  });
+
+  it("shows a translation only while it is of the release's English notes", () => {
+    const site = createSite("de", "/releases/", {});
+    const notes = (source: string) =>
+      renderReleases(releases, site, { "v0.5.10-27": { source: fingerprint(source), html: "<p>Schneller.</p>" } });
+    const list = document.createElement("div");
+    list.innerHTML = notes("Faster.\r\n");
+    expect(list.querySelector(".release-notes")?.outerHTML).toContain("<p>Schneller.</p>");
+    expect(list.querySelector(".release-notes")?.hasAttribute("lang")).toBe(false);
+    // The browser reads the translation back from the page before it renders the list again.
+    expect(renderReleases(releases, site, translatedNotesIn(list))).toBe(notes("Faster."));
+
+    list.innerHTML = notes("Slower.");
+    expect(list.querySelector(".release-notes")?.innerHTML).toBe("<p>Faster.</p>");
+    expect(list.querySelector(".release-notes")?.getAttribute("lang")).toBe("en");
   });
 });

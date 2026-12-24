@@ -225,6 +225,11 @@
   }
 }
 
+/* A command keeps to itself between right-to-left words. */
+code {
+  unicode-bidi: isolate;
+}
+
 /* Four longer words in one row on a phone. */
 @media (max-width: 430px) {
   :root:not(:lang(en)) .topbar .topbar-links {

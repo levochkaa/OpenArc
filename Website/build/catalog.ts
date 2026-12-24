@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { direction, type Language, languageNames, languages } from "../src/i18n/languages";
 import { textKey } from "../src/i18n/site";
+import { notesProblems, readNotes } from "./notes";
 import type { Translations } from "./pages";
 
 const website = join(import.meta.dirname, "..");
@@ -46,6 +47,7 @@ export function readTranslations(): Translations {
   return {
     strings,
     scriptedTexts: readTexts().scriptedTexts,
+    notes: readNotes(),
     chooseScript: readFileSync(join(website, "src/i18n/choose.js"), "utf8").replace(/^\s*\/\/.*\n/gm, ""),
   };
 }
@@ -99,5 +101,5 @@ export function catalogProblems(): string[] {
       if (!texts.has(text)) problems.push(`${file}: ${JSON.stringify(text)}: no longer on the site`);
     }
   }
-  return problems;
+  return [...problems, ...notesProblems(languages)];
 }

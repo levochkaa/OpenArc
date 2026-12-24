@@ -99,6 +99,8 @@ Notes are written for people who use the app, and their span depends on the rele
 
 Promoting an already published pre-release to stable (`gh release edit TAG --prerelease=false`) keeps its pre-release notes, so rewrite them in the same step: the release body (`gh release edit TAG --notes-file`), the `.md` asset, and the `<description>` of every edition's appcast asset, which embed the notes (download them with `gh release download`, replace the CDATA text, upload with `--clobber`). Also replace the edition copies of the `.md` in the local Sparkle directories, which `generate_appcast` reads again.
 
+GitHub, the appcasts and the app have the notes in English. The website shows a stable release's notes in its visitor's language: before publishing one, or promoting a pre-release, save the English text as `Website/notes/TAG/en.md`, exactly as in the release body, and its translations beside it ([Languages](../Website/README.md#languages)). Notes edited later need the same edit in all of these files; until then the website shows them in English. A pre-release's notes are not translated.
+
 ## Local Full build on Apple silicon
 
 Run `./build.sh local-release` when the app changes are ready for verification. It runs the Debug build
@@ -144,9 +146,9 @@ RELEASE_OUTPUT_DIR=/tmp/openarc-release SPARKLE_ED_KEY_FILE=/tmp/ed_private.txt 
 
 ### Release notes page
 
-`https://openarcbrowser.app/releases` lists every published release, newest first: version, build, date, channel (Stable or Beta, and Latest on the newest stable) and the release body. Each version's newest build sits under the version's anchor (`#0.5.12`), every build under its own (`#0.5.12-29`). The app's "See what's new" card in the sidebar after an update, Help ▸ What's New in OpenArc and its command open the page at the running version (`whats_new` in the core).
+`https://openarcbrowser.app/releases` lists every stable release, newest first: version, build, date, a Latest badge on the newest and the notes. Pre-releases are on GitHub alone. Each version's newest build sits under the version's anchor (`#0.5.12`), every build under its own (`#0.5.12-29`). The app's "See what's new" card in the sidebar after an update, Help ▸ What's New in OpenArc and its command open the page at the running version (`whats_new` in the core); for a pre-release the page goes on to that release on GitHub.
 
-`script/website.sh releases` builds `Website/` with the releases `gh` reads built into `releases/index.html` and its translations (`ru/releases/index.html`; the notes stay in English) and uploads those pages and their assets to `/var/www/openarc.su` on `OPENARC_WEBSITE_HOST` (with `OPENARC_WEBSITE_SSH_KEY`); the rest of the site stays. `create_sparkle_release.sh` runs it after publishing:
+`script/website.sh releases` builds `Website/` with the releases `gh` reads built into `releases/index.html` and its translations (`ru/releases/index.html`) and uploads those pages and their assets to `/var/www/openarc.su` on `OPENARC_WEBSITE_HOST` (with `OPENARC_WEBSITE_SSH_KEY`); the rest of the site stays, so the landing page's card shows a new release's notes in English until the whole site is deployed. `create_sparkle_release.sh` runs it after publishing:
 
 ```bash
 OPENARC_WEBSITE_HOST="$SERVICES_SSH_USER@$SERVICES_SSH_HOST" OPENARC_WEBSITE_SSH_KEY="$SERVICES_SSH_KEY" \

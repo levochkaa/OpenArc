@@ -2,11 +2,13 @@ import { releaseUrl } from "./url";
 import "./releases.css";
 import { siteFromDocument } from "../i18n/site";
 import { bundledDownloads, deviceArchitecture, isTouchFirst, localDownloadUrl, primaryDownload } from "./download";
-import { type Release, type ReleasesResponse, releasesApiUrl, renderReleases } from "./render";
+import { betaAddress, type Release, type ReleasesResponse, releasesApiUrl, renderReleases } from "./render";
+import { translatedNotesIn } from "./translation";
 
 const site = siteFromDocument();
 const list = document.getElementById("release-list");
 const status = document.getElementById("release-status");
+const translated = list ? translatedNotesIn(list) : {};
 const failureNote = status?.innerHTML ?? "";
 
 /** The entry the address names (`#0.5.12`), brought into view once the list holds it. */
@@ -42,7 +44,7 @@ async function refresh() {
     if (!response.ok) throw new Error(`Release lookup failed with ${response.status}`);
     const payload = (await response.json()) as ReleasesResponse;
     void updateDownload(payload.releases);
-    const html = renderReleases(payload.releases, site);
+    const html = renderReleases(payload.releases, site, translated);
     const template = document.createElement("template");
     template.innerHTML = html;
     const ids = (root: ParentNode) => [...root.querySelectorAll("article")].map((article) => article.id).join(" ");
@@ -54,6 +56,9 @@ async function refresh() {
       if (moved) revealTarget();
     }
     status?.setAttribute("hidden", "");
+    const anchor = decodeURIComponent(location.hash.slice(1));
+    const beta = anchor && !document.getElementById(anchor) && betaAddress(payload.releases, anchor);
+    if (beta) location.replace(beta);
   } catch {
     // The list built into the page stays; without one, the note points to GitHub.
     if (!list.children.length && status) {

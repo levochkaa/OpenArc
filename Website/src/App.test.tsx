@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import App, { appStoreDevice } from "./App";
 import { DownloadPage } from "./download/DownloadPage";
+import { fingerprint } from "./releases/translation";
 import { Topbar } from "./Topbar";
 
 const releasesApiUrl = "https://api.openarcbrowser.app/v1/releases";
@@ -301,6 +302,25 @@ describe("App", () => {
     expect(screen.getAllByRole("article")).toHaveLength(1);
     expect(screen.queryByRole("button", { name: /more/i })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /all releases/i })).toHaveAttribute("href", "/releases/");
+  });
+
+  it("shows the latest notes in the page's language until the English ones change", async () => {
+    mockFetchResponse(releaseResponse);
+    const saved = document.head.appendChild(document.createElement("script"));
+    saved.type = "application/json";
+    saved.id = "latest-notes";
+    const write = (source: string) => {
+      saved.textContent = JSON.stringify({ source: fingerprint(source), notes: "Aufgeräumt.\n\n## Tabs" });
+    };
+    write(releaseResponse.releases[0].notes);
+    const page = render(<App />);
+    expect(await screen.findByText("Aufgeräumt.")).not.toHaveAttribute("lang");
+    page.unmount();
+
+    write("Older notes.");
+    render(<App />);
+    expect(await screen.findByText(/Workspace polish/)).toHaveAttribute("lang", "en");
+    saved.remove();
   });
 
   it("points primary download actions at the DMG asset when a non-DMG asset is listed first", async () => {

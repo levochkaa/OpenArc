@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the website (Website/) and puts its release notes page, https://openarcbrowser.app/releases, on the server
-# (docs/releasing.md, "Release notes page"). The page lists every published GitHub release, newest first; the list is
+# (docs/releasing.md, "Release notes page"). The page lists every stable GitHub release, newest first; the list is
 # built into the page from the releases `gh` reads, and the page fetches it again from https://api.openarcbrowser.app in the
 # browser, so a release published after the last upload shows too.
 set -euo pipefail

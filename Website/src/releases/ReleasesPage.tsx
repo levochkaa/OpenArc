@@ -3,9 +3,10 @@ import { rich, useSite } from "../i18n/site";
 import { sourceUrl, Topbar } from "../Topbar";
 import { latestMacDownload } from "./download";
 import { type Release, renderReleases } from "./render";
+import type { TranslatedNotes } from "./translation";
 
 /** The release notes page as the build writes it; `main.ts` then keeps its list and download link fresh. */
-export function ReleasesPage({ releases }: { releases: Release[] }) {
+export function ReleasesPage({ releases, notes }: { releases: Release[]; notes: TranslatedNotes }) {
   const site = useSite();
   const { t, href } = site;
   return (
@@ -14,14 +15,14 @@ export function ReleasesPage({ releases }: { releases: Release[] }) {
         <Topbar downloadUrl={latestMacDownload(releases)} onReleases />
         <div className="band-copy">
           <h1>{t("What’s new.")}</h1>
-          <p>{t("Every OpenArc release, newest first: what changed, and when.")}</p>
+          <p>{t("Every stable OpenArc release, newest first: what changed, and when.")}</p>
         </div>
       </header>
       <div className="teeth" aria-hidden="true">
         <div className="teeth-blue" />
       </div>
       <main className="timeline" aria-label={t("Releases")}>
-        <div id="release-list" dangerouslySetInnerHTML={{ __html: renderReleases(releases, site) }} />
+        <div id="release-list" dangerouslySetInnerHTML={{ __html: renderReleases(releases, site, notes) }} />
         <p id="release-status" className="release-status" hidden>
           {rich(t("The release notes didn’t load. They’re also on <github>GitHub</github>."), {
             github: (inner) => <a href={`${sourceUrl}/releases`}>{inner}</a>,

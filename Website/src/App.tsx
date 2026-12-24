@@ -5,6 +5,7 @@ import { bold, formatDate, rich, type Translate, useInBrowser, useSite } from ".
 import { appStoreUrl, sourceUrl, Topbar } from "./Topbar";
 import { downloadPageUrl } from "./releases/download";
 import { type Release, releaseAnchors } from "./releases/render";
+import { translatedLatestNotes } from "./releases/translation";
 import { useReleases } from "./releases/useReleases";
 
 export { appStoreDevice } from "./releases/download";
@@ -395,11 +396,12 @@ function ReleaseCard({ release, detailsUrl }: { release: Release; detailsUrl: st
   );
 }
 
-/** The card shows the opening paragraphs of the notes, which are in English; headings and lists after them are on the
- * release's page. */
+/** The card shows the opening paragraphs of the notes, in English until they are translated; headings and lists after
+ * them are on the release's page. */
 function ReleaseSummary({ release, detailsUrl }: { release: Release; detailsUrl: string }) {
   const { t } = useSite();
-  const lines = release.notes.split("\n").map((line) => line.trim());
+  const translation = translatedLatestNotes(release.notes);
+  const lines = (translation ?? release.notes).split("\n").map((line) => line.trim());
   const firstDetailIndex = lines.findIndex((line) => /^(#{1,6}|[-*])\s/.test(line));
   const summary = firstDetailIndex === -1 ? lines : lines.slice(0, firstDetailIndex);
   const paragraphs = summary.join("\n").split(/\n{2,}/).map((text) => text.trim()).filter(Boolean);
@@ -409,7 +411,11 @@ function ReleaseSummary({ release, detailsUrl }: { release: Release; detailsUrl:
       {paragraphs.length === 0 ? (
         <p>{t("Fixes and improvements.")}</p>
       ) : (
-        paragraphs.map((text, index) => <p dir="ltr" key={index} lang="en">{renderInline(text)}</p>)
+        paragraphs.map((text, index) => (
+          <p dir={translation ? undefined : "ltr"} key={index} lang={translation ? undefined : "en"}>
+            {renderInline(text)}
+          </p>
+        ))
       )}
       {firstDetailIndex !== -1 && (
         <a className="release-details-link" href={detailsUrl} aria-label={t("More about {release}", { release: release.name })}>

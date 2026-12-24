@@ -20,8 +20,9 @@ The site has the languages of the apps, the `*.lproj` folders in `Sources/Browse
 To add or change a text, write it in English as `t("…")` and put its translation under that same English text in all of `strings/*.json`. `npm run build` and `npm test` stop and name every text a language lacks, has left over, or has with a lost link, value or number. Take names of buttons and settings from the app's `Localizable.strings` in the same language.
 
 - The text stands in the call itself; `{name}` takes a value, `<b>…</b>` marks a part, see `rich` in `src/i18n/site.tsx`.
-- Release notes and the terminal example stay in English. The English privacy policy and terms prevail over their translations, and the pages say so.
-- A new language of the apps goes into `src/i18n/languages.ts` and `strings/`; the check fails until it does.
+- The terminal example stays in English. The English privacy policy and terms prevail over their translations, and the pages say so.
+- Notes of the stable releases from 0.6.1 on are translated in `notes/TAG/LANGUAGE.md`; older ones show in English. GitHub has the English text alone, and `en.md` is its exact copy: a translation shows only while the two match, so edit both together. The build warns when the latest stable release's notes are not translated, and it stops at a translation that is missing, or lost a line, code, link or number.
+- A new language of the apps goes into `src/i18n/languages.ts`, `strings/` and every folder of `notes/`; the check fails until it does.
 - Use logical CSS (`margin-inline-start`, `inset-inline-end`): Arabic, Hebrew and Urdu run right to left. `src/i18n/language.css` has what each script needs. After a change look at German, Arabic, Malayalam and Chinese at 360 px.
 
 ## Pages
@@ -36,6 +37,6 @@ Keep SVG filters and CSS gradients out of the page's backgrounds: the browser bu
 
 The video in the `pip` clip is NASA's "Aurora Australis as seen from ISS" (SVS 31281), in the public domain; the pages shown are from Wikipedia, Wikivoyage and MDN.
 
-`releases/index.html` is the release notes page, `https://openarcbrowser.app/releases`: every published release, newest first, under its version's anchor (`#0.5.12`), which the app's "See what's new" card opens. `src/releases/render.ts` renders the list into the page at build time (`OPENARC_RELEASES_JSON`, else the API) and again in the browser from the API. `script/website.sh releases` builds it from the GitHub releases and uploads that page alone, in every language; the release script runs it ([releasing.md](../docs/releasing.md#release-notes-page)).
+`releases/index.html` is the release notes page, `https://openarcbrowser.app/releases`: every stable release, newest first, under its version's anchor (`#0.5.12`), which the app's "See what's new" card opens. Betas are on GitHub alone: the anchor of one leads to its release there. `src/releases/render.ts` renders the list into the page at build time (`OPENARC_RELEASES_JSON`, else the API) and again in the browser from the API. `script/website.sh releases` builds it from the GitHub releases and uploads that page alone, in every language; the release script runs it ([releasing.md](../docs/releasing.md#release-notes-page)).
 
 The landing page loads releases from `VITE_RELEASES_API_URL`, defaulting to `https://api.openarcbrowser.app/v1/releases`, served by `Backend`. Download buttons take the latest stable release, or GitHub's latest release, which skips pre-releases, while there is none; on Android they take the newest release with an `OpenArc-Android-*-arm64.apk`, betas included. No other beta appears on the page. The page shows the latest stable release's summary, linked to its notes on `/releases/`, and hides that section until the first one ships.
