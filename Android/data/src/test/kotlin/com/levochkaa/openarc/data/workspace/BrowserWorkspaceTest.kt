@@ -163,6 +163,25 @@ class BrowserWorkspaceTest {
     }
 
     @Test
+    fun `where a page left for another tab is scrolled survives the process`() {
+        val (before, engine) = process.window()
+        before.submit("https://one.example/")
+        engine.finish("https://one.example/", "One")
+        before.submitInNewTab("https://two.example/")
+        engine.finish("https://two.example/", "Two")
+        val (one, two) = before.state.value.tabs.map { it.id }
+        before.selectTab(one)
+        before.setActive(false)
+        before.setActive(true)
+        engine.scroll = 300
+        before.selectTab(two)
+        before.setActive(false)
+        val (after, restored) = relaunch()
+        after.selectTab(one)
+        assertEquals("history of https://one.example/ at 300", restored.selected?.history)
+    }
+
+    @Test
     fun `a tab without its history opens by its address`() {
         val (before, engine) = process.window()
         before.submit("https://one.example/")

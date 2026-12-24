@@ -328,7 +328,15 @@ class BrowserWorkspace internal constructor(
 
     private fun showSelectedPage() {
         val entry = selected
-        showing?.takeIf { it !== entry && it.isOpen && it in entries }?.let { onLeaving(it.tab) }
+        showing?.takeIf { it !== entry && it.isOpen && it in entries }?.let {
+            onLeaving(it.tab)
+            // A page scrolls without a word, and the engine hears where to up to a second late.
+            if (!it.tab.isPrivate) {
+                saving?.cancel()
+                saving = null
+                pageDidChange(it)
+            }
+        }
         showing = entry
         val tab = entry?.tab
         if (entry != null && tab != null && !entry.isOpen && !tab.isBlank && TabAddress.isLoadable(tab.url)) {
@@ -796,7 +804,7 @@ class BrowserWorkspace internal constructor(
         }
     }
 
-    /** A page scrolls without a word, so the one on screen is saved again when its window leaves. */
+    /** A page scrolls without a word, so the one on screen is saved again when its window or tab is left. */
     private fun saveHistories(isLeaving: Boolean = false) {
         for (entry in entries) if (entry.isDirty || isLeaving && entry === showing) saveHistory(entry)
     }
