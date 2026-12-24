@@ -570,6 +570,9 @@ class Windows(Driver):
         width, height = self.window()
         self.person_input("drag-in", str(int(width * fx)), str(int(height * fy)), text, link)
 
+    def has_korean_input(self) -> bool:
+        return ssh(WIN, "Test-Path 'HKCU:\\Control Panel\\International\\User Profile\\ko'").strip() == "True"
+
     def ime_compose(self, fx: float, fy: float, keys: str) -> None:
         width, height = self.window()
         self.person_input("ime-compose", str(int(width * fx)), str(int(height * fy)), keys)

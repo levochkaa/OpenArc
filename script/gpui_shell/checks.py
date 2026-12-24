@@ -2913,7 +2913,7 @@ def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
     def input_steps() -> list[Step]:
         """Windows: a touchpad's fractions of a notch scroll the page continuously, both ways; text and links dragged
         from another app drop on the page through OLE; an input method's composition shows in the text field as its
-        marked text (the Korean input method, built into Windows: G K S compose 한, Space commits it)."""
+        marked text (the Korean input method, where installed: G K S compose 한, Space commits it)."""
         if driver.name != "windows":
             return []
 
@@ -2934,6 +2934,13 @@ def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
         def field_ending(text: str):
             return dict(shown=lambda title: (title or "").startswith("Input ") and (title or "").endswith(f"{text}]"))
 
+        # Windows has the input method only with Korean among the person's languages. Elsewhere the injected steps below
+        # cover the page's side.
+        korean = [
+            ("ladybird-ime-composing", lambda: driver.ime_compose(0.45, 0.25, "71,75,83"), field("dropped한")),
+            ("ladybird-ime-committed", lambda: driver.ime_commit("space"), field("dropped한 ")),
+        ] if driver.has_korean_input() else []
+
         link = f"http://{site}/blue.html"
         return [
             ("ladybird-input-page", open_location(f"{site}/engine-input.html"),
@@ -2942,8 +2949,7 @@ def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
             ("ladybird-wheel-sideways", lambda: driver.wheel_delta(0.6, 0.75, 40, sideways=True), scrolled(0)),
             # One word: a space does not survive the hop into the desktop session's task.
             ("ladybird-drop-text", lambda: driver.drag_in(0.45, 0.25, "dropped"), field("dropped")),
-            ("ladybird-ime-composing", lambda: driver.ime_compose(0.45, 0.25, "71,75,83"), field("dropped한")),
-            ("ladybird-ime-committed", lambda: driver.ime_commit("space"), field("dropped한 ")),
+            *korean,
             # The same composition handed to the page window as the input method leaves it, through the host's test
             # hook: the path from the window's composition to the page's marked text, with no Korean input method.
             ("ladybird-ime-injected-composing", lambda: driver.ime_inject(0.45, 0.25, "가", ""), field_ending("가")),
