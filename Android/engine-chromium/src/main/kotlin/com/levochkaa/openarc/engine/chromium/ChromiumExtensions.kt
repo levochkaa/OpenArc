@@ -282,11 +282,13 @@ internal class ChromiumToolbar private constructor(private val pages: ChromiumPa
 
     fun actions(page: ChromiumPage): List<EngineExtensionAction> {
         val contents = page.tab?.webContents
+        val extensions = pages.engine.extensions.installed.value
         return bridge.allActionIds.mapNotNull { id ->
             val action = bridge.getAction(id, contents) ?: return@mapNotNull null
-            // The picture has the badge in it.
+            // The picture has the badge in it. Right after the install it is clear: Chromium has yet to read the file.
             val icon = bridge.getIcon(id, contents, ICON_DP, ICON_DP, activity.resources.displayMetrics.density)
-            EngineExtensionAction(id, action.title, icon?.png(), badge = null, badgeColor = null, isEnabled = true)
+                ?.takeUnless { it.isClear }?.png() ?: extensions.firstOrNull { it.id == id }?.icon
+            EngineExtensionAction(id, action.title, icon, badge = null, badgeColor = null, isEnabled = true)
         }
     }
 
@@ -314,6 +316,13 @@ internal class ChromiumToolbar private constructor(private val pages: ChromiumPa
     }
 
     override fun hasActivePopup() = popup != null
+
+    private val Bitmap.isClear: Boolean
+        get() {
+            val pixels = IntArray(width * height)
+            getPixels(pixels, 0, width, 0, 0, width, height)
+            return pixels.all { it == 0 }
+        }
 
     private fun Bitmap.png(): ByteArray = ByteArrayOutputStream().also { compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
 
