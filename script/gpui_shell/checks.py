@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Callable, NamedTuple
 
 import desktop_scenes
+import journeys
 import scenes
 
 HERE = Path(__file__).resolve().parent
@@ -328,9 +329,15 @@ class Driver:
     # The control file: one command a line, each answer numbered as its line.
     sent = 0
 
-    def agent_command(self, arguments: str) -> list[str]:
-        """The command that runs the shell's `openarc` command line with `arguments` against the run's agent socket."""
+    def agent_command(self, arguments: str, session: str = "parity-check") -> list[str]:
+        """The command that runs the shell's `openarc` command line with `arguments` against the run's agent socket. An
+        agent's session closes only its own tabs; without one (an empty name) it does as the person."""
         raise NotImplementedError
+
+    def agent_call(self, *arguments: str, stdin: str | None = None) -> subprocess.CompletedProcess:
+        """`openarc` with these arguments and this input, as `journeys` asks the copy."""
+        return subprocess.run(self.agent_command(shlex.join(arguments), session=""), input=stdin or "", capture_output=True,
+                              text=True, encoding="utf-8", errors="replace", timeout=60)
 
     def agent_cli(self, arguments: str, timeout: float = 60) -> str:
         """`openarc <arguments>`: what it printed, its errors after."""
@@ -579,6 +586,8 @@ def scenario(driver: Driver) -> list[Step]:
         *chat_steps(driver),
         *max_steps(driver),
         *sheet_steps(driver, open_location),
+        # Last: each closes the tabs the scenario opened.
+        *journey_steps(driver),
     ]
 
 
@@ -1968,6 +1977,7 @@ def web_app_steps(driver: Driver, open_location) -> list[Step]:
 
 
 AGENT_ACCESS = "browser.settings.agentAccessEnabled"
+AGENT_AUTO_APPROVE = "browser.settings.agentAutoApprove"
 
 
 def agent_steps(driver: Driver) -> list[Step]:
@@ -2129,6 +2139,38 @@ def agent_steps(driver: Driver) -> list[Step]:
                                                        url=lambda url: "engine-input.html" in (url or ""))),
         ("agent-off-again", lambda: (driver.command(f"pref-flag {AGENT_ACCESS} 0"), driver.rest(1)), unreachable),
     ]
+
+
+def journey_steps(driver: Driver) -> list[Step]:
+    """The regression journeys (`journeys`) in this copy, their presses the shell's own, then once more with the
+    system's pointer (left out unless asked for: every press is several calls to the host)."""
+    copy = journeys.DriverCopy(driver)
+    opened = []
+
+    def open_socket():
+        for flag in (AGENT_ACCESS, AGENT_AUTO_APPROVE):
+            driver.command(f"pref-flag {flag} 1")
+        # The socket opens a moment after the switch.
+        if not wait(lambda: "isn't reachable" not in driver.agent_cli("tabs"), 10):
+            raise RuntimeError("openarc does not reach the copy")
+        # The journeys start with the toolbar hidden and the sidebar shown, as a new copy has them.
+        state = driver.state()
+        if state.get("toolbar"):
+            driver.command("action openarc::ToggleSiteToolbar")
+        if not state.get("sidebar"):
+            driver.command("action openarc::ToggleSidebar")
+        opened.append(True)
+
+    def journey(name: str, pointer: bool):
+        def run():
+            if not opened:
+                open_socket()
+            if problem := journeys.play(copy, name, f"http://{driver.site}", driver if pointer else None):
+                raise RuntimeError(problem)
+        return run
+
+    return [(prefix + name, journey(name, pointer), dict())
+            for prefix, pointer in ((journeys.STEP, False), (journeys.POINTER_STEP, True)) for name in journeys.FILES]
 
 
 def engine_steps(driver: Driver, open_location, find) -> list[Step]:
@@ -3569,13 +3611,18 @@ def is_ladybird(name: str) -> bool:
     return name.startswith("ladybird-")
 
 
+def is_optional(name: str) -> bool:
+    return is_ladybird(name) or name.startswith(journeys.POINTER_STEP)
+
+
 def chosen(steps: list[Step], wanted: Choice, table: scenes.Scenes) -> tuple[set[str], list[str]]:
-    """The names of the steps to play, and of those left out only because they are Ladybird's."""
+    """The names of the steps to play, and of the optional ones a full run leaves out."""
     if not wanted.names and not wanted.areas:
-        left_out = [] if wanted.ladybird else [name for name, _, _ in steps if is_ladybird(name)]
+        left_out = [name for name, _, _ in steps if is_optional(name) and not (wanted.ladybird and is_ladybird(name))]
         return {name for name, _, _ in steps} - set(left_out), left_out
-    scenario_steps = [{"name": name, "ladybird": is_ladybird(name) and "ladybird" not in wanted.areas}
-                      for name, _, _ in steps]
+    scenes_of = scenes.scene_of([{"name": name} for name, _, _ in steps], table)
+    scenario_steps = [{"name": name, "by_name": is_optional(name)
+                       and table.get(scenes_of[name], ("", ()))[0] not in wanted.areas} for name, _, _ in steps]
     known = {name for name, _, _ in steps}
     played = scenes.select(scenario_steps, sorted(wanted.names & known), list(wanted.areas), True, table)
     return {step["name"] for step in played}, []
@@ -3583,7 +3630,7 @@ def chosen(steps: list[Step], wanted: Choice, table: scenes.Scenes) -> tuple[set
 
 def run(driver: Driver, names: set[str] | Choice, steps: Callable[[Driver], list[Step]] | None = None) -> None:
     """Plays the scenario's steps, or `steps`'s (the Mac plays the gestures alone, `mac_gestures.py`): all of them but
-    Ladybird's, or those `names` names, in the scenario with what they need."""
+    the optional ones, or those `names` names, in the scenario with what they need."""
     wanted_steps = names if isinstance(names, Choice) else Choice(frozenset(names))
     names = set(wanted_steps.names)
     switches = {"switch-to-chromium", "switch-back"}
@@ -3637,6 +3684,8 @@ def run(driver: Driver, names: set[str] | Choice, steps: Callable[[Driver], list
     driver.log(f"{len(results) - len(failed)} of {len(results)} steps passed; report {driver.report}")
     if left_out:
         # Not in the results, where a row is a step that played.
-        driver.log(f"{len(left_out)} Ladybird steps left out on purpose (--ladybird plays them)")
+        ladybird = sum(map(is_ladybird, left_out))
+        driver.log(f"left out on purpose: {ladybird} Ladybird steps (--ladybird plays them), {len(left_out) - ladybird} "
+                   f"journeys with the system's pointer (--area=person-journeys)")
     driver.log(f"{timing(results)}; {(time.monotonic() - began) / 60:.1f} min in all, {ready - began:.0f} s to start")
     sys.exit(1 if failed else 0)

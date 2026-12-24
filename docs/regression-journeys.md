@@ -58,6 +58,7 @@ script/gpui_shell/parity.py run                              # background tier: 
 OPENARC_PARITY_ALLOW_FRONT=1 script/gpui_shell/parity.py run --pointer   # real pointer; only on a free Mac
 script/gpui_shell/parity.py run tab-row-press close-button-press         # named steps, after the ones they need
 script/gpui_shell/parity.py run --area tabs,settings         # the steps of what a change touched
+script/gpui_shell/parity.py run --area journeys              # the `openarc ui` journeys, in the scenario's copy
 ```
 
 The smoke test runs in the background ([smoke-test.md](smoke-test.md)). The scenario run writes a report with each

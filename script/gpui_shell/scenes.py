@@ -11,6 +11,8 @@ history), as the reference pictures show them, so a full run splits only between
 
 from __future__ import annotations
 
+import journeys
+
 # Area, the scene's first step, and the steps it needs from before it.
 TABLE = """
 windows window
@@ -293,7 +295,7 @@ def parse(table: str) -> Scenes:
     return {row[1]: (row[0], tuple(row[2:])) for row in (line.split() for line in table.strip().splitlines())}
 
 
-SCENES = parse(TABLE)
+SCENES = parse(TABLE) | {name: ("journeys", ()) for name in journeys.names()}
 AREAS = sorted({area for area, _ in SCENES.values()})
 # What keeps a step out of a full run: it changes the fixture for every step (an Easel, a theme), or it repeats a
 # check for a change to one feature. It runs when named.

@@ -3,6 +3,7 @@ scene is). A scene starts from the fixture as it opens; what it needs from befor
 
 from __future__ import annotations
 
+import journeys
 from scenes import parse
 
 SCENARIO = parse("""
@@ -97,7 +98,8 @@ chat chat-show
 max max-signed-in chat-signed-in
 max notify-me-page chat-signed-in
 max describe-boost-sheet chat-signed-in
-""")
+""") | {name: ("journeys", ()) for name in journeys.names()} | {
+    name: ("person-journeys", ()) for name in journeys.names(journeys.POINTER_STEP)}
 
 # The system's web view (`--engine=webkit`).
 WEB_VIEW = parse("""

@@ -70,6 +70,10 @@ def key_press(name: str) -> tuple[str, str]:
     return code, "+".join(modifiers)
 
 
+def powershell_words(words: tuple[str, ...]) -> str:
+    return " ".join("'" + word.replace("'", "''") + "'" for word in words)
+
+
 def shutdown_reply(action: str, result: subprocess.CompletedProcess[str]) -> str:
     """A desktop task can forward PowerShell errors on stdout. Keep only known replies and error codes."""
     reply = result.stdout.strip()
@@ -195,7 +199,7 @@ def windows(action: str, *arguments: str, timeout: int = 60) -> str:
             raise RuntimeError(f"{action}: the desktop session's helper did not answer") from None
         result = subprocess.CompletedProcess(action, int(answer["failed"]), answer["output"], "")
         return confirmed(result, action, False, shutdown, posted)
-    quoted = " ".join("'" + argument.replace("'", "''") + "'" for argument in arguments)
+    quoted = powershell_words(arguments)
     return ssh(WIN, f"$env:OPENARC_DATA_DIR = '{FOLDER}\\{DATA}'; "
                     f"$env:OPENARC_SHELL_CONTROL = '{FOLDER}\\{CONTROL}'; "
                     f"$env:OPENARC_CHAT_ROOT = '{FOLDER}\\{CHAT}'; "
@@ -441,11 +445,25 @@ class Windows(Driver):
         wait(lambda: not self.system_dialog(title), 5)
         self.rest(1)
 
-    def agent_command(self, arguments: str) -> list[str]:
+    def agent_command(self, arguments: str, session: str = "parity-check") -> list[str]:
         return ["ssh", WIN, f"$env:OPENARC_AGENT_SOCKET = '{FOLDER}\\{DATA}\\agent-{SUFFIX}.sock'; "
-                            "$env:OPENARC_SESSION = 'parity-check'; "
+                            f"$env:OPENARC_SESSION = '{session}'; "
                             # A desktop program: PowerShell waits for it and takes what it prints only through a pipe.
                             f"& '{FOLDER}\\openarc.exe' {arguments} 2>&1 | Out-String"]
+
+    def agent_call(self, *arguments: str, stdin: str | None = None) -> subprocess.CompletedProcess:
+        quoted = powershell_words(arguments)
+        if stdin is None:
+            command = self.agent_command(quoted, session="")
+        else:
+            # PowerShell hands a program its own input only from a pipe, in ASCII unless told otherwise.
+            text = base64.b64encode(stdin.encode()).decode()
+            *host, script = self.agent_command(quoted, session="")
+            setting, _, call = script.partition("& ")
+            command = [*host, f"{setting}$OutputEncoding = [Text.UTF8Encoding]::new($false); [Text.Encoding]::UTF8"
+                              f".GetString([Convert]::FromBase64String('{text}')) | & {call}"]
+        return subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=60)
 
     control_host = WSL
     control_file = f"{MOUNT}/{CONTROL}"

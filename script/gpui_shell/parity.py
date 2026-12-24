@@ -49,6 +49,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+import journeys
 import scenes
 from PIL import Image, ImageChops, ImageDraw, ImageOps, ImageStat
 
@@ -3797,6 +3798,8 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         return plugin_step(step, copies, out)
     if "agent" in step:
         return agent_step(step, copies, out)
+    if "journey" in step:
+        return journey_step(step, copies, out)
     if "today_groups" in step:
         return today_groups_step(step, copies, out)
     if "max" in step:
@@ -7749,10 +7752,17 @@ SETTINGS_PAGE_STEPS: list[dict] = [
     {"name": "settings-page-closed", "keys": ["cmd", "w"], "settle": 1.0},
 ]
 SCENARIO.extend(SETTINGS_PAGE_STEPS)
+# The regression journeys through the copy's own `openarc ui`. Each closes the tabs there are, so nothing follows them.
+SCENARIO.extend({"name": name, "journey": name.removeprefix(journeys.STEP), "seeded_profile": index == 0}
+                for index, name in enumerate(journeys.names()))
 # The variables a coding agent's session comes from (`core_agent_cli_session`): without them a command goes to the tab
 # the person looks at.
 AGENT_SESSION_VARIABLES = ("OPENARC_SESSION", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "T3CODE_THREAD_ID",
                            "CURSOR_TRACE_ID")
+
+
+def agent_cli(copy: Copy) -> Path:
+    return copy.app / "Contents" / "Resources" / "bin" / "openarc"
 
 
 def agent_command(copy: Copy, *arguments: str, session: str | None = None) -> subprocess.Popen:
@@ -7761,8 +7771,7 @@ def agent_command(copy: Copy, *arguments: str, session: str | None = None) -> su
     if session:
         environment["OPENARC_SESSION"] = session
     environment["OPENARC_AGENT_SOCKET"] = copy.agent_socket()
-    cli = copy.app / "Contents" / "Resources" / "bin" / "openarc"
-    return subprocess.Popen([str(cli), *arguments], env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    return subprocess.Popen([str(agent_cli(copy)), *arguments], env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             text=True)
 
 
@@ -8261,6 +8270,19 @@ def agent_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                 result[f"{copy.kind}_problem"] = f"expected Agents heading visible: {step['agents_heading']}"
     shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
     result.update(compare(name, shots["gpui"], out))
+    return result
+
+
+def journey_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
+    """A regression journey: the shell presses its own controls and expects what the journey's file says. Only a
+    failed one leaves a picture."""
+    result: dict = {"name": step["name"], "differs": 0.0}
+    for copy in copies:
+        copy.control("pref-flag browser.settings.agentAutoApprove 1")
+        played = journeys.Copy(copy.agent_socket(), str(agent_cli(copy)))
+        if problem := journeys.play(played, step["journey"], Pages.url("").rstrip("/")):
+            result[f"{copy.kind}_problem"] = problem[:300]
+            played.call("ui", "screenshot", str(out / f"{step['name']}.{copy.kind}.png"))
     return result
 
 

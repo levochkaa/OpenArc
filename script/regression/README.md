@@ -78,6 +78,7 @@ them in a copy that already runs, on any system. `--pointer` (Mac, with cua-driv
 system's own events into the copy's window in the background, about 3 minutes: it catches a page's window over a
 control, which an `openarc ui` click passes. The person's pointer does not move. A press right after `hover` stays the
 app's own, and a journey that needs `real-pointer` is still not covered by it: nothing hovers or comes to the front.
+The scenarios (`parity.py`, `linux_check.py`, `windows_check.py`) play every file too, as the steps `j-<journey id>`.
 
 ```
 openarc open {site}/red.html

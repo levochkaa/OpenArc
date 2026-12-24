@@ -385,9 +385,9 @@ class Linux(Driver):
         self.processes("web")
         time.sleep(2)
 
-    def agent_command(self, arguments: str) -> list[str]:
+    def agent_command(self, arguments: str, session: str = "parity-check") -> list[str]:
         return ["ssh", HOST, f"cd {REMOTE}/linux && OPENARC_AGENT_SOCKET={DATA}/agent-parity-check.sock "
-                             f"OPENARC_SESSION=parity-check timeout 120 ./openarc {arguments}"]
+                             f"OPENARC_SESSION={session} timeout 120 ./openarc {arguments}"]
 
     def import_fixture(self, files: dict[str, str]) -> str:
         home = f"{self.home}/openarc-desktop/parity-data/import-home"

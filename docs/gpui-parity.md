@@ -229,7 +229,12 @@ The whole scenario runs after each change to shared code, so a fix in one place 
   commands, watches the screen and keeps the pictures, which come over in one transfer at the end, each checked
   against its SHA-256. `linux_check.py STEP...`, `--area=tabs,settings` and `--slowest=20` work as on the Mac.
   Ladybird's steps are left out unless named, asked for with `--ladybird` or by their area; the summary counts them
-  apart from the steps that passed.
+  apart from the steps that passed. So are the `person-j-…` steps (below).
+- The regression journeys written as `openarc ui` commands ([regression-journeys.md](regression-journeys.md)) play at
+  the end of every platform's scenario in the copy that already runs, a step each (`j-<journey id>`, the area
+  `journeys`): the fixture's pinned tabs, favorites and tabs go first, and the steps need nothing from one another.
+  On Windows and Linux `--area=person-journeys` plays them once more with the presses and drags of the system's
+  pointer (`person-j-<journey id>`); a full run leaves those out, as each press is several calls to the host.
 - Linux: `script/gpui_shell/linux_check.py` plays the scenario's steps on the Linux build host (Xvfb, the Chrome
   engine, `parity.py`'s fixture and pages): presses through the shell's control file (`OPENARC_SHELL_CONTROL`,
   `ui/window/control.rs`, as no accessibility API reaches the shell from a script there), which click the control in
