@@ -1,6 +1,6 @@
 import { releaseUrl } from "./releases/url";
 import { useEffect, useRef, useState } from "react";
-import { LanguageButton, LanguageList } from "./i18n/LanguageMenu";
+import { LanguageList } from "./i18n/LanguageMenu";
 import { bold, formatDate, rich, type Translate, useInBrowser, useSite } from "./i18n/site";
 import { appStoreUrl, sourceUrl, Topbar } from "./Topbar";
 import { downloadPageUrl } from "./releases/download";
@@ -371,7 +371,6 @@ function App() {
             <a href={sourceUrl}>GitHub</a>
             <a href={appStoreUrl}>App Store</a>
           </div>
-          <LanguageButton />
           <span>{t("Not affiliated with The Browser Company")}</span>
         </div>
         <LanguageList />

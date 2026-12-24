@@ -1,4 +1,4 @@
-import { LanguageButton, LanguageList } from "../i18n/LanguageMenu";
+import { LanguageList } from "../i18n/LanguageMenu";
 import { rich, useSite } from "../i18n/site";
 import { sourceUrl, Topbar } from "../Topbar";
 import { latestMacDownload } from "./download";
@@ -36,7 +36,6 @@ export function ReleasesPage({ releases }: { releases: Release[] }) {
           <a href={href("/terms/")}>{t("Terms")}</a>
           <a href={sourceUrl}>GitHub</a>
         </div>
-        <LanguageButton />
         <LanguageList />
       </footer>
     </>
