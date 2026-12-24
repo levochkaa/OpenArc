@@ -346,11 +346,12 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
 
         /**
          * Room for the controls and the system's navigation, or only the navigation's strip, in dp. The controls stand
-         * above [gestures]: a swipe up from them there would go home.
+         * above [gestures]: a swipe up from them there would go home. Over the system's buttons, or a tablet's taskbar,
+         * they keep the same gap below as above.
          */
         fun height(bottom: Float, gestures: Float, isCollapsed: Boolean, isLow: Boolean = false): Float = when {
             isCollapsed -> max(bottom, 12f)
-            bottom > BUTTONS -> (if (isLow) LOW_CONTROL_TOP else CONTROL_TOP) + CONTROL_HEIGHT + bottom
+            bottom > BUTTONS -> 2 * (if (isLow) LOW_CONTROL_TOP else CONTROL_TOP) + CONTROL_HEIGHT + bottom
             isLow -> LOW_CONTROL_TOP + CONTROL_HEIGHT + LOW_GESTURES
             else -> CONTROL_TOP + CONTROL_HEIGHT + min(max(max(bottom - 10, 12f), gestures), GESTURES)
         }

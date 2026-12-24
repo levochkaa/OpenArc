@@ -15,13 +15,13 @@ class BarHeightTest {
 
     @Test
     fun `the controls stand above the system's buttons`() {
-        assertEquals(100f, BarView.height(bottom = 48f, gestures = 48f, isCollapsed = false))
+        assertEquals(112f, BarView.height(bottom = 48f, gestures = 48f, isCollapsed = false))
     }
 
     @Test
     fun `a phone on its side gets a lower bar`() {
         assertEquals(60f, BarView.height(bottom = 24f, gestures = 32f, isCollapsed = false, isLow = true))
-        assertEquals(94f, BarView.height(bottom = 48f, gestures = 48f, isCollapsed = false, isLow = true))
+        assertEquals(100f, BarView.height(bottom = 48f, gestures = 48f, isCollapsed = false, isLow = true))
     }
 
     @Test
