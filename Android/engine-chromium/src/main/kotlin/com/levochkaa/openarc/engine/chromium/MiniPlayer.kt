@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Rational
 import com.levochkaa.openarc.bridge.PageBridge
+import org.chromium.chrome.browser.ZoomController
 import org.chromium.chrome.browser.media.PictureInPicture
 import org.chromium.content_public.browser.MediaSession
 import org.chromium.content_public.browser.MediaSessionObserver
@@ -77,6 +78,9 @@ internal class MiniPlayer(private val activity: ChromiumActivity) {
 
     /** The page whose video fills it because the window is small. */
     private var alone: WebContents? = null
+
+    /** The person had not zoomed into it. */
+    private var isAloneWhole = false
     private var isOffered = false
 
     /** Nothing of the browser's covers the page. */
@@ -154,13 +158,23 @@ internal class MiniPlayer(private val activity: ChromiumActivity) {
         if (isSmall) {
             if (contents == null || contents.hasActiveEffectivelyFullscreenVideo()) return
             alone = contents
+            isAloneWhole = !contents.isZoomedIn
             PageBridge.showVideoAlone(contents, true)
         } else {
-            alone?.takeIf { !it.isDestroyed }?.let { PageBridge.showVideoAlone(it, false) }
+            alone?.takeIf { !it.isDestroyed }?.let {
+                PageBridge.showVideoAlone(it, false)
+                if (isAloneWhole) for (time in WHOLE_TIMES) activity.window.decorView.postDelayed({ showWhole(it) }, time)
+            }
             alone = null
             isOffered = false
             update()
         }
+    }
+
+    /** A page wider than the small window comes back zoomed in, and Chromium keeps that over a reload. */
+    private fun showWhole(contents: WebContents) {
+        if (contents.isDestroyed || alone != null || !contents.isZoomedIn) return
+        ZoomController.zoomResetVisual(contents)
     }
 
     private companion object {
@@ -173,5 +187,8 @@ internal class MiniPlayer(private val activity: ChromiumActivity) {
         /** Chromium offers the window half a second into fullscreen, with no shape for it. */
         const val FIT_TIME = 700L
         const val LAUNCH_TIME = 1_000L
+
+        /** The page lays itself out again in steps: the window grows, then the video leaves fullscreen. */
+        val WHOLE_TIMES = longArrayOf(150, 400, 800)
     }
 }
