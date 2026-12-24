@@ -2761,7 +2761,16 @@ impl BrowserWindow {
             cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| this.hold_new_tab(event.position, window, cx)),
         )
         .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, _| this.release_new_tab()))
-        .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, _| this.release_new_tab()))
+        .on_mouse_up_out(
+            MouseButton::Left,
+            cx.listener(|this, _, window, cx| {
+                let pressed_here = this.new_tab_closes_bar();
+                this.release_new_tab();
+                if pressed_here {
+                    this.dismiss_command_bar(window, cx);
+                }
+            }),
+        )
         .on_click(cx.listener(|this, _, window, cx| {
             if !this.take_new_tab_long_press() {
                 this.new_tab(&NewTab, window, cx);

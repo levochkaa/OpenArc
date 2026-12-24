@@ -3969,6 +3969,7 @@ impl BrowserWindow {
             CommandBarEvent::ConfirmedWithInstantLinks(suggestion) => {
                 this.confirm_with_instant_links(suggestion.clone(), window, cx)
             }
+            CommandBarEvent::Dismissed if this.new_tab_closes_bar() => {}
             CommandBarEvent::Dismissed => this.dismiss_command_bar(window, cx),
         });
         // Mouse down on an address can focus the window root before the click opens the field.

@@ -50,6 +50,8 @@ pub(super) struct PageExtrasState {
     /// A press on New Tab held long enough lists the closed tabs instead of opening the command bar.
     new_tab_hold: Option<Task<()>>,
     new_tab_held: bool,
+    /// New Tab is held down while its own command bar is open: the release closes the bar, not the press.
+    new_tab_closes: bool,
     /// Where a press on the address row began, until it moves far enough to drag the page's link.
     link_drag: Option<gpui::Point<gpui::Pixels>>,
 }
@@ -333,6 +335,10 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) {
         self.page_extras.new_tab_held = false;
+        if self.opens_new_tab() {
+            self.page_extras.new_tab_closes = true;
+            return;
+        }
         self.page_extras.new_tab_hold = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(NEW_TAB_HOLD).await;
             this.update_in(cx, |this, window, cx| {
@@ -347,6 +353,13 @@ impl BrowserWindow {
     /// The press on New Tab ended before it was held long enough.
     pub(super) fn release_new_tab(&mut self) {
         self.page_extras.new_tab_hold = None;
+        self.page_extras.new_tab_closes = false;
+    }
+
+    /// Whether the press that asks the command bar to close, as one outside it does, is on New Tab: closed by it, the
+    /// bar would open again with the click.
+    pub(super) fn new_tab_closes_bar(&self) -> bool {
+        self.page_extras.new_tab_closes
     }
 
     /// Whether the click that ends a press on New Tab was a long press, which showed the menu instead.
