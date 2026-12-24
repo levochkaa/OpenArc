@@ -1478,3 +1478,26 @@ guest is QEMU/HVF on Apple silicon, without a network. The Linux checks ran unde
 | Fedora container | The same with dnf | dnf refuses another edition without `--allowerasing`, and swaps it with it. |
 | Ubuntu 22.04 x86_64, Xvfb, AppImage | Chrome to Full and Full to WebKitGTK from the same build | Cancel kept the running image. Restart put the chosen edition in its place and restored the tab. |
 | Linux AppImages | Check each `.zsync` | The hash, length and address of all four match their image. |
+
+### A still page beside a sliding sidebar · 24 December 2026
+
+Chromium 160.0.8195.45 with embed table 22, built at e87ce00b6.
+A strip at the page's right edge was measured in every captured frame while the sidebar went and came back.
+
+| Environment | Action | Result |
+| --- | --- | --- |
+| Ubuntu 22.04 x86_64, WSL2, Xvfb, Chromium | Hide and show the sidebar | The strip stayed at 1295 to 1335 px in all frames. Before, it went from 1295 to 1077 px and back. |
+| Same host, headless Sway, Chromium | The same with and without New Chat | The right edge stood still with the chat open. Without it the edge went from 1535 to 1550 px only because the page's scrollbar goes. |
+| Windows 11 x64, native, Chromium | The same with and without New Chat | The strip stayed at 1953 to 2013 px, and at 1356 to 1416 px beside the chat. One frame was 3 px off when the chat closed. Before, it drifted 9 to 12 px, and up to 48 px beside the chat. |
+| Linux and Windows | OpenArc, page-colored and developer toolbars, sidebar on the right, an extension's side panel | The far side stood still. The panel came from the test extension. Claude's was not run. |
+
+| Environment | Run | Result |
+| --- | --- | --- |
+| Windows 11 x64, native, Chromium, 669f37c35 | Full scenario | 445 of 452. Two Korean input steps need an input method the laptop does not have. Two site settings steps looked for the panel's old title. `keys-ctrl-w`, `keys-ctrl-shift-t` and `download` failed. |
+| Same, 330b0a51b | The failed steps again, without the input method's | All passed but `download`. The command bar closed before Return, as it does when another window comes to the front. The pointer showed somebody at the laptop minutes later, so that is the likely cause. The same download worked five times out of five, Ctrl+W 40 out of 40 and Return in the command bar 30 out of 30. |
+| Ubuntu 22.04 x86_64, WSL2, Xvfb, 669f37c35 | Full scenario | 435 of 439. Three key steps failed: a page hidden with the keyboard in its window left X11's keyboard with no window. The slide step failed on a loaded host. |
+| Same, 330b0a51b | Full scenario, stopped early | The first 342 steps passed, the slide among them. The key steps passed in a run of their own, and History took the keyboard 40 times out of 40. |
+| macOS 26.7.1 arm64 | Shell tests, build, test suite | 829 shell tests, the build and the suite passed. |
+
+Skipped: the Windows ARM64 and Intel Mac engines were not rebuilt from this state. Slides were not measured in
+WebView2, WebKitGTK and Ladybird, whose pages still fill the holder as before.
