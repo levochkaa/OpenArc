@@ -9,6 +9,8 @@ import android.graphics.Rect
 import android.view.ViewGroup
 import androidx.activity.OnBackPressedCallback
 import androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.levochkaa.openarc.engine.LinkPreview
@@ -141,17 +143,33 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
     /**
      * Chromium takes it that the keyboard makes the pages' view smaller. This view stays as it is, so the keyboard counts
      * as something lying over it, as Chrome's strip above the keyboard does. The keyboard of the browser's own fields
-     * leaves the page alone.
+     * leaves the page alone. Chromium counts it from the system's bar up, and the pages go on behind that bar.
      */
     private fun overlayKeyboard(window: WindowAndroid) {
         val keyboard = window.insetObserver?.supplierForKeyboardInset ?: return
         val covered = ObservableSuppliers.createNonNull(0)
-        keyboard.addSyncObserver { covered.set(if (view.hasFocus()) it else 0) }
+        keyboard.addSyncObserver {
+            val height = if (it > 0 && view.hasFocus()) it + systemBar else 0
+            val isTaller = height > covered.get()
+            covered.set(height)
+            view.removeCallbacks(revealField)
+            if (isTaller) view.postDelayed(revealField, REVEAL_TIME)
+        }
         window.applicationBottomInsetTracker.run {
             setKeyboardInsetSupplier(null)
             setKeyboardAccessoryInsetSupplier(covered)
         }
     }
+
+    /**
+     * Chromium scrolls to the field once the keyboard has made the window smaller. From Android 11 the window learns of
+     * the keyboard before Chromium does, so it sees no change and leaves the field under the keyboard.
+     */
+    private val revealField = Runnable { selected?.tab?.webContents?.scrollFocusedEditableNodeIntoView() }
+
+    /** The height of the system's bar at the window's bottom. */
+    private val systemBar
+        get() = ViewCompat.getRootWindowInsets(view)?.getInsets(WindowInsetsCompat.Type.systemBars())?.bottom ?: 0
 
     /** Back ends a selection in the page before it does anything else. */
     private fun clearSelectionOnBack(selection: SelectionPopupBackPressHandler) {
@@ -586,6 +604,11 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
     override fun restoreOriginalText(id: String) = tools.restoreOriginalText(id)
 
     override fun readableText(id: String, limit: Int, completion: (String?) -> Unit) = tools.readableText(id, limit, completion)
+
+    private companion object {
+        /** By then the page knows how much of it the keyboard leaves. */
+        const val REVEAL_TIME = 150L
+    }
 }
 
 /**
