@@ -194,17 +194,10 @@
 
 .download-android-body {
   display: grid;
-  grid-template-columns: 253px minmax(0, 1fr);
-  align-items: center;
-  gap: 8px 20px;
+  grid-template-columns: minmax(0, 253px);
   margin: 16px 0;
   padding: 0 24px 0 20px;
   border-left: 2px dashed rgb(49 57 251 / 35%);
-}
-
-.download-android-body p {
-  font: 500 14px/20px var(--body);
-  color: #5b5b6b;
 }
 
 /* The same app from a package manager: names as keycaps, one command under them. */

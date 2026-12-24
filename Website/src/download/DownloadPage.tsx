@@ -108,7 +108,6 @@ function AndroidTicket({ apk, isPrimary }: { apk: NonNullable<ReturnType<typeof 
           <span>{apk.label}</span>
           {size && <small>{size}</small>}
         </a>
-        <p>Needs Android 10 or newer</p>
       </div>
     </section>
   );
