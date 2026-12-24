@@ -82,6 +82,7 @@ pub(in crate::agent) struct Refs {
     next: u32,
     nodes: HashMap<(WindowId, NodeId), u32>,
     windows: Vec<WindowId>,
+    recent: Recent,
     /// What each ref was when an agent last read it: its role and name.
     shown: HashMap<String, (String, String)>,
 }
@@ -105,6 +106,53 @@ impl Refs {
     }
 }
 
+/// The windows by when each last opened, came forward or took an agent's click, the latest first: their order where
+/// the system does not tell it.
+#[derive(Default)]
+struct Recent {
+    order: Vec<WindowId>,
+    /// The active window and the front browser window as last seen.
+    leading: [Option<WindowId>; 2],
+}
+
+impl Recent {
+    fn note(&mut self, open: &[WindowId], leading: [Option<WindowId>; 2]) {
+        self.order.retain(|window| open.contains(window));
+        for (now, before) in leading.into_iter().zip(self.leading) {
+            if let Some(window) = now.filter(|_| now != before) {
+                self.raise(window);
+            }
+        }
+        self.leading = leading;
+        for &window in open {
+            if !self.order.contains(&window) {
+                self.order.insert(0, window);
+            }
+        }
+    }
+
+    fn raise(&mut self, window: WindowId) {
+        self.order.retain(|other| *other != window);
+        self.order.insert(0, window);
+    }
+
+    fn place(&self, window: WindowId) -> usize {
+        self.order.iter().position(|other| *other == window).unwrap_or(usize::MAX)
+    }
+}
+
+/// Sorts windows front to back. `listed` is the window's place in the system's order, `recent` in [`Recent`]'s. A
+/// window the system leaves out is hidden on the Mac. Elsewhere the system orders none, or leaves out the pop-ups,
+/// which are over the rest: the keys go to one with something focused, and one without (a tray, a notice) is last.
+fn rank(over: bool, listed: Option<usize>, focused: bool, recent: usize, orders_all: bool) -> (u8, usize) {
+    match listed {
+        _ if over => (0, listed.unwrap_or(recent)),
+        Some(place) => (2, place),
+        None if focused && !orders_all => (1, recent),
+        None => (3, recent),
+    }
+}
+
 // MARK: - Reading
 
 /// A window as read: its outline and where each control is.
@@ -120,21 +168,25 @@ struct Read {
 
 /// The windows an agent may read, front to back. A private window's or another profile's stay out, and with one in
 /// front so do the panels over it, which may show its tabs.
-fn handles(cx: &App) -> (Vec<AnyWindowHandle>, usize) {
+fn handles(cx: &mut App) -> (Vec<AnyWindowHandle>, usize) {
     let allowed: Vec<WindowId> =
         windows::agent_windows(cx).into_iter().map(|handle| gpui::AnyWindowHandle::from(handle).window_id()).collect();
     let mut all = cx.windows();
     all.retain(|handle| !crate::platform::is_leaving(handle.window_id()));
-    // Not every platform tells its windows' order; the browser windows then go by when each last came forward.
+    let open: Vec<WindowId> = all.iter().map(AnyWindowHandle::window_id).collect();
+    let leading = [cx.active_window().map(|handle| handle.window_id()), allowed.first().copied()];
+    cx.global_mut::<Agents>().service.ui.recent.note(&open, leading);
     let stack: Vec<WindowId> = cx.window_stack().unwrap_or_default().iter().map(|handle| handle.window_id()).collect();
-    all.sort_by_key(|handle| {
+    all.sort_by_cached_key(|handle| {
         let id = handle.window_id();
         let over = handle.downcast::<MenuPanel>().is_some()
             || dialogs::is_dialog(handle)
             || crate::ui::window::is_popover(handle)
             || crate::ui::settings::is_popover(handle);
-        let place = stack.iter().position(|other| *other == id).unwrap_or(usize::MAX);
-        (!over, place, allowed.iter().position(|other| *other == id).unwrap_or(0))
+        let listed = stack.iter().position(|other| *other == id);
+        let focused = handle.update(cx, |_, window, cx| window.focused(cx).is_some()).unwrap_or(false);
+        let recent = cx.global::<Agents>().service.ui.recent.place(id);
+        rank(over, listed, focused, recent, cfg!(target_os = "macos"))
     });
     let is_private = |handle: &AnyWindowHandle| {
         handle.downcast::<BrowserWindow>().is_some() && !allowed.contains(&handle.window_id())
@@ -295,6 +347,16 @@ fn views(reads: &[Read]) -> Vec<UiWindow> {
     reads.iter().map(|read| read.window.clone()).collect()
 }
 
+/// Where the controls that act show in their windows.
+fn places(reads: &[Read]) -> Vec<Option<Bounds<Pixels>>> {
+    reads
+        .iter()
+        .flat_map(|read| read.window.controls.iter().zip(&read.nodes))
+        .filter(|(control, _)| !control.reference.is_empty())
+        .map(|(_, (_, _, place))| place.map(|place| place.visible))
+        .collect()
+}
+
 /// Remembers what each ref is as the agent reads it, so a ref that became another control is not pressed.
 fn note_shown(windows: &[UiWindow], cx: &mut App) {
     let shown = &mut cx.global_mut::<Agents>().service.ui.shown;
@@ -413,7 +475,7 @@ async fn wait(cx: &AsyncApp, params: &Params, limit: f64) -> Answer {
     let limit = params.get("ms").and_then(Value::as_f64).unwrap_or(limit).clamp(0., 120_000.);
     let start = Instant::now();
     if flag(params, "settled") {
-        let (windows, still) = settle(cx, Duration::from_millis(limit as u64), None).await;
+        let (windows, still) = settle(cx, Duration::from_millis(limit as u64), None, true).await;
         cx.update(|cx| note_shown(&windows, cx));
         if !still {
             return Err(format!("The interface still changes after {limit} ms."));
@@ -466,22 +528,27 @@ async fn wait(cx: &AsyncApp, params: &Params, limit: f64) -> Answer {
 }
 
 /// Reads until the interface stops changing or `limit` passes: the last read, and whether it stood still. While it is
-/// as `before` an action, the change may be on its way: a popover fades before it goes.
-async fn settle(cx: &AsyncApp, limit: Duration, before: Option<&[UiWindow]>) -> (Vec<UiWindow>, bool) {
+/// as `before` an action, the change may be on its way: a popover fades before it goes. With `moving`, what acts must
+/// also stay in its place, as a Space's page that slides in does not.
+async fn settle(cx: &AsyncApp, limit: Duration, before: Option<&[UiWindow]>, moving: bool) -> (Vec<UiWindow>, bool) {
     let start = Instant::now();
-    let mut last = cx.update(|cx| views(&read(cx)));
+    let look = || {
+        let reads = cx.update(read);
+        (views(&reads), if moving { places(&reads) } else { Vec::new() })
+    };
+    let mut last = look();
     let mut still = 1;
     loop {
         sleep(cx, POLL_MS).await;
-        let now = cx.update(|cx| views(&read(cx)));
+        let now = look();
         still = if now == last { still + 1 } else { 1 };
         last = now;
-        let waits = before.is_some_and(|before| before == last) && start.elapsed() < CHANGE_LIMIT;
+        let waits = before.is_some_and(|before| before == last.0) && start.elapsed() < CHANGE_LIMIT;
         if still >= STILL_READS && !waits {
-            return (last, true);
+            return (last.0, true);
         }
         if start.elapsed() >= limit {
-            return (last, false);
+            return (last.0, false);
         }
     }
 }
@@ -544,7 +611,7 @@ async fn act(cx: &AsyncApp, method: &str, params: &Params, caller: Option<&Calle
     if params.get("changes").and_then(Value::as_bool) == Some(false) {
         return Ok(result.into());
     }
-    let (after, still) = settle(cx, SETTLE_LIMIT, Some(&before)).await;
+    let (after, still) = settle(cx, SETTLE_LIMIT, Some(&before), false).await;
     ACTING.set(None);
     cx.update(|cx| note_shown(&after, cx));
     let mut changes = report::changes(
@@ -851,6 +918,8 @@ fn click(cx: &AsyncApp, aim: &Aim, button: MouseButton, count: usize) -> Result<
     // What the pointer uncovered there (a row's button, a panel) takes the click, not the control the agent named.
     cx.update(|cx| still_there(aim, cx))?;
     cx.update(|cx| aim.handle.update(cx, |_, window, _| crate::platform::note_click(window))).ok();
+    // A person's click brings its window forward.
+    cx.update(|cx| cx.global_mut::<Agents>().service.ui.recent.raise(aim.handle.window_id()));
     for click_count in 1..=count {
         let (position, modifiers) = (aim.point, Modifiers::default());
         let down = MouseDownEvent { button, position, modifiers, click_count, first_mouse: false };
@@ -1184,6 +1253,34 @@ mod tests {
         assert_eq!(key("Meta+K"), Keystroke::parse("cmd-k").unwrap());
         assert_eq!(key("Escape"), Keystroke::parse("escape").unwrap());
         assert!(keystroke("Hyper+K").is_err());
+    }
+
+    #[test]
+    fn windows_go_by_the_last_opened_or_clicked_where_the_system_orders_none() {
+        let [browser, settings, bar] = [1u64, 2, 3].map(WindowId::from);
+        let mut recent = Recent::default();
+        recent.note(&[browser], [None, Some(browser)]);
+        // In the order GPUI keeps them, which is not that of opening.
+        recent.note(&[settings, browser], [None, Some(browser)]);
+        assert_eq!(recent.order, [settings, browser]);
+        recent.raise(browser);
+        recent.note(&[settings, browser, bar], [None, Some(browser)]);
+        assert_eq!(recent.order, [bar, browser, settings]);
+        recent.note(&[settings, browser], [Some(settings), Some(browser)]);
+        assert_eq!(recent.order, [settings, browser]);
+    }
+
+    #[test]
+    fn keys_go_to_the_popup_with_the_field_and_not_to_a_notice() {
+        // No order from the system: the bar opened over the browser window, then a notice without a field.
+        let (notice, bar, browser) =
+            (rank(false, None, false, 0, false), rank(false, None, true, 1, false), rank(false, None, true, 2, false));
+        assert!(bar < browser && browser < notice);
+        // An order without the pop-ups, and a menu over everything.
+        assert!(rank(false, None, true, 4, false) < rank(false, Some(0), true, 0, false));
+        assert!(rank(true, None, false, 9, false) < bar);
+        // On the Mac a window left out of the order is hidden.
+        assert!(rank(false, Some(5), true, 5, true) < rank(false, None, true, 0, true));
     }
 
     #[test]

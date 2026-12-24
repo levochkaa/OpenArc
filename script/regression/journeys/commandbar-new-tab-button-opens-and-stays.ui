@@ -1,6 +1,6 @@
 openarc space new "Journey Space"
 openarc open {site}/red.html
-wait browser.sidebar.new-tab
+wait --settled
 click browser.sidebar.new-tab
 wait --settled
 expect browser.command.query --state focused
