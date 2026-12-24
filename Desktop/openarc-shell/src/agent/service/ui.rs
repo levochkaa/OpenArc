@@ -25,6 +25,8 @@ use serde_json::{Map, Value, json};
 use super::{Agents, Answer, Caller, Params, flag, output_path, required, sleep, text};
 use crate::ui::{
     dialogs,
+    password_prompt::PasswordPrompt,
+    permission_prompt::PermissionPrompt,
     popup_menu::{self, MenuPanel},
     window::{BrowserWindow, windows},
 };
@@ -920,6 +922,9 @@ fn click(cx: &AsyncApp, aim: &Aim, button: MouseButton, count: usize) -> Result<
     cx.update(|cx| aim.handle.update(cx, |_, window, _| crate::platform::note_click(window))).ok();
     // A person's click brings its window forward.
     cx.update(|cx| cx.global_mut::<Agents>().service.ui.recent.raise(aim.handle.window_id()));
+    if let Some(browser) = aim.handle.downcast::<BrowserWindow>() {
+        cx.update(|cx| browser.update(cx, |view, _, cx| view.leave_command_bar_popup(cx))).ok();
+    }
     for click_count in 1..=count {
         let (position, modifiers) = (aim.point, Modifiers::default());
         let down = MouseDownEvent { button, position, modifiers, click_count, first_mouse: false };
@@ -1025,6 +1030,20 @@ fn press(handle: AnyWindowHandle, key: &Keystroke, cx: &mut App) -> Result<(), S
             && (control.role == "dialog" || decides && control.role == "group" && core::is_person_only(&control.id))
     });
     let kept = question.or(focused.filter(|control| control.person_only));
+    // Where the question has a window of its own, its browser window still takes the keys that answer it.
+    if !tests_protected() && decides && handle.downcast::<BrowserWindow>().is_some() {
+        let asks = |handle: &AnyWindowHandle| {
+            handle.downcast::<PermissionPrompt>().is_some() || handle.downcast::<PasswordPrompt>().is_some()
+        };
+        for prompt in cx.windows().into_iter().filter(asks) {
+            let read = read_window(prompt, true, cx);
+            if let Some(control) =
+                read.iter().flat_map(|read| &read.window.controls).find(|control| control.person_only)
+            {
+                return Err(core::person_only_refusal(&control.title()));
+            }
+        }
+    }
     if !tests_protected() && (marked || kept.is_some()) {
         let control = kept.or(focused).map_or_else(|| "What has the keyboard".to_owned(), UiControl::title);
         return Err(core::person_only_refusal(&control));
