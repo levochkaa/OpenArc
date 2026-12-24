@@ -35,6 +35,9 @@ use crate::{
 
 actions!(sidebar, [CancelRename]);
 
+/// The close button of a pane's chip in a split's row.
+const CHIP_CLOSE_SIZE: Pixels = px(20.);
+
 const RENAME_CONTEXT: &str = "SidebarRename";
 /// The speaker of a tab with sound.
 const MUTE_BUTTON_SIZE: Pixels = px(26.);
@@ -4788,11 +4791,41 @@ impl BrowserWindow {
             let focused = selected && shown.as_deref() == Some(member.as_str());
             let chip_id: SharedString = format!("browser.sidebar.split-member.{member}").into();
             let pane = member.clone();
+            let chip_hovered = hovered && self.hovered_chip.as_ref() == Some(&chip_id);
+            // A named split's chips are only icons: its panes close from the row's menu.
+            let close = (chip_hovered && name.is_none()).then(|| {
+                let close_id: SharedString = format!("browser.sidebar.split-member.close.{member}").into();
+                let closed = member.clone();
+                chrome_button(
+                    close_id.clone(),
+                    "drawn.xmark",
+                    ButtonStyle { size: CHIP_CLOSE_SIZE, swallows_press: true, ..ButtonStyle::sidebar_close(theme) },
+                    PressEffect::None,
+                    true,
+                    theme,
+                    window,
+                    cx,
+                )
+                .role(Role::Button)
+                .accessibility_id(close_id)
+                .aria_label(t("browser.tab.close_action"))
+                .absolute()
+                .right(px(4.))
+                .top((px(28.) - CHIP_CLOSE_SIZE) / 2.)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.closed_under_pointer = Some(std::time::Instant::now());
+                    this.close_tab_id(&closed, window, cx);
+                }))
+            });
+            let title_right = if close.is_some() { CHIP_CLOSE_SIZE + px(6.) } else { px(7.) };
+            let hover_chip = chip_id.clone();
             row = row.child(
                 div()
                     .id(chip_id.clone())
                     .role(Role::Button)
                     .accessibility_id(chip_id)
+                    .when(focused, |chip| chip.aria_selected(true))
                     .aria_label(tab.display_title())
                     .on_a11y_action(gpui::accesskit::Action::Click, {
                         let entity = cx.entity().downgrade();
@@ -4808,20 +4841,39 @@ impl BrowserWindow {
                     .h(px(28.))
                     .rounded(px(8.))
                     .bg(if focused { theme.split_chip_focused } else { theme.split_chip })
+                    .when(chip_hovered && !focused, |chip| {
+                        chip.child(div().absolute().inset_0().rounded(px(8.)).bg(theme.row_hover))
+                    })
+                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                        if *hovered {
+                            this.hovered_chip = Some(hover_chip.clone());
+                        } else if this.hovered_chip.as_ref() == Some(&hover_chip) {
+                            this.hovered_chip = None;
+                        }
+                        cx.notify();
+                    }))
                     .child(
                         div()
                             .absolute()
                             .left(if name.is_some() { px(6.) } else { px(7.) })
                             .top(px(6.))
                             .size(px(16.))
-                            .child(page_icon(tab.url(), theme)),
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(match tab.record.system_image_name.as_deref() {
+                                Some(icon) => {
+                                    crate::ui::icon_picker::icon(icon, 12., Weight::Regular, theme.primary_text)
+                                }
+                                None => tab_page_icon(tab.url(), Some(tab.id()), theme),
+                            }),
                     )
                     .when(name.is_none(), |chip| {
                         chip.child(
                             div()
                                 .absolute()
                                 .left(px(7. + 16. + 6.))
-                                .right(px(7.))
+                                .right(title_right)
                                 .top(px(5.5))
                                 .h(px(17.))
                                 .text_size(px(12.5))
@@ -4837,7 +4889,8 @@ impl BrowserWindow {
                             window.prevent_default();
                             this.focus_split_pane(&pane, window, cx);
                         }),
-                    ),
+                    )
+                    .children(close),
             );
             x += chip_width + px(4.);
         }

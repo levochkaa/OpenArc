@@ -992,6 +992,8 @@ pub struct BrowserWindow {
     laid_out_spaces: std::collections::HashSet<String>,
     /// The sidebar row under the pointer, by its accessibility id.
     hovered_row: Option<String>,
+    /// The split row's chip under the pointer, by its accessibility id; its row is `hovered_row`.
+    hovered_chip: Option<SharedString>,
     /// A row shown by the control file's hover command in an inactive window on the test display.
     controlled_hover: Option<String>,
     /// Where the pointer was when a drag ended: the rows show no hover and open no preview until it moves from there,
@@ -1219,6 +1221,7 @@ impl BrowserWindow {
             sidebar_on_right: crate::ui::settings::prefs::sidebar_on_right(),
             loading_since: HashMap::new(),
             hovered_row: None,
+            hovered_chip: None,
             controlled_hover: None,
             hover_rest: None,
             pointer_moved: None,
