@@ -386,7 +386,7 @@ class Windows(Driver):
                 reply = windows(action, *args, remote).strip()
             receipt = re.fullmatch(r"saved ([0-9a-fA-F]{64})", reply)
             if not receipt:
-                raise RuntimeError(f"{action} did not confirm a capture")
+                raise RuntimeError(f"{action} did not confirm a capture: {reply!r}")
             with tempfile.TemporaryDirectory(dir=self.report) as temp:
                 frame = Path(temp) / "frame.png"
                 source = remote.replace("\\", "/")

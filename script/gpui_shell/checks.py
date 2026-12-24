@@ -2203,7 +2203,7 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
             missing = [row for row in wanted if row not in listed]
             if missing:
                 return [f"the site's settings are {listed!r}"]
-            driver.window_shot("Site Controls", name)
+            driver.window_shot("Site Control Center", name)
             return []
         return check
 
