@@ -1916,6 +1916,7 @@
 "browser.chat.tool.tabs" = "Listou os separadores";
 "browser.chat.tool.command" = "Executou";
 "browser.chat.tool.write" = "Escreveu";
+"browser.settings.chat_and_agents" = "Chat e agentes";
 "browser.settings.chat.section" = "Chat";
 "browser.chat.tool.apps" = "Viu as suas aplicações";
 "browser.chat.tool.app" = "Usou uma aplicação";

@@ -1916,6 +1916,7 @@
 "browser.chat.tool.tabs" = "टैब की सूची देखी";
 "browser.chat.tool.command" = "चलाया";
 "browser.chat.tool.write" = "लिखा";
+"browser.settings.chat_and_agents" = "चैट और एजेंट";
 "browser.settings.chat.section" = "चैट";
 "browser.chat.tool.apps" = "आपके ऐप देखे";
 "browser.chat.tool.app" = "एक ऐप इस्तेमाल किया";

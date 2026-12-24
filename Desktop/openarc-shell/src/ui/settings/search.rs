@@ -17,13 +17,14 @@ use super::{
 use crate::ui::{
     caption::{self, CaptionButton},
     symbols::{self, Weight},
-    theme,
     window::window_drag::{self, BarPress},
 };
 
 const FIELD: &str = "settings-search";
 const ROW_HEIGHT: f32 = 32.;
 const RESULT_HEIGHT: f32 = 42.;
+/// Between two rows, so the highlights of neighbours stay apart.
+const ROW_GAP: f32 = 2.;
 const SIDEBAR_PADDING: f32 = 10.;
 /// How long a found setting stays marked.
 const REVEAL: Duration = Duration::from_millis(2200);
@@ -119,12 +120,12 @@ const INDEX: &[(Pane, &str, On)] = {
         (Pane::Chat, "browser.settings.chat.button", All),
         (Pane::Chat, "browser.settings.chat.dictation_language", All),
         (Pane::Chat, "browser.settings.chat.dictation_key", All),
+        (Pane::Chat, "browser.settings.agent_access", All),
+        (Pane::Chat, "browser.settings.agent_auto_approve", All),
         (Pane::Plugins, "browser.settings.plugins.section", All),
         (Pane::Plugins, "browser.settings.boosts.enabled", All),
         (Pane::Shortcuts, "browser.settings.shortcuts", All),
         (Pane::Advanced, "browser.settings.import_section", All),
-        (Pane::Advanced, "browser.settings.agent_access", All),
-        (Pane::Advanced, "browser.settings.agent_auto_approve", All),
         (Pane::Advanced, "browser.settings.protected_video.section", All),
         (Pane::Advanced, "browser.settings.content.window_dragging_from_page_top", Mac),
         (Pane::Advanced, "browser.settings.content.more_settings", All),
@@ -398,7 +399,7 @@ impl SettingsWindow {
             let mut rows = Vec::new();
             for group in Pane::GROUPS {
                 if !rows.is_empty() {
-                    rows.push(div().h(px(10.)).flex_none().into_any_element());
+                    rows.push(div().h(px(8.)).flex_none().into_any_element());
                 }
                 rows.extend(
                     group.iter().filter(|pane| shown.contains(pane)).map(|pane| self.pane_row(*pane, colors, cx)),
@@ -457,6 +458,7 @@ impl SettingsWindow {
                     .py(px(10.))
                     .flex()
                     .flex_col()
+                    .gap(px(ROW_GAP))
                     .children(rows),
             )
             .map(|sidebar| {
@@ -471,12 +473,8 @@ impl SettingsWindow {
         let id = SharedString::from(format!("browser.settings.pane.{}", pane.id()));
         let title = pane.title();
         let hover = colors.sidebar_hover;
-        // The accent while the window is in front, as the system's own source lists take it.
-        let (fill, ink) = match (selected, colors.active) {
-            (true, true) => (Some(theme::accent_color()), gpui::white()),
-            (true, false) => (Some(colors.control_fill_pressed.into()), colors.label.into()),
-            _ => (None, colors.label.into()),
-        };
+        // A gray, not the accent: the badges have colors of their own, and a blue one disappeared on the accent.
+        let selection = colors.control_fill_pressed;
         div()
             .id(id.clone())
             .role(Role::Button)
@@ -491,10 +489,10 @@ impl SettingsWindow {
             .flex_row()
             .items_center()
             .gap(px(9.))
-            .when_some(fill, |row, fill| row.bg(fill))
+            .when(selected, |row| row.bg(selection))
             .when(!selected, |row| row.hover(move |row| row.bg(hover)))
             .child(controls::badge(symbol, color, colors))
-            .child(div().flex_1().min_w_0().truncate().child(controls::text(title, 13., FontWeight::NORMAL, ink)))
+            .child(div().flex_1().min_w_0().truncate().child(controls::text(title, 13., FontWeight::NORMAL, colors.label)))
             .on_click(cx.listener(move |this, _, window, cx| this.show(pane, window, cx)))
             .into_any_element()
     }
@@ -557,5 +555,13 @@ mod tests {
         assert!(find("block ads", |_| true).iter().any(|found| found.title == "Block Ads"));
         assert!(find("   ", |_| true).is_empty());
         assert!(find("password", |pane| pane != Pane::Passwords).iter().all(|found| found.pane != Pane::Passwords));
+    }
+
+    #[test]
+    fn agents_are_found_beside_the_chat() {
+        assert_eq!(Pane::named("agents"), Some(Pane::Chat));
+        let found = find("agents", |_| true);
+        assert!(found.iter().any(|found| found.title == "Let agents control OpenArc"));
+        assert!(found.iter().all(|found| found.pane == Pane::Chat), "{found:?}");
     }
 }

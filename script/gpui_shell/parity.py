@@ -4157,7 +4157,7 @@ GAP_POLISH_STEPS: list[dict] = [
 ]
 SCENARIO.extend(GAP_POLISH_STEPS)
 
-# The Chat button (Settings › Chat › Show Chat Button) with the site toolbar on: at the toolbar's far end,
+# The Chat button (Settings › Chat & Agents › Show Chat Button) with the site toolbar on: at the toolbar's far end,
 # past every item, then pressed (its symbol in the primary text's color) while the panel shows. Both copies start
 # again with the setting and the toolbar, and again without them after.
 CHAT_BUTTON_STEPS: list[dict] = [

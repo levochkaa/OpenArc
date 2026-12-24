@@ -1916,6 +1916,7 @@
 "browser.chat.tool.tabs" = "ట్యాబ్‌ల జాబితాను చూసింది";
 "browser.chat.tool.command" = "రన్ చేసింది";
 "browser.chat.tool.write" = "రాసింది";
+"browser.settings.chat_and_agents" = "చాట్ మరియు ఏజెంట్‌లు";
 "browser.settings.chat.section" = "చాట్";
 "browser.chat.tool.apps" = "మీ యాప్‌లను చూసింది";
 "browser.chat.tool.app" = "ఒక యాప్‌ను ఉపయోగించింది";

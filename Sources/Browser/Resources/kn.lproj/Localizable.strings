@@ -1916,6 +1916,7 @@
 "browser.chat.tool.tabs" = "ಟ್ಯಾಬ್‌ಗಳನ್ನು ಪಟ್ಟಿ ಮಾಡಲಾಗಿದೆ";
 "browser.chat.tool.command" = "ರನ್ ಮಾಡಲಾಗಿದೆ";
 "browser.chat.tool.write" = "ಬರೆಯಲಾಗಿದೆ";
+"browser.settings.chat_and_agents" = "ಚಾಟ್ ಮತ್ತು ಏಜೆಂಟ್‌ಗಳು";
 "browser.settings.chat.section" = "ಚಾಟ್";
 "browser.chat.tool.apps" = "ನಿಮ್ಮ ಅಪ್ಲಿಕೇಶನ್‌ಗಳನ್ನು ನೋಡಲಾಗಿದೆ";
 "browser.chat.tool.app" = "ಅಪ್ಲಿಕೇಶನ್ ಬಳಸಲಾಗಿದೆ";

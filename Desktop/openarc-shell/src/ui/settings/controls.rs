@@ -45,7 +45,7 @@ fn black(alpha: f32) -> Rgba {
 #[derive(Clone, Copy, Debug)]
 pub struct Colors {
     pub dark: bool,
-    /// The window is the key window: switches and the selected pane take the accent then.
+    /// The window is the key window: switches take the accent then.
     pub active: bool,
     pub window: Rgba,
     pub sidebar: Rgba,

@@ -1919,6 +1919,7 @@
 "browser.chat.tool.apps" = "Så på appene dine";
 "browser.chat.tool.app" = "Brukte en app";
 "browser.chat.tool.apps_ready" = "Gjorde klar til å bruke apper";
+"browser.settings.chat_and_agents" = "Chat og agenter";
 "browser.settings.chat.section" = "Chat";
 "browser.settings.chat.signed_out" = "Ikke pålogget";
 "browser.settings.chat.detail" = "Chatten kjører på ChatGPT-abonnementet ditt og teller mot grensene for det. OpenArc har ingen egen nøkkel.";

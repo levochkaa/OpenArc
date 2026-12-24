@@ -28,7 +28,7 @@ pub struct SettingsRow {
     pub buttons: Vec<(String, String)>,
 }
 
-/// Settings › Chat: the agent's row, then the account's.
+/// Settings › Chat & Agents: the agent's row, then the account's.
 pub fn settings_rows(cx: &App) -> Vec<SettingsRow> {
     crate::chat::settings_rows(cx)
         .into_iter()

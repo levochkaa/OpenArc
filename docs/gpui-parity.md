@@ -2414,7 +2414,7 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
 - Settings (`BrowserSettingsViewController`, `BrowserMaxSettingsViewController`): OpenArc ▸ Settings… (⌘,) opens
   `ui/settings/` over the browser window, its child, 900 × 660 pt. A sidebar at the left lists the panes under a search
   field that finds single settings (`settings/search.rs`): Accounts, General, Appearance, Tabs, Search, Links, Profiles,
-  Passwords, Privacy, Max, Chat, Plugins, Shortcuts and Advanced. The pane's title is over its cards, with Back and
+  Passwords, Privacy, Max, Chat & Agents, Plugins, Shortcuts and Advanced. The pane's title is over its cards, with Back and
   Forward beside it. Settings that change how the window looks have a small drawing of the result
   (`settings/drawings.rs`). On Windows and Linux the window draws its own close button
   at the top right; Close Tab's and Close Window's keys close the window on every platform, but
@@ -2559,7 +2559,7 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   Show Chat Button on previews the panel without resizing the page. View ▸ Show/Hide Chat (⌘B), File ▸ New Chat (⌘⇧O) and the panel's pencil (a new chat unless the
   panel's has no message yet), the message field taking the keyboard; its links open as tabs. The chats' browser
   socket is the shell's own agent service, answered as "Chat" without the consent question, whatever the agent
-  setting; the sign-in page opens in a tab. Settings ▸ Chat: the agent's row and the account's (Install with its size, Remove, Sign in with ChatGPT, Cancel, Show Files, Sign Out), Show Chat
+  setting; the sign-in page opens in a tab. Settings ▸ Chat & Agents: the agent's row and the account's (Install with its size, Remove, Sign in with ChatGPT, Cancel, Show Files, Sign Out), Show Chat
   Button and the dictation engine; the Chat button after the site controls in the sidebar's address row while it is
   on. Steps (from the menu items: ⌘B is Format ▸ Bold's too in AppKit's menus): `chat-show` 0.2 % and its curve
   63.6 ms in AppKit, 53.8 ms in GPUI from the first moving frame to the last; `chat-panel` 0.2 % (the same panel,
@@ -2582,7 +2582,7 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   answers by opening a page through `browser_open`, a question card); both pass through the answer on 2026-12-10. A page `show_html` shows sits in the conversation in a page of its
   own under its title and Open in Tab, as on the Mac (`chat-html`: Linux, Windows, and the Mac's GPUI panel with
   `OPENARC_GPUI_CHAT=1`, 2026-12-10); answers and messages select with the pointer and copy; the microphone button
-  and Ctrl+Shift+D in the field dictate through Whisper with the key and language in Settings ▸ Chat
+  and Ctrl+Shift+D in the field dictate through Whisper with the key and language in Settings ▸ Chat & Agents
   (waveIn, PulseAudio), and say the key is missing before recording without one; on Windows a page the agent makes
   in the background no longer takes the keyboard from the field. Left: Ask in Chat sends only once the agent is
   signed in, which the copies are not; the check still shows the panel again before its next message. Dictation
@@ -3119,7 +3119,7 @@ Without Mesa's Vulkan drivers installed it stays black there.
 What the Mac app does and the shell on Windows and Linux had left out or stubbed, now closed, and what is left.
 
 - **Agents** ([agent-access.md](agent-access.md)): the shell serves the agent socket on every platform, not only on
-  the Mac: Settings ▸ Advanced ▸ Let agents control OpenArc opens it in the data folder (`agent.sock`, or
+  the Mac: Settings ▸ Chat & Agents ▸ Let agents control OpenArc opens it in the data folder (`agent.sock`, or
   `agent-<suffix>.sock` for a copy with `--runtime-suffix`), where the `openarc` program looks, through AF_UNIX on
   Windows too (`uds_windows`). The first request of a program asks in the shell's own dialog over the front browser
   window ("Let “…” use OpenArc?", Allow, Allow Once, Don't Allow; Escape is Don't Allow; unanswered for two minutes it

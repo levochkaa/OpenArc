@@ -1916,6 +1916,7 @@
 "browser.chat.tool.tabs" = "Schede elencate";
 "browser.chat.tool.command" = "Eseguito";
 "browser.chat.tool.write" = "Scritto";
+"browser.settings.chat_and_agents" = "Chat e agenti";
 "browser.settings.chat.section" = "Chat";
 "browser.chat.tool.apps" = "App esaminate";
 "browser.chat.tool.app" = "App utilizzata";

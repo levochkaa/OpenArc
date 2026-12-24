@@ -1919,6 +1919,7 @@
 "browser.chat.tool.apps" = "アプリを確認しました";
 "browser.chat.tool.app" = "アプリを操作しました";
 "browser.chat.tool.apps_ready" = "アプリを使う準備をしました";
+"browser.settings.chat_and_agents" = "チャットとエージェント";
 "browser.settings.chat.section" = "チャット";
 "browser.settings.chat.signed_out" = "サインインしていません";
 "browser.settings.chat.detail" = "チャットは ChatGPT プランで動作し、その使用上限に加算されます。OpenArc は独自のキーを持っていません。";

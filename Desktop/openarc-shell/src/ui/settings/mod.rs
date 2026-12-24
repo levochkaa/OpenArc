@@ -101,9 +101,14 @@ impl Pane {
         Self::GROUPS.iter().flat_map(|group| group.iter().copied()).filter(|pane| pane.is_available()).collect()
     }
 
-    /// The pane of this id. "icon" was a pane of its own before Appearance had the icons.
+    /// The pane of this id. "icon" was a pane of its own before Appearance had the icons; "agents" finds the pane they
+    /// share with the chat.
     fn named(id: &str) -> Option<Pane> {
-        let id = if id == "icon" { "appearance" } else { id };
+        let id = match id {
+            "icon" => "appearance",
+            "agents" => "chat",
+            id => id,
+        };
         Self::available().into_iter().find(|pane| pane.id() == id)
     }
 
@@ -138,7 +143,7 @@ impl Pane {
             Pane::Passwords => "browser.settings.passwords",
             Pane::Privacy => "browser.settings.privacy",
             Pane::Max => "browser.max.title",
-            Pane::Chat => "browser.settings.chat.section",
+            Pane::Chat => "browser.settings.chat_and_agents",
             Pane::Plugins => "browser.settings.plugins.section",
             Pane::Shortcuts => "browser.settings.shortcuts",
             Pane::Advanced => "browser.settings.advanced",
@@ -670,7 +675,7 @@ pub(crate) fn toggle(
 /// [`toggle`] for a flag that changes how OpenArc looks, beside a drawing of what it does.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn picture_toggle(
-    drawing: fn(bool) -> drawings::Drawing,
+    drawing: drawings::Drawing,
     id: &str,
     title_key: &str,
     detail_key: Option<&str>,
@@ -680,9 +685,8 @@ pub(crate) fn picture_toggle(
     after: impl Fn(bool, &mut App) + 'static,
 ) -> AnyElement {
     let title = t(title_key);
-    let on = prefs::flag(key, default);
-    let control = flag_switch(id, &title, on, key, colors, after);
-    drawings::row(drawing(on), title, detail_key.map(t), control, colors)
+    let control = flag_switch(id, &title, prefs::flag(key, default), key, colors, after);
+    drawings::row(drawing, title, detail_key.map(t), control, colors)
 }
 
 /// The switch of a stored flag.

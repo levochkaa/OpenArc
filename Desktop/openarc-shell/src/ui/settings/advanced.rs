@@ -1,5 +1,4 @@
-//! Advanced: importing, agents, protected video, the engine's own settings pages and the data export; and the Chat
-//! pane.
+//! Advanced: importing, protected video, the engine's own settings pages and the data export; and Chat & Agents.
 
 use std::path::PathBuf;
 
@@ -24,27 +23,6 @@ pub(super) fn render(
     _cx: &mut Context<SettingsWindow>,
 ) -> Vec<AnyElement> {
     let owner = view.owner_window;
-    let mut agents = vec![
-        toggle(
-            "agent-access",
-            "browser.settings.agent_access",
-            Some("browser.settings.agent_access_detail"),
-            key::AGENT_ACCESS,
-            true,
-            colors,
-            |_, _| {},
-        ),
-        toggle(
-            "agent-auto-approve",
-            "browser.settings.agent_auto_approve",
-            None,
-            key::AGENT_AUTO_APPROVE,
-            false,
-            colors,
-            |_, _| {},
-        ),
-    ];
-    agents.extend(agent_approvals(colors));
     let mut protected_video = Vec::new();
     #[cfg(target_os = "macos")]
     {
@@ -172,7 +150,6 @@ pub(super) fn render(
     });
     vec![
         controls::section(t("browser.settings.import_section"), import_rows(view, colors), colors).into_any_element(),
-        controls::section(t("browser.settings.agents_section"), agents, colors).person_only().into_any_element(),
         controls::section(t("browser.settings.protected_video.section"), protected_video, colors).into_any_element(),
         controls::card(dragging.into_iter().chain(more).collect(), colors).into_any_element(),
     ]
@@ -393,6 +370,32 @@ fn start_relaunch(setting: Option<RelaunchSetting<'_>>) -> std::io::Result<()> {
     command.spawn().map(|_| ())
 }
 
+/// Agents: whether programs outside OpenArc may control it, and those the person allowed.
+fn agents_section(colors: &Colors) -> AnyElement {
+    let mut agents = vec![
+        toggle(
+            "agent-access",
+            "browser.settings.agent_access",
+            Some("browser.settings.agent_access_detail"),
+            key::AGENT_ACCESS,
+            true,
+            colors,
+            |_, _| {},
+        ),
+        toggle(
+            "agent-auto-approve",
+            "browser.settings.agent_auto_approve",
+            None,
+            key::AGENT_AUTO_APPROVE,
+            false,
+            colors,
+            |_, _| {},
+        ),
+    ];
+    agents.extend(agent_approvals(colors));
+    controls::section(t("browser.settings.agents_section"), agents, colors).person_only().into_any_element()
+}
+
 /// The agents the person allowed (`BrowserAgentApproval`), one row each with Forget.
 fn agent_approvals(colors: &Colors) -> Vec<AnyElement> {
     let approvals: Vec<serde_json::Value> =
@@ -530,9 +533,9 @@ pub(super) fn site_permissions(profile: &str, colors: &Colors) -> Vec<AnyElement
     rows
 }
 
-/// Settings › Chat, as the Mac app's: the agent, installed on request, and the ChatGPT sign-in, worded
+/// Settings › Chat & Agents. Chat, as the Mac app's: the agent, installed on request, and the ChatGPT sign-in, worded
 /// and run by whichever chats serve (`ui::chat`); Show Chat Button; and, with the Mac app's chats, what transcribes
-/// dictation.
+/// dictation. Then the agents outside OpenArc.
 pub(super) fn render_chat(
     view: &mut SettingsWindow,
     colors: &Colors,
@@ -573,7 +576,10 @@ pub(super) fn render_chat(
         colors,
         |_, cx| super::open_url("https://platform.openai.com/api-keys", cx),
     ));
-    vec![controls::section(t("browser.settings.chat.section"), rows, colors).into_any_element()]
+    vec![
+        controls::section(t("browser.settings.chat.section"), rows, colors).into_any_element(),
+        agents_section(colors),
+    ]
 }
 
 /// Dictation where the shell runs its own chats: Whisper transcribes it, in the language chosen here, with the

@@ -1916,6 +1916,7 @@
 "browser.chat.tool.tabs" = "A listé les onglets";
 "browser.chat.tool.command" = "A exécuté";
 "browser.chat.tool.write" = "A écrit";
+"browser.settings.chat_and_agents" = "Chat et agents";
 "browser.settings.chat.section" = "Chat";
 "browser.chat.tool.apps" = "A regardé vos applications";
 "browser.chat.tool.app" = "A utilisé une application";

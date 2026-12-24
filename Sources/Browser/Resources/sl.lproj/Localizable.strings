@@ -1916,6 +1916,7 @@
 "browser.chat.tool.tabs" = "Našteti zavihki";
 "browser.chat.tool.command" = "Zagnano";
 "browser.chat.tool.write" = "Zapisano";
+"browser.settings.chat_and_agents" = "Klepet in agenti";
 "browser.settings.chat.section" = "Klepet";
 "browser.chat.tool.apps" = "Pregledane vaše aplikacije";
 "browser.chat.tool.app" = "Uporabljena aplikacija";

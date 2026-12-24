@@ -1916,6 +1916,7 @@
 "browser.chat.tool.tabs" = "Listó las pestañas";
 "browser.chat.tool.command" = "Ejecutó";
 "browser.chat.tool.write" = "Escribió";
+"browser.settings.chat_and_agents" = "Chat y agentes";
 "browser.settings.chat.section" = "Chat";
 "browser.chat.tool.apps" = "Miró tus aplicaciones";
 "browser.chat.tool.app" = "Usó una aplicación";

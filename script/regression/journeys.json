@@ -11646,7 +11646,7 @@
       "platforms": ["macos-gpui", "windows", "linux"],
       "priority": "p1",
       "preconditions": [
-        "Settings ▸ Chat ▸ `Show Chat Button` on",
+        "Settings ▸ Chat & Agents ▸ `Show Chat Button` on",
         "Chat hidden, window active",
         "Run with the toolbar above pages shown, then with it off (the buttons are in the sidebar's address row)"
       ],
@@ -11902,7 +11902,7 @@
       "title": "The chat's hover preview has the docked layout, and the shortcut docks it, then hides it",
       "platforms": ["macos-gpui", "windows", "linux"],
       "priority": "p1",
-      "preconditions": ["Settings ▸ Chat ▸ `Show Chat Button` on", "Chat hidden, window active"],
+      "preconditions": ["Settings ▸ Chat & Agents ▸ `Show Chat Button` on", "Chat hidden, window active"],
       "steps": [
         {
           "do": "hover",

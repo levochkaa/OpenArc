@@ -1919,6 +1919,7 @@
 "browser.chat.tool.apps" = "앱을 확인했습니다";
 "browser.chat.tool.app" = "앱을 사용했습니다";
 "browser.chat.tool.apps_ready" = "앱을 사용할 준비를 했습니다";
+"browser.settings.chat_and_agents" = "채팅 및 에이전트";
 "browser.settings.chat.section" = "채팅";
 "browser.settings.chat.signed_out" = "로그인되지 않음";
 "browser.settings.chat.detail" = "채팅은 ChatGPT 요금제로 실행되며 그 한도에 포함됩니다. OpenArc에는 자체 키가 없습니다.";

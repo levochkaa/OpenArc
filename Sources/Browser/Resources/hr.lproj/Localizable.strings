@@ -1916,6 +1916,7 @@
 "browser.chat.tool.tabs" = "Popisane kartice";
 "browser.chat.tool.command" = "Pokrenuto";
 "browser.chat.tool.write" = "Zapisano";
+"browser.settings.chat_and_agents" = "Chat i agenti";
 "browser.settings.chat.section" = "Chat";
 "browser.chat.tool.apps" = "Pregledane vaše aplikacije";
 "browser.chat.tool.app" = "Korištena aplikacija";

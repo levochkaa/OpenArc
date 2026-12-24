@@ -1919,6 +1919,7 @@
 "browser.chat.tool.apps" = "Đã xem các ứng dụng của bạn";
 "browser.chat.tool.app" = "Đã dùng một ứng dụng";
 "browser.chat.tool.apps_ready" = "Đã sẵn sàng dùng ứng dụng";
+"browser.settings.chat_and_agents" = "Trò chuyện và tác nhân";
 "browser.settings.chat.section" = "Trò chuyện";
 "browser.settings.chat.signed_out" = "Chưa đăng nhập";
 "browser.settings.chat.detail" = "Cuộc trò chuyện chạy trên gói ChatGPT của bạn và được tính vào hạn mức của gói. OpenArc không có khóa riêng.";

@@ -1919,6 +1919,7 @@
 "browser.chat.tool.apps" = "Melihat aplikasi Anda";
 "browser.chat.tool.app" = "Menggunakan aplikasi";
 "browser.chat.tool.apps_ready" = "Bersiap menggunakan aplikasi";
+"browser.settings.chat_and_agents" = "Obrolan dan Agen";
 "browser.settings.chat.section" = "Obrolan";
 "browser.settings.chat.signed_out" = "Belum masuk";
 "browser.settings.chat.detail" = "Obrolan berjalan dengan paket ChatGPT Anda dan diperhitungkan dalam batasnya. OpenArc tidak memiliki kunci sendiri.";

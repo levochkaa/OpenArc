@@ -1919,6 +1919,7 @@
 "browser.chat.tool.apps" = "Переглянуто ваші програми";
 "browser.chat.tool.app" = "Використано програму";
 "browser.chat.tool.apps_ready" = "Підготовлено роботу з програмами";
+"browser.settings.chat_and_agents" = "Чат і агенти";
 "browser.settings.chat.section" = "Чат";
 "browser.settings.chat.signed_out" = "Ви не ввійшли";
 "browser.settings.chat.detail" = "Чат працює за вашим планом ChatGPT і враховується в його лімітах. OpenArc не має власного ключа.";

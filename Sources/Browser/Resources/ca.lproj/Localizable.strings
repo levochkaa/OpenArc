@@ -1916,6 +1916,7 @@
 "browser.chat.tool.tabs" = "Pestanyes llistades";
 "browser.chat.tool.command" = "Executat";
 "browser.chat.tool.write" = "Escrit";
+"browser.settings.chat_and_agents" = "Xat i agents";
 "browser.settings.chat.section" = "Xat";
 "browser.chat.tool.apps" = "Aplicacions consultades";
 "browser.chat.tool.app" = "Aplicació utilitzada";

@@ -1919,6 +1919,7 @@
 "browser.chat.tool.apps" = "உங்கள் ஆப்ஸைப் பார்த்தது";
 "browser.chat.tool.app" = "ஒரு ஆப்ஸைப் பயன்படுத்தியது";
 "browser.chat.tool.apps_ready" = "ஆப்ஸைப் பயன்படுத்தத் தயாரானது";
+"browser.settings.chat_and_agents" = "அரட்டை மற்றும் ஏஜென்ட்டுகள்";
 "browser.settings.chat.section" = "அரட்டை";
 "browser.settings.chat.signed_out" = "உள்நுழையவில்லை";
 "browser.settings.chat.detail" = "அரட்டை உங்கள் ChatGPT திட்டத்தில் இயங்கும், அதன் வரம்புகளில் கணக்கிடப்படும். OpenArcக்கு அதன் சொந்த விசை இல்லை.";

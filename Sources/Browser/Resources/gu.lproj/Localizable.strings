@@ -1919,6 +1919,7 @@
 "browser.chat.tool.apps" = "તમારી ઍપ જોઈ";
 "browser.chat.tool.app" = "એક ઍપ વાપરી";
 "browser.chat.tool.apps_ready" = "ઍપ વાપરવા તૈયાર થયું";
+"browser.settings.chat_and_agents" = "ચૅટ અને એજન્ટો";
 "browser.settings.chat.section" = "ચૅટ";
 "browser.settings.chat.signed_out" = "સાઇન ઇન કર્યું નથી";
 "browser.settings.chat.detail" = "ચૅટ તમારા ChatGPT પ્લાન પર ચાલે છે અને તેની મર્યાદામાં ગણાય છે. OpenArc ની પોતાની કોઈ કી નથી.";

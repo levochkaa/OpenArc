@@ -1919,6 +1919,7 @@
 "browser.chat.tool.apps" = "আপনার অ্যাপগুলি দেখেছে";
 "browser.chat.tool.app" = "একটি অ্যাপ ব্যবহার করেছে";
 "browser.chat.tool.apps_ready" = "অ্যাপ ব্যবহারের জন্য প্রস্তুত হয়েছে";
+"browser.settings.chat_and_agents" = "চ্যাট ও এজেন্ট";
 "browser.settings.chat.section" = "চ্যাট";
 "browser.settings.chat.signed_out" = "সাইন ইন করা হয়নি";
 "browser.settings.chat.detail" = "চ্যাট আপনার ChatGPT প্ল্যানে চলে এবং তার সীমার মধ্যে ধরা হয়। OpenArc-এর নিজস্ব কোনো কী নেই।";

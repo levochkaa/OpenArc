@@ -1919,6 +1919,7 @@
 "browser.chat.tool.apps" = "已查看您的应用";
 "browser.chat.tool.app" = "已使用应用";
 "browser.chat.tool.apps_ready" = "已准备好使用应用";
+"browser.settings.chat_and_agents" = "聊天与智能体";
 "browser.settings.chat.section" = "聊天";
 "browser.settings.chat.signed_out" = "未登录";
 "browser.settings.chat.detail" = "聊天使用您的 ChatGPT 套餐运行，并计入其限额。OpenArc 没有自己的密钥。";

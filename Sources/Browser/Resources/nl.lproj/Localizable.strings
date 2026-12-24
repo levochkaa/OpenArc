@@ -1916,6 +1916,7 @@
 "browser.chat.tool.tabs" = "Tabbladen opgevraagd";
 "browser.chat.tool.command" = "Uitgevoerd";
 "browser.chat.tool.write" = "Geschreven";
+"browser.settings.chat_and_agents" = "Chat en agenten";
 "browser.settings.chat.section" = "Chat";
 "browser.chat.tool.apps" = "Je apps bekeken";
 "browser.chat.tool.app" = "App gebruikt";

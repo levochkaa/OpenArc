@@ -1919,6 +1919,7 @@
 "browser.chat.tool.apps" = "Sprawdzono Twoje aplikacje";
 "browser.chat.tool.app" = "Użyto aplikacji";
 "browser.chat.tool.apps_ready" = "Przygotowano się do używania aplikacji";
+"browser.settings.chat_and_agents" = "Czat i agenci";
 "browser.settings.chat.section" = "Czat";
 "browser.settings.chat.signed_out" = "Nie zalogowano";
 "browser.settings.chat.detail" = "Czat działa w ramach Twojego planu ChatGPT i wlicza się do jego limitów. OpenArc nie ma własnego klucza.";

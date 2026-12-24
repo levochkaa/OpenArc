@@ -1916,6 +1916,7 @@
 "browser.chat.tool.tabs" = "Lapok felsorolva";
 "browser.chat.tool.command" = "Futtatva";
 "browser.chat.tool.write" = "Megírva";
+"browser.settings.chat_and_agents" = "Csevegés és ügynökök";
 "browser.settings.chat.section" = "Csevegés";
 "browser.chat.tool.apps" = "Alkalmazások megtekintve";
 "browser.chat.tool.app" = "Alkalmazás használva";

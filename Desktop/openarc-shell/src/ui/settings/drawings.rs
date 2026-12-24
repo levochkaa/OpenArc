@@ -9,7 +9,7 @@ use crate::ui::{
     theme,
 };
 
-/// What a drawing shows. A `bool` is the setting switched on or off.
+/// What a drawing shows. A switch's is what it turns on, whatever its state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Drawing {
     /// The window in one appearance, or half in each.
@@ -22,19 +22,15 @@ pub(crate) enum Drawing {
     AddressInSidebar,
     PageToolbar,
     WindowToolbar,
-    AdaptiveDark(bool),
-    Blur(bool),
-    BookmarksBar(bool),
-    FullUrl(bool),
-    FocusRing(bool),
-    FolderPreview(bool),
-    RecentPages(bool),
-    MailPreview(bool),
-    Meetings(bool),
-    PictureInPicture(bool),
-    SmallWindow(bool),
-    Peek(bool),
-    ChatButton(bool),
+    AdaptiveDark,
+    Blur,
+    BookmarksBar,
+    FullUrl,
+    FocusRing,
+    PictureInPicture,
+    SmallWindow,
+    Peek,
+    ChatButton,
 }
 
 /// The drawing's own height; its width follows the shape it fills.
@@ -222,7 +218,7 @@ pub(super) fn draw(drawing: Drawing, width: f32, height: f32, radius: f32, color
     let accent = Rgba::from(theme::accent_color());
     let dark = match drawing {
         Drawing::Light => false,
-        Drawing::Dark | Drawing::AdaptiveDark(_) => true,
+        Drawing::Dark | Drawing::AdaptiveDark => true,
         _ => colors.dark,
     };
     let palette = Palette::new(dark);
@@ -278,21 +274,22 @@ pub(super) fn draw(drawing: Drawing, width: f32, height: f32, radius: f32, color
             sheet.fill(page.x + 8., page.y + 7., page.w * 0.4, 5., 2.5, rgb(SITE_LINE));
             text_lines(&mut sheet, page.x + 8., page.y + 28., page.w * 0.7, 3, palette.page_line);
         }
-        Drawing::AdaptiveDark(on) => {
+        Drawing::AdaptiveDark => {
+            // One page, light as its site has it and dark as the setting makes it.
             let page = whole.draw(&mut sheet, &palette, accent);
-            let lines = if on { palette.page_line } else { rgb(0xc9c9d1) };
-            if !on {
-                sheet.fill(page.x, page.y, page.w, page.h, 5., rgb(0xffffff));
-            }
-            text_lines(&mut sheet, page.x + 9., page.y + 12., page.w * 0.72, 4, lines);
+            let half = page.w / 2.;
+            sheet.fill(page.x, page.y, half, page.h, 5., rgb(0xffffff));
+            sheet.fill(page.x + half - 6., page.y, 6., page.h, 0., rgb(0xffffff));
+            text_lines(&mut sheet, page.x + 8., page.y + 12., half - 16., 4, rgb(0xc9c9d1));
+            text_lines(&mut sheet, page.x + half + 8., page.y + 12., half - 16., 4, palette.line);
         }
-        Drawing::Blur(on) => {
-            // A wallpaper behind the window, which its edges let through while the setting is on.
+        Drawing::Blur => {
+            // A wallpaper behind the window, which its edges let through.
             background = rgb(0x5b7fd6);
             let width = sheet.width;
             sheet.fill(0., 0., width * 0.62, 62., 31., rgb(0xe48fb4));
             sheet.fill(width * 0.42, 44., width * 0.48, 70., 35., rgb(0xf0b36a));
-            let chrome = Rgba { a: if on { 0.62 } else { 1. }, ..palette.chrome };
+            let chrome = Rgba { a: 0.62, ..palette.chrome };
             sheet.fill(10., 10., width - 20., 80., 7., chrome);
             for (index, share) in [1., 0.72, 0.86].into_iter().enumerate() {
                 sheet.fill(17., 20. + index as f32 * 10., 32. * share, 5., 2.5, palette.line);
@@ -300,111 +297,75 @@ pub(super) fn draw(drawing: Drawing, width: f32, height: f32, radius: f32, color
             sheet.fill(55., 16., width - 71., 68., 5., palette.page);
             text_lines(&mut sheet, 63., 27., (width - 71.) * 0.7, 3, palette.page_line);
         }
-        Drawing::BookmarksBar(on) => {
-            let page = Frame { bookmarks: on, ..whole }.draw(&mut sheet, &palette, accent);
+        Drawing::BookmarksBar => {
+            let page = Frame { bookmarks: true, ..whole }.draw(&mut sheet, &palette, accent);
             text_lines(&mut sheet, page.x + 9., page.y + 11., page.w * 0.7, 3, palette.page_line);
         }
-        Drawing::FullUrl(on) => {
+        Drawing::FullUrl => {
             let width = sheet.width;
             sheet.outlined(10., 26., width - 20., 28., 9., palette.floating, palette.floating_edge, 1.);
             let site = width * 0.36;
-            let site_x = if on { 20. } else { (width - site) / 2. };
-            sheet.fill(site_x, 37., site, 7., 3.5, accent);
-            if on {
-                sheet.fill(site_x + site + 4., 37., width - 30. - site_x - site, 7., 3.5, palette.line);
-            }
+            sheet.fill(20., 37., site, 7., 3.5, accent);
+            sheet.fill(24. + site, 37., width - 50. - site, 7., 3.5, palette.line);
             sheet.fill(10., 62., width - 20., HEIGHT, 5., palette.page);
         }
-        Drawing::FocusRing(on) => {
+        Drawing::FocusRing => {
             let width = sheet.width;
             let pane = (width - 3. * MARGIN) / 2.;
-            let edge = if on { accent } else { palette.page };
-            sheet.outlined(MARGIN, MARGIN, pane, HEIGHT - 2. * MARGIN, 6., palette.page, edge, 2.);
+            sheet.outlined(MARGIN, MARGIN, pane, HEIGHT - 2. * MARGIN, 6., palette.page, accent, 2.);
             sheet.fill(2. * MARGIN + pane, MARGIN, pane, HEIGHT - 2. * MARGIN, 6., palette.page);
             for left in [MARGIN, 2. * MARGIN + pane] {
                 text_lines(&mut sheet, left + 10., 20., pane - 24., 4, palette.page_line);
             }
         }
-        Drawing::FolderPreview(on) | Drawing::RecentPages(on) | Drawing::MailPreview(on) => {
-            let page = whole.draw(&mut sheet, &palette, accent);
-            text_lines(&mut sheet, page.x + 9., page.y + 11., page.w * 0.7, 3, palette.page_line);
-            let glyph = match drawing {
-                Drawing::FolderPreview(_) => "folder.fill",
-                Drawing::RecentPages(_) => "doc.text",
-                _ => "envelope.fill",
-            };
-            sheet.fill(4., 41., SIDEBAR - 4., 15., 4., palette.floating);
-            sheet.symbol(glyph, 7., 43., 11., accent);
-            sheet.fill(22., 46., 13., 5., 2.5, palette.line);
-            if on {
-                let (x, y, w, h) = (SIDEBAR + 8., 34., sheet.width - SIDEBAR - 34., 54.);
-                sheet.outlined(x, y, w, h, 6., palette.floating, palette.floating_edge, 1.);
-                for index in 0..3 {
-                    let top = y + 8. + index as f32 * 15.;
-                    let round = if matches!(drawing, Drawing::MailPreview(_)) { 4. } else { 2. };
-                    sheet.fill(x + 7., top, 8., 8., round, accent);
-                    sheet.fill(x + 20., top + 1.5, (w - 28.) * [1., 0.7, 0.85][index], 5., 2.5, palette.line);
-                }
-            }
-        }
-        Drawing::Meetings(on) => {
-            let page = whole.draw(&mut sheet, &palette, accent);
-            text_lines(&mut sheet, page.x + 9., page.y + 11., page.w * 0.7, 3, palette.page_line);
-            sheet.fill(4., 41., SIDEBAR - 4., if on { 32. } else { 15. }, 4., palette.floating);
-            sheet.symbol("calendar", 7., 43., 11., accent);
-            sheet.fill(22., 46., 13., 5., 2.5, palette.line);
-            if on {
-                sheet.fill(8., 59., 2., 9., 1., accent);
-                sheet.fill(13., 60., 21., 3., 1.5, palette.line);
-                sheet.fill(13., 65., 14., 3., 1.5, palette.line);
-            }
-        }
-        Drawing::PictureInPicture(on) => {
+        Drawing::PictureInPicture => {
             let page = whole.draw(&mut sheet, &palette, accent);
             text_lines(&mut sheet, page.x + 9., page.y + 11., page.w * 0.7, 4, palette.page_line);
-            if on {
-                let (w, h) = (56., 34.);
-                let (x, y) = (page.x + page.w - w - 6., page.y + page.h - h - 6.);
-                sheet.outlined(x, y, w, h, 5., rgb(0x26262b), palette.floating_edge, 1.);
-                sheet.symbol("play.fill", x + w / 2. - 7., y + h / 2. - 7., 14., gpui::rgb(0xffffff));
-            }
+            let (w, h) = (56., 34.);
+            let (x, y) = (page.x + page.w - w - 6., page.y + page.h - h - 6.);
+            sheet.outlined(x, y, w, h, 5., rgb(0x26262b), palette.floating_edge, 1.);
+            sheet.symbol("play.fill", x + w / 2. - 7., y + h / 2. - 7., 14., gpui::rgb(0xffffff));
         }
-        Drawing::SmallWindow(on) => {
-            let page = whole.draw(&mut sheet, &palette, accent);
-            if on {
-                text_lines(&mut sheet, page.x + 9., page.y + 11., page.w * 0.7, 3, palette.page_line);
-                let (w, h) = (page.w * 0.62, 58.);
-                let (x, y) = (sheet.width - w - 3., HEIGHT - h - 3.);
-                sheet.outlined(x, y, w, h, 6., palette.floating, accent, 1.5);
-                sheet.fill(x + 6., y + 14., w - 12., h - 20., 3., palette.page);
-                sheet.fill(x + w * 0.3, y + 5., w * 0.4, 4., 2., palette.line);
-            } else {
-                sheet.fill(MARGIN, 25., SIDEBAR - MARGIN - 2., 5., 2.5, accent);
-                text_lines(&mut sheet, page.x + 9., page.y + 11., page.w * 0.7, 4, palette.page_line);
+        Drawing::SmallWindow => {
+            // The desktop with the small window alone in its top right corner: no sidebar, the address and Open in
+            // over the page.
+            background = rgb(if colors.dark { 0x43577d } else { 0xa3b7dd });
+            let (x, y) = (24., 9.);
+            let (w, h) = (sheet.width - x - 9., 76.);
+            sheet.fill(x, y, w, h, 7., palette.chrome);
+            let mut from = x + 6.;
+            if cfg!(target_os = "macos") {
+                for color in [0xff5f57, 0xfebc2e, 0x28c840] {
+                    sheet.fill(from, y + 6., 5., 5., 2.5, rgb(color));
+                    from += 8.;
+                }
+                from += 3.;
             }
+            let open_in = 24.;
+            let end = x + w - 5. - open_in;
+            sheet.outlined(from, y + 4., end - 4. - from, 9., 4., palette.floating, palette.floating_edge, 1.);
+            sheet.fill(end, y + 4., open_in, 9., 4., accent);
+            sheet.fill(x, y + 17., w, h - 17., 7., palette.page);
+            sheet.fill(x, y + 17., w, 16., 0., rgb(SITE));
+            sheet.fill(x + 9., y + 23., w * 0.36, 5., 2.5, rgb(SITE_LINE));
+            text_lines(&mut sheet, x + 9., y + 42., w * 0.7, 3, palette.page_line);
         }
-        Drawing::Peek(on) => {
+        Drawing::Peek => {
             let page = whole.draw(&mut sheet, &palette, accent);
             text_lines(&mut sheet, page.x + 9., page.y + 11., page.w * 0.8, 4, palette.page_line);
-            if on {
-                sheet.fill(page.x, page.y, page.w, page.h, 5., Rgba { r: 0., g: 0., b: 0., a: 0.28 });
-                let (x, y, w, h) = (page.x + 12., page.y + 10., page.w - 24., page.h - 20.);
-                sheet.outlined(x, y, w, h, 6., palette.floating, accent, 1.5);
-                text_lines(&mut sheet, x + 9., y + 12., w * 0.6, 4, palette.line);
-            } else {
-                sheet.fill(MARGIN, 25., SIDEBAR - MARGIN - 2., 5., 2.5, accent);
-            }
+            sheet.fill(page.x, page.y, page.w, page.h, 5., Rgba { r: 0., g: 0., b: 0., a: 0.28 });
+            let (x, y, w, h) = (page.x + 12., page.y + 10., page.w - 24., page.h - 20.);
+            sheet.outlined(x, y, w, h, 6., palette.floating, accent, 1.5);
+            text_lines(&mut sheet, x + 9., y + 12., w * 0.6, 4, palette.line);
         }
-        Drawing::ChatButton(on) => {
+        Drawing::ChatButton => {
             let width = sheet.width;
             let page = whole.draw(&mut sheet, &palette, accent);
             text_lines(&mut sheet, page.x + 9., page.y + 11., page.w * 0.7, 3, palette.page_line);
             // The address, large enough to show the button at its end.
             sheet.outlined(14., 34., width - 28., 32., 10., palette.floating, palette.floating_edge, 1.);
             sheet.fill(26., 46.5, width * 0.36, 7., 3.5, palette.line);
-            if on {
-                sheet.symbol("bubble.left.fill", width - 43., 41., 18., accent);
-            }
+            sheet.symbol("bubble.left.fill", width - 43., 41., 18., accent);
         }
     }
     div()
@@ -535,7 +496,7 @@ pub(super) fn choices(
         .into_any_element()
 }
 
-/// A row for a switch that changes how OpenArc looks: the drawing of its present state, its title and the switch.
+/// A row for a switch that changes how OpenArc looks: the drawing of what it turns on, its title and the switch.
 pub(super) fn row(
     drawing: Drawing,
     title: String,

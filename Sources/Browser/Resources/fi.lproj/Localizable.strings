@@ -1919,6 +1919,7 @@
 "browser.chat.tool.apps" = "Katsottu sovelluksiasi";
 "browser.chat.tool.app" = "Käytetty sovellusta";
 "browser.chat.tool.apps_ready" = "Valmistauduttu käyttämään sovelluksia";
+"browser.settings.chat_and_agents" = "Chat ja agentit";
 "browser.settings.chat.section" = "Chat";
 "browser.settings.chat.signed_out" = "Ei kirjautuneena";
 "browser.settings.chat.detail" = "Chat toimii ChatGPT-tilauksellasi ja kuluttaa sen käyttörajoja. OpenArcilla ei ole omaa avainta.";

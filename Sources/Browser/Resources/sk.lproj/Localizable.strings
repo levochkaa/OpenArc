@@ -1919,6 +1919,7 @@
 "browser.chat.tool.apps" = "Prezreté vaše aplikácie";
 "browser.chat.tool.app" = "Použitá aplikácia";
 "browser.chat.tool.apps_ready" = "Pripravené na používanie aplikácií";
+"browser.settings.chat_and_agents" = "Chat a agenti";
 "browser.settings.chat.section" = "Chat";
 "browser.settings.chat.signed_out" = "Neprihlásené";
 "browser.settings.chat.detail" = "Chat beží na vašom pláne ChatGPT a započítava sa do jeho limitov. OpenArc nemá vlastný kľúč.";

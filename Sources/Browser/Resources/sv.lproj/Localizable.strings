@@ -1916,6 +1916,7 @@
 "browser.chat.tool.tabs" = "Listade flikar";
 "browser.chat.tool.command" = "Körde";
 "browser.chat.tool.write" = "Skrev";
+"browser.settings.chat_and_agents" = "Chatt och agenter";
 "browser.settings.chat.section" = "Chatt";
 "browser.chat.tool.apps" = "Tittade på dina appar";
 "browser.chat.tool.app" = "Använde en app";

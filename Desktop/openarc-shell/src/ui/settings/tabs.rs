@@ -16,8 +16,7 @@ pub(super) fn render(
 ) -> Vec<AnyElement> {
     let archive = profiles::temporary_tab_rows(view, colors, window, cx);
     let previews = vec![
-        picture_toggle(
-            Drawing::FolderPreview,
+        toggle(
             "folder-previews",
             "browser.settings.folder_previews",
             None,
@@ -26,8 +25,7 @@ pub(super) fn render(
             colors,
             |_, _| {},
         ),
-        picture_toggle(
-            Drawing::RecentPages,
+        toggle(
             "recent-pages-previews",
             "browser.settings.recent_pages_previews",
             None,
@@ -36,8 +34,7 @@ pub(super) fn render(
             colors,
             |_, _| {},
         ),
-        picture_toggle(
-            Drawing::MailPreview,
+        toggle(
             "mail-previews",
             "browser.settings.mail_previews",
             None,
@@ -46,8 +43,7 @@ pub(super) fn render(
             colors,
             |_, _| {},
         ),
-        picture_toggle(
-            Drawing::Meetings,
+        toggle(
             "calendar-previews",
             "browser.settings.calendar_previews",
             None,

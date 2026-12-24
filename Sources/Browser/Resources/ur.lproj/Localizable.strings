@@ -1916,6 +1916,7 @@
 "browser.chat.tool.tabs" = "ٹیبز کی فہرست دیکھی";
 "browser.chat.tool.command" = "چلایا";
 "browser.chat.tool.write" = "لکھا";
+"browser.settings.chat_and_agents" = "چیٹ اور ایجنٹس";
 "browser.settings.chat.section" = "چیٹ";
 "browser.settings.chat.signed_out" = "سائن ان نہیں ہے";
 "browser.chat.tool.apps" = "آپ کی ایپس دیکھیں";
