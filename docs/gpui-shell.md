@@ -428,13 +428,13 @@ The crates the shell links beyond the core's, on all three systems, are listed w
 `Credits.html` (its "Rust crates of the GPUI shell" section); `script/gpui_shell.sh credits` rewrites it after a
 crate update or a new GPUI.
 
-`./build.sh build` builds the library first with `script/gpui_shell.sh build` (`--release` for `--release`), on the
-Linux build host or here as below, and stops if it fails; `OPENARC_BUILD_GPUI_SHELL=0` skips that step and stages the
+`./build.sh build` builds the library first with `script/gpui_shell.sh build` (`--release` for `--release`), here or on the
+Linux build host as below, and stops if it fails; `OPENARC_BUILD_GPUI_SHELL=0` skips that step and stages the
 library built last, failing when there is none. A `--release` build is universal like the app ([releasing.md](releasing.md#architectures)): it
 builds `aarch64-apple-darwin` and `x86_64-apple-darwin` and merges them with `lipo` into
 `Desktop/target/universal/release`. Development builds use the current Mac's architecture. `OPENARC_MAC_ARCHS` accepts `arm64`, `x86_64`, or `arm64 x86_64`.
 Xcode's build then stages it (`script/stage_engines.sh`): the debug profile's library in a
-Debug app (about 58 MB), the release profile's stripped of local symbols and debug information in a Release one
+Debug app (about 130 MB), the release profile's stripped of local symbols and debug information in a Release one
 (about 33 MB for arm64 alone, 13 MB zipped), with `@rpath/libopenarc_desktop.dylib` as its id and signed with the app's identity.
 `OPENARC_GPUI_SHELL_LIBRARY=PATH` stages another library. Staging fails the build when there is no library to
 stage, since the app would not start; a build without Chromium (`OPENARC_STAGE_CHROMIUM=0`) carries the shell too,
@@ -506,10 +506,22 @@ work, and a shortcut holds Ctrl down in the shell's thread's keyboard state whil
 and the shell's window is behind the user's windows. The profile is
 `%LOCALAPPDATA%\OpenArc` (`OPENARC_DATA_DIR` replaces it); the Chrome engine's profile is `Chrome` in it.
 
-## Building the Mac shell on the Linux build host
+## Where the Mac shell builds
 
-On a Mac, `build`, `stage`, `run`, `test` and `check` compile on the Linux build host (`wsl`) when it answers, so the
-Mac's cores stay free for its own work: the sources go to a tree at the checkout's own path there (`/Users/lev/…`, so
+A dev build (`build`, `stage`, `run`, `test` and `check` without `--release`) compiles on the Mac, under `nice`. Its Cargo
+profile is made for edits (`Desktop/Cargo.toml`): GPUI and the crates are optimized and compiled once, the core is
+incremental, and the shell's own code is unoptimized in small codegen units, so an edit to a view recompiles a few of
+them in seconds. Debug information holds line numbers only; `CARGO_PROFILE_DEV_DEBUG=full` adds variables for LLDB.
+With [sccache](https://github.com/mozilla/sccache) 0.23 or newer (`brew install sccache`) a new checkout takes GPUI and
+the crates from a cache all checkouts share, `~/Library/Caches/OpenArcBuild/sccache`, 20 GB at most
+(`script/rust_env.sh`; `OPENARC_RUST_CACHE=0` turns it off). A dev build always compiles the shell and
+the core in their own checkout, since paths of it are compiled into them.
+
+After an edit to the shell alone, `script/gpui_shell.sh stage APP` puts it into the last built app without an Xcode
+build.
+
+A `--release` build compiles on the Linux build host (`wsl`) when it answers, so link-time optimization leaves the
+Mac's cores free: the sources go to a tree at the checkout's own path there (`/Users/lev/…`, so
 the paths compiled in stay the Mac's), Cargo cross-compiles for `aarch64-apple-darwin` (and `x86_64-apple-darwin` for
 a universal build, each target with its own `--target=…-apple-macos` flags) with Chromium's clang and
 `ld64.lld` from the Chrome engine's Mac tree (`~/chrome-engine`) and the macOS SDK of its tools
@@ -517,9 +529,9 @@ a universal build, each target with its own `--target=…-apple-macos` flags) wi
 Metal compiler, compile when the app starts (`gpui_runtime_shaders`). The library comes back to
 `Desktop/target/remote/<profile>` (per target in `Desktop/target/remote/<target>/<profile>`, merged into
 `Desktop/target/universal/<profile>`; `script/gpui_shell.sh library` prints the one the last build made, as `parity.py`
-takes it); the test executables come back and run on the Mac. Warnings fail every build there.
-`OPENARC_GPUI_BUILD_HOST=local` builds on the Mac, `OPENARC_GPUI_BUILD_HOST=<host>` on another host with the same
-layout.
+takes it); the test executables come back and run on the Mac. Warnings fail every Mac build, there and here.
+`OPENARC_GPUI_BUILD_HOST=local` builds both kinds on the Mac, `OPENARC_GPUI_BUILD_HOST=<host>` (`wsl`, or another host
+with the same layout) builds both there.
 
 ## Building and checking on Linux
 

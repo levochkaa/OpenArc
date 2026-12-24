@@ -248,10 +248,13 @@ Release build of the universal Mac app: arm64 and x86_64; a Debug build: this Ma
 plugin host with `lipo`; the bindings come from the arm64 library, as they are the same for every architecture.
 
 - Xcode: every target with the `OpenArcCore` template in `project.yml` (the Mac app, the iOS app, both test bundles)
-  runs the "Build Rust Core" phase, `script/rust_core.sh xcode`. It builds the release library for `PLATFORM_NAME`
-  into `.build/rust-core/<platform>/libopenarc_core.a`, which `OPENARC_CORE_LDFLAGS` links, and rewrites the
-  bindings when the Rust exports changed. Cargo runs without Xcode's environment, so an iOS `SDKROOT` does not reach
-  the host's build scripts. Each checkout has its own cargo target directory, `.build/rust-core/target`.
+  runs the "Build Rust Core" phase, `script/rust_core.sh xcode`. It builds the library for `PLATFORM_NAME`
+  into `.build/rust-core/<platform>/<configuration>/libopenarc_core.a`, which `OPENARC_CORE_LDFLAGS` links, and rewrites
+  the bindings when the Rust exports changed. A Debug app links Cargo's dev profile, incremental and with overflow
+  checks and debug assertions; a Release one the release profile. `./build.sh` starts the same build beside the GPUI
+  shell's, so the phase finds it done. Cargo runs without Xcode's environment, so an iOS `SDKROOT` does not reach
+  the host's build scripts. Each checkout has its own cargo target directory, `.build/rust-core/target`,
+  and takes the crates from the compile cache the checkouts share ([gpui-shell.md](gpui-shell.md#where-the-mac-shell-builds)).
 - `script/rust_core.sh test` runs the Rust tests; `./build.sh test` runs the Swift tests that go through the core.
 - `script/rust_core.sh check` fails when `Sources/Core/Generated` is stale.
   `script/rust_core.sh check` also fails if a generated C header does not compile as C++, because Objective-C++ code and the C++ apps include it; do not name parameters after C++ keywords (`new`, `template`).

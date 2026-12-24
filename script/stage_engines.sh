@@ -43,6 +43,36 @@ remove_legacy_chromium_parts() {
     "$APP_RESOURCES_DIR/CEFCredits.html"
 }
 
+# Where each staged engine's fingerprint is kept, beside the build and not in the bundle.
+ENGINE_STAMPS_DIR="${TARGET_TEMP_DIR:-$(dirname "$APP_BUNDLE")}/openarc-engine-stamps"
+
+# What a staged engine was made from and what it is now: every file's path, size, times and inode in the export and in
+# the bundle, the signing identity and this script. Reads no contents, so a gigabyte of engines takes milliseconds.
+engine_fingerprint() {
+  local source="$1" staged="$2"
+  {
+    signing_identity
+    cat "$ROOT_DIR/script/stage_engines.sh"
+    find "$source" "$staged" \( -type f -o -type l \) -print0 | xargs -0 stat -f '%N %z %Fm %Fc %i' | LC_ALL=C sort
+  } | shasum -a 256
+}
+
+# Whether the bundle already holds engine $1, signed, as an earlier build staged it from $2 to $3.
+engine_is_staged() {
+  local stamp="$ENGINE_STAMPS_DIR/$1"
+  [[ -d "$3" && -f "$stamp" && "$(engine_fingerprint "$2" "$3")" == "$(cat "$stamp")" ]]
+}
+
+record_staged_engine() {
+  mkdir -p "$ENGINE_STAMPS_DIR"
+  engine_fingerprint "$2" "$3" >"$ENGINE_STAMPS_DIR/$1"
+}
+
+# The exports to sign and record once they are staged; empty for an engine that is absent or unchanged.
+chrome_engine_to_sign=""
+chrome_engine_warned=0
+ladybird_engine_to_sign=""
+
 # The Chrome engine's framework (script/chrome_engine.sh pull), from this checkout or the primary one.
 # OPENARC_CHROME_ENGINE_EXPORT names another export folder.
 chrome_engine_export() {
@@ -63,12 +93,12 @@ chrome_engine_export() {
 
 # A build without the export runs on WebKit or Ladybird, and Settings shows the Chrome engine as missing.
 stage_chrome_engine() {
-  rm -rf "$CHROME_ENGINE_DEST"
   rm -f "$CHROMIUM_CREDITS_DEST"
   local export_dir source
   export_dir="$(chrome_engine_export)"
   source="$export_dir/$CHROME_ENGINE_NAME"
   if [[ ! -d "$source" ]]; then
+    rm -rf "$CHROME_ENGINE_DEST"
     echo "note: no Chrome engine at $source; this build runs on WebKit or Ladybird (./script/chrome_engine.sh pull" \
       "brings the engine)"
     return
@@ -81,10 +111,20 @@ stage_chrome_engine() {
     echo "warning: the Chrome engine at $source is Chromium ${engine_version:-unknown}, the repository pins" \
       "$pinned_version; ./script/chrome_engine.sh builds the pinned one"
   fi
-  openarc_check_chrome_security "$source"
   mkdir -p "$APP_FRAMEWORKS_DIR" "$APP_RESOURCES_DIR"
-  # A clone on APFS: the framework is several hundred megabytes.
-  cp -cR "$source" "$CHROME_ENGINE_DEST" 2>/dev/null || ditto "$source" "$CHROME_ENGINE_DEST"
+  if ! engine_is_staged chrome "$source" "$CHROME_ENGINE_DEST"; then
+    local security
+    security="$(openarc_check_chrome_security "$source")"
+    rm -rf "$CHROME_ENGINE_DEST"
+    # A clone on APFS: the framework is several hundred megabytes.
+    cp -cR "$source" "$CHROME_ENGINE_DEST" 2>/dev/null || ditto "$source" "$CHROME_ENGINE_DEST"
+    chrome_engine_to_sign="$source"
+    if [[ -n "$security" ]]; then
+      printf '%s\n' "$security"
+      # Staged again by the next build, which so repeats the warning.
+      chrome_engine_warned=1
+    fi
+  fi
   # Chromium's credits, which openarc://credits shows on WebKit and Ladybird pages (Chrome's pages show its own).
   if [[ -f "$export_dir/about_credits.html" ]]; then
     cp "$export_dir/about_credits.html" "$CHROMIUM_CREDITS_DEST"
@@ -113,16 +153,20 @@ ladybird_engine_export() {
 }
 
 stage_ladybird_engine() {
-  rm -rf "$LADYBIRD_ENGINE_DEST"
   if [[ "${OPENARC_STAGE_LADYBIRD_ENGINE:-1}" == "0" ]]; then
+    rm -rf "$LADYBIRD_ENGINE_DEST"
     return
   fi
   local source
   source="$(ladybird_engine_export)/$LADYBIRD_ENGINE_NAME"
   if [[ ! -d "$source" ]]; then
+    rm -rf "$LADYBIRD_ENGINE_DEST"
     echo "note: no Ladybird engine at $source; Settings shows it as missing"
     return
   fi
+  if engine_is_staged ladybird "$source" "$LADYBIRD_ENGINE_DEST"; then return; fi
+  ladybird_engine_to_sign="$source"
+  rm -rf "$LADYBIRD_ENGINE_DEST"
   mkdir -p "$APP_FRAMEWORKS_DIR"
   cp -cR "$source" "$LADYBIRD_ENGINE_DEST" 2>/dev/null || ditto "$source" "$LADYBIRD_ENGINE_DEST"
 }
@@ -157,11 +201,13 @@ stage_gpui_shell() {
 sign_ladybird_engine() {
   local identity="$1"
   [[ -d "$LADYBIRD_ENGINE_DEST" ]] || return 0
-  local file
+  local file libraries=()
   for file in "$LADYBIRD_ENGINE_DEST/Versions/A/Libraries/"*.dylib; do
-    [[ -e "$file" ]] || continue
-    /usr/bin/codesign --force --sign "$identity" --timestamp=none "$file"
+    [[ -e "$file" ]] && libraries+=("$file")
   done
+  # One call for all: each codesign asks for the identity anew, which takes longer than the signing.
+  [[ ${#libraries[@]} -eq 0 ]] ||
+    /usr/bin/codesign --force --sign "$identity" --timestamp=none "${libraries[@]}"
   for file in "$LADYBIRD_ENGINE_DEST/Versions/A/Helpers/"*; do
     [[ -f "$file" && -x "$file" ]] || continue
     # With the entitlements Ladybird signs each helper with (script/ladybird_engine.sh package).
@@ -198,10 +244,14 @@ sign_app_bundle() {
 
   # The engines are copied after Xcode's normal dependency processing, so seal nested code here using the active
   # Xcode identity when available. A WebKit-only bundle carries no Chromium.
-  if [[ -d "$CHROME_ENGINE_DEST" ]]; then
+  if [[ -n "$chrome_engine_to_sign" ]]; then
     /usr/bin/codesign --force --deep --sign "$identity" --timestamp=none "$CHROME_ENGINE_DEST"
+    [[ "$chrome_engine_warned" == 1 ]] || record_staged_engine chrome "$chrome_engine_to_sign" "$CHROME_ENGINE_DEST"
   fi
-  sign_ladybird_engine "$identity"
+  if [[ -n "$ladybird_engine_to_sign" ]]; then
+    sign_ladybird_engine "$identity"
+    record_staged_engine ladybird "$ladybird_engine_to_sign" "$LADYBIRD_ENGINE_DEST"
+  fi
   if [[ -f "$GPUI_SHELL_DEST" ]]; then
     /usr/bin/codesign --force --sign "$identity" --timestamp=none "$GPUI_SHELL_DEST"
   fi

@@ -12,9 +12,13 @@ if [[ ! -f "$PROJECT_SPEC" ]]; then
 fi
 
 echo "Generating OpenArc.xcodeproj from project.yml"
-if [[ -d "$PROJECT_PATH" ]]; then
-  chmod -R u+w "$PROJECT_PATH"
-  rm -rf "$PROJECT_PATH"
-fi
 cd "$ROOT_DIR"
-xcodegen generate --spec "$PROJECT_SPEC"
+# XcodeGen keeps a project whose spec and files did not change, so xcodebuild also keeps its plan of the build. The
+# cache lives beside the build and only counts while the project it describes is there.
+cache_path="$ROOT_DIR/.build/xcodegen.cache"
+if [[ ! -f "$PROJECT_PATH/project.pbxproj" ]]; then
+  rm -rf "$cache_path" "$PROJECT_PATH"
+fi
+[[ ! -d "$PROJECT_PATH" ]] || chmod -R u+w "$PROJECT_PATH"
+mkdir -p "$(dirname "$cache_path")"
+xcodegen generate --spec "$PROJECT_SPEC" --use-cache --cache-path "$cache_path"

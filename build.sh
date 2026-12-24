@@ -77,14 +77,15 @@ Worktree behavior:
   Codex worktree setup also runs prepare-worktree. Linked worktrees reuse the primary
   checkout's Sparkle tools, and stage the Chrome engine exported in this checkout or else the
   primary one (script/stage_engines.sh), while keeping app output local. All checkouts share resolved Swift package graphs and one compilation cache under
-  ~/Library/Caches/OpenArcBuild, so a new worktree skips package resolution and reuses compiled
-  modules.
+  ~/Library/Caches/OpenArcBuild, and with sccache installed one cache of compiled Rust crates, so
+  a new worktree skips package resolution and reuses compiled modules.
   Each worktree uses its own .build directory, runtime cache, session storage, and scoped
   process shutdown, so running one checkout does not stop another checkout's browser.
 
 Examples:
   ./build.sh
   ./build.sh test
+  ./build.sh test -- -only-testing:OpenArcTests/BrowserNotesStoreTests
   ./build.sh ios-build
   ./build.sh ios-test --ios-destination 'platform=iOS Simulator,id=SIMULATOR-UUID'
   ./build.sh run
@@ -341,16 +342,6 @@ prepare_build_environment() {
   OPENARC_CHROME_ENGINE_EXPORT="$(chrome_engine_export_dir)"
 }
 
-clear_staged_runtime_artifacts() {
-  local frameworks_dir="$APP_BUNDLE/Contents/Frameworks"
-  local resources_dir="$APP_BUNDLE/Contents/Resources"
-
-  rm -rf \
-    "$frameworks_dir/OpenArc Framework.framework" \
-    "$frameworks_dir/OpenArc Ladybird.framework" \
-    "$resources_dir/ChromiumCredits.html"
-}
-
 xcodebuild_arguments() {
   XCODEBUILD_ARGS=(
     -project "$ROOT_DIR/$PROJECT_NAME.xcodeproj"
@@ -391,9 +382,9 @@ xcodebuild_arguments() {
 }
 
 # The GPUI shell's library (docs/gpui-shell.md), the app's interface, which the app's build then stages into
-# Contents/Frameworks (script/stage_engines.sh). Cargo builds it, on the Linux build host when it answers
-# (OPENARC_GPUI_BUILD_HOST=local builds here). A failed build stops the app's; OPENARC_BUILD_GPUI_SHELL=0 skips it,
-# and the app then stages the library built last, failing when there is none.
+# Contents/Frameworks (script/stage_engines.sh). Cargo builds it: Debug here, Release on the Linux build host when it
+# answers (OPENARC_GPUI_BUILD_HOST=local builds here). A failed build stops the app's; OPENARC_BUILD_GPUI_SHELL=0 skips
+# it, and the app then stages the library built last, failing when there is none.
 build_gpui_shell() {
   if [[ "${OPENARC_BUILD_GPUI_SHELL:-1}" == "0" ]]; then
     echo "note: OPENARC_BUILD_GPUI_SHELL=0; the app takes the GPUI shell built last"
@@ -408,6 +399,17 @@ build_gpui_shell() {
   fi
 }
 
+# The Rust core, the `openarc` tool and the plugin host (script/rust_core.sh), which the app's build phases take from
+# there. They compile beside the shell instead of after it. A failure is reported by the "Build Rust Core" phase, which
+# runs the same build.
+start_rust_core() {
+  local archs
+  archs="$(uname -m)"
+  [[ "$CONFIGURATION" != "Release" ]] || archs="${OPENARC_MAC_ARCHS:-arm64 x86_64}"
+  CONFIGURATION="$CONFIGURATION" ARCHS="$archs" "$ROOT_DIR/script/rust_core.sh" build >/dev/null 2>&1 &
+  rust_core_pid=$!
+}
+
 build_app() {
   prepare_build_environment
   build_prepared_app
@@ -417,8 +419,10 @@ build_prepared_app() {
   local CONFIGURATION="${1:-$CONFIGURATION}"
   local DERIVED_DATA_PATH="${2:-$DERIVED_DATA_PATH}"
   local APP_BUNDLE="$DERIVED_DATA_PATH/Build/Products/$CONFIGURATION/$APP_NAME.app"
+  local rust_core_pid
+  start_rust_core
   build_gpui_shell
-  clear_staged_runtime_artifacts
+  wait "$rust_core_pid" || true
   xcodebuild_arguments
   run_with_xcode_output xcodebuild "${XCODEBUILD_ARGS[@]}" build
   echo "$APP_NAME $CONFIGURATION build succeeded"
@@ -449,8 +453,11 @@ local_release() {
   /usr/bin/lockf -s -t 0 9 || { echo "error: local release already running in this checkout" >&2; return 1; }
   rm -rf "$output/OpenArc.app"
   export OPENARC_MAC_ARCHS=arm64 OPENARC_GPUI_BUILD_HOST=local OPENARC_BUILD_GPUI_SHELL=1
-  export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
-  passthrough_args=(-jobs 2 ARCHS=arm64 ONLY_ACTIVE_ARCH=YES OPENARC_MAC_ARCHS=arm64 OPENARC_GPUI_BUILD_HOST=local)
+  # Two builds side by side, each on a quarter of the cores: other work on this Mac keeps the rest.
+  local jobs=$(($(/usr/sbin/sysctl -n hw.ncpu) / 4))
+  [[ "$jobs" -ge 2 ]] || jobs=2
+  export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$jobs}"
+  passthrough_args=(-jobs "$jobs" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES OPENARC_MAC_ARCHS=arm64 OPENARC_GPUI_BUILD_HOST=local)
   passthrough_arg_count=${#passthrough_args[@]}
   prepare_build_environment
   (

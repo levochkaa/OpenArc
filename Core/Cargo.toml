@@ -11,6 +11,16 @@ publish = false
 # Default features pull cargo_metadata into the library; only the bindings generator needs them.
 uniffi = { version = "0.33.0", default-features = false }
 
+# What a Debug app links (script/rust_core.sh) and the tests run: incremental, without the release's link-time
+# optimization. Dependencies are optimized once, so the bindings generator reads the library in under a second.
+[profile.dev]
+opt-level = 1
+lto = "off"
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+
 [profile.release]
 lto = "thin"
 codegen-units = 4

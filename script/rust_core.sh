@@ -10,13 +10,18 @@ OUTPUT_DIR="$ROOT_DIR/.build/rust-core"
 BINDINGS_DIR="$ROOT_DIR/Sources/Core/Generated"
 LIBRARY_NAME="libopenarc_core.a"
 
+# shellcheck source=script/rust_env.sh
+source "$ROOT_DIR/script/rust_env.sh"
+
 usage() {
   cat <<'EOF'
-Usage: script/rust_core.sh ACTION [--platform NAME]
+Usage: script/rust_core.sh ACTION [--platform NAME] [--debug]
 
 Actions:
-  xcode       Build for Xcode's PLATFORM_NAME and refresh the bindings. Xcode's "Build Rust Core" phase runs it.
-  build       Build the library for --platform (macosx, iphoneos, iphonesimulator; default macosx).
+  xcode       Build for Xcode's PLATFORM_NAME and CONFIGURATION and refresh the bindings. Xcode's "Build Rust Core"
+              phase runs it.
+  build       Build the library for --platform (macosx, iphoneos, iphonesimulator; default macosx), for the Release
+              app, or with --debug for the Debug one.
   bindings    Build for macOS and rewrite the Swift bindings.
   check       Fail when the checked-in bindings differ from the Rust sources.
   test        Run the Rust tests of the core and the sync protocol.
@@ -28,9 +33,10 @@ Actions:
               Build openarc-plugin-host (docs/plugins.md) for macOS, copy it to DEST and sign it with IDENTITY
               (ad hoc when none). The Mac app's "Stage Plugin Host" phase runs it.
 
-The library lands in .build/rust-core/PLATFORM/libopenarc_core.a. On macOS the library, the `openarc` tool
-and the plugin host are built for every architecture in ARCHS (Xcode's; the host architecture when unset)
-and merged with lipo.
+The library lands in .build/rust-core/PLATFORM/CONFIGURATION/libopenarc_core.a. On macOS the library, the
+`openarc` tool and the plugin host are built for every architecture in ARCHS (Xcode's; the host architecture
+when unset) and merged with lipo. A Debug build (CONFIGURATION=Debug) uses Cargo's dev profile, which rebuilds
+incrementally; every other one the release profile.
 EOF
 }
 
@@ -44,6 +50,19 @@ if ! command -v cargo >/dev/null 2>&1; then
   echo "error: openarc-core needs Rust; install it with rustup (https://rustup.rs)." >&2
   exit 1
 fi
+
+# Cargo's profile and its folder in the target directory, by the app's configuration.
+use_configuration() {
+  configuration="$1"
+  if [[ "$configuration" == Debug ]]; then
+    profile_flags=()
+    profile_dir=debug
+  else
+    profile_flags=(--release)
+    profile_dir=release
+  fi
+}
+use_configuration "${CONFIGURATION:-Release}"
 
 rust_target() {
   case "$1" in
@@ -85,7 +104,10 @@ run_cargo() {
   if [[ -n "${HOST_SDKROOT:-}" ]]; then
     environment+=("SDKROOT=$HOST_SDKROOT")
   fi
-  (cd "$CORE_DIR" && env -i "${environment[@]}" cargo "$@")
+  local RUST_CACHE_ENV=()
+  openarc_rust_cache_env "$ROOT_DIR"
+  environment+=(${RUST_CACHE_ENV[@]+"${RUST_CACHE_ENV[@]}"})
+  (cd "$CORE_DIR" && env -i "${environment[@]}" nice cargo "$@")
 }
 
 # Replaces a file only when its contents change, so Xcode relinks or recompiles only for real changes.
@@ -135,42 +157,68 @@ ensure_targets() {
   done
 }
 
-# Installs file $1 of every target's release folder to $2, merged into one universal file when there are several.
+# Installs file $1 of every target's profile folder to $2, merged into one universal file when there are several.
 install_built() {
   local name="$1" destination="$2" target
   shift 2
   if [[ $# -eq 1 ]]; then
-    install_if_changed "$OUTPUT_DIR/target/$1/release/$name" "$destination"
+    install_if_changed "$OUTPUT_DIR/target/$1/$profile_dir/$name" "$destination"
     return
   fi
   local merged slices=()
   merged="$(mktemp -d)"
   for target in "$@"; do
-    slices+=("$OUTPUT_DIR/target/$target/release/$name")
+    slices+=("$OUTPUT_DIR/target/$target/$profile_dir/$name")
   done
   xcrun lipo -create "${slices[@]}" -output "$merged/$name"
   install_if_changed "$merged/$name" "$destination"
   rm -rf "$merged"
 }
 
-build_library() {
-  local platform="$1" targets=() target selected
+# Builds package $2 for platform $1 and leaves the Rust targets in `targets`. The Mac app's three packages always build
+# together: one Cargo run compiles them side by side, and one set of features keeps the phases that stage the tools from
+# compiling shared crates again.
+build_package() {
+  local platform="$1" packages=(-p "$2") target selected target_flags=()
+  targets=()
   selected="$(rust_targets "$platform")"
   while IFS= read -r target; do targets+=("$target"); done <<< "$selected"
   ensure_targets "${targets[@]}"
-  local packages=(-p openarc-core) target_flags=()
   for target in "${targets[@]}"; do target_flags+=(--target "$target"); done
-  run_cargo build --quiet --locked --release "${packages[@]}" "${target_flags[@]}" >&2
-  install_built "$LIBRARY_NAME" "$OUTPUT_DIR/$platform/$LIBRARY_NAME" "${targets[@]}"
+  if [[ "$platform" == macosx ]]; then
+    packages=(-p openarc-core -p openarc-agent-cli -p openarc-plugin-host)
+  fi
+  if [[ " ${packages[*]} " == *" openarc-plugin-host "* ]]; then
+    # QuickJS is C: its build script compiles against the macOS SDK, which Xcode's environment doesn't reach.
+    HOST_SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
+    export HOST_SDKROOT
+  fi
+  run_cargo build --quiet --locked ${profile_flags[@]+"${profile_flags[@]}"} "${packages[@]}" "${target_flags[@]}" >&2
+}
+
+build_library() {
+  local platform="$1" targets
+  build_package "$platform" openarc-core
+  install_built "$LIBRARY_NAME" "$OUTPUT_DIR/$platform/$configuration/$LIBRARY_NAME" "${targets[@]}"
+}
+
+# Builds executable $2 of package $1 for macOS, copies it to $3 and signs it with $4 (ad hoc when empty).
+stage_tool() {
+  local package="$1" name="$2" destination="$3" identity="${4:--}" targets
+  build_package macosx "$package"
+  mkdir -p "$(dirname "$destination")"
+  install_built "$name" "$destination" "${targets[@]}"
+  chmod 755 "$destination"
+  /usr/bin/codesign --force --sign "$identity" --timestamp=none --options runtime "$destination"
 }
 
 # Writes the bindings of the library for platform $1 to $2. Every platform has the same core bindings.
 generate_bindings() {
-  local platform="$1" destination="$2" release selected
+  local platform="$1" destination="$2" built selected
   # One architecture's library: the bindings are the same for all, and uniffi reads no universal archive.
   selected="$(rust_targets "$platform")"
-  release="$OUTPUT_DIR/target/${selected%%$'\n'*}/release"
-  generate_library_bindings "$release/$LIBRARY_NAME" openarc_core "$destination"
+  built="$OUTPUT_DIR/target/${selected%%$'\n'*}/$profile_dir"
+  generate_library_bindings "$built/$LIBRARY_NAME" openarc_core "$destination"
 }
 
 generate_library_bindings() {
@@ -181,8 +229,22 @@ generate_library_bindings() {
   python3 "$ROOT_DIR/script/rust_core_bindings.py" "$destination/$name.swift"
 }
 
+# What the bindings come from and what they are: the core's sources, the generator and the checked-in files.
+bindings_fingerprint() {
+  {
+    (cd "$CORE_DIR" && find . -path ./target -prune -o -type f \( -name '*.rs' -o -name '*.toml' -o -name Cargo.lock \) \
+      -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256)
+    (cd "$ROOT_DIR" && shasum -a 256 script/rust_core_bindings.py script/rust_core.sh Sources/Core/Generated/*)
+  } | shasum -a 256 | cut -d' ' -f1
+}
+
+# Building and running the generator takes seconds, so sources whose bindings were found current are not checked again,
+# in any checkout: an empty file named by their fingerprint says so.
 refresh_bindings() {
-  local platform="$1" generated file
+  local platform="$1" generated file stamps="$HOME/Library/Caches/OpenArcBuild/rust-bindings"
+  if [[ -f "$stamps/$(bindings_fingerprint)" ]]; then
+    return
+  fi
   generated="$(mktemp -d)"
   generate_bindings "$platform" "$generated"
   for file in "$generated"/*; do
@@ -190,51 +252,33 @@ refresh_bindings() {
     install_if_changed "$file" "$BINDINGS_DIR/${file#"$generated"/}"
   done
   rm -rf "$generated"
+  mkdir -p "$stamps"
+  find "$stamps" -type f -mtime +30 -delete
+  : >"$stamps/$(bindings_fingerprint)"
 }
 
 action="${1:-}"
 shift || true
-if [[ "$action" == agent-cli ]]; then
-  destination="${1:?agent-cli needs a destination}"
-  identity="${2:--}"
-  targets=()
-  selected="$(rust_targets macosx)"
-  while IFS= read -r target; do targets+=("$target"); done <<< "$selected"
-  ensure_targets "${targets[@]}"
-  target_flags=()
-  for target in "${targets[@]}"; do target_flags+=(--target "$target"); done
-  run_cargo build --quiet --locked --release -p openarc-agent-cli --bin openarc "${target_flags[@]}" >&2
-  mkdir -p "$(dirname "$destination")"
-  install_built openarc "$destination" "${targets[@]}"
-  chmod 755 "$destination"
-  /usr/bin/codesign --force --sign "$identity" --timestamp=none --options runtime "$destination"
-  exit 0
-fi
-if [[ "$action" == plugin-host ]]; then
-  destination="${1:?plugin-host needs a destination}"
-  identity="${2:--}"
-  targets=()
-  selected="$(rust_targets macosx)"
-  while IFS= read -r target; do targets+=("$target"); done <<< "$selected"
-  ensure_targets "${targets[@]}"
-  target_flags=()
-  for target in "${targets[@]}"; do target_flags+=(--target "$target"); done
-  # QuickJS is C: its build script compiles against the macOS SDK, which Xcode's environment doesn't reach.
-  HOST_SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
-  export HOST_SDKROOT
-  run_cargo build --quiet --locked --release -p openarc-plugin-host "${target_flags[@]}" >&2
-  mkdir -p "$(dirname "$destination")"
-  install_built openarc-plugin-host "$destination" "${targets[@]}"
-  chmod 755 "$destination"
-  /usr/bin/codesign --force --sign "$identity" --timestamp=none --options runtime "$destination"
-  exit 0
-fi
+case "$action" in
+  agent-cli)
+    stage_tool openarc-agent-cli openarc "${1:?agent-cli needs a destination}" "${2:-}"
+    exit 0
+    ;;
+  plugin-host)
+    stage_tool openarc-plugin-host openarc-plugin-host "${1:?plugin-host needs a destination}" "${2:-}"
+    exit 0
+    ;;
+esac
 platform="macosx"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --platform)
       platform="$2"
       shift 2
+      ;;
+    --debug)
+      use_configuration Debug
+      shift
       ;;
     -h|--help)
       usage
@@ -259,10 +303,12 @@ case "$action" in
     build_library "$platform"
     ;;
   bindings)
+    use_configuration Debug
     build_library macosx
     refresh_bindings macosx
     ;;
   check)
+    use_configuration Debug
     build_library macosx
     generated="$(mktemp -d)"
     generate_bindings macosx "$generated"

@@ -24,12 +24,30 @@ openarc-update = { path = "openarc-update" }
 openarc-webkit = { path = "openarc-webkit" }
 openarc-webview = { path = "openarc-webview" }
 
-# GPUI is slow unoptimized; the shell's own crates stay quick to rebuild.
+# GPUI is slow unoptimized; the shell's own crates stay quick to rebuild. Without lto = "off" an optimized dev build
+# runs ThinLTO over the whole shell after every edit, and full debug information doubles what it writes: line tables
+# keep files and lines in backtraces. For variables in LLDB build with CARGO_PROFILE_DEV_DEBUG=full.
 [profile.dev]
 opt-level = 1
+lto = "off"
+debug = "line-tables-only"
 
+# Everything the shell only links: GPUI and the crates from the registry. Not incremental, which sccache needs to share
+# them between checkouts (script/rust_env.sh) and which saves gigabytes in target.
 [profile.dev.package."*"]
 opt-level = 2
+incremental = false
+
+# The core changes along with the shell.
+[profile.dev.package.openarc-core]
+opt-level = 1
+incremental = true
+
+# The shell's own code draws no slower unoptimized (GPUI does the work), and an edit builds in seconds. Its generic GPUI
+# calls all land in one codegen unit, which nothing splits; past 256 units rustc would merge the small ones into it.
+[profile.dev.package.openarc-shell]
+opt-level = 0
+codegen-units = 1024
 
 [profile.release]
 lto = "thin"

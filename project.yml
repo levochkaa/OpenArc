@@ -60,7 +60,7 @@ targetTemplates:
     settings:
       base:
         SWIFT_INCLUDE_PATHS: $(inherited) $(SRCROOT)/Sources/Core/Generated
-        OPENARC_CORE_LDFLAGS: $(SRCROOT)/.build/rust-core/$(PLATFORM_NAME)/libopenarc_core.a
+        OPENARC_CORE_LDFLAGS: $(SRCROOT)/.build/rust-core/$(PLATFORM_NAME)/$(CONFIGURATION)/libopenarc_core.a
   BrowserSyncCore:
     sources:
       - path: Sources/Browser/BrowserSessionDefaults.swift

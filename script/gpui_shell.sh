@@ -41,10 +41,12 @@ Actions:
   check        Build with warnings as errors and run the tests.
   library      Print the path of the library the last macOS `build` made.
 
-On a Mac, build, stage, run, test and check compile on the Linux build host when it answers (cross to
-aarch64-apple-darwin with Chromium's clang and the Mac SDK of the Chrome engine's tree), in a tree at the same path as
-this checkout, so the Mac's cores stay free; the library comes back to Desktop/target/remote, the tests come back
-and run here. OPENARC_GPUI_BUILD_HOST=local builds on the Mac; OPENARC_GPUI_BUILD_HOST=HOST picks another host.
+On a Mac, a dev build compiles here, at a low priority: an edit costs seconds, and a new checkout takes GPUI and the
+crates from the compile cache all checkouts share (script/rust_env.sh). A --release build compiles on the Linux build
+host when it answers (cross to aarch64-apple-darwin with Chromium's clang and the Mac SDK of the Chrome engine's tree),
+in a tree at the same path as this checkout, so the Mac's cores stay free; the library comes back to
+Desktop/target/remote. OPENARC_GPUI_BUILD_HOST=local or HOST builds both kinds here or there; tests built there come
+back and run here.
   credits      Rewrite the shell's Rust crates section of Sources/Browser/Resources/Credits.html (after a crate
                update or a new GPUI).
 
@@ -102,13 +104,27 @@ done
 # The oldest macOS the library runs on.
 MACOS_MINIMUM="13.0"
 
-# Cargo runs without Xcode's environment, as script/rust_core.sh does.
+# shellcheck source=script/rust_env.sh
+source "$ROOT_DIR/script/rust_env.sh"
+
+# Cargo runs without Xcode's environment, as script/rust_core.sh does. Warnings fail a Mac build, as they do on the build
+# host; Cargo's own setting, unlike RUSTFLAGS, does not compile every crate again.
 run_cargo() {
-  (cd "$DESKTOP_DIR" && env -u SDKROOT -u IPHONEOS_DEPLOYMENT_TARGET MACOSX_DEPLOYMENT_TARGET=$MACOS_MINIMUM cargo "$@")
+  local RUST_CACHE_ENV=()
+  if [[ "$(uname)" == Darwin ]]; then
+    openarc_rust_cache_env "$ROOT_DIR"
+    RUST_CACHE_ENV+=("CARGO_BUILD_WARNINGS=${CARGO_BUILD_WARNINGS:-deny}")
+  fi
+  (cd "$DESKTOP_DIR" && env -u SDKROOT -u IPHONEOS_DEPLOYMENT_TARGET MACOSX_DEPLOYMENT_TARGET=$MACOS_MINIMUM \
+    ${RUST_CACHE_ENV[@]+"${RUST_CACHE_ENV[@]}"} nice cargo "$@")
 }
 
 DESKTOP_HOST="${OPENARC_DESKTOP_HOST:-wsl}"
-MAC_BUILD_HOST="${OPENARC_GPUI_BUILD_HOST:-$DESKTOP_HOST}"
+# Where a Mac build compiles: a release's link-time optimization takes minutes of every core.
+MAC_BUILD_HOST="${OPENARC_GPUI_BUILD_HOST:-}"
+if [[ -z "$MAC_BUILD_HOST" ]]; then
+  if [[ "$profile" == release ]]; then MAC_BUILD_HOST="$DESKTOP_HOST"; else MAC_BUILD_HOST=local; fi
+fi
 MAC_TARGET="aarch64-apple-darwin"
 if [[ "$(uname -m)" == "x86_64" ]]; then MAC_TARGET="x86_64-apple-darwin"; fi
 # The Mac architectures a build makes: a release's is universal, as the app's (project.yml ARCHS); a dev build is
@@ -127,6 +143,8 @@ mac_targets() {
 }
 REMOTE_LIBRARY_DIR="$DESKTOP_DIR/target/remote"
 UNIVERSAL_LIBRARY_DIR="$DESKTOP_DIR/target/universal"
+# Holds "remote" or "local": where the last single-architecture build of this kind was made.
+LAST_BUILD_RECORD="$DESKTOP_DIR/target/.openarc-last-build-$profile"
 
 # The checkout's files the shell's build reads, for the build hosts. `project.yml` gives the version and build number
 # (Desktop/openarc-update/build.rs, the Windows program's resources); without it a build there reports 0.0.0.
@@ -226,6 +244,7 @@ build() {
       mkdir -p "$REMOTE_LIBRARY_DIR/$profile"
       cp "$REMOTE_LIBRARY_DIR/${targets[0]}/$profile/$LIBRARY_NAME" "$REMOTE_LIBRARY_DIR/$profile/"
     fi
+    echo remote >"$LAST_BUILD_RECORD"
   # A single-architecture Release uses the same Cargo target and cache as its universal slice.
   elif [[ "$(uname)" == "Darwin" && ( "$profile" == release || "${targets[0]}" != "$MAC_TARGET" || ${#targets[@]} -gt 1 ) ]]; then
     local target target_flags=()
@@ -235,8 +254,10 @@ build() {
     done
     run_cargo build -p openarc-desktop --lib "${target_flags[@]}" ${cargo_profile[@]+"${cargo_profile[@]}"}
     if [[ ${#targets[@]} -gt 1 ]]; then merge_mac_library "$DESKTOP_DIR/target" "${targets[@]}"; fi
+    echo local >"$LAST_BUILD_RECORD"
   elif [[ "$(uname)" == "Darwin" ]]; then
     run_cargo build -p openarc-desktop --lib ${cargo_profile[@]+"${cargo_profile[@]}"}
+    echo local >"$LAST_BUILD_RECORD"
   else
     run_cargo build -p openarc-desktop --bin openarc ${cargo_profile[@]+"${cargo_profile[@]}"}
     if [[ "$(uname)" == Linux ]]; then
@@ -246,8 +267,9 @@ build() {
   fi
 }
 
-# The library the last build made: a universal one when the build was for several architectures, else the build
-# host's when it is newer than one built here.
+# The library the last build made: a universal one when the build was for several architectures, else the build host's
+# or the one built here, as the build recorded. Xcode's phases ask without the build's environment, and Cargo leaves an
+# unchanged library's date alone, so neither can tell.
 library_path() {
   local local_library="$DESKTOP_DIR/target/$profile/$LIBRARY_NAME"
   local remote_library="$REMOTE_LIBRARY_DIR/$profile/$LIBRARY_NAME"
@@ -260,7 +282,8 @@ library_path() {
   fi
   if [[ "$selected" == *" "* ]]; then
     printf '%s\n' "$universal_library"
-  elif [[ "$MAC_BUILD_HOST" != local && -f "$remote_library" && (! -f "$local_library" || "$remote_library" -nt "$local_library") ]]; then
+  elif [[ "${OPENARC_GPUI_BUILD_HOST:-}" != local && -f "$remote_library" &&
+    (! -f "$local_library" || "$(cat "$LAST_BUILD_RECORD" 2>/dev/null)" == remote) ]]; then
     printf '%s\n' "$remote_library"
   else
     printf '%s\n' "$local_library"
@@ -694,7 +717,7 @@ $(linux_guard smoke shot "$display")
       echo "Checking on $MAC_BUILD_HOST (OPENARC_GPUI_BUILD_HOST=local checks here)" >&2
       remote_mac_cargo build --workspace ${cargo_profile[@]+"${cargo_profile[@]}"}
     else
-      RUSTFLAGS="${RUSTFLAGS:-} -D warnings" run_cargo build --workspace ${cargo_profile[@]+"${cargo_profile[@]}"}
+      CARGO_BUILD_WARNINGS=deny run_cargo build --workspace ${cargo_profile[@]+"${cargo_profile[@]}"}
     fi
     run_tests
     ;;
