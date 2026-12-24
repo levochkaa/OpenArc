@@ -107,7 +107,7 @@ internal class ChromiumTabDelegates(private val activity: ChromiumActivity, priv
 /** While [isPreview], the page opens no windows, downloads nothing and has no bars around it. */
 internal class ChromiumTabDelegate(
     tab: Tab,
-    activity: ChromiumActivity,
+    private val activity: ChromiumActivity,
     creators: TabCreatorManager,
     access: ExclusiveAccessManager,
     snackbars: () -> SnackbarManager,
@@ -121,6 +121,14 @@ internal class ChromiumTabDelegate(
     override fun canDownload(url: GURL, requestMethod: String) = !isPreview() && super.canDownload(url, requestMethod)
 
     override fun canEnterFullscreenModeForTab(frame: RenderFrameHost) = !isPreview() && super.canEnterFullscreenModeForTab(frame)
+
+    /**
+     * Fullscreen asks for the window first. The small window's video goes fullscreen to fill it, and the window must not
+     * grow back for that: Android 16 lets it.
+     */
+    override fun activateContents() {
+        if (!activity.isInPictureInPictureMode) super.activateContents()
+    }
 
     override fun getBottomControlsHeight() = if (isPreview()) 0 else super.getBottomControlsHeight()
 

@@ -2,11 +2,14 @@ package com.levochkaa.openarc.engine.chromium
 
 import android.content.Intent
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
+import android.os.OutcomeReceiver
 import android.util.Pair
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import androidx.annotation.RequiresApi
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.children
 import org.chromium.base.supplier.OneshotSupplier
@@ -17,6 +20,7 @@ import org.chromium.chrome.browser.app.metrics.LaunchCauseMetrics
 import org.chromium.chrome.browser.app.metrics.LaunchCauseMetrics.LaunchCause
 import org.chromium.chrome.browser.app.tabmodel.AsyncTabParamsManagerSingleton
 import org.chromium.chrome.browser.app.tabmodel.TabModelOrchestrator
+import org.chromium.chrome.browser.compositor.CompositorView
 import org.chromium.chrome.browser.compositor.CompositorViewHolder
 import org.chromium.chrome.browser.compositor.layouts.LayoutManagerImpl
 import org.chromium.chrome.browser.flags.ActivityType
@@ -32,7 +36,6 @@ import org.chromium.chrome.browser.tabmodel.TabCreator
 import org.chromium.chrome.browser.ui.RootUiCoordinator
 import org.chromium.chrome.browser.ui.appmenu.AppMenuPropertiesDelegate
 import org.chromium.chrome.browser.ui.browser_window.BrowserWindowType
-import org.chromium.chrome.browser.compositor.CompositorView
 
 /**
  * A browser window over Chromium's own activity, which its tabs, extensions, dialogs and permissions expect. Chrome's
@@ -106,6 +109,16 @@ abstract class ChromiumActivity : ChromeActivity() {
     override fun onPictureInPictureModeChanged(isSmall: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isSmall, newConfig)
         miniPlayer.modeChanged(isSmall)
+    }
+
+    /**
+     * Chromium asks for the whole screen when a video goes fullscreen. In the small window the video only fills that
+     * window; Samsung's Android 16 would make it large again.
+     */
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    override fun requestFullscreenMode(request: Int, approvalCallback: OutcomeReceiver<Void?, Throwable>?) {
+        if (isInPictureInPictureMode) approvalCallback?.onError(IllegalStateException("The window is small"))
+        else super.requestFullscreenMode(request, approvalCallback)
     }
 
     @Deprecated("Android's own, still the one every start goes through")
