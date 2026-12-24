@@ -572,11 +572,13 @@ class BrowserWorkspace internal constructor(
         if (!canEdit) return null
         val order = switcher
         val selected = selectedTabId
+        val before = entries.mapTo(HashSet()) { it.id }
         showing?.takeIf { it !in ids }?.let(::selectTabInPlace)
         // The one on screen goes last, so the others do not load in its place.
         val archived = entries.filter { it.id in ids }.sortedBy { it.id == selectedTabId }
             .mapNotNull { entry -> closeTab(entry.id)?.let { entry.id to it } }
-        return ClosedTabs(archived.toMap(), order, selected)
+        val blank = entries.firstOrNull { it.id !in before && it.tab.isBlank }
+        return ClosedTabs(archived.toMap(), order, selected, blank?.id)
     }
 
     override fun reopen(closed: ClosedTabs): Map<String, String> {
@@ -593,6 +595,9 @@ class BrowserWorkspace internal constructor(
         pinnedFirst()
         val shown = closed.selectedId?.let { opened[it] ?: it }?.takeIf { id -> entries.any { it.id == id } }
         if (shown != null) selectTabInPlace(shown) else publish()
+        // The person may have opened a page in it meanwhile.
+        entries.firstOrNull { it.id == closed.blankId && it.id != selectedTabId && it.tab.isBlank }
+            ?.let { document.closeTab(it.id, archives = false, displayTitle = null) }
         return opened
     }
 

@@ -40,9 +40,13 @@ data class Tab(
     }
 }
 
-/** Tabs that closed together: archive entries by tab, the switcher as it was, and the tab on screen. */
+/**
+ * Tabs that closed together: archive entries by tab, the switcher as it was, the tab on screen, and the blank tab that
+ * took their place when none stayed.
+ */
 class ClosedTabs internal constructor(
     val archiveIds: Map<String, String>, internal val order: List<String>, internal val selectedId: String?,
+    internal val blankId: String?,
 )
 
 /** What a window shows. A new value replaces the old one whole. */

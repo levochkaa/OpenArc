@@ -552,8 +552,17 @@ class BrowserWorkspaceTest {
         assertEquals("https://three.example/", workspace.current.url)
         assertTrue(workspace.archive.entries.isEmpty())
 
-        workspace.closeTabs(workspace.state.value.tabs.map { it.id })
+        val all = checkNotNull(workspace.closeTabs(workspace.state.value.tabs.map { it.id }))
         assertTrue(workspace.state.value.tabs.single().isBlank)
+        // Undo takes the blank tab away, unless a page opened in it.
+        workspace.reopen(all)
+        assertEquals(order - "about:blank", workspace.state.value.switcherTabs.map { it.url })
+        assertEquals("https://three.example/", workspace.current.url)
+        val again = checkNotNull(workspace.closeTabs(workspace.state.value.tabs.map { it.id }))
+        workspace.submit("https://five.example/")
+        workspace.reopen(again)
+        assertTrue("https://five.example/" in workspace.urls)
+        assertEquals(5, workspace.urls.size)
     }
 
     @Test
