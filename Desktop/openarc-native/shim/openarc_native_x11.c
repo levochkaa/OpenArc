@@ -294,6 +294,22 @@ static int IgnoreErrors(Display* display, XErrorEvent* error) {
   return 0;
 }
 
+/// Whether another window has the keyboard: neither `window` nor one inside it.
+int oa_native_x11_keyboard_is_elsewhere(uint64_t window) {
+  Display* display = HolderDisplay();
+  if (!display || !window) {
+    return 0;
+  }
+  // The window with the keyboard can close meanwhile.
+  int (*previous)(Display*, XErrorEvent*) = XSetErrorHandler(IgnoreErrors);
+  Window focus = None;
+  int revert = 0;
+  XGetInputFocus(display, &focus, &revert);
+  const int elsewhere = focus != None && focus != PointerRoot && !IsWithin(display, focus, (Window)window);
+  XSetErrorHandler(previous);
+  return elsewhere;
+}
+
 /// Where the holder stands in its parent now, as the X server has it: x, y, width and height in device pixels.
 /// Returns 0 for a holder that is not mapped.
 int oa_native_x11_holder_frame(uint64_t holder, int* frame) {

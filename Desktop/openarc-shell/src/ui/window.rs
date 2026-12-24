@@ -352,7 +352,8 @@ impl LivePage {
                 // After the frame that shows the page's window, which takes no focus before; and only while the
                 // window is active, since a page taking focus can activate its window. Not while one of the
                 // shell's dialogs shows: that frame can come late, after a page's next dialog (a prompt right
-                // after its confirm) opened and took the keyboard, which the page would then take from it.
+                // after its confirm) opened and took the keyboard, which the page would then take from it. The
+                // same goes for a pop-up, as the capture card right after its overlay.
                 let engine = this.engine.clone();
                 let owner = cx.weak_entity();
                 let focused = window.focused(cx);
@@ -360,6 +361,7 @@ impl LivePage {
                     if let Some(dialog) = crate::ui::dialogs::shown_title() {
                         log::debug!("the keyboard stays with the dialog {dialog:?}, not page {page}");
                     } else if window.is_window_active()
+                        && !crate::platform::keyboard_is_elsewhere(window)
                         && focused.is_some_and(|focus| focus.is_focused(window))
                         && owner.upgrade().is_some_and(|view| {
                             let view = view.read(cx);

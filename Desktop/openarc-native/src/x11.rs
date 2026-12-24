@@ -37,6 +37,7 @@ unsafe extern "C" {
     fn oa_native_x11_holder_pass_input(holder: u64, pass: i32);
     fn oa_native_x11_stack_popup_owner(popup: u64, owner: u64);
     fn oa_native_x11_return_popup_focus(popup: u64, owner: u64);
+    fn oa_native_x11_keyboard_is_elsewhere(window: u64) -> i32;
     fn oa_native_x11_holder_yield_focus(holder: u64);
     fn oa_native_x11_holder_destroy(holder: u64);
     fn oa_native_x11_control_down() -> i32;
@@ -170,6 +171,12 @@ pub fn stack_popup_owner(popup: u64, owner: u64) {
 pub fn return_popup_focus(popup: u64, owner: u64) {
     // SAFETY: XIDs only, both windows belong to the calling thread.
     unsafe { oa_native_x11_return_popup_focus(popup, owner) }
+}
+
+/// Whether a window other than `window`, and none inside it, has the keyboard, as the X server has it now.
+pub fn keyboard_is_elsewhere(window: u64) -> bool {
+    // SAFETY: an XID only.
+    unsafe { oa_native_x11_keyboard_is_elsewhere(window) != 0 }
 }
 
 /// Whether an X11 window manager has identified itself to clients.

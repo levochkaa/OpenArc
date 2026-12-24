@@ -1181,6 +1181,20 @@ pub fn native_window(window: &Window) -> *mut c_void {
     std::ptr::null_mut()
 }
 
+/// Whether another window has the keyboard now, though this one may not have heard yet: X11 tells it later.
+pub fn keyboard_is_elsewhere(window: &Window) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        let window = native_window(window);
+        !window.is_null() && openarc_native::keyboard_is_elsewhere(window as u64)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = window;
+        false
+    }
+}
+
 /// The GPUI menu on macOS uses the view. The other desktops use their native top-level window.
 pub fn can_stay_on_top(window: &Window) -> bool {
     #[cfg(target_os = "macos")]

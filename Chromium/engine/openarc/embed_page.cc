@@ -742,6 +742,9 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
 #if BUILDFLAG(IS_LINUX)
     x11::Connection::Get()->SetInputFocus(x11::InputFocus::Parent, static_cast<x11::Window>(window),
                                           x11::Time::CurrentTime);
+    // Sent now. Left in Chrome's queue it would go out with a later request, tens of milliseconds on, and take the
+    // keyboard from a pop-up of the shell's that opened meanwhile.
+    x11::Connection::Get()->Flush();
 #elif BUILDFLAG(IS_WIN)
     ::SetFocus(window);
 #endif
