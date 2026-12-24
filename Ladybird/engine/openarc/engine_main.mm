@@ -38,6 +38,7 @@
 #import "openarc/ladybird_page.h"
 
 #include <dlfcn.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <unistd.h>
 
@@ -196,6 +197,13 @@ private:
     virtual bool should_coordinate_browser_process() const override { return false; }
     virtual bool supports_private_browsing_windows() const override { return true; }
     virtual bool supports_system_menu_bar() const override { return true; }
+
+    // Hosted, the signal is the host's to answer (HostSignalActions).
+    virtual void quit_for_signal() override
+    {
+        if (!s_hosted)
+            WebView::Application::quit_for_signal();
+    }
 
     virtual void create_platform_arguments(Core::ArgsParser&) override { }
 
@@ -586,6 +594,27 @@ static constexpr Array<Array<StringView, 2>, 3> s_content_blocker_lists { {
 
 bool OpenArc::devtools_enabled() { return s_devtools_enabled; }
 
+// Ladybird's application takes SIGINT and SIGTERM for itself as it starts. Hosted, it has no run loop to end, so the host
+// would never quit on them: its own actions come back once the application is there.
+class HostSignalActions {
+public:
+    HostSignalActions()
+    {
+        for (size_t i = 0; i < s_signals.size(); ++i)
+            VERIFY(sigaction(s_signals[i], nullptr, &m_actions[i]) == 0);
+    }
+
+    ~HostSignalActions()
+    {
+        for (size_t i = 0; i < s_signals.size(); ++i)
+            VERIFY(sigaction(s_signals[i], &m_actions[i], nullptr) == 0);
+    }
+
+private:
+    static constexpr Array<int, 2> s_signals { SIGINT, SIGTERM };
+    Array<struct sigaction, 2> m_actions {};
+};
+
 // Creates Ladybird's application: its switches (--ladybird-… from the app's launch) plus its profile in OpenArc's
 // data folder. Ladybird's helpers, libraries and resources sit inside this framework: Helpers/, Libraries/ and
 // Resources/.
@@ -672,6 +701,7 @@ extern "C" int OpenArcLadybirdEngineStart(int argc, char const** argv, char cons
         return 0;
     VERIFY(CFRunLoopGetCurrent() == CFRunLoopGetMain());
     s_hosted = true;
+    HostSignalActions host_signal_actions;
     if (!create_application(argc, argv, data_path)) {
         s_hosted = false;
         return 1;
