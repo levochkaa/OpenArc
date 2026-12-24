@@ -105,7 +105,15 @@ internal class PageCommands private constructor(private val context: Context, pr
             tab?.let { engine.setTextZoom(it.pageId, value) }
         }
 
+    val isPdf: Boolean get() = page?.page?.isPdf == true
+
     fun find() = shell.show(ShellScreen.Find)
+
+    fun savePdf() {
+        val page = page ?: return
+        shell.showPage()
+        engine.savePdf(page.pageId)
+    }
 
     fun toggleReader() {
         val page = page ?: return
@@ -294,17 +302,21 @@ internal class PageCommands private constructor(private val context: Context, pr
         fun text(id: Int) = context.getString(id)
         return buildList {
             add(Command(text(R.string.oa_find_on_page), "doc.text.magnifyingglass", canFind) { find() })
-            val isReading = page.page.isReading
-            add(
-                Command(
-                    text(if (isReading) R.string.oa_hide_reader_mode else R.string.oa_reader_mode),
-                    if (isReading) "doc.plaintext.fill" else "doc.plaintext",
-                ) { toggleReader() },
-            )
-            if (canTranslate) {
-                add(Command(text(if (isTranslated) R.string.oa_view_original_site else R.string.oa_translate), "globe.americas.fill") { toggleTranslation() })
+            if (isPdf) {
+                add(Command(text(R.string.oa_downloads_confirm_download), "arrow.down.circle") { savePdf() })
+            } else {
+                val isReading = page.page.isReading
+                add(
+                    Command(
+                        text(if (isReading) R.string.oa_hide_reader_mode else R.string.oa_reader_mode),
+                        if (isReading) "doc.plaintext.fill" else "doc.plaintext",
+                    ) { toggleReader() },
+                )
+                if (canTranslate) {
+                    add(Command(text(if (isTranslated) R.string.oa_view_original_site else R.string.oa_translate), "globe.americas.fill") { toggleTranslation() })
+                }
+                add(Command(text(R.string.oa_summarize), "sparkles") { shell.show(ShellScreen.Summary) })
             }
-            add(Command(text(R.string.oa_summarize), "sparkles") { shell.show(ShellScreen.Summary) })
             add(Command(text(R.string.oa_share), "square.and.arrow.up") { share(it) })
             add(Command(text(R.string.oa_copy_link), "link") { copyLink() })
             if (isPinned) {
@@ -319,12 +331,14 @@ internal class PageCommands private constructor(private val context: Context, pr
                     shell.showPage()
                 })
             }
-            add(
-                Command(
-                    text(if (prefersDesktop) R.string.oa_request_mobile_site else R.string.oa_request_desktop_site),
-                    if (prefersDesktop) "iphone" else "desktopcomputer",
-                ) { toggleDesktop() },
-            )
+            if (!isPdf) {
+                add(
+                    Command(
+                        text(if (prefersDesktop) R.string.oa_request_mobile_site else R.string.oa_request_desktop_site),
+                        if (prefersDesktop) "iphone" else "desktopcomputer",
+                    ) { toggleDesktop() },
+                )
+            }
             add(Command(text(R.string.oa_site_settings), "gear") { shell.show(ShellScreen.SiteSettings) })
             if (hasExtensions) add(Command(text(R.string.oa_extensions), "puzzlepiece.extension") { shell.show(ShellScreen.Extensions) })
             if (canAddToHome) add(Command(text(R.string.oa_add_to_home_screen), "plus.square") { addToHome() })

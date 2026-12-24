@@ -84,8 +84,15 @@ Things to know when changing it:
   notification and holds a service in the foreground. The engine resumes by itself when the network is back, while the
   browser's `DownloadService` keeps the process. `download-names.patch` takes out Chrome's questions about an
   unencrypted source and a full disk: the browser's own question names the first, and a transfer the disk stopped says so.
+- A PDF is a "native page": `androidx.pdf` in place of a web page, over Chromium's surface. Chrome first saves the file into
+  the cache, in a folder that only Chrome's own start-up makes; `pdf-in-tab.patch` makes it, and lets the browser close the
+  viewer's search. Its address starts with `chrome-native://pdf`, and `ChromiumPage.address` turns that back into the file's.
+- A link another app sends while Chromium starts was dropped, as the page it is for did not exist yet.
+  `intent-at-start.patch` keeps it.
 - An extension sees the tabs opened since the launch. One restored and not shown yet has no page, so a tab manager such as
   OneTab neither lists nor closes it.
+- The tab groups API takes it that every tab is in one of the browser's windows. A private one is not for an extension that
+  may not see it, and the browser crashed; `extension-private-tabs.patch` answers with no window.
 - Chromium keeps a page left through a link as it was, reader and translation included. `PageScripts` puts it back when
   the person returns, as the page's menu starts over.
 - Chromium's own questions name the browser: `product-name.patch` has GRIT write OpenArc for Chromium in every language,

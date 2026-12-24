@@ -1,0 +1,50 @@
+diff --git a/chrome/browser/extensions/api/tab_groups/tab_groups_api.cc b/chrome/browser/extensions/api/tab_groups/tab_groups_api.cc
+--- a/chrome/browser/extensions/api/tab_groups/tab_groups_api.cc
++++ b/chrome/browser/extensions/api/tab_groups/tab_groups_api.cc
+@@ -146,9 +146,12 @@
+           return true;
+         }
+ 
+-        if (!BrowserExtensionWindowController::From(browser_window_interface)
+-                 ->IsVisibleToTabsAPIForExtension(
+-                     extension(), /*allow_dev_tools_windows=*/false)) {
++        // OpenArc: the private tabs of a window have no controller.
++        auto* controller =
++            BrowserExtensionWindowController::From(browser_window_interface);
++        if (!controller ||
++            !controller->IsVisibleToTabsAPIForExtension(
++                extension(), /*allow_dev_tools_windows=*/false)) {
+           return true;
+         }
+ 
+diff --git a/chrome/browser/extensions/api/tabs/windows_util.cc b/chrome/browser/extensions/api/tabs/windows_util.cc
+--- a/chrome/browser/extensions/api/tabs/windows_util.cc
++++ b/chrome/browser/extensions/api/tabs/windows_util.cc
+@@ -76,6 +76,12 @@
+ bool CanOperateOnWindow(const ExtensionFunction* function,
+                         const extensions::WindowController* controller,
+                         extensions::WindowController::TypeFilter filter) {
++  // OpenArc: private tabs share their window with the others, and only the
++  // regular profile has a window controller there.
++  if (!controller) {
++    return false;
++  }
++
+   if (filter && !controller->MatchesFilter(filter)) {
+     return false;
+   }
+diff --git a/chrome/browser/extensions/extension_tab_util.cc b/chrome/browser/extensions/extension_tab_util.cc
+--- a/chrome/browser/extensions/extension_tab_util.cc
++++ b/chrome/browser/extensions/extension_tab_util.cc
+@@ -340,7 +340,10 @@
+ }
+ 
+ int ExtensionTabUtil::GetWindowId(BrowserWindowInterface* browser) {
+-  return WindowControllerFromBrowser(browser)->GetWindowId();
++  // OpenArc: the private tabs of a window have no controller.
++  WindowController* controller = WindowControllerFromBrowser(browser);
++  return controller ? controller->GetWindowId()
++                    : extension_misc::kUnknownWindowId;
+ }
+ 
+ int ExtensionTabUtil::GetTabId(const WebContents* web_contents) {

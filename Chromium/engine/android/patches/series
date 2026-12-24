@@ -8,7 +8,10 @@ frozen-tab-contents.patch
 page-dialogs.patch
 extension-installed.patch
 extension-windows.patch
+extension-private-tabs.patch
+intent-at-start.patch
 downloads.patch
+pdf-in-tab.patch
 download-names.patch
 share-sheet.patch
 system-autofill.patch

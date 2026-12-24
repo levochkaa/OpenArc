@@ -11,6 +11,7 @@ import org.chromium.chrome.browser.app.tabmodel.TabModelOrchestrator
 import org.chromium.chrome.browser.app.tabwindow.TabWindowManagerSingleton
 import org.chromium.chrome.browser.externalnav.ExternalNavigationDelegateImpl
 import org.chromium.chrome.browser.flags.ActivityType
+import org.chromium.chrome.browser.native_page.NativePageFactory
 import org.chromium.chrome.browser.pdf.PdfInfo
 import org.chromium.chrome.browser.profiles.ProfileProvider
 import org.chromium.chrome.browser.tab.Tab
@@ -91,7 +92,11 @@ internal class ChromiumTabDelegates(private val activity: ChromiumActivity, priv
     override fun createBrowserControlsVisibilityDelegate(tab: Tab): BrowserControlsVisibilityDelegate =
         BrowserControlsVisibilityDelegate(BrowserControlsState.BOTH)
 
-    override fun createNativePage(url: String, candidatePage: NativePage?, tab: Tab, pdfInfo: PdfInfo?): NativePage? = null
+    /** The only page Chrome draws with its own views is a PDF, on the systems that can show one. Others download it. */
+    override fun createNativePage(url: String, candidatePage: NativePage?, tab: Tab, pdfInfo: PdfInfo?): NativePage? =
+        NativePageFactory.createNativePageForCustomTab(
+            url, candidatePage, tab, pdfInfo, activity.chromeControls, activity.tabModelSelector, activity,
+        )
 
     override fun getTabModelType() = TabModelType.STANDARD
 

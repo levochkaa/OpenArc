@@ -159,6 +159,12 @@ interface PageEngine {
 
     fun print(id: String)
 
+    /** Saves the PDF the page shows. */
+    fun savePdf(id: String) {}
+
+    /** Opens or closes the PDF viewer's own search. */
+    fun findInPdf(id: String, isFinding: Boolean) {}
+
     /** The page behind a link of the selected page, live, for the link's menu. Null where the engine has no such thing. */
     fun previewLink(url: String): LinkPreview? = null
 }

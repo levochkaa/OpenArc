@@ -124,7 +124,9 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         activity.windowAndroid?.let(::overlayKeyboard)
         activity.windowAndroid?.keyboardDelegate?.addKeyboardVisibilityListener(
             object : KeyboardVisibilityDelegate.KeyboardVisibilityListener {
-                override fun keyboardVisibilityChanged(isVisible: Boolean) = type(isVisible && view.hasFocus())
+                // The viewer for PDF files lifts its search over the keyboard by itself, from where the bar leaves it.
+                override fun keyboardVisibilityChanged(isVisible: Boolean) =
+                    type(isVisible && view.hasFocus() && selected?.pdf == null)
             },
         )
         activity.lifecycle.addObserver(
@@ -358,6 +360,13 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         if (selected == null) selector?.currentTab?.hide(TabHidingType.TAB_SWITCHER_SHOWN)
     }
 
+    /** The address a tab was opened for turned out to be a file. Chromium closes such a tab, but not a window's only one. */
+    internal fun closeEmpty(address: GURL) {
+        val page = pages.values.firstOrNull { it.isEmpty && it.state.url?.let(::GURL) == address } ?: return
+        val tab = page.tab ?: return
+        view.post { if (!isShutDown) closeTab(tab, page.isPrivate) }
+    }
+
     private fun forget(page: ChromiumPage) {
         questions.cancel(page.id)
         pages.remove(page.id)
@@ -544,9 +553,19 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
     }
 
     override fun print(id: String) {
-        val tab = pages[id]?.tab ?: return
+        val page = pages[id] ?: return
+        page.pdf?.let { pdf -> return pdf.uri?.let { PdfPrinting(activity, it, pdf.title).start() } ?: Unit }
+        val tab = page.tab ?: return
         val controller = PrintingControllerImpl.getInstance(tab.windowAndroid ?: return) ?: return
         if (!controller.isBusy) controller.startPrint(TabPrinter(tab), PrintManagerDelegateImpl(activity))
+    }
+
+    override fun savePdf(id: String) {
+        pages[id]?.pdf?.download()
+    }
+
+    override fun findInPdf(id: String, isFinding: Boolean) {
+        pages[id]?.findInPdf(isFinding)
     }
 
     // Find on Page
@@ -679,6 +698,12 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
         canvas.drawColor(page.state.statusColor ?: Color.WHITE)
         canvas.drawBitmap(picture, (holder.left - source.left) * scale, (holder.top - source.top) * scale, null)
         picture.recycle()
+        page.pdf?.view?.let { viewer ->
+            // Views drawn over Chromium's own surface.
+            canvas.translate((holder.left - source.left) * scale, (holder.top - source.top) * scale)
+            canvas.scale(scale, scale)
+            runCatching { viewer.draw(canvas) }
+        }
         return bitmap
     }
 

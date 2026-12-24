@@ -16,6 +16,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
@@ -191,6 +192,7 @@ class BrowserWindow(
         for (child in listOf(backdrop, behind, shade, logo, stage, cards, veil)) view.content.addView(child, frame())
         chrome.clipChildren = false
         chrome.addView(catcher, frame())
+        view.catcher = catcher
         chrome.addView(bar, frame(height = 0, gravity = Gravity.BOTTOM))
         chrome.addView(flightLayer, frame())
         chrome.addView(flightCards, frame())
@@ -522,6 +524,7 @@ class BrowserWindow(
 
     private fun updateStack() {
         val stack = stackTabs()
+        ViewCompat.setStateDescription(bar.tabStack, workspace.state.value.switcherTabs.size.toString())
         bar.tabStack.setPictures(stack.front?.let(::lastPicture), stack.back?.let(::lastPicture))
     }
 
@@ -816,13 +819,16 @@ class BrowserWindow(
             panels.isUp -> panels.close()
             mode == Mode.SWITCHER -> switching.close()
             find.isVisible -> find.close()
+            isFindingInPdf -> tab?.let { workspace.engine.findInPdf(it.pageId, isFinding = false) }
             else -> return false
         }
         return true
     }
 
     internal val hasSomethingOpen: Boolean
-        get() = isFullscreen || voice != null || mode != Mode.BROWSING || find.isVisible
+        get() = isFullscreen || voice != null || mode != Mode.BROWSING || find.isVisible || isFindingInPdf
+
+    private val isFindingInPdf get() = tab?.page?.isFindingInPdf == true
 
     /** The small window would show a sheet or a panel in place of the video, and a private page to anyone near. */
     private fun allowMiniPlayer() {
@@ -881,6 +887,7 @@ class BrowserWindow(
             }
             ShellScreen.PageMenu -> panels.openMenu()
             ShellScreen.Find -> panels.close {
+                tab?.takeIf { it.page.isPdf }?.let { return@close workspace.engine.findInPdf(it.pageId, isFinding = true) }
                 bar.isVisible = false
                 downloads.place()
                 find.open(isDark = bar.isDark)

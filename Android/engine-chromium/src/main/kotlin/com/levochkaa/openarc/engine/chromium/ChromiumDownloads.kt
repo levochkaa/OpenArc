@@ -112,6 +112,7 @@ class ChromiumDownloads internal constructor(private val engine: ChromiumEngine)
                 transfer.isAccepted = isAccepted
                 if (isAccepted) onItem(transfer.item) else drop(id, transfer)
             }
+            info.originalUrl?.let { url -> engine.pageEngines.forEach { it.closeEmpty(url) } }
             return
         }
         if (!transfer.isAccepted) return

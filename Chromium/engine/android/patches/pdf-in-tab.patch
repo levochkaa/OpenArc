@@ -1,0 +1,84 @@
+diff --git a/chrome/browser/download/chrome_download_manager_delegate.cc b/chrome/browser/download/chrome_download_manager_delegate.cc
+--- a/chrome/browser/download/chrome_download_manager_delegate.cc
++++ b/chrome/browser/download/chrome_download_manager_delegate.cc
+@@ -2715,7 +2715,10 @@
+ #if BUILDFLAG(IS_ANDROID)
+   if (ShouldOpenPdfInlineInternal(/*incognito=*/false)) {
+     download::GetDownloadTaskRunner()->PostTask(
+-        FROM_HERE, base::BindOnce([]() { base::DeleteFile(GetTempPdfDir()); }));
++        FROM_HERE, base::BindOnce([]() {
++          // OpenArc: with what an earlier launch left in it.
++          base::DeletePathRecursively(GetTempPdfDir());
++        }));
+   }
+ #endif
+ 
+diff --git a/chrome/browser/download/download_target_determiner.cc b/chrome/browser/download/download_target_determiner.cc
+--- a/chrome/browser/download/download_target_determiner.cc
++++ b/chrome/browser/download/download_target_determiner.cc
+@@ -348,6 +348,9 @@
+     } else if (!virtual_path_.empty()) {
+       RecordDownloadPathGeneration(
+           DownloadPathGenerationEvent::USE_EXISTING_VIRTUAL_PATH, true);
++      // OpenArc: nothing else makes the folder of the PDFs that open in a tab,
++      // and without it they were cancelled without a word.
++      create_target_directory_ = true;
+     } else {
+       // No path is provided, we have no idea what the target path is. Stop the
+       // target determination process and wait for self deletion.
+diff --git a/chrome/browser/ui/android/pdf/java/src/org/chromium/chrome/browser/pdf/PdfCoordinatorInterface.java b/chrome/browser/ui/android/pdf/java/src/org/chromium/chrome/browser/pdf/PdfCoordinatorInterface.java
+--- a/chrome/browser/ui/android/pdf/java/src/org/chromium/chrome/browser/pdf/PdfCoordinatorInterface.java
++++ b/chrome/browser/ui/android/pdf/java/src/org/chromium/chrome/browser/pdf/PdfCoordinatorInterface.java
+@@ -52,6 +52,12 @@
+     /** Show pdf specific find in page UI. */
+     boolean findInPage();
+ 
++    /** OpenArc: whether the find in page UI is up. */
++    boolean isFindInPageShown();
++
++    /** OpenArc: takes the find in page UI away. */
++    void closeFindInPage();
++
+     /** Retrieve uri of the pdf document. */
+     @Nullable Uri getUri();
+ 
+diff --git a/chrome/browser/ui/android/pdf/java/src/org/chromium/chrome/browser/pdf/PdfPage.java b/chrome/browser/ui/android/pdf/java/src/org/chromium/chrome/browser/pdf/PdfPage.java
+--- a/chrome/browser/ui/android/pdf/java/src/org/chromium/chrome/browser/pdf/PdfPage.java
++++ b/chrome/browser/ui/android/pdf/java/src/org/chromium/chrome/browser/pdf/PdfPage.java
+@@ -355,6 +355,16 @@
+      */
+     public boolean findInPage() {
+         return mPdfCoordinator.findInPage();
++    }
++
++    /** OpenArc: whether the find in page UI is up. */
++    public boolean isFindInPageShown() {
++        return mPdfCoordinator.isFindInPageShown();
++    }
++
++    /** OpenArc: takes the find in page UI away. */
++    public void closeFindInPage() {
++        mPdfCoordinator.closeFindInPage();
+     }
+ 
+     /**
+diff --git a/chrome/browser/ui/android/pdf/internal/java/src/org/chromium/chrome/browser/pdf/PdfCoordinator.java b/chrome/browser/ui/android/pdf/internal/java/src/org/chromium/chrome/browser/pdf/PdfCoordinator.java
+--- a/chrome/browser/ui/android/pdf/internal/java/src/org/chromium/chrome/browser/pdf/PdfCoordinator.java
++++ b/chrome/browser/ui/android/pdf/internal/java/src/org/chromium/chrome/browser/pdf/PdfCoordinator.java
+@@ -1770,6 +1770,16 @@
+             return true;
+         }
+         return false;
++    }
++
++    @Override
++    public boolean isFindInPageShown() {
++        return mChromePdfViewerFragment != null && mChromePdfViewerFragment.isTextSearchActive();
++    }
++
++    @Override
++    public void closeFindInPage() {
++        if (isFindInPageShown()) mChromePdfViewerFragment.setTextSearchActive(false);
+     }
+ 
+     @VisibleForTesting

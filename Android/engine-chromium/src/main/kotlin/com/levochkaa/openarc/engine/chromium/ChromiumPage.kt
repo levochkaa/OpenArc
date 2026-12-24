@@ -2,6 +2,7 @@ package com.levochkaa.openarc.engine.chromium
 
 import com.levochkaa.openarc.bridge.PageBridge
 import android.os.SystemClock
+import android.view.ViewTreeObserver
 import com.levochkaa.openarc.engine.PageError
 import com.levochkaa.openarc.engine.PageHit
 import com.levochkaa.openarc.engine.PageScroll
@@ -14,6 +15,8 @@ import kotlin.math.ln
 import kotlin.math.roundToInt
 import org.chromium.cc.mojom.RootScrollOffsetUpdateFrequency
 import org.chromium.chrome.browser.desktop_site.DesktopSiteUtils
+import org.chromium.chrome.browser.pdf.PdfPage
+import org.chromium.chrome.browser.pdf.PdfUtils
 import org.chromium.chrome.browser.tab.Tab
 import org.chromium.chrome.browser.tab.TabLaunchType
 import org.chromium.chrome.browser.tab.TabObserver
@@ -25,6 +28,7 @@ import org.chromium.chrome.browser.tab.WebContentsState
 import org.chromium.chrome.browser.tabmodel.TabCreator
 import org.chromium.chrome.browser.tabmodel.TabList
 import org.chromium.components.embedder_support.contextmenu.ContextMenuParams
+import org.chromium.components.embedder_support.util.UrlConstants
 import org.chromium.components.find_in_page.FindInPageBridge
 import org.chromium.components.find_in_page.FindNotificationDetails
 import org.chromium.components.tabs.TabAlert
@@ -36,6 +40,7 @@ import org.chromium.content_public.browser.ImeEventObserver
 import org.chromium.content_public.browser.LoadUrlParams
 import org.chromium.content_public.browser.NavigationHandle
 import org.chromium.content_public.browser.RenderCoordinates
+import org.chromium.content_public.browser.WebContents
 import org.chromium.ui.OverscrollAction
 import org.chromium.ui.OverscrollRefreshHandler
 import org.chromium.ui.base.PageTransition
@@ -281,8 +286,31 @@ internal class ChromiumPage(
     // What the browser sets
 
     val isZoomedIn: Boolean
-        get() = tab?.webContents?.let(RenderCoordinates::fromWebContents)
-            ?.let { it.pageScaleFactor > it.minPageScaleFactor + 0.01f } == true
+        get() = pdf != null || tab?.webContents?.isZoomedIn == true
+
+    /** The viewer in place of the page when the address is a PDF file. */
+    val pdf: PdfPage?
+        get() = tab?.nativePage as? PdfPage
+
+    /** Nothing has loaded in its tab yet. */
+    val isEmpty: Boolean
+        get() = tab?.webContents?.navigationController?.isInitialNavigation == true
+
+    fun findInPdf(isFinding: Boolean) {
+        val pdf = pdf ?: return
+        if (!isFinding) return pdf.closeFindInPage()
+        if (!pdf.findInPage()) return
+        update { copy(isFindingInPdf = true) }
+        // Its own button closes it too, and nothing tells of that.
+        val layouts = owner.view
+        layouts.viewTreeObserver.addOnGlobalLayoutListener(object : ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                if (this@ChromiumPage.pdf === pdf && pdf.isFindInPageShown) return
+                layouts.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                update { copy(isFindingInPdf = false) }
+            }
+        })
+    }
 
     fun setTextZoom(zoom: Float) {
         textZoom = zoom
@@ -376,7 +404,13 @@ internal class ChromiumPage(
         copy(
             url = url,
             isScripted = url == BLANK && (isPopup || documentUrl == BLANK),
-            title = if (error != null) "" else tab.title.takeUnless { it.isNotEmpty() && it in tab.url.spec }.orEmpty(),
+            title = when {
+                error != null -> ""
+                // A file is known by its name, which its address has too.
+                pdf != null -> tab.title
+                else -> tab.title.takeUnless { it.isNotEmpty() && it in tab.url.spec }.orEmpty()
+            },
+            isPdf = pdf != null,
             canGoBack = tab.canGoBack(),
             canGoForward = tab.canGoForward(),
         )
@@ -560,6 +594,8 @@ internal class ChromiumPage(
         fun address(spec: String): String? = when {
             spec.isEmpty() -> null
             spec.startsWith("blob:") -> coreSitePermissionOrigin(spec.removePrefix("blob:"))?.let { "$it/" } ?: BLANK
+            // The page Chrome draws for a PDF.
+            spec.startsWith(UrlConstants.PDF_URL) -> PdfUtils.decodePdfPageUrl(spec) ?: spec
             spec.startsWith("$BLANK#") || spec.startsWith("$BLANK?") -> BLANK
             else -> spec
         }
@@ -585,3 +621,7 @@ internal class ChromiumPage(
 
 /** One of Chromium's zoom levels, as a factor. */
 internal const val ZOOM_STEP = 1.2
+
+/** The person has zoomed into the page. */
+internal val WebContents.isZoomedIn: Boolean
+    get() = RenderCoordinates.fromWebContents(this)?.let { it.pageScaleFactor > it.minPageScaleFactor + 0.01f } == true

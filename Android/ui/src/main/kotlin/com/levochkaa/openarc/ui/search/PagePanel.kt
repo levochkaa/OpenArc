@@ -95,7 +95,9 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
     private val body = context.column()
 
     private val find = Tile(R.string.oa_find_on_page, "doc.text.magnifyingglass") { commands.find() }
-    private val reader = Tile(R.string.oa_reader_mode, "doc.plaintext") { commands.toggleReader() }
+    private val reader = Tile(R.string.oa_reader_mode, "doc.plaintext") {
+        if (commands.isPdf) commands.savePdf() else commands.toggleReader()
+    }
     private val pin = Tile(R.string.oa_pin, "pin") { tile ->
         if (commands.isPinned) {
             commands.unpin()
@@ -244,10 +246,13 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         val isReading = page?.page?.isReading == true
         val readerTitle = if (isReading) R.string.oa_hide_reader_mode else R.string.oa_reader_mode
         val readerSymbol = if (isReading) "doc.plaintext.fill" else "doc.plaintext"
-        reader.set(readerTitle, readerSymbol)
+        val isPdf = commands.isPdf
+        if (isPdf) reader.set(R.string.oa_downloads_confirm_download, "arrow.down.circle") else reader.set(readerTitle, readerSymbol)
         pin.set(if (commands.isPinned) R.string.oa_unpin else R.string.oa_pin, if (commands.isPinned) "pin.slash" else "pin")
         pin.setOn(commands.canPin)
         displayCard.setOn(page != null)
+        displayCard.isVisible = !isPdf
+        summary.isVisible = !isPdf
         translate.isVisible = commands.canTranslate
         translate.set(if (commands.isTranslated) R.string.oa_view_original_site else R.string.oa_translate, "globe.americas.fill")
         readerRow.set(readerTitle, readerSymbol)
