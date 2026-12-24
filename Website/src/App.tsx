@@ -380,15 +380,13 @@ function App() {
   );
 }
 
+/** The latest release by its date: version numbers are for the release notes page. */
 function ReleaseCard({ release, detailsUrl }: { release: Release; detailsUrl: string }) {
   const { language, t } = useSite();
   return (
     <article className="release-card">
       <div className="release-card-header">
-        <div>
-          <p className="release-date">{formatDate(language, release.publishedAt, "short") ?? t("Unpublished")}</p>
-          <h3>{release.name}</h3>
-        </div>
+        <h3 id="release-date">{formatDate(language, release.publishedAt, "long") ?? t("Unpublished")}</h3>
         {release.isLatestStable && <span className="release-channel">{t("Latest")}</span>}
       </div>
       <ReleaseSummary release={release} detailsUrl={detailsUrl} />
@@ -403,7 +401,12 @@ function ReleaseSummary({ release, detailsUrl }: { release: Release; detailsUrl:
   const lines = release.notes.split("\n").map((line) => line.trim());
   const firstDetailIndex = lines.findIndex((line) => /^(#{1,6}|[-*])\s/.test(line));
   const summary = firstDetailIndex === -1 ? lines : lines.slice(0, firstDetailIndex);
-  const paragraphs = summary.join("\n").split(/\n{2,}/).map((text) => text.trim()).filter(Boolean);
+  const paragraphs = summary
+    .join("\n")
+    .replace(/\bOpenArc \d+(?:\.\d+)+(?: \((?:build )?\d+\))?/g, "OpenArc")
+    .split(/\n{2,}/)
+    .map((text) => text.trim())
+    .filter(Boolean);
 
   return (
     <div className="release-notes">
@@ -413,7 +416,7 @@ function ReleaseSummary({ release, detailsUrl }: { release: Release; detailsUrl:
         paragraphs.map((text, index) => <p dir="ltr" key={index} lang="en">{renderInline(text)}</p>)
       )}
       {firstDetailIndex !== -1 && (
-        <a className="release-details-link" href={detailsUrl} aria-label={t("More about {release}", { release: release.name })}>
+        <a className="release-details-link" id="release-more" href={detailsUrl} aria-labelledby="release-more release-date">
           {t("More")}
         </a>
       )}
