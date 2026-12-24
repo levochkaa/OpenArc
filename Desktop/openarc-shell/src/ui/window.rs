@@ -280,6 +280,15 @@ fn command_bar_needs_popup(native_pages: bool, managed_linux: bool, showing_page
     native_pages && (!managed_linux || showing_page)
 }
 
+/// Whether a page left the document of a password form: the form's address, the page's when the form was reported and
+/// the page's now. A script that only changes the query or the fragment leaves the form in place.
+fn password_form_left(frame: &str, form: &str, reported: Option<&str>, now: Option<&str>) -> bool {
+    let document = |address: &str| address.split(['?', '#']).next().unwrap_or_default().to_owned();
+    let now = now.map(document);
+    // A frame's form has an address of its own; no frame means the page's.
+    now != reported.map(document) || (frame.is_empty() && now.is_some_and(|now| now != document(form)))
+}
+
 /// A visible Chromium widget on Windows takes activation inside its constructor.
 /// Show it on the message loop instead, where the popup's focus can be preserved.
 fn defer_page_show(windows: bool, engine: &str, command_popup: bool) -> bool {
@@ -1987,6 +1996,11 @@ impl BrowserWindow {
         })
     }
 
+    fn page_address(&self, page: PageId) -> Option<String> {
+        let tab = self.session.tab(self.tabs_by_page.get(&page)?)?;
+        Some(tab.url().to_owned())
+    }
+
     /// A page has a password form: the site's kept sign-ins are offered to fill it, and the one chosen fills it.
     fn password_form_found(
         &mut self,
@@ -1998,6 +2012,10 @@ impl BrowserWindow {
     ) {
         let Some(origin) = password_prompt::origin_of(&url) else { return };
         let Some(profile) = self.password_profile(page) else { return };
+        let address = self.page_address(page);
+        if password_form_left(&frame, &url, address.as_deref(), address.as_deref()) {
+            return;
+        }
         let kept = Self::kept_sign_ins(&origin, &profile, cx);
         cx.spawn_in(window, async move |this, cx| {
             let kept = kept.await;
@@ -2006,6 +2024,11 @@ impl BrowserWindow {
                 return;
             }
             this.update_in(cx, |this, window, cx| {
+                // The page can leave the form while the store is read: the offer would stay over the next page.
+                if password_form_left(&frame, &url, address.as_deref(), this.page_address(page).as_deref()) {
+                    log::debug!("page {page} left its sign-in form");
+                    return;
+                }
                 let ask = password_prompt::PasswordAsk::Fill {
                     host: password_prompt::host_of(&origin),
                     accounts: kept.iter().map(|(username, _)| username.clone()).collect(),
@@ -6284,6 +6307,28 @@ fn a_provisional_chromium_blank_is_not_a_second_visit() {
     assert!(history.visit(url, true));
     assert!(!history.visit("openarc://history/", true));
     assert!(history.visit(url, true));
+}
+
+#[cfg(test)]
+mod password_form_tests {
+    use super::password_form_left;
+
+    #[test]
+    fn a_form_is_offered_only_on_the_page_that_has_it() {
+        let login = "https://site.example/login";
+        let next = "https://site.example/home";
+        assert!(!password_form_left("", login, Some(login), Some(login)));
+        assert!(!password_form_left("", login, Some(login), Some("https://site.example/login?step=1#form")));
+        assert!(password_form_left("", login, Some(login), Some(next)));
+        // Reported once the page has left it.
+        assert!(password_form_left("", login, Some(next), Some(next)));
+        // Another site's sign-in in a frame.
+        let framed = "https://accounts.example/";
+        assert!(!password_form_left("frame", framed, Some(login), Some(login)));
+        assert!(password_form_left("frame", framed, Some(login), Some(next)));
+        // A page of no tab.
+        assert!(!password_form_left("", login, None, None));
+    }
 }
 
 #[cfg(test)]
