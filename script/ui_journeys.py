@@ -10,8 +10,11 @@
 `{site}` is where the fixture pages are served and `{host}` the same without the scheme; a `coverage` line fails when
 something in sight takes a click and has no role or name, and every file ends with one.
 
-The clicks and keys are sent inside the app: no screen access, no pointer, nothing comes to the front. That a control
-takes the system's own click or key stays with the checks that press it with the real pointer.
+The clicks and keys are sent inside the app: no screen access, no pointer, nothing comes to the front. With --pointer
+(Mac, needs cua-driver) the clicks and drags come from the system instead, into the copy's window in the background,
+through what the system puts between the pointer and a control: a page's window over it, a title bar that moves the
+window. The keys and the hover stay the app's own, and so does a press right after a `hover`: a window behind others
+shows no hover for the system's pointer, and what the hover uncovered would be gone.
 
 Exit status: 0 when every journey passed, 1 when one failed, 2 when the copy did not start. Standard library only.
 """
@@ -21,6 +24,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -79,9 +84,124 @@ def commands(path: Path, site: str) -> str:
     return text.replace("{site}", site).replace("{host}", site.partition("://")[2]) + "\ncoverage\n"
 
 
+class WindowMoved(RuntimeError):
+    """The window was not where the app had just said, or not as cua-driver last read it: worth another look."""
+
+
+class BackgroundPointer:
+    """The system's clicks and drags in a copy's windows on the Mac, which stay where they are behind the others."""
+
+    def __init__(self, pid: int):
+        from smoke_test import Cua
+
+        self.pid = pid
+        self.cua = Cua(session=f"oa-journeys-{pid}")
+        # The screenshots' pixels a point, by window: cua-driver makes a large one smaller, and wants to
+        # have read a window before it clicks in it.
+        self.scales: dict[int, float] = {}
+
+    def _at(self, place: dict) -> dict:
+        """A place's window as cua-driver names it, and the point in its screenshot's pixels."""
+        def off(window: dict) -> float:
+            bounds = window["bounds"]
+            return sum(abs(bounds[key] - place[name]) for key, name in
+                       (("x", "left"), ("y", "top"), ("width", "width"), ("height", "height")))
+
+        # The engine keeps a window of its own behind the browser's, in the same place.
+        windows = [window for window in self.cua.windows(self.pid) if window.get("title") != "OpenArc Engine Host"]
+        window = min(windows, key=off, default=None)
+        if window is None or off(window) > 4:
+            raise WindowMoved(f"no window of the copy is where \"{place['window']}\" says it is")
+        bounds = window["bounds"]
+        number = window["window_id"]
+        if number not in self.scales:
+            with tempfile.NamedTemporaryFile(suffix=".png") as picture:
+                shot = self.cua.call("get_window_state", {
+                    "pid": self.pid, "window_id": number, "include_accessibility_tree": False,
+                    "screenshot_out_file": picture.name})
+            self.scales[number] = shot.get("screenshot_width", bounds["width"]) / bounds["width"]
+        scale = self.scales[number]
+        return {"pid": self.pid, "window_id": number, "x": place["x"] * scale, "y": place["y"] * scale}
+
+    def click(self, place: dict, button: str = "left", count: int = 1) -> None:
+        self._send({("left", 1): "click", ("left", 2): "double_click", ("right", 1): "right_click"}[button, count],
+                   self._at(place))
+
+    def drag(self, start: dict, end: dict) -> None:
+        at, to = self._at(start), self._at(end)
+        if at["window_id"] != to["window_id"]:
+            raise RuntimeError("a drag stays in one window")
+        self._send("drag", {"pid": self.pid, "window_id": at["window_id"], "from_x": at["x"], "from_y": at["y"],
+                            "to_x": to["x"], "to_y": to["y"]})
+
+    def _send(self, tool: str, arguments: dict) -> None:
+        try:
+            self.cua.call(tool, arguments)
+        except RuntimeError as error:
+            if any(code in str(error) for code in ("screenshot_context_missing", "px_frame_mismatch")):
+                # Its reading of the window is stale, and nothing was sent.
+                self.scales.pop(arguments["window_id"], None)
+                raise WindowMoved(str(error)) from None
+            raise
+
+
+PRESSES = {"click": ("left", 1), "dblclick": ("left", 2), "rclick": ("right", 1)}
+
+
+def pointer_step(copy: Copy, pointer, line: str) -> bool:
+    """Plays a line that presses or drags with `pointer`; False when the line does neither."""
+    command, *words = shlex.split(line)
+    where = lambda *target: copy.json("ui", "click", *target, "--where")  # noqa: E731
+    if command in PRESSES:
+        act = lambda: pointer.click(where(*words), *PRESSES[command])  # noqa: E731
+    elif command == "drag":
+        offset = re.fullmatch(r"(-?[\d.]+),(-?[\d.]+)", words[-1])
+        split = -1 if offset or len(words) == 2 else 2
+
+        def act() -> None:
+            start = where(*words[:split])
+            end = ({**start, "x": start["x"] + float(offset[1]), "y": start["y"] + float(offset[2])} if offset
+                   else where(*words[split:]))
+            pointer.drag(start, end)
+    else:
+        return False
+    for attempt in range(5):
+        try:
+            act()
+            break
+        except WindowMoved:
+            # Such as Settings, which takes each pane's height in motion.
+            if attempt == 4:
+                raise
+            time.sleep(0.2)
+    copy.call("ui", "wait", "--settled")
+    return True
+
+
+def play_with_pointer(copy: Copy, path: Path, site: str, pointer) -> str | None:
+    """As `play`, its presses and drags the system's: `pointer.click(place, button, count)` and
+    `pointer.drag(start, end)`, a place being what `ui click --where` answers."""
+    hovers = False
+    for line in map(str.strip, commands(path, site).splitlines()):
+        if not line or line.startswith("#"):
+            continue
+        try:
+            inside = hovers or not pointer_step(copy, pointer, line)
+            if inside and (problem := problem_of(copy, line)):
+                return problem
+        except RuntimeError as error:
+            return f"{line}: {error}"
+        hovers = line.startswith("hover ")
+    return None
+
+
 def play(copy: Copy, path: Path, site: str) -> str | None:
     """Plays one file; what went wrong, or None."""
-    steps = copy.json("ui", "run", "-", stdin=commands(path, site))
+    return problem_of(copy, commands(path, site))
+
+
+def problem_of(copy: Copy, lines: str) -> str | None:
+    steps = copy.json("ui", "run", "-", stdin=lines + "\n")
     if not isinstance(steps, list):
         return f"no steps: {steps}"
     for number, step in enumerate(steps, 1):
@@ -117,11 +237,14 @@ def main() -> int:
     parser.add_argument("--socket", help="the agent socket of a copy that already runs for checks")
     parser.add_argument("--cli", help="its command line tool, with --socket")
     parser.add_argument("--only", action="append", metavar="JOURNEY", help="play only this journey; repeat for more")
+    parser.add_argument("--pointer", action="store_true", help="click and drag with the system's events (Mac)")
     parser.add_argument("--out", type=Path, help="where logs and pictures of failures go")
     parser.add_argument("--keep", action="store_true", help="leave the copy running")
     options = parser.parse_args()
     if bool(options.socket) != bool(options.cli):
         parser.error("--socket and --cli go together")
+    if options.pointer and options.socket:
+        parser.error("--pointer needs a copy of its own")
 
     files = sorted(JOURNEYS.glob("*.ui"))
     if options.only:
@@ -138,14 +261,17 @@ def main() -> int:
     site = f"http://{HOST}:{server.port}"
     instance = None
 
+    pointer = None
+
     def fresh() -> Copy:
-        nonlocal instance
+        nonlocal instance, pointer
         if options.socket:
             return Copy(options.socket, options.cli)
         if instance:
             instance.stop()
             instance.clean()
         instance = start_copy(options.app.resolve(), out)
+        pointer = BackgroundPointer(instance.pid) if options.pointer else None
         return Copy(instance.socket, str(instance.cli_path))
 
     failures = []
@@ -160,7 +286,10 @@ def main() -> int:
             began = time.monotonic()
             try:
                 copy.clear()
-                problem = play(copy, path, site)
+                if options.pointer:
+                    problem = play_with_pointer(copy, path, site, pointer)
+                else:
+                    problem = play(copy, path, site)
             except (RuntimeError, subprocess.TimeoutExpired) as error:
                 problem = str(error)
             print(f"{'FAIL' if problem else 'ok  '} {path.stem}  {time.monotonic() - began:.1f} s", flush=True)

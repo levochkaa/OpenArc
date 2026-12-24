@@ -1,0 +1,76 @@
+"""The lines `ui_journeys.py --pointer` sends as the system's own clicks."""
+
+from __future__ import annotations
+
+import sys
+import unittest
+import unittest.mock
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import ui_journeys  # noqa: E402
+
+
+class App:
+    """Answers `--where` with a place named after the target, and keeps the lines it plays itself."""
+
+    def __init__(self):
+        self.lines = []
+
+    def json(self, *arguments, stdin=None):
+        if "--where" in arguments:
+            return {"target": " ".join(arguments[2:-1]), "x": 10.0, "y": 20.0}
+        self.lines.append(stdin.strip())
+        return [{"result": {}}]
+
+    def call(self, *arguments):
+        assert arguments == ("ui", "wait", "--settled")
+
+
+class Pointer:
+    def __init__(self, moves=0):
+        self.sent = []
+        self.moves = moves
+
+    def click(self, place, button, count):
+        if self.moves:
+            self.moves -= 1
+            raise ui_journeys.WindowMoved("moved")
+        self.sent.append((place["target"], button, count))
+
+    def drag(self, start, end):
+        self.sent.append((start["target"], end["target"], end["x"], end["y"]))
+
+
+class PointerSteps(unittest.TestCase):
+    def play(self, lines, pointer):
+        app = App()
+        path = Path(self.id())
+        self.enterContext(unittest.mock.patch.object(ui_journeys, "commands", lambda *_: lines))
+        return ui_journeys.play_with_pointer(app, path, "http://site", pointer), app.lines
+
+    def test_presses_and_drags_are_the_pointers_and_the_rest_the_apps(self):
+        pointer = Pointer()
+        problem, inside = self.play(
+            '# note\nclick button "New Tab"\nrclick a.b\ndblclick a.b\ndrag a.b 5,-4\ndrag tab One tab Two\n'
+            "press Mod+T\n! click kept\nexpect a.b", pointer)
+        self.assertIsNone(problem)
+        self.assertEqual(pointer.sent, [
+            ("button New Tab", "left", 1), ("a.b", "right", 1), ("a.b", "left", 2),
+            ("a.b", "a.b", 15.0, 16.0), ("tab One", "tab Two", 10.0, 20.0)])
+        self.assertEqual(inside, ["press Mod+T", "! click kept", "expect a.b"])
+
+    def test_a_press_on_what_a_hover_uncovered_stays_inside(self):
+        pointer = Pointer()
+        _, inside = self.play("hover row\nclick close\nclick other", pointer)
+        self.assertEqual(inside, ["hover row", "click close"])
+        self.assertEqual(pointer.sent, [("other", "left", 1)])
+
+    def test_a_window_in_motion_is_looked_at_again(self):
+        self.assertIsNone(self.play("click a", Pointer(moves=2))[0])
+        self.assertIn("moved", self.play("click a", Pointer(moves=9))[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

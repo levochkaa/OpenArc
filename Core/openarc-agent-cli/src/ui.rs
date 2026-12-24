@@ -21,6 +21,8 @@ Reading
 
 Acting. Each prints what it changed, as page commands do: + added, ~ changed, - removed
   ui click <target> | rclick <target> | dblclick <target> | hover <target>
+                           With --where only says where in its window it would land, for a check that sends the
+                           system's own click there
   ui fill <target> <text>  Replace a field's contents
   ui press <key>           Enter, Escape, Shift+Tab, Mod+K (Mod is Command on the Mac, Control elsewhere)
   ui scroll <target> <dy>
@@ -113,7 +115,7 @@ pub(crate) fn parse(area: &str, arguments: &[String]) -> Parsed {
         match argument.as_str() {
             "--json" => json = true,
             "-i" => drop(params.insert("interactive".into(), true.into())),
-            "--ids" | "--full" | "--gone" | "--settled" | "--annotate" | "--wait" => {
+            "--ids" | "--full" | "--gone" | "--settled" | "--annotate" | "--wait" | "--where" => {
                 params.insert(argument[2..].to_owned(), true.into());
             }
             "--no-changes" => drop(params.insert("changes".into(), false.into())),
@@ -357,6 +359,9 @@ pub(crate) fn output(method: &str, value: &Value) -> Option<String> {
             }
             if lines.is_empty() { "No settings match.\n".to_owned() } else { lines }
         }
+        "ui.click" | "ui.rclick" | "ui.dblclick" | "ui.hover" if value["x"].is_number() => {
+            format!("{} at {},{} in \"{}\"\n", text(value, "target"), value["x"], value["y"], text(value, "window"))
+        }
         "settings.get" | "settings.set" => setting_line(value),
         "chat.list" => {
             let mut lines = String::new();
@@ -418,6 +423,7 @@ mod tests {
             ),
             ("drag @u3 40,-12", json!(["ui.drag", {"target": "@u3", "to": "40,-12"}])),
             ("drag tab One tab Two", json!(["ui.drag", {"target": "tab \"One\"", "to": "tab \"Two\""}])),
+            ("click @u3 --where", json!(["ui.click", {"target": "@u3", "where": true}])),
             ("scroll @u3 200", json!(["ui.scroll", {"target": "@u3", "dy": -200.0}])),
             (
                 "wait browser.new-tab --gone --ms 500",

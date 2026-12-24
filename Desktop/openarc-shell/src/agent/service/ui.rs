@@ -491,9 +491,13 @@ async fn settle(cx: &AsyncApp, limit: Duration, before: Option<&[UiWindow]>) -> 
 /// `tests_protected` lets a check press what is kept for the person: only a copy started for checks, with a data
 /// folder and a socket of its own, takes the flag.
 pub(super) fn tests_protected() -> bool {
+    crate::launch::args().iter().any(|argument| argument == PROTECTED_FLAG) && is_check_copy()
+}
+
+/// Whether this copy was started apart from the person's, with a data folder and a socket of its own.
+fn is_check_copy() -> bool {
     let arguments = crate::launch::args();
-    arguments.iter().any(|argument| argument == PROTECTED_FLAG)
-        && arguments.iter().any(|argument| argument.starts_with("--agent-socket="))
+    arguments.iter().any(|argument| argument.starts_with("--agent-socket="))
         && crate::session::runtime_suffix(arguments).is_some()
 }
 
@@ -520,7 +524,7 @@ async fn act(cx: &AsyncApp, method: &str, params: &Params, caller: Option<&Calle
     });
     ACTING.set(Some(Instant::now() + ACTION_LIMIT));
     let result = run(cx, method, params).await;
-    if method != "ui.hover" {
+    if method != "ui.hover" && !flag(params, "where") {
         POINTS_IN.set(None);
     }
     let mut result = match result {
@@ -530,6 +534,13 @@ async fn act(cx: &AsyncApp, method: &str, params: &Params, caller: Option<&Calle
             return Err(error);
         }
     };
+    if flag(params, "where") {
+        // A check's own click follows, and what it opens is the command's doing, as after `ui click`.
+        if !is_check_copy() {
+            ACTING.set(None);
+        }
+        return Ok(result.into());
+    }
     if params.get("changes").and_then(Value::as_bool) == Some(false) {
         return Ok(result.into());
     }
@@ -574,6 +585,9 @@ async fn run(cx: &AsyncApp, method: &str, params: &Params) -> Result<Map<String,
     let target = required(params, "target")?;
     let aim = into_view(cx, &Goal::Named { params, target }).await?;
     let title = aim.title.clone();
+    if flag(params, "where") {
+        return cx.update(|cx| place(&aim, cx));
+    }
     match method {
         "ui.click" => click(cx, &aim, MouseButton::Left, 1)?,
         "ui.dblclick" => click(cx, &aim, MouseButton::Left, 2)?,
@@ -681,6 +695,26 @@ struct Aim {
     node: NodeId,
     title: String,
     point: Point<Pixels>,
+}
+
+/// Where in its window an action would land, in points from the window's top left, and where that window is.
+fn place(aim: &Aim, cx: &mut App) -> Result<Map<String, Value>, String> {
+    let (title, bounds, scale) = aim
+        .handle
+        .update(cx, |_, window, _| (window.window_title(), window.bounds(), window.scale_factor()))
+        .map_err(|_| "The window closed.".to_owned())?;
+    let number = |value: Pixels| Value::from(f64::from(f32::from(value)));
+    Ok(Map::from_iter([
+        ("target".to_owned(), aim.title.clone().into()),
+        ("window".to_owned(), title.into()),
+        ("x".to_owned(), number(aim.point.x)),
+        ("y".to_owned(), number(aim.point.y)),
+        ("left".to_owned(), number(bounds.origin.x)),
+        ("top".to_owned(), number(bounds.origin.y)),
+        ("width".to_owned(), number(bounds.size.width)),
+        ("height".to_owned(), number(bounds.size.height)),
+        ("scale".to_owned(), f64::from(scale).into()),
+    ]))
 }
 
 /// Finds the target and a point on it, refusing one kept for the person or covered by another; `None` when its

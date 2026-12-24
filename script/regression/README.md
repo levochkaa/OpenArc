@@ -72,7 +72,10 @@ The convention for new steps:
 `script/regression/journeys/<journey id>.ui` plays the journey in OpenArc's own interface, one `openarc ui` command a
 line ([agent-access.md](../../docs/agent-access.md)). `script/ui_journeys.py` starts a background copy of the Debug
 build and plays every file in about half a minute; `--only <journey id>` plays one, and `--socket` with `--cli` plays
-them in a copy that already runs, on any system.
+them in a copy that already runs, on any system. `--pointer` (Mac, with cua-driver) sends the presses and drags as the
+system's own events into the copy's window in the background, about 3 minutes: it catches a page's window over a
+control, which an `openarc ui` click passes. The person's pointer does not move. A press right after `hover` stays the
+app's own, and a journey that needs `real-pointer` is still not covered by it: nothing hovers or comes to the front.
 
 ```
 openarc open {site}/red.html

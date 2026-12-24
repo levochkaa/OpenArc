@@ -51,6 +51,7 @@ platform:
 ./build.sh build && ./build.sh test                          # Swift unit tests of what the shell calls on the Mac
 script/gpui_shell.sh test                                    # the shell's Rust tests (logic; no view is drawn)
 script/ui_journeys.py                                        # the journeys written as `openarc ui` commands, 1 min
+script/ui_journeys.py --pointer                              # their presses as system events, in the background, 3 min
 script/smoke_test.sh .build/xcode/Build/Products/Debug/OpenArc.app            # engines, through pages and AX
 script/gpui_shell/parity.py prepare .build/xcode/Build/Products/Debug/OpenArc.app
 script/gpui_shell/parity.py run                              # background tier: AX presses, posted keys
