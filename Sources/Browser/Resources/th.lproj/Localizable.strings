@@ -210,8 +210,8 @@
 "browser.bookmarks.folder_field" = "โฟลเดอร์";
 "browser.bookmarks.open_new_tab" = "เปิดในแท็บใหม่";
 "browser.bookmarks.open_little_window" = "เปิดในหน้าต่างเล็ก";
-"browser.bookmarks.open_split_view" = "เปิดในหน้าต่างเล็ก";
-"browser.bookmarks.open_incognito" = "เปิดในมุมมองแยก";
+"browser.bookmarks.open_split_view" = "เปิดในมุมมองแยก";
+"browser.bookmarks.open_incognito" = "เปิดในหน้าต่างที่ไม่ระบุตัวตน";
 "browser.bookmarks.cut" = "ตัด";
 "browser.bookmarks.copy" = "คัดลอก";
 "browser.bookmarks.paste" = "วาง";
@@ -358,7 +358,7 @@
 "browser.menu.restore_last_closed_tab" = "เปิดแท็บที่ปิดล่าสุดอีกครั้ง";
 "browser.peek.close" = "ปิด Peek";
 "browser.peek.open_in_tab" = "เปิดเป็นแท็บ";
-"browser.peek.open_in_split_view" = "เปิดในหน้าต่างเล็ก";
+"browser.peek.open_in_split_view" = "เปิดในมุมมองแยก";
 "browser.settings.peek" = "เปิดลิงก์ที่กด Shift แล้วคลิกใน Peek";
 "browser.settings.little_arc" = "เปิดลิงก์จากแอปอื่นในหน้าต่างเล็ก";
 "browser.settings.little_arc.detail" = "“เปิดเป็นแท็บ” จะย้ายหน้ามายังหน้าต่างนี้";
@@ -457,7 +457,7 @@
 "browser.menu.go_to_space" = "ไปที่ “%@”";
 "browser.menu.go_to_last_sidebar_item" = "ไปที่รายการแถบด้านข้างสุดท้าย";
 "browser.split.divider" = "ตัวแบ่งมุมมองแยก";
-"browser.split.open_in_split_view" = "เปิดในหน้าต่างเล็ก";
+"browser.split.open_in_split_view" = "เปิดในมุมมองแยก";
 "browser.split.separate_tab" = "แยกแท็บออกจากมุมมองแยก";
 "browser.split.separate_all_tabs" = "แยกแท็บทั้งหมด";
 "browser.split.convert_to_vertical" = "แปลงเป็นมุมมองแยกแนวตั้ง";
