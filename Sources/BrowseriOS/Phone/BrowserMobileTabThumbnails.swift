@@ -4,7 +4,16 @@ import UIKit
 
 /// Last pictures of tabs for the switcher and the bar's tab stack. Memory holds
 /// the recent ones; Caches keeps JPEGs so the switcher has pictures after a relaunch.
+/// JPEGs of private tabs stay in memory.
 @MainActor final class BrowserMobileTabThumbnails {
+    // MARK: Private
+
+    /// A private tab's picture, which must not reach the disk.
+    private enum PrivatePicture {
+        case encoding(UIImage)
+        case encoded(Data)
+    }
+
     // MARK: Internal
 
     static let shared = BrowserMobileTabThumbnails()
@@ -16,6 +25,7 @@ import UIKit
 
     private let directory: URL?
     private var missing = Set<String>()
+    private var privatePictures = [String: PrivatePicture]()
     /// Writes and removals in the order they were asked for, so a picture
     /// still being written cannot outlive its tab.
     private let disk = DispatchQueue(label: "BrowserMobileTabThumbnails", qos: .utility)
@@ -25,12 +35,11 @@ import UIKit
             .urls(for: .cachesDirectory, in: .userDomainMask)
             .first?
             .appendingPathComponent("TabThumbnails", isDirectory: true),
+        cacheLimit: Int = 96 * 1024 * 1024,
     ) {
         self.directory = directory
-        cache.totalCostLimit = 96 * 1024 * 1024
+        cache.totalCostLimit = cacheLimit
     }
-
-    // MARK: Private
 
     private static func cost(_ image: UIImage) -> Int {
         Int(image.size.width * image.scale * image.size.height * image.scale * 4)
@@ -40,8 +49,8 @@ import UIKit
 
     func image(for tabID: String) -> UIImage? {
         if let image = cache.object(forKey: tabID as NSString) { return image }
-        guard !missing.contains(tabID), let url = fileURL(tabID),
-              let data = try? Data(contentsOf: url), let image = UIImage(data: data, scale: 3)
+        if case .encoding(let image) = privatePictures[tabID] { return image }
+        guard !missing.contains(tabID), let data = savedData(tabID), let image = UIImage(data: data, scale: 3)
         else {
             missing.insert(tabID)
             return nil
@@ -55,8 +64,10 @@ import UIKit
     func store(_ image: UIImage, for tabID: String, persist: Bool = true) {
         missing.remove(tabID)
         cache.setObject(image, forKey: tabID as NSString, cost: Self.cost(image))
+        privatePictures[tabID] = persist ? nil : .encoding(image)
         NotificationCenter.default.post(name: Self.didChange, object: self, userInfo: ["tabID": tabID])
-        guard persist, let directory, let url = fileURL(tabID) else { return }
+        if !persist { return encode(image, for: tabID) }
+        guard let directory, let url = fileURL(tabID) else { return }
         disk.async {
             guard let data = image.jpegData(compressionQuality: 0.7) else { return }
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -66,6 +77,7 @@ import UIKit
 
     func remove(_ tabID: String) {
         cache.removeObject(forKey: tabID as NSString)
+        privatePictures[tabID] = nil
         missing.insert(tabID)
         guard let url = fileURL(tabID) else { return }
         disk.async { try? FileManager.default.removeItem(at: url) }
@@ -97,6 +109,23 @@ import UIKit
             // The tab may have closed while WebKit drew the picture.
             guard let image, let tab = workspace?.tabs.first(where: { $0.id == tabID }) else { return }
             self?.store(image, for: tabID, persist: !tab.isPrivate)
+        }
+    }
+
+    private func savedData(_ tabID: String) -> Data? {
+        if case .encoded(let data) = privatePictures[tabID] { return data }
+        return fileURL(tabID).flatMap { try? Data(contentsOf: $0) }
+    }
+
+    private func encode(_ image: UIImage, for tabID: String) {
+        disk.async { [weak self] in
+            let data = image.jpegData(compressionQuality: 0.7)
+            Task { @MainActor [weak self] in
+                // The tab may have closed or drawn anew meanwhile.
+                guard let self, let data, case .encoding(let current) = privatePictures[tabID],
+                      current === image else { return }
+                privatePictures[tabID] = .encoded(data)
+            }
         }
     }
 

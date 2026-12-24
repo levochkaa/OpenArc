@@ -51,6 +51,22 @@ import UIKit
         #expect(f.thumbnails.image(for: "tab-0") == nil && f.thumbnails.image(for: "kept") != nil)
     }
 
+    @Test func aPrivatePictureStaysWhenTheCacheIsFullAndNeverReachesTheDisk() async throws {
+        let f = try TracesFixture()
+        defer { f.cleanup() }
+        let thumbnails = BrowserMobileTabThumbnails(directory: f.pictures, cacheLimit: 1)
+        for index in 0..<3 {
+            thumbnails.store(f.picture, for: "private-\(index)", persist: false)
+        }
+        #expect(thumbnails.image(for: "private-0") != nil)
+        await thumbnails.waitForDisk()
+        await Task.yield()
+        #expect((0..<3).allSatisfy { thumbnails.image(for: "private-\($0)") != nil })
+        #expect(f.pictureFiles.isEmpty)
+        thumbnails.remove("private-0")
+        #expect(thumbnails.image(for: "private-0") == nil)
+    }
+
     @Test func aTabsPictureGoesWhicheverWayTheTabLeaves() async throws {
         let f = try TracesFixture()
         defer { f.cleanup() }
@@ -103,7 +119,7 @@ import UIKit
     }
 
     private let icons: URL
-    private let pictures: URL
+    let pictures: URL
 
     var iconFiles: [String] { files(icons) }
     var pictureFiles: [String] { files(pictures) }
