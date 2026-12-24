@@ -99,8 +99,11 @@ function AndroidTicket({ apk, isPrimary }: { apk: NonNullable<ReturnType<typeof 
   return (
     <section className="download-ticket download-android" aria-label="Android">
       <div className="download-stub">
-        <h2>Android</h2>
-        <p>{`Version ${apk.version}${apk.isBeta ? ", beta" : ""}`}</p>
+        <div className="download-name">
+          <h2>Android</h2>
+          {apk.isBeta && <span className="download-beta">Beta</span>}
+        </div>
+        <p>{`Version ${apk.version}`}</p>
       </div>
       <div className="download-android-body">
         <div>

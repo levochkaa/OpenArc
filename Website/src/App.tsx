@@ -164,7 +164,7 @@ function App() {
               ”
             </span>
           </h1>
-          <p className="hero-byline">Free · Open source · Mac, Windows, Linux, iPhone, iPad and Android</p>
+          <p className="hero-byline">Free · Open source · Mac, Windows, Linux, iOS and Android (beta)</p>
           <div className="hero-actions" aria-label="Download actions">
             <a className="button" href={latestDownloadUrl}>
               {primary.label ? `Download for ${primary.label}` : "Choose a download"}

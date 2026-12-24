@@ -181,6 +181,23 @@
   height: auto;
 }
 
+.download-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* The same mark as a beta's on the release notes page. */
+.download-beta {
+  padding: 4px 8px;
+  border: 2px solid var(--blue);
+  border-radius: 8px;
+  font: 700 11px/1 var(--mono);
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--blue);
+}
+
 .download-android-body {
   display: grid;
   grid-template-columns: 253px minmax(0, 1fr);

@@ -567,7 +567,8 @@ describe("Android", () => {
     render(<DownloadPage />);
     const ticket = within(await screen.findByRole("region", { name: "Android" }));
     expect(sections()[0]).toBe("Android");
-    expect(ticket.getByText("Version 0.6.2, beta")).toBeInTheDocument();
+    expect(ticket.getByText("Beta")).toBeInTheDocument();
+    expect(ticket.getByText("Version 0.6.2")).toBeInTheDocument();
     expect(ticket.getByText("Needs Android 10 or newer")).toBeInTheDocument();
     expect(ticket.getByText(/allow your browser to install apps/)).toBeInTheDocument();
     expect(ticket.getByRole("link", { name: /arm64 APK\s*213 MB/ })).toHaveClass("is-primary");
