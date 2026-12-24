@@ -768,6 +768,15 @@ pub trait InteractiveElement: Sized {
     /// Retrieve the interactivity state associated with this element
     fn interactivity(&mut self) -> &mut Interactivity;
 
+    /// Keeps this element and everything in it for a person's own input. The person's pointer,
+    /// keyboard and assistive technology are not affected; an app that dispatches input for a
+    /// program asks [`Window::a11y_hits`], [`Window::a11y_node_place`] and
+    /// [`Window::a11y_focus_is_person_only`] and refuses.
+    fn person_only(mut self) -> Self {
+        self.interactivity().person_only = true;
+        self
+    }
+
     /// Assign this element to a group of elements that can be styled together
     fn group(mut self, group: impl Into<SharedString>) -> Self {
         self.interactivity().group = Some(group.into());
@@ -1949,6 +1958,7 @@ pub struct Interactivity {
         Vec<(accesskit::Action, crate::window::a11y::A11yActionListener)>,
     pub(crate) a11y_synthetic_children: Option<Box<dyn FnOnce(&mut crate::A11ySubtreeBuilder)>>,
     pub(crate) report_active_descendant_focus: bool,
+    pub(crate) person_only: bool,
     pub(crate) override_role: Option<accesskit::Role>,
     pub(crate) aria: AriaProperties,
 
@@ -2076,10 +2086,34 @@ impl Interactivity {
             },
         );
 
+        if self.person_only {
+            window
+                .a11y
+                .enter_person_only(global_id.map(|id| id.accesskit_node_id()));
+        }
+        if window.a11y.is_active()
+            && !self.click_listeners.is_empty()
+            && !global_id.is_some_and(|id| window.a11y.nodes.has_node(id.accesskit_node_id()))
+        {
+            window
+                .a11y
+                .note_unnamed_control(crate::window::A11yUnnamedControl {
+                    bounds,
+                    element_id: global_id.and_then(|id| id.last().map(|id| format!("{id:?}"))),
+                    #[cfg(any(feature = "inspector", debug_assertions))]
+                    source_location: self.source_location,
+                    #[cfg(not(any(feature = "inspector", debug_assertions)))]
+                    source_location: None,
+                });
+        }
+
         if let Some(focus_handle) = self.tracked_focus_handle.as_ref() {
             window.set_focus_handle(focus_handle, cx);
 
             if window.a11y.is_active() {
+                if focus_handle.is_focused(window) {
+                    window.a11y.note_focused();
+                }
                 if let Some(global_id) = global_id {
                     let node_id = global_id.accesskit_node_id();
                     window.a11y.set_focusable(node_id, focus_handle.id);
@@ -2104,7 +2138,8 @@ impl Interactivity {
                     .set_active_descendant(global_id.accesskit_node_id());
             }
         }
-        window.with_optional_element_state::<InteractiveElementState, _>(
+        let person_only = self.person_only;
+        let result = window.with_optional_element_state::<InteractiveElementState, _>(
             global_id,
             |element_state, window| {
                 let mut element_state =
@@ -2145,6 +2180,14 @@ impl Interactivity {
                             } else {
                                 None
                             };
+                            if window.a11y.is_active()
+                                && let Some(global_id) = global_id
+                                && let Some(hitbox) = hitbox.as_ref()
+                            {
+                                window
+                                    .a11y
+                                    .note_node_hitbox(global_id.accesskit_node_id(), hitbox.id);
+                            }
 
                             // Window prepaint checks whether the active tooltip is still hovered
                             // after this, so it needs the bounds from this frame rather than the
@@ -2169,7 +2212,11 @@ impl Interactivity {
                     )
                 })
             },
-        )
+        );
+        if person_only {
+            window.a11y.leave_person_only();
+        }
+        result
     }
 
     fn should_insert_hitbox(&self, style: &Style, window: &Window, cx: &App) -> bool {

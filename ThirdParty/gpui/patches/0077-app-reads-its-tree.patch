@@ -1,0 +1,471 @@
+An app's own agents and checks read and press its interface as a person sees it, on every platform, with no
+assistive technology connected. `Window::draw_a11y_tree` draws one frame with the accessibility tree and
+`last_a11y_tree_update` reads it (no longer for tests alone); frames drawn otherwise build no tree for it, so it
+costs nothing between calls. `a11y_node_place` says what part of a node its containers leave visible, `a11y_hits`
+which elements a click at a point reaches, front to back, and `a11y_unnamed_controls` what takes a click and has no
+node. `person_only` keeps an element and what is in it, deferred elements too, for a person's own input: the
+queries say so, and the app refuses the input it dispatches for a program.
+
+diff --git a/gpui/src/element.rs b/gpui/src/element.rs
+index 6f6f83307..4b50c77f8 100644
+--- a/gpui/src/element.rs
++++ b/gpui/src/element.rs
+@@ -459,6 +459,10 @@ impl<E: Element> Drawable<E> {
+                             });
+                             self.element.write_a11y_info(&mut node);
+                             pushed_a11y_node = window.a11y.push_node(node_id, node, bounds);
++                            if pushed_a11y_node {
++                                let visible = bounds.intersect(&window.content_mask().bounds);
++                                window.a11y.note_visible(node_id, visible);
++                            }
+                             #[cfg(debug_assertions)]
+                             if pushed_a11y_node {
+                                 let view = window
+diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
+index 0364581e5..421deb01a 100644
+--- a/gpui/src/elements/interactivity.rs
++++ b/gpui/src/elements/interactivity.rs
+@@ -768,6 +768,15 @@ pub trait InteractiveElement: Sized {
+     /// Retrieve the interactivity state associated with this element
+     fn interactivity(&mut self) -> &mut Interactivity;
+ 
++    /// Keeps this element and everything in it for a person's own input. The person's pointer,
++    /// keyboard and assistive technology are not affected; an app that dispatches input for a
++    /// program asks [`Window::a11y_hits`], [`Window::a11y_node_place`] and
++    /// [`Window::a11y_focus_is_person_only`] and refuses.
++    fn person_only(mut self) -> Self {
++        self.interactivity().person_only = true;
++        self
++    }
++
+     /// Assign this element to a group of elements that can be styled together
+     fn group(mut self, group: impl Into<SharedString>) -> Self {
+         self.interactivity().group = Some(group.into());
+@@ -1949,6 +1958,7 @@ pub struct Interactivity {
+         Vec<(accesskit::Action, crate::window::a11y::A11yActionListener)>,
+     pub(crate) a11y_synthetic_children: Option<Box<dyn FnOnce(&mut crate::A11ySubtreeBuilder)>>,
+     pub(crate) report_active_descendant_focus: bool,
++    pub(crate) person_only: bool,
+     pub(crate) override_role: Option<accesskit::Role>,
+     pub(crate) aria: AriaProperties,
+ 
+@@ -2076,10 +2086,34 @@ impl Interactivity {
+             },
+         );
+ 
++        if self.person_only {
++            window
++                .a11y
++                .enter_person_only(global_id.map(|id| id.accesskit_node_id()));
++        }
++        if window.a11y.is_active()
++            && !self.click_listeners.is_empty()
++            && !global_id.is_some_and(|id| window.a11y.nodes.has_node(id.accesskit_node_id()))
++        {
++            window
++                .a11y
++                .note_unnamed_control(crate::window::A11yUnnamedControl {
++                    bounds,
++                    element_id: global_id.and_then(|id| id.last().map(|id| format!("{id:?}"))),
++                    #[cfg(any(feature = "inspector", debug_assertions))]
++                    source_location: self.source_location,
++                    #[cfg(not(any(feature = "inspector", debug_assertions)))]
++                    source_location: None,
++                });
++        }
++
+         if let Some(focus_handle) = self.tracked_focus_handle.as_ref() {
+             window.set_focus_handle(focus_handle, cx);
+ 
+             if window.a11y.is_active() {
++                if focus_handle.is_focused(window) {
++                    window.a11y.note_focused();
++                }
+                 if let Some(global_id) = global_id {
+                     let node_id = global_id.accesskit_node_id();
+                     window.a11y.set_focusable(node_id, focus_handle.id);
+@@ -2104,7 +2138,8 @@ impl Interactivity {
+                     .set_active_descendant(global_id.accesskit_node_id());
+             }
+         }
+-        window.with_optional_element_state::<InteractiveElementState, _>(
++        let person_only = self.person_only;
++        let result = window.with_optional_element_state::<InteractiveElementState, _>(
+             global_id,
+             |element_state, window| {
+                 let mut element_state =
+@@ -2145,6 +2180,14 @@ impl Interactivity {
+                             } else {
+                                 None
+                             };
++                            if window.a11y.is_active()
++                                && let Some(global_id) = global_id
++                                && let Some(hitbox) = hitbox.as_ref()
++                            {
++                                window
++                                    .a11y
++                                    .note_node_hitbox(global_id.accesskit_node_id(), hitbox.id);
++                            }
+ 
+                             // Window prepaint checks whether the active tooltip is still hovered
+                             // after this, so it needs the bounds from this frame rather than the
+@@ -2169,7 +2212,11 @@ impl Interactivity {
+                     )
+                 })
+             },
+-        )
++        );
++        if person_only {
++            window.a11y.leave_person_only();
++        }
++        result
+     }
+ 
+     fn should_insert_hitbox(&self, style: &Style, window: &Window, cx: &App) -> bool {
+diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
+index 8fa73572a..301543296 100644
+--- a/gpui/src/gpui.rs
++++ b/gpui/src/gpui.rs
+@@ -328,7 +328,8 @@ pub use view::{AnyView, AnyWeakView, EmptyView, View};
+ #[cfg(debug_assertions)]
+ pub use window::DebugBelow;
+ pub use window::{
+-    A11ySubtreeBuilder, AnyWindowHandle, ArenaClearNeeded, DEFAULT_ADDITIONAL_WINDOW_SIZE,
++    A11yHit, A11yNodePlace, A11ySubtreeBuilder, A11yUnnamedControl, AnyWindowHandle, ArenaClearNeeded,
++    DEFAULT_ADDITIONAL_WINDOW_SIZE,
+     DEFAULT_WINDOW_SIZE, DismissEvent, DispatchEventResult, DispatchPhase, ElementId,
+     FallbackPromptRenderer, FocusOutEvent, Focusable, Hitbox, HitboxBehavior, ManagedView,
+     NativeView, PaintQuad, PendingInputStatus, PendingInputTimeoutStatus, Prompt, PromptHandle,
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 487c4e8a6..d7c2fdecc 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -85,7 +85,7 @@ mod replay;
+ mod style;
+ mod tab_stop;
+ 
+-pub use a11y::A11ySubtreeBuilder;
++pub use a11y::{A11yHit, A11yNodePlace, A11ySubtreeBuilder, A11yUnnamedControl};
+ use focus::AnyWindowFocusListener;
+ pub(crate) use focus::FocusGeneration;
+ pub use focus::{FocusOutEvent, Focusable};
+@@ -794,6 +794,8 @@ pub(crate) struct DeferredDraw {
+     rem_size: Pixels,
+     element: Option<AnyElement>,
+     absolute_offset: Point<Pixels>,
++    /// Whether the element was deferred inside a `person_only` one.
++    person_only: bool,
+     prepaint_range: Range<PrepaintStateIndex>,
+     paint_range: Range<PaintIndex>,
+     /// The entities the deferred element accessed while it was last drawn, in
+@@ -4707,6 +4709,11 @@ impl Window {
+                     if let Some(mut element) = element {
+                         let content_mask =
+                             window.next_frame.deferred_draws[deferred_draw_ix].content_mask;
++                        let person_only =
++                            window.next_frame.deferred_draws[deferred_draw_ix].person_only;
++                        if person_only {
++                            window.a11y.enter_person_only(None);
++                        }
+                         let ((), accessed_entities) = cx.detect_accessed_entities(|cx| {
+                             window.with_rendered_view(current_view, |window| {
+                                 window.with_rem_size(Some(rem_size), |window| {
+@@ -4721,6 +4728,9 @@ impl Window {
+                                 });
+                             });
+                         });
++                        if person_only {
++                            window.a11y.leave_person_only();
++                        }
+                         let deferred_draw = &mut window.next_frame.deferred_draws[deferred_draw_ix];
+                         deferred_draw.accessed_entities = accessed_entities;
+                         deferred_draw.element = Some(element);
+@@ -4859,6 +4869,7 @@ impl Window {
+                     priority: deferred_draw.priority,
+                     element: None,
+                     absolute_offset: deferred_draw.absolute_offset,
++                    person_only: deferred_draw.person_only,
+                     prepaint_range: deferred_draw.prepaint_range.clone(),
+                     paint_range: deferred_draw.paint_range.clone(),
+                     accessed_entities: deferred_draw.accessed_entities.clone(),
+@@ -5384,6 +5395,7 @@ impl Window {
+             priority,
+             element: Some(element),
+             absolute_offset,
++            person_only: self.a11y.in_person_only(),
+             prepaint_range: PrepaintStateIndex::default()..PrepaintStateIndex::default(),
+             paint_range: PaintIndex::default()..PaintIndex::default(),
+             accessed_entities: FxHashSet::default(),
+@@ -6399,6 +6411,9 @@ impl Window {
+             behavior,
+         };
+         self.next_frame.hitboxes.push(hitbox.clone());
++        if self.a11y.is_active() {
++            self.a11y.note_hitbox(id);
++        }
+         hitbox
+     }
+ 
+diff --git a/gpui/src/window/a11y.rs b/gpui/src/window/a11y.rs
+index 3763fd301..fa9c4a65d 100644
+--- a/gpui/src/window/a11y.rs
++++ b/gpui/src/window/a11y.rs
+@@ -104,7 +104,7 @@ pub(crate) mod debug;
+ 
+ #[cfg(debug_assertions)]
+ use crate::EntityId;
+-use crate::{App, Bounds, FocusId, Pixels, SharedString, Window};
++use crate::{App, Bounds, FocusId, HitboxId, Pixels, Point, SharedString, Window};
+ #[cfg(doc)]
+ use crate::{Drawable, Element, GlobalElementId, Interactivity, StatefulInteractiveElement, div};
+ use accesskit::{Action, NodeId, TreeUpdate};
+@@ -149,6 +149,15 @@ pub(crate) struct A11y {
+     /// At the end of the frame, we re-call [`Self::sync_active_flag`] to
+     /// determine whether we should actually send the finished [`TreeUpdate`].
+     active_this_frame: bool,
++    /// Set while the app itself draws a frame for its tree, see
++    /// [`Window::draw_a11y_tree`].
++    requested: bool,
++    /// How many [`InteractiveElement::person_only`] elements are open now.
++    ///
++    /// [`InteractiveElement::person_only`]: crate::InteractiveElement::person_only
++    person_only_depth: usize,
++    /// What programmatic input needs to know about the last tree's nodes.
++    input: A11yInput,
+     pub(crate) nodes: A11yNodeBuilder,
+     pub(crate) focus_ids: FxHashMap<NodeId, FocusId>,
+     transaction_depth: usize,
+@@ -196,6 +205,9 @@ impl A11y {
+             force_disabled,
+             active_flag,
+             active_this_frame: false,
++            requested: false,
++            person_only_depth: 0,
++            input: A11yInput::default(),
+             nodes: A11yNodeBuilder::new(),
+             focus_ids: FxHashMap::default(),
+             transaction_depth: 0,
+@@ -235,7 +247,8 @@ impl A11y {
+     /// See the docs for [`Self::active_flag`] and [`Self::active_this_frame`]
+     /// for more commentary.
+     pub(crate) fn sync_active_flag(&mut self) {
+-        self.active_this_frame = self.is_enabled() && self.active_flag.load(Ordering::SeqCst);
++        self.active_this_frame =
++            self.is_enabled() && (self.requested || self.active_flag.load(Ordering::SeqCst));
+     }
+ 
+     pub(crate) fn is_enabled(&self) -> bool {
+@@ -258,6 +271,9 @@ impl A11y {
+         // Only a new node can add bounds. A rejected duplicate must never
+         // overwrite the bounds of a node from before the transaction.
+         self.node_bounds.insert(id, bounds);
++        if self.person_only_depth > 0 {
++            self.input.person_only_nodes.insert(id);
++        }
+         true
+     }
+ 
+@@ -410,6 +426,7 @@ impl A11y {
+         self.focus_ids.clear();
+         self.node_bounds.clear();
+         self.action_listeners.clear();
++        self.input.clear();
+         self.nodes.begin_frame(self.window_title.as_ref());
+     }
+ 
+@@ -433,12 +450,194 @@ impl A11y {
+     }
+ }
+ 
+-#[cfg(any(test, feature = "test-support"))]
++/// What programmatic input needs to know about the nodes and hitboxes of the last tree.
++#[derive(Default)]
++struct A11yInput {
++    /// The part of each node its containers leave visible.
++    visible: FxHashMap<NodeId, Bounds<Pixels>>,
++    /// The hitbox of each node's own element.
++    node_hitboxes: FxHashMap<NodeId, HitboxId>,
++    /// The nearest node each hitbox is in.
++    hitbox_nodes: FxHashMap<HitboxId, NodeId>,
++    person_only_nodes: FxHashSet<NodeId>,
++    person_only_hitboxes: FxHashSet<HitboxId>,
++    person_only_focus: bool,
++    /// The focused element's node, or the nearest node around it.
++    focus_node: Option<NodeId>,
++    unnamed_controls: Vec<A11yUnnamedControl>,
++}
++
++impl A11yInput {
++    fn clear(&mut self) {
++        self.visible.clear();
++        self.node_hitboxes.clear();
++        self.hitbox_nodes.clear();
++        self.person_only_nodes.clear();
++        self.person_only_hitboxes.clear();
++        self.person_only_focus = false;
++        self.focus_node = None;
++        self.unnamed_controls.clear();
++    }
++}
++
++/// Where a node of the last accessibility tree is, see [`Window::a11y_node_place`].
++#[derive(Clone, Copy, Debug)]
++pub struct A11yNodePlace {
++    /// The element's bounds in the window.
++    pub bounds: Bounds<Pixels>,
++    /// The part its containers leave visible; empty when it is scrolled or clipped away.
++    pub visible: Bounds<Pixels>,
++    /// Whether the element takes the pointer itself.
++    pub takes_pointer: bool,
++    /// Whether the element is in an [`InteractiveElement::person_only`] one.
++    ///
++    /// [`InteractiveElement::person_only`]: crate::InteractiveElement::person_only
++    pub person_only: bool,
++}
++
++/// An element under a point, see [`Window::a11y_hits`].
++#[derive(Clone, Copy, Debug)]
++pub struct A11yHit {
++    /// The element's node, or the nearest node around an element without one.
++    pub node: NodeId,
++    /// Whether the node is the element's own.
++    pub own: bool,
++    /// Whether the element is in an [`InteractiveElement::person_only`] one.
++    ///
++    /// [`InteractiveElement::person_only`]: crate::InteractiveElement::person_only
++    pub person_only: bool,
++}
++
++/// An element that takes a click and has no accessibility node.
++#[derive(Clone, Debug)]
++pub struct A11yUnnamedControl {
++    /// The element's bounds in the window.
++    pub bounds: Bounds<Pixels>,
++    /// The element's id, if it has one.
++    pub element_id: Option<String>,
++    /// Where the element was made, in debug builds.
++    pub source_location: Option<&'static core::panic::Location<'static>>,
++}
++
++impl A11y {
++    pub(crate) fn note_visible(&mut self, id: NodeId, visible: Bounds<Pixels>) {
++        self.input.visible.insert(id, visible);
++    }
++
++    pub(crate) fn note_hitbox(&mut self, hitbox: HitboxId) {
++        let node = self.nodes.ids_stack.last().copied().unwrap_or(ROOT_NODE_ID);
++        self.input.hitbox_nodes.insert(hitbox, node);
++        if self.person_only_depth > 0 {
++            self.input.person_only_hitboxes.insert(hitbox);
++        }
++    }
++
++    pub(crate) fn note_node_hitbox(&mut self, node: NodeId, hitbox: HitboxId) {
++        self.input.node_hitboxes.insert(node, hitbox);
++    }
++
++    pub(crate) fn note_focused(&mut self) {
++        self.input.person_only_focus |= self.person_only_depth > 0;
++        self.input.focus_node = self.nodes.ids_stack.last().copied();
++    }
++
++    pub(crate) fn note_unnamed_control(&mut self, control: A11yUnnamedControl) {
++        self.input.unnamed_controls.push(control);
++    }
++
++    pub(crate) fn in_person_only(&self) -> bool {
++        self.person_only_depth > 0
++    }
++
++    pub(crate) fn enter_person_only(&mut self, node: Option<NodeId>) {
++        self.person_only_depth += 1;
++        if let Some(node) = node.filter(|_| self.active_this_frame) {
++            self.input.person_only_nodes.insert(node);
++        }
++    }
++
++    pub(crate) fn leave_person_only(&mut self) {
++        self.person_only_depth -= 1;
++    }
++}
++
+ impl Window {
+     /// Returns the last accessibility tree captured for this window.
+     pub fn last_a11y_tree_update(&self) -> Option<&TreeUpdate> {
+         self.a11y.debug.last_tree_update.as_ref()
+     }
++
++    /// Draws a frame with the accessibility tree, whether or not assistive technology is
++    /// connected, so the app can read the tree itself. [`Self::last_a11y_tree_update`] and the
++    /// other `a11y_` queries then describe the frame on screen, until the next one is drawn.
++    ///
++    /// Frames drawn otherwise build no tree for this, so it costs nothing between calls.
++    /// Returns false when no tree can be built: accessibility is off, or a draw is in progress.
++    pub fn draw_a11y_tree(&mut self, cx: &mut App) -> bool {
++        if !self.a11y.is_enabled() || super::draw_in_progress() {
++            return false;
++        }
++        self.a11y.requested = true;
++        self.refresh();
++        self.draw(cx).clear(cx);
++        self.a11y.requested = false;
++        true
++    }
++
++    /// Where a node of the last accessibility tree is.
++    pub fn a11y_node_place(&self, node: NodeId) -> Option<A11yNodePlace> {
++        let bounds = *self.a11y.node_bounds.get(&node)?;
++        let input = &self.a11y.input;
++        Some(A11yNodePlace {
++            bounds,
++            visible: input.visible.get(&node).copied().unwrap_or(bounds),
++            takes_pointer: input.node_hitboxes.contains_key(&node),
++            person_only: input.person_only_nodes.contains(&node),
++        })
++    }
++
++    /// The elements a click at `position` reaches, front to back. What another element covers is
++    /// not among them.
++    pub fn a11y_hits(&self, position: Point<Pixels>) -> Vec<A11yHit> {
++        let hit_test = self.rendered_frame.hit_test(position);
++        let input = &self.a11y.input;
++        hit_test
++            .ids
++            .iter()
++            .take(hit_test.hover_hitbox_count)
++            .map(|hitbox| {
++                let node = input
++                    .hitbox_nodes
++                    .get(hitbox)
++                    .copied()
++                    .unwrap_or(ROOT_NODE_ID);
++                A11yHit {
++                    node,
++                    own: input.node_hitboxes.get(&node) == Some(hitbox),
++                    person_only: input.person_only_hitboxes.contains(hitbox),
++                }
++            })
++            .collect()
++    }
++
++    /// Whether the keyboard is in an [`InteractiveElement::person_only`] element, as of the last
++    /// accessibility tree.
++    ///
++    /// [`InteractiveElement::person_only`]: crate::InteractiveElement::person_only
++    pub fn a11y_focus_is_person_only(&self) -> bool {
++        self.a11y.input.person_only_focus
++    }
++
++    /// The node of the element that has the keyboard, or the nearest node around one without its
++    /// own, as of the last accessibility tree.
++    pub fn a11y_focus_node(&self) -> Option<NodeId> {
++        self.a11y.input.focus_node
++    }
++
++    /// The elements of the last accessibility tree's frame that take a click and have no node.
++    pub fn a11y_unnamed_controls(&self) -> &[A11yUnnamedControl] {
++        &self.a11y.input.unnamed_controls
++    }
+ }
+ 
+ /// Builder API for synthetic children. See the docs for

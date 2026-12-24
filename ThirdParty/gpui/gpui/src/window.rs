@@ -85,7 +85,7 @@ mod replay;
 mod style;
 mod tab_stop;
 
-pub use a11y::A11ySubtreeBuilder;
+pub use a11y::{A11yHit, A11yNodePlace, A11ySubtreeBuilder, A11yUnnamedControl};
 use focus::AnyWindowFocusListener;
 pub(crate) use focus::FocusGeneration;
 pub use focus::{FocusOutEvent, Focusable};
@@ -794,6 +794,8 @@ pub(crate) struct DeferredDraw {
     rem_size: Pixels,
     element: Option<AnyElement>,
     absolute_offset: Point<Pixels>,
+    /// Whether the element was deferred inside a `person_only` one.
+    person_only: bool,
     prepaint_range: Range<PrepaintStateIndex>,
     paint_range: Range<PaintIndex>,
     /// The entities the deferred element accessed while it was last drawn, in
@@ -4707,6 +4709,11 @@ impl Window {
                     if let Some(mut element) = element {
                         let content_mask =
                             window.next_frame.deferred_draws[deferred_draw_ix].content_mask;
+                        let person_only =
+                            window.next_frame.deferred_draws[deferred_draw_ix].person_only;
+                        if person_only {
+                            window.a11y.enter_person_only(None);
+                        }
                         let ((), accessed_entities) = cx.detect_accessed_entities(|cx| {
                             window.with_rendered_view(current_view, |window| {
                                 window.with_rem_size(Some(rem_size), |window| {
@@ -4721,6 +4728,9 @@ impl Window {
                                 });
                             });
                         });
+                        if person_only {
+                            window.a11y.leave_person_only();
+                        }
                         let deferred_draw = &mut window.next_frame.deferred_draws[deferred_draw_ix];
                         deferred_draw.accessed_entities = accessed_entities;
                         deferred_draw.element = Some(element);
@@ -4859,6 +4869,7 @@ impl Window {
                     priority: deferred_draw.priority,
                     element: None,
                     absolute_offset: deferred_draw.absolute_offset,
+                    person_only: deferred_draw.person_only,
                     prepaint_range: deferred_draw.prepaint_range.clone(),
                     paint_range: deferred_draw.paint_range.clone(),
                     accessed_entities: deferred_draw.accessed_entities.clone(),
@@ -5384,6 +5395,7 @@ impl Window {
             priority,
             element: Some(element),
             absolute_offset,
+            person_only: self.a11y.in_person_only(),
             prepaint_range: PrepaintStateIndex::default()..PrepaintStateIndex::default(),
             paint_range: PaintIndex::default()..PaintIndex::default(),
             accessed_entities: FxHashSet::default(),
@@ -6399,6 +6411,9 @@ impl Window {
             behavior,
         };
         self.next_frame.hitboxes.push(hitbox.clone());
+        if self.a11y.is_active() {
+            self.a11y.note_hitbox(id);
+        }
         hitbox
     }
 

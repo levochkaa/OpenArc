@@ -459,6 +459,10 @@ impl<E: Element> Drawable<E> {
                             });
                             self.element.write_a11y_info(&mut node);
                             pushed_a11y_node = window.a11y.push_node(node_id, node, bounds);
+                            if pushed_a11y_node {
+                                let visible = bounds.intersect(&window.content_mask().bounds);
+                                window.a11y.note_visible(node_id, visible);
+                            }
                             #[cfg(debug_assertions)]
                             if pushed_a11y_node {
                                 let view = window
