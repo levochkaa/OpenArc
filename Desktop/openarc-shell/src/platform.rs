@@ -1120,6 +1120,35 @@ pub(crate) fn is_wayland() -> bool {
     *WAYLAND
 }
 
+/// The variables another copy of the browser must not inherit: a `WAYLAND_DISPLAY` that came to this X11 process
+/// after its launch ([`is_wayland`]) would start the copy on Wayland, on another display than this one's.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn stray_display_variables() -> &'static [&'static str] {
+    #[cfg(target_os = "linux")]
+    if !is_wayland() {
+        return &["WAYLAND_DISPLAY"];
+    }
+    &[]
+}
+
+/// A command that starts another copy of the browser, on this process's display.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn own_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    let mut command = std::process::Command::new(program);
+    for name in stray_display_variables() {
+        command.env_remove(name);
+    }
+    command
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn another_copy_starts_on_the_display_of_this_one() {
+    let command = own_command("openarc");
+    let removed: Vec<_> = command.get_envs().filter(|(_, value)| value.is_none()).map(|(name, _)| name).collect();
+    assert_eq!(removed.iter().any(|name| *name == "WAYLAND_DISPLAY"), !is_wayland());
+}
+
 /// X11 and Win32 child windows cover the shell. Composited pages can have
 /// overlays drawn in the same GPUI window.
 pub(crate) fn pages_cover_the_window() -> bool {

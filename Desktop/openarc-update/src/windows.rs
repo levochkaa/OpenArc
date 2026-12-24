@@ -126,7 +126,7 @@ pub fn launch_after_install(arguments: &[String]) -> bool {
 
 /// Starts the installer of `staged`, which waits for this process to end. With `relaunch` it starts the app again
 /// afterwards, with the switches it reads from `relaunch.txt` beside itself.
-pub fn install(staged: &Staged, relaunch: bool) -> Result<()> {
+pub fn install(staged: &Staged, relaunch: bool, _without: &[&str]) -> Result<()> {
     staged.verify()?;
     let directory = install_directory().context("this build was not installed by the installer")?;
     let relaunch_file = staged.path.with_file_name("relaunch.txt");

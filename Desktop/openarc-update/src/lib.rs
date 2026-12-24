@@ -67,7 +67,7 @@ mod other {
         false
     }
 
-    pub fn install(_staged: &super::Staged, _relaunch: bool) -> anyhow::Result<()> {
+    pub fn install(_staged: &super::Staged, _relaunch: bool, _without: &[&str]) -> anyhow::Result<()> {
         anyhow::bail!("this platform updates through Sparkle")
     }
 }

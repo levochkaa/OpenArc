@@ -386,7 +386,11 @@ fn start_relaunch(setting: Option<RelaunchSetting<'_>>) -> std::io::Result<()> {
     {
         let script =
             r#"pid=$1; target=$2; shift 2; while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done; exec "$target" "$@""#;
-        std::process::Command::new("/bin/sh").args(["-c", script, "sh", &pid]).arg(&target).args(&arguments).spawn()?;
+        crate::platform::own_command("/bin/sh")
+            .args(["-c", script, "sh", &pid])
+            .arg(&target)
+            .args(&arguments)
+            .spawn()?;
     }
     Ok(())
 }

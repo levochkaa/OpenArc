@@ -493,7 +493,7 @@ mod desktop {
         let State::Ready(staged) = &desktop.state else { return };
         // Headless, the supervisor's service starts the browser again; a launch from here would have no display.
         let relaunch = desktop.relaunch && !crate::headless::enabled();
-        if let Err(error) = openarc_update::install(staged, relaunch) {
+        if let Err(error) = openarc_update::install(staged, relaunch, crate::platform::stray_display_variables()) {
             log::error!("cannot install update {}: {error:#}", staged.build);
         }
     }

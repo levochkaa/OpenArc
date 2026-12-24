@@ -92,8 +92,8 @@ fn relaunch_arguments() -> Vec<String> {
 /// Puts the staged AppImage in place of the running one: a copy beside it, then a rename over it, so the image is
 /// whole at every moment and the running process keeps reading the old one, which stays open until it ends. With
 /// `relaunch`, the new image starts once this process has ended (a launch before would hand itself to this one),
-/// as the launch after an update ([`crate::RELAUNCH_SWITCH`]).
-pub fn install(staged: &Staged, relaunch: bool) -> Result<()> {
+/// as the launch after an update ([`crate::RELAUNCH_SWITCH`]), without the variables named in `without`.
+pub fn install(staged: &Staged, relaunch: bool, without: &[&str]) -> Result<()> {
     ensure!(staged.asset.kind == "appimage", "a {} update installs through the package manager", staged.asset.kind);
     let image = appimage().context("not running from an AppImage")?;
     staged.verify()?;
@@ -106,7 +106,7 @@ pub fn install(staged: &Staged, relaunch: bool) -> Result<()> {
     log::info!("installed update {} ({}) at {}", staged.version, staged.build, image.display());
     std::fs::remove_file(&staged.path).ok();
     if relaunch {
-        relaunch_after_exit(&image)?;
+        relaunch_after_exit(&image, without)?;
     }
     Ok(())
 }
@@ -125,7 +125,7 @@ fn replace(partial: &Path, image: &Path) -> Result<()> {
 
 /// A shell that waits for this process to end, then starts `image` with the relaunch's switches, in a session of its
 /// own so the quit does not take it along.
-fn relaunch_after_exit(image: &Path) -> Result<()> {
+fn relaunch_after_exit(image: &Path, without: &[&str]) -> Result<()> {
     use std::os::unix::process::CommandExt as _;
     let script = "while kill -0 \"$0\" 2>/dev/null; do sleep 0.2; done; exec \"$@\"";
     let mut command = std::process::Command::new("/bin/sh");
@@ -140,6 +140,9 @@ fn relaunch_after_exit(image: &Path) -> Result<()> {
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
+    for name in without {
+        command.env_remove(name);
+    }
     // SAFETY: setsid is async-signal-safe and touches only the child.
     unsafe {
         command.pre_exec(|| {

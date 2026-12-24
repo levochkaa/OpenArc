@@ -654,7 +654,7 @@ impl WebApp {
         #[cfg(not(target_os = "macos"))]
         {
             let app_data = crate::launch::data_directory();
-            let mut command = std::process::Command::new(&self.configuration.host_bundle_path);
+            let mut command = crate::platform::own_command(&self.configuration.host_bundle_path);
             command.arg(self.current_url());
             if let Some(browser_data) = app_data.parent().and_then(std::path::Path::parent) {
                 command.env("OPENARC_DATA_DIR", browser_data);

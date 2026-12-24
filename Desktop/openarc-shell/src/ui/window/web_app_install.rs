@@ -367,7 +367,7 @@ fn install_folder(
 /// Windows and Linux: opens the installed app as its launcher does, apart from this browser's process.
 #[cfg(not(target_os = "macos"))]
 fn open_installed(installed: &web_apps::WebAppConfiguration) -> std::io::Result<()> {
-    let mut command = std::process::Command::new(&installed.host_bundle_path);
+    let mut command = crate::platform::own_command(&installed.host_bundle_path);
     command.arg(openarc_native::web_app_launcher::bundle_argument(std::path::Path::new(&installed.bundle_path)));
     // A check's copy opens its app behind the person's windows too.
     if crate::launch::args().iter().any(|argument| argument == "--no-activate") {
