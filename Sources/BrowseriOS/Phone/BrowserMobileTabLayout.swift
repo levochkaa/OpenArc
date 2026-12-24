@@ -27,6 +27,11 @@ enum BrowserMobileTabLayout: String, CaseIterable {
     static let fullWidthKey = "BrowserMobileSettings.fullWidth"
     static let desktopKey = "BrowserMobileSettings.desktopUnfolded"
 
+    /// iPhone Duo's pages take the whole screen, under the status bar too.
+    static var isFullWidth: Bool {
+        isDuo && UserDefaults.standard.bool(forKey: fullWidthKey)
+    }
+
     private static let key = "BrowserMobileSettings.tabLayout"
 
     var title: String {

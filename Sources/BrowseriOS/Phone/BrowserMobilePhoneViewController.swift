@@ -401,9 +401,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         BrowserMobileTabLayout.current() == .grid
     }
 
-    private var fullWidth: Bool {
-        BrowserMobileTabLayout.isDuo && UserDefaults.standard.bool(forKey: BrowserMobileTabLayout.fullWidthKey)
-    }
+    private var fullWidth: Bool { BrowserMobileTabLayout.isFullWidth }
 
     private var pageSafeArea: UIEdgeInsets { fullWidth ? .zero : view.safeAreaInsets }
 

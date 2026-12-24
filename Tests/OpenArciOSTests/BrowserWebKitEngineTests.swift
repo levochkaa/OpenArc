@@ -405,6 +405,44 @@ import WebKit
         }
     }
 
+    /// A page that asks for the whole screen (Google's results) rests below
+    /// the status bar and ends above the browser's bar like any other.
+    @Test(arguments: ["cover", "tall"]) func aPageRestsBetweenTheStatusBarAndTheBar(path: String) async throws {
+        let fixture = try LocalBrowserHTTPFixture()
+        try await fixture.start()
+        defer { fixture.stop() }
+        let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
+        defer { engine.shutdown() }
+        let window = try UIWindow(windowScene: #require(BrowserMobileTestScene.windowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
+        engine.hostView.frame = window.bounds
+        window.addSubview(engine.hostView)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let recorder = MobileWebKitRecorder(engine: engine)
+        engine.setObscuredInsets(UIEdgeInsets(top: 62, left: 0, bottom: 34, right: 0))
+        try engine.createTab(id: "one", url: fixture.url(path: path))
+        engine.selectTab(id: "one")
+        let scrollView = try #require(engine.webView(for: "one")).scrollView
+        #expect(await eventually {
+            recorder.finished("one", title: path.capitalized) && scrollView.contentSize.height > 1000
+        })
+        let top = window.safeAreaInsets.top
+        #expect(top > 0)
+        #expect(await eventually { scrollView.contentOffset.y == -top })
+        #expect(scrollView.adjustedContentInset == UIEdgeInsets(top: top, left: 0, bottom: 34, right: 0))
+
+        // In the middle of the page the bar moves alone; at the end it takes the page along.
+        scrollView.contentOffset.y = 500
+        engine.setObscuredInsets(UIEdgeInsets(top: 62, left: 0, bottom: 76, right: 0))
+        #expect(scrollView.contentOffset.y == 500)
+        engine.setObscuredInsets(UIEdgeInsets(top: 62, left: 0, bottom: 34, right: 0))
+        let end = scrollView.contentSize.height - scrollView.bounds.height
+        scrollView.contentOffset.y = end + 34
+        engine.setObscuredInsets(UIEdgeInsets(top: 62, left: 0, bottom: 76, right: 0))
+        #expect(await eventually { abs(scrollView.contentOffset.y - end - 76) < 1 })
+    }
+
     /// Pulled down past its top for pull to refresh, and loaded again, a
     /// page keeps its pinned header's color in the bar above it, as Safari
     /// does, instead of falling back to its theme-color meanwhile.
@@ -916,6 +954,13 @@ private let fullscreenProbe = "String(!!document.fullscreenEnabled) + ' ' + Stri
 
 /// A black header over a white page whose theme-color is gray; `position`
 /// pins it to the top edge or lets it scroll.
+private func tallPageHTML(title: String, viewport: String) -> String {
+    """
+    <html><head><title>\(title)</title><meta name="viewport" content="\(viewport)"></head>
+    <body style="margin: 0"><div style="height: 3000px"></div></body></html>
+    """
+}
+
 private func headerPageHTML(title: String, position: String, color: String = "#000") -> String {
     """
     <html><head><title>\(title)</title><meta name="viewport" content="width=device-width">
@@ -1003,6 +1048,8 @@ private let mobileArticleHTML = """
                             headerPageHTML(title: "Translucent", position: "fixed", color: "rgba(0, 0, 0, 0.9)")
                         case "/faint":
                             headerPageHTML(title: "Faint", position: "fixed", color: "rgba(0, 0, 0, 0.4)")
+                        case "/cover": tallPageHTML(title: "Cover", viewport: "width=device-width, viewport-fit=cover")
+                        case "/tall": tallPageHTML(title: "Tall", viewport: "width=device-width")
                         case "/unpinned": headerPageHTML(title: "Unpinned", position: "absolute")
                         default: "<html><head><title>\(title)</title></head><body>\(title)<a id='next' href='/second'>Next</a></body></html>"
                         }

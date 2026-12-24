@@ -63,7 +63,7 @@ import WebKit
         private(set) lazy var webView: WKWebView = {
             // The tab's site version, so the page a new tab takes over is the one it would load.
             configuration.defaultWebpagePreferences.preferredContentMode = prefersDesktop ? .desktop : .mobile
-            let webView = WKWebView(frame: .zero, configuration: configuration)
+            let webView = BrowserPageWebView(frame: .zero, configuration: configuration)
             webView.customUserAgent = prefersDesktop ? BrowserWebKitEngine.desktopUserAgent : nil
             webView.allowsLinkPreview = false
             webView.load(URLRequest(url: url))
@@ -1105,7 +1105,10 @@ import WebKit
     }
 
     private func applyObscuredInsets(to webView: WKWebView) {
-        if #available(iOS 26,*) { webView.obscuredContentInsets = obscuredInsets }
+        if #available(iOS 26,*) {
+            webView.obscuredContentInsets = obscuredInsets
+            (webView as? BrowserPageWebView)?.coveredInsets = obscuredInsets
+        }
         else {
             let scroll = webView.scrollView
             scroll.contentInsetAdjustmentBehavior = .never
@@ -1368,15 +1371,12 @@ import WebKit
         if #available(iOS 26,*) { configuration.showsSystemScreenTimeBlockingView = true }
         BrowserWebKitContentRules.shared.apply(to: configuration.userContentController, urlString: nil)
         let webView = takeLinkPreview(for: record, configuration: configuration)
-            ?? WKWebView(frame: .zero, configuration: configuration)
+            ?? BrowserPageWebView(frame: .zero, configuration: configuration)
         #if DEBUG
             // Web Inspector reaches pages and their extensions' scripts in development builds.
             if #available(iOS 16.4,*) { webView.isInspectable = true }
         #endif
         if #available(iOS 16,*) { webView.isFindInteractionEnabled = false }
-        // The browser supplies both viewport and obscured insets, including
-        // the explicit zero side insets of the full-width Duo layout.
-        if BrowserMobileTabLayout.isDuo { webView.scrollView.contentInsetAdjustmentBehavior = .never }
         applyObscuredInsets(to: webView)
         if #available(iOS 15.4,*) {
             webView.configuration.preferences.isElementFullscreenEnabled = allowsElementFullscreen
