@@ -26,6 +26,7 @@ import com.levochkaa.openarc.ui.kit.Screen
 import com.levochkaa.openarc.ui.kit.SymbolWeight
 import com.levochkaa.openarc.ui.kit.TextStyle
 import com.levochkaa.openarc.ui.kit.WRAP
+import com.levochkaa.openarc.ui.kit.activity
 import com.levochkaa.openarc.ui.kit.asButton
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.isFoldable
@@ -42,6 +43,7 @@ import com.levochkaa.openarc.ui.spaces.ArchiveScreen
 import com.levochkaa.openarc.ui.spaces.DownloadsScreen
 import com.levochkaa.openarc.ui.shell.DownloadToasts
 import com.levochkaa.openarc.ui.system.DefaultBrowser
+import com.levochkaa.openarc.ui.system.Notifications
 import com.levochkaa.openarc.ui.system.PasswordManager
 import com.levochkaa.openarc.ui.system.Review
 
@@ -227,7 +229,7 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
                     "update", context.getString(R.string.oa_browser_updates_ready_title),
                     "$version · ${state ?: Formatter.formatShortFileSize(context, update.bytes)}",
                     symbol = "arrow.down.circle.fill", tile = palette.blue,
-                ) { updates.install.proceed() },
+                ) { Notifications.proceed(context.activity, updates.install) },
             )
         } else if (updates.isEnabled) {
             val title = if (isCheckingUpdates) R.string.oa_checking_for_updates else R.string.oa_check_for_updates

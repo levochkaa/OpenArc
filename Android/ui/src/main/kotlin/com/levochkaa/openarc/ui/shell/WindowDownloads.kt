@@ -22,8 +22,8 @@ import com.levochkaa.openarc.ui.kit.WRAP
 import com.levochkaa.openarc.ui.kit.animate
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.frame
-import com.levochkaa.openarc.ui.spaces.askForDownloadNotifications
 import com.levochkaa.openarc.ui.system.Clipboard
+import com.levochkaa.openarc.ui.system.Notifications
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -85,7 +85,7 @@ internal class WindowDownloads(private val window: BrowserWindow) {
                     ids = listOf(download.id) + ids
                     answer(true)
                     update()
-                    askForDownloadNotifications(activity)
+                    Notifications.askForDownloads(activity)
                 },
                 // Instead of the file: the transfer is dropped.
                 download.linkUrl?.let { url ->
@@ -127,7 +127,7 @@ internal class WindowDownloads(private val window: BrowserWindow) {
     }
 
     private fun open(download: Download) {
-        if (download.id == UpdateInstall.ID) return updates.proceed()
+        if (download.id == UpdateInstall.ID) return Notifications.proceed(activity, updates)
         ids = ids - download.id
         update()
         window.show(ShellScreen.Downloads)

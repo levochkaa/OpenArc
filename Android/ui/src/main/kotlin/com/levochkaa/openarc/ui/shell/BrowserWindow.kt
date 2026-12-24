@@ -64,8 +64,8 @@ import com.levochkaa.openarc.ui.spaces.AccountScreen
 import com.levochkaa.openarc.ui.spaces.ArchiveScreen
 import com.levochkaa.openarc.ui.spaces.DownloadsScreen
 import com.levochkaa.openarc.ui.spaces.SpacesScreen
-import com.levochkaa.openarc.ui.spaces.askForDownloadNotifications
 import com.levochkaa.openarc.ui.switcher.AppBackdrop
+import com.levochkaa.openarc.ui.system.Notifications
 import com.levochkaa.openarc.ui.system.PasswordManager
 import com.levochkaa.openarc.ui.tips.Tips
 import java.util.UUID
@@ -1008,8 +1008,7 @@ class BrowserWindow(
         if (isBusy || !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         services.updates.claimNews() ?: return
         val download = ToastAction(activity.getString(R.string.oa_browser_password_update)) {
-            services.updates.install.proceed()
-            askForDownloadNotifications(activity)
+            Notifications.proceed(activity, services.updates.install)
         }
         val text = activity.getString(R.string.oa_browser_updates_ready_title)
         show(ToastView(activity, text, "arrow.down.circle.fill", download, stay = 12_000))
