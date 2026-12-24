@@ -927,6 +927,11 @@ impl SiteControlsState {
         self.open.is_some()
     }
 
+    /// Whether the open popover is the one in this window.
+    fn shows(&self, popover: gpui::WindowId) -> bool {
+        self.open.as_ref().is_some_and(|open| open.handle.window_id() == popover)
+    }
+
     /// The popover's top left from its window's, in points.
     pub(crate) fn origin(&self) -> gpui::Point<Pixels> {
         self.open.as_ref().map_or(point(px(0.), px(0.)), |open| open.origin)
@@ -1006,15 +1011,17 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
             // A click elsewhere dismisses it, as a transient popover goes.
             let async_cx = cx.to_async();
             let dismissed = host.clone();
+            // Only this popover: one still going must not take along the next, opened right after it.
+            let shown = popup.window_handle().window_id();
             crate::platform::dismiss_on_outside_click(popup, move || {
                 async_cx
                     .spawn(async move |cx| {
                         dismissed
                             .update(cx, |this, cx| {
-                                if this.site_controls_state().is_open() {
+                                if this.site_controls_state().shows(shown) {
                                     this.site_controls_state().dismissed_outside.note();
+                                    this.close_site_panel(cx);
                                 }
-                                this.close_site_panel(cx);
                             })
                             .ok();
                     })
@@ -1027,13 +1034,13 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
                 crate::ui::transient::close_when_left(
                     popup,
                     cx,
-                    move |cx| open.update(cx, |this, _| this.site_controls_state().is_open()).unwrap_or(false),
+                    move |cx| open.update(cx, |this, _| this.site_controls_state().shows(shown)).unwrap_or(false),
                     move |cx| {
                         host.update(cx, |this, cx| {
-                            if this.site_controls_state().is_open() {
+                            if this.site_controls_state().shows(shown) {
                                 this.site_controls_state().dismissed_outside.note();
+                                this.close_site_panel(cx);
                             }
-                            this.close_site_panel(cx)
                         })
                         .ok();
                     },

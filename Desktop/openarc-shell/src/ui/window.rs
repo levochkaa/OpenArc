@@ -103,6 +103,10 @@ enum SuggestionOrigin {
     Launcher { show_known_addresses: bool },
 }
 
+/// How long after the shell gave a page the keyboard another page's word that it has it is not a click there.
+#[cfg(not(target_os = "macos"))]
+const PAGE_TAKES_KEYBOARD: std::time::Duration = std::time::Duration::from_millis(200);
+
 struct OpenDownloadsTray {
     view: Entity<downloads::DownloadsTray>,
     popup: Option<WindowHandle<downloads::DownloadsTray>>,
@@ -1029,6 +1033,10 @@ pub struct BrowserWindow {
     keyboard_tab: Option<String>,
     /// A field lost the keyboard to another window: the page takes it when this one is active again.
     page_awaits_keyboard: bool,
+    /// Windows and Linux: the page the shell gave the keyboard last, and when. Chrome says around then that the page
+    /// left has it too.
+    #[cfg(not(target_os = "macos"))]
+    page_taking_keyboard: Option<(PageId, std::time::Instant)>,
     save_task: Option<Task<()>>,
     /// This window’s events for the shared session log. Private windows record nothing.
     journal: issue::Journal,
@@ -1272,6 +1280,8 @@ impl BrowserWindow {
             focus_handle: cx.focus_handle(),
             keyboard_tab: None,
             page_awaits_keyboard: false,
+            #[cfg(not(target_os = "macos"))]
+            page_taking_keyboard: None,
             save_task: None,
             journal: issue::Journal::new(opening.incognito),
             save_watch: Default::default(),
@@ -2309,6 +2319,11 @@ impl BrowserWindow {
         if self.focus_history(window, cx) || self.focus_shown_note(window, cx) || self.focus_shown_easel(window, cx) {
             return;
         }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let page = self.session.shown_tab().and_then(|tab| self.pages.get(tab.id())).map(|live| live.page);
+            self.page_taking_keyboard = page.map(|page| (page, std::time::Instant::now()));
+        }
         // A crashed page's view has no renderer to take keys: the window keeps them.
         let focus = self
             .session
@@ -2731,6 +2746,13 @@ impl BrowserWindow {
                 // A click in a tab's page closes an extension's popup, as a click anywhere else in the window does.
                 if tab.is_some() {
                     self.close_extension_popup(cx);
+                }
+                #[cfg(not(target_os = "macos"))]
+                if self
+                    .page_taking_keyboard
+                    .is_some_and(|(taking, since)| taking != page && since.elapsed() < PAGE_TAKES_KEYBOARD)
+                {
+                    return;
                 }
                 // A click in a pane's page focuses that pane.
                 if let Some(tab) = tab
