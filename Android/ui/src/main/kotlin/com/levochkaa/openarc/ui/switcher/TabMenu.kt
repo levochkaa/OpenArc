@@ -29,7 +29,7 @@ internal object TabMenu {
         })
         if (isWeb && !tab.isPrivate && spaceId != null) {
             val pinned = workspace.pinnedPageId(tab.url, spaceId)
-            add(MenuItem(context.getString(if (pinned == null) R.string.oa_pin_to_space else R.string.oa_unpin_from_space), "desktopcomputer") {
+            add(MenuItem(context.getString(if (pinned == null) R.string.oa_pin_to_space_2 else R.string.oa_unpin_from_space), "desktopcomputer") {
                 if (pinned == null) workspace.pinTab(tab.id, PinTarget.Pinned(spaceId)) else workspace.removePage(pinned)
             })
         }
