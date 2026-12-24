@@ -8,7 +8,7 @@ use std::os::unix::{
     net::{UnixListener, UnixStream},
 };
 use std::{
-    io::{BufRead as _, BufReader, ErrorKind, Write as _},
+    io::{BufRead as _, BufReader, Write as _},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -77,20 +77,27 @@ impl Server {
         let bound = UnixListener::bind(path);
         openarc_native::agent::umask(mask);
         let listener = bound.map_err(|error| Refusal::Failed(error.to_string()))?;
+        Self::serve(listener, path, requests)
+    }
+
+    /// Answers the clients of a socket bound to `path`.
+    fn serve(listener: UnixListener, path: &Path, requests: async_channel::Sender<Incoming>) -> Result<Self, Refusal> {
         let inode = inode_of(path);
-        listener.set_nonblocking(true).map_err(|error| Refusal::Failed(error.to_string()))?;
         let stopped = Arc::new(AtomicBool::new(false));
         let clients = Arc::new(Mutex::new(Vec::new()));
         let (stop, list) = (stopped.clone(), clients.clone());
         std::thread::Builder::new()
             .name("openarc-agent-socket".into())
             .spawn(move || {
-                while !stop.load(Ordering::Relaxed) {
-                    match listener.accept() {
+                // Blocks until a client comes, so a command waits for nothing and an idle app never wakes for this;
+                // `stop` connects to wake it.
+                loop {
+                    let next = listener.accept();
+                    if stop.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    match next {
                         Ok((stream, _)) => accept(stream, &requests, &list),
-                        Err(error) if error.kind() == ErrorKind::WouldBlock => {
-                            std::thread::sleep(Duration::from_millis(50));
-                        }
                         Err(_) => std::thread::sleep(Duration::from_millis(200)),
                     }
                 }
@@ -106,7 +113,11 @@ impl Server {
 
     /// Closes the socket and every client's connection.
     pub(crate) fn stop(&self) {
-        self.stopped.store(true, Ordering::Relaxed);
+        if self.stopped.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        // Wakes the thread waiting for clients, which then ends.
+        drop(UnixStream::connect(&self.path));
         if self.inode.is_some() && inode_of(&self.path) == self.inode {
             let _ = std::fs::remove_file(&self.path);
         }
@@ -163,5 +174,31 @@ fn accept(stream: UnixStream, requests: &async_channel::Sender<Incoming>, client
     });
     if spawned.is_err() {
         log::error!("cannot serve an agent connection");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Server, UnixListener, UnixStream};
+    use std::io::{BufRead as _, BufReader, Write as _};
+
+    #[test]
+    fn answers_at_once_and_stops_waiting_when_closed() {
+        let path = std::env::temp_dir().join(format!("openarc-agent-test-{}.sock", std::process::id()));
+        let (sender, requests) = async_channel::unbounded();
+        // Not `start`: its umask is the whole process's, other tests' files included.
+        let server = Server::serve(UnixListener::bind(&path).unwrap(), &path, sender).unwrap_or_else(|_| panic!());
+        let mut client = UnixStream::connect(&path).unwrap();
+        client.write_all(b"hello\n").unwrap();
+        let incoming = requests.recv_blocking().unwrap();
+        assert_eq!(incoming.line, "hello");
+        incoming.reply.send("hi".into()).unwrap();
+        let mut answer = String::new();
+        BufReader::new(client).read_line(&mut answer).unwrap();
+        assert_eq!(answer, "hi\n");
+        server.stop();
+        // The threads hold the channel's senders, so it closes once they ended.
+        assert!(requests.recv_blocking().is_err());
+        assert!(!path.exists());
     }
 }
