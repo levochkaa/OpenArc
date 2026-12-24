@@ -22,6 +22,7 @@ import com.levochkaa.openarc.ui.kit.animate
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.frame
 import com.levochkaa.openarc.ui.spaces.askForDownloadNotifications
+import com.levochkaa.openarc.ui.system.Clipboard
 import kotlinx.coroutines.launch
 
 /** Has the window of [lifecycle] ask from its start to its end; the one that came to the front last goes first. */
@@ -60,14 +61,21 @@ internal class WindowDownloads(private val window: BrowserWindow) {
                 download.host?.let { activity.getString(R.string.oa_downloads_confirm_source, it) },
                 activity.getString(R.string.oa_this_file_comes_over_an_unencrypted_connection).takeIf { download.isUnencrypted },
             ).joinToString("\n").ifEmpty { null },
-            actions = listOf(
-                AlertAction(activity.getString(R.string.oa_cancel), AlertAction.Role.CANCEL) { answer(false) },
+            actions = listOfNotNull(
                 AlertAction(activity.getString(R.string.oa_downloads_confirm_download), AlertAction.Role.PREFERRED) {
                     ids = listOf(download.id) + ids
                     answer(true)
                     update()
                     askForDownloadNotifications(activity)
                 },
+                // Instead of the file: the transfer is dropped.
+                download.linkUrl?.let { url ->
+                    AlertAction(activity.getString(R.string.oa_copy_link)) {
+                        answer(false)
+                        Clipboard.copyLink(activity, url, window)
+                    }
+                },
+                AlertAction(activity.getString(R.string.oa_cancel), AlertAction.Role.CANCEL) { answer(false) },
             ),
         ).show()
     }

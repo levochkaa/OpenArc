@@ -17,6 +17,8 @@ data class Download(
     val uri: Uri? = null,
     /** From a private page: the file stays, but nothing about it is written down or shown outside the app. */
     val isPrivate: Boolean = false,
+    /** The page made the file itself, so [sourceUrl] is the page's. */
+    val isGenerated: Boolean = false,
 ) {
     enum class Status { DOWNLOADING, PAUSED, SAVING, COMPLETED, CANCELLED, FAILED }
 
@@ -27,6 +29,9 @@ data class Download(
         get() = totalBytes?.takeIf { it > 0 }?.let { (receivedBytes.toFloat() / it).coerceIn(0f, 1f) }
 
     val host: String? get() = sourceUrl?.let { Uri.parse(it).host }
+
+    /** The file's own address, for Copy Link. */
+    val linkUrl: String? get() = sourceUrl?.takeIf { !isGenerated && Uri.parse(it).scheme?.lowercase() in setOf("http", "https") }
 
     /** Anyone on the way can read the file and put another in its place. */
     val isUnencrypted: Boolean get() = sourceUrl?.startsWith("http:", ignoreCase = true) == true && host !in setOf("localhost", "127.0.0.1", "[::1]")
@@ -48,4 +53,11 @@ internal fun mimeType(fileName: String, declared: String?): String {
 
 /** A finished file as the list on disk keeps it. */
 @Serializable
-internal data class DownloadRecord(val id: String, val fileName: String, val sourceUrl: String?, val bytes: Long, val uri: String)
+internal data class DownloadRecord(
+    val id: String,
+    val fileName: String,
+    val sourceUrl: String?,
+    val bytes: Long,
+    val uri: String,
+    val isGenerated: Boolean = false,
+)

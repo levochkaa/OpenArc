@@ -66,8 +66,11 @@ internal class WebViewDownloads(
     override fun start(url: String, referrer: String?, suggestedName: String?, isPrivate: Boolean) {
         val id = UUID.randomUUID().toString()
         // A data address is the file itself: too long to keep.
-        val shownUrl = if (url.startsWith("data:")) referrer.orEmpty() else url
-        val download = EngineDownload(id, shownUrl, suggestedName.orEmpty(), null, 0, null, Status.ASKING, null, isPrivate = isPrivate)
+        val isGenerated = url.startsWith("data:")
+        val shownUrl = if (isGenerated) referrer.orEmpty() else url
+        val download = EngineDownload(
+            id, shownUrl, suggestedName.orEmpty(), null, 0, null, Status.ASKING, null, isPrivate = isPrivate, isGenerated = isGenerated,
+        )
         val transfer = Transfer(url, referrer, suggestedName, isPrivate, download)
         transfers[id] = transfer
         threads.execute { run(transfer) }

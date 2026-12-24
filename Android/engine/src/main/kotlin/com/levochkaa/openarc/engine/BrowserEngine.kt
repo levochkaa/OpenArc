@@ -132,6 +132,8 @@ data class EngineDownload(
     val isPrivate: Boolean = false,
     /** It stands still because the disk is full. */
     val isOutOfSpace: Boolean = false,
+    /** The page made the file itself, so [url] is the page's. */
+    val isGenerated: Boolean = false,
 ) {
     enum class Status { ASKING, RUNNING, PAUSED, COMPLETED, CANCELLED, FAILED }
 }

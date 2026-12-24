@@ -272,6 +272,28 @@ class DownloadsTest {
         assertEquals("old.pdf", entry.fileName)
         assertEquals(Status.COMPLETED, entry.status)
         assertFalse(entry.isPrivate)
+        assertEquals("https://example.com/old.pdf", entry.linkUrl)
+    }
+
+    @Test
+    fun `a file has its link and one the page made has none, also after a restart`() {
+        val answers = mutableListOf<Boolean>()
+        for (isGenerated in listOf(false, true)) {
+            val file = File(context.cacheDir, "made$isGenerated").apply { writeText("content") }
+            val asking = EngineDownload(
+                "made$isGenerated", "https://example.com/page", "a.txt", null, 0, 7, EngineDownload.Status.ASKING, file.path,
+                isGenerated = isGenerated,
+            )
+            engine.listener?.onAsk(asking) { answers += it }
+            engine.listener?.onChanged(asking.copy(status = EngineDownload.Status.COMPLETED, receivedBytes = 7))
+        }
+        assertEquals(listOf(true, true), answers)
+        val links = listOf(null, "https://example.com/page")
+        assertEquals(links, downloads.entries.value.map { it.linkUrl })
+        assertEquals("example.com", entry.host)
+        downloads = launch()
+        assertEquals(links, downloads.entries.value.map { it.linkUrl })
+        assertNull(Download("1", "f", "about:blank", Status.DOWNLOADING).linkUrl)
     }
 
     @Test

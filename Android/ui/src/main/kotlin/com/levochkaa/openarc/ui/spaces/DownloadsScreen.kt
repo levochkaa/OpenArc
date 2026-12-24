@@ -47,6 +47,7 @@ import com.levochkaa.openarc.ui.kit.symbolButton
 import com.levochkaa.openarc.ui.kit.text
 import com.levochkaa.openarc.ui.kit.themed
 import com.levochkaa.openarc.ui.kit.tintOf
+import com.levochkaa.openarc.ui.system.Clipboard
 import kotlinx.coroutines.launch
 
 /** Transfers and finished files, newest first. The files are in the phone's Downloads folder; a tap opens one. */
@@ -138,17 +139,27 @@ class DownloadsScreen(context: Context, private val shell: Shell) : ListScreen(c
 
     private fun showMenu(id: String, anchor: View) {
         val entry = entry(id) ?: return
-        if (!downloads.canRemove(id)) return
-        val file = if (entry.status != Status.COMPLETED) emptyList() else listOf(
-            MenuItem(context.getString(R.string.oa_open), "arrow.up.right") { open(id) },
-            MenuItem(context.getString(R.string.oa_share), "square.and.arrow.up") { share(entry) },
-        )
-        val remove = MenuItem(context.getString(R.string.oa_browser_downloads_remove_from_list), "minus.circle") {
-            scope.launch { downloads.remove(id, deletingFile = false) }
+        val isCompleted = entry.status == Status.COMPLETED
+        val items = buildList {
+            if (isCompleted) {
+                add(MenuItem(context.getString(R.string.oa_open), "arrow.up.right") { open(id) })
+                add(MenuItem(context.getString(R.string.oa_share), "square.and.arrow.up") { share(entry) })
+            }
+            entry.linkUrl?.let { url ->
+                add(MenuItem(context.getString(R.string.oa_copy_link), "link") { Clipboard.copyLink(context, url, shell) })
+            }
+            if (downloads.canRemove(id)) {
+                add(MenuItem(context.getString(R.string.oa_browser_downloads_remove_from_list), "minus.circle") {
+                    scope.launch { downloads.remove(id, deletingFile = false) }
+                })
+            }
+            if (isCompleted) {
+                add(MenuItem(context.getString(R.string.oa_delete), "trash", isDestructive = true) { askToDelete(id) })
+            }
         }
-        val delete = MenuItem(context.getString(R.string.oa_delete), "trash", isDestructive = true) { askToDelete(id) }
+        if (items.isEmpty()) return
         Haptics.medium(anchor)
-        Menus.show(anchor, file + remove + if (entry.status == Status.COMPLETED) listOf(delete) else emptyList())
+        Menus.show(anchor, items)
     }
 
     private fun open(id: String) {

@@ -44,6 +44,12 @@ class ChromiumDownloads internal constructor(private val engine: ChromiumEngine)
 
     private val DownloadInfo.isPrivate get() = otrProfileId != null
 
+    /** The page made the file itself. */
+    private val DownloadInfo.isGenerated get() = url.scheme == "blob" || url.scheme == "data"
+
+    /** The page of a generated file; a blob's address holds its site when the page sends no referrer. */
+    private val DownloadInfo.pageUrl get() = referrer?.spec?.ifEmpty { null } ?: url.spec.removePrefix("blob:")
+
     init {
         engine.whenStarted { profile ->
             // The service sets a delegate of its own when it is made.
@@ -142,7 +148,7 @@ class ChromiumDownloads internal constructor(private val engine: ChromiumEngine)
 
     private fun DownloadInfo.download(id: String, status: EngineDownload.Status) = EngineDownload(
         id = id,
-        url = url.spec,
+        url = if (isGenerated) pageUrl else url.spec,
         fileName = fileName.orEmpty(),
         mimeType = mimeType?.ifEmpty { null },
         receivedBytes = bytesReceived,
@@ -151,6 +157,7 @@ class ChromiumDownloads internal constructor(private val engine: ChromiumEngine)
         path = filePath,
         isPrivate = isPrivate,
         isOutOfSpace = state() == DownloadState.INTERRUPTED && failState == FailState.FILE_NO_SPACE,
+        isGenerated = isGenerated,
     )
 
     private inner class Observer : DownloadManagerService.DownloadObserver {

@@ -123,6 +123,7 @@ class Downloads(
         status = Status.DOWNLOADING,
         totalBytes = download.totalBytes,
         isPrivate = download.isPrivate,
+        isGenerated = download.isGenerated,
     )
 
     /**
@@ -298,7 +299,9 @@ class Downloads(
         isLoaded = true
         listProblem = null
         shown.value += records.map {
-            Download(it.id, it.fileName, it.sourceUrl, Status.COMPLETED, it.bytes, it.bytes, uri = Uri.parse(it.uri))
+            Download(
+                it.id, it.fileName, it.sourceUrl, Status.COMPLETED, it.bytes, it.bytes, uri = Uri.parse(it.uri), isGenerated = it.isGenerated,
+            )
         }
         refresh()
         // A file finished while the list was still read.
@@ -317,7 +320,9 @@ class Downloads(
     private suspend fun write(message: Int) {
         if (!isLoaded) return
         val records = shown.value.filter { !it.isPrivate }.mapNotNull { entry ->
-            entry.uri?.let { DownloadRecord(entry.id, entry.fileName, entry.sourceUrl, entry.receivedBytes, it.toString()) }
+            entry.uri?.let {
+                DownloadRecord(entry.id, entry.fileName, entry.sourceUrl, entry.receivedBytes, it.toString(), entry.isGenerated)
+            }
         }
         val isWritten = withContext(disk) {
             try {
