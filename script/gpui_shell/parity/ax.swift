@@ -594,9 +594,11 @@ case "fillfield":
         FileHandle.standardError.write("no alert field\n".data(using: .utf8)!)
         exit(1)
     }
-    exit(AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, arguments[3] as CFString) == .success
-        ? 0
-        : 1)
+    exit(
+        AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, arguments[3] as CFString) == .success
+            ? 0
+            : 1,
+    )
 case "focus":
     // Puts the keyboard in the element with this identifier, as a click in a text field does: a window in the
     // background gives none of its fields the keyboard on its own.
