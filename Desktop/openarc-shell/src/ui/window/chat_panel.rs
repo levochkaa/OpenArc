@@ -480,9 +480,11 @@ impl BrowserWindow {
                             && distance > width + inset + super::HOVER_SIDEBAR_SAFE_ZONE
                         {
                             view.update(cx, |this, cx| {
-                                // A drag of the preview's edge may run ahead of the frame that widens it.
+                                // A drag of the preview's edge may run ahead of the frame that widens it. A
+                                // check's preview stays wherever the person's pointer is.
                                 if this.chat_panel.presentation == Presentation::Preview
                                     && this.chat_panel.resize.is_none()
+                                    && !this.chat_panel.held_for_check
                                 {
                                     this.dismiss_chat(cx);
                                 }
