@@ -101,6 +101,9 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
     private val pause = AccountButton(context, R.string.oa_pause_sync) { account.pauseSync() }
     private val resume = AccountButton(context, R.string.oa_resume_sync, AccountButton.Look.PROMINENT) { account.resumeSync() }
     private val retry = AccountButton(context, R.string.oa_retry_sync) { account.retrySync() }
+
+    /** The way back in after the server refused this device: signed out, the screen lists the ways to sign in. */
+    private val signInAgain = AccountButton(context, R.string.oa_sign_in, AccountButton.Look.PROMINENT) { account.signOut() }
     private val signOut = AccountButton(context, R.string.oa_sign_out) { account.signOut() }
     private val delete = AccountButton(context, R.string.oa_delete_account, AccountButton.Look.DESTRUCTIVE) { askToDelete() }
 
@@ -131,7 +134,7 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
                 topMargin = dp(10)
                 gravity = Gravity.CENTER_HORIZONTAL
             })
-            for (part in listOf(cancelSignIn, consent, enable, pause, resume, retry, signOut, delete)) add(part)
+            for (part in listOf(cancelSignIn, consent, enable, pause, resume, retry, signInAgain, signOut, delete)) add(part)
             if (hasServerField) {
                 add(server, 32)
                 add(saveServer)
@@ -204,7 +207,8 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
             val time = DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
             lastSync.text = context.getString(R.string.oa_browser_sync_account_last_synced, time)
         }
-        error.show(state.error != null)
+        // The status says it already.
+        error.show(state.error != null && state.error != status.text.toString())
         error.text = state.error
 
         val isFree = !state.isSigningIn
@@ -234,6 +238,7 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
         pause.showFor(SyncState.ON)
         resume.showFor(SyncState.PAUSED)
         retry.show(state.isSignedIn && state.sync == SyncState.ON && state.error != null, canAct)
+        signInAgain.showFor(SyncState.SIGN_IN_AGAIN)
         signOut.show(state.isSignedIn, canAct)
         delete.show(state.isSignedIn, canAct)
         server.show(hasServerField && !state.isSignedIn, isFree)
