@@ -130,6 +130,8 @@ data class EngineDownload(
     val path: String?,
     val error: String? = null,
     val isPrivate: Boolean = false,
+    /** It stands still because the disk is full. */
+    val isOutOfSpace: Boolean = false,
 ) {
     enum class Status { ASKING, RUNNING, PAUSED, COMPLETED, CANCELLED, FAILED }
 }

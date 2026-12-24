@@ -17,6 +17,7 @@ import org.chromium.chrome.browser.profiles.ProfileKey
 import org.chromium.components.download.DownloadCollectionBridge
 import org.chromium.components.download.DownloadState
 import org.chromium.components.offline_items_collection.ContentId
+import org.chromium.components.offline_items_collection.FailState
 import org.chromium.components.offline_items_collection.OfflineItem
 import org.chromium.components.offline_items_collection.UpdateDelta
 import org.chromium.url.GURL
@@ -148,6 +149,7 @@ class ChromiumDownloads internal constructor(private val engine: ChromiumEngine)
         status = status,
         path = filePath,
         isPrivate = isPrivate,
+        isOutOfSpace = state() == DownloadState.INTERRUPTED && failState == FailState.FILE_NO_SPACE,
     )
 
     private inner class Observer : DownloadManagerService.DownloadObserver {

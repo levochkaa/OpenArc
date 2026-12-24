@@ -123,10 +123,11 @@ class DownloadService : Service() {
             }
         }
 
-        /** The amount of a transfer, after "Paused" for one that stands still. */
+        /** The amount of a transfer, after "Paused" for one that stands still, or why it does. */
         fun progress(context: Context, download: Download): String {
             val amount = amount(context, download)
-            return if (download.status == Download.Status.PAUSED) "${context.getString(R.string.oa_paused)} · $amount" else amount
+            if (download.status != Download.Status.PAUSED) return amount
+            return download.error ?: "${context.getString(R.string.oa_paused)} · $amount"
         }
 
         /** "1.3 MB of 3 MB", or the bytes alone while the size is unknown. */

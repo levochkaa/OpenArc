@@ -119,6 +119,24 @@ class DownloadsTest {
     }
 
     @Test
+    fun `a transfer the full disk stopped says so and can go on`() {
+        downloads.start("https://example.com/report.pdf")
+        engine.change { it.copy(status = EngineDownload.Status.PAUSED, isOutOfSpace = true) }
+        assertEquals(Status.PAUSED, entry.status)
+        assertEquals(context.getString(R.string.oa_there_is_not_enough_free_space_on_this_device), DownloadService.progress(context, entry))
+        downloads.resume(entry.id)
+        assertEquals(Status.DOWNLOADING, entry.status)
+        assertNull(entry.error)
+    }
+
+    @Test
+    fun `knows a file that comes unencrypted`() {
+        for ((url, isUnencrypted) in mapOf("http://a.com/f" to true, "https://a.com/f" to false, "http://localhost:80/f" to false, "blob:http://a" to false)) {
+            assertEquals(url, isUnencrypted, Download("1", "f", url, Status.DOWNLOADING).isUnencrypted)
+        }
+    }
+
+    @Test
     fun `a window coming back starts the service a background start was refused`() {
         downloads.addWindow(window)
         assertEquals(0, starts)

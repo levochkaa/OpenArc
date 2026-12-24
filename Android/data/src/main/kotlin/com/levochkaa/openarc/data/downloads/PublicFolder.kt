@@ -3,6 +3,7 @@ package com.levochkaa.openarc.data.downloads
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
+import android.database.sqlite.SQLiteException
 import android.net.Uri
 import android.provider.MediaStore
 import java.io.File
@@ -15,6 +16,7 @@ interface PublicFolder {
     /** Copies [file]; the name changes when the folder has one like it. Throws [IOException]. */
     fun save(file: File, fileName: String, mimeType: String): Saved
 
+    /** True as well when the system cannot tell. */
     fun exists(uri: Uri): Boolean
 
     /** False when the system refuses or the volume is away. */
@@ -92,6 +94,9 @@ class SystemDownloadsFolder(context: Context) : PublicFolder {
     /** The system can list a file that is gone, so this opens it. */
     override fun exists(uri: Uri): Boolean = try {
         resolver.openFileDescriptor(uri, "r")?.close() != null
+    } catch (_: SQLiteException) {
+        // Android 10 cannot read its own list of files on a full disk.
+        true
     } catch (_: IOException) {
         false
     } catch (_: SecurityException) {
@@ -105,6 +110,8 @@ class SystemDownloadsFolder(context: Context) : PublicFolder {
     override fun delete(uri: Uri): Boolean = try {
         resolver.delete(uri, null, null)
         true
+    } catch (_: SQLiteException) {
+        false
     } catch (_: SecurityException) {
         false
     } catch (_: IllegalStateException) {
@@ -120,6 +127,8 @@ class SystemDownloadsFolder(context: Context) : PublicFolder {
             resolver.query(
                 pending, arrayOf(MediaStore.MediaColumns._ID), "${MediaStore.MediaColumns.IS_PENDING} = 1", null, null,
             )?.use { rows -> buildList { while (rows.moveToNext()) add(rows.getLong(0)) } }.orEmpty()
+        } catch (error: SQLiteException) {
+            throw IOException(error)
         } catch (error: IllegalStateException) {
             throw IOException(error)
         } catch (error: IllegalArgumentException) {

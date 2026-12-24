@@ -171,12 +171,15 @@ internal class DownloadToasts(context: Context, private val open: (Download) -> 
         while (rows.size > downloads.size) pill.removeView(rows.removeAt(rows.lastIndex).view)
         while (rows.size < downloads.size) rows += makeRow().also { pill.addView(it.view, linear()) }
         for ((row, download) in rows.zip(downloads)) {
-            val isRunning = download.status == Download.Status.DOWNLOADING || download.status == Download.Status.PAUSED
-            row.mark.setImageDrawable(
-                Symbols.drawable(context, if (isRunning) "arrow.down.circle.fill" else "checkmark.circle.fill", 17f),
-            )
+            val symbol = when (download.status) {
+                Download.Status.DOWNLOADING, Download.Status.PAUSED -> "arrow.down.circle.fill"
+                Download.Status.SAVING, Download.Status.COMPLETED -> "checkmark.circle.fill"
+                Download.Status.CANCELLED, Download.Status.FAILED -> "xmark.circle.fill"
+            }
+            row.mark.setImageDrawable(Symbols.drawable(context, symbol, 17f))
             row.title.text = download.fileName
             row.subtitle.text = subtitle(download)
+            row.subtitle.maxLines = if (download.error == null) 1 else 3
             row.view.contentDescription = "${download.fileName}, ${row.subtitle.text}"
             row.view.setOnClickListener { open(download) }
             row.cross.setOnClickListener { close(download) }

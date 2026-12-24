@@ -18,3 +18,122 @@ diff --git a/chrome/browser/download/android/duplicate_download_dialog_bridge_de
  }
  
  void DuplicateDownloadDialogBridgeDelegate::OnConfirmed(
+diff --git a/chrome/browser/download/chrome_download_manager_delegate.cc b/chrome/browser/download/chrome_download_manager_delegate.cc
+--- a/chrome/browser/download/chrome_download_manager_delegate.cc
++++ b/chrome/browser/download/chrome_download_manager_delegate.cc
+@@ -501,38 +501,7 @@
+   }
+ 
+   std::move(callback).Run(std::move(target_info));
+-}
+-
+-#if BUILDFLAG(IS_ANDROID)
+-// Callback used by Insecure Download infobar on Android. Unlike on Desktop,
+-// this infobar's entire life occurs prior to download start.
+-void HandleInsecureDownloadInfoBarResult(
+-    download::DownloadItem* download_item,
+-    download::DownloadTargetInfo target_info,
+-    download::DownloadTargetCallback callback,
+-    bool should_download) {
+-  // If the download should be blocked, we can call the callback directly.
+-  if (!should_download) {
+-    target_info.danger_type = download::DOWNLOAD_DANGER_TYPE_NOT_DANGEROUS;
+-    target_info.interrupt_reason =
+-        download::DOWNLOAD_INTERRUPT_REASON_FILE_BLOCKED;
+-    target_info.insecure_download_status =
+-        DownloadItem::InsecureDownloadStatus::SILENT_BLOCK;
+-    std::move(callback).Run(std::move(target_info));
+-    return;
+-  }
+-  target_info.insecure_download_status =
+-      download::DownloadItem::InsecureDownloadStatus::VALIDATED;
+-
+-  // Otherwise, proceed as normal and check for a separate reservation with the
+-  // same target path. If such a reservation exists, cancel this reservation.
+-  const base::FilePath target_path = target_info.target_path;
+-  DownloadPathReservationTracker::CheckDownloadPathForExistingDownload(
+-      target_path, download_item,
+-      base::BindOnce(&OnCheckExistingDownloadPathDone, std::move(target_info),
+-                     std::move(callback)));
+ }
+-#endif
+ 
+ void MaybeReportDangerousDownloadBlocked(
+     policy::DownloadRestriction download_restriction,
+@@ -1762,36 +1731,13 @@
+             weak_ptr_factory_.GetWeakPtr(), download->GetGuid(),
+             std::move(callback)));
+     return;
+-  }
+-
+-  // Figure out type of dialog and display.
+-  DownloadLocationDialogType dialog_type = DownloadLocationDialogType::DEFAULT;
+-
+-  switch (reason) {
+-    case DownloadConfirmationReason::SAVE_AS:
+-      dialog_type = DownloadLocationDialogType::FORCE_PROMPT;
+-      break;
+-
+-    case DownloadConfirmationReason::TARGET_NO_SPACE:
+-      dialog_type = DownloadLocationDialogType::LOCATION_FULL;
+-      break;
+-
+-    case DownloadConfirmationReason::TARGET_PATH_NOT_WRITEABLE:
+-      dialog_type = DownloadLocationDialogType::LOCATION_NOT_FOUND;
+-      break;
+-
+-    case DownloadConfirmationReason::NAME_TOO_LONG:
+-      dialog_type = DownloadLocationDialogType::NAME_TOO_LONG;
+-      break;
+-
+-    case DownloadConfirmationReason::PREFERENCE:
+-    default:
+-      break;
+   }
+ 
+-  ShowDownloadDialog(
+-      web_contents, download->GetTotalBytes(), dialog_type, suggested_path,
+-      base::BindOnce(&OnDownloadDialogClosed, std::move(callback)));
++  // OpenArc asks before each download itself and has one folder for them. One that
++  // does not fit or cannot be written is interrupted, and OpenArc says why.
++  std::move(callback).Run(
++      DownloadConfirmationResult::CONTINUE_WITHOUT_CONFIRMATION,
++      ui::SelectedFileInfo(suggested_path));
+   return;
+ 
+ #else   // BUILDFLAG(IS_ANDROID)
+@@ -2369,27 +2315,13 @@
+   base::FilePath target_path = target_info.target_path;
+ 
+ #if BUILDFLAG(IS_ANDROID)
+-  // Present an insecure download infobar when needed, and wait to initiate
+-  // the download until the user decides what to do.
+-  // On Desktop, this is handled using the unsafe-download warnings that are
+-  // shown in parallel with the download. Those warnings don't exist for
+-  // Android, so for simplicity we prompt before starting the download instead.
+-  auto ids = target_info.insecure_download_status;
+-  if (target_info.interrupt_reason ==
+-          download::DOWNLOAD_INTERRUPT_REASON_NONE &&
+-      (ids == download::DownloadItem::InsecureDownloadStatus::BLOCK ||
+-       ids == download::DownloadItem::InsecureDownloadStatus::WARN)) {
+-    auto* web_contents = content::DownloadItemUtils::GetWebContents(item);
+-    gfx::NativeWindow native_window =
+-        web_contents ? web_contents->GetTopLevelNativeWindow() : nullptr;
+-    if (item && (native_window ||
+-                 (web_contents && TabAndroid::FromWebContents(web_contents)))) {
+-      InsecureDownloadDialogBridge::GetInstance()->CreateDialog(
+-          item, item->GetFileNameToReportUser(), native_window,
+-          base::BindOnce(HandleInsecureDownloadInfoBarResult, item,
+-                         std::move(target_info), std::move(callback)));
+-      return;
+-    }
++  // OpenArc has asked, or will ask, about this download itself.
++  if (target_info.insecure_download_status ==
++          download::DownloadItem::InsecureDownloadStatus::BLOCK ||
++      target_info.insecure_download_status ==
++          download::DownloadItem::InsecureDownloadStatus::WARN) {
++    target_info.insecure_download_status =
++        download::DownloadItem::InsecureDownloadStatus::VALIDATED;
+   }
+ #endif  // BUILDFLAG(IS_ANDROID)
+ 

@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.pm.ProviderInfo
 import android.database.Cursor
+import android.database.sqlite.SQLiteDiskIOException
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.core.net.toUri
@@ -13,6 +14,7 @@ import java.io.File
 import java.io.IOException
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -36,6 +38,18 @@ class PublicFolderTest {
             assertFalse(folder.delete(file))
             assertFalse(folder.exists(file))
         }
+    }
+
+    @Test
+    fun `on a full disk Android 10 cannot say whether a file is there`() {
+        ShadowContentResolver.registerProviderInternal(MediaStore.AUTHORITY, Absent(SQLiteDiskIOException("disk I/O error")).apply {
+            attachInfo(this@PublicFolderTest.context, ProviderInfo().apply { authority = MediaStore.AUTHORITY })
+        })
+        val folder = SystemDownloadsFolder(context)
+        assertThrows(IOException::class.java) { folder.removeUnfinished() }
+        assertThrows(IOException::class.java) { folder.save(File(context.cacheDir, "a"), "a.pdf", "application/pdf") }
+        assertFalse(folder.delete(file))
+        assertTrue(folder.exists(file))
     }
 
     private class Absent(private val error: RuntimeException) : ContentProvider() {

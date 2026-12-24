@@ -28,6 +28,9 @@ data class Download(
 
     val host: String? get() = sourceUrl?.let { Uri.parse(it).host }
 
+    /** Anyone on the way can read the file and put another in its place. */
+    val isUnencrypted: Boolean get() = sourceUrl?.startsWith("http:", ignoreCase = true) == true && host !in setOf("localhost", "127.0.0.1", "[::1]")
+
     /** By the name's ending, which decides what opens the file. */
     val mimeType: String get() = mimeType(fileName, null)
 }

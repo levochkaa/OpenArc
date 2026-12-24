@@ -102,7 +102,10 @@ class Downloads(
                     // The person or the engine itself took up one that stood still, and the service has ended meanwhile.
                     if (!wasActive) onActive(this@Downloads)
                 }
-                EngineDownload.Status.PAUSED -> change(id) { it.receiving(download, Status.PAUSED) }
+                EngineDownload.Status.PAUSED -> change(id) {
+                    val message = R.string.oa_there_is_not_enough_free_space_on_this_device.takeIf { download.isOutOfSpace }
+                    it.receiving(download, Status.PAUSED).copy(error = message?.let(context::getString))
+                }
                 EngineDownload.Status.CANCELLED -> finish(download, id) { it.copy(status = Status.CANCELLED, error = null) }
                 EngineDownload.Status.FAILED -> finish(download, id) { it.failed(R.string.oa_downloads_error_transfer) }
                 EngineDownload.Status.COMPLETED -> {

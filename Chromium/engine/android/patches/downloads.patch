@@ -1,10 +1,12 @@
 diff --git a/chrome/android/java/src/org/chromium/chrome/browser/download/DownloadManagerService.java b/chrome/android/java/src/org/chromium/chrome/browser/download/DownloadManagerService.java
 --- a/chrome/android/java/src/org/chromium/chrome/browser/download/DownloadManagerService.java
 +++ b/chrome/android/java/src/org/chromium/chrome/browser/download/DownloadManagerService.java
-@@ -169,11 +169,22 @@
+@@ -167,13 +167,28 @@
+             mIsAutoResumable = false;
+             mIsUpdated = true;
          }
-     }
- 
++    }
++
 +    private static @Nullable DownloadNotifier sNotifier;
 +    private static @Nullable DownloadMessageUiController sMessages;
 +
@@ -15,6 +17,10 @@ diff --git a/chrome/android/java/src/org/chromium/chrome/browser/download/Downlo
 +        sMessages = messages;
 +    }
 +
++    public static boolean isShownByOpenArc() {
++        return sNotifier != null;
+     }
+ 
      /** Creates DownloadManagerService. */
      public static DownloadManagerService getDownloadManagerService() {
          ThreadUtils.assertOnUiThread();
@@ -25,7 +31,7 @@ diff --git a/chrome/android/java/src/org/chromium/chrome/browser/download/Downlo
              sDownloadManagerService =
                      new DownloadManagerService(
                              downloadNotifier, new Handler(), UPDATE_DELAY_MILLIS);
-@@ -263,7 +274,10 @@
+@@ -263,7 +278,10 @@
      @Initializer
      public void onActivityLaunched(DownloadMessageUiController.Delegate delegate) {
          if (mMessageUiController == null) {
@@ -37,3 +43,31 @@ diff --git a/chrome/android/java/src/org/chromium/chrome/browser/download/Downlo
              // Initialize native download manager service so that resumption handler will be
              // created.
              getNativeDownloadManagerService();
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/download/service/DownloadTaskScheduler.java b/chrome/android/java/src/org/chromium/chrome/browser/download/service/DownloadTaskScheduler.java
+--- a/chrome/android/java/src/org/chromium/chrome/browser/download/service/DownloadTaskScheduler.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/download/service/DownloadTaskScheduler.java
+@@ -14,6 +14,7 @@
+ 
+ import org.chromium.base.ContextUtils;
+ import org.chromium.build.annotations.NullMarked;
++import org.chromium.chrome.browser.download.DownloadManagerService;
+ import org.chromium.chrome.browser.download.DownloadUtils;
+ import org.chromium.components.background_task_scheduler.BackgroundTaskScheduler;
+ import org.chromium.components.background_task_scheduler.BackgroundTaskSchedulerFactory;
+@@ -43,6 +44,16 @@
+             int optimalBatteryPercentage,
+             long windowStartTimeSeconds,
+             long windowEndTimeSeconds) {
++        // A job that resumes a download shows Chrome's notification. OpenArc keeps the process
++        // running with its own, and the engine resumes by itself when the network is back.
++        if (DownloadManagerService.isShownByOpenArc()
++                && (taskType == DownloadTaskType.DOWNLOAD_AUTO_RESUMPTION_UNMETERED_TASK
++                        || taskType
++                                == DownloadTaskType.DOWNLOAD_AUTO_RESUMPTION_ANY_NETWORK_TASK)) {
++            cancelTask(taskType);
++            return;
++        }
++
+         PersistableBundle bundle = new PersistableBundle();
+         bundle.putInt(EXTRA_TASK_TYPE, taskType);
+         bundle.putInt(EXTRA_OPTIMAL_BATTERY_PERCENTAGE, optimalBatteryPercentage);

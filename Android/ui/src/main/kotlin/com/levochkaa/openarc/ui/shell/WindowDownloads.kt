@@ -2,6 +2,7 @@ package com.levochkaa.openarc.ui.shell
 
 import android.view.Gravity
 import android.view.View
+import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
@@ -55,7 +56,10 @@ internal class WindowDownloads(private val window: BrowserWindow) {
         Alert(
             activity,
             title = activity.getString(R.string.oa_downloads_confirm_title, breakable(download.fileName)),
-            message = download.host?.let { activity.getString(R.string.oa_downloads_confirm_source, it) },
+            message = listOfNotNull(
+                download.host?.let { activity.getString(R.string.oa_downloads_confirm_source, it) },
+                activity.getString(R.string.oa_this_file_comes_over_an_unencrypted_connection).takeIf { download.isUnencrypted },
+            ).joinToString("\n").ifEmpty { null },
             actions = listOf(
                 AlertAction(activity.getString(R.string.oa_cancel), AlertAction.Role.CANCEL) { answer(false) },
                 AlertAction(activity.getString(R.string.oa_downloads_confirm_download), AlertAction.Role.PREFERRED) {
@@ -87,11 +91,11 @@ internal class WindowDownloads(private val window: BrowserWindow) {
         toasts.requestLayout()
     }
 
-    /** Twenty dp above the bar; only over the page. */
+    /** Twenty dp above the bar; only over the page, and not while Find on Page is in the bar's place. */
     fun place() {
         val rest = window.motion.top - window.view.height - activity.dp(20f)
         toasts.translationY = rest + drop.value * (window.barHeight + activity.dp(20f) + toasts.height)
-        toasts.isAway = window.mode != BrowserWindow.Mode.BROWSING
+        toasts.isAway = window.mode != BrowserWindow.Mode.BROWSING || !window.bar.isVisible
     }
 
     private fun open(download: Download) {
