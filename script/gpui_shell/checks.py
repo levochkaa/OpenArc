@@ -15,15 +15,18 @@ from __future__ import annotations
 
 from contextlib import closing, contextmanager, suppress
 import json
+import os
 import re
 import select
 import shlex
 import shutil
+import signal
 import sqlite3
 import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Callable, NamedTuple
@@ -42,9 +45,26 @@ EXTENSION_NAME = "OpenArc Smoke Test"
 # fixes its id.
 SIDE_PANEL_EXTENSION = HERE / "parity" / "side-panel-extension"
 SIDE_PANEL_ID = "gkpffalogfklkkcclmgigohilpahcaec"
+# A whole run plays in lanes side by side (`play_lanes`), each a process with its own copy of the shell. The number of
+# this process's lane, 0 for a run in one copy.
+LANE = int(os.environ.get("OPENARC_CHECK_LANE") or 0)
+LANE_TAG = f"-{LANE}" if LANE else ""
+# Whether no other copy plays beside this one, so the machine's pointer and front are its own to take.
+ALONE = not LANE or os.environ.get("OPENARC_CHECK_ALONE") == "1"
 USERNAME = "parity-user"
 # A second sign-in for the same site.
 OTHER_USERNAME = "parity-other"
+
+
+def lane_token() -> str:
+    """The run's token with the lane's number, which marks the lane's processes; none outside a lane."""
+    run = os.environ.get("OPENARC_CHECK_RUN")
+    return f"{run}{LANE_TAG}" if LANE and run else ""
+
+
+def lane_report(report: Path) -> Path:
+    """Where a lane reports, until `play_lanes` brings the lanes together."""
+    return report / "lanes" / str(LANE) if LANE else report
 
 
 class Connection:
@@ -103,6 +123,14 @@ class Driver:
     site = ""
     local_site = ""
     switching_engines = False
+    # What marks the run's processes on the host.
+    token = ""
+    # How many lanes a whole run plays in.
+    lanes = 1
+    # Steps only one lane plays, as they need what the machine has once: the chat's sign-in answers on a port of its own.
+    one_lane_steps = frozenset({"chat-signed-in"})
+    # Steps that play in one copy after the lanes, as another copy's windows would get in their way.
+    alone_steps: frozenset[str] = frozenset()
 
     @contextmanager
     def session_fixture(self, fixture: Path):
@@ -122,6 +150,10 @@ class Driver:
             yield copy
 
     def start(self) -> None:
+        raise NotImplementedError
+
+    def start_shared(self) -> None:
+        """What a run in lanes starts once for all of them; `stop` ends it."""
         raise NotImplementedError
 
     def restart_with_preferences(self) -> None:
@@ -320,6 +352,9 @@ class Driver:
         """Closes the system's window with this title, as its Cancel does."""
         raise NotImplementedError
 
+    def refuse_listening(self) -> None:
+        """Closes the system's question whether the shell may take connections from the network, if it asked."""
+
     def upload_file(self) -> str:
         """A small file on the machine the shell runs on, for file inputs: its path."""
         raise NotImplementedError
@@ -407,7 +442,9 @@ class Driver:
             return {}
 
     def log(self, message: str) -> None:
-        print(f"[{self.name}] {message}", flush=True)
+        # In one write: the lanes print to one place.
+        sys.stdout.write(f"[{self.name}{LANE_TAG}] {message}\n")
+        sys.stdout.flush()
 
 
 # How long apart two looks at a condition are.
@@ -1469,7 +1506,10 @@ def chat_steps(driver: Driver) -> list[Step]:
 
     def send():
         # The agent starts once the signed-in panel shows; the message waits for it.
-        wait(lambda: chat(driver.state()).get("state") == "Ready", 60)
+        started = lambda: str(chat(driver.state()).get("state"))  # noqa: E731
+        wait(lambda: started().startswith(("Ready", "Failed")), 60)
+        if started().startswith("Failed"):
+            raise RuntimeError(f"the agent did not start: {started()}")
         driver.take_keyboard()
         if driver.name == "windows" and driver.state().get("chat_shown"):
             # Reopen the panel after sign-in so the newly installed editor takes the keyboard
@@ -1591,7 +1631,11 @@ def max_steps(driver: Driver) -> list[Step]:
         return problems
 
     def summarize():
-        driver.command("press-tab A Week in Kyoto")
+        # The rows may still move under their new headings, and a click then lands on another one.
+        for _ in range(3):
+            driver.command("press-tab A Week in Kyoto")
+            if wait(lambda: (driver.state().get("shown") or "").startswith("A Week in Kyoto"), 2):
+                break
         driver.rest(2)
         driver.command("action openarc::SummarizePage")
         wait(lambda: str(max_state(driver.state()).get("summary") or "").startswith("Parity summary"), 30)
@@ -2276,6 +2320,7 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
     def close_cast_dialog() -> None:
         if title := cast_title():
             driver.close_system_dialog(title)
+        driver.refuse_listening()
 
     def handle() -> tuple[float, ...] | None:
         answer = driver.command("anchor browser.devtools.handle")
@@ -2428,8 +2473,10 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
                                            driver.command("action openarc::OpenExtensions"), driver.rest(1)),
          site_settings("site-settings-changed", "camera allow", "javascript block", "notifications block")),
         ("site-settings-reset", lambda: (driver.key("Escape"), driver.command("site-setting camera ask"),
-                                         driver.command("site-setting javascript allow")),
-         site_settings_without("camera", "javascript")),
+                                         driver.command("site-setting javascript allow"),
+                                         # A journey on this page is asked again.
+                                         driver.command("site-setting windowmanagement ask")),
+         site_settings_without("camera", "javascript", "windowmanagement")),
         # A site's notification is the system's own, posted by the shell under OpenArc's name (no popup of Chrome's
         # shows), and a click on it shows the page's tab and runs the page's click handler. The site's own origin
         # blocked notifications above, so these run on the same pages at 127.0.0.1.
@@ -2511,8 +2558,8 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         ("print-cancelled", lambda: driver.close_system_dialog("Print"),
          lambda state: ["the print dialog still shows"] if driver.system_dialog("Print") else []),
         # View ▸ Cast: Chrome's Cast dialog ("Cast tab") over the page, searching for devices (none on the host), and
-        # Escape closes it.
-        ("cast-page", open_location(f"{site}/video.html"), dict(shown=lambda title: bool(title))),
+        # Escape closes it. A page still loading would close it too.
+        ("cast-page", open_location(f"{site}/video.html"), dict(shown="Video playing")),
         ("cast-dialog", lambda: driver.command("action openarc::CastPage"), cast_dialog_shown),
         ("cast-closed", close_cast_dialog,
          lambda state: ["the Cast dialog still shows"] if cast_title() else []),
@@ -3608,13 +3655,17 @@ class Choice(NamedTuple):
     areas: tuple[str, ...] = ()
     # Ladybird's steps play for a new Ladybird release or when asked for: by this, by their names or by their area.
     ladybird: bool = False
+    # How many copies of the shell play side by side; none leaves it to the platform and the run's length.
+    lanes: int | None = None
 
 
 def choice(arguments: list[str]) -> Choice:
-    """The command line's: step names, `--area=tabs,settings`, `--ladybird`."""
+    """The command line's: step names, `--area=tabs,settings`, `--ladybird`, `--lanes=1`."""
+    lanes = [int(argument.split("=", 1)[1]) for argument in arguments if argument.startswith("--lanes=")]
     areas = [argument.split("=", 1)[1] for argument in arguments if argument.startswith("--area=")]
     return Choice(frozenset(argument for argument in arguments if not argument.startswith("--")),
-                  tuple(area for given in areas for area in given.split(",")), "--ladybird" in arguments)
+                  tuple(area for given in areas for area in given.split(",")), "--ladybird" in arguments,
+                  lanes[-1] if lanes else None)
 
 
 def show_slowest(report: Path, arguments: list[str]) -> bool:
@@ -3646,6 +3697,164 @@ def chosen(steps: list[Step], wanted: Choice, table: scenes.Scenes) -> tuple[set
     return {step["name"] for step in played}, []
 
 
+# A run of a few steps plays in one copy.
+SHORT_RUN = 40
+# How the problem of a step that was not played begins.
+NOT_PLAYED = "not played: "
+
+
+def step_seconds(report: Path) -> dict[str, float]:
+    """How long each step took in the last run it played in."""
+    try:
+        return json.loads((report / "step-seconds.json").read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def share_out(steps: list[str], count: int, seconds: dict[str, float], table: scenes.Scenes,
+              together: set[str] = frozenset(), wanted: set[str] | None = None) -> list[list[str]]:
+    """The steps each lane plays: whole scenes, the longest first to the lane with the least to play, which also plays
+    what the scene needs. The scenes with a step of `together` go to the first lane. With `wanted`, only the scenes of
+    these steps."""
+    scenario_steps = [{"name": name} for name in steps]
+    scene_of = scenes.scene_of(scenario_steps, table)
+    # A scene's last step brings the rest of it and what it needs.
+    last = {scene_of[name]: name for name in steps if wanted is None or name in wanted}
+    needed = {scene: scenes.before(name, scenario_steps, True, table) for scene, name in last.items()}
+
+    def cost(names: set[str]) -> float:
+        return sum(seconds.get(name, 1.5) for name in names)
+
+    lanes: list[set[str]] = [set() for _ in range(count)]
+    for scene in sorted(needed, key=lambda scene: (not together & needed[scene], -cost(needed[scene]))):
+        lane = lanes[0] if together & needed[scene] else min(lanes, key=lambda lane: cost(lane | needed[scene]))
+        lane |= needed[scene]
+    # Each lane begins with the run's first step, the check that the window shows.
+    return [[name for name in steps if name in lane or name == steps[0]] for lane in lanes if lane]
+
+
+def play_round(driver: Driver, shared_out: list[list[str]], folder: Path, alone: bool = False) -> dict[str, dict]:
+    """Plays each lane's steps side by side and brings their reports together: a row for each step. One that two lanes
+    play, as scenes of both need it, passes when it passes in both."""
+    shutil.rmtree(folder, ignore_errors=True)
+    lanes: list[subprocess.Popen] = []
+    try:
+        for number, names in enumerate(shared_out, 1):
+            (folder / str(number)).mkdir(parents=True)
+            (folder / str(number) / "steps.json").write_text(json.dumps(names))
+            lanes.append(subprocess.Popen(
+                [sys.executable, str(Path(sys.argv[0]).resolve()), *sys.argv[1:]], stdin=subprocess.PIPE,
+                env=dict(os.environ, OPENARC_CHECK_LANE=str(number), OPENARC_CHECK_RUN=driver.token,
+                         OPENARC_CHECK_ALONE=str(int(alone)))))
+        for lane in lanes:
+            lane.wait()
+    finally:
+        # The end of its input stops a lane that still plays.
+        for lane in lanes:
+            with suppress(OSError):
+                lane.stdin.close()
+        for lane in lanes:
+            with suppress(subprocess.TimeoutExpired):
+                lane.wait(timeout=60)
+    results: dict[str, dict] = {}
+    for number, names in enumerate(shared_out, 1):
+        report = folder / str(number)
+        played = json.loads((report / "results.json").read_text()) if (report / "results.json").exists() else []
+        found = {row["name"] for row in played}
+        for row in played + [{"name": name, "ok": False, "problems": [f"{NOT_PLAYED}its lane stopped before it"],
+                              "before": {}, "state": {}} for name in names if name not in found]:
+            row["lane"] = number
+            earlier = results.get(row["name"])
+            if earlier is None or (earlier["ok"] and not row["ok"]):
+                results[row["name"]] = row
+        # The lane's pictures and traces join the run's; the one of a step both played is the one its row tells of.
+        for file in [path for kind in ("png", "txt", "json") for path in report.glob(f"*.{kind}")]:
+            if file.name not in ("results.json", "steps.json") and results.get(file.stem, {}).get("lane", number) == number:
+                file.replace(driver.report / file.name)
+    return results
+
+
+# The most of a run that plays again after failures.
+PLAYED_AGAIN = 0.4
+
+
+def not_played(row: dict) -> bool:
+    return any(problem.startswith(NOT_PLAYED) for problem in row["problems"])
+
+
+def play_lanes(driver: Driver, steps: list[str], count: int, table: scenes.Scenes) -> list[dict]:
+    """Plays the steps in lanes side by side, each this program again with a copy of its own. What a copy that died
+    left over plays in fresh ones, but for the scenes that need the step it died at: one crash hides nothing else."""
+    seconds = step_seconds(driver.report)
+    results: dict[str, dict] = {}
+    scenario_steps = [{"name": name} for name in steps]
+    needed = {name: scenes.before(name, scenario_steps, True, table) for name in steps}
+    scene_of = scenes.scene_of(scenario_steps, table)
+    apart = {scene_of[name] for name in steps if driver.alone_steps & needed[name]}
+    fatal: set[str] = set()
+    for alone in (False, True):
+        left = {name for name in steps if (scene_of[name] in apart) == alone}
+        while left:
+            shared_out = share_out(steps, 1 if alone else count, seconds, table, driver.one_lane_steps, left)
+            driver.log(f"{sum(map(len, shared_out))} steps in {len(shared_out)} lanes" if len(shared_out) > 1 else
+                       f"{len(shared_out[0])} steps in one copy")
+            played = play_round(driver, shared_out, driver.report / "lanes", alone)
+            for name, row in played.items():
+                earlier = results.get(name)
+                if earlier is None or not_played(earlier) or (earlier["ok"] and not row["ok"] and not not_played(row)):
+                    results[name] = row
+            fatal |= {name for name, row in played.items() if row.get("fatal")}
+            before = left
+            left = {name for name in left if (name not in results or not_played(results[name])) and not fatal & needed[name]}
+            if left == before:
+                break
+    # A failed step's scene plays once more in one copy: beside the other lanes, or with others at work on the host, a
+    # step can run out of its time. A run that failed all over has something else wrong with it.
+    failed = {name for name, row in results.items() if not row["ok"] and not fatal & needed.get(name, set())}
+    again = share_out(steps, 1, seconds, table, driver.one_lane_steps, failed) if failed else []
+    if again and len(again[0]) <= len(steps) * PLAYED_AGAIN:
+        driver.log(f"{len(failed)} steps failed: their scenes play again, {len(again[0])} steps in one copy")
+        for name, row in play_round(driver, again, driver.report / "lanes", True).items():
+            if name in failed and not not_played(row):
+                results[name] = row | {"first_problems": results[name]["problems"]}
+    order = {name: index for index, name in enumerate(steps)}
+    return sorted(results.values(), key=lambda row: order.get(row["name"], len(order)))
+
+
+# The fixture's temporary tabs that scenes look for by their titles. The others are for the scenes' addresses.
+FIXTURE_TABS = ("Starter", "Orange", "Violet")
+
+
+def leave_kept_tab(driver: Driver) -> None:
+    """Shows a tab for the scenes' addresses before a scene when the one before left another open: an address the scene
+    opens would replace that tab's page, which later scenes look for by its title. A tab with a real site's page (the
+    release notes) closes: the site may still send it on, over the scene's address."""
+    def left() -> bool:
+        state = driver.state()
+        if re.match(r"https?://(?!(127\.0\.0\.1|[\w.-]*localhost)[:/])", state.get("url") or ""):
+            driver.command("action openarc::CloseTab")
+            return False
+        kept = {*(state.get("favorites") or []), *(state.get("pinned") or []), *FIXTURE_TABS}
+        spare = [title for title in state.get("tabs") or [] if title not in kept]
+        if state.get("shown") not in kept or not spare:
+            return True
+        # A page still loading may change its title before the press: the next look reads it anew.
+        with suppress(RuntimeError):
+            driver.command(f"press-tab {spare[-1]}")
+        return False
+    wait(left, 5)
+
+
+def stop_with_the_run() -> None:
+    """Ends this lane as Ctrl+C does, its copy stopped, once the run that started it is gone."""
+    def watch() -> None:
+        with suppress(OSError):
+            while os.read(0, 1):
+                pass
+        os.kill(os.getpid(), signal.SIGINT)
+    threading.Thread(target=watch, daemon=True).start()
+
+
 def run(driver: Driver, names: set[str] | Choice, steps: Callable[[Driver], list[Step]] | None = None) -> None:
     """Plays the scenario's steps, or `steps`'s (the Mac plays the gestures alone, `mac_gestures.py`): all of them but
     the optional ones, or those `names` names, in the scenario with what they need."""
@@ -3658,25 +3867,45 @@ def run(driver: Driver, names: set[str] | Choice, steps: Callable[[Driver], list
     if steps is None and driver.name == "linux" and names == {"x11-tab-transfer"}:
         driver.switching_engines = True  # Use the fixture's local starter page on every engine.
         steps = lambda d: [d.x11_tab_transfer()]
+    # A run stopped from outside, as by a time limit, takes its copies and its reservation with it.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     began = time.monotonic()
-    driver.start()
-    ready = time.monotonic()
     results = []
     missing = names.copy()
     left_out: list[str] = []
+    # The steps that begin a scene which needs none before it.
+    openings: set[str] = set()
+    if steps:
+        playing = steps(driver)
+        if names:
+            playing = [step for step in playing if step[0] in names]
+    else:
+        web_view = driver.engine == "webkit"
+        whole = (webview_scenario if web_view else scenario)(driver)
+        table = desktop_scenes.WEB_VIEW if web_view else desktop_scenes.SCENARIO
+        picked, left_out = chosen(whole, wanted_steps, table)
+        if LANE:
+            stop_with_the_run()
+            left_out, missing = [], set()
+            picked = set(json.loads((driver.report / "steps.json").read_text()))
+        playing = [step for step in whole if step[0] in picked]
+        openings = {name for name, _, _ in playing if name in table and not table[name][1]}
+        count = wanted_steps.lanes or (driver.lanes if len(playing) > SHORT_RUN and not web_view else 1)
+        if count > 1 and not LANE:
+            driver.start_shared()
+            try:
+                results = play_lanes(driver, [name for name, _, _ in playing], count, table)
+            finally:
+                shutdown = driver.stop()
+            missing -= {name for name, _, _ in playing}
+            return report_run(driver, results, sorted(missing), left_out, shutdown, began)
+    driver.start()
+    ready = time.monotonic()
     try:
-        if steps:
-            playing = steps(driver)
-            if names:
-                playing = [step for step in playing if step[0] in names]
-        else:
-            web_view = driver.engine == "webkit"
-            whole = (webview_scenario if web_view else scenario)(driver)
-            picked, left_out = chosen(whole, wanted_steps,
-                                      desktop_scenes.WEB_VIEW if web_view else desktop_scenes.SCENARIO)
-            playing = [step for step in whole if step[0] in picked]
         for name, action, wanted in playing:
             missing.discard(name)
+            if name in openings:
+                leave_kept_tab(driver)
             row = play(driver, name, action, wanted)
             results.append(row)
             driver.log(f"{name:24} {row['seconds']:5.1f} s  "
@@ -3684,6 +3913,7 @@ def run(driver: Driver, names: set[str] | Choice, steps: Callable[[Driver], list
             if not row["state"] and not driver.state():
                 # Every later step would only wait for its answers.
                 gone = name
+                row["fatal"] = True
                 break
         for name, problem in driver.collect().items():
             row = next((row for row in results if row["name"] == name), None)
@@ -3698,10 +3928,16 @@ def run(driver: Driver, names: set[str] | Choice, steps: Callable[[Driver], list
     if gone:
         rest = [name for name, _, _ in playing[len(results):]]
         missing -= set(rest)
-        problem = f"not played: the shell stopped answering at {gone}"
+        problem = f"{NOT_PLAYED}the shell stopped answering at {gone}"
         driver.log(f"{len(rest)} steps {problem}")
         results += [{"name": name, "ok": False, "problems": [problem], "before": {}, "state": {}} for name in rest]
-    for name in sorted(missing):
+    report_run(driver, results, sorted(missing), left_out, shutdown, began, ready)
+
+
+def report_run(driver: Driver, results: list[dict], unknown: list[str], left_out: list[str],
+               shutdown: list[str] | None, began: float, ready: float | None = None) -> None:
+    """Writes the report, says what failed and ends the program."""
+    for name in unknown:
         driver.log(f"{name}: unknown step")
         results.append({"name": name, "ok": False, "problems": ["unknown step"], "before": {}, "state": {}})
     if shutdown:
@@ -3709,6 +3945,9 @@ def run(driver: Driver, names: set[str] | Choice, steps: Callable[[Driver], list
         results.append({"name": "shutdown", "ok": False, "problems": shutdown, "before": {}, "state": {}})
     driver.report.mkdir(parents=True, exist_ok=True)
     (driver.report / "results.json").write_text(json.dumps(results, indent=1, ensure_ascii=False))
+    if not LANE:
+        seconds = step_seconds(driver.report) | {row["name"]: row["seconds"] for row in results if "seconds" in row}
+        (driver.report / "step-seconds.json").write_text(json.dumps(seconds, indent=0, sort_keys=True))
     failed = [result["name"] for result in results if not result["ok"]]
     driver.log(f"{len(results) - len(failed)} of {len(results)} steps passed; report {driver.report}")
     if left_out:
@@ -3716,5 +3955,10 @@ def run(driver: Driver, names: set[str] | Choice, steps: Callable[[Driver], list
         ladybird = sum(map(is_ladybird, left_out))
         driver.log(f"left out on purpose: {ladybird} Ladybird steps (--ladybird plays them), {len(left_out) - ladybird} "
                    f"journeys with the system's pointer (--area=person-journeys)")
-    driver.log(f"{timing(results)}; {(time.monotonic() - began) / 60:.1f} min in all, {ready - began:.0f} s to start")
+    if again := [result["name"] for result in results if result["ok"] and result.get("first_problems")]:
+        driver.log(f"passed only when played again in one copy: {', '.join(again)}")
+    if failed and not LANE:
+        driver.log(f"failed: {', '.join(failed)}")
+    start = f", {ready - began:.0f} s to start" if ready else ""
+    driver.log(f"{timing(results)}; {(time.monotonic() - began) / 60:.1f} min in all{start}")
     sys.exit(1 if failed else 0)

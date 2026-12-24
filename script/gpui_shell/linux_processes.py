@@ -19,7 +19,7 @@ BROWSER = rf"({re.escape(str(ROOT))}/linux/(chrome-engine/chrome|openarc)|\./ope
 CHAT_WORKER = rf"{re.escape(str(ROOT))}/[^ /]+/chat/ChatAgent/pi-[0-9.]+/pi/pi"
 SERVICES = (rf"(python3 (-m http.server|auth_server.py|{re.escape(str(ROOT))}/chat_stub.py)"
             r"|([^ ]*/)?(dbus-daemon|dbus-monitor|ibus-daemon|oo7-daemon))")
-CURSOR = r"dbus-monitor --address unix:path=/tmp/openarc-parity-ibus"
+CURSOR = r"dbus-monitor --address unix:path=/tmp/openarc-parity-ibus(-[0-9]+)?"
 
 
 def matching(pattern):
@@ -69,7 +69,7 @@ def begin(token, number, ports):
         raise SystemExit(f"Linux fixture already reserved by another run ({LOCK})")
     try:
         if ports and (matching(BROWSER + " .*--runtime-suffix=parity-check") or any(
-                line.endswith((" /tmp/openarc-parity-bus", " /tmp/openarc-parity-ibus"))
+                re.search(r" /tmp/openarc-parity-i?bus(-[0-9]+)?$", line)
                 for line in (PROC / "net/unix").read_text().splitlines())):
             raise SystemExit("the Linux parity fixture is already in use")
         for port in ports:
@@ -81,6 +81,19 @@ def begin(token, number, ports):
     except BaseException:
         LOCK.unlink()
         raise
+
+
+def reserved(token):
+    """Whether the run owns the fixture. A lane's token is its run's with the lane's number after it."""
+    run = LOCK.read_text()
+    return token == run or bool(re.fullmatch(re.escape(run) + "-[0-9]+", token))
+
+
+def lane(token, number):
+    """A lane's display. The run it belongs to has the reservation."""
+    if not reserved(token):
+        raise SystemExit("different Linux test owns the fixture")
+    display(number, True)
 
 
 def identity(stat):
@@ -148,7 +161,7 @@ def chat_server(pid, owner):
 
 
 def control(token, action):
-    if LOCK.read_text() != token:
+    if not reserved(token):
         raise SystemExit("different Linux test owns the fixture")
     owner = launch(token)
     if action == "renderers":
@@ -210,7 +223,7 @@ def control(token, action):
         if action == "restart" and (not owner or launch(token) != owner or not leader_stopped(owner)):
             raise SystemExit("could not confirm the test browser stopped")
         receipt(token).unlink(missing_ok=True)
-    if action == "stop":
+    if action == "stop" and LOCK.read_text() == token:
         LOCK.unlink()
 
 
@@ -263,6 +276,8 @@ def main(action, *args):
         smoke(*args)
     elif action == "begin":
         begin(args[0], args[1], args[2:])
+    elif action == "lane":
+        lane(*args)
     else:
         control(args[0], action)
 

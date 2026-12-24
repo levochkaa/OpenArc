@@ -7,6 +7,7 @@ server as a person's do. Sign-ins go to a Secret Service of the run's own (oo7-d
   script/gpui_shell/linux_check.py            run every step; the report is ~/Library/Caches/OpenArcParity/linux
   script/gpui_shell/linux_check.py STEP...    only these steps, after the ones they need (desktop_scenes.py)
   script/gpui_shell/linux_check.py --area=tabs,settings  only these areas' steps
+  script/gpui_shell/linux_check.py --lanes=1   the whole run in one copy of the shell, not in several side by side
   script/gpui_shell/linux_check.py --ladybird  Ladybird's steps too, which a run leaves out unless they are named
   script/gpui_shell/linux_check.py --slowest=20  the last report's slowest steps and where their time went
   script/gpui_shell/linux_check.py --engine=webkit --gtk-scale=2  check the scaled GTK child inside the X11 holder
@@ -32,21 +33,27 @@ from pathlib import Path
 import json
 
 from checks import (AUTH_PORT, CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE,
-                    MAX_OPENAI_URL, PAGES, SIDE_PANEL_EXTENSION, WORK, Connection, Driver, choice,
-                    profile_extension_steps, run, show_slowest, wait)
+                    LANE, LANE_TAG, MAX_OPENAI_URL, PAGES, SIDE_PANEL_EXTENSION, WORK, Connection, Driver, choice,
+                    lane_report, lane_token, profile_extension_steps, run, show_slowest, wait)
 
 HOST = "wsl"
 REMOTE = "$HOME/openarc-desktop"
-DATA = f"{REMOTE}/parity-data"
-DOWNLOADS = "openarc-desktop/parity-downloads"
-CONTROL = "/tmp/openarc-parity-control"
-DISPLAY = ":91"
+# A lane (`checks.play_lanes`) has a display, a profile, downloads, buses and a control file of its own. The lanes share
+# the pages and the servers, which their run starts.
+DATA_NAME = f"parity-data{LANE_TAG}"
+# The lanes' data stays in the host's memory: four fresh profiles at once are bursts of small writes, which WSL's disk on
+# the laptop has lost before. Named without a link in the path: Chrome tells a profile by its resolved one.
+LANE_MEMORY = "/dev/shm/openarc-check"
+DATA = f"{LANE_MEMORY}/{DATA_NAME}" if LANE else f"{REMOTE}/{DATA_NAME}"
+DOWNLOADS = f"openarc-desktop/parity-downloads{LANE_TAG}"
+CONTROL = f"/tmp/openarc-parity-control{LANE_TAG}"
+DISPLAY = f":{91 + LANE}"
 PORT = 47731
 # The run's own Secret Service, which keeps the sign-ins it saves.
-BUS = "/tmp/openarc-parity-bus"
+BUS = f"/tmp/openarc-parity-bus{LANE_TAG}"
 # The run's own input method's bus (ibus), and where the input method steps log the caret places it is told.
-IBUS = "/tmp/openarc-parity-ibus"
-IBUS_CURSOR_LOG = "/tmp/openarc-parity-ibus-cursor.log"
+IBUS = f"/tmp/openarc-parity-ibus{LANE_TAG}"
+IBUS_CURSOR_LOG = f"/tmp/openarc-parity-ibus-cursor{LANE_TAG}.log"
 # How long the screen has to stay the same to count as still, and the longest a picture waits for that (a page can move
 # for as long as it shows).
 STILL = 0.15
@@ -127,14 +134,16 @@ class Linux(Driver):
     name = "linux"
     # Ladybird's process beside the Chrome engine (script/ladybird_linux.sh), laid out by linux-build.
     ladybird = True
-    report = WORK / "linux"
+    lanes = 4
+    report = lane_report(WORK / "linux")
     site = f"openarc-parity.localhost:{PORT}"
     local_site = f"127.0.0.1:{PORT}"
 
     def __init__(self) -> None:
-        self.token = "parity-" + secrets.token_hex(16)
+        self.token = lane_token() or "parity-" + secrets.token_hex(16)
         self.started = False
         self.home = ssh("echo $HOME").strip()
+        self.data = DATA.replace("$HOME", self.home)
         self.downloads_folder = f"{self.home}/{DOWNLOADS}"
 
     # Whether the run loads the side panel's extension instead of the smoke test's (`side-panel` asked for).
@@ -154,31 +163,59 @@ class Linux(Driver):
         self.log("Starting the shell on the fixture …")
         host = Host()
         self.pictures = {}
-        self.processes("begin", DISPLAY, PORT, AUTH_PORT, CHAT_STUB_PORT)
-        self.started = True
+        if LANE:
+            self.processes("lane", DISPLAY)
+            self.started = True
+        else:
+            self.start_shared()
         try:
             self.start_fixture()
         except BaseException:
             self.stop()
             raise
 
-    def start_fixture(self) -> None:
-        ssh(f"mkdir -p {DATA}/Session {REMOTE}/parity-pages {REMOTE}/parity-extension")
-        with self.session_fixture(FIXTURE) as fixture:
-            subprocess.run(["rsync", "-a", "--delete", f"{fixture}/", f"{HOST}:openarc-desktop/parity-data/Session/"],
-                           check=True)
+    def start_shared(self) -> None:
+        """What the run has once: the reservation of the layout, the pages and the servers."""
+        self.processes("begin", DISPLAY, PORT, AUTH_PORT, CHAT_STUB_PORT)
+        self.started = True
+        try:
+            self.start_servers()
+        except BaseException:
+            self.stop()
+            raise
+
+    def start_servers(self) -> None:
+        ssh(f"mkdir -p {REMOTE}/parity-pages {REMOTE}/parity-extension")
         subprocess.run(["rsync", "-a", "--delete", f"{PAGES}/", f"{HOST}:openarc-desktop/parity-pages/"], check=True)
         subprocess.run(["rsync", "-a", "--delete", f"{EXTENSION}/", f"{HOST}:openarc-desktop/parity-extension/"],
                        check=True)
         subprocess.run(["rsync", "-a", "--delete", f"{SIDE_PANEL_EXTENSION}/",
                         f"{HOST}:openarc-desktop/parity-side-panel/"], check=True)
-        # The chat starts signed out on the stand-in model; the assistant's release stays from run to run.
-        chat = f"{DATA}/chat/Chat"
         subprocess.run(["scp", "-q", str(HERE / "chat_stub.py"), f"{HOST}:openarc-desktop/chat_stub.py"], check=True)
-        ssh(f"export OPENARC_TEST_RUN={self.token}; rm -rf {chat}; mkdir -p {chat}/Agent; "
+        ssh(f"export OPENARC_TEST_RUN={self.token}; "
+            f"setsid -f python3 {REMOTE}/chat_stub.py {CHAT_STUB_PORT} >/dev/null 2>&1; "
+            # A fresh page server each run, answering before the shell asks it for anything.
+            f"(cd {REMOTE}/parity-pages && "
+            f"setsid -f python3 -m http.server {PORT} --bind 127.0.0.1 >/dev/null 2>&1); "
+            # The HTTP sign-in endpoint, beside it.
+            f"(cd {REMOTE}/parity-pages && "
+            f"setsid -f python3 auth_server.py {AUTH_PORT} >/dev/null 2>&1); "
+            f"for i in $(seq 50); do timeout 2 curl -sf -o /dev/null http://127.0.0.1:{PORT}/blue.html && break; "
+            f"sleep 0.2; done")
+
+    def start_fixture(self) -> None:
+        ssh((f"rm -rf {DATA}; " if LANE else "") + f"mkdir -p {DATA}/Session")
+        with self.session_fixture(FIXTURE) as fixture:
+            subprocess.run(["rsync", "-a", "--delete", f"{fixture}/", f"{HOST}:{self.data}/Session/"],
+                           check=True)
+        # The chat starts signed out on the stand-in model; the assistant's release stays from run to run in the single
+        # copy's data, and a lane takes it from there.
+        chat = f"{DATA}/chat/Chat"
+        ssh(f"rm -rf {chat}; mkdir -p {chat}/Agent; "
             f"printf '%s' {shlex.quote(json.dumps(CHAT_MODELS))} > {chat}/Agent/models.json; "
             f"printf '%s' {shlex.quote(json.dumps(CHAT_SETTINGS))} > {chat}/Agent/settings.json; "
-            f"setsid -f python3 {REMOTE}/chat_stub.py {CHAT_STUB_PORT} >/dev/null 2>&1")
+            f"[ -e {DATA}/chat/ChatAgent ] || [ ! -e {REMOTE}/parity-data/chat/ChatAgent ] || "
+            f"cp -a {REMOTE}/parity-data/chat/ChatAgent {DATA}/chat/")
         ssh(f"export OPENARC_TEST_RUN={self.token}; "
             f"rm -rf {DATA}/Chrome {DATA}/keyrings {DATA}/system-open.log ~/{DOWNLOADS}; mkdir -p ~/{DOWNLOADS}; "
             f": > {CONTROL}; "
@@ -187,14 +224,6 @@ class Linux(Driver):
             # In English, whatever the host's locale: the steps name controls by their English text.
             f"printf 'browser.settings.downloadDirectoryPath\\ttext\\t%s\\n"
             f"browser.settings.appLanguage\\ttext\\ten\\n' ~/{DOWNLOADS} > {DATA}/Preferences; "
-            # A fresh page server each run, answering before the shell asks it for anything.
-            f"(cd {REMOTE}/parity-pages && "
-            f"setsid -f python3 -m http.server {PORT} --bind 127.0.0.1 >/dev/null 2>&1); "
-            # The HTTP sign-in endpoint, beside it.
-            f"(cd {REMOTE}/parity-pages && "
-            f"setsid -f python3 auth_server.py {AUTH_PORT} >/dev/null 2>&1); "
-            f"for i in $(seq 50); do timeout 2 curl -sf -o /dev/null http://127.0.0.1:{PORT}/blue.html && break; "
-            f"sleep 0.2; done; "
             # A session bus and Secret Service of the run's own, with its keyring in the run's data.
             f"rm -f {BUS}; "
             f"setsid -f dbus-daemon --config-file=/usr/share/dbus-1/session.conf --address=unix:path={BUS} "
@@ -355,7 +384,8 @@ class Linux(Driver):
             # Chrome loads one unpacked extension from the command line: the side panel's when its step runs.
             f"--load-extension={self.home}/openarc-desktop/"
             f"{'parity-side-panel' if self.side_panel else 'parity-extension'} "
-            f"--openarc-shell-log=debug --openarc-shell-log-file={REMOTE}/linux/parity-shell.log >/dev/null 2>&1")
+            f"--openarc-shell-log=debug --openarc-shell-log-file={REMOTE}/linux/parity-shell{LANE_TAG}.log "
+            ">/dev/null 2>&1")
         if not wait(lambda: self.state().get("shown") is not None, 60):
             raise RuntimeError("the shell did not answer its control file")
         time.sleep(3)
@@ -365,6 +395,8 @@ class Linux(Driver):
         self.close_control()
         try:
             if self.started:
+                if not LANE:
+                    ssh(f"rm -rf {LANE_MEMORY}", check=False)
                 self.processes("stop")
                 self.started = False
         finally:
@@ -373,7 +405,7 @@ class Linux(Driver):
                 host = None
 
     def data_file(self, name: str) -> tuple[str, str]:
-        path = f"{self.home}/openarc-desktop/parity-data/{name}"
+        path = f"{self.data}/{name}"
         return path, path
 
     def host_file_head(self, path: str) -> str:
@@ -390,7 +422,7 @@ class Linux(Driver):
                              f"OPENARC_SESSION={session} timeout 120 ./openarc {arguments}"]
 
     def import_fixture(self, files: dict[str, str]) -> str:
-        home = f"{self.home}/openarc-desktop/parity-data/import-home"
+        home = f"{self.data}/import-home"
         ssh(f"rm -rf {home}")
         for path, text in files.items():
             target = f"{home}/{path}"
@@ -547,8 +579,8 @@ class Linux(Driver):
         return left, top
 
     def moves_windows(self) -> bool:
-        # Xvfb runs no window manager, and nothing else moves a window for a drag.
-        return "window id" in x("xprop -root _NET_SUPPORTING_WM_CHECK").lower()
+        # The run's own Xvfb has no window manager, and nothing else moves a window for a drag.
+        return False
 
     def control_tab(self) -> None:
         x("xdotool keydown ctrl sleep 0.2 key Tab sleep 0.6 keyup ctrl")
@@ -681,7 +713,7 @@ class Linux(Driver):
                 if seccomp != "2" or flag != "0"]
 
     def upload_file(self) -> str:
-        path = f"{self.home}/openarc-desktop/parity-upload.txt"
+        path = f"{self.data}/parity-upload.txt"
         ssh(f"printf 'parity' > {shlex.quote(path)}")
         return path
 

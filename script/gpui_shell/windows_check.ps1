@@ -49,6 +49,10 @@
 #   powershell -File windows_check.ps1 real-drag <x,y> <x,y>
 #                                                          press the system's pointer at the first window pixel, move
 #                                                          it to the second while held and release, as a hand drags
+#   powershell -File windows_check.ps1 free-front          give the front to the taskbar when an app with
+#                                                          administrator rights has it: Windows then drops the
+#                                                          script's presses and keys; only while the user has been
+#                                                          away for two minutes
 #   powershell -File windows_check.ps1 front-restore       put back the window that was in front before real-input
 #   powershell -File windows_check.ps1 wheel <x> <y> <n>   turn the wheel n notches at window pixels (negative: down)
 #   powershell -File windows_check.ps1 wheel-delta <x> <y> =<delta> [sideways]
@@ -102,14 +106,21 @@
 #                                                          gets a line {"output", "failed"}
 #   powershell -File windows_check.ps1 idle                refuse a second session in this layout
 #   powershell -File windows_check.ps1 stop [helper]       end the shell, and at a run's end its helper
+#   powershell -File windows_check.ps1 refuse-firewall     close the firewall's question about this folder's engine
 param([string]$Action, [string]$A1, [string]$A2, [string]$A3, [string]$A4)
 $ErrorActionPreference = "Stop"
 # The shell's processes: openarc.exe, on the Chrome engine chrome.exe from this folder's chrome-engine (never
 # another Chrome on the machine), and on Ladybird its process and helpers from this folder's ladybird.
 $folder = Split-Path $PSCommandPath
-$helperTask = "OpenArcGPUIShellCheckHelper"
+# A lane of a run plays in a copy of the layout, OpenArcGPUI-<number>, with tasks of its own.
+$lane = if ((Split-Path $folder -Leaf) -match '^OpenArcGPUI(-[0-9]+)$') { $Matches[1] } else { "" }
+$shellTask = "OpenArcGPUIShellCheck$lane"
+$actionTask = "OpenArcGPUIShellCheckAction$lane"
+$helperTask = "OpenArcGPUIShellCheckHelper$lane"
 $helperPort = Join-Path $folder "check-helper.txt"
 $receipt = Join-Path $folder "check-owner.txt"
+# Here while the firewall has not asked about this folder's engine yet.
+$firewallPending = Join-Path $folder "check-firewall.txt"
 function Shell-Processes {
   # The test chat worker is the parent of the shell's "openarc mcp" child.
   $worker = '^' + [regex]::Escape("$folder\check-chat\ChatAgent\") + 'pi-[^\\]+\\pi\\pi\.exe$'
@@ -124,6 +135,17 @@ function Shell-Data {
   $data = [IO.Path]::GetFullPath($env:OPENARC_DATA_DIR)
   if ((Split-Path $data) -ne $folder) { throw "expected a test data folder beside the shell" }
   return $data
+}
+
+# Whether the firewall has rules for this folder's engine: it writes them, blocking, as it puts its question up.
+function Test-FirewallKnows {
+  $rules = Get-Item "HKLM:\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules"
+  foreach ($name in $rules.GetValueNames()) {
+    if ("$($rules.GetValue($name))".IndexOf("|App=$folder\chrome-engine\chrome.exe|", [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+      return $true
+    }
+  }
+  return $false
 }
 
 function Assert-Idle {
@@ -285,6 +307,16 @@ public static class ShellWindow {
     } finally { picture.Dispose(); }
   }
 
+  static void PrintOver(Graphics g, IntPtr window, RECT main) {
+    RECT r;
+    try {
+      using (var picture = Print(window, out r)) g.DrawImage(picture, r.Left - main.Left, r.Top - main.Top);
+    } catch (InvalidOperationException) {
+      // A pop-up that closed or emptied since it was listed is not in the picture.
+      if (IsWindowVisible(window) && GetWindowRect(window, out r) && r.Right > r.Left && r.Bottom > r.Top) throw;
+    }
+  }
+
   static Bitmap Picture(IntPtr hwnd) {
     uint pid; GetWindowThreadProcessId(hwnd, out pid);
     var others = new System.Collections.Generic.List<IntPtr>();
@@ -307,18 +339,8 @@ public static class ShellWindow {
     var bitmap = Print(hwnd, out main);
     try {
       using (var g = Graphics.FromImage(bitmap)) {
-        foreach (var page in pages) {
-          RECT r;
-          using (var picture = Print(page, out r)) {
-            g.DrawImage(picture, r.Left - main.Left, r.Top - main.Top);
-          }
-        }
-        foreach (var window in others) {
-          RECT r;
-          using (var popup = Print(window, out r)) {
-            g.DrawImage(popup, r.Left - main.Left, r.Top - main.Top);
-          }
-        }
+        foreach (var page in pages) PrintOver(g, page, main);
+        foreach (var window in others) PrintOver(g, window, main);
       }
       return bitmap;
     } catch {
@@ -453,8 +475,9 @@ public static class ShellWindow {
   // The system's pointer to window pixels, over the window raised to the top of the other windows (not topmost, not
   // active): the window under the pointer gets its moves as from a mouse, which a page needs to report hovering.
   public static string Pointer(IntPtr hwnd, int x, int y) {
+    string busy = Busy();
+    if (busy != null) return busy + "; not moving the pointer";
     uint idle = Idle();
-    if (idle < 120) return "the user is at the computer (" + idle + " s since input); not moving the pointer";
     const uint keep = 0x0001 | 0x0002 | 0x0010;  // SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
     SetWindowPos(hwnd, (IntPtr)(-1), 0, 0, 0, 0, keep);
     SetWindowPos(hwnd, (IntPtr)(-2), 0, 0, 0, 0, keep);
@@ -568,8 +591,9 @@ public static class ShellWindow {
   // and then to the window with the keyboard, a page's web view in its own process too, which posted input misses.
   public static string RealInput(IntPtr hwnd, int x, int y, int vk, string modifiers, string state) {
     int[][] held = ModifierKeys(modifiers);
+    string busy = Busy();
+    if (busy != null) return busy + "; not pressing";
     uint idle = Idle();
-    if (idle < 120) return "the user is at the computer (" + idle + " s since input); not pressing";
     IntPtr before = GetForegroundWindow();
     // The window that was in front before the first real-input since the last front-restore.
     if (before != hwnd && !System.IO.File.Exists(state)) System.IO.File.WriteAllText(state, before.ToInt64().ToString());
@@ -672,7 +696,10 @@ public static class ShellWindow {
   [DllImport("user32.dll", EntryPoint = "SendMessageW")] static extern IntPtr SendTitleBarInfo(IntPtr hwnd, uint msg,
     IntPtr w, ref TITLEBARINFOEX info);
 
-  // A click of the system's pointer on the close button of the title bar the system drew for a window of the shell.
+  [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
+
+  // A click of the system's pointer on a shell window's close button: the system's, or the one the window draws in its
+  // corner (`ui/caption.rs`), where the system still answers for a title bar of its own, outside the window.
   public static string RealCloseTitled(IntPtr main, IntPtr hwnd) {
     string busy = Busy();
     if (busy != null) return busy + "; not clicking";
@@ -685,12 +712,28 @@ public static class ShellWindow {
     RECT close = info.Rect[5];
     if (close.Right <= close.Left || close.Bottom <= close.Top) return "the window has no close button";
     POINT point = new POINT { X = (close.Left + close.Right) / 2, Y = (close.Top + close.Bottom) / 2 };
+    RECT window;
+    GetWindowRect(hwnd, out window);
+    bool drawn = point.Y < window.Top;
+    if (drawn) {
+      RECT client;
+      GetClientRect(hwnd, out client);
+      int scale = (int)GetDpiForWindow(hwnd);
+      point = new POINT { X = client.Right - 23 * scale / 96, Y = 16 * scale / 96 };
+      ClientToScreen(hwnd, ref point);
+    }
     IntPtr under = GetAncestor(WindowFromPoint(point), 2);  // GA_ROOT
-    if (under != hwnd) return "another window is over its close button (" + Describe(under) + ")";
+    if (under != hwnd) {
+      return "another window is over its close button (" + Describe(under) + " at " + point.X + "," + point.Y + ")";
+    }
     MoveTo(point.X - 3, point.Y + 3);
     System.Threading.Thread.Sleep(120);
     MoveTo(point.X, point.Y);
     System.Threading.Thread.Sleep(150);
+    IntPtr place = (IntPtr)((point.Y << 16) | (point.X & 0xFFFF));
+    if (drawn && SendMessage(hwnd, 0x0084, IntPtr.Zero, place) != (IntPtr)20) {  // WM_NCHITTEST, HTCLOSE
+      return "the window draws no close button in its corner";
+    }
     mouse_event(0x0002u, 0, 0, 0, UIntPtr.Zero);  // MOUSEEVENTF_LEFTDOWN
     System.Threading.Thread.Sleep(70);
     mouse_event(0x0004u, 0, 0, 0, UIntPtr.Zero);  // MOUSEEVENTF_LEFTUP
@@ -782,8 +825,45 @@ public static class ShellWindow {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformation(IntPtr handle, int index,
     System.Text.StringBuilder info, int length, out int needed);
 
-  // Why the system's pointer and keyboard are not the check's to use now: the person is at the computer, or the
-  // screen is locked (input goes to the lock screen); null when they are.
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+  [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+  [DllImport("advapi32.dll")]
+  static extern bool GetTokenInformation(IntPtr token, int kind, out int value, int size, out int needed);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string name, string title);
+
+  // Whether a window's app runs with administrator rights. While it is in front, Windows drops the pointer's presses
+  // and the keys this script sends, and says nothing. An uninstaller's monitor can stay in front with no window shown.
+  static bool Elevated(IntPtr window) {
+    uint pid; GetWindowThreadProcessId(window, out pid);
+    IntPtr process = OpenProcess(0x1000, false, pid), token;  // PROCESS_QUERY_LIMITED_INFORMATION
+    if (process == IntPtr.Zero) return false;
+    try {
+      if (!OpenProcessToken(process, 0x0008, out token)) return false;  // TOKEN_QUERY
+      int elevated, needed;
+      bool known = GetTokenInformation(token, 20, out elevated, 4, out needed);  // TokenElevation
+      CloseHandle(token);
+      return known && elevated != 0;
+    } finally { CloseHandle(process); }
+  }
+
+  // Gives the front to the taskbar when such an app has it, from a task with administrator rights: only such a one may.
+  public static string FreeFront() {
+    uint idle = Idle();
+    if (idle < 120) return "the user is at the computer (" + idle + " s since input)";
+    IntPtr front = GetForegroundWindow();
+    if (!Elevated(front)) return "free";
+    string app = Describe(front);
+    keybd_event(0x12, 0, 0, UIntPtr.Zero);
+    SetForegroundWindow(FindWindow("Shell_TrayWnd", null));
+    keybd_event(0x12, 0, 2, UIntPtr.Zero);  // KEYEVENTF_KEYUP
+    System.Threading.Thread.Sleep(300);
+    Sent(idle);
+    return (Elevated(GetForegroundWindow()) ? "still taken by " : "freed from ") + app;
+  }
+
+  // Why the system's pointer and keyboard are not the check's to use now: the person is at the computer, the screen is
+  // locked (input goes to the lock screen) or an app with administrator rights is in front; null when they are.
   static string Busy() {
     IntPtr desktop = OpenInputDesktop(0, false, 0x0001);  // DESKTOP_READOBJECTS
     var name = new System.Text.StringBuilder(64);
@@ -792,7 +872,9 @@ public static class ShellWindow {
     if (desktop != IntPtr.Zero) CloseDesktop(desktop);
     if (!named || name.ToString() != "Default") return "the screen is locked";
     uint idle = Idle();
-    return idle < 120 ? "the user is at the computer (" + idle + " s since input)" : null;
+    if (idle < 120) return "the user is at the computer (" + idle + " s since input)";
+    IntPtr front = GetForegroundWindow();
+    return Elevated(front) ? "an app with administrator rights is in front (" + Describe(front) + ")" : null;
   }
 
   static string OwnInput = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "openarc-check-input.txt");
@@ -1139,7 +1221,7 @@ public static class ShellWindow {
   // Admit only the fixture suffix, even when the helper is invoked without windows_check.py.
   public static string Forget(string prefix) {
     if (!System.Text.RegularExpressions.Regex.IsMatch(prefix,
-        @"\Aopenarc-password(?:\.profile-50726f66696c65203[1-9](?:3[0-9])*)?\.runtime-parity-check:\z"))
+        @"\Aopenarc-password(?:\.profile-50726f66696c65203[1-9](?:3[0-9])*)?\.runtime-parity-check(-[0-9]+)?:\z"))
       throw new ArgumentException("Expected a parity-check sign-in prefix");
     string start = "zed:url=" + prefix;
     int count; IntPtr list;
@@ -1361,17 +1443,18 @@ function Invoke-InDesktopSession {
     Set-Content -Path $batch -Encoding UTF8 -Value @("rem", "@chcp 65001 >nul", "@" + $line)
     $command = 'conhost.exe --headless cmd /c "' + $batch + '"'
   }
-  schtasks.exe /Create /TN OpenArcGPUIShellCheckAction /TR $command /SC ONCE /ST 23:59 /IT /RL LIMITED /F /RU $env:USERNAME | Out-Null
-  schtasks.exe /Run /TN OpenArcGPUIShellCheckAction | Out-Null
+  $rights = if ($Action -eq "free-front") { "HIGHEST" } else { "LIMITED" }
+  schtasks.exe /Create /TN $actionTask /TR $command /SC ONCE /ST 23:59 /IT /RL $rights /F /RU $env:USERNAME | Out-Null
+  schtasks.exe /Run /TN $actionTask | Out-Null
   for ($i = 0; $i -lt 60; $i++) {
     Start-Sleep -Milliseconds 500
     if ((Test-Path $result) -and (Get-Content $result -ErrorAction SilentlyContinue)) { break }
   }
-  schtasks.exe /Delete /TN OpenArcGPUIShellCheckAction /F | Out-Null
+  schtasks.exe /Delete /TN $actionTask /F | Out-Null
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "real-click", "real-close-titled", "real-move", "real-drag", "adopt", "front-restore", "close", "wheel", "wheel-delta", "drag-in", "ime-compose", "ime-commit", "ime-restore", "emoji", "ime-inject", "pip-shot", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-capture", "titled-close", "desktop-windows", "window-info", "capture", "file-dialog", "file-dialog-choose", "settle") -and
+if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "real-click", "real-close-titled", "real-move", "real-drag", "adopt", "front-restore", "close", "wheel", "wheel-delta", "drag-in", "ime-compose", "ime-commit", "ime-restore", "emoji", "ime-inject", "pip-shot", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-capture", "titled-close", "desktop-windows", "window-info", "capture", "file-dialog", "file-dialog-choose", "settle", "free-front") -and
     (Get-Process -Id $PID).SessionId -eq 0) {
   if ($Action -eq "close") { [void](Owned-Processes) }
   if ($Action -eq "pip-shot") { $A2 = Shell-Data }  # The scheduled task does not inherit the session's environment.
@@ -1433,6 +1516,7 @@ function Invoke-Action([string]$Action, [string]$A1, [string]$A2, [string]$A3, [
       $data = Shell-Data
       $env:OPENARC_DATA_DIR = $data
       Seed-PasswordCheck $data
+      if (-not (Test-FirewallKnows)) { Set-Content -LiteralPath $firewallPending -Value "" }
       # Started in the background, logging beside the executable; one more argument may follow.
       $log = Join-Path (Split-Path $A1) "openarc-shell.log"
       # One more argument may follow as arg:<argument>: PowerShell would take a bare --switch for a parameter.
@@ -1461,8 +1545,8 @@ function Invoke-Action([string]$Action, [string]$A1, [string]$A2, [string]$A3, [
       $lines += "@(`$shell.Id, `$shell.StartTime.ToFileTimeUtc(), `$env:OPENARC_DATA_DIR) | Set-Content -Encoding UTF8 -LiteralPath '$receipt'"
       Set-Content -Path $launcher -Value $lines -Encoding UTF8
       $command = 'conhost.exe --headless powershell -NoProfile -ExecutionPolicy Bypass -File "' + $launcher + '"'
-      schtasks.exe /Create /TN OpenArcGPUIShellCheck /TR $command /SC ONCE /ST 23:59 /IT /RL LIMITED /F /RU $env:USERNAME | Out-Null
-      schtasks.exe /Run /TN OpenArcGPUIShellCheck | Out-Null
+      schtasks.exe /Create /TN $shellTask /TR $command /SC ONCE /ST 23:59 /IT /RL LIMITED /F /RU $env:USERNAME | Out-Null
+      schtasks.exe /Run /TN $shellTask | Out-Null
       "started"
     }
     "shot" { [ShellWindow]::Capture((Shell-Window), $A1); Confirm-Capture $A1 }
@@ -1500,6 +1584,7 @@ function Invoke-Action([string]$Action, [string]$A1, [string]$A2, [string]$A3, [
       [ShellWindow]::RealDrag((Shell-Window), [int]$from[0], [int]$from[1], [int]$to[0], [int]$to[1])
     }
     "real-move" { [ShellWindow]::RealMove((Shell-Window), [int]$A1, [int]$A2) }
+    "free-front" { [ShellWindow]::FreeFront() }
     "front-restore" { [ShellWindow]::FrontRestore((Shell-Window), (Join-Path (Split-Path $PSCommandPath) "front-state.txt")) }
     "wheel" { [ShellWindow]::Wheel((Shell-Window), [int]$A1, [int]$A2, [int]$A3); "scrolled" }
     # The delta comes as =<delta>: a bare negative number would read as a parameter's name.
@@ -1584,6 +1669,18 @@ function Invoke-Action([string]$Action, [string]$A1, [string]$A2, [string]$A3, [
       }
       "port $port"
     }
+    # Chrome's Cast dialog listens on the network, and the firewall asks about each program once: over a dimmed screen,
+    # in front of everything, until somebody answers. The check needs no such permission. Only the question that came
+    # up for this folder's engine since its copy started is closed, which leaves the engine blocked.
+    "refuse-firewall" {
+      if (-not (Test-Path -LiteralPath $firewallPending) -or -not (Test-FirewallKnows)) { "none"; return }
+      $since = (Get-Item -LiteralPath $firewallPending).LastWriteTime
+      $questions = @(Get-CimInstance Win32_Process -Filter "Name='PickerHost.exe'" | Where-Object {
+        $_.CommandLine -match 'FirewallNotificationDialogServer' -and $_.CreationDate -gt $since })
+      $questions | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+      Remove-Item -LiteralPath $firewallPending
+      "refused=$($questions.Count)"
+    }
     "stop" {
       if ($A1 -eq "helper") {
         cmd.exe /c "schtasks /End /TN $helperTask >nul 2>&1 & schtasks /Delete /TN $helperTask /F >nul 2>&1"
@@ -1592,7 +1689,7 @@ function Invoke-Action([string]$Action, [string]$A1, [string]$A2, [string]$A3, [
       $remaining = @(Owned-Processes)
       $remaining | Stop-Process -Force
       if ((Test-Path -LiteralPath $receipt) -and @(Get-Content -LiteralPath $receipt)[2] -eq (Shell-Data)) {
-        schtasks.exe /Delete /TN OpenArcGPUIShellCheck /F 2>$null | Out-Null
+        schtasks.exe /Delete /TN $shellTask /F 2>$null | Out-Null
         Remove-Item -LiteralPath $receipt
       }
       if ($remaining.Count) { "forced=$($remaining.Count)" } else { "stopped" }

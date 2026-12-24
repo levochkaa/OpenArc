@@ -480,7 +480,20 @@ Ladybird there.
 Chrome engine's; named steps or `--area=` for a short run, [gpui-parity.md](gpui-parity.md)), from
 `parity.py prepare`'s fixture, with the pages served from the Linux build host over the shared loopback (`networkingMode=mirrored`), its own data and download folders under
 `C:\Users\lev\OpenArcGPUI` and its own sign-ins (`--runtime-suffix=parity-check`, taken out of the credential
-store at the end); `linux_check.py` plays the same on Linux.
+store at the end); `linux_check.py` plays the same on Linux. A long run plays in four copies side by side
+([lanes](gpui-parity.md)): the second one's folder is `C:\Users\lev\OpenArcGPUI-2`, hard links to the first layout, and
+its suffix `parity-check-2`. Scenes that need the laptop's pointer, keyboard, front window or screen picker follow in
+one copy.
+
+Windows drops clicks and keys sent from a program without administrator rights while a program with them is in front,
+even one without a visible window (an uninstaller's background window). The check then says so and asks once, through a
+scheduled task with administrator rights, to put the taskbar in front.
+
+Windows also asks once per program file whether it may take connections from the network, over a dimmed screen: each
+new copy of the engine brings the question up when the Cast dialog opens. The check closes it unanswered, which leaves
+that copy blocked, and touches no other app's question. The scene of the Cast dialog fails in that run, as the question
+takes the front, and passes when it plays again. Chrome's own pages open in English there (`--lang=en-US`), whatever the
+laptop's language.
 
 The scenario's `person-*` steps play the window's basic controls as a person does, with the system's own pointer
 and keyboard (`windows_check.ps1`'s `real-click`, `real-move`, `real-drag`, `real-input`): the sidebar's button, the

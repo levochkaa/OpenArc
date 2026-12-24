@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -16,6 +17,7 @@ from ui_journeys import Copy  # noqa: E402
 
 STEP = "j-"
 POINTER_STEP = "person-j-"
+ROW_LOOKS = 5
 FILES = {path.stem: path for path in sorted(ui_journeys.JOURNEYS.glob("*.ui"))}
 
 
@@ -24,17 +26,32 @@ def names(prefix: str = STEP) -> list[str]:
 
 
 def let_go(copy: Copy) -> bool:
-    """Whether there were any: unpins the scenario's pinned tabs and favorites, which `clear` cannot close: a journey names a tab by its title
-    and wants just one of that name."""
-    pinned = [tab["id"] for tab in copy.json("tabs") or [] if tab["pinned"]]
-    for tab in pinned:
+    """Whether there were any: unpins the scenario's pinned tabs and favorites, which `clear` cannot close: a journey
+    names a tab by its title and wants just one of that name. A pinned tab that gets no row belongs to another Space
+    (the scenario's import on Windows adds one), where no journey meets it."""
+    elsewhere = vars(copy).setdefault("elsewhere", set())
+
+    def pinned() -> list[str]:
+        return [tab["id"] for tab in copy.json("tabs") or [] if tab["pinned"] and tab["id"] not in elsewhere]
+
+    def has_row(tab: str) -> bool:
+        # The sidebar may still be drawing what the last one's leaving changed.
+        for _ in range(ROW_LOOKS):
+            if f"browser.sidebar.tab.{tab}" in copy.call("ui", "snapshot", "--ids").stdout:
+                return True
+            time.sleep(0.3)
+        return False
+
+    before = pinned()
+    for tab in before:
         copy.call("pin", tab)
-    if pinned:
-        for tab in copy.json("tabs"):
-            if tab["pinned"]:
-                copy.json("ui", "rclick", f"browser.sidebar.tab.{tab['id']}")
-                copy.json("ui", "click", "menuitem", "Remove Favorite")
-    return bool(pinned)
+    for tab in pinned() if before else []:
+        if has_row(tab):
+            copy.json("ui", "rclick", f"browser.sidebar.tab.{tab}")
+            copy.json("ui", "click", "menuitem", "Remove Favorite")
+        else:
+            elsewhere.add(tab)
+    return bool(before)
 
 
 def play(copy: Copy, name: str, site: str, driver=None) -> str | None:

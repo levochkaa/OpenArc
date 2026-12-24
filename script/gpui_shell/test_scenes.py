@@ -3,6 +3,7 @@ import itertools
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import checks
@@ -16,7 +17,8 @@ import windows_check
 
 def desktop(platform, engine="chrome"):
     driver = platform.__new__(platform)
-    driver.home, driver.downloads_folder, driver.engine = "/home/test", "/home/test/downloads", engine
+    driver.home, driver.data, driver.downloads_folder = "/home/test", "/home/test/data", "/home/test/downloads"
+    driver.engine = engine
     driver.moves_windows = driver.closes_windows = lambda: True
     driver.command, driver.state = lambda *_, **__: "", dict
     with patch.object(platform, "ladybird", True):
@@ -111,6 +113,110 @@ class DesktopScenesTests(unittest.TestCase):
         area, _ = checks.chosen(steps, checks.choice(["--area=ladybird"]), table)
         self.assertLessEqual(ladybird, area)
         self.assertFalse(checks.chosen(steps, checks.choice(["--area=tabs,settings"]), table)[0] & ladybird)
+
+    def test_lanes_play_whole_scenes_with_what_they_need(self):
+        steps = desktop(linux_check.Linux)
+        table = desktop_scenes.SCENARIO
+        played, _ = checks.chosen(steps, checks.choice([]), table)
+        names = [name for name, _, _ in steps if name in played]
+        lanes = checks.share_out(names, 4, {}, table, {"easel-new"})
+        self.assertEqual(len(lanes), 4)
+        self.assertEqual(set().union(*lanes), played)
+        self.assertIn("easel-new", lanes[0])
+        scenario = [{"name": name} for name in names]
+        for lane in lanes:
+            self.assertEqual(lane, [name for name in names if name in set(lane)])
+            self.assertEqual(lane[0], names[0])
+            for name in lane:
+                self.assertLessEqual(scenes.before(name, scenario, True, table), set(lane), name)
+        # Few steps play twice.
+        self.assertLess(sum(map(len, lanes)), len(names) * 1.1)
+
+    def test_a_scene_leaves_the_tabs_others_look_for(self):
+        def shown_after(shown, tabs, renamed=None):
+            state = {"shown": shown, "tabs": list(tabs), "favorites": ["Red"], "pinned": ["Green"],
+                     "url": "https://openarcbrowser.app/releases/" if shown == "Notes" else "http://a.localhost:1/x"}
+
+            def command(line):
+                if line == "action openarc::CloseTab":
+                    state["tabs"].remove(state["shown"])
+                    state.update(shown=state["tabs"][-1], url="http://a.localhost:1/y")
+                    return
+                title = line.removeprefix("press-tab ")
+                if renamed and title in renamed:
+                    # The page's own title came between the look and the press.
+                    state["tabs"] = [renamed.get(tab, tab) for tab in state["tabs"]]
+                    renamed.clear()
+                    raise RuntimeError(f"error: no tab {title}")
+                state["shown"] = title
+            checks.leave_kept_tab(SimpleNamespace(state=lambda: state, command=command))
+            return state["shown"]
+
+        tabs = ["Starter", "Orange", "Violet", "A Long Article"]
+        for kept in ("Red", "Green", "Orange"):
+            self.assertEqual(shown_after(kept, tabs), "A Long Article")
+        self.assertEqual(shown_after("Permissions", [*tabs, "Permissions"]), "Permissions")
+        self.assertEqual(shown_after("Red", tabs[:3]), "Red")
+        self.assertEqual(shown_after("Notes", [*tabs, "Notes"]), "A Long Article")
+        self.assertEqual(shown_after("Red", [*tabs[:3], "site.example"], {"site.example": "Notes"}), "Notes")
+
+    def test_what_the_machine_has_once_is_named(self):
+        for platform in (linux_check.Linux, windows_check.Windows):
+            with self.subTest(platform.name):
+                names = {name for name, _, _ in desktop(platform)}
+                self.assertLessEqual(platform.alone_steps | platform.one_lane_steps, names)
+
+    def test_a_crash_leaves_only_its_scene_unplayed(self):
+        table = scenes.parse("a one\na two\na three\na four three")
+        steps = ["one", "two", "two-next", "three", "four", "four-next"]
+        rounds = []
+
+        def play_round(driver, lanes, folder, alone):
+            rounds.append(lanes)
+            rows = {}
+            for lane in lanes:
+                dead = False
+                for name in lane:
+                    row = {"name": name, "ok": not dead and name != "two",
+                           "problems": [checks.NOT_PLAYED + "it died"] if dead else []}
+                    if name == "two":
+                        dead = row["fatal"] = True
+                    rows[name] = row
+            return rows
+
+        driver = SimpleNamespace(report=Path("/nonexistent"), alone_steps=frozenset({"four-next"}), one_lane_steps=frozenset(),
+                                 log=lambda _: None)
+        with patch.object(checks, "play_round", play_round):
+            results = checks.play_lanes(driver, steps, 1, table)
+        # The scene of `four-next` plays apart, once the lanes are done, with what it needs.
+        self.assertEqual(rounds, [[["one", "two", "two-next", "three"]], [["one", "three"]],
+                                  [["one", "three", "four", "four-next"]]])
+        self.assertEqual([row["name"] for row in results if row["ok"]], ["one", "three", "four", "four-next"])
+        self.assertEqual([row["name"] for row in results], steps)
+
+    def test_failed_scenes_play_again_in_one_copy(self):
+        table = scenes.parse("a one\na two\na three\na four\na five")
+        steps = ["one", "two", "three", "three-next", "four", "five"]
+        for broken, passes, rounds_wanted in (
+                # `three-next` ran out of time beside the others; `five` is broken.
+                ({"three-next", "five"}, {"three-next"}, 2), (set(steps), set(), 1), (set(), set(), 1)):
+            rounds = []
+
+            def play_round(driver, lanes, folder, alone):
+                rounds.append((lanes, alone))
+                bad = broken if len(rounds) == 1 else broken - passes
+                return {name: {"name": name, "ok": name not in bad, "problems": ["late"] if name in bad else []}
+                        for lane in lanes for name in lane}
+
+            driver = SimpleNamespace(report=Path("/nonexistent"), alone_steps=frozenset(), one_lane_steps=frozenset(),
+                                     log=lambda _: None)
+            with patch.object(checks, "play_round", play_round), patch.object(checks, "PLAYED_AGAIN", 0.7):
+                results = {row["name"]: row for row in checks.play_lanes(driver, steps, 2, table)}
+            self.assertEqual(len(rounds), rounds_wanted)
+            self.assertEqual({name for name, row in results.items() if not row["ok"]}, broken - passes)
+            if passes:
+                self.assertEqual(rounds[1], ([["one", "three", "three-next", "five"]], True))
+                self.assertEqual(results["three-next"]["first_problems"], ["late"])
 
 
 if __name__ == "__main__":

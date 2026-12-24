@@ -1540,3 +1540,16 @@ WebView2, WebKitGTK and Ladybird, whose pages still fill the holder as before.
 | Ubuntu 22.04 x86_64 in WSL2, headless GNOME Shell 42.9, native Wayland, 100 % | The same strip, menu, tooltips, moving, resizing from an edge, maximize, minimize, F11, close | All worked. Pointer and keys were Clutter's virtual devices. Software rendering. |
 | Same | Settings ▸ General ▸ Open at Login on and off | `~/.config/autostart/openarc.desktop` appeared and went. No sign-in was made to see it start. |
 | KDE and other compositors that draw a title bar, 200 % on Wayland, Windows ARM64 | Skipped | No such session here; the ARM64 engine was not rebuilt with the patch. |
+
+### The scenario in four lanes · 25 December 2026
+
+| System | Mode | Result |
+| --- | --- | --- |
+| Linux x86_64 under WSL2, Chrome engine, Xvfb without a window manager, Debug | four copies side by side | 423 of 423 in 4.0 min, `notify-me-clicked` only when played again; the steps take 13.0 min one after another |
+| Windows 11 x86_64, 150 %, Chrome engine, Debug | four copies side by side, then 113 pointer steps in one copy | 427 of 429 in 12.5 min, seven of them only when played again; the steps take 18.5 min one after another |
+
+- The Windows run was played on the build with the split focus and site controls fixes, `devtools-handle-dragged` and
+  `j-split-sidebar-row-with-chips` failed in it, and both passed twice in a short run of their own scenes (9 of 9).
+- The Mac's scenario already played in lanes; it was not run again.
+- Left out: 52 Ladybird steps, and on Windows the 24 journeys with the system's pointer (`--area=person-journeys`).
+  Windows on ARM was not run: there is no device.

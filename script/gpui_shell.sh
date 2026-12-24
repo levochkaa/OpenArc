@@ -587,7 +587,9 @@ linux_build() {
     # What builds that also carried CEF laid out beside the program.
     (cd $LINUX_DIR && rm -rf libcef.so libEGL.so libGLESv2.so libvk_swiftshader.so libvulkan.so.1 \
       vk_swiftshader_icd.json icudtl.dat chrome-sandbox ./*.pak ./*.bin locales)
-    cp --remove-destination target/$profile/openarc target/$profile/openarc-plugin-host $LINUX_DIR/
+    # Hard links: Cargo replaces its outputs and never writes into them, and a copy of the program and the library is
+    # another gigabyte for the host's disk with every build.
+    ln -f target/$profile/openarc target/$profile/openarc-plugin-host $LINUX_DIR/
     # The built-in blocker's lists, beside the program (content_blocking.rs), for a launch on the system's web view.
     cp -u ../Sources/Browser/Resources/filter-list-*.txt $LINUX_DIR/
     cp ../Sources/Browser/Resources/Credits.html $LINUX_DIR/
@@ -602,7 +604,7 @@ linux_build() {
     if [ -f \$engine/chrome ]; then
       mkdir -p $LINUX_DIR/chrome-engine
       cp -ru \$engine/. $LINUX_DIR/chrome-engine/
-      cp --remove-destination target/$profile/libopenarc_desktop.so $LINUX_DIR/chrome-engine/libopenarc_chrome_shell.so
+      ln -f target/$profile/libopenarc_desktop.so $LINUX_DIR/chrome-engine/libopenarc_chrome_shell.so
       # The built-in blocker's lists, beside the program that loads the shell (content_blocking.rs).
       cp -u ../Sources/Browser/Resources/filter-list-*.txt $LINUX_DIR/chrome-engine/
       cp ../Sources/Browser/Resources/Credits.html $LINUX_DIR/chrome-engine/

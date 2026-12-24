@@ -77,14 +77,28 @@ class HostTests(unittest.TestCase):
 
 class PinnedTests(unittest.TestCase):
     def test_pinned_tabs_and_favorites_go_and_the_others_stay_for_clear(self):
-        tabs = [{"id": "PIN", "pinned": True}, {"id": "FAVORITE", "pinned": True}, {"id": "TODAY", "pinned": False}]
-        copy = Mock()
-        # `pin` takes a pinned tab out and leaves a favorite.
-        copy.json.side_effect = [tabs, [{**tabs[0], "pinned": False}, *tabs[1:]], {}, {}]
-        self.assertTrue(journeys.let_go(copy))
-        self.assertEqual([called.args for called in copy.call.call_args_list], [("pin", "PIN"), ("pin", "FAVORITE")])
-        self.assertEqual(copy.json.call_args_list[2].args, ("ui", "rclick", "browser.sidebar.tab.FAVORITE"))
-        copy.json.side_effect = [tabs[2:]]
+        pinned = {"PIN": True, "FAVORITE": True, "ELSEWHERE": True, "TODAY": False}
+        rows, pressed = ["PIN", "FAVORITE", "TODAY"], []
+
+        def call(*arguments):
+            # `pin` takes a pinned tab out and leaves a favorite, and a tab of another Space.
+            if arguments == ("pin", "PIN"):
+                pinned["PIN"] = False
+            return Mock(stdout="\n".join(f"button #browser.sidebar.tab.{row}" for row in rows))
+
+        def read(*arguments):
+            if arguments == ("tabs",):
+                return [{"id": tab, "pinned": state} for tab, state in pinned.items()]
+            pressed.append(arguments)
+            pinned["FAVORITE"] = False
+            return {}
+
+        copy = Mock(call=call, json=read)
+        with patch.object(journeys.time, "sleep"):
+            self.assertTrue(journeys.let_go(copy))
+        self.assertEqual(pressed, [("ui", "rclick", "browser.sidebar.tab.FAVORITE"),
+                                   ("ui", "click", "menuitem", "Remove Favorite")])
+        # The other Space's stays pinned, and the next journey does not look for it again.
         self.assertFalse(journeys.let_go(copy))
 
 

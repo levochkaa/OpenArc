@@ -8,6 +8,7 @@ folder and sign-ins (`--runtime-suffix`), which it takes out of the credential s
   script/gpui_shell/windows_check.py            run every step; the report is ~/Library/Caches/OpenArcParity/windows
   script/gpui_shell/windows_check.py STEP...    only these steps, after the ones they need (desktop_scenes.py)
   script/gpui_shell/windows_check.py --area=tabs,settings  only these areas' steps
+  script/gpui_shell/windows_check.py --lanes=1   the whole run in one copy of the shell, not in several side by side
   script/gpui_shell/windows_check.py --ladybird  Ladybird's steps too, which a run leaves out unless they are named
   script/gpui_shell/windows_check.py --slowest=20  the last report's slowest steps and where their time went
   script/gpui_shell/windows_check.py --profile-extensions  check a closed profile before its first page opens
@@ -37,15 +38,18 @@ import json
 import shlex
 from pathlib import Path
 
-from checks import (AUTH_PORT, CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE,
-                    MAX_OPENAI_URL, PAGES, SIDE_PANEL_EXTENSION, WORK, Connection, Driver, choice,
-                    profile_extension_steps, run, show_slowest, verify_engine, wait)
+from checks import (ALONE, AUTH_PORT, CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE,
+                    LANE, LANE_TAG, MAX_OPENAI_URL, PAGES, SIDE_PANEL_EXTENSION, WORK, Connection, Driver, choice,
+                    lane_report, lane_token, profile_extension_steps, run, show_slowest, verify_engine, wait)
 
 WSL = "wsl"
 WIN = "win"
-FOLDER = r"C:\Users\lev\OpenArcGPUI"
+# windows-build's layout. A lane (`checks.play_lanes`) plays in a copy of it, OpenArcGPUI-<number>, whose files are hard
+# links to the layout's (`lay_out_lane`): windows_check.ps1 tells the copies' processes, tasks and files by their folder.
+LAYOUT = "/mnt/c/Users/lev/OpenArcGPUI"
+FOLDER = rf"C:\Users\lev\OpenArcGPUI{LANE_TAG}"
 # The same folder from the Linux build host, which writes the run's files and the control file there.
-MOUNT = "/mnt/c/Users/lev/OpenArcGPUI"
+MOUNT = f"{LAYOUT}{LANE_TAG}"
 # The run's data folder; `OPENARC_WINDOWS_CHECK_DATA` names another when a scanner holds a file of the usual one.
 DATA = os.environ.get("OPENARC_WINDOWS_CHECK_DATA", "check-data")
 DOWNLOADS = "check-downloads"
@@ -55,7 +59,7 @@ CONTROL = "check-control.txt"
 CHAT = "check-chat"
 # The fixture's tabs name this port, which linux_check.py's server uses too: run one check at a time.
 PORT = 47731
-SUFFIX = "parity-check"
+SUFFIX = f"parity-check{LANE_TAG}"
 # Windows' virtual keys.
 KEYS = {"Return": "13", "Escape": "27", "Tab": "9", "v": "86", "space": "32", "Down": "40", "Up": "38",
         "BackSpace": "8", "Left": "37", "Right": "39", "Home": "36", "Prior": "33", "Next": "34", "equal": "187",
@@ -112,6 +116,9 @@ HELPED = {
     "real-input", "real-move", "screen-shot", "settle", "shot", "text", "titled", "titled-capture", "titled-close",
     "titled-shot", "wheel", "wheel-delta", "window-info", "windows",
 }
+# What takes the laptop's pointer, keyboard or front, or needs the window over the others on the screen.
+PERSON = {"drag-in", "emoji", "ime-commit", "ime-compose", "pip-shot", "pointer", "real-click", "real-close-titled",
+          "real-drag", "real-input", "real-move", "screen-shot"}
 # How long the window has to stay the same to count as still, and the longest a picture waits for that (a page can move
 # for as long as it shows), in milliseconds.
 STILL = 150
@@ -188,6 +195,8 @@ def windows(action: str, *arguments: str, timeout: int = 60) -> str:
     """A `windows_check.ps1` action on the laptop; each argument stays one, spaces and all."""
     shutdown = action if action in ("close", "stop") else None
     posted = action if action in POSTED_INPUT else None
+    if not ALONE and action in PERSON:
+        raise RuntimeError(f"a lane does not take the laptop's input ({action}): name the step in alone_steps")
     if helper is not None and action in HELPED:
         try:
             answer = helper.ask({"action": action, "arguments": arguments}, timeout)
@@ -223,9 +232,46 @@ def wire_text(text: str) -> str:
     return "b64:" + base64.b64encode(text.encode()).decode()
 
 
+# Lays a lane's copy of the layout out, in Python on the build host: a hard link for each file of the program and its
+# engines. A link whose file windows-build replaced is made again, and a file it took away goes.
+LAY_OUT = """
+import os, sys
+layout, lane = sys.argv[1:]
+
+def files(root):
+    paths = [os.path.join(root, name) for name in (os.listdir(root) if os.path.isdir(root) else [])
+             if name.endswith((".exe", ".dll")) or name.startswith("filter-list-")
+             or name in ("Credits.html", "windows_check.ps1")]
+    for engine in ("chrome-engine", "ladybird"):
+        for folder, _, names in os.walk(os.path.join(root, engine)):
+            paths += [os.path.join(folder, name) for name in names]
+    return {os.path.relpath(path, root) for path in paths}
+
+wanted = files(layout)
+for name in files(lane) - wanted:
+    os.unlink(os.path.join(lane, name))
+for name in wanted:
+    source, path = os.path.join(layout, name), os.path.join(lane, name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if os.path.lexists(path):
+        if os.path.samefile(path, source):
+            continue
+        os.unlink(path)
+    os.link(source, path)
+"""
+
+
 class Windows(Driver):
     name = "windows"
-    report = WORK / "windows"
+    report = lane_report(WORK / "windows")
+    lanes = 4
+    # The laptop has one pointer, one window in front, one keyboard layout and one system dialog for the screen to share:
+    # what uses them plays with no other copy around, and `windows` refuses them in the lanes.
+    alone_steps = frozenset({
+        "page-shortcut", "floating-dark-page", "floating-light-page", "floating-theme-space", "person-page",
+        "extension-button", "keys-ctrl-h", "download-viewer-closed", "display-share-page", "link-status", "ime-page",
+        "pip-manual-playing-enter", "pip-controls-shown",
+    })
     site = f"openarc-parity.localhost:{PORT}"
     local_site = f"127.0.0.1:{PORT}"
     downloads_folder = f"{FOLDER}\\{DOWNLOADS}"
@@ -252,13 +298,11 @@ class Windows(Driver):
 
     def start(self) -> None:
         self.log("Starting the shell on the fixture …")
-        if not re.fullmatch(r"check-data(?:-[a-zA-Z0-9_-]+)?", DATA):
-            raise RuntimeError("expected a check-data subfolder")
-        if windows("idle").strip() != "idle":
-            raise RuntimeError("Windows layout is busy or the check helper is out of date")
-        token = "windows-" + secrets.token_hex(16)
-        self.servers("begin", token, ":0", PORT, AUTH_PORT, CHAT_STUB_PORT)
-        self.server_run = token
+        if LANE:
+            self.server_run = lane_token()
+            self.lay_out_lane()
+        else:
+            self.start_shared()
         self.pictures = {}
         try:
             self.start_fixture()
@@ -266,18 +310,55 @@ class Windows(Driver):
             self.stop()
             raise
 
+    def lay_out_lane(self) -> None:
+        result = subprocess.run(["ssh", WSL, f"python3 - {LAYOUT} {MOUNT}"], input=LAY_OUT, text=True,
+                                capture_output=True, timeout=120)
+        if result.returncode:
+            raise RuntimeError(f"could not lay the lane out: {result.stderr.strip()[-400:]}")
+        if windows("idle").strip() != "idle":
+            raise RuntimeError("the lane's layout is busy")
+
+    def start_shared(self) -> None:
+        """What the run has once: the reservation of the ports, the pages and the servers on the build host."""
+        if not re.fullmatch(r"check-data(?:-[a-zA-Z0-9_-]+)?", DATA):
+            raise RuntimeError("expected a check-data subfolder")
+        if windows("idle").strip() != "idle":
+            raise RuntimeError("Windows layout is busy or the check helper is out of date")
+        token = "windows-" + secrets.token_hex(16)
+        self.servers("begin", token, ":0", PORT, AUTH_PORT, CHAT_STUB_PORT)
+        self.server_run = token
+        try:
+            self.start_servers()
+        except BaseException:
+            self.stop()
+            raise
+
+    def start_servers(self) -> None:
+        ssh(WSL, "mkdir -p openarc-desktop/windows-pages")
+        subprocess.run(["rsync", "-a", "--delete", f"{PAGES}/", f"{WSL}:openarc-desktop/windows-pages/"], check=True)
+        subprocess.run(["scp", "-q", str(HERE / "chat_stub.py"), f"{WSL}:openarc-desktop/chat_stub.py"], check=True)
+        ssh(WSL, f"export OPENARC_TEST_RUN={self.server_run}; "
+                 f"setsid -f python3 $HOME/openarc-desktop/chat_stub.py {CHAT_STUB_PORT} >/dev/null 2>&1; "
+                 # A fresh page server each run on the shared loopback, answering before the shell asks it.
+                 f"(cd openarc-desktop/windows-pages && "
+                 f"setsid -f python3 -m http.server {PORT} --bind 127.0.0.1 >/dev/null 2>&1); "
+                 # The HTTP sign-in endpoint, beside it.
+                 f"(cd openarc-desktop/windows-pages && "
+                 f"setsid -f python3 auth_server.py {AUTH_PORT} >/dev/null 2>&1); "
+                 f"for i in $(seq 50); do timeout 2 curl -sf -o /dev/null http://127.0.0.1:{PORT}/blue.html && break; "
+                 f"sleep 0.2; done")
+
     def start_fixture(self) -> None:
         self.keep_crashes(previous=True)
         self.forget_sign_ins()
         ssh(WSL, f"rm -rf {MOUNT}/{DATA} {MOUNT}/{DOWNLOADS} {MOUNT}/check-extension; "
-                 f"mkdir -p {MOUNT}/{DATA}/Session {MOUNT}/{DOWNLOADS} {MOUNT}/check-extension "
-                 f"openarc-desktop/windows-pages; : > {MOUNT}/{CONTROL}; rm -f {MOUNT}/check-control.out {MOUNT}/front-state.txt")
+                 f"mkdir -p {MOUNT}/{DATA}/Session {MOUNT}/{DOWNLOADS} {MOUNT}/check-extension; "
+                 f": > {MOUNT}/{CONTROL}; rm -f {MOUNT}/check-control.out {MOUNT}/front-state.txt")
         with self.session_fixture(FIXTURE) as fixture:
             subprocess.run(["rsync", "-rt", f"{fixture}/", f"{WSL}:{MOUNT}/{DATA}/Session/"], check=True)
         # Chrome loads one unpacked extension from the command line: the side panel's when its step runs.
         extension = SIDE_PANEL_EXTENSION if self.side_panel else EXTENSION
         subprocess.run(["rsync", "-rt", f"{extension}/", f"{WSL}:{MOUNT}/check-extension/"], check=True)
-        subprocess.run(["rsync", "-a", "--delete", f"{PAGES}/", f"{WSL}:openarc-desktop/windows-pages/"], check=True)
         if self.engine == "webkit":
             # The profile's web view pages get the smoke test extension from the library of extensions for system web
             # view pages (`webkit_pages::page_extensions`), which WebView2 loads from its folder as from Chromium's.
@@ -291,26 +372,17 @@ class Windows(Driver):
         chat = f"{MOUNT}/{CHAT}/Chat"
         # Exercise pi's native Windows shell even on hosts that also have Git Bash.
         settings = dict(CHAT_SETTINGS, defaultTools=["-bash", "+powershell"])
-        subprocess.run(["scp", "-q", str(HERE / "chat_stub.py"), f"{WSL}:openarc-desktop/chat_stub.py"], check=True)
-        ssh(WSL, f"export OPENARC_TEST_RUN={self.server_run}; "
-                 f"rm -rf {chat}; mkdir -p {chat}/Agent; "
+        ssh(WSL, f"rm -rf {chat}; mkdir -p {chat}/Agent; "
                  f"printf '%s' {shlex.quote(json.dumps(CHAT_MODELS))} > {chat}/Agent/models.json; "
                  f"printf '%s' {shlex.quote(json.dumps(settings))} > {chat}/Agent/settings.json; "
-                 f"setsid -f python3 $HOME/openarc-desktop/chat_stub.py {CHAT_STUB_PORT} >/dev/null 2>&1")
+                 # A lane without the assistant's release takes the single copy's.
+                 f"[ -e {MOUNT}/{CHAT}/ChatAgent ] || [ ! -e {LAYOUT}/{CHAT}/ChatAgent ] || "
+                 f"cp -r {LAYOUT}/{CHAT}/ChatAgent {MOUNT}/{CHAT}/")
         downloads = self.downloads_folder.replace("\\", "\\\\")
-        ssh(WSL, f"export OPENARC_TEST_RUN={self.server_run}; "
-                 # English, whatever the laptop's language: the steps name controls by their English text.
-                 f"printf 'browser.settings.downloadDirectoryPath\\ttext\\t%s\\n"
+        # English, whatever the laptop's language: the steps name controls by their English text.
+        ssh(WSL, f"printf 'browser.settings.downloadDirectoryPath\\ttext\\t%s\\n"
                  f"browser.settings.appLanguage\\ttext\\ten\\n' '{downloads}' "
-                 f"> {MOUNT}/{DATA}/Preferences; "
-                 # A fresh page server each run on the shared loopback, answering before the shell asks it.
-                 f"(cd openarc-desktop/windows-pages && "
-                 f"setsid -f python3 -m http.server {PORT} --bind 127.0.0.1 >/dev/null 2>&1); "
-                 # The HTTP sign-in endpoint, beside it.
-                 f"(cd openarc-desktop/windows-pages && "
-                 f"setsid -f python3 auth_server.py {AUTH_PORT} >/dev/null 2>&1); "
-                 f"for i in $(seq 50); do timeout 2 curl -sf -o /dev/null http://127.0.0.1:{PORT}/blue.html && break; "
-                 f"sleep 0.2; done")
+                 f"> {MOUNT}/{DATA}/Preferences")
         start_helper(self.log)
         self.launch_browser(f"--openarc-engine={self.engine}")
 
@@ -330,7 +402,7 @@ class Windows(Driver):
         # The run makes no sound: Chrome's pages play into a stand-in output stream, which still measures
         # what they play (WebView2 gets the switch from the launcher's environment).
         arguments = (f"arg:{engine_flag} --runtime-suffix={SUFFIX} "
-                     f"--load-extension={FOLDER}\\check-extension --disable-audio-output")
+                     f"--load-extension={FOLDER}\\check-extension --disable-audio-output --lang=en-US")
         started = windows("start", f"{FOLDER}\\openarc.exe", arguments).strip()
         self.log(started)
         if started != "started":
@@ -353,7 +425,9 @@ class Windows(Driver):
         finally:
             stop_helper()
             self.launched = False
-            self.servers("stop", self.server_run)
+            # A lane's servers are its run's.
+            if not LANE:
+                self.servers("stop", self.server_run)
             self.server_run = None
 
     def stop_fixture(self) -> list[str]:
@@ -363,6 +437,7 @@ class Windows(Driver):
         windows("front-restore")
         closed = windows("close").strip()
         self.wait_for_exit()
+        self.refuse_listening()
         # What kept the shell alive, if it did not leave: its visible windows, for the run's log.
         left = [line.split("\t")[2:] for line in windows("all-windows").splitlines() if "\tvisible\t" in line]
         stop_helper()
@@ -411,7 +486,7 @@ class Windows(Driver):
 
     def forget_sign_ins(self) -> None:
         """The run's sign-ins leave the credential store, which only the desktop session can open."""
-        if SUFFIX != "parity-check" or not re.fullmatch(r"check-data(?:-[a-zA-Z0-9_-]+)?", DATA):
+        if not re.fullmatch(r"parity-check(-[0-9]+)?", SUFFIX) or not re.fullmatch(r"check-data(?:-[a-zA-Z0-9_-]+)?", DATA):
             raise RuntimeError("expected the parity check's suffix and data folder")
         # Only enumerate exact namespaces. Profile directories in this fixture supply the same IDs as
         # password_prompt::profile_namespace, even if a profile's window has closed.
@@ -478,11 +553,7 @@ class Windows(Driver):
             if action == "emoji":
                 reply = self.person_input(action, *args, remote)
             elif action == "screen-shot":
-                for _ in range(18):
-                    reply = windows(action, remote).strip()
-                    if not reply.startswith("the user is at the computer"):
-                        break
-                    time.sleep(10)
+                reply = self.while_away(action, remote)
             else:
                 reply = windows(action, *args, remote).strip()
             receipt = re.fullmatch(r"saved ([0-9a-fA-F]{64})", reply)
@@ -569,6 +640,11 @@ class Windows(Driver):
     def close_system_dialog(self, title: str) -> None:
         windows("titled-close", wire_text(title))
 
+    def refuse_listening(self) -> None:
+        answer = windows("refuse-firewall").strip()
+        if answer != "none":
+            self.log(f"the firewall's question: {answer}")
+
     def window_shot(self, title: str, name: str) -> None:
         self.capture(name, "titled-capture", wire_text(title))
 
@@ -585,12 +661,14 @@ class Windows(Driver):
 
     def take_keyboard(self) -> None:
         width, height = self.window()
-        shown = self.state().get("shown")
+        before = self.state()
+        shown = before.get("shown")
         windows("click", str(int(width * 0.06)), str(int(height * 0.85)))
         self.rest(0.5)
         # Late in the run the rows reach this place: a click that chose another tab goes back to the one shown, whose
-        # own row takes the keyboard for its title.
-        if shown and self.state().get("shown") != shown:
+        # own row takes the keyboard for its title. A page that only changed its title keeps its address.
+        after = self.state()
+        if shown and after.get("shown") != shown and after.get("url") != before.get("url"):
             self.command(f"press-tab {shown}")
             self.rest(0.5)
             place = self.command(f"tab-anchor {shown}")
@@ -651,12 +729,7 @@ class Windows(Driver):
     def hover_page(self, fx: float, fy: float) -> None:
         # The system's pointer: Chrome reports a link under it only for real moves (a posted one is not enough).
         width, height = self.window()
-        # It waits for the person at the laptop (or the check's own last real input) to leave it alone for two minutes.
-        for _ in range(30):
-            answer = windows("pointer", str(int(width * fx)), str(int(height * fy))).strip()
-            if not answer.startswith("the user is at the computer"):
-                break
-            time.sleep(10)
+        answer = self.while_away("pointer", str(int(width * fx)), str(int(height * fy)))
         if answer != "pointed":
             raise RuntimeError(answer or "the system did not move the pointer")
 
@@ -669,12 +742,7 @@ class Windows(Driver):
         # command bar's pop-up closes as the window leaves the front.
         key = key_press(name)
         width, height = self.window()
-        # It waits for the person at the laptop to leave it alone for two minutes.
-        for _ in range(30):
-            answer = windows("real-input", str(int(width * fx)), str(int(height * fy)), *key).strip()
-            if not answer.startswith("the user is at the computer"):
-                break
-            time.sleep(10)
+        answer = self.while_away("real-input", str(int(width * fx)), str(int(height * fy)), *key)
         if answer != "pressed":
             raise RuntimeError(answer or "the system did not deliver the shortcut")
 
@@ -689,16 +757,27 @@ class Windows(Driver):
         windows("move", str(int(width * fx)), str(int(height * fy)))
         windows("wheel-delta", str(int(width * fx)), str(int(height * fy)), f"={delta}", "sideways" if sideways else "")
 
+    def while_away(self, action: str, *arguments: str, timeout: int = 60) -> str:
+        """An action that needs the laptop's input, once the person there (or the check's own last real input) has left
+        it alone for two minutes and no app with administrator rights is in front, which would swallow the input."""
+        freed = False
+        for _ in range(40):
+            answer = windows(action, *arguments, timeout=timeout).strip()
+            if answer.startswith("the user is at the computer"):
+                time.sleep(10)
+            elif answer.startswith("an app with administrator rights is in front") and not freed:
+                freed = True
+                self.log(f"{action}: {answer}; {windows('free-front').strip()}")
+            else:
+                break
+        return answer
+
     def person_input(self, action: str, *arguments: str) -> str:
         """An action with the system's pointer or keyboard, which waits for the person at the laptop to leave it alone
         for two minutes. The check's own input does not count, nor what the shell sent just now to bring a window
         of its own forward for the command before this one."""
         windows("adopt", "6")
-        for _ in range(40):
-            answer = windows(action, *arguments, timeout=120).strip()
-            if not answer.startswith("the user is at the computer"):
-                break
-            time.sleep(10)
+        answer = self.while_away(action, *arguments, timeout=120)
         self.log(f"{action}: {answer}")
         if answer.startswith("the screen is locked"):
             raise RuntimeError("the screen is locked: the system's pointer and keyboard reach only the lock screen")

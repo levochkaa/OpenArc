@@ -13,6 +13,8 @@ from unittest.mock import patch
 import linux_check as check
 import linux_processes as host
 
+CURSOR = "dbus-monitor --address unix:path=/tmp/openarc-parity-ibus"
+
 
 class LinuxProcessTests(unittest.TestCase):
     def setUp(self):
@@ -111,7 +113,7 @@ class LinuxProcessTests(unittest.TestCase):
         commands = [self.chrome + " --openarc-shell=test", "./openarc --no-activate", "python3 -m http.server 47731",
                     "python3 auth_server.py 47732", f"python3 {host.ROOT}/chat_stub.py 47758",
                     "/test/bin/oo7-daemon --login", "dbus-daemon --config-file=test", "ibus-daemon --xim",
-                    host.CURSOR, "dbus-monitor --address unix:path=/tmp/openarc-parity-bus"]
+                    CURSOR, "dbus-monitor --address unix:path=/tmp/openarc-parity-bus"]
         for pid, cmd in enumerate(commands, 10):
             self.process(pid, cmd)
             self.process(pid + 100, cmd, "OTHER=" + self.marker)
@@ -151,8 +153,8 @@ class LinuxProcessTests(unittest.TestCase):
         self.browser(4, 21)
         self.process(8, self.chrome + " --web-app-bundle=test --type=renderer")
         self.browser(8, 21)
-        self.process(5, host.CURSOR)
-        self.process(6, host.CURSOR, "DISPLAY=:0")
+        self.process(5, CURSOR)
+        self.process(6, CURSOR, "DISPLAY=:0")
         self.process(7, "dbus-monitor --address unix:path=/tmp/openarc-parity-bus")
         host.control(self.token, "web")
         self.assertEqual(self.sent, [(1002, signal.SIGTERM)])
@@ -161,6 +163,18 @@ class LinuxProcessTests(unittest.TestCase):
         self.assertEqual(self.sent[-1], (1005, signal.SIGTERM))
         self.assertEqual(len(self.sent), 2)
         self.assertTrue(host.LOCK.exists())
+
+    def test_a_lane_stops_its_own_and_leaves_the_reservation(self):
+        lane = self.token + "-2"
+        self.process(5, CURSOR + "-2", f"OPENARC_TEST_RUN={lane}")
+        self.process(6, CURSOR, self.marker)
+        self.process(7, CURSOR + "-3", f"OPENARC_TEST_RUN={self.token}-3")
+        host.control(lane, "stop")
+        self.assertEqual(self.sent, [(1005, signal.SIGTERM)])
+        self.assertEqual(host.LOCK.read_text(), self.token)
+        for stranger in ("parity-" + "2" * 32 + "-2", self.token + "-x", self.token + "2"):
+            with self.subTest(stranger), self.assertRaises(SystemExit):
+                host.control(stranger, "stop")
 
     def test_other_lock_and_failed_preflight_preserve_the_fixture(self):
         with self.assertRaises(SystemExit):

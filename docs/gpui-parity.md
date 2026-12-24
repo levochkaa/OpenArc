@@ -230,6 +230,15 @@ The whole scenario runs after each change to shared code, so a fix in one place 
   against its SHA-256. `linux_check.py STEP...`, `--area=tabs,settings` and `--slowest=20` work as on the Mac.
   Ladybird's steps are left out unless named, asked for with `--ladybird` or by their area; the summary counts them
   apart from the steps that passed. So are the `person-j-…` steps (below).
+  A whole run plays in four lanes: copies of the shell side by side, each with a profile, downloads, sign-ins, control
+  file and (Linux) display of its own, on one set of servers. A lane plays whole scenes, the longest first to the lane
+  with the least to do, by the last run's times (`step-seconds.json`). Some steps need what the machine has once. The
+  scenes with the chat's sign-in, which answers on one port, go to one lane (`one_lane_steps`). On Windows those with
+  the system's pointer, front, keyboard layout or screen picker play after the lanes in one copy (`alone_steps`). A
+  copy that dies ends only its scene: what its lane had left plays in fresh copies. The scenes of failed steps then
+  play once more in one copy, as a step can run out of its time beside the others; the summary's last lines name the
+  steps that passed only then and every step that failed. On Linux the lanes' profiles stay in the host's memory
+  (`/dev/shm/openarc-check`). `--lanes=1` plays the run in one copy, as runs of up to 40 steps do.
 - The regression journeys written as `openarc ui` commands ([regression-journeys.md](regression-journeys.md)) play at
   the end of every platform's scenario in the copy that already runs, a step each (`j-<journey id>`, the area
   `journeys`): the fixture's pinned tabs, favorites and tabs go first, and the steps need nothing from one another.

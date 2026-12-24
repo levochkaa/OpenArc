@@ -2,6 +2,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
+import windows_check as win
 from windows_check import page_key_steps
 
 
@@ -37,3 +38,25 @@ class WindowsPageKeys(unittest.TestCase):
             self.assertTrue(check(state))
             self.assertTrue(check(state))
             self.assertEqual(check(state), [])
+
+
+class TakeKeyboardTests(unittest.TestCase):
+    """The click on the sidebar's empty place, which gives the shell's window the keyboard."""
+
+    def pressed(self, before: dict, after: dict) -> list[str]:
+        driver = win.Windows()
+        commands = Mock(return_value="error")
+        with patch.object(win, "windows"), patch.object(driver, "window", return_value=(2000, 1200)), \
+                patch.object(driver, "rest"), patch.object(driver, "state", side_effect=[before, after]), \
+                patch.object(driver, "command", commands):
+            driver.take_keyboard()
+        return [call.args[0] for call in commands.call_args_list]
+
+    def test_a_page_that_renames_itself_is_still_the_tab_shown(self):
+        page = "http://127.0.0.1/engine-extension.html"
+        self.assertEqual(self.pressed(dict(shown="Popup 11", url=page), dict(shown="Popup 10", url=page)), [])
+
+    def test_a_click_that_chose_another_tab_goes_back(self):
+        red, blue = dict(shown="Red", url="http://a.test/red"), dict(shown="Blue", url="http://a.test/blue")
+        self.assertEqual(self.pressed(red, blue), ["press-tab Red", "tab-anchor Red"])
+
