@@ -1436,6 +1436,7 @@ pub fn popover_appear(window: &Window, tip: gpui::Point<gpui::Pixels>) {
 /// arrow's tip with the system popover's window animation, over [`POPOVER_DISAPPEAR_DURATION`]; another fades over
 /// `duration`. The caller removes the window after. Elsewhere nothing moves.
 pub fn popover_disappear(window: &Window, tip: gpui::Point<gpui::Pixels>, duration: std::time::Duration) {
+    LEAVING.with_borrow_mut(|leaving| leaving.push(window.window_handle().window_id()));
     #[cfg(target_os = "macos")]
     if let Some(view) = ns_view(window) {
         let (x, y) = (f32::from(tip.x) as f64, f32::from(tip.y) as f64);
@@ -1444,6 +1445,28 @@ pub fn popover_disappear(window: &Window, tip: gpui::Point<gpui::Pixels>, durati
     }
     #[cfg(not(target_os = "macos"))]
     let _ = (window, tip, duration);
+}
+
+thread_local! {
+    /// The windows [`popover_disappear`] took away; ids are never used again.
+    static LEAVING: std::cell::RefCell<Vec<gpui::WindowId>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Whether the window is a popover that closed and only fades yet.
+pub fn is_leaving(window: gpui::WindowId) -> bool {
+    LEAVING.with_borrow(|leaving| leaving.contains(&window))
+}
+
+/// macOS: tells popovers of a click sent inside the app ([`dismiss_on_outside_click`]), which the system's monitors do
+/// not see.
+pub fn note_click(window: &Window) {
+    #[cfg(target_os = "macos")]
+    if let Some(view) = ns_view(window) {
+        // SAFETY: the window's own view, on the main thread.
+        unsafe { openarc_native::note_click(view) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
 }
 
 /// How long the system popover's window animation takes a popover away ([`popover_disappear`]).

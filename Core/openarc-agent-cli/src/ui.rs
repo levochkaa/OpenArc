@@ -30,7 +30,7 @@ Acting. Each prints what it changed, as page commands do: + added, ~ changed, - 
                            `openarc` is any other command, one that starts with ! must be refused. Stops at the
                            first that fails and then exits with 1
 
-A target is @u3 from a snapshot, an id (browser.sidebar.new-tab), or a role and a name: button \"New Tab\".
+A target is @u3 from a snapshot, an id (browser.sidebar.new-tab, or its start and *), or a role and a name: button \"New Tab\".
 --window <w1|title> keeps to one window. A menu or question an action opens shows in the next lines; click its item.
 A covered or disabled control is refused with what covers it. Controls marked [person only] approve, sign in or change
 what agents may do: only the person presses them.

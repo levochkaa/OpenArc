@@ -239,7 +239,7 @@ pub fn found(windows: &[UiWindow], query: &str) -> String {
 pub enum UiTarget {
     /// `@u3`
     Reference(String),
-    /// `browser.sidebar.new-tab`
+    /// `browser.sidebar.new-tab`, or how it starts: `browser.sidebar.close-tab.*`
     Id(String),
     /// `button "New Tab"`, or a name alone.
     Named { role: Option<String>, name: String },
@@ -276,7 +276,10 @@ impl UiTarget {
         match self {
             Self::Reference(reference) => control.reference == *reference,
             // A name can look like an id: a site's host.
-            Self::Id(id) => control.id == *id || control.name == *id,
+            Self::Id(id) => match id.strip_suffix('*') {
+                Some(start) => control.id.starts_with(start),
+                None => control.id == *id || control.name == *id,
+            },
             Self::Named { role, name } => {
                 role.as_ref().is_none_or(|role| control.role == *role) && (name.is_empty() || control.name == *name)
             }
@@ -474,6 +477,8 @@ mod tests {
         let mut spaces = windows.clone();
         spaces[1].controls[2].offscreen = true;
         assert_eq!(locate(&spaces, &UiTarget::parse("browser.tab.close").unwrap()), Ok((1, 3)));
+        assert_eq!(locate(&spaces, &UiTarget::parse("browser.tab.clo*").unwrap()), Ok((1, 3)));
+        assert!(locate(&spaces, &UiTarget::parse("browser.tabs.*").unwrap()).is_err());
         assert!(find("@u9").unwrap_err().contains("gone"));
         assert!(find("browser.new-window").unwrap_err().contains("browser.new-tab"));
         assert!(find("link Tab").unwrap_err().contains("button \"New Tab\" (@u3)"));

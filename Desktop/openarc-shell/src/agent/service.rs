@@ -42,7 +42,7 @@ mod own;
 mod repl;
 mod ui;
 pub(super) use repl::Repl;
-pub(super) use ui::acting as ui_acting;
+pub(super) use ui::{acting as ui_acting, points_in as ui_points_in};
 
 type Params = Map<String, Value>;
 type Answer = Result<Value, String>;

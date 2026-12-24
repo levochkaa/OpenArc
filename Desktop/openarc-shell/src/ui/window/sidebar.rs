@@ -679,6 +679,7 @@ impl BrowserWindow {
             let Some(tab) = self.session.tab(&tab_id) else { continue };
             let (tile_width, side) = (frame.size.width, frame.size.height);
             let id: SharedString = format!("browser.sidebar.tab.{tab_id}").into();
+            let shown = !self.opens_new_tab() && self.session.shown_tab().is_some_and(|shown| shown.id() == tab_id);
             let hovered = self.row_hovered(&id, window);
             let title: SharedString = tab.display_title().into();
             let icon_size = px(18.);
@@ -752,6 +753,7 @@ impl BrowserWindow {
                     .role(Role::Button)
                     .accessibility_id(id.clone())
                     .aria_label(label)
+                    .when(shown, |tile| tile.aria_selected(true))
                     .absolute()
                     .left(frame.origin.x)
                     .top(frame.origin.y)
@@ -1843,7 +1845,7 @@ impl BrowserWindow {
     /// nothing until then once its dragging session ends.
     fn row_hovered(&self, id: &str, window: &Window) -> bool {
         self.controlled_hover.as_deref() == Some(id)
-            || ((window.is_window_active() || self.previews_row(id))
+            || ((crate::agent::shows_hover(window) || self.previews_row(id))
                 && self.hover_rest.is_none()
                 && self.hovered_row.as_deref() == Some(id))
     }
@@ -2291,6 +2293,7 @@ impl BrowserWindow {
         .role(Role::Button)
         .accessibility_id(id)
         .aria_label(title)
+        .when(selected || picked, |row| row.aria_selected(true))
         .when(selected && developer_host.is_some(), |row| row.child(developer_border(width, indent)))
         .children(sweep.map(|progress| {
             let title_left = label_x + px(2.) + if speaker.is_some() { MUTE_BUTTON_SIZE - px(1.) } else { px(0.) };
@@ -2736,6 +2739,7 @@ impl BrowserWindow {
         )
         .children(place)
         .role(Role::Button)
+        .when(selected, |row| row.aria_selected(true))
         .accessibility_id(id)
         .aria_label(crate::ui::settings::strings::t("browser.dock_menu.new_tab"))
         .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
@@ -2959,6 +2963,7 @@ impl BrowserWindow {
                     .role(Role::Button)
                     .accessibility_id(format!("browser.sidebar.select-space.{id}"))
                     .aria_label(label)
+                    .when(is_selected, |icon| icon.aria_selected(true))
                     // A scrolled-out icon's center can be over Library or New Space.
                     .on_a11y_action(gpui::accesskit::Action::Click, {
                         let entity = cx.entity().downgrade();
@@ -4152,7 +4157,10 @@ impl BrowserWindow {
         // and the Space has enough Today tabs, and while its tabs are sorted (`updateTidy`).
         let tidying = self.tidying_since(space_id);
         let tidy_target = tidying.is_some()
-            || (self.sidebar_hovered && window.is_window_active() && is_selected_space && self.can_tidy_tabs(space_id));
+            || (self.sidebar_hovered
+                && crate::agent::shows_hover(window)
+                && is_selected_space
+                && self.can_tidy_tabs(space_id));
         let tidy_progress = if is_selected_space || tidying.is_some() {
             let visible = &mut self.max.tidy_visible;
             visible.set(if tidy_target { 1. } else { 0. }, Curve::HOVER);

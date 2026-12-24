@@ -70,7 +70,7 @@ impl BrowserWindow {
             window.request_animation_frame();
         }
         let leaving = hint.is_none();
-        let hovered = self.hovered_row.as_deref() == Some(ID) && window.is_window_active();
+        let hovered = self.hovered_row.as_deref() == Some(ID) && crate::agent::shows_hover(window);
         let title = tf("browser.whats_new.card_title", &[&version]);
         let action = t("browser.whats_new.card_action");
         let label = tf("browser.whats_new.card_label", &[&version]);

@@ -380,6 +380,7 @@ mod ffi {
             release: extern "C" fn(*mut c_void),
             context: *mut c_void,
         );
+        pub fn oa_native_note_click(view: *mut c_void);
         pub fn oa_native_popover_disappear(view: *mut c_void, x: f64, y: f64, duration: f64);
         pub fn oa_native_show_certificates(
             view: *mut c_void,
@@ -1284,6 +1285,17 @@ pub unsafe fn dismiss_on_outside_click(view: *mut std::ffi::c_void, dismiss: imp
     let context: Box<Dismiss> = Box::new(Some(Box::new(dismiss)));
     // SAFETY: the caller vouches for the view; the box comes back once through `release`.
     unsafe { ffi::oa_native_dismiss_on_outside_click(view, run, release, Box::into_raw(context).cast()) }
+}
+
+/// macOS: a click sent to the window inside the app: the popovers of [`dismiss_on_outside_click`] outside it go.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn note_click(view: *mut std::ffi::c_void) {
+    // SAFETY: the caller vouches for the view.
+    unsafe { ffi::oa_native_note_click(view) }
 }
 
 /// macOS: takes a popover's window away as a popover closes, shrinking toward `x`, `y` and fading over `duration`

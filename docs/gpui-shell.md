@@ -343,7 +343,7 @@ Windows and Linux:
 
 ## Names for agents, checks and assistive technology
 
-Every control gives GPUI a role, a constant id and a name: `.role(…)`, `.accessibility_id("browser.sidebar.new-tab")`, `.aria_label(…)`, and `.aria_value(…)` where it holds a value. Screen readers, `openarc ui` ([agent-access.md](agent-access.md#openarcs-own-interface)) and the checks all find it by these. A text field gets them from the element around it, or from `TextInput::name`. `openarc ui coverage` lists what takes a click and lacks a role or a name; run it on the surface you changed.
+Every control gives GPUI a role, a constant id and a name: `.role(…)`, `.accessibility_id("browser.sidebar.new-tab")`, `.aria_label(…)`, and `.aria_value(…)` where it holds a value. Screen readers, `openarc ui` ([agent-access.md](agent-access.md#openarcs-own-interface)) and the checks all find it by these. A text field gets them from the element around it, or from `TextInput::name`. `openarc ui coverage` lists what takes a click and lacks a role or a name; run it on the surface you changed. A row that is chosen says so with `.aria_selected(true)` and a control that is off with `.aria_disabled(true)`, or a check cannot tell. What shows only under the pointer asks `agent::shows_hover(window)`, not `window.is_window_active()`, so `ui hover` shows it too.
 
 A control that approves something for the person, signs in or shows a secret takes `.person_only()`; a question goes through `dialogs::for_person` or `choose_for_person`. A window that opens over another and takes the keyboard belongs in `window::is_popover` (or the settings' own), so `openarc ui press` reaches it first.
 

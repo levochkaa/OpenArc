@@ -2523,6 +2523,16 @@ void oa_native_popover_disappear(void* view, double x, double y, double duration
   }];
 }
 
+/// Posted with the window an `openarc ui` click went to: the event monitors below see only the system's own clicks.
+static NSNotificationName const OANativeClickNotification = @"OANativeClick";
+
+void oa_native_note_click(void* view) {
+  NSWindow* window = ((__bridge NSView*)view).window;
+  if (window) {
+    [NSNotificationCenter.defaultCenter postNotificationName:OANativeClickNotification object:window];
+  }
+}
+
 /// Watches for what closes a transient popover: a click in another of the app's windows, Escape in any of them (a
 /// page would take it first otherwise), or the app going to the background. `dismiss` runs once with `context`;
 /// `release` frees `context` when the popover's window closes.
@@ -2539,6 +2549,7 @@ void oa_native_dismiss_on_outside_click(void* view,
   __block id clicks = nil;
   __block id keys = nil;
   __block id resign = nil;
+  __block id posted = nil;
   __block id closing = nil;
   void (^finish)(BOOL) = ^(BOOL dismissing) {
     if (done) {
@@ -2548,6 +2559,7 @@ void oa_native_dismiss_on_outside_click(void* view,
     if (clicks) [NSEvent removeMonitor:clicks];
     if (keys) [NSEvent removeMonitor:keys];
     if (resign) [NSNotificationCenter.defaultCenter removeObserver:resign];
+    if (posted) [NSNotificationCenter.defaultCenter removeObserver:posted];
     if (closing) [NSNotificationCenter.defaultCenter removeObserver:closing];
     if (dismissing) {
       dismiss(context);
@@ -2580,6 +2592,14 @@ void oa_native_dismiss_on_outside_click(void* view,
                                                             queue:NSOperationQueue.mainQueue
                                                        usingBlock:^(__unused NSNotification* note) {
                                                          finish(YES);
+                                                       }];
+  posted = [NSNotificationCenter.defaultCenter addObserverForName:OANativeClickNotification
+                                                           object:nil
+                                                            queue:nil
+                                                       usingBlock:^(NSNotification* note) {
+                                                         if (note.object != weakPopover) {
+                                                           finish(YES);
+                                                         }
                                                        }];
   closing = [NSNotificationCenter.defaultCenter addObserverForName:NSWindowWillCloseNotification
                                                             object:popover

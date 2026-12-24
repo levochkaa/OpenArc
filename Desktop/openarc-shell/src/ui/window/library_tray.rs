@@ -501,7 +501,7 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let id: SharedString = format!("browser.sidebar.downloads-tray.{}", entry.path.display()).into();
-        let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && window.is_window_active();
+        let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && crate::agent::shows_hover(window);
         let running = entry.progress.is_some() && !entry.canceled;
         let thumbnail = entry.is_file().then(|| {
             let image = self

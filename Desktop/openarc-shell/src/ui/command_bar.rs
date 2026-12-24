@@ -1095,6 +1095,7 @@ impl CommandBar {
             .accessibility_id(format!("browser.command.suggestion.{identity}"))
             .aria_label(label)
             .when_some(help, |row, help| row.aria_description(help))
+            .when(selected, |row| row.aria_selected(true))
             .relative()
             .h(ROW_HEIGHT)
             .flex_none()

@@ -1212,7 +1212,7 @@ impl BrowserWindow {
         let mut row = div().flex_none().relative().w(px(list_width)).h(px(side + TILE_GAP));
         for (column, (easel_id, title)) in pair.iter().enumerate() {
             let id: SharedString = format!("browser.library.easel.{easel_id}").into();
-            let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && window.is_window_active();
+            let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && crate::agent::shows_hover(window);
             let hover_id = id.clone();
             let (open, menu) = (easel_id.clone(), easel_id.clone());
             // A press draws the card in to 0.97 about its middle, as the Mac app's pressable tiles do.
@@ -1376,7 +1376,7 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let id: SharedString = format!("browser.library.section.{}", section.key()).into();
-        let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && window.is_window_active();
+        let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && crate::agent::shows_hover(window);
         let tint = if selected { theme.library_section_selected_text } else { theme.library_section_text };
         let colors = super::library_icon::Colors {
             outline: if selected { theme.library_section_selected_icon } else { theme.library_section_text },
@@ -1454,7 +1454,7 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let id: SharedString = format!("browser.library.download.{}", download.id).into();
-        let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && window.is_window_active();
+        let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && crate::agent::shows_hover(window);
         let progress = (download.state == DownloadState::InProgress && download.total_bytes > 0)
             .then(|| (download.received_bytes as f32 / download.total_bytes as f32).clamp(0., 1.));
         let path = download.path.clone();
@@ -1642,7 +1642,7 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let id: SharedString = format!("browser.library.archived.{}", entry.id).into();
-        let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && window.is_window_active();
+        let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && crate::agent::shows_hover(window);
         let url = entry.tab.url_string.clone();
         // A deleted Space or folder is one row, with its own icon and how many tabs it held.
         let detail = entry.group.as_ref().map_or_else(|| archive_detail(&url), archive_group_detail);
@@ -1718,7 +1718,7 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let id: SharedString = format!("browser.library.mobile.{}", tab.id).into();
-        let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && window.is_window_active();
+        let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && crate::agent::shows_hover(window);
         let url = tab.record.url_string.clone();
         let detail = archive_detail(&url);
         let title = tab.record.title.clone().unwrap_or_else(|| detail.clone());

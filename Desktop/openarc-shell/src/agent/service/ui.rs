@@ -32,6 +32,8 @@ use crate::ui::{
 /// How often a wait reads the interface again, and how long an action waits for the interface to stop changing.
 const POLL_MS: u64 = 25;
 const SETTLE_LIMIT: Duration = Duration::from_millis(1500);
+/// How long an action that changed nothing so far is given to.
+const CHANGE_LIMIT: Duration = Duration::from_millis(400);
 /// The longest an action takes, after which what opens is no longer its doing.
 const ACTION_LIMIT: Duration = Duration::from_secs(30);
 /// Equal reads in a row that count as settled.
@@ -41,6 +43,8 @@ const WAIT_LIMIT_MS: f64 = 10_000.;
 const EXPECT_LIMIT_MS: f64 = 1_000.;
 /// How long an action waits for the person to stop typing or dragging in OpenArc.
 const PERSON_LIMIT: Duration = Duration::from_secs(5);
+/// In the refusal of a click that would reach another control.
+const COVERED: &str = " is covered by ";
 /// Wheel events sent to bring a control into view.
 const SCROLL_TRIES: usize = 24;
 /// Lifts `person_only` in a check's own copy, never in an app a person uses: see [`tests_protected`].
@@ -49,12 +53,19 @@ const PROTECTED_FLAG: &str = "--ui-press-protected";
 thread_local! {
     /// Until when what opens is an agent's doing, see [`acting`].
     static ACTING: Cell<Option<Instant>> = const { Cell::new(None) };
+    /// The window `ui hover` left the pointer in, until the next action.
+    static POINTS_IN: Cell<Option<gpui::WindowId>> = const { Cell::new(None) };
 }
 
 /// Whether an `openarc ui` action is under way. On the Mac a menu or question it opens is then the shell's own, as on
 /// Windows and Linux, not the system's: the person sees it, and the agent reads and presses it like the rest.
 pub(crate) fn acting() -> bool {
     ACTING.get().is_some_and(|until| Instant::now() < until)
+}
+
+/// Whether `ui hover` left its pointer in the window, which then shows it although it is not the active one.
+pub(crate) fn points_in(window: gpui::WindowId) -> bool {
+    POINTS_IN.get() == Some(window)
 }
 
 /// Does what an agent asked for at once; what it asks the person shows in the shell's own card, see [`acting`].
@@ -111,6 +122,7 @@ fn handles(cx: &App) -> (Vec<AnyWindowHandle>, usize) {
     let allowed: Vec<WindowId> =
         windows::agent_windows(cx).into_iter().map(|handle| gpui::AnyWindowHandle::from(handle).window_id()).collect();
     let mut all = cx.windows();
+    all.retain(|handle| !crate::platform::is_leaving(handle.window_id()));
     // Not every platform tells its windows' order; the browser windows then go by when each last came forward.
     let stack: Vec<WindowId> = cx.window_stack().unwrap_or_default().iter().map(|handle| handle.window_id()).collect();
     all.sort_by_key(|handle| {
@@ -383,7 +395,7 @@ async fn wait(cx: &AsyncApp, params: &Params, limit: f64) -> Answer {
     let limit = params.get("ms").and_then(Value::as_f64).unwrap_or(limit).clamp(0., 120_000.);
     let start = Instant::now();
     if flag(params, "settled") {
-        let (windows, still) = settle(cx, Duration::from_millis(limit as u64)).await;
+        let (windows, still) = settle(cx, Duration::from_millis(limit as u64), None).await;
         cx.update(|cx| note_shown(&windows, cx));
         if !still {
             return Err(format!("The interface still changes after {limit} ms."));
@@ -411,7 +423,8 @@ async fn wait(cx: &AsyncApp, params: &Params, limit: f64) -> Answer {
             };
             let control = &windows[window].controls[index];
             if let Some(wanted) = value {
-                let now = control.value.as_deref().unwrap_or(&control.name);
+                let empty = ["textbox", "searchbox"].contains(&control.role.as_str());
+                let now = control.value.as_deref().unwrap_or(if empty { "" } else { &control.name });
                 if now != wanted {
                     return Err(format!("{} has \"{now}\", not \"{wanted}\".", control.title()));
                 }
@@ -434,8 +447,9 @@ async fn wait(cx: &AsyncApp, params: &Params, limit: f64) -> Answer {
     }
 }
 
-/// Reads until the interface stops changing or `limit` passes: the last read, and whether it stood still.
-async fn settle(cx: &AsyncApp, limit: Duration) -> (Vec<UiWindow>, bool) {
+/// Reads until the interface stops changing or `limit` passes: the last read, and whether it stood still. While it is
+/// as `before` an action, the change may be on its way: a popover fades before it goes.
+async fn settle(cx: &AsyncApp, limit: Duration, before: Option<&[UiWindow]>) -> (Vec<UiWindow>, bool) {
     let start = Instant::now();
     let mut last = cx.update(|cx| views(&read(cx)));
     let mut still = 1;
@@ -444,7 +458,8 @@ async fn settle(cx: &AsyncApp, limit: Duration) -> (Vec<UiWindow>, bool) {
         let now = cx.update(|cx| views(&read(cx)));
         still = if now == last { still + 1 } else { 1 };
         last = now;
-        if still >= STILL_READS {
+        let waits = before.is_some_and(|before| before == last) && start.elapsed() < CHANGE_LIMIT;
+        if still >= STILL_READS && !waits {
             return (last, true);
         }
         if start.elapsed() >= limit {
@@ -487,6 +502,9 @@ async fn act(cx: &AsyncApp, method: &str, params: &Params, caller: Option<&Calle
     });
     ACTING.set(Some(Instant::now() + ACTION_LIMIT));
     let result = run(cx, method, params).await;
+    if method != "ui.hover" {
+        POINTS_IN.set(None);
+    }
     let mut result = match result {
         Ok(result) => result,
         Err(error) => {
@@ -497,7 +515,7 @@ async fn act(cx: &AsyncApp, method: &str, params: &Params, caller: Option<&Calle
     if params.get("changes").and_then(Value::as_bool) == Some(false) {
         return Ok(result.into());
     }
-    let (after, still) = settle(cx, SETTLE_LIMIT).await;
+    let (after, still) = settle(cx, SETTLE_LIMIT, Some(&before)).await;
     ACTING.set(None);
     cx.update(|cx| note_shown(&after, cx));
     let mut changes = report::changes(
@@ -538,7 +556,12 @@ async fn run(cx: &AsyncApp, method: &str, params: &Params) -> Result<Map<String,
         "ui.click" => click(cx, &aim, MouseButton::Left, 1)?,
         "ui.dblclick" => click(cx, &aim, MouseButton::Left, 2)?,
         "ui.rclick" => click(cx, &aim, MouseButton::Right, 1)?,
-        "ui.hover" => cx.update(|cx| send(aim.handle, moved(aim.point, None), cx))?,
+        "ui.hover" => {
+            POINTS_IN.set(Some(aim.handle.window_id()));
+            // From outside the window, so that a control its pointer already rests on takes the hover again.
+            cx.update(|cx| send(aim.handle, moved(point(px(-1.), px(-1.)), None), cx))?;
+            cx.update(|cx| send(aim.handle, moved(aim.point, None), cx))?;
+        }
         "ui.scroll" => {
             let dy = params.get("dy").and_then(Value::as_f64).unwrap_or(400.) as f32;
             cx.update(|cx| send(aim.handle, wheel(aim.point, dy), cx))?;
@@ -614,12 +637,14 @@ fn check_reach(read: &Read, index: usize, point: Point<Pixels>, cx: &mut App) ->
         }
         false
     };
-    // The front element there is the target, something in it, or what holds it: a container that takes the click for
-    // a text in it.
+    // The front element there is the target or something in it. One that takes no click itself (a text) leaves it to
+    // what holds it.
     let front = hits.first().and_then(|hit| index_of(hit.node));
-    if let Some(front) = front.filter(|&front| !within(Some(front), index) && !within(Some(index), front)) {
-        let over = &read.window.controls[front];
-        return Err(format!("{} is covered by {}.", control.title(), over.title()));
+    let takes_pointer = read.nodes[index].2.is_some_and(|place| place.takes_pointer);
+    if !within(front, index) && (takes_pointer || front.is_some_and(|front| !within(Some(index), front))) {
+        let over =
+            front.map_or_else(|| "something without a name".to_owned(), |over| read.window.controls[over].title());
+        return Err(format!("{}{COVERED}{over}.", control.title()));
     }
     let protected = !tests_protected()
         && hits.iter().any(|hit| {
@@ -628,12 +653,28 @@ fn check_reach(read: &Read, index: usize, point: Point<Pixels>, cx: &mut App) ->
     if protected { Err(core::person_only_refusal(&control.title())) } else { Ok(()) }
 }
 
-/// Aims at the target, first turning the wheel over its container while that keeps it out of view.
+/// Aims at the target once it stands still, first turning the wheel over its container while that keeps it out of view.
 async fn into_view(cx: &AsyncApp, params: &Params, target: &str) -> Result<Aim, String> {
-    for _ in 0..SCROLL_TRIES {
-        if let Some(aim) = cx.update(|cx| aim_at(params, target, cx))? {
-            return Ok(aim);
+    let start = Instant::now();
+    let mut last: Option<Point<Pixels>> = None;
+    let mut turns = 0;
+    while turns < SCROLL_TRIES {
+        match cx.update(|cx| aim_at(params, target, cx)) {
+            Ok(Some(aim)) => {
+                // What slides in, or is covered by what slides out, would miss a click aimed at where it was.
+                if last.replace(aim.point) == Some(aim.point) || start.elapsed() > CHANGE_LIMIT {
+                    return Ok(aim);
+                }
+                sleep(cx, 16).await;
+                continue;
+            }
+            Err(error) if error.contains(COVERED) && start.elapsed() < CHANGE_LIMIT => {
+                sleep(cx, 16).await;
+                continue;
+            }
+            outcome => drop(outcome?),
         }
+        turns += 1;
         let turned = cx.update(|cx| {
             let reads = chosen(read(cx), params)?;
             let (window, index) = located(&reads, target, cx)?;
@@ -690,6 +731,7 @@ fn click(cx: &AsyncApp, aim: &Aim, button: MouseButton, count: usize) -> Result<
     cx.update(|cx| send(aim.handle, moved(aim.point, None), cx))?;
     // What the pointer uncovered there (a row's button, a panel) takes the click, not the control the agent named.
     cx.update(|cx| still_there(aim, cx))?;
+    cx.update(|cx| aim.handle.update(cx, |_, window, _| crate::platform::note_click(window))).ok();
     for click_count in 1..=count {
         let (position, modifiers) = (aim.point, Modifiers::default());
         let down = MouseDownEvent { button, position, modifiers, click_count, first_mouse: false };

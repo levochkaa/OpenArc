@@ -157,6 +157,12 @@ pub(crate) fn ui_acting() -> bool {
     service::ui_acting()
 }
 
+/// Whether a window shows what the pointer is over: the active one, and one `openarc ui hover` points in, which may be
+/// behind another app's.
+pub(crate) fn shows_hover(window: &gpui::Window) -> bool {
+    window.is_window_active() || service::ui_points_in(window.window_handle().window_id())
+}
+
 /// Shows `caller` acting in the window whose view is `window`, or keeps its pill up while it goes on acting.
 pub(crate) fn show_presence(window: EntityId, caller: &Caller, cx: &mut App) {
     let Some(agents) = agents_mut(cx) else { return };

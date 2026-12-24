@@ -502,7 +502,7 @@ impl BrowserWindow {
         // They stay while the site control center shows, which may have the keys (AppKit's `extensionPopovers
         // .isPresented`).
         let shows_actions =
-            ((self.sidebar_hovered && window.is_window_active()) || self.site_controls.is_open()) && has_page;
+            ((self.sidebar_hovered && crate::agent::shows_hover(window)) || self.site_controls.is_open()) && has_page;
         self.address_actions.set(if shows_actions { 1. } else { 0. }, Curve::APPEARANCE);
         let actions_opacity = self.address_actions.value();
         if self.address_actions.is_running() {

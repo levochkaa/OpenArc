@@ -560,6 +560,7 @@ impl SettingsWindow {
                     .role(Role::Button)
                     .accessibility_id(SharedString::from(format!("browser.settings.pane.{}", pane.id())))
                     .aria_label(SharedString::from(title.clone()))
+                    .when(selected, |item| item.aria_selected(true))
                     .w(px(width))
                     .h(px(48.))
                     .rounded(px(8.))

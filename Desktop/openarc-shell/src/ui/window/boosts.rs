@@ -955,7 +955,7 @@ impl BrowserWindow {
         let host = boost.host.clone();
         let boost_id = boost.sync_id.clone();
         let id: SharedString = format!("browser.library.boost.{boost_id}").into();
-        let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && window.is_window_active();
+        let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && crate::agent::shows_hover(window);
         let enabled = boost.is_enabled;
         let title = boosts::display_title(boost);
         let detail = if enabled {

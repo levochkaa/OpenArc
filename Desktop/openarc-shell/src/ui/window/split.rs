@@ -906,10 +906,14 @@ impl BrowserWindow {
         let even_group = group.id.clone();
         let count = group.tab_ids.len();
         let fractions = group.fractions.clone();
+        let weights = weights(group.fractions.as_deref(), count);
+        // How far across the split it stands.
+        let before = weights.iter().take(index + 1).sum::<f64>() / weights.iter().sum::<f64>();
         div()
             .id(SharedString::from(format!("browser.split.divider.{index}")))
             .role(Role::Splitter)
             .accessibility_id(format!("browser.split.divider.{index}"))
+            .aria_value(format!("{:.0}%", before * 100.))
             .absolute()
             .left(px(x))
             .top(px(y))

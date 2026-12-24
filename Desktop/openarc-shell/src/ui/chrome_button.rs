@@ -343,7 +343,7 @@ pub fn chrome_button_with_icon(
     }
     let press = if enabled { press } else { 0. };
     // As the AppKit buttons track the pointer only in the key window, a window in the background shows no hover.
-    let hover = if enabled && window.is_window_active() { hover } else { 0. };
+    let hover = if enabled && crate::agent::shows_hover(window) { hover } else { 0. };
 
     // The hover fill darkens toward the pressed fill and draws in a little while pressed.
     let hover_alpha = style.hover_background.a;
@@ -477,6 +477,7 @@ pub fn chrome_button_with_icon(
     div()
         .scale_content(style.content_scale(effect, press))
         .id(id)
+        .when(!enabled, |button| button.aria_disabled(true))
         .relative()
         .flex_none()
         .w(button_width)
