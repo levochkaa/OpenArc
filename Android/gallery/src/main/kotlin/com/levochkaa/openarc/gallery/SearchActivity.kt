@@ -25,6 +25,7 @@ import com.levochkaa.openarc.ui.kit.WRAP
 import com.levochkaa.openarc.ui.kit.WindowView
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.frame
+import com.levochkaa.openarc.ui.kit.isNight
 import com.levochkaa.openarc.ui.kit.hideKeyboard
 import com.levochkaa.openarc.ui.kit.lerp
 import com.levochkaa.openarc.ui.kit.rounded
@@ -143,7 +144,7 @@ private class PanelStage(private val activity: SearchActivity, private val shell
     private fun find() {
         close()
         bar.isVisible = false
-        find.open()
+        find.open(isDark = find.context.isNight)
     }
 
     private fun rise(new: BarPanel) {

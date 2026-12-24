@@ -120,7 +120,9 @@ class Sheet(
     private val offset = SpringValue { place(it) }
 
     override val view: View get() = this
-    override val hasDarkBottomIcons get() = !context.isNight
+
+    /** A card does not reach the buttons at the bottom. */
+    override val hasDarkBottomIcons: Boolean? get() = if (isCard) null else !card.context.isNight
 
     val topScreen: Screen get() = screens.last()
 

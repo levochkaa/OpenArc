@@ -102,7 +102,7 @@ internal class PageLook(private val window: BrowserWindow) {
         }
         // Search is always dark, the page menu has the bar's color.
         val isSearching = window.mode == BrowserWindow.Mode.SEARCH && window.panels.isOpen
-        val isBottomDark = if (window.view.hasOverlays) window.isNight else isSearching || bar.isDark
+        val isBottomDark = isSearching || bar.isDark
         window.activity.window.hasDarkStatusIcons = window.view.hasDarkIcons ?: !isDark
         window.activity.window.hasDarkNavigationIcons = window.view.hasDarkBottomIcons ?: !isBottomDark
     }

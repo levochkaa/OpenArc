@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.text.format.Formatter
 import android.view.View
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -251,7 +252,7 @@ internal class PageCommands private constructor(private val context: Context, pr
         val names = languages.joinToString(", ", transform = ::languageName)
         val alert = Alert(
             context, context.getString(R.string.oa_translate),
-            "$names · ${languages.size * TranslationEngine.MODEL_MEGABYTES} MB",
+            "$names · ${Formatter.formatShortFileSize(context, languages.size * TranslationEngine.MODEL_MEGABYTES * 1_000_000L)}",
             actions = listOf(
                 AlertAction(context.getString(R.string.oa_cancel), AlertAction.Role.CANCEL) { waiting.resume(ModelDownload.DECLINED) },
                 AlertAction(context.getString(R.string.oa_downloads_confirm_download), AlertAction.Role.PREFERRED) {

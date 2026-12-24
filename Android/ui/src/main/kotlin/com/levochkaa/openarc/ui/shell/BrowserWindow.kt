@@ -305,6 +305,7 @@ class BrowserWindow(
         }
         find.onClosed = {
             bar.isVisible = true
+            downloads.place()
             updateBack()
         }
     }
@@ -881,7 +882,8 @@ class BrowserWindow(
             ShellScreen.PageMenu -> panels.openMenu()
             ShellScreen.Find -> panels.close {
                 bar.isVisible = false
-                find.open()
+                downloads.place()
+                find.open(isDark = bar.isDark)
                 updateBack()
             }
             ShellScreen.Tabs -> {

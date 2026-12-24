@@ -47,8 +47,8 @@ data class GlassStyle(
         val barLight = GlassStyle(0x99F8F8F8.toInt(), 0x66F8F8F8, solid = 0xFFF6F6F6.toInt(), blur = 20f)
         val barDark = GlassStyle(0x99161616.toInt(), solid = 0xFF1C1C1E.toInt(), blur = 20f)
 
-        /** Search, the page menu and what else rises out of the bar: always dark. */
-        val panel = GlassStyle(0x8C101012.toInt(), solid = 0xFF1C1C1E.toInt(), blur = 32f)
+        /** Search, the page menu and what else rises out of the bar: always dark, and gray text reads over a white page. */
+        val panel = GlassStyle(0xCC101012.toInt(), solid = 0xFF1C1C1E.toInt(), blur = 32f)
 
         /** Floating controls. */
         val floatingLight =

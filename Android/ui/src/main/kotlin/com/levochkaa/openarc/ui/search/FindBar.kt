@@ -21,6 +21,7 @@ import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.kit.GlassStyle
 import com.levochkaa.openarc.ui.kit.GlassView
 import com.levochkaa.openarc.ui.kit.MATCH
+import com.levochkaa.openarc.ui.kit.Palette
 import com.levochkaa.openarc.ui.kit.WRAP
 import com.levochkaa.openarc.ui.kit.activity
 import com.levochkaa.openarc.ui.kit.dp
@@ -28,6 +29,7 @@ import com.levochkaa.openarc.ui.kit.font
 import com.levochkaa.openarc.ui.kit.frame
 import com.levochkaa.openarc.ui.kit.hideKeyboard
 import com.levochkaa.openarc.ui.kit.linear
+import com.levochkaa.openarc.ui.kit.refreshTheme
 import com.levochkaa.openarc.ui.kit.rounded
 import com.levochkaa.openarc.ui.kit.row
 import com.levochkaa.openarc.ui.kit.showKeyboard
@@ -54,9 +56,12 @@ class FindBar(context: Context, private val shell: Shell) : FrameLayout(context)
     private var watch: Job? = null
     private var total = 0
 
+    /** The bar's colors go with the page under it, not with the system's theme. */
+    private var palette = Palette.of(context)
+
     private val glass = GlassView(context).apply {
         backdrop = context.window.content
-        themed { style = if (it.isDark) GlassStyle.barDark else GlassStyle.barLight }
+        themed { style = if (palette.isDark) GlassStyle.barDark else GlassStyle.barLight }
     }
     private val field = object : EditText(context) {
         override fun onKeyDown(code: Int, event: KeyEvent): Boolean {
@@ -77,8 +82,8 @@ class FindBar(context: Context, private val shell: Shell) : FrameLayout(context)
         importantForAutofill = IMPORTANT_FOR_AUTOFILL_NO
         themed {
             font(17f)
-            setTextColor(it.label)
-            setHintTextColor(it.secondaryLabel)
+            setTextColor(palette.label)
+            setHintTextColor(palette.secondaryLabel)
         }
         doAfterTextChanged { find() }
         setOnEditorActionListener { _, _, _ ->
@@ -91,7 +96,7 @@ class FindBar(context: Context, private val shell: Shell) : FrameLayout(context)
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
         themed {
             font(14f)
-            setTextColor(it.secondaryLabel)
+            setTextColor(palette.secondaryLabel)
         }
     }
     private val previous = button("chevron.up", R.string.oa_browser_find_bar_previous_match) { next(isForward = false) }
@@ -100,9 +105,9 @@ class FindBar(context: Context, private val shell: Shell) : FrameLayout(context)
         setPaddingRelative(dp(12), 0, dp(6), 0)
         addView(
             context.row {
-                themed { background = rounded(it.tertiaryFill, dp(21f)) }
+                themed { background = rounded(palette.tertiaryFill, dp(21f)) }
                 setPaddingRelative(dp(12), 0, dp(14), 0)
-                addView(context.symbol("magnifyingglass", 17f) { it.secondaryLabel }, linear(dp(22), dp(22)))
+                addView(context.symbol("magnifyingglass", 17f) { palette.secondaryLabel }, linear(dp(22), dp(22)))
                 addView(field, linear(0, MATCH, 1f).apply { marginStart = dp(6) })
                 addView(count, linear(WRAP).apply { marginStart = dp(8) })
             },
@@ -123,19 +128,21 @@ class FindBar(context: Context, private val shell: Shell) : FrameLayout(context)
     }
 
     private fun button(symbol: String, label: Int, onClick: (View) -> Unit) =
-        context.symbolButton(symbol, 18f, context.getString(label), onClick = onClick).apply {
+        context.symbolButton(symbol, 18f, context.getString(label), color = { palette.label }, onClick = onClick).apply {
             minimumWidth = dp(44)
             themed { contentDescription = context.getString(label) }
         }
 
     /** Closes again at once on a page that is still loading or did not load. */
-    fun open() {
+    fun open(isDark: Boolean) {
         val tab = shell.workspace.state.value.selectedTab
         if (tab == null || !PageCommands.of(context, shell).canFind) {
             onClosed?.invoke()
             return
         }
         this.tab = tab
+        palette = Palette.of(isDark)
+        refreshTheme()
         isVisible = true
         // A private tab's text stays with it and is not offered elsewhere.
         field.setText(if (tab.isPrivate) "" else lastText)
