@@ -504,8 +504,8 @@ mod mini_player;
 mod mouse_buttons;
 mod named_actions;
 mod notes;
-pub(crate) mod page_extras;
 mod out_of_sight;
+pub(crate) mod page_extras;
 mod page_fullscreen;
 mod page_menu;
 mod page_note;
@@ -5145,6 +5145,7 @@ impl BrowserWindow {
         self.sidebar_handle
             .render("sidebar-edge", line_center, theme, self.resizing_sidebar, |this| &mut this.sidebar_handle, cx)
             .accessibility_id("browser.sidebar.resize")
+            .aria_value(f32::from(self.sidebar_width).round().to_string())
             .absolute()
             .top(inset)
             .bottom(inset)
@@ -5236,6 +5237,15 @@ impl crate::ui::forms::Host for BrowserWindow {
     fn form_prompt(&mut self) -> &mut Option<crate::ui::forms::Prompt> {
         &mut self.form_prompt
     }
+}
+
+/// Whether a window is a popover that has the keyboard while it is open, over whichever window opened it.
+pub(crate) fn is_popover(handle: &gpui::AnyWindowHandle) -> bool {
+    handle.downcast::<super::floating_menu::FloatingMenu>().is_some()
+        || handle.downcast::<super::icon_picker::IconPicker>().is_some()
+        || handle.downcast::<super::theme_editor::ThemeEditor>().is_some()
+        || handle.downcast::<folder_preview::PreviewList>().is_some()
+        || handle.downcast::<site_controls::SiteControls>().is_some()
 }
 
 impl Render for BrowserWindow {

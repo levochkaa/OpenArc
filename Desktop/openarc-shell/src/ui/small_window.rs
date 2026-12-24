@@ -1264,6 +1264,7 @@ impl SmallWindow {
         let highlighted = spaces.iter().position(|space| Some(&space.id) == selected.as_ref()).unwrap_or(0);
         let search = cx.new(|cx| {
             let mut input = TextInput::new(ts("browser.peek.search_spaces"), cx);
+            input.name("browser.peek.search-spaces", "");
             input.text_color = gpui::white().into();
             input.placeholder_color = gpui::Hsla::from(gpui::Rgba { r: 1., g: 1., b: 1., a: 0.45 });
             input

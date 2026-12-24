@@ -101,11 +101,8 @@ fn absolute_path(path: &str) -> String {
     } else {
         PathBuf::from(path)
     };
-    let joined = if expanded.is_absolute() {
-        expanded
-    } else {
-        std::env::current_dir().unwrap_or_default().join(expanded)
-    };
+    let joined =
+        if expanded.is_absolute() { expanded } else { std::env::current_dir().unwrap_or_default().join(expanded) };
     normalize_path(joined)
 }
 
@@ -321,8 +318,9 @@ fn main() -> ExitCode {
                 .and_then(|mut client| client.call(&method, absolutized(&params, &path_keys)))
             {
                 Ok(result) => {
+                    let failed = openarc_agent_cli::ui::run_failed(&method, &result);
                     print!("{}", openarc_agent_cli::output(method, result.to_string(), json, show_diff));
-                    ExitCode::SUCCESS
+                    if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }
                 }
                 Err(error) => {
                     eprintln!("{error}");

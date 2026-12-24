@@ -1139,6 +1139,13 @@ double oa_native_seconds_since_input(void) {
   return CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState, kCGAnyInputEventType);
 }
 
+/// Whether a key went down in the last second or a mouse button is held in the login session.
+bool oa_native_person_is_typing(void) {
+  CGEventSourceStateID session = kCGEventSourceStateCombinedSessionState;
+  return CGEventSourceSecondsSinceLastEventType(session, kCGEventKeyDown) < 1 ||
+         CGEventSourceButtonState(session, kCGMouseButtonLeft);
+}
+
 /// The data stored in the app's defaults under `key`, or NULL. The caller frees it with `oa_native_free`.
 uint8_t* oa_native_defaults_data(const char* key, size_t* length) {
   @autoreleasepool {

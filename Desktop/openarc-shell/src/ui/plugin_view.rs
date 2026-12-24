@@ -167,9 +167,11 @@ impl PluginView {
         match node.kind.as_str() {
             "TextField" => {
                 let (placeholder, value) = (node.placeholder.clone(), node.value.clone());
+                let named = (format!("browser.plugin-view.{id}"), node.title.clone());
                 let field = cx.new(|cx| {
                     let mut field = TextInput::new(placeholder, cx);
                     field.set_text(value, false, cx);
+                    field.name(named.0, named.1);
                     field.truncates = true;
                     field
                 });
@@ -392,7 +394,16 @@ impl PluginView {
                     .enumerate()
                     .map(|(place, action)| self.button(place, action, false, colors, cx))
                     .collect();
-                rows.push(div().id(("browser.plugin.actions", rows.len())).flex().flex_row().items_center().gap(px(8.)).children(buttons).into_any_element());
+                rows.push(
+                    div()
+                        .id(("browser.plugin.actions", rows.len()))
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(8.))
+                        .children(buttons)
+                        .into_any_element(),
+                );
             }
             "Action" => rows.push(self.button(rows.len(), node, false, colors, cx)),
             _ => rows.push(

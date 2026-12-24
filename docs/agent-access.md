@@ -98,6 +98,29 @@ exposed to browser MCP clients; an agent that speaks MCP connects `cua-driver mc
 ([chat.md](chat.md#other-apps)). Use window-scoped operations and inspect the result. Native controls may require the
 person to take over.
 
+## OpenArc's own interface
+
+The commands above act in pages. `openarc ui` reads and presses OpenArc's own windows, sidebar, menus, settings and dialogs, on every platform alike, from inside the app: no Accessibility or Screen Recording permission, no pointer, and a covered window works too.
+
+    openarc ui snapshot -i
+    openarc ui click button "New Tab"
+    openarc ui rclick @u12
+    openarc ui fill browser.dialog.field "Work"
+    openarc ui expect @u5 --value Work
+    openarc ui screenshot --annotate
+
+- **Reading.** A read draws one frame with GPUI's accessibility tree (`Window::draw_a11y_tree`, patch 0077 of [the vendored GPUI](../ThirdParty/gpui/README.md)). Nothing builds a tree between reads, so the command costs nothing while nobody uses it. A target is a ref (`@u3`, never the page's `@e3`), an accessibility id (`--ids` shows them; the same in every language) or a role and a name. Private windows and other profiles' stay out.
+- **Acting.** A click sends the window the events a mouse sends it (move, down, up), each with a frame between, after checking that a click there reaches the target: a covered or disabled control is refused and the answer names what covers it. One scrolled away is brought into view with the wheel first. An action answers with `+ ~ -` as page actions do and `input: in-app`, since it proves nothing about the system's own input. While the person types or drags in OpenArc it waits, up to 5 seconds.
+- **Menus and questions.** On the Mac a menu or question that an agent's action opens is the shell's own card, as on Windows and Linux, instead of an `NSMenu` or a sheet: the person sees it and the agent's next command presses it. The system's own panels (save, print, the menu bar) are not in a snapshot; `openarc computer` reaches them.
+- **Files of commands.** `openarc ui run <file>` runs one command a line on one connection and exits with 1 at the first that fails; a line that starts with `openarc` is any other command, and a line that starts with `!` passes when OpenArc refuses the command.
+- **`ui coverage`** lists what takes a click and has no role or name, so nothing can reach it.
+
+**What stays the person's.** The questions that let an agent do something are ordinary controls in the same windows, so they refuse `openarc ui`, by click and by key: the chat's question cards, whether an agent may use the browser, Settings › Advanced › Agents, a saved sign-in's confirmation, showing, copying and editing passwords, keys, site permissions, turning a plugin on, adding an extension, signing in and out, and deleting accounts and profiles. They show in a snapshot as `[person only]`. Two layers say so: the component itself (`person_only()` in GPUI, `dialogs::for_person`, `MenuAnchor::person_only`), and a list of id prefixes in the core (`openarc_core::agent::ui`). The check is made on what the click would really reach and, for a key, on what has the keyboard. This guards against an agent's mistake and against instructions a page slipped it. A program with Accessibility access can still press anything, as before. `--ui-press-protected` lifts it for a check's own copy, and only beside `--runtime-suffix` and `--agent-socket`. A new question that approves something must be asked through one of these.
+
+`openarc settings list|get|set` reads and changes settings by key. The panes are the list (`ui/settings/registry.rs`): the switches and pop-ups Settings shows are rendered unseen and note their id, value and what pressing them does, so a new setting has a key without more code, and `set` does what its control does. The person's own ones are refused here too. Folders, shortcuts and link rules have no key; `openarc ui` reaches them.
+
+`openarc chat list|new|send|read` starts and reads OpenArc's own chats; `--wait` prints the answer. It cannot answer a question the chat asks.
+
 ## MCP
 
 Run `openarc mcp` as a stdio server. It assigns a session for its lifetime if the caller supplies none. For Claude Code:
@@ -106,7 +129,7 @@ Run `openarc mcp` as a stdio server. It assigns a session for its lifetime if th
 
 `browser_act` takes a single page command such as `{"command":"snapshot -i"}`. On macOS, Windows and Linux, `browser_repl` takes JavaScript such as `{"code":"const labels = page.form(); display(labels)"}`. Give the CLI and the MCP process the same `OPENARC_SESSION` to share the interpreter within one caller. Pipe a multiline snippet to `openarc repl -`.
 
-The browser tools include `browser_snapshot`, `browser_click`, `browser_history`, `browser_notes`, and `browser_download`. Each takes an optional `profile` from `browser_profiles`.
+The browser tools include `browser_snapshot`, `browser_click`, `browser_history`, `browser_notes`, and `browser_download`. Each takes an optional `profile` from `browser_profiles`. `browser_ui`, `browser_settings` and `browser_chat` take one command line each, as `openarc ui`, `openarc settings` and `openarc chat` do.
 
 ## Passwords
 
@@ -149,7 +172,7 @@ Limits: a program that can already read this user's files can also talk to the s
 
 The [shell](gpui-shell.md) serves the agent protocol from `Desktop/openarc-shell/src/agent`. It leaves a socket alone when another app answers on it. On macOS a copy with `--runtime-suffix=<suffix>` and no `--agent-socket` serves `agent-<suffix>.sock`, skips the command-line link and keeps saved sign-ins in its own Keychain service (`com.levochkaa.OpenArc.passwords.Default.runtime-<suffix>`).
 
-The service routes history, notes, downloads and saved sign-ins through `service/data.rs`, and bookmarks, splits and commands through `service/browser.rs`. `service/customize.rs` handles scripts, themes and plugins, including enable, disable and run through the [plugin host](plugins.md) where available. [Headless mode](headless.md) reads sign-ins from the profile.
+The service routes history, notes, downloads and saved sign-ins through `service/data.rs`, and bookmarks, splits and commands through `service/browser.rs`. `service/customize.rs` handles scripts, themes and plugins, including enable, disable and run through the [plugin host](plugins.md) where available. `service/ui.rs` answers `openarc ui`, and `service/own.rs` `openarc settings` and `openarc chat`. [Headless mode](headless.md) reads sign-ins from the profile.
 
 ## Engines
 

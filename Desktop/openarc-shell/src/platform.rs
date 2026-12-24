@@ -497,9 +497,10 @@ impl PageSurface {
                     || placed_corners.get() != Some((radius, corners))
                 {
                     // A page window covers GPUI's corner overlay, so the holder itself is rounded.
-                    let place = page.borrow().as_ref().and_then(|page| {
-                        page_window::PageWindow::lay_out(&page_window, page, device, window)
-                    });
+                    let place = page
+                        .borrow()
+                        .as_ref()
+                        .and_then(|page| page_window::PageWindow::lay_out(&page_window, page, device, window));
                     holder.place_rounding(device, radius, corners, &holes, place);
                     placed_corners.set(Some((radius, corners)));
                     if place.is_none()
@@ -712,14 +713,20 @@ pub struct MenuAnchor {
     #[cfg(target_os = "macos")]
     view: *mut c_void,
     window: gpui::AnyWindowHandle,
+    person_only: bool,
 }
 
 impl MenuAnchor {
     pub fn of(window: &Window) -> Option<Self> {
         #[cfg(target_os = "macos")]
-        return ns_view(window).map(|view| Self { view, window: window.window_handle() });
+        return ns_view(window).map(|view| Self { view, window: window.window_handle(), person_only: false });
         #[cfg(not(target_os = "macos"))]
-        Some(Self { window: window.window_handle() })
+        Some(Self { window: window.window_handle(), person_only: false })
+    }
+
+    /// A menu whose items only a person chooses, as one that lets a site use the camera; `openarc ui` refuses them.
+    pub fn person_only(self) -> Self {
+        Self { person_only: true, ..self }
     }
 
     /// Shows a context menu at `position` (points from the window's top left) and waits for the choice: the
@@ -759,8 +766,10 @@ impl MenuAnchor {
         items: &[openarc_native::MenuItem],
         selected: Option<usize>,
     ) -> Option<usize> {
+        // The system's menu runs its own event loop and is in no accessibility tree of the app's: one an agent opens
+        // is the shell's own, which the person sees as well.
         #[cfg(target_os = "macos")]
-        {
+        if !crate::agent::ui_acting() {
             // SAFETY: the view was live when the anchor was taken, and the window outlives its menu's task.
             let choice = unsafe {
                 openarc_native::popup_menu(
@@ -773,11 +782,19 @@ impl MenuAnchor {
             };
             // Cancellation also ends tracking, without necessarily sending the owner a mouse event.
             cx.update(|cx| self.window.update(cx, |_, window, _| crate::ui::window::resume_hover(window))).ok();
-            choice
+            return choice;
         }
-        #[cfg(not(target_os = "macos"))]
-        crate::ui::popup_menu::show(self.window, cx, position, items, selected).await
+        crate::ui::popup_menu::show(self.window, cx, position, items, selected, self.person_only).await
     }
+}
+
+/// macOS: whether the person pressed a key in the last second or holds a mouse button. False where the system does
+/// not tell; the shell then goes by its own drags.
+pub fn person_is_typing() -> bool {
+    #[cfg(target_os = "macos")]
+    return openarc_native::person_is_typing();
+    #[cfg(not(target_os = "macos"))]
+    false
 }
 
 /// Makes a window never take the pointer and never become key: a tooltip's. macOS shows it, opened hidden, once

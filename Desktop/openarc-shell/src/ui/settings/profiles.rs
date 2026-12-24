@@ -263,7 +263,7 @@ pub(super) fn render(
         .into_any_element(),
     ]);
     // Saved addresses and cards are kept in the Mac's keychain; Windows and Linux have none to list.
-    if cfg!(target_os = "macos") {
+    if cfg!(target_os = "macos") && !super::registry::collecting() {
         sections.extend([
             controls::section(t("browser.settings.addresses"), address_rows(&view.window_profile, colors), colors)
                 .into_any_element(),
@@ -474,7 +474,9 @@ fn confirm_deleting_unused_profiles(window: &mut Window, cx: &mut App) {
         gpui::PromptButton::destructive(t("browser.settings.profiles.delete")),
     ];
     let owner = window.window_handle().window_id();
-    let answer = window.prompt(gpui::PromptLevel::Warning, &title, Some(&message), &buttons, cx);
+    let answer = crate::ui::dialogs::for_person(|| {
+        window.prompt(gpui::PromptLevel::Warning, &title, Some(&message), &buttons, cx)
+    });
     window
         .spawn(cx, async move |cx| {
             let reply = answer.await.ok();

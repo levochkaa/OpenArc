@@ -512,6 +512,7 @@ impl ArchiveWindow {
             .accessibility_id("browser.archive.search")
             .role(Role::TextInput)
             .aria_label(t("browser.archive.search"))
+            .aria_value(self.search.read(cx).text().to_owned())
             .flex_none()
             .h(px(28.))
             .mb(px(12.))

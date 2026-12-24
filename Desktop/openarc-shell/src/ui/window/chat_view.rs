@@ -1349,6 +1349,11 @@ impl ChatView {
                 };
                 div()
                     .id(SharedString::from(format!("browser.chat.question.{}", question.id)))
+                    .role(gpui::Role::Group)
+                    .accessibility_id(format!("browser.chat.question.{}", question.id))
+                    .aria_label(question.title.clone())
+                    // What the chat asks before it acts is for the person, not for an agent to approve.
+                    .person_only()
                     .w_full()
                     .p(px(14.))
                     .rounded(px(14.))

@@ -1,4 +1,5 @@
-//! Context menus on Windows and Linux, where macOS shows the system's `NSMenu` ([`crate::platform::MenuAnchor`]).
+//! Context menus on Windows and Linux, where macOS shows the system's `NSMenu` ([`crate::platform::MenuAnchor`]) except
+//! for a menu an agent opens (`openarc ui`), which is one of these there too: the system's takes no input from the app.
 //! A page is a child window there that covers whatever GPUI draws under it, so each menu (and each submenu) is a
 //! pop-up window of its own over the browser window, drawn as the platform draws its menus: Windows 11's menus
 //! (8 pt corners, 32 pt rows with 4 pt rounded highlights, Segoe UI 14 pt) and GNOME's popover menus (12 pt corners,
@@ -16,8 +17,8 @@ use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Context, FocusHandle, Font, FontWeight,
     InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, ParentElement as _, Pixels, Point, Render, Rgba,
-    SharedString, StatefulInteractiveElement as _, Styled as _, TextRun, Window, WindowBackgroundAppearance,
-    WindowBounds, WindowHandle, WindowOptions, div, point, px, size,
+    Role, SharedString, StatefulInteractiveElement as _, Styled as _, TextRun, Toggled, Window,
+    WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowOptions, div, point, px, size,
 };
 use openarc_native::MenuItem;
 
@@ -214,6 +215,8 @@ fn text_width(text: &str, font_size: f32, weight: FontWeight, window: &mut Windo
 thread_local! {
     #[cfg(target_os = "linux")]
     static WAYLAND_MENU: RefCell<std::rc::Weak<MenuRoot>> = const { RefCell::new(std::rc::Weak::new()) };
+    /// The menu shown, to close it from elsewhere.
+    static CURRENT: RefCell<std::rc::Weak<MenuRoot>> = const { RefCell::new(std::rc::Weak::new()) };
     /// The top level of the menu shown, by title, for the control file's `state`.
     static SHOWN: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
     /// How many menus have opened: the latest one's number.
@@ -234,12 +237,19 @@ pub(super) fn dismiss_menu(cx: &mut App) {
     }
 }
 
-#[cfg(target_os = "linux")]
-pub(super) fn is_open() -> bool {
+pub(crate) fn is_open() -> bool {
     SHOWN.with(|shown| shown.borrow().is_some())
 }
 
+/// Closes the menu shown with no choice, as a click elsewhere does.
+pub(crate) fn dismiss_shown(cx: &mut App) {
+    if let Some(root) = CURRENT.take().upgrade() {
+        root.finish(None, cx);
+    }
+}
+
 /// The titles of the menu shown (separators as "-"), if one is.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub(crate) fn shown() -> Option<Vec<String>> {
     SHOWN.with(|shown| shown.borrow().clone())
 }
@@ -269,6 +279,8 @@ struct MenuRoot {
     owner: *mut std::ffi::c_void,
     owner_origin: Point<Pixels>,
     dark: bool,
+    /// Whether only the person chooses from it ([`crate::platform::MenuAnchor::person_only`]).
+    person_only: bool,
     /// Whether one of the menu's windows took the keyboard yet: losing it before means nothing.
     was_active: Cell<bool>,
 }
@@ -575,8 +587,15 @@ impl Render for MenuPanel {
                         .into_any_element()
                 })
             };
+            let submenu = !entry.children.is_empty();
+            let expanded = self.child.is_some_and(|(open, _)| open == position);
             div()
                 .id(("menu-row", position))
+                .role(Role::MenuItem)
+                .aria_label(title.clone())
+                .aria_disabled(!enabled)
+                .when(entry.item.checked, |row| row.aria_toggled(Toggled::True))
+                .when(submenu, |row| row.aria_expanded(expanded))
                 .h(height)
                 .px(px(style.highlight_inset))
                 .child(
@@ -629,6 +648,8 @@ impl Render for MenuPanel {
         });
         div()
             .id("menu")
+            .role(Role::Menu)
+            .when(self.root.person_only, |menu| menu.person_only())
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 this.key_down(&event.keystroke, window, cx);
@@ -722,12 +743,14 @@ fn open_panel(
         // A submenu's first row lines up with the row it came from.
         origin.y -= px(style.padding + 1.);
     }
+    // On the Mac an agent's menu takes the keyboard only from OpenArc itself, never from the app in front.
+    let takes_keyboard = focus && (!cfg!(target_os = "macos") || window.is_window_active());
     let options = WindowOptions {
         display_id: display.map(|display| display.id()),
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, size(px(width), px(height))))),
         titlebar: None,
-        kind: super::popup_kind(window, at, origin, parent_width),
-        focus,
+        kind: super::under_other_apps(super::popup_kind(window, at, origin, parent_width), cx),
+        focus: takes_keyboard,
         show: true,
         is_movable: false,
         is_resizable: false,
@@ -824,7 +847,7 @@ fn open_panel(
                     })
                     .ok();
             }
-            if focus && !super::wayland_popups() {
+            if takes_keyboard && !super::wayland_popups() {
                 // The page a right click opened the menu from may take the keyboard back as it handles the click's
                 // release (Windows): the menu takes it again once that is done.
                 cx.spawn(async move |cx| {
@@ -857,6 +880,7 @@ pub(crate) async fn show(
     position: Point<Pixels>,
     items: &[MenuItem],
     selected: Option<usize>,
+    person_only: bool,
 ) -> Option<usize> {
     let entries = Rc::new(tree(items));
     if entries.is_empty() {
@@ -890,8 +914,10 @@ pub(crate) async fn show(
                     owner: crate::platform::native_window(window),
                     owner_origin: origin,
                     dark,
+                    person_only,
                     was_active: Cell::new(false),
                 });
+                CURRENT.set(Rc::downgrade(&root));
                 open_panel(entries, root, None, origin + position, None, true, window, cx).is_some()
             })
             .unwrap_or(false)
@@ -980,6 +1006,10 @@ mod tests {
     #[test]
     fn writes_shortcuts_as_the_platform_does() {
         let label = |key: &str| shortcut_label(&(key.to_owned(), modifiers::COMMAND | modifiers::SHIFT));
+        if cfg!(target_os = "macos") {
+            assert_eq!(label("t"), "⇧⌘T");
+            return;
+        }
         assert_eq!(label("t"), "Ctrl+Shift+T");
         // Ctrl+Shift+C belongs to Inspect Element. Copy Link moves to Alt+Shift+C.
         assert_eq!(label("c"), "Alt+Shift+C");

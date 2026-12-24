@@ -385,8 +385,8 @@ mod stand_in_coverage {
     const NOT_SYMBOLS: &[&str] = &[
         "a", "abc", "abs", "ac", "alt", "app", "bag", "bandage", "baseball", "case", "cat", "control", "display",
         "divide", "document", "dog", "drop", "escape", "figure", "fish", "flag", "grid", "info", "k", "kph", "leaf",
-        "left", "level", "lock", "mail", "map", "message", "mph", "number", "numbers", "option", "pi", "power",
-        "receipt", "return", "right", "safari", "shift", "smoke", "space", "sum", "swift", "table", "target",
+        "left", "level", "lock", "mail", "map", "message", "mph", "number", "numbers", "option", "person", "pi",
+        "power", "receipt", "return", "right", "safari", "shift", "smoke", "space", "sum", "swift", "table", "target",
         "textbox", "tree", "triangle", "volume",
     ];
 

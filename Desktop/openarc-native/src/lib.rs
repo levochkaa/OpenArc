@@ -266,6 +266,7 @@ mod ffi {
             confirm: *const std::ffi::c_char,
         ) -> *mut std::ffi::c_char;
         pub fn oa_native_seconds_since_input() -> f64;
+        pub fn oa_native_person_is_typing() -> bool;
         pub fn oa_native_copy_file(path: *const std::ffi::c_char);
         pub fn oa_native_space_creation_hero_png(scale: f64, length: *mut usize) -> *mut u8;
         pub fn oa_native_move_to_trash(path: *const std::ffi::c_char);
@@ -840,6 +841,13 @@ pub fn seconds_since_input() -> f64 {
     return unsafe { ffi::oa_native_seconds_since_input() };
     #[cfg(not(target_os = "macos"))]
     f64::INFINITY
+}
+
+/// macOS: whether a key went down in the last second, or a mouse button is held, anywhere in the session.
+#[cfg(target_os = "macos")]
+pub fn person_is_typing() -> bool {
+    // SAFETY: no arguments; reads the session's input clock.
+    unsafe { ffi::oa_native_person_is_typing() }
 }
 
 /// Fetches a page as a browser would ask for it: its body when the answer succeeds, its type contains `mime` and it is

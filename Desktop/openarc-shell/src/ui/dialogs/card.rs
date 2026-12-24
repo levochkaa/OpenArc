@@ -36,9 +36,7 @@ pub(crate) const ICON_RADIUS: f32 = 13.;
 pub(crate) const SYMBOL: f32 = 26.;
 pub(crate) const ICON_TITLE: f32 = 17.;
 pub(crate) const TITLE_MESSAGE: f32 = 16.;
-#[cfg(not(target_os = "macos"))]
 pub(crate) const TITLE_FIELD: f32 = 24.;
-#[cfg(not(target_os = "macos"))]
 pub(crate) const MESSAGE_BUTTONS: f32 = 38.;
 pub(crate) const FIELD_BUTTONS: f32 = 22.;
 pub(crate) const TITLE_SIZE: f32 = 17.;
@@ -46,12 +44,9 @@ pub(crate) const TITLE_LINE: f32 = 21.;
 pub(crate) const TEXT_SIZE: f32 = 14.;
 pub(crate) const TEXT_LINE: f32 = 17.;
 // Full addresses in a sharing question may span many lines. Keep its buttons visible, as in OAAlert.
-#[cfg(not(target_os = "macos"))]
 pub(crate) const MESSAGE_LIMIT: f32 = 16. * TEXT_LINE;
-#[cfg(not(target_os = "macos"))]
 pub(crate) const FIELD_HEIGHT: f32 = 36.;
 pub(crate) const FIELD_RADIUS: f32 = 5.;
-#[cfg(not(target_os = "macos"))]
 pub(crate) const FIELD_INSET: f32 = 8.;
 pub(crate) const BUTTON_INSET: f32 = 28.;
 pub(crate) const BUTTON_GAP: f32 = 8.;
@@ -61,7 +56,6 @@ pub(crate) const BUTTON_PADDING: f32 = 12.;
 pub(crate) const BUTTON_TEXT: f32 = 13.;
 pub(crate) const HINT_GAP: f32 = 8.;
 pub(crate) const HINT_RADIUS: f32 = 4.;
-#[cfg(not(target_os = "macos"))]
 pub(crate) const CHECK_ROW: f32 = 20.;
 /// The card's corner where the system leaves it to the window (Linux; Windows rounds the window itself).
 pub(crate) const RADIUS: f32 = 26.;
@@ -103,11 +97,8 @@ pub(crate) enum Role {
     Default,
     Cancel,
     Submit,
-    #[cfg(not(target_os = "macos"))]
     Other,
-    #[cfg(not(target_os = "macos"))]
     Destructive,
-    #[cfg(not(target_os = "macos"))]
     DestructiveDefault,
 }
 impl Look {
@@ -137,7 +128,6 @@ impl Look {
             .justify_center()
             .child(gpui::svg().path(symbol.path).w(symbol.size.width).h(symbol.size.height).text_color(look.symbol))
     }
-    #[cfg(not(target_os = "macos"))]
     pub(crate) fn checkbox(self, id: &'static str, label: String, ticked: bool) -> gpui::Stateful<gpui::Div> {
         let look = self;
         div()
@@ -178,12 +168,8 @@ impl Look {
         let look = self;
         let submit = role == Role::Submit;
         let default = submit || role == Role::Default;
-        #[cfg(not(target_os = "macos"))]
         let default = default || role == Role::DestructiveDefault;
-        #[cfg(not(target_os = "macos"))]
         let destructive = matches!(role, Role::Destructive | Role::DestructiveDefault);
-        #[cfg(target_os = "macos")]
-        let destructive = false;
         let white = rgba(0xffffff, 1.);
         let (fill, text, border, shadow) = if destructive {
             (rgba(DESTRUCTIVE, 1.), white, None, rgba(0xb4250a, 0.3))

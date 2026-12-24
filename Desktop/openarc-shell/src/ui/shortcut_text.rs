@@ -6,10 +6,39 @@ use gpui::SharedString;
 use openarc_native::modifiers::{COMMAND, CONTROL, OPTION, SHIFT};
 
 /// A shortcut from its key equivalent (as AppKit's menus take it) and `openarc_native::modifiers` bits, for the menus
-/// the shell draws itself on Windows and Linux (the Mac's are AppKit's).
-#[cfg(not(target_os = "macos"))]
+/// the shell draws itself: Windows' and Linux's, and on the Mac those an agent opens.
 pub fn from_flags(key: &str, flags: u32) -> String {
-    own_shortcut(key, flags).join("+")
+    if cfg!(target_os = "macos") { mac_glyphs(key, flags) } else { own_shortcut(key, flags).join("+") }
+}
+
+/// The shortcut as AppKit's menus write it.
+fn mac_glyphs(key: &str, flags: u32) -> String {
+    const GLYPHS: [(u32, char); 4] = [(CONTROL, '⌃'), (OPTION, '⌥'), (SHIFT, '⇧'), (COMMAND, '⌘')];
+    if key.is_empty() {
+        return String::new();
+    }
+    let mut text: String = GLYPHS.iter().filter(|(bit, _)| flags & bit != 0).map(|(_, glyph)| glyph).collect();
+    match key {
+        "\r" | "\n" => text.push('↩'),
+        "\t" => text.push('⇥'),
+        "\u{1b}" => text.push('⎋'),
+        " " => text.push('␣'),
+        "\u{8}" | "\u{7f}" => text.push('⌫'),
+        "\u{f728}" => text.push('⌦'),
+        "\u{f700}" => text.push('↑'),
+        "\u{f701}" => text.push('↓'),
+        "\u{f702}" => text.push('←'),
+        "\u{f703}" => text.push('→'),
+        "\u{f729}" => text.push('↖'),
+        "\u{f72b}" => text.push('↘'),
+        "\u{f72c}" => text.push('⇞'),
+        "\u{f72d}" => text.push('⇟'),
+        other => match other.chars().next().map(u32::from) {
+            Some(code @ 0xf704..=0xf70f) => text.push_str(&format!("F{}", code - 0xf703)),
+            _ => text.push_str(&other.to_uppercase()),
+        },
+    }
+    text
 }
 
 /// A shortcut written with the Mac's glyphs ("⇧⌘O", "⌘↩", "⇧⌘" for modifiers alone) as the platform writes it.
@@ -151,6 +180,14 @@ mod tests {
         assert_eq!(from_flags("n", COMMAND | CONTROL), "");
         assert_eq!(from_flags("\u{f708}", SHIFT), "Shift+F5");
         assert_eq!(from_flags("\u{f72d}", COMMAND), "Ctrl+PageDown");
+    }
+
+    #[test]
+    fn writes_bits_as_the_mac_does() {
+        assert_eq!(mac_glyphs("c", COMMAND | SHIFT), "⇧⌘C");
+        assert_eq!(mac_glyphs("\u{f701}", COMMAND | OPTION), "⌥⌘↓");
+        assert_eq!(mac_glyphs("\u{f708}", CONTROL), "⌃F5");
+        assert_eq!(mac_glyphs("", COMMAND), "");
     }
 
     #[test]

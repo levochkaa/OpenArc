@@ -121,6 +121,7 @@ impl IconPicker {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| {
             let mut input = TextInput::new(ts("browser.icon_picker.search"), cx);
+            input.name("browser.icon-picker.search", "");
             input.text_color = gpui::hsla(0., 0., 1., 0.85).into();
             // The dark search field's placeholder, as bright as its magnifier.
             input.placeholder_color = gpui::hsla(0., 0., 1., 0.55);

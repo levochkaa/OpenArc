@@ -887,6 +887,7 @@ pub mod input;
 pub mod one_password;
 pub mod report;
 pub mod sessions;
+pub mod ui;
 
 #[cfg(test)]
 mod fixture_tests;

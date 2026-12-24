@@ -5,6 +5,7 @@
 
 pub mod cua_driver;
 pub mod customize;
+pub mod ui;
 
 use openarc_foundation_json as foundation_json;
 use serde_json::{Map, Value};
@@ -155,13 +156,14 @@ fn number(value: f64, argument: &str) -> Result<Value, String> {
 pub fn command(arguments: Vec<String>) -> CoreAgentCliCommand {
     // `openarc --json scripts list` as well as `openarc scripts list --json`.
     if let Some(index) = arguments.iter().position(|argument| !argument.starts_with('-'))
-        && ["scripts", "themes", "plugins"].contains(&arguments[index].as_str())
+        && ["scripts", "themes", "plugins", "ui", "settings", "chat"].contains(&arguments[index].as_str())
     {
         let mut rest = arguments.clone();
         return match rest.remove(index).as_str() {
             "scripts" => customize::scripts(&rest),
             "themes" => customize::themes(&rest),
-            _ => customize::plugins(&rest),
+            "plugins" => customize::plugins(&rest),
+            area => ui::command(area, &rest),
         };
     }
     match arguments.first().map(String::as_str) {
@@ -226,6 +228,12 @@ pub fn command(arguments: Vec<String>) -> CoreAgentCliCommand {
 }
 
 fn parse(arguments: &[String]) -> Result<(String, Map<String, Value>, bool), String> {
+    // Reached from a batch; the command line takes them apart before.
+    if let Some((area, rest)) = arguments.split_first()
+        && ["ui", "settings", "chat"].contains(&area.as_str())
+    {
+        return ui::parse(area, rest);
+    }
     let mut rest: Vec<&str> = Vec::new();
     let mut params = Map::new();
     let mut json = false;
@@ -602,7 +610,9 @@ fn batch(lines: &[&str], keep_going: bool) -> Result<Map<String, Value>, String>
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let mut arguments = words(line)?;
+        // `! click …` in a check: it passes when OpenArc refuses the command.
+        let (refused, command) = line.strip_prefix("! ").map_or((false, line), |command| (true, command));
+        let mut arguments = words(command)?;
         if arguments.first().map(String::as_str) == Some("openarc") {
             arguments.remove(0);
         }
@@ -623,7 +633,11 @@ fn batch(lines: &[&str], keep_going: bool) -> Result<Map<String, Value>, String>
                 }
             }
         }
-        steps.push(serde_json::json!({"method": method, "params": params, "line": line}));
+        let mut step = serde_json::json!({"method": method, "params": params, "line": line});
+        if refused {
+            step["refused"] = true.into();
+        }
+        steps.push(step);
     }
     if steps.is_empty() {
         return Err("Give the commands on standard input, one per line.".into());
@@ -657,6 +671,8 @@ fn batch_output(value: &Value) -> String {
         text += &format!("[{}] {line}\n", index + 1);
         if let Some(error) = step["error"].as_str() {
             text += &format!("failed: {error}\n");
+        } else if let Some(refusal) = step["refused"].as_str() {
+            text += &format!("refused: {refusal}\n");
         } else if step["skipped"] == Value::Bool(true) {
             text += "not run\n";
         } else {
@@ -882,6 +898,9 @@ pub fn output(method: String, result: String, json: bool, diff: bool) -> String 
     if let Some(readable) = customize::output(&method, &value) {
         return readable;
     }
+    if let Some(readable) = ui::output(&method, &value) {
+        return readable;
+    }
     if let Some(report) = action_report(&value) {
         return report + "\n";
     }
@@ -1054,7 +1073,18 @@ pub fn mcp_step(line: String) -> CoreAgentMcpStep {
                     arguments.insert("diff".into(), diff);
                 }
             }
-            if method == "screenshot" {
+            if let Some(area) = method.strip_suffix(".act") {
+                match ui::from_tool(area, &arguments) {
+                    Ok((parsed, mut params)) => {
+                        if let Some(profile) = arguments.remove("profile") {
+                            params.insert("profile".into(), profile);
+                        }
+                        (method, arguments) = (parsed, params);
+                    }
+                    Err(message) => return CoreAgentMcpStep::Reply { line: error_reply(id, -32602, message) },
+                }
+            }
+            if method == "screenshot" || method == "ui.screenshot" {
                 arguments.insert("includeData".into(), true.into());
             }
             let mut path_keys = Vec::new();

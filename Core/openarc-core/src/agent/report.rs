@@ -75,7 +75,7 @@ impl<'a> Line<'a> {
 fn plural(role: &str, count: usize) -> String {
     if count == 1 {
         role.to_owned()
-    } else if role.ends_with('x') || role.ends_with('s') {
+    } else if role.ends_with(['x', 's']) || role.ends_with("ch") {
         format!("{role}es")
     } else {
         format!("{role}s")

@@ -143,7 +143,7 @@ pub(super) fn render(
     }
     vec![
         controls::section(t("browser.settings.advanced"), browser, colors).into_any_element(),
-        controls::section(t("browser.settings.agents_section"), agents, colors).into_any_element(),
+        controls::section(t("browser.settings.agents_section"), agents, colors).person_only().into_any_element(),
         controls::section(t("browser.settings.protected_video.section"), protected_video, colors).into_any_element(),
         controls::section(
             t("browser.settings.site_permissions"),
@@ -597,12 +597,13 @@ pub(super) fn render_chat(
                 .gap(px(10.))
                 .child(controls::badge(symbol, color, colors))
                 .child(controls::title_detail(row.title, Some(row.detail), colors));
-            let buttons =
-                div().flex().flex_row().gap(px(8.)).children(row.buttons.into_iter().map(|(title, command)| {
+            let buttons = div().flex().flex_row().gap(px(8.)).person_only().children(row.buttons.into_iter().map(
+                |(title, command)| {
                     controls::button(format!("browser.settings.chat.{command}"), title, true, colors, move |_, cx| {
                         crate::ui::chat::command(&command, cx)
                     })
-                }));
+                },
+            ));
             controls::row(label, buttons).into_any_element()
         })
         .collect();
@@ -695,6 +696,7 @@ fn shell_dictation_rows(
             div()
                 .id("browser.settings.dictation-key")
                 .accessibility_id("browser.settings.dictation-key")
+                .person_only()
                 .w(px(controls::PICKER_WIDTH))
                 .child(super::links::field_box(key, Some(controls::PICKER_WIDTH), colors)),
         )
@@ -751,7 +753,7 @@ fn dictation_rows(
     // The Whisper key, in a secure field kept in the keychain as it is typed.
     let key = view.field(
         "dictation-key",
-        &openarc_native::chat::dictation_key(),
+        &if super::registry::collecting() { String::new() } else { openarc_native::chat::dictation_key() },
         "sk-…",
         colors,
         |text, _| openarc_native::chat::set_dictation_key(text),
@@ -774,6 +776,7 @@ fn dictation_rows(
             div()
                 .id("browser.settings.dictation-key")
                 .accessibility_id("browser.settings.dictation-key")
+                .person_only()
                 .w(px(controls::PICKER_WIDTH))
                 .child(super::links::field_box(key, Some(controls::PICKER_WIDTH), colors)),
         )

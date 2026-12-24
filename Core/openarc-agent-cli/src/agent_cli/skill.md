@@ -64,6 +64,24 @@ enough. Refs stay valid on the same page.
 - Several profiles: `openarc profiles`, then `--profile <id>` on any command.
 - `openarc command <id>` runs browser commands; `openarc commands` lists them.
 
+## OpenArc itself
+
+Its sidebar, menus, settings and dialogs are not on the page: `openarc ui` reads and presses them
+inside the app, with no screen access and no pointer. Take the first of these that does the job:
+a command above or `openarc command <id>`, then `openarc settings`, then `openarc ui`.
+
+- `openarc settings list [word]` shows keys, values and what each takes; `settings set <key> <value>`
+  changes one at once. Say the old and the new value, so the person can have it back.
+- `openarc ui snapshot -i` gives refs such as `@u3`; `ui click @u3`, `ui fill @u5 "Work"`,
+  `ui press Escape`, `ui rclick`, `ui hover`, `ui drag <from> <to>` act on them and print what changed. A target can
+  also be an id (`--ids` shows them) or a role and a name: `ui click button "New Tab"`.
+- A menu or question an action opens is in its answer; click the item next. `ui wait <target>` and
+  `ui expect <target> --value <text>` check a result. `ui screenshot --annotate` shows it.
+- Controls marked `[person only]` approve something, sign in or change what agents may do. They
+  refuse clicks and keys. Tell the person where the control is; never look for a way around it.
+- macOS's own menus, sheets and panels are not in a snapshot: `openarc computer` sees those.
+- `openarc chat new "<message>" --wait` asks OpenArc's own chat; `openarc chat help` lists the rest.
+
 ## Without a display (Linux)
 
 On a Linux machine with no display OpenArc runs headless (`openarc serve`, kept running by

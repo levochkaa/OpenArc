@@ -927,6 +927,48 @@
       "required" : [
         "id"
       ]
+    },
+    {
+      "description" : "OpenArc's own interface: its windows, sidebar, menus, settings and dialogs, not the page. Read with snapshot -i, then act on refs. An action prints what it changed. Controls marked [person only] are the person's to press.",
+      "method" : "ui.act",
+      "name" : "browser_ui",
+      "properties" : {
+        "command" : {
+          "description" : "One command: snapshot -i, find <text>, click @u3, rclick <target>, hover <target>, fill @u5 'New name', press Escape, scroll <target> <dy>, drag <target> <target>, wait <target> --gone, expect <target> --value <text>, screenshot --annotate or windows. A target is a ref, an id, or a role and a name: button 'New Tab'.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "command"
+      ]
+    },
+    {
+      "description" : "OpenArc's settings by key. Prefer this to clicking through Settings. Those marked [person only] are the person's to change.",
+      "method" : "settings.act",
+      "name" : "browser_settings",
+      "properties" : {
+        "command" : {
+          "description" : "list [text], get <key> or set <key> <value>.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "command"
+      ]
+    },
+    {
+      "description" : "The chats in OpenArc's own chat: start one, send a message and read the answer.",
+      "method" : "chat.act",
+      "name" : "browser_chat",
+      "properties" : {
+        "command" : {
+          "description" : "list, new [message], send <message> [--chat <id>] [--wait] or read [id].",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "command"
+      ]
     }
   ]
 }

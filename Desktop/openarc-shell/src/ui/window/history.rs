@@ -296,6 +296,7 @@ impl Render for HistoryView {
                             .accessibility_id("browser.history.search")
                             .role(Role::TextInput)
                             .aria_label(t("browser.settings.search"))
+                            .aria_value(self.input.read(cx).text().to_owned())
                             .flex_none()
                             .flex()
                             .items_center()

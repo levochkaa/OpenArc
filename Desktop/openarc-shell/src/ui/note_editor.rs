@@ -9,9 +9,8 @@ use std::{collections::HashMap, ops::Range, rc::Rc, sync::Arc, time::Duration};
 use gpui::{
     App, Bounds, ClipboardItem, Context, CursorStyle, ElementInputHandler, EntityInputHandler, EventEmitter,
     ExternalPaths, FocusHandle, Focusable, Font, FontStyle, FontWeight, Hsla, KeyBinding, MouseButton, MouseDownEvent,
-    MouseMoveEvent, Pixels, Point, RenderImage, Role, ScrollHandle, ShapedLine, SharedString, StrikethroughStyle, Task,
-    TextRun, UTF16Selection, UnderlineStyle, Window, WrappedLine, actions, canvas, div, fill, point, prelude::*, px,
-    size,
+    MouseMoveEvent, Pixels, Point, RenderImage, Role, ScrollHandle, ShapedLine, StrikethroughStyle, Task, TextRun,
+    UTF16Selection, UnderlineStyle, Window, WrappedLine, actions, canvas, div, fill, point, prelude::*, px, size,
 };
 use openarc_core::notes::markdown::CoreNoteBlock;
 use unicode_segmentation::UnicodeSegmentation as _;
@@ -2339,7 +2338,8 @@ impl Render for NoteEditor {
                                     .id("browser.note.title")
                                     .role(Role::TextInput)
                                     .accessibility_id("browser.note.title")
-                                    .aria_label(SharedString::from(self.title.document.text().to_owned()))
+                                    .aria_label(crate::ui::settings::strings::t("browser.archive.column_title"))
+                                    .aria_value(self.title.document.text().to_owned())
                                     .track_focus(&self.title_focus)
                                     .absolute()
                                     .left(title_bounds.left())
@@ -2352,6 +2352,8 @@ impl Render for NoteEditor {
                                     .id("browser.note.text")
                                     .role(Role::MultilineTextInput)
                                     .accessibility_id("browser.note.text")
+                                    .aria_label(crate::ui::settings::strings::t("browser.notes.format.text"))
+                                    .aria_value(self.body.document.text().to_owned())
                                     .track_focus(&self.body_focus)
                                     .absolute()
                                     .left(body_bounds.left())

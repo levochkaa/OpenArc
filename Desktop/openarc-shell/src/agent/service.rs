@@ -38,8 +38,11 @@ use crate::{
 mod browser;
 mod customize;
 mod data;
+mod own;
 mod repl;
+mod ui;
 pub(super) use repl::Repl;
+pub(super) use ui::acting as ui_acting;
 
 type Params = Map<String, Value>;
 type Answer = Result<Value, String>;
@@ -81,6 +84,8 @@ pub(super) struct Service {
     refused: Option<(Instant, server::Refusal)>,
     requests: Option<async_channel::Sender<Incoming>>,
     sessions: AgentSessions,
+    /// The refs of the interface's own controls (`openarc ui`).
+    ui: ui::Refs,
     /// The sessions' JavaScript interpreters (`openarc repl`), by session.
     repls: HashMap<String, std::rc::Rc<Repl>>,
     /// Refs by DOM node, for the document their snapshot read.
@@ -489,7 +494,7 @@ fn ask_in_window(
             window.spawn(cx, async move |cx| {
                 let labels: Vec<&str> = buttons.iter().map(String::as_str).collect();
                 let timeout = cx.background_executor().timer(Duration::from_secs_f64(ANSWER_TIMEOUT));
-                prompt_until(crate::ui::dialogs::choose(cx, &title, &detail, &labels, 0), timeout).await
+                prompt_until(crate::ui::dialogs::choose_for_person(cx, &title, &detail, &labels, 0), timeout).await
             })
         })
     });
@@ -680,7 +685,7 @@ fn handle<'a>(cx: &'a AsyncApp, method: String, params: Params, caller: Option<C
             "space.select" => select_space(cx, &params),
             "space.update" => update_space(cx, &params),
             "pin" => pin(cx, &params),
-            "batch" => batch(cx, &params, caller).await,
+            "batch" | "ui.run" => batch(cx, &params, caller).await,
             "repl" => repl::repl(cx, &params, caller).await,
             "history" => data::history(cx, &params).await,
             "notes" => data::notes(cx, &params),
@@ -698,6 +703,9 @@ fn handle<'a>(cx: &'a AsyncApp, method: String, params: Params, caller: Option<C
             "commands" => browser::commands(cx, &params),
             "command" => browser::command(cx, &params),
             "upload" => reporting(cx, &params, caller, false, upload(cx, &params)).await,
+            method if method.starts_with("ui.") => ui::ui(cx, method, &params, caller).await,
+            method if method.starts_with("settings.") => own::settings(cx, method, &params),
+            method if method.starts_with("chat.") => own::chats(cx, method, &params, caller).await,
             method if method.starts_with("scripts.") => customize::scripts(cx, method, &params).await,
             method if method.starts_with("themes.") => customize::themes(cx, method, &params),
             method if method.starts_with("plugins.") => customize::plugins(cx, method, &params).await,
@@ -768,11 +776,19 @@ async fn batch(cx: &AsyncApp, params: &Params, caller: Option<&Caller>) -> Answe
         }
         if failed {
             answer.insert("skipped".into(), true.into());
-        } else if method == "batch" {
+        } else if method == "batch" || method == "ui.run" {
             answer.insert("error".into(), "A batch can't hold another batch.".into());
             failed = !keep_going;
         } else {
+            let refused = step.get("refused") == Some(&Value::Bool(true));
             match handle(cx, method, step_params, caller.cloned()).await {
+                Err(refusal) if refused => {
+                    answer.insert("refused".into(), refusal.into());
+                }
+                Ok(_) if refused => {
+                    answer.insert("error".into(), "OpenArc did it; it was to refuse.".into());
+                    failed = !keep_going;
+                }
                 Ok(result) => {
                     answer.insert("result".into(), result);
                 }

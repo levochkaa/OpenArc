@@ -717,7 +717,11 @@ impl BrowserWindow {
         if self.library.search.is_some() {
             return;
         }
-        let input = cx.new(|cx| TextInput::new("", cx));
+        let input = cx.new(|cx| {
+            let mut input = TextInput::new("", cx);
+            input.name("browser.library.search", "");
+            input
+        });
         cx.subscribe(&input, |_, _, event: &TextInputEvent, cx| {
             if matches!(event, TextInputEvent::Changed { .. }) {
                 cx.notify();

@@ -44,14 +44,17 @@ fn is_command_in(first: &str, directory: &std::path::Path) -> bool {
     #[rustfmt::skip]
     const COMMANDS: &[&str] = &[
         "help", "skill", "mcp", "batch", "computer", "serve", "service", "account", "scripts", "themes", "plugins",
-        "status", "tabs", "profiles", "open", "select", "use", "handoff", "close", "navigate", "back", "forward",
+        "ui", "settings", "chat", "status", "tabs", "profiles", "open", "select", "use", "handoff", "close", "navigate", "back", "forward",
         "reload", "read", "form", "find", "snapshot", "here", "click", "dblclick", "fill", "type", "press", "mouse",
         "scroll", "hover", "choose", "check", "uncheck", "screenshot", "pdf", "viewport", "eval", "wait", "dialog",
         "spaces", "space", "space.new", "space.select", "space.update", "pin", "repl", "history", "notes", "note",
         "downloads", "download", "logins", "signin", "logins.add", "logins.remove", "bookmarks", "split", "commandbar",
         "commands", "command", "upload", "account.status", "account.signin", "account.verify", "account.signout",
         "scripts.list", "scripts.install", "scripts.uninstall", "scripts.test", "themes.list", "themes.use",
-        "plugins.list", "plugins.enable", "plugins.disable", "plugins.run",
+        "plugins.list", "plugins.enable", "plugins.disable", "plugins.run", "ui.windows", "ui.snapshot", "ui.find",
+        "ui.click", "ui.rclick", "ui.dblclick", "ui.hover", "ui.drag", "ui.fill", "ui.press", "ui.scroll", "ui.wait",
+        "ui.expect", "ui.screenshot", "ui.coverage", "ui.run", "settings.list", "settings.get", "settings.set",
+        "chat.list", "chat.new", "chat.send", "chat.read",
     ];
     !first.is_empty()
         && !first.contains([':', '/', '\\'])

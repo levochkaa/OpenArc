@@ -408,6 +408,7 @@ impl BrowserWindow {
         if let Some(browser) = self.window_handle {
             super::activate_after_update(browser, cx);
         }
+        let by_agent = crate::agent::ui_acting();
         // It shrinks a little toward its tail while fading out, then goes.
         cx.spawn(async move |_, cx| {
             handle
@@ -415,8 +416,11 @@ impl BrowserWindow {
                     crate::platform::menu_disappear(popup, floating_menu::scale_anchor(popup.bounds().size))
                 })
                 .ok();
-            let gone = crate::platform::MENU_CLOSE_DURATION + std::time::Duration::from_millis(20);
-            cx.background_executor().timer(gone).await;
+            // An agent reads the interface right after its press, so its menu goes at once.
+            if !by_agent {
+                let gone = crate::platform::MENU_CLOSE_DURATION + std::time::Duration::from_millis(20);
+                cx.background_executor().timer(gone).await;
+            }
             handle.update(cx, |_, popup, _| popup.remove_window()).ok();
         })
         .detach();

@@ -1736,6 +1736,13 @@ pub(crate) fn move_pages_to_active_engine(only_site: Option<&str>, cx: &mut App)
     }
 }
 
+/// Whether the browser window in front is one agents do not reach.
+pub(crate) fn front_is_private(cx: &App) -> bool {
+    let Some(windows) = cx.try_global::<Windows>() else { return false };
+    let front = windows.entries.iter().max_by_key(|entry| entry.forward);
+    front.is_some_and(|entry| entry.incognito || entry.profile != DEFAULT_PROFILE_ID)
+}
+
 /// The engine pages are made with, and whether windows come to the front as they open.
 /// The profile's windows agents reach, the front one first; incognito and Blank Windows stay out of their reach.
 pub(crate) fn agent_windows(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {

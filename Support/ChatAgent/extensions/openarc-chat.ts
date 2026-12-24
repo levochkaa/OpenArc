@@ -109,6 +109,8 @@ export default function (pi: ExtensionAPI) {
 				OPENARC_SESSION: process.env.OPENARC_SESSION ?? "",
 			},
 			exposure: "direct",
+			// It would write to itself.
+			toolExposure: { browser_chat: "hidden" },
 			description: "The person's OpenArc browser: tabs, pages, history, notes, downloads.",
 			timeout: 120,
 		});

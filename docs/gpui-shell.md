@@ -341,6 +341,12 @@ Windows and Linux:
   `data:` address itself. A page without an icon shows the sidebar's plain rounded square, as on the Mac.
 - A shared Space's or folder's symbol picture (`share.rs`) is the stand-in, drawn in the Space's ink.
 
+## Names for agents, checks and assistive technology
+
+Every control gives GPUI a role, a constant id and a name: `.role(…)`, `.accessibility_id("browser.sidebar.new-tab")`, `.aria_label(…)`, and `.aria_value(…)` where it holds a value. Screen readers, `openarc ui` ([agent-access.md](agent-access.md#openarcs-own-interface)) and the checks all find it by these. A text field gets them from the element around it, or from `TextInput::name`. `openarc ui coverage` lists what takes a click and lacks a role or a name; run it on the surface you changed.
+
+A control that approves something for the person, signs in or shows a secret takes `.person_only()`; a question goes through `dialogs::for_person` or `choose_for_person`. A window that opens over another and takes the keyboard belongs in `window::is_popover` (or the settings' own), so `openarc ui press` reaches it first.
+
 ## Reporting a problem
 
 Help ▸ Report an Issue and the command bar (try `bug report` or `отправить баг`) open the same form. Each

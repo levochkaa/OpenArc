@@ -152,6 +152,11 @@ pub(crate) fn forget_signins(key: &str, cx: &mut App) {
     }
 }
 
+/// Whether an `openarc ui` action is under way: a menu or question that opens now is its doing.
+pub(crate) fn ui_acting() -> bool {
+    service::ui_acting()
+}
+
 /// Shows `caller` acting in the window whose view is `window`, or keeps its pill up while it goes on acting.
 pub(crate) fn show_presence(window: EntityId, caller: &Caller, cx: &mut App) {
     let Some(agents) = agents_mut(cx) else { return };

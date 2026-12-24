@@ -90,6 +90,12 @@ Browser
   commands                 Everything the command bar can run
   command <id>             Run one
 
+OpenArc itself
+  ui snapshot|find|click|fill|press|wait|expect|screenshot|run …
+                           Its own interface: windows, menus, settings; openarc ui help explains them
+  settings list|get|set    Its settings by key; openarc settings help explains them
+  chat new|list|send|read  The chats in its own chat; openarc chat help explains them
+
 Customizing
   scripts new|test|install|list|uninstall
                            Userscripts; openarc scripts help explains them

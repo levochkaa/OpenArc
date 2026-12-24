@@ -720,6 +720,7 @@ impl Render for CodeEditor {
             .role(gpui::Role::MultilineTextInput)
             .accessibility_id(id)
             .aria_label(label)
+            .aria_value(self.content.clone())
             .size_full()
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus_handle)

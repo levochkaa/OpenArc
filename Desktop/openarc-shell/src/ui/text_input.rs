@@ -101,6 +101,8 @@ pub struct TextInput {
     pub truncates: bool,
     /// A secure field, as `NSSecureTextField`: each character shows as a bullet, and nothing copies out of it.
     pub secure: bool,
+    /// What the field is to accessibility and to `openarc ui`, where no element around it says so.
+    named: Option<(SharedString, SharedString)>,
 }
 
 /// What a drag selects by, after the click that started it.
@@ -150,7 +152,13 @@ impl TextInput {
             selection_color: gpui::hsla(0.6, 0.8, 0.6, 0.35),
             cursor_color: gpui::hsla(0.6, 0.8, 0.55, 1.),
             truncates: false,
+            named: None,
         }
+    }
+
+    /// Names the field for accessibility and `openarc ui`; an empty `label` leaves the placeholder to say what it is.
+    pub fn name(&mut self, id: impl Into<SharedString>, label: impl Into<SharedString>) {
+        self.named = Some((id.into(), label.into()));
     }
 
     // Typing or moving the insertion point starts a fresh visible interval.
@@ -940,7 +948,7 @@ impl Element for TextElement {
 
 impl Render for TextInput {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
+        let root = div()
             .flex()
             .w_full()
             .key_context(KEY_CONTEXT)
@@ -956,7 +964,15 @@ impl Render for TextInput {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
-            .child(TextElement { input: cx.entity() })
+            .child(TextElement { input: cx.entity() });
+        let Some((id, label)) = self.named.clone() else { return root.into_any_element() };
+        let label = if label.is_empty() { self.placeholder.clone() } else { label };
+        root.id(id.clone())
+            .role(gpui::Role::TextInput)
+            .accessibility_id(id)
+            .aria_label(label)
+            .when(!self.secure, |root| root.aria_value(self.content.clone()))
+            .into_any_element()
     }
 }
 

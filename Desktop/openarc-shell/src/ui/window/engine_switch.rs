@@ -284,7 +284,8 @@ impl BrowserWindow {
 /// A site's engine rule or the streaming settings changed: every window's tabs move to the engines their sites open
 /// on now.
 pub(crate) fn reapply_site_engines(cx: &mut App) {
-    super::windows::move_pages_to_active_engine(None, cx);
+    // Not while a window's own control asks: that window is away until it answered.
+    cx.defer(|cx| super::windows::move_pages_to_active_engine(None, cx));
 }
 
 #[cfg(test)]

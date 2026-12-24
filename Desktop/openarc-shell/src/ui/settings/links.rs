@@ -43,7 +43,7 @@ pub(super) fn render(
     // The Mac alone opens a small window for ⌥⌘-clicked links and from any app.
     let mac = cfg!(target_os = "macos");
     let mut small_window = vec![toggle(
-        "little-arc",
+        "small-window-links",
         "browser.settings.little_arc",
         Some("browser.settings.little_arc.detail"),
         key::LITTLE_WINDOW,

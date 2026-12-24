@@ -295,7 +295,7 @@ fn row(login: SavedLogin, colors: &Colors, cx: &mut Context<SettingsWindow>) -> 
         SharedString::from(format!("login-{}-{}", login.origin, login.username)),
         controls::row(
             div().flex().flex_row().items_center().gap(px(10.)).child(site_icon(&login.origin, colors)).child(label),
-            div().flex().flex_row().items_center().gap(px(8.)).child(copy).child(edit),
+            div().flex().flex_row().items_center().gap(px(8.)).person_only().child(copy).child(edit),
         ),
     )
 }

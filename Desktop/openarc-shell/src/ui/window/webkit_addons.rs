@@ -316,17 +316,20 @@ fn ask_to_add(
     }
     // The add-on's own icon, as the Mac app's prompt shows it.
     let icon = addon_icon(&staged.staging);
-    let answer = window.prompt_with_icon(
-        gpui::PromptLevel::Info,
-        &tf("browser.webkit_addon.prompt.title", &[&staged.name]),
-        Some(&lines.join("\n")),
-        &[
-            gpui::PromptButton::cancel(t("browser.action.cancel")),
-            gpui::PromptButton::ok(t("browser.webkit_addon.add")),
-        ],
-        icon.as_deref(),
-        cx,
-    );
+    // Adding an extension is the person's to approve.
+    let answer = crate::ui::dialogs::for_person(|| {
+        window.prompt_with_icon(
+            gpui::PromptLevel::Info,
+            &tf("browser.webkit_addon.prompt.title", &[&staged.name]),
+            Some(&lines.join("\n")),
+            &[
+                gpui::PromptButton::cancel(t("browser.action.cancel")),
+                gpui::PromptButton::ok(t("browser.webkit_addon.add")),
+            ],
+            icon.as_deref(),
+            cx,
+        )
+    });
     async move { answer.await == Ok(1) }
 }
 

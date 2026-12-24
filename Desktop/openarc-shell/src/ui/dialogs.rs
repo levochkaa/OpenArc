@@ -8,6 +8,10 @@
 //!
 //! [`install`] also routes GPUI's own `Window::prompt` here on Windows and Linux, where GPUI would draw the question
 //! inside the window (Linux) or show a task dialog titled "Info" (Windows).
+//!
+//! A question an agent's `openarc ui` action opens is the shell's own card on macOS too ([`drawn`]): the system's sheet
+//! takes no input from the app. What approves, signs in or shows a secret stays the system's there and is marked
+//! `person_only` elsewhere, so the agent cannot answer it.
 
 use gpui::AsyncWindowContext;
 pub(crate) mod card;
@@ -19,41 +23,57 @@ use openarc_native::settings::AlertActions;
 /// What a link prompt gave, as [`openarc_native::LinkAnswer`].
 pub use openarc_native::{LinkAnswer, RemoveButton};
 
+/// Whether the shell draws the dialog that opens now.
+fn drawn() -> bool {
+    !cfg!(target_os = "macos") || crate::agent::ui_acting()
+}
+
+thread_local! {
+    /// Set while a question for the person alone is asked, see [`for_person`].
+    static FOR_PERSON: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Asks what `ask` asks (GPUI's `Window::prompt`) as a question only the person answers: `openarc ui` refuses its
+/// buttons and keys.
+pub fn for_person<T>(ask: impl FnOnce() -> T) -> T {
+    let before = FOR_PERSON.replace(true);
+    let answer = ask();
+    FOR_PERSON.set(before);
+    answer
+}
+
+/// Whether the window is one of the shell's dialogs.
+pub(crate) fn is_dialog(handle: &gpui::AnyWindowHandle) -> bool {
+    handle.downcast::<imp::DialogView>().is_some()
+}
+
 /// Asks for a line of text with OK and Cancel: the text trimmed, `None` when cancelled or left empty.
 pub async fn prompt(cx: &mut AsyncWindowContext, title: &str, value: &str) -> Option<String> {
     #[cfg(target_os = "macos")]
-    {
-        let _ = cx;
-        openarc_native::prompt(title, value)
+    if !drawn() {
+        return openarc_native::prompt(title, value);
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let request = imp::Request {
-            title: title.to_owned(),
-            field: Some((value.to_owned(), String::new())),
-            buttons: vec![t("browser.js_dialog.ok"), t("browser.action.cancel")],
-            cancel: Some(1),
-            ..imp::Request::default()
-        };
-        let answer = imp::ask(cx, request).await;
-        let text = answer.text.trim().to_owned();
-        (answer.button == Some(0) && !text.is_empty()).then_some(text)
-    }
+    let request = imp::Request {
+        title: title.to_owned(),
+        field: Some((value.to_owned(), String::new())),
+        buttons: vec![t("browser.js_dialog.ok"), t("browser.action.cancel")],
+        cancel: Some(1),
+        ..imp::Request::default()
+    };
+    let answer = imp::ask(cx, request).await;
+    let text = answer.text.trim().to_owned();
+    (answer.button == Some(0) && !text.is_empty()).then_some(text)
 }
 
 /// [`prompt`] with `message` under the title, which explains what to type.
 pub async fn prompt_explained(cx: &mut AsyncWindowContext, title: &str, message: &str, value: &str) -> Option<String> {
     #[cfg(target_os = "macos")]
-    {
-        let _ = cx;
-        openarc_native::prompt_explained(title, message, value)
+    if !drawn() {
+        return openarc_native::prompt_explained(title, message, value);
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        name_prompt_explained(cx, title, message, value, "", ts("browser.js_dialog.ok"))
-            .await
-            .map(|text| text.trim().to_owned())
-    }
+    name_prompt_explained(cx, title, message, value, "", ts("browser.js_dialog.ok"))
+        .await
+        .map(|text| text.trim().to_owned())
 }
 
 /// Asks for a name with `confirm` and Cancel, showing `placeholder` while the field is empty: the text as typed,
@@ -66,26 +86,21 @@ pub async fn name_prompt(
     confirm: &str,
 ) -> Option<String> {
     #[cfg(target_os = "macos")]
-    {
-        let _ = cx;
-        openarc_native::name_prompt(title, value, placeholder, confirm)
+    if !drawn() {
+        return openarc_native::name_prompt(title, value, placeholder, confirm);
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let request = imp::Request {
-            title: title.to_owned(),
-            field: Some((value.to_owned(), placeholder.to_owned())),
-            buttons: vec![confirm.to_owned(), t("browser.action.cancel")],
-            cancel: Some(1),
-            ..imp::Request::default()
-        };
-        let answer = imp::ask(cx, request).await;
-        (answer.button == Some(0)).then_some(answer.text)
-    }
+    let request = imp::Request {
+        title: title.to_owned(),
+        field: Some((value.to_owned(), placeholder.to_owned())),
+        buttons: vec![confirm.to_owned(), t("browser.action.cancel")],
+        cancel: Some(1),
+        ..imp::Request::default()
+    };
+    let answer = imp::ask(cx, request).await;
+    (answer.button == Some(0)).then_some(answer.text)
 }
 
-/// Windows and Linux: [`name_prompt`] with `message` under the title, as the Mac's sheets that explain the name.
-#[cfg(not(target_os = "macos"))]
+/// [`name_prompt`] with `message` under the title, as the Mac's sheets that explain the name.
 pub async fn name_prompt_explained(
     cx: &mut AsyncWindowContext,
     title: &str,
@@ -118,46 +133,42 @@ pub async fn link_prompt(
     place: RemoveButton,
 ) -> Option<LinkAnswer> {
     #[cfg(target_os = "macos")]
-    {
-        let _ = cx;
-        openarc_native::link_prompt(title, value, placeholder, confirm, remove, place)
+    if !drawn() {
+        return openarc_native::link_prompt(title, value, placeholder, confirm, remove, place);
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let mut buttons = vec![confirm.to_owned()];
-        let (cancel, remove_at) = match place {
-            RemoveButton::Second => {
-                buttons.extend([remove.to_owned(), t("browser.action.cancel")]);
-                (2, Some(1))
-            }
-            RemoveButton::Last => {
-                buttons.extend([t("browser.action.cancel"), remove.to_owned()]);
-                (1, Some(2))
-            }
-            RemoveButton::Hidden => {
-                buttons.push(t("browser.action.cancel"));
-                (1, None)
-            }
-        };
-        let request = imp::Request {
-            title: title.to_owned(),
-            field: Some((value.to_owned(), placeholder.to_owned())),
-            buttons,
-            cancel: Some(cancel),
-            ..imp::Request::default()
-        };
-        let answer = imp::ask(cx, request).await;
-        match answer.button {
-            Some(0) => Some(LinkAnswer::Link(answer.text.trim().to_owned())),
-            Some(button) if Some(button) == remove_at => Some(LinkAnswer::Remove),
-            _ => None,
+    let mut buttons = vec![confirm.to_owned()];
+    let (cancel, remove_at) = match place {
+        RemoveButton::Second => {
+            buttons.extend([remove.to_owned(), t("browser.action.cancel")]);
+            (2, Some(1))
         }
+        RemoveButton::Last => {
+            buttons.extend([t("browser.action.cancel"), remove.to_owned()]);
+            (1, Some(2))
+        }
+        RemoveButton::Hidden => {
+            buttons.push(t("browser.action.cancel"));
+            (1, None)
+        }
+    };
+    let request = imp::Request {
+        title: title.to_owned(),
+        field: Some((value.to_owned(), placeholder.to_owned())),
+        buttons,
+        cancel: Some(cancel),
+        ..imp::Request::default()
+    };
+    let answer = imp::ask(cx, request).await;
+    match answer.button {
+        Some(0) => Some(LinkAnswer::Link(answer.text.trim().to_owned())),
+        Some(button) if Some(button) == remove_at => Some(LinkAnswer::Remove),
+        _ => None,
     }
 }
 
 /// The first button answers Return. The last answers Escape or a closed window.
 pub async fn alert(cx: &mut AsyncWindowContext, title: &str, message: &str, buttons: &[&str]) -> usize {
-    alert_with_actions(cx, title, message, buttons, AlertActions::cancel_last(buttons.len())).await
+    alert_with_actions(cx, title, message, buttons, AlertActions::cancel_last(buttons.len()), false).await
 }
 
 /// Settings must not replace GPUI's single pending prompt or start a modal loop over another sheet.
@@ -183,7 +194,7 @@ pub async fn profile_name_prompt(
     cancel: &str,
 ) -> Option<String> {
     #[cfg(target_os = "macos")]
-    {
+    if !drawn() {
         let (sender, receiver) = async_channel::bounded(1);
         cx.update(|window, _| {
             if window.has_active_prompt() {
@@ -199,41 +210,31 @@ pub async fn profile_name_prompt(
             Some(())
         })
         .ok()??;
-        receiver.recv().await.ok().flatten()
+        return receiver.recv().await.ok().flatten();
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let request = imp::Request {
-            title: title.to_owned(),
-            field: Some((value.to_owned(), value.to_owned())),
-            buttons: vec![confirm.to_owned(), cancel.to_owned()],
-            cancel: Some(1),
-            ..imp::Request::default()
-        };
-        let answer = imp::ask(cx, request).await;
-        (answer.button == Some(0)).then_some(answer.text)
-    }
+    let request = imp::Request {
+        title: title.to_owned(),
+        field: Some((value.to_owned(), value.to_owned())),
+        buttons: vec![confirm.to_owned(), cancel.to_owned()],
+        cancel: Some(1),
+        ..imp::Request::default()
+    };
+    let answer = imp::ask(cx, request).await;
+    (answer.button == Some(0)).then_some(answer.text)
 }
 
-#[cfg(target_os = "macos")]
-async fn alert_with_actions(
-    _cx: &mut AsyncWindowContext,
-    title: &str,
-    message: &str,
-    buttons: &[&str],
-    actions: AlertActions,
-) -> usize {
-    openarc_native::settings::alert_with_actions(title, message, buttons, actions)
-}
-
-#[cfg(not(target_os = "macos"))]
 async fn alert_with_actions(
     cx: &mut AsyncWindowContext,
     title: &str,
     message: &str,
     buttons: &[&str],
     actions: AlertActions,
+    person_only: bool,
 ) -> usize {
+    #[cfg(target_os = "macos")]
+    if !drawn() {
+        return openarc_native::settings::alert_with_actions(title, message, buttons, actions);
+    }
     let request = imp::Request {
         title: title.to_owned(),
         message: message.to_owned(),
@@ -244,6 +245,7 @@ async fn alert_with_actions(
         },
         cancel: Some(actions.cancel),
         destructive: actions.destructive,
+        person_only,
         ..Default::default()
     };
     actions.resolve(imp::ask(cx, request).await.button, buttons.len())
@@ -259,11 +261,36 @@ pub async fn choose(
     buttons: &[&str],
     cancel: usize,
 ) -> Option<usize> {
+    choose_from(cx, title, message, buttons, cancel, false).await
+}
+
+/// [`choose`] for the person alone, as whether an agent may drive the browser.
+#[cfg(not(target_os = "macos"))]
+pub async fn choose_for_person(
+    cx: &mut AsyncWindowContext,
+    title: &str,
+    message: &str,
+    buttons: &[&str],
+    cancel: usize,
+) -> Option<usize> {
+    choose_from(cx, title, message, buttons, cancel, true).await
+}
+
+#[cfg(not(target_os = "macos"))]
+async fn choose_from(
+    cx: &mut AsyncWindowContext,
+    title: &str,
+    message: &str,
+    buttons: &[&str],
+    cancel: usize,
+    person_only: bool,
+) -> Option<usize> {
     let request = imp::Request {
         title: title.to_owned(),
         message: message.to_owned(),
         buttons: buttons.iter().map(|&button| button.to_owned()).collect(),
         cancel: Some(cancel),
+        person_only,
         ..Default::default()
     };
     imp::ask(cx, request).await.button
@@ -304,11 +331,12 @@ pub fn alert_then(
     buttons: &[&str],
     done: impl FnOnce(usize, &mut gpui::App) + 'static,
 ) {
-    alert_then_with_actions(cx, title, message, buttons, AlertActions::cancel_last(buttons.len()), done)
+    alert_then_from(cx, title, message, buttons, AlertActions::cancel_last(buttons.len()), false, done)
 }
 
-/// As [`alert_then`], with explicit roles for Settings questions that can remove data.
-pub fn alert_then_with_actions(
+/// As [`alert_then`], for a question only the person answers, with explicit roles: whether a plugin may run.
+#[cfg(any(windows, target_os = "linux"))]
+pub fn person_alert_then(
     cx: &mut gpui::App,
     title: &str,
     message: &str,
@@ -316,44 +344,57 @@ pub fn alert_then_with_actions(
     actions: AlertActions,
     done: impl FnOnce(usize, &mut gpui::App) + 'static,
 ) {
+    alert_then_from(cx, title, message, buttons, actions, true, done)
+}
+
+fn alert_then_from(
+    cx: &mut gpui::App,
+    title: &str,
+    message: &str,
+    buttons: &[&str],
+    actions: AlertActions,
+    person_only: bool,
+    done: impl FnOnce(usize, &mut gpui::App) + 'static,
+) {
     #[cfg(target_os = "macos")]
-    {
+    if !drawn() {
         let answer = openarc_native::settings::alert_with_actions(title, message, buttons, actions);
         done(answer, cx);
+        return;
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        // The command bar closes when it loses the keys, and a question over it would go with it, unanswered.
-        let window = cx
-            .active_window()
-            .filter(|active| active.downcast::<super::command_bar::CommandBar>().is_none())
-            .or_else(|| super::settings::front_browser_window(cx))
-            .or_else(|| cx.windows().into_iter().next());
-        let Some(window) = window else {
-            done(actions.resolve(None, buttons.len()), cx);
-            return;
-        };
-        let (title, message) = (title.to_owned(), message.to_owned());
-        let buttons: Vec<String> = buttons.iter().map(|&button| button.to_owned()).collect();
+    // The command bar closes when it loses the keys, and a question over it would go with it, unanswered.
+    let window = cx
+        .active_window()
+        .filter(|active| active.downcast::<super::command_bar::CommandBar>().is_none())
+        .or_else(|| super::settings::front_browser_window(cx))
+        .or_else(|| cx.windows().into_iter().next());
+    let Some(window) = window else {
+        done(actions.resolve(None, buttons.len()), cx);
+        return;
+    };
+    let (title, message) = (title.to_owned(), message.to_owned());
+    let buttons: Vec<String> = buttons.iter().map(|&button| button.to_owned()).collect();
+    // Later than this update: the window may be the one being updated.
+    cx.defer(move |cx| {
         window
             .update(cx, |_, window, cx| {
                 window
                     .spawn(cx, async move |cx| {
                         let buttons: Vec<&str> = buttons.iter().map(String::as_str).collect();
-                        let answer = alert_with_actions(cx, &title, &message, &buttons, actions).await;
+                        let answer = alert_with_actions(cx, &title, &message, &buttons, actions, person_only).await;
                         cx.update(|_, cx| done(answer, cx)).ok();
                     })
                     .detach();
             })
             .ok();
-    }
+    });
 }
 
 /// A warning with the confirming button first and, unless `cancel` is empty, Cancel; and a "don't ask again" box
 /// where the question has one: whether it was confirmed and whether the box was ticked. On macOS a sheet on the
 /// window.
 pub async fn confirm(cx: &mut AsyncWindowContext, question: &openarc_native::Confirmation<'_>) -> (bool, bool) {
-    confirm_styled(cx, question, openarc_native::ConfirmationStyle::default()).await
+    confirm_styled(cx, question, openarc_native::ConfirmationStyle::default(), false).await
 }
 
 /// A destructive confirmation keeps the same keyboard and fallback behavior as a plain question.
@@ -366,6 +407,7 @@ pub async fn confirm_removal(
         cx,
         question,
         openarc_native::ConfirmationStyle { icon: Some(icon), destructive: true, ..Default::default() },
+        false,
     )
     .await
 }
@@ -374,9 +416,10 @@ pub(super) async fn confirm_styled(
     cx: &mut AsyncWindowContext,
     question: &openarc_native::Confirmation<'_>,
     style: openarc_native::ConfirmationStyle<'_>,
+    person_only: bool,
 ) -> (bool, bool) {
     #[cfg(target_os = "macos")]
-    {
+    if !drawn() {
         let Some(view) = cx.update(|window, _| crate::platform::native_view(window)).ok().flatten() else {
             return (false, false);
         };
@@ -387,30 +430,28 @@ pub(super) async fn confirm_styled(
                 sender.try_send((confirmed, suppressed)).ok();
             });
         }
-        receiver.recv().await.unwrap_or((false, false))
+        return receiver.recv().await.unwrap_or((false, false));
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let mut buttons = vec![question.confirm.to_owned()];
-        if !question.cancel.is_empty() {
-            buttons.push(question.cancel.to_owned());
-        }
-        // This dialog gives Return to its first button. Keep Escape on Cancel in either order.
-        let confirm = usize::from(style.cancel_by_default && buttons.len() == 2);
-        buttons.swap(0, confirm);
-        let request = imp::Request {
-            title: question.title.to_owned(),
-            message: question.message.to_owned(),
-            cancel: Some(buttons.len() - 1 - confirm),
-            buttons,
-            suppression: question.suppression.map(str::to_owned),
-            icon: style.icon.map(str::to_owned),
-            destructive: style.destructive.then_some(confirm),
-            ..imp::Request::default()
-        };
-        let answer = imp::ask(cx, request).await;
-        (answer.button == Some(confirm), answer.suppressed)
+    let mut buttons = vec![question.confirm.to_owned()];
+    if !question.cancel.is_empty() {
+        buttons.push(question.cancel.to_owned());
     }
+    // This dialog gives Return to its first button. Keep Escape on Cancel in either order.
+    let confirm = usize::from(style.cancel_by_default && buttons.len() == 2);
+    buttons.swap(0, confirm);
+    let request = imp::Request {
+        title: question.title.to_owned(),
+        message: question.message.to_owned(),
+        cancel: Some(buttons.len() - 1 - confirm),
+        buttons,
+        suppression: question.suppression.map(str::to_owned),
+        icon: style.icon.map(str::to_owned),
+        destructive: style.destructive.then_some(confirm),
+        person_only,
+        ..imp::Request::default()
+    };
+    let answer = imp::ask(cx, request).await;
+    (answer.button == Some(confirm), answer.suppressed)
 }
 
 /// A page's JavaScript dialog, as Chrome words it ("<site> says"): whether it was accepted, and a prompt's text.
@@ -453,23 +494,20 @@ pub async fn page_dialog(
         }
         PageDialogKind::Prompt => {
             #[cfg(target_os = "macos")]
-            let answer = {
-                let _ = message;
-                openarc_native::name_prompt(&title, default_text, "", ts("browser.js_dialog.ok"))
+            if !drawn() {
+                let answer = openarc_native::name_prompt(&title, default_text, "", ts("browser.js_dialog.ok"));
+                return (answer.is_some(), answer);
+            }
+            let request = imp::Request {
+                title,
+                message: message.to_owned(),
+                field: Some((default_text.to_owned(), String::new())),
+                buttons: vec![t("browser.js_dialog.ok"), t("browser.action.cancel")],
+                cancel: Some(1),
+                ..imp::Request::default()
             };
-            #[cfg(not(target_os = "macos"))]
-            let answer = {
-                let request = imp::Request {
-                    title,
-                    message: message.to_owned(),
-                    field: Some((default_text.to_owned(), String::new())),
-                    buttons: vec![t("browser.js_dialog.ok"), t("browser.action.cancel")],
-                    cancel: Some(1),
-                    ..imp::Request::default()
-                };
-                let answer = imp::ask(cx, request).await;
-                (answer.button == Some(0)).then_some(answer.text)
-            };
+            let answer = imp::ask(cx, request).await;
+            let answer = (answer.button == Some(0)).then_some(answer.text);
             (answer.is_some(), answer)
         }
     }
@@ -525,6 +563,7 @@ pub async fn edit_login(cx: &mut AsyncWindowContext, editor: &LoginEditor<'_>) -
             title: editor.title.to_owned(),
             field: Some((editor.username.to_owned(), editor.username_label.to_owned())),
             password: Some(editor.password_label.to_owned()),
+            person_only: true,
             password_text: editor.password.to_owned(),
             reveal: Some(editor.show_label.to_owned()),
             focus_password: true,
@@ -545,13 +584,13 @@ pub async fn edit_login(cx: &mut AsyncWindowContext, editor: &LoginEditor<'_>) -
 /// A message with OK over the window: on macOS a sheet, as the AppKit interface tells a failed password edit.
 pub async fn message(cx: &mut AsyncWindowContext, title: &str) {
     #[cfg(target_os = "macos")]
-    {
+    if !drawn() {
         if let Some(view) = cx.update(|window, _| crate::platform::native_view(window)).ok().flatten() {
             // SAFETY: the window's view is live while the window is, and this runs on its thread.
             unsafe { openarc_native::settings::message_sheet(view, title) };
         }
+        return;
     }
-    #[cfg(not(target_os = "macos"))]
     alert(cx, title, "", &[ts("browser.js_dialog.ok")]).await;
 }
 
@@ -595,6 +634,7 @@ pub async fn sign_in(cx: &mut AsyncWindowContext, origin: &str, message: &str) -
             message: detail,
             field: Some((String::new(), t("browser.password.username"))),
             password: Some(t("browser.password.password")),
+            person_only: true,
             buttons: vec![t("browser.sync.account.sign_in_with_code"), t("browser.action.cancel")],
             cancel: Some(1),
             ..imp::Request::default()
@@ -725,44 +765,58 @@ mod mac {
     }
 
     pub(super) fn install(cx: &mut App) {
-        cx.set_prompt_builder(|_, message, detail, buttons, handle, window, cx| {
-            let labels: Vec<String> = buttons.iter().map(|button| button.label().to_string()).collect();
-            let actions = super::prompt_actions(buttons);
-            let pending = cx.new(|cx| Pending { focus: cx.focus_handle() });
-            let answer = pending.downgrade();
-            let (sender, receiver) = async_channel::bounded::<usize>(1);
-            match crate::platform::native_view(window) {
-                Some(view) => {
-                    let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
-                    // SAFETY: the window's own view, on the main thread.
-                    unsafe {
-                        openarc_native::choice_sheet(
-                            view,
-                            message,
-                            detail.unwrap_or_default(),
-                            &labels,
-                            actions,
-                            move |index| {
-                                sender.try_send(index).ok();
-                            },
-                        );
-                    }
-                }
-                None => {
-                    sender.try_send(actions.cancel).ok();
+        cx.set_prompt_builder(prompt);
+    }
+
+    /// GPUI's `Window::prompt` as one of these dialogs.
+    pub(super) fn prompt(
+        level: gpui::PromptLevel,
+        message: &str,
+        detail: Option<&str>,
+        buttons: &[gpui::PromptButton],
+        handle: gpui::PromptHandle,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> gpui::RenderablePromptHandle {
+        if super::drawn() {
+            return super::imp::prompt(level, message, detail, buttons, handle, window, cx);
+        }
+        let labels: Vec<String> = buttons.iter().map(|button| button.label().to_string()).collect();
+        let actions = super::prompt_actions(buttons);
+        let pending = cx.new(|cx| Pending { focus: cx.focus_handle() });
+        let answer = pending.downgrade();
+        let (sender, receiver) = async_channel::bounded::<usize>(1);
+        match crate::platform::native_view(window) {
+            Some(view) => {
+                let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+                // SAFETY: the window's own view, on the main thread.
+                unsafe {
+                    openarc_native::choice_sheet(
+                        view,
+                        message,
+                        detail.unwrap_or_default(),
+                        &labels,
+                        actions,
+                        move |index| {
+                            sender.try_send(index).ok();
+                        },
+                    );
                 }
             }
-            cx.spawn(async move |cx| {
-                let index = receiver.recv().await.unwrap_or(actions.cancel);
-                answer.update(cx, |_, cx| cx.emit(PromptResponse(index))).ok();
-            })
-            .detach();
-            handle.with_view(pending, window, cx)
-        });
+            None => {
+                sender.try_send(actions.cancel).ok();
+            }
+        }
+        cx.spawn(async move |cx| {
+            let index = receiver.recv().await.unwrap_or(actions.cancel);
+            answer.update(cx, |_, cx| cx.emit(PromptResponse(index))).ok();
+        })
+        .detach();
+        handle.with_view(pending, window, cx)
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 mod imp {
     use std::rc::Rc;
 
@@ -830,6 +884,8 @@ mod imp {
         pub icon: Option<String>,
         /// The button that deletes something, shown in red.
         pub destructive: Option<usize>,
+        /// Only the person answers it: `openarc ui` refuses its buttons, fields and keys.
+        pub person_only: bool,
     }
 
     #[derive(Default)]
@@ -1099,8 +1155,25 @@ mod imp {
                     .child(field)
             };
             let field_top = if request.message.is_empty() { TITLE_FIELD } else { TITLE_MESSAGE };
-            let field = self.field.clone().map(|field| boxed(field, field_top));
-            let password = self.password.clone().map(|field| boxed(field, BUTTON_GAP));
+            // A secure field's words stay out of its value.
+            let field_name = request.field.as_ref().map(|(_, placeholder)| placeholder.clone()).unwrap_or_default();
+            let field_name = if field_name.is_empty() { request.title.clone() } else { field_name };
+            let field = self.field.clone().map(|field| {
+                boxed(field.clone(), field_top)
+                    .id("dialog-field")
+                    .role(gpui::Role::TextInput)
+                    .accessibility_id("browser.dialog.field")
+                    .aria_label(field_name)
+                    .aria_value(field.read(cx).text().to_owned())
+            });
+            let password = self.password.clone().map(|field| {
+                boxed(field, BUTTON_GAP)
+                    .id("dialog-password")
+                    .role(gpui::Role::TextInput)
+                    .accessibility_id("browser.dialog.password")
+                    .aria_label(request.password.clone().unwrap_or_default())
+                    .person_only()
+            });
             let check_box = |id, label, ticked| look.checkbox(id, label, ticked);
             let reveal = request.reveal.clone().map(|label| {
                 check_box("dialog-reveal", label, self.revealed).on_click(cx.listener(|this, _, _, cx| {
@@ -1135,6 +1208,9 @@ mod imp {
                     .children(request.choices.iter().enumerate().map(|(index, label)| {
                         div()
                             .id(("dialog-choice", index))
+                            .role(gpui::Role::ListBoxOption)
+                            .aria_label(label.clone())
+                            .aria_selected(index == self.selection)
                             .h(px(CHOICE_HEIGHT))
                             .w_full()
                             .flex()
@@ -1175,6 +1251,8 @@ mod imp {
                     text.child(
                         div()
                             .id("dialog-message")
+                            .role(gpui::Role::Label)
+                            .aria_label(request.message.clone())
                             .w_full()
                             .max_h(px(MESSAGE_LIMIT))
                             .overflow_y_scroll()
@@ -1194,6 +1272,10 @@ mod imp {
                 look.footer().mt(px(if below_text { FIELD_BUTTONS } else { MESSAGE_BUTTONS })).children(buttons);
             look.card()
                 .id("dialog")
+                .role(gpui::Role::Dialog)
+                .accessibility_id("browser.dialog")
+                .aria_label(request.title.clone())
+                .when(request.person_only, |card| card.person_only())
                 .track_focus(&self.focus)
                 .on_key_down(cx.listener(Self::key_down))
                 .justify_between()
@@ -1219,8 +1301,12 @@ mod imp {
             display_id: window.display(cx).map(|display| display.id()),
             window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, card))),
             titlebar: None,
-            kind: if crate::ui::wayland_popups() { WindowKind::Dialog } else { WindowKind::PopUp },
-            focus: true,
+            kind: if crate::ui::wayland_popups() {
+                WindowKind::Dialog
+            } else {
+                crate::ui::under_other_apps(WindowKind::PopUp, cx)
+            },
+            focus: !cfg!(target_os = "macos") || window.is_window_active(),
             show: true,
             is_movable: false,
             is_resizable: false,
@@ -1355,33 +1441,45 @@ mod imp {
     }
 
     pub(super) fn install(cx: &mut App) {
-        cx.set_prompt_builder(|level, message, detail, buttons, handle, window, cx| {
-            let _ = level;
-            let labels: Vec<String> = buttons.iter().map(|button| button.label().to_string()).collect();
-            let actions = super::prompt_actions(buttons);
-            let request = Request {
-                title: message.to_owned(),
-                message: detail.unwrap_or_default().to_owned(),
-                buttons: labels,
-                cancel: Some(actions.cancel),
-                destructive: actions.destructive,
-                ..Request::default()
+        cx.set_prompt_builder(prompt);
+    }
+
+    /// GPUI's `Window::prompt` as one of these dialogs.
+    pub(super) fn prompt(
+        level: gpui::PromptLevel,
+        message: &str,
+        detail: Option<&str>,
+        buttons: &[gpui::PromptButton],
+        handle: gpui::PromptHandle,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> gpui::RenderablePromptHandle {
+        let _ = level;
+        let labels: Vec<String> = buttons.iter().map(|button| button.label().to_string()).collect();
+        let actions = super::prompt_actions(buttons);
+        let request = Request {
+            title: message.to_owned(),
+            message: detail.unwrap_or_default().to_owned(),
+            buttons: labels,
+            cancel: Some(actions.cancel),
+            destructive: actions.destructive,
+            person_only: super::FOR_PERSON.get(),
+            ..Request::default()
+        };
+        let blocker = cx.new(|cx| Blocker { focus: cx.focus_handle() });
+        let receiver = open(window, request, cx);
+        let response = blocker.downgrade();
+        cx.spawn(async move |cx| {
+            let button = match receiver {
+                Some(receiver) => receiver.recv().await.ok().and_then(|answer| answer.button),
+                None => None,
             };
-            let blocker = cx.new(|cx| Blocker { focus: cx.focus_handle() });
-            let receiver = open(window, request, cx);
-            let response = blocker.downgrade();
-            cx.spawn(async move |cx| {
-                let button = match receiver {
-                    Some(receiver) => receiver.recv().await.ok().and_then(|answer| answer.button),
-                    None => None,
-                };
-                // GPUI's prompt answers with a button; a dialog closed without one counts as its cancel.
-                let button = button.unwrap_or(actions.cancel);
-                response.update(cx, |_, cx| cx.emit(PromptResponse(button))).ok();
-            })
-            .detach();
-            handle.with_view(blocker, window, cx)
-        });
+            // GPUI's prompt answers with a button; a dialog closed without one counts as its cancel.
+            let button = button.unwrap_or(actions.cancel);
+            response.update(cx, |_, cx| cx.emit(PromptResponse(button))).ok();
+        })
+        .detach();
+        handle.with_view(blocker, window, cx)
     }
 }
 

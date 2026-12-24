@@ -197,7 +197,7 @@ pub(crate) enum SiteControlsEvent {
 }
 
 /// The panel in its popover window: the arrow and the card.
-struct SiteControls {
+pub(super) struct SiteControls {
     snapshot: Snapshot,
     /// Where the arrow's tip is from the card's leading edge.
     tip_x: f32,
@@ -1138,6 +1138,8 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
     ) {
         use openarc_native::MenuItem;
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        // What a site may use is the person's to grant.
+        let anchor = if kind == SiteSettingKind::SidebarPreview { anchor } else { anchor.person_only() };
         let choices = kind.choices();
         let mut menu: Vec<MenuItem> = choices
             .iter()

@@ -781,6 +781,8 @@ impl CaptureCard {
                 .id("browser.capture-card.field")
                 .role(gpui::Role::TextInput)
                 .accessibility_id("browser.capture-card.field")
+                .aria_label(crate::ui::settings::strings::t("browser.capture.card.send_to"))
+                .aria_value(self.menu.filter.clone())
                 .absolute()
                 .left(px(10.5))
                 .top(px(13.))

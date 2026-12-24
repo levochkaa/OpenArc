@@ -494,9 +494,14 @@ impl Render for PermissionPrompt {
             });
         div()
             .id("browser.site-permission")
+            .person_only()
             .role(Role::Group)
             .accessibility_id("browser.site-permission")
-            .aria_label(self.title.clone())
+            .aria_label(format!(
+                "{} {}",
+                self.title,
+                self.kinds.iter().map(|name| kind(name).1).collect::<Vec<_>>().join(", ")
+            ))
             .occlude()
             .relative()
             .w(WIDTH)

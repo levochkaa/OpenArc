@@ -40,7 +40,6 @@ pub mod permission_prompt;
 mod pictures;
 pub mod pip;
 pub mod plugin_view;
-#[cfg(not(target_os = "macos"))]
 pub(crate) mod popup_menu;
 #[cfg(target_os = "linux")]
 pub(crate) mod sandbox_notice;
@@ -116,6 +115,12 @@ fn popup_kind(
     gpui::WindowKind::AnchoredPopup(wayland_popup(window.window_handle(), at, origin, parent_width))
 }
 
+/// macOS: a menu or question an agent opens while another app is in front stays under that app's windows, as a
+/// pop-up's level would lift it over them.
+fn under_other_apps(kind: gpui::WindowKind, cx: &App) -> gpui::WindowKind {
+    if cfg!(target_os = "macos") && cx.active_window().is_none() { gpui::WindowKind::Normal } else { kind }
+}
+
 /// A borderless panel whose top left is relative to its owner. The anchor
 /// must lie inside the parent even if a shadow or the panel extends beyond it.
 fn panel_kind(window: &gpui::Window, origin: gpui::Point<gpui::Pixels>) -> gpui::WindowKind {
@@ -187,6 +192,9 @@ fn menu_owner<T: gpui::InteractiveElement>(element: T) -> T {
         popup_menu::dismiss_menu(cx);
         transient::dismiss(window.window_handle().window_id(), true, cx);
     });
+    // The system closes its own menus; one an agent opened is the shell's.
+    #[cfg(target_os = "macos")]
+    let element = element.capture_any_mouse_down(|_, _, cx| popup_menu::dismiss_shown(cx));
     element
 }
 

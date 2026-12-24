@@ -1,0 +1,1034 @@
+//! `openarc ui`: OpenArc's own interface for agents and checks. Reading draws a frame with the accessibility tree on
+//! request (`Window::draw_a11y_tree`), so nothing is built while nobody asks and a covered window reads as well as
+//! one on screen. Acting sends the window the events a mouse and a keyboard send it, to what a click there would
+//! really reach, and answers with what changed. What approves, signs in or changes what agents may do takes only the
+//! person's own input: the components say so (`person_only`) and `openarc_core::agent::ui` keeps a second list.
+
+use std::{
+    cell::Cell,
+    collections::HashMap,
+    time::{Duration, Instant},
+};
+
+use gpui::{
+    A11yNodePlace, AnyWindowHandle, App, AsyncApp, Bounds, Keystroke, Modifiers, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent, Window, WindowId,
+    accesskit::{Action, Node, NodeId, Role, Toggled},
+    point, px,
+};
+use openarc_core::agent::{
+    report,
+    ui::{self as core, UiControl, UiTarget, UiWindow},
+};
+use serde_json::{Map, Value, json};
+
+use super::{Agents, Answer, Caller, Params, flag, output_path, required, sleep, text};
+use crate::ui::{
+    dialogs,
+    popup_menu::{self, MenuPanel},
+    window::{BrowserWindow, windows},
+};
+
+/// How often a wait reads the interface again, and how long an action waits for the interface to stop changing.
+const POLL_MS: u64 = 25;
+const SETTLE_LIMIT: Duration = Duration::from_millis(1500);
+/// The longest an action takes, after which what opens is no longer its doing.
+const ACTION_LIMIT: Duration = Duration::from_secs(30);
+/// Equal reads in a row that count as settled.
+const STILL_READS: usize = 3;
+/// How long `wait` and `expect` look for their control unless told.
+const WAIT_LIMIT_MS: f64 = 10_000.;
+const EXPECT_LIMIT_MS: f64 = 1_000.;
+/// How long an action waits for the person to stop typing or dragging in OpenArc.
+const PERSON_LIMIT: Duration = Duration::from_secs(5);
+/// Wheel events sent to bring a control into view.
+const SCROLL_TRIES: usize = 24;
+/// Lifts `person_only` in a check's own copy, never in an app a person uses: see [`tests_protected`].
+const PROTECTED_FLAG: &str = "--ui-press-protected";
+
+thread_local! {
+    /// Until when what opens is an agent's doing, see [`acting`].
+    static ACTING: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+/// Whether an `openarc ui` action is under way. On the Mac a menu or question it opens is then the shell's own, as on
+/// Windows and Linux, not the system's: the person sees it, and the agent reads and presses it like the rest.
+pub(crate) fn acting() -> bool {
+    ACTING.get().is_some_and(|until| Instant::now() < until)
+}
+
+/// Does what an agent asked for at once; what it asks the person shows in the shell's own card, see [`acting`].
+pub(super) fn as_agent<T>(act: impl FnOnce() -> T) -> T {
+    let before = ACTING.replace(Some(Instant::now() + ACTION_LIMIT));
+    let answer = act();
+    ACTING.set(before);
+    answer
+}
+
+/// Refs of the interface's controls, the same while the app runs.
+#[derive(Default)]
+pub(in crate::agent) struct Refs {
+    next: u32,
+    nodes: HashMap<(WindowId, NodeId), u32>,
+    windows: Vec<WindowId>,
+    /// What each ref was when an agent last read it: its role and name.
+    shown: HashMap<String, (String, String)>,
+}
+
+impl Refs {
+    fn node(&mut self, window: WindowId, node: NodeId) -> String {
+        let next = &mut self.next;
+        let number = *self.nodes.entry((window, node)).or_insert_with(|| {
+            *next += 1;
+            *next
+        });
+        format!("u{number}")
+    }
+
+    fn window(&mut self, window: WindowId) -> String {
+        let index = self.windows.iter().position(|known| *known == window).unwrap_or_else(|| {
+            self.windows.push(window);
+            self.windows.len() - 1
+        });
+        format!("w{}", index + 1)
+    }
+}
+
+// MARK: - Reading
+
+/// A window as read: its outline and where each control is.
+struct Read {
+    handle: AnyWindowHandle,
+    window: UiWindow,
+    /// Each control's node, its container's index and its place.
+    nodes: Vec<(NodeId, Option<usize>, Option<A11yNodePlace>)>,
+    bounds: Bounds<Pixels>,
+}
+
+/// The windows an agent may read, front to back. A private window's or another profile's stay out, and with one in
+/// front so do the panels over it, which may show its tabs.
+fn handles(cx: &App) -> (Vec<AnyWindowHandle>, usize) {
+    let allowed: Vec<WindowId> =
+        windows::agent_windows(cx).into_iter().map(|handle| gpui::AnyWindowHandle::from(handle).window_id()).collect();
+    let mut all = cx.windows();
+    // Not every platform tells its windows' order; the browser windows then go by when each last came forward.
+    let stack: Vec<WindowId> = cx.window_stack().unwrap_or_default().iter().map(|handle| handle.window_id()).collect();
+    all.sort_by_key(|handle| {
+        let id = handle.window_id();
+        let over = handle.downcast::<MenuPanel>().is_some()
+            || dialogs::is_dialog(handle)
+            || crate::ui::window::is_popover(handle)
+            || crate::ui::settings::is_popover(handle);
+        let place = stack.iter().position(|other| *other == id).unwrap_or(usize::MAX);
+        (!over, place, allowed.iter().position(|other| *other == id).unwrap_or(0))
+    });
+    let is_private = |handle: &AnyWindowHandle| {
+        handle.downcast::<BrowserWindow>().is_some() && !allowed.contains(&handle.window_id())
+    };
+    let front_is_private = windows::front_is_private(cx);
+    let count = all.len();
+    let kept: Vec<AnyWindowHandle> = all
+        .into_iter()
+        .filter(|handle| !is_private(handle))
+        .filter(|handle| !front_is_private || allowed.contains(&handle.window_id()))
+        .collect();
+    let left_out = count - kept.len();
+    (kept, left_out)
+}
+
+/// Every window with its controls. A window that shows nothing to read (a tooltip, a picture) is left out.
+fn read(cx: &mut App) -> Vec<Read> {
+    let (handles, _) = handles(cx);
+    let mut reads = Vec::new();
+    for handle in handles {
+        reads.extend(read_window(handle, cx));
+    }
+    if let Some(front) = reads.first_mut() {
+        front.window.front = true;
+    }
+    reads
+}
+
+fn read_window(handle: AnyWindowHandle, cx: &mut App) -> Option<Read> {
+    let protects = !tests_protected();
+    let mut refs = std::mem::take(&mut cx.global_mut::<Agents>().service.ui);
+    let read = handle
+        .update(cx, |_, window, cx| {
+            if !window.draw_a11y_tree(cx) {
+                return None;
+            }
+            let update = window.last_a11y_tree_update()?;
+            let nodes: HashMap<NodeId, &Node> = update.nodes.iter().map(|(id, node)| (*id, node)).collect();
+            let root = nodes.get(&update.tree.as_ref().map_or(update.focus, |tree| tree.root))?;
+            // The app's text fields keep the keyboard in an element inside the one with the role.
+            let focus = window.a11y_focus_node().unwrap_or(update.focus);
+            let mut controls: Vec<UiControl> = Vec::new();
+            let mut places = Vec::new();
+            // Depth first in the order drawn: (node, depth, container).
+            let mut pending: Vec<(NodeId, usize, Option<usize>)> =
+                root.children().iter().rev().map(|child| (*child, 0, None)).collect();
+            while let Some((id, depth, container)) = pending.pop() {
+                let Some(node) = nodes.get(&id) else { continue };
+                let place = window.a11y_node_place(id);
+                let mut control = control(node, depth);
+                control.person_only = protects
+                    && (place.is_some_and(|place| place.person_only)
+                        || core::is_person_only(&control.id)
+                        || container.is_some_and(|container| controls[container].person_only));
+                control.offscreen = place.is_some_and(|place| is_empty(place.visible));
+                // A row that only holds a named button is not itself something to act on.
+                let acts = UiControl::is_interactive_role(&control.role)
+                    && !(control.role == "row" && control.name.is_empty());
+                if acts || node.supports_action(Action::Click) {
+                    control.reference = refs.node(handle.window_id(), id);
+                }
+                if focus == id {
+                    control.states.push("focused");
+                }
+                let index = controls.len();
+                controls.push(control);
+                places.push((id, container, place));
+                pending.extend(node.children().iter().rev().map(|child| (*child, depth + 1, Some(index))));
+            }
+            (!controls.is_empty()).then(|| Read {
+                handle,
+                window: UiWindow {
+                    reference: refs.window(handle.window_id()),
+                    title: window_name(&controls, window),
+                    front: false,
+                    controls,
+                },
+                nodes: places,
+                bounds: window.bounds(),
+            })
+        })
+        .ok()
+        .flatten();
+    cx.global_mut::<Agents>().service.ui = refs;
+    read
+}
+
+fn is_empty(bounds: Bounds<Pixels>) -> bool {
+    bounds.size.width <= px(0.) || bounds.size.height <= px(0.)
+}
+
+fn window_name(controls: &[UiControl], window: &Window) -> String {
+    let title = window.window_title();
+    if !title.trim().is_empty() {
+        return title;
+    }
+    let is_menu = controls.iter().all(|control| ["menu", "menuitem"].contains(&control.role.as_str()));
+    if is_menu { "Menu" } else { "OpenArc" }.to_owned()
+}
+
+fn control(node: &Node, depth: usize) -> UiControl {
+    let role = core::role_name(&format!("{:?}", node.role()));
+    let text = node.value().filter(|value| !value.is_empty()).map(str::to_owned);
+    let label = node.label().filter(|label| !label.is_empty()).map(str::to_owned);
+    // A text's own words are its name.
+    let (name, value) = match (label, text) {
+        (None, Some(text)) if node.role() == Role::Label => (text, None),
+        (Some(label), text) => (label, text),
+        (None, text) => (node.placeholder().unwrap_or_default().to_owned(), text),
+    };
+    let value = value.or_else(|| node.numeric_value().map(|value| value.to_string()));
+    let mut states = Vec::new();
+    match node.toggled() {
+        Some(Toggled::True) => states.push("checked"),
+        Some(Toggled::Mixed) => states.push("mixed"),
+        Some(Toggled::False) | None => {}
+    }
+    if node.is_selected() == Some(true) {
+        states.push("selected");
+    }
+    match node.is_expanded() {
+        Some(true) => states.push("expanded"),
+        Some(false) => states.push("collapsed"),
+        None => {}
+    }
+    if node.is_disabled() {
+        states.push("disabled");
+    }
+    UiControl {
+        depth,
+        role,
+        name,
+        id: node.author_id().unwrap_or_default().to_owned(),
+        value,
+        states,
+        ..UiControl::default()
+    }
+}
+
+/// The windows `--window` leaves: all of them, or the one named by its ref or the start of its title.
+fn chosen(reads: Vec<Read>, params: &Params) -> Result<Vec<Read>, String> {
+    let Some(wanted) = text(params, "window") else { return Ok(reads) };
+    let reference = wanted.trim_start_matches('@');
+    let lower = wanted.to_lowercase();
+    let titles: Vec<String> =
+        reads.iter().map(|read| format!("{} \"{}\"", read.window.reference, read.window.title)).collect();
+    let kept: Vec<Read> = reads
+        .into_iter()
+        .filter(|read| read.window.reference == reference || read.window.title.to_lowercase().starts_with(&lower))
+        .collect();
+    if kept.is_empty() {
+        return Err(format!("No window {wanted}. Open now: {}.", titles.join(", ")));
+    }
+    Ok(kept)
+}
+
+fn views(reads: &[Read]) -> Vec<UiWindow> {
+    reads.iter().map(|read| read.window.clone()).collect()
+}
+
+/// Remembers what each ref is as the agent reads it, so a ref that became another control is not pressed.
+fn note_shown(windows: &[UiWindow], cx: &mut App) {
+    let shown = &mut cx.global_mut::<Agents>().service.ui.shown;
+    for control in windows.iter().flat_map(|window| &window.controls).filter(|control| !control.reference.is_empty()) {
+        shown.insert(control.reference.clone(), (control.role.clone(), control.name.clone()));
+    }
+}
+
+fn located(reads: &[Read], target: &str, cx: &App) -> Result<(usize, usize), String> {
+    let views = views(reads);
+    let (window, index) = core::locate(&views, &UiTarget::parse(target)?)?;
+    let control = &views[window].controls[index];
+    if target.starts_with('@')
+        && let Some((role, name)) = cx.global::<Agents>().service.ui.shown.get(&control.reference)
+        && core::is_another((role, name), control)
+    {
+        return Err(format!(
+            "@{} was {role} \"{name}\" and is {} now. Read the interface again.",
+            control.reference,
+            control.title()
+        ));
+    }
+    Ok((window, index))
+}
+
+// MARK: - Commands
+
+pub(super) async fn ui(cx: &AsyncApp, method: &str, params: &Params, caller: Option<&Caller>) -> Answer {
+    match method {
+        "ui.windows" => Ok(cx.update(window_list)),
+        "ui.snapshot" => cx.update(|cx| snapshot(params, cx)),
+        "ui.find" => cx.update(|cx| {
+            let reads = chosen(read(cx), params)?;
+            let windows = views(&reads);
+            note_shown(&windows, cx);
+            let found = core::found(&windows, required(params, "query")?);
+            if found.is_empty() {
+                return Err(format!("Nothing in the interface matches \"{}\".", required(params, "query")?));
+            }
+            Ok(json!({"snapshot": report::budget(found, report::snapshot_budget())}))
+        }),
+        "ui.wait" => wait(cx, params, WAIT_LIMIT_MS).await,
+        "ui.expect" => wait(cx, params, EXPECT_LIMIT_MS).await,
+        "ui.screenshot" => cx.update(|cx| screenshot(params, cx)),
+        "ui.coverage" => cx.update(|cx| coverage(params, cx)),
+        "ui.click" | "ui.rclick" | "ui.dblclick" | "ui.hover" | "ui.drag" | "ui.fill" | "ui.press" | "ui.scroll" => {
+            act(cx, method, params, caller).await
+        }
+        _ => Err(format!("Unknown command {}. Run `openarc ui help`.", method.replace('.', " "))),
+    }
+}
+
+fn window_list(cx: &mut App) -> Value {
+    let (_, private) = handles(cx);
+    let windows: Vec<Value> = read(cx)
+        .iter()
+        .map(|read| {
+            json!({
+                "window": read.window.reference,
+                "title": read.window.title,
+                "front": read.window.front,
+                "controls": read.window.controls.iter().filter(|control| !control.reference.is_empty()).count(),
+                "x": f64::from(f32::from(read.bounds.origin.x)),
+                "y": f64::from(f32::from(read.bounds.origin.y)),
+                "width": f64::from(f32::from(read.bounds.size.width)),
+                "height": f64::from(f32::from(read.bounds.size.height)),
+            })
+        })
+        .collect();
+    json!({"windows": windows, "leftOut": private})
+}
+
+fn snapshot(params: &Params, cx: &mut App) -> Answer {
+    let mut reads = chosen(read(cx), params)?;
+    if let Some(target) = text(params, "target") {
+        let (window, index) = located(&reads, target, cx)?;
+        let mut read = reads.swap_remove(window);
+        let controls = &read.window.controls;
+        let depth = controls[index].depth;
+        let end = controls[index + 1..]
+            .iter()
+            .position(|control| control.depth <= depth)
+            .map_or(controls.len(), |length| index + 1 + length);
+        read.window.controls = controls[index..end].to_vec();
+        for control in &mut read.window.controls {
+            control.depth -= depth;
+        }
+        reads = vec![read];
+    }
+    let windows = views(&reads);
+    note_shown(&windows, cx);
+    let outline = core::outline(&windows, flag(params, "interactive"), flag(params, "ids"));
+    let outline = if flag(params, "full") { outline } else { report::budget(outline, report::snapshot_budget()) };
+    Ok(json!({"snapshot": outline}))
+}
+
+/// Waits until the target shows (or is gone, has the value, or the interface stands still), reading every few
+/// milliseconds rather than sleeping a guess.
+async fn wait(cx: &AsyncApp, params: &Params, limit: f64) -> Answer {
+    let limit = params.get("ms").and_then(Value::as_f64).unwrap_or(limit).clamp(0., 120_000.);
+    let start = Instant::now();
+    if flag(params, "settled") {
+        let (windows, still) = settle(cx, Duration::from_millis(limit as u64)).await;
+        cx.update(|cx| note_shown(&windows, cx));
+        if !still {
+            return Err(format!("The interface still changes after {limit} ms."));
+        }
+        if text(params, "target").is_none() {
+            return Ok(json!({"waited": start.elapsed().as_millis() as u64}));
+        }
+    }
+    let target = required(params, "target")?.to_owned();
+    let gone = flag(params, "gone");
+    let value = params.get("value").and_then(Value::as_str);
+    let states: Vec<&str> = text(params, "state").map(|states| states.split(',').collect()).unwrap_or_default();
+    loop {
+        let outcome = cx.update(|cx| {
+            let reads = chosen(read(cx), params)?;
+            let windows = views(&reads);
+            let (window, index) = match core::locate(&windows, &UiTarget::parse(&target)?) {
+                Ok(found) if gone => {
+                    return Err(format!("{} still shows.", windows[found.0].controls[found.1].title()));
+                }
+                // Several of them still show; none is what was asked for.
+                Err(error) if gone && error.contains("controls match") => return Err(error),
+                Err(_) if gone => return Ok(json!({"gone": target.clone()})),
+                found => found?,
+            };
+            let control = &windows[window].controls[index];
+            if let Some(wanted) = value {
+                let now = control.value.as_deref().unwrap_or(&control.name);
+                if now != wanted {
+                    return Err(format!("{} has \"{now}\", not \"{wanted}\".", control.title()));
+                }
+            }
+            for state in &states {
+                let (state, wanted) = state.strip_prefix("not-").map_or((*state, true), |state| (state, false));
+                if control.states.contains(&state) != wanted {
+                    let is = if wanted { "is not" } else { "is" };
+                    return Err(format!("{} {is} {state}.", control.title()));
+                }
+            }
+            note_shown(&windows, cx);
+            Ok(json!({"found": control.title(), "value": control.value, "states": control.states}))
+        });
+        match outcome {
+            Ok(answer) => return Ok(answer),
+            Err(error) if start.elapsed().as_secs_f64() * 1000. >= limit => return Err(error),
+            Err(_) => sleep(cx, POLL_MS).await,
+        }
+    }
+}
+
+/// Reads until the interface stops changing or `limit` passes: the last read, and whether it stood still.
+async fn settle(cx: &AsyncApp, limit: Duration) -> (Vec<UiWindow>, bool) {
+    let start = Instant::now();
+    let mut last = cx.update(|cx| views(&read(cx)));
+    let mut still = 1;
+    loop {
+        sleep(cx, POLL_MS).await;
+        let now = cx.update(|cx| views(&read(cx)));
+        still = if now == last { still + 1 } else { 1 };
+        last = now;
+        if still >= STILL_READS {
+            return (last, true);
+        }
+        if start.elapsed() >= limit {
+            return (last, false);
+        }
+    }
+}
+
+// MARK: - Acting
+
+/// `tests_protected` lets a check press what is kept for the person: only a copy started for checks, with a data
+/// folder and a socket of its own, takes the flag.
+pub(super) fn tests_protected() -> bool {
+    let arguments = crate::launch::args();
+    arguments.iter().any(|argument| argument == PROTECTED_FLAG)
+        && arguments.iter().any(|argument| argument.starts_with("--agent-socket="))
+        && crate::session::runtime_suffix(arguments).is_some()
+}
+
+/// Waits while the person types or drags in OpenArc, so an agent's click does not land in the middle.
+async fn wait_for_person(cx: &AsyncApp) -> Result<(), String> {
+    let start = Instant::now();
+    while cx.update(|cx| cx.has_active_drag() || cx.active_window().is_some() && crate::platform::person_is_typing()) {
+        if start.elapsed() > PERSON_LIMIT {
+            return Err("The person is typing or dragging in OpenArc. Try again when they stop.".into());
+        }
+        sleep(cx, 100).await;
+    }
+    Ok(())
+}
+
+async fn act(cx: &AsyncApp, method: &str, params: &Params, caller: Option<&Caller>) -> Answer {
+    wait_for_person(cx).await?;
+    let before = cx.update(|cx| {
+        let view = windows::agent_windows(cx).first().and_then(|handle| handle.entity(cx).ok());
+        if let (Some(view), Some(caller)) = (view, caller) {
+            crate::agent::show_presence(view.entity_id(), caller, cx);
+        }
+        views(&read(cx))
+    });
+    ACTING.set(Some(Instant::now() + ACTION_LIMIT));
+    let result = run(cx, method, params).await;
+    let mut result = match result {
+        Ok(result) => result,
+        Err(error) => {
+            ACTING.set(None);
+            return Err(error);
+        }
+    };
+    if params.get("changes").and_then(Value::as_bool) == Some(false) {
+        return Ok(result.into());
+    }
+    let (after, still) = settle(cx, SETTLE_LIMIT).await;
+    ACTING.set(None);
+    cx.update(|cx| note_shown(&after, cx));
+    let mut changes = report::changes(
+        core::outline(&before, true, false),
+        core::outline(&after, true, false),
+        report::changes_budget(),
+    );
+    if !still {
+        changes += "\n(still changing)";
+    }
+    result.insert("changes".into(), changes.into());
+    Ok(result.into())
+}
+
+async fn run(cx: &AsyncApp, method: &str, params: &Params) -> Result<Map<String, Value>, String> {
+    let mut result = Map::new();
+    result.insert("input".into(), "in-app".into());
+    if method == "ui.press" {
+        let key = required(params, "key")?;
+        cx.update(|cx| {
+            let handle = match text(params, "target") {
+                Some(target) => {
+                    let reads = chosen(read(cx), params)?;
+                    let (window, _) = located(&reads, target, cx)?;
+                    reads[window].handle
+                }
+                None => chosen(read(cx), params)?.first().map(|read| read.handle).ok_or("OpenArc has no window.")?,
+            };
+            press(handle, &keystroke(key)?, cx)
+        })?;
+        result.insert("pressed".into(), key.into());
+        return Ok(result);
+    }
+    let target = required(params, "target")?;
+    let aim = into_view(cx, params, target).await?;
+    let title = aim.title.clone();
+    match method {
+        "ui.click" => click(cx, &aim, MouseButton::Left, 1)?,
+        "ui.dblclick" => click(cx, &aim, MouseButton::Left, 2)?,
+        "ui.rclick" => click(cx, &aim, MouseButton::Right, 1)?,
+        "ui.hover" => cx.update(|cx| send(aim.handle, moved(aim.point, None), cx))?,
+        "ui.scroll" => {
+            let dy = params.get("dy").and_then(Value::as_f64).unwrap_or(400.) as f32;
+            cx.update(|cx| send(aim.handle, wheel(aim.point, dy), cx))?;
+        }
+        "ui.drag" => {
+            let to = required(params, "to")?;
+            let end = match offset(to) {
+                Some((dx, dy)) => aim.point + point(px(dx), px(dy)),
+                None => {
+                    let end = cx.update(|cx| aim_at(params, to, cx))?.ok_or_else(|| format!("{to} is out of view."))?;
+                    if end.handle != aim.handle {
+                        return Err("A drag stays in one window.".into());
+                    }
+                    end.point
+                }
+            };
+            drag(cx, &aim, end).await?;
+        }
+        "ui.fill" => fill(cx, &aim, params.get("text").and_then(Value::as_str).unwrap_or_default())?,
+        _ => return Err(format!("Unknown command {method}.")),
+    }
+    result.insert("target".into(), title.into());
+    Ok(result)
+}
+
+/// Where a command acts: a point a click there reaches the target at.
+struct Aim {
+    handle: AnyWindowHandle,
+    node: NodeId,
+    title: String,
+    point: Point<Pixels>,
+}
+
+/// Finds the target and a point on it, refusing one kept for the person or covered by another; `None` when its
+/// container scrolled it away.
+fn aim_at(params: &Params, target: &str, cx: &mut App) -> Result<Option<Aim>, String> {
+    let reads = chosen(read(cx), params)?;
+    let (window, index) = located(&reads, target, cx)?;
+    let read = &reads[window];
+    let control = &read.window.controls[index];
+    if control.person_only {
+        return Err(core::person_only_refusal(&control.title()));
+    }
+    if control.states.contains(&"disabled") {
+        return Err(format!("{} is disabled.", control.title()));
+    }
+    let (node, _, place) = read.nodes[index];
+    let place = place.ok_or_else(|| format!("{} has no place in its window.", control.title()))?;
+    if is_empty(place.visible) {
+        return Ok(None);
+    }
+    // A menu open over the window takes the first click elsewhere, as it does a person's: it closes.
+    if read.handle.downcast::<MenuPanel>().is_none() && popup_menu::is_open() {
+        popup_menu::dismiss_shown(cx);
+    }
+    let center = place.visible.center();
+    check_reach(read, index, center, cx)?;
+    Ok(Some(Aim { handle: read.handle, node, title: control.title(), point: center }))
+}
+
+/// Refuses unless a click at `point` reaches the control, and nothing kept for the person on the way.
+fn check_reach(read: &Read, index: usize, point: Point<Pixels>, cx: &mut App) -> Result<(), String> {
+    let control = &read.window.controls[index];
+    let hits =
+        read.handle.update(cx, |_, window, _| window.a11y_hits(point)).map_err(|_| "The window closed.".to_owned())?;
+    let index_of = |node: NodeId| read.nodes.iter().position(|(other, ..)| *other == node);
+    let within = |mut inner: Option<usize>, outer: usize| {
+        while let Some(at) = inner {
+            if at == outer {
+                return true;
+            }
+            inner = read.nodes[at].1;
+        }
+        false
+    };
+    // The front element there is the target, something in it, or what holds it: a container that takes the click for
+    // a text in it.
+    let front = hits.first().and_then(|hit| index_of(hit.node));
+    if let Some(front) = front.filter(|&front| !within(Some(front), index) && !within(Some(index), front)) {
+        let over = &read.window.controls[front];
+        return Err(format!("{} is covered by {}.", control.title(), over.title()));
+    }
+    let protected = !tests_protected()
+        && hits.iter().any(|hit| {
+            hit.person_only || index_of(hit.node).is_some_and(|index| read.window.controls[index].person_only)
+        });
+    if protected { Err(core::person_only_refusal(&control.title())) } else { Ok(()) }
+}
+
+/// Aims at the target, first turning the wheel over its container while that keeps it out of view.
+async fn into_view(cx: &AsyncApp, params: &Params, target: &str) -> Result<Aim, String> {
+    for _ in 0..SCROLL_TRIES {
+        if let Some(aim) = cx.update(|cx| aim_at(params, target, cx))? {
+            return Ok(aim);
+        }
+        let turned = cx.update(|cx| {
+            let reads = chosen(read(cx), params)?;
+            let (window, index) = located(&reads, target, cx)?;
+            let read = &reads[window];
+            let bounds = read.nodes[index].2.map(|place| place.bounds).unwrap_or_default();
+            // The nearest container still in view, else the window's middle at the target's column.
+            let mut container = read.nodes[index].1;
+            let mut view = Bounds { origin: Point::default(), size: read.bounds.size };
+            while let Some(at) = container {
+                let (_, outer, place) = read.nodes[at];
+                if let Some(place) = place.filter(|place| !is_empty(place.visible)) {
+                    view = place.visible;
+                    break;
+                }
+                container = outer;
+            }
+            let middle = point(bounds.center().x.clamp(view.left(), view.right()), view.center().y);
+            let distance = f32::from(bounds.center().y - view.center().y);
+            send(read.handle, wheel(middle, -distance), cx)?;
+            Ok::<_, String>(())
+        });
+        turned?;
+        sleep(cx, 16).await;
+    }
+    Err(format!("{target} is scrolled out of view and turning the wheel there does not bring it back."))
+}
+
+fn send(handle: AnyWindowHandle, event: PlatformInput, cx: &mut App) -> Result<(), String> {
+    handle
+        .update(cx, |_, window, cx| {
+            window.dispatch_event(event, cx);
+        })
+        .map_err(|_| "The window closed.".to_owned())
+}
+
+fn moved(position: Point<Pixels>, pressed_button: Option<MouseButton>) -> PlatformInput {
+    PlatformInput::MouseMove(MouseMoveEvent { position, pressed_button, modifiers: Modifiers::default() })
+}
+
+fn wheel(position: Point<Pixels>, dy: f32) -> PlatformInput {
+    PlatformInput::Scroll(ScrollEvent {
+        position,
+        delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
+        ..ScrollEvent::default()
+    })
+}
+
+/// The pointer comes, the button goes down and up, and the pointer goes back to where the person's is. Each step ends
+/// its update and draws, as frames pass between a person's.
+fn click(cx: &AsyncApp, aim: &Aim, button: MouseButton, count: usize) -> Result<(), String> {
+    let pointer = cx
+        .update(|cx| aim.handle.update(cx, |_, window, _| window.mouse_position()))
+        .map_err(|_| "The window closed.".to_owned())?;
+    cx.update(|cx| send(aim.handle, moved(aim.point, None), cx))?;
+    // What the pointer uncovered there (a row's button, a panel) takes the click, not the control the agent named.
+    cx.update(|cx| still_there(aim, cx))?;
+    for click_count in 1..=count {
+        let (position, modifiers) = (aim.point, Modifiers::default());
+        let down = MouseDownEvent { button, position, modifiers, click_count, first_mouse: false };
+        cx.update(|cx| send(aim.handle, PlatformInput::MouseDown(down), cx))?;
+        let up = PlatformInput::MouseUp(MouseUpEvent { button, position, modifiers, click_count });
+        // The press may close the window itself.
+        if cx.update(|cx| draw(aim.handle, cx).and_then(|()| send(aim.handle, up, cx))).is_err() {
+            return Ok(());
+        }
+    }
+    cx.update(|cx| send(aim.handle, moved(pointer, None), cx)).ok();
+    Ok(())
+}
+
+fn draw(handle: AnyWindowHandle, cx: &mut App) -> Result<(), String> {
+    handle
+        .update(cx, |_, window, cx| {
+            window.draw_a11y_tree(cx);
+        })
+        .map_err(|_| "The window closed.".to_owned())
+}
+
+/// Whether a click still reaches the target after the pointer came over it, and nothing kept for the person.
+fn still_there(aim: &Aim, cx: &mut App) -> Result<(), String> {
+    let read = read_window(aim.handle, cx).ok_or("The window closed.")?;
+    let index = read
+        .nodes
+        .iter()
+        .position(|(node, ..)| *node == aim.node)
+        .ok_or_else(|| format!("{} went away as the pointer came over it.", aim.title))?;
+    check_reach(&read, index, aim.point, cx)
+}
+
+/// `40,-12`
+fn offset(text: &str) -> Option<(f32, f32)> {
+    let (dx, dy) = text.split_once(',')?;
+    Some((dx.trim().parse().ok()?, dy.trim().parse().ok()?))
+}
+
+/// Presses at the target and moves to `end` in steps with frames between, as dragging rows makes room for them.
+async fn drag(cx: &AsyncApp, aim: &Aim, end: Point<Pixels>) -> Result<(), String> {
+    const STEPS: usize = 12;
+    let (button, modifiers) = (MouseButton::Left, Modifiers::default());
+    let start = aim.point;
+    cx.update(|cx| send(aim.handle, moved(start, None), cx))?;
+    let down = MouseDownEvent { button, position: start, modifiers, click_count: 1, first_mouse: false };
+    cx.update(|cx| send(aim.handle, PlatformInput::MouseDown(down), cx))?;
+    for step in 1..=STEPS {
+        sleep(cx, 8).await;
+        let position = start + (end - start) * (step as f32 / STEPS as f32);
+        cx.update(|cx| draw(aim.handle, cx).and_then(|()| send(aim.handle, moved(position, Some(button)), cx)))?;
+    }
+    sleep(cx, 16).await;
+    let up = MouseUpEvent { button, position: end, modifiers, click_count: 1 };
+    cx.update(|cx| draw(aim.handle, cx).and_then(|()| send(aim.handle, PlatformInput::MouseUp(up), cx)))
+}
+
+/// Clicks into the field, selects what is in it and types over it.
+fn fill(cx: &AsyncApp, aim: &Aim, words: &str) -> Result<(), String> {
+    click(cx, aim, MouseButton::Left, 1)?;
+    cx.update(|cx| {
+        let read = read_window(aim.handle, cx).ok_or("The window closed.")?;
+        let focused = read.window.controls.iter().position(|control| control.states.contains(&"focused"));
+        let takes_text = focused.is_some_and(|index| {
+            ["textbox", "searchbox", "combobox"].contains(&read.window.controls[index].role.as_str())
+                || read.nodes[index].0 == aim.node
+        });
+        if !takes_text {
+            return Err(format!("{} takes no text.", aim.title));
+        }
+        let select_all = if cfg!(target_os = "macos") { "cmd-a" } else { "ctrl-a" };
+        let parse = |key: &'static str| Keystroke::parse(key).map_err(|error| error.to_string());
+        press(aim.handle, &parse(select_all)?, cx)?;
+        if words.is_empty() {
+            return press(aim.handle, &parse("backspace")?, cx);
+        }
+        for character in words.chars() {
+            let key = match character {
+                '\n' => parse("shift-enter")?,
+                ' ' => parse("space")?,
+                other => Keystroke {
+                    modifiers: Modifiers::default(),
+                    key: other.to_lowercase().to_string(),
+                    key_char: Some(other.to_string()),
+                    ..Keystroke::default()
+                },
+            };
+            press(aim.handle, &key, cx)?;
+        }
+        Ok(())
+    })
+}
+
+/// Sends a key to the window unless the keyboard is in something kept for the person.
+fn press(handle: AnyWindowHandle, key: &Keystroke, cx: &mut App) -> Result<(), String> {
+    let read = read_window(handle, cx).ok_or("The window closed.")?;
+    let focused = read.window.controls.iter().find(|control| control.states.contains(&"focused"));
+    let marked = handle.update(cx, |_, window, _| window.a11y_focus_is_person_only()).unwrap_or(false);
+    // A question kept for the person takes its keys (Return, Escape) wherever the keyboard is in its window.
+    let decides = key.key == "enter" || key.key == "escape";
+    let question = read.window.controls.iter().find(|control| {
+        control.person_only
+            && (control.role == "dialog" || decides && control.role == "group" && core::is_person_only(&control.id))
+    });
+    let kept = question.or(focused.filter(|control| control.person_only));
+    if !tests_protected() && (marked || kept.is_some()) {
+        let control = kept.or(focused).map_or_else(|| "What has the keyboard".to_owned(), UiControl::title);
+        return Err(core::person_only_refusal(&control));
+    }
+    let key = key.clone();
+    handle
+        .update(cx, |_, window, cx| {
+            window.dispatch_keystroke(key.clone(), cx);
+            window.dispatch_event(PlatformInput::KeyUp(gpui::KeyUpEvent { keystroke: key }), cx);
+        })
+        .map_err(|_| "The window closed.".to_owned())
+}
+
+/// `Shift+Tab`, `Meta+K`, `ArrowDown`, as `openarc press` names keys, or GPUI's `cmd-k`.
+fn keystroke(text: &str) -> Result<Keystroke, String> {
+    let mut parts: Vec<&str> = text.split('+').collect();
+    let mut names = Vec::new();
+    let key = parts.pop().filter(|key| !key.is_empty()).unwrap_or("+");
+    for part in parts.into_iter().filter(|part| !part.is_empty()) {
+        names.push(match part.to_lowercase().as_str() {
+            "shift" => "shift",
+            "control" | "ctrl" => "ctrl",
+            "alt" | "option" => "alt",
+            "meta" | "command" | "cmd" => "cmd",
+            // The platform's own shortcut key.
+            "mod" => {
+                if cfg!(target_os = "macos") {
+                    "cmd"
+                } else {
+                    "ctrl"
+                }
+            }
+            _ => return Err(format!("{part} is not a modifier: use Shift, Control, Alt, Meta or Mod.")),
+        });
+    }
+    let lower = key.to_lowercase();
+    let key = match lower.as_str() {
+        "arrowup" => "up",
+        "arrowdown" => "down",
+        "arrowleft" => "left",
+        "arrowright" => "right",
+        "return" => "enter",
+        "esc" => "escape",
+        " " => "space",
+        other => other,
+    };
+    let written = names.iter().copied().chain([key]).collect::<Vec<_>>().join("-");
+    Keystroke::parse_with_os(&written, os()).map_err(|error| error.to_string())
+}
+
+fn os() -> gpui::OperatingSystem {
+    if cfg!(target_os = "macos") {
+        gpui::OperatingSystem::Mac
+    } else if cfg!(windows) {
+        gpui::OperatingSystem::Windows
+    } else {
+        gpui::OperatingSystem::Linux
+    }
+}
+
+// MARK: - Pictures and coverage
+
+/// A picture of a window's own interface (the page is the engine's and is not in it: `openarc screenshot` takes it).
+fn screenshot(params: &Params, cx: &mut App) -> Answer {
+    let reads = chosen(read(cx), params)?;
+    let (window, element) = match text(params, "target") {
+        Some(target) => located(&reads, target, cx).map(|(window, index)| (window, Some(index)))?,
+        None => (0, None),
+    };
+    let read = reads.get(window).ok_or("OpenArc has no window open.")?;
+    let (mut picture, scale) = read
+        .handle
+        .update(cx, |_, window, _| {
+            let picture =
+                window.render_to_image().map_err(|error| format!("The window could not be drawn: {error}."))?;
+            let mut picture = crate::ui::rgba_picture(picture).ok_or("The window could not be drawn.")?;
+            flatten(&mut picture, window.appearance());
+            Ok::<_, String>((picture, window.scale_factor()))
+        })
+        .map_err(|_| "The window closed.".to_owned())??;
+    if flag(params, "annotate") {
+        for (control, (_, _, place)) in read.window.controls.iter().zip(&read.nodes) {
+            if let Some(place) = place.filter(|place| !control.reference.is_empty() && !is_empty(place.visible)) {
+                annotate(&mut picture, place.visible, scale, &control.reference);
+            }
+        }
+        note_shown(&[read.window.clone()], cx);
+    }
+    if let Some(place) = element.and_then(|index| read.nodes[index].2) {
+        if is_empty(place.visible) {
+            return Err("It is scrolled out of view.".into());
+        }
+        let [x, y, width, height] = pixels(place.visible, scale);
+        picture = image::imageops::crop_imm(&picture, x, y, width, height).to_image();
+    }
+    let path = output_path(params, "png");
+    picture.save(&path).map_err(|error| format!("{path} could not be written: {error}."))?;
+    let mut answer =
+        json!({"path": path, "width": picture.width(), "height": picture.height(), "window": read.window.title});
+    if flag(params, "includeData") {
+        let bytes = std::fs::read(&path).map_err(|error| format!("{path} could not be read: {error}."))?;
+        answer["data"] = openarc_core::base64::encode(&bytes).into();
+    }
+    Ok(answer)
+}
+
+/// Lays the picture on a plain background: where the system draws the window's own (the Mac's blur and Space theme)
+/// GPUI leaves it clear.
+fn flatten(picture: &mut image::RgbaImage, appearance: gpui::WindowAppearance) {
+    let dark = matches!(appearance, gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark);
+    let under = if dark { 44 } else { 226 };
+    for pixel in picture.pixels_mut() {
+        let alpha = u32::from(pixel[3]);
+        for channel in 0..3 {
+            pixel[channel] = ((u32::from(pixel[channel]) * alpha + under * (255 - alpha)) / 255) as u8;
+        }
+        pixel[3] = 255;
+    }
+}
+
+fn pixels(bounds: Bounds<Pixels>, scale: f32) -> [u32; 4] {
+    let edge = |value: Pixels| (f32::from(value) * scale).round().max(0.) as u32;
+    let (x, y) = (edge(bounds.left()), edge(bounds.top()));
+    [x, y, edge(bounds.right()).saturating_sub(x).max(1), edge(bounds.bottom()).saturating_sub(y).max(1)]
+}
+
+/// Digits and `u`, 3 by 5, a row in three bits each.
+const GLYPHS: [[u8; 5]; 11] = [
+    [7, 5, 5, 5, 7],
+    [2, 6, 2, 2, 7],
+    [7, 1, 7, 4, 7],
+    [7, 1, 7, 1, 7],
+    [5, 5, 7, 1, 1],
+    [7, 4, 7, 1, 7],
+    [7, 4, 7, 5, 7],
+    [7, 1, 1, 1, 1],
+    [7, 5, 7, 5, 7],
+    [7, 5, 7, 1, 7],
+    [0, 5, 5, 5, 7],
+];
+
+/// Draws a control's outline and its ref on a tag at its top left.
+fn annotate(picture: &mut image::RgbaImage, bounds: Bounds<Pixels>, scale: f32, reference: &str) {
+    const INK: image::Rgba<u8> = image::Rgba([255, 255, 255, 255]);
+    const FILL: image::Rgba<u8> = image::Rgba([214, 38, 74, 255]);
+    let [left, top, width, height] = pixels(bounds, scale);
+    let mut put = |x: u32, y: u32, color| {
+        if x < picture.width() && y < picture.height() {
+            picture.put_pixel(x, y, color);
+        }
+    };
+    let line = (scale.round() as u32).max(1);
+    for x in left..left + width {
+        for offset in 0..line.min(height) {
+            put(x, top + offset, FILL);
+            put(x, top + height - 1 - offset, FILL);
+        }
+    }
+    for y in top..top + height {
+        for offset in 0..line.min(width) {
+            put(left + offset, y, FILL);
+            put(left + width - 1 - offset, y, FILL);
+        }
+    }
+    let dot = line + 1;
+    let tag = reference.chars().count() as u32 * 4 * dot + dot;
+    for x in left..left + tag {
+        for y in top..top + 7 * dot {
+            put(x, y, FILL);
+        }
+    }
+    for (index, character) in reference.chars().enumerate() {
+        let glyph = GLYPHS[character.to_digit(10).map_or(10, |digit| digit as usize)];
+        for (row, bits) in glyph.into_iter().enumerate() {
+            for column in (0..3).filter(|column| bits & (4 >> column) != 0) {
+                let x = left + dot + (index as u32 * 4 + column) * dot;
+                let y = top + dot + row as u32 * dot;
+                (0..dot * dot).for_each(|at| put(x + at % dot, y + at / dot, INK));
+            }
+        }
+    }
+}
+
+/// What takes a click and no agent can name: elements without a role or a name.
+fn coverage(params: &Params, cx: &mut App) -> Answer {
+    let reads = chosen(read(cx), params)?;
+    let mut lines = Vec::new();
+    let mut named = 0;
+    for read in &reads {
+        named += read.window.controls.iter().filter(|control| !control.reference.is_empty()).count();
+        for control in &read.window.controls {
+            // A splitter says what it is by its role, and where it stands by its value.
+            let says_itself = control.role == "splitter" && control.value.is_some();
+            if !control.reference.is_empty() && control.name.is_empty() && !says_itself {
+                lines.push(format!("{}: {} has no name", read.window.title, control.title()));
+            }
+        }
+        let missing =
+            read.handle.update(cx, |_, window, _| window.a11y_unnamed_controls().to_vec()).unwrap_or_default();
+        for control in missing {
+            let bounds = control.bounds;
+            let place = control.source_location.map(|place| format!(" at {place}")).unwrap_or_default();
+            lines.push(format!(
+                "{}: {} has no role, {:.0},{:.0} {:.0}×{:.0}{place}",
+                read.window.title,
+                control.element_id.as_deref().unwrap_or("an element without an id"),
+                f32::from(bounds.left()),
+                f32::from(bounds.top()),
+                f32::from(bounds.size.width),
+                f32::from(bounds.size.height),
+            ));
+        }
+    }
+    Ok(json!({"named": named, "unnamed": lines.len(), "list": lines}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_are_named_as_for_pages() {
+        let key = |text: &str| keystroke(text).unwrap();
+        assert_eq!(key("Shift+Tab"), Keystroke::parse("shift-tab").unwrap());
+        assert_eq!(key("ArrowDown"), Keystroke::parse("down").unwrap());
+        assert_eq!(key("Meta+K"), Keystroke::parse("cmd-k").unwrap());
+        assert_eq!(key("Escape"), Keystroke::parse("escape").unwrap());
+        assert!(keystroke("Hyper+K").is_err());
+    }
+
+    #[test]
+    fn a_drag_ends_at_an_offset_or_a_control() {
+        assert_eq!(offset("40,-12"), Some((40., -12.)));
+        assert_eq!(offset("@u3"), None);
+        assert_eq!(offset("button \"A, B\""), None);
+    }
+}

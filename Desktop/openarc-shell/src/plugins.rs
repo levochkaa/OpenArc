@@ -864,7 +864,7 @@ async fn ask_consent(manifest: &CorePluginManifest, cx: &AsyncApp) -> bool {
         {
             use crate::ui::settings::t;
             // Dismissal, no window and the default button all leave the plugin off.
-            crate::ui::dialogs::alert_then_with_actions(
+            crate::ui::dialogs::person_alert_then(
                 cx,
                 &title,
                 &lines.join("\n"),

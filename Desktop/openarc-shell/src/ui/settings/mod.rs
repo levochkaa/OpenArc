@@ -33,6 +33,7 @@ pub(crate) mod passwords;
 pub use max::{feature_enabled as max_feature_enabled, set_features as set_max_features};
 pub mod prefs;
 pub(crate) mod profiles;
+pub(crate) mod registry;
 pub(crate) mod shortcut_catalog;
 pub(crate) mod shortcuts;
 pub mod strings;
@@ -150,6 +151,10 @@ pub fn redraw(cx: &mut App) {
     if let Some(handle) = cx.try_global::<OpenWindow>().and_then(|open| open.0) {
         handle.update(cx, |_, _, cx| cx.notify()).ok();
     }
+}
+
+fn window(cx: &App) -> Option<WindowHandle<SettingsWindow>> {
+    cx.try_global::<OpenWindow>().and_then(|open| open.0)
 }
 
 /// Opens Settings on the pane with this id ("max"), for the checks; false for no such pane.
@@ -361,11 +366,26 @@ impl SettingsWindow {
             }
             true
         });
+        let mut view = Self::unshown(pane, window_profile, owner_window, active_profile, cx);
+        view._subscriptions = subscriptions;
         // Give the root a dispatch path even before any field is clicked.
-        let focus = cx.focus_handle();
-        window.focus(&focus, cx);
-        let mut view = Self {
-            focus,
+        window.focus(&view.focus, cx);
+        if pane == Pane::Passwords {
+            passwords::refresh(&mut view, cx);
+        }
+        view
+    }
+
+    /// A view without a window of its own, which [`registry`] reads the panes with.
+    fn unshown(
+        pane: Pane,
+        window_profile: String,
+        owner_window: Option<gpui::WindowHandle<super::window::BrowserWindow>>,
+        active_profile: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self {
+            focus: cx.focus_handle(),
             pane,
             scrolls: HashMap::new(),
             language: Default::default(),
@@ -383,12 +403,8 @@ impl SettingsWindow {
             passwords_unlocked: false,
             passwords: None,
             recording_focus: None,
-            _subscriptions: subscriptions,
-        };
-        if pane == Pane::Passwords {
-            passwords::refresh(&mut view, cx);
+            _subscriptions: Vec::new(),
         }
-        view
     }
 
     fn show(&mut self, pane: Pane, window: &mut Window, cx: &mut Context<Self>) {
@@ -456,6 +472,10 @@ impl SettingsWindow {
         let initial = text.to_owned();
         let field = cx.new(|cx| {
             let mut field = TextInput::new(placeholder, cx);
+            // The panes name these themselves, by the row's title.
+            if !["email", "code", "plugin-", "dictation-key"].iter().any(|named| key.starts_with(named)) {
+                field.name(format!("browser.settings.{key}"), "");
+            }
             field.set_text(initial, false, cx);
             field
         });
@@ -487,6 +507,27 @@ impl SettingsWindow {
             .entry(name.to_owned())
             .or_insert_with(|| make().map(|png| Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::PNG, png))))
             .clone()
+    }
+
+    fn sections(
+        &mut self,
+        pane: Pane,
+        colors: &Colors,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        match pane {
+            Pane::Accounts => accounts::render(self, colors, window, cx),
+            Pane::General => general::render(self, colors, window, cx),
+            Pane::Profiles => profiles::render(self, colors, window, cx),
+            Pane::Passwords => passwords::render(self, colors, window, cx),
+            Pane::Max => max::render(self, colors, window, cx),
+            Pane::Chat => advanced::render_chat(self, colors, window, cx),
+            Pane::Links => links::render(self, colors, window, cx),
+            Pane::Shortcuts => shortcuts::render(self, colors, window, cx),
+            Pane::Icon => icon::render(self, colors, window, cx),
+            Pane::Advanced => advanced::render(self, colors, window, cx),
+        }
     }
 
     fn toolbar(&self, colors: &Colors, window: &Window, cx: &mut Context<Self>) -> AnyElement {
@@ -617,22 +658,16 @@ fn style_field(field: &mut TextInput, colors: &Colors) {
     field.truncates = true;
 }
 
+/// Whether a window is a popover of Settings, which has the keyboard while it is open.
+pub(crate) fn is_popover(handle: &gpui::AnyWindowHandle) -> bool {
+    handle.downcast::<language::Panel>().is_some()
+}
+
 impl Render for SettingsWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = Colors::new(window);
         let pane = self.pane;
-        let sections: Vec<AnyElement> = match pane {
-            Pane::Accounts => accounts::render(self, &colors, window, cx),
-            Pane::General => general::render(self, &colors, window, cx),
-            Pane::Profiles => profiles::render(self, &colors, window, cx),
-            Pane::Passwords => passwords::render(self, &colors, window, cx),
-            Pane::Max => max::render(self, &colors, window, cx),
-            Pane::Chat => advanced::render_chat(self, &colors, window, cx),
-            Pane::Links => links::render(self, &colors, window, cx),
-            Pane::Shortcuts => shortcuts::render(self, &colors, window, cx),
-            Pane::Icon => icon::render(self, &colors, window, cx),
-            Pane::Advanced => advanced::render(self, &colors, window, cx),
-        };
+        let sections = self.sections(pane, &colors, window, cx);
         let scroll = self.scrolls.entry(pane).or_default().clone();
         div()
             .id("browser.settings")
@@ -713,6 +748,7 @@ pub(crate) fn picker(
     let title = t(title_key);
     let titles: Vec<String> = options.iter().map(|(_, title)| title.clone()).collect();
     let values: Vec<String> = options.into_iter().map(|(value, _)| value).collect();
+    let stored = values.clone();
     let popup = controls::popup(
         format!("browser.settings.{id}"),
         title.clone(),
@@ -728,6 +764,7 @@ pub(crate) fn picker(
             }
         },
     );
+    registry::note_values(id, &stored);
     controls::setting_row(Some(id), title, detail_key.map(t), controls::picker_column(popup), colors).into_any_element()
 }
 

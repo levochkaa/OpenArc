@@ -184,7 +184,7 @@ impl Popover {
     }
 }
 
-struct Panel {
+pub(super) struct Panel {
     field: Entity<TextInput>,
     scroll: ScrollHandle,
     current: String,
@@ -224,6 +224,8 @@ impl Render for Panel {
             .id("language-filter")
             .role(Role::TextInput)
             .accessibility_id("browser.settings.language-filter")
+            .aria_label(t("browser.settings.search"))
+            .aria_value(self.field.read(cx).text().to_owned())
             .flex_none()
             .h(px(26.))
             .flex()

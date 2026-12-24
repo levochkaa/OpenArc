@@ -111,12 +111,21 @@ fn positional(arguments: &[String], with_values: &[&str]) -> Vec<String> {
 }
 
 fn request(method: &str, params: Map<String, Value>, json: bool) -> CoreAgentCliCommand {
+    request_with_paths(method, params, json, Vec::new())
+}
+
+pub(crate) fn request_with_paths(
+    method: &str,
+    params: Map<String, Value>,
+    json: bool,
+    path_keys: Vec<String>,
+) -> CoreAgentCliCommand {
     CoreAgentCliCommand::Request {
         method: method.to_owned(),
         params: Value::Object(params).to_string(),
         json,
         show_diff: false,
-        path_keys: Vec::new(),
+        path_keys,
     }
 }
 

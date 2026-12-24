@@ -534,6 +534,7 @@ impl BrowserWindow {
             .handle
             .render("browser.chat-panel.resize", px(GAP / 2.), theme, resizing, |this| &mut this.chat_panel.handle, cx)
             .accessibility_id("browser.chat-panel.resize")
+            .aria_value(self.chat_panel.width.round().to_string())
             .absolute()
             .left(handle_left)
             .top(inset)

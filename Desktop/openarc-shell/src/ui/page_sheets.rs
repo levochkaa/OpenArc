@@ -137,9 +137,10 @@ fn faded(color: Rgba, alpha: f32) -> Rgba {
 }
 
 /// A text field in the dialogs' look, its colors the style's.
-fn new_field(style: Style, placeholder: String, text: String, cx: &mut App) -> Entity<TextInput> {
+fn new_field(style: Style, id: &'static str, placeholder: String, text: String, cx: &mut App) -> Entity<TextInput> {
     cx.new(|cx| {
         let mut field = TextInput::new(placeholder, cx);
+        field.name(id, "");
         field.set_text(text, true, cx);
         field.text_color = style.text.into();
         field.placeholder_color = style.secondary.into();
@@ -660,7 +661,8 @@ pub(crate) fn watch_sheet(
     let style = Style::new(is_dark(window));
     let width = style_width(WATCH_WIDTH);
     open(window, &t("browser.page_watch.title"), width, WatchSheet::press, cx, move |popup, cx| {
-        let field = new_field(style, t("browser.page_watch.placeholder"), condition, cx);
+        let field =
+            new_field(style, "browser.page-watch.condition", t("browser.page_watch.placeholder"), condition, cx);
         popup.focus(&field.read(cx).focus_handle(cx), cx);
         cx.new(|cx| {
             let subscriptions =
@@ -1100,7 +1102,13 @@ pub(crate) fn boost_description_sheet(
     let host = host.to_owned();
     let create: Create = Rc::new(create);
     open(window, &t("browser.boost_description.title"), width, BoostSheet::press, cx, move |popup, cx| {
-        let field = new_field(style, t("browser.boost_description.placeholder"), String::new(), cx);
+        let field = new_field(
+            style,
+            "browser.boost.description",
+            t("browser.boost_description.placeholder"),
+            String::new(),
+            cx,
+        );
         popup.focus(&field.read(cx).focus_handle(cx), cx);
         cx.new(|cx| {
             let subscriptions = vec![cx.subscribe_in(&field, popup, |this: &mut BoostSheet, _, event, window, cx| {

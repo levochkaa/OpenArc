@@ -449,8 +449,9 @@ pub fn run(arguments: &[String]) -> Option<i32> {
         CoreAgentCliCommand::Request { method, params, json, show_diff, path_keys } => {
             match Client::reach().and_then(|mut client| client.call(&method, absolutized(&params, &path_keys))) {
                 Ok(result) => {
+                    let failed = openarc_agent_cli::ui::run_failed(&method, &result);
                     print!("{}", openarc_agent_cli::output(method, result.to_string(), json, show_diff));
-                    0
+                    i32::from(failed)
                 }
                 Err(message) => fail(&message),
             }

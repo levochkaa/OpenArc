@@ -7,6 +7,7 @@ use gpui::{
     Stateful, Styled, Window, div, prelude::*, px, svg,
 };
 
+use super::registry;
 use crate::ui::{
     symbols::{self, Weight},
     theme,
@@ -190,7 +191,7 @@ pub fn badge_of(id: &str) -> Option<(&'static str, SystemColor)> {
         "block-trackers" => ("eye.slash.fill", Blue),
         "block-cookie-banners" => ("checkmark.shield.fill", Orange),
         "filter-lists" => ("list.bullet.rectangle.fill", Gray),
-        "little-arc" => ("macwindow", Green),
+        "small-window-links" => ("macwindow", Green),
         "little-window-option-command-click" => ("command", Green),
         "little-window-any-app" => ("square.on.square", Green),
         "small-window-lifetime" => ("timer", Green),
@@ -385,7 +386,9 @@ pub fn switch(
     colors: &Colors,
     toggle: impl Fn(bool, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let id: SharedString = id.into();
+    let (id, label): (SharedString, SharedString) = (id.into(), label.into());
+    let toggle: registry::Toggle = std::rc::Rc::new(toggle);
+    registry::note_switch(&id, &label, on, enabled, &toggle);
     let track = match (on, colors.active, colors.dark) {
         (true, true, _) => Rgba::from(theme::accent_color()),
         (true, false, true) => white(0.14),
@@ -401,7 +404,7 @@ pub fn switch(
         .id(id.clone())
         .role(Role::Switch)
         .accessibility_id(id)
-        .aria_label(label.into())
+        .aria_label(label)
         .aria_toggled(if on { gpui::Toggled::True } else { gpui::Toggled::False })
         .flex_none()
         .w(px(width))
@@ -410,7 +413,6 @@ pub fn switch(
         .bg(track)
         .when(!enabled, |switch| switch.opacity(0.5))
         .when(enabled, |switch| {
-            let toggle = std::rc::Rc::new(toggle);
             let pressed = toggle.clone();
             switch
                 .on_click(move |_: &ClickEvent, window, cx| {
@@ -468,7 +470,9 @@ pub fn popup(
     window: &Window,
     choose: impl Fn(usize, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let id: SharedString = id.into();
+    let (id, label): (SharedString, SharedString) = (id.into(), label.into());
+    let choose: registry::Choose = std::rc::Rc::new(choose);
+    registry::note_choice(&id, &label, &titles, selected, enabled, &choose);
     let title = popup_title(&titles, selected);
     let widest = titles
         .iter()
@@ -477,13 +481,12 @@ pub fn popup(
         .fold(0., f32::max);
     let chevrons = symbols::symbol("chevron.up.chevron.down", 9., Weight::Bold);
     let color = if enabled { colors.label } else { colors.tertiary };
-    let choose = std::rc::Rc::new(choose);
     let (bounds, probe) = button_bounds();
     div()
         .id(id.clone())
         .role(Role::ComboBox)
         .accessibility_id(id)
-        .aria_label(label.into())
+        .aria_label(label)
         // Its value is the chosen item's title, as `NSPopUpButton`'s is.
         .aria_value(title.clone())
         .flex_none()

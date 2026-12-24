@@ -700,7 +700,7 @@ pub(super) fn render(
     let signed_in = model(cx).session.is_some();
     let mut elements = Vec::new();
     if signed_in {
-        elements.push(controls::card(signed_in_rows(colors, cx), colors).into_any_element());
+        elements.push(controls::card(signed_in_rows(colors, cx), colors).person_only().into_any_element());
         load_shares(cx);
         elements.push(
             controls::section(t("browser.settings.shared_links"), shared_link_rows(colors, cx), colors)
@@ -714,7 +714,7 @@ pub(super) fn render(
             load_providers(cx);
         }
         let panel = sign_in_panel(view, colors, window, cx);
-        elements.push(controls::card(vec![panel], colors).into_any_element());
+        elements.push(controls::card(vec![panel], colors).person_only().into_any_element());
     }
     let default_browser = openarc_native::settings::is_default_browser();
     let button = controls::button(
@@ -1074,7 +1074,8 @@ fn confirm_account_action(
         return;
     }
     let generation = model(cx).generation;
-    let answer = window.prompt(gpui::PromptLevel::Warning, title, Some(detail), &buttons, cx);
+    let answer =
+        crate::ui::dialogs::for_person(|| window.prompt(gpui::PromptLevel::Warning, title, Some(detail), &buttons, cx));
     cx.spawn(async move |cx| {
         let choice = answer.await.ok();
         cx.update(|cx| {
@@ -1176,7 +1177,7 @@ fn confirm_deletion(window: &mut Window, cx: &mut App) {
             };
             let style =
                 openarc_native::ConfirmationStyle { icon: Some("trash"), destructive: true, cancel_by_default: true };
-            let (confirmed, clear) = crate::ui::dialogs::confirm_styled(cx, &question, style).await;
+            let (confirmed, clear) = crate::ui::dialogs::confirm_styled(cx, &question, style, true).await;
             cx.update(|_, cx| {
                 if confirmed && generation == model(cx).generation && !model(cx).deleting {
                     delete_account(clear, cx);

@@ -1243,6 +1243,9 @@ impl BrowserWindow {
                 div()
                     .id(SharedString::from(format!("browser.sidebar.rename-space.{}", space.id)))
                     .accessibility_id(format!("browser.sidebar.rename-space.{}", space.id))
+                    .role(Role::TextInput)
+                    .aria_label(renaming.initial.clone())
+                    .aria_value(renaming.input.read(cx).text().to_owned())
                     .key_context(RENAME_CONTEXT)
                     .size_full()
                     .on_action(cx.listener(|this, _: &CancelRename, window, cx| {
@@ -2156,6 +2159,9 @@ impl BrowserWindow {
                     div()
                         .id(SharedString::from(format!("browser.sidebar.rename-tab.{tab_id}")))
                         .accessibility_id(format!("browser.sidebar.rename-tab.{tab_id}"))
+                        .role(Role::TextInput)
+                        .aria_label(renaming.initial.clone())
+                        .aria_value(renaming.input.read(cx).text().to_owned())
                         .key_context(RENAME_CONTEXT)
                         .size_full()
                         .on_action(cx.listener(|this, _: &CancelRename, window, cx| {
@@ -2544,6 +2550,9 @@ impl BrowserWindow {
                     div()
                         .id(SharedString::from(format!("browser.sidebar.rename-folder.{id}")))
                         .accessibility_id(format!("browser.sidebar.rename-folder.{id}"))
+                        .role(Role::TextInput)
+                        .aria_label(renaming.initial.clone())
+                        .aria_value(renaming.input.read(cx).text().to_owned())
                         .key_context(RENAME_CONTEXT)
                         .size_full()
                         .on_action(cx.listener(|this, _: &CancelRename, window, cx| {

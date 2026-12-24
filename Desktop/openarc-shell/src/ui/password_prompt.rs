@@ -337,6 +337,7 @@ impl Render for PasswordPrompt {
         };
         div()
             .id("browser.password-prompt")
+            .person_only()
             .role(Role::Group)
             .accessibility_id("browser.password-prompt")
             .aria_label(title.clone())

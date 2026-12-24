@@ -441,6 +441,7 @@ impl PreviewList {
         };
         let search = cx.new(|cx| {
             let mut input = TextInput::new(placeholder, cx);
+            input.name("browser.folder-preview.search", "");
             input.text_color = theme.primary_text.into();
             input.placeholder_color = theme.secondary_text.into();
             input
