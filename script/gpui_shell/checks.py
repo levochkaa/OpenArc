@@ -88,6 +88,10 @@ class Connection:
         self.process.stdout.close()
 
 
+# The control file's commands that press a control in the window.
+PRESSES = ("press-", "permission ", "password ", "password-row ", "dialog-press ", "page-note-press", "whats-new-press")
+
+
 class Driver:
     """A platform's side: the control file, input, screenshots and what only the system can tell."""
 
@@ -387,6 +391,9 @@ class Driver:
         answer = json.loads(response)
         if answer is None:
             raise RuntimeError(f"no answer to {line}")
+        # A press the shell refused: what the step waits for cannot come.
+        if answer.startswith("error:") and line.startswith(PRESSES):
+            raise RuntimeError(f"{line}: {answer}")
         return answer
 
     def state(self) -> dict:
@@ -3524,6 +3531,8 @@ def play(driver: Driver, name: str, action: Callable[[], object], wanted) -> dic
     capturing = 0.
 
     def check(state: dict) -> list[str]:
+        if not state:
+            return ["the shell does not answer"]
         try:
             return wanted(state) if callable(wanted) else expect(state, **wanted)
         except RuntimeError as error:
@@ -3633,6 +3642,7 @@ def run(driver: Driver, names: set[str] | Choice, steps: Callable[[Driver], list
     the optional ones, or those `names` names, in the scenario with what they need."""
     wanted_steps = names if isinstance(names, Choice) else Choice(frozenset(names))
     names = set(wanted_steps.names)
+    gone = ""
     switches = {"switch-to-chromium", "switch-back"}
     driver.switching_engines = (driver.engine == "webkit" or bool(switches & names) or any(map(is_ladybird, names))
                                 or "ladybird" in wanted_steps.areas or (steps is None and not names))
@@ -3662,6 +3672,10 @@ def run(driver: Driver, names: set[str] | Choice, steps: Callable[[Driver], list
             results.append(row)
             driver.log(f"{name:24} {row['seconds']:5.1f} s  "
                        f"{'ok' if row['ok'] else 'FAILED: ' + '; '.join(row['problems'])}")
+            if not row["state"] and not driver.state():
+                # Every later step would only wait for its answers.
+                gone = name
+                break
         for name, problem in driver.collect().items():
             row = next((row for row in results if row["name"] == name), None)
             if row is None:
@@ -3672,6 +3686,12 @@ def run(driver: Driver, names: set[str] | Choice, steps: Callable[[Driver], list
             driver.log(f"{name}: capture failed: {problem}")
     finally:
         shutdown = driver.stop()
+    if gone:
+        rest = [name for name, _, _ in playing[len(results):]]
+        missing -= set(rest)
+        problem = f"not played: the shell stopped answering at {gone}"
+        driver.log(f"{len(rest)} steps {problem}")
+        results += [{"name": name, "ok": False, "problems": [problem], "before": {}, "state": {}} for name in rest]
     for name in sorted(missing):
         driver.log(f"{name}: unknown step")
         results.append({"name": name, "ok": False, "problems": ["unknown step"], "before": {}, "state": {}})

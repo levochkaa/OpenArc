@@ -76,7 +76,7 @@ class WindowsCaptureTests(unittest.TestCase):
     def test_failure_keeps_other_steps_and_shutdown(self):
         driver = self.driver
         driver.start = lambda: None
-        driver.state = lambda: {}
+        driver.state = lambda: {"shown": "Blue"}
         with patch.object(driver, "stop", return_value=[]) as stop, patch.object(checks, "LIMIT", 0.1), \
                 patch.object(win, "windows", side_effect=["none", self.receipt]), \
                 patch.object(subprocess, "run", self.transfer), self.assertRaises(SystemExit) as exit_code:
@@ -90,7 +90,7 @@ class WindowsCaptureTests(unittest.TestCase):
     def test_missing_dialog_picture_is_a_failed_step_not_an_aborted_run(self):
         driver = self.driver
         driver.start = lambda: None
-        driver.state = lambda: {}
+        driver.state = lambda: {"shown": "Blue"}
         def dialog(_):
             driver.window_shot("Settings", "missing")
             return []

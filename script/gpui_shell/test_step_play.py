@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import checks
 
@@ -108,6 +108,34 @@ class StepTests(unittest.TestCase):
             raise RuntimeError("no answer")
 
         self.assertEqual(self.play((-1, "Blue"), wanted=check)["problems"], ["check failed: no answer"])
+
+    def test_a_shell_that_is_gone_ends_the_run(self):
+        clock = Clock()
+        shell = Shell(clock, (-1, "Blue"))
+        steps = [("first", lambda: None, {"shown": "Blue"}),
+                 ("crash", lambda: setattr(shell, "state", dict), {"shown": lambda title: title.startswith("Blue")}),
+                 ("never", lambda: self.fail("played on"), {})]
+        shell.shot = lambda name: None
+        with tempfile.TemporaryDirectory() as folder, patch.object(checks, "time", clock):
+            shell.report = Path(folder)
+            with self.assertRaises(SystemExit) as code:
+                checks.run(shell, set(), lambda _: steps)
+            rows = json.loads((shell.report / "results.json").read_text())
+        self.assertEqual(code.exception.code, 1)
+        self.assertEqual([(row["name"], row["ok"]) for row in rows],
+                         [("first", True), ("crash", False), ("never", False)])
+        self.assertEqual(rows[1]["problems"], ["the shell does not answer"])
+        self.assertIn("at crash", rows[2]["problems"][0])
+
+    def test_a_press_the_shell_refused_is_not_taken_for_done(self):
+        shell = checks.Driver()
+        shell.control_process = Mock(poll=lambda: None)
+        with patch.object(checks.select, "select", return_value=([1], [], [])):
+            shell.control_process.stdout.readline.return_value = '"error: permission allow does not show"\n'
+            with self.assertRaisesRegex(RuntimeError, "does not show"):
+                shell.command("permission allow")
+            # Other commands' answers are for the step to read.
+            self.assertTrue(shell.command("anchor browser.none").startswith("error:"))
 
     def test_a_picture_lost_on_the_way_fails_its_step(self):
         clock = Clock()
