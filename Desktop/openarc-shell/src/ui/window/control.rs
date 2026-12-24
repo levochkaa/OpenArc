@@ -216,12 +216,22 @@ impl BrowserWindow {
             return Some(Self::dialog_control(argument, cx));
         }
         let front = Self::front_window(cx)?;
-        let ids = front.update(cx, |view, _, _| view.control_ids(command, argument)).ok()?;
+        let (ids, prompt) =
+            front.update(cx, |view, _, _| (view.control_ids(command, argument), view.prompt_window(command))).ok()?;
         Some(ids.map(|ids| Known {
-            handle: front.into(),
+            handle: prompt.unwrap_or(front.into()),
             name: format!("{command} {argument}").trim_end().to_owned(),
             find: Box::new(move |controls| controls.iter().position(|control| ids.contains(&control.id))),
         }))
+    }
+
+    /// The window of the prompt a command answers, where a page covers the browser window and the prompt has its own.
+    fn prompt_window(&self, command: &str) -> Option<gpui::AnyWindowHandle> {
+        match command {
+            "permission" => self.permissions.open.as_ref()?.popup.map(Into::into),
+            "password" => self.password_prompt.as_ref()?.popup.map(Into::into),
+            _ => None,
+        }
     }
 
     /// The ids a command's control may have.
