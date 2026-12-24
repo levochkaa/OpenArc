@@ -1,4 +1,6 @@
+openarc space new "Journey Space"
 openarc open {site}/red.html
+wait browser.sidebar.new-tab
 click browser.sidebar.new-tab
 wait --settled
 expect browser.command.query --state focused
@@ -8,3 +10,7 @@ expect browser.command.query --value a
 click browser.sidebar.new-tab
 wait browser.command.query --gone
 expect button Red --state selected
+rclick browser.sidebar.space-header.*
+click menuitem "Delete Space"
+click button Delete
+wait browser.dialog --gone

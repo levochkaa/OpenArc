@@ -2714,8 +2714,8 @@ impl BrowserWindow {
         let hover_id = key.clone();
         let selected = self.opens_new_tab();
         // Where the row of the Space shown is, for the checks that press it with the pointer.
-        let place =
-            (space_id == self.session.selected_space().id).then(|| tooltip::anchor(&self.tooltips.anchors, id.clone()));
+        let shown = space_id == self.session.selected_space().id;
+        let place = shown.then(|| tooltip::anchor(&self.tooltips.anchors, id.clone()));
         row_frame(
             RowLook {
                 id: key.clone(),
@@ -2768,16 +2768,20 @@ impl BrowserWindow {
             cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| this.hold_new_tab(event.position, window, cx)),
         )
         .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, _| this.release_new_tab()))
-        .on_mouse_up_out(
-            MouseButton::Left,
-            cx.listener(|this, _, window, cx| {
-                let pressed_here = this.new_tab_closes_bar();
-                this.release_new_tab();
-                if pressed_here {
-                    this.dismiss_command_bar(window, cx);
-                }
-            }),
-        )
+        // Only the shown Space's row: a release on it is outside the rows of the other Spaces' pages, and they hear of
+        // it first.
+        .when(shown, |row| {
+            row.on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    let pressed_here = this.new_tab_closes_bar();
+                    this.release_new_tab();
+                    if pressed_here {
+                        this.dismiss_command_bar(window, cx);
+                    }
+                }),
+            )
+        })
         .on_click(cx.listener(|this, _, window, cx| {
             if !this.take_new_tab_long_press() {
                 this.new_tab(&NewTab, window, cx);
