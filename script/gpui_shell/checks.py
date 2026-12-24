@@ -427,6 +427,11 @@ def scenario(driver: Driver) -> list[Step]:
         driver.take_keyboard()
         driver.command("action openarc::NewTab")
 
+    def open_location_from_field():
+        driver.command("action openarc::OpenLocation")
+        # Past the moment the rename ends, when the page could take the keyboard and close the bar.
+        time.sleep(1.0)
+
     site = driver.site
     return [
         ("window", lambda: None, dict(shown=lambda title: bool(title), sidebar=True)),
@@ -439,6 +444,10 @@ def scenario(driver: Driver) -> list[Step]:
         ("rename-open", rename("Violet"), dict(renaming="Violet")),
         ("rename-sidebar-hide", lambda: driver.key("ctrl+s"), dict(sidebar=False, renaming=None)),
         ("rename-sidebar-show", lambda: driver.key("ctrl+s"), dict(sidebar=True, renaming=None)),
+        # The command bar opened from a title's field ends the rename and keeps the keyboard.
+        ("rename-again", rename("Violet"), dict(renaming="Violet")),
+        ("rename-command-bar", open_location_from_field, dict(command_bar=True, renaming=None)),
+        ("rename-command-bar-closed", lambda: driver.key("Escape"), dict(command_bar=False, renaming=None)),
         ("command-bar", command_bar, dict(command_bar=True)),
         ("command-bar-typed", lambda: driver.type_text("47731"), dict(command_bar=True)),
         ("command-bar-closed", lambda: driver.key("Escape"), dict(command_bar=False)),

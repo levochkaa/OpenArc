@@ -2264,6 +2264,23 @@ impl BrowserWindow {
         live.surface.focus_handle(cx).is_focused(window)
     }
 
+    /// Whether the command bar or another pop-up this window owns has the keyboard, or is about to.
+    fn popup_has_keyboard(&self) -> bool {
+        if self.command_bar.is_some() {
+            return true;
+        }
+        #[cfg(windows)]
+        if self
+            .session
+            .shown_tab()
+            .and_then(|tab| self.pages.get(tab.id()))
+            .is_some_and(|live| live.surface.window_has_active_popup())
+        {
+            return true;
+        }
+        false
+    }
+
     fn focus_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.focus_history(window, cx) || self.focus_shown_note(window, cx) || self.focus_shown_easel(window, cx) {
             return;
@@ -2282,11 +2299,16 @@ impl BrowserWindow {
     /// What had the keyboard is no longer among the window's elements: a row's title field gone with the hidden
     /// sidebar or a closed folder. The window's shortcuts and menu commands reach nothing from there, so the rename
     /// ends as it does when its field is left, and the page takes the keyboard, or the window where no page shows.
+    /// A pop-up that took the keyboard from the field keeps it: the page would take it back and close the pop-up.
     fn restore_lost_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if window.focused(cx).is_some_and(|focused| focused.is_rendered(window)) {
             return;
         }
         self.finish_rename(true, window, cx);
+        if self.popup_has_keyboard() {
+            window.focus(&self.focus_handle, cx);
+            return;
+        }
         self.focus_page(window, cx);
         if !window.focused(cx).is_some_and(|focused| focused.is_rendered(window)) {
             window.focus(&self.focus_handle, cx);
