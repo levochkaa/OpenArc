@@ -570,7 +570,6 @@ describe("Android", () => {
     expect(ticket.getByText("Beta")).toBeInTheDocument();
     expect(ticket.queryByText(/0\.6\.2/)).not.toBeInTheDocument();
     expect(ticket.getByText("Needs Android 10 or newer")).toBeInTheDocument();
-    expect(ticket.getByText(/check in Settings/)).toBeInTheDocument();
     expect(ticket.getByRole("link", { name: /arm64 APK\s*213 MB/ })).toHaveClass("is-primary");
   });
 

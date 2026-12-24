@@ -92,7 +92,7 @@ function Ticket({ title, items, primaryUrl }: TicketProps) {
   );
 }
 
-/** Android has no store to install the app, so its ticket is wide and says how it updates. */
+/** The one ticket with a single file, wide under the others. */
 function AndroidTicket({ apk, isPrimary }: { apk: NonNullable<ReturnType<typeof androidDownload>>; isPrimary: boolean }) {
   const size = formatSize(apk.size);
   return (
@@ -104,16 +104,11 @@ function AndroidTicket({ apk, isPrimary }: { apk: NonNullable<ReturnType<typeof 
         </div>
       </div>
       <div className="download-android-body">
-        <div>
-          <a className={isPrimary ? "is-primary" : undefined} href={releaseUrl(apk.url)}>
-            <span>{apk.label}</span>
-            {size && <small>{size}</small>}
-          </a>
-          <p>Needs Android 10 or newer</p>
-        </div>
-        <div>
-          <p>New versions show up in the app. You can also check in Settings.</p>
-        </div>
+        <a className={isPrimary ? "is-primary" : undefined} href={releaseUrl(apk.url)}>
+          <span>{apk.label}</span>
+          {size && <small>{size}</small>}
+        </a>
+        <p>Needs Android 10 or newer</p>
       </div>
     </section>
   );
