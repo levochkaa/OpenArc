@@ -28,6 +28,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from own_display import OwnDisplay
+
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "script" / "smoke_test" / "fixtures"
 # The Chromium the repository pins (one line, e.g. 158.0.8127.108), which the Chrome engine builds.
@@ -79,7 +81,8 @@ What it does:
   Copies the app to {COPY_DIR}/OpenArcSmoke.app, gives it the bundle id
   {COPY_BUNDLE_ID} and the name "{COPY_NAME}", re-signs it with only
   get-task-allow, presets its defaults, and starts it through LaunchServices in
-  the background with --no-activate, its own --runtime-suffix and agent socket,
+  the background on a virtual display of its own (script/own_display.py) with
+  --no-activate, its own --runtime-suffix and agent socket,
   --use-mock-keychain and the test extension. Fixtures are served from
   127.0.0.1 on random ports. Checks run through the copy's own
   Contents/Resources/bin/openarc; window checks read and press the copy's
@@ -476,6 +479,7 @@ class Instance:
         self.app = self.work_dir / "OpenArcSmoke.app"
         self.socket = f"/tmp/oa-smoke-{random_token(8)}.sock"
         self._pid: int | None = None
+        self.display: OwnDisplay | None = None
         self.cli_path = self.app / "Contents" / "Resources" / "bin" / "openarc"
         self.started_at = time.time()
 
@@ -579,6 +583,10 @@ class Instance:
         self.control_path.write_text("")
         self.control_path.with_suffix(".out").unlink(missing_ok=True)
         system_version += ["--env", f"OPENARC_SHELL_CONTROL={self.control_path}"]
+        # Its windows, menus and panels open on a display no one looks at, never on the person's.
+        if self.display is None:
+            self.display = OwnDisplay(self.app, log)
+        system_version += ["--env", f"OPENARC_PARITY_DISPLAY={self.display.display_id}"]
         run(["/usr/bin/open", "-g", "-n", "-a", str(self.app), *arch, *system_version,
              "--stdout", str(log_path), "--stderr", str(log_path), "--args", *arguments], timeout=60)
         executable = str(self.app / "Contents" / "MacOS" / "OpenArc")
@@ -703,6 +711,9 @@ class Instance:
         self._reset_defaults()
         run([LSREGISTER, "-u", str(self.app)], check=False)
         shutil.rmtree(self.app, ignore_errors=True)
+        if self.display:
+            self.display.close()
+            self.display = None
         (self.work_dir / "entitlements.plist").unlink(missing_ok=True)
         Path(self.socket).unlink(missing_ok=True)
 

@@ -10,7 +10,8 @@
 `{site}` is where the fixture pages are served and `{host}` the same without the scheme; a `coverage` line fails when
 something in sight takes a click and has no role or name, and every file ends with one.
 
-The clicks and keys are sent inside the app: no screen access, no pointer, nothing comes to the front. With --pointer
+The clicks and keys are sent inside the app: no screen access, no pointer, nothing comes to the front, and
+the copy's windows open on a virtual display of its own (own_display.py), never on the person's. With --pointer
 (Mac, needs cua-driver) the clicks and drags come from the system instead, into the copy's window in the background,
 through what the system puts between the pointer and a control: a page's window over it, a title bar that moves the
 window. The keys and the hover stay the app's own, and so does a press right after a `hover`: a window behind others

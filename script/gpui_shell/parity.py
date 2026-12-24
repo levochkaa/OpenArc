@@ -53,6 +53,9 @@ import journeys
 import scenes
 from PIL import Image, ImageChops, ImageDraw, ImageOps, ImageStat
 
+# In script/, which `journeys` puts on the path.
+import own_display
+
 ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / "script" / "gpui_shell" / "parity"
 WORK = Path(os.environ.get("OPENARC_PARITY_WORK") or Path.home() / "Library" / "Caches" / "OpenArcParity")
@@ -908,15 +911,7 @@ def build_tools() -> None:
         run(["/usr/bin/xcrun", "swiftc", "-O", "-o", str(binary), str(source)], timeout=600, env=env)
         run(["/usr/bin/codesign", "--force", "--sign", signing_identity(), "--timestamp=none", str(binary)])
         stamp.write_text(digest)
-    source, binary = HERE / "display.m", BIN / "display"
-    digest = hashlib.sha256(source.read_bytes()).hexdigest()
-    stamp = BIN / "display.source-sha256"
-    if (not binary.exists() or not stamp.exists() or stamp.read_text().strip() != digest
-            or binary.stat().st_mtime_ns > stamp.stat().st_mtime_ns):
-        log("Compiling display …")
-        run(["/usr/bin/xcrun", "clang", "-O2", "-fobjc-arc", "-framework", "AppKit", "-framework",
-             "ApplicationServices", "-framework", "CoreGraphics", "-o", str(binary), str(source)], timeout=600, env=env)
-        stamp.write_text(digest)
+    own_display.build_tool(log)
 
 
 class RunDisplay:
@@ -8389,24 +8384,6 @@ LANE_STOP = "its lane stopped before it"
 SHORT_RUN = 40
 
 
-@contextlib.contextmanager
-def only_run():
-    """One run at a time on the Mac, whichever checkout it comes from: a run's displays coming or going move the
-    windows of every other copy, some of them onto the person's own displays. Another run waits for this one."""
-    path = Path.home() / "Library" / "Caches" / "OpenArcParityRun.lock"
-    with path.open("a+") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            lock.seek(0)
-            log(f"Another run is playing ({lock.read().strip()}): waiting for it to end")
-            fcntl.flock(lock, fcntl.LOCK_EX)
-        lock.truncate(0)
-        lock.write(f"pid {os.getpid()} of {ROOT}, since {time.strftime('%H:%M')}")
-        lock.flush()
-        yield
-
-
 def step_seconds() -> dict[str, float]:
     """How long each step took in the last run it played in."""
     try:
@@ -8657,7 +8634,7 @@ def main() -> None:
         if options.list:
             print("\n".join(step["name"] for step in steps))
             return
-        with only_run():
+        with own_display.only_run(log):
             started = time.monotonic()
             build_tools()
             shutil.rmtree(options.out, ignore_errors=True)

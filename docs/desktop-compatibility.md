@@ -1514,6 +1514,11 @@ WebView2, WebKitGTK and Ladybird, whose pages still fill the holder as before.
 | Windows 11 x64 | none | not run |
 
 - The Mac run left out 132 steps: those for the real pointer or the active window, `sync` and `share`.
+- A later full run on the Mac, at `3a7f35173`: 576 steps in 8.1 min, one failed. The find bar read 2/2 because `ui fill`
+  typed letter by letter into a field that searches on each change. It now enters a line at once, and the step passes.
+- `script/ui_journeys.py` and the smoke test now open their copy on a virtual display. With the main display watched
+  every 30 ms, none of the copy's windows showed there: 24 of 24 journeys (44 s), 24 of 24 with the system's presses
+  (137 s) and five smoke checks.
 - The Linux failures were `permission` and `password` commands refused, since the prompts are windows of their own
   there (fixed in `8e82fb0ee`). The run stopped at `page-menu-capture-image`: the engine laid out on the host is older
   than its fix, `a45068fe4`.

@@ -61,7 +61,8 @@ script/gpui_shell/parity.py run --area tabs,settings         # the steps of what
 script/gpui_shell/parity.py run --area journeys              # the `openarc ui` journeys, in the scenario's copy
 ```
 
-The smoke test runs in the background ([smoke-test.md](smoke-test.md)). The scenario run writes a report with each
+The journeys and the smoke test run in the background, on a virtual display of their own
+([smoke-test.md](smoke-test.md)). The scenario run writes a report with each
 step's picture beside the accepted reference's and their difference for a person to review, and always exits 0
 ([gpui-parity.md](gpui-parity.md)). Its pointer steps (hover, tooltips, menus, drags, window moves) are the closest
 thing to these journeys on the Mac.
