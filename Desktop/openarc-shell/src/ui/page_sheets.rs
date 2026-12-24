@@ -13,8 +13,8 @@ use std::{
 
 use gpui::{
     AnyElement, App, Bounds, Context, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseButton, Pixels,
-    Rgba, SharedString, Subscription, Window, WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions,
-    canvas, div, point, prelude::*, px, size, svg,
+    Rgba, Role, SharedString, Subscription, Window, WindowBackgroundAppearance, WindowBounds, WindowKind,
+    WindowOptions, canvas, div, point, prelude::*, px, size, svg,
 };
 use openarc_native::{MenuItem, page_tools::WatchSheetAnswer};
 
@@ -26,18 +26,6 @@ use crate::ui::{
     theme,
 };
 
-thread_local! {
-    /// The sheets shown, latest last: their titles and how a button of each is pressed by its label, for the control
-    /// file.
-    static OPEN: RefCell<Vec<(String, Rc<dyn Fn(&str, &mut App) -> bool>)>> = const { RefCell::new(Vec::new()) };
-}
-
-/// Chooses the button titled `label` of the sheet shown last, as its click does; false when no sheet shows one.
-pub(crate) fn press(label: &str, cx: &mut App) -> bool {
-    let Some(press) = OPEN.with_borrow(|open| open.last().map(|(_, press)| press.clone())) else { return false };
-    press(label, cx)
-}
-
 /// The sheet's insets, as the Mac's stacks (22 points at the sides and top, 18 at the bottom).
 const INSET: f32 = 22.;
 const BOTTOM_INSET: f32 = 18.;
@@ -48,7 +36,6 @@ fn open<V: Render + Focusable>(
     window: &mut Window,
     title: &str,
     width: f32,
-    press: impl Fn(&mut V, &str, &mut Window, &mut Context<V>) -> bool + 'static,
     cx: &mut App,
     build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
 ) -> bool {
@@ -84,28 +71,13 @@ fn open<V: Render + Focusable>(
         build(popup, cx)
     });
     let Ok(handle) = opened.map_err(|error| log::error!("cannot open a sheet: {error:#}")) else { return false };
-    dialogs::note_shown(&title, true);
-    let press = Rc::new(press);
-    OPEN.with_borrow_mut(|open| {
-        open.push((
-            title,
-            Rc::new(move |label: &str, cx: &mut App| {
-                let press = press.clone();
-                handle.update(cx, |view, window, cx| press(view, label, window, cx)).unwrap_or(false)
-            }),
-        ))
-    });
+    dialogs::note_shown(&title, handle.into());
     true
 }
 
-/// Takes the sheet titled `title` off the lists of shown sheets, as it closes.
+/// Takes the sheet titled `title` off the list of shown dialogs, as it closes.
 fn forget(title: &str) {
-    dialogs::note_shown(title, false);
-    OPEN.with_borrow_mut(|open| {
-        if let Some(index) = open.iter().rposition(|(kept, _)| kept == title) {
-            open.remove(index);
-        }
-    });
+    dialogs::note_closed(title);
 }
 
 /// A layer under the sheet's content that measures its height and sizes the window to it (and the border).
@@ -188,6 +160,9 @@ fn button<V: 'static>(
     let (fill, color) = if default { (style.accent, style.accent_text) } else { (style.button, style.text) };
     div()
         .id(id)
+        .role(Role::Button)
+        .accessibility_id(id)
+        .aria_label(title.clone())
         .h(px(style.button_height))
         .min_w(px(80.))
         .px(px(14.))
@@ -202,7 +177,7 @@ fn button<V: 'static>(
         .font_weight(if cfg!(target_os = "linux") { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
         .text_color(color)
         .child(title)
-        .when(!enabled, |button| button.opacity(0.4))
+        .when(!enabled, |button| button.opacity(0.4).aria_disabled(true))
         .when(enabled, |button| {
             button
                 .hover(move |hovered| hovered.bg(faded(fill, 0.9)))
@@ -231,9 +206,12 @@ fn footer(style: Style, extra: Vec<AnyElement>, cancel: AnyElement, default: Any
 }
 
 /// The sheet's card: the dialogs' fill, border and corners.
-fn card(style: Style, id: &'static str, focus: &FocusHandle) -> gpui::Stateful<gpui::Div> {
+fn card(style: Style, id: &'static str, title: String, focus: &FocusHandle) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
+        .role(Role::Dialog)
+        .accessibility_id(id)
+        .aria_label(title)
         .track_focus(focus)
         .size_full()
         .flex()
@@ -291,26 +269,6 @@ impl WatchSheet {
         let answer =
             WatchSheetAnswer::Save { condition: self.condition(cx), frequency: self.frequency, minute: self.minute };
         self.finish(answer, window, cx);
-    }
-
-    /// The labels of the buttons, as `press` takes them.
-    fn press(&mut self, label: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if label == t("browser.page_watch.done") {
-            if self.condition(cx).is_empty() {
-                return false;
-            }
-            self.save(window, cx);
-        } else if label == t("browser.page_watch.cancel") {
-            self.finish(WatchSheetAnswer::Cancel, window, cx);
-        } else if label == t("browser.page_watch.stop") && self.existing {
-            self.finish(WatchSheetAnswer::Stop, window, cx);
-        } else if let Some(index) = frequency_titles().iter().position(|title| title == label) {
-            self.frequency = index;
-            cx.notify();
-        } else {
-            return false;
-        }
-        true
     }
 
     fn schedule(&self) -> String {
@@ -425,6 +383,10 @@ impl WatchSheet {
             let marked = focused && self.segment == index;
             div()
                 .id(("browser.page-watch.time", index))
+                .role(Role::SpinButton)
+                .accessibility_id(format!("browser.page-watch.time.{index}"))
+                .aria_label(t("browser.page_watch.time"))
+                .aria_value(text.clone())
                 .px(px(2.))
                 .rounded(px(3.))
                 .when(marked, |part| part.bg(style.accent).text_color(style.accent_text))
@@ -524,6 +486,10 @@ impl Render for WatchSheet {
         let bounds = self.frequency_bounds.clone();
         let frequency = div()
             .id("browser.page-watch.frequency")
+            .role(Role::Button)
+            .accessibility_id("browser.page-watch.frequency")
+            .aria_label(t("browser.page_watch.frequency"))
+            .aria_value(frequency_titles()[self.frequency.min(2)].clone())
             .h(px(style.button_height))
             .min_w(px(150.))
             .pl(px(10.))
@@ -629,7 +595,7 @@ impl Render for WatchSheet {
             )
             .child(footer(style, extra, cancel, done))
             .child(fit_height(width));
-        card(style, "browser.page-watch", &self.focus)
+        card(style, "browser.page-watch", t("browser.page_watch.title"), &self.focus)
             .on_key_down(cx.listener(Self::key_down))
             .w(px(width))
             .child(content)
@@ -660,7 +626,7 @@ pub(crate) fn watch_sheet(
 ) {
     let style = Style::new(is_dark(window));
     let width = style_width(WATCH_WIDTH);
-    open(window, &t("browser.page_watch.title"), width, WatchSheet::press, cx, move |popup, cx| {
+    open(window, &t("browser.page_watch.title"), width, cx, move |popup, cx| {
         let field =
             new_field(style, "browser.page-watch.condition", t("browser.page_watch.placeholder"), condition, cx);
         popup.focus(&field.read(cx).focus_handle(cx), cx);
@@ -850,29 +816,6 @@ impl BoostSheet {
         (self.create)(request, BoostSheetRequest { answer: Some(sender), open: self.open.clone() });
     }
 
-    /// The labels of the buttons and the kinds' and examples' titles, as `press` takes them.
-    fn press(&mut self, label: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if label == t("browser.boost_description.create") {
-            if self.unavailable.is_some() || self.working.is_some() {
-                return false;
-            }
-            self.create_boost(window, cx);
-        } else if label == t("browser.page_watch.cancel") {
-            self.close(window);
-        } else if label == t("browser.boost_description.back") && self.idea.is_some() {
-            self.show_ideas(cx);
-        } else if let (None, Some(index)) = (self.idea, IDEAS.iter().position(|idea| t(idea.title) == label)) {
-            self.show_idea(index, window, cx);
-        } else if let Some(example) =
-            self.idea.and_then(|index| IDEAS[index].examples.iter().map(|key| t(key)).find(|text| text == label))
-        {
-            self.field.update(cx, |field, cx| field.set_text(example, false, cx));
-        } else {
-            return false;
-        }
-        true
-    }
-
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event.keystroke.key.as_str() {
             "escape" => self.close(window),
@@ -900,6 +843,9 @@ impl BoostSheet {
         let (rest, lit) = (faded(style.text, 0.05), faded(style.text, 0.1));
         div()
             .id(("browser.boost-description.idea", index))
+            .role(Role::Button)
+            .accessibility_id(format!("browser.boost-description.idea.{index}"))
+            .aria_label(t(idea.title))
             .w_full()
             .px(px(10.))
             .py(px(8.))
@@ -934,6 +880,9 @@ impl BoostSheet {
         let style = self.style;
         div()
             .id(("browser.boost-description.example", index))
+            .role(Role::Button)
+            .accessibility_id(format!("browser.boost-description.example.{index}"))
+            .aria_label(t(key))
             .w_full()
             .min_h(px(style.button_height))
             .px(px(12.))
@@ -1080,7 +1029,7 @@ impl Render for BoostSheet {
             )
             .child(footer(style, extra, cancel, create))
             .child(fit_height(width));
-        card(style, "browser.boost-description", &self.focus)
+        card(style, "browser.boost-description", t("browser.boost_description.title"), &self.focus)
             .on_key_down(cx.listener(Self::key_down))
             .w(px(width))
             .child(content)
@@ -1101,7 +1050,7 @@ pub(crate) fn boost_description_sheet(
     let width = style_width(BOOST_WIDTH);
     let host = host.to_owned();
     let create: Create = Rc::new(create);
-    open(window, &t("browser.boost_description.title"), width, BoostSheet::press, cx, move |popup, cx| {
+    open(window, &t("browser.boost_description.title"), width, cx, move |popup, cx| {
         let field = new_field(
             style,
             "browser.boost.description",
@@ -1176,23 +1125,6 @@ impl ScreenShareSheet {
         window.remove_window();
     }
 
-    /// Share, Cancel, or a row by the start of its title, as `press` takes them.
-    fn press(&mut self, label: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if label == t("browser.screen_share.share") {
-            self.finish(true, window, cx);
-        } else if label == t("browser.screen_share.cancel") {
-            self.finish(false, window, cx);
-        } else {
-            let mut matches = self.sources.iter().enumerate().filter(|(_, row)| row.title().starts_with(label));
-            let Some((index, _)) = matches.next() else { return false };
-            if matches.next().is_some() {
-                return false;
-            }
-            self.select(index, cx);
-        }
-        true
-    }
-
     fn select(&mut self, index: usize, cx: &mut Context<Self>) {
         self.chosen = Some(index);
         self.scroll.scroll_to_item(index);
@@ -1242,6 +1174,10 @@ impl ScreenShareSheet {
         };
         div()
             .id(SharedString::from(format!("browser.screen-share.row.{index}")))
+            .role(Role::ListBoxOption)
+            .accessibility_id(format!("browser.screen-share.row.{index}"))
+            .aria_label(title.clone())
+            .aria_selected(chosen)
             .w_full()
             .h(px(40.))
             .flex_none()
@@ -1346,7 +1282,9 @@ impl Render for ScreenShareSheet {
             )
             .child(footer(style, Vec::new(), cancel, share))
             .child(fit_height(SCREEN_SHARE_WIDTH));
-        card(style, "browser.screen-share", &self.focus)
+        // What a site gets to see is the person's to choose.
+        card(style, "browser.screen-share", self.title(), &self.focus)
+            .person_only()
             .on_key_down(cx.listener(Self::key_down))
             .w(px(SCREEN_SHARE_WIDTH))
             .child(content)
@@ -1367,7 +1305,7 @@ pub(crate) fn screen_share_sheet(
     let done: Rc<RefCell<Option<Box<dyn FnOnce(Option<crate::engine::DisplaySource>, &mut App)>>>> =
         Rc::new(RefCell::new(Some(Box::new(done))));
     let kept = done.clone();
-    let opened = open(window, &title, SCREEN_SHARE_WIDTH, ScreenShareSheet::press, cx, move |popup, cx| {
+    let opened = open(window, &title, SCREEN_SHARE_WIDTH, cx, move |popup, cx| {
         cx.new(|cx| {
             let focus = cx.focus_handle();
             popup.focus(&focus, cx);

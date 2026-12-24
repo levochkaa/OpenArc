@@ -110,6 +110,8 @@ impl Refs {
 /// A window as read: its outline and where each control is.
 struct Read {
     handle: AnyWindowHandle,
+    /// What is kept for the person is marked and refused: not in a check's copy, nor for its control file.
+    protects: bool,
     window: UiWindow,
     /// Each control's node, its container's index and its place.
     nodes: Vec<(NodeId, Option<usize>, Option<A11yNodePlace>)>,
@@ -153,7 +155,7 @@ fn read(cx: &mut App) -> Vec<Read> {
     let (handles, _) = handles(cx);
     let mut reads = Vec::new();
     for handle in handles {
-        reads.extend(read_window(handle, cx));
+        reads.extend(read_window(handle, !tests_protected(), cx));
     }
     if let Some(front) = reads.first_mut() {
         front.window.front = true;
@@ -161,8 +163,7 @@ fn read(cx: &mut App) -> Vec<Read> {
     reads
 }
 
-fn read_window(handle: AnyWindowHandle, cx: &mut App) -> Option<Read> {
-    let protects = !tests_protected();
+fn read_window(handle: AnyWindowHandle, protects: bool, cx: &mut App) -> Option<Read> {
     let mut refs = std::mem::take(&mut cx.global_mut::<Agents>().service.ui);
     let read = handle
         .update(cx, |_, window, cx| {
@@ -204,6 +205,7 @@ fn read_window(handle: AnyWindowHandle, cx: &mut App) -> Option<Read> {
             }
             (!controls.is_empty()).then(|| Read {
                 handle,
+                protects,
                 window: UiWindow {
                     reference: refs.window(handle.window_id()),
                     title: window_name(&controls, window),
@@ -550,7 +552,7 @@ async fn run(cx: &AsyncApp, method: &str, params: &Params) -> Result<Map<String,
         return Ok(result);
     }
     let target = required(params, "target")?;
-    let aim = into_view(cx, params, target).await?;
+    let aim = into_view(cx, &Goal::Named { params, target }).await?;
     let title = aim.title.clone();
     match method {
         "ui.click" => click(cx, &aim, MouseButton::Left, 1)?,
@@ -571,7 +573,9 @@ async fn run(cx: &AsyncApp, method: &str, params: &Params) -> Result<Map<String,
             let end = match offset(to) {
                 Some((dx, dy)) => aim.point + point(px(dx), px(dy)),
                 None => {
-                    let end = cx.update(|cx| aim_at(params, to, cx))?.ok_or_else(|| format!("{to} is out of view."))?;
+                    let end = cx
+                        .update(|cx| aim_at(&Goal::Named { params, target: to }, cx))?
+                        .ok_or_else(|| format!("{to} is out of view."))?;
                     if end.handle != aim.handle {
                         return Err("A drag stays in one window.".into());
                     }
@@ -587,9 +591,73 @@ async fn run(cx: &AsyncApp, method: &str, params: &Params) -> Result<Map<String,
     Ok(result)
 }
 
+/// What an action looks for, each time it reads the interface.
+enum Goal<'a> {
+    /// The control `openarc ui` names.
+    Named { params: &'a Params, target: &'a str },
+    /// A control of a window the app's own code knows, a private one too.
+    Known(&'a Known),
+}
+
+/// See [`press_known`].
+pub(crate) struct Known {
+    pub handle: AnyWindowHandle,
+    /// What the control is called in a refusal.
+    pub name: String,
+    pub find: Box<dyn Fn(&[UiControl]) -> Option<usize>>,
+}
+
+impl Goal<'_> {
+    fn find(&self, cx: &mut App) -> Result<(Read, usize), String> {
+        match self {
+            Self::Named { params, target } => {
+                let mut reads = chosen(read(cx), params)?;
+                let (window, index) = located(&reads, target, cx)?;
+                Ok((reads.swap_remove(window), index))
+            }
+            Self::Known(known) => {
+                let read = read_window(known.handle, false, cx).ok_or("The window closed.")?;
+                let index =
+                    (known.find)(&read.window.controls).ok_or_else(|| format!("{} does not show.", known.name))?;
+                Ok((read, index))
+            }
+        }
+    }
+
+    fn name(&self) -> &str {
+        match self {
+            Self::Named { target, .. } => target,
+            Self::Known(known) => &known.name,
+        }
+    }
+}
+
+/// Clicks a control for the control file (`OPENARC_SHELL_CONTROL`), as `openarc ui click` does: scrolled into view,
+/// refused when something covers it, pressed with the window's own mouse events. It reaches private windows and what
+/// is kept for the person, since whoever wrote the file started the app. False when the window has no such control.
+pub(crate) async fn press_known(cx: &AsyncApp, known: &Known) -> Result<bool, String> {
+    let shows = || {
+        cx.update(|cx| {
+            read_window(known.handle, false, cx).is_some_and(|read| (known.find)(&read.window.controls).is_some())
+        })
+    };
+    if !shows() {
+        return Ok(false);
+    }
+    let aim = match into_view(cx, &Goal::Known(known)).await {
+        Ok(aim) => aim,
+        // It left meanwhile, as a row of a sidebar sliding away.
+        Err(_) if !shows() => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    click(cx, &aim, MouseButton::Left, 1)?;
+    Ok(true)
+}
+
 /// Where a command acts: a point a click there reaches the target at.
 struct Aim {
     handle: AnyWindowHandle,
+    protects: bool,
     node: NodeId,
     title: String,
     point: Point<Pixels>,
@@ -597,10 +665,8 @@ struct Aim {
 
 /// Finds the target and a point on it, refusing one kept for the person or covered by another; `None` when its
 /// container scrolled it away.
-fn aim_at(params: &Params, target: &str, cx: &mut App) -> Result<Option<Aim>, String> {
-    let reads = chosen(read(cx), params)?;
-    let (window, index) = located(&reads, target, cx)?;
-    let read = &reads[window];
+fn aim_at(goal: &Goal<'_>, cx: &mut App) -> Result<Option<Aim>, String> {
+    let (read, index) = goal.find(cx)?;
     let control = &read.window.controls[index];
     if control.person_only {
         return Err(core::person_only_refusal(&control.title()));
@@ -618,8 +684,8 @@ fn aim_at(params: &Params, target: &str, cx: &mut App) -> Result<Option<Aim>, St
         popup_menu::dismiss_shown(cx);
     }
     let center = place.visible.center();
-    check_reach(read, index, center, cx)?;
-    Ok(Some(Aim { handle: read.handle, node, title: control.title(), point: center }))
+    check_reach(&read, index, center, cx)?;
+    Ok(Some(Aim { handle: read.handle, protects: read.protects, node, title: control.title(), point: center }))
 }
 
 /// Refuses unless a click at `point` reaches the control, and nothing kept for the person on the way.
@@ -646,7 +712,7 @@ fn check_reach(read: &Read, index: usize, point: Point<Pixels>, cx: &mut App) ->
             front.map_or_else(|| "something without a name".to_owned(), |over| read.window.controls[over].title());
         return Err(format!("{}{COVERED}{over}.", control.title()));
     }
-    let protected = !tests_protected()
+    let protected = read.protects
         && hits.iter().any(|hit| {
             hit.person_only || index_of(hit.node).is_some_and(|index| read.window.controls[index].person_only)
         });
@@ -654,12 +720,12 @@ fn check_reach(read: &Read, index: usize, point: Point<Pixels>, cx: &mut App) ->
 }
 
 /// Aims at the target once it stands still, first turning the wheel over its container while that keeps it out of view.
-async fn into_view(cx: &AsyncApp, params: &Params, target: &str) -> Result<Aim, String> {
+async fn into_view(cx: &AsyncApp, goal: &Goal<'_>) -> Result<Aim, String> {
     let start = Instant::now();
     let mut last: Option<Point<Pixels>> = None;
     let mut turns = 0;
     while turns < SCROLL_TRIES {
-        match cx.update(|cx| aim_at(params, target, cx)) {
+        match cx.update(|cx| aim_at(goal, cx)) {
             Ok(Some(aim)) => {
                 // What slides in, or is covered by what slides out, would miss a click aimed at where it was.
                 if last.replace(aim.point) == Some(aim.point) || start.elapsed() > CHANGE_LIMIT {
@@ -676,9 +742,7 @@ async fn into_view(cx: &AsyncApp, params: &Params, target: &str) -> Result<Aim, 
         }
         turns += 1;
         let turned = cx.update(|cx| {
-            let reads = chosen(read(cx), params)?;
-            let (window, index) = located(&reads, target, cx)?;
-            let read = &reads[window];
+            let (read, index) = goal.find(cx)?;
             let bounds = read.nodes[index].2.map(|place| place.bounds).unwrap_or_default();
             // The nearest container still in view, else the window's middle at the target's column.
             let mut container = read.nodes[index].1;
@@ -699,7 +763,8 @@ async fn into_view(cx: &AsyncApp, params: &Params, target: &str) -> Result<Aim, 
         turned?;
         sleep(cx, 16).await;
     }
-    Err(format!("{target} is scrolled out of view and turning the wheel there does not bring it back."))
+    let name = goal.name();
+    Err(format!("{name} is scrolled out of view and turning the wheel there does not bring it back."))
 }
 
 fn send(handle: AnyWindowHandle, event: PlatformInput, cx: &mut App) -> Result<(), String> {
@@ -756,7 +821,7 @@ fn draw(handle: AnyWindowHandle, cx: &mut App) -> Result<(), String> {
 
 /// Whether a click still reaches the target after the pointer came over it, and nothing kept for the person.
 fn still_there(aim: &Aim, cx: &mut App) -> Result<(), String> {
-    let read = read_window(aim.handle, cx).ok_or("The window closed.")?;
+    let read = read_window(aim.handle, aim.protects, cx).ok_or("The window closed.")?;
     let index = read
         .nodes
         .iter()
@@ -793,7 +858,7 @@ async fn drag(cx: &AsyncApp, aim: &Aim, end: Point<Pixels>) -> Result<(), String
 fn fill(cx: &AsyncApp, aim: &Aim, words: &str) -> Result<(), String> {
     click(cx, aim, MouseButton::Left, 1)?;
     cx.update(|cx| {
-        let read = read_window(aim.handle, cx).ok_or("The window closed.")?;
+        let read = read_window(aim.handle, aim.protects, cx).ok_or("The window closed.")?;
         let focused = read.window.controls.iter().position(|control| control.states.contains(&"focused"));
         let takes_text = focused.is_some_and(|index| {
             ["textbox", "searchbox", "combobox"].contains(&read.window.controls[index].role.as_str())
@@ -827,7 +892,7 @@ fn fill(cx: &AsyncApp, aim: &Aim, words: &str) -> Result<(), String> {
 
 /// Sends a key to the window unless the keyboard is in something kept for the person.
 fn press(handle: AnyWindowHandle, key: &Keystroke, cx: &mut App) -> Result<(), String> {
-    let read = read_window(handle, cx).ok_or("The window closed.")?;
+    let read = read_window(handle, !tests_protected(), cx).ok_or("The window closed.")?;
     let focused = read.window.controls.iter().find(|control| control.states.contains(&"focused"));
     let marked = handle.update(cx, |_, window, _| window.a11y_focus_is_person_only()).unwrap_or(false);
     // A question kept for the person takes its keys (Return, Escape) wherever the keyboard is in its window.

@@ -387,17 +387,6 @@ impl BrowserWindow {
         })
     }
 
-    /// Presses the button of the action note showing, as a click does; false without one.
-    pub(super) fn press_page_note(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some((kind, since)) = self.page_note.note.clone() else { return false };
-        let PageNoteKind::Action { action, .. } = &kind else { return false };
-        if kind.opacity(since.elapsed()).is_none() {
-            return false;
-        }
-        self.run_note_action(action.clone(), window, cx);
-        true
-    }
-
     /// The button of an action note, pressed.
     fn run_note_action(&mut self, action: NoteAction, window: &mut Window, cx: &mut Context<Self>) {
         self.page_note.note = None;

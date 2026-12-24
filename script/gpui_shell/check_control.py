@@ -29,7 +29,7 @@ def serve(control: Path, requests, replies) -> None:
             if row is not None:
                 reply = row[len(prefix):].rstrip(b"\r").decode()
                 break
-            time.sleep(0.05)
+            time.sleep(0.015)
         print(json.dumps(reply), file=replies, flush=True)
 
 

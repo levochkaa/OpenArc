@@ -42,6 +42,7 @@ mod own;
 mod repl;
 mod ui;
 pub(super) use repl::Repl;
+pub(crate) use ui::{Known, press_known};
 pub(super) use ui::{acting as ui_acting, points_in as ui_points_in};
 
 type Params = Map<String, Value>;

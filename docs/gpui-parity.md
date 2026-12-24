@@ -188,7 +188,8 @@ The whole scenario runs after each change to shared code, so a fix in one place 
   first moving frame. `--mac-free` runs the pointer steps while the owner is away.
 - Linux: `script/gpui_shell/linux_check.py` plays the scenario's steps on the Linux build host (Xvfb, the Chrome
   engine, `parity.py`'s fixture and pages): presses through the shell's control file (`OPENARC_SHELL_CONTROL`,
-  `ui/window/control.rs`, as no accessibility API reaches the shell from a script there), keys and text through
+  `ui/window/control.rs`, as no accessibility API reaches the shell from a script there), which click the control in
+  the window as `openarc ui click` does, keys and text through
   the X server, and after each step a check of what the window shows plus a screenshot
   (`~/Library/Caches/OpenArcParity/linux`). All 30 steps pass (2026-12-08): Favorites, pinned and temporary tabs,
   the command bar, a pinned tab away from its page, folders, the pinned section, reload, a slow load, find,

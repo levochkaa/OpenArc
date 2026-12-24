@@ -152,6 +152,8 @@ pub(crate) fn forget_signins(key: &str, cx: &mut App) {
     }
 }
 
+pub(crate) use service::{Known, press_known};
+
 /// Whether an `openarc ui` action is under way: a menu or question that opens now is its doing.
 pub(crate) fn ui_acting() -> bool {
     service::ui_acting()

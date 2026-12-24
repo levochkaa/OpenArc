@@ -42,9 +42,18 @@ pub fn for_person<T>(ask: impl FnOnce() -> T) -> T {
     answer
 }
 
-/// Whether the window is one of the shell's dialogs.
+/// Whether the window is one of the shell's dialogs or sheets.
 pub(crate) fn is_dialog(handle: &gpui::AnyWindowHandle) -> bool {
-    handle.downcast::<imp::DialogView>().is_some()
+    imp::OPEN.with_borrow(|open| open.contains(handle))
+}
+
+/// The window of the shell's dialog or sheet shown last, for the control file's presses.
+pub(crate) fn shown_window(cx: &gpui::App) -> Option<gpui::AnyWindowHandle> {
+    let windows = cx.windows();
+    imp::OPEN.with_borrow_mut(|open| {
+        open.retain(|handle| windows.contains(handle));
+        open.last().copied()
+    })
 }
 
 /// Asks for a line of text with OK and Cancel: the text trimmed, `None` when cancelled or left empty.
@@ -594,18 +603,6 @@ pub async fn message(cx: &mut AsyncWindowContext, title: &str) {
     alert(cx, title, "", &[ts("browser.js_dialog.ok")]).await;
 }
 
-/// Windows and Linux: chooses the button titled `label` of the dialog shown last, as its click does, for the control
-/// file; false when no dialog shows one.
-pub fn press_shown(label: &str, cx: &mut gpui::App) -> bool {
-    #[cfg(not(target_os = "macos"))]
-    return imp::press_shown(label, cx) || crate::ui::page_sheets::press(label, cx);
-    #[cfg(target_os = "macos")]
-    {
-        let _ = (label, cx);
-        false
-    }
-}
-
 /// The title of the shell's dialog shown, if one is (Windows, Linux), for the control file's `state`.
 pub fn shown_title() -> Option<String> {
     #[cfg(not(target_os = "macos"))]
@@ -703,15 +700,19 @@ pub fn open_paths(
 
 /// Routes GPUI's `Window::prompt` to the shell's dialogs (Windows, Linux).
 /// Windows and Linux: the shell's other sheets ([`crate::ui::page_sheets`]) are listed with the dialogs while they
-/// show, for the control file's `state`.
+/// show.
 #[cfg(not(target_os = "macos"))]
-pub(crate) fn note_shown(title: &str, shown: bool) {
-    imp::SHOWN.with(|list| {
-        let mut list = list.borrow_mut();
-        if shown {
-            list.push(title.to_owned());
-        } else if let Some(index) = list.iter().rposition(|kept| kept == title) {
-            list.remove(index);
+pub(crate) fn note_shown(title: &str, window: gpui::AnyWindowHandle) {
+    imp::SHOWN.with_borrow_mut(|shown| shown.push(title.to_owned()));
+    imp::OPEN.with_borrow_mut(|open| open.push(window));
+}
+
+/// Takes the sheet titled `title` off the list, as it closes.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn note_closed(title: &str) {
+    imp::SHOWN.with_borrow_mut(|shown| {
+        if let Some(index) = shown.iter().rposition(|kept| kept == title) {
+            shown.remove(index);
         }
     });
 }
@@ -833,28 +834,8 @@ mod imp {
     thread_local! {
         /// The titles of the dialogs shown, latest last.
         pub(super) static SHOWN: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
-        /// Their windows, latest last, for the control file's presses.
-        static OPEN: std::cell::RefCell<Vec<gpui::AnyWindowHandle>> = const { std::cell::RefCell::new(Vec::new()) };
-    }
-
-    /// Chooses the button titled `label` of the dialog shown last, as its click does.
-    pub(super) fn press_shown(label: &str, cx: &mut App) -> bool {
-        let Some(handle) = OPEN.with(|open| {
-            let mut open = open.borrow_mut();
-            open.retain(|handle| handle.downcast::<DialogView>().is_some_and(|handle| handle.read(cx).is_ok()));
-            open.last().and_then(|handle| handle.downcast::<DialogView>())
-        }) else {
-            return false;
-        };
-        handle
-            .update(cx, |view, window, cx| {
-                let index = view.request.buttons.iter().position(|button| button == label)?;
-                view.finish(Some(index), window, cx);
-                Some(())
-            })
-            .ok()
-            .flatten()
-            .is_some()
+        /// Their windows and the other sheets', latest last.
+        pub(super) static OPEN: std::cell::RefCell<Vec<gpui::AnyWindowHandle>> = const { std::cell::RefCell::new(Vec::new()) };
     }
 
     #[derive(Default)]

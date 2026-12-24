@@ -1,12 +1,21 @@
 //! A control file for checks (`script/gpui_shell/parity.py` on Windows and Linux, where no accessibility API reaches
 //! the shell from a script): with `OPENARC_SHELL_CONTROL=<file>`, the app reads one command a line as the file
-//! grows and appends each answer, numbered as its line, to `<file>.out`. Presses go through the same code as a
-//! click; keys and text come through the system as a person's do. Each command goes to the front window: the one that
-//! opened or came forward last.
+//! grows and appends each answer, numbered as its line, to `<file>.out`. The first eight commands click their control
+//! as `openarc ui click` does, with the window's own mouse events: one that something covers answers an error. Keys and
+//! text come through the system as a person's do. Each command goes to the front window: the one that opened or came
+//! forward last.
 //!
-//!   press-tab <title>          a tab row or Favorite whose title starts with this
+//!   press-tab <title>          a tab row, split chip or Favorite whose title starts with this; without a click when
+//!                              the sidebar does not show it (hidden, a closed folder, another Space), as the next two
 //!   press-folder <title>       a folder row
 //!   press-space-header         the selected Space's title row
+//!   permission allow|block     that button of the shown page's permission prompt
+//!   password save|not-now|never|fill [n]
+//!                              that button of the password prompt (fill: its first sign-in, or the nth from 0)
+//!   dialog-press <label>       the control so titled in the open menu, else in the shell's dialog or sheet shown last
+//!                              (on the Mac, one that `openarc ui` opened)
+//!   page-note-press            the button of the note at the page's corner
+//!   whats-new-press            the "See what's new" card
 //!   action <name>              an action by its name, such as `openarc::NewTab`
 //!   open-in-split <title>      Open in Split View on the tab whose title starts with this, beside the shown one
 //!   github-live-folder         Live Folders ▸ GitHub on the selected Space
@@ -28,9 +37,6 @@
 //!   type-boost-code <text>     types into the code panel's editor (`\n` for a new line), as its keys do
 //!   easel-picture <path>       writes the shown Easel's picture to a PNG at the path, as Save as Image… does
 //!   window-picture <path>      writes the window's last frame, rendered again off screen, to a PNG at the path
-//!   permission allow|block     answers the shown page's permission prompt, as its buttons do
-//!   password save|not-now|never|fill [n]
-//!                              answers the password prompt, as its buttons do (fill: its first sign-in, or the nth)
 //!   pin-extension <id>         Pin on the extension's menu
 //!   anchor <id>                where an element with a tooltip is: `x y width height scale`, in the window's
 //!                              points from its top left, and its pixels per point; the chat panel's own
@@ -80,11 +86,8 @@
 //!   file-viewer-close          closes it, as its Close button does
 //!   passwords                  Settings ▸ Passwords' rows, `host username` each, `; ` between them (`none` for none)
 //!   password-row copy|edit <n> Copy or Edit on Settings ▸ Passwords' nth row (from 0), as its button does
-//!   dialog-press <label>       the button so titled on the shell's dialog or sheet shown last (Windows, Linux), as
-//!                              its click; a sheet's menu items and choices by their titles too
 //!   clipboard                  the clipboard's text, or what a check's copy keeps instead (`OPENARC_PARITY_CLIPBOARD`)
 //!   set-check-clipboard <text> seed the private clipboard for Paste URL as New Tab on Windows and Linux
-//!   page-note-press            press the button in the current page note
 //!   nav-click back|forward|reload   run a navigation button's modified click
 //!   page-watches               Notify Me's watches, `address<TAB>condition<TAB>frequency<TAB>daily minute`, `; `
 //!                              between them (the frequency's place in the sheet's menu: hourly, every 6 hours, daily)
@@ -120,9 +123,15 @@ use super::area_capture::AreaCaptureHost as _;
 use super::boosts::BoostsHost as _;
 use std::{fmt::Write as _, path::PathBuf, time::Duration};
 
-use gpui::{Context, Window};
+use gpui::{AsyncApp, Context, Window};
+use openarc_core::agent::ui::UiControl;
 
 use super::BrowserWindow;
+use crate::{
+    agent::{Known, press_known},
+    session::SidebarRow,
+    ui::{dialogs, popup_menu::MenuPanel},
+};
 
 thread_local! {
     /// The answer to the last `page-devtools` command, once it came.
@@ -140,14 +149,18 @@ impl BrowserWindow {
         cx.spawn(async move |_, cx| {
             let mut done = 0usize;
             loop {
-                cx.background_executor().timer(Duration::from_millis(150)).await;
+                // Short: a check sends hundreds of commands and waits for each answer.
+                cx.background_executor().timer(Duration::from_millis(20)).await;
                 let Ok(text) = std::fs::read_to_string(&path) else { continue };
                 // Only whole lines: a command being written waits for its newline.
                 let complete = text.rfind('\n').map_or("", |end| &text[..end]);
                 let lines: Vec<String> = complete.lines().skip(done).map(str::to_owned).collect();
                 for line in lines {
                     done += 1;
-                    let answer = cx.update(|cx| Self::dispatch_control(line.trim(), cx));
+                    let answer = match Self::press_control(line.trim(), cx).await {
+                        Some(answer) => answer,
+                        None => cx.update(|cx| Self::dispatch_control(line.trim(), cx)),
+                    };
                     let mut out = std::fs::read_to_string(&answers).unwrap_or_default();
                     let _ = writeln!(out, "{done} {answer}");
                     let _ = std::fs::write(&answers, out);
@@ -155,6 +168,117 @@ impl BrowserWindow {
             }
         })
         .detach();
+    }
+
+    /// Presses the control a `press-…` command and its like name, in place; `None` for every other command, and for a
+    /// row the sidebar does not show now, which [`Self::control`] then acts on without a click.
+    async fn press_control(line: &str, cx: &AsyncApp) -> Option<String> {
+        let (command, argument) = line.split_once(' ').unwrap_or((line, ""));
+        let known = match cx.update(|cx| Self::known_control(command, argument, cx))? {
+            Ok(known) => known,
+            Err(error) => return Some(format!("error: {error}")),
+        };
+        let is_early = |view: &Self, cx: &gpui::App| {
+            view.permissions.open.as_ref().is_some_and(|open| !open.view.read(cx).takes_answer())
+        };
+        while command == "permission"
+            && cx.update(|cx| Self::front_window(cx).is_some_and(|front| front.read(cx).is_ok_and(|v| is_early(v, cx))))
+        {
+            cx.background_executor().timer(Duration::from_millis(20)).await;
+        }
+        match press_known(cx, &known).await {
+            Ok(true) => Some("ok".to_owned()),
+            Ok(false) if ["press-tab", "press-folder", "press-space-header"].contains(&command) => {
+                log::info!("{} is not in the sidebar: {command} acts without a click", known.name);
+                None
+            }
+            Ok(false) => Some(format!("error: {} does not show", known.name)),
+            Err(error) => Some(format!("error: {error}")),
+        }
+    }
+
+    /// The control such a command names; `None` for a command that presses nothing.
+    fn known_control(command: &str, argument: &str, cx: &mut gpui::App) -> Option<Result<Known, String>> {
+        const PRESSES: [&str; 8] = [
+            "press-tab",
+            "press-folder",
+            "press-space-header",
+            "permission",
+            "password",
+            "page-note-press",
+            "whats-new-press",
+            "dialog-press",
+        ];
+        if !PRESSES.contains(&command) {
+            return None;
+        }
+        if command == "dialog-press" {
+            return Some(Self::dialog_control(argument, cx));
+        }
+        let front = Self::front_window(cx)?;
+        let ids = front.update(cx, |view, _, _| view.control_ids(command, argument)).ok()?;
+        Some(ids.map(|ids| Known {
+            handle: front.into(),
+            name: format!("{command} {argument}").trim_end().to_owned(),
+            find: Box::new(move |controls| controls.iter().position(|control| ids.contains(&control.id))),
+        }))
+    }
+
+    /// The ids a command's control may have.
+    fn control_ids(&self, command: &str, argument: &str) -> Result<Vec<String>, String> {
+        let id = match command {
+            "press-tab" => {
+                let tabs = self.session.tabs();
+                let tab = tabs.iter().find(|tab| tab.display_title().starts_with(argument));
+                let id = tab.ok_or_else(|| format!("no tab {argument}"))?.id();
+                // A pane of a Split View is a chip of the split's row.
+                return Ok(vec![format!("browser.sidebar.tab.{id}"), format!("browser.sidebar.split-member.{id}")]);
+            }
+            "press-folder" => {
+                let folder = self.folder_titled(argument).ok_or_else(|| format!("no folder {argument}"))?.0;
+                format!("browser.sidebar.folder.{folder}")
+            }
+            "press-space-header" => format!("browser.sidebar.space-header.{}", self.session.selected_space().id),
+            "permission" if ["allow", "block"].contains(&argument) => format!("browser.site-permission.{argument}"),
+            "permission" => return Err(format!("allow or block, not {argument}")),
+            "password" => match argument.split_once(' ').unwrap_or((argument, "")) {
+                ("save" | "not-now" | "never", "") => format!("browser.password.{argument}"),
+                ("fill", "") => "browser.password.fill.0".to_owned(),
+                ("fill", index) if index.parse::<usize>().is_ok() => format!("browser.password.fill.{index}"),
+                _ => return Err(format!("save, not-now, never or fill, not {argument}")),
+            },
+            "page-note-press" => "browser.page-note.action".to_owned(),
+            _ => "browser.sidebar.whats-new".to_owned(),
+        };
+        Ok(vec![id])
+    }
+
+    /// The control titled `label` of the open menu, else of the dialog or sheet shown last: one with just that
+    /// title, else the only one whose title starts with it.
+    fn dialog_control(label: &str, cx: &mut gpui::App) -> Result<Known, String> {
+        let menu = cx.windows().into_iter().rev().find(|handle| handle.downcast::<MenuPanel>().is_some());
+        let handle = menu.or_else(|| dialogs::shown_window(cx)).ok_or("no dialog shows")?;
+        let wanted = label.to_owned();
+        Ok(Known {
+            handle,
+            name: format!("{label:?}"),
+            find: Box::new(move |controls| {
+                let acts = |control: &UiControl| UiControl::is_interactive_role(&control.role);
+                controls.iter().position(|control| acts(control) && control.name == wanted).or_else(|| {
+                    let mut starts = (0..controls.len())
+                        .filter(|index| acts(&controls[*index]) && controls[*index].name.starts_with(&wanted));
+                    starts.next().filter(|_| starts.next().is_none())
+                })
+            }),
+        })
+    }
+
+    /// The folder of the Space shown whose title starts so, and whether it is open.
+    fn folder_titled(&self, title: &str) -> Option<(String, bool)> {
+        self.session.selected_rows().pinned.into_iter().find_map(|row| match row {
+            SidebarRow::Folder { id, title: folder, expanded, .. } if folder.starts_with(title) => Some((id, expanded)),
+            _ => None,
+        })
     }
 
     fn dispatch_control(line: &str, cx: &mut gpui::App) -> String {
@@ -203,16 +327,7 @@ impl BrowserWindow {
                 "ok".to_owned()
             }
             "press-folder" => {
-                let Some((folder, expanded)) =
-                    self.session.selected_rows().pinned.into_iter().find_map(|row| match row {
-                        crate::session::SidebarRow::Folder { id, title, expanded, .. }
-                            if title.starts_with(argument) =>
-                        {
-                            Some((id, expanded))
-                        }
-                        _ => None,
-                    })
-                else {
+                let Some((folder, expanded)) = self.folder_titled(argument) else {
                     return format!("error: no folder {argument}");
                 };
                 self.toggle_folder(&folder, expanded, cx);
@@ -268,33 +383,6 @@ impl BrowserWindow {
                 } else {
                     "error: no popup or side panel".to_owned()
                 }
-            }
-            "permission" => {
-                let answer = match argument {
-                    "allow" => Some(true),
-                    "block" => Some(false),
-                    _ => return format!("error: allow or block, not {argument}"),
-                };
-                let Some(open) = &self.permissions.open else { return "error: no permission prompt".to_owned() };
-                open.view.update(cx, |prompt, cx| prompt.answer(answer, cx));
-                "ok".to_owned()
-            }
-            "password" => {
-                use crate::ui::password_prompt::PasswordChoice;
-                let choice = match argument {
-                    "save" => PasswordChoice::Save,
-                    "not-now" => PasswordChoice::NotNow,
-                    "never" => PasswordChoice::Never,
-                    "fill" => PasswordChoice::Fill(0),
-                    fill if fill.starts_with("fill ") => match fill["fill ".len()..].trim().parse() {
-                        Ok(index) => PasswordChoice::Fill(index),
-                        Err(_) => return format!("error: no sign-in {fill}"),
-                    },
-                    _ => return format!("error: save, not-now, never or fill, not {argument}"),
-                };
-                let Some(open) = &self.password_prompt else { return "error: no password prompt".to_owned() };
-                open.view.clone().update(cx, |_, cx| cx.emit(choice));
-                "ok".to_owned()
             }
             "pin-extension" => {
                 crate::extensions::set_pinned(argument, true);
@@ -490,32 +578,12 @@ impl BrowserWindow {
                     _ => format!("error: no row {index:?} to {action} among {}", rows.len()),
                 }
             }
-            "dialog-press" => {
-                if crate::ui::dialogs::shown_title().is_none() {
-                    return "error: no dialog shows".to_owned();
-                }
-                let label = argument.to_owned();
-                cx.defer(move |cx| {
-                    if !crate::ui::dialogs::press_shown(&label, cx) {
-                        log::warn!("the dialog shown has no button {label:?}");
-                    }
-                });
-                "ok".to_owned()
-            }
             "clipboard" => crate::ui::settings::clipboard_text(cx).unwrap_or_default(),
             "set-check-clipboard" => {
                 if crate::ui::settings::passwords::set_check_clipboard(argument) {
                     "ok".to_owned()
                 } else {
                     "error: private clipboard disabled".to_owned()
-                }
-            }
-            // `page-note-press` presses the button of the note at the page's corner.
-            "page-note-press" => {
-                if self.press_page_note(window, cx) {
-                    "ok".to_owned()
-                } else {
-                    "error: no note with a button".to_owned()
                 }
             }
             // `nav-click back|forward|reload`: a click with Command (Control off the Mac) on the header's button.
@@ -644,15 +712,6 @@ impl BrowserWindow {
                 crate::ui::whats_new::hint().unwrap_or_else(|| "none".to_owned())
             }
             // The card's click: the release notes' address it opened.
-            "whats-new-press" => match crate::ui::whats_new::hint() {
-                Some(version) => {
-                    let url = crate::ui::whats_new::release_notes_url(Some(version));
-                    self.open_in_new_tab(&url, window, cx);
-                    crate::ui::whats_new::dismiss(cx);
-                    url
-                }
-                None => "error: no card".to_owned(),
-            },
             "update-action" => {
                 crate::ui::updates::perform_toast_action(cx);
                 "ok".to_owned()

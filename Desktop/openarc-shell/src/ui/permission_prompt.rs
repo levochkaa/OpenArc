@@ -418,9 +418,13 @@ impl PermissionPrompt {
         format!("{}: {}", self.title, self.kinds.join(", "))
     }
 
-    /// Answers as the prompt's button does, once its input delay is over.
-    pub fn answer(&mut self, answer: Option<bool>, cx: &mut Context<Self>) {
-        if self.shown_at.elapsed() < INPUT_DELAY {
+    /// Whether it has shown long enough to be read before a press answers it.
+    pub fn takes_answer(&self) -> bool {
+        self.shown_at.elapsed() >= INPUT_DELAY
+    }
+
+    fn answer(&mut self, answer: Option<bool>, cx: &mut Context<Self>) {
+        if !self.takes_answer() {
             return;
         }
         cx.emit(PermissionAnswer(answer));

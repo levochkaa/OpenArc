@@ -116,7 +116,10 @@ pointer and keyboard: the sidebar's button, Ctrl+S from a page, the toolbar's ad
 opened and closed by its button, hover and its leave to the page, Copy URL, Back and Forward, the Split View menu, a
 drag of the toolbar's empty place, a tab's row, New Tab and a suggestion's row of the command bar, Reload, a tab's
 close button under the pointer, Settings' close button and the address row's menu. Run them on every desktop before
-a build goes out; a step pressed through the control file says nothing about what a pointer reaches.
+a build goes out. The control file's presses (`press-tab`, `press-folder`, `press-space-header`, `permission`,
+`password`, `dialog-press`, `page-note-press`, `whats-new-press`) click their control with the window's own mouse
+events, as `openarc ui click` does: a control that is covered or deaf fails its step. They say nothing about what the
+system does with a pointer (focus, the title bar, a page's own window over the interface); that is these steps' part.
 
 Judge how a pop-up looks (the command bar, a tooltip, a menu) from a capture of the screen
 (`windows_check.ps1 screen-shot`). `shot` and `capture` draw each window by itself: they show neither the system's
