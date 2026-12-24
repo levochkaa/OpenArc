@@ -38,8 +38,6 @@ CONFIG = {
         "uncompressNativeLibraries": {"enabled": True, "alignment": "PAGE_ALIGNMENT_16K"},
         "uncompressDexFiles": {"enabled": True},
     },
-    # Chromium maps these from the APK.
-    "compression": {"uncompressedGlob": ["assets/**.pak", "assets/**.dat", "assets/**.bin"]},
 }
 
 
@@ -82,6 +80,13 @@ def for_play(manifest: bytes) -> bytes:
     return manifest[:value] + manifest[value:end].replace(b"site", b"play") + manifest[end:]
 
 
+def stored_assets(apk: pathlib.Path) -> list[str]:
+    """Chromium maps these from the APK. By name, as the build ends some of them with its own number."""
+    with zipfile.ZipFile(apk) as original:
+        return [entry.filename for entry in original.infolist()
+                if entry.filename.startswith("assets/") and entry.compress_type == zipfile.ZIP_STORED]
+
+
 def base_module(apk: pathlib.Path, converted: pathlib.Path, module: pathlib.Path) -> None:
     """The bundle's folders, from an APK whose resources are in the proto form."""
     with zipfile.ZipFile(converted) as proto, zipfile.ZipFile(apk) as original:
@@ -112,7 +117,8 @@ def main() -> None:
         work = pathlib.Path(folder)
         subprocess.run([tools / "aapt2", "convert", "--output-format", "proto", "-o", work / "proto.apk", apk], check=True)
         base_module(apk, work / "proto.apk", work / "base.zip")
-        (work / "config.json").write_text(json.dumps(CONFIG))
+        config = CONFIG | {"compression": {"uncompressedGlob": stored_assets(apk)}}
+        (work / "config.json").write_text(json.dumps(config))
         command = [bin_folder + "java", "-jar", jar, "build-bundle", f"--modules={work / 'base.zip'}",
                    f"--config={work / 'config.json'}", f"--output={work / 'app.aab'}"]
         mapping = pathlib.Path(str(apk) + ".mapping")
