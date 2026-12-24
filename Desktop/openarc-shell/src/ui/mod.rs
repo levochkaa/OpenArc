@@ -5,6 +5,7 @@ pub mod about;
 pub mod app_menu;
 pub mod assets;
 pub mod boost_editor;
+pub(crate) mod caption;
 pub mod chat;
 pub mod chrome_button;
 pub mod code_editor;

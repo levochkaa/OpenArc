@@ -1,7 +1,7 @@
-//! Ungrabbed Wayland popovers leave keyboard focus and outside presses on the
-//! parent. Route them only while that parent's own transient panel is open.
+//! Popovers that go when the person turns elsewhere. Ungrabbed Wayland popovers leave keyboard focus and outside
+//! presses on the parent. Route them only while that parent's own transient panel is open.
 use gpui::{AnyWindowHandle, App, Context, Global, Subscription, Window, WindowId};
-use std::collections::HashMap;
+use std::{cell::Cell, collections::HashMap, rc::Rc, time::Duration};
 
 struct Panel {
     popup: AnyWindowHandle,
@@ -109,6 +109,78 @@ pub(super) fn opened<T: 'static>(
     if let Some(previous) = previous {
         cx.defer(move |cx| (previous.dismiss)(false, cx));
     }
+}
+
+/// Runs `close` once `popup` has lost the keyboard, as a click elsewhere takes it from a popover. A menu the popover
+/// shows takes the keyboard too (Windows, Linux on X11): the popover stays under it and has the keyboard back when the
+/// menu ends in a choice or with Escape, unless the choice closed it (`is_open`). One that never had the keyboard (an
+/// app in the background cannot take the front) stays until it is used or dismissed.
+pub(super) fn close_when_left<V: 'static>(
+    popup: &mut Window,
+    cx: &mut Context<V>,
+    is_open: impl Fn(&mut App) -> bool + 'static,
+    close: impl Fn(&mut App) + 'static,
+) {
+    let was_active = Cell::new(false);
+    let watch = Rc::new((is_open, close));
+    cx.observe_window_activation(popup, move |_, popup, cx| {
+        if popup.is_window_active() {
+            was_active.set(true);
+            return;
+        }
+        if !was_active.get() {
+            return;
+        }
+        if !menu_shown() {
+            // Not while this view is updating: closing the popover may look at it.
+            let watch = watch.clone();
+            cx.defer(move |cx| (watch.1)(cx));
+            return;
+        }
+        let (watch, handle) = (watch.clone(), popup.window_handle());
+        cx.spawn(async move |_, cx| {
+            while menu_shown() {
+                cx.background_executor().timer(Duration::from_millis(30)).await;
+            }
+            // The menu's windows go and its choice runs first.
+            cx.background_executor().timer(Duration::from_millis(80)).await;
+            let left = menu_left();
+            cx.update(|cx| {
+                let active = handle.update(cx, |_, popup, _| popup.is_window_active());
+                if active.unwrap_or(true) || !(watch.0)(cx) {
+                    return;
+                }
+                if left || cx.active_window().is_none() {
+                    (watch.1)(cx);
+                } else {
+                    handle.update(cx, |_, popup, _| popup.activate_window()).ok();
+                }
+            });
+        })
+        .detach();
+    })
+    .detach();
+}
+
+#[cfg(not(target_os = "macos"))]
+fn menu_shown() -> bool {
+    super::popup_menu::shown().is_some()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn menu_left() -> bool {
+    super::popup_menu::just_left()
+}
+
+/// The Mac's menus leave the keyboard with the window that shows them.
+#[cfg(target_os = "macos")]
+fn menu_shown() -> bool {
+    false
+}
+
+#[cfg(target_os = "macos")]
+fn menu_left() -> bool {
+    false
 }
 
 #[test]

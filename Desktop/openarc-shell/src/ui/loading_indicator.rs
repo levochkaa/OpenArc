@@ -94,7 +94,13 @@ impl LoadingIndicator {
     }
 
     /// The bar centered at `center_x`, or nothing while no page loads.
-    pub fn render(&mut self, center_x: gpui::Pixels, color: Rgba, window: &mut Window) -> Option<AnyElement> {
+    pub fn render(
+        &mut self,
+        center_x: gpui::Pixels,
+        top: gpui::Pixels,
+        color: Rgba,
+        window: &mut Window,
+    ) -> Option<AnyElement> {
         let now = Instant::now();
         if let Phase::Waiting(since) = self.phase
             && now.saturating_duration_since(since).as_secs_f64() >= PULSE * WAITING_PULSES
@@ -118,7 +124,7 @@ impl LoadingIndicator {
         let mut pill = div()
             .absolute()
             .left(center_x - px(width / 2.))
-            .top(px(TOP))
+            .top(top)
             .w(px(width))
             .h(px(HEIGHT))
             .rounded(px(HEIGHT / 2.))

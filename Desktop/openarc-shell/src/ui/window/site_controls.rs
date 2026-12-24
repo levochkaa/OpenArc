@@ -987,8 +987,13 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
             ..gpui::WindowOptions::default()
         };
         let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
+        // Owned by the window, it stays over it when one of its own menus brings that window forward.
+        #[cfg(target_os = "windows")]
+        let owner = crate::platform::native_window(window);
         let host = cx.entity().downgrade();
         let opened = cx.open_window_sync(options, move |popup, cx| {
+            #[cfg(target_os = "windows")]
+            crate::platform::own_popup(popup, owner, origin.x, origin.y + px(ARROW - arrow()));
             // Named, though it draws no title bar: a check captures the popover's window by it.
             #[cfg(not(target_os = "macos"))]
             popup.set_window_title(ts("browser.site_control_center.action"));
@@ -1015,14 +1020,15 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
                     })
                     .detach();
             });
+            // Windows and Linux: its window loses the keys to a click in the browser's, which may be the press of its
+            // own button.
+            let open = host.clone();
             view.update(cx, |_, cx| {
-                let was_active = std::cell::Cell::new(false);
-                cx.observe_window_activation(popup, move |_, popup, cx| {
-                    if popup.is_window_active() {
-                        was_active.set(true);
-                    } else if was_active.get() {
-                        // Windows and Linux: the popover's window lost the keys, as to a click in its window, which
-                        // may be the press of its own button.
+                crate::ui::transient::close_when_left(
+                    popup,
+                    cx,
+                    move |cx| open.update(cx, |this, _| this.site_controls_state().is_open()).unwrap_or(false),
+                    move |cx| {
                         host.update(cx, |this, cx| {
                             if this.site_controls_state().is_open() {
                                 this.site_controls_state().dismissed_outside.note();
@@ -1030,9 +1036,8 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
                             this.close_site_panel(cx)
                         })
                         .ok();
-                    }
-                })
-                .detach();
+                    },
+                );
             });
             view
         });
@@ -1687,7 +1692,9 @@ impl SiteControlsHost for BrowserWindow {
         // (`header.rs`).
         let chat_slot = if self.shows_chat_button(cx) { 28. } else { 0. };
         let button_center = row_right - px(5. + 14. + chat_slot);
-        let row_top = theme::SIDEBAR_OUTER_PADDING + theme::CHROME_BUTTON_SIZE + theme::SIDEBAR_SECTION_SPACING;
+        let sidebar_top = if self.sidebar_visible { self.sidebar_top() } else { self.strip_height() };
+        let row_top =
+            sidebar_top + theme::SIDEBAR_OUTER_PADDING + theme::CHROME_BUTTON_SIZE + theme::SIDEBAR_SECTION_SPACING;
         let left = (button_center - px(WIDTH / 2.)).max(px(5.)).min(viewport.width - px(WIDTH + 5.));
         let top = (row_top + px(TIP_BELOW_ROW)).min(viewport.height - px(height + ARROW + 5.)).max(px(0.));
         (point(left, top), f32::from(button_center - left))

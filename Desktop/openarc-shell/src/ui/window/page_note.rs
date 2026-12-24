@@ -483,7 +483,7 @@ impl BrowserWindow {
                 .child(text)
         };
         let (top, right) = note_corner(
-            self.content_edge(),
+            self.content_top(),
             self.bars.developer.then(|| self.page_top()),
             window.viewport_size().width - content_left - content_width,
         );

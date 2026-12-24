@@ -41,6 +41,11 @@ fn mac_glyphs(key: &str, flags: u32) -> String {
     text
 }
 
+/// One that is the platform's already.
+pub fn from_own_flags(key: &str, flags: u32) -> String {
+    if cfg!(target_os = "macos") { mac_glyphs(key, flags) } else { named(key, flags).join("+") }
+}
+
 /// A shortcut written with the Mac's glyphs ("⇧⌘O", "⌘↩", "⇧⌘" for modifiers alone) as the platform writes it.
 pub fn from_mac(text: &str) -> String {
     if cfg!(target_os = "macos") { text.to_owned() } else { names_of_mac(text).join("+") }

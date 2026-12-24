@@ -217,6 +217,16 @@ pub(crate) fn menu_shortcut(command: &str) -> Option<(String, u32)> {
     Some((shortcut.key_equivalent, flags))
 }
 
+/// The symbol the command bar shows a command with.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+pub(crate) fn command_symbol(command: &str) -> Option<&'static str> {
+    super::shortcut_catalog::COMMAND_BAR
+        .iter()
+        .find(|(id, ..)| *id == command)
+        .map(|(.., symbol)| *symbol)
+        .filter(|symbol| !symbol.is_empty())
+}
+
 /// Each listed Space's id with its Go to Space shortcut as resolved (no key: none).
 pub(crate) fn space_shortcuts() -> Vec<(String, CoreShortcut)> {
     if let Some(cached) = SPACE_SHORTCUTS.with_borrow(Clone::clone) {

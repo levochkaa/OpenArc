@@ -505,6 +505,8 @@ impl BrowserWindow {
                         this.show_bookmark_menu(None, None, None, event.position, window, cx);
                     }),
                 )
+                // Windows would open its own menu for the window here.
+                .on_mouse_up(gpui::MouseButton::Right, |_, _, cx| cx.stop_propagation())
                 .on_drag_move(cx.listener(move |this, event: &gpui::DragMoveEvent<DraggedBookmark>, _, cx| {
                     let position = event.event.position;
                     if !bar_bounds.contains(&position) {

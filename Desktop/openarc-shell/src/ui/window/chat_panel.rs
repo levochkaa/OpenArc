@@ -242,7 +242,7 @@ impl BrowserWindow {
             .id("browser.chat-panel.reveal")
             .absolute()
             .left(if on_right { window_width - width } else { px(0.) })
-            .top(px(0.))
+            .top(self.strip_height())
             .bottom(px(0.))
             .w(width)
             .child(crate::ui::tooltip::anchor(&self.tooltips.anchors, "browser.chat-panel.reveal".into()))
@@ -512,8 +512,10 @@ impl BrowserWindow {
         // The border fades in with the panel.
         let border = floating
             .then_some(gpui::Rgba { a: chrome.sidebar_overlay_border.a * opacity, ..chrome.sidebar_overlay_border });
-        let height = (window_height - inset * 2.).max(px(0.));
-        let frame = gpui::Bounds::new(gpui::point(frame_left, inset), gpui::size(width, height));
+        // Under the window's own strip the docked panel's content starts level with the page, a floating one's frame.
+        let top = if self.has_strip() { self.strip_height() - vertical_padding * (1. - overlay) } else { inset };
+        let height = (window_height - top - inset).max(px(0.));
+        let frame = gpui::Bounds::new(gpui::point(frame_left, top), gpui::size(width, height));
         let layers = (overlay > 0.).then(|| self.floating_panel(theme, true, frame, radius, border, window, cx));
         let (backdrop, over) = match layers {
             Some(layers) => (Some(div().absolute().inset_0().opacity(opacity).child(layers.under)), layers.over),
@@ -537,7 +539,7 @@ impl BrowserWindow {
             .aria_value(self.chat_panel.width.round().to_string())
             .absolute()
             .left(handle_left)
-            .top(inset)
+            .top(top)
             .w(px(GAP))
             .h(height)
             // Over the floating panel its press is the handle's alone: the panel under it would pin itself.
@@ -581,7 +583,7 @@ impl BrowserWindow {
                         .id("browser.chat-panel.frame")
                         .absolute()
                         .left(frame_left)
-                        .top(inset)
+                        .top(top)
                         .w(width)
                         .h(height)
                         .overflow_hidden()

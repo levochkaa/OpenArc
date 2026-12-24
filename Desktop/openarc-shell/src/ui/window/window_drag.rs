@@ -4,7 +4,9 @@
 //! this module behind their other children. A press there, where nothing else takes the mouse, moves the window as
 //! the pointer moves; on the sidebar's header and the window's margins a double click does what System Settings asks
 //! of a title bar (`dragOrActOnBarClick`). The page's top strip moves it too, watched in the window's events since the
-//! page takes its own presses. Elsewhere the system's title bar moves the window, and the layers do nothing.
+//! page takes its own presses. On Linux the layers work where the window draws its own title strip
+//! (`title_strip.rs`). Windows moves the window from its `WindowControlArea::Drag` areas itself, and elsewhere the
+//! system's title bar does; the layers do nothing there.
 
 use std::{
     cell::{Cell, RefCell},
@@ -18,7 +20,7 @@ use gpui::{
 
 /// What a press on a window drag layer does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum BarPress {
+pub(crate) enum BarPress {
     /// It moves the window as the pointer moves.
     Drag,
     /// That, and a double click zooms or minimizes the window as System Settings asks.
@@ -29,14 +31,17 @@ pub(super) enum BarPress {
 }
 
 /// A layer filling its parent, to go before the parent's other children so they lie over it.
-pub(super) fn area(press: BarPress) -> impl IntoElement {
+pub(crate) fn area(press: BarPress) -> impl IntoElement {
     area_except(press, None)
 }
 
 /// The same, leaving out `except` (in the window's coordinates): the page's frame inside the window's margins.
 pub(super) fn area_except(press: BarPress, except: Option<Bounds<Pixels>>) -> impl IntoElement {
     canvas(
-        |bounds, window, _| cfg!(target_os = "macos").then(|| window.insert_hitbox(bounds, HitboxBehavior::Normal)),
+        |bounds, window, _| {
+            let moves = cfg!(target_os = "macos") || cfg!(target_os = "linux") && crate::ui::caption::drawn(window);
+            moves.then(|| window.insert_hitbox(bounds, HitboxBehavior::Normal))
+        },
         move |_, hitbox, window, _| {
             let Some(hitbox) = hitbox else { return };
             window.on_mouse_event(move |event: &MouseDownEvent, phase, window, _| {

@@ -63,6 +63,7 @@ impl DeveloperReload {
             let mut item = MenuItem::new(t(label), true);
             item.checked = action == self;
             item.shortcut = command.and_then(&shortcut);
+            item.own_shortcut = true;
             (item, Some(action))
         };
         [
@@ -237,30 +238,14 @@ impl BrowserWindow {
         )
     }
 
-    pub(super) fn render_header(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let tab = self.session.shown_tab();
-        let can_go_back = tab.is_some_and(|tab| tab.can_go_back);
-        let can_go_forward = tab.is_some_and(|tab| tab.can_go_forward);
-        let has_tab = tab.is_some();
-        let shows_stop = self.shows_stop();
-        let style = ButtonStyle { symbol_weight: Weight::Semibold, ..ButtonStyle::sidebar_navigation(theme) };
-        let step = theme::SIDEBAR_CHROME_BUTTON_SIZE + theme::SIDEBAR_CHROME_BUTTON_SPACING;
-        let controls = window_controls::window_controls(window, cx);
-        let controls_width = if controls.is_some() { window_controls::width() } else { px(0.) };
-        let toggle_x = if controls.is_some() {
-            theme::SIDEBAR_WINDOW_CONTROLS_LEADING + controls_width + theme::SIDEBAR_WINDOW_CONTROLS_TOGGLE_GAP
-        } else {
-            px(0.)
-        };
-        let button_y = theme::SIDEBAR_HEADER_BUTTON_Y;
-        let nav_edge = -theme::SIDEBAR_HEADER_TRAILING_OVERHANG;
-        let developer = tab.is_some_and(|tab| super::site_controls::developer_mode_on(tab.url()) == Some(true));
-        let reload_right = nav_edge + if developer { RELOAD_MENU_WIDTH } else { px(0.) };
-        // A sidebar on the right mirrors the row, as AppKit's header does: the window controls and the toggle at
-        // the right edge, Back, Forward and Reload at the left.
-        let mirrored = self.sidebar_on_right;
-        let toolbar = self.shows_site_toolbar();
-
+    /// The button that shows and hides the sidebar, without its place.
+    pub(super) fn sidebar_toggle(
+        &self,
+        style: ButtonStyle,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
         let toggle_tip = self.button_tooltip(
             "browser.sidebar.toggle",
             TooltipContent {
@@ -273,9 +258,9 @@ impl BrowserWindow {
             },
             cx,
         );
-        let toggle = chrome_button_hovered(
+        chrome_button_hovered(
             "browser.sidebar.toggle",
-            if mirrored { "sidebar.right" } else { "sidebar.left" },
+            if self.sidebar_on_right { "sidebar.right" } else { "sidebar.left" },
             style,
             PressEffect::Compress,
             true,
@@ -292,12 +277,48 @@ impl BrowserWindow {
         } else {
             "browser.sidebar.show"
         }))
-        .absolute()
-        .map(|button| if mirrored { button.right(toggle_x) } else { button.left(toggle_x) })
-        .top(button_y)
         // Keep the current pane or field focused when the press bubbles up to the window.
         .on_mouse_down(gpui::MouseButton::Left, |_, window, _| window.prevent_default())
-        .on_click(cx.listener(|this, _, window, cx| this.toggle_sidebar(&ToggleSidebar, window, cx)));
+        .on_click(cx.listener(|this, _, window, cx| this.toggle_sidebar(&ToggleSidebar, window, cx)))
+    }
+
+    pub(super) fn render_header(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let tab = self.session.shown_tab();
+        let can_go_back = tab.is_some_and(|tab| tab.can_go_back);
+        let can_go_forward = tab.is_some_and(|tab| tab.can_go_forward);
+        let has_tab = tab.is_some();
+        let shows_stop = self.shows_stop();
+        let style = ButtonStyle { symbol_weight: Weight::Semibold, ..ButtonStyle::sidebar_navigation(theme) };
+        let step = theme::SIDEBAR_CHROME_BUTTON_SIZE + theme::SIDEBAR_CHROME_BUTTON_SPACING;
+        let controls = window_controls::window_controls(window, cx);
+        let controls_width = if controls.is_some() { window_controls::width() } else { px(0.) };
+        let toggle_x = if controls.is_some() {
+            theme::SIDEBAR_WINDOW_CONTROLS_LEADING + controls_width + theme::SIDEBAR_WINDOW_CONTROLS_TOGGLE_GAP
+        } else {
+            px(0.)
+        };
+        // In the window's own strip the buttons stand in one line with the strip's.
+        let in_strip = self.header_in_strip();
+        let button_y = if in_strip {
+            (self.strip_height() - theme::SIDEBAR_CHROME_BUTTON_SIZE) / 2. - theme::SIDEBAR_OUTER_PADDING
+        } else {
+            theme::SIDEBAR_HEADER_BUTTON_Y
+        };
+        let nav_edge = -theme::SIDEBAR_HEADER_TRAILING_OVERHANG;
+        let developer = tab.is_some_and(|tab| super::site_controls::developer_mode_on(tab.url()) == Some(true));
+        let reload_right = nav_edge + if developer { RELOAD_MENU_WIDTH } else { px(0.) };
+        // A sidebar on the right mirrors the row, as AppKit's header does: the window controls and the toggle at
+        // the right edge, Back, Forward and Reload at the left.
+        let mirrored = self.sidebar_on_right;
+        let toolbar = self.shows_site_toolbar();
+
+        // The strip has the toggle, but for a docked sidebar on the right.
+        let toggle = (!self.toggle_in_strip()).then(|| {
+            self.sidebar_toggle(style, theme, window, cx)
+                .absolute()
+                .map(|button| if mirrored { button.right(toggle_x) } else { button.left(toggle_x) })
+                .top(button_y)
+        });
         let back_tip = self.button_tooltip(
             "browser.site.back",
             TooltipContent {
@@ -447,7 +468,14 @@ impl BrowserWindow {
             .w_full()
             .h(theme::CHROME_BUTTON_SIZE)
             .flex_none()
-            .window_control_area(WindowControlArea::Drag)
+            .child(
+                // Over the strip's whole height, the sidebar's padding included.
+                div()
+                    .absolute()
+                    .map(|area| if in_strip { area.inset(-theme::SIDEBAR_OUTER_PADDING) } else { area.inset_0() })
+                    .bottom(if in_strip { px(-4.) } else { px(0.) })
+                    .when(self.has_strip(), |area| area.window_control_area(WindowControlArea::Drag)),
+            )
             .child(window_drag::area(BarPress::DragOrDoubleClick))
             .when_some(controls, |row, controls| {
                 row.child(
@@ -467,7 +495,7 @@ impl BrowserWindow {
                         .child(controls),
                 )
             })
-            .child(toggle)
+            .children(toggle)
             // With the site toolbar the navigation buttons and the address row are the toolbar's; an interface theme
             // may hide the buttons.
             .when(navigation, |row| row.child(back).child(forward).child(reload).children(options));

@@ -290,6 +290,27 @@ Windows and Linux in the scenario and on the Mac's GPUI copy with `script/gpui_s
 | `script/gpui_shell/windows_check.py` | `checks.py` on the Windows laptop, through `windows_check.ps1`, with pages served from the Linux build host over the shared loopback. |
 | `script/gpui_shell/windows_check.ps1` | Runs on the Windows machine: starts the shell in the signed-in user's session, captures its windows (only its own), sends it clicks and keys there, lists its windows and processes, takes a check's sign-ins out of the credential store, and captures a window as PrintWindow draws it (`shot`) or as the screen shows it (`screen-shot`), from an SSH session. |
 
+## The window's title strip
+
+On Windows, and on Linux where the compositor gives a window no title bar, the browser window draws its own
+(`ui/window/title_strip.rs`, `ui/caption.rs`; `caption::drawn` says whether). Full screen has none. Small windows,
+installed sites and the other windows keep the system's.
+
+- The strip is 40 pt high and the page starts right under it. At its left are the app's button and the sidebar toggle,
+  then the sidebar's Back, Forward and Reload in the same line, then the page's title. Minimize, Maximize and Close
+  fill the strip's height at the right, 46 pt wide each.
+- The OpenArc toolbar takes the title's place in the strip. The toolbar in the page's color stays joined to the page,
+  under the strip. The bookmarks bar is under both.
+- With the sidebar on the right its header starts under Minimize, Maximize and Close. Hidden, or with a toolbar, its
+  toggle is in the strip, left of them.
+- The buttons are the system's to hit test (`WindowControlArea`), so Windows shows its own tooltips, and its snap layouts over Maximize. The
+  strip and the free part of a toolbar move the window; a double click maximizes it and a right click opens the
+  system's window menu.
+- The app's button opens a menu with what the Mac has in its menu bar (`app_menu::window_menu_items`): everyday
+  commands first, the other menus as submenus, the app's own commands last. Commands a page or a field does by its own
+  keys (Copy, Paste) and those only the Mac has are left out.
+- On Linux the strip's window also resizes by its edges.
+
 ## Symbols and pictures
 
 On the Mac the shell asks AppKit for SF Symbols and images drawn at runtime (`ui/symbols.rs`, `openarc_native::settings`). SF Symbols' license keeps them on Apple's systems, so on
@@ -309,7 +330,7 @@ Windows and Linux:
 - **App icons** (Settings ▸ Icon, Accounts, About) are the app's own artwork, exported once from the Mac app's assets
   into `Desktop/openarc-shell/assets/app-icons`. On Windows the icon chosen in Settings ▸ Icon shows in three
   places, each of which takes it from somewhere else (`openarc-native/src/app_icon_windows.rs`):
-  - a window's title bar, Alt+Tab and its thumbnail's title show the window's own icon: `set_window_icons` makes a
+  - the title bar of a window that keeps the system's, Alt+Tab and its thumbnail's title show the window's own icon: `set_window_icons` makes a
     big and a small icon from the picture, sends `WM_SETICON` to every titled top-level window of the process and
     sets their class's icons, which a window opened later starts with; at launch the first browser window puts a
     chosen icon on (`ui::install`);
@@ -732,7 +753,7 @@ sidebar lands where the core's drop plan puts it; the sidebar's edge drags acros
 renderers run from `OpenArc Framework.framework`; the command bar shows over its page; ⌘Q closes the pages and every
 process exits.
 
-Checked live on Windows 11 (the laptop, 150% scale): the window opens with the system title bar; the page sits in its
+Checked live on Windows 11 (the laptop, 150% scale): the window opens; the page sits in its
 slot at device pixels; text typed into the command bar resolves through the core; Return opens the page in a new tab;
 titles reach the sidebar; clicking New Tab opens the command bar as an owned pop-up over the page and it grows with
 its suggestions; with a page focused, Ctrl+T opens the command bar and Ctrl+W closes the tab, the next page taking

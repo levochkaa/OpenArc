@@ -69,6 +69,9 @@ pub(super) struct WindowRole {
     pub(super) blank: bool,
     /// Full screen with the sidebar away: the page fills the screen, as AppKit's `pageFillsScreen`.
     pub(super) fills_screen: bool,
+    /// The window draws its own title strip in this frame (`title_strip.rs`), and that strip's menu is open.
+    pub(super) strip: bool,
+    pub(super) menu_open: bool,
     /// Set only once the download and unsaved changes prompts have allowed closure.
     closing: bool,
     download_close: private_close::DownloadClose,
@@ -759,10 +762,11 @@ pub(crate) fn open_web_app(
 fn window_options(bounds: WindowBounds) -> WindowOptions {
     WindowOptions {
         window_bounds: Some(bounds),
-        // macOS draws its window controls over the sidebar; elsewhere the system's title bar stays.
+        // macOS draws its window controls over the sidebar, Windows in the shell's own strip (`title_strip.rs`). On
+        // Linux the system's title bar stays where it draws one.
         titlebar: Some(TitlebarOptions {
             title: Some("OpenArc".into()),
-            appears_transparent: cfg!(target_os = "macos"),
+            appears_transparent: cfg!(any(target_os = "macos", target_os = "windows")),
             traffic_light_position: Some(point(px(16.), px(16.))),
         }),
         // The window keeps its title bar strip's presses, so the bars' items drag; the places that move the window
@@ -1055,10 +1059,10 @@ pub(crate) fn system_centered(
     centered_in(client_area(visible), size)
 }
 
-// Windows positions the client rect. Its system caption and visible border sit outside it.
+// Windows positions the client rect. A browser window's caption is inside it, its visible border outside.
 pub(super) fn client_area(visible: Bounds<Pixels>) -> Bounds<Pixels> {
     #[cfg(windows)]
-    return work_area_for_caption(visible, px(openarc_native::caption_inset()));
+    return work_area_for_caption(visible, px(0.));
     #[cfg(not(windows))]
     visible
 }

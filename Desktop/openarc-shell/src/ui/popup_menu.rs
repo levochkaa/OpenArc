@@ -22,7 +22,7 @@ use gpui::{
 };
 use openarc_native::MenuItem;
 
-use super::theme;
+use super::{symbols::Weight, theme};
 
 /// One row of a menu, with the items nested under it (its submenu).
 #[derive(Clone)]
@@ -195,9 +195,20 @@ impl Style {
 }
 
 /// A menu item's shortcut as the platform writes it ("Ctrl+Shift+C").
-fn shortcut_label((key, flags): &(String, u32)) -> String {
-    super::shortcut_text::from_flags(key, *flags)
+fn shortcut_label(item: &MenuItem) -> Option<String> {
+    let (key, flags) = item.shortcut.as_ref()?;
+    let write = if item.own_shortcut { super::shortcut_text::from_own_flags } else { super::shortcut_text::from_flags };
+    Some(write(key, *flags)).filter(|label| !label.is_empty())
 }
+
+/// Between the card's edge and the titles: room for the checkmarks and the pictures where a row has one.
+fn title_inset(entries: &[Entry], style: &Style) -> f32 {
+    let marked = |entry: &Entry| entry.item.checked || entry.item.symbol.is_some();
+    if entries.iter().any(marked) { style.check_column } else { style.text_inset }
+}
+
+/// How large a row's picture is.
+const SYMBOL_SIZE: f32 = 15.;
 
 fn text_width(text: &str, font_size: f32, weight: FontWeight, window: &mut Window) -> f32 {
     let text: SharedString = text.to_owned().into();
@@ -266,6 +277,12 @@ const CLOSING_CLICK: Duration = Duration::from_millis(600);
 /// clears it.
 fn closed_by_this_click(place: MenuPlace) -> bool {
     LEFT.take().is_some_and(|(left, at)| left == place && at.elapsed() < CLOSING_CLICK)
+}
+
+/// Whether a click elsewhere, or another app, closed the latest menu just now, rather than a choice or Escape.
+#[cfg(not(target_os = "macos"))]
+pub(super) fn just_left() -> bool {
+    LEFT.get().is_some_and(|(_, at)| at.elapsed() < CLOSING_CLICK)
 }
 
 struct MenuRoot {
@@ -480,7 +497,10 @@ impl MenuPanel {
             }
             "left" => self.back_to_parent(cx),
             "escape" => {
-                if self.parent.is_some() {
+                if self.child.is_some() {
+                    // Opened by the pointer: the keyboard is still here.
+                    self.close_child(cx);
+                } else if self.parent.is_some() {
                     self.back_to_parent(cx);
                 } else {
                     self.root.finish(None, cx);
@@ -546,8 +566,7 @@ impl MenuPanel {
 impl Render for MenuPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let style = self.style;
-        let has_check = self.entries.iter().any(|entry| entry.item.checked);
-        let leading = if has_check { style.check_column } else { style.text_inset };
+        let leading = title_inset(&self.entries, &style);
         let rows = (0..self.entries.len()).filter_map(|position| self.shown(position).map(|entry| (position, entry)));
         let rows = rows.map(|(position, entry)| {
             let height = px(style.height_of(entry));
@@ -579,11 +598,11 @@ impl Render for MenuPanel {
             let trailing = if !entry.children.is_empty() {
                 Some(div().text_size(px(style.font_size)).text_color(color).child("›").into_any_element())
             } else {
-                entry.item.shortcut.as_ref().map(|shortcut| {
+                shortcut_label(&entry.item).map(|shortcut| {
                     div()
                         .text_size(px(style.shortcut_size))
                         .text_color(if enabled { style.secondary } else { style.disabled })
-                        .child(shortcut_label(shortcut))
+                        .child(shortcut)
                         .into_any_element()
                 })
             };
@@ -613,7 +632,22 @@ impl Render for MenuPanel {
                                 .justify_center()
                                 .text_size(px(style.font_size))
                                 .text_color(color)
-                                .when(entry.item.checked, |check| check.child("✓")),
+                                .map(|mark| match &entry.item.symbol {
+                                    _ if entry.item.checked => mark.child("✓"),
+                                    Some(name) => {
+                                        let glyph = super::symbols::symbol(name, SYMBOL_SIZE, Weight::Regular);
+                                        mark.items_center().child(
+                                            gpui::svg()
+                                                // Level with the letters, which stand low in their line.
+                                                .mt(px(1.))
+                                                .path(glyph.path)
+                                                .w(glyph.size.width)
+                                                .h(glyph.size.height)
+                                                .text_color(color),
+                                        )
+                                    }
+                                    None => mark,
+                                }),
                         )
                         .child(div().flex_1().text_size(px(style.font_size)).text_color(color).truncate().child(title))
                         .children(trailing.map(|trailing| {
@@ -687,8 +721,7 @@ fn open_panel(
     cx: &mut App,
 ) -> Option<WindowHandle<MenuPanel>> {
     let style = Style::new(root.dark);
-    let has_check = entries.iter().any(|entry| entry.item.checked);
-    let leading = if has_check { style.check_column } else { style.text_inset };
+    let leading = title_inset(&entries, &style);
     let mut widest = 0f32;
     let alternates = entries.iter().filter_map(|entry| entry.alternate.as_deref());
     for entry in entries.iter().chain(alternates).filter(|entry| !entry.is_separator()) {
@@ -701,8 +734,8 @@ fn open_panel(
         let mut width = text_width(title, size, weight, window);
         if !entry.children.is_empty() {
             width += style.shortcut_gap + text_width("›", style.font_size, FontWeight::NORMAL, window);
-        } else if let Some(shortcut) = &entry.item.shortcut {
-            width += style.shortcut_gap + text_width(&shortcut_label(shortcut), style.shortcut_size, weight, window);
+        } else if let Some(shortcut) = shortcut_label(&entry.item) {
+            width += style.shortcut_gap + text_width(&shortcut, style.shortcut_size, weight, window);
         }
         widest = widest.max(width);
     }
@@ -1005,7 +1038,8 @@ mod tests {
 
     #[test]
     fn writes_shortcuts_as_the_platform_does() {
-        let label = |key: &str| shortcut_label(&(key.to_owned(), modifiers::COMMAND | modifiers::SHIFT));
+        let item = |key: &str| MenuItem::new("", true).shortcut(key, modifiers::COMMAND | modifiers::SHIFT);
+        let label = |key: &str| shortcut_label(&item(key)).unwrap();
         if cfg!(target_os = "macos") {
             assert_eq!(label("t"), "⇧⌘T");
             return;
@@ -1013,5 +1047,7 @@ mod tests {
         assert_eq!(label("t"), "Ctrl+Shift+T");
         // Ctrl+Shift+C belongs to Inspect Element. Copy Link moves to Alt+Shift+C.
         assert_eq!(label("c"), "Alt+Shift+C");
+        // A shortcut that is this platform's already stays as it is.
+        assert_eq!(shortcut_label(&MenuItem { own_shortcut: true, ..item("c") }).unwrap(), "Ctrl+Shift+C");
     }
 }

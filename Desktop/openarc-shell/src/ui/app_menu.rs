@@ -737,6 +737,197 @@ fn window_menu(extra: &super::window::menu_commands::MenuExtras) -> Menu {
     ])
 }
 
+/// The menu of the app's button in the window's title strip (`window/title_strip.rs`), where no menu bar shows: the
+/// commands the Mac has in its menu bar. The everyday ones come first and the app's own last, the menus themselves
+/// between them as submenus. Leaves out what a page or a field does by its own keys (Copy, Paste) and what only the
+/// Mac has. With each item the action it runs, or none.
+pub(super) fn window_menu_items(
+    state: &MenuState,
+    window: &gpui::Window,
+    cx: &gpui::App,
+) -> (Vec<openarc_native::MenuItem>, Vec<Option<Box<dyn Action>>>) {
+    use super::window::{menu_commands as commands, windows};
+    let mut menus = menus(state);
+    // Taken out of the menus, so no command is listed twice.
+    let mut take = |actions: &[&dyn Action]| -> Vec<MenuItem> {
+        actions
+            .iter()
+            .filter_map(|wanted| {
+                let mut found = None;
+                for menu in &mut menus {
+                    menu.items.retain(|item| {
+                        let same = matches!(item, MenuItem::Action { action, .. } if action.partial_eq(*wanted));
+                        if same && found.is_none() {
+                            found = Some(item.clone());
+                        }
+                        !same
+                    });
+                }
+                found
+            })
+            .collect()
+    };
+    let new = take(&[
+        &NewTab,
+        &OpenLocation,
+        &windows::NewWindow,
+        &windows::NewIncognitoWindow,
+        &super::small_window::NewSmallWindow,
+    ]);
+    let view = take(&[&ToggleSidebar, &super::window::ToggleSiteToolbar, &EnterFullScreen]);
+    let app = take(&[
+        &super::onboarding::ImportFromBrowser,
+        &commands::SetAsDefaultBrowser,
+        &super::settings::OpenSettings,
+        &super::updates::CheckForUpdates,
+        &super::about::OpenAbout,
+    ]);
+    let end = take(&[&CloseWindow, &Quit]);
+    // The first menu is the app's own.
+    let submenus = menus.into_iter().skip(1).map(MenuItem::Submenu).collect();
+    let symbols = SUBMENU_SYMBOLS.iter().rev().copied().collect();
+    let mut rows = MenuRows { window, cx, submenu_symbols: symbols, items: Vec::new(), actions: Vec::new() };
+    for group in [new, view, submenus, app, end] {
+        rows.separator(0);
+        rows.add(group, 0);
+    }
+    (rows.items, rows.actions)
+}
+
+/// The symbols of the menus after the app's own, in the menu bar's order: File, Edit, View, Spaces, Tabs, Archive,
+/// Extensions, Window and Help.
+const SUBMENU_SYMBOLS: [&str; 9] = [
+    "doc",
+    "pencil",
+    "eyeglasses",
+    "square.stack",
+    "menubar.rectangle",
+    "archivebox",
+    "puzzlepiece.extension",
+    "macwindow.on.rectangle",
+    "questionmark.circle",
+];
+
+/// The rows of [`window_menu_items`] as they are made.
+struct MenuRows<'a> {
+    window: &'a gpui::Window,
+    cx: &'a gpui::App,
+    /// What is left of [`SUBMENU_SYMBOLS`], the next one last.
+    submenu_symbols: Vec<&'static str>,
+    items: Vec<openarc_native::MenuItem>,
+    actions: Vec<Option<Box<dyn Action>>>,
+}
+
+impl MenuRows<'_> {
+    fn separator(&mut self, depth: i32) {
+        // The menu itself drops separators at an end and beside each other.
+        self.items.push(openarc_native::MenuItem::separator().nested(depth));
+        self.actions.push(None);
+    }
+
+    fn add(&mut self, items: Vec<MenuItem>, depth: i32) {
+        let alone = items.len() == 1;
+        for item in items {
+            match item {
+                MenuItem::Separator => self.separator(depth),
+                MenuItem::Submenu(menu) => {
+                    let place = self.items.len();
+                    let mut row = openarc_native::MenuItem::new(menu.name.to_string(), true).nested(depth);
+                    row.symbol = if depth == 0 { self.submenu_symbols.pop().map(str::to_owned) } else { None };
+                    self.items.push(row);
+                    self.actions.push(None);
+                    self.add(menu.items, depth + 1);
+                    if self.actions[place + 1..].iter().all(Option::is_none) {
+                        self.items.truncate(place);
+                        self.actions.truncate(place);
+                    }
+                }
+                MenuItem::SystemMenu(_) => {}
+                MenuItem::Action { name, action, os_action, checked, disabled } => {
+                    // An empty list says so in its only row.
+                    let listed = alone || action.as_any().downcast_ref::<Unavailable>().is_none();
+                    let kept = matches!(os_action, None | Some(OsAction::Minimize | OsAction::Zoom))
+                        || action.partial_eq(&EnterFullScreen);
+                    if !listed || !kept || mac_only(action.as_ref()) {
+                        continue;
+                    }
+                    let enabled = !disabled && self.window.is_action_available(action.as_ref(), self.cx);
+                    let mut row = openarc_native::MenuItem::new(name.to_string(), enabled).nested(depth);
+                    row.checked = checked;
+                    let command = command_of(action.as_ref());
+                    row.symbol = window_menu_symbol(action.as_ref())
+                        .or_else(|| command.and_then(super::settings::shortcuts::command_symbol))
+                        .map(str::to_owned);
+                    row.shortcut = command
+                        .and_then(super::settings::shortcuts::menu_shortcut)
+                        // No keyboard types the default browser's.
+                        .filter(|(key, _)| key != "♡")
+                        .or_else(|| bound_shortcut(action.as_ref(), self.window));
+                    row.own_shortcut = true;
+                    self.items.push(row);
+                    self.actions.push(Some(action));
+                }
+            }
+        }
+    }
+}
+
+/// The symbol of a command whose own does not fit the window's menu, or that has none.
+fn window_menu_symbol(action: &dyn Action) -> Option<&'static str> {
+    use super::window::{menu_commands as commands, windows};
+    let symbols: [(&dyn Action, &str); 9] = [
+        (&OpenLocation, "magnifyingglass"),
+        (&windows::NewWindow, "macwindow.badge.plus"),
+        (&EnterFullScreen, "arrow.up.left.and.arrow.down.right"),
+        (&super::onboarding::ImportFromBrowser, "square.and.arrow.down"),
+        (&commands::SetAsDefaultBrowser, "globe"),
+        (&super::updates::CheckForUpdates, "arrow.triangle.2.circlepath"),
+        (&super::about::OpenAbout, "info.circle"),
+        (&CloseWindow, "xmark"),
+        (&Quit, "power"),
+    ];
+    symbols.into_iter().find(|(own, _)| action.partial_eq(*own)).map(|(_, symbol)| symbol)
+}
+
+fn mac_only(action: &dyn Action) -> bool {
+    let actions: [&dyn Action; 5] = [
+        &HideApp,
+        &HideOtherApps,
+        &ShowAllApps,
+        &BringAllToFront,
+        &super::window::menu_commands::ToggleJavaScriptFromAppleEvents,
+    ];
+    actions.iter().any(|own| action.partial_eq(*own))
+}
+
+/// The command of Settings ▸ Shortcuts an action does.
+fn command_of(action: &dyn Action) -> Option<&'static str> {
+    super::settings::shortcut_catalog::COMMANDS
+        .iter()
+        .map(|(command, ..)| *command)
+        .find(|command| super::shortcut_overrides::action(command).is_some_and(|own| own.partial_eq(action)))
+}
+
+/// The keys bound to an action that is no command of Settings ▸ Shortcuts, as Full Screen's.
+fn bound_shortcut(action: &dyn Action, window: &gpui::Window) -> Option<(String, u32)> {
+    use openarc_native::modifiers;
+    let binding = window.highest_precedence_binding_for_action(action)?;
+    let [stroke] = binding.keystrokes() else { return None };
+    let (key, held) = (stroke.key(), stroke.modifiers());
+    let function = key.strip_prefix('f').and_then(|number| number.parse::<u32>().ok()).filter(|n| (1..=24).contains(n));
+    let key = match function {
+        Some(number) => char::from_u32(0xf703 + number)?.to_string(),
+        None if key.chars().count() == 1 => key.to_owned(),
+        None => return None,
+    };
+    let flags = [
+        (held.control || held.platform, modifiers::COMMAND),
+        (held.alt, modifiers::OPTION),
+        (held.shift, modifiers::SHIFT),
+    ];
+    Some((key, flags.into_iter().filter(|(on, _)| *on).fold(0, |flags, (_, flag)| flags | flag)))
+}
+
 /// Sets the menus again for the last state, as after the shortcuts changed.
 pub fn refresh(cx: &gpui::App) {
     let state = LAST.with(|last| last.borrow().clone());
@@ -775,6 +966,14 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn every_submenu_of_the_window_menu_has_its_symbol() {
+        let menus = menus(&MenuState::default());
+        let names: Vec<&str> = menus.iter().skip(1).map(|menu| menu.name.as_ref()).collect();
+        assert_eq!(names, ["File", "Edit", "View", "Spaces", "Tabs", "Archive", "Extensions", "Window", "Help"]);
+        assert_eq!(names.len(), SUBMENU_SYMBOLS.len());
     }
 
     #[test]

@@ -96,8 +96,8 @@ impl Default for SidePanels {
 
 impl BrowserWindow {
     fn panel_header(&self) -> PanelHeader {
-        let toolbar_top = (self.shows_site_toolbar() && !self.page_toolbar()).then(|| self.bars_top());
-        PanelHeader::new(self.content_edge(), toolbar_top)
+        let beside_toolbar = self.shows_site_toolbar() && !self.page_toolbar() && !self.toolbar_in_strip();
+        PanelHeader::new(self.content_top(), beside_toolbar.then(|| self.bars_top()))
     }
 
     pub(super) fn side_panel_reserve(&self) -> Pixels {

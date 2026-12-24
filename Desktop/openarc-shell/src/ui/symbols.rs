@@ -93,6 +93,19 @@ fn drawn(name: &str) -> Option<Entry> {
         "drawn.minus" => {
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14"><rect x="0" y="6" width="14" height="2" rx="1"/></svg>"#
         }
+        // The caption buttons' (`caption`), as thin as Windows draws its own.
+        "drawn.caption-minimize" => {
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"><rect x="0" y="4.5" width="10" height="1"/></svg>"#
+        }
+        "drawn.caption-maximize" => {
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" height="9" rx="1" fill="none" stroke="black"/></svg>"#
+        }
+        "drawn.caption-restore" => {
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"><g fill="none" stroke="black"><rect x="0.5" y="2.5" width="7" height="7" rx="1"/><path d="M2.5 2.5V1.5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-1"/></g></svg>"#
+        }
+        "drawn.caption-close" => {
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"><path d="M0.4 0.4l9.2 9.2M9.6 0.4l-9.2 9.2" fill="none" stroke="black"/></svg>"#
+        }
         "drawn.slash" => {
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="15" viewBox="0 0 4 15"><line x1="1" y1="14" x2="3" y2="1" stroke="black" stroke-width="2" stroke-linecap="round"/></svg>"#
         }
@@ -118,6 +131,7 @@ fn drawn(name: &str) -> Option<Entry> {
         "drawn.translation" | "drawn.site-controls" => (16., 16.),
         "drawn.slash" => (4., 15.),
         "drawn.return" => (13., 11.),
+        name if name.starts_with("drawn.caption-") => (10., 10.),
         _ => (14., 14.),
     };
     Some(Entry { svg: svg.as_bytes().to_vec(), size: size(px(width), px(height)) })

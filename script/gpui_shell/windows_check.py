@@ -634,6 +634,9 @@ class Windows(Driver):
     def closes_windows(self) -> bool:
         return True
 
+    def draws_title_strip(self) -> bool:
+        return True
+
     def person_close_window(self, title: str) -> None:
         self.person_input("real-close-titled", wire_text(title))
 

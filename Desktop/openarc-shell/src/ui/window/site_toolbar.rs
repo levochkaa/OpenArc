@@ -302,9 +302,12 @@ impl BrowserWindow {
         !self.is_page_fullscreen() && prefs::flag(prefs::key::BOOKMARKS_BAR, false)
     }
 
-    /// The top of the first bar: the window's inset, at least the sidebar's padding when a bar shows
-    /// (`chromeTopInset`).
+    /// The top of the first bar under the window's own strip, or of the first in the window: the window's inset, at
+    /// least the sidebar's padding when a bar shows (`chromeTopInset`).
     pub(super) fn bars_top(&self) -> Pixels {
+        if self.has_strip() {
+            return self.strip_height();
+        }
         let edge = self.content_edge();
         if (self.shows_site_toolbar() && !self.page_toolbar()) || self.shows_bookmarks_bar() {
             edge.max(theme::SIDEBAR_OUTER_PADDING)
@@ -317,14 +320,24 @@ impl BrowserWindow {
     pub(super) fn page_top(&self) -> Pixels {
         let bar = BAR_HEIGHT + BAR_GAP;
         self.bars_top()
-            + if self.shows_site_toolbar() { if self.page_toolbar() { PAGE_BAR_HEIGHT } else { bar } } else { px(0.) }
+            + match (self.shows_site_toolbar(), self.page_toolbar()) {
+                (true, true) => PAGE_BAR_HEIGHT,
+                (true, false) if !self.toolbar_in_strip() => bar,
+                _ => px(0.),
+            }
             + if self.shows_bookmarks_bar() { bar } else { px(0.) }
             + if self.bars.developer { px(super::developer_toolbar::HEIGHT) } else { px(0.) }
     }
 
     /// The bookmarks bar's top, under the toolbar when it shows.
     pub(super) fn bookmarks_bar_top(&self) -> Pixels {
-        self.bars_top() + if self.shows_site_toolbar() && !self.page_toolbar() { BAR_HEIGHT + BAR_GAP } else { px(0.) }
+        let above = self.shows_site_toolbar() && !self.page_toolbar() && !self.toolbar_in_strip();
+        self.bars_top() + if above { BAR_HEIGHT + BAR_GAP } else { px(0.) }
+    }
+
+    /// How far the toolbar has faded in.
+    pub(super) fn toolbar_opacity(&self) -> f32 {
+        self.bars.toolbar.as_ref().map_or(if self.shows_site_toolbar() { 1. } else { 0. }, Animated::value)
     }
 
     /// How far a bar has faded in, moving it toward `shown`; the first frame takes it at once.
@@ -429,7 +442,15 @@ impl BrowserWindow {
             }
             return None;
         }
-        let top = if adaptive { self.page_top() - PAGE_BAR_HEIGHT } else { self.bars_top() };
+        let top = if adaptive {
+            self.page_top() - PAGE_BAR_HEIGHT
+        } else if self.has_strip() {
+            (self.strip_height() - BAR_HEIGHT) / 2.
+        } else {
+            self.bars_top()
+        };
+        // In the window's own strip the toolbar takes the title's place, up to the window's buttons.
+        let (left, width) = if self.has_strip() && !adaptive { self.strip_span(left, window) } else { (left, width) };
         let mut colors = if self.bars.color & 0x1000000 != 0 { Theme::dark() } else { Theme::light() };
         colors.current_url_row = gpui::transparent_black().into();
         colors.current_url_text = if colors.dark { gpui::rgba(0xffffffbf) } else { gpui::rgba(0x000000bf) };
@@ -623,6 +644,8 @@ impl BrowserWindow {
                         this.show_toolbar_menu(event.position, window, cx);
                     }),
                 )
+                // Windows would open its own menu for the window here.
+                .on_mouse_up(gpui::MouseButton::Right, |_, _, cx| cx.stop_propagation())
                 .child(window_drag::area(BarPress::Drag))
                 .children(children)
                 .children(overlay)

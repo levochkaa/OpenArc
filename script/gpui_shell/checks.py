@@ -233,6 +233,10 @@ class Driver:
         """Whether the shell's other windows have a title bar with a close button here (`person_close_window`)."""
         return False
 
+    def draws_title_strip(self) -> bool:
+        """Whether the browser window draws its own title strip, with the app's button."""
+        return False
+
     def person_close_window(self, title: str) -> None:
         """A click of the system's pointer on the close button of the window with this title."""
         raise NotImplementedError
@@ -1104,6 +1108,11 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
 
     return [
         ("person-page", open_location(f"{site}/blue.html"), dict(shown="Blue")),
+        # The app's button in the window's own title strip: its menu has what the Mac has in its menu bar.
+        *([("person-window-menu", click("browser.window.menu"),
+            dict(menu=lambda items: {"Settings…", "File", "Help"} <= set(items or []))),
+           ("person-window-menu-closed", lambda: driver.key("Escape"), dict(menu=None))]
+          if driver.draws_title_strip() else []),
         ("person-toolbar-shown", toolbar(True), dict(toolbar=True, sidebar=True)),
         # The sidebar's button, which lies over the header's window drag area.
         ("person-sidebar-button-hides", click("browser.sidebar.toggle"), dict(sidebar=False)),

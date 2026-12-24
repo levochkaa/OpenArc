@@ -307,10 +307,12 @@ plus.magnifyingglass zoom-in
 plus.rectangle.on.rectangle copy-plus
 plus.square square-plus
 plus.square.on.square copy-plus
+power power
 printer printer
 puzzlepiece puzzle
 puzzlepiece.extension puzzle
 puzzlepiece.extension.fill puzzle!
+questionmark.circle help-circle
 quote.opening quote
 radio radio
 rays loader

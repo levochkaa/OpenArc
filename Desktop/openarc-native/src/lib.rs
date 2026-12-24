@@ -952,6 +952,9 @@ pub struct MenuItem {
     pub shortcut: Option<(String, u32)>,
     /// An SF Symbol shown as its image.
     pub symbol: Option<String>,
+    /// The shortcut is the platform's own already. Without this Windows and Linux take it for the Mac's and show
+    /// theirs in its place.
+    pub own_shortcut: bool,
     /// Makes it a submenu of the system's sharing services for this address, with this subject. A service chosen
     /// shares there and then.
     pub share: Option<(String, String)>,
