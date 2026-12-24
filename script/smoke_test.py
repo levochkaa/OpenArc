@@ -28,6 +28,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+# smoke_test.sh runs Python isolated (-I), which leaves this folder out of the module search.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from own_display import OwnDisplay
 
 ROOT = Path(__file__).resolve().parent.parent
