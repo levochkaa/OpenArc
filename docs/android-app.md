@@ -86,6 +86,24 @@ from an APK signed with the same key, so everyone outside the build machine gets
 - The certificate's SHA-256 is in the script. An APK signed by the engine build alone has Chromium's test key: a device
   that has one must remove it before it takes the other.
 
+## Bundle for Google Play
+
+`script/android_bundle.py` makes the signed `Android/app-chromium/build/OpenArc.aab` from the finished APK: GN has no
+target for a bundle of ours, and this way both carry the same code. It needs Java 21 and the SDK's `aapt2` and fetches
+Google's bundletool once. The bundle is 176 MB; a device downloads about 158 MB, of the 200 Google Play allows an app.
+In the manifest the store becomes `play`, so such a copy never speaks of versions on GitHub.
+
+To see what Google Play would install:
+
+```sh
+java -jar ~/Library/Caches/OpenArcBuild/bundletool/bundletool-all-*.jar build-apks --connected-device \
+  --device-id=emulator-5554 --bundle=Android/app-chromium/build/OpenArc.aab --output=OpenArc.apks
+java -jar ~/Library/Caches/OpenArcBuild/bundletool/bundletool-all-*.jar install-apks --device-id=emulator-5554 \
+  --apks=OpenArc.apks
+```
+
+These carry the debug key; a device with a release copy must remove it first.
+
 ## Update notice
 
 A copy installed from a file asks GitHub once a day at most whether a newer APK is out (`data/updates/AppUpdates.kt`), and
