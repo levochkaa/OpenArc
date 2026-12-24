@@ -55,3 +55,18 @@ diff --git a/chrome/browser/notifications/android/java/src/org/chromium/chrome/b
                  });
      }
  }
+diff --git a/components/variations/service/variations_service.cc b/components/variations/service/variations_service.cc
+--- a/components/variations/service/variations_service.cc
++++ b/components/variations/service/variations_service.cc
+@@ -661,8 +661,9 @@
+ }
+ 
+ void VariationsService::EnsureLocaleEquals(const std::string& locale) {
+-#if BUILDFLAG(IS_CHROMEOS)
+-  // Chrome OS may switch language on the fly.
++#if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_ANDROID)
++  // Chrome OS may switch language on the fly. OpenArc: so does Android, between
++  // a start for the background and the first window.
+   return;
+ #else
+ 

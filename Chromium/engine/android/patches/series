@@ -20,5 +20,6 @@ bar-over-page.patch
 desktop-site-per-tab.patch
 locale-change.patch
 app-languages.patch
+fullscreen-hint-keys.patch
 passkey-refusal.patch
 openarc-layer.patch

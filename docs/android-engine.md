@@ -87,6 +87,8 @@ Things to know when changing it:
 - A PDF is a "native page": `androidx.pdf` in place of a web page, over Chromium's surface. Chrome first saves the file into
   the cache, in a folder that only Chrome's own start-up makes; `pdf-in-tab.patch` makes it, and lets the browser close the
   viewer's search. Its address starts with `chrome-native://pdf`, and `ChromiumPage.address` turns that back into the file's.
+- With a keyboard connected Chromium says how to leave the full screen with a key, and marks the key with bars that only the
+  desktop draws; `fullscreen-hint-keys.patch` takes them out.
 - A link another app sends while Chromium starts was dropped, as the page it is for did not exist yet.
   `intent-at-start.patch` keeps it.
 - An extension sees the tabs opened since the launch. One restored and not shown yet has no page, so a tab manager such as
@@ -98,8 +100,9 @@ Things to know when changing it:
 - Chromium's own questions name the browser: `product-name.patch` has GRIT write OpenArc for Chromium in every language,
   except in whom the code is by.
 - Before Android 13 the app's own language goes into Chromium's setting for it (`ChromiumLanguage`), which it reads first.
-  Set any later, it ends the app at the start. Chromium also ends the app when the language changes;
-  `locale-change.patch` waits for the last window to close, so its own questions keep the old language until then.
+  Chromium ends the app when the language changes; `locale-change.patch` waits for the last window to close, so its own
+  questions keep the old language until then. It also lets the first window open in another language than the one the
+  process started with in the background.
 - The app carries Chromium's texts only in the languages OpenArc is translated into: `app-languages.patch` leaves the
   other 33 out. The same patch keeps OpenArc's own English for Australia and Canada and Spanish for Mexico, which
   Chromium does not have and would drop. A new OpenArc language comes out of the patch's list.

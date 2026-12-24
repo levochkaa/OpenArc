@@ -1,0 +1,12 @@
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/ui/ExclusiveAccessBubble.java b/chrome/android/java/src/org/chromium/chrome/browser/ui/ExclusiveAccessBubble.java
+--- a/chrome/android/java/src/org/chromium/chrome/browser/ui/ExclusiveAccessBubble.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/ui/ExclusiveAccessBubble.java
+@@ -84,6 +84,8 @@
+     @CalledByNative
+     public void update(
+             @JniType("std::u16string") String text, boolean isBrowserFullscreenSnackbar) {
++        // OpenArc: the bars around a key's name are for the desktop, which draws a key there.
++        text = text.replace("|", "");
+         mIsBrowserFullscreenSnackbar = isBrowserFullscreenSnackbar;
+         SnackbarManager snackbarManager = mParentContext.getSnackbarManager();
+         if (snackbarManager == null || !snackbarManager.canShowSnackbar()) {
