@@ -3,9 +3,9 @@
 
 use std::path::PathBuf;
 
-use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, Styled, Window, div, px};
 #[cfg(target_os = "macos")]
-use gpui::{InteractiveElement, StatefulInteractiveElement};
+use gpui::StatefulInteractiveElement;
+use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Styled, Window, div, px};
 use openarc_core::import::{CoreImportEngine, CoreImportLocations, CoreImportSource};
 
 use crate::engine::switching::ladybird_store;
