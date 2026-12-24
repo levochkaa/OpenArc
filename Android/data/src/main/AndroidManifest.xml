@@ -5,7 +5,22 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- The app's own updates (updates/SystemInstaller.kt), and APKs opened from Downloads. script/android_bundle.py takes them
+         out of the copy for Google Play, which forbids an app to update itself. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
     <application>
+        <receiver
+            android:name=".updates.InstallReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".updates.UpdatedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <service
             android:name=".downloads.DownloadService"
             android:exported="false"

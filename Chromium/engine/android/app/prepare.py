@@ -71,7 +71,7 @@ EMPTIED = [
     )
 ]
 
-# Accounts, contacts, ad measurement, installing apps, Google's own services, and what only Chrome's desktop windows and
+# Accounts, contacts, ad measurement, Google's own services, and what only Chrome's desktop windows and
 # its agent ask for: nothing in the app uses them.
 REMOVED_PERMISSIONS = [
     "android.permission.ACCESS_ADSERVICES_ATTRIBUTION",
@@ -83,7 +83,6 @@ REMOVED_PERMISSIONS = [
     "android.permission.QUERY_ALL_PACKAGES",
     "android.permission.READ_CONTACTS",
     "android.permission.REPOSITION_SELF_WINDOWS",
-    "android.permission.REQUEST_INSTALL_PACKAGES",
     "android.permission.USE_CREDENTIALS",
     "android.permission.USE_PINNED_WINDOWING_LAYER",
     "com.android.launcher.permission.INSTALL_SHORTCUT",

@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.levochkaa.openarc.data.downloads.Download
 import com.levochkaa.openarc.data.downloads.DownloadService
+import com.levochkaa.openarc.data.updates.UpdateInstall
 import com.levochkaa.openarc.ui.kit.window
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.ToastAction
@@ -149,7 +150,7 @@ internal class ToastView(
     }
 }
 
-/** One row per download this window started, the newest on top, above the bar until closed. */
+/** One row per download this window started and one for the app's update, the newest on top, above the bar until closed. */
 @SuppressLint("ViewConstructor")
 internal class DownloadToasts(context: Context, private val open: (Download) -> Unit, private val close: (Download) -> Unit) :
     FrameLayout(context) {
@@ -158,6 +159,8 @@ internal class DownloadToasts(context: Context, private val open: (Download) -> 
     private val rows = mutableListOf<Row>()
     private val pill = context.column { background = violet(0xFF5B63FF.toInt(), 0xFF3B38D6.toInt(), dp(16f)) }
     private var shown = emptyList<Download>()
+
+    val count: Int get() = shown.size
 
     /** Only the page has toasts: over the other surfaces they fade out and take no touches. */
     var isAway = false
@@ -198,20 +201,13 @@ internal class DownloadToasts(context: Context, private val open: (Download) -> 
             }
             row.mark.setImageDrawable(Symbols.drawable(context, symbol, 17f))
             row.title.text = download.fileName
-            row.subtitle.text = subtitle(download)
+            row.subtitle.text = subtitle(context, download)
             row.subtitle.maxLines = if (download.error == null) 1 else 3
             row.view.contentDescription = "${download.fileName}, ${row.subtitle.text}"
             row.view.setOnClickListener { open(download) }
             row.cross.setOnClickListener { close(download) }
         }
         visibility = if (downloads.isEmpty()) GONE else VISIBLE
-    }
-
-    private fun subtitle(download: Download): String = when (download.status) {
-        Download.Status.COMPLETED, Download.Status.SAVING -> context.getString(R.string.oa_downloads_toast_open)
-        Download.Status.CANCELLED -> context.getString(R.string.oa_downloads_toast_cancelled)
-        Download.Status.FAILED -> download.error ?: context.getString(R.string.oa_downloads_error_transfer)
-        else -> DownloadService.progress(context, download)
     }
 
     private fun makeRow(): Row {
@@ -245,5 +241,17 @@ internal class DownloadToasts(context: Context, private val open: (Download) -> 
         themed { font(size, weight) }
         setTextColor(color)
         maxLines = 1
+    }
+
+    companion object {
+        /** What becomes of [download], and what a tap does next. */
+        fun subtitle(context: Context, download: Download): String = when (download.status) {
+            Download.Status.COMPLETED if download.id == UpdateInstall.ID -> context.getString(R.string.oa_browser_web_app_install_prompt_install)
+            Download.Status.SAVING if download.id == UpdateInstall.ID -> context.getString(R.string.oa_browser_chat_install_installing)
+            Download.Status.COMPLETED, Download.Status.SAVING -> context.getString(R.string.oa_downloads_toast_open)
+            Download.Status.CANCELLED -> context.getString(R.string.oa_downloads_toast_cancelled)
+            Download.Status.FAILED -> download.error ?: context.getString(R.string.oa_downloads_error_transfer)
+            else -> DownloadService.progress(context, download)
+        }
     }
 }

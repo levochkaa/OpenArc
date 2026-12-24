@@ -43,8 +43,8 @@ class Downloads(
     /** One at a time, so the list on disk is written in order. */
     private val disk: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
     private val freeSpace: () -> Long = { context.filesDir.usableSpace },
-    private val onActive: (Downloads) -> Unit = { DownloadService.start(context, it) },
-) {
+    private val onActive: (Transfers) -> Unit = { DownloadService.start(context, it) },
+) : Transfers {
     private val list = AtomicFile(File(context.filesDir, "downloads.json"))
     private val shown = MutableStateFlow<List<Download>>(emptyList())
     private val failure = MutableStateFlow<Int?>(null)
@@ -64,7 +64,7 @@ class Downloads(
         }
 
     /** Newest first. */
-    val entries: StateFlow<List<Download>> = shown.asStateFlow()
+    override val entries: StateFlow<List<Download>> = shown.asStateFlow()
 
     /** What went wrong with the list or with saving a file, as a string's id; [retry] tries again. */
     val error: StateFlow<Int?> = failure.asStateFlow()
@@ -222,7 +222,7 @@ class Downloads(
 
     fun resume(id: String) = transfer(id, engine::resume)
 
-    fun cancel(id: String) = transfer(id, engine::cancel)
+    override fun cancel(id: String) = transfer(id, engine::cancel)
 
     private fun transfer(id: String, action: (String) -> Unit) {
         entryIds.entries.firstOrNull { it.value == id }?.let { action(it.key) }

@@ -563,8 +563,8 @@ gh release create v0.6.2-42 OpenArc-Android-0.6.2-42-arm64.apk --repo levochkaa/
 ```
 
 The release may carry the APK alone: each update feed reads the newest release that has its own platform's file, so
-desktop apps on the Beta channel stay on theirs. The Android app does not update itself; people install the next APK over
-the old one. The website offers the newest APK by its name, `OpenArc-Android-*-arm64.apk`, so keep that form. [android-app.md](android-app.md#signing) covers the key.
+desktop apps on the Beta channel stay on theirs. The Android app offers the next APK by itself from build 43 on
+([Updates](android-app.md#updates)); people install it over an older one by hand. The website offers the newest APK by its name, `OpenArc-Android-*-arm64.apk`, so keep that form. [android-app.md](android-app.md#signing) covers the key.
 
 ## Package managers
 

@@ -1,6 +1,7 @@
 package com.levochkaa.openarc.ui.settings
 
 import android.content.Context
+import android.text.format.Formatter
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -37,6 +38,7 @@ import com.levochkaa.openarc.ui.kit.window
 import com.levochkaa.openarc.ui.search.SiteSearchScreen
 import com.levochkaa.openarc.ui.spaces.ArchiveScreen
 import com.levochkaa.openarc.ui.spaces.DownloadsScreen
+import com.levochkaa.openarc.ui.shell.DownloadToasts
 import com.levochkaa.openarc.ui.system.DefaultBrowser
 import com.levochkaa.openarc.ui.system.PasswordManager
 import com.levochkaa.openarc.ui.system.Review
@@ -46,11 +48,12 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
     private val sites = shell.services.sites
     private val ai = shell.services.ai
     private val workspace = shell.workspace
+    private val updates = shell.services.updates
     private val palette get() = Palette.of(context)
 
     override val title get() = context.getString(R.string.oa_settings)
 
-    override val changes get() = listOf(shell.services.account.state, ai.whisper.key.hint, shell.services.updates.available)
+    override val changes get() = listOf(shell.services.account.state, ai.whisper.key.hint, updates.available, updates.install.entries)
 
     override fun createView(): View = super.createView().apply { onReturn { reload(animated = false) } }
 
@@ -212,13 +215,15 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
     }
 
     private fun MutableList<ListRow>.about() {
-        shell.services.updates.available.value?.let { update ->
+        updates.available.value?.let { update ->
+            val version = context.getString(R.string.oa_version_arg, "${update.version} (${update.build})")
+            val state = updates.install.entries.value.firstOrNull()?.let { DownloadToasts.subtitle(context, it) }
             add(
                 ListRow.Item(
                     "update", context.getString(R.string.oa_browser_updates_ready_title),
-                    context.getString(R.string.oa_version_arg, "${update.version} (${update.build})"),
-                    symbol = "arrow.down.circle.fill", tile = palette.blue, accessory = ListRow.Accessory.EXTERNAL,
-                ) { shell.open(update.url) },
+                    "$version · ${state ?: Formatter.formatShortFileSize(context, update.bytes)}",
+                    symbol = "arrow.down.circle.fill", tile = palette.blue,
+                ) { updates.install.proceed() },
             )
         }
         act("releases", R.string.oa_release_notes, "newspaper.fill", palette.gray) { shell.open(Support.RELEASES) }

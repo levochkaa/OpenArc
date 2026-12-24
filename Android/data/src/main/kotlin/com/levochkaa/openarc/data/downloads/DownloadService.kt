@@ -14,10 +14,12 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.levochkaa.openarc.data.R
+import com.levochkaa.openarc.data.updates.UpdateInstall
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
@@ -34,17 +36,17 @@ class DownloadService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStart = startId
-        val downloads = downloads
-        intent?.getStringExtra(CANCEL)?.let { downloads?.cancel(it) }
-        show(downloads?.entries?.value.orEmpty())
+        val sources = sources.values.toList()
+        intent?.getStringExtra(CANCEL)?.let { id -> sources.forEach { it.cancel(id) } }
+        show(sources.flatMap { it.entries.value })
         // Anew with each start: one that comes while the service ends keeps it, and its transfer may have ended too.
         watching?.cancel()
-        if (downloads == null) stop() else watching = scope.launch { watch(downloads) }
+        if (sources.isEmpty()) stop() else watching = scope.launch { watch(sources) }
         return START_NOT_STICKY
     }
 
-    private suspend fun watch(downloads: Downloads) {
-        downloads.entries.collect { entries ->
+    private suspend fun watch(sources: List<Transfers>) {
+        combine(sources.map { it.entries }) { it.toList().flatten() }.collect { entries ->
             if (entries.none { it.isActive }) return@collect stop()
             show(entries)
             // The system drops updates that come faster; the flow keeps the latest.
@@ -85,7 +87,8 @@ class DownloadService : Service() {
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         packageManager.getLaunchIntentForPackage(packageName)?.let {
-            it.putExtra(SHOWS_DOWNLOADS, true)
+            // The app's own update is not among the downloads.
+            if (active.any { download -> download.id != UpdateInstall.ID }) it.putExtra(SHOWS_DOWNLOADS, true)
             builder.setContentIntent(PendingIntent.getActivity(this, 0, it, FLAGS))
         }
         if (single != null) {
@@ -108,10 +111,11 @@ class DownloadService : Service() {
         private const val NOTIFICATION = 1
         private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
-        private var downloads: Downloads? = null
+        /** The downloads and the app's update: the last one of each kind. */
+        private val sources = mutableMapOf<Class<*>, Transfers>()
 
-        fun start(context: Context, downloads: Downloads) {
-            this.downloads = downloads
+        fun start(context: Context, transfers: Transfers) {
+            sources[transfers.javaClass] = transfers
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(
                 NotificationChannel(CHANNEL, context.getString(R.string.oa_downloads), NotificationManager.IMPORTANCE_LOW),
             )

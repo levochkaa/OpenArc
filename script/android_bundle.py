@@ -3,7 +3,8 @@
 
 The engine build ends with an APK (docs/android-engine.md). aapt2 turns its resources and manifest into the form bundles
 keep them in, and Google's bundletool packs and checks the bundle. The APKs Play makes of it hold the same code. In the
-manifest the store becomes `play`: such an app never speaks of versions on GitHub.
+manifest the store becomes `play`: such an app never speaks of versions on GitHub. It also loses the permissions to install
+apps, with which the app updates itself elsewhere: Google Play does not allow that.
 OPENARC_ANDROID_UNSIGNED=1 leaves out the signature, which else is that of the release key (script/android_sign.sh).
 """
 
@@ -23,6 +24,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 BUNDLETOOL = "1.18.3"
 BUNDLETOOL_SHA256 = "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29"
 STORE = b"com.levochkaa.openarc.store"
+INSTALLS = (b"android.permission.REQUEST_INSTALL_PACKAGES", b"android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION")
 
 CONFIG = {
     "optimizations": {
@@ -77,7 +79,65 @@ def for_play(manifest: bytes) -> bytes:
         sys.exit("error: the manifest names no store")
     # The raw value and the compiled one, both of this attribute.
     end = value + 60
-    return manifest[:value] + manifest[value:end].replace(b"site", b"play") + manifest[end:]
+    manifest = manifest[:value] + manifest[value:end].replace(b"site", b"play") + manifest[end:]
+    return without_installs(manifest)
+
+
+def varint(data: bytes, at: int) -> tuple[int, int]:
+    """The number at `at`, and where it ends."""
+    number = shift = 0
+    while True:
+        number |= (data[at] & 0x7F) << shift
+        shift += 7
+        at += 1
+        if data[at - 1] < 0x80:
+            return number, at
+
+
+def fields(message: bytes):
+    """(number, whole field, content) of each field of a protocol buffer; the content only of one that has a length."""
+    at = 0
+    while at < len(message):
+        start = at
+        key, at = varint(message, at)
+        content = None
+        if key & 7 == 0:
+            _, at = varint(message, at)
+        elif key & 7 == 2:
+            length, at = varint(message, at)
+            content = message[at:at + length]
+            at += length
+        else:
+            sys.exit("error: the manifest is not in the expected form")
+        yield key >> 3, message[start:at], content
+
+
+def sized(number: int, content: bytes) -> bytes:
+    length, out = len(content), bytearray([number << 3 | 2])
+    while length >= 0x80:
+        out.append(length & 0x7F | 0x80)
+        length >>= 7
+    return bytes(out) + bytes([length]) + content
+
+
+def without_installs(manifest: bytes) -> bytes:
+    """Drops the <uses-permission> elements of INSTALLS. In aapt2's XmlNode 1 is the element, whose 5 are its children."""
+    removed = set()
+    node = b""
+    for number, whole, content in fields(manifest):
+        if number != 1:
+            node += whole
+            continue
+        element = b""
+        for inner, child, text in fields(content):
+            if inner == 5 and any(name in text for name in INSTALLS):
+                removed.update(name for name in INSTALLS if name in text)
+            else:
+                element += child
+        node += sized(1, element)
+    if removed != set(INSTALLS) or any(name in node for name in INSTALLS):
+        sys.exit("error: the manifest does not ask to install apps where expected")
+    return node
 
 
 def stored_assets(apk: pathlib.Path) -> list[str]:

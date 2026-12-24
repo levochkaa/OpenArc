@@ -9,6 +9,7 @@ import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.downloads.Download
 import com.levochkaa.openarc.data.downloads.DownloadQuestions
 import com.levochkaa.openarc.data.downloads.Downloads
+import com.levochkaa.openarc.data.updates.UpdateInstall
 import com.levochkaa.openarc.ui.kit.breakable
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.ShellScreen
@@ -23,6 +24,7 @@ import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.frame
 import com.levochkaa.openarc.ui.spaces.askForDownloadNotifications
 import com.levochkaa.openarc.ui.system.Clipboard
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /** Has the window of [lifecycle] ask from its start to its end; the one that came to the front last goes first. */
@@ -36,10 +38,18 @@ internal fun Downloads.askIn(lifecycle: Lifecycle, questions: DownloadQuestions)
     })
 }
 
-/** Asks before a download is written and shows the ones this window started above the bar, which they ride. */
+/**
+ * Asks before a download is written and shows the ones this window started above the bar, which they ride. The app's own
+ * update is among them in every window.
+ */
 internal class WindowDownloads(private val window: BrowserWindow) {
     private val activity = window.activity
     private val downloads = window.services.downloads
+    private val updates = window.services.updates.install
+
+    /** The person closed the update's row here. It comes back with the next download of one. */
+    private var isUpdateClosed = false
+    private var wasUpdating = false
 
     /** The newest first. */
     private var ids = listOf<String>()
@@ -50,6 +60,15 @@ internal class WindowDownloads(private val window: BrowserWindow) {
     init {
         window.chrome.addView(toasts, frame(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         activity.lifecycleScope.launch { downloads.entries.collect { update() } }
+        // Not at once: an update can be there already, and the window is still being made.
+        activity.lifecycleScope.launch(Dispatchers.Main) {
+            updates.entries.collect { entries ->
+                val isUpdating = entries.any { it.status == Download.Status.DOWNLOADING }
+                if (isUpdating && !wasUpdating) isUpdateClosed = false
+                wasUpdating = isUpdating
+                update()
+            }
+        }
         downloads.askIn(activity.lifecycle, ::ask)
     }
 
@@ -83,7 +102,8 @@ internal class WindowDownloads(private val window: BrowserWindow) {
     private fun update() {
         val entries = downloads.entries.value
         ids = ids.filter { id -> entries.any { it.id == id } }
-        val shown = ids.mapNotNull { id -> entries.firstOrNull { it.id == id } }
+        val own = if (isUpdateClosed) emptyList() else updates.entries.value
+        val shown = own + ids.mapNotNull { id -> entries.firstOrNull { it.id == id } }
         if (isDropping && shown.isEmpty()) return
         isDropping = false
         val appears = toasts.visibility != View.VISIBLE && shown.isNotEmpty()
@@ -107,6 +127,7 @@ internal class WindowDownloads(private val window: BrowserWindow) {
     }
 
     private fun open(download: Download) {
+        if (download.id == UpdateInstall.ID) return updates.proceed()
         ids = ids - download.id
         update()
         window.show(ShellScreen.Downloads)
@@ -114,10 +135,14 @@ internal class WindowDownloads(private val window: BrowserWindow) {
 
     /** Cancels a transfer still running. The last toast drops under the bar. */
     private fun close(download: Download) {
-        if (download.status == Download.Status.DOWNLOADING || download.status == Download.Status.PAUSED) downloads.cancel(download.id)
-        ids = ids - download.id
-        if (ids.isNotEmpty()) return update()
-        isDropping = true
+        // Set before a cancelled one leaves its list, which else takes the row away at once.
+        isDropping = toasts.count == 1
+        val isUpdate = download.id == UpdateInstall.ID
+        if (isUpdate) isUpdateClosed = true else ids = ids - download.id
+        if (download.status == Download.Status.DOWNLOADING || download.status == Download.Status.PAUSED) {
+            (if (isUpdate) updates else downloads).cancel(download.id)
+        }
+        if (!isDropping) return update()
         animate(0.06f, Curves.easeIn, onEnd = {
             if (isDropping) {
                 isDropping = false

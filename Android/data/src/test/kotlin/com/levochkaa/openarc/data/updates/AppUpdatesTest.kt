@@ -12,6 +12,7 @@ import com.levochkaa.openarc.data.system.isFromGooglePlay
 import com.levochkaa.openarc.data.updates.AppUpdates.Companion.PERIOD
 import com.levochkaa.openarc.data.updates.AppUpdates.Companion.RETRY
 import com.levochkaa.openarc.data.updates.AppUpdates.Companion.SETTLING
+import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -21,6 +22,7 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.serialization.json.Json
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
@@ -53,15 +55,29 @@ class AppUpdatesTest {
 
     private fun updates(installed: Long = 42, isEnabled: Boolean = true) = AppUpdates(
         Settings(context), scope, installed, isEnabled, OkHttpClient(), { time }, { server.url("").toString().trimEnd('/') },
+        { UpdateInstall(context, scope, it, installer, onActive = {}) },
     )
+
+    private val installer = object : ApkInstaller {
+        override var listener: ((ApkInstaller.Outcome) -> Unit)? = null
+
+        override val isAllowed get() = true
+
+        override fun askToBeAllowed() = Unit
+
+        override fun install(apk: File) = Unit
+    }
 
     private fun release(
         tag: String,
         isPrerelease: Boolean = true,
         isDraft: Boolean = false,
         asset: String = "OpenArc-Android-${tag.drop(1)}-arm64.apk",
-        page: String = "https://github.com/levochkaa/OpenArc/releases/tag/$tag",
-    ) = """{"tag_name":"$tag","html_url":"$page","draft":$isDraft,"prerelease":$isPrerelease,"assets":[{"name":"notes.txt"},{"name":"$asset"}]}"""
+        apk: String = "${server.url("/")}$asset",
+        size: Long = 213,
+    ) = """{"tag_name":"$tag","draft":$isDraft,"prerelease":$isPrerelease,"assets":[
+        {"name":"notes.txt","browser_download_url":"${server.url("/notes.txt")}","size":1},
+        {"name":"$asset","browser_download_url":"$apk","size":$size}]}"""
 
     private fun reply(vararg releases: String, tag: String = "\"one\"") =
         MockResponse.Builder().addHeader("ETag", tag).body(releases.joinToString(",", "[", "]")).build()
@@ -114,7 +130,7 @@ class AppUpdatesTest {
         assertNull(request.headers["Authorization"])
         assertNull(request.headers["If-None-Match"])
         assertEquals(
-            AppUpdate("0.6.3", 50, "https://github.com/levochkaa/OpenArc/releases/tag/v0.6.3-50"), updates.available.value,
+            AppUpdate("0.6.3", 50, server.url("/OpenArc-Android-0.6.3-50-arm64.apk").toString(), 213), updates.available.value,
         )
     }
 
@@ -134,13 +150,27 @@ class AppUpdatesTest {
             release("v0.6.3-50", asset = "OpenArc-Android-0.6.2-42-arm64.apk"),
             release("nightly-50", asset = "OpenArc-Android-0.6.3-50-arm64.apk"),
             release("v0.6.3-99999999999999999999"),
-            release("v0.6.3-50", page = "http://github.com/levochkaa/OpenArc/releases"),
-            release("v0.6.3-50", page = "https://github.com.example.org/levochkaa/OpenArc/releases"),
-            release("v0.6.3-50", page = "https://github.com@example.org/levochkaa/OpenArc/"),
-            release("v0.6.3-50", page = "https://github.com/levochkaa/OpenArcade/releases"),
-            release("v0.6.3-50", page = "https://github.com/levochkaa/OpenArc/../../other/app"),
-            release("v0.6.3-50", page = "javascript:alert(1)"),
+            release("v0.6.3-50", size = 0),
+            release("v0.6.3-50", apk = "https://github.com/levochkaa/OpenArc/releases/download/v0.6.3-50/OpenArc-Android-0.6.3-50-arm64.apk"),
+            release("v0.6.3-50", apk = "javascript:alert(1)"),
         )) assertNull(release, choice(release))
+    }
+
+    @Test
+    fun `from GitHub only the project's own files count`() {
+        val json = Json { ignoreUnknownKeys = true }
+        fun choice(apk: String) = AppUpdates.newest(
+            json.decodeFromString("[${release("v0.6.3-50", apk = apk)}]"), 42, AppUpdates.GITHUB_FILES,
+        )?.apk
+        val own = "https://github.com/levochkaa/OpenArc/releases/download/v0.6.3-50/OpenArc-Android-0.6.3-50-arm64.apk"
+        assertEquals(own, choice(own))
+        for (foreign in listOf(
+            own.replace("https:", "http:"),
+            own.replace("github.com", "github.com.example.org"),
+            own.replace("github.com", "github.com@example.org"),
+            own.replace("OpenArc/releases", "OpenArcade/releases"),
+            own.replace("download/", "download/../../../other/app/"),
+        )) assertNull(foreign, choice(foreign))
     }
 
     @Test(timeout = 20_000)
@@ -188,7 +218,7 @@ class AppUpdatesTest {
     }
 
     @Test(timeout = 20_000)
-    fun `each version is told of once and stays until it is installed`() {
+    fun `each version is told of once a day until it is installed`() {
         server.enqueue(reply(release("v0.6.3-50")))
         server.enqueue(reply(release("v0.6.4-55")))
         val updates = updates().launch()
@@ -199,7 +229,10 @@ class AppUpdatesTest {
         val restarted = updates()
         assertFalse(restarted.hasNews)
         assertEquals(50L, restarted.available.value?.build)
-        time += PERIOD
+        time += PERIOD - 1
+        assertFalse(restarted.hasNews)
+        time += 1
+        assertTrue(restarted.hasNews)
         assertEquals(55L, restarted.launch().claimNews()?.build)
         assertNull(updates(installed = 55).available.value)
     }

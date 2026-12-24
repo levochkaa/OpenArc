@@ -92,7 +92,7 @@ from an APK signed with the same key, so everyone outside the build machine gets
 target for a bundle of ours, and this way both carry the same code. It needs Java 21 and the SDK's `aapt2` and fetches
 Google's bundletool once. The bundle is 176 MB; a device downloads about 158 MB, under the 200 from which
 Google Play warns of a large download.
-In the manifest the store becomes `play`, so such a copy never speaks of versions on GitHub.
+In the manifest the store becomes `play` and the permissions to install apps go ([Updates](#updates)).
 
 To see what Google Play would install:
 
@@ -105,15 +105,26 @@ java -jar ~/Library/Caches/OpenArcBuild/bundletool/bundletool-all-*.jar install-
 
 These carry the debug key; a device with a release copy must remove it first.
 
-## Update notice
+## Updates
 
-A copy installed from a file asks GitHub once a day at most whether a newer APK is out (`data/updates/AppUpdates.kt`), and
-says so in a message and in About. The person downloads and installs it from the release's page. A release counts when its
-tag is `v0.6.2-42` (version and version code) and it has `OpenArc-Android-0.6.2-42-arm64.apk`; a stable one comes before a
-pre-release.
+A copy installed from a file asks GitHub once a day at most whether a newer APK is out (`data/updates/AppUpdates.kt`). A
+message says so once a day, and a row in About stays until it is installed. A release counts when its tag is `v0.6.2-42`
+(version and version code) and it has `OpenArc-Android-0.6.2-42-arm64.apk`; a stable one comes before a pre-release.
+
+Nothing is downloaded before the person taps Update. Then `updates/UpdateInstall.kt` fetches the APK into the app's own
+folder, with its progress above the bar, in About and in the notification of downloads. It goes on after a broken
+connection, and after the process ended when the person says so. Install hands the file to Android
+(`updates/SystemInstaller.kt`):
+
+- The first time Android's page opens where the person allows OpenArc to install apps.
+- Android 12 and up then mostly installs without a question; 10 and 11 ask each time.
+- Android takes only an APK with the same key that is not older. It ends the app meanwhile and does not start it again, so
+  the new version shows a notification that opens it.
 
 Google Play updates its copies by itself and allows no other way, so there the app never asks. It takes a copy for Google
 Play's when Google Play installed it, or when the manifest has `com.levochkaa.openarc.store` = `play` as meta-data.
+`script/android_bundle.py` writes that and takes out the permissions to install apps. Without them the Downloads page
+cannot open an APK either.
 
 ## Servers in a debug build
 
