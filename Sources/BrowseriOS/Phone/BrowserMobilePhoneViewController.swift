@@ -3510,34 +3510,34 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
     }
 
-    /// The system alert naming the file and where it comes from; Download
-    /// starts it with a toast above the bar.
+    /// Asks about `download` over whatever is open. Download starts it with a
+    /// toast above the bar; Copy Link takes the address and drops the transfer.
     private func confirmDownload(_ download: BrowserMobileDownload, answer: @escaping @MainActor (Bool) -> Void) {
         var presenter: UIViewController = self
         while let presented = presenter.presentedViewController, !presented.isBeingDismissed {
             presenter = presented
         }
-        let alert = UIAlertController(
-            title: String(
-                format: String(mobile: "downloads.confirm.title"), download.filename,
-            ),
-            message: download.sourceURL?.host.map {
-                String(format: String(mobile: "downloads.confirm.source"), $0)
-            },
-            preferredStyle: .alert,
+        presenter.present(Self.downloadAlert(for: download) { [weak self] choice in
+            switch choice {
+            case .download:
+                self?.toastDownloadIDs.insert(download.id, at: 0)
+                answer(true)
+                self?.updateDownloadToasts()
+            case .copyLink(let url):
+                answer(false)
+                self?.copyDownloadLink(url)
+            case .cancel:
+                answer(false)
+            }
+        }, animated: true)
+    }
+
+    private func copyDownloadLink(_ url: URL) {
+        UIPasteboard.general.url = url
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        BrowserMobileToast.show(
+            String(mobile: "Copied URL"), in: view, barTop: view.bounds.height - expandedBarHeight,
         )
-        alert.addAction(UIAlertAction(title: String(mobile: "Cancel"), style: .cancel) { _ in
-            answer(false)
-        })
-        let confirm = UIAlertAction(
-            title: String(mobile: "downloads.confirm.download"), style: .default,
-        ) { [weak self] _ in
-            self?.toastDownloadIDs.insert(download.id, at: 0)
-            answer(true)
-            self?.updateDownloadToasts()
-        }
-        alert.addAction(confirm)
-        presenter.present(alert, animated: true)
     }
 
     private func openDownload(_ id: UUID) {
@@ -4630,5 +4630,41 @@ private final class BrowserMobileKeyboardTracker: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         onResize()
+    }
+}
+
+// MARK: - Download question
+
+extension BrowserMobilePhoneViewController {
+    enum DownloadChoice: Equatable { case download, copyLink(URL), cancel }
+
+    /// The system alert naming the file and where it comes from. Download is
+    /// the main button; a file the page made itself has no link to copy.
+    static func downloadAlert(
+        for download: BrowserMobileDownload, choose: @escaping @MainActor (DownloadChoice) -> Void,
+    ) -> UIAlertController {
+        let alert = UIAlertController(
+            title: String(
+                format: String(mobile: "downloads.confirm.title"), download.filename,
+            ),
+            message: download.sourceURL?.host.map {
+                String(format: String(mobile: "downloads.confirm.source"), $0)
+            },
+            preferredStyle: .alert,
+        )
+        let confirm = UIAlertAction(title: String(mobile: "downloads.confirm.download"), style: .default) { _ in
+            choose(.download)
+        }
+        alert.addAction(confirm)
+        if let url = download.linkURL {
+            alert.addAction(UIAlertAction(title: String(mobile: "Copy Link"), style: .default) { _ in
+                choose(.copyLink(url))
+            })
+        }
+        alert.addAction(UIAlertAction(title: String(mobile: "Cancel"), style: .cancel) { _ in
+            choose(.cancel)
+        })
+        alert.preferredAction = confirm
+        return alert
     }
 }

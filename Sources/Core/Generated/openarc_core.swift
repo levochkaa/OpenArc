@@ -15951,7 +15951,8 @@ public func FfiConverterTypeCoreMeetTab_lift(_ buf: RustBuffer) throws -> CoreMe
 
 
 /**
- * A download a phone keeps. `id` is a UUID in upper case; `source_url` is an absolute address.
+ * A download a phone keeps. `id` is a UUID in upper case; `source_url` is an absolute address: the file's, or its
+ * page's for a file the page made itself (`is_generated`), which has no address to keep.
  */
 public struct CoreMobileDownload: Equatable, Hashable {
     public var id: String
@@ -15961,10 +15962,11 @@ public struct CoreMobileDownload: Equatable, Hashable {
     public var receivedBytes: Int64
     public var totalBytes: Int64?
     public var error: String?
+    public var isGenerated: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, filename: String, sourceUrl: String?, status: CoreMobileDownloadStatus, receivedBytes: Int64, totalBytes: Int64?, error: String?) {
+    public init(id: String, filename: String, sourceUrl: String?, status: CoreMobileDownloadStatus, receivedBytes: Int64, totalBytes: Int64?, error: String?, isGenerated: Bool) {
         self.id = id
         self.filename = filename
         self.sourceUrl = sourceUrl
@@ -15972,6 +15974,7 @@ public struct CoreMobileDownload: Equatable, Hashable {
         self.receivedBytes = receivedBytes
         self.totalBytes = totalBytes
         self.error = error
+        self.isGenerated = isGenerated
     }
 
     
@@ -15996,7 +15999,8 @@ public struct FfiConverterTypeCoreMobileDownload: FfiConverterRustBuffer {
                 status: FfiConverterTypeCoreMobileDownloadStatus.read(from: &buf), 
                 receivedBytes: FfiConverterInt64.read(from: &buf), 
                 totalBytes: FfiConverterOptionInt64.read(from: &buf), 
-                error: FfiConverterOptionString.read(from: &buf)
+                error: FfiConverterOptionString.read(from: &buf), 
+                isGenerated: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -16008,6 +16012,7 @@ public struct FfiConverterTypeCoreMobileDownload: FfiConverterRustBuffer {
         FfiConverterInt64.write(value.receivedBytes, into: &buf)
         FfiConverterOptionInt64.write(value.totalBytes, into: &buf)
         FfiConverterOptionString.write(value.error, into: &buf)
+        FfiConverterBool.write(value.isGenerated, into: &buf)
     }
 }
 

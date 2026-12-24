@@ -219,19 +219,33 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
     ) -> UIContextMenuConfiguration? {
         guard entries.indices.contains(indexPath.row) else { return nil }
         let entry = entries[indexPath.row]
-        guard entry.status == .completed || downloads.canDelete(id: entry.id) else { return nil }
+        let link = entry.linkURL
+        let offersDelete = entry.status == .completed || downloads.canDelete(id: entry.id)
+        guard link != nil || offersDelete else { return nil }
         return UIContextMenuConfiguration(identifier: entry.id as NSUUID, previewProvider: nil) { [weak self] _ in
             guard let self else { return nil }
-            let attributes: UIMenuElement.Attributes = downloads.canDelete(id: entry.id)
-                ? .destructive
-                : [.destructive, .disabled]
-            return UIMenu(children: [UIAction(
-                title: Self.localized("Delete"),
-                image: UIImage(systemName: "trash"),
-                attributes: attributes,
-            ) { [weak self] _ in
-                _ = self?.requestDeletion(id: entry.id)
-            }])
+            var actions = [UIAction]()
+            if let link {
+                actions.append(UIAction(
+                    title: Self.localized("Copy Link"),
+                    image: UIImage(systemName: "link"),
+                ) { _ in
+                    UIPasteboard.general.url = link
+                })
+            }
+            if offersDelete {
+                let attributes: UIMenuElement.Attributes = downloads.canDelete(id: entry.id)
+                    ? .destructive
+                    : [.destructive, .disabled]
+                actions.append(UIAction(
+                    title: Self.localized("Delete"),
+                    image: UIImage(systemName: "trash"),
+                    attributes: attributes,
+                ) { [weak self] _ in
+                    _ = self?.requestDeletion(id: entry.id)
+                })
+            }
+            return UIMenu(children: actions)
         }
     }
 

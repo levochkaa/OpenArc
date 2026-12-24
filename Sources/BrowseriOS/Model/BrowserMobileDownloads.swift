@@ -15,6 +15,15 @@ struct BrowserMobileDownload: Identifiable, Equatable {
     var receivedBytes: Int64
     var totalBytes: Int64?
     var error: String?
+    /// The page made the file itself (`blob:` or `data:`), so `sourceURL` is the page.
+    var isGenerated = false
+
+    /// The file's own address, for Copy Link.
+    var linkURL: URL? {
+        guard !isGenerated, let sourceURL,
+              ["http", "https"].contains(sourceURL.scheme?.lowercased()) else { return nil }
+        return sourceURL
+    }
 }
 
 extension BrowserMobileDownload {
@@ -23,14 +32,14 @@ extension BrowserMobileDownload {
         self.init(
             id: id, filename: core.filename, sourceURL: core.sourceUrl.flatMap(URL.init(string:)),
             status: .init(core.status), receivedBytes: core.receivedBytes, totalBytes: core.totalBytes,
-            error: core.error,
+            error: core.error, isGenerated: core.isGenerated,
         )
     }
 
     var core: CoreMobileDownload {
         .init(
             id: id.uuidString, filename: filename, sourceUrl: sourceURL?.absoluteString, status: status.core,
-            receivedBytes: receivedBytes, totalBytes: totalBytes, error: error,
+            receivedBytes: receivedBytes, totalBytes: totalBytes, error: error, isGenerated: isGenerated,
         )
     }
 }
@@ -192,6 +201,10 @@ enum BrowserMobileDownloadClearResult: Equatable {
             .flatMap(URL.init(string:))
     }
 
+    static func isGenerated(_ url: URL?) -> Bool {
+        ["blob", "data"].contains(url?.scheme?.lowercased())
+    }
+
     func captureCompletedClear() -> BrowserMobileDownloadClearScope? {
         guard canClearCompleted else { return nil }
         return .init(ids: capturableCompletedIDs, ownerID: clearOwnerID)
@@ -319,6 +332,7 @@ enum BrowserMobileDownloadClearResult: Equatable {
             id: UUID(), filename: "Download",
             sourceURL: Self.persistentSourceURL(sourceURL: sourceURL, requestURL: download.originalRequest?.url),
             status: .downloading, receivedBytes: 0, totalBytes: nil, error: nil,
+            isGenerated: Self.isGenerated(download.originalRequest?.url),
         )
         transfers[key] = Transfer(id: entry.id, download: download)
         entries.insert(entry, at: 0)
@@ -368,6 +382,7 @@ enum BrowserMobileDownloadClearResult: Equatable {
         update(transfer.id) {
             $0.filename = filename
             $0.totalBytes = response.expectedContentLength >= 0 ? response.expectedContentLength : nil
+            $0.isGenerated = $0.isGenerated || Self.isGenerated(response.url)
         }
         notify()
         guard let confirmation, let entry = entries.first(where: { $0.id == transfer.id }) else {

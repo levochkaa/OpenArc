@@ -873,6 +873,27 @@ private func barHidden(
     #expect(BrowserMobileDownloadToasts.subtitle(for: download) == "The download failed.")
 }
 
+@MainActor @Test func downloadQuestionOffersTheFilesLinkAndKeepsDownloadTheMainButton() throws {
+    let link = try #require(URL(string: "https://files.example.com/movie.mkv?token=1"))
+    var download = BrowserMobileDownload(
+        id: UUID(), filename: "movie.mkv", sourceURL: link, status: .downloading,
+        receivedBytes: 0, totalBytes: 3_700_000_000, error: nil,
+    )
+    let start = String(localized: "downloads.confirm.download", table: "Mobile")
+    let copy = String(localized: "Copy Link", table: "Mobile")
+    let cancel = String(localized: "Cancel", table: "Mobile")
+    let alert = BrowserMobilePhoneViewController.downloadAlert(for: download) { _ in }
+    #expect(alert.actions.map(\.title) == [start, copy, cancel])
+    #expect(alert.preferredAction?.title == start)
+    #expect(alert.actions.last?.style == .cancel)
+    #expect(download.linkURL == link)
+
+    download.isGenerated = true
+    let generated = BrowserMobilePhoneViewController.downloadAlert(for: download) { _ in }
+    #expect(generated.actions.map(\.title) == [start, cancel], "The page's address is not the file's")
+    #expect(generated.preferredAction?.title == start)
+}
+
 @Test func switcherCardPulledDownKeepsUpAtFirstThenGivesHarder() {
     #expect(BrowserMobileTabSwitcherView.liftedOffset(translation: -120) == -120)
     #expect(abs(BrowserMobileTabSwitcherView.liftedOffset(translation: 40) - 40) < 2)

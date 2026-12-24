@@ -38,6 +38,7 @@ import WebKit
                     #expect(entry.filename == "same.bin")
                 }
                 #expect(entry.receivedBytes == Int64(bytes.count))
+                #expect(entry.linkURL != nil && entry.linkURL == entry.sourceURL && entry.linkURL != f.sourceURL)
                 #expect(f.workspace.selectedTabID == selected && f.workspace.selectedTab?.runtimeID == runtime)
                 #expect(f.workspace.selectedTab?.urlString == f.sourceURL.absoluteString)
                 #expect(f.workspace.selectedTab?.title == "Download source" && f.workspace.selectedTab?.state
@@ -140,6 +141,7 @@ import WebKit
             let file = try await f.downloads.exportURL(id: entry.id)
             #expect(try Data(contentsOf: file) == expected)
             #expect(entry.filename == "generated.bin" && entry.sourceURL == f.sourceURL)
+            #expect(entry.isGenerated && entry.linkURL == nil, "The page's address is not the file's")
             #expect(f.workspace.selectedTab?.runtimeID == runtime && f.workspace.selectedTab?.urlString == f.sourceURL
                 .absoluteString)
             #expect(f.workspace.selectedTab?.state.error == nil)
@@ -148,6 +150,9 @@ import WebKit
             let manifest = try #require(String(data: manifestData, encoding: .utf8))
             #expect(!manifest.contains("data:") && !manifest.contains("blob:"))
             #expect(!manifest.contains(expected.base64EncodedString()))
+            let reopened = BrowserMobileDownloads(directory: f.downloadDirectory)
+            await reopened.load()
+            #expect(reopened.entries.first?.isGenerated == true && reopened.entries.first?.linkURL == nil)
         }
     }
 

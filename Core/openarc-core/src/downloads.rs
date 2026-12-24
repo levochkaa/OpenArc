@@ -310,7 +310,8 @@ impl CoreMobileDownloadStatus {
     }
 }
 
-/// A download a phone keeps. `id` is a UUID in upper case; `source_url` is an absolute address.
+/// A download a phone keeps. `id` is a UUID in upper case; `source_url` is an absolute address: the file's, or its
+/// page's for a file the page made itself (`is_generated`), which has no address to keep.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct CoreMobileDownload {
     pub id: String,
@@ -320,6 +321,7 @@ pub struct CoreMobileDownload {
     pub received_bytes: i64,
     pub total_bytes: Option<i64>,
     pub error: Option<String>,
+    pub is_generated: bool,
 }
 
 fn is_control(character: char) -> bool {
@@ -371,6 +373,7 @@ fn mobile_download(value: &Value) -> json::Decoded<CoreMobileDownload> {
         received_bytes: keys.decode("receivedBytes", json::integer)?,
         total_bytes: keys.decode_if_present("totalBytes", json::integer)?,
         error: keys.decode_if_present("error", json::string)?,
+        is_generated: keys.decode_if_present("isGenerated", json::boolean)?.unwrap_or_default(),
     })
 }
 
@@ -411,6 +414,7 @@ fn mobile_download_json(entry: &CoreMobileDownload) -> Json {
         .put("receivedBytes", Json::Int(entry.received_bytes))
         .put_some("totalBytes", entry.total_bytes.map(Json::Int))
         .put_some("error", entry.error.as_deref().map(Json::string))
+        .put_some("isGenerated", entry.is_generated.then_some(Json::Bool(true)))
         .build()
 }
 

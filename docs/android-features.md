@@ -507,6 +507,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | DL-28 | The source address is stored cleaned by the core. | `BrowserMobileDownloads.swift` 190-193, 315-328 | `downloads/Downloads.kt` | unit test | done |
 | DL-29 | A finished file is used only if it is a plain file in its own folder, never a link out of it. | `BrowserMobileDownloadDisk.swift` 241-257 | `downloads/Downloads.kt` | — | n/a: the file is an address of the media store, not a path |
 | DL-30 | A file missing on disk shows as failed: "The downloaded file is no longer available." | `BrowserMobileDownloadDisk.swift` 76-92 | `downloads/Downloads.kt` | unit test; our Chromium, Android 10, 11 and a tablet with 15 | done |
+| DL-31 | The download question has Copy Link, which copies the file's address and drops the transfer; Download is the main button. Long press on a row in Downloads has Copy Link too. A file the page made itself (`blob:` or `data:`) has no Copy Link. | `BrowserMobilePhoneViewController.swift` `downloadAlert`; `BrowserMobileDownloadsViewController.swift` | — | — | todo |
 
 ## Media
 

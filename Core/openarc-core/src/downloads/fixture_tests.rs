@@ -126,3 +126,25 @@ fn saved_download_uses_the_local_file_name_and_keeps_the_full_path() {
         assert_eq!(item.full_path.as_deref(), Some(path));
     }
 }
+
+#[test]
+fn a_phones_manifest_remembers_which_files_a_page_made() {
+    let entry = |id: &str, is_generated| CoreMobileDownload {
+        id: id.into(),
+        filename: "file.bin".into(),
+        source_url: Some("https://example.com/file".into()),
+        status: CoreMobileDownloadStatus::Completed,
+        received_bytes: 1,
+        total_bytes: Some(1),
+        error: None,
+        is_generated,
+    };
+    let entries = vec![
+        entry("11111111-1111-4111-8111-111111111111", true),
+        entry("22222222-2222-4222-8222-222222222222", false),
+    ];
+    let manifest = mobile_download_manifest_write(entries.clone());
+    // A file with an address is written as before.
+    assert_eq!(String::from_utf8(manifest.0.clone()).unwrap().matches("isGenerated").count(), 1);
+    assert_eq!(mobile_download_manifest_read(manifest).unwrap(), entries);
+}
