@@ -86,6 +86,8 @@ pub(crate) struct WindowRef {
     refresh_state: Option<RefreshState>,
     last_visibility: Visibility,
     is_mapped: bool,
+    /// The next tick of the refresh loop presents the window even if nothing changed.
+    exposed: bool,
 }
 
 impl WindowRef {
@@ -746,6 +748,7 @@ impl X11Client {
     }
 
     fn process_x11_events(&self, xcb_connection: &XCBConnection) -> Result<(), EventHandlerError> {
+        let mut refreshed = FxHashSet::default();
         loop {
             let mut events = Vec::new();
             let mut windows_to_refresh = FxHashSet::default();
@@ -888,6 +891,15 @@ impl X11Client {
             }
 
             for x_window in windows_to_refresh {
+                // A frame that uncovers more of the window, as one that shrinks a child window does, exposes it again.
+                // Drawing that at once would run a whole animation in here, without the host's loop getting a turn.
+                if !refreshed.insert(x_window)
+                    && let Some(window) = self.0.borrow_mut().windows.get_mut(&x_window)
+                    && matches!(window.refresh_state, Some(RefreshState::PeriodicRefresh { .. }))
+                {
+                    window.exposed = true;
+                    continue;
+                }
                 let window = self
                     .0
                     .borrow()
@@ -2110,6 +2122,7 @@ impl X11Client {
             refresh_state: None,
             last_visibility: Visibility::UNOBSCURED,
             is_mapped: false,
+            exposed: false,
         };
 
         state.windows.insert(x_window, window_ref);
@@ -2428,10 +2441,11 @@ impl X11ClientState {
                         let mut state = client.0.borrow_mut();
                         let xcb_connection = state.xcb_connection.clone();
                         if let Some(window) = state.windows.get_mut(&x_window) {
+                            let require_presentation = std::mem::take(&mut window.exposed);
                             let window = window.window.clone();
                             drop(state);
                             window.refresh(RequestFrameOptions {
-                                require_presentation: false,
+                                require_presentation,
                                 force_render: false,
                                 signal_at: PlatformFrameSignal::capture(|| instant),
                                 signal_source: FrameRequestSource::LocalSchedule,

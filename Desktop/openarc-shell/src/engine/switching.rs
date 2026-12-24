@@ -913,6 +913,12 @@ impl PageEngine for PageEngines {
         engine.set_bounds(page, bounds);
     }
 
+    #[cfg(not(target_os = "macos"))]
+    fn set_frame(&self, page: PageId, frame: (i32, i32, i32, i32)) -> bool {
+        let (engine, page) = self.route(page);
+        engine.set_frame(page, frame)
+    }
+
     fn close(&self, page: PageId) {
         self.forget_page(page);
         let (engine, page) = self.route(page);

@@ -386,7 +386,7 @@ mod platform {
             let device = |value: f64| (value * scale).round() as i32;
             let (x, y, width, height) = (device(frame.0), device(frame.1), device(frame.2), device(frame.3));
             // Only the corners the tools share with the page's frame are rounded.
-            entry.holder.place_rounding((x, y, width, height), device(radius), corners, &[]);
+            entry.holder.place_rounding((x, y, width, height), device(radius), corners, &[], None);
             let (left, top, right, bottom) = entry.insets;
             // SAFETY: both windows are the server's; the tools go inside the holder with their frame cut away.
             unsafe {

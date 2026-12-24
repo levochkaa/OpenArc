@@ -34,6 +34,7 @@
 #include "base/strings/string_split.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
+#include "base/timer/timer.h"
 #include "base/unguessable_token.h"
 #include "base/values.h"
 #include "build/build_config.h"
@@ -93,6 +94,7 @@
 #include "content/public/browser/navigation_throttle_registry.h"
 #include "content/public/browser/render_process_host.h"
 #include "content/public/browser/render_widget_host.h"
+#include "content/public/browser/render_widget_host_observer.h"
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/save_page_type.h"
 #include "content/public/browser/render_frame_host.h"
@@ -111,9 +113,13 @@
 #include "third_party/blink/public/mojom/favicon/favicon_url.mojom.h"
 #include "ui/aura/window.h"
 #include "ui/aura/window_tree_host.h"
+#include "ui/base/metadata/metadata_header_macros.h"
+#include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/base/window_open_disposition.h"
 #include "ui/events/keycodes/keyboard_codes.h"
+#include "ui/gfx/geometry/rect_conversions.h"
+#include "ui/views/background.h"
 #include "ui/views/controls/webview/openarc_hosted_page.h"
 #include "ui/views/controls/webview/webview.h"
 #include "ui/views/view.h"
@@ -590,7 +596,45 @@ class PageMenu {
   std::map<std::string, int> commands_;
 };
 
-class Page : public content::WebContentsObserver, public find_in_page::FindResultObserver {
+// Fills a page's window: the page at its frame, or all over the window without one.
+class PageHolderView : public views::View {
+  METADATA_HEADER(PageHolderView, views::View)
+
+ public:
+  const std::optional<gfx::Rect>& frame() const { return frame_; }
+
+  void SetFrame(std::optional<gfx::Rect> frame) {
+    frame_ = frame;
+    Fit();
+  }
+
+  // The page's own color, for the part of its frame an older picture does not reach.
+  void SetPageColor(SkColor color) {
+    if (color_ != color) {
+      color_ = color;
+      SetBackground(views::CreateSolidBackground(color));
+    }
+  }
+
+  void Fit() {
+    for (views::View* page : children()) {
+      page->SetBoundsRect(frame_.value_or(GetLocalBounds()));
+    }
+  }
+
+  void OnBoundsChanged(const gfx::Rect& previous_bounds) override { Fit(); }
+
+ private:
+  std::optional<gfx::Rect> frame_;
+  std::optional<SkColor> color_;
+};
+
+BEGIN_METADATA(PageHolderView)
+END_METADATA
+
+class Page : public content::WebContentsObserver,
+             public content::RenderWidgetHostObserver,
+             public find_in_page::FindResultObserver {
  public:
   // A page OpenArc made, or one Chrome opened that OpenArc takes (`opened`); it shows once Attach places it.
   Page(oa_chrome_page_id id, content::WebContents* contents) : id_(id), contents_(contents) {
@@ -648,7 +692,9 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
     widget_->SetNativeWindowProperty(views::kOpenArcPageHolderWindow, widget_.get());
     auto web_view = std::make_unique<views::WebView>(Profile::FromBrowserContext(contents_->GetBrowserContext()));
     web_view->SetWebContents(contents_);
-    web_view_ = widget_->SetContentsView(std::move(web_view));
+    auto* holder = widget_->SetContentsView(std::make_unique<PageHolderView>());
+    web_view_ = holder->AddChildView(std::move(web_view));
+    holder->Fit();
     SetHidden(hidden);
   }
 
@@ -821,10 +867,74 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
   }
 #endif
 
+  void SetFrame(int x, int y, int width, int height) {
+    if (!widget_ || width <= 0 || height <= 0) {
+      return;
+    }
+    float scale = widget_->GetNativeWindow()->GetHost()->device_scale_factor();
+    if (scale <= 0) {
+      scale = 1;
+    }
+    // A pixel of the page under the frame's edge rather than a gap beside it, where the scale is no whole number.
+    const gfx::Rect frame = gfx::ToEnclosingRect(gfx::RectF(x / scale, y / scale, width / scale, height / scale));
+    // One size at a time: a newer one would start the wait anew, and a page whose edge keeps moving would show none
+    // of them until it stops.
+    if (frame_wait_.IsRunning()) {
+      next_frame_ = frame;
+    } else {
+      ShowFrame(frame);
+    }
+  }
+
+  void ShowFrame(const gfx::Rect& frame) {
+    auto* holder = static_cast<PageHolderView*>(widget_->GetContentsView());
+    const std::optional<gfx::Rect> before = holder->frame();
+    // The window's picture with the page at its new size waits this long for the page to draw it. The first size is
+    // no change to wait for.
+    constexpr uint32_t kFramesToWait = 12;
+    auto* renderer = contents_ && before ? contents_->GetRenderWidgetHostView() : nullptr;
+    if (renderer) {
+      renderer->SetForceSpecifiedDeadline(kFramesToWait);
+    }
+    holder->SetPageColor(contents_ ? contents_->GetBackgroundColor().value_or(SK_ColorWHITE) : SK_ColorWHITE);
+    holder->SetFrame(frame);
+    if (!renderer) {
+      return;
+    }
+    renderer->SetForceSpecifiedDeadline(std::nullopt);
+    if (before->size() != frame.size() && renderer->IsShowing()) {
+      frame_drawing_.Reset();
+      frame_drawing_.Observe(renderer->GetRenderWidgetHost());
+      frame_wait_.Start(FROM_HERE, base::Milliseconds(200), this, &Page::FrameDrawn);
+    }
+  }
+
+  // The page drew the size it was last given, or did not answer in time.
+  void FrameDrawn() {
+    frame_drawing_.Reset();
+    if (std::optional<gfx::Rect> frame = std::exchange(next_frame_, std::nullopt); frame && widget_) {
+      ShowFrame(*frame);
+    }
+  }
+
+  void RenderWidgetHostDidUpdateVisualProperties(content::RenderWidgetHost*) override {
+    // The host is still taking the new size in.
+    frame_wait_.Start(FROM_HERE, base::TimeDelta(), this, &Page::FrameDrawn);
+  }
+
+  void RenderWidgetHostDestroyed(content::RenderWidgetHost*) override {
+    frame_drawing_.Reset();
+    frame_wait_.Start(FROM_HERE, base::TimeDelta(), this, &Page::FrameDrawn);
+  }
+
   void SetBounds(int width, int height) {
     if (!widget_) {
       return;
     }
+    frame_drawing_.Reset();
+    frame_wait_.Stop();
+    next_frame_.reset();
+    static_cast<PageHolderView*>(widget_->GetContentsView())->SetFrame(std::nullopt);
     // Device pixels to the widget's DIPs.
 #if BUILDFLAG(IS_LINUX)
     if (page_scale_) {
@@ -1119,6 +1229,10 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
 #endif
   std::unique_ptr<views::Widget> widget_;
   raw_ptr<views::WebView> web_view_ = nullptr;
+  // Runs while the page draws the size it was last given; `next_frame_` is the newest frame asked for since.
+  base::OneShotTimer frame_wait_;
+  std::optional<gfx::Rect> next_frame_;
+  base::ScopedObservation<content::RenderWidgetHost, content::RenderWidgetHostObserver> frame_drawing_{this};
   base::ScopedObservation<find_in_page::FindTabHelper, find_in_page::FindResultObserver> find_observation_{this};
 };
 
@@ -2816,6 +2930,12 @@ void SetPageFocus(oa_chrome_page_id page, bool focus) {
 void SetPageBounds(oa_chrome_page_id page, int, int, int width, int height) {
   if (Page* found = Find(page)) {
     found->SetBounds(width, height);
+  }
+}
+
+void SetPageFrame(oa_chrome_page_id page, int x, int y, int width, int height) {
+  if (Page* found = Find(page)) {
+    found->SetFrame(x, y, width, height);
   }
 }
 

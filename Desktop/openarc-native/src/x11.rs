@@ -30,6 +30,7 @@ unsafe extern "C" {
         corners: i32,
         holes: *const i32,
         count: i32,
+        page: *const i32,
     );
     fn oa_native_x11_holder_frame(holder: u64, frame: *mut i32) -> i32;
     fn oa_native_x11_holder_reparent(holder: u64, parent: u64) -> i32;
@@ -471,23 +472,28 @@ impl PageHolder {
     /// (x, y, width, height in device pixels from its top left) cut out of it, where the window draws over the page;
     /// an empty size takes it off the screen.
     pub fn place(&self, bounds: (i32, i32, i32, i32), radius: i32, holes: &[(i32, i32, i32, i32)]) {
-        self.place_rounding(bounds, radius, ALL_CORNERS, holes);
+        self.place_rounding(bounds, radius, ALL_CORNERS, holes, None);
     }
 
     /// [`Self::place`], rounding only the corners `corners` names (1 top left, 2 top right, 4 bottom left, 8 bottom
-    /// right); the others stay square, as a frame's corners beside docked tools are.
+    /// right); the others stay square, as a frame's corners beside docked tools are. `page` (x, y, width, height from
+    /// the place's top left) is where the engine's window goes, for an engine that leaves that to the shell: the holder
+    /// takes its size and shows only `bounds` of it.
     pub fn place_rounding(
         &self,
         bounds: (i32, i32, i32, i32),
         radius: i32,
         corners: i32,
         holes: &[(i32, i32, i32, i32)],
+        page: Option<(i32, i32, i32, i32)>,
     ) {
         if self.released.get() {
             return;
         }
         let flat: Vec<i32> = holes.iter().flat_map(|hole| [hole.0, hole.1, hole.2, hole.3]).collect();
-        // SAFETY: the holder lives while `self` does; `flat` holds four ints per hole and outlives the call.
+        let page = page.map(|page| [page.0, page.1, page.2, page.3]);
+        // SAFETY: the holder lives while `self` does; `flat` holds four ints per hole, `page` four, and both outlive
+        // the call.
         unsafe {
             oa_native_x11_holder_place(
                 self.window,
@@ -499,11 +505,12 @@ impl PageHolder {
                 corners,
                 flat.as_ptr(),
                 holes.len() as i32,
+                page.as_ref().map_or(std::ptr::null(), |page| page.as_ptr()),
             )
         }
     }
 
-    /// Where the holder stands in its parent now, as the X server has it (x, y, width, height in device pixels);
+    /// Where the holder shows in its parent now, as the X server has it (x, y, width, height in device pixels);
     /// `None` while it is off the screen.
     pub fn frame(&self) -> Option<(i32, i32, i32, i32)> {
         if self.released.get() {

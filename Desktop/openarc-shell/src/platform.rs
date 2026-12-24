@@ -18,6 +18,10 @@ use gpui::{AnyElement, App, FocusHandle, Focusable, IntoElement as _, NativeView
 
 use crate::engine::{PageEngine, PageId};
 
+/// Windows and X11 place a page in a window of its own; the Mac's compositor places its view.
+#[cfg(any(windows, target_os = "linux", test))]
+pub mod page_window;
+
 /// Translate client coordinates at popup creation. X11 may still report the requested bounds
 /// after the window manager has added decorations or centered the window.
 pub fn popup_origin(window: &Window) -> gpui::Point<gpui::Pixels> {
@@ -58,13 +62,18 @@ fn the_holder_uses_the_pages_radius_and_only_its_rounded_corners() {
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 pub struct PageSurface {
     view: NativeView,
-    container: openarc_native::PageContainer,
+    container: Rc<openarc_native::PageContainer>,
     /// Where the page was laid out last, in the window (Windows).
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     laid_out: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
     /// How the page's holder takes what the window draws over it (Windows).
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     cover: Rc<std::cell::Cell<over_pages::Cover>>,
+    #[cfg(windows)]
+    page: Rc<std::cell::RefCell<Option<(PageId, Rc<dyn PageEngine>)>>>,
+    /// Where the page lies in its own window, where its engine leaves that to the shell.
+    #[cfg(windows)]
+    page_window: Rc<std::cell::Cell<Option<page_window::PageWindow>>>,
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -72,14 +81,23 @@ impl PageSurface {
     /// A surface in `window`. `reserve` reserves the window's own shortcuts on the view, so a page
     /// never takes them.
     pub fn new(window: &mut Window, cx: &mut App, reserve: impl FnOnce(&NativeView)) -> Result<Self> {
-        let container = openarc_native::PageContainer::new();
+        let container = Rc::new(openarc_native::PageContainer::new());
         // A page window covers GPUI's corner overlay on Windows, so the holder itself is rounded.
         #[cfg(windows)]
         container.set_corner_radius(f32::from(crate::ui::theme::CONTENT_RADIUS));
         // SAFETY: the container is a new view or window in no hierarchy; GPUI keeps it while the view lives.
         let view = unsafe { NativeView::new(container.view(), window, cx)? };
         reserve(&view);
-        Ok(Self { view, container, laid_out: Rc::default(), cover: Rc::default() })
+        Ok(Self {
+            view,
+            container,
+            laid_out: Rc::default(),
+            cover: Rc::default(),
+            #[cfg(windows)]
+            page: Rc::default(),
+            #[cfg(windows)]
+            page_window: Rc::default(),
+        })
     }
 
     /// The handle the engine embeds the page into.
@@ -104,7 +122,15 @@ impl PageSurface {
     }
 
     /// Tells the surface which page it holds.
-    pub fn set_page(&self, _page: PageId, _engine: Rc<dyn PageEngine>) {}
+    pub fn set_page(&self, page: PageId, engine: Rc<dyn PageEngine>) {
+        #[cfg(windows)]
+        {
+            *self.page.borrow_mut() = Some((page, engine));
+            self.page_window.set(None);
+        }
+        #[cfg(not(windows))]
+        let _ = (page, engine);
+    }
 
     /// The surface leaves the screen; GPUI hides a native view it does not paint by itself.
     pub fn hide(&self) {}
@@ -132,7 +158,14 @@ impl PageSurface {
     }
 
     /// The engine made the page; a native view already fills its slot.
-    pub fn page_created(&self) {}
+    pub fn page_created(&self) {
+        #[cfg(windows)]
+        if let (Some(place), Some((page, engine))) = (self.page_window.get(), self.page.borrow().as_ref())
+            && engine.set_frame(*page, place.page())
+        {
+            self.container.fit();
+        }
+    }
 
     /// The window is about to go while its page still closes: nothing to do where the page's view outlives it.
     pub fn release(&self) {}
@@ -146,7 +179,9 @@ impl PageSurface {
         #[cfg(windows)]
         {
             use gpui::{ParentElement as _, Styled as _};
-            let holder = self.parent() as usize;
+            let holder = Rc::downgrade(&self.container);
+            let page = self.page.clone();
+            let page_window = self.page_window.clone();
             let laid_out = self.laid_out.clone();
             let cover = self.cover.clone();
             let holes = gpui::canvas(
@@ -154,8 +189,17 @@ impl PageSurface {
                 move |bounds, _, window, _| {
                     laid_out.set(Some(bounds));
                     let holes = over_pages::holes(window, bounds, cover.get());
-                    // SAFETY: the holder lives while the surface does, which keeps this element's window.
-                    unsafe { openarc_native::set_page_holes(holder as *mut c_void, holes) };
+                    let Some(holder) = holder.upgrade() else { return };
+                    // SAFETY: the holder is alive.
+                    unsafe { openarc_native::set_page_holes(holder.view().as_ptr(), holes) };
+                    let Some(page) = &*page.borrow() else { return };
+                    // As GPUI rounds the view's place.
+                    let device = |length: gpui::Pixels| (f32::from(length) * window.scale_factor()).round() as i32;
+                    let (left, top) = (device(bounds.left()), device(bounds.top()));
+                    let (width, height) = (device(bounds.right()) - left, device(bounds.bottom()) - top);
+                    let place =
+                        page_window::PageWindow::lay_out(&page_window, page, (left, top, width, height), window);
+                    holder.place_page(place, (width, height));
                 },
             )
             // Over the view, at the slot's top left: an absolute element without a place lies where the flow puts
@@ -255,6 +299,8 @@ pub struct PageSurface {
     corners: Rc<std::cell::Cell<(gpui::Pixels, i32)>>,
     /// Radius in device pixels and mask last sent to X11, across renders even if the bounds stay put.
     placed_corners: Rc<std::cell::Cell<Option<(i32, i32)>>>,
+    /// Where the page lies in its own window, where its engine leaves that to the shell.
+    page_window: Rc<std::cell::Cell<Option<page_window::PageWindow>>>,
 }
 
 #[cfg(target_os = "linux")]
@@ -291,6 +337,7 @@ impl PageSurface {
             cover: Rc::default(),
             corners: Rc::new(std::cell::Cell::new((crate::ui::theme::CONTENT_RADIUS, openarc_native::ALL_CORNERS))),
             placed_corners: Rc::default(),
+            page_window: Rc::default(),
         }
     }
 
@@ -326,6 +373,7 @@ impl PageSurface {
         }
         *self.page.borrow_mut() = Some((page, engine));
         self.placed.set(None);
+        self.page_window.set(None);
         self.inherit_occlusion();
     }
 
@@ -385,6 +433,13 @@ impl PageSurface {
     /// The engine made the page's window, which now takes the holder's size.
     pub fn page_created(&self) {
         if let (Some(bounds), Some((page, engine))) = (self.placed.get(), self.page.borrow().as_ref()) {
+            if let (Some(holder), Some(place)) = (&self.holder, self.page_window.get())
+                && engine.set_frame(*page, place.page())
+            {
+                let (radius, corners) = self.placed_corners.get().unwrap_or_default();
+                holder.place_rounding(bounds, radius, corners, &self.holes.borrow(), Some(place.in_holder()));
+                return;
+            }
             if self.holder.is_none() {
                 self.frames.apply_scale(*page, &**engine);
             }
@@ -415,6 +470,7 @@ impl PageSurface {
         let cover = self.cover.clone();
         let corners = self.corners.clone();
         let placed_corners = self.placed_corners.clone();
+        let page_window = self.page_window.clone();
         let Some(holder) = &self.holder else {
             return self.wayland_element();
         };
@@ -441,9 +497,13 @@ impl PageSurface {
                     || placed_corners.get() != Some((radius, corners))
                 {
                     // A page window covers GPUI's corner overlay, so the holder itself is rounded.
-                    holder.place_rounding(device, radius, corners, &holes);
+                    let place = page.borrow().as_ref().and_then(|page| {
+                        page_window::PageWindow::lay_out(&page_window, page, device, window)
+                    });
+                    holder.place_rounding(device, radius, corners, &holes, place);
                     placed_corners.set(Some((radius, corners)));
-                    if placed.get() != Some(device)
+                    if place.is_none()
+                        && placed.get() != Some(device)
                         && let Some((page, engine)) = page.borrow().as_ref()
                     {
                         engine.set_bounds(*page, (0, 0, device.2, device.3));

@@ -62,6 +62,14 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
   own frames (`browser_compositor_view_mac.mm`) and `ui/accelerated_widget_mac/display_ca_layer_tree.mm` stands each
   one at the right edge, in the same commit as the frame. A page that does not answer takes the view's size after
   250 ms. The WebKit page does the same in its own view (`docs/webkit-engine.md`).
+- **The page's window stands still on Windows and X11.** It is as large as the browser window, and the shell's holder
+  around it cuts it to the page's frame (`Desktop/openarc-shell/src/platform/page_window.rs`): on X11 by its shape alone,
+  since the server drops the part of a window's picture that leaves the screen even for a moment. While one edge of the
+  frame moves, the cut and the page's place inside its window change and the window does not. `page_set_frame`
+  (table version 22, `openarc/embed_page.cc`) resizes the page there and holds the window's next picture until the page
+  has drawn its new size, for up to 12 frames. A page that only travels, as between Spaces, takes its window along. An
+  older engine, Ladybird and the system web views fill the holder as before. On Wayland the shell draws the page's
+  picture itself and keeps an older one at its own size, at the edge that stands still (`platform/wayland.rs`).
 - **Fixes to Chromium**, adapted from Ardia's Chromium patches (Apache-2.0, credited in
   `Credits.html`), are overrides of the same kind:
   - Safe Storage (`chrome/browser/browser_process_impl.cc`): the app's user data directory is never Chromium's

@@ -48,8 +48,9 @@ uint64_t oa_native_x11_holder_create(uint64_t parent) {
 
 /// Gives the holder, and so the page inside, rounded corners of `radius` device pixels where `corners` says (1 top
 /// left, 2 top right, 4 bottom left, 8 bottom right; the others stay square): one rectangle per row of the corner
-/// arcs and one for the middle.
-static void RoundCorners(Display* display, Window holder, int width, int height, int radius, int corners) {
+/// arcs and one for the middle. What shows of the holder begins at `left` and `top`.
+static void RoundCorners(Display* display, Window holder, int left, int top, int width, int height, int radius,
+                         int corners) {
   if (radius * 2 > width || radius * 2 > height) {
     radius = 0;
   }
@@ -74,16 +75,34 @@ static void RoundCorners(Display* display, Window holder, int width, int height,
   }
   const XRectangle middle = {0, (short)radius, (unsigned short)width, (unsigned short)(height - radius * 2)};
   rows[count++] = middle;
-  XShapeCombineRectangles(display, holder, ShapeBounding, 0, 0, rows, count, ShapeSet, Unsorted);
+  XShapeCombineRectangles(display, holder, ShapeBounding, left, top, rows, count, ShapeSet, Unsorted);
   free(rows);
+}
+
+/// The engine's window in `holder`, 0 before it made one.
+static Window BottomChild(Display* display, Window holder) {
+  Window root = 0;
+  Window parent = 0;
+  Window* children = NULL;
+  unsigned count = 0;
+  Window child = 0;
+  if (XQueryTree(display, holder, &root, &parent, &children, &count) && count > 0) {
+    child = children[0];
+  }
+  if (children) {
+    XFree(children);
+  }
+  return child;
 }
 
 /// Places the holder in its parent in device pixels, with the corners `corners` names (as `RoundCorners` takes
 /// them) rounded by `radius` device pixels and `count` rectangles (x, y, width, height in device pixels from the
 /// holder's top left, four ints each) cut out of it, where the window draws over the page; an empty size takes it
-/// off the screen.
+/// off the screen. `page` (x, y, width, height in device pixels from the place's top left), unless NULL, is where the
+/// engine's window goes: the holder is as large as it and shows only the place. While one edge of the place moves no
+/// window does, as the server drops the part of a window's picture that leaves the screen even for a moment.
 void oa_native_x11_holder_place(uint64_t holder, int x, int y, int width, int height, int radius, int corners,
-                                const int* holes, int count) {
+                                const int* holes, int count, const int* page) {
   Display* display = HolderDisplay();
   if (!display || !holder) {
     return;
@@ -91,8 +110,21 @@ void oa_native_x11_holder_place(uint64_t holder, int x, int y, int width, int he
   if (width <= 0 || height <= 0) {
     XUnmapWindow(display, (Window)holder);
   } else {
-    XMoveResizeWindow(display, (Window)holder, x, y, (unsigned)width, (unsigned)height);
-    RoundCorners(display, (Window)holder, width, height, radius, corners);
+    const Window child = page ? BottomChild(display, (Window)holder) : 0;
+    const int left = page ? -page[0] : 0;
+    const int top = page ? -page[1] : 0;
+    XMoveResizeWindow(display, (Window)holder, x - left, y - top, (unsigned)(page ? page[2] : width),
+                      (unsigned)(page ? page[3] : height));
+    if (child) {
+      // The engine closes its window on a connection of its own, maybe just now: its error is nobody's.
+      xcb_connection_t* connection = XGetXCBConnection(display);
+      const uint32_t values[] = {0, 0, (uint32_t)page[2], (uint32_t)page[3]};
+      const xcb_void_cookie_t moved = xcb_configure_window_checked(
+          connection, (xcb_window_t)child,
+          XCB_CONFIG_WINDOW_X | XCB_CONFIG_WINDOW_Y | XCB_CONFIG_WINDOW_WIDTH | XCB_CONFIG_WINDOW_HEIGHT, values);
+      xcb_discard_reply(connection, moved.sequence);
+    }
+    RoundCorners(display, (Window)holder, left, top, width, height, radius, corners);
     if (holes && count > 0) {
       XRectangle* cut = calloc((size_t)count, sizeof(XRectangle));
       if (cut) {
@@ -102,7 +134,8 @@ void oa_native_x11_holder_place(uint64_t holder, int x, int y, int width, int he
                                         (unsigned short)hole[3]};
           cut[index] = rectangle;
         }
-        XShapeCombineRectangles(display, (Window)holder, ShapeBounding, 0, 0, cut, count, ShapeSubtract, Unsorted);
+        XShapeCombineRectangles(display, (Window)holder, ShapeBounding, left, top, cut, count, ShapeSubtract,
+                                Unsorted);
         free(cut);
       }
     }
@@ -319,15 +352,26 @@ int oa_native_x11_holder_frame(uint64_t holder, int* frame) {
   }
   int (*previous)(Display*, XErrorEvent*) = XSetErrorHandler(IgnoreErrors);
   XWindowAttributes attributes;
-  const int found = XGetWindowAttributes(display, (Window)holder, &attributes) && attributes.map_state != IsUnmapped;
+  // What shows of the holder is its shape, which leaves a page's window larger than the page in place.
+  int shaped = 0;
+  int clipped = 0;
+  int ignored = 0;
+  unsigned ignored_size = 0;
+  int left = 0;
+  int top = 0;
+  unsigned width = 0;
+  unsigned height = 0;
+  const int found = XGetWindowAttributes(display, (Window)holder, &attributes) && attributes.map_state != IsUnmapped &&
+                    XShapeQueryExtents(display, (Window)holder, &shaped, &left, &top, &width, &height, &clipped,
+                                       &ignored, &ignored, &ignored_size, &ignored_size);
   XSetErrorHandler(previous);
   if (!found) {
     return 0;
   }
-  frame[0] = attributes.x;
-  frame[1] = attributes.y;
-  frame[2] = attributes.width;
-  frame[3] = attributes.height;
+  frame[0] = attributes.x + left;
+  frame[1] = attributes.y + top;
+  frame[2] = (int)width;
+  frame[3] = (int)height;
   return 1;
 }
 

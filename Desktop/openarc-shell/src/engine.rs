@@ -574,6 +574,12 @@ pub trait PageEngine {
     fn set_focus(&self, page: PageId, focus: bool);
     /// Places a page's own window inside its parent, in device pixels, where the platform needs it.
     fn set_bounds(&self, page: PageId, bounds: (i32, i32, i32, i32));
+    /// Places the page inside its own window, which the shell sizes (`platform::page_window`). False for an engine
+    /// whose pages only fill their window.
+    #[cfg(not(target_os = "macos"))]
+    fn set_frame(&self, _page: PageId, _frame: (i32, i32, i32, i32)) -> bool {
+        false
+    }
     #[cfg(target_os = "linux")]
     fn set_device_scale(&self, _page: PageId, _scale: f32) {}
     #[cfg(target_os = "linux")]
@@ -1597,6 +1603,10 @@ impl PageEngine for EmbeddedChromeEngine {
 
     fn set_bounds(&self, page: PageId, bounds: (i32, i32, i32, i32)) {
         openarc_chrome::embed::set_bounds(page, bounds);
+    }
+
+    fn set_frame(&self, page: PageId, frame: (i32, i32, i32, i32)) -> bool {
+        openarc_chrome::embed::set_frame(page, frame)
     }
 
     fn close(&self, page: PageId) {

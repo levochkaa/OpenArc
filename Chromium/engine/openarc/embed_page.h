@@ -47,6 +47,7 @@ void PageInput(oa_chrome_page_id page, int kind, float x, float y, float dx, flo
 void SetPageHidden(oa_chrome_page_id page, bool hidden);
 void SetPageFocus(oa_chrome_page_id page, bool focus);
 void SetPageBounds(oa_chrome_page_id page, int x, int y, int width, int height);
+void SetPageFrame(oa_chrome_page_id page, int x, int y, int width, int height);
 bool AttachPage(oa_chrome_page_id page, uint64_t parent, int width, int height, bool hidden);
 void FindInPage(oa_chrome_page_id page, const char* text, bool forward, bool find_next);
 void StopFindingInPage(oa_chrome_page_id page);

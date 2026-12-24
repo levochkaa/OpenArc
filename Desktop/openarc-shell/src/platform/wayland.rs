@@ -28,10 +28,42 @@ pub(super) struct Frames {
     marked: Cell<usize>,
     /// The engine's serial for `image`, 0 when only a read can tell whether the page changed.
     seen: Cell<u64>,
+    /// The page's left edge moved last and its right one stands still, where a picture of the size before belongs.
+    stands_right: Cell<bool>,
     stall_subscription: RefCell<Option<gpui::Subscription>>,
     stalled: Cell<bool>,
     before_paint: Cell<bool>,
     stall_target: RefCell<Option<(u64, PageId, std::rc::Weak<dyn PageEngine>)>>,
+}
+
+/// Where a picture of the page goes in the page's `bounds`: all of it, or, taken before the page changed its size, at
+/// its own size and at the edge that stands still, since stretching it would move everything in it.
+fn picture_bounds(
+    bounds: Bounds<Pixels>,
+    picture: gpui::Size<gpui::DevicePixels>,
+    scale: f32,
+    stands_right: bool,
+) -> Bounds<Pixels> {
+    let size = picture.map(|length| px(length.0 as f32 / scale));
+    let apart = |length: Pixels, picture: Pixels| f32::from(length - picture).abs() * scale > 1.5;
+    if !apart(bounds.size.width, size.width) && !apart(bounds.size.height, size.height) {
+        return bounds;
+    }
+    let left = if stands_right { bounds.right() - size.width } else { bounds.left() };
+    Bounds::new(gpui::point(left, bounds.top()), size)
+}
+
+#[test]
+fn an_older_picture_keeps_its_size_at_the_still_edge() {
+    use gpui::{DevicePixels, point, size};
+    let page = Bounds::new(point(px(10.), px(50.)), size(px(1000.), px(600.)));
+    let picture = |width, height| size(DevicePixels(width), DevicePixels(height));
+    // Its own size, to a device pixel.
+    assert_eq!(picture_bounds(page, picture(2000, 1201), 2., true), page);
+    // The sidebar beside it opens or closes: the right edge stands still. The chat's side: the left one does.
+    let narrow = size(px(800.), px(600.));
+    assert_eq!(picture_bounds(page, picture(1600, 1200), 2., true), Bounds::new(point(px(210.), px(50.)), narrow));
+    assert_eq!(picture_bounds(page, picture(1600, 1200), 2., false), Bounds::new(page.origin, narrow));
 }
 
 /// Keep reading quickly for the first few unchanged frames after input.
@@ -423,7 +455,13 @@ impl PageSurface {
                 if paint.frames.scale.replace(scale) != scale {
                     paint.engine.set_device_scale(page, scale);
                 }
-                if placed.replace(Some(device)).map(|v| (v.2, v.3)) != Some((device.2, device.3)) {
+                let before = placed.replace(Some(device));
+                if before.map(|v| (v.2, v.3)) != Some((device.2, device.3)) {
+                    // Only the left edge moved: an older picture of the page stands at the right one.
+                    paint
+                        .frames
+                        .stands_right
+                        .set(before.is_some_and(|v| v.0 != device.0 && (v.0 + v.2 - device.0 - device.2).abs() <= 1));
                     paint.frames.wake();
                     paint.engine.set_bounds(page, (0, 0, device.2, device.3));
                 }
@@ -431,7 +469,8 @@ impl PageSurface {
                     let (radius, mask) = corners.get();
                     let r = |bit| if mask & bit != 0 { radius } else { px(0.) };
                     let round = Corners { top_left: r(1), top_right: r(2), bottom_left: r(4), bottom_right: r(8) };
-                    let _ = window.paint_image(bounds, bounds, round, image.clone(), 0, false);
+                    let drawn = picture_bounds(bounds, image.size(0), scale, paint.frames.stands_right.get());
+                    let _ = window.paint_image(bounds, drawn, round, image.clone(), 0, false);
                 }
                 let frames = &paint.frames;
                 if frames.generation.get() != generation {

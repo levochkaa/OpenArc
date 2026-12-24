@@ -249,14 +249,17 @@ pub struct Api {
     set_clipboard_sink: Option<extern "C" fn(extern "C" fn(*const c_char))>,
     page_frame_serial: Option<extern "C" fn(PageId) -> u64>,
     page_set_occluded: Option<extern "C" fn(PageId, bool)>,
+    page_set_frame: Option<extern "C" fn(PageId, c_int, c_int, c_int, c_int)>,
 }
 
 static API: OnceLock<Api> = OnceLock::new();
 
 fn api_size(version: u32) -> usize {
     use std::mem::offset_of;
-    if member_available(version, 21) {
+    if member_available(version, 22) {
         size_of::<Api>()
+    } else if member_available(version, 21) {
+        offset_of!(Api, page_set_frame)
     } else if member_available(version, 20) {
         offset_of!(Api, page_set_occluded)
     } else if member_available(version, 19) {
@@ -915,6 +918,15 @@ pub fn set_bounds(page: PageId, bounds: (i32, i32, i32, i32)) {
     (api().page_set_bounds)(page, bounds.0, bounds.1, bounds.2, bounds.3);
 }
 
+/// Places the page inside its own window, in device pixels, for a shell that sizes that window itself. False for an
+/// engine older than version 22, whose pages fill their window ([`set_bounds`]).
+pub fn set_frame(page: PageId, (x, y, width, height): (i32, i32, i32, i32)) -> bool {
+    api().page_set_frame.is_some_and(|set_frame| {
+        set_frame(page, x, y, width, height);
+        true
+    })
+}
+
 pub fn close(page: PageId) {
     (api().page_close)(page);
 }
@@ -1274,7 +1286,8 @@ mod tests {
             (19, 58, 13),
             (20, 59, 13),
             (21, 60, 13),
-            (91, 60, 13),
+            (22, 61, 13),
+            (91, 61, 13),
         ] {
             assert_eq!(api_size(version), calls * word);
             assert_eq!(more_events(version, std::ptr::null_mut()).size, events * word);
@@ -1292,6 +1305,7 @@ mod tests {
         assert_eq!(offset_of!(Api, set_clipboard_sink), 57 * word);
         assert_eq!(offset_of!(Api, page_frame_serial), 58 * word);
         assert_eq!(offset_of!(Api, page_set_occluded), 59 * word);
+        assert_eq!(offset_of!(Api, page_set_frame), 60 * word);
         assert_eq!(offset_of!(MoreEvents, security_changed), 7 * word);
         assert_eq!(offset_of!(MoreEvents, display_media_requested), 8 * word);
         assert_eq!(offset_of!(MoreEvents, tab_share_changed), 9 * word);

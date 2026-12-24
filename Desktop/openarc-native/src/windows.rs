@@ -59,18 +59,21 @@ fn register_class() {
     });
 }
 
-/// Fits every child window to the holder.
+/// Fits every child window to the holder, or to the place [`PageContainer::place_page`] gave the page.
 unsafe fn fit_children(holder: HWND) {
     unsafe {
         let mut bounds: RECT = std::mem::zeroed();
         GetClientRect(holder, &mut bounds);
+        if let Some((x, y, width, height)) = PLACES.with(|places| places.borrow().get(&(holder as usize)).copied()) {
+            bounds = RECT { left: x, top: y, right: x + width, bottom: y + height };
+        }
         let mut child = GetWindow(holder, GW_CHILD);
         while !child.is_null() {
             SetWindowPos(
                 child,
                 std::ptr::null_mut(),
-                0,
-                0,
+                bounds.left,
+                bounds.top,
                 bounds.right - bounds.left,
                 bounds.bottom - bounds.top,
                 SWP_NOZORDER | SWP_NOACTIVATE,
@@ -81,6 +84,10 @@ unsafe fn fit_children(holder: HWND) {
 }
 
 thread_local! {
+    /// Where a holder's page window lies (x, y, width, height in device pixels from the holder's top left), where the
+    /// shell places it.
+    static PLACES: std::cell::RefCell<std::collections::HashMap<usize, (i32, i32, i32, i32)>> =
+        std::cell::RefCell::default();
     /// Each holder's holes: where the window draws over its page, in device pixels from the holder's top left.
     static HOLES: std::cell::RefCell<std::collections::HashMap<usize, Vec<(i32, i32, i32, i32)>>> =
         std::cell::RefCell::default();
@@ -320,6 +327,29 @@ impl PageContainer {
         }
     }
 
+    /// Places the page's window at `place` (x, y, width, height in device pixels from the holder's top left) from the
+    /// holder's next size on, which GPUI gives it once the frame that lays the page out `size` large is drawn; `None`
+    /// has it fill the holder again.
+    pub fn place_page(&self, place: Option<(i32, i32, i32, i32)>, size: (i32, i32)) {
+        let holder = self.0.as_ptr();
+        let changed = PLACES.with(|places| {
+            let mut places = places.borrow_mut();
+            let before = match place {
+                Some(place) => places.insert(holder as usize, place),
+                None => places.remove(&(holder as usize)),
+            };
+            before != place
+        });
+        // SAFETY: the window lives while `self` does.
+        unsafe {
+            let mut bounds: RECT = std::mem::zeroed();
+            GetClientRect(holder, &mut bounds);
+            if changed && (bounds.right, bounds.bottom) == size {
+                fit_children(holder);
+            }
+        }
+    }
+
     /// Fits what an engine put into the holder to it.
     pub fn fit(&self) {
         // SAFETY: the window lives while `self` does.
@@ -335,6 +365,7 @@ impl Default for PageContainer {
 
 impl Drop for PageContainer {
     fn drop(&mut self) {
+        PLACES.with(|places| places.borrow_mut().remove(&(self.0.as_ptr() as usize)));
         HOLES.with(|holes| holes.borrow_mut().remove(&(self.0.as_ptr() as usize)));
         SQUARE.with(|square| square.borrow_mut().remove(&(self.0.as_ptr() as usize)));
         // SAFETY: GPUI gave the window back when its native view went, which happens before this.

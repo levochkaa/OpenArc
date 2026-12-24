@@ -17,7 +17,7 @@ extern "C" {
 
 // Two experimental v13 tables used different slots after v12 for both calls and events.
 // Only shells exporting this marker know the common v14 layout. Older shells get the v12 prefix.
-#define OA_CHROME_EMBED_VERSION 21u
+#define OA_CHROME_EMBED_VERSION 22u
 #define OA_CHROME_SHELL_V14 "openarc_shell_embed_v14"
 
 /// A page the engine made, numbered from 1. 0 is no page.
@@ -466,6 +466,12 @@ typedef struct oa_chrome_api {
   /// Version 21. An offscreen page remains selected, but its Wayland surface is not
   /// being presented. Let Chromium apply its media and capture exceptions.
   void (*page_set_occluded)(oa_chrome_page_id page, bool occluded);
+
+  /// Version 22. Places the page inside its own window, in device pixels, for a shell that keeps that window as large
+  /// as the browser window and clips it to the page's frame. When only the page's size changes, the window keeps the
+  /// last picture until the page has drawn the new size, so what stands still in the frame stays still. The shell
+  /// moves and sizes the window itself; page_set_bounds, which fits the page to its window, ends this.
+  void (*page_set_frame)(oa_chrome_page_id page, int x, int y, int width, int height);
 } oa_chrome_api;
 
 /// The shell library's entry: starts the shell on Chrome's UI thread and returns 0, or not 0 when it cannot run.
