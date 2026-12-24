@@ -68,7 +68,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import uniffi.openarc_core.CoreSessionSnapshot
 import uniffi.openarc_core.CoreSwitcherTab
 import uniffi.openarc_core.CoreTabArchiveCloseKind
@@ -143,9 +142,6 @@ class BrowserWorkspace internal constructor(
 
     /** Pinned private tabs; the profile knows the others. */
     private var privatePins = listOf<String>()
-
-    /** Archive entries of tabs closed in this window, the latest last. */
-    private val closed = ArrayDeque<String>()
     private var saving: Job? = null
 
     private val shown = MutableStateFlow(WorkspaceState())
@@ -560,10 +556,6 @@ class BrowserWorkspace internal constructor(
         }
         saveHistory(entry)
         val archiveId = document?.closeTab(id, archives = true, displayTitle = entry.tab.title.takeIf { entry.tab.url == entry.savedUrl })
-        if (archiveId != null) {
-            closed.addLast(archiveId)
-            if (closed.size > REMEMBERED_CLOSES) closed.removeFirst()
-        }
         if (selectedTabId != previousId) recordActivity()
         return archiveId
     }
@@ -594,7 +586,6 @@ class BrowserWorkspace internal constructor(
         for (id in closed.order) {
             val archiveId = closed.archiveIds[id] ?: continue
             opened[id] = document.restoreArchivedTab(archiveId) ?: continue
-            this.closed.remove(archiveId)
         }
         if (opened.isEmpty()) return opened
         val before = closed.order.map { opened[it] ?: it }
@@ -624,17 +615,6 @@ class BrowserWorkspace internal constructor(
             tab.isPrivate -> openPrivateTab(tab.url)
             else -> openTab(tab.url)
         }
-    }
-
-    override fun reopenClosedTab(): Boolean {
-        if (!canEdit) return false
-        while (closed.isNotEmpty()) if (restoreArchived(closed.removeLast())) return true
-        val latest = try {
-            archivePage("").entries.firstOrNull { it.group == null }
-        } catch (_: ArchiveException) {
-            null
-        }
-        return latest != null && restoreArchived(latest.id)
     }
 
     // The selected page
@@ -937,8 +917,6 @@ class BrowserWorkspace internal constructor(
 
     // Archive
 
-    override fun archivePage(query: String, cursor: String?): ArchivePage = runBlocking { loadArchive(query, cursor) }
-
     override suspend fun loadArchive(query: String, cursor: String?): ArchivePage {
         val document = document ?: throw ArchiveException(text(R.string.oa_the_archive_could_not_be_loaded_try_again), true)
         val before = cursor?.let {
@@ -969,7 +947,6 @@ class BrowserWorkspace internal constructor(
 
     override fun restoreArchived(id: String): Boolean {
         val tabId = if (canEdit) document?.restoreArchivedTab(id) else null
-        closed.remove(id)
         tabId?.let(::select)
         return tabId != null
     }
@@ -1041,7 +1018,6 @@ class BrowserWorkspace internal constructor(
         private const val ARCHIVE_PREFIX = "archive:"
         private const val CHAT_TITLE = "OpenArc Chat"
         private const val PRELOADED_TABS = 20
-        private const val REMEMBERED_CLOSES = 50
         private const val SAVE_DELAY = 2_000L
 
         /**

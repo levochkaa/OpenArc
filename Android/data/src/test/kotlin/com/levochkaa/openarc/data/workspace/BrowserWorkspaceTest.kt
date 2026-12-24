@@ -103,6 +103,7 @@ class BrowserWorkspaceTest {
     }
 
     private val Workspace.urls get() = state.value.tabs.map { it.url }
+    private val Workspace.archive get() = runBlocking { loadArchive("") }
     private val Workspace.current get() = checkNotNull(state.value.selectedTab)
 
     @Test
@@ -206,19 +207,19 @@ class BrowserWorkspaceTest {
         val archived = checkNotNull(workspace.closeTab(workspace.current.id))
         assertEquals(listOf("https://one.example/"), workspace.urls)
         assertEquals("https://one.example/", engine.selected?.url)
-        assertEquals(listOf("Two"), workspace.archivePage("").entries.map { it.title })
+        assertEquals(listOf("Two"), workspace.archive.entries.map { it.title })
 
         assertTrue(workspace.restoreArchived(archived))
         assertEquals("https://two.example/", workspace.current.url)
         assertEquals("history of https://two.example/", engine.selected?.history)
-        assertTrue(workspace.archivePage("").entries.isEmpty())
+        assertTrue(workspace.archive.entries.isEmpty())
 
         workspace.closeTab(workspace.current.id)
         val (after, _) = relaunch()
-        assertTrue(after.reopenClosedTab())
+        assertTrue(after.restoreArchived(after.archive.entries.single().id))
         assertEquals(listOf("https://one.example/", "https://two.example/"), after.urls)
         assertEquals("Two", after.current.title)
-        assertFalse(after.reopenClosedTab())
+        assertTrue(after.archive.entries.isEmpty())
     }
 
     @Test
@@ -298,7 +299,7 @@ class BrowserWorkspaceTest {
         engine.listener?.onClosed("popup")
         assertEquals(opener.id, workspace.current.id)
         // It closed itself, so there is nothing to bring back.
-        assertTrue(workspace.archivePage("").entries.isEmpty())
+        assertTrue(workspace.archive.entries.isEmpty())
 
         engine.openPopup("behind", "https://behind.example/", opener.pageId, inBackground = true)
         assertEquals(opener.id, workspace.current.id)
@@ -433,7 +434,7 @@ class BrowserWorkspaceTest {
         now += 2 * 3_600_000L
         runBlocking { document.archiveInactivePages() }
         assertTrue(workspace.state.value.sidebar.today.isEmpty())
-        val entry = workspace.archivePage("").entries.single()
+        val entry = workspace.archive.entries.single()
         assertEquals("https://old.example/", entry.url)
         assertEquals(ArchiveEntry.CloseKind.AUTOMATIC, entry.closedBy)
 
@@ -549,7 +550,7 @@ class BrowserWorkspaceTest {
         assertEquals(setOf(one, three, four), opened.keys)
         assertEquals(order - "about:blank", workspace.state.value.switcherTabs.map { it.url })
         assertEquals("https://three.example/", workspace.current.url)
-        assertTrue(workspace.archivePage("").entries.isEmpty())
+        assertTrue(workspace.archive.entries.isEmpty())
 
         workspace.closeTabs(workspace.state.value.tabs.map { it.id })
         assertTrue(workspace.state.value.tabs.single().isBlank)
@@ -601,7 +602,7 @@ class BrowserWorkspaceTest {
 
         val today = checkNotNull(process.document.addPage("https://t.example/", "T", PinTarget.Today(space), space, now))
         assertTrue(workspace.removePage(today))
-        assertEquals("https://t.example/", workspace.archivePage("").entries.single().url)
+        assertEquals("https://t.example/", workspace.archive.entries.single().url)
         workspace.newPrivateTab()
         workspace.submit("https://secret.example/")
         assertFalse(workspace.pin(PinTarget.Favorites))
@@ -624,9 +625,9 @@ class BrowserWorkspaceTest {
         workspace.submit("https://one.example/")
         workspace.closeTab(workspace.current.id)
         assertTrue(runBlocking { workspace.clearArchive(boundary) })
-        assertEquals(1, workspace.archivePage("").entries.size)
+        assertEquals(1, workspace.archive.entries.size)
         assertTrue(runBlocking { workspace.clearArchive() })
-        assertTrue(workspace.archivePage("").entries.isEmpty())
+        assertTrue(workspace.archive.entries.isEmpty())
     }
 
     @Test

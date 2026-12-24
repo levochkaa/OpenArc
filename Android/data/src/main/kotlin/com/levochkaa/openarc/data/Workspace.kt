@@ -234,9 +234,6 @@ interface Workspace {
     /** Forgets where each tab has been, as the person clears the history; the engine does it for the pages it holds. */
     fun forgetHistory() = Unit
 
-    /** Brings back the tab closed last. */
-    fun reopenClosedTab(): Boolean
-
     // The selected page
     fun goBack()
 
@@ -317,11 +314,8 @@ interface Workspace {
     fun openSearchCandidate(id: String) {}
 
     // Archive
-    /** Waits for the database; a screen reads with [loadArchive]. */
-    fun archivePage(query: String, cursor: String? = null): ArchivePage
-
     /** Throws [ArchiveException] with a text to show. */
-    suspend fun loadArchive(query: String, cursor: String? = null): ArchivePage = archivePage(query, cursor)
+    suspend fun loadArchive(query: String, cursor: String? = null): ArchivePage
 
     fun restoreArchived(id: String): Boolean
 
