@@ -78,11 +78,11 @@ it("does not pick an incompatible installer and handles desktop-mode iPads", () 
   expect(primaryDownload(releases, "iPhone").url).toContain("apps.apple.com");
 });
 
-it("groups the installers by platform with each one's own version", () => {
+it("groups the installers by platform with each one's newest release", () => {
   const older = { ...releases[1], tagName: "v1.3.0-8" };
   const newer = { ...releases[1], assets: releases[1].assets?.filter(({ name }) => !name.endsWith(".dmg")) };
-  expect(downloadGroups([newer, older]).map(({ platform, version, items }) => [platform, version, items.length])).toEqual([
-    ["macOS", "1.3.0", 1], ["Windows", "1.4.0", 2], ["Linux x64", "1.4.0", 3],
+  expect(downloadGroups([newer, older]).map(({ platform, items }) => [platform, items.length])).toEqual([
+    ["macOS", 1], ["Windows", 2], ["Linux x64", 3],
   ]);
   expect(downloadGroups([])).toEqual([]);
 });
@@ -103,7 +103,7 @@ describe("the Android APK", () => {
 
   it("comes from the newest release that has one, a beta included", () => {
     expect(androidDownload(published)).toEqual({
-      label: "arm64 APK", url: "apk-43", size: 213_295_736, version: "0.6.2", isBeta: true,
+      label: "arm64 APK", url: "apk-43", size: 213_295_736, isBeta: true,
     });
     expect(androidDownload([{ ...withApk(44), channel: "stable" }])?.isBeta).toBe(false);
     expect(androidDownload(releases)).toBeNull();

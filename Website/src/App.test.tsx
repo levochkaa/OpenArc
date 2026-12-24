@@ -508,7 +508,7 @@ it("uses the Windows ARM download in every primary link and lists every installe
     // Of the Mac editions, the page offers Chrome alone.
     render(<DownloadPage />);
     const windows = await screen.findByRole("region", { name: "Windows" });
-    expect(await within(windows).findByText("Matches this device")).toBeInTheDocument();
+    expect(await within(windows).findByText("This device")).toBeInTheDocument();
     const links = within(screen.getByRole("main")).getAllByRole("link");
     expect(links.map((a) => a.getAttribute("href")).sort()).toEqual(
       [...assets.slice(0, 6).map((asset) => asset.downloadURL), "https://apps.apple.com/app/openarc/id6832347016"].sort(),
@@ -568,9 +568,9 @@ describe("Android", () => {
     const ticket = within(await screen.findByRole("region", { name: "Android" }));
     expect(sections()[0]).toBe("Android");
     expect(ticket.getByText("Beta")).toBeInTheDocument();
-    expect(ticket.getByText("Version 0.6.2")).toBeInTheDocument();
+    expect(ticket.queryByText(/0\.6\.2/)).not.toBeInTheDocument();
     expect(ticket.getByText("Needs Android 10 or newer")).toBeInTheDocument();
-    expect(ticket.getByText(/allow your browser to install apps/)).toBeInTheDocument();
+    expect(ticket.getByText(/check in Settings/)).toBeInTheDocument();
     expect(ticket.getByRole("link", { name: /arm64 APK\s*213 MB/ })).toHaveClass("is-primary");
   });
 

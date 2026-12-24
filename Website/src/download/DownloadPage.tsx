@@ -34,18 +34,16 @@ export function DownloadPage() {
         )}
         {apk?.url === primary.url && android}
         <div className="download-tickets">
-          {groups.map(({ platform, version, items }) => (
+          {groups.map(({ platform, items }) => (
             <Ticket
               key={platform}
               title={platform}
-              detail={`Version ${version}`}
               items={items.map((item) => ({ ...item, note: formatSize(item.size) }))}
               primaryUrl={primary.url}
             />
           ))}
           <Ticket
             title="iPhone & iPad"
-            detail="On the App Store"
             items={[{ label: "Open App Store", url: appStoreUrl }]}
             primaryUrl={primary.url}
           />
@@ -65,19 +63,20 @@ export function DownloadPage() {
 
 type TicketProps = {
   title: string;
-  detail: string;
   items: { label: string; url: string; note?: string }[];
   primaryUrl: string;
 };
 
 /** The hero's App Store ticket, torn between the platform and its installers. */
-function Ticket({ title, detail, items, primaryUrl }: TicketProps) {
+function Ticket({ title, items, primaryUrl }: TicketProps) {
   const matches = items.some(({ url }) => url === primaryUrl);
   return (
     <section className="download-ticket" aria-label={title}>
       <div className="download-stub">
-        <h2>{title}</h2>
-        <p>{matches ? "Matches this device" : detail}</p>
+        <div className="download-name">
+          <h2>{title}</h2>
+          {matches && <span className="download-mark">This device</span>}
+        </div>
       </div>
       <ul>
         {items.map(({ label, url, note }) => (
@@ -93,7 +92,7 @@ function Ticket({ title, detail, items, primaryUrl }: TicketProps) {
   );
 }
 
-/** Android has no store to install the app, so its ticket is wide and says how, and how it updates. */
+/** Android has no store to install the app, so its ticket is wide and says how it updates. */
 function AndroidTicket({ apk, isPrimary }: { apk: NonNullable<ReturnType<typeof androidDownload>>; isPrimary: boolean }) {
   const size = formatSize(apk.size);
   return (
@@ -101,9 +100,8 @@ function AndroidTicket({ apk, isPrimary }: { apk: NonNullable<ReturnType<typeof 
       <div className="download-stub">
         <div className="download-name">
           <h2>Android</h2>
-          {apk.isBeta && <span className="download-beta">Beta</span>}
+          {apk.isBeta && <span className="download-mark">Beta</span>}
         </div>
-        <p>{`Version ${apk.version}`}</p>
       </div>
       <div className="download-android-body">
         <div>
@@ -114,14 +112,7 @@ function AndroidTicket({ apk, isPrimary }: { apk: NonNullable<ReturnType<typeof 
           <p>Needs Android 10 or newer</p>
         </div>
         <div>
-          <p>
-            <strong>To install,</strong> open the downloaded file. If Android asks, allow your browser to install apps.
-            OpenArc is not on Google Play.
-          </p>
-          <p>
-            <strong>To update,</strong> tap Update when OpenArc says a new version is out, or Check for Updates in
-            Settings. Your tabs and settings stay. From build 42, install this APK over the old one first.
-          </p>
+          <p>New versions show up in the app. You can also check in Settings.</p>
         </div>
       </div>
     </section>

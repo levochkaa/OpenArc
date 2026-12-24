@@ -1,4 +1,4 @@
-import { type Release, type ReleaseAsset, versionOf } from "./render";
+import type { Release, ReleaseAsset } from "./render";
 
 export const appStoreUrl = "https://apps.apple.com/app/openarc/id6832347016";
 
@@ -108,27 +108,24 @@ export function desktopDownloads(releases: Release[]) {
     .flatMap((release) => (release.assets ?? []).map((asset) => ({ release, asset })));
   return packages.flatMap(([platform, label, pattern]) => {
     const found = stable.find(({ asset }) => pattern.test(asset.name) && !otherEditionPattern.test(asset.name));
-    return found
-      ? [{ platform, label, url: found.asset.downloadURL, size: found.asset.size, version: versionOf(found.release).version }]
-      : [];
+    return found ? [{ platform, label, url: found.asset.downloadURL, size: found.asset.size }] : [];
   });
 }
 
 /** The newest stable installers by platform, for the download page; a platform without one is left out. */
 export function downloadGroups(releases: Release[]) {
   const installers = [
-    ...latestMacInstallers(releases).map(({ label, release, asset }) => ({
+    ...latestMacInstallers(releases).map(({ label, asset }) => ({
       platform: "macOS",
       label,
       url: asset.downloadURL,
       size: asset.size,
-      version: versionOf(release).version,
     })),
     ...desktopDownloads(releases),
   ];
   return ["macOS", "Windows", "Linux x64"].flatMap((platform) => {
     const items = installers.filter((installer) => installer.platform === platform);
-    return items.length ? [{ platform, version: items[0].version, items }] : [];
+    return items.length ? [{ platform, items }] : [];
   });
 }
 
@@ -144,7 +141,6 @@ export function androidDownload(releases: Release[]) {
         label: "arm64 APK",
         url: asset.downloadURL,
         size: asset.size,
-        version: versionOf(release).version,
         isBeta: release.channel === "beta",
       };
     }

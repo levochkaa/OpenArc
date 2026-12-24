@@ -75,12 +75,6 @@
   letter-spacing: -0.9px;
 }
 
-.download-stub p {
-  margin-top: 4px;
-  font: 500 14px/20px var(--body);
-  color: #5b5b6b;
-}
-
 .download-ticket ul {
   display: grid;
   gap: 8px;
@@ -183,12 +177,13 @@
 
 .download-name {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
 }
 
-/* The same mark as a beta's on the release notes page. */
-.download-beta {
+/* Beta, or the visitor's own device: the same mark as a beta's on the release notes page. */
+.download-mark {
   padding: 4px 8px;
   border: 2px solid var(--blue);
   border-radius: 8px;
@@ -403,11 +398,6 @@
     font-size: 20px;
     line-height: 22px;
     letter-spacing: -0.6px;
-  }
-
-  .download-stub p {
-    font-size: 12px;
-    line-height: 16px;
   }
 
   .download-ticket ul {

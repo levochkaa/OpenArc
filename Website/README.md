@@ -10,7 +10,7 @@ npm run dev
 npm run build
 ```
 
-`download/index.html` is the download page, `https://openarcbrowser.app/download/`: every stable installer with the visitor's own marked, and the newest Android APK, a beta included, with how to install it. Android visitors see the APK first. The buttons on the landing page download that one directly and link here for the rest. The path is not `/downloads/`, which the server proxies to the API's release files; the server must not redirect `/download` elsewhere.
+`download/index.html` is the download page, `https://openarcbrowser.app/download/`: every stable installer with the visitor's own marked, and the newest Android APK, a beta included. Android visitors see the APK first. The buttons on the landing page download that one directly and link here for the rest. The path is not `/downloads/`, which the server proxies to the API's release files; the server must not redirect `/download` elsewhere.
 
 "Install from a terminal" on that page lists the commands of `src/download/PackageManagers.tsx`. They work only once the packages are published ([Package managers](../docs/releasing.md#package-managers)), so publish before deploying the page.
 
