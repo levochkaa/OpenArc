@@ -590,7 +590,7 @@ private class ItemCell(context: Context) : CellFrame(context) {
         if (child !== value) return super.measureChildWithMargins(child, widthSpec, usedWidth, heightSpec, usedHeight)
         var room = MeasureSpec.getSize(widthSpec) - paddingLeft - paddingRight - dp(16 + 8 + 8)
         if (icon.isVisible) room -= icon.layoutParams.width + (icon.layoutParams as LayoutParams).marginStart
-        if (accessory.isVisible) room -= dp(20 + 12)
+        room -= if (accessory.isVisible) dp(20 + 12) else dp(8)
         val wanted = ceil(Layout.getDesiredWidth(title.text, title.paint)).toInt()
         value.measure(
             MeasureSpec.makeMeasureSpec(maxOf(room - wanted, room * 2 / 5, 0), MeasureSpec.AT_MOST),
@@ -626,6 +626,7 @@ private class ItemCell(context: Context) : CellFrame(context) {
             ListRow.Accessory.MENU -> "chevron.up.chevron.down"
         }
         accessory.isVisible = glyph != null
+        (value.layoutParams as LayoutParams).marginEnd = dp(if (glyph == null) 16 else 8)
         if (glyph != null) {
             val isCheck = row.accessory == ListRow.Accessory.CHECK
             accessory.setImageDrawable(Symbols.drawable(context, glyph, if (isCheck) 17f else 13f, SymbolWeight.SEMIBOLD))

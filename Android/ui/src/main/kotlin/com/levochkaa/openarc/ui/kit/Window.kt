@@ -91,6 +91,9 @@ class WindowView(
         /** Fills the window up to the system's bars and says how their icons look on it; null leaves that to what is below. */
         val hasDarkIcons: Boolean? get() = null
 
+        /** The same of the buttons at the bottom, for what reaches only that edge. */
+        val hasDarkBottomIcons: Boolean? get() = hasDarkIcons
+
         /** Back was pressed or Escape hit; false leaves it to what is below. */
         fun onBack(): Boolean
 
@@ -236,14 +239,14 @@ class WindowView(
         overlays += overlay
         layer.addView(overlay.view, frame())
         updateBack()
-        if (overlays.size == 1) onOverlays()
+        onOverlays()
     }
 
     fun remove(overlay: Overlay) {
         if (!overlays.remove(overlay)) return
         layer.removeView(overlay.view)
         updateBack()
-        if (overlays.isNotEmpty()) return
+        if (overlays.isNotEmpty()) return onOverlays()
         updateFocus()
         focusBelow?.takeIf { it.isAttachedToWindow && findFocus() == null }?.requestFocus()
         focusBelow = null
@@ -261,7 +264,7 @@ class WindowView(
         content.descendantFocusability = if (keepsFocus || overlays.isNotEmpty()) FOCUS_BLOCK_DESCENDANTS else FOCUS_BEFORE_DESCENDANTS
     }
 
-    /** The first overlay came or the last one left. */
+    /** An overlay came or left. */
     var onOverlays: () -> Unit = {}
 
     /**
@@ -282,6 +285,7 @@ class WindowView(
 
     /** What the topmost overlay with a say wants of the system's icons. */
     val hasDarkIcons: Boolean? get() = overlays.asReversed().firstNotNullOfOrNull { it.hasDarkIcons }
+    val hasDarkBottomIcons: Boolean? get() = overlays.asReversed().firstNotNullOfOrNull { it.hasDarkBottomIcons }
 
     /** The one that stays on top, if any. */
     val topOverlay: Overlay? get() = overlays.lastOrNull { !it.isClosing }

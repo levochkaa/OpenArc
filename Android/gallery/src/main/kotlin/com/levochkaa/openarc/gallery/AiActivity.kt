@@ -52,7 +52,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
  * The AI screens over scripted providers; nothing leaves the process.
  *
  *     --es show chat|answer|summary|providers|gemini|whisper|voice|dictation
- *     --es show window|windowVoice        a chat or the assistant in the browser window
+ *     --es show window|windowVoice|windowSummary   a chat, the assistant or a summary in the browser window
  *     --es answer short|long|html|rtl     what the on-device model says
  *     --es fail LIMIT_REACHED             an `AiFailure.Reason` in place of the answer, or `ALL` in turn
  *     --es device unavailable|downloadable|downloading
@@ -70,7 +70,15 @@ class AiActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val isPrivate = intent.getBooleanExtra("private", false)
         val show = intent.getStringExtra("show").orEmpty()
-        if (show.startsWith("window")) return window(if (show == "window") ShellScreen.Chat(null, QUESTION) else ShellScreen.Voice)
+        if (show.startsWith("window")) {
+            return window(
+                when (show) {
+                    "window" -> ShellScreen.Chat(null, QUESTION)
+                    "windowSummary" -> null
+                    else -> ShellScreen.Voice
+                },
+            )
+        }
         FakeShell.start(this, ::services) { shell ->
             intent.getIntExtra("keyboard", 0).takeIf { it > 0 }?.let { height ->
                 val insets = WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, dp(height)))
@@ -103,7 +111,8 @@ class AiActivity : ComponentActivity() {
         }
     }
 
-    private fun window(screen: ShellScreen) {
+    /** Null shows the page's summary. */
+    private fun window(screen: ShellScreen?) {
         val services = services(this)
         services.ai.chatProvider.value = AiProviderKind.ON_DEVICE.key
         services.settings.autoOpenKeyboard.value = false
@@ -111,7 +120,7 @@ class AiActivity : ComponentActivity() {
             val window = BrowserWindow(this@AiActivity, services, FakeWorkspace.create(this@AiActivity, services.engine, services), fakeFolds())
             cutOut(window.view)
             setContentView(window.view)
-            window.view.postDelayed({ window.show(screen) }, 700)
+            window.view.postDelayed({ if (screen == null) SummaryScreen(this@AiActivity, window).show() else window.show(screen) }, 700)
         }
     }
 

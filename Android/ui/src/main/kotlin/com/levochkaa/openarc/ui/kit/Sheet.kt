@@ -120,6 +120,7 @@ class Sheet(
     private val offset = SpringValue { place(it) }
 
     override val view: View get() = this
+    override val hasDarkBottomIcons get() = !context.isNight
 
     val topScreen: Screen get() = screens.last()
 
