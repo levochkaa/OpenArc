@@ -845,7 +845,12 @@ pub(crate) fn site_searches() -> Vec<CoreSiteSearch> {
     prefs::data(key::SITE_SEARCHES)
         .and_then(|data| openarc_core::preferences::site_searches_read(data.into()))
         .map(|searches| searches.into_iter().map(openarc_core::site_search::with_current_default_color).collect())
-        .unwrap_or_else(openarc_core::site_search::defaults)
+        .unwrap_or_else(|| {
+            // Each call would make new ids, and an edit finds its search by the id its row was drawn with.
+            static DEFAULTS: std::sync::LazyLock<Vec<CoreSiteSearch>> =
+                std::sync::LazyLock::new(openarc_core::site_search::defaults);
+            DEFAULTS.clone()
+        })
 }
 
 fn save_site_searches(searches: Vec<CoreSiteSearch>) {
@@ -1389,6 +1394,12 @@ fn card_rows(owner: &str, colors: &Colors) -> Vec<AnyElement> {
 mod tests {
     use super::{DataPages, EngineKind, approved_store, archival_reply, available_profiles, profile_reply};
     use openarc_core::profiles::{CoreProfile, CoreProfileStore};
+
+    #[test]
+    fn site_searches_keep_their_ids_until_they_are_saved() {
+        let ids = || super::site_searches().into_iter().map(|search| search.id).collect::<Vec<_>>();
+        assert_eq!(ids(), ids());
+    }
 
     #[test]
     fn only_chromium_opens_settings_urls_and_only_supported_stores_can_be_cleared() {
