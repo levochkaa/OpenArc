@@ -1527,3 +1527,16 @@ WebView2, WebKitGTK and Ladybird, whose pages still fill the holder as before.
   took their answers. That stands in for neither system.
 - Not verified on Linux and Windows: the journeys and the prompts with these fixes, the steps after
   `page-menu-capture-image`, the journeys with the system's pointer (`person-j-…`), and every step on Windows.
+
+### The window's own title strip and Settings' sidebar · 24 December 2026
+
+| Where | Checked | Result |
+| --- | --- | --- |
+| Windows 11 x64, native, 150 %, real pointer and keyboard | Strip in every layout: sidebar left, right, hidden and floating, both toolbars, chat, incognito, an inactive window | The caption buttons stay flush with the corner; the page starts under the strip. |
+| Same | Minimize, Maximize and Close, a right and a double click on the strip, Close from the screen's corner while maximized, F11 | Windows' tooltips, snap layouts and window menu come up. A second tooltip of the shell's own lay under Windows' one, and one stayed on the screen after F11, before this build. |
+| Same | The app's menu, a submenu by pointer, Escape twice | The first Escape closes the submenu, the second the menu. |
+| Same | More in Site Control Center | The menu stays with its card behind it. Escape closes one, then the other. |
+| Same, engine rebuilt with `extension-post-install.patch` | Install uBlock Origin Lite from the Chrome Web Store, then close the window by its button | No dialog off the screen. The window closed and no process stayed. |
+| Ubuntu 22.04 x86_64 in WSL2, headless GNOME Shell 42.9, native Wayland, 100 % | The same strip, menu, tooltips, moving, resizing from an edge, maximize, minimize, F11, close | All worked. Pointer and keys were Clutter's virtual devices. Software rendering. |
+| Same | Settings ▸ General ▸ Open at Login on and off | `~/.config/autostart/openarc.desktop` appeared and went. No sign-in was made to see it start. |
+| KDE and other compositors that draw a title bar, 200 % on Wayland, Windows ARM64 | Skipped | No such session here; the ARM64 engine was not rebuilt with the patch. |

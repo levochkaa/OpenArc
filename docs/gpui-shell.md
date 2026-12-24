@@ -303,9 +303,9 @@ installed sites and the other windows keep the system's.
   under the strip. The bookmarks bar is under both.
 - With the sidebar on the right its header starts under Minimize, Maximize and Close. Hidden, or with a toolbar, its
   toggle is in the strip, left of them.
-- The buttons are the system's to hit test (`WindowControlArea`), so Windows shows its own tooltips, and its snap layouts over Maximize. The
-  strip and the free part of a toolbar move the window; a double click maximizes it and a right click opens the
-  system's window menu.
+- The buttons are the system's to hit test (`WindowControlArea`), so Windows shows its own tooltips, and its snap
+  layouts over Maximize. The strip and the free part of a toolbar move the window; a double click maximizes it and a
+  right click opens the system's window menu.
 - The app's button opens a menu with what the Mac has in its menu bar (`app_menu::window_menu_items`): everyday
   commands first, the other menus as submenus, the app's own commands last. Commands a page or a field does by its own
   keys (Copy, Paste) and those only the Mac has are left out.
