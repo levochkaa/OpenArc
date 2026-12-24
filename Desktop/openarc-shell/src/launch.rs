@@ -390,6 +390,7 @@ fn chrome_shell_argument(arg: &str) -> bool {
         || arg.starts_with("--web-app-bundle=")
         || arg.starts_with("--load-extension=")
         || arg == "--disable-audio-output"
+        || arg.starts_with("--lang=")
 }
 
 #[test]
@@ -427,7 +428,8 @@ fn run_on_chrome(options: LaunchOptions, executable: &str, arguments: &[String])
         .args(arguments)
         // The shell's own switches (logging, --no-activate, a copy's --runtime-suffix, which keeps its sign-ins
         // apart, the engine pages open on) reach it through Chrome's command line, and so do unpacked extensions to
-        // load and a check's silent output (pages play into a stand-in stream, which still measures their sound).
+        // load, a check's silent output (pages play into a stand-in stream, which still measures their sound) and
+        // the language of Chrome's own pages.
         .args(options.args.iter().skip(1).filter(|arg| chrome_shell_argument(arg)));
     // Chrome on Linux keeps its crash reports beside its default profile (~/.config/chromium), whatever
     // --user-data-dir says; they stay in the engine's profile instead, as the Mac engine keeps them.

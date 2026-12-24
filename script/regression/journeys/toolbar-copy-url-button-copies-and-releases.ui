@@ -16,8 +16,8 @@ press Mod+T
 press Mod+V
 expect browser.command.query --value {site}/blue.html
 press Escape
-# The note covers the toolbar's end for five seconds.
-wait browser.page-note.action --gone --ms 8000
+# The note covers the toolbar's end for five seconds, for the next journey too.
+wait browser.page-note --gone --ms 8000
 press Mod+Shift+D
 wait browser.site-toolbar.url --gone
 wait --settled

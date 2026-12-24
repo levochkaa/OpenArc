@@ -363,7 +363,9 @@ impl BrowserWindow {
             }
             #[cfg(all(debug_assertions, any(windows, target_os = "linux")))]
             "profile-smoke-extension" => {
-                if crate::session::runtime_suffix(crate::launch::args()).as_deref() != Some("parity-check")
+                // `parity-check`, or a lane's `parity-check-2` (script/gpui_shell/checks.py).
+                if !crate::session::runtime_suffix(crate::launch::args())
+                    .is_some_and(|suffix| suffix.starts_with("parity-check"))
                     || self.is_incognito()
                     || !crate::profiles::registered("Profile 1")
                 {
