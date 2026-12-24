@@ -1401,6 +1401,14 @@
 "browser.settings.privacy.filter_lists.updated" = "EasyList、EasyPrivacy 和 EasyList Cookie List。更新于 %@。";
 "browser.settings.privacy.filter_lists.updating" = "正在更新…";
 "browser.settings.privacy.filter_lists.update_now" = "立即更新";
+"browser.settings.privacy.more_lists" = "更多拦截列表";
+"browser.settings.privacy.more_lists.detail" = "启用后列表会下载。更改将在下次加载页面时生效。";
+"browser.settings.privacy.more_lists.failed" = "更新失败。请重新切换开关以重试。";
+"browser.settings.privacy.more_lists.annoyances" = "干扰内容";
+"browser.settings.privacy.more_lists.tracking" = "增强跟踪保护";
+"browser.settings.privacy.more_lists.badware" = "恶意软件";
+"browser.settings.privacy.more_lists.scams" = "诈骗和假冒网站";
+"browser.settings.privacy.more_lists.gambling" = "赌博";
 "browser.settings.privacy.allowed_sites" = "允许显示广告的网站";
 "browser.settings.privacy.allowed_sites.detail" = "可通过网站控件允许某个网站显示广告。";
 "browser.settings.privacy.allowed_sites.empty" = "还没有网站。";

@@ -1401,6 +1401,14 @@
 "browser.settings.privacy.filter_lists.updated" = "EasyList, EasyPrivacy en de EasyList Cookie List. Bijgewerkt: %@.";
 "browser.settings.privacy.filter_lists.updating" = "Bijwerken…";
 "browser.settings.privacy.filter_lists.update_now" = "Nu bijwerken";
+"browser.settings.privacy.more_lists" = "Meer blokkeerlijsten";
+"browser.settings.privacy.more_lists.detail" = "Lijsten worden gedownload zodra je ze inschakelt. Wijzigingen gelden de volgende keer dat een pagina wordt geladen.";
+"browser.settings.privacy.more_lists.failed" = "Bijwerken mislukt. Zet uit en weer aan om het opnieuw te proberen.";
+"browser.settings.privacy.more_lists.annoyances" = "Storende elementen";
+"browser.settings.privacy.more_lists.tracking" = "Extra trackingbescherming";
+"browser.settings.privacy.more_lists.badware" = "Malware";
+"browser.settings.privacy.more_lists.scams" = "Oplichtings- en nepsites";
+"browser.settings.privacy.more_lists.gambling" = "Gokken";
 "browser.settings.privacy.allowed_sites" = "Sites die advertenties mogen weergeven";
 "browser.settings.privacy.allowed_sites.detail" = "Sta advertenties op een site toe via de sitebediening.";
 "browser.settings.privacy.allowed_sites.empty" = "Nog geen sites.";

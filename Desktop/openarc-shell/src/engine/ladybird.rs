@@ -14,6 +14,7 @@ use std::{
 
 #[cfg(target_os = "macos")]
 pub use openarc_chrome::SchemePage;
+use openarc_core::content_blocking::{blocker::CoreFilterListKind, extra::FilterList};
 use openarc_core::web::internal_pages::{
     CoreInternalPageEngine, CoreInternalPageKind, internal_page, internal_page_html, is_password_settings_url,
     message_page_html, password_settings_url,
@@ -215,17 +216,38 @@ pub fn content_blocker_changed() {
     if !RUNNING.with(std::cell::Cell::get) {
         return;
     }
-    let settings = crate::content_blocking::stored_settings();
-    let kinds: Vec<_> = crate::content_blocking::enabled_kinds_of(&settings);
+    let mut settings = crate::content_blocking::stored_settings();
+    let mut lists: Vec<_> =
+        crate::content_blocking::enabled_kinds_of(&settings).into_iter().map(FilterList::Kind).collect();
+    // Ladybird keeps three lists, so an added one goes at the end of its kind's.
+    for list in crate::content_blocking::extra_lists() {
+        match list.kind() {
+            CoreFilterListKind::Ads => settings.blocks_ads = true,
+            CoreFilterListKind::Trackers => settings.blocks_trackers = true,
+            CoreFilterListKind::CookieBanners => settings.blocks_cookie_banners = true,
+        }
+        lists.push(FilterList::Extra(list));
+    }
     let sites = settings.sites_without_blocking();
-    let names: Vec<String> = kinds.iter().map(|kind| kind.raw_value().to_owned()).collect();
+    let names: Vec<String> = lists.iter().map(|list| list.name().to_owned()).collect();
     if SENT.with(|sent| sent.borrow().as_ref().is_some_and(|sent| sent.0 == names && sent.1 == sites)) {
         return;
     }
-    let texts: Vec<(&str, String)> = kinds
-        .iter()
-        .filter_map(|kind| crate::content_blocking::list_text(*kind).map(|text| (kind.raw_value(), text)))
-        .collect();
+    let mut texts: Vec<(&str, String)> = Vec::new();
+    for list in lists {
+        let kind = match list {
+            FilterList::Kind(kind) => kind,
+            FilterList::Extra(list) => list.kind(),
+        };
+        let Some(text) = crate::content_blocking::list_text(list) else { continue };
+        match texts.iter_mut().find(|(name, _)| *name == kind.raw_value()) {
+            Some((_, joined)) => {
+                joined.push('\n');
+                joined.push_str(&text);
+            }
+            None => texts.push((kind.raw_value(), text)),
+        }
+    }
     let lists: Vec<(&str, &str)> = texts.iter().map(|(kind, text)| (*kind, text.as_str())).collect();
     #[cfg(target_os = "macos")]
     openarc_chrome::set_ladybird_content_blocker(&lists, &sites);

@@ -1401,6 +1401,14 @@
 "browser.settings.privacy.filter_lists.updated" = "EasyList, EasyPrivacy, dan EasyList Cookie List. Diperbarui %@.";
 "browser.settings.privacy.filter_lists.updating" = "Memperbarui…";
 "browser.settings.privacy.filter_lists.update_now" = "Perbarui Sekarang";
+"browser.settings.privacy.more_lists" = "Daftar Blokir Lainnya";
+"browser.settings.privacy.more_lists.detail" = "Daftar diunduh saat diaktifkan. Perubahan berlaku saat halaman dimuat berikutnya.";
+"browser.settings.privacy.more_lists.failed" = "Pembaruan gagal. Nonaktifkan lalu aktifkan untuk mencoba lagi.";
+"browser.settings.privacy.more_lists.annoyances" = "Gangguan";
+"browser.settings.privacy.more_lists.tracking" = "Perlindungan Pelacakan Ekstra";
+"browser.settings.privacy.more_lists.badware" = "Malware";
+"browser.settings.privacy.more_lists.scams" = "Situs Penipuan dan Palsu";
+"browser.settings.privacy.more_lists.gambling" = "Judi";
 "browser.settings.privacy.allowed_sites" = "Situs yang Diizinkan Menampilkan Iklan";
 "browser.settings.privacy.allowed_sites.detail" = "Izinkan iklan di suatu situs dari kontrol situsnya.";
 "browser.settings.privacy.allowed_sites.empty" = "Belum ada situs.";

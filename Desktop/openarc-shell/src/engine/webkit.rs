@@ -10,7 +10,7 @@
 use std::{cell::RefCell, ffi::c_void};
 
 use openarc_core::{
-    content_blocking::blocker::CoreFilterListKind,
+    content_blocking::extra::FilterList,
     web::internal_pages::{
         CoreInternalPageEngine, CoreInternalPageKind, internal_page, internal_page_html, is_password_settings_url,
         message_page_html, password_settings_url,
@@ -202,9 +202,9 @@ impl WebKitEngine {
             &t("browser.webkit.dialog.title"),
         );
         openarc_webkit::set_content_rule_lists(move |page, url| {
-            crate::content_blocking::enabled_kinds_for(page | tag, url)
+            crate::content_blocking::enabled_lists_for(page | tag, url)
                 .into_iter()
-                .map(|kind| kind.raw_value().to_owned())
+                .map(|list| list.name().to_owned())
                 .collect()
         });
         STARTED.with(|started| started.set(true));
@@ -394,12 +394,12 @@ pub fn content_rules_changed() {
     if !openarc_webkit::uses_content_rules() {
         return;
     }
-    for kind in crate::content_blocking::enabled_kinds() {
+    for list in crate::content_blocking::enabled_lists() {
         std::thread::Builder::new()
             .name("webkit content rules".into())
             .spawn(move || {
-                let Some(text) = crate::content_blocking::list_text(kind) else { return };
-                let name = kind.raw_value();
+                let Some(text) = crate::content_blocking::list_text(list) else { return };
+                let name = list.name();
                 let identifier = format!("openarc-shell.{name}.{RULES_VERSION}.{:016x}", digest(&text));
                 openarc_webkit::run_on_main(move || {
                     openarc_webkit::has_content_rules(&identifier.clone(), move |found| {
@@ -407,7 +407,7 @@ pub fn content_rules_changed() {
                             openarc_webkit::set_content_rules(name, &identifier, None);
                             return;
                         }
-                        compile(kind, text, identifier);
+                        compile(list, text, identifier);
                     });
                 });
             })
@@ -416,13 +416,13 @@ pub fn content_rules_changed() {
 }
 
 /// Writes the list's content rules away from the main thread, then hands them to WebKit to compile.
-fn compile(kind: CoreFilterListKind, text: String, identifier: String) {
+fn compile(list: FilterList, text: String, identifier: String) {
     std::thread::Builder::new()
         .name("webkit content rules".into())
         .spawn(move || {
             let json = openarc_core::content_blocking::content_rules_json_for_text(text);
             openarc_webkit::run_on_main(move || {
-                openarc_webkit::set_content_rules(kind.raw_value(), &identifier, Some(&json));
+                openarc_webkit::set_content_rules(list.name(), &identifier, Some(&json));
             });
         })
         .ok();

@@ -1401,6 +1401,14 @@
 "browser.settings.privacy.filter_lists.updated" = "EasyList, EasyPrivacy και EasyList Cookie List. Ενημερώθηκαν %@.";
 "browser.settings.privacy.filter_lists.updating" = "Ενημέρωση…";
 "browser.settings.privacy.filter_lists.update_now" = "Ενημέρωση τώρα";
+"browser.settings.privacy.more_lists" = "Περισσότερες λίστες αποκλεισμού";
+"browser.settings.privacy.more_lists.detail" = "Η λήψη κάθε λίστας γίνεται όταν την ενεργοποιείτε. Οι αλλαγές εφαρμόζονται την επόμενη φορά που θα φορτωθεί μια σελίδα.";
+"browser.settings.privacy.more_lists.failed" = "Η ενημέρωση απέτυχε. Απενεργοποιήστε και ενεργοποιήστε ξανά τη λίστα για νέα προσπάθεια.";
+"browser.settings.privacy.more_lists.annoyances" = "Ενοχλητικά στοιχεία";
+"browser.settings.privacy.more_lists.tracking" = "Πρόσθετη προστασία από την παρακολούθηση";
+"browser.settings.privacy.more_lists.badware" = "Κακόβουλο λογισμικό";
+"browser.settings.privacy.more_lists.scams" = "Απάτες και πλαστοί ιστότοποι";
+"browser.settings.privacy.more_lists.gambling" = "Τυχερά παιχνίδια";
 "browser.settings.privacy.allowed_sites" = "Ιστότοποι στους οποίους επιτρέπονται οι διαφημίσεις";
 "browser.settings.privacy.allowed_sites.detail" = "Μπορείτε να επιτρέψετε τις διαφημίσεις σε έναν ιστότοπο από τα στοιχεία ελέγχου του.";
 "browser.settings.privacy.allowed_sites.empty" = "Δεν υπάρχουν ιστότοποι ακόμα.";

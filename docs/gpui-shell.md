@@ -659,6 +659,15 @@ When ad blocking is enabled, GPUI adds RU AdList to EasyList if any preferred la
 `ru`, `uk`, `be`, `kk`, `tt` or `uz`. The Rust core makes this choice. Each list can fall back to its own
 bundled copy when the cached download is missing or invalid.
 
+Settings ▸ Privacy ▸ More Block Lists adds five lists, each off until turned on: Annoyances (AdGuard), Extra Tracking
+Protection and Malware (uAssets), Scam and Fake Sites (HaGeZi) and Gambling (Steven Black). They are the phones' lists
+that suit a desktop, less those for mobile sites and the ones the parser reads too little of. None comes with the app:
+a list downloads when it is turned on and again after four days. The names turned on are in
+`browser.settings.extraFilterLists`; the core's `content_blocking::extra` holds the lists. An added list blocks also
+with Ads or Trackers turned off, and stays out of the sites where its kind (Trackers for Extra Tracking Protection,
+Ads for the rest) is allowed and of profiles that keep an ad-blocking extension. WebKit compiles each as content rules
+of its own; Ladybird, which keeps three lists, gets it at the end of its kind's.
+
 On Windows, WebView2 passes the request's `Origin` to the blocker for third-party rules. If the header is missing,
 it uses only the origin from `Referer`. An opaque or unknown source stays unknown. Site exceptions still use the
 top-level page URL.

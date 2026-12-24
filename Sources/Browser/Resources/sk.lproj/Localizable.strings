@@ -1401,6 +1401,14 @@
 "browser.settings.privacy.filter_lists.updated" = "EasyList, EasyPrivacy a EasyList Cookie List. Aktualizované %@.";
 "browser.settings.privacy.filter_lists.updating" = "Aktualizuje sa…";
 "browser.settings.privacy.filter_lists.update_now" = "Aktualizovať teraz";
+"browser.settings.privacy.more_lists" = "Ďalšie blokovacie zoznamy";
+"browser.settings.privacy.more_lists.detail" = "Zoznamy sa stiahnu po zapnutí. Zmeny sa prejavia pri ďalšom načítaní stránky.";
+"browser.settings.privacy.more_lists.failed" = "Aktualizácia zlyhala. Vypnite a znova zapnite.";
+"browser.settings.privacy.more_lists.annoyances" = "Obťažujúce prvky";
+"browser.settings.privacy.more_lists.tracking" = "Dodatočná ochrana pred sledovaním";
+"browser.settings.privacy.more_lists.badware" = "Malvér";
+"browser.settings.privacy.more_lists.scams" = "Podvodné a falošné weby";
+"browser.settings.privacy.more_lists.gambling" = "Hazardné hry";
 "browser.settings.privacy.allowed_sites" = "Weby s povolenými reklamami";
 "browser.settings.privacy.allowed_sites.detail" = "Reklamy na webe povolíte v jeho ovládacích prvkoch.";
 "browser.settings.privacy.allowed_sites.empty" = "Zatiaľ žiadne weby.";

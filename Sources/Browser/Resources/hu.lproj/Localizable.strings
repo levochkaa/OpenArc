@@ -1401,6 +1401,14 @@
 "browser.settings.privacy.filter_lists.updated" = "EasyList, EasyPrivacy és EasyList Cookie List. Frissítve: %@.";
 "browser.settings.privacy.filter_lists.updating" = "Frissítés…";
 "browser.settings.privacy.filter_lists.update_now" = "Frissítés most";
+"browser.settings.privacy.more_lists" = "További blokkolólisták";
+"browser.settings.privacy.more_lists.detail" = "A listák bekapcsoláskor töltődnek le. A módosítások a következő oldalbetöltéskor lépnek életbe.";
+"browser.settings.privacy.more_lists.failed" = "A frissítés nem sikerült. Az újrapróbáláshoz kapcsolja ki, majd be.";
+"browser.settings.privacy.more_lists.annoyances" = "Zavaró elemek";
+"browser.settings.privacy.more_lists.tracking" = "Extra követésvédelem";
+"browser.settings.privacy.more_lists.badware" = "Kártevők";
+"browser.settings.privacy.more_lists.scams" = "Csaló és hamis webhelyek";
+"browser.settings.privacy.more_lists.gambling" = "Szerencsejáték";
 "browser.settings.privacy.allowed_sites" = "Webhelyek, amelyek megjeleníthetnek hirdetéseket";
 "browser.settings.privacy.allowed_sites.detail" = "Egy webhelyen a webhely vezérlői között engedélyezheti a hirdetéseket.";
 "browser.settings.privacy.allowed_sites.empty" = "Még nincsenek webhelyek.";

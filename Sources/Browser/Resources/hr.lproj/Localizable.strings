@@ -1401,6 +1401,14 @@
 "browser.settings.privacy.filter_lists.updated" = "EasyList, EasyPrivacy i EasyList Cookie List. Ažurirano %@.";
 "browser.settings.privacy.filter_lists.updating" = "Ažuriranje…";
 "browser.settings.privacy.filter_lists.update_now" = "Ažuriraj sada";
+"browser.settings.privacy.more_lists" = "Više popisa za blokiranje";
+"browser.settings.privacy.more_lists.detail" = "Popisi se preuzimaju kada ih omogućite. Promjene se primjenjuju pri sljedećem učitavanju stranice.";
+"browser.settings.privacy.more_lists.failed" = "Ažuriranje nije uspjelo. Isključite i ponovno uključite.";
+"browser.settings.privacy.more_lists.annoyances" = "Ometajući elementi";
+"browser.settings.privacy.more_lists.tracking" = "Dodatna zaštita od praćenja";
+"browser.settings.privacy.more_lists.badware" = "Zlonamjerni softver";
+"browser.settings.privacy.more_lists.scams" = "Prijevarna i lažna web-mjesta";
+"browser.settings.privacy.more_lists.gambling" = "Kockanje";
 "browser.settings.privacy.allowed_sites" = "Web-mjesta kojima je dopušteno prikazivati oglase";
 "browser.settings.privacy.allowed_sites.detail" = "Oglase na web-mjestu dopustite u njegovim kontrolama.";
 "browser.settings.privacy.allowed_sites.empty" = "Još nema web-mjesta.";

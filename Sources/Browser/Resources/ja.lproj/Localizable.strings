@@ -1401,6 +1401,14 @@
 "browser.settings.privacy.filter_lists.updated" = "EasyList、EasyPrivacy、EasyList Cookie List です。最終更新: %@。";
 "browser.settings.privacy.filter_lists.updating" = "更新中…";
 "browser.settings.privacy.filter_lists.update_now" = "今すぐ更新";
+"browser.settings.privacy.more_lists" = "追加のブロックリスト";
+"browser.settings.privacy.more_lists.detail" = "リストは有効時にダウンロードされます。変更は次回ページ読み込み時に適用されます。";
+"browser.settings.privacy.more_lists.failed" = "更新に失敗しました。オフにしてからオンにすると再試行します。";
+"browser.settings.privacy.more_lists.annoyances" = "迷惑要素";
+"browser.settings.privacy.more_lists.tracking" = "追加のトラッキング保護";
+"browser.settings.privacy.more_lists.badware" = "マルウェア";
+"browser.settings.privacy.more_lists.scams" = "詐欺・偽サイト";
+"browser.settings.privacy.more_lists.gambling" = "ギャンブル";
 "browser.settings.privacy.allowed_sites" = "広告の表示が許可されているサイト";
 "browser.settings.privacy.allowed_sites.detail" = "サイトのコントロールから、そのサイトの広告を許可できます。";
 "browser.settings.privacy.allowed_sites.empty" = "まだサイトがありません。";

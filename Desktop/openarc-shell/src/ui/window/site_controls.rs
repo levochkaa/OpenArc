@@ -1261,7 +1261,7 @@ pub(crate) fn site_setting_rows(host: &impl SiteControlsHost, url: &str) -> Vec<
     };
     let developer_host = rules::developer_mode_host(url);
     let blocking = content_blocking();
-    let blocks = blocking.blocks_ads || blocking.blocks_trackers || blocking.blocks_cookie_banners;
+    let blocks = crate::content_blocking::blocks_anything(&blocking);
     let decisions = profile.as_ref().map(|_| prefs::site_permissions()).unwrap_or_default();
     let remembered = |kind| media_answer(&decisions, profile.as_deref(), &origin, kind);
     let engine_values = page

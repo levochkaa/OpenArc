@@ -1401,6 +1401,14 @@
 "browser.settings.privacy.filter_lists.updated" = "EasyList, EasyPrivacy ଏବଂ EasyList Cookie List। ଅପଡେଟ୍ ହୋଇଛି: %@।";
 "browser.settings.privacy.filter_lists.updating" = "ଅପଡେଟ୍ ହେଉଛି…";
 "browser.settings.privacy.filter_lists.update_now" = "ଏବେ ଅପଡେଟ୍ କରନ୍ତୁ";
+"browser.settings.privacy.more_lists" = "ଅଧିକ ବ୍ଲକ୍ ତାଲିକା";
+"browser.settings.privacy.more_lists.detail" = "ଚାଲୁ କଲେ ତାଲିକା ଡାଉନଲୋଡ୍ ହୁଏ। ପରିବର୍ତ୍ତନ ପରବର୍ତ୍ତୀ ଥର ପୃଷ୍ଠା ଲୋଡ୍ ହେଲେ ଲାଗୁ ହୁଏ।";
+"browser.settings.privacy.more_lists.failed" = "ଅପଡେଟ୍ ବିଫଳ ହେଲା। ପୁଣି ଚେଷ୍ଟା କରିବାକୁ ବନ୍ଦ କରି ଚାଲୁ କରନ୍ତୁ।";
+"browser.settings.privacy.more_lists.annoyances" = "ବିରକ୍ତିକର ଉପାଦାନ";
+"browser.settings.privacy.more_lists.tracking" = "ଅତିରିକ୍ତ ଟ୍ରାକିଂ ସୁରକ୍ଷା";
+"browser.settings.privacy.more_lists.badware" = "ମାଲୱେୟାର୍";
+"browser.settings.privacy.more_lists.scams" = "ଠକେଇ ଏବଂ ନକଲି ସାଇଟ୍";
+"browser.settings.privacy.more_lists.gambling" = "ଜୁଆ";
 "browser.settings.privacy.allowed_sites" = "ବିଜ୍ଞାପନ ଦେଖାଇବାକୁ ଅନୁମତିପ୍ରାପ୍ତ ସାଇଟ୍";
 "browser.settings.privacy.allowed_sites.detail" = "କୌଣସି ସାଇଟରେ ବିଜ୍ଞାପନକୁ ସେହି ସାଇଟର ନିୟନ୍ତ୍ରଣରୁ ଅନୁମତି ଦିଅନ୍ତୁ।";
 "browser.settings.privacy.allowed_sites.empty" = "ଏପର୍ଯ୍ୟନ୍ତ କୌଣସି ସାଇଟ୍ ନାହିଁ।";

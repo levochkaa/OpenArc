@@ -3,6 +3,7 @@
 
 pub mod blocker;
 pub mod engine;
+pub mod extra;
 pub mod filters;
 pub mod profiles;
 pub mod rules;

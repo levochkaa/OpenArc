@@ -1401,6 +1401,14 @@
 "browser.settings.privacy.filter_lists.updated" = "EasyList, EasyPrivacy e EasyList Cookie List. Atualizadas %@.";
 "browser.settings.privacy.filter_lists.updating" = "A atualizar…";
 "browser.settings.privacy.filter_lists.update_now" = "Atualizar agora";
+"browser.settings.privacy.more_lists" = "Mais listas de bloqueio";
+"browser.settings.privacy.more_lists.detail" = "As listas são transferidas quando ativadas. As alterações aplicam-se na próxima vez que uma página for carregada.";
+"browser.settings.privacy.more_lists.failed" = "Falha na atualização. Desative e ative para tentar novamente.";
+"browser.settings.privacy.more_lists.annoyances" = "Incómodos";
+"browser.settings.privacy.more_lists.tracking" = "Proteção extra contra rastreio";
+"browser.settings.privacy.more_lists.badware" = "Malware";
+"browser.settings.privacy.more_lists.scams" = "Sites falsos e fraudulentos";
+"browser.settings.privacy.more_lists.gambling" = "Jogos de azar";
 "browser.settings.privacy.allowed_sites" = "Sites com permissão para mostrar anúncios";
 "browser.settings.privacy.allowed_sites.detail" = "Permita anúncios num site nos controlos do site.";
 "browser.settings.privacy.allowed_sites.empty" = "Nenhum site ainda.";

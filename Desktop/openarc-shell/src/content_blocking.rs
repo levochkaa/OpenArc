@@ -12,14 +12,19 @@ use std::{
 use openarc_core::content_blocking::{
     CoreFilterEngine,
     blocker::{CoreContentBlocker, CoreContentBlockingSettings, CoreFilterListKind},
+    extra::{ExtraFilterList, FilterList},
 };
 
 /// Where the Mac app keeps the blocker's settings.
 pub const SETTINGS_KEY: &str = "browser.settings.contentBlocking";
+/// The names of the added lists turned on.
+const EXTRA_LISTS_KEY: &str = "browser.settings.extraFilterLists";
 
 static BLOCKER: LazyLock<Arc<CoreContentBlocker>> = LazyLock::new(CoreContentBlocker::new);
 /// The lists read or being read, so each loads once.
-static LOADED: Mutex<Vec<CoreFilterListKind>> = Mutex::new(Vec::new());
+static LOADED: Mutex<Vec<FilterList>> = Mutex::new(Vec::new());
+/// The added lists whose last download failed.
+static FAILED: Mutex<Vec<ExtraFilterList>> = Mutex::new(Vec::new());
 
 /// The blocker's settings as stored, or its defaults.
 pub fn stored_settings() -> CoreContentBlockingSettings {
@@ -34,9 +39,55 @@ pub fn reload_settings() {
     apply(stored_settings());
 }
 
-/// The lists the settings turn on.
-pub fn enabled_kinds() -> Vec<CoreFilterListKind> {
-    enabled_kinds_of(&BLOCKER.settings())
+/// The added lists turned on, as stored.
+pub fn extra_lists() -> Vec<ExtraFilterList> {
+    let stored = openarc_native::defaults_strings(EXTRA_LISTS_KEY);
+    ExtraFilterList::ALL.into_iter().filter(|list| stored.iter().any(|name| name == list.name())).collect()
+}
+
+/// Turns an added list on or off. One without a download gets it now.
+pub fn set_extra_list(list: ExtraFilterList, on: bool, cx: &mut gpui::App) {
+    let mut lists = extra_lists();
+    lists.retain(|other| *other != list);
+    if on {
+        lists.push(list);
+    }
+    let names: Vec<String> = lists.iter().map(|list| list.name().to_owned()).collect();
+    openarc_native::set_defaults_strings(EXTRA_LISTS_KEY, &names);
+    lock(&FAILED).retain(|other| *other != list);
+    reload_settings();
+    if on {
+        // By itself, so it does not wait for the settings' own lists.
+        download_lists(Vec::new(), false, cx);
+    }
+}
+
+pub fn extra_list_failed(list: ExtraFilterList) -> bool {
+    lock(&FAILED).contains(&list)
+}
+
+/// Whether an added list has a download to block with.
+pub fn has_extra_list(list: ExtraFilterList) -> bool {
+    cache_directory().is_some_and(|directory| directory.join(format!("{}.txt", list.name())).is_file())
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Whether any list is turned on.
+pub fn blocks_anything(settings: &CoreContentBlockingSettings) -> bool {
+    !enabled_kinds_of(settings).is_empty() || !extra_lists().is_empty()
+}
+
+/// The lists turned on, the settings' own and the added ones.
+pub fn enabled_lists() -> Vec<FilterList> {
+    lists_of(&BLOCKER.settings(), &BLOCKER.extra_lists())
+}
+
+fn lists_of(settings: &CoreContentBlockingSettings, extras: &[ExtraFilterList]) -> Vec<FilterList> {
+    let kinds = enabled_kinds_of(settings).into_iter().map(FilterList::Kind);
+    kinds.chain(extras.iter().copied().map(FilterList::Extra)).collect()
 }
 
 /// The lists `settings` turn on.
@@ -52,12 +103,14 @@ pub fn enabled_kinds_of(settings: &CoreContentBlockingSettings) -> Vec<CoreFilte
 }
 
 /// The lists that block on a page at `url`: those turned on, less those its site is allowed.
-pub fn enabled_kinds_for(page: u64, url: &str) -> Vec<CoreFilterListKind> {
-    with_profile(page, |profile| BLOCKER.kinds_in_profile(url, profile))
+pub fn enabled_lists_for(page: u64, url: &str) -> Vec<FilterList> {
+    with_profile(page, |profile| BLOCKER.lists_in_profile(url, profile))
 }
 
 fn apply(settings: CoreContentBlockingSettings) {
-    let enabled = enabled_kinds_of(&settings);
+    let extras = extra_lists();
+    let enabled = lists_of(&settings, &extras);
+    BLOCKER.set_extra_lists(extras);
     BLOCKER.set_ads_off_profiles(ad_blocker_off_profiles());
     BLOCKER.update(settings);
     // WebKit's pages block with the same lists, compiled as its content rules, and Ladybird's with its own blocker.
@@ -72,8 +125,10 @@ fn apply(settings: CoreContentBlockingSettings) {
     // Ladybird's process on Linux and Windows blocks with its own blocker, as the Mac's does.
     #[cfg(any(target_os = "linux", windows))]
     crate::engine::ladybird_content_blocker_changed();
-    let mut loaded = LOADED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let new: HashSet<CoreFilterListKind> = enabled.into_iter().filter(|kind| !loaded.contains(kind)).collect();
+    let mut loaded = lock(&LOADED);
+    // An added list turned off is not kept.
+    loaded.retain(|list| matches!(list, FilterList::Kind(_)) || enabled.contains(list));
+    let new: HashSet<FilterList> = enabled.into_iter().filter(|list| !loaded.contains(list)).collect();
     if new.is_empty() {
         return;
     }
@@ -82,12 +137,15 @@ fn apply(settings: CoreContentBlockingSettings) {
     std::thread::Builder::new()
         .name("filter lists".into())
         .spawn(move || {
-            for kind in new {
-                match list_text(kind) {
-                    Some(text) => BLOCKER.install(kind, Some(CoreFilterEngine::from_text(text))),
+            for list in new {
+                match list_text(list) {
+                    Some(text) => BLOCKER.install_list(list, Some(CoreFilterEngine::from_text(text))),
                     None => {
-                        log::error!("filter list {} missing", kind.raw_value());
-                        LOADED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|k| *k != kind);
+                        // An added list has no text until its first download.
+                        if matches!(list, FilterList::Kind(_)) {
+                            log::error!("filter list {} missing", list.name());
+                        }
+                        lock(&LOADED).retain(|other| *other != list);
                     }
                 }
             }
@@ -241,40 +299,63 @@ pub fn schedule_updates(cx: &mut gpui::App) {
 }
 
 pub fn update_lists(force: bool, cx: &mut gpui::App) {
-    let kinds = enabled_kinds();
-    if kinds.is_empty() || UPDATING.replace(true) {
+    download_lists(enabled_kinds_of(&BLOCKER.settings()), force, cx);
+}
+
+/// Downloads these of the settings' lists and the added ones, those that are due or all of them.
+fn download_lists(kinds: Vec<CoreFilterListKind>, force: bool, cx: &mut gpui::App) {
+    let extras = extra_lists();
+    if (kinds.is_empty() && extras.is_empty()) || UPDATING.replace(true) {
         return;
     }
     crate::ui::settings::refresh(cx);
-    let (send, recv) = async_channel::bounded(1);
+    let (send, recv) = async_channel::bounded::<bool>(2);
+    // The Mac's updater downloads the settings' own lists there; every other download is the shell's.
     #[cfg(target_os = "macos")]
-    {
+    let (mut waiting, sources) = if kinds.is_empty() {
+        (1, updates::sources(&[], Vec::new(), &extras))
+    } else {
         let names = kinds.iter().map(|kind| kind.raw_value()).collect::<Vec<_>>().join(",");
+        let send = send.clone();
         openarc_native::settings::update_lists(&names, force, move |changed| {
             send.try_send(changed).ok();
         });
-    }
+        (2, updates::sources(&[], Vec::new(), &extras))
+    };
     #[cfg(not(target_os = "macos"))]
-    {
-        let enabled = kinds.clone();
-        let languages = openarc_native::page_tools::preferred_languages();
-        let directory = cache_directory();
-        cx.background_executor()
-            .spawn(async move {
-                let changed =
-                    directory.is_some_and(|dir| updates::refresh(&dir, &enabled, languages, force, updates::download));
-                send.send(changed).await.ok();
-            })
-            .detach();
-    }
+    let (mut waiting, sources) =
+        (1, updates::sources(&kinds, openarc_native::page_tools::preferred_languages(), &extras));
+    let directory = cache_directory();
+    cx.background_executor()
+        .spawn(async move {
+            let changed = directory.is_some_and(|directory| {
+                let (changed, failed) = updates::refresh(&directory, &sources, force, updates::download);
+                *lock(&FAILED) = failed;
+                changed
+            });
+            send.send(changed).await.ok();
+        })
+        .detach();
     cx.spawn(async move |cx| {
-        let changed = recv.recv().await == Ok(true);
+        let mut changed = false;
+        while waiting > 0 {
+            let Ok(answer) = recv.recv().await else { break };
+            changed |= answer;
+            waiting -= 1;
+        }
         cx.update(|cx| {
             UPDATING.set(false);
             if changed {
-                LOADED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|kind| !kinds.contains(kind));
+                lock(&LOADED).retain(|list| match list {
+                    FilterList::Kind(kind) => !kinds.contains(kind),
+                    FilterList::Extra(list) => !extras.contains(list),
+                });
                 crate::engine::invalidate_ladybird_lists();
                 reload_settings();
+            }
+            // One turned on meanwhile still waits for its download.
+            if extra_lists().iter().any(|list| !extras.contains(list)) {
+                download_lists(Vec::new(), false, cx);
             }
             crate::ui::settings::refresh(cx);
         });
@@ -282,9 +363,8 @@ pub fn update_lists(force: bool, cx: &mut gpui::App) {
     .detach();
 }
 
-#[cfg(any(not(target_os = "macos"), test))]
 mod updates {
-    use super::{CoreFilterListKind as Kind, looks_like_filter_list};
+    use super::{CoreFilterListKind as Kind, ExtraFilterList, looks_like_filter_list};
     use openarc_core::chat::files::{uuid, write_atomically};
     use std::path::Path;
 
@@ -296,29 +376,48 @@ mod updates {
         (Kind::CookieBanners, "cookieBanners", "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt"),
     ];
 
-    #[cfg(not(target_os = "macos"))]
+    /// A list to download, and whether a download is that list.
+    pub(super) struct Source {
+        name: &'static str,
+        url: &'static str,
+        extra: Option<ExtraFilterList>,
+    }
+
+    impl Source {
+        fn accepts(&self, text: &str) -> bool {
+            self.extra.map_or_else(|| looks_like_filter_list(text), |list| list.rules(text).is_some())
+        }
+    }
+
+    pub(super) fn sources(kinds: &[Kind], languages: Vec<String>, extras: &[ExtraFilterList]) -> Vec<Source> {
+        let regional = openarc_core::content_blocking::content_blocking_uses_regional_ads(languages);
+        let own = SOURCES
+            .into_iter()
+            .filter(|(kind, name, _)| kinds.contains(kind) && (*name != "ads-ruadlist" || regional))
+            .map(|(_, name, url)| Source { name, url, extra: None });
+        own.chain(extras.iter().map(|list| Source { name: list.name(), url: list.url(), extra: Some(*list) })).collect()
+    }
+
     pub(super) fn download(url: &str, file: &Path) -> bool {
         matches!(openarc_native::download(url, file, &mut |written| written <= 32 << 20), Ok(200))
     }
 
+    /// Downloads the lists that are due: whether any changed, and the added ones that failed.
     pub(super) fn refresh(
         directory: &Path,
-        enabled: &[Kind],
-        languages: Vec<String>,
+        sources: &[Source],
         force: bool,
         fetch: impl Fn(&str, &Path) -> bool,
-    ) -> bool {
-        let regional = openarc_core::content_blocking::content_blocking_uses_regional_ads(languages);
+    ) -> (bool, Vec<ExtraFilterList>) {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs_f64()
             - 978_307_200.;
+        let mut failed = Vec::new();
         if std::fs::create_dir_all(directory).is_err() {
-            return false;
+            return (false, sources.iter().filter_map(|source| source.extra).collect());
         }
         let mut changed = false;
-        for (kind, name, url) in SOURCES {
-            if !enabled.contains(&kind) || (name == "ads-ruadlist" && !regional) {
-                continue;
-            }
+        for source in sources {
+            let name = source.name;
             let file = directory.join(format!("{name}.txt"));
             let meta = directory.join(format!("{name}.json"));
             if !force
@@ -331,8 +430,8 @@ mod updates {
                 continue;
             }
             let tmp = directory.join(format!(".{}.tmp", uuid()));
-            if fetch(url, &tmp)
-                && std::fs::read_to_string(&tmp).is_ok_and(|text| looks_like_filter_list(&text))
+            if fetch(source.url, &tmp)
+                && std::fs::read_to_string(&tmp).is_ok_and(|text| source.accepts(&text))
                 && std::fs::rename(&tmp, &file).is_ok()
             {
                 let record = serde_json::json!({"checkedAt": now, "downloadedAt": now});
@@ -341,31 +440,53 @@ mod updates {
             } else {
                 let _ = std::fs::remove_file(&tmp);
                 log::warn!("could not refresh filter list {name}");
+                failed.extend(source.extra);
             }
         }
-        changed
+        (changed, failed)
     }
 
     #[test]
     fn updates_keep_the_last_valid_list_and_respect_the_interval_and_locale() {
         let dir = std::env::temp_dir().join(uuid());
         let valid = format!("[Adblock Plus 2.0]\n{}", "! test\n".repeat(2000));
-        let enabled = [Kind::Ads];
+        let ads = |language: &str| sources(&[Kind::Ads], vec![language.into()], &[]);
         let fetch = |_: &str, file: &Path| std::fs::write(file, &valid).is_ok();
-        assert!(refresh(&dir, &enabled, vec!["en".into()], false, fetch));
+        assert!(refresh(&dir, &ads("en"), false, fetch).0);
         assert!(!dir.join("ads-ruadlist.txt").exists());
-        assert!(!refresh(&dir, &enabled, vec![], false, |_, _| panic!()));
-        assert!(refresh(&dir, &enabled, vec!["ru".into()], false, fetch));
+        assert!(!refresh(&dir, &ads("en"), false, |_, _| panic!()).0);
+        assert!(refresh(&dir, &ads("ru"), false, fetch).0);
         assert!(dir.join("ads-ruadlist.txt").exists());
         assert!(!dir.join("trackers.txt").exists());
-        assert!(!refresh(&dir, &enabled, vec![], true, |_, file| std::fs::write(file, "error").is_ok()));
+        assert!(!refresh(&dir, &ads("en"), true, |_, file| std::fs::write(file, "error").is_ok()).0);
         assert_eq!(std::fs::read_to_string(dir.join("ads.txt")).unwrap(), valid);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_added_list_downloads_and_a_failure_names_it() {
+        use ExtraFilterList::{Gambling, Scams};
+        let dir = std::env::temp_dir().join(uuid());
+        let sources = sources(&[], Vec::new(), &[Scams, Gambling]);
+        let fetch = |url: &str, file: &Path| {
+            let hosts = url.contains("gambling");
+            std::fs::write(file, if hosts { "0.0.0.0 casino.example\n" } else { "<html>Error</html>" }).is_ok()
+        };
+        assert_eq!(refresh(&dir, &sources, false, fetch), (true, vec![Scams]));
+        assert!(dir.join("gambling.txt").exists() && !dir.join("scams.txt").exists());
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
 
-pub fn list_text(kind: CoreFilterListKind) -> Option<String> {
+/// The rules a list blocks with: its last download, else the app's copy. An added list has none before its download.
+pub fn list_text(list: FilterList) -> Option<String> {
     let cache = cache_directory();
+    let kind = match list {
+        FilterList::Kind(kind) => kind,
+        FilterList::Extra(list) => {
+            return list.rules(&std::fs::read_to_string(cache?.join(format!("{}.txt", list.name()))).ok()?);
+        }
+    };
     let directories = resource_directories();
     let languages =
         if kind == CoreFilterListKind::Ads { openarc_native::page_tools::preferred_languages() } else { Vec::new() };
@@ -452,7 +573,7 @@ mod tests {
 
     #[test]
     fn a_list_reads_from_the_source_tree_and_blocks_its_rules() {
-        let text = list_text(CoreFilterListKind::Ads).expect("the app's copy of EasyList");
+        let text = list_text(FilterList::Kind(CoreFilterListKind::Ads)).expect("the app's copy of EasyList");
         assert!(looks_like_filter_list(&text));
         assert!(!looks_like_filter_list("<html>Not found</html>"));
         let blocker = CoreContentBlocker::new();

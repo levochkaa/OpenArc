@@ -1401,6 +1401,14 @@
 "browser.settings.privacy.filter_lists.updated" = "EasyList, EasyPrivacy ಮತ್ತು EasyList Cookie List. ನವೀಕರಿಸಿದ್ದು: %@.";
 "browser.settings.privacy.filter_lists.updating" = "ನವೀಕರಿಸಲಾಗುತ್ತಿದೆ…";
 "browser.settings.privacy.filter_lists.update_now" = "ಈಗ ನವೀಕರಿಸಿ";
+"browser.settings.privacy.more_lists" = "ಇನ್ನಷ್ಟು ನಿರ್ಬಂಧ ಪಟ್ಟಿಗಳು";
+"browser.settings.privacy.more_lists.detail" = "ಸಕ್ರಿಯಗೊಳಿಸಿದಾಗ ಪಟ್ಟಿಗಳು ಡೌನ್‌ಲೋಡ್ ಆಗುತ್ತವೆ. ಮುಂದಿನ ಬಾರಿ ಪುಟ ಲೋಡ್ ಆದಾಗ ಬದಲಾವಣೆಗಳು ಅನ್ವಯಿಸುತ್ತವೆ.";
+"browser.settings.privacy.more_lists.failed" = "ನವೀಕರಣ ವಿಫಲವಾಗಿದೆ. ಮರುಪ್ರಯತ್ನಿಸಲು ಆಫ್ ಮಾಡಿ ಮತ್ತೆ ಆನ್ ಮಾಡಿ.";
+"browser.settings.privacy.more_lists.annoyances" = "ಕಿರಿಕಿರಿ ಉಂಟುಮಾಡುವವು";
+"browser.settings.privacy.more_lists.tracking" = "ಹೆಚ್ಚುವರಿ ಟ್ರ್ಯಾಕಿಂಗ್ ರಕ್ಷಣೆ";
+"browser.settings.privacy.more_lists.badware" = "ಮಾಲ್‌ವೇರ್";
+"browser.settings.privacy.more_lists.scams" = "ವಂಚನೆ ಮತ್ತು ನಕಲಿ ಸೈಟ್‌ಗಳು";
+"browser.settings.privacy.more_lists.gambling" = "ಜೂಜಾಟ";
 "browser.settings.privacy.allowed_sites" = "ಜಾಹೀರಾತುಗಳನ್ನು ತೋರಿಸಲು ಅನುಮತಿಸಿದ ಸೈಟ್‌ಗಳು";
 "browser.settings.privacy.allowed_sites.detail" = "ಸೈಟ್‌ನ ನಿಯಂತ್ರಣಗಳಿಂದ ಅದರ ಜಾಹೀರಾತುಗಳನ್ನು ಅನುಮತಿಸಿ.";
 "browser.settings.privacy.allowed_sites.empty" = "ಇನ್ನೂ ಯಾವುದೇ ಸೈಟ್‌ಗಳಿಲ್ಲ.";

@@ -14,6 +14,7 @@ use crate::web::components::UrlComponents;
 
 use super::CoreFilterEngine;
 use super::engine::{Request, is_or_is_subdomain, url_host};
+use super::extra::{ExtraFilterList, FilterList};
 
 /// The filter lists behind the built-in blocker, one per setting, in settings order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, uniffi::Enum)]
@@ -333,12 +334,14 @@ impl SharedSheet {
 #[derive(Default)]
 struct State {
     settings: CoreContentBlockingSettings,
-    engines: FastMap<CoreFilterListKind, Arc<CoreFilterEngine>>,
+    /// The lists added to the settings' own.
+    extras: Vec<ExtraFilterList>,
+    engines: FastMap<FilterList, Arc<CoreFilterEngine>>,
     /// Escaped CSS for recent frames with matching rules. Its parts are shared: nearly every site has the
     /// lists' hundreds of kilobytes of rules for all sites, and few rules of its own.
     hiding_scripts: FastMap<String, Arc<[Arc<String>]>>,
     /// Keep the common rules across host evictions, but only for the current policy and lists.
-    common: FastMap<CoreFilterListKind, Arc<SharedSheet>>,
+    common: FastMap<FilterList, Arc<SharedSheet>>,
     /// Counts the times the scripts were dropped, so a key names the settings and lists it was made for.
     generation: u64,
     /// Hosts where all open profiles opted out of the Ads list (`profiles::exempt_hosts`).
@@ -349,13 +352,36 @@ struct State {
 impl State {
     fn kinds_for(&self, document_url: &str, profile: Option<&str>) -> Vec<CoreFilterListKind> {
         let mut kinds = self.settings.kinds_for(document_url);
-        if profile.is_some_and(|name| self.ads_off_profiles.iter().any(|p| p == name))
-            || !self.exempt_hosts.is_empty()
-                && url_host(document_url).is_some_and(|host| self.exempt_hosts.contains(&lowercased(&host)))
-        {
+        if self.ads_off(document_url, profile) {
             kinds.retain(|kind| *kind != CoreFilterListKind::Ads);
         }
         kinds
+    }
+
+    /// Whether the page's profile keeps an extension instead of the Ads list.
+    fn ads_off(&self, document_url: &str, profile: Option<&str>) -> bool {
+        profile.is_some_and(|name| self.ads_off_profiles.iter().any(|p| p == name))
+            || !self.exempt_hosts.is_empty()
+                && url_host(document_url).is_some_and(|host| self.exempt_hosts.contains(&lowercased(&host)))
+    }
+
+    /// The kinds that apply to a page and the lists added to them. An added list blocks also with its kind turned
+    /// off, but stays out where the kind is allowed.
+    fn lists_for(&self, document_url: &str, profile: Option<&str>) -> Vec<FilterList> {
+        let mut lists: Vec<_> = self.kinds_for(document_url, profile).into_iter().map(FilterList::Kind).collect();
+        if !self.extras.is_empty() && !self.settings.is_allowed(document_url) {
+            let ads_off = self.ads_off(document_url, profile);
+            lists.extend(
+                self.extras
+                    .iter()
+                    .filter(|list| {
+                        !(ads_off && list.kind() == CoreFilterListKind::Ads)
+                            && !self.settings.is_kind_allowed(list.kind(), document_url)
+                    })
+                    .map(|list| FilterList::Extra(*list)),
+            );
+        }
+        lists
     }
 
     fn drop_scripts(&mut self) {
@@ -406,17 +432,17 @@ impl CoreContentBlocker {
     ) -> Option<FrameStyles> {
         let host = url_host(frame_url)?;
         let mut state = self.state();
-        let kinds = state.kinds_for(document_url, profile);
-        if kinds.is_empty() {
+        let applied = state.lists_for(document_url, profile);
+        if applied.is_empty() {
             return None;
         }
         let generation = state.generation;
-        let engines: Vec<_> = kinds
+        let engines: Vec<_> = applied
             .into_iter()
-            .map(|kind| {
-                let engine = state.engines.get(&kind).cloned();
-                let common = is_main_frame.then(|| state.common.entry(kind).or_default().clone());
-                (kind, engine, common)
+            .map(|list| {
+                let engine = state.engines.get(&list).cloned();
+                let common = is_main_frame.then(|| state.common.entry(list).or_default().clone());
+                (list, engine, common)
             })
             .collect();
         drop(state);
@@ -424,11 +450,11 @@ impl CoreContentBlocker {
         // Keep only the effective per-list modes. Never retain paths, queries or credentials.
         let mut key = format!("{generation} {} {host} ", if is_main_frame { "main" } else { "frame" });
         let mut lists = Vec::new();
-        for (i, (kind, engine, common)) in engines.into_iter().enumerate() {
+        for (i, (list, engine, common)) in engines.into_iter().enumerate() {
             if i != 0 {
                 key.push(',');
             }
-            key.push_str(kind.raw_value());
+            key.push_str(list.name());
             let Some(engine) = engine else { continue };
             if let Some(generic) = engine.engine.hiding_mode(frame_url, is_main_frame) {
                 if is_main_frame && !generic {
@@ -450,9 +476,9 @@ impl CoreContentBlocker {
     fn engines(&self, document_url: &str, profile: Option<&str>) -> Vec<Arc<CoreFilterEngine>> {
         let state = self.state();
         state
-            .kinds_for(document_url, profile)
+            .lists_for(document_url, profile)
             .into_iter()
-            .filter_map(|kind| state.engines.get(&kind).cloned())
+            .filter_map(|list| state.engines.get(&list).cloned())
             .collect()
     }
 }
@@ -478,12 +504,7 @@ impl CoreContentBlocker {
     }
 
     pub fn install(&self, kind: CoreFilterListKind, engine: Option<Arc<CoreFilterEngine>>) {
-        let mut state = self.state();
-        match engine {
-            Some(engine) => state.engines.insert(kind, engine),
-            None => state.engines.remove(&kind),
-        };
-        state.drop_scripts();
+        self.install_list(FilterList::Kind(kind), engine);
     }
 
     /// Hosts where the Ads list is off. Other filter lists keep their own settings.
@@ -496,7 +517,7 @@ impl CoreContentBlocker {
     }
 
     pub fn has_engine(&self, kind: CoreFilterListKind) -> bool {
-        self.state().engines.contains_key(&kind)
+        self.state().engines.contains_key(&FilterList::Kind(kind))
     }
 
     /// Whether a page's request should not load. `document_url` is the tab's page, whose site may be
@@ -533,6 +554,34 @@ impl CoreContentBlocker {
             state.ads_off_profiles = profiles;
             state.drop_scripts();
         }
+    }
+
+    /// Sets the lists added to the settings' own; an engine of one no longer added goes.
+    pub fn set_extra_lists(&self, extras: Vec<ExtraFilterList>) {
+        let mut state = self.state();
+        if state.extras != extras {
+            state.engines.retain(|list, _| !matches!(list, FilterList::Extra(extra) if !extras.contains(extra)));
+            state.extras = extras;
+            state.drop_scripts();
+        }
+    }
+
+    pub fn extra_lists(&self) -> Vec<ExtraFilterList> {
+        self.state().extras.clone()
+    }
+
+    pub fn install_list(&self, list: FilterList, engine: Option<Arc<CoreFilterEngine>>) {
+        let mut state = self.state();
+        match engine {
+            Some(engine) => state.engines.insert(list, engine),
+            None => state.engines.remove(&list),
+        };
+        state.drop_scripts();
+    }
+
+    /// The lists that block on a page, for an engine that keeps its own copy of each.
+    pub fn lists_in_profile(&self, url: &str, profile: Option<&str>) -> Vec<FilterList> {
+        self.state().lists_for(url, profile)
     }
 
     pub fn kinds_in_profile(&self, url: &str, profile: Option<&str>) -> Vec<CoreFilterListKind> {
@@ -643,6 +692,59 @@ mod sites_without_blocking_tests {
 }
 
 #[cfg(test)]
+mod extra_list_tests {
+    use super::*;
+
+    #[test]
+    fn an_added_list_blocks_by_itself_and_follows_its_kinds_exceptions() {
+        use CoreFilterListKind::{Ads, CookieBanners, Trackers};
+        use ExtraFilterList::{Scams, Tracking};
+        let blocker = CoreContentBlocker::new();
+        let engine = |rules: &str| Some(CoreFilterEngine::from_text(rules.into()));
+        blocker.install_list(FilterList::Extra(Scams), engine("||scam.test^\n##.scam"));
+        blocker.install_list(FilterList::Extra(Tracking), engine("||track.test^"));
+        let image = resource_type(4).unwrap();
+        let blocks_in = |host: &str, page: &str, profile: Option<&str>| {
+            let page = format!("https://{page}/");
+            blocker.should_block_in_profile(format!("https://{host}/a.png"), Some(page.clone()), page, image, profile)
+        };
+        let blocks = |host: &str, page: &str| blocks_in(host, page, None);
+        assert!(!blocks("scam.test", "news.example"));
+        blocker.set_extra_lists(vec![Scams, Tracking]);
+        // Turning a list on drops no engine that came before.
+        assert!(blocks("scam.test", "news.example") && blocks("track.test", "news.example"));
+        let page = "https://news.example/".to_owned();
+        assert!(blocker.hiding_script(page.clone(), page.clone(), true).unwrap().contains(".scam"));
+
+        let mut settings = CoreContentBlockingSettings::default();
+        settings.set_kind_allowed(true, Ads, "https://shop.example/");
+        settings.set_kind_allowed(true, CookieBanners, "https://news.example/");
+        settings.set_allowed(true, "https://free.example/");
+        blocker.update(settings.clone());
+        assert!(!blocks("scam.test", "shop.example") && blocks("track.test", "shop.example"));
+        assert!(blocks("scam.test", "news.example"));
+        assert!(!blocks("scam.test", "free.example") && !blocks("track.test", "free.example"));
+
+        // With every kind off, the added lists still block, and still not where their kind is allowed.
+        (settings.blocks_ads, settings.blocks_trackers, settings.blocks_cookie_banners) = (false, false, false);
+        blocker.update(settings);
+        assert!(blocks("scam.test", "news.example") && !blocks("scam.test", "shop.example"));
+        assert_eq!(blocker.lists_in_profile("https://shop.example/", None), vec![FilterList::Extra(Tracking)]);
+
+        // A profile with an ad-blocking extension leaves ads to it, and trackers to the browser.
+        blocker.set_ads_off_profiles(vec!["Work".into()]);
+        assert!(!blocks_in("scam.test", "news.example", Some("Work")));
+        assert!(blocks_in("track.test", "news.example", Some("Work")));
+        assert_eq!(Tracking.kind(), Trackers);
+
+        blocker.set_extra_lists(vec![Tracking]);
+        assert!(!blocks("scam.test", "news.example") && blocks("track.test", "news.example"));
+        blocker.set_extra_lists(vec![Scams, Tracking]);
+        assert!(!blocks("scam.test", "news.example"), "its engine went with it");
+    }
+}
+
+#[cfg(test)]
 mod hiding_script_tests {
     use super::*;
 
@@ -729,7 +831,7 @@ mod hiding_script_tests {
         let page_key = blocker.hiding_script_key(page.into(), page.into(), true).unwrap();
         let common = {
             let state = blocker.state();
-            Arc::downgrade(state.common[&CoreFilterListKind::Ads].full.get().unwrap())
+            Arc::downgrade(state.common[&FilterList::Kind(CoreFilterListKind::Ads)].full.get().unwrap())
         };
         for i in 0..66 {
             assert!(blocker.hiding_script(format!("https://f{i}.test/"), page.into(), false).is_none());
@@ -783,7 +885,7 @@ mod hiding_script_tests {
         assert!(script.is_some());
         let previous = {
             let state = blocker.state();
-            Arc::downgrade(state.common[&CoreFilterListKind::Ads].full.get().unwrap())
+            Arc::downgrade(state.common[&FilterList::Kind(CoreFilterListKind::Ads)].full.get().unwrap())
         };
         blocker.set_ads_off_profiles(vec!["Work".into()]);
         assert!(blocker.state().hiding_scripts.is_empty());

@@ -1401,6 +1401,14 @@
 "browser.settings.privacy.filter_lists.updated" = "EasyList, EasyPrivacy dan EasyList Cookie List. Dikemas kini %@.";
 "browser.settings.privacy.filter_lists.updating" = "Mengemas kini…";
 "browser.settings.privacy.filter_lists.update_now" = "Kemas Kini Sekarang";
+"browser.settings.privacy.more_lists" = "Lagi Senarai Sekatan";
+"browser.settings.privacy.more_lists.detail" = "Senarai dimuat turun apabila didayakan. Perubahan digunakan pada kali seterusnya halaman dimuatkan.";
+"browser.settings.privacy.more_lists.failed" = "Kemas kini gagal. Matikan dan hidupkan semula untuk cuba lagi.";
+"browser.settings.privacy.more_lists.annoyances" = "Gangguan";
+"browser.settings.privacy.more_lists.tracking" = "Perlindungan Penjejakan Tambahan";
+"browser.settings.privacy.more_lists.badware" = "Perisian Hasad";
+"browser.settings.privacy.more_lists.scams" = "Tapak Penipuan dan Palsu";
+"browser.settings.privacy.more_lists.gambling" = "Perjudian";
 "browser.settings.privacy.allowed_sites" = "Tapak yang Dibenarkan Memaparkan Iklan";
 "browser.settings.privacy.allowed_sites.detail" = "Benarkan iklan di sesuatu tapak daripada kawalan tapaknya.";
 "browser.settings.privacy.allowed_sites.empty" = "Tiada tapak lagi.";

@@ -1401,6 +1401,14 @@
 "browser.settings.privacy.filter_lists.updated" = "EasyList، EasyPrivacy اور EasyList Cookie List۔ %@ کو اپ ڈیٹ ہوئیں۔";
 "browser.settings.privacy.filter_lists.updating" = "اپ ڈیٹ ہو رہا ہے…";
 "browser.settings.privacy.filter_lists.update_now" = "ابھی اپ ڈیٹ کریں";
+"browser.settings.privacy.more_lists" = "مزید بلاک فہرستیں";
+"browser.settings.privacy.more_lists.detail" = "فہرستیں فعال کرنے پر ڈاؤن لوڈ ہوتی ہیں۔ تبدیلیاں اگلی بار صفحہ لوڈ ہونے پر لاگو ہوتی ہیں۔";
+"browser.settings.privacy.more_lists.failed" = "اپ ڈیٹ ناکام ہو گئی۔ دوبارہ کوشش کے لیے آف کر کے آن کریں۔";
+"browser.settings.privacy.more_lists.annoyances" = "خلل ڈالنے والی چیزیں";
+"browser.settings.privacy.more_lists.tracking" = "ٹریکنگ سے اضافی تحفظ";
+"browser.settings.privacy.more_lists.badware" = "مالویئر";
+"browser.settings.privacy.more_lists.scams" = "دھوکہ دہی والی اور جعلی سائٹس";
+"browser.settings.privacy.more_lists.gambling" = "جوا";
 "browser.settings.privacy.allowed_sites" = "وہ سائٹس جنہیں اشتہارات دکھانے کی اجازت ہے";
 "browser.settings.privacy.allowed_sites.detail" = "کسی سائٹ پر اشتہارات کی اجازت اس کے سائٹ کنٹرولز سے دیں۔";
 "browser.settings.privacy.allowed_sites.empty" = "ابھی تک کوئی سائٹ نہیں۔";

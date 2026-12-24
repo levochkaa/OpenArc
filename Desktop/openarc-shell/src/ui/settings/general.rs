@@ -7,7 +7,7 @@ use gpui::{
     AnyElement, App, Context, InteractiveElement as _, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement as _, Styled, Window, div,
 };
-use openarc_core::content_blocking::blocker::CoreContentBlockingSettings;
+use openarc_core::content_blocking::{blocker::CoreContentBlockingSettings, extra::ExtraFilterList};
 
 use super::{
     SettingsWindow, controls, controls::Colors, picker, prefs, prefs::key, refresh, string_picker, t, tf, toggle,
@@ -132,6 +132,7 @@ pub(super) fn blocking_sections(colors: &Colors) -> Vec<AnyElement> {
             colors,
         )
         .into_any_element(),
+        controls::section(t("browser.settings.privacy.more_lists"), more_lists(colors), colors).into_any_element(),
         controls::section(t("browser.settings.privacy.allowed_sites"), allowed_sites(&blocking, colors), colors)
             .into_any_element(),
     ]
@@ -494,6 +495,31 @@ fn blocker_toggle(
     controls::setting_row(title, Some(t(&format!("{title_key}.detail"))), control, colors).into_any_element()
 }
 
+/// The lists a person can add, each with the project that keeps it.
+fn more_lists(colors: &Colors) -> Vec<AnyElement> {
+    let on = crate::content_blocking::extra_lists();
+    let updating = crate::content_blocking::updating();
+    let mut rows = vec![controls::note(t("browser.settings.privacy.more_lists.detail"), colors)];
+    for list in ExtraFilterList::ALL {
+        let on = on.contains(&list);
+        let title = t(&format!("browser.settings.privacy.more_lists.{}", list.name()));
+        let detail = if on && crate::content_blocking::extra_list_failed(list) {
+            t("browser.settings.privacy.more_lists.failed")
+        } else if on && updating && !crate::content_blocking::has_extra_list(list) {
+            t("browser.settings.privacy.filter_lists.updating")
+        } else {
+            list.author().to_owned()
+        };
+        let id = format!("browser.settings.more-lists.{}", list.name());
+        let control = controls::switch(id, title.clone(), on, true, colors, move |value, _, cx| {
+            crate::content_blocking::set_extra_list(list, value, cx);
+            refresh(cx);
+        });
+        rows.push(controls::setting_row(title, Some(detail), control, colors).into_any_element());
+    }
+    rows
+}
+
 pub(super) fn save_blocking(settings: CoreContentBlockingSettings, cx: &mut App) {
     let data = openarc_core::preferences::content_blocking_settings_write(settings);
     prefs::set_data(key::CONTENT_BLOCKING, Some(&data));
@@ -547,7 +573,7 @@ fn filter_lists_row(settings: &CoreContentBlockingSettings, colors: &Colors) -> 
         Some(date) => tf("browser.settings.privacy.filter_lists.updated", &[relative_time(date).trim_end_matches('.')]),
         None => t("browser.settings.privacy.filter_lists.bundled"),
     };
-    let enabled = settings.blocks_ads || settings.blocks_trackers || settings.blocks_cookie_banners;
+    let enabled = crate::content_blocking::blocks_anything(settings);
     let label = controls::title_detail(t("browser.settings.privacy.filter_lists"), Some(status), colors);
     let updating = crate::content_blocking::updating();
     let button = controls::button(
