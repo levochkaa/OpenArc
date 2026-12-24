@@ -232,6 +232,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         search.focus()
         view.postDelayed(noKeyboard, 700)
         surface?.open(spring)
+        window.raiseToast()
     }
 
     fun dictate() {
@@ -253,6 +254,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         surface.open(0.42f, Curves.cubic(0.3f, 1f, 0.3f, 1f))
         dimPage(0.2f)
         window.look.updateIcons()
+        window.raiseToast()
     }
 
     /** Its rows and the strip of the system's bar; taller than the window, it scrolls. */

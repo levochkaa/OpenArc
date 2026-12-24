@@ -648,6 +648,7 @@ class BrowserWindow(
         }
         placeAroundFold()
         panels.edgesChanged()
+        raiseToast()
         look.updateIcons()
         planNews()
     }
@@ -938,15 +939,26 @@ class BrowserWindow(
     private fun show(new: ToastView) {
         toast?.hide()
         toast = new
-        val top = min(panels.top ?: barTop, (view.height - view.edges.keyboard).toFloat())
         val shift = view.edges.columnShift(view.width)
         view.top.addView(new, frame(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            bottomMargin = (view.height - top + activity.dp(24.5f)).roundToInt().coerceAtMost(max(view.height - activity.dp(120), 0))
+            bottomMargin = toastBottom
             // Of the same width on both sides, as the window's own middle is the start.
             leftMargin = activity.dp(16) + abs(shift).roundToInt()
             rightMargin = leftMargin
         })
         new.translationX = shift
+    }
+
+    /** Above the bar, or the panel or keyboard that stands over it. */
+    private val toastBottom: Int
+        get() {
+            val top = min(panels.top ?: barTop, (view.height - view.edges.keyboard).toFloat())
+            return (view.height - top + activity.dp(24.5f)).roundToInt().coerceAtMost(max(view.height - activity.dp(120), 0))
+        }
+
+    /** A panel or the keyboard came up under the toast. */
+    internal fun raiseToast() {
+        toast?.takeIf { it.isAttachedToWindow }?.rise(toastBottom)
     }
 
     /** Speaks of the page's own field: it leaves together with the page. */

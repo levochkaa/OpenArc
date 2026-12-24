@@ -68,8 +68,12 @@ internal class ToastView(
         alpha = it.coerceIn(0f, 1f)
         scaleX = lerp(0.6f, 1f, it)
         scaleY = scaleX
-        translationY = dp(18f) * (1 - it)
+        place(dp(18f) * (1 - it))
     }
+    private var drop = 0f
+
+    /** How far below its new place it still is. */
+    private val way = SpringValue(0f) { place(drop) }
     private var isHiding = false
     private val leave = Runnable { hide() }
 
@@ -114,6 +118,22 @@ internal class ToastView(
         }
     }
 
+    private fun place(drop: Float) {
+        this.drop = drop
+        translationY = drop + way.value
+    }
+
+    /** Glides up when something rises under it: the keyboard, or a panel out of the bar. It never comes down again. */
+    fun rise(bottom: Int) {
+        val params = layoutParams as? ViewGroup.MarginLayoutParams ?: return
+        val step = bottom - params.bottomMargin
+        if (step <= 0 || isHiding) return
+        params.bottomMargin = bottom
+        layoutParams = params
+        way.snapTo(way.value + step)
+        way.animateTo(0f, Spring(0.3f), threshold = 0.5f)
+    }
+
     fun hide() {
         if (isHiding) return
         isHiding = true
@@ -124,7 +144,7 @@ internal class ToastView(
             alpha = from * (1 - it)
             scaleX = 1 - 0.1f * it
             scaleY = scaleX
-            translationY = dp(16f) * it
+            place(dp(16f) * it)
         }
     }
 }
