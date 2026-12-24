@@ -25,6 +25,10 @@ socket.addEventListener("message", (message) => {
   const data = JSON.parse(message.data);
   pending.get(data.id)?.(data);
 });
+// A click that closes its own page (the tools' close button) gets no answer.
+socket.addEventListener("close", () => {
+  for (const answer of pending.values()) answer({ error: { message: "the page closed before it answered" } });
+});
 const send = (method, params, stamp) =>
   new Promise((resolve) => {
     id += 1;

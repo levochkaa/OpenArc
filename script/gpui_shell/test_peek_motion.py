@@ -68,7 +68,7 @@ class PeekInputTests(unittest.TestCase):
         mock = """
         globalThis.fetch = async () => ({ json: async () => [{type: "page", url: "peek.html"}] });
         globalThis.WebSocket = class {
-          addEventListener(type, fn) { if (type === "open") fn(); else this.reply = fn; }
+          addEventListener(type, fn) { if (type === "open") fn(); if (type === "message") this.reply = fn; }
           send(message) {
             const {id, method, params} = JSON.parse(message);
             if (method !== "Input.dispatchMouseEvent" || params.modifiers !== 8) throw Error(message);

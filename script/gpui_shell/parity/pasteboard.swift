@@ -8,6 +8,8 @@
 //   pasteboard read NAME    the text on the pasteboard NAME, or nothing
 //   pasteboard clear NAME   empties the pasteboard NAME
 //   pasteboard write NAME TEXT  puts TEXT on the pasteboard NAME, for a copy to paste
+//   pasteboard idle         seconds since the last input a person gave the Mac: keys posted to a process, as a
+//                           background step's are, leave the session's count alone, unlike the HID system's idle time
 import AppKit
 
 let arguments = CommandLine.arguments
@@ -23,6 +25,8 @@ case "write" where arguments.count == 4 && arguments[2].hasPrefix("com.levochkaa
     let pasteboard = NSPasteboard(name: NSPasteboard.Name(arguments[2]))
     pasteboard.clearContents()
     guard pasteboard.setString(arguments[3], forType: .string) else { exit(1) }
+case "idle":
+    print(CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!))
 default:
     exit(2)
 }

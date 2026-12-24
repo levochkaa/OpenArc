@@ -7,8 +7,11 @@ writes, per step, the window's picture and, per transition, its recording frame 
 are compared with those of the run last accepted as the reference (`run --accept`), kept beside the copy.
 
   script/gpui_shell/parity.py prepare APP     make the copy, its peer for the sync steps, and the profile fixture
-  script/gpui_shell/parity.py run [STEP...]   play the scenario (or the named steps) and write the report
-  script/gpui_shell/parity.py run --accept    the same, and keep this run's pictures and facts as the reference
+  script/gpui_shell/parity.py run             play the scenario in several lanes at once and write the report
+  script/gpui_shell/parity.py run STEP...     only these steps, after the ones they need (scenes.py)
+  script/gpui_shell/parity.py run --area A,B  only these areas' steps
+  script/gpui_shell/parity.py run --accept    keep this run's pictures and facts as the reference
+  script/gpui_shell/parity.py slowest [N]     the last report's slowest steps and where their time went
   script/gpui_shell/parity.py stop            stop the copies
 
 Everything runs in the background: the copy starts with --no-activate through LaunchServices, input goes to its
@@ -20,6 +23,8 @@ from __future__ import annotations
 
 import argparse
 import calendar
+import contextlib
+import fcntl
 import functools
 import hashlib
 import html
@@ -29,9 +34,11 @@ import math
 import os
 import plistlib
 import re
+import select
 import shutil
 import signal
 import sqlite3
+import statistics
 import subprocess
 import sys
 import threading
@@ -42,15 +49,19 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+import scenes
 from PIL import Image, ImageChops, ImageDraw, ImageOps, ImageStat
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / "script" / "gpui_shell" / "parity"
-WORK = Path.home() / "Library" / "Caches" / "OpenArcParity"
+WORK = Path(os.environ.get("OPENARC_PARITY_WORK") or Path.home() / "Library" / "Caches" / "OpenArcParity")
+# A run plays in lanes, each a process of its own with its own copy, display, profile, ports and sockets, so several
+# play side by side (`play_lanes`). Lane 0 is the copy `prepare` makes, which the lanes' copies are cloned from.
+LANE = int(os.environ.get("OPENARC_PARITY_LANE") or 0)
+LANE_TAG = f"-{LANE}" if LANE else ""
+LANE_PORTS = 47800 + 10 * LANE if LANE else 47740
 BIN = WORK / "bin"
 FIXTURE = WORK / "fixture"
-# A home with another browser's files for the import steps (`import_home`).
-IMPORT_HOME = WORK / "import-home"
 SUPPORT = Path.home() / "Library" / "Application Support" / "OpenArc"
 LIBRARY = "libopenarc_desktop.dylib"
 PORT = 47731
@@ -63,7 +74,54 @@ WINDOW_FRAME = (80, 60, 1280, 820)
 
 
 def log(message: str) -> None:
-    print(f"[parity] {message}", flush=True)
+    # In one write: the lanes print to one place.
+    sys.stdout.write(f"[parity{LANE_TAG}] {message}\n")
+    sys.stdout.flush()
+
+
+def lane_dir() -> Path:
+    """The lane's own files: its copies, logs, control files and downloads."""
+    return WORK / "lanes" / str(LANE) if LANE else WORK
+
+
+def import_home_dir() -> Path:
+    """A home with another browser's files for the import steps (`import_home`)."""
+    return lane_dir() / "import-home"
+
+
+# Where a step's time goes, by phase, in seconds: `phase` counts what runs inside it, less the phases inside that.
+PHASES: dict[str, float] = {}
+_PHASE_STACK: list[float] = []
+
+
+@contextlib.contextmanager
+def phase(name: str):
+    start = time.monotonic()
+    _PHASE_STACK.append(0.0)
+    try:
+        yield
+    finally:
+        spent = time.monotonic() - start
+        inside = _PHASE_STACK.pop()
+        PHASES[name] = PHASES.get(name, 0.0) + spent - inside
+        if _PHASE_STACK:
+            _PHASE_STACK[-1] += spent
+
+
+def timed(name: str):
+    """A function whose time counts as the phase `name`."""
+    def wrap(function):
+        @functools.wraps(function)
+        def call(*arguments, **options):
+            with phase(name):
+                return function(*arguments, **options)
+        return call
+    return wrap
+
+
+def pause(seconds: float) -> None:
+    with phase("wait"):
+        time.sleep(seconds)
 
 
 # Whether steps may bring a copy to the front, move the real pointer or show a menu over the screen. Off unless
@@ -144,9 +202,12 @@ def refuse_prompt_press(command: list[str]) -> None:
 def run(command: list[str], check: bool = True, timeout: float = 120, env: dict | None = None):
     refuse_front(command)
     refuse_prompt_press(command)
-    result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, env=env)
+    if command[:3] == ["/usr/sbin/screencapture", "-x", "-o"] and Stillness.shot(command[3][2:], command[4]):
+        return subprocess.CompletedProcess(command, 0, "", "")
+    with phase("capture" if command[0] == "/usr/sbin/screencapture" else "helper"):
+        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, env=env)
     # The run's own input, background steps' included, resets the Mac's idle time: it is not the person's.
-    if command and (command[0] in ("cua-driver", "/usr/bin/swift") or command[0].startswith(str(BIN))):
+    if command and (command[0] in ("cua-driver", "/usr/bin/swift") or command[0].startswith((str(BIN), str(lane_dir() / "bin")))):
         note_own_input()
     if check and result.returncode != 0:
         raise RuntimeError(f"{command[0]}: {(result.stderr or result.stdout).strip()[:500]}")
@@ -159,7 +220,7 @@ def wait_until(predicate, timeout: float, interval: float = 0.25):
         value = predicate()
         if value:
             return value
-        time.sleep(interval)
+        pause(interval)
     return None
 
 
@@ -174,10 +235,10 @@ class Copy:
         self.kind = kind
         # Every copy draws with the GPUI shell; the steps' branches for another interface no longer run.
         self.gpui = True
-        self.app = WORK / ("OpenArcParityGPUI.app" if kind == "gpui" else "OpenArcParityPeer.app")
-        self.bundle_id = f"com.levochkaa.OpenArc.parity-{kind}"
+        self.app = lane_dir() / ("OpenArcParityGPUI.app" if kind == "gpui" else "OpenArcParityPeer.app")
+        self.bundle_id = f"com.levochkaa.OpenArc.parity-{kind}{LANE_TAG}"
         self.name = "OpenArc Parity GPUI" if kind == "gpui" else "OpenArc Parity Peer"
-        self.suffix = f"parity-{kind}"
+        self.suffix = f"parity-{kind}{LANE_TAG}"
         # The runtime suffix the copy last started with, which names its pasteboard.
         self.launched_suffix = self.suffix
         self.pid: int | None = None
@@ -207,7 +268,7 @@ class Copy:
         if self.gpui and not bundled:
             shutil.copy2(shell_library(), frameworks / LIBRARY)
             run(["/usr/bin/install_name_tool", "-id", f"@rpath/{LIBRARY}", str(frameworks / LIBRARY)])
-        entitlements = WORK / "entitlements.plist"
+        entitlements = lane_dir() / "entitlements.plist"
         entitlements.write_bytes(plistlib.dumps({"com.apple.security.get-task-allow": True}))
         identity = signing_identity()
         # The Chrome engine's framework seals its helpers: helpers first, then the framework, then the app.
@@ -218,6 +279,17 @@ class Copy:
         for bundle in [*bundles, self.app]:
             run(["/usr/bin/codesign", "--force", "--sign", identity, "--entitlements", str(entitlements),
                  "--timestamp=none", str(bundle)], timeout=300)
+        self.reset_defaults()
+
+    def clone(self, source: Path) -> None:
+        """Makes the lane's copy of a prepared one. Only the app itself gets the lane's identity: its helpers and
+        frameworks keep their seals, so the clone shares their files on disk."""
+        self.stop()
+        shutil.rmtree(self.app, ignore_errors=True)
+        run(["/bin/cp", "-cR", str(source), str(self.app)], timeout=300)
+        set_identity(self.app / "Contents" / "Info.plist", self.bundle_id, self.name)
+        run(["/usr/bin/codesign", "--force", "--sign", signing_identity(), "--timestamp=none",
+             "--preserve-metadata=entitlements,flags,runtime", str(self.app)], timeout=300)
         self.reset_defaults()
 
     def refresh_library(self) -> None:
@@ -238,7 +310,7 @@ class Copy:
     def downloads(self) -> Path:
         """The copy's own download folder: both copies download the same files, which in one folder would be
         renamed."""
-        return WORK / "downloads" / self.kind
+        return lane_dir() / "downloads" / self.kind
 
     def reset_defaults(self) -> None:
         run(["/usr/bin/defaults", "delete", self.bundle_id], check=False)
@@ -279,7 +351,7 @@ class Copy:
             shutil.copytree(FIXTURE / "Session", SUPPORT / f"Session-{self.suffix}")
 
     def debugging_port(self) -> int:
-        return 47741 if self.kind == "gpui" else 47740
+        return LANE_PORTS + (1 if self.kind == "gpui" else 0)
 
     def launch(self, suffix: str | None = None, extra: list[str] | None = None, env: dict | None = None,
                urls: tuple = ()) -> int:
@@ -294,10 +366,10 @@ class Copy:
         # A socket of the copy's own: the default one is the person's OpenArc's.
         if not any(argument.startswith("--agent-socket=") for argument in arguments):
             arguments.append(f"--agent-socket={self.agent_socket()}")
-        log_path = WORK / f"{self.kind}.log"
+        log_path = lane_dir() / f"{self.kind}.log"
         # LaunchServices with -g keeps the copy in the background; started from a shell it would come to the front.
         # Another browser's data comes from the run's fixture home (`import_home`), never the person's browsers.
-        environment = ["--env", f"OPENARC_IMPORT_HOME={IMPORT_HOME}"]
+        environment = ["--env", f"OPENARC_IMPORT_HOME={import_home_dir()}"]
         # The account session in a file of the run's (`BrowserAuthSessionStore`), never the person's keychain.
         environment += ["--env", f"OPENARC_PARITY_ACCOUNT_DIR={self.account_folder()}"]
         # Settings ▸ Passwords' Copy and Edit take Touch ID as given (Debug builds with a runtime suffix only), so no
@@ -349,14 +421,14 @@ class Copy:
 
     def agent_socket(self) -> str:
         """The copy's agent socket, short enough for a Unix socket's address."""
-        return f"/tmp/oa-parity-{self.kind}.sock"
+        return f"/tmp/oa-parity-{self.kind}{LANE_TAG}.sock"
 
     def control_path(self) -> Path:
-        return WORK / f"{self.kind}.control"
+        return lane_dir() / f"{self.kind}.control"
 
     def system_open_log(self) -> Path:
         """The files the copy asked the system to open, a line each (`OPENARC_SYSTEM_OPEN_LOG`)."""
-        return WORK / f"{self.kind}.system-open.log"
+        return lane_dir() / f"{self.kind}.system-open.log"
 
     def control(self, line: str, timeout: float = 10) -> str:
         """Sends the GPUI shell one control command and waits for its answer."""
@@ -371,7 +443,7 @@ class Copy:
                 head, _, rest = answer.partition(" ")
                 if head == str(sent):
                     return rest
-            time.sleep(0.1)
+            pause(0.1)
         return "error: no answer"
 
     def find_window(self) -> int:
@@ -404,7 +476,7 @@ class Copy:
                 return
             cua("set_window_frame", {"pid": self.pid, "window_id": self.window, "x": x, "y": y, "width": width,
                                      "height": height})
-            time.sleep(0.5)
+            pause(0.5)
         raise RuntimeError(f"the {self.kind} window stays at {self.bounds()}, not {WINDOW_FRAME}")
 
     def popup(self) -> dict | None:
@@ -501,12 +573,25 @@ _CURSOR_OFF: set[str] = set()
 
 def cua(tool: str, arguments: dict) -> dict:
     # A label per run: cua-driver ends an idle session, and an ended label stays refused, so the next one is taken.
-    for _ in range(2):
+    for _ in range(4):
+        # A slide of the screens (`Beacon` in still.swift) makes what it reads or presses wrong a moment later.
+        Stillness.home()
         payload = dict(arguments, session=f"openarc-parity-{os.getpid()}-{_CUA_SESSION[0]}")
         result = run(["cua-driver", "call", tool, json.dumps(payload)], check=False)
-        if result.returncode == 0 or "session has ended" not in (result.stderr + result.stdout):
+        said = result.stderr + result.stdout
+        if result.returncode == 0:
             break
-        _CUA_SESSION[0] += 1
+        if "px_frame_mismatch" in said:
+            # The window changed its place as cua-driver looked: it sent nothing yet.
+            pause(0.3)
+            continue
+        if "session has ended" in said:
+            _CUA_SESSION[0] += 1
+        elif tool == "get_window_state" and "No content produced" in said:
+            # One driver serves every lane, and a look at a window can come back empty while it takes another's.
+            pause(0.5)
+        else:
+            break
     if result.returncode == 0 and payload["session"] not in _CURSOR_OFF:
         _CURSOR_OFF.add(payload["session"])
         run(["cua-driver", "call", "set_agent_cursor_enabled",
@@ -553,9 +638,13 @@ def media_pictures(folder: Path) -> None:
 
 
 class Pages:
-    """Serves script/gpui_shell/parity/pages on a fixed loopback port, so the fixture's addresses stay valid."""
+    """Serves script/gpui_shell/parity/pages on a fixed loopback port, so the fixture's addresses stay valid. A
+    run serves them for all its lanes; the share-frames step's lane serves its own, whose requests it reads."""
 
-    def __init__(self):
+    def __init__(self, serve: bool = True):
+        self.server = None
+        if not serve:
+            return
         handler = functools.partial(Quiet, directory=str(HERE / "pages"))
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), handler)
         self.server.frame_events = []
@@ -568,10 +657,12 @@ class Pages:
         return f"http://{HOST}:{PORT}/{name}"
 
     def close(self) -> None:
-        self.server.shutdown()
+        if self.server:
+            self.server.shutdown()
+            self.server.server_close()
 
 
-ACCOUNT_PORT = 47750
+ACCOUNT_PORT = LANE_PORTS + (9 if LANE else 10)
 ACCOUNT_EMAIL = "parity@openarc.test"
 ACCOUNT_CODE = "123456"
 
@@ -759,17 +850,17 @@ addEventListener("keydown", event => {
         if self.path.startswith("/slow-download.bin"):
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
             seconds = float(query.get("s", ["60"])[0])
-            chunk, pause = 1024, 0.25
+            chunk, step = 1024, 0.25
             self.send_response(200)
             self.send_header("Content-Type", "application/octet-stream")
             self.send_header("Content-Disposition", 'attachment; filename="slow-download.bin"')
-            self.send_header("Content-Length", str(int(seconds / pause) * chunk))
+            self.send_header("Content-Length", str(int(seconds / step) * chunk))
             self.end_headers()
             try:
-                for _ in range(int(seconds / pause)):
+                for _ in range(int(seconds / step)):
                     self.wfile.write(b"\0" * chunk)
                     self.wfile.flush()
-                    time.sleep(pause)
+                    time.sleep(step)
             except OSError:
                 pass
             return
@@ -796,7 +887,7 @@ def build_tools() -> None:
     BIN.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, DEVELOPER_DIR=os.environ.get(
         "DEVELOPER_DIR", "/Applications/Xcode-27.2.0.app/Contents/Developer"))
-    for tool in ("ax", "frames", "pasteboard", "dragsource", "shot"):
+    for tool in ("ax", "frames", "pasteboard", "dragsource", "shot", "still"):
         source = HERE / f"{tool}.swift"
         binary = BIN / tool
         # By the source's contents, not its time: checkouts share the folder, and one's older source may be newer on
@@ -828,25 +919,24 @@ def build_tools() -> None:
 
 
 class RunDisplay:
-    """The run's own screen (`parity/display.m`): a virtual display beside the person's at one corner, where both
-    copies' windows go, so their popovers, panels and menus open there and nothing of theirs shows on the person's
-    screens. It also moves any window of a copy that shows on another display there, and hands the front back from a
-    copy that takes it; what it did is kept per step (`screen_problem`)."""
+    """The lane's own screen: a virtual display beside the person's at one corner, where its copies' windows go, so
+    their popovers, panels and menus open there and nothing of theirs shows on the person's screens. The run that
+    started the lane makes it (`Displays`) and passes on what the display's process says and does: it moves any window
+    of a copy that shows on another display there, and hands the front back from a copy that takes it, which is kept
+    per step (`screen_problem`)."""
 
-    def __init__(self) -> None:
-        self.process = subprocess.Popen([str(BIN / "display"), str(WORK)], stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE, text=True)
-        first = self.process.stdout.readline().split()
-        if len(first) != 6 or first[0] != "display":
-            self.process.kill()
-            raise RuntimeError(f"no virtual display: {' '.join(first)}")
-        self.display_id = int(first[1])
-        self.frame = tuple(int(float(value)) for value in first[2:])
+    def __init__(self, first: str, lines) -> None:
+        words = first.split()
+        if len(words) != 6 or words[0] != "display":
+            raise RuntimeError(f"no virtual display: {first.strip()}")
+        self.display_id = int(words[1])
+        self.frame = tuple(int(float(value)) for value in words[2:])
         self.events: list[str] = []
+        self.lines = lines
         threading.Thread(target=self._read, daemon=True).start()
 
     def _read(self) -> None:
-        for line in self.process.stdout:
+        for line in self.lines:
             log(f"screen: {line.strip()}")
             if line.startswith("origin "):
                 self._move(*map(int, line.split()[1:]))
@@ -862,6 +952,31 @@ class RunDisplay:
     def take_events(self) -> list[str]:
         events, self.events = self.events, []
         return events
+
+
+class Displays:
+    """The lanes' virtual displays (`parity/display.m`), all from one process, for as long as the run plays."""
+
+    def __init__(self, count: int) -> None:
+        self.process = subprocess.Popen(
+            [str(BIN / "display"), *[str(WORK / "lanes" / str(lane) / "OpenArcParity") for lane in range(1, count + 1)]],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.count = count
+
+    def hand_out(self, tell) -> None:
+        """Gives each lane its display with `tell(index, line)`, and from then on what happens on it."""
+        for _ in range(self.count):
+            line = self.process.stdout.readline()
+            if not line.startswith("display "):
+                self.close()
+                raise RuntimeError(f"no virtual display: {line.strip()}")
+            self._pass(line, tell)
+        threading.Thread(target=lambda: [self._pass(line, tell) for line in self.process.stdout], daemon=True).start()
+
+    @staticmethod
+    def _pass(line: str, tell) -> None:
+        kind, index, rest = line.strip().split(" ", 2)
+        tell(int(index), f"{kind} {rest}")
 
     def close(self) -> None:
         if self.process.poll() is None:
@@ -899,8 +1014,9 @@ def import_home() -> None:
     """Writes the import steps' browser, Cra (a Chromium browser that keeps Spaces in a file of its own), into the
     run's fixture home: its sidebar with two Spaces, a folder and two Favorites, one profile with bookmarks, history
     and a site search. Both copies read it (`OPENARC_IMPORT_HOME`), so no import touches the person's browsers."""
-    shutil.rmtree(IMPORT_HOME, ignore_errors=True)
-    support = IMPORT_HOME / "Library" / "Application Support" / "Cra"
+    home = import_home_dir()
+    shutil.rmtree(home, ignore_errors=True)
+    support = home / "Library" / "Application Support" / "Cra"
     profile = support / "Chromium" / "Default"
     profile.mkdir(parents=True)
 
@@ -955,7 +1071,7 @@ def import_home() -> None:
         db.execute("CREATE TABLE keywords (id INTEGER PRIMARY KEY, short_name TEXT, keyword TEXT, url TEXT)")
         db.execute("INSERT INTO keywords (short_name, keyword, url) VALUES ('Parity pages', 'pp', ?)",
                    (Pages.url("article.html") + "?q={searchTerms}",))
-    other_browsers(IMPORT_HOME / "Library" / "Application Support")
+    other_browsers(home / "Library" / "Application Support")
 
 
 def other_browsers(support: Path) -> None:
@@ -1312,19 +1428,19 @@ def seed(copy: Copy) -> None:
         answer = copy.control("action openarc::NewFolder")
         if answer != "ok":
             raise RuntimeError(f"New Folder… did not run: {answer}")
-        time.sleep(0.8)
+        pause(0.8)
         run([str(BIN / "ax"), "key", str(copy.pid), "return"], check=False)
         # The HID counts the posted key as the Mac's input: a run started soon after must not take it for the
         # person's (`play`).
         OWN_PREPARE_INPUT.write_text(str(time.time()))
-        time.sleep(0.5)
+        pause(0.5)
         agent("space", "new", "Work", "--color", "#3b6fd8", "--icon", "star.fill")
         agent("space", "select", "Work")
         agent("open", pages.url("gray.html"))
         agent("space", "select", first_space(home))
         log(f"Tabs: {agent('tabs').stdout.strip()[:600]}")
         # The session is written a moment after each change.
-        time.sleep(4)
+        pause(4)
     finally:
         copy.stop()
         pages.close()
@@ -1974,13 +2090,18 @@ _OWN_INPUT = [0.0]
 OWN_PREPARE_INPUT = WORK / "own-prepare-input"
 
 
+# Why a step was not played: the lanes stopped.
+CLIPBOARD_STOP = "not played: the person's clipboard changed twice, and a copy may have done it"
+
+
 def input_idle() -> float:
-    """Seconds since the last key or pointer input on the Mac, the run's own included."""
-    output = run(["/usr/sbin/ioreg", "-c", "IOHIDSystem", "-d", "4"], check=False).stdout
-    for line in output.splitlines():
-        if '"HIDIdleTime"' in line:
-            return int(line.rsplit("=", 1)[1]) / 1e9
-    return 0
+    """Seconds since the last key or pointer input on the Mac, the run's own through the system's event stream
+    included; what a background step posts to its copy does not count."""
+    output = run([str(BIN / "pasteboard"), "idle"], check=False).stdout.strip()
+    try:
+        return float(output)
+    except ValueError:
+        return 0
 
 
 def note_own_input() -> None:
@@ -1992,6 +2113,19 @@ def clipboard_count() -> int | None:
     copy to pasteboards of their own (`Copy.pasteboard`)."""
     output = run([str(BIN / "pasteboard"), "count"], check=False).stdout.strip()
     return int(output) if output.isdigit() else None
+
+
+def clipboard_changes(count: int) -> int:
+    """How many changes of the person's clipboard no input explains, this one (its new count) included, over the run's
+    lanes, which all see the same change."""
+    path = WORK / "clipboard-changes"
+    with path.open("a+") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        file.seek(0)
+        seen = set(file.read().split())
+        if str(count) not in seen:
+            file.write(f"{count}\n")
+        return len(seen | {str(count)})
 
 
 def someone_uses_the_mac() -> bool:
@@ -2006,13 +2140,13 @@ _LOG_READ: dict[Path, os.stat_result] = {}
 def start_background_monitoring() -> None:
     """Skip the previous run's output before either copy gets a chance to request activation."""
     _LOG_READ.clear()
-    _LOG_READ.update((path, path.stat()) for path in WORK.glob("*.log"))
+    _LOG_READ.update((path, path.stat()) for path in lane_dir().glob("*.log"))
 
 
 def background_notes() -> list[str]:
     """What the copies' `--parity-background` stopped since the last call: attention requests, activations."""
     notes = []
-    for path in sorted(WORK.glob("*.log")):
+    for path in sorted(lane_dir().glob("*.log")):
         current = path.stat()
         previous = _LOG_READ.get(path)
         start = 0
@@ -2083,7 +2217,8 @@ def frontmost_pid() -> int | None:
 
 def copy_in_front() -> bool:
     """A process of a copy is in front: a browser copy, or a web app it started from its own bundle."""
-    return str(WORK) in frontmost()[1]
+    path = frontmost()[1]
+    return any(str(lane_dir() / name) in path for name in ("OpenArcParity", "web-apps"))
 
 
 def bring_to_front(copy: "Copy") -> None:
@@ -2091,14 +2226,14 @@ def bring_to_front(copy: "Copy") -> None:
     run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
          f"{copy.pid})?.activate(options: [])"], check=False)
     run([str(BIN / "ax"), "raiseall", str(copy.pid)], check=False)
-    time.sleep(0.8)
+    pause(0.8)
 
 
 def send_to_back() -> None:
     """Finder in front again, so both copies are captured inactive."""
     run(["/usr/bin/swift", "-e", "import AppKit; NSRunningApplication.runningApplications(withBundleIdentifier: "
          "\"com.apple.finder\").first?.activate(options: [])"], check=False)
-    time.sleep(0.5)
+    pause(0.5)
 
 
 def give_front_back(pid: int | None) -> None:
@@ -2134,6 +2269,33 @@ def bundle_hashes(app: Path) -> dict[str, str]:
     return hashes
 
 
+def app_stamp(app: Path) -> str:
+    """What `app` holds: its seal covers every file in it, and its executable's signature the seal and Info.plist."""
+    digest = hashlib.sha256()
+    for name in ("_CodeSignature/CodeResources", "MacOS/OpenArc"):
+        digest.update((app / "Contents" / name).read_bytes())
+    return digest.hexdigest()
+
+
+def lane_copy(kind: str) -> Copy:
+    """The lane's copy, cloned from the one `prepare` made, with the lane's own identity: again only once that one
+    changed."""
+    copy = Copy(kind)
+    source = WORK / copy.app.name
+    if not source.exists():
+        raise SystemExit("run `script/gpui_shell/parity.py prepare APP` first")
+    if LANE:
+        stamp = lane_dir() / f"{kind}.source"
+        made = app_stamp(source)
+        if not copy.app.exists() or not stamp.exists() or stamp.read_text() != made:
+            log(f"Cloning {source.name} …")
+            lane_dir().mkdir(parents=True, exist_ok=True)
+            stamp.unlink(missing_ok=True)
+            copy.clone(source)
+            stamp.write_text(made)
+    return copy
+
+
 def check_bundled_shell(hashes: dict) -> None:
     stamp = WORK / "bundled-shell.json"
     prepared = json.loads(stamp.read_bytes()) if stamp.exists() else {}
@@ -2141,17 +2303,73 @@ def check_bundled_shell(hashes: dict) -> None:
         raise RuntimeError("the bundled copy is missing or changed, run prepare APP --bundled-shell again")
 
 
-def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False,
+def settle_start(copies: tuple[Copy, ...]) -> None:
+    """A copy that has just started, ready for a step: its page loaded, its icons there and its window at its size,
+    where AppKit puts back a saved frame a moment after launch. GPUI builds its accessibility tree on the first read."""
+    for copy in copies:
+        copy.place()
+        wait_until(lambda: copy.elements("browser.sidebar.tab."), 10, 0.2)
+        settle_both((copy,), WORK / "unused", still=1.5)
+        copy.place()
+
+
+def lane_lines():
+    """What the run tells its lane, line by line. The end of it is the end of the run, stopped from outside: the lane
+    stops as if interrupted itself, its copy with it."""
+    yield from sys.stdin
+    os.kill(os.getpid(), signal.SIGINT)
+
+
+def lane_file(out: Path, name: str) -> Path:
+    """A file about the lane itself in the report, where the lanes' steps share one folder."""
+    if not LANE:
+        return out / name
+    (out / "lanes" / str(LANE)).mkdir(parents=True, exist_ok=True)
+    return out / "lanes" / str(LANE) / name
+
+
+class Chains:
+    """The chains of steps a run's lanes share out among themselves (`scenes.chains`), in a file: each lane takes the
+    next one whenever it is free."""
+
+    def __init__(self, out: Path) -> None:
+        self.path = out / "chains.json"
+
+    def write(self, chains: list[list[dict]]) -> None:
+        self.path.write_text(json.dumps([{"lane": 0, "steps": [step["name"] for step in chain]} for chain in chains]))
+
+    def read(self) -> list[dict]:
+        return json.loads(self.path.read_text())
+
+    def take(self) -> list[dict]:
+        """The next chain's steps, this lane's now; none when all are taken."""
+        with self.path.open("r+") as file:
+            fcntl.flock(file, fcntl.LOCK_EX)
+            chains = json.load(file)
+            chain = next((chain for chain in chains if not chain["lane"]), None)
+            if chain is None:
+                return []
+            chain["lane"] = LANE
+            file.seek(0)
+            json.dump(chains, file)
+            file.truncate()
+        names = set(chain["steps"])
+        return [step for step in SCENARIO if step["name"] in names]
+
+
+def play(chains: Chains, out: Path, pointer: bool, mac_free: bool = False,
          bundled: bool = False) -> list[dict]:
+    # The copy is made ready for every step of the run: the lane learns only as it goes which of them it plays.
+    names = {name for chain in chains.read() for name in chain["steps"]}
+    steps = [step for step in SCENARIO if step["name"] in names]
     check_frames = any(step.get("share_frames") for step in steps)
     if check_frames and (ENGINE != "chrome" or any(s["name"] not in ("window", "share-frames") for s in steps)):
         raise ValueError("run share-frames on its own with the Chrome engine")
     POINTER_RUN[0] = pointer
-    gpui = Copy("gpui")
+    gpui = lane_copy("gpui")
+    peer = (lane_copy("peer"),) if any(step.get("sync") for step in steps) else ()
     copies = (gpui,)
     for copy in copies:
-        if not copy.app.exists():
-            raise SystemExit("run `script/gpui_shell/parity.py prepare APP` first")
         copy.stop()
         copy.reset_defaults()
         # A userscript in the copy's own config folder (`~/.config/openarc-<suffix>/scripts`), for the steps that
@@ -2213,14 +2431,14 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False,
             add_note_fixture(SUPPORT / f"Session-{copy.suffix}")
         if any(step.get("bookmarks_fixture") for step in steps):
             add_bookmarks_fixture(SUPPORT / f"CEF-{copy.suffix}" / "Default")
-    if not bundled:
+    if not bundled and not LANE:
         gpui.refresh_library()
-    measured = copies + (Copy("peer"),) if any(step.get("sync") for step in steps) else copies
+    measured = copies + peer
     before = {copy.kind: bundle_hashes(copy.app) for copy in measured}
-    (out / "before.sha256.json").write_text(json.dumps(before, indent=2))
-    if bundled:
+    lane_file(out, "before.sha256.json").write_text(json.dumps(before, indent=2))
+    if bundled and not LANE:
         check_bundled_shell(before)
-    (out / "binaries.json").write_text(json.dumps({copy.kind: bundle_uuids(copy.app) for copy in copies}, indent=2))
+    lane_file(out, "binaries.json").write_text(json.dumps({copy.kind: bundle_uuids(copy.app) for copy in copies}, indent=2))
     idle = input_idle()
     try:
         prepared_at = float(OWN_PREPARE_INPUT.read_text())
@@ -2229,16 +2447,17 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False,
     if pointer and not mac_free and idle < POINTER_IDLE and abs(time.time() - prepared_at - idle) < 3:
         # The last input was `prepare`'s own key: the Mac stays idle for the gate's minute before pointer steps.
         log("The last input was prepare's own: waiting for the pointer gate's idle minute")
-        time.sleep(POINTER_IDLE - idle + 1)
+        pause(POINTER_IDLE - idle + 1)
         idle = input_idle()
     idle_at_start = idle >= POINTER_IDLE
     _OWN_INPUT[0] = time.monotonic() - idle
-    pages = Pages()
+    pages = Pages(serve=not LANE or check_frames)
     results = []
     global WINDOW_FRAME
     try:
         # The copies' windows on the run's own display, at the same place in it as on a screen of their own.
-        DISPLAY[0] = RunDisplay()
+        lines = lane_lines()
+        DISPLAY[0] = RunDisplay(next(lines), lines)
         dx, dy = DISPLAY[0].frame[0], DISPLAY[0].frame[1]
         WINDOW_FRAME = (dx + 80, dy + 60, 1280, 820)
         log(f"Display {DISPLAY[0].frame}")
@@ -2248,21 +2467,24 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False,
         clipboard = clipboard_count()
         start_background_monitoring()
         for copy in copies:
-            if check_frames:
-                copy.launch(env={"OPENARC_SYNC_BASE_URL": f"http://127.0.0.1:{PORT}"})
-            else:
-                copy.launch()
-            copy.find_window()
+            environment = {"OPENARC_SYNC_BASE_URL": f"http://127.0.0.1:{PORT}"} if check_frames else {}
+            copy.launch(env=environment)
+            try:
+                copy.find_window()
+            except RuntimeError as error:
+                # The first start of a fresh clone on a loaded Mac can hang in the system's checks of its signature.
+                log(f"{error}: starting it again")
+                copy.stop()
+                copy.launch(env=environment)
+                copy.find_window()
         log(f"The copy's pid {gpui.pid}, window {gpui.window}")
-        # Pages load, icons arrive and the windows settle at their size; GPUI builds its accessibility tree on the
-        # first read.
-        time.sleep(6)
-        for copy in copies:
-            copy.place()
-            copy.elements("browser.sidebar.")
+        settle_start(copies)
         if not FRONT_ALLOWED and copy_in_front():
             give_front_back(person_front)
+        steps = chains.take()
         for index, step in enumerate(steps):
+            if index == len(steps) - 1:
+                steps += chains.take()
             if FRONT_ALLOWED and not mac_free and someone_uses_the_mac():
                 # Someone came back to the Mac: the copies leave the front now, the rest waits for another run.
                 log("Someone is using the Mac: the run stops")
@@ -2287,13 +2509,15 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False,
                     and copy_in_front():
                 send_to_back()
             log(f"Step {step['name']}")
+            started = time.monotonic()
+            PHASES.clear()
             pid, path = frontmost()
             if str(WORK) not in path:
                 person_front = pid
             try:
                 # These groups start from the original tab list, appearance and approval state.
                 # A full run may have changed all three before reaching a group.
-                if step.get("seeded_profile") and index > 1:
+                if step.get("seeded_profile") and any(earlier["name"] != "window" for earlier in steps[:index]):
                     for copy in copies:
                         copy.stop()
                         copy.reset_defaults()
@@ -2301,9 +2525,7 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False,
                         if not step.get("whats_new") and "relaunch_defaults" not in step:
                             copy.launch()
                             copy.find_window()
-                            time.sleep(6)
-                            copy.place()
-                            copy.elements("browser.sidebar.")
+                            settle_start((copy,))
                 if step.get("share_frames"):
                     results.append(share_frames_step(copies, pages, out))
                 elif ("easel_nudge" in step and results and results[-1]["name"] == "easel-fixture-all"
@@ -2329,34 +2551,40 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False,
                 log(f"Step {step['name']} brought a copy to the front: given back")
                 results[-1]["front_problem"] = "a copy came to the front; given back"
             record_screen_events(results[-1], DISPLAY[0].take_events(), background_notes())
-            # A copy that changed the person's clipboard copied past its own pasteboard: the step fails and, unless
-            # someone used the Mac meanwhile (whose copy it may have been), the run stops before another step does it.
-            counted = clipboard_count()
+            # A copy that changed the person's clipboard copied past its own pasteboard. Another app, another lane or
+            # the person's phone may have changed it just as well, so the first change only names the step; a second
+            # one that no input explains stops every lane. `settle_clipboard` then finds out whose the changes were.
+            counted, copied_alone = clipboard_count(), Stillness.copied_by_no_one()
             if clipboard is not None and counted is not None and counted != clipboard:
-                person = someone_uses_the_mac()
-                results[-1]["clipboard_problem"] = (
-                    f"the person's clipboard changed ({clipboard} -> {counted})"
-                    + ("; someone used the Mac, it may be theirs" if person else "; a copy wrote to it"))
-                log(f"!!! Step {step['name']} changed the person's clipboard ({clipboard} -> {counted})"
-                    + ("; someone used the Mac" if person else ": the run stops"))
-                if not person:
-                    results[-1]["differs"] = 1.0
-                    results += [{"name": rest["name"], "skipped": "a copy changed the person's clipboard: the run "
-                                 "stopped"} for rest in steps[index + 1:]]
-                    (out / "results.json").write_text(json.dumps(results, indent=1))
+                person = someone_uses_the_mac() or not copied_alone
+                changes = 0 if person else clipboard_changes(counted)
+                results[-1]["clipboard_changed"] = f"{clipboard} -> {counted}" + (
+                    "; someone used the Mac, it may be theirs" if person else "")
+                log(f"!!! The person's clipboard changed during {step['name']} ({clipboard} -> {counted})"
+                    + ("; someone used the Mac" if person else ": the lane stops" if changes > 1 else ""))
+                if changes > 1:
+                    results += [{"name": rest["name"], "skipped": CLIPBOARD_STOP} for rest in steps[index + 1:]]
+                    lane_file(out, "results.json").write_text(json.dumps(results, indent=1))
                     break
             clipboard = counted if counted is not None else clipboard
+            if slides := Stillness.slides():
+                results[-1]["slides"] = slides
+                log(f"The screens slid during {step['name']}: someone looked at the menu bar in full screen")
+            results[-1]["seconds"] = round(time.monotonic() - started, 2)
+            results[-1]["phases"] = {name: round(spent, 2) for name, spent in PHASES.items() if spent >= 0.005}
             # What has run so far, for a run that stops early.
-            (out / "results.json").write_text(json.dumps(results, indent=1))
+            lane_file(out, "results.json").write_text(json.dumps(results, indent=1))
+        # The steps skipped after the last one played, too.
+        lane_file(out, "results.json").write_text(json.dumps(results, indent=1))
     finally:
+        Stillness.close()
         pages.close()
         if DISPLAY[0] is not None:
             for copy in copies:
                 copy.stop()
-            DISPLAY[0].close()
             DISPLAY[0] = None
         after = {copy.kind: bundle_hashes(copy.app) for copy in measured}
-        (out / "after.sha256.json").write_text(json.dumps(after, indent=2))
+        lane_file(out, "after.sha256.json").write_text(json.dumps(after, indent=2))
         if after != before:
             raise RuntimeError("the binaries changed during the run")
     return results
@@ -2368,13 +2596,13 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
         # A field takes the keyboard first, as a click in it gives it; GPUI builds a new window's tree once asked.
         wait_until(lambda: run([str(BIN / "ax"), "focus", str(copy.pid), step["focus"]], check=False).returncode == 0,
                    5, 0.5)
-        time.sleep(0.3)
+        pause(0.3)
     if step.get("activate"):
         # The copy comes to the front for the step's keys, then goes back behind Finder, so both windows are captured
         # inactive.
         run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
              f"{copy.pid})?.activate(options: [])"], check=False)
-        time.sleep(0.8)
+        pause(0.8)
     if copy.gpui and step.get("gpui_control"):
         # Keys a GPUI view with the keyboard never sees in a window in the background, as Control-Tab, which the
         # system keeps for its key view loop there: the GPUI copy takes their action through the control file.
@@ -2393,7 +2621,7 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
                 return "keyboard test needs the active test window"
             moment = float(run([str(BIN / "ax"), "keycode", str(copy.pid), step["keycode"]]).stdout.split()[0])
             note_own_input()
-            time.sleep(0.5)
+            pause(0.5)
         finally:
             if frontmost() == target and not someone_uses_the_mac():
                 give_front_back(previous)
@@ -2408,10 +2636,10 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
             return f"no menu item {step['menubar_item']!r}"
         note_own_input()
     if step.get("activate"):
-        time.sleep(0.3)
+        pause(0.3)
         run(["/usr/bin/swift", "-e", "import AppKit; NSRunningApplication.runningApplications(withBundleIdentifier: "
              "\"com.apple.finder\").first?.activate(options: [])"], check=False)
-        time.sleep(0.5)
+        pause(0.5)
     if "type" in step:
         if copy.gpui and step.get("gpui_type"):
             # A panel of the GPUI copy in the background reads keys by the Mac's layout, not the text posted with
@@ -2442,9 +2670,9 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
         # Active and topmost at the point, as for a pinch: the gesture goes to the window under the pointer.
         if not front_at(copy, (window_x + wx, window_y + wy)):
             return f"not in front at {(window_x + wx, window_y + wy)}"
-        time.sleep(0.3)
+        pause(0.3)
         move_pointer(window_x + wx, window_y + wy)
-        time.sleep(0.2)
+        pause(0.2)
         run([str(BIN / "ax"), "swipe", str(copy.pid), str(window_x + wx), str(window_y + wy), str(dx), str(copy.window),
              "hid"], check=False)
         note_own_input()
@@ -2460,13 +2688,13 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
         # was the other copy's when only the activation had come through (GPUI zoomed twice, AppKit not at all).
         if not front_at(copy, (window_x + wx, window_y + wy)):
             return f"not in front at {(window_x + wx, window_y + wy)}"
-        time.sleep(0.3)
+        pause(0.3)
         move_pointer(window_x + wx, window_y + wy)
-        time.sleep(0.2)
+        pause(0.2)
         run([str(BIN / "ax"), "pinch", str(copy.pid), str(window_x + wx), str(window_y + wy), str(count),
              str(amount)], check=False)
         note_own_input()
-        time.sleep(0.3)
+        pause(0.3)
         move_pointer(window_x + wx + 900, window_y + wy)
     if step.get("kill_renderers"):
         # Every page renderer of the copy ends, as a renderer that crashes does (extensions' keep running).
@@ -2539,7 +2767,7 @@ def menu_items(step: dict, copy: Copy, fallback: list | None = None) -> list[str
         window_x, window_y, window_width, _ = copy.bounds()
         # cua-driver takes the point in its screenshot's pixels.
         shot = cua("get_window_state", {"pid": copy.pid, "window_id": copy.window, "include_accessibility_tree": False,
-                                        "screenshot_out_file": str(WORK / "menu-scale.png")})
+                                        "screenshot_out_file": str(lane_dir() / "menu-scale.png")})
         scale = shot.get("screenshot_width", window_width) / window_width
         # A control without an element whose press shows its menu takes a click there (the Easel's Share).
         cua("click" if step.get("menu_press") else "right_click",
@@ -2548,7 +2776,7 @@ def menu_items(step: dict, copy: Copy, fallback: list | None = None) -> list[str
         note_own_input()
     items: list[str] = []
     for _ in range(10):
-        time.sleep(0.3)
+        pause(0.3)
         items = run([str(BIN / "ax"), "menuitems", str(copy.pid)], check=False).stdout.splitlines()
         if items:
             break
@@ -2564,7 +2792,7 @@ def menu_items(step: dict, copy: Copy, fallback: list | None = None) -> list[str
             return f"no menu item {step['choose']!r}"
     else:
         copy.keys(["escape"])
-    time.sleep(0.4)
+    pause(0.4)
     # A separator at a menu's ends or after another draws nothing: AppKit's context menus read over accessibility can
     # end with one the menu does not show.
     drawn: list[str] = []
@@ -2583,9 +2811,91 @@ STILL_FOR = 0.75
 STILL_WAIT = 4.0
 
 
-def settle_both(copies: tuple[Copy, ...], scratch: Path, step: dict | None = None) -> None:
+@functools.cache
+def capture_tool(name: str) -> str:
+    """A tool that asks the system for pictures of windows. The system's capture service tells its clients apart by the
+    path of their program: of two that run at one path at once, one never gets its answer. So each lane has its own."""
+    if not LANE:
+        return str(BIN / name)
+    own = lane_dir() / "bin" / name
+    own.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(BIN / name, own)
+    return str(own)
+
+
+class Stillness:
+    """The run's stillness watch and its windows' pictures (`parity/still.swift`), one process for the whole run."""
+
+    process: subprocess.Popen | None = None
+    # A press held in a thread of its own asks while the window is pictured.
+    lock = threading.Lock()
+
+    @classmethod
+    def shot(cls, window: str, path: str) -> bool:
+        """A window's picture, as `screencapture -x -o -l` writes it; False when only that can."""
+        with phase("capture"):
+            return cls.request(f"shot {window} {path}") == "shot"
+
+    @classmethod
+    def home(cls) -> None:
+        """Waits while the screens are out of their place (`Beacon` in still.swift)."""
+        if DISPLAY[0] is not None:
+            with phase("still"):
+                cls.request("home")
+
+    @classmethod
+    def slides(cls) -> int:
+        """How often the screens slid since this was last asked."""
+        answer = cls.request("slides").split()
+        return int(answer[1]) if answer[0] == "slides" else 0
+
+    @classmethod
+    def copied_by_no_one(cls) -> bool:
+        """Whether the person's clipboard changed since this was last asked without a key or a click of theirs."""
+        return cls.request("copied") != "copied 0"
+
+    @classmethod
+    def ask(cls, target: str, still: float, most: float) -> str:
+        """`still SECONDS`, `moving SECONDS`, or an error, for a window's number or `app:PID`."""
+        return cls.request(f"{target} {still} {most}")
+
+    @classmethod
+    def request(cls, line: str) -> str:
+        if DISPLAY[0] is None:
+            return "error no display of the run's own"
+        with cls.lock:
+            if cls.process is None or cls.process.poll() is not None:
+                cls.process = subprocess.Popen([capture_tool("still"), str(DISPLAY[0].display_id)],
+                                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+            try:
+                cls.process.stdin.write(line + "\n")
+                cls.process.stdin.flush()
+                return cls.process.stdout.readline().strip() or "error the watch ended"
+            except OSError as error:
+                return f"error {error}"
+
+    @classmethod
+    def close(cls) -> None:
+        if cls.process is not None:
+            cls.process.kill()
+            cls.process.wait()
+            cls.process = None
+
+
+@timed("still")
+def settle_both(copies: tuple[Copy, ...], scratch: Path, step: dict | None = None, still: float | None = None) -> None:
     """Waits until both windows stay the same for a moment. With a step whose capture lays the copy's other windows
     over its window (`composite`), those count too: a docking DevTools window still moving over it."""
+    for copy in copies:
+        target = f"app:{copy.pid}" if step and step.get("composite") else str(copy.window)
+        answer = Stillness.ask(target, STILL_FOR if still is None else still, STILL_WAIT)
+        if answer.startswith("error"):
+            # A window that opened again since: its number changed, or it has not come on screen yet.
+            log(f"{answer}: comparing captures instead")
+            settle_by_captures((copy,), scratch, step)
+
+
+def settle_by_captures(copies: tuple[Copy, ...], scratch: Path, step: dict | None = None) -> None:
     last: dict[str, tuple[bytes, float]] = {}
     deadline = time.monotonic() + STILL_WAIT
     while time.monotonic() < deadline:
@@ -2601,7 +2911,7 @@ def settle_both(copies: tuple[Copy, ...], scratch: Path, step: dict | None = Non
                 last[copy.kind] = (picture, now)
         if all(copy.kind in last and now - last[copy.kind][1] >= STILL_FOR for copy in copies):
             break
-        time.sleep(0.25)
+        pause(0.25)
     for copy in copies:
         scratch.with_suffix(f".{copy.kind}.png").unlink(missing_ok=True)
 
@@ -2614,7 +2924,7 @@ def click_at(x: float, y: float) -> None:
          "mouseType: t, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap); "
          "usleep(30000) }"], check=False)
     note_own_input()
-    time.sleep(0.6)
+    pause(0.6)
 
 
 def park_pointer() -> None:
@@ -2666,21 +2976,21 @@ def hover_capture(step: dict, copy: Copy, frame: list, path: Path) -> str | None
     # By process: an Apple event to the copy can wait on it for minutes.
     run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
          f"{copy.pid})?.activate(options: [])"], check=False)
-    time.sleep(1.0)
+    pause(1.0)
     x, y, width, height = frame
     # Into a row a little, or into a button's middle, or where the step says.
     inside = step.get("inside", min(40, width / 2))
     move_pointer(x + inside - 2, y + height / 2)
-    time.sleep(0.1)
+    pause(0.1)
     move_pointer(x + inside, y + height / 2)
-    time.sleep(step.get("wait", 2.0))
+    pause(step.get("wait", 2.0))
     if step.get("whole_window"):
         copy.capture(path)
     else:
         extra = step.get("capture_beside", (300, 120))
         capture_region(copy, x - 60, y - 60, width + extra[0], height + extra[1], path)
     park_pointer()
-    time.sleep(0.8)
+    pause(0.8)
     return None
 
 
@@ -2697,7 +3007,7 @@ def open_link_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
               for copy in copies}
     for copy in copies:
         run(["/usr/bin/open", "-g", "-a", str(copy.app), Pages.url(step["open_link"])])
-    time.sleep(step.get("settle", 2.0))
+    pause(step.get("settle", 2.0))
     settle_both(copies, out / f"{name}.settle")
     shots = {}
     for copy in copies:
@@ -2801,13 +3111,11 @@ def press_hold_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         wx, wy, ww, _ = copy.bounds()
         bands[copy.kind] = (x - wx, y - wy, width, height)
         shot = cua("get_window_state", {"pid": copy.pid, "window_id": copy.window, "include_accessibility_tree": False,
-                                        "screenshot_out_file": str(WORK / "window-scale.png")})
+                                        "screenshot_out_file": str(lane_dir() / "window-scale.png")})
         scale = shot.get("screenshot_width", ww) / ww
         copy.capture(out / f"{name}.{copy.kind}.rest.png")
-        recorder = subprocess.Popen([str(BIN / "frames"), str(hold + 3.0), str(frames_dir), str(copy.window)],
-                                    stdout=subprocess.PIPE, text=True)
-        if recorder.stdout.readline().strip() != "START":
-            recorder.kill()
+        recorder = start_recorder(0.8, frames_dir, copy, until_told=True)
+        if not recorder:
             result[f"{copy.kind}_problem"] = "the frame recorder did not start"
             continue
         sent[copy.kind] = time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6
@@ -2834,8 +3142,8 @@ def press_hold_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         if failure:
             result[f"{copy.kind}_problem"] = failure[0]
         note_own_input()
-        recorder.wait(timeout=hold + 60)
-        time.sleep(step.get("settle", 1.0))
+        recorder.communicate("\n", timeout=60)
+        pause(step.get("settle", 1.0))
     held_at = step.get("held_at", 600)
     curves: dict = {}
     shots: dict = {}
@@ -2929,7 +3237,7 @@ def windows_outside(copy: Copy, before: set, seconds: float) -> list[str]:
             if not inside and not any(entry.startswith(f"{window['window_id']} ") for entry in seen):
                 seen.append(f"{window['window_id']} {window.get('title', '')!r} at {time.monotonic() - start:.2f} s: "
                             f"{x:.0f},{y:.0f} {width:.0f}x{height:.0f}")
-        time.sleep(0.03)
+        pause(0.03)
     return seen
 
 
@@ -2944,7 +3252,7 @@ def devtools_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                       *[str(part) for part in step["devtools_cdp"]]], check=False)
         if answer.returncode:
             result[f"{copy.kind}_problem"] = (answer.stderr or answer.stdout).strip()[:200]
-    time.sleep(step.get("settle", 1.0))
+    pause(step.get("settle", 1.0))
     settle_both(copies, out / f"{name}.settle", step)
     shots = {copy.kind: capture_step_window(step, copy, out / f"{name}.{copy.kind}.png") for copy in copies}
     result.update(compare(name, shots["gpui"], out))
@@ -2979,7 +3287,7 @@ def pointer_sequence_step(step: dict, copies: tuple[Copy, ...], out: Path) -> di
             anchor = (x + (width + ox if ox < 0 else ox), y + (height / 2 if oy is None else oy))
         if not front_at(copy, anchor):
             result[f"{copy.kind}_problem"] = f"not in front at {anchor}"
-        time.sleep(0.3)
+        pause(0.3)
         prelude = ("import CoreGraphics; import Foundation\n"
                    "func post(_ t: CGEventType, _ x: Double, _ y: Double) { let e = CGEvent(mouseEventSource: nil, "
                    "mouseType: t, mouseCursorPosition: CGPoint(x: x, y: y), mouseButton: .left); "
@@ -3019,7 +3327,7 @@ def pointer_sequence_step(step: dict, copies: tuple[Copy, ...], out: Path) -> di
                 script.append(f"wheel({int(action[1])}, {point[0]:.1f}, {point[1]:.1f})\n")
             elif kind == "wait":
                 flush()
-                time.sleep(action[1])
+                pause(action[1])
             elif kind in ("keys", "post"):
                 flush()
                 copy.keys(action[1:], post=kind == "post")
@@ -3030,9 +3338,9 @@ def pointer_sequence_step(step: dict, copies: tuple[Copy, ...], out: Path) -> di
         if pressed:
             script.append(f"post(.leftMouseUp, {point[0]:.1f}, {point[1]:.1f})\n")
         flush()
-        time.sleep(0.3)
+        pause(0.3)
         move_pointer(window_x + WINDOW_FRAME[2] + 100, window_y + 400)
-        time.sleep(step.get("between", 0.5))
+        pause(step.get("between", 0.5))
     worst = 0.0
     for tag, pair in shots.items():
         if len(pair) == len(copies):
@@ -3138,7 +3446,7 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         for copy in copies:
             run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
                  f"{copy.pid})?.activate(options: [])"], check=False)
-            time.sleep(0.8)
+            pause(0.8)
             # The keys go down before the press and up after the release, so none is left held.
             script = ("import CoreGraphics; import Foundation\n"
                       f"let p = CGPoint(x: {x + width / 2}, y: {y + height / 2})\n"
@@ -3156,9 +3464,9 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             script += "".join(f"key({code}, false)\n" for code in reversed(codes))
             run(["/usr/bin/swift", "-e", script], check=False)
             note_own_input()
-            time.sleep(0.3)
+            pause(0.3)
             move_pointer(x + 900, y + 300)
-        time.sleep(step.get("settle", 1.0))
+        pause(step.get("settle", 1.0))
         settle_both(copies, out / f"{name}.settle")
         shots = {copy.kind: capture_step_window(step, copy, out / f"{name}.{copy.kind}.png") for copy in copies}
         result.update(compare(name, shots["gpui"], out))
@@ -3175,7 +3483,7 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             x, y, width, height = target["frame"]
             ox, oy, _, _ = copy.bounds()
             click_in_window(copy, window, x - ox + width / 2, y - oy + height / 2, button="middle")
-        time.sleep(step.get("settle", 1.5))
+        pause(step.get("settle", 1.5))
         settle_both(copies, out / f"{name}.settle", step)
         shots = {copy.kind: capture_step_window(step, copy, out / f"{name}.{copy.kind}.png") for copy in copies}
         result.update(compare(name, shots["gpui"], out))
@@ -3203,7 +3511,7 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             note_own_input()
             result[f"{copy.kind}_drop"] = answer
             move_pointer(x + 900, y + 300)
-        time.sleep(step.get("settle", 1.5))
+        pause(step.get("settle", 1.5))
         shots = {copy.kind: capture_step_window(step, copy, out / f"{name}.{copy.kind}.png") for copy in copies}
         result.update(compare(name, shots["gpui"], out))
         return result
@@ -3235,7 +3543,7 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             # forward (no first mouse), so the card stayed put while GPUI's, which takes the first mouse, moved.
             if not front_at(copy, start):
                 result[f"{copy.kind}_problem"] = f"not in front at {start}"
-            time.sleep(0.3)
+            pause(0.3)
             # `alt`: Option held through the drag, as a copying drag holds it.
             flags = ".maskAlternate" if step.get("alt") else "[]"
             prelude = ("import CoreGraphics; import Foundation\n"
@@ -3278,16 +3586,12 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                 # `hold`: the copy is captured with the element still held over the place, then let go.
                 run(["/usr/bin/swift", "-e", prelude + carry], check=False)
                 # `hold_for`: how long it rests there first, for what waits on a resting drag.
-                time.sleep(step.get("hold_for", 0.6))
+                pause(step.get("hold_for", 0.6))
                 copy.capture(out / f"{name}.{copy.kind}.png")
                 # `record_release`: the window recorded as the element is let go, for the drop's landing.
                 recorder = None
                 if step.get("record_release"):
-                    recorder = subprocess.Popen([str(BIN / "frames"), str(step["record_release"] + 0.3),
-                                                 str(landing_dir), str(copy.window)], stdout=subprocess.PIPE, text=True)
-                    if recorder.stdout.readline().strip() != "START":
-                        recorder.kill()
-                        recorder = None
+                    recorder = start_recorder(step["record_release"] + 0.3, landing_dir, copy)
                 released[copy.kind] = time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6
                 run(["/usr/bin/swift", "-e", prelude + release], check=False)
                 if recorder:
@@ -3295,9 +3599,9 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             else:
                 run(["/usr/bin/swift", "-e", prelude + carry + release], check=False)
             note_own_input()
-            time.sleep(0.3)
+            pause(0.3)
             move_pointer(x + 900, y + 300)
-        time.sleep(step.get("settle", 1.0))
+        pause(step.get("settle", 1.0))
         if step.get("into_folder"):
             # A lit folder during the drag is not proof that mouse-up reached the list.
             for copy in copies:
@@ -3337,7 +3641,7 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                 result[f"{copy.kind}_windows_outside"] = separate
                 if separate:
                     result[f"{copy.kind}_problem"] = f"a window of its own showed: {separate[0]}"
-        time.sleep(step.get("settle", 1.0))
+        pause(step.get("settle", 1.0))
         if step.get("capture") == "window":
             # The item changes the window, not a popover.
             if identifier := step.get("expect_control"):
@@ -3357,10 +3661,10 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                 note_own_input()
                 if not pressed:
                     result[f"{copy.kind}_problem"] = f"no button {step['press_label']!r}"
-            time.sleep(step.get("after_press", 1.0))
+            pause(step.get("after_press", 1.0))
             result.update(capture_popups(name, copies, out))
             # What the window shows once the popover is gone, the theme applied.
-            time.sleep(1.0)
+            pause(1.0)
             shots = {copy.kind: copy.capture(out / f"{name}-window.{copy.kind}.png") for copy in copies}
             result["window"] = compare(f"{name}-window", shots["gpui"], out)
             return result
@@ -3370,7 +3674,7 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     if step.get("menubar"):
         if version := step.get("system_version"):
             relaunch_with_defaults({"relaunch_defaults": {}, "relaunch_env": {"OPENARC_SYSTEM_VERSION": version}}, copies)
-            time.sleep(2)
+            pause(2)
         # The app menus, item by item with their shortcuts, read over accessibility: no focus, no pointer.
         menus = {copy.kind: run([str(BIN / "ax"), "menubar", str(copy.pid)], check=False).stdout.splitlines()
                  for copy in copies}
@@ -3404,7 +3708,7 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             for copy in copies:
                 bring_to_front(copy)
                 menus[copy.kind] = menu_items(step, copy, frame)
-                time.sleep(step.get("settle", 1.0))
+                pause(step.get("settle", 1.0))
                 popups[copy.kind] = capture_popups(name, (copy,), out, gpui_arrow=step.get("popup_arrow", 0),
                                                    screen=True)
                 placed.update(popups[copy.kind].get("popup", {}))
@@ -3446,7 +3750,7 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         if "choose" not in step:
             return result
         # What the item did, as both windows show it.
-        time.sleep(step.get("settle", 1.0))
+        pause(step.get("settle", 1.0))
         if step.get("popup"):
             menu_differs = result["differs"]
             result.update(capture_popups(name, copies, out, gpui_arrow=step.get("popup_arrow", 0)))
@@ -3507,7 +3811,7 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             problem = act(step, copy)
             if problem:
                 result[f"{copy.kind}_problem"] = problem
-        time.sleep(step.get("settle", 1.0))
+        pause(step.get("settle", 1.0))
         result.update(capture_popups(name, copies, out, step.get("popup_inset", MARGIN_OF_POPOVERS),
                                      not step.get("keep_open")))
         if step.get("window"):
@@ -3524,10 +3828,8 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         sent = {}
         for copy in copies:
             bring_to_front(copy)
-            recorder = subprocess.Popen([str(BIN / "frames"), str(step["record"] + 0.3), str(frames_dir),
-                                         str(copy.window)], stdout=subprocess.PIPE, text=True)
-            if recorder.stdout.readline().strip() != "START":
-                recorder.kill()
+            recorder = start_recorder(step["record"] + 0.3, frames_dir, copy)
+            if not recorder:
                 raise RuntimeError("the frame recorder did not start")
             problem = act(step, copy, sent)
             if problem:
@@ -3537,14 +3839,12 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         result["motion"] = analyse_motion(name, frames_dir, copies, sent, out, step.get("edge_y"))
         result["motion"]["front"] = True
         result["sent_ms"] = sent
-        time.sleep(0.3)
+        pause(0.3)
     elif "record" in step:
         frames_dir = out / "frames" / name
         shutil.rmtree(frames_dir, ignore_errors=True)
-        recorder = subprocess.Popen([str(BIN / "frames"), str(step["record"] + 0.3), str(frames_dir),
-                                     *[str(copy.window) for copy in copies]], stdout=subprocess.PIPE, text=True)
-        if recorder.stdout.readline().strip() != "START":
-            recorder.kill()
+        recorder = start_recorder(step["record"] + 0.3, frames_dir, *copies)
+        if not recorder:
             raise RuntimeError("the frame recorder did not start")
         sent: dict = {}
         for copy in copies:
@@ -3554,13 +3854,13 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         recorder.wait(timeout=step["record"] + 60)
         result["motion"] = analyse_motion(name, frames_dir, copies, sent, out, step.get("edge_y"))
         result["sent_ms"] = sent
-        time.sleep(0.3)
+        pause(0.3)
     else:
         for copy in copies:
             problem = act(step, copy)
             if problem:
                 result[f"{copy.kind}_problem"] = problem
-        time.sleep(step.get("settle", 1.0))
+        pause(step.get("settle", 1.0))
         settle_both(copies, out / f"{name}.settle")
     shots = {}
     for copy in copies:
@@ -3614,10 +3914,8 @@ def record_popup_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     for copy in copies:
         x, y, width, height = copy.bounds()
         regions.append(f"app:{copy.pid}:{copy.window}:{x},{y},{width},{height}")
-    recorder = subprocess.Popen([str(BIN / "frames"), str(step["record_popup"] + 0.3), str(frames_dir), *regions],
-                                stdout=subprocess.PIPE, text=True)
-    if recorder.stdout.readline().strip() != "START":
-        recorder.kill()
+    recorder = start_recorder(step["record_popup"] + 0.3, frames_dir, *regions)
+    if not recorder:
         raise RuntimeError("the frame recorder did not start")
     sent: dict = {}
     for copy in copies:
@@ -3637,7 +3935,7 @@ def record_popup_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     result["motion"] = analyse_motion(name, frames_dir, copies, sent, out)
     result["sent_ms"] = sent
     result["differs"] = 0.0
-    time.sleep(0.5)
+    pause(0.5)
     return result
 
 
@@ -4009,7 +4307,7 @@ def front_at(copy: Copy, point: tuple, timeout: float = 4.0) -> bool:
         run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
              f"{copy.pid})?.activate(options: [])"], check=False)
         run([str(BIN / "ax"), "raiseall", str(copy.pid)], check=False)
-        time.sleep(0.5)
+        pause(0.5)
         top = run([str(BIN / "ax"), "topat", str(copy.pid), str(point[0]), str(point[1])],
                   check=False).stdout.strip()
         # A press off every window (a drag from a place out of sight) needs only the app in front.
@@ -4025,7 +4323,7 @@ def drag_pointer(copy: Copy, start: tuple, end: tuple) -> None:
     front with all its windows."""
     run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
          f"{copy.pid})?.activate(options: [])"], check=False)
-    time.sleep(0.5)
+    pause(0.5)
     # Every window of the copy over the other apps', as a person who sees them all would have them. A raise can miss a
     # window while the activation settles (GPUI's first window stayed under the other copy's after the small window's
     # steps, and the tab dropped on it opened a Blank Window): until the copy's window under the drop point is the
@@ -4033,7 +4331,7 @@ def drag_pointer(copy: Copy, start: tuple, end: tuple) -> None:
     covered = None
     for _ in range(4):
         run([str(BIN / "ax"), "raiseall", str(copy.pid)], check=False)
-        time.sleep(0.5)
+        pause(0.5)
         covered = drop_covered(copy, end)
         if not covered:
             break
@@ -4050,7 +4348,7 @@ def drag_pointer(copy: Copy, start: tuple, end: tuple) -> None:
               "post(.leftMouseUp, e)\n")
     run(["/usr/bin/swift", "-e", script], check=False)
     note_own_input()
-    time.sleep(0.3)
+    pause(0.3)
 
 
 def page_origin(copy: Copy, url_part: str) -> str | None:
@@ -4065,7 +4363,7 @@ def click_in_window(copy: Copy, window: dict, x: float, y: float, button: str = 
     bounds = window["bounds"]
     shot = cua("get_window_state", {"pid": copy.pid, "window_id": window["window_id"],
                                     "include_accessibility_tree": False,
-                                    "screenshot_out_file": str(WORK / "window-scale.png")})
+                                    "screenshot_out_file": str(lane_dir() / "window-scale.png")})
     scale = shot.get("screenshot_width", bounds["width"]) / bounds["width"]
     cua("click", {"pid": copy.pid, "window_id": window["window_id"], "x": x * scale, "y": y * scale,
                   "button": button})
@@ -4098,7 +4396,7 @@ def windows_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             elif run([str(BIN / "ax"), "menubarpress", str(copy.pid), "File > New Small Window"],
                      check=False).returncode:
                 result[f"{copy.kind}_problem"] = "no menu item File > New Small Window"
-            time.sleep(1.5)
+            pause(1.5)
             copy.type(step["url"])
             copy.keys(["return"])
             if not wait_until(lambda: len(browser_windows(copy)) > len(windows), 10, 0.3):
@@ -4121,13 +4419,13 @@ def windows_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                 # main window key, not a small window over it.
                 run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
                      f"{copy.pid})?.activate(options: [])"], check=False)
-                time.sleep(0.8)
+                pause(0.8)
                 if newest:
                     # The main window can cover the middle of the small window on activation.
                     # Its trailing edge is clear on the scenario display.
                     bounds = newest["bounds"]
                     click_at(bounds["x"] + bounds["width"] - 24, bounds["y"] + bounds["height"] / 2)
-                    time.sleep(0.3)
+                    pause(0.3)
             # `post_gpui`: the GPUI copy's menus are off in the background, so its keys go to the window itself.
             copy.keys(step["keys"], post=copy.gpui and step.get("post_gpui", False))
         elif step["windows"] == "click" and newest:
@@ -4183,7 +4481,7 @@ def windows_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                      "e?.post(tap: .cghidEventTap); usleep(30000) }\n"
                      "command(false)"], check=False)
                 note_own_input()
-                time.sleep(0.6)
+                pause(0.6)
             elif step.get("also"):
                 result[f"{copy.kind}_problem"] = f"no element labelled {step['also']!r}"
             origin = page_origin(copy, step["origin"]) if "origin" in step else None
@@ -4191,7 +4489,7 @@ def windows_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             to = (WINDOW_FRAME[0] + step["to_window"][0], WINDOW_FRAME[1] + step["to_window"][1])
             drag_pointer(copy, (x + 40, y + height / 2), to)
             if origin is not None:
-                time.sleep(1.0)
+                pause(1.0)
                 after = page_origin(copy, step["origin"])
                 result[f"{copy.kind}_reloaded"] = after != origin
             wait_until(lambda: len(browser_windows(copy)) != len(windows), 3, 0.3)
@@ -4227,7 +4525,7 @@ def windows_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             left = browser_windows(copy)
             if left and copy.window not in [w["window_id"] for w in left]:
                 copy.window = left[0]["window_id"]
-    time.sleep(step.get("settle", 1.0))
+    pause(step.get("settle", 1.0))
     shots, frames = {}, {}
     for copy in copies:
         windows = browser_windows(copy)
@@ -4268,7 +4566,7 @@ def relaunch_frames_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dic
     for copy in copies:
         copy.launch()
         copy.find_window()
-    time.sleep(step.get("settle", 4.0))
+    pause(step.get("settle", 4.0))
     for copy in copies:
         result["frames"][copy.kind] = list(copy.bounds())
         result["saved"][copy.kind] = run(["/usr/bin/defaults", "read", copy.bundle_id, key(copy)],
@@ -4352,7 +4650,7 @@ def whats_new_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     relaunch_with_defaults({"relaunch_defaults": {
         "browser.whatsNew.lastRunVersion": "0.5.11", "browser.whatsNew.hintVersion": None,
         "browser.settings.onboardingCompleted": True}}, copies)
-    time.sleep(step.get("settle", 2.5))
+    pause(step.get("settle", 2.5))
     shots, cards = {}, {}
     for copy in copies:
         shots[copy.kind] = copy.capture(out / f"{name}.{copy.kind}.png")
@@ -4378,7 +4676,7 @@ def whats_new_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     for copy in copies:
         if not copy.press("browser.sidebar.whats-new"):
             result[f"{copy.kind}_problem"] = "card not pressed"
-    time.sleep(3.0)
+    pause(3.0)
     opened = {}
     for copy in copies:
         opened[copy.kind] = wait_for_release_notes(copy, version)
@@ -4410,12 +4708,12 @@ def whats_new_open_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict
                 result[f"{copy.kind}_problem"] = "no Help > What's New in OpenArc"
         else:
             copy.keys(["cmd", "t"])
-            time.sleep(0.8)
+            pause(0.8)
             copy.type("What's New")
-            time.sleep(1.2)
+            pause(1.2)
             copy.capture(out / f"{name}-typed.{copy.kind}.png")
             copy.keys(["return"], post=True)
-    time.sleep(step.get("settle", 3.0))
+    pause(step.get("settle", 3.0))
     opened = {}
     for copy in copies:
         opened[copy.kind] = wait_for_release_notes(copy, version)
@@ -4461,19 +4759,19 @@ WEB_APP_STEPS: list[dict] = [
     {"name": "webapp-closed", "web_app": "close", "settle": 1.5},
 ]
 SCENARIO.extend(WEB_APP_STEPS)
-WEB_APP_PORTS = {"peer": 47742, "gpui": 47743}
+WEB_APP_PORTS = {"peer": LANE_PORTS + 2, "gpui": LANE_PORTS + 3}
 WEB_APPS: dict[str, int] = {}
 
 
 def web_app_bundle(copy: Copy) -> Path:
     """The app bundle the copy's app starts for: its own identifier, so each keeps its data apart."""
-    bundle = WORK / "web-apps" / f"Parity {copy.kind}.app"
+    bundle = lane_dir() / "web-apps" / f"Parity {copy.kind}.app"
     (bundle / "Contents").mkdir(parents=True, exist_ok=True)
     info = {
-        "CFBundleIdentifier": f"com.levochkaa.OpenArc.webapp.parity-{copy.kind}",
+        "CFBundleIdentifier": f"com.levochkaa.OpenArc.webapp.{copy.suffix}",
         "CFBundleName": "Parity",
         "CFBundlePackageType": "APPL",
-        "OpenArcWebAppIdentifier": f"app-parity-{copy.kind}",
+        "OpenArcWebAppIdentifier": f"app-{copy.suffix}",
         "OpenArcWebAppName": "Parity",
         "OpenArcWebAppStartURL": Pages.url("peek.html"),
         "OpenArcWebAppScopeURL": f"http://{HOST}:{PORT}/",
@@ -4526,9 +4824,9 @@ def web_app_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                          f"--openarc-engine={ENGINE}", f"--remote-debugging-port={WEB_APP_PORTS[copy.kind]}",
                          f"--load-extension={ROOT / 'script' / 'smoke_test' / 'fixtures' / 'extension'}",
                          # The web app's own socket: the default one is the person's OpenArc's.
-                         f"--agent-socket=/tmp/oa-parity-{copy.kind}-web-app.sock"]
-            shutil.rmtree(SUPPORT / f"Session-web-app-app-parity-{copy.kind}", ignore_errors=True)
-            log_path = WORK / f"{copy.kind}-web-app.log"
+                         f"--agent-socket=/tmp/oa-parity-{copy.kind}{LANE_TAG}-web-app.sock"]
+            shutil.rmtree(SUPPORT / f"Session-web-app-app-{copy.suffix}", ignore_errors=True)
+            log_path = lane_dir() / f"{copy.kind}-web-app.log"
             placed = ["--env", f"OPENARC_PARITY_DISPLAY={DISPLAY[0].display_id}"] if DISPLAY[0] is not None else []
             if FRONT_ALLOWED:
                 placed += ["--env", "OPENARC_PARITY_ALLOW_FRONT=1"]
@@ -4564,7 +4862,7 @@ def web_app_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             # More's menu opens over accessibility, its items are read, and one is chosen, which closes it.
             pid = str(WEB_APPS.get(copy.kind, 0))
             run([str(BIN / "ax"), "press", pid, "browser.webapp.more"], check=False)
-            time.sleep(0.6)
+            pause(0.6)
             result[f"{copy.kind}_more"] = run([str(BIN / "ax"), "menuitems", pid], check=False).stdout.splitlines()
             if run([str(BIN / "ax"), "menupress", pid, step["choose"]], check=False).returncode:
                 result[f"{copy.kind}_problem"] = f"no {step['choose']} in More"
@@ -4599,14 +4897,14 @@ def web_app_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         for app in apps:
             run([str(BIN / "ax"), "press", str(app.pid), "browser.webapp.extensions"], check=False)
             note_own_input()
-        time.sleep(1.0)
+        pause(1.0)
         for app in apps if "press" in step else ():
             # GPUI builds a new window's accessibility tree once a client asks for it.
             if not wait_until(lambda: run([str(BIN / "ax"), "press", str(app.pid), step["press"]],
                                           check=False).returncode == 0, 5, 0.5):
                 result[f"{app.kind}_problem"] = f"no {step['press']}"
             note_own_input()
-        time.sleep(step.get("settle", 1.0))
+        pause(step.get("settle", 1.0))
         if step.get("popup"):
             result.update(capture_popups(name, apps, out, inset=step.get("popup_inset", 0), close=False))
         else:
@@ -4622,7 +4920,7 @@ def web_app_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                                        check=False).returncode == 0 and not wait_until(app.popup, 1, 0.2), 5, 0.3)
             else:
                 run([str(BIN / "ax"), "key", str(app.pid), "escape"], check=False)
-        time.sleep(0.8)
+        pause(0.8)
         return result
     if step["web_app"] == "popup":
         # Each app's popover, cut and placed as the browser windows' are, then Escape to the app.
@@ -4630,11 +4928,11 @@ def web_app_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         for app in apps:
             run([str(BIN / "ax"), "press", str(app.pid), step["press"]], check=False)
             note_own_input()
-        time.sleep(step.get("settle", 1.0))
+        pause(step.get("settle", 1.0))
         result.update(capture_popups(name, apps, out, close=False, gpui_arrow=11))
         for app in apps:
             run([str(BIN / "ax"), "key", str(app.pid), "escape"], check=False)
-        time.sleep(0.5)
+        pause(0.5)
         return result
     if step["web_app"] == "more":
         gpui = result.get("gpui_more", [])
@@ -4648,7 +4946,7 @@ def web_app_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         result["menu_extra"] = [item for item in gpui if item not in stored]
         result["differs"] = 0.0 if stored == plain(gpui) else 1.0
         return result
-    time.sleep(step.get("settle", 1.0))
+    pause(step.get("settle", 1.0))
     shots = {}
     for copy in copies:
         window = web_app_window(copy)
@@ -5166,6 +5464,24 @@ def peek_input(step: dict, copy: Copy, result: dict) -> float:
     return copy.keys(step["keys"], post=copy.gpui and step.get("post_gpui", False))
 
 
+def start_recorder(seconds: float, frames_dir: Path, *targets: Copy | str,
+                   until_told: bool = False) -> subprocess.Popen | None:
+    """The frame recorder on the copies' windows or on regions (`parity/frames.swift`), once it records. It ends after
+    `seconds`, or `until_told` so long after a line on its standard input. The system's capture service can leave a
+    start unanswered."""
+    for _ in range(2):
+        recorder = subprocess.Popen([capture_tool("frames"), str(seconds), str(frames_dir),
+                                     *(["--until-told"] if until_told else []),
+                                     *[target if isinstance(target, str) else str(target.window)
+                                       for target in targets]],
+                                    stdin=subprocess.PIPE if until_told else None, stdout=subprocess.PIPE, text=True)
+        if select.select([recorder.stdout], [], [], 6)[0] and recorder.stdout.readline().strip() == "START":
+            return recorder
+        recorder.kill()
+        recorder.wait()
+    return None
+
+
 def wait_for_peek_frame(ready: str) -> None:
     """The first complete frame must already be on the display clock before input, even after PNG name rounding."""
     tag, _, timestamp = ready.partition(" ")
@@ -5179,7 +5495,7 @@ def wait_for_peek_frame(ready: str) -> None:
         raise RuntimeError(f"invalid first frame at uptime {now}: {ready!r}")
     # PNG names round to 0.01 ms. Wait one unit past display and reject a wake within half a unit.
     if now <= first + 0.01:
-        time.sleep((first + 0.01 - now) / 1000)
+        pause((first + 0.01 - now) / 1000)
         if time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6 <= first + 0.005:
             raise RuntimeError(f"first frame not presented: {ready!r}")
 
@@ -5188,7 +5504,7 @@ def record_peek(step: dict, copy: Copy, frames_dir: Path, result: dict) -> float
     x, y, width, height = copy.bounds()
     region = f"app:{copy.pid}:{copy.window}:{x},{y},{width},{height}"
     # Start with a complete frame and keep the entire recording interval after the input, even on a slow AX lookup.
-    with subprocess.Popen([str(BIN / "frames"), str(step["record"] + 0.3), str(frames_dir), "--after-input", region],
+    with subprocess.Popen([capture_tool("frames"), str(step["record"] + 0.3), str(frames_dir), "--after-input", region],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as recorder:
         try:
             wait_for_peek_frame(recorder.stdout.readline().strip())
@@ -5253,7 +5569,7 @@ def peek_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                 # below: a copy that was active once keys its main window, not the card, when it comes back.
                 run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
                      f"{copy.pid})?.activate(options: [])"], check=False)
-                time.sleep(0.8)
+                pause(0.8)
             if step.get("click_card") or FRONT_ALLOWED:
                 # `click_card`: a click in the card's page first, which makes the card the key window, as a person
                 # clicks into it before zooming it; a copy brought to the front makes its main window key instead.
@@ -5282,7 +5598,7 @@ def peek_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         if problem:
             result.setdefault(f"{copy.kind}_problem", problem)
             log(f"{name} {copy.kind}: {problem}")
-    time.sleep(step.get("settle", 1.0))
+    pause(step.get("settle", 1.0))
     # Whether the card shows: a window of the copy's on screen over the main one, besides its popovers.
     for copy in copies:
         cards = [w["window_id"] for w in cua("list_windows", {"pid": copy.pid}).get("windows", [])
@@ -5361,7 +5677,7 @@ def window_move_step(step: dict, copies: tuple[Copy, ...]) -> dict:
         # window moved -8, 24 of a -60, 30 drag; GPUI's 47, 38 of 50, 40).
         if not front_at(copy, (x, y)):
             result[f"{copy.kind}_problem"] = f"not in front at {(x, y)}"
-        time.sleep(0.3)
+        pause(0.3)
         if step.get("double_click"):
             clicks = ("import CoreGraphics; import Foundation\n"
                       "func post(_ t: CGEventType, _ n: Int64) { let e = CGEvent(mouseEventSource: nil, mouseType: t, "
@@ -5375,7 +5691,7 @@ def window_move_step(step: dict, copies: tuple[Copy, ...]) -> dict:
         else:
             bx, by = step["by"]
             pointer_path([(x, y)] + [(x + bx * i / 30, y + by * i / 30) for i in range(1, 31)], hold=0.2)
-        time.sleep(step.get("settle", 1.5))
+        pause(step.get("settle", 1.5))
         frame = copy.bounds()
         result["frames"][copy.kind] = list(frame)
         if step.get("double_click") and frame != WINDOW_FRAME:
@@ -5384,7 +5700,7 @@ def window_move_step(step: dict, copies: tuple[Copy, ...]) -> dict:
             run(["/usr/bin/swift", "-e", clicks.replace(f"CGPoint(x: {x}, y: {y})",
                                                        f"CGPoint(x: {zoomed_x}, y: {zoomed_y})")], check=False)
             note_own_input()
-            time.sleep(1.5)
+            pause(1.5)
         move_pointer(WINDOW_FRAME[0] + 900, WINDOW_FRAME[1] + 300)
         copy.place()
     frames = result["frames"]
@@ -5444,9 +5760,9 @@ def pip_pointer(step: dict, copy: Copy, out: Path, result: dict) -> None:
     left, top, width, height = b["x"], b["y"], b["width"], b["height"]
     run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
          f"{copy.pid})?.activate(options: [])"], check=False)
-    time.sleep(0.5)
+    pause(0.5)
     run([str(BIN / "ax"), "raiseall", str(copy.pid)], check=False)
-    time.sleep(0.5)
+    pause(0.5)
     kind = step["pip"]
     # Off the controls: a fifth in from the left, at mid height.
     grip = (left + width * 0.12, top + height * 0.5)
@@ -5459,7 +5775,7 @@ def pip_pointer(step: dict, copy: Copy, out: Path, result: dict) -> None:
                   f"post(.mouseMoved, {key[0]}, {key[1]}); usleep(300000); post(.leftMouseDown, {key[0]}, {key[1]})\n")
         run(["/usr/bin/swift", "-e", script], check=False)
         note_own_input()
-        time.sleep(0.6)
+        pause(0.6)
         result[f"{copy.kind}_held"] = str(compose_pip(copy, out / f"{step['name']}.{copy.kind}.png"))
         off = (left + width * 0.5, top + height * 0.72)
         pointer_path([key, ((key[0] + off[0]) / 2, (key[1] + off[1]) / 2), off])
@@ -5478,13 +5794,13 @@ def pip_pointer(step: dict, copy: Copy, out: Path, result: dict) -> None:
         center = (left + width / 2, top + height / 2)
         pointer_path([center])
         move_pointer(*grip)
-        time.sleep(0.3)
+        pause(0.3)
         result[f"{copy.kind}_shown"] = str(compose_pip(copy, out / f"{step['name']}-shown.{copy.kind}.png"))
-        time.sleep(3.6)
+        pause(3.6)
     # The pointer leaves the video window, so its hover ends alike in both.
     if kind != "idle":
         move_pointer(left + width + 400, top + height / 2)
-    time.sleep(0.3)
+    pause(0.3)
 
 
 def pip_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
@@ -5497,7 +5813,7 @@ def pip_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         if step["pip"] in ("hold", "drag", "throw", "resize", "idle"):
             pip_pointer(step, copy, out, result)
             if step["pip"] in ("drag", "throw", "resize"):
-                time.sleep(step.get("settle", 1.0))
+                pause(step.get("settle", 1.0))
                 captured[copy.kind] = (compose_pip(copy, out / f"{name}.{copy.kind}.png"), pip_windows(copy))
         elif step["pip"] == "press_label":
             # GPUI builds a new window's accessibility tree once a client asks for it, and a press before then has
@@ -5527,9 +5843,9 @@ def pip_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                     x = free[1 if copy.gpui else 0]
                     cua("set_window_frame", {"pid": copy.pid, "window_id": windows[-1]["window_id"], "x": x,
                                              "y": b["y"], "width": b["width"], "height": b["height"]})
-                    time.sleep(0.5)
+                    pause(0.5)
     if not captured:
-        time.sleep(step.get("settle", 1.0))
+        pause(step.get("settle", 1.0))
     shots: dict = {}
     for copy in copies:
         windows = captured[copy.kind][1] if copy.kind in captured else pip_windows(copy)
@@ -5588,11 +5904,11 @@ def tray_tooltip_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     for copy in reversed(copies):
         run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
              f"{copy.pid})?.activate(options: [])"], check=False)
-        time.sleep(1.0)
+        pause(1.0)
         move_pointer(x + width / 2 - 2, y + height / 2)
-        time.sleep(0.1)
+        pause(0.1)
         move_pointer(x + width / 2, y + height / 2)
-        time.sleep(1.0)
+        pause(1.0)
         rows = [e for e in copy.elements("browser.sidebar.downloads-tray.") if e["label"] == step["tray_tooltip"]]
         row = rows[0]["frame"] if rows else row
         if row is None:
@@ -5619,10 +5935,10 @@ def tray_tooltip_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             }}
         """])
         note_own_input()
-        time.sleep(step.get("wait", 2.2))
+        pause(step.get("wait", 2.2))
         capture_region(copy, rx, ry, rw + 260, rh + 50, out / f"{name}.{copy.kind}.png")
         park_pointer()
-        time.sleep(0.8)
+        pause(0.8)
     if all((out / f"{name}.{copy.kind}.png").exists() for copy in copies):
         result.update(compare(name, out / f"{name}.gpui.png", out))
     else:
@@ -5634,7 +5950,7 @@ def capture_region(copy: Copy, x: float, y: float, width: float, height: float, 
     """A part of the screen with only the copy's windows in it (`parity/shot.swift`): a tooltip or a tray beside its
     window, without what other apps show around it, which differs between the two captures."""
     region = [str(round(value)) for value in (x, y, width, height)]
-    if run([str(BIN / "shot"), str(path), str(copy.pid), *region], check=False).returncode:
+    if run([capture_tool("shot"), str(path), str(copy.pid), *region], check=False).returncode:
         run(["/usr/sbin/screencapture", "-x", f"-R{','.join(region)}", str(path)])
 
 
@@ -5695,7 +6011,7 @@ def download_open_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             if not pressed:
                 result[f"{copy.kind}_problem"] = f"no row {label!r}"
                 continue
-            time.sleep(step.get("settle", 1.5))
+            pause(step.get("settle", 1.5))
             opened = [line for line in log_file.read_text().splitlines() if line.endswith("/" + label)]
             viewer = viewer_window(copy)
             result[f"{copy.kind}_system_open"] = opened
@@ -5715,7 +6031,7 @@ def download_open_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                     result[f"{copy.kind}_problem"] = "the viewer stayed open"
         elif "download_viewer_close" in step:
             copy.keys(["escape"], post=True)
-            time.sleep(step.get("settle", 1.0))
+            pause(step.get("settle", 1.0))
             if viewer_window(copy) is not None:
                 result[f"{copy.kind}_problem"] = "the viewer stayed"
             shots[copy.kind] = capture_with_viewer(copy, out / f"{name}.{copy.kind}.png")
@@ -5729,7 +6045,7 @@ def download_open_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                 # on the row.
                 run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
                      f"{copy.pid})?.activate(options: [])"], check=False)
-                time.sleep(1.0)
+                pause(1.0)
                 # AppKit's download rows list no identifier: the GPUI copy lends the row's frame, as both lay out
                 # alike.
                 rows = [e for c in (copy, copies[-1]) for e in c.elements("browser.library.")
@@ -5738,14 +6054,14 @@ def download_open_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                 if rows:
                     x, y, width, height = rows[0]["frame"]
                     move_pointer(x + width / 2 - 20, y + height / 2)
-                    time.sleep(0.1)
+                    pause(0.1)
                     move_pointer(x + width / 2, y + height / 2)
-                    time.sleep(0.8)
+                    pause(0.8)
             else:
                 result["row_skipped"] = "Space on a hovered row needs the real pointer (--pointer)"
                 continue
             copy.keys(["space"], post=True)
-            time.sleep(step.get("settle", 2.0))
+            pause(step.get("settle", 2.0))
             popup = copy.popup()
             result[f"{copy.kind}_preview"] = popup is not None
             if popup is None:
@@ -5757,7 +6073,7 @@ def download_open_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             copy.keys(["escape"], post=True)
             if copy.gpui and not POINTER_RUN[0]:
                 copy.control("download-unhover")
-            time.sleep(0.8)
+            pause(0.8)
     if len(shots) == len(copies):
         result.update(compare(name, shots["gpui"], out))
     else:
@@ -5782,20 +6098,20 @@ def tray_remove_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     for copy in reversed(copies):
         run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
              f"{copy.pid})?.activate(options: [])"], check=False)
-        time.sleep(1.0)
+        pause(1.0)
         move_pointer(x + width / 2 - 2, y + height / 2)
-        time.sleep(0.1)
+        pause(0.1)
         move_pointer(x + width / 2, y + height / 2)
-        time.sleep(1.0)
+        pause(1.0)
         capture_with_tooltip(copy, out / f"{name}-shown.{copy.kind}.png")
         rows = [e for e in copy.elements("browser.sidebar.downloads-tray.") if e["label"] == step["tray_remove"]]
         row = rows[0]["frame"] if rows else row
         menus[copy.kind] = menu_items({"menu": "browser.sidebar.downloads-tray.", "label": step["tray_remove"],
                                        "right_click": True, "choose": "Remove from List"}, copy, row)
-        time.sleep(step.get("settle", 1.0))
+        pause(step.get("settle", 1.0))
         capture_with_tooltip(copy, out / f"{name}.{copy.kind}.png")
         park_pointer()
-        time.sleep(0.8)
+        pause(0.8)
     result["menu"] = menus
     shown = compare(f"{name}-shown", out / f"{name}-shown.gpui.png", out)
     result["shown"] = shown
@@ -6249,8 +6565,9 @@ SCENARIO.append({"name": "folder-preview", "hover": "browser.sidebar.folder.", "
 SCENARIO.append({"name": "accounts-signed-in", "account": True, "settle": 1.5})
 # Sync against OpenArc's own server (`SyncServer`): both copies sign in to one account with an emailed code, the AppKit
 # copy makes a Space with a pinned page, and once the GPUI copy pulled it both show Accounts with the last-sync line
-# (`sync-account`), then the Space after starting again (`sync`). They sign out and start from the fixture after.
-SCENARIO.append({"name": "sync", "sync": True, "settle": 2.0})
+# (`sync-account`), then the Space after starting again (`sync`). They sign out and start from the fixture after, so a
+# lane can begin here.
+SCENARIO.append({"name": "sync", "sync": True, "seeded_profile": True, "settle": 2.0})
 # Sharing against OpenArc's own server (`SyncServer`): both copies sign in to one throwaway account and pause sync;
 # each shares the first Space (`share-space-confirm`, `share-space-copied`), puts Blue into a folder of its own and
 # shares that (`share-folder-confirm`, `share-folder-copied`) from the row menus, Accounts lists both links
@@ -6275,7 +6592,7 @@ def share_frames_step(copies: tuple[Copy, ...], pages: Pages, out: Path) -> dict
             raise
         if opened.returncode or not wait_until(lambda: page_origin(copy, url), 10):
             raise RuntimeError(f"{copy.kind} did not open the frame fixture")
-        time.sleep(0.6)
+        pause(0.6)
         origin = page_origin(copy, url)
         copy.capture(out / f"share-frames.{copy.kind}.png")
         start = len(events)
@@ -6283,7 +6600,7 @@ def share_frames_step(copies: tuple[Copy, ...], pages: Pages, out: Path) -> dict
             run(["node", str(HERE / "cdp.mjs"), str(copy.debugging_port()), url, "click", "180", str(50 + 100 * row)])
             if not wait_until(lambda: f"/frame-click/{row}" in events[start:], 3):
                 break
-        time.sleep(1)
+        pause(1)
         seen = events[start:]
         result[copy.kind + "_events"] = seen
         if seen != [f"/frame-click/{i}" for i in range(3)] or not origin or page_origin(copy, url) != origin:
@@ -6362,7 +6679,7 @@ def onboarding_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                                 check=False).returncode == 0, 6, 0.5):
                 result[f"{copy.kind}_problem"] = f"no {step['pick']} tile"
             note_own_input()
-            time.sleep(0.5)
+            pause(0.5)
             for item in step.get("untick", []):
                 copy.press(f"browser.onboarding.item.{item}")
             pressed = wait_until(lambda: run([str(BIN / "ax"), "presslabel", str(copy.pid), step["press_label"]],
@@ -6372,7 +6689,7 @@ def onboarding_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                 result[f"{copy.kind}_problem"] = f"no {step['press_label']} button"
         elif not wait_until(lambda: copy.press("browser.onboarding.button"), 6, 0.5):
             result[f"{copy.kind}_problem"] = "no onboarding button"
-    time.sleep(step.get("settle", 1.0))
+    pause(step.get("settle", 1.0))
     shots = {}
     for copy in copies:
         window = wait_until(lambda: onboarding_window(copy), 30, 0.5)
@@ -6385,7 +6702,7 @@ def onboarding_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             if not favorites or not pins or len(favorites) + len(pins) != 9:
                 result[f"{copy.kind}_problem"] = f"expected 9 suggested sites, got {len(favorites)} + {len(pins)}"
         # A step that grows the window animates to its height.
-        time.sleep(0.5)
+        pause(0.5)
         window = onboarding_window(copy) or window
         path = out / f"{name}.{copy.kind}.png"
         run(["/usr/sbin/screencapture", "-x", "-o", f"-l{window['window_id']}", str(path)])
@@ -6418,7 +6735,7 @@ def about_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             elif run([str(BIN / "ax"), "menubarpress", str(copy.pid), menu_path], check=False).returncode:
                 result[f"{copy.kind}_problem"] = f"no menu item {menu_path}"
             note_own_input()
-    time.sleep(step.get("settle", 1.0))
+    pause(step.get("settle", 1.0))
     # AppKit's About and Task Manager activate their app as they open; both are captured inactive, as the
     # background run captures them.
     if FRONT_ALLOWED and copy_in_front():
@@ -6488,7 +6805,7 @@ def settings_pane_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             continue
         if not press_toolbar_item(copy, window, step["settings"]):
             result[f"{copy.kind}_problem"] = f"no toolbar item {step['settings']}"
-    time.sleep(step.get("settle", 1.0))
+    pause(step.get("settle", 1.0))
     if "settings_action" in step:
         # New Profile updates the pane in place. It does not open a sheet.
         for copy in copies:
@@ -6496,7 +6813,7 @@ def settings_pane_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                 result[f"{copy.kind}_problem"] = f"no control {step['settings_action']}"
             elif not wait_until(lambda: copy.elements("browser.settings.profile-settings.profile"), 5, 0.3):
                 result[f"{copy.kind}_problem"] = "no profile settings picker"
-        time.sleep(step.get("settle", 1.0))
+        pause(step.get("settle", 1.0))
     if "settings_press" in step:
         return settings_sheet_step(step, copies, out, result)
     # Settings activates the AppKit copy as it opens; both are captured inactive.
@@ -6532,7 +6849,7 @@ def settings_sheet_step(step: dict, copies: tuple[Copy, ...], out: Path, result:
         if step.get("settings_pointer"):
             run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
                  f"{copy.pid})?.activate(options: [])"], check=False)
-            time.sleep(0.8)
+            pause(0.8)
             window = settings_window(copy)
             if window and step.get("settings_scroll"):
                 # The pointer's wheel scrolls the pane down to the control, as a person's does, again while the
@@ -6545,7 +6862,7 @@ def settings_sheet_step(step: dict, copies: tuple[Copy, ...], out: Path, result:
                          "units: .line, wheelCount: 1, wheel1: -5, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap); "
                          "usleep(30000) }"], check=False)
                     note_own_input()
-                    time.sleep(1.0)
+                    pause(1.0)
                     shown = copy.elements(step["settings_press"])
                     if shown and shown[0]["frame"][1] + shown[0]["frame"][3] <= bounds["y"] + bounds["height"]:
                         break
@@ -6554,7 +6871,7 @@ def settings_sheet_step(step: dict, copies: tuple[Copy, ...], out: Path, result:
                 return False
             x, y, width, height = elements[0]["frame"]
             move_pointer(x + width / 2, y + height / 2)
-            time.sleep(0.2)
+            pause(0.2)
             click_at(x + width / 2, y + height / 2)
             return True
         window = settings_window(copy) if step.get("settings_scroll") else None
@@ -6571,13 +6888,13 @@ def settings_sheet_step(step: dict, copies: tuple[Copy, ...], out: Path, result:
                 state = cua("get_window_state", dict(target, include_accessibility_tree=False, max_dimension=400))
                 cua("scroll", dict(target, direction="down", amount=step["settings_scroll"],
                                    x=state.get("screenshot_width", 400) / 2, y=state.get("screenshot_height", 400) * 0.6))
-                time.sleep(0.8)
+                pause(0.8)
         if not copy.press(step["settings_press"]):
             return False
         if choice is None:
             return True
         # The pop-up's menu runs its loop as it opens; its item is pressed over accessibility.
-        time.sleep(0.8)
+        pause(0.8)
         return bool(wait_until(lambda: run([str(BIN / "ax"), "menupress", str(copy.pid), choice],
                                            check=False).returncode == 0, 5, 0.5))
 
@@ -6585,11 +6902,11 @@ def settings_sheet_step(step: dict, copies: tuple[Copy, ...], out: Path, result:
         if choices:
             for choice in choices[:-1]:
                 press(copy, choice)
-                time.sleep(0.8)
+                pause(0.8)
         else:
             for _ in range(step.get("presses", 1) - 1):
                 copy.press(step["settings_press"])
-                time.sleep(0.8)
+                pause(0.8)
         # A save panel may be the system's panel service's window, not the copy's.
         service = step.get("sheet_width", 600) > 600
         listed = {} if service else {"pid": copy.pid}
@@ -6609,7 +6926,7 @@ def settings_sheet_step(step: dict, copies: tuple[Copy, ...], out: Path, result:
         if window is None:
             result[f"{copy.kind}_problem"] = "no sheet"
             continue
-        time.sleep(step.get("settle", 1.0))
+        pause(step.get("settle", 1.0))
         path = out / f"{name}.{copy.kind}.png"
         # A sheet's capture holds its parents too: its own rect is cut out of it.
         capture_settings(copy, window, path)
@@ -6621,12 +6938,12 @@ def settings_sheet_step(step: dict, copies: tuple[Copy, ...], out: Path, result:
             folder.mkdir(parents=True, exist_ok=True)
             # Go to Folder, the folder's path, then back in the panel.
             run([str(BIN / "ax"), "post", str(panel), "cmd+shift+g"], check=False)
-            time.sleep(1.0)
+            pause(1.0)
             run([str(BIN / "ax"), "type", str(panel), str(folder)], check=False)
-            time.sleep(0.5)
+            pause(0.5)
             run([str(BIN / "ax"), "post", str(panel), "return"], check=False)
             note_own_input()
-            time.sleep(1.0)
+            pause(1.0)
         if step.get("answer") and run([str(BIN / "ax"), "presslabel", str(panel), step["answer"]],
                                       check=False).returncode:
             result[f"{copy.kind}_problem"] = f"no button {step['answer']!r}"
@@ -6675,6 +6992,7 @@ def reference(name: str, key: str, value):
     return json.loads(path.read_text()) if path.exists() else plain(value)
 
 
+@timed("comparing")
 def compare(name: str, path: Path, out: Path) -> dict:
     """The step's picture beside the accepted run's and where they differ; the score is the share of pixels that
     differ visibly. Without a stored picture the step's own is all there is."""
@@ -6716,6 +7034,7 @@ def leading_edge(image: Image.Image, y: int) -> float | None:
     return next((float(x) for x, value in enumerate(row) if abs(value - page) <= 12 and value > 60), None)
 
 
+@timed("comparing")
 def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, ...], sent: dict, out: Path,
                    edge_y: float | None = None, crop: list[float] | None = None, *, peek: dict | None = None) -> dict:
     """Progress of each window from its state before the input to its final one, per frame, aligned on the input.
@@ -6863,7 +7182,8 @@ def outcome(result: dict) -> str:
     if "skipped" in result:
         return "skipped"
     problems = sorted(key for key in result if key.endswith("_problem"))
-    flagged = f"; problems: {', '.join(problems)}" if problems else ""
+    flagged = (f"; problems: {', '.join(problems)}" if problems else "") + (
+        "; played again" if "played_again" in result else "")
     if any(key.endswith("_pane_titles") for key in result):
         missed = sorted(key[:-len("_page_key_problem")] for key in result if key.endswith("_page_key_problem"))
         return f"wrong keyboard focus in {', '.join(missed)}" if missed else "page focus restored"
@@ -6940,7 +7260,8 @@ def report(results: list[dict], out: Path) -> Path:
 # outlines a part, which opens in the capture card over the gray page with the Send To menu, and Escape. The GPUI
 # overlay and card are windows of their own over the page, so these steps capture each copy's windows composed.
 CAPTURE_AREA_STEPS: list[dict] = [
-    {"name": "capture-area-page-open", "keys": ["cmd", "l"], "settle": 0.8},
+    # From the fixture, as the sync steps before leave it: a lane can begin here.
+    {"name": "capture-area-page-open", "seeded_profile": True, "keys": ["cmd", "l"], "settle": 0.8},
     {"name": "capture-area-page", "type": "openarc-parity.localhost:47731/article.html\n", "settle": 2.5},
     {"name": "capture-area", "menubar_press": "File > Capture…", "gpui_action": "openarc::CaptureArea",
      "capture": "window", "settle": 1.5, "composite": True},
@@ -7078,7 +7399,7 @@ def max_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     else:
         for copy in copies:
             notes[copy.kind] = max_actions(step["max"], copy)
-    time.sleep(step.get("settle", 1.0))
+    pause(step.get("settle", 1.0))
     if step.get("still", True):
         settle_both(copies, out / f"{step['name']}.settle")
     shots = {copy.kind: copy.capture(out / f"{step['name']}.{copy.kind}.png") for copy in copies}
@@ -7120,7 +7441,7 @@ def max_actions(actions: list, copy: Copy) -> str:
             copy.launch(extra=["--proxy-server=127.0.0.1:9", "--proxy-bypass-list=<-loopback>;127.0.0.1;*.localhost"])
             copy.find_window()
             wait_until(lambda: agent("status").strip().startswith("{"), 60, 0.5)
-            time.sleep(4)
+            pause(4)
             copy.place()
             copy.elements("browser.sidebar.")
         elif verb == "open":
@@ -7144,10 +7465,10 @@ def max_actions(actions: list, copy: Copy) -> str:
             note_own_input()
         elif verb == "press":
             copy.press(argument)
-            time.sleep(0.5)
+            pause(0.5)
             noted = ", ".join(sorted(path.name for path in copy.downloads().iterdir()))
         elif verb == "wait":
-            time.sleep(float(argument))
+            pause(float(argument))
     return noted
 
 
@@ -7173,11 +7494,11 @@ def today_groups_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     for copy in copies:
         copy.launch()
         copy.find_window()
-    time.sleep(6)
+    pause(6)
     for copy in copies:
         copy.place()
         copy.elements("browser.sidebar.")
-    time.sleep(step.get("settle", 1.0))
+    pause(step.get("settle", 1.0))
     settle_both(copies, out / f"{step['name']}.settle")
     shots = {copy.kind: copy.capture(out / f"{step['name']}.{copy.kind}.png") for copy in copies}
     return {"name": step["name"], **compare(step["name"], shots["gpui"], out)}
@@ -7516,10 +7837,10 @@ def account_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             for copy in copies:
                 act({"focus": f"browser.settings.account.{field}", "type": text}, copy)
                 press(copy, f"browser.settings.account.{button}")
-            time.sleep(2.0)
+            pause(2.0)
         for copy in copies:
             press(copy, "browser.settings.account.sync")
-        time.sleep(step.get("settle", 1.5))
+        pause(step.get("settle", 1.5))
         shots = {}
         for copy in copies:
             window = settings_window(copy)
@@ -7545,7 +7866,7 @@ def account_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         for copy in copies:
             copy.launch()
             copy.find_window()
-        time.sleep(6)
+        pause(6)
         for copy in copies:
             copy.place()
     return result
@@ -7601,14 +7922,14 @@ def sync_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                 continue
             act({"focus": "browser.settings.account.code", "type": codes[-1]}, copy)
             press(copy, "browser.settings.account.sign-in-with-code")
-            time.sleep(2.0)
+            pause(2.0)
         agent(peer, "space", "new", SYNC_SPACE)
         agent(peer, "open", f"http://{HOST}:{PORT}/article.html")
         agent(peer, "pin")
         # The copy pulls every 15 s; then the peer pulls once more, so both lines show one minute.
         if not wait_until(lambda: SYNC_SPACE in agent(gpui, "spaces"), 60, 2):
             result["gpui_problem"] = "the synced Space did not arrive"
-        time.sleep(16)
+        pause(16)
         shots = {}
         for copy in copies:
             window = settings_window(copy)
@@ -7621,7 +7942,7 @@ def sync_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         # The browser windows without Settings over them, on the synced Space and its pinned page.
         for copy in copies:
             start(copy)
-        time.sleep(6)
+        pause(6)
         for copy in copies:
             copy.place()
             agent(copy, "space", "select", SYNC_SPACE)
@@ -7630,7 +7951,7 @@ def sync_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                       if line.rstrip().endswith("/article.html")]
             if pinned:
                 agent(copy, "select", pinned[-1])
-        time.sleep(step.get("settle", 2.0))
+        pause(step.get("settle", 2.0))
         settle_both(copies, out / f"{name}.settle")
         shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
         result.update(compare(name, shots["gpui"], out))
@@ -7647,7 +7968,7 @@ def sync_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         for copy in run_copies:
             copy.launch()
             copy.find_window()
-        time.sleep(6)
+        pause(6)
         for copy in run_copies:
             copy.place()
     return result
@@ -7688,7 +8009,7 @@ def share_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             if window is None:
                 result[f"{copy.kind}_problem"] = problem or f"no sheet for {part}"
                 continue
-            time.sleep(step.get("settle", 1.0))
+            pause(step.get("settle", 1.0))
             path = out / f"{name}-{part}.{copy.kind}.png"
             capture_settings(copy, window, path)
             shots[copy.kind], opened[copy.kind] = path, window
@@ -7697,7 +8018,7 @@ def share_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                                            check=False).returncode:
                 result[f"{copy.kind}_problem"] = f"no button {answer!r}"
             note_own_input()
-            time.sleep(0.8)
+            pause(0.8)
         result[part] = (compare(f"{name}-{part}", shots["gpui"], out) if len(shots) == len(copies)
                         else {"differs": 1.0})
 
@@ -7730,10 +8051,10 @@ def share_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                 continue
             act({"focus": "browser.settings.account.code", "type": codes[-1]}, copy)
             press(copy, "browser.settings.account.sign-in-with-code")
-            time.sleep(2.0)
+            pause(2.0)
             # Sync pauses, so what one copy adds stays out of the other.
             press(copy, "browser.settings.account.sync")
-        time.sleep(1.0)
+        pause(1.0)
         # The fixture's folder is empty: Blue goes into a folder of its own, the first one, to share.
         for copy in copies:
             frame = hover_frame({"hover": "browser.sidebar.tab.", "label": "Blue"}, copies)
@@ -7741,9 +8062,9 @@ def share_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                                   "choose": "New Folder"}, copy, frame)
             if isinstance(problem, str):
                 result[f"{copy.kind}_problem"] = problem
-            time.sleep(0.8)
+            pause(0.8)
             copy.keys(["escape"])
-        time.sleep(1.0)
+        pause(1.0)
         for kind, prefix, item, label in (("space", "browser.sidebar.space-header.", "Share Space…", ""),
                                           ("folder", "browser.sidebar.folder.", "Share Folder…", "")):
             for copy in copies:
@@ -7792,7 +8113,7 @@ def share_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
 
         if any(links.values()):
             sheets("add", from_link, "Add Folder")
-        time.sleep(step.get("settle", 1.5))
+        pause(step.get("settle", 1.5))
         for copy in copies:
             copy.place()
         settle_both(copies, out / f"{name}.settle")
@@ -7810,7 +8131,7 @@ def share_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         for copy in copies:
             copy.launch()
             copy.find_window()
-        time.sleep(6)
+        pause(6)
         for copy in copies:
             copy.place()
     return result
@@ -7834,7 +8155,7 @@ def agent_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                 result[f"{copy.kind}_problem"] = "no question"
                 continue
             alerts[copy.kind] = alert
-        time.sleep(step.get("settle", 1.0))
+        pause(step.get("settle", 1.0))
         shots = {}
         for copy in copies:
             if copy.kind in alerts:
@@ -7895,7 +8216,7 @@ def agent_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         if not step.get("capture"):
             return result
         answers_differ = result["differs"]
-        time.sleep(step.get("settle", 1.0))
+        pause(step.get("settle", 1.0))
         shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
         result.update(compare(name, shots["gpui"], out))
         result["answers_differ"] = answers_differ
@@ -7904,7 +8225,7 @@ def agent_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         for copy in copies:
             if step.get("press_first"):
                 copy.press(step["press_first"])
-                time.sleep(1.0)
+                pause(1.0)
             # The welcome's steps start the copies again: their browser windows are new.
             copy.window = copy.find_window()
             arguments = [Pages.url(argument[5:]) if argument.startswith("PAGE:")
@@ -7932,7 +8253,7 @@ def agent_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                 errors = "no answer"
             if command.returncode:
                 result[f"{copy.kind}_problem"] = errors.strip()[:200]
-    time.sleep(step.get("settle", 1.0))
+    pause(step.get("settle", 1.0))
     if "agents_heading" in step:
         for copy in copies:
             state = json.loads(copy.control("state"))
@@ -7966,7 +8287,7 @@ def plugin_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                 if not copy.press("browser.settings.plugin:example"):
                     result[f"{copy.kind}_problem"] = "no switch browser.settings.plugin:example"
                 note_own_input()
-                time.sleep(step.get("settle", 1.0))
+                pause(step.get("settle", 1.0))
                 states.append(enabled(copy))
             result[f"{copy.kind}_enabled"] = states
         # Off after the first press, on after the second, in both.
@@ -7990,7 +8311,7 @@ def plugin_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
                 panels[copy.kind] = panel
             else:
                 result[f"{copy.kind}_problem"] = "no panel"
-        time.sleep(step.get("settle", 1.0))
+        pause(step.get("settle", 1.0))
         for copy in copies:
             if copy.kind in panels:
                 path = out / f"{name}.{copy.kind}.png"
@@ -8019,7 +8340,7 @@ def plugin_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             output, errors = "", "no answer"
         result[f"{copy.kind}_answer"] = (output.strip() or errors.strip())[:300]
     if step["plugin"] not in ("consent", "view"):
-        time.sleep(step.get("settle", 1.0))
+        pause(step.get("settle", 1.0))
         shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
     if len(shots) == len(copies):
         result.update(compare(name, shots["gpui"], out))
@@ -8037,11 +8358,247 @@ def stop_copies(*kinds: str) -> None:
     subprocess.run(cleanup, check=False, stdout=sys.stderr)
 
 
+# How many lanes a full run plays in. More would leave less of the Mac to the person and other work.
+LANES = 5
+# Why a step was not played: the process that was to play it ended.
+LANE_STOP = "its lane stopped before it"
+# A run of a few steps plays in one lane.
+SHORT_RUN = 40
+
+
+@contextlib.contextmanager
+def only_run():
+    """One run at a time on the Mac, whichever checkout it comes from: a run's displays coming or going move the
+    windows of every other copy, some of them onto the person's own displays. Another run waits for this one."""
+    path = Path.home() / "Library" / "Caches" / "OpenArcParityRun.lock"
+    with path.open("a+") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            lock.seek(0)
+            log(f"Another run is playing ({lock.read().strip()}): waiting for it to end")
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        lock.truncate(0)
+        lock.write(f"pid {os.getpid()} of {ROOT}, since {time.strftime('%H:%M')}")
+        lock.flush()
+        yield
+
+
+def step_seconds() -> dict[str, float]:
+    """How long each step took in the last run it played in."""
+    try:
+        return json.loads((WORK / "step-seconds.json").read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+class Lane:
+    """One lane's process, on the display with its number."""
+
+    def __init__(self, number: int, options: argparse.Namespace):
+        self.number = number
+        self.process = subprocess.Popen(
+            [sys.executable, str(Path(__file__).resolve()), "lane", "--out", str(options.out), *[f"--{flag.replace('_', '-')}" for flag in
+                                          ("pointer", "mac_free", "keep", "bundled_shell", "accept")
+                                          if getattr(options, flag)]],
+            env=dict(os.environ, OPENARC_PARITY_LANE=str(number), PYTHONUNBUFFERED="1"),
+            stdin=subprocess.PIPE, text=True)
+
+    def tell(self, line: str) -> None:
+        try:
+            self.process.stdin.write(line + "\n")
+            self.process.stdin.flush()
+        except (OSError, ValueError):
+            pass
+
+    def stop(self) -> None:
+        """The end of its input stops a lane that still plays, and its copy with it."""
+        try:
+            self.process.stdin.close()
+        except OSError:
+            pass
+        try:
+            self.process.wait(timeout=60)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+
+    def results(self, out: Path) -> list[dict]:
+        """What it played; a step it never came to is a failed one."""
+        path = out / "lanes" / str(self.number) / "results.json"
+        played = json.loads(path.read_text()) if path.exists() else []
+        names = {result["name"] for result in played}
+        given = [name for chain in Chains(out).read() if chain["lane"] == self.number for name in chain["steps"]]
+        for result in played:
+            result["lane"] = self.number
+        return played + [{"name": name, "differs": 1.0, "run_problem": LANE_STOP, "lane": self.number}
+                         for name in given if name not in names]
+
+
+def play_slid(results: list[dict], options: argparse.Namespace) -> list[dict]:
+    """Plays the failed steps again that the screens slid under (`Beacon` in still.swift): a window that moves as it is
+    filmed, or as its place is read, says nothing about the app. What the second time shows counts."""
+    slid = [result["name"] for result in results if result.get("slides") and troubled(result)]
+    if not slid:
+        return results
+    log(f"The screens slid as {', '.join(slid)} failed: playing them again")
+    again = argparse.Namespace(**{**vars(options), "out": options.out / "slid", "accept": False})
+    again.out.mkdir(parents=True)
+    second = {result["name"]: result for result in play_lanes(
+        scenes.select(SCENARIO, slid, [], options.pointer), again, few_apart=True)}
+    for result in results:
+        if result["name"] in slid:
+            played = second[result["name"]]
+            for key in [key for key in result if key.endswith("_problem")]:
+                del result[key]
+            result.update({key: value for key, value in played.items() if key.endswith("_problem") or key == "differs"})
+            result["played_again"] = "the screens slid the first time; its pictures are in slid/"
+    return results
+
+
+def not_taken(chains: Chains, played: list[dict]) -> list[dict]:
+    """The steps no lane took, as every one had stopped."""
+    clipboard = any(result.get("skipped") == CLIPBOARD_STOP for result in played)
+    why = {"skipped": CLIPBOARD_STOP} if clipboard else {"differs": 1.0, "run_problem": LANE_STOP}
+    return [{"name": name, **why} for chain in chains.read() if not chain["lane"] for name in chain["steps"]]
+
+
+def changed_clipboard(results: list[dict]) -> set[str]:
+    """The steps during which the person's clipboard changed with nobody using the Mac."""
+    return {result["name"] for result in results
+            if "clipboard_changed" in result and "someone" not in result["clipboard_changed"]}
+
+
+def settle_clipboard(results: list[dict], options: argparse.Namespace) -> list[dict]:
+    """Plays the steps during which the person's clipboard changed again: one that changes it each time is at fault,
+    and what the lanes had left when they stopped stays unplayed. Otherwise someone else copied, and the rest plays."""
+    for turn in range(1, 4):
+        suspects = changed_clipboard(results)
+        if not suspects:
+            break
+        log(f"The person's clipboard changed during {', '.join(sorted(suspects))}: playing them again")
+        again = argparse.Namespace(**{**vars(options), "out": options.out / f"clipboard-{turn}", "accept": False})
+        again.out.mkdir(parents=True)
+        guilty = suspects & changed_clipboard(
+            play_lanes(scenes.select(SCENARIO, sorted(suspects), [], options.pointer), again, few_apart=True))
+        for result in results:
+            if result["name"] in guilty:
+                result.update(clipboard_problem="the person's clipboard changed each time the step played", differs=1.0)
+            elif result["name"] in suspects:
+                result["clipboard_changed"] += "; someone else copied: it did not change when the step played again"
+        rest = [result["name"] for result in results if result.get("skipped") == CLIPBOARD_STOP]
+        if guilty or not rest:
+            break
+        log(f"No step changes the person's clipboard: playing the {len(rest)} steps left")
+        shutil.rmtree(options.out / "lanes", ignore_errors=True)
+        played = {result["name"]: result
+                  for result in play_lanes(scenes.select(SCENARIO, rest, [], options.pointer), options)}
+        results = [played.get(result["name"], result) for result in results]
+    for result in results:
+        if result.get("skipped") == CLIPBOARD_STOP:
+            del result["skipped"]
+            result.update(run_problem=CLIPBOARD_STOP, differs=1.0)
+    return results
+
+
+def play_lanes(steps: list[dict], options: argparse.Namespace, few_apart: bool = False) -> list[dict]:
+    """Plays the steps in lanes side by side, each a process with a copy, a display and a profile of its own. A few
+    play in one lane, unless they are to be `few_apart`."""
+    (WORK / "clipboard-changes").unlink(missing_ok=True)
+    alone = options.pointer or FRONT_ALLOWED or (len(steps) <= SHORT_RUN and not few_apart)
+    split = scenes.by_length(scenes.chains(steps), step_seconds())
+    chains = Chains(options.out)
+    chains.write([steps] if alone else split)
+    count = 1 if alone else min(options.lanes, len(split))
+    # The app the lanes clone is brought up to date once.
+    if options.bundled_shell:
+        check_bundled_shell({"gpui": bundle_hashes(WORK / "OpenArcParityGPUI.app")})
+    else:
+        Copy("gpui").refresh_library()
+    log(f"{len(steps)} steps in {count} lane{'s' if count > 1 else ''}")
+    pages = Pages(serve=not any(step.get("share_frames") for step in steps))
+    displays = Displays(count)
+    lanes: list[Lane] = []
+    try:
+        for number in range(1, count + 1):
+            lanes.append(Lane(number, options))
+        displays.hand_out(lambda index, line: lanes[index].tell(line))
+        for lane in lanes:
+            lane.process.wait()
+    finally:
+        for lane in lanes:
+            lane.stop()
+        displays.close()
+        pages.close()
+    order = {step["name"]: index for index, step in enumerate(SCENARIO)}
+    results = [result for lane in lanes for result in lane.results(options.out)]
+    results = sorted(results + not_taken(chains, results), key=lambda result: order[result["name"]])
+    seconds = step_seconds() | {result["name"]: result["seconds"] for result in results if "seconds" in result}
+    (WORK / "step-seconds.json").write_text(json.dumps(seconds, indent=0, sort_keys=True))
+    return results
+
+
+def troubled(result: dict) -> bool:
+    """A step with a problem of its own; a note about the screen alone is not one."""
+    return any(key.endswith("_problem") and key != "screen_problem" and value for key, value in result.items())
+
+
+def summary(results: list[dict], seconds: float) -> str:
+    played = [result for result in results if "skipped" not in result]
+    times = sorted(result["seconds"] for result in played if "seconds" in result)
+    problems = [result["name"] for result in played if troubled(result)]
+    differ = [result["name"] for result in played if not troubled(result) and result.get("differs", 0) >= 0.01]
+    lines = [f"{len(played)} steps in {seconds / 60:.1f} min, median {statistics.median(times or [0]):.1f} s: "
+             f"{len(problems)} with a problem, {len(differ)} that differ from the reference by 1% or more, "
+             f"{len(results) - len(played)} skipped"]
+    if problems:
+        lines.append(f"With a problem: {', '.join(problems)}")
+    # One item of a long menu is less than a percent of it.
+    lists = [result["name"] for result in played
+             if any(result.get(key) for key in ("menu_missing", "menu_extra", "ids_missing", "ids_new"))]
+    if lists:
+        lines.append(f"With items missing or new: {', '.join(lists)}")
+    return "\n".join(lines)
+
+
+def slowest(results: list[dict], count: int) -> str:
+    """The steps that took longest, with the phases their time went to."""
+    timed_steps = sorted((result for result in results if "seconds" in result), key=lambda r: -r["seconds"])
+    total = sum(result["seconds"] for result in timed_steps)
+    lines = [f"{len(timed_steps)} steps, {total / 60:.1f} min of steps in all"]
+    phases: dict[str, float] = {}
+    for result in timed_steps:
+        for name, spent in result.get("phases", {}).items():
+            phases[name] = phases.get(name, 0) + spent
+    lines.append("  " + ", ".join(f"{name} {spent / 60:.1f} min" for name, spent in
+                                  sorted(phases.items(), key=lambda item: -item[1])))
+    for result in timed_steps[:count]:
+        spent = ", ".join(f"{name} {value:.1f}" for name, value in
+                          sorted(result.get("phases", {}).items(), key=lambda item: -item[1])[:4])
+        lines.append(f"{result['seconds']:6.1f} s  {result['name']:32} {spent}")
+    return "\n".join(lines)
+
+
+def stop_lanes() -> None:
+    """Stops the copies of every lane under the run's folder."""
+    global LANE, LANE_TAG
+    for lane in [0, *sorted(int(path.name) for path in (WORK / "lanes").glob("*") if path.name.isdigit())]:
+        LANE, LANE_TAG = lane, f"-{lane}" if lane else ""
+        stop_copies("gpui", "peer")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("action", choices=["prepare", "run", "stop", "seed"])
+    parser.add_argument("action", choices=["prepare", "run", "slowest", "stop", "seed", "lane"],
+                        help="`lane` is what `run` starts for each lane")
     parser.add_argument("names", nargs="*", help="prepare: the built OpenArc.app; run: steps to play")
     parser.add_argument("--out", type=Path, default=WORK / "report")
+    parser.add_argument("--area", type=lambda value: value.split(","), default=[], metavar="AREA,...",
+                        help=f"play these areas' steps: {', '.join(scenes.AREAS)}")
+    parser.add_argument("--lanes", type=int, default=LANES,
+                        help=f"copies playing side by side in a run of more than {SHORT_RUN} steps ({LANES})")
+    parser.add_argument("--skip", type=lambda value: value.split(","), default=[], metavar="STEP,...",
+                        help="leave these steps out, as one whose host is away; the report names them")
+    parser.add_argument("--list", action="store_true", help="print the steps the run would play, and play nothing")
     parser.add_argument("--pointer", action="store_true", help="also run steps that move the real pointer or show menus: only while nobody uses the Mac")
     parser.add_argument("--mac-free", action="store_true",
                         help="with --pointer: the owner said nobody uses the Mac, so pointer steps skip the idle check")
@@ -8058,32 +8615,40 @@ def main() -> None:
     elif options.action == "seed":
         seed(Copy("gpui"))
     elif options.action == "stop":
-        stop_copies("gpui", "peer")
-    else:
-        build_tools()
+        stop_lanes()
+    elif options.action == "slowest":
+        count = int(options.names[0]) if options.names else 25
+        print(slowest(json.loads((options.out / "results.json").read_text()), count))
+    elif options.action == "lane":
         import_home()
-        # Steps on the fixture's own Easel run only when named: the Easel adds a row to the sidebar.
-        steps = [s for s in SCENARIO
-                 if (s["name"] in options.names if options.names
-                     else not s.get("easel_fixture") and not s.get("note_fixture") and not s.get("bookmarks_fixture")
-                     and not s.get("drag_extras")
-                     and not s.get("shortcut_overrides") and not s.get("userscript")
-                     and not s.get("interface_theme") and "plugin" not in s and not s.get("plugin_fixture")
-                     and not s.get("by_name"))]
-        if options.names and "window" not in options.names:
-            steps.insert(0, SCENARIO[0])
-        shutil.rmtree(options.out, ignore_errors=True)
-        options.out.mkdir(parents=True)
         ACCEPT[0] = options.accept
         try:
-            results = play(steps, options.out, options.pointer, options.mac_free, options.bundled_shell)
+            play(Chains(options.out), options.out, options.pointer, options.mac_free, options.bundled_shell)
         finally:
             if not options.keep:
                 stop_copies("gpui")
+    else:
+        steps = scenes.select(SCENARIO, options.names, options.area, options.pointer)
+        left_out = [step for step in steps if step["name"] in options.skip]
+        steps = [step for step in steps if step not in left_out]
+        if options.list:
+            print("\n".join(step["name"] for step in steps))
+            return
+        with only_run():
+            started = time.monotonic()
+            build_tools()
+            shutil.rmtree(options.out, ignore_errors=True)
+            options.out.mkdir(parents=True)
+            results = play_lanes(steps, options)
+            results = play_slid(settle_clipboard(results, options), options)
+        results += [{"name": step["name"], "skipped": "left out of this run (--skip)"} for step in left_out]
         page = report(results, options.out)
         for result in results:
             print(f"{result['name']:22} " + outcome(result))
         log(f"Report: {page}")
+        print(summary(results, time.monotonic() - started))
+        if any(result.get("run_problem") == LANE_STOP for result in results):
+            raise SystemExit(1)
 
 
 if __name__ == "__main__":

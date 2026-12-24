@@ -49,6 +49,15 @@ let characters: [String: String] = ["return": "\r", "tab": "\t", "space": " ", "
 
 func milliseconds() -> Double { Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1e6 }
 
+/// Ends once the window server has passed on what was posted: it drops what still waits there from a process that has
+/// ended, on a busy Mac the last letters of a text and its Return.
+func finish() -> Never {
+    // It answers in turn, after the events.
+    _ = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID)
+    usleep(100_000)
+    exit(0)
+}
+
 /// The first CGEvent can take several frames to create. Time the key down at dispatch.
 func post(_ combo: String, to pid: pid_t) -> Double? {
     // `cmd+t@е`: the key's event carries those characters instead of its Latin one, as under another keyboard layout
@@ -233,14 +242,14 @@ case "escape":
         event.postToPid(pid)
         usleep(8000)
     }
-    exit(0)
+    finish()
 case "keycode":
     // An explicit Unicode string suppresses some native key equivalents (Control-Command-J, for example).
     // The empty override leaves translation to the keyboard layout, without asking the menu to do the action.
     guard arguments.count == 4, pid > 0 else { exit(2) }
     guard let sent = post(arguments[3], to: pid, characters: "") else { exit(1) }
     print(String(format: "%.2f", sent))
-    exit(0)
+    finish()
 case "key", "post", "type":
     // `post` sends the keys to the process even where a menu item has them, as a view that takes them first does.
     let combos = arguments[1] != "type"
@@ -259,7 +268,7 @@ case "key", "post", "type":
         if first == nil { first = sent }
     }
     print(String(format: "%.2f", first ?? milliseconds()))
-    exit(0)
+    finish()
 case "flags":
     // The modifier keys held change to MODS (`ctrl`, `ctrl+shift`, or nothing for none held), as pressing or
     // letting go of one does: one flags-changed event, by the Control key's code.
@@ -274,7 +283,7 @@ case "flags":
     event.flags = flags
     print(String(format: "%.2f", milliseconds()))
     event.postToPid(pid)
-    exit(0)
+    finish()
 case "menuitems":
     // The open context menu's items, one a line: a separator as "—", an unavailable item marked.
     func items(_ element: AXUIElement, depth: Int) {
@@ -488,6 +497,7 @@ case "swipe":
         post(2, dx / Double(steps)) // changed
     }
     post(4, 0) // ended
+    finish()
 case "topat":
     // What a drop at the point lands on: the frontmost ordinary window there, of any app.
     guard arguments.count > 4, let x = Double(arguments[3]), let y = Double(arguments[4]) else { exit(2) }
@@ -557,6 +567,7 @@ case "pinch":
         pinch(2, step) // changed
     }
     pinch(4, 0) // ended
+    finish()
 case "fillfield":
     // A prompt can be a standalone alert or a sheet under a titled browser window.
     // Restrict the search to the dialog so a page's own text field cannot receive the answer.

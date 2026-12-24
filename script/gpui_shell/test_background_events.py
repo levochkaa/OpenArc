@@ -17,7 +17,7 @@ class BackgroundEvents(unittest.TestCase):
         display.frame = (2560, 1440, 1600, 1000)
         display.events = []
         with patch.object(parity, "WINDOW_FRAME", (2640, 1500, 1280, 820)), patch.object(parity, "log"):
-            display.process = unittest.mock.Mock(stdout=["origin -1600 0", "moved 2 3"])
+            display.lines = ["origin -1600 0", "moved 2 3"]
             display._read()
             self.assertEqual(display.frame, (-1600, 0, 1600, 1000))
             self.assertEqual(parity.WINDOW_FRAME, (-1520, 60, 1280, 820))

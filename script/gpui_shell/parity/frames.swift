@@ -6,9 +6,11 @@
 //
 //   frames SECONDS OUTDIR WINDOW_ID...
 //   frames SECONDS OUTDIR --after-input WINDOW_ID...
+//   frames SECONDS OUTDIR --until-told WINDOW_ID...
 //
 // With --after-input, print START and the latest first frame's display time (ms), then count SECONDS from
-// a newline on stdin. A frame can arrive before its scheduled display time.
+// a newline on stdin. A frame can arrive before its scheduled display time. With --until-told, print START as usual and
+// count SECONDS from the newline, for input that takes as long as the Mac is busy.
 //
 // A WINDOW_ID written `app:PID:NAME:X,Y,WIDTH,HEIGHT` records that part of the screen (points from the main display's
 // top left) with only the app's windows in it, the ones it opens while recording too, as a popover, into
@@ -28,6 +30,7 @@ guard arguments.count >= 4, let seconds = Double(arguments[1]) else {
 
 let outDirectory = arguments[2]
 let afterInput = arguments[3] == "--after-input"
+let untilTold = arguments[3] == "--until-told"
 let windowIDs = arguments[3...].compactMap { CGWindowID($0) }
 /// The app regions to record: the app's process, the folder's name and the region.
 let regions: [(pid_t, String, CGRect)] = arguments[3...].compactMap { argument in
@@ -101,6 +104,14 @@ func waitForInput(_ sinks: [Sink]) async {
     }
 }
 
+/// The system's capture service can leave a stream's start or stop unanswered: the recorder then ends by itself, so
+/// that its caller can start another.
+let patience = afterInput || untilTold ? seconds + 60 : seconds + 20
+DispatchQueue.global().asyncAfter(deadline: .now() + patience) {
+    print("error the system's capture service does not answer")
+    exit(1)
+}
+
 let done = DispatchSemaphore(value: 0)
 Task {
     do {
@@ -152,6 +163,14 @@ Task {
         } else {
             print("START")
             fflush(stdout)
+            if untilTold {
+                await withCheckedContinuation { told in
+                    DispatchQueue.global().async {
+                        _ = readLine()
+                        told.resume()
+                    }
+                }
+            }
         }
         try await Task.sleep(for: .seconds(seconds))
         for (stream, _) in streams {
