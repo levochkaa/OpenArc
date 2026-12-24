@@ -116,6 +116,10 @@
     }
     saved = { root: document.documentElement, sheets: [...document.adoptedStyleSheets], y: window.scrollY };
     html.style.setProperty("--oa-text-size", textSize || "100%");
+    // An extension that darkens pages does so again here, with rules only an element's own style wins over.
+    for (const [element, style] of [[html, { background: "var(--bg)", "color-scheme": "light dark" }],
+      [body, { background: "var(--bg)", color: "var(--text)" }]])
+      for (const name in style) element.style.setProperty(name, style[name], "important");
     document.replaceChild(html, document.documentElement);
     document.adoptedStyleSheets = [readerSheet];
     window.scrollTo(0, 0);
