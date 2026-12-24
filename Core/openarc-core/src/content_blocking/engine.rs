@@ -106,7 +106,14 @@ pub(crate) fn host_and_parents(host: &str) -> Vec<String> {
     result
 }
 
-fn domains_match(host: &str, included: &[String], excluded: &[String]) -> bool {
+/// Text and lists that never change again, without the room to grow: a phone keeps tens of thousands of them.
+type Domains = Box<[Box<str>]>;
+
+fn boxed(domains: &[String]) -> Domains {
+    domains.iter().map(|domain| domain.as_str().into()).collect()
+}
+
+fn domains_match(host: &str, included: &[Box<str>], excluded: &[Box<str>]) -> bool {
     if !included.is_empty() && !included.iter().any(|domain| is_or_is_subdomain(host, domain)) {
         return false;
     }
@@ -116,13 +123,13 @@ fn domains_match(host: &str, included: &[String], excluded: &[String]) -> bool {
 /// A network filter ready to match: its pattern carries a leading `*` unless anchored and a trailing `*`
 /// unless the URL must end there.
 pub(crate) struct Compiled {
-    pattern: Vec<u8>,
+    pattern: Box<[u8]>,
     anchor: CoreFilterAnchor,
     match_case: bool,
     third_party: Option<bool>,
     types: u16,
-    included_domains: Vec<String>,
-    excluded_domains: Vec<String>,
+    included_domains: Domains,
+    excluded_domains: Domains,
 }
 
 /// `^` matches anything but a letter, a digit, `_`, `-`, `.` and `%`, or the URL's end.
@@ -177,13 +184,13 @@ impl Compiled {
             pattern.push(b'*');
         }
         Self {
-            pattern,
+            pattern: pattern.into(),
             anchor: filter.anchor,
             match_case: filter.match_case,
             third_party: filter.third_party,
             types: filter.types,
-            included_domains: filter.included_domains.clone(),
-            excluded_domains: filter.excluded_domains.clone(),
+            included_domains: boxed(&filter.included_domains),
+            excluded_domains: boxed(&filter.excluded_domains),
         }
     }
 
@@ -349,54 +356,73 @@ pub fn style_sheet(selectors: &[&str]) -> String {
     css
 }
 
-/// Element hiding rules: the selectors every site hides, and those of single sites.
+/// What a rule for some sites hides. The sites it names are the keys of [`CosmeticIndex::specific`].
+struct HidingRule {
+    selector: Box<str>,
+    excluded_domains: Domains,
+}
+
+impl HidingRule {
+    fn new(filter: &CoreCosmeticFilter) -> Self {
+        Self { selector: filter.selector.as_str().into(), excluded_domains: boxed(&filter.excluded_domains) }
+    }
+}
+
+/// Element hiding rules: the selectors every site hides, and those of single sites. A rule can name hundreds of sites,
+/// so the sites share it.
 struct CosmeticIndex {
-    generic: Vec<String>,
-    generic_index: FastMap<String, usize>,
-    generic_with_exclusions: Vec<CoreCosmeticFilter>,
-    specific: FastMap<String, Vec<CoreCosmeticFilter>>,
-    exceptions: FastMap<String, FastSet<String>>,
+    generic: Vec<Arc<str>>,
+    generic_index: FastMap<Arc<str>, usize>,
+    generic_with_exclusions: Vec<HidingRule>,
+    rules: Vec<HidingRule>,
+    specific: FastMap<Box<str>, Vec<u32>>,
+    exceptions: FastMap<Box<str>, Vec<Arc<str>>>,
     generic_style_sheet: String,
 }
 
 impl CosmeticIndex {
     fn new(filters: &[CoreCosmeticFilter]) -> Self {
         let mut global_exceptions = FastSet::default();
-        let mut exceptions: FastMap<String, FastSet<String>> = FastMap::default();
+        let mut exceptions: FastMap<Box<str>, Vec<Arc<str>>> = FastMap::default();
         for filter in filters.iter().filter(|filter| filter.is_exception) {
             if filter.included_domains.is_empty() {
                 global_exceptions.insert(canonical(&filter.selector).into_owned());
             }
+            let selector: Arc<str> = canonical(&filter.selector).into();
             for domain in &filter.included_domains {
-                exceptions
-                    .entry(canonical(domain).into_owned())
-                    .or_default()
-                    .insert(canonical(&filter.selector).into_owned());
+                exceptions.entry(canonical(domain).into()).or_default().push(selector.clone());
             }
         }
-        let mut generic = Vec::new();
-        let mut generic_index = FastMap::default();
+        let mut generic: Vec<Arc<str>> = Vec::new();
+        let mut generic_index: FastMap<Arc<str>, usize> = FastMap::default();
         let mut generic_with_exclusions = Vec::new();
-        let mut specific: FastMap<String, Vec<CoreCosmeticFilter>> = FastMap::default();
+        let mut rules = Vec::new();
+        let mut specific: FastMap<Box<str>, Vec<u32>> = FastMap::default();
         for filter in filters
             .iter()
             .filter(|filter| !filter.is_exception && !global_exceptions.contains(canonical(&filter.selector).as_ref()))
         {
             if !filter.included_domains.is_empty() {
                 for domain in &filter.included_domains {
-                    specific.entry(canonical(domain).into_owned()).or_default().push(filter.clone());
+                    specific.entry(canonical(domain).into()).or_default().push(rules.len() as u32);
                 }
+                rules.push(HidingRule::new(filter));
             } else if !filter.excluded_domains.is_empty() {
-                generic_with_exclusions.push(filter.clone());
-            } else if let std::collections::hash_map::Entry::Vacant(slot) =
-                generic_index.entry(canonical(&filter.selector).into_owned())
-            {
-                slot.insert(generic.len());
-                generic.push(filter.selector.clone());
+                generic_with_exclusions.push(HidingRule::new(filter));
+            } else {
+                let key = canonical(&filter.selector);
+                if !generic_index.contains_key(key.as_ref()) {
+                    let selector: Arc<str> = filter.selector.as_str().into();
+                    let key = if key == filter.selector { selector.clone() } else { key.into() };
+                    generic_index.insert(key, generic.len());
+                    generic.push(selector);
+                }
             }
         }
-        let generic_style_sheet = style_sheet(&generic.iter().map(String::as_str).collect::<Vec<_>>());
-        Self { generic, generic_index, generic_with_exclusions, specific, exceptions, generic_style_sheet }
+        specific.values_mut().for_each(Vec::shrink_to_fit);
+        exceptions.values_mut().for_each(Vec::shrink_to_fit);
+        let generic_style_sheet = style_sheet(&generic.iter().map(AsRef::as_ref).collect::<Vec<_>>());
+        Self { generic, generic_index, generic_with_exclusions, rules, specific, exceptions, generic_style_sheet }
     }
 
     fn is_empty(&self) -> bool {
@@ -423,7 +449,7 @@ impl CosmeticIndex {
             .generic
             .iter()
             .enumerate()
-            .filter_map(|(index, selector)| except.binary_search(&index).is_err().then_some(selector.as_str()))
+            .filter_map(|(index, selector)| except.binary_search(&index).is_err().then_some(selector.as_ref()))
             .collect::<Vec<_>>();
         Cow::Owned(style_sheet(&left))
     }
@@ -435,7 +461,7 @@ impl CosmeticIndex {
         let mut unhidden: FastSet<&str> = FastSet::default();
         for domain in &domains {
             if let Some(selectors) = self.exceptions.get(canonical(domain).as_ref()) {
-                unhidden.extend(selectors.iter().map(String::as_str));
+                unhidden.extend(selectors.iter().map(AsRef::as_ref));
             }
         }
         let is_unhidden = |selector: &str| unhidden.contains(canonical(selector).as_ref());
@@ -446,7 +472,7 @@ impl CosmeticIndex {
         }
         let mut own: Vec<&str> = Vec::new();
         let mut seen: FastSet<String> = FastSet::default();
-        let mut consider = |filter: &CoreCosmeticFilter| {
+        let mut consider = |filter: &HidingRule| {
             !is_unhidden(&filter.selector)
                 && !filter.excluded_domains.iter().any(|domain| is_or_is_subdomain(host, domain))
                 && seen.insert(canonical(&filter.selector).into_owned())
@@ -459,7 +485,8 @@ impl CosmeticIndex {
             }
         }
         for domain in &domains {
-            for filter in self.specific.get(canonical(domain).as_ref()).into_iter().flatten() {
+            for &index in self.specific.get(canonical(domain).as_ref()).into_iter().flatten() {
+                let filter = &self.rules[index as usize];
                 if consider(filter) {
                     own.push(&filter.selector);
                 }
