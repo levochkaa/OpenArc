@@ -5,7 +5,7 @@ diff --git a/components/webauthn/android/java/src/org/chromium/components/webaut
                      && makeCredentialOutcome == null) {
                  makeCredentialOutcome = makeCredentialOutcomeCodeFromFidoError(error);
              }
-+            if (error.first == Fido2Api.NOT_ALLOWED_ERR) {
++            if (error.first == Fido2Api.NOT_ALLOWED_ERR && !isUserCancelledFidoError(error.second)) {
 +                CredManHelper.reportRefusal(mAuthenticationContextProvider);
 +            }
          } else if (requestCallbackType == WebauthnRequestCallback.CallbackType.MAKE_CREDENTIAL) {
