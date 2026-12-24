@@ -6,7 +6,10 @@ that session, and screenshots are of the shell's own windows only. The run keeps
 folder and sign-ins (`--runtime-suffix`), which it takes out of the credential store at the end.
 
   script/gpui_shell/windows_check.py            run every step; the report is ~/Library/Caches/OpenArcParity/windows
-  script/gpui_shell/windows_check.py STEP...    run those steps only, in the scenario's order
+  script/gpui_shell/windows_check.py STEP...    only these steps, after the ones they need (desktop_scenes.py)
+  script/gpui_shell/windows_check.py --area=tabs,settings  only these areas' steps
+  script/gpui_shell/windows_check.py --ladybird  Ladybird's steps too, which a run leaves out unless they are named
+  script/gpui_shell/windows_check.py --slowest=20  the last report's slowest steps and where their time went
   script/gpui_shell/windows_check.py --profile-extensions  check a closed profile before its first page opens
 
   script/gpui_shell/windows_check.py --engine=webkit --page-keys  Ctrl+, handled by the page, then by Settings
@@ -35,7 +38,8 @@ import shlex
 from pathlib import Path
 
 from checks import (AUTH_PORT, CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE,
-                    MAX_OPENAI_URL, PAGES, SIDE_PANEL_EXTENSION, WORK, Driver, profile_extension_steps, run, verify_engine, wait)
+                    MAX_OPENAI_URL, PAGES, SIDE_PANEL_EXTENSION, WORK, Connection, Driver, choice,
+                    profile_extension_steps, run, show_slowest, verify_engine, wait)
 
 WSL = "wsl"
 WIN = "win"
@@ -96,6 +100,59 @@ POSTED_INPUT = {
 }
 
 
+# What the run's helper does in the desktop session; the rest starts apps, switches the keyboard's input method or drags
+# from a window of its own, in a process of its own.
+HELPED = {
+    "adopt", "all-windows", "click", "close", "drag", "file-dialog", "file-dialog-choose", "focused", "front-restore",
+    "key", "move", "pip-shot", "pointer", "processes", "rclick", "real-click", "real-close-titled", "real-drag",
+    "real-input", "real-move", "screen-shot", "settle", "shot", "text", "titled", "titled-capture", "titled-close",
+    "titled-shot", "wheel", "wheel-delta", "window-info", "windows",
+}
+# How long the window has to stay the same to count as still, and the longest a picture waits for that (a page can move
+# for as long as it shows), in milliseconds.
+STILL = 150
+SETTLE = 1200
+
+
+class Helper(Connection):
+    """The run's helper in the desktop session (`windows_check.ps1 serve`), which answers on the laptop's loopback."""
+
+    def __init__(self, port: int, token: str) -> None:
+        # Forwarded by the SSH server itself: no shell of the laptop's stands between.
+        super().__init__(["ssh", "-W", f"127.0.0.1:{port}", WIN])
+        try:
+            self.send(token)
+            if self.answer(30).get("output") != "ready":
+                raise RuntimeError("the desktop session's helper is not ready")
+        except BaseException:
+            self.close()
+            raise
+
+
+# The run's helper once it started; without one each action takes a connection, a PowerShell and a scheduled task.
+helper: Helper | None = None
+
+
+def start_helper(log) -> None:
+    global helper
+    token = secrets.token_hex(16)
+    answer = windows("helper", token).strip()
+    found = re.fullmatch(r"port ([0-9]+)", answer)
+    try:
+        if not found:
+            raise RuntimeError(answer or "no answer")
+        helper = Helper(int(found[1]), token)
+    except (OSError, RuntimeError) as error:
+        log(f"no helper in the desktop session, each action starts its own: {error}")
+
+
+def stop_helper() -> None:
+    global helper
+    if helper is not None:
+        helper.close()
+        helper = None
+
+
 def ssh(host: str, command: str, check: bool = True, timeout: int = 120, *,
         shutdown: str | None = None, posted: str | None = None) -> str:
     # Windows answers errors in its console code page.
@@ -107,6 +164,11 @@ def ssh(host: str, command: str, check: bool = True, timeout: int = 120, *,
         if shutdown:
             return "timeout" if isinstance(error, subprocess.TimeoutExpired) else "ssh-unavailable"
         raise
+    return confirmed(result, command, check, shutdown, posted)
+
+
+def confirmed(result: subprocess.CompletedProcess[str], command: str, check: bool, shutdown: str | None,
+              posted: str | None) -> str:
     if shutdown:
         return shutdown_reply(shutdown, result)
     # A scheduled task can forward a PowerShell error in stdout even on exit 0.
@@ -120,6 +182,19 @@ def ssh(host: str, command: str, check: bool = True, timeout: int = 120, *,
 
 def windows(action: str, *arguments: str, timeout: int = 60) -> str:
     """A `windows_check.ps1` action on the laptop; each argument stays one, spaces and all."""
+    shutdown = action if action in ("close", "stop") else None
+    posted = action if action in POSTED_INPUT else None
+    if helper is not None and action in HELPED:
+        try:
+            answer = helper.ask({"action": action, "arguments": arguments}, timeout)
+        except RuntimeError:
+            # Whether it did this is not known: this action fails, and those after it start their own.
+            stop_helper()
+            if shutdown:
+                return "timeout"
+            raise RuntimeError(f"{action}: the desktop session's helper did not answer") from None
+        result = subprocess.CompletedProcess(action, int(answer["failed"]), answer["output"], "")
+        return confirmed(result, action, False, shutdown, posted)
     quoted = " ".join("'" + argument.replace("'", "''") + "'" for argument in arguments)
     return ssh(WIN, f"$env:OPENARC_DATA_DIR = '{FOLDER}\\{DATA}'; "
                     f"$env:OPENARC_SHELL_CONTROL = '{FOLDER}\\{CONTROL}'; "
@@ -132,8 +207,7 @@ def windows(action: str, *arguments: str, timeout: int = 60) -> str:
                     # the password in the shell instead of on the person's clipboard.
                     "$env:OPENARC_PARITY_AUTHENTICATION = 'allow'; $env:OPENARC_PARITY_CLIPBOARD = 'off'; "
                     f"powershell -NoProfile -ExecutionPolicy Bypass -File {FOLDER}\\windows_check.ps1 {action} {quoted}",
-               check=False, timeout=timeout, shutdown=action if action in ("close", "stop") else None,
-               posted=action if action in POSTED_INPUT else None)
+               check=False, timeout=timeout, shutdown=shutdown, posted=posted)
 
 
 def wire_text(text: str) -> str:
@@ -181,6 +255,7 @@ class Windows(Driver):
         token = "windows-" + secrets.token_hex(16)
         self.servers("begin", token, ":0", PORT, AUTH_PORT, CHAT_STUB_PORT)
         self.server_run = token
+        self.pictures = {}
         try:
             self.start_fixture()
         except BaseException:
@@ -232,13 +307,14 @@ class Windows(Driver):
                  f"setsid -f python3 auth_server.py {AUTH_PORT} >/dev/null 2>&1); "
                  f"for i in $(seq 50); do timeout 2 curl -sf -o /dev/null http://127.0.0.1:{PORT}/blue.html && break; "
                  f"sleep 0.2; done")
+        start_helper(self.log)
         self.launch_browser(f"--openarc-engine={self.engine}")
 
     def restart_with_preferences(self) -> None:
         self.close_control()
         if windows("close").strip() != "closing":
             raise RuntimeError("the test window did not accept the close request")
-        time.sleep(5)
+        self.wait_for_exit()
         if windows("stop").strip() != "stopped":
             raise RuntimeError("the test browser did not stop cleanly")
         self.launched = False
@@ -258,7 +334,11 @@ class Windows(Driver):
         self.launched = True
         if not wait(lambda: self.state().get("shown") is not None, 90):
             raise RuntimeError("the shell did not answer its control file")
-        time.sleep(3)
+        self.rest(3)
+
+    def wait_for_exit(self) -> None:
+        """The shell's processes leave after its window closes; what stays is told apart by `stop`."""
+        wait(lambda: not windows("processes").strip(), 8)
 
     def stop(self) -> list[str]:
         self.close_control()
@@ -267,6 +347,7 @@ class Windows(Driver):
         try:
             return self.stop_fixture() if self.launched else []
         finally:
+            stop_helper()
             self.launched = False
             self.servers("stop", self.server_run)
             self.server_run = None
@@ -277,10 +358,11 @@ class Windows(Driver):
         windows("ime-restore")
         windows("front-restore")
         closed = windows("close").strip()
-        time.sleep(5)
+        self.wait_for_exit()
         # What kept the shell alive, if it did not leave: its visible windows, for the run's log.
         left = [line.split("\t")[2:] for line in windows("all-windows").splitlines() if "\tvisible\t" in line]
-        stopped = windows("stop").strip()
+        stop_helper()
+        stopped = windows("stop", "helper").strip()
         if stopped != "stopped" and left:
             self.log(f"windows left at the stop: {left}")
         problems = self.keep_crashes()
@@ -356,7 +438,8 @@ class Windows(Driver):
 
     def close_app_window(self, title: str) -> None:
         self.close_system_dialog(title)
-        time.sleep(3)
+        wait(lambda: not self.system_dialog(title), 5)
+        self.rest(1)
 
     def agent_command(self, arguments: str) -> list[str]:
         return ["ssh", WIN, f"$env:OPENARC_AGENT_SOCKET = '{FOLDER}\\{DATA}\\agent-{SUFFIX}.sock'; "
@@ -398,8 +481,50 @@ class Windows(Driver):
             raise RuntimeError(f"{action} capture failed: {error}") from error
         return output
 
+    # The pictures the laptop keeps until `collect`: the sum each was confirmed with.
+    pictures: dict[str, str] = {}
+
     def shot(self, name: str) -> None:
-        self.capture(name, "shot")
+        self.pictures.pop(name, None)
+        if helper is None:
+            self.capture(name, "shot")
+            return
+        (self.report / f"{name}.png").unlink(missing_ok=True)
+        # The laptop keeps the frame of this moment while the run goes on; `collect` fetches it.
+        reply = windows("settle", str(STILL), str(SETTLE), f"{FOLDER}\\shot-{name}.png").strip()
+        receipt = re.fullmatch(r"saved ([0-9a-fA-F]{64})", reply)
+        if not receipt:
+            raise RuntimeError(f"no confirmed picture: {reply!r}")
+        self.pictures[name] = receipt[1].lower()
+
+    def collect(self) -> dict[str, str]:
+        """Brings the pictures the laptop kept into the report, in one transfer, each checked against its sum."""
+        kept, self.pictures = self.pictures, {}
+        if not kept:
+            return {}
+        problems = {}
+        self.report.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=self.report) as temporary:
+            # The names go on the input: there can be more of them than a command line holds.
+            files = "".join(f"shot-{name}.png\n" for name in kept)
+            try:
+                result = subprocess.run(["rsync", "-rt", "--files-from=-", f"{WSL}:{MOUNT}/", f"{temporary}/"],
+                                        input=files, capture_output=True, text=True, timeout=300).returncode
+            except (OSError, subprocess.SubprocessError) as error:
+                result = type(error).__name__
+            for name, digest in kept.items():
+                frame = Path(temporary) / f"shot-{name}.png"
+                if not frame.is_file() or hashlib.sha256(frame.read_bytes()).hexdigest() != digest:
+                    problems[name] = f"picture transfer failed ({result})"
+                    continue
+                frame.replace(self.report / f"{name}.png")
+        return problems
+
+    def rest(self, most: float) -> None:
+        # What was sent has to reach the shell and show before a still window says that it is done.
+        time.sleep(min(most, 0.12) if helper else most)
+        if helper is not None and most > 0.12:
+            windows("settle", str(STILL), str(round((most - 0.12) * 1000)))
 
     def screen_picture(self, name: str) -> Path | None:
         # PrintWindow omits the desktop behind translucent popups, so it cannot verify screen composition.
@@ -444,17 +569,17 @@ class Windows(Driver):
         width, height = self.window()
         shown = self.state().get("shown")
         windows("click", str(int(width * 0.06)), str(int(height * 0.85)))
-        time.sleep(0.5)
+        self.rest(0.5)
         # Late in the run the rows reach this place: a click that chose another tab goes back to the one shown, whose
         # own row takes the keyboard for its title.
         if shown and self.state().get("shown") != shown:
             self.command(f"press-tab {shown}")
-            time.sleep(0.5)
+            self.rest(0.5)
             place = self.command(f"tab-anchor {shown}")
             if not place.startswith("error"):
                 x, y, width, height, scale = (float(value) for value in place.split())
                 self.click_point(x + width / 2, y + height / 2, scale)
-                time.sleep(0.5)
+                self.rest(0.5)
 
     def click_page(self, fx: float, fy: float) -> None:
         width, height = self.window()
@@ -583,7 +708,7 @@ class Windows(Driver):
         width, height = self.window()
         encode = lambda text: base64.b64encode(text.encode()).decode() if text else "none"  # noqa: E731
         self.log(f"ime-inject: {windows('ime-inject', str(int(width * fx)), str(int(height * fy)), encode(preedit), encode(committed)).strip()}")
-        time.sleep(1)
+        self.rest(1)
 
     def pip_shot(self, name: str, problems: list[str]) -> list[str]:
         try:
@@ -599,7 +724,7 @@ class Windows(Driver):
         """Open the emoji panel at the field's caret and insert its first emoji."""
         width, height = self.window()
         self.capture("ime-emoji-panel-screen", "emoji", str(int(width * fx)), str(int(height * fy)), remote_name="emoji")
-        time.sleep(1)
+        self.rest(1)
 
     def ime_commit(self, key: str) -> None:
         self.log(f"ime-commit: {windows('ime-commit', KEYS[key]).strip()}")
@@ -772,7 +897,7 @@ def split_key_steps(driver: Windows):
             raise RuntimeError("could not select Green")
         if driver.command("open-in-split Blue") != "ok":
             raise RuntimeError("could not split Green with Blue")
-        time.sleep(0.7)
+        driver.rest(0.7)
         driver.click_page(0.68, 0.56)
 
     def focus(key, page_x=None):
@@ -801,6 +926,8 @@ def split_key_steps(driver: Windows):
 
 
 if __name__ == "__main__":
+    if show_slowest(Windows.report, sys.argv[1:]):
+        sys.exit()
     Windows.side_panel = "side-panel" in sys.argv[1:]
     driver = Windows()
     # `--engine=webkit` runs the system's web view's steps on it (checks.webview_scenario).
@@ -816,5 +943,5 @@ if __name__ == "__main__":
         selected.extend(page_key_steps(driver))
     if "--split-keys" in arguments:
         selected.extend(split_key_steps(driver))
-    run(driver, {argument for argument in arguments if not argument.startswith("--")},
+    run(driver, choice(arguments),
         steps=(lambda _: selected) if selected else None)

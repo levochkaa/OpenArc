@@ -5,7 +5,10 @@ shell there from a script, so presses go through the shell's control file, keys,
 server as a person's do. Sign-ins go to a Secret Service of the run's own (oo7-daemon on a private session bus).
 
   script/gpui_shell/linux_check.py            run every step; the report is ~/Library/Caches/OpenArcParity/linux
-  script/gpui_shell/linux_check.py STEP...    run those steps only, in the scenario's order
+  script/gpui_shell/linux_check.py STEP...    only these steps, after the ones they need (desktop_scenes.py)
+  script/gpui_shell/linux_check.py --area=tabs,settings  only these areas' steps
+  script/gpui_shell/linux_check.py --ladybird  Ladybird's steps too, which a run leaves out unless they are named
+  script/gpui_shell/linux_check.py --slowest=20  the last report's slowest steps and where their time went
   script/gpui_shell/linux_check.py --engine=webkit --gtk-scale=2  check the scaled GTK child inside the X11 holder
   script/gpui_shell/linux_check.py x11-tab-transfer    run the X11 Today-tab drag alone on a private Xvfb
   script/gpui_shell/linux_check.py --profile-extensions  check a closed profile before its first page opens
@@ -15,17 +18,22 @@ Needs `script/gpui_shell.sh linux-build` with the Chrome engine laid out, and `p
 
 from __future__ import annotations
 
+import hashlib
 import re
 import secrets
 import shlex
 import subprocess
 import sys
+import tempfile
 import time
+from contextlib import suppress
+from pathlib import Path
 
 import json
 
 from checks import (AUTH_PORT, CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE,
-                    MAX_OPENAI_URL, PAGES, SIDE_PANEL_EXTENSION, WORK, Driver, profile_extension_steps, run, wait)
+                    MAX_OPENAI_URL, PAGES, SIDE_PANEL_EXTENSION, WORK, Connection, Driver, choice,
+                    profile_extension_steps, run, show_slowest, wait)
 
 HOST = "wsl"
 REMOTE = "$HOME/openarc-desktop"
@@ -39,10 +47,33 @@ BUS = "/tmp/openarc-parity-bus"
 # The run's own input method's bus (ibus), and where the input method steps log the caret places it is told.
 IBUS = "/tmp/openarc-parity-ibus"
 IBUS_CURSOR_LOG = "/tmp/openarc-parity-ibus-cursor.log"
+# How long the screen has to stay the same to count as still, and the longest a picture waits for that (a page can move
+# for as long as it shows).
+STILL = 0.15
+SETTLE = 1.2
+
+
+class Host(Connection):
+    """The run's helper on the host (`host_shell.py`): commands and pictures over one connection."""
+
+    def __init__(self) -> None:
+        source = (HERE / "host_shell.py").read_text()
+        super().__init__(["ssh", HOST, shlex.join(["python3", "-u", "-c", source])])
+
+
+# The run's helper once it started; without one each command opens a connection of its own.
+host: Host | None = None
 
 
 def ssh(command: str, check: bool = True, timeout: int = 120) -> str:
-    result = subprocess.run(["ssh", HOST, command], capture_output=True, text=True, timeout=timeout)
+    if host is not None:
+        # The helper ends the command a little before this side stops waiting for its answer.
+        answer = host.ask({"run": command, "timeout": timeout}, timeout + 10)
+        result = subprocess.CompletedProcess(command, answer["code"], answer["out"], answer["err"])
+        if result.returncode == 124 and result.stderr == "timed out":
+            raise subprocess.TimeoutExpired(command[:120], timeout)
+    else:
+        result = subprocess.run(["ssh", HOST, command], capture_output=True, text=True, timeout=timeout)
     if check and result.returncode != 0:
         raise RuntimeError(f"{command[:120]}: {result.stderr.strip()[:400]}")
     return result.stdout
@@ -109,6 +140,8 @@ class Linux(Driver):
     # Whether the run loads the side panel's extension instead of the smoke test's (`side-panel` asked for).
     side_panel = False
     gtk_scale = 1
+    # The pictures the host keeps until `collect`.
+    pictures: dict[str, None] = {}
 
     def processes(self, action: str, *args) -> str:
         # The host need not have a checkout of the scenario scripts.
@@ -117,7 +150,10 @@ class Linux(Driver):
         return ssh(f"{command} <<'PYTHON'\n{source}\nPYTHON")
 
     def start(self) -> None:
+        global host
         self.log("Starting the shell on the fixture …")
+        host = Host()
+        self.pictures = {}
         self.processes("begin", DISPLAY, PORT, AUTH_PORT, CHAT_STUB_PORT)
         self.started = True
         try:
@@ -325,10 +361,16 @@ class Linux(Driver):
         time.sleep(3)
 
     def stop(self) -> None:
+        global host
         self.close_control()
-        if self.started:
-            self.processes("stop")
-            self.started = False
+        try:
+            if self.started:
+                self.processes("stop")
+                self.started = False
+        finally:
+            if host is not None:
+                host.close()
+                host = None
 
     def data_file(self, name: str) -> tuple[str, str]:
         path = f"{self.home}/openarc-desktop/parity-data/{name}"
@@ -362,6 +404,12 @@ class Linux(Driver):
         self.report.mkdir(parents=True, exist_ok=True)
         output = self.report / f"{name}.png"
         output.unlink(missing_ok=True)
+        if host is not None:
+            # The host keeps the frame of this moment and writes it while the run goes on; `collect` fetches it.
+            self.pictures.pop(name, None)
+            host.ask({"grab": name, "still": STILL, "most": SETTLE, "display": DISPLAY}, SETTLE + 20)
+            self.pictures[name] = None
+            return
         # Stream this frame directly. A failed import must not pick up an old file on either host.
         try:
             frame = subprocess.run(["ssh", HOST, f"DISPLAY={DISPLAY} timeout 20 import -window root png:-"],
@@ -371,6 +419,48 @@ class Linux(Driver):
         if not frame.startswith(b"\x89PNG\r\n\x1a\n") or not frame.endswith(b"\0\0\0\0IEND\xaeB\x60\x82"):
             raise RuntimeError(f"{name}: incomplete picture from the host")
         output.write_bytes(frame)
+
+    def rest(self, most: float) -> None:
+        if host is None:
+            time.sleep(most)
+        else:
+            # What was sent has to reach the shell and show before a still screen says that it is done.
+            time.sleep(min(most, 0.12))
+            host.ask({"still": STILL, "most": max(most - 0.12, 0), "display": DISPLAY}, most + 20)
+
+    def fetch(self, names: list[str]) -> dict[str, str]:
+        """Brings pictures the host kept into the report, in one transfer, each checked against the host's sum."""
+        folder = host.ask({"folder": True}, 20)["folder"]
+        kept = host.ask({"pictures": names}, 120)["pictures"]
+        problems = {name: "no picture from the host" for name in names if name not in kept}
+        with tempfile.TemporaryDirectory(dir=self.report) as temporary:
+            # The names go on the input: there can be more of them than a command line holds.
+            files = "".join(f"{name}.png\n" for name in kept)
+            result = subprocess.run(["rsync", "-a", "--files-from=-", f"{HOST}:{folder}/", f"{temporary}/"], input=files,
+                                    capture_output=True, text=True, timeout=300)
+            for name, digest in kept.items():
+                frame = Path(temporary) / f"{name}.png"
+                if not frame.is_file() or hashlib.sha256(frame.read_bytes()).hexdigest() != digest:
+                    problems[name] = f"picture transfer failed ({result.returncode})"
+                    continue
+                frame.replace(self.report / f"{name}.png")
+        for name in names:
+            self.pictures.pop(name, None)
+        return problems
+
+    def collect(self) -> dict[str, str]:
+        names = list(self.pictures) if host is not None else []
+        try:
+            return self.fetch(names) if names else {}
+        except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+            return {name: f"no picture from the host ({type(error).__name__})" for name in names}
+
+    def screen_picture(self, name: str) -> Path | None:
+        self.shot(name)
+        if name in self.pictures and self.fetch([name]):
+            return None
+        picture = self.report / f"{name}.png"
+        return picture if picture.is_file() else None
 
     def picture_origin(self) -> tuple[int, int]:
         # `shot` takes the whole screen.
@@ -609,6 +699,8 @@ class Linux(Driver):
 
 
 if __name__ == "__main__":
+    if show_slowest(Linux.report, sys.argv[1:]):
+        sys.exit()
     Linux.side_panel = "side-panel" in sys.argv[1:]
     driver = Linux()
     # `--engine=webkit` runs the system's web view's steps on it (checks.webview_scenario).
@@ -620,4 +712,4 @@ if __name__ == "__main__":
     steps = None
     if "--profile-extensions" in arguments:
         steps = lambda d: profile_extension_steps(d, lambda: ssh(f'mkdir "{DATA}/Chrome/Profile 1"'))
-    run(driver, {argument for argument in arguments if not argument.startswith("--")}, steps=steps)
+    run(driver, choice(arguments), steps=steps)

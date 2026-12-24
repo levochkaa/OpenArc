@@ -90,13 +90,25 @@
 #   powershell -File windows_check.ps1 forget-credentials <prefix>
 #                                                          takes the shell's sign-ins whose key starts with this
 #                                                          out of the credential store (a check's own)
+#   powershell -File windows_check.ps1 settle <still> <most> [<png>]
+#                                                          wait until the shell's picture stays the same for so many
+#                                                          milliseconds, for at most so many, and keep the last one
+#   powershell -File windows_check.ps1 helper <token>      start `serve` in the desktop session, and print the port it
+#                                                          answers on there: a run's actions go to it over one
+#                                                          connection instead of a task and a PowerShell each
+#   powershell -File windows_check.ps1 serve <token> <data folder>
+#                                                          answer one connection from this machine that starts with
+#                                                          the token, until it closes: a line {"action", "arguments"}
+#                                                          gets a line {"output", "failed"}
 #   powershell -File windows_check.ps1 idle                refuse a second session in this layout
-#   powershell -File windows_check.ps1 stop                end the shell
+#   powershell -File windows_check.ps1 stop [helper]       end the shell, and at a run's end its helper
 param([string]$Action, [string]$A1, [string]$A2, [string]$A3, [string]$A4)
 $ErrorActionPreference = "Stop"
 # The shell's processes: openarc.exe, on the Chrome engine chrome.exe from this folder's chrome-engine (never
 # another Chrome on the machine), and on Ladybird its process and helpers from this folder's ladybird.
 $folder = Split-Path $PSCommandPath
+$helperTask = "OpenArcGPUIShellCheckHelper"
+$helperPort = Join-Path $folder "check-helper.txt"
 $receipt = Join-Path $folder "check-owner.txt"
 function Shell-Processes {
   # The test chat worker is the parent of the shell's "openarc mcp" child.
@@ -231,6 +243,49 @@ public static class ShellWindow {
 
   // The shell's window and its pop-ups, never what else is on the screen.
   public static void Capture(IntPtr hwnd, string path) {
+    using (var bitmap = Picture(hwnd)) bitmap.Save(path, ImageFormat.Png);
+  }
+
+  static byte[] Pixels(Bitmap bitmap) {
+    var data = bitmap.LockBits(new Rectangle(Point.Empty, bitmap.Size), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+    try {
+      var bytes = new byte[data.Stride * data.Height];
+      Marshal.Copy(data.Scan0, bytes, 0, bytes.Length);
+      return bytes;
+    } finally { bitmap.UnlockBits(data); }
+  }
+
+  [DllImport("msvcrt.dll", CallingConvention = CallingConvention.Cdecl)]
+  static extern int memcmp(byte[] a, byte[] b, UIntPtr count);
+
+  // Whether the picture stayed the same for `still` milliseconds within `most`; the last one goes to `path`.
+  public static bool Settle(IntPtr hwnd, int still, int most, string path) {
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    long changed = 0;
+    var picture = Picture(hwnd);
+    try {
+      var size = picture.Size;
+      var pixels = Pixels(picture);
+      while (clock.ElapsedMilliseconds - changed < still && clock.ElapsedMilliseconds < most) {
+        System.Threading.Thread.Sleep(30);
+        long looked = clock.ElapsedMilliseconds;
+        var next = Picture(hwnd);
+        picture.Dispose();
+        picture = next;
+        var latest = Pixels(picture);
+        if (picture.Size != size || memcmp(latest, pixels, (UIntPtr)(ulong)pixels.Length) != 0) {
+          size = picture.Size;
+          pixels = latest;
+          changed = looked;
+        }
+      }
+      bool settled = clock.ElapsedMilliseconds - changed >= still;
+      if (!string.IsNullOrEmpty(path)) picture.Save(path, ImageFormat.Png);
+      return settled;
+    } finally { picture.Dispose(); }
+  }
+
+  static Bitmap Picture(IntPtr hwnd) {
     uint pid; GetWindowThreadProcessId(hwnd, out pid);
     var others = new System.Collections.Generic.List<IntPtr>();
     EnumWindows((window, data) => {
@@ -249,7 +304,8 @@ public static class ShellWindow {
       return true;
     }, IntPtr.Zero);
     RECT main;
-    using (var bitmap = Print(hwnd, out main)) {
+    var bitmap = Print(hwnd, out main);
+    try {
       using (var g = Graphics.FromImage(bitmap)) {
         foreach (var page in pages) {
           RECT r;
@@ -264,7 +320,10 @@ public static class ShellWindow {
           }
         }
       }
-      bitmap.Save(path, ImageFormat.Png);
+      return bitmap;
+    } catch {
+      bitmap.Dispose();
+      throw;
     }
   }
 
@@ -1312,17 +1371,13 @@ function Invoke-InDesktopSession {
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "real-click", "real-close-titled", "real-move", "real-drag", "adopt", "front-restore", "close", "wheel", "wheel-delta", "drag-in", "ime-compose", "ime-commit", "ime-restore", "emoji", "ime-inject", "pip-shot", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-capture", "titled-close", "desktop-windows", "window-info", "capture", "file-dialog", "file-dialog-choose") -and
+if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "real-click", "real-close-titled", "real-move", "real-drag", "adopt", "front-restore", "close", "wheel", "wheel-delta", "drag-in", "ime-compose", "ime-commit", "ime-restore", "emoji", "ime-inject", "pip-shot", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-capture", "titled-close", "desktop-windows", "window-info", "capture", "file-dialog", "file-dialog-choose", "settle") -and
     (Get-Process -Id $PID).SessionId -eq 0) {
   if ($Action -eq "close") { [void](Owned-Processes) }
   if ($Action -eq "pip-shot") { $A2 = Shell-Data }  # The scheduled task does not inherit the session's environment.
   Invoke-InDesktopSession
   exit
 }
-
-# A title in another script comes as base64 of its UTF-8 (windows_check.py's wire_text), decoded only
-# here, in the desktop session, so it crosses the scheduled task as base64 too.
-if ($A1 -like 'b64:*') { $A1 = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($A1.Substring(4))) }
 
 # Window rectangles and click points in device pixels, as the shell works in them.
 [ShellWindow]::SetProcessDpiAwarenessContext([IntPtr](-4)) | Out-Null
@@ -1349,168 +1404,254 @@ function Shell-Window {
   return $window
 }
 
-# What an action sends (a posted key too) counts as the system's last input: while the person was away before
-# it, it is noted as the script's own, so the next action still finds them away.
-$away = [ShellWindow]::Idle()
-
 function Confirm-Capture([string]$Path) {
   "saved " + (Get-FileHash -Algorithm SHA256 -LiteralPath $Path -ErrorAction Stop).Hash
 }
 
-switch ($Action) {
-  "idle" { Assert-Idle; "idle" }
-  "start" {
-    Assert-Idle
-    if ($A1 -ne "$folder\openarc.exe") { throw "expected the executable beside this script" }
-    # The task runs only in a signed-in desktop session; with nobody signed in (after a restart, at the sign-in
-    # screen) it never starts, and the shell would seem to exit at once.
-    if (-not (Get-Process explorer -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -ne 0 })) {
-      "error: nobody is signed in to the desktop; sign in on the machine first"
-      exit 1
+# These only look: whatever the system counts as the last input while they run is the person's.
+$looks = @("shot", "settle", "windows", "tree", "focused", "all-windows", "processes", "titled", "titled-shot",
+  "titled-capture", "file-dialog", "desktop-windows", "window-info", "capture", "pip-shot")
+
+function Invoke-Action([string]$Action, [string]$A1, [string]$A2, [string]$A3, [string]$A4) {
+  # A title in another script comes as base64 of its UTF-8 (windows_check.py's wire_text), decoded only
+  # here, in the desktop session, so it crosses the scheduled task as base64 too.
+  if ($A1 -like 'b64:*') { $A1 = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($A1.Substring(4))) }
+  # What an action sends (a posted key too) counts as the system's last input: while the person was away before
+  # it, it is noted as the script's own, so the next action still finds them away.
+  $away = [ShellWindow]::Idle()
+  switch ($Action) {
+    "idle" { Assert-Idle; "idle" }
+    "start" {
+      Assert-Idle
+      if ($A1 -ne "$folder\openarc.exe") { throw "expected the executable beside this script" }
+      # The task runs only in a signed-in desktop session; with nobody signed in (after a restart, at the sign-in
+      # screen) it never starts, and the shell would seem to exit at once.
+      if (-not (Get-Process explorer -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -ne 0 })) {
+        "error: nobody is signed in to the desktop; sign in on the machine first"
+        exit 1
+      }
+      $data = Shell-Data
+      $env:OPENARC_DATA_DIR = $data
+      Seed-PasswordCheck $data
+      # Started in the background, logging beside the executable; one more argument may follow.
+      $log = Join-Path (Split-Path $A1) "openarc-shell.log"
+      # One more argument may follow as arg:<argument>: PowerShell would take a bare --switch for a parameter.
+      $extra = $A2 -replace '^arg:', ''
+      if ($extra -notmatch '(^|\s)--runtime-suffix=\S+') { $extra = "--runtime-suffix=gpui-shell $extra" }
+      $arguments = "--no-activate --openarc-shell-log=debug --openarc-shell-log-file=$log $extra"
+      # A task that runs only in the signed-in user's session shows its windows on that desktop. It starts the shell
+      # from a script beside it, which also hands it this session's OPENARC_DATA_DIR and OPENARC_SHELL_CONTROL.
+      $launcher = Join-Path (Split-Path $PSCommandPath) "check-launch.ps1"
+      $lines = @()
+      foreach ($name in @("OPENARC_DATA_DIR", "OPENARC_SHELL_CONTROL", "OPENARC_CHAT_ROOT", "OPENARC_CHAT_TOKEN_URL",
+          "OPENARC_MAX_OPENAI_URL", "OPENARC_SYSTEM_OPEN_LOG",
+          "OPENARC_PARITY_AUTHENTICATION", "OPENARC_PARITY_CLIPBOARD")) {
+        $value = [Environment]::GetEnvironmentVariable($name)
+        if ($value) { $lines += "`$env:$name = '$value'" }
+      }
+      # A panic's message goes to the standard error, which the log file never sees.
+      $lines += "`$env:RUST_BACKTRACE = '1'"
+      # Ladybird's page windows take a check's composition (ime-inject), where no input method with one is installed.
+      $lines += "`$env:OPENARC_LADYBIRD_TEST_INPUT = '1'"
+      # WebView2's pages make no sound either: they play into a stand-in output stream, as Chrome's do with the
+      # same switch on the shell's command line. The system's volume stays as it is.
+      $lines += "`$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--disable-audio-output'"
+      $errors = Join-Path (Split-Path $A1) "openarc-stderr.log"
+      $lines += "`$shell = Start-Process -FilePath '$A1' -ArgumentList '$arguments' -RedirectStandardError '$errors' -PassThru"
+      $lines += "@(`$shell.Id, `$shell.StartTime.ToFileTimeUtc(), `$env:OPENARC_DATA_DIR) | Set-Content -Encoding UTF8 -LiteralPath '$receipt'"
+      Set-Content -Path $launcher -Value $lines -Encoding UTF8
+      $command = 'conhost.exe --headless powershell -NoProfile -ExecutionPolicy Bypass -File "' + $launcher + '"'
+      schtasks.exe /Create /TN OpenArcGPUIShellCheck /TR $command /SC ONCE /ST 23:59 /IT /RL LIMITED /F /RU $env:USERNAME | Out-Null
+      schtasks.exe /Run /TN OpenArcGPUIShellCheck | Out-Null
+      "started"
     }
-    $data = Shell-Data
-    $env:OPENARC_DATA_DIR = $data
-    Seed-PasswordCheck $data
-    # Started in the background, logging beside the executable; one more argument may follow.
-    $log = Join-Path (Split-Path $A1) "openarc-shell.log"
-    # One more argument may follow as arg:<argument>: PowerShell would take a bare --switch for a parameter.
-    $extra = $A2 -replace '^arg:', ''
-    if ($extra -notmatch '(^|\s)--runtime-suffix=\S+') { $extra = "--runtime-suffix=gpui-shell $extra" }
-    $arguments = "--no-activate --openarc-shell-log=debug --openarc-shell-log-file=$log $extra"
-    # A task that runs only in the signed-in user's session shows its windows on that desktop. It starts the shell
-    # from a script beside it, which also hands it this session's OPENARC_DATA_DIR and OPENARC_SHELL_CONTROL.
-    $launcher = Join-Path (Split-Path $PSCommandPath) "check-launch.ps1"
-    $lines = @()
-    foreach ($name in @("OPENARC_DATA_DIR", "OPENARC_SHELL_CONTROL", "OPENARC_CHAT_ROOT", "OPENARC_CHAT_TOKEN_URL",
-        "OPENARC_MAX_OPENAI_URL", "OPENARC_SYSTEM_OPEN_LOG",
-        "OPENARC_PARITY_AUTHENTICATION", "OPENARC_PARITY_CLIPBOARD")) {
-      $value = [Environment]::GetEnvironmentVariable($name)
-      if ($value) { $lines += "`$env:$name = '$value'" }
+    "shot" { [ShellWindow]::Capture((Shell-Window), $A1); Confirm-Capture $A1 }
+    "screen-shot" {
+      $reply = [ShellWindow]::ScreenCapture((Shell-Window), $A1)
+      if ($reply -eq "saved $A1") { Confirm-Capture $A1 } else { $reply }
     }
-    # A panic's message goes to the standard error, which the log file never sees.
-    $lines += "`$env:RUST_BACKTRACE = '1'"
-    # Ladybird's page windows take a check's composition (ime-inject), where no input method with one is installed.
-    $lines += "`$env:OPENARC_LADYBIRD_TEST_INPUT = '1'"
-    # WebView2's pages make no sound either: they play into a stand-in output stream, as Chrome's do with the
-    # same switch on the shell's command line. The system's volume stays as it is.
-    $lines += "`$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--disable-audio-output'"
-    $errors = Join-Path (Split-Path $A1) "openarc-stderr.log"
-    $lines += "`$shell = Start-Process -FilePath '$A1' -ArgumentList '$arguments' -RedirectStandardError '$errors' -PassThru"
-    $lines += "@(`$shell.Id, `$shell.StartTime.ToFileTimeUtc(), `$env:OPENARC_DATA_DIR) | Set-Content -Encoding UTF8 -LiteralPath '$receipt'"
-    Set-Content -Path $launcher -Value $lines -Encoding UTF8
-    $command = 'conhost.exe --headless powershell -NoProfile -ExecutionPolicy Bypass -File "' + $launcher + '"'
-    schtasks.exe /Create /TN OpenArcGPUIShellCheck /TR $command /SC ONCE /ST 23:59 /IT /RL LIMITED /F /RU $env:USERNAME | Out-Null
-    schtasks.exe /Run /TN OpenArcGPUIShellCheck | Out-Null
-    "started"
-  }
-  "shot" { [ShellWindow]::Capture((Shell-Window), $A1); Confirm-Capture $A1 }
-  "screen-shot" {
-    $reply = [ShellWindow]::ScreenCapture((Shell-Window), $A1)
-    if ($reply -eq "saved $A1") { Confirm-Capture $A1 } else { $reply }
-  }
-  "windows" { [ShellWindow]::List((Shell-Window)) }
-  "click" { [ShellWindow]::Click((Shell-Window), [int]$A1, [int]$A2); "clicked" }
-  "rclick" { [ShellWindow]::RightClick((Shell-Window), [int]$A1, [int]$A2); "right-clicked" }
-  "drag" {
-    $from = $A1.Split(","); $to = $A2.Split(",")
-    [ShellWindow]::Drag((Shell-Window), [int]$from[0], [int]$from[1], [int]$to[0], [int]$to[1]); "dragged"
-  }
-  "move" { [ShellWindow]::Move((Shell-Window), [int]$A1, [int]$A2); "moved" }
-  "pointer" { [ShellWindow]::Pointer((Shell-Window), [int]$A1, [int]$A2) }
-  "tree" { if ($A1) { [ShellWindow]::Tree([IntPtr][long]$A1) } else { [ShellWindow]::Tree((Shell-Window)) } }
-  "focused" { [ShellWindow]::FocusedWindows((Shell-Window)) }
-  "text" { [ShellWindow]::Text((Shell-Window), $A1); "typed" }
-  "key" { [ShellWindow]::Key((Shell-Window), [int]$A1, [string]$A2); "pressed" }
-  "real-input" { [ShellWindow]::RealInput((Shell-Window), [int]$A1, [int]$A2, [int]$A3, [string]$A4, (Join-Path (Split-Path $PSCommandPath) "front-state.txt")) }
-  "real-click" { [ShellWindow]::RealClick((Shell-Window), [int]$A1, [int]$A2, [string]$A3) }
-  # The close button of the title bar of one of the shell's windows, by its title (Settings).
-  "real-close-titled" {
-    $window = [ShellWindow]::Titled([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1)
-    if ($window -ne [IntPtr]::Zero) { [ShellWindow]::RealCloseTitled((Shell-Window), $window) } else { "none" }
-  }
-  "adopt" { [ShellWindow]::Adopt([int]$A1) }
-  "real-drag" {
-    $from = $A1.Split(","); $to = $A2.Split(",")
-    [ShellWindow]::RealDrag((Shell-Window), [int]$from[0], [int]$from[1], [int]$to[0], [int]$to[1])
-  }
-  "real-move" { [ShellWindow]::RealMove((Shell-Window), [int]$A1, [int]$A2) }
-  "front-restore" { [ShellWindow]::FrontRestore((Shell-Window), (Join-Path (Split-Path $PSCommandPath) "front-state.txt")) }
-  "wheel" { [ShellWindow]::Wheel((Shell-Window), [int]$A1, [int]$A2, [int]$A3); "scrolled" }
-  # The delta comes as =<delta>: a bare negative number would read as a parameter's name.
-  "wheel-delta" { [ShellWindow]::WheelDelta((Shell-Window), [int]$A1, [int]$A2, [int]$A3.TrimStart("="), $A4 -eq "sideways"); "scrolled" }
-  "drag-in" { [ShellWindow]::DragIn((Shell-Window), [int]$A1, [int]$A2, $A3, $A4) }
-  "ime-compose" { [ShellWindow]::ImeCompose((Shell-Window), [int]$A1, [int]$A2, $A3, (Join-Path (Split-Path $PSCommandPath) "ime-state.txt")) }
-  "ime-commit" { [ShellWindow]::ImeCommit((Shell-Window), [int]$A1, (Join-Path (Split-Path $PSCommandPath) "ime-state.txt")) }
-  "ime-inject" { [ShellWindow]::ImeInject((Shell-Window), [int]$A1, [int]$A2, $A3, $A4) }
-  "emoji" {
-    $reply = [ShellWindow]::Emoji((Shell-Window), [int]$A1, [int]$A2, $A3)
-    if ($reply -eq "inserted") { Confirm-Capture $A3 } else { $reply }
-  }
-  "ime-restore" { [ShellWindow]::ImeRestore((Shell-Window), (Join-Path (Split-Path $PSCommandPath) "ime-state.txt")) }
-  "close" { [ShellWindow]::Close((Shell-Window)); "closing" }
-  # A system dialog of the shell's processes by its title (the print dialog): whether it shows, its picture, closing it.
-  "titled" {
-    $window = [ShellWindow]::Titled([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1)
-    if ($window -ne [IntPtr]::Zero) { "shown $window" } else { "none" }
-  }
-  "titled-shot" {
-    $window = [ShellWindow]::Titled([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1)
-    if ($window -ne [IntPtr]::Zero) { [ShellWindow]::ScreenOf($window, $A2); Confirm-Capture $A2 } else { "none" }
-  }
-  "titled-capture" {
-    $window = [ShellWindow]::Titled([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1)
-    if ($window -ne [IntPtr]::Zero) { [ShellWindow]::Capture($window, $A2); Confirm-Capture $A2 } else { "none" }
-  }
-  "titled-close" {
-    $window = [ShellWindow]::Titled([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1)
-    if ($window -ne [IntPtr]::Zero) { [ShellWindow]::Close($window); "closing" } else { "none" }
-  }
-  # The system's file dialog of the shell's processes: whether it shows, and choosing a file in it.
-  "file-dialog" {
-    $window = [ShellWindow]::Dialog([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }))
-    if ($window -ne [IntPtr]::Zero) { "shown $window" } else { "none" }
-  }
-  "file-dialog-choose" {
-    $window = [ShellWindow]::Dialog([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }))
-    if ($window -ne [IntPtr]::Zero -and [ShellWindow]::ChooseFile($window, $A1)) { "chosen" } else { "none" }
-  }
-  "forget-credentials" { [ShellWindow]::Forget($A1) }
-  "desktop-windows" { [ShellWindow]::Desktop() }
-  # The toasts an app id has in the notification center, one per line: their texts, separated by " | ".
-  "toasts" {
-    [Console]::OutputEncoding = [Text.Encoding]::UTF8
-    $null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
-    foreach ($toast in [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory($A1)) {
-      ($toast.Content.GetElementsByTagName("text") | ForEach-Object { $_.InnerText }) -join " | "
+    "settle" {
+      $settled = [ShellWindow]::Settle((Shell-Window), [int]$A1, [int]$A2, $A3)
+      if ($A3) { Confirm-Capture $A3 } elseif ($settled) { "still" } else { "moving" }
     }
-  }
-  # One of the shell's windows by its handle (`all-windows` lists them), as PrintWindow draws it.
-  "capture" {
-    $ids = [uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id })
-    if ([ShellWindow]::All($ids) -notmatch "(?m)^$([long]$A1)\t") { throw "not a window of the shell" }
-    [ShellWindow]::Capture([IntPtr][long]$A1, $A2); Confirm-Capture $A2
-  }
-  "window-info" { if ($A1) { [ShellWindow]::Info([IntPtr][long]$A1) } else { [ShellWindow]::Info((Shell-Window)) } }
-  "pip-shot" {
-    if ($A2) { $env:OPENARC_DATA_DIR = $A2 }
-    [ShellWindow]::PipShot([uint32[]](@(Owned-Processes) | ForEach-Object { $_.Id }), $A1)
-  }
-  "all-windows" { [ShellWindow]::All([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id })) }
-  "processes" {
-    $ids = @(Shell-Processes | ForEach-Object { $_.Id })
-    Get-CimInstance Win32_Process | Where-Object { $ids -contains $_.ProcessId } |
-      ForEach-Object { "{0}`t{1}`t{2}" -f $_.ProcessId, $_.Name, $_.CommandLine }
-  }
-  "stop" {
-    $remaining = @(Owned-Processes)
-    $remaining | Stop-Process -Force
-    if ((Test-Path -LiteralPath $receipt) -and @(Get-Content -LiteralPath $receipt)[2] -eq (Shell-Data)) {
-      schtasks.exe /Delete /TN OpenArcGPUIShellCheck /F 2>$null | Out-Null
-      Remove-Item -LiteralPath $receipt
+    "windows" { [ShellWindow]::List((Shell-Window)) }
+    "click" { [ShellWindow]::Click((Shell-Window), [int]$A1, [int]$A2); "clicked" }
+    "rclick" { [ShellWindow]::RightClick((Shell-Window), [int]$A1, [int]$A2); "right-clicked" }
+    "drag" {
+      $from = $A1.Split(","); $to = $A2.Split(",")
+      [ShellWindow]::Drag((Shell-Window), [int]$from[0], [int]$from[1], [int]$to[0], [int]$to[1]); "dragged"
     }
-    if ($remaining.Count) { "forced=$($remaining.Count)" } else { "stopped" }
+    "move" { [ShellWindow]::Move((Shell-Window), [int]$A1, [int]$A2); "moved" }
+    "pointer" { [ShellWindow]::Pointer((Shell-Window), [int]$A1, [int]$A2) }
+    "tree" { if ($A1) { [ShellWindow]::Tree([IntPtr][long]$A1) } else { [ShellWindow]::Tree((Shell-Window)) } }
+    "focused" { [ShellWindow]::FocusedWindows((Shell-Window)) }
+    "text" { [ShellWindow]::Text((Shell-Window), $A1); "typed" }
+    "key" { [ShellWindow]::Key((Shell-Window), [int]$A1, [string]$A2); "pressed" }
+    "real-input" { [ShellWindow]::RealInput((Shell-Window), [int]$A1, [int]$A2, [int]$A3, [string]$A4, (Join-Path (Split-Path $PSCommandPath) "front-state.txt")) }
+    "real-click" { [ShellWindow]::RealClick((Shell-Window), [int]$A1, [int]$A2, [string]$A3) }
+    # The close button of the title bar of one of the shell's windows, by its title (Settings).
+    "real-close-titled" {
+      $window = [ShellWindow]::Titled([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1)
+      if ($window -ne [IntPtr]::Zero) { [ShellWindow]::RealCloseTitled((Shell-Window), $window) } else { "none" }
+    }
+    "adopt" { [ShellWindow]::Adopt([int]$A1) }
+    "real-drag" {
+      $from = $A1.Split(","); $to = $A2.Split(",")
+      [ShellWindow]::RealDrag((Shell-Window), [int]$from[0], [int]$from[1], [int]$to[0], [int]$to[1])
+    }
+    "real-move" { [ShellWindow]::RealMove((Shell-Window), [int]$A1, [int]$A2) }
+    "front-restore" { [ShellWindow]::FrontRestore((Shell-Window), (Join-Path (Split-Path $PSCommandPath) "front-state.txt")) }
+    "wheel" { [ShellWindow]::Wheel((Shell-Window), [int]$A1, [int]$A2, [int]$A3); "scrolled" }
+    # The delta comes as =<delta>: a bare negative number would read as a parameter's name.
+    "wheel-delta" { [ShellWindow]::WheelDelta((Shell-Window), [int]$A1, [int]$A2, [int]$A3.TrimStart("="), $A4 -eq "sideways"); "scrolled" }
+    "drag-in" { [ShellWindow]::DragIn((Shell-Window), [int]$A1, [int]$A2, $A3, $A4) }
+    "ime-compose" { [ShellWindow]::ImeCompose((Shell-Window), [int]$A1, [int]$A2, $A3, (Join-Path (Split-Path $PSCommandPath) "ime-state.txt")) }
+    "ime-commit" { [ShellWindow]::ImeCommit((Shell-Window), [int]$A1, (Join-Path (Split-Path $PSCommandPath) "ime-state.txt")) }
+    "ime-inject" { [ShellWindow]::ImeInject((Shell-Window), [int]$A1, [int]$A2, $A3, $A4) }
+    "emoji" {
+      $reply = [ShellWindow]::Emoji((Shell-Window), [int]$A1, [int]$A2, $A3)
+      if ($reply -eq "inserted") { Confirm-Capture $A3 } else { $reply }
+    }
+    "ime-restore" { [ShellWindow]::ImeRestore((Shell-Window), (Join-Path (Split-Path $PSCommandPath) "ime-state.txt")) }
+    "close" { [ShellWindow]::Close((Shell-Window)); "closing" }
+    # A system dialog of the shell's processes by its title (the print dialog): whether it shows, its picture, closing it.
+    "titled" {
+      $window = [ShellWindow]::Titled([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1)
+      if ($window -ne [IntPtr]::Zero) { "shown $window" } else { "none" }
+    }
+    "titled-shot" {
+      $window = [ShellWindow]::Titled([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1)
+      if ($window -ne [IntPtr]::Zero) { [ShellWindow]::ScreenOf($window, $A2); Confirm-Capture $A2 } else { "none" }
+    }
+    "titled-capture" {
+      $window = [ShellWindow]::Titled([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1)
+      if ($window -ne [IntPtr]::Zero) { [ShellWindow]::Capture($window, $A2); Confirm-Capture $A2 } else { "none" }
+    }
+    "titled-close" {
+      $window = [ShellWindow]::Titled([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1)
+      if ($window -ne [IntPtr]::Zero) { [ShellWindow]::Close($window); "closing" } else { "none" }
+    }
+    # The system's file dialog of the shell's processes: whether it shows, and choosing a file in it.
+    "file-dialog" {
+      $window = [ShellWindow]::Dialog([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }))
+      if ($window -ne [IntPtr]::Zero) { "shown $window" } else { "none" }
+    }
+    "file-dialog-choose" {
+      $window = [ShellWindow]::Dialog([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }))
+      if ($window -ne [IntPtr]::Zero -and [ShellWindow]::ChooseFile($window, $A1)) { "chosen" } else { "none" }
+    }
+    "forget-credentials" { [ShellWindow]::Forget($A1) }
+    "desktop-windows" { [ShellWindow]::Desktop() }
+    # The toasts an app id has in the notification center, one per line: their texts, separated by " | ".
+    "toasts" {
+      [Console]::OutputEncoding = [Text.Encoding]::UTF8
+      $null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+      foreach ($toast in [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory($A1)) {
+        ($toast.Content.GetElementsByTagName("text") | ForEach-Object { $_.InnerText }) -join " | "
+      }
+    }
+    # One of the shell's windows by its handle (`all-windows` lists them), as PrintWindow draws it.
+    "capture" {
+      $ids = [uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id })
+      if ([ShellWindow]::All($ids) -notmatch "(?m)^$([long]$A1)\t") { throw "not a window of the shell" }
+      [ShellWindow]::Capture([IntPtr][long]$A1, $A2); Confirm-Capture $A2
+    }
+    "window-info" { if ($A1) { [ShellWindow]::Info([IntPtr][long]$A1) } else { [ShellWindow]::Info((Shell-Window)) } }
+    "pip-shot" {
+      if ($A2) { $env:OPENARC_DATA_DIR = $A2 }
+      [ShellWindow]::PipShot([uint32[]](@(Owned-Processes) | ForEach-Object { $_.Id }), $A1)
+    }
+    "all-windows" { [ShellWindow]::All([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id })) }
+    "processes" {
+      $ids = @(Shell-Processes | ForEach-Object { $_.Id })
+      Get-CimInstance Win32_Process | Where-Object { $ids -contains $_.ProcessId } |
+        ForEach-Object { "{0}`t{1}`t{2}" -f $_.ProcessId, $_.Name, $_.CommandLine }
+    }
+    "helper" {
+      cmd.exe /c "schtasks /End /TN $helperTask >nul 2>&1"
+      Remove-Item -LiteralPath $helperPort -ErrorAction SilentlyContinue
+      # Its actions need no apartment of their own (-MTA): a thread that owns windows and waits for the next one would
+      # hold up every app that sends a message to all windows.
+      $command = 'conhost.exe --headless powershell -NoProfile -MTA -ExecutionPolicy Bypass -File "' + $PSCommandPath +
+        '" serve ' + $A1 + ' "' + (Shell-Data) + '"'
+      if ($command.Length -gt 250) { throw "the helper's command is too long for a task" }
+      schtasks.exe /Create /TN $helperTask /TR $command /SC ONCE /ST 23:59 /IT /RL LIMITED /F /RU $env:USERNAME | Out-Null
+      schtasks.exe /Run /TN $helperTask | Out-Null
+      for ($i = 0; $i -lt 200; $i++) {
+        $port = "$(Get-Content -LiteralPath $helperPort -ErrorAction SilentlyContinue)"
+        if ($port -match '^[0-9]+$') { break }
+        Start-Sleep -Milliseconds 100
+      }
+      "port $port"
+    }
+    "stop" {
+      if ($A1 -eq "helper") {
+        cmd.exe /c "schtasks /End /TN $helperTask >nul 2>&1 & schtasks /Delete /TN $helperTask /F >nul 2>&1"
+        Remove-Item -LiteralPath $helperPort -ErrorAction SilentlyContinue
+      }
+      $remaining = @(Owned-Processes)
+      $remaining | Stop-Process -Force
+      if ((Test-Path -LiteralPath $receipt) -and @(Get-Content -LiteralPath $receipt)[2] -eq (Shell-Data)) {
+        schtasks.exe /Delete /TN OpenArcGPUIShellCheck /F 2>$null | Out-Null
+        Remove-Item -LiteralPath $receipt
+      }
+      if ($remaining.Count) { "forced=$($remaining.Count)" } else { "stopped" }
+    }
+    default { throw "unknown action $Action" }
   }
-  default { throw "unknown action $Action" }
+  if ($away -ge 120 -and $Action -ne "adopt" -and $Action -notin $looks) { [ShellWindow]::Sent($away) }
 }
 
-if ($away -ge 120 -and $Action -ne "adopt") { [ShellWindow]::Sent($away) }
+function Get-Answer([string]$Line) {
+  try {
+    $request = $Line | ConvertFrom-Json
+    $arguments = @($request.arguments)
+    if ($request.action -eq "close") { [void](Owned-Processes) }
+    $output = Invoke-Action $request.action $arguments[0] $arguments[1] $arguments[2] $arguments[3]
+    $answer = @{ output = (@($output) | ForEach-Object { "$_" }) -join "`n"; failed = $false }
+  } catch {
+    $answer = @{ output = "$($_.Exception.Message)"; failed = $true }
+  }
+  return ConvertTo-Json $answer -Compress
+}
+
+function Start-Serving([string]$Token) {
+  # Only this machine can connect, and only what knows the token is answered.
+  $listener = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 0)
+  $listener.Start()
+  $client = $null
+  try {
+    Set-Content -LiteralPath $helperPort -Value $listener.LocalEndpoint.Port
+    $utf8 = New-Object Text.UTF8Encoding($false)
+    $deadline = [DateTime]::UtcNow.AddSeconds(60)
+    while ($true) {
+      while (-not $listener.Pending()) {
+        if ([DateTime]::UtcNow -gt $deadline) { return }
+        Start-Sleep -Milliseconds 50
+      }
+      $client = $listener.AcceptTcpClient()
+      $client.NoDelay = $true
+      $client.ReceiveTimeout = 5000
+      $reader = New-Object IO.StreamReader($client.GetStream(), $utf8)
+      try { $known = $reader.ReadLine() -ceq $Token } catch { $known = $false }
+      if ($known) { break }
+      $client.Close()
+    }
+    $listener.Stop()
+    $client.ReceiveTimeout = 0
+    $writer = New-Object IO.StreamWriter($client.GetStream(), $utf8)
+    $writer.AutoFlush = $true
+    $writer.WriteLine((ConvertTo-Json @{ output = "ready"; failed = $false } -Compress))
+    while ($null -ne ($line = $reader.ReadLine())) { $writer.WriteLine((Get-Answer $line)) }
+  } finally {
+    $listener.Stop()
+    if ($client) { $client.Close() }
+  }
+}
+
+if ($Action -eq "serve") {
+  $env:OPENARC_DATA_DIR = $A2
+  Start-Serving $A1
+} else {
+  Invoke-Action $Action $A1 $A2 $A3 $A4
+}

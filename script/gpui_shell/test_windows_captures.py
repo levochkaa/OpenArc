@@ -77,7 +77,7 @@ class WindowsCaptureTests(unittest.TestCase):
         driver = self.driver
         driver.start = lambda: None
         driver.state = lambda: {}
-        with patch.object(driver, "stop", return_value=[]) as stop, patch.object(checks.time, "sleep"), \
+        with patch.object(driver, "stop", return_value=[]) as stop, patch.object(checks, "LIMIT", 0.1), \
                 patch.object(win, "windows", side_effect=["none", self.receipt]), \
                 patch.object(subprocess, "run", self.transfer), self.assertRaises(SystemExit) as exit_code:
             checks.run(driver, set(), lambda _: [("first", lambda: None, {}), ("test", lambda: None, {})])
@@ -94,7 +94,7 @@ class WindowsCaptureTests(unittest.TestCase):
         def dialog(_):
             driver.window_shot("Settings", "missing")
             return []
-        with patch.object(driver, "stop", return_value=[]), patch.object(checks.time, "sleep"), \
+        with patch.object(driver, "stop", return_value=[]), patch.object(checks, "LIMIT", 0.1), \
                 patch.object(win, "windows", side_effect=lambda action, *_: self.receipt if action == "shot" else "none"), \
                 patch.object(subprocess, "run", self.transfer), self.assertRaises(SystemExit):
             checks.run(driver, set(), lambda _: [("test", lambda: None, dialog)])

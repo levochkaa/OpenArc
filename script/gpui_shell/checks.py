@@ -20,12 +20,16 @@ import select
 import shlex
 import shutil
 import sqlite3
+import statistics
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Callable
+from typing import Callable, NamedTuple
+
+import desktop_scenes
+import scenes
 
 HERE = Path(__file__).resolve().parent
 WORK = Path.home() / "Library" / "Caches" / "OpenArcParity"
@@ -40,6 +44,47 @@ SIDE_PANEL_ID = "gkpffalogfklkkcclmgigohilpahcaec"
 USERNAME = "parity-user"
 # A second sign-in for the same site.
 OTHER_USERNAME = "parity-other"
+
+
+class Connection:
+    """A helper that stays for the run and answers JSON lines (`host_shell.py`, `windows_check.ps1 serve`)."""
+
+    def __init__(self, command: list[str]) -> None:
+        self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                                        encoding="utf-8", errors="replace")
+
+    def ask(self, request: dict, timeout: float) -> dict:
+        self.send(json.dumps(request))
+        return self.answer(timeout)
+
+    def send(self, line: str) -> None:
+        try:
+            print(line, file=self.process.stdin, flush=True)
+        except (BrokenPipeError, ValueError) as error:
+            raise RuntimeError("the host's helper is gone") from error
+
+    def answer(self, timeout: float) -> dict:
+        line = ""
+        if select.select([self.process.stdout], [], [], timeout)[0]:
+            line = self.process.stdout.readline()
+        if not line:
+            # A late answer must not pass for the next request's.
+            self.close()
+            raise RuntimeError("the host's helper did not answer")
+        answer = json.loads(line)
+        if "error" in answer:
+            raise RuntimeError(f"the host's helper: {answer['error']}")
+        return answer
+
+    def close(self) -> None:
+        with suppress(OSError):
+            self.process.stdin.close()
+        try:
+            self.process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait()
+        self.process.stdout.close()
 
 
 class Driver:
@@ -98,8 +143,18 @@ class Driver:
                 process.wait()
             process.stdout.close()
 
+    def rest(self, most: float) -> None:
+        """Waits for what was just done to come to rest on the screen, `most` seconds at the longest: for what a step
+        does next, where nothing the window reports tells that it can."""
+        time.sleep(most)
+
     def shot(self, name: str) -> None:
+        """Takes the step's picture. It may reach the report later: `collect` waits for it."""
         raise NotImplementedError
+
+    def collect(self) -> dict[str, str]:
+        """Brings the pictures still on the host into the report; what is wrong with those that did not come."""
+        return {}
 
     def screen_picture(self, name: str) -> Path | None:
         """A picture of the window as the screen shows it, with what shows through its clear parts, kept in the
@@ -337,12 +392,16 @@ class Driver:
         print(f"[{self.name}] {message}", flush=True)
 
 
+# How long apart two looks at a condition are.
+POLL = 0.05
+
+
 def wait(condition: Callable[[], bool], seconds: float) -> bool:
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         if condition():
             return True
-        time.sleep(0.5)
+        time.sleep(POLL)
     return False
 
 
@@ -402,17 +461,22 @@ def scenario(driver: Driver) -> list[Step]:
         def run():
             driver.take_keyboard()
             driver.command("action openarc::OpenLocation")
-            time.sleep(1.0)
+            wait(lambda: driver.state().get("command_bar") is True, 5)
+            driver.rest(1.0)
             driver.key("ctrl+a")
             driver.type_text(address)
             driver.key("Return")
+            # The page that shows answers the step's condition only once it is the one asked for.
+            place = address.split("://")[-1].rstrip("/")
+            wait(lambda: place in (driver.state().get("url") or ""), 3)
         return run
 
     def find(text: str):
         def run():
             driver.take_keyboard()
             driver.command("action openarc::FindInPage")
-            time.sleep(1.0)
+            wait(lambda: driver.state().get("find_bar") is True, 5)
+            driver.rest(1.0)
             driver.type_text(text)
         return run
 
@@ -430,7 +494,7 @@ def scenario(driver: Driver) -> list[Step]:
     def open_location_from_field():
         driver.command("action openarc::OpenLocation")
         # Past the moment the rename ends, when the page could take the keyboard and close the bar.
-        time.sleep(1.0)
+        driver.rest(1.0)
 
     site = driver.site
     return [
@@ -504,14 +568,14 @@ def scenario(driver: Driver) -> list[Step]:
         *easel_steps(driver),
         *(ladybird_steps(driver, open_location, find) if getattr(driver, "ladybird", False) else []),
         # Settings ▸ Max before the sign-in: the note and Sign in with OpenAI in place of the switches' warning.
-        ("max-settings-signed-out", lambda: (driver.command("settings max"), time.sleep(2)),
+        ("max-settings-signed-out", lambda: (driver.command("settings max"), driver.rest(2)),
          dict(max=lambda value: (value or {}).get("available") is False)),
-        ("max-settings-closed", lambda: (driver.command("settings-close"), time.sleep(1)), dict(sidebar=True)),
+        ("max-settings-closed", lambda: (driver.command("settings-close"), driver.rest(1)), dict(sidebar=True)),
         # Every Settings pane, captured for its symbols and pictures; Accounts shows only with the hosted service.
-        *[(f"settings-{pane}", lambda pane=pane: (driver.command(f"settings {pane}"), time.sleep(2)), lambda state: [])
+        *[(f"settings-{pane}", lambda pane=pane: (driver.command(f"settings {pane}"), driver.rest(2)), lambda state: [])
           for pane in ["accounts", "general", "profiles", "passwords", "max", "links", "shortcuts", "icon",
                        "advanced"]],
-        ("settings-panes-closed", lambda: (driver.command("settings-close"), time.sleep(1)), dict(sidebar=True)),
+        ("settings-panes-closed", lambda: (driver.command("settings-close"), driver.rest(1)), dict(sidebar=True)),
         *chat_steps(driver),
         *max_steps(driver),
         *sheet_steps(driver, open_location),
@@ -592,8 +656,9 @@ def gesture_steps(driver: Driver) -> list[Step]:
         def still() -> bool:
             state = driver.state()
             return not (state.get("gesture_playing") or state.get("library_moving") or state.get("pager_moving"))
-        time.sleep(0.3)
+        time.sleep(0.1)
         wait(still, seconds)
+        # The app's own time for it.
         time.sleep(0.7)
         return driver.state()
 
@@ -713,7 +778,7 @@ def gesture_steps(driver: Driver) -> list[Step]:
         if driver.command("select-space Work") != "ok":
             driver.command("new-space Work")
         driver.command("select-space #0")
-        time.sleep(1.2)
+        driver.rest(1.2)
         # The swipe opens the section used last: Downloads, a list as wide as the Library is.
         show_library("downloads")
         show_library("close")
@@ -721,14 +786,14 @@ def gesture_steps(driver: Driver) -> list[Step]:
     def more_spaces():
         for title in ("Gesture One", "Gesture Two"):
             driver.command(f"new-space {title}")
-            time.sleep(0.8)
+            driver.rest(0.8)
         driver.command("select-space #0")
-        time.sleep(1.2)
+        driver.rest(1.2)
 
     def fewer_spaces():
         for title in ("Gesture One", "Gesture Two"):
             driver.command(f"delete-space {title}")
-            time.sleep(0.8)
+            driver.rest(0.8)
         show_library("downloads")
         show_library("close")
 
@@ -826,11 +891,11 @@ def unsaved_close_steps(driver: Driver) -> list[Step]:
     session's saves fail. Close Without Saving ends the app, so the scenario does not press it."""
     def refuse():
         driver.command("save-failure on")
-        time.sleep(0.5)
+        driver.rest(0.5)
 
     def allow():
         driver.command("save-failure off")
-        time.sleep(0.5)
+        driver.rest(0.5)
 
     def asked() -> bool:
         return wait(lambda: driver.state().get("dialog") == UNSAVED_QUESTION, 5)
@@ -849,8 +914,8 @@ def unsaved_close_steps(driver: Driver) -> list[Step]:
     def answer(label: str):
         def run():
             driver.command(f"dialog-press {label}")
-            # Retry saves again and, while that fails, asks again.
-            time.sleep(1.5)
+            # Retry saves again and, while that fails, asks again: with the question that was up before.
+            time.sleep(1.5) if label == "Retry" else driver.rest(1.5)
         return run
 
     return [
@@ -923,13 +988,14 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
 
     def place(command: str) -> tuple[float, float, float, float, float]:
         # The control answers before the window draws what the step before changed.
-        for _ in range(20):
+        deadline = time.monotonic() + 6
+        while time.monotonic() < deadline:
             answer = driver.command(command)
             try:
                 x, y, width, height, scale = (float(part) for part in answer.split())
                 return x, y, width, height, scale
             except ValueError:
-                time.sleep(0.3)
+                time.sleep(POLL)
         raise RuntimeError(f"{command}: {answer}")
 
     def middle(command: str) -> tuple[float, float, float]:
@@ -943,27 +1009,27 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
             if driver.state().get("chat_shown"):
                 driver.command("action openarc::ToggleChat")
             driver.person_move_page(0.6, 0.5)
-            time.sleep(1)
+            driver.rest(1)
         return run
 
     def rest_on_chat_edge():
         # From the page onto the window's edge on the chat's side, where the pointer rests.
         driver.person_move_page(0.6, 0.5)
         driver.person_move(*middle("anchor browser.chat-panel.reveal"))
-        time.sleep(1.5)
+        driver.rest(1.5)
 
     def press_chat_toggle():
         # Its upper part, which lies over the toolbar's own Show Chat button.
         x, y, width, height, scale = anchor("browser.chat-panel.toggle")
         driver.person_click(x + width / 2, y + height * 0.25, scale)
-        time.sleep(1)
+        driver.rest(1)
 
     def press_chat_body():
         # The middle of the panel, away from its buttons and its edge.
         x, y, width, height, scale = anchor("browser.chat-panel.resize")
         toggle = anchor("browser.chat-panel.toggle")
         driver.person_click((x + toggle[0]) / 2, y + height / 2, scale)
-        time.sleep(1)
+        driver.rest(1)
 
     def drag_chat_edge(dx: float):
         def run():
@@ -971,7 +1037,7 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
             x, y, width, height, scale = anchor("browser.chat-panel.resize")
             start = (x + width / 2, y + height / 2)
             driver.person_drag(start, (start[0] + dx, start[1]), scale)
-            time.sleep(0.5)
+            driver.rest(0.5)
         return run
 
     def chat_wider(by: float):
@@ -1066,7 +1132,7 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
          dict(hovered=lambda identifier: str(identifier).startswith("browser.sidebar.close-tab."))),
         ("person-tab-close-button", lambda: driver.person_click(*middle("tab-close-anchor Loads")), tab_closed),
         # Settings closes by its title bar's button.
-        *([("person-settings-open", lambda: (driver.command("settings general"), time.sleep(2)),
+        *([("person-settings-open", lambda: (driver.command("settings general"), driver.rest(2)),
             lambda state: [] if driver.window_titled("General") else ["Settings did not open"]),
            ("person-settings-close-button", lambda: driver.person_close_window("General"), settings_closed)]
           if driver.closes_windows() else []),
@@ -1081,16 +1147,16 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
         # Its Show Chat button lies over the toolbar's: the pointer there is on the panel's alone, and a press
         # anywhere on it keeps the chat beside the page, where the same press hides it.
         ("person-chat-preview-toggle-hover",
-         lambda: (driver.person_move(*center("browser.chat-panel.toggle")), time.sleep(1)),
+         lambda: (driver.person_move(*center("browser.chat-panel.toggle")), driver.rest(1)),
          dict(chat_presentation="preview", hovered=None)),
         ("person-chat-preview-toggle-pins", press_chat_toggle, dict(chat_presentation="pinned")),
         # The pointer rests on the button, whose tooltip shows; hidden by its shortcut's command, the panel takes
         # the tooltip with it, though the pointer never moved (the button's hover ends with its last frame).
-        ("person-chat-toggle-tooltip", lambda: time.sleep(1.5), dict(chat_presentation="pinned", tooltips=1)),
+        ("person-chat-toggle-tooltip", lambda: None, dict(chat_presentation="pinned", tooltips=1)),
         ("person-chat-command-hides-tooltip",
-         lambda: (driver.command("action openarc::ToggleChat"), time.sleep(1.5)),
+         lambda: (driver.command("action openarc::ToggleChat"), driver.rest(1.5)),
          dict(chat_presentation="hidden", tooltips=0)),
-        ("person-chat-command-shows", lambda: (driver.command("action openarc::ToggleChat"), time.sleep(1.5)),
+        ("person-chat-command-shows", lambda: (driver.command("action openarc::ToggleChat"), driver.rest(1.5)),
          dict(chat_presentation="pinned")),
         ("person-chat-toggle-hides", press_chat_toggle, dict(chat_presentation="hidden")),
         # Its inner edge widens and narrows the preview, which stays.
@@ -1100,7 +1166,7 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
         ("person-chat-preview-edge-widens", drag_chat_edge(-80), chat_wider(80)),
         ("person-chat-preview-edge-narrows", drag_chat_edge(80), chat_wider(-80)),
         # It goes once the pointer has left it for the page, whose own window takes the pointer.
-        ("person-chat-preview-leaves", lambda: (driver.person_move_page(0.3, 0.5), time.sleep(1.5)),
+        ("person-chat-preview-leaves", lambda: (driver.person_move_page(0.3, 0.5), driver.rest(1.5)),
          dict(chat_presentation="hidden")),
         ("person-chat-preview-done", chat_button(False), dict(chat_presentation="hidden")),
     ]
@@ -1175,19 +1241,19 @@ def floating_panel_steps(driver: Driver, open_location) -> list[Step]:
     def float_out():
         if driver.state().get("sidebar"):
             driver.command("action openarc::ToggleSidebar")
-            time.sleep(1.5)
+            driver.rest(1.5)
         driver.command("action openarc::RevealCurrentTab")
         answer = driver.command("chat-preview")
         if answer != "ok":
             raise RuntimeError(answer)
         # Both come out on a spring.
-        time.sleep(1.5)
+        driver.rest(1.5)
 
     def put_back():
         driver.command("chat-preview off")
         if not driver.state().get("sidebar"):
             driver.command("action openarc::ToggleSidebar")
-        time.sleep(1.5)
+        driver.rest(1.5)
 
     def floating(name: str):
         def check(state: dict) -> list[str]:
@@ -1334,7 +1400,7 @@ def password_settings_steps(driver: Driver) -> list[Step]:
         driver.command("dialog-press Save")
 
     return [
-        ("settings-passwords-listed", lambda: (driver.command("settings passwords"), time.sleep(2)),
+        ("settings-passwords-listed", lambda: (driver.command("settings passwords"), driver.rest(2)),
          listed("settings-passwords-listed", OTHER_USERNAME, USERNAME)),
         ("settings-password-copied", lambda: driver.command("password-row copy 1"), copied(f"{USERNAME}-secret")),
         ("settings-password-edit-asked", lambda: driver.command("password-row edit 0"),
@@ -1345,7 +1411,7 @@ def password_settings_steps(driver: Driver) -> list[Step]:
          editor_shown("settings-password-delete-editor")),
         ("settings-password-deleted", lambda: driver.command("dialog-press Delete"),
          listed("settings-password-deleted", USERNAME)),
-        ("settings-passwords-closed", lambda: (driver.command("settings-close"), time.sleep(1)), dict(dialog=None)),
+        ("settings-passwords-closed", lambda: (driver.command("settings-close"), driver.rest(1)), dict(dialog=None)),
     ]
 
 
@@ -1387,7 +1453,7 @@ def chat_steps(driver: Driver) -> list[Step]:
             if not wait(lambda: driver.state().get("chat_shown") is False, 5):
                 raise RuntimeError("chat panel did not close after sign-in")
         driver.command("action openarc::NewChat")
-        time.sleep(1.5)
+        driver.rest(1.5)
         driver.type_text(f"Please open http://{site}/blue.html")
         driver.key("Return")
         wait(lambda: any(item.startswith("assistant: Done") for item in chat(driver.state()).get("items") or []), 90)
@@ -1395,14 +1461,14 @@ def chat_steps(driver: Driver) -> list[Step]:
     def say(text: str):
         driver.take_keyboard()
         driver.command("action openarc::ToggleChat")
-        time.sleep(1)
+        driver.rest(1)
         driver.command("action openarc::ToggleChat")
-        time.sleep(1.5)
+        driver.rest(1.5)
         driver.type_text(text)
         driver.key("Return")
         wait(lambda: not chat(driver.state()).get("running") and any(
             item.startswith("tool Done: Show") for item in chat(driver.state()).get("items") or []), 60)
-        time.sleep(3)
+        driver.rest(3)
 
     def shown_page(state: dict) -> list[str]:
         items = chat(state).get("items") or []
@@ -1415,9 +1481,9 @@ def chat_steps(driver: Driver) -> list[Step]:
         # The panel shown again gives its field the keyboard, wherever the answer's page left it.
         driver.take_keyboard()
         driver.command("action openarc::ToggleChat")
-        time.sleep(1)
+        driver.rest(1)
         driver.command("action openarc::ToggleChat")
-        time.sleep(1.5)
+        driver.rest(1.5)
         driver.type_text("Please run echo parity")
         driver.key("Return")
         wait(lambda: any(item.startswith("question:") for item in chat(driver.state()).get("items") or []), 60)
@@ -1481,11 +1547,12 @@ def max_steps(driver: Driver) -> list[Step]:
         for page in MAX_PAGES:
             driver.take_keyboard()
             driver.command("action openarc::NewTab")
-            time.sleep(1.0)
+            driver.rest(1.0)
             driver.type_text(f"http://{site}/max/{page}.html")
             driver.key("Return")
-            time.sleep(1.5)
-        time.sleep(2)
+            wait(lambda: f"/max/{page}.html" in (driver.state().get("url") or ""), 5)
+            driver.rest(1.5)
+        driver.rest(2)
         driver.command("action openarc::TidyTodayTabs")
         wait(lambda: len(max_state(driver.state()).get("groups") or []) >= 2, 30)
 
@@ -1500,7 +1567,7 @@ def max_steps(driver: Driver) -> list[Step]:
 
     def summarize():
         driver.command("press-tab A Week in Kyoto")
-        time.sleep(2)
+        driver.rest(2)
         driver.command("action openarc::SummarizePage")
         wait(lambda: str(max_state(driver.state()).get("summary") or "").startswith("Parity summary"), 30)
 
@@ -1512,7 +1579,7 @@ def max_steps(driver: Driver) -> list[Step]:
          dict(max=lambda value: str((value or {}).get("summary") or "").startswith("Parity summary: "),
               shown=lambda title: (title or "").startswith("A Week in Kyoto"))),
         # Settings ▸ Max signed in: it names the account the features run on.
-        ("max-settings-signed-in", lambda: (driver.command("settings max"), time.sleep(2)),
+        ("max-settings-signed-in", lambda: (driver.command("settings max"), driver.rest(2)),
          dict(max=lambda value: (value or {}).get("available") is True)),
         ("max-done", lambda: (driver.command("settings-close"), driver.command("action openarc::ToggleReader"),
                               driver.command("max-features ")),
@@ -1547,7 +1614,7 @@ def sheet_steps(driver: Driver, open_location: Callable[[str], Callable[[], None
 
     def typed():
         driver.type_text("the price drops below 60")
-        time.sleep(0.5)
+        driver.rest(0.5)
 
     def told(state: dict) -> list[str]:
         if title not in (state.get("notifications") or []):
@@ -1571,7 +1638,7 @@ def sheet_steps(driver: Driver, open_location: Callable[[str], Callable[[], None
         ("notify-me-existing", lambda: driver.command("action openarc::WatchPage"),
          sheet("notify-me-existing", "Notify Me")),
         ("notify-me-hourly", lambda: (driver.command("dialog-press Frequency"),
-                                      driver.command("dialog-press Every 6 Hours"), time.sleep(0.5)),
+                                      driver.command("dialog-press Every 6 Hours"), driver.rest(0.5)),
          sheet("notify-me-six-hours", "Notify Me")),
         ("notify-me-changed", lambda: driver.command("dialog-press Done"),
          watches(f"{page}\tthe price drops below 60\t1")),
@@ -1588,7 +1655,7 @@ def sheet_steps(driver: Driver, open_location: Callable[[str], Callable[[], None
          sheet("describe-boost-sheet", "Describe a Boost")),
         ("describe-boost-idea", lambda: driver.command("dialog-press Improve Focus"),
          sheet("describe-boost-idea", "Describe a Boost")),
-        ("describe-boost-example", lambda: (driver.command("dialog-press Make the site grayscale"), time.sleep(0.5)),
+        ("describe-boost-example", lambda: (driver.command("dialog-press Make the site grayscale"), driver.rest(0.5)),
          sheet("describe-boost-example", "Describe a Boost")),
         ("describe-boost-created", lambda: (driver.command("dialog-press Create"),
                                             wait(lambda: driver.state().get("dialog") is None, 30)), boosted),
@@ -1646,7 +1713,7 @@ def import_steps(driver: Driver) -> list[Step]:
             deadline = time.monotonic() + 20
             while result == "pending" and time.monotonic() < deadline:
                 result = driver.command("import-result")
-                time.sleep(0.5)
+                time.sleep(POLL)
             return [] if all(part in result for part in wanted) else [f"the import said {result!r}"]
         return check
 
@@ -1678,7 +1745,7 @@ def sealed_import_steps(driver: Driver, open_location) -> list[Step]:
         deadline = time.monotonic() + 30
         while result == "pending" and time.monotonic() < deadline:
             result = driver.command("import-result")
-            time.sleep(0.5)
+            time.sleep(POLL)
         return [] if all(part in result for part in wanted) else [f"the import said {result!r}"]
 
     def listed(state: dict) -> list[str]:
@@ -1694,15 +1761,15 @@ def sealed_import_steps(driver: Driver, open_location) -> list[Step]:
         if row not in rows:
             return [f"no imported row among {rows!r}"]
         driver.command(f"password-row copy {rows.index(row)}")
-        time.sleep(1)
+        driver.rest(1)
         have = driver.command("clipboard")
         return [] if have == "imported-secret-1" else [f"the clipboard holds {have!r}"]
 
     return [
         ("import-sealed", start, imported),
-        ("import-sealed-passwords", lambda: (driver.command("settings passwords"), time.sleep(2)), listed),
+        ("import-sealed-passwords", lambda: (driver.command("settings passwords"), driver.rest(2)), listed),
         ("import-sealed-password-copied", lambda: None, copied),
-        ("import-sealed-passwords-closed", lambda: (driver.command("settings-close"), time.sleep(1)), dict(dialog=None)),
+        ("import-sealed-passwords-closed", lambda: (driver.command("settings-close"), driver.rest(1)), dict(dialog=None)),
         ("import-sealed-cookie", open_location(f"{driver.site}/engine-cookie.html"), dict(shown="Cookie s3ss10n")),
     ]
 
@@ -1817,6 +1884,7 @@ def profile_steps(driver: Driver, open_location) -> list[Step]:
     def change_profile(directory: str):
         driver.command("pref-flag browser.settings.confirmsProfileMoves 0")
         driver.command(f"space-profile {directory}")
+        # Its pages load again there, one of them under the title it had.
         time.sleep(3)
 
     return [
@@ -1915,6 +1983,7 @@ def agent_steps(driver: Driver) -> list[Step]:
 
     def ask():
         driver.command(f"pref-flag {AGENT_ACCESS} 1")
+        # For the socket to open: a request that finds none asks the person nothing.
         time.sleep(1.5)
         asked["request"] = driver.agent_cli_start("tabs")
 
@@ -1945,7 +2014,7 @@ def agent_steps(driver: Driver) -> list[Step]:
         asked["acted"] = driver.agent_cli("type parity")
         # Read and pictured at once, before the pill fades.
         asked["pill"] = driver.state().get("agent")
-        time.sleep(0.4)
+        driver.rest(0.4)
         driver.shot("agent-pill")
 
     def opened(state: dict) -> list[str]:
@@ -2058,7 +2127,7 @@ def agent_steps(driver: Driver) -> list[Step]:
         ("agent-screenshot", screenshots, screenshots_written),
         ("agent-handoff", act(lambda: "handoff"), dict(agents_heading=False,
                                                        url=lambda url: "engine-input.html" in (url or ""))),
-        ("agent-off-again", lambda: (driver.command(f"pref-flag {AGENT_ACCESS} 0"), time.sleep(1)), unreachable),
+        ("agent-off-again", lambda: (driver.command(f"pref-flag {AGENT_ACCESS} 0"), driver.rest(1)), unreachable),
     ]
 
 
@@ -2103,7 +2172,7 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
             x, y, width, height, scale = (float(value) for value in answer.split())
             place = (x + width / 2, y + height / 2, scale)
             driver.person_move(*place)
-            time.sleep(0.5)
+            driver.rest(0.5)
             driver.person_click(*place)
 
     def popup_ran(state: dict) -> list[str]:
@@ -2142,7 +2211,7 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
     def cast_dialog_shown(state: dict) -> list[str]:
         if not wait(lambda: cast_title() is not None, 10):
             return ["no Cast dialog"]
-        time.sleep(2)
+        driver.rest(2)
         driver.system_dialog_shot(cast_title() or cast_titles[0], "cast-dialog-system")
         return []
 
@@ -2164,7 +2233,7 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         def run():
             for _ in range(downs):
                 driver.key("Down")
-                time.sleep(0.2)
+                driver.rest(0.2)
             driver.key("Return")
         return run
 
@@ -2220,10 +2289,13 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
     def open_tools_watched():
         seen_alone.clear()
         driver.command("action openarc::ShowDeveloperTools")
-        deadline = time.monotonic() + 2.5
+        deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
             seen_alone.extend(title for title in driver.tools_windows_shown() if title not in seen_alone)
-            time.sleep(0.1)
+            if driver.state().get("devtools_docked"):
+                # Half a second more, in case they come out of the window again.
+                deadline = min(deadline, time.monotonic() + 0.5)
+            time.sleep(POLL)
 
     def tools_never_alone(state: dict) -> list[str]:
         problems = expect(state, devtools_docked=1)
@@ -2241,7 +2313,7 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
                 return
             x, y, width, height, scale = (float(value) for value in answer.split())
             driver.click_point(x + width - right, y + down, scale)
-            time.sleep(1.5)
+            driver.rest(1.5)
 
     def handle_menu(state: dict) -> list[str]:
         menu = state.get("menu") or []
@@ -2290,12 +2362,12 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
          dict(permission=None, shown="Notifications denied")),
         # The site's own settings in the site control center: the answers Chrome remembered, then camera and
         # JavaScript set from the panel's menus, read back from the engine.
-        ("site-settings-listed", lambda: (driver.command("action openarc::OpenExtensions"), time.sleep(1)),
+        ("site-settings-listed", lambda: (driver.command("action openarc::OpenExtensions"), driver.rest(1)),
          site_settings("site-settings-listed", "windowmanagement allow", "notifications block")),
         ("site-settings-closed", lambda: driver.key("Escape"), dict(shown="Notifications denied")),
         ("site-settings-changed", lambda: (driver.command("site-setting camera allow"),
                                            driver.command("site-setting javascript block"),
-                                           driver.command("action openarc::OpenExtensions"), time.sleep(1)),
+                                           driver.command("action openarc::OpenExtensions"), driver.rest(1)),
          site_settings("site-settings-changed", "camera allow", "javascript block", "notifications block")),
         ("site-settings-reset", lambda: (driver.key("Escape"), driver.command("site-setting camera ask"),
                                          driver.command("site-setting javascript allow")),
@@ -2308,7 +2380,7 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         ("notify-asked", lambda: driver.click_page(0.6, 0.5),
          dict(permission=lambda text: "notifications" in (text or ""))),
         ("notify-shown", lambda: driver.command("permission allow"), notified),
-        ("notify-clicked", lambda: (driver.command("press-tab Green"), time.sleep(1),
+        ("notify-clicked", lambda: (driver.command("press-tab Green"), driver.rest(1),
                                     driver.command(f"notification-click {notice}")),
          dict(shown="Notification clicked")),
         ("password-page", open_location(f"{site}/engine-login.html"), dict(shown="Sign in")),
@@ -2410,7 +2482,7 @@ def standard_key_steps(driver: Driver, open_location) -> list[Step]:
     """Windows' and Linux's browser keys (`ui::standard_keys`), pressed in a page: the shell's own act once the page
     leaves them alone, a key the page takes stays its own, and the keys kept from pages go to the shell."""
     site = driver.site
-    in_page = lambda name: lambda: (driver.page_shortcut(0.6, 0.5, name), time.sleep(1.0))  # noqa: E731
+    in_page = lambda name: lambda: (driver.page_shortcut(0.6, 0.5, name), driver.rest(1.0))  # noqa: E731
 
     # History handles Escape itself, e.g. after the click in page_shortcut selects a row. Test the
     # browser's unhandled Escape on the fixture that only consumes Ctrl+P, including in a filtered run.
@@ -2566,12 +2638,12 @@ def input_method_steps(driver: Driver, open_location) -> list[Step]:
     def devtools(method: str, params: str):
         def run():
             driver.command(f"page-devtools {method} {params}")
-            time.sleep(1)
+            driver.rest(1)
         return run
 
     steps: list[Step] = [
         ("ime-page", open_location(f"{site}/engine-ime.html"), title_is("idle")),
-        ("ime-devtools-composing", lambda: (driver.click_page(0.45, 0.25), time.sleep(0.5),
+        ("ime-devtools-composing", lambda: (driver.click_page(0.45, 0.25), driver.rest(0.5),
                                             devtools("Input.imeSetComposition",
                                                      '{"text":"한","selectionStart":1,"selectionEnd":1}')()),
          title_is("composing", lambda text: text == "한")),
@@ -2628,7 +2700,7 @@ def capture_steps(driver: Driver, open_location) -> list[Step]:
             driver.drag_page((0.35, 0.2), (0.7, 0.45))
         else:
             driver.command("capture-outline 0.1 0.1 0.5 0.3")
-        time.sleep(2)
+        driver.rest(2)
 
     def picture(state: dict) -> list[str]:
         problems = expect(state, capture_card=True, capture_overlay=False)
@@ -2644,14 +2716,14 @@ def capture_steps(driver: Driver, open_location) -> list[Step]:
 
     return [
         ("capture-page", open_location(f"{site}/article.html"), dict(shown=lambda title: (title or "").startswith("A Long"))),
-        ("capture-overlay", lambda: (driver.command("action openarc::CaptureArea"), time.sleep(2.5)),
+        ("capture-overlay", lambda: (driver.command("action openarc::CaptureArea"), driver.rest(2.5)),
          dict(capture_overlay=True, capture_card=False)),
         ("capture-card", outline, picture),
         ("capture-library", lambda: driver.command("capture-card library"), dict(capture_card=True)),
-        ("capture-closed", lambda: (driver.key("Escape"), time.sleep(1)), dict(capture_card=False, capture_overlay=False)),
-        ("capture-cancel-overlay", lambda: (driver.command("action openarc::CaptureArea"), time.sleep(2)),
+        ("capture-closed", lambda: (driver.key("Escape"), driver.rest(1)), dict(capture_card=False, capture_overlay=False)),
+        ("capture-cancel-overlay", lambda: (driver.command("action openarc::CaptureArea"), driver.rest(2)),
          dict(capture_overlay=True)),
-        ("capture-cancelled", lambda: (driver.key("Escape"), time.sleep(1)), dict(capture_overlay=False, capture_card=False)),
+        ("capture-cancelled", lambda: (driver.key("Escape"), driver.rest(1)), dict(capture_overlay=False, capture_card=False)),
     ]
 
 
@@ -2744,15 +2816,15 @@ def pip_controls_steps(driver: Driver, open_location) -> list[Step]:
 
     return [
         ("pip-controls-page", open_location(f"{site}/video.html"), dict(shown=lambda title: bool(title))),
-        ("pip-controls-shown", lambda: (driver.click_page(0.6, 0.5), time.sleep(1.5),
-                                        driver.command("action openarc::TogglePictureInPicture"), time.sleep(3)),
+        ("pip-controls-shown", lambda: (driver.click_page(0.6, 0.5), driver.rest(1.5),
+                                        driver.command("action openarc::TogglePictureInPicture"), driver.rest(3)),
          remember_frame),
-        ("pip-controls-play", lambda: (driver.command("pip-press playPause"), time.sleep(1.5)),
+        ("pip-controls-play", lambda: driver.command("pip-press playPause"),
          lambda state: driver.pip_shot("pip-controls-play-window", controls("playing")(state))),
-        ("pip-controls-pause", lambda: (driver.command("pip-press playPause"), time.sleep(1.5)), controls("paused")),
-        ("pip-controls-seek", lambda: (driver.command("pip-press seekBy 10"), time.sleep(1)), controls("attached")),
-        ("pip-controls-moved", lambda: (driver.command("pip-move -5000 -5000"), time.sleep(1.5)), moved_inside),
-        ("pip-controls-back", lambda: (driver.command("pip-press backToTab"), time.sleep(2)),
+        ("pip-controls-pause", lambda: driver.command("pip-press playPause"), controls("paused")),
+        ("pip-controls-seek", lambda: driver.command("pip-press seekBy 10"), controls("attached")),
+        ("pip-controls-moved", lambda: driver.command("pip-move -5000 -5000"), moved_inside),
+        ("pip-controls-back", lambda: driver.command("pip-press backToTab"),
          lambda state: picture_in_picture("no")(state) + (
              [] if not state.get("pip_controls") else [f"controls left: {state.get('pip_controls')!r}"])),
     ]
@@ -2810,7 +2882,7 @@ def history_view_steps(driver: Driver, open_location, prefix: str) -> list[Step]
     def back():
         # From the page as a person presses it: Ladybird on Windows does not see Alt in a posted key.
         driver.page_shortcut(0.6, 0.5, "alt+Left")
-        time.sleep(1.0)
+        driver.rest(1.0)
         driver.release_front()
 
     history = dict(shown="History", command_bar=False, url=lambda url: (url or "").rstrip("/") == "openarc://history")
@@ -2871,7 +2943,7 @@ def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
         tabs_before_download = driver.state().get("tabs")
         driver.take_keyboard()
         driver.command("action openarc::NewTab")
-        time.sleep(1)
+        driver.rest(1)
         driver.type_text(f"http://127.0.0.1:{AUTH_PORT}/direct.txt")
         driver.key("Return")
 
@@ -2904,7 +2976,7 @@ def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
             return [
                 ("ladybird-file", lambda: driver.click_page(0.39, 0.826),
                  lambda state: [] if wait(driver.file_dialog, 10) else ["no file dialog shows"]),
-                ("ladybird-file-chosen", lambda: (driver.choose_file(driver.upload_file()), time.sleep(1)), chosen),
+                ("ladybird-file-chosen", lambda: (driver.choose_file(driver.upload_file()), driver.rest(1)), chosen),
             ]
         return [
             ("ladybird-file", lambda: driver.click_page(0.39, 0.826), dict(dialog=lambda title: "File" in (title or ""))),
@@ -3004,7 +3076,7 @@ def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
         # Developer Tools.
         ("ladybird-controls-page", open_location(f"{site}/engine-controls.html"), shown_on_ladybird("Controls")),
         ("ladybird-select", lambda: driver.click_page(0.6, 0.17), menu_items("Apple", "    Pear")),
-        ("ladybird-select-chosen", lambda: (driver.key("Down"), driver.key("Down"), time.sleep(0.3), driver.key("Return")),
+        ("ladybird-select-chosen", lambda: (driver.key("Down"), driver.key("Down"), driver.rest(0.3), driver.key("Return")),
          dict(menu=None, shown="Selected Pear")),
         ("ladybird-colour", lambda: driver.click_page(0.6, 0.5), dict(dialog=lambda title: "Colour" in (title or ""))),
         ("ladybird-colour-chosen", lambda: (driver.key("ctrl+a"), driver.type_text("#00ff00"), driver.key("Return")),
@@ -3044,7 +3116,7 @@ def shell_ui_steps(driver: Driver, open_location) -> list[Step]:
             menu.reverse()
         for _ in range(menu.index(title) + 1):
             driver.key("Up" if from_bottom else "Down")
-            time.sleep(0.2)
+            driver.rest(0.2)
         driver.key("Return")
 
     green_before = 0
@@ -3100,7 +3172,7 @@ def shell_ui_steps(driver: Driver, open_location) -> list[Step]:
 
     def control_tab_from_page():
         driver.click_page(0.6, 0.5)
-        time.sleep(0.5)
+        driver.rest(0.5)
         note_shown()
         driver.control_tab_held()
 
@@ -3172,7 +3244,7 @@ def shell_ui_steps(driver: Driver, open_location) -> list[Step]:
         ("app-dialog-library-closed", close_archive, archive_closed),
         # The pointer over a link: its address in the pill at the page's bottom corner, over the page.
         ("link-status-page", open_location(f"{site}/peek.html"), dict(shown="Peek")),
-        ("link-status", lambda: (driver.hover_page(0.6, 0.45), time.sleep(0.3), driver.hover_page(0.62, 0.5)),
+        ("link-status", lambda: (driver.hover_page(0.6, 0.45), driver.rest(0.3), driver.hover_page(0.62, 0.5)),
          dict(link_status=lambda text: (text or "").endswith("green.html"))),
         # A page that does nothing on a click, which takes the keyboard.
         ("switcher-page", open_location(f"{site}/article.html"), dict(shown=lambda title: title.startswith("A Long"))),
@@ -3196,17 +3268,22 @@ def webview_scenario(driver: Driver) -> list[Step]:
         def run():
             driver.take_keyboard()
             driver.command("action openarc::OpenLocation")
-            time.sleep(1.0)
+            wait(lambda: driver.state().get("command_bar") is True, 5)
+            driver.rest(1.0)
             driver.key("ctrl+a")
             driver.type_text(address)
             driver.key("Return")
+            # The page that shows answers the step's condition only once it is the one asked for.
+            place = address.split("://")[-1].rstrip("/")
+            wait(lambda: place in (driver.state().get("url") or ""), 3)
         return run
 
     def find(text: str):
         def run():
             driver.take_keyboard()
             driver.command("action openarc::FindInPage")
-            time.sleep(1.0)
+            wait(lambda: driver.state().get("find_bar") is True, 5)
+            driver.rest(1.0)
             driver.type_text(text)
         return run
 
@@ -3225,11 +3302,11 @@ def webview_scenario(driver: Driver) -> list[Step]:
     def make_boost():
         # A Boost for the site of the page shown, from its editor's code, then the page again.
         driver.command("edit-boost")
-        time.sleep(1.5)
+        driver.rest(1.5)
         driver.command("boost-css body { background: rgb(1, 2, 3) !important; }")
-        time.sleep(1.0)
+        driver.rest(1.0)
         driver.key("Escape")
-        time.sleep(0.5)
+        driver.rest(0.5)
         driver.command("action openarc::Reload")
 
     def page_devtools(method: str, params: str = "{}"):
@@ -3244,7 +3321,7 @@ def webview_scenario(driver: Driver) -> list[Step]:
                 answer = driver.command("page-devtools-answer")
                 if answer != "pending":
                     break
-                time.sleep(0.5)
+                driver.rest(0.5)
             return [] if all(part in answer for part in wanted) else [f"DevTools answered {answer!r}"]
         return check
 
@@ -3346,7 +3423,7 @@ def webview_scenario(driver: Driver) -> list[Step]:
          dict(shown="Media playing", mini_players=[])),
         # Picture in Picture of the page's video (the step's picture shows its window), and back.
         ("pip-video", open_location(f"{site}/video.html"), dict(shown=lambda title: bool(title))),
-        ("pip-in", lambda: (driver.click_page(0.6, 0.5), time.sleep(1.5),
+        ("pip-in", lambda: (driver.click_page(0.6, 0.5), driver.rest(1.5),
                             driver.command("action openarc::TogglePictureInPicture")), picture_in_picture("yes")),
         ("pip-out", lambda: driver.command("action openarc::TogglePictureInPicture"), picture_in_picture("no")),
         # Print shows the web view's dialog: GTK's print dialog on Linux, which leaves the shell running and closes
@@ -3381,53 +3458,171 @@ def webview_scenario(driver: Driver) -> list[Step]:
     ]
 
 
-def run(driver: Driver, names: set[str], steps: Callable[[Driver], list[Step]] | None = None) -> None:
-    """Plays the scenario's steps, or `steps`'s (the Mac plays the gestures alone, `mac_gestures.py`): all of them,
-    or those `names` names."""
-    switches = {"ladybird-switch", "ladybird-back", "switch-to-chromium", "switch-back"}
-    driver.switching_engines = driver.engine == "webkit" or bool(switches & names) or (steps is None and not names)
+# How long a step's action may take before the window's state shows it was handled. The state the step found counts as
+# its result only after this long: a step that expects nothing to change, or whose condition held before it.
+QUIET = 0.8
+# How long a step's condition gets to come true, and what is left of it for a step whose action failed.
+LIMIT = 10.0
+FAILED_LIMIT = 1.5
+
+
+def play(driver: Driver, name: str, action: Callable[[], object], wanted) -> dict:
+    """Plays one step: its action, then the window's state until it is what the step wants and stays so while the
+    picture is taken. The report's row, with the seconds each part took."""
+    started = time.monotonic()
+    before = driver.state()
+    failed = False
+    try:
+        action()
+    except RuntimeError as error:
+        failed = True
+        driver.log(f"{name}: {error}")
+    acted = time.monotonic()
+    deadline = acted + (FAILED_LIMIT if failed else LIMIT)
+    capturing = 0.
+
+    def check(state: dict) -> list[str]:
+        try:
+            return wanted(state) if callable(wanted) else expect(state, **wanted)
+        except RuntimeError as error:
+            return [f"check failed: {error}"]
+
+    def capture() -> list[str]:
+        nonlocal capturing
+        began = time.monotonic()
+        try:
+            driver.shot(name)
+            return []
+        except RuntimeError as error:
+            return [f"capture failed: {error}"]
+        finally:
+            capturing += time.monotonic() - began
+
+    while True:
+        state = driver.state()
+        late = time.monotonic() >= deadline
+        if state == before and not late and time.monotonic() - acted < QUIET:
+            time.sleep(POLL)
+            continue
+        problems = check(state)
+        if problems and not late:
+            time.sleep(POLL)
+            continue
+        missed = capture()
+        if problems:
+            break
+        # What the step wants has to outlast the picture: a state on its way to another one does not count.
+        latest = driver.state()
+        if latest == state:
+            break
+        state, problems = latest, check(latest)
+        if not problems or late:
+            break
+    problems = [*(["action failed"] if failed else []), *problems, *missed]
+    ended = time.monotonic()
+    return {"name": name, "ok": not problems, "problems": problems, "before": before, "state": state,
+            "seconds": round(ended - started, 2),
+            "phases": {"action": round(acted - started, 2), "wait": round(ended - acted - capturing, 2),
+                       "capture": round(capturing, 2)}}
+
+
+def timing(rows: list[dict]) -> str:
+    seconds = [row["seconds"] for row in rows if "seconds" in row]
+    if not seconds:
+        return "no steps timed"
+    return f"{sum(seconds) / 60:.1f} min in {len(seconds)} steps, median {statistics.median(seconds):.1f} s"
+
+
+def slowest(report: Path, count: int) -> None:
+    """Prints a report's slowest steps and where their time went."""
+    rows = [row for row in json.loads((report / "results.json").read_text()) if "seconds" in row]
+    print(timing(rows))
+    for row in sorted(rows, key=lambda row: -row["seconds"])[:count]:
+        parts = ", ".join(f"{part} {seconds:.1f}" for part, seconds in row["phases"].items())
+        print(f"{row['seconds']:6.1f} s  {row['name']:32} {parts}")
+
+
+class Choice(NamedTuple):
+    """What of the scenario a run plays: all of it, or the named steps and the areas' with what each needs."""
+    names: frozenset[str] = frozenset()
+    areas: tuple[str, ...] = ()
+    # Ladybird's steps play for a new Ladybird release or when asked for: by this, by their names or by their area.
+    ladybird: bool = False
+
+
+def choice(arguments: list[str]) -> Choice:
+    """The command line's: step names, `--area=tabs,settings`, `--ladybird`."""
+    areas = [argument.split("=", 1)[1] for argument in arguments if argument.startswith("--area=")]
+    return Choice(frozenset(argument for argument in arguments if not argument.startswith("--")),
+                  tuple(area for given in areas for area in given.split(",")), "--ladybird" in arguments)
+
+
+def show_slowest(report: Path, arguments: list[str]) -> bool:
+    """`--slowest` or `--slowest=N` prints the last report's slowest steps in place of a run."""
+    asked = next((argument for argument in arguments if argument.split("=")[0] == "--slowest"), None)
+    if asked:
+        slowest(report, int(asked.partition("=")[2] or 25))
+    return asked is not None
+
+
+def is_ladybird(name: str) -> bool:
+    return name.startswith("ladybird-")
+
+
+def chosen(steps: list[Step], wanted: Choice, table: scenes.Scenes) -> tuple[set[str], list[str]]:
+    """The names of the steps to play, and of those left out only because they are Ladybird's."""
+    if not wanted.names and not wanted.areas:
+        left_out = [] if wanted.ladybird else [name for name, _, _ in steps if is_ladybird(name)]
+        return {name for name, _, _ in steps} - set(left_out), left_out
+    scenario_steps = [{"name": name, "ladybird": is_ladybird(name) and "ladybird" not in wanted.areas}
+                      for name, _, _ in steps]
+    known = {name for name, _, _ in steps}
+    played = scenes.select(scenario_steps, sorted(wanted.names & known), list(wanted.areas), True, table)
+    return {step["name"] for step in played}, []
+
+
+def run(driver: Driver, names: set[str] | Choice, steps: Callable[[Driver], list[Step]] | None = None) -> None:
+    """Plays the scenario's steps, or `steps`'s (the Mac plays the gestures alone, `mac_gestures.py`): all of them but
+    Ladybird's, or those `names` names, in the scenario with what they need."""
+    wanted_steps = names if isinstance(names, Choice) else Choice(frozenset(names))
+    names = set(wanted_steps.names)
+    switches = {"switch-to-chromium", "switch-back"}
+    driver.switching_engines = (driver.engine == "webkit" or bool(switches & names) or any(map(is_ladybird, names))
+                                or "ladybird" in wanted_steps.areas or (steps is None and not names))
     if steps is None and driver.name == "linux" and names == {"x11-tab-transfer"}:
         driver.switching_engines = True  # Use the fixture's local starter page on every engine.
         steps = lambda d: [d.x11_tab_transfer()]
+    began = time.monotonic()
     driver.start()
+    ready = time.monotonic()
     results = []
     missing = names.copy()
+    left_out: list[str] = []
     try:
-        for name, action, wanted in (steps or (webview_scenario if driver.engine == "webkit" else scenario))(driver):
-            if names and name not in names:
-                continue
+        if steps:
+            playing = steps(driver)
+            if names:
+                playing = [step for step in playing if step[0] in names]
+        else:
+            web_view = driver.engine == "webkit"
+            whole = (webview_scenario if web_view else scenario)(driver)
+            picked, left_out = chosen(whole, wanted_steps,
+                                      desktop_scenes.WEB_VIEW if web_view else desktop_scenes.SCENARIO)
+            playing = [step for step in whole if step[0] in picked]
+        for name, action, wanted in playing:
             missing.discard(name)
-            before = driver.state()
-            action_failed = False
-            try:
-                action()
-            except RuntimeError as error:
-                action_failed = True
-                driver.log(f"{name}: {error}")
-            time.sleep(1.5)
-
-            def check() -> tuple[dict, list[str]]:
-                state = driver.state()
-                try:
-                    return state, (wanted(state) if callable(wanted) else expect(state, **wanted))
-                except RuntimeError as error:
-                    return state, [f"check failed: {error}"]
-
-            state, problems = check()
-            # A step whose state takes a moment (a page loading, a prompt coming up) gets a little longer.
-            for _ in range(3):
-                if not problems:
-                    break
-                time.sleep(2)
-                state, problems = check()
-            if action_failed:
-                problems = ["action failed", *problems]
-            try:
-                driver.shot(name)
-            except RuntimeError as error:
-                problems = [*problems, f"capture failed: {error}"]
-            results.append({"name": name, "ok": not problems, "problems": problems, "before": before, "state": state})
-            driver.log(f"{name:24} {'ok' if not problems else 'FAILED: ' + '; '.join(problems)}")
+            row = play(driver, name, action, wanted)
+            results.append(row)
+            driver.log(f"{name:24} {row['seconds']:5.1f} s  "
+                       f"{'ok' if row['ok'] else 'FAILED: ' + '; '.join(row['problems'])}")
+        for name, problem in driver.collect().items():
+            row = next((row for row in results if row["name"] == name), None)
+            if row is None:
+                row = {"name": name, "ok": True, "problems": [], "before": {}, "state": {}}
+                results.append(row)
+            row["ok"] = False
+            row["problems"].append(f"capture failed: {problem}")
+            driver.log(f"{name}: capture failed: {problem}")
     finally:
         shutdown = driver.stop()
     for name in sorted(missing):
@@ -3440,4 +3635,8 @@ def run(driver: Driver, names: set[str], steps: Callable[[Driver], list[Step]] |
     (driver.report / "results.json").write_text(json.dumps(results, indent=1, ensure_ascii=False))
     failed = [result["name"] for result in results if not result["ok"]]
     driver.log(f"{len(results) - len(failed)} of {len(results)} steps passed; report {driver.report}")
+    if left_out:
+        # Not in the results, where a row is a step that played.
+        driver.log(f"{len(left_out)} Ladybird steps left out on purpose (--ladybird plays them)")
+    driver.log(f"{timing(results)}; {(time.monotonic() - began) / 60:.1f} min in all, {ready - began:.0f} s to start")
     sys.exit(1 if failed else 0)

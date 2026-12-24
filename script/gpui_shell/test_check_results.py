@@ -73,6 +73,7 @@ class CheckResultsTests(unittest.TestCase):
         driver = Mock(engine="chrome")
         driver.state.return_value = {"shown": "Keys"}
         driver.stop.return_value = []
+        driver.collect.return_value = {}
         steps = [("fixture", action, dict(shown="Keys"))]
         with tempfile.TemporaryDirectory() as root:
             driver.report = Path(root)

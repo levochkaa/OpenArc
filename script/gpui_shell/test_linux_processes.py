@@ -226,12 +226,15 @@ class LinuxProcessTests(unittest.TestCase):
         calls = []
         self.mock(check, "ssh", side_effect=lambda cmd, **kw: calls.append(cmd) or "/home/test")
         self.mock(check, "wait", return_value=False)
+        helper = self.mock(check, "Host")
         self.mock(check.subprocess, "run")
         self.mock(check.time, "sleep")
         driver = check.Linux()
         with self.assertRaisesRegex(RuntimeError, "did not answer"):
             driver.start()
         driver.stop()
+        helper.return_value.close.assert_called_once_with()
+        self.assertIsNone(check.host)
         self.assertIn("begin " + driver.token, calls[1])
         self.assertTrue(any("setsid -f sh -c" in call and "read -r stat < /proc/self/stat" in call for call in calls))
         self.assertIn("stop " + driver.token, calls[-1])
