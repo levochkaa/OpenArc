@@ -1568,3 +1568,19 @@ WebView2, WebKitGTK and Ladybird, whose pages still fill the holder as before.
   not seen.
 - `person-create-menu`, `person-window-menu-frame`, `person-site-controls-frame` and `capture-overlay-frame` in the
   scenario look at the window's style: no frame of the system's (passed).
+
+### OpenArc 0.6.2 (48) · 25 December 2026
+
+| System | Mode | Result |
+| --- | --- | --- |
+| Linux x86_64 under WSL2, Chrome engine, Xvfb, Debug | lanes, then the pointer steps in one copy | 423 of 423, one step only when played again |
+| Windows 11 x86_64, 150 %, Chrome engine, Debug | driven from the vps, where no helper starts and an action takes about 5 s | 430 of 435. `nav-click-back-hidden`, `webapp-removed`, `max-summary` and the exit failed on that delay. `whats-new-opened` led to the build 47 page until 0.6.2 was published |
+| Windows 11 x86_64, 150 %, Chrome engine, Debug | the disputed scenes again, driven from the Mac with the helper | 56 of 56 in 2.4 min, clean exit |
+| macOS 26.7.1 arm64, Chrome engine, Debug, isolated copies | background, no pointer | 585 steps played. Nine failed: seven passed alone, one was a defect of the check and passes since `761d5229` |
+| macOS 26.7.1, Release | `script/smoke_test.sh`: Chrome arm64 and x86_64, WebKit arm64, Ladybird arm64 | Passed. `extension-popup` needs a caller with Accessibility and passed from one |
+
+- Skipped on the Mac: 131 steps that need the pointer or the front, and `sync`, whose database image could not be pulled
+  on the build host. Skipped on Windows: 52 Ladybird steps and 24 journeys with the system's pointer. No Windows or Linux
+  device on ARM.
+- Drive the Windows check from the Mac: the vps's key may not forward ports, so notes that show for a few seconds are
+  gone before their state is read.
