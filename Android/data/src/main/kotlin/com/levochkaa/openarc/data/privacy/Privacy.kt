@@ -18,16 +18,21 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import uniffi.openarc_core.CoreContentBlockingSettings
 import uniffi.openarc_core.coreContentBlockingBlocksAnnoyances
+import uniffi.openarc_core.coreContentBlockingBlocksPopups
 import uniffi.openarc_core.coreContentBlockingKinds
 import uniffi.openarc_core.coreContentBlockingRemoveAllowedSite
 import uniffi.openarc_core.coreContentBlockingSetAnnoyancesAllowed
 import uniffi.openarc_core.coreContentBlockingSetKindAllowed
+import uniffi.openarc_core.coreContentBlockingSetPopupsAllowed
 import uniffi.openarc_core.coreContentBlockingSettingsRead
 import uniffi.openarc_core.coreContentBlockingSettingsWrite
 
@@ -45,9 +50,6 @@ data class PrivacyState(
     val updatedAt: Long? = null,
 ) {
     val isUpdating: Boolean get() = isChecking || loading.isNotEmpty()
-
-    /** Whether [kind] is blocked on sites without an exception. */
-    fun blocks(kind: Kind): Boolean = if (kind == Kind.ANNOYANCES) ExtraList.ANNOYANCES in extras else kind in blocked
 
     val canUpdate: Boolean get() = !isUpdating && (blocked.isNotEmpty() || extras.isNotEmpty())
 }
@@ -102,7 +104,11 @@ class Privacy internal constructor(
         isStarted = true
         engine.setPrivateSites(::opensPrivately)
         scope.launch { settings.httpsOnly.flow.collect(engine::setHttpsOnly) }
-        scope.launch { settings.blockPopups.flow.collect(engine::setPopupsBlocked) }
+        scope.launch {
+            val allowed = current.map { state -> state.exceptions.filterValues { Kind.POPUPS in it }.keys.toSet() }
+            combine(settings.blockPopups.flow, allowed, ::Pair).distinctUntilChanged()
+                .collect { (isOn, sites) -> engine.setPopupsBlocked(isOn, sites) }
+        }
         apply()
         current.value.extras.forEach { load(it, force = false) }
         if (ExtraList.ADULT !in current.value.extras) knowsHosts.complete(Unit)
@@ -123,19 +129,30 @@ class Privacy internal constructor(
         Kind.TRACKERS -> change(core.copy(blocksTrackers = isOn))
         Kind.COOKIE_BANNERS -> change(core.copy(blocksCookieBanners = isOn))
         Kind.ANNOYANCES -> setExtra(ExtraList.ANNOYANCES, isOn)
+        Kind.POPUPS -> settings.blockPopups.value = isOn
+    }
+
+    /** Whether [kind] is blocked on sites without an exception. */
+    fun blocks(kind: Kind): Boolean = when (kind) {
+        Kind.ANNOYANCES -> ExtraList.ANNOYANCES in current.value.extras
+        Kind.POPUPS -> settings.blockPopups.value
+        else -> kind in current.value.blocked
     }
 
     /** Whether [kind] is blocked on this page: on for all sites and not let through on its own. */
-    fun blocks(kind: Kind, url: String): Boolean {
-        val list = kind.core ?: return current.value.blocks(kind) && coreContentBlockingBlocksAnnoyances(core, url)
-        return list in coreContentBlockingKinds(core, url)
+    fun blocks(kind: Kind, url: String): Boolean = blocks(kind) && when (kind) {
+        Kind.ANNOYANCES -> coreContentBlockingBlocksAnnoyances(core, url)
+        Kind.POPUPS -> coreContentBlockingBlocksPopups(core, url)
+        else -> kind.core in coreContentBlockingKinds(core, url)
     }
 
     fun setBlocks(kind: Kind, isOn: Boolean, url: String) {
-        val list = kind.core
         change(
-            if (list == null) coreContentBlockingSetAnnoyancesAllowed(core, !isOn, url)
-            else coreContentBlockingSetKindAllowed(core, !isOn, list, url),
+            when (kind) {
+                Kind.ANNOYANCES -> coreContentBlockingSetAnnoyancesAllowed(core, !isOn, url)
+                Kind.POPUPS -> coreContentBlockingSetPopupsAllowed(core, !isOn, url)
+                else -> coreContentBlockingSetKindAllowed(core, !isOn, checkNotNull(kind.core), url)
+            },
         )
     }
 

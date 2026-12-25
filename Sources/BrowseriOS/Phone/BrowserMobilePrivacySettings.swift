@@ -237,7 +237,10 @@ final class BrowserMobilePrivacySettings: UITableViewController {
         let settings = BrowserMobileContentBlocking.settings(defaults)
         // The names exceptions are kept under, in the order of the switches.
         let titles = BrowserFilterListKind.mobileOrder.map { ($0.rawValue, $0.mobileAllowedTitle) }
-            + [(Filter.annoyances.rawValue, String(mobile: "Overlays and widgets allowed"))]
+            + [
+                (Filter.annoyances.rawValue, String(mobile: "Overlays and widgets allowed")),
+                (BrowserMobileContentBlocking.popups, String(mobile: "Pop-ups allowed")),
+            ]
         let sites = Set(settings.allowedSites).union(
             titles.flatMap { settings.allowedSitesByKind[$0.0] ?? [] },
         )

@@ -135,6 +135,24 @@ class PrivacyTest {
     }
 
     @Test
+    fun `a site opens windows by itself`() {
+        val privacy = privacy()
+        privacy.start()
+        val page = "https://www.shop.example/a"
+        waitUntil("the switch") { engine.popupSites == emptySet<String>() }
+        assertTrue(privacy.blocks(Kind.POPUPS, page))
+        privacy.setBlocks(Kind.POPUPS, false, page)
+        waitUntil("the site") { engine.popupSites == setOf("shop.example") && engine.blocksPopups == true }
+        assertFalse(privacy.blocks(Kind.POPUPS, page))
+        assertTrue(privacy.blocks(Kind.POPUPS, "https://other.example/") && privacy.blocks(Kind.ADS, page))
+        privacy.removeException("shop.example")
+        waitUntil("no site") { engine.popupSites == emptySet<String>() }
+        privacy.setBlocks(Kind.POPUPS, false)
+        waitUntil("the switch off") { engine.blocksPopups == false }
+        assertFalse(privacy.blocks(Kind.POPUPS, page))
+    }
+
+    @Test
     fun `an extra list downloads when it is turned on and goes at once when turned off`() {
         answer = { MockResponse.Builder().body("! list\n" + "||x.example^\n".repeat(200)).build() }
         val privacy = privacy()
@@ -250,6 +268,7 @@ private class RecordingEngine : BrowserEngine {
     var darkMode: AdaptiveDarkMode? = null
     var isHttpsOnly: Boolean? = null
     var blocksPopups: Boolean? = null
+    var popupSites: Set<String>? = null
     var isPrivateSite: (String) -> Boolean = { false }
 
     override val capabilities = emptySet<EngineCapability>()
@@ -272,8 +291,9 @@ private class RecordingEngine : BrowserEngine {
         isHttpsOnly = isOn
     }
 
-    override fun setPopupsBlocked(isOn: Boolean) {
+    override fun setPopupsBlocked(isOn: Boolean, allowedSites: Set<String>) {
         blocksPopups = isOn
+        popupSites = allowedSites
     }
 
     override fun setPrivateSites(matches: (url: String) -> Boolean) {

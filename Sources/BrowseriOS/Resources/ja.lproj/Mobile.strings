@@ -206,7 +206,6 @@
 "Clear Website Data?" = "Web サイトデータを消去しますか？";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "Web サイトがこのデバイスに保存している Cookie、キャッシュ、その他のデータが削除されます。Web サイトからはサインアウトされます。タブはそのまま残ります。";
 "Smaller Text" = "文字を小さく";
-"%@ Settings" = "%@ の設定";
 "App Settings" = "アプリの設定";
 "Collapse Bottom Bar" = "下部バーを折りたたむ";
 "Page Zoom" = "ページの拡大/縮小";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "Cookie バナーを許可中";
 "Trackers allowed" = "トラッカーを許可中";
 "Overlays and widgets allowed" = "オーバーレイとウィジェットを許可中";
+"Pop-ups allowed" = "ポップアップを許可中";
 "Block" = "ブロック";
 "Auto-Open Keyboard" = "キーボードを自動的に開く";
 "Whisper Dictation" = "Whisper 音声入力";
@@ -375,6 +375,7 @@
 "Grid" = "グリッド";
 
 "Hide Overlays and Widgets" = "オーバーレイとウィジェットを非表示にする";
+"Block Pop-ups" = "ポップアップをブロックする";
 "App Banners" = "アプリバナー";
 "Ask AI First" = "AI を優先して質問";
 "Cache" = "キャッシュ";

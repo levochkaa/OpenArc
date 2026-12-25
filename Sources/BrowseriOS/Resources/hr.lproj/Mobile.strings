@@ -206,7 +206,6 @@
 "Clear Website Data?" = "Izbrisati podatke web-mjesta?";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "Time se uklanjaju kolačići, predmemorije i drugi podaci koje web-mjesta čuvaju na ovom uređaju. Bit ćete odjavljeni s web-mjesta. Vaše kartice ostaju.";
 "Smaller Text" = "Manji tekst";
-"%@ Settings" = "Postavke za %@";
 "App Settings" = "Postavke aplikacije";
 "Collapse Bottom Bar" = "Sažmi donju traku";
 "Page Zoom" = "Zumiranje stranice";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "Obavijesti o kolačićima su dopuštene";
 "Trackers allowed" = "Alati za praćenje su dopušteni";
 "Overlays and widgets allowed" = "Slojevi i widgeti su dopušteni";
+"Pop-ups allowed" = "Skočni prozori su dopušteni";
 "Block" = "Blokiraj";
 "Auto-Open Keyboard" = "Automatski otvori tipkovnicu";
 "Whisper Dictation" = "Diktiranje uz Whisper";
@@ -375,6 +375,7 @@
 "Grid" = "Mreža";
 
 "Hide Overlays and Widgets" = "Sakrij slojeve i widgete na stranicama";
+"Block Pop-ups" = "Blokiraj skočne prozore";
 "App Banners" = "Natpisi za aplikacije";
 "Ask AI First" = "Prvo pitaj AI";
 "Cache" = "Predmemorija";

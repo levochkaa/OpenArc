@@ -16,7 +16,7 @@ import com.levochkaa.openarc.ui.kit.SwipeAction
 internal val mainKinds = listOf(Kind.ADS, Kind.COOKIE_BANNERS, Kind.TRACKERS)
 
 /** What a site can let through. */
-internal val siteKinds = mainKinds + Kind.ANNOYANCES
+internal val siteKinds = mainKinds + Kind.ANNOYANCES + Kind.POPUPS
 
 internal fun Context.blockTitle(kind: Kind): String = getString(
     when (kind) {
@@ -24,6 +24,7 @@ internal fun Context.blockTitle(kind: Kind): String = getString(
         Kind.COOKIE_BANNERS -> R.string.oa_block_cookie_banners
         Kind.TRACKERS -> R.string.oa_block_trackers
         Kind.ANNOYANCES -> R.string.oa_hide_overlays_and_widgets
+        Kind.POPUPS -> R.string.oa_block_pop_ups
     },
 )
 
@@ -96,6 +97,7 @@ class PrivacyScreen(context: Context, private val shell: Shell) : SettingsList(c
                     Kind.COOKIE_BANNERS -> R.string.oa_cookie_banners_allowed
                     Kind.TRACKERS -> R.string.oa_trackers_allowed
                     Kind.ANNOYANCES -> R.string.oa_overlays_and_widgets_allowed
+                    Kind.POPUPS -> R.string.oa_pop_ups_allowed
                 },
             )
         }

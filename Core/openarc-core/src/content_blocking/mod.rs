@@ -197,6 +197,22 @@ pub fn content_blocking_set_annoyances_allowed(
     settings
 }
 
+/// Whether the page's site may not open windows without a tap, while that is blocked.
+#[uniffi::export(name = "core_content_blocking_blocks_popups")]
+pub fn content_blocking_blocks_popups(settings: CoreContentBlockingSettings, url: String) -> bool {
+    settings.blocks_popups(&url)
+}
+
+#[uniffi::export(name = "core_content_blocking_set_popups_allowed")]
+pub fn content_blocking_set_popups_allowed(
+    mut settings: CoreContentBlockingSettings,
+    allowed: bool,
+    url: String,
+) -> CoreContentBlockingSettings {
+    settings.set_popups_allowed(allowed, &url);
+    settings
+}
+
 /// The rules OpenArc adds after the annoyances list's.
 #[uniffi::export(name = "core_content_blocking_annoyances_fixes")]
 pub fn content_blocking_annoyances_fixes() -> String {

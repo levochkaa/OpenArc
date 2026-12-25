@@ -206,7 +206,6 @@
 "Clear Website Data?" = "Hapus Data Situs Web?";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "Tindakan ini akan menghapus cookie, cache, dan data lain yang disimpan situs web di perangkat ini. Anda akan keluar dari situs web. Tab Anda tetap ada.";
 "Smaller Text" = "Perkecil Teks";
-"%@ Settings" = "Pengaturan %@";
 "App Settings" = "Pengaturan Aplikasi";
 "Collapse Bottom Bar" = "Ciutkan Bilah Bawah";
 "Page Zoom" = "Zoom Halaman";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "Banner cookie diizinkan";
 "Trackers allowed" = "Pelacak diizinkan";
 "Overlays and widgets allowed" = "Overlay dan widget diizinkan";
+"Pop-ups allowed" = "Pop-up diizinkan";
 "Block" = "Blokir";
 "Auto-Open Keyboard" = "Buka Keyboard Otomatis";
 "Whisper Dictation" = "Dikte Whisper";
@@ -375,6 +375,7 @@
 "Grid" = "Kisi";
 
 "Hide Overlays and Widgets" = "Sembunyikan Overlay dan Widget";
+"Block Pop-ups" = "Blokir Pop-up";
 "App Banners" = "Banner Aplikasi";
 "Ask AI First" = "Tanya AI Terlebih Dahulu";
 "Cache" = "Cache";

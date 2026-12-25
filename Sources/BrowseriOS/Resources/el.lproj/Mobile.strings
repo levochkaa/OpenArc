@@ -206,7 +206,6 @@
 "Clear Website Data?" = "Εκκαθάριση δεδομένων ιστοτόπων;";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "Καταργούνται τα cookies, οι προσωρινές μνήμες και άλλα δεδομένα που διατηρούν οι ιστότοποι σε αυτήν τη συσκευή. Θα αποσυνδεθείτε από τους ιστοτόπους. Οι καρτέλες σας παραμένουν.";
 "Smaller Text" = "Μικρότερο κείμενο";
-"%@ Settings" = "Ρυθμίσεις: %@";
 "App Settings" = "Ρυθμίσεις εφαρμογής";
 "Collapse Bottom Bar" = "Σύμπτυξη κάτω γραμμής";
 "Page Zoom" = "Ζουμ σελίδας";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "Επιτρέπονται τα banner για cookies";
 "Trackers allowed" = "Επιτρέπονται οι ιχνηλάτες";
 "Overlays and widgets allowed" = "Επιτρέπονται οι επικαλύψεις και τα widget";
+"Pop-ups allowed" = "Επιτρέπονται τα αναδυόμενα παράθυρα";
 "Block" = "Αποκλεισμός";
 "Auto-Open Keyboard" = "Αυτόματο άνοιγμα πληκτρολογίου";
 "Whisper Dictation" = "Υπαγόρευση με το Whisper";
@@ -375,6 +375,7 @@
 "Grid" = "Πλέγμα";
 
 "Hide Overlays and Widgets" = "Απόκρυψη επικαλύψεων και widget";
+"Block Pop-ups" = "Αποκλεισμός αναδυόμενων παραθύρων";
 "App Banners" = "Banner εφαρμογών";
 "Ask AI First" = "Πρώτα ερώτηση στο AI";
 "Cache" = "Προσωρινή μνήμη";

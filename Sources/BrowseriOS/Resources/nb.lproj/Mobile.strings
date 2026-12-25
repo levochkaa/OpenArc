@@ -206,7 +206,6 @@
 "Clear Website Data?" = "Vil du slette nettstedsdata?";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "Dette fjerner informasjonskapsler, buffere og andre data som nettsteder lagrer på denne enheten. Du blir logget av nettsteder. Fanene dine beholdes.";
 "Smaller Text" = "Mindre tekst";
-"%@ Settings" = "Innstillinger for %@";
 "App Settings" = "Appinnstillinger";
 "Collapse Bottom Bar" = "Skjul bunnlinjen";
 "Page Zoom" = "Sidezoom";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "Informasjonskapselbannere tillatt";
 "Trackers allowed" = "Sporere tillatt";
 "Overlays and widgets allowed" = "Overlegg og widgeter tillatt";
+"Pop-ups allowed" = "Popup-vinduer tillatt";
 "Block" = "Blokkér";
 "Auto-Open Keyboard" = "Åpne tastatur automatisk";
 "Whisper Dictation" = "Whisper-diktering";
@@ -375,6 +375,7 @@
 "Grid" = "Rutenett";
 
 "Hide Overlays and Widgets" = "Skjul overlegg og widgeter";
+"Block Pop-ups" = "Blokker popup-vinduer";
 "App Banners" = "Appbannere";
 "Ask AI First" = "Spør AI først";
 "Cache" = "Buffer";

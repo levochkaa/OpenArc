@@ -206,7 +206,6 @@
 "Clear Website Data?" = "לנקות את נתוני האתרים?";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "פעולה זו מסירה קובצי Cookie, מטמון ונתונים אחרים שאתרים שומרים במכשיר הזה. תנותק מאתרים. הכרטיסיות שלך יישארו.";
 "Smaller Text" = "טקסט קטן יותר";
-"%@ Settings" = "הגדרות %@";
 "App Settings" = "הגדרות האפליקציה";
 "Collapse Bottom Bar" = "כווץ את הסרגל התחתון";
 "Page Zoom" = "זום בדף";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "באנרים של קובצי Cookie מותרים";
 "Trackers allowed" = "עוקבים מותרים";
 "Overlays and widgets allowed" = "שכבות־על ווידג'טים מותרים";
+"Pop-ups allowed" = "חלונות קופצים מותרים";
 "Block" = "חסום";
 "Auto-Open Keyboard" = "פתיחה אוטומטית של המקלדת";
 "Whisper Dictation" = "הכתבה עם Whisper";
@@ -375,6 +375,7 @@
 "Grid" = "רשת";
 
 "Hide Overlays and Widgets" = "הסתר שכבות־על ווידג'טים";
+"Block Pop-ups" = "חסום חלונות קופצים";
 "App Banners" = "באנרים של אפליקציות";
 "Ask AI First" = "שאל קודם את ה-AI";
 "Cache" = "מטמון";

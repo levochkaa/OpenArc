@@ -206,7 +206,6 @@
 "Clear Website Data?" = "Rensa webbplatsdata?";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "Detta tar bort cookies, cacheminnen och andra data som webbplatser lagrar på den här enheten. Du loggas ut från webbplatser. Dina flikar finns kvar.";
 "Smaller Text" = "Mindre text";
-"%@ Settings" = "Inställningar för %@";
 "App Settings" = "Appinställningar";
 "Collapse Bottom Bar" = "Fäll ihop nedre fältet";
 "Page Zoom" = "Sidzoom";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "Cookiebanners tillåts";
 "Trackers allowed" = "Spårare tillåts";
 "Overlays and widgets allowed" = "Överlägg och widgetar tillåts";
+"Pop-ups allowed" = "Popup-fönster tillåts";
 "Block" = "Blockera";
 "Auto-Open Keyboard" = "Öppna tangentbordet automatiskt";
 "Whisper Dictation" = "Whisper-diktering";
@@ -375,6 +375,7 @@
 "Grid" = "Rutnät";
 
 "Hide Overlays and Widgets" = "Dölj överlägg och widgetar";
+"Block Pop-ups" = "Blockera popup-fönster";
 "App Banners" = "Appbanners";
 "Ask AI First" = "Fråga AI först";
 "Cache" = "Cache";

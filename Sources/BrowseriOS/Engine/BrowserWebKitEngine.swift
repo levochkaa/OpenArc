@@ -338,10 +338,10 @@ import WebKit
         // The blocker's lists for each tab's site; the next load picks them up.
         self.contentRulesObservation = BrowserWebKitContentRules.shared.changes.sink { [weak self] in
             guard let self else { return }
+            let opensWindows = BrowserMobileContentBlocking.opensWindowsSomewhere()
             for record in records.values {
                 guard let webView = record.webView else { continue }
-                webView.configuration.preferences.javaScriptCanOpenWindowsAutomatically = !BrowserMobilePrivacy
-                    .enabled(BrowserMobilePrivacy.popups)
+                webView.configuration.preferences.javaScriptCanOpenWindowsAutomatically = opensWindows
                 BrowserWebKitContentRules.shared.apply(
                     to: webView.configuration.userContentController, urlString: webView.url?.absoluteString,
                 )
@@ -811,13 +811,15 @@ import WebKit
             let alert = UIAlertController(title: String(mobile: "Find on Page"), message: nil, preferredStyle: .alert)
             alert.addTextField { $0.placeholder = String(mobile: "Search…") }
             alert.addAction(UIAlertAction(title: String(mobile: "Cancel"), style: .cancel))
-            alert.addAction(UIAlertAction(title: String(mobile: "Find in Page"), style: .default) { [
-                weak alert,
-                weak webView,
-            ] _ in
-                guard let text = alert?.textFields?.first?.text, !text.isEmpty else { return }
-                webView?.find(text, configuration: WKFindConfiguration(), completionHandler: { _ in })
-            })
+            alert.addAction(
+                UIAlertAction(title: String(mobile: "Find in Page"), style: .default) { [
+                    weak alert,
+                    weak webView,
+                ] _ in
+                    guard let text = alert?.textFields?.first?.text, !text.isEmpty else { return }
+                    webView?.find(text, configuration: WKFindConfiguration(), completionHandler: { _ in })
+                },
+            )
             presenter.present(alert, animated: true)
             return true
         }
@@ -1108,8 +1110,7 @@ import WebKit
         if #available(iOS 26,*) {
             webView.obscuredContentInsets = obscuredInsets
             (webView as? BrowserPageWebView)?.coveredInsets = obscuredInsets
-        }
-        else {
+        } else {
             let scroll = webView.scrollView
             scroll.contentInsetAdjustmentBehavior = .never
             let atTop = scroll.contentOffset.y <= -scroll.adjustedContentInset.top
@@ -1366,8 +1367,8 @@ import WebKit
             )
             installUserScripts(in: configuration.userContentController)
         }
-        configuration.preferences.javaScriptCanOpenWindowsAutomatically = !BrowserMobilePrivacy
-            .enabled(BrowserMobilePrivacy.popups)
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = BrowserMobileContentBlocking
+            .opensWindowsSomewhere()
         if #available(iOS 26,*) { configuration.showsSystemScreenTimeBlockingView = true }
         BrowserWebKitContentRules.shared.apply(to: configuration.userContentController, urlString: nil)
         let webView = takeLinkPreview(for: record, configuration: configuration)
@@ -2100,7 +2101,9 @@ extension BrowserWebKitEngine: WKUIDelegate {
         for navigationAction: WKNavigationAction,
         windowFeatures _: WKWindowFeatures,
     ) -> WKWebView? {
-        guard let record = record(for: webView), navigationAction.targetFrame == nil else { return nil }
+        guard let record = record(for: webView), navigationAction.targetFrame == nil,
+              Self.isUserAction(navigationAction)
+              || BrowserMobileContentBlocking.opensWindows(onPage: webView.url?.absoluteString) else { return nil }
         if let url = navigationAction.request.url, BrowserMobileOtherAppAddress.matches(url) {
             // No tab for an address only another app opens.
             openInOtherApp(
@@ -2139,40 +2142,42 @@ extension BrowserWebKitEngine: WKUIDelegate {
         )
         previewController.loadViewIfNeeded()
         let preview: UIContextMenuContentPreviewProvider = { previewController }
-        completionHandler(UIContextMenuConfiguration(identifier: nil, previewProvider: preview) { [
-            weak self,
-            weak webView,
-        ] _ in
-            let open = UIAction(
-                title: String(mobile: "Open Link"), image: UIImage(systemName: "safari"),
-            ) { _ in webView?.load(URLRequest(url: url)) }
-            let newTab = UIAction(
-                title: String(mobile: "Open in New Tab"),
-                image: UIImage(systemName: "plus.square.on.square"),
-            ) { _ in self?.openInNewTab(url, preview: previewController.webView) }
-            let background = UIAction(
-                title: String(mobile: "Open in Background Tab"),
-                image: UIImage(systemName: "square.badge.plus"),
-            ) { _ in self?.onEvent?(.openInNewTab(url, inBackground: true)) }
-            let copy = UIAction(
-                title: String(mobile: "Copy Link"), image: UIImage(systemName: "link"),
-            ) { _ in UIPasteboard.general.url = url }
-            let share = UIAction(
-                title: String(mobile: "Share Link"), image: UIImage(systemName: "paperplane"),
-            ) { _ in
-                guard let webView, var presenter = webView.window?.rootViewController else { return }
-                while let presented = presenter.presentedViewController {
-                    presenter = presented
+        completionHandler(
+            UIContextMenuConfiguration(identifier: nil, previewProvider: preview) { [
+                weak self,
+                weak webView,
+            ] _ in
+                let open = UIAction(
+                    title: String(mobile: "Open Link"), image: UIImage(systemName: "safari"),
+                ) { _ in webView?.load(URLRequest(url: url)) }
+                let newTab = UIAction(
+                    title: String(mobile: "Open in New Tab"),
+                    image: UIImage(systemName: "plus.square.on.square"),
+                ) { _ in self?.openInNewTab(url, preview: previewController.webView) }
+                let background = UIAction(
+                    title: String(mobile: "Open in Background Tab"),
+                    image: UIImage(systemName: "square.badge.plus"),
+                ) { _ in self?.onEvent?(.openInNewTab(url, inBackground: true)) }
+                let copy = UIAction(
+                    title: String(mobile: "Copy Link"), image: UIImage(systemName: "link"),
+                ) { _ in UIPasteboard.general.url = url }
+                let share = UIAction(
+                    title: String(mobile: "Share Link"), image: UIImage(systemName: "paperplane"),
+                ) { _ in
+                    guard let webView, var presenter = webView.window?.rootViewController else { return }
+                    while let presented = presenter.presentedViewController {
+                        presenter = presented
+                    }
+                    let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+                    sheet.popoverPresentationController?.sourceView = webView
+                    sheet.popoverPresentationController?.sourceRect = CGRect(
+                        x: webView.bounds.midX, y: webView.bounds.midY, width: 1, height: 1,
+                    )
+                    presenter.present(sheet, animated: true)
                 }
-                let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-                sheet.popoverPresentationController?.sourceView = webView
-                sheet.popoverPresentationController?.sourceRect = CGRect(
-                    x: webView.bounds.midX, y: webView.bounds.midY, width: 1, height: 1,
-                )
-                presenter.present(sheet, animated: true)
-            }
-            return UIMenu(title: Self.menuTitle(for: url), children: [open, newTab, background, copy, share])
-        })
+                return UIMenu(title: Self.menuTitle(for: url), children: [open, newTab, background, copy, share])
+            },
+        )
     }
 
     /// A tap on the link's preview opens the link here.

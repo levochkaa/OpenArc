@@ -206,7 +206,6 @@
 "Clear Website Data?" = "વેબસાઇટ ડેટા સાફ કરીએ?";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "આ વેબસાઇટ્સ આ ઉપકરણ પર રાખે છે તે કૂકી, કૅશ અને અન્ય ડેટા દૂર કરે છે. તમે વેબસાઇટ્સમાંથી સાઇન આઉટ થઈ જશો. તમારા ટૅબ રહે છે.";
 "Smaller Text" = "નાનું ટેક્સ્ટ";
-"%@ Settings" = "%@ સેટિંગ્સ";
 "App Settings" = "ઍપ સેટિંગ્સ";
 "Collapse Bottom Bar" = "નીચેનો બાર સંકુચિત કરો";
 "Page Zoom" = "પૃષ્ઠ ઝૂમ";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "કૂકી બેનરને મંજૂરી છે";
 "Trackers allowed" = "ટ્રૅકરને મંજૂરી છે";
 "Overlays and widgets allowed" = "ઓવરલે અને વિજેટને મંજૂરી છે";
+"Pop-ups allowed" = "પોપ-અપ્સને મંજૂરી છે";
 "Block" = "બ્લૉક કરો";
 "Auto-Open Keyboard" = "કીબોર્ડ આપમેળે ખોલો";
 "Whisper Dictation" = "Whisper શ્રુતલેખન";
@@ -375,6 +375,7 @@
 "Grid" = "ગ્રિડ";
 
 "Hide Overlays and Widgets" = "ઓવરલે અને વિજેટ છુપાવો";
+"Block Pop-ups" = "પોપ-અપ્સ બ્લૉક કરો";
 "App Banners" = "ઍપ બેનર";
 "Ask AI First" = "પહેલા AI ને પૂછો";
 "Cache" = "કૅશ";

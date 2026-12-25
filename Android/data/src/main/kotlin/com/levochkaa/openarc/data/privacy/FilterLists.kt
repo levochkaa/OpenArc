@@ -83,15 +83,16 @@ internal val Kind.key: String
         Kind.TRACKERS -> "trackers"
         Kind.COOKIE_BANNERS -> "cookieBanners"
         Kind.ANNOYANCES -> "annoyances"
+        Kind.POPUPS -> "popups"
     }
 
-/** Null for the list the core keeps apart from the main three. */
+/** Null for what the core keeps apart from the main three lists. */
 internal val Kind.core: CoreFilterListKind?
     get() = when (this) {
         Kind.ADS -> CoreFilterListKind.ADS
         Kind.TRACKERS -> CoreFilterListKind.TRACKERS
         Kind.COOKIE_BANNERS -> CoreFilterListKind.COOKIE_BANNERS
-        Kind.ANNOYANCES -> null
+        Kind.ANNOYANCES, Kind.POPUPS -> null
     }
 
 internal object HostsFile {

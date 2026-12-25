@@ -206,7 +206,6 @@
 "Clear Website Data?" = "Vols esborrar les dades dels llocs web?";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "Això elimina les galetes, la memòria cau i altres dades que els llocs web conserven en aquest dispositiu. Se't tancarà la sessió als llocs web. Les pestanyes es queden.";
 "Smaller Text" = "Text més petit";
-"%@ Settings" = "Configuració de %@";
 "App Settings" = "Configuració de l'aplicació";
 "Collapse Bottom Bar" = "Replega la barra inferior";
 "Page Zoom" = "Zoom de la pàgina";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "Bàners de galetes permesos";
 "Trackers allowed" = "Rastrejadors permesos";
 "Overlays and widgets allowed" = "Capes i ginys permesos";
+"Pop-ups allowed" = "Finestres emergents permeses";
 "Block" = "Bloqueja";
 "Auto-Open Keyboard" = "Obre el teclat automàticament";
 "Whisper Dictation" = "Dictat amb Whisper";
@@ -375,6 +375,7 @@
 "Grid" = "Quadrícula";
 
 "Hide Overlays and Widgets" = "Amaga les capes i els ginys de les pàgines";
+"Block Pop-ups" = "Bloqueja les finestres emergents";
 "App Banners" = "Bàners d'aplicacions";
 "Ask AI First" = "Pregunta primer a la IA";
 "Cache" = "Memòria cau";

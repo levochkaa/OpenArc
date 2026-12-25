@@ -206,7 +206,6 @@
 "Clear Website Data?" = "Tyhjennetäänkö verkkosivustojen tiedot?";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "Tämä poistaa evästeet, välimuistit ja muut tiedot, joita verkkosivustot säilyttävät tällä laitteella. Sinut kirjataan ulos verkkosivustoilta. Välilehdet pysyvät.";
 "Smaller Text" = "Pienempi teksti";
-"%@ Settings" = "Asetukset: %@";
 "App Settings" = "Sovellusasetukset";
 "Collapse Bottom Bar" = "Kutista alapalkki";
 "Page Zoom" = "Sivun zoomaus";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "Evästebannerit sallittu";
 "Trackers allowed" = "Seuraimet sallittu";
 "Overlays and widgets allowed" = "Peittokuvat ja widgetit sallittu";
+"Pop-ups allowed" = "Ponnahdusikkunat sallittu";
 "Block" = "Estä";
 "Auto-Open Keyboard" = "Avaa näppäimistö automaattisesti";
 "Whisper Dictation" = "Whisper-sanelu";
@@ -375,6 +375,7 @@
 "Grid" = "Ruudukko";
 
 "Hide Overlays and Widgets" = "Piilota peittokuvat ja widgetit";
+"Block Pop-ups" = "Estä ponnahdusikkunat";
 "App Banners" = "Sovellusbannerit";
 "Ask AI First" = "Kysy ensin tekoälyltä";
 "Cache" = "Välimuisti";

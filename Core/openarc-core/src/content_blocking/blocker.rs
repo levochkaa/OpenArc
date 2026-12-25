@@ -72,6 +72,9 @@ fn sort(sites: &mut [String]) {
     sites.sort_by(|left, right| order(left, right));
 }
 
+/// The name the sites that may open windows by themselves are kept under, beside the lists'.
+const POPUPS: &str = "popups";
+
 impl CoreContentBlockingSettings {
     fn blocks(&self, kind: CoreFilterListKind) -> bool {
         match kind {
@@ -148,6 +151,26 @@ impl CoreContentBlockingSettings {
         self.set_name_allowed(allowed, ExtraFilterList::Annoyances.name(), url);
     }
 
+    /// Whether the page's site may not open windows without a tap, while that is blocked. No list does this, so an
+    /// allowance for every list leaves it alone.
+    pub fn blocks_popups(&self, url: &str) -> bool {
+        !self.is_name_allowed(POPUPS, url)
+    }
+
+    pub fn set_popups_allowed(&mut self, allowed: bool, url: &str) {
+        let Some(site) = site_key(url) else {
+            return;
+        };
+        let mut sites = self.sites(POPUPS).cloned().unwrap_or_default();
+        if !allowed {
+            sites.retain(|other| !is_or_is_subdomain(&site, other));
+        } else if !sites.iter().any(|other| is_or_is_subdomain(&site, other)) {
+            sites.push(site);
+            sort(&mut sites);
+        }
+        self.set_sites(POPUPS, sites);
+    }
+
     fn set_name_allowed(&mut self, allowed: bool, name: &str, url: &str) {
         let Some(site) = site_key(url) else {
             return;
@@ -189,8 +212,9 @@ impl CoreContentBlockingSettings {
             self.allowed_sites.retain(|other| !is_or_is_subdomain(&site, other));
             let entries = std::mem::take(&mut self.allowed_sites_by_kind);
             for entry in entries {
+                let is_kept = same(&entry.kind, POPUPS);
                 let left: Vec<String> =
-                    entry.sites.into_iter().filter(|other| !is_or_is_subdomain(&site, other)).collect();
+                    entry.sites.into_iter().filter(|other| is_kept || !is_or_is_subdomain(&site, other)).collect();
                 if !left.is_empty() {
                     self.allowed_sites_by_kind.push(CoreAllowedSites { kind: entry.kind, sites: left });
                 }
@@ -800,6 +824,28 @@ mod extra_list_tests {
         assert_eq!(hides(&settings, shop), (true, true));
         blocker.install_annoyances(None);
         assert_eq!(hides(&settings, shop), (true, false));
+    }
+
+    #[test]
+    fn popups_have_exceptions_apart_from_the_lists() {
+        let mut settings = CoreContentBlockingSettings::default();
+        let shop = "https://www.shop.example/a";
+        assert!(settings.blocks_popups(shop));
+        settings.set_popups_allowed(true, shop);
+        assert!(!settings.blocks_popups("https://pay.shop.example/"));
+        assert!(settings.blocks_popups("https://other.example/"));
+        assert_eq!(settings.kinds_for(shop), CoreFilterListKind::ALL);
+        // Neither letting everything through nor blocking it again says anything about windows.
+        settings.set_allowed(true, shop);
+        settings.set_kind_allowed(false, CoreFilterListKind::Ads, shop);
+        assert!(!settings.blocks_popups(shop));
+        settings.set_popups_allowed(false, "https://pay.shop.example/");
+        assert!(settings.blocks_popups(shop));
+        settings.set_allowed(true, "https://free.example/");
+        assert!(settings.blocks_popups("https://free.example/"));
+        settings.set_popups_allowed(true, shop);
+        settings.remove_allowed_site("shop.example");
+        assert!(settings.blocks_popups(shop));
     }
 }
 

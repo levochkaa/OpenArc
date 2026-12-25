@@ -206,7 +206,6 @@
 "Clear Website Data?" = "要清除网站数据吗？";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "这将移除网站在此设备上保存的 Cookie、缓存和其他数据。您将在各网站上退出登录。您的标签页会保留。";
 "Smaller Text" = "较小的文字";
-"%@ Settings" = "%@ 设置";
 "App Settings" = "应用设置";
 "Collapse Bottom Bar" = "收起底栏";
 "Page Zoom" = "页面缩放";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "已允许 Cookie 横幅";
 "Trackers allowed" = "已允许跟踪器";
 "Overlays and widgets allowed" = "已允许页面浮层和小组件";
+"Pop-ups allowed" = "已允许弹出窗口";
 "Block" = "阻止";
 "Auto-Open Keyboard" = "自动打开键盘";
 "Whisper Dictation" = "Whisper 听写";
@@ -375,6 +375,7 @@
 "Grid" = "网格";
 
 "Hide Overlays and Widgets" = "隐藏页面浮层和小组件";
+"Block Pop-ups" = "阻止弹出窗口";
 "App Banners" = "应用横幅";
 "Ask AI First" = "优先询问 AI";
 "Cache" = "缓存";

@@ -206,7 +206,6 @@
 "Clear Website Data?" = "వెబ్‌సైట్ డేటాను క్లియర్ చేయాలా?";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "ఇది కుక్కీలు, కాష్‌లు మరియు వెబ్‌సైట్‌లు ఈ పరికరంలో ఉంచే ఇతర డేటాను తీసివేస్తుంది. మీరు వెబ్‌సైట్‌ల నుండి సైన్ అవుట్ అవుతారు. మీ ట్యాబ్‌లు అలాగే ఉంటాయి.";
 "Smaller Text" = "చిన్న టెక్స్ట్";
-"%@ Settings" = "%@ సెట్టింగ్‌లు";
 "App Settings" = "యాప్ సెట్టింగ్‌లు";
 "Collapse Bottom Bar" = "దిగువ బార్‌ను కుదించండి";
 "Page Zoom" = "పేజీ జూమ్";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "కుక్కీ బ్యానర్‌లు అనుమతించబడ్డాయి";
 "Trackers allowed" = "ట్రాకర్‌లు అనుమతించబడ్డాయి";
 "Overlays and widgets allowed" = "ఓవర్‌లేలు మరియు విడ్జెట్‌లు అనుమతించబడ్డాయి";
+"Pop-ups allowed" = "పాప్-అప్‌లు అనుమతించబడ్డాయి";
 "Block" = "బ్లాక్ చేయండి";
 "Auto-Open Keyboard" = "కీబోర్డ్‌ను ఆటోమేటిక్‌గా తెరవండి";
 "Whisper Dictation" = "Whisper డిక్టేషన్";
@@ -375,6 +375,7 @@
 "Grid" = "గ్రిడ్";
 
 "Hide Overlays and Widgets" = "ఓవర్‌లేలు మరియు విడ్జెట్‌లను దాచండి";
+"Block Pop-ups" = "పాప్-అప్‌లను బ్లాక్ చేయండి";
 "App Banners" = "యాప్ బ్యానర్‌లు";
 "Ask AI First" = "ముందుగా AIని అడగండి";
 "Cache" = "కాష్";

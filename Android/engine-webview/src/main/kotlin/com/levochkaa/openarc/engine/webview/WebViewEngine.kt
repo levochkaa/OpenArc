@@ -8,6 +8,7 @@ import android.webkit.GeolocationPermissions
 import android.webkit.WebSettings
 import android.webkit.WebStorage
 import android.webkit.WebView
+import androidx.core.net.toUri
 import androidx.webkit.WebViewCompat
 import com.levochkaa.openarc.engine.AdaptiveDarkMode
 import com.levochkaa.openarc.engine.BrowserEngine
@@ -40,8 +41,8 @@ class WebViewEngine(
     internal val privateProfile = PrivateProfile()
     internal var darkMode = AdaptiveDarkMode(false, emptySet())
         private set
-    internal var blocksPopups = true
-        private set
+    private var blocksPopups = true
+    private var popupSites = emptySet<String>()
     internal var opensAppLinks = true
         private set
     internal val userAgents by lazy { UserAgents(WebSettings.getDefaultUserAgent(this.context)) }
@@ -80,8 +81,18 @@ class WebViewEngine(
         pageEngines.forEach { it.applyDarkMode() }
     }
 
-    override fun setPopupsBlocked(isOn: Boolean) {
+    /** Whether WebView hands over windows opened without a tap, for [opensWindows] to decide by the page's site. */
+    internal val opensWindowsSomewhere get() = !blocksPopups || popupSites.isNotEmpty()
+
+    /** Whether the page of [url] may open a window without a tap. */
+    internal fun opensWindows(url: String?): Boolean {
+        val host = url?.toUri()?.host?.lowercase()
+        return !blocksPopups || host != null && popupSites.any { host == it || host.endsWith(".$it") }
+    }
+
+    override fun setPopupsBlocked(isOn: Boolean, allowedSites: Set<String>) {
         blocksPopups = isOn
+        popupSites = allowedSites
         pageEngines.forEach { it.applySettings() }
     }
 

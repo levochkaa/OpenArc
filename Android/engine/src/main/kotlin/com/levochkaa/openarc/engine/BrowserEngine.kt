@@ -28,8 +28,8 @@ interface BrowserEngine {
     /** Loads sites over HTTPS alone, this device's own servers aside; one without it shows an error. */
     fun setHttpsOnly(isOn: Boolean) {}
 
-    /** Refuses the windows a page opens without a tap. */
-    fun setPopupsBlocked(isOn: Boolean) {}
+    /** Refuses the windows a page opens without a tap, but not on [allowedSites] and their subdomains. */
+    fun setPopupsBlocked(isOn: Boolean, allowedSites: Set<String>) {}
 
     /** Whether a tapped link to another site opens in the app that claims it. A private page's never does. */
     fun setAppLinksAllowed(allowed: Boolean) {}
@@ -93,6 +93,9 @@ data class ContentBlockingRules(
 
         /** Popups and widgets on pages. */
         ANNOYANCES,
+
+        /** Windows a page opens without a tap. No list is of this kind. */
+        POPUPS,
     }
 
     /** [path] is a file of filter lines; [version] changes with its contents. */

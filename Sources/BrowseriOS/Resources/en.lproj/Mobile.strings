@@ -213,7 +213,6 @@
 "Clear Website Data?" = "Clear Website Data?";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay.";
 "Smaller Text" = "Smaller Text";
-"%@ Settings" = "%@ Settings";
 "App Settings" = "App Settings";
 "Collapse Bottom Bar" = "Collapse Bottom Bar";
 "Page Zoom" = "Page Zoom";
@@ -236,6 +235,7 @@
 "Cookie banners allowed" = "Cookie banners allowed";
 "Trackers allowed" = "Trackers allowed";
 "Overlays and widgets allowed" = "Overlays and widgets allowed";
+"Pop-ups allowed" = "Pop-ups allowed";
 "Block" = "Block";
 "Auto-Open Keyboard" = "Auto-Open Keyboard";
 "Whisper Dictation" = "Whisper Dictation";
@@ -384,6 +384,7 @@
 "Grid" = "Grid";
 
 "Hide Overlays and Widgets" = "Hide Overlays and Widgets";
+"Block Pop-ups" = "Block Pop-ups";
 "App Banners" = "App Banners";
 "Ask AI First" = "Ask AI First";
 "Cache" = "Cache";

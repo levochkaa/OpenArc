@@ -570,8 +570,10 @@ struct BrowserMobileClosedTabs {
     /// tab, here or in a Space. Goes with clearing history.
     func clearPageTraces() async {
         guard let profileDocument else { return }
-        favicons.clear(keepingPages: (profileDocument.mobileTabs.map(\.record.urlString))
-            + profileDocument.snapshot.tabs.map(\.urlString))
+        favicons.clear(
+            keepingPages: (profileDocument.mobileTabs.map(\.record.urlString))
+                + profileDocument.snapshot.tabs.map(\.urlString),
+        )
         thumbnails.removeSaved(except: Set(profileDocument.mobileTabs.map(\.id)))
         await thumbnails.waitForDisk()
         notify()
@@ -1389,7 +1391,10 @@ struct BrowserMobileClosedTabs {
         guard canEdit else { engine.closeTab(id: runtimeID)
             return
         }
-        guard let url = BrowserMobileSession.allowedURL((url ?? Self.blankURL).absoluteString) else {
+        // An empty window may come with a fragment (about:blank#name).
+        let isBlank = url?.absoluteString.lowercased().hasPrefix("about:blank#") ?? true
+        guard let url = isBlank ? Self.blankURL : url.flatMap({ BrowserMobileSession.allowedURL($0.absoluteString) })
+        else {
             navigationError = "This popup address cannot be opened in this browser."
             engine.closeTab(id: runtimeID)
             notify()

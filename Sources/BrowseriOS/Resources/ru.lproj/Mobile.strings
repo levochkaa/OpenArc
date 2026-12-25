@@ -206,7 +206,6 @@
 "Clear Website Data?" = "Очистить данные сайтов?";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "Будут удалены файлы cookie, кэш и другие данные, которые сайты хранят на этом устройстве. Вы выйдете из аккаунтов на сайтах. Вкладки останутся.";
 "Smaller Text" = "Уменьшить текст";
-"%@ Settings" = "Настройки %@";
 "App Settings" = "Настройки приложения";
 "Collapse Bottom Bar" = "Сворачивать нижнюю панель";
 "Page Zoom" = "Масштаб страницы";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "Баннеры cookie разрешены";
 "Trackers allowed" = "Трекеры разрешены";
 "Overlays and widgets allowed" = "Окна и виджеты на странице разрешены";
+"Pop-ups allowed" = "Всплывающие окна разрешены";
 "Block" = "Блокировать";
 "Auto-Open Keyboard" = "Сразу открывать клавиатуру";
 "Whisper Dictation" = "Диктовка через Whisper";
@@ -375,6 +375,7 @@
 "Grid" = "Сетка";
 
 "Hide Overlays and Widgets" = "Скрывать окна и виджеты на странице";
+"Block Pop-ups" = "Блокировать всплывающие окна";
 "App Banners" = "Баннеры приложений";
 "Ask AI First" = "Сначала спрашивать ИИ";
 "Cache" = "Кэш";

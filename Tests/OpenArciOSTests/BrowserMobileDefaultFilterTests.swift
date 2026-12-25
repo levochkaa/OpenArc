@@ -104,6 +104,26 @@ import UIKit
         ])
     }
 
+    @Test func aSiteOpensWindowsByItself() throws {
+        let page = "https://www.shop.example/a"
+        let suite = "SitePopups." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        typealias Blocking = BrowserMobileContentBlocking
+        #expect(!Blocking.opensWindowsSomewhere(defaults: defaults))
+        #expect(!Blocking.opensWindows(onPage: page, defaults: defaults))
+        Blocking.update(defaults, applies: false) { $0.setPopupsAllowed(true, urlString: page) }
+        #expect(Blocking.settings(defaults).allowedSitesByKind == [Blocking.popups: ["shop.example"]])
+        #expect(Blocking.opensWindowsSomewhere(defaults: defaults))
+        #expect(Blocking.opensWindows(onPage: page, defaults: defaults))
+        #expect(!Blocking.opensWindows(onPage: "https://other.example/", defaults: defaults))
+        #expect(!Blocking.opensWindows(onPage: nil, defaults: defaults))
+        Blocking.update(defaults, applies: false) { $0.setPopupsAllowed(false, urlString: page) }
+        #expect(!Blocking.opensWindowsSomewhere(defaults: defaults))
+        defaults.set(false, forKey: BrowserMobilePrivacy.popups)
+        #expect(Blocking.opensWindows(onPage: nil, defaults: defaults))
+    }
+
     // MARK: Private
 
     private func view(_ id: String, in root: UIView) -> UIView? {

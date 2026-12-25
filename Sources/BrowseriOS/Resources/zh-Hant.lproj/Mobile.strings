@@ -206,7 +206,6 @@
 "Clear Website Data?" = "要清除網站資料嗎？";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "這會移除網站在此裝置上儲存的 Cookie、快取和其他資料。您會從各網站登出。您的分頁會保留。";
 "Smaller Text" = "較小的文字";
-"%@ Settings" = "%@ 設定";
 "App Settings" = "應用程式設定";
 "Collapse Bottom Bar" = "收合底部列";
 "Page Zoom" = "頁面縮放";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "已允許 Cookie 橫幅";
 "Trackers allowed" = "已允許追蹤器";
 "Overlays and widgets allowed" = "已允許頁面浮層與小工具";
+"Pop-ups allowed" = "已允許彈出式視窗";
 "Block" = "封鎖";
 "Auto-Open Keyboard" = "自動開啟鍵盤";
 "Whisper Dictation" = "Whisper 聽寫";
@@ -375,6 +375,7 @@
 "Grid" = "格狀";
 
 "Hide Overlays and Widgets" = "隱藏頁面浮層與小工具";
+"Block Pop-ups" = "封鎖彈出式視窗";
 "App Banners" = "App 橫幅";
 "Ask AI First" = "優先詢問 AI";
 "Cache" = "快取";

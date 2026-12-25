@@ -58,7 +58,7 @@ class BlockerRules(val blocker: CoreContentBlocker) {
                 },
             ),
         )
-        for (kind in Kind.entries) {
+        for (kind in Kind.entries - Kind.POPUPS) {
             val lists = rules.lists.filter { it.kind == kind }
             val versions = lists.map { "${it.id} ${it.version}" }
             if (built[kind].orEmpty() == versions) continue
@@ -120,7 +120,7 @@ class BlockerRules(val blocker: CoreContentBlocker) {
             Kind.ADS -> CoreFilterListKind.ADS
             Kind.TRACKERS -> CoreFilterListKind.TRACKERS
             Kind.COOKIE_BANNERS -> CoreFilterListKind.COOKIE_BANNERS
-            Kind.ANNOYANCES -> null
+            Kind.ANNOYANCES, Kind.POPUPS -> null
         }
 
     private val Kind.settingsName
@@ -129,6 +129,7 @@ class BlockerRules(val blocker: CoreContentBlocker) {
             Kind.TRACKERS -> "trackers"
             Kind.COOKIE_BANNERS -> "cookieBanners"
             Kind.ANNOYANCES -> "annoyances"
+            Kind.POPUPS -> "popups"
         }
 
     private companion object {

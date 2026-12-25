@@ -6,6 +6,8 @@ import Foundation
 /// handed to the shared filter list updater on every change.
 @MainActor enum BrowserMobileContentBlocking {
     static let key = "browser.settings.contentBlocking"
+    /// The name the core keeps the sites under that may open windows by themselves.
+    static let popups = "popups"
 
     static func settings(_ defaults: UserDefaults = .standard) -> BrowserContentBlockingSettings {
         defaults.data(forKey: key)
@@ -37,6 +39,19 @@ import Foundation
         _ kind: BrowserFilterListKind, onPage urlString: String, defaults: UserDefaults = .standard,
     ) -> Bool {
         settings(defaults).enabledKinds(forURLString: urlString).contains(kind)
+    }
+
+    /// Whether the page may open windows without a tap.
+    static func opensWindows(onPage urlString: String?, defaults: UserDefaults = .standard) -> Bool {
+        guard BrowserMobilePrivacy.enabled(BrowserMobilePrivacy.popups, defaults: defaults) else { return true }
+        return urlString.map { !settings(defaults).blocksPopups(urlString: $0) } ?? false
+    }
+
+    /// Whether some page may. WebKit then hands every window to the engine, which asks `opensWindows(onPage:)`: a
+    /// popup shares its opener's preferences, so they cannot hold the answer for one site.
+    static func opensWindowsSomewhere(defaults: UserDefaults = .standard) -> Bool {
+        !BrowserMobilePrivacy.enabled(BrowserMobilePrivacy.popups, defaults: defaults)
+            || settings(defaults).allowedSitesByKind[popups]?.isEmpty == false
     }
 
     static func setBlocks(

@@ -135,9 +135,21 @@ class ChromiumEngine(context: Context, internal val texts: PageTexts) : BrowserE
         whenStarted { WebsitePreferenceBridge.setContentSettingEnabled(it, ContentSettingsType.REQUEST_DESKTOP_SITE, isDefault) }
     }
 
-    override fun setPopupsBlocked(isOn: Boolean) = whenStarted { profile ->
-        WebsitePreferenceBridge.setContentSettingEnabled(profile, ContentSettingsType.POPUPS, !isOn)
+    private var popupSites = emptySet<String>()
+
+    override fun setPopupsBlocked(isOn: Boolean, allowedSites: Set<String>) {
+        val removed = popupSites - allowedSites
+        popupSites = allowedSites
+        whenStarted { profile ->
+            WebsitePreferenceBridge.setContentSettingEnabled(profile, ContentSettingsType.POPUPS, !isOn)
+            for (site in removed) setPopups(profile, site, ContentSetting.DEFAULT)
+            for (site in allowedSites) setPopups(profile, site, ContentSetting.ALLOW)
+        }
     }
+
+    /** For the site and its subdomains. */
+    private fun setPopups(profile: Profile, site: String, setting: Int) =
+        WebsitePreferenceBridge.setContentSettingCustomScope(profile, ContentSettingsType.POPUPS, "[*.]$site", "", setting)
 
     override fun setAppLinksAllowed(allowed: Boolean) {
         opensAppLinks = allowed

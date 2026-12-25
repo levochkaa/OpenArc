@@ -206,7 +206,6 @@
 "Clear Website Data?" = "Vymazať údaje webov?";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "Týmto sa odstránia súbory cookie, vyrovnávacie pamäte a ďalšie údaje, ktoré weby uchovávajú v tomto zariadení. Budete odhlásení z webov. Vaše karty zostanú.";
 "Smaller Text" = "Menší text";
-"%@ Settings" = "Nastavenia %@";
 "App Settings" = "Nastavenia aplikácie";
 "Collapse Bottom Bar" = "Zbaliť spodnú lištu";
 "Page Zoom" = "Priblíženie stránky";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "Cookie lišty povolené";
 "Trackers allowed" = "Sledovače povolené";
 "Overlays and widgets allowed" = "Prekryvné okná a widgety povolené";
+"Pop-ups allowed" = "Vyskakovacie okná povolené";
 "Block" = "Blokovať";
 "Auto-Open Keyboard" = "Automaticky otvárať klávesnicu";
 "Whisper Dictation" = "Diktovanie cez Whisper";
@@ -375,6 +375,7 @@
 "Grid" = "Mriežka";
 
 "Hide Overlays and Widgets" = "Skrývať prekryvné okná a widgety";
+"Block Pop-ups" = "Blokovať vyskakovacie okná";
 "App Banners" = "Bannery aplikácií";
 "Ask AI First" = "Najskôr sa opýtať AI";
 "Cache" = "Vyrovnávacia pamäť";

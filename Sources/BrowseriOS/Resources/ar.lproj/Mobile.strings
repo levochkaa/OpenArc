@@ -206,7 +206,6 @@
 "Clear Website Data?" = "هل تريد مسح بيانات المواقع؟";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "يؤدي هذا إلى إزالة ملفات تعريف الارتباط وذاكرات التخزين المؤقت والبيانات الأخرى التي تحتفظ بها المواقع على هذا الجهاز. سيتم تسجيل خروجك من المواقع. ستبقى علامات تبويبك.";
 "Smaller Text" = "نص أصغر";
-"%@ Settings" = "إعدادات %@";
 "App Settings" = "إعدادات التطبيق";
 "Collapse Bottom Bar" = "طي الشريط السفلي";
 "Page Zoom" = "تكبير/تصغير الصفحة";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "لافتات ملفات تعريف الارتباط مسموح بها";
 "Trackers allowed" = "أدوات التتبع مسموح بها";
 "Overlays and widgets allowed" = "العناصر المتراكبة والأدوات مسموح بها";
+"Pop-ups allowed" = "النوافذ المنبثقة مسموح بها";
 "Block" = "حظر";
 "Auto-Open Keyboard" = "فتح لوحة المفاتيح تلقائيًا";
 "Whisper Dictation" = "الإملاء باستخدام Whisper";
@@ -375,6 +375,7 @@
 "Grid" = "شبكة";
 
 "Hide Overlays and Widgets" = "إخفاء العناصر المتراكبة والأدوات";
+"Block Pop-ups" = "حظر النوافذ المنبثقة";
 "App Banners" = "لافتات التطبيقات";
 "Ask AI First" = "سؤال الذكاء الاصطناعي أولًا";
 "Cache" = "ذاكرة التخزين المؤقت";

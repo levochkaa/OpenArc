@@ -206,7 +206,6 @@
 "Clear Website Data?" = "ล้างข้อมูลเว็บไซต์ใช่ไหม";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "การดำเนินการนี้จะลบคุกกี้ แคช และข้อมูลอื่นๆ ที่เว็บไซต์เก็บไว้บนอุปกรณ์นี้ คุณจะออกจากระบบเว็บไซต์ต่างๆ แท็บของคุณจะยังคงอยู่";
 "Smaller Text" = "ข้อความขนาดเล็กลง";
-"%@ Settings" = "การตั้งค่า %@";
 "App Settings" = "การตั้งค่าแอป";
 "Collapse Bottom Bar" = "ยุบแถบด้านล่าง";
 "Page Zoom" = "ซูมหน้า";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "อนุญาตแบนเนอร์คุกกี้แล้ว";
 "Trackers allowed" = "อนุญาตตัวติดตามแล้ว";
 "Overlays and widgets allowed" = "อนุญาตโอเวอร์เลย์และวิดเจ็ตแล้ว";
+"Pop-ups allowed" = "อนุญาตป๊อปอัปแล้ว";
 "Block" = "บล็อก";
 "Auto-Open Keyboard" = "เปิดแป้นพิมพ์อัตโนมัติ";
 "Whisper Dictation" = "การป้อนตามคำบอกด้วย Whisper";
@@ -375,6 +375,7 @@
 "Grid" = "ตาราง";
 
 "Hide Overlays and Widgets" = "ซ่อนโอเวอร์เลย์และวิดเจ็ต";
+"Block Pop-ups" = "บล็อกป๊อปอัป";
 "App Banners" = "แบนเนอร์แอป";
 "Ask AI First" = "ถาม AI ก่อน";
 "Cache" = "แคช";

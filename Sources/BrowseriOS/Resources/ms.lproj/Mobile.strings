@@ -206,7 +206,6 @@
 "Clear Website Data?" = "Kosongkan Data Tapak Web?";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "Tindakan ini mengalih keluar kuki, cache dan data lain yang disimpan oleh tapak web pada peranti ini. Anda akan dilog keluar daripada tapak web. Tab anda kekal.";
 "Smaller Text" = "Kecilkan Teks";
-"%@ Settings" = "Tetapan %@";
 "App Settings" = "Tetapan Apl";
 "Collapse Bottom Bar" = "Runtuhkan Bar Bawah";
 "Page Zoom" = "Zum Halaman";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "Sepanduk kuki dibenarkan";
 "Trackers allowed" = "Penjejak dibenarkan";
 "Overlays and widgets allowed" = "Tindanan dan widget dibenarkan";
+"Pop-ups allowed" = "Pop timbul dibenarkan";
 "Block" = "Sekat";
 "Auto-Open Keyboard" = "Buka Papan Kekunci Secara Automatik";
 "Whisper Dictation" = "Imlak Whisper";
@@ -375,6 +375,7 @@
 "Grid" = "Grid";
 
 "Hide Overlays and Widgets" = "Sembunyikan Tindanan dan Widget";
+"Block Pop-ups" = "Sekat Pop Timbul";
 "App Banners" = "Sepanduk Apl";
 "Ask AI First" = "Tanya AI Dahulu";
 "Cache" = "Cache";

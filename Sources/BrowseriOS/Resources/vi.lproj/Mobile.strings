@@ -206,7 +206,6 @@
 "Clear Website Data?" = "Xóa dữ liệu trang web?";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "Thao tác này sẽ xóa cookie, bộ nhớ đệm và các dữ liệu khác mà trang web lưu trên thiết bị này. Bạn sẽ bị đăng xuất khỏi các trang web. Các tab của bạn vẫn được giữ lại.";
 "Smaller Text" = "Văn bản nhỏ hơn";
-"%@ Settings" = "Cài đặt %@";
 "App Settings" = "Cài đặt ứng dụng";
 "Collapse Bottom Bar" = "Thu gọn thanh dưới cùng";
 "Page Zoom" = "Thu phóng trang";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "Đã cho phép biểu ngữ cookie";
 "Trackers allowed" = "Đã cho phép trình theo dõi";
 "Overlays and widgets allowed" = "Đã cho phép lớp phủ và tiện ích";
+"Pop-ups allowed" = "Đã cho phép cửa sổ bật lên";
 "Block" = "Chặn";
 "Auto-Open Keyboard" = "Tự động mở bàn phím";
 "Whisper Dictation" = "Đọc chính tả bằng Whisper";
@@ -375,6 +375,7 @@
 "Grid" = "Lưới";
 
 "Hide Overlays and Widgets" = "Ẩn lớp phủ và tiện ích trên trang";
+"Block Pop-ups" = "Chặn cửa sổ bật lên";
 "App Banners" = "Biểu ngữ ứng dụng";
 "Ask AI First" = "Hỏi AI trước";
 "Cache" = "Bộ nhớ đệm";

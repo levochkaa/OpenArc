@@ -49090,6 +49090,18 @@ public func coreContentBlockingBlocksAnnoyances(settings: CoreContentBlockingSet
     )
 })
 }
+/**
+ * Whether the page's site may not open windows without a tap, while that is blocked.
+ */
+public func coreContentBlockingBlocksPopups(settings: CoreContentBlockingSettings, url: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_content_blocking_blocks_popups(
+        FfiConverterTypeCoreContentBlockingSettings_lower(settings),
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
 public func coreContentBlockingIsAllowed(settings: CoreContentBlockingSettings, url: String) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
         uniffiCallStatus in
@@ -49166,6 +49178,16 @@ public func coreContentBlockingSetKindAllowed(settings: CoreContentBlockingSetti
         FfiConverterTypeCoreContentBlockingSettings_lower(settings),
         FfiConverterBool.lower(allowed),
         FfiConverterTypeCoreFilterListKind_lower(kind),
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+public func coreContentBlockingSetPopupsAllowed(settings: CoreContentBlockingSettings, allowed: Bool, url: String) -> CoreContentBlockingSettings  {
+    return try!  FfiConverterTypeCoreContentBlockingSettings_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_content_blocking_set_popups_allowed(
+        FfiConverterTypeCoreContentBlockingSettings_lower(settings),
+        FfiConverterBool.lower(allowed),
         FfiConverterString.lower(url),uniffiCallStatus
     )
 })
@@ -56453,6 +56475,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_content_blocking_blocks_annoyances() != 61337) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_content_blocking_blocks_popups() != 26215) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_content_blocking_is_allowed() != 10934) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -56475,6 +56500,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_content_blocking_set_kind_allowed() != 2297) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_content_blocking_set_popups_allowed() != 52320) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_content_blocking_site_key() != 6668) {

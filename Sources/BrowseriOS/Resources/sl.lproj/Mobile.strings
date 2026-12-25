@@ -206,7 +206,6 @@
 "Clear Website Data?" = "Počistiti podatke spletnih mest?";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "S tem se odstranijo piškotki, predpomnilniki in drugi podatki, ki jih spletna mesta hranijo v tej napravi. Odjavljeni boste s spletnih mest. Vaši zavihki ostanejo.";
 "Smaller Text" = "Manjše besedilo";
-"%@ Settings" = "Nastavitve za %@";
 "App Settings" = "Nastavitve aplikacije";
 "Collapse Bottom Bar" = "Strni spodnjo vrstico";
 "Page Zoom" = "Povečava strani";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "Pasice o piškotkih dovoljene";
 "Trackers allowed" = "Sledilniki dovoljeni";
 "Overlays and widgets allowed" = "Prekrivna okna in pripomočki dovoljeni";
+"Pop-ups allowed" = "Pojavna okna dovoljena";
 "Block" = "Blokiraj";
 "Auto-Open Keyboard" = "Samodejno odpri tipkovnico";
 "Whisper Dictation" = "Narekovanje z Whisperjem";
@@ -375,6 +375,7 @@
 "Grid" = "Mreža";
 
 "Hide Overlays and Widgets" = "Skrij prekrivna okna in pripomočke";
+"Block Pop-ups" = "Blokiraj pojavna okna";
 "App Banners" = "Pasice aplikacij";
 "Ask AI First" = "Najprej vprašaj AI";
 "Cache" = "Predpomnilnik";

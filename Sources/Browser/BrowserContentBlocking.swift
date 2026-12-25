@@ -177,6 +177,15 @@ struct BrowserContentBlockingSettings: Codable, Equatable {
         apply(coreContentBlockingSetAnnoyancesAllowed(settings: core, allowed: allowed, url: urlString))
     }
 
+    /// Whether the page's site may not open windows without a tap, while that is blocked.
+    func blocksPopups(urlString: String) -> Bool {
+        coreContentBlockingBlocksPopups(settings: core, url: urlString)
+    }
+
+    mutating func setPopupsAllowed(_ allowed: Bool, urlString: String) {
+        apply(coreContentBlockingSetPopupsAllowed(settings: core, allowed: allowed, url: urlString))
+    }
+
     /// The allowed site that covers the host, if any.
     func allowedSite(coveringHost host: String) -> String? {
         coreContentBlockingAllowedSite(settings: core, host: host)

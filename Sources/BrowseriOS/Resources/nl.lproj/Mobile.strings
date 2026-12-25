@@ -206,7 +206,6 @@
 "Clear Website Data?" = "Websitegegevens wissen?";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "Hiermee worden cookies, caches en andere gegevens verwijderd die websites op dit apparaat bewaren. Je wordt uitgelogd bij websites. Je tabbladen blijven staan.";
 "Smaller Text" = "Kleinere tekst";
-"%@ Settings" = "Instellingen voor %@";
 "App Settings" = "App-instellingen";
 "Collapse Bottom Bar" = "Onderste balk samenvouwen";
 "Page Zoom" = "Paginazoom";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "Cookiebanners toegestaan";
 "Trackers allowed" = "Trackers toegestaan";
 "Overlays and widgets allowed" = "Overlays en widgets toegestaan";
+"Pop-ups allowed" = "Pop-ups toegestaan";
 "Block" = "Blokkeren";
 "Auto-Open Keyboard" = "Toetsenbord automatisch openen";
 "Whisper Dictation" = "Dicteren met Whisper";
@@ -375,6 +375,7 @@
 "Grid" = "Raster";
 
 "Hide Overlays and Widgets" = "Overlays en widgets verbergen";
+"Block Pop-ups" = "Pop-ups blokkeren";
 "App Banners" = "App-banners";
 "Ask AI First" = "Eerst AI vragen";
 "Cache" = "Cache";

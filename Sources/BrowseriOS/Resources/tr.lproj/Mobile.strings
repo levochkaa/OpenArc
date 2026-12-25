@@ -206,7 +206,6 @@
 "Clear Website Data?" = "Web Sitesi Verileri Temizlensin mi?";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "Bu işlem, web sitelerinin bu cihazda tuttuğu çerezleri, önbellekleri ve diğer verileri kaldırır. Web sitelerindeki oturumlarınız kapatılır. Sekmeleriniz kalır.";
 "Smaller Text" = "Daha Küçük Metin";
-"%@ Settings" = "%@ Ayarları";
 "App Settings" = "Uygulama Ayarları";
 "Collapse Bottom Bar" = "Alt Çubuğu Daralt";
 "Page Zoom" = "Sayfa Yakınlaştırma";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "Çerez bannerlarına izin veriliyor";
 "Trackers allowed" = "İzleyicilere izin veriliyor";
 "Overlays and widgets allowed" = "Katmanlara ve araçlara izin veriliyor";
+"Pop-ups allowed" = "Açılır pencerelere izin veriliyor";
 "Block" = "Engelle";
 "Auto-Open Keyboard" = "Klavyeyi Otomatik Aç";
 "Whisper Dictation" = "Whisper ile Dikte";
@@ -375,6 +375,7 @@
 "Grid" = "Izgara";
 
 "Hide Overlays and Widgets" = "Katmanları ve Araçları Gizle";
+"Block Pop-ups" = "Açılır Pencereleri Engelle";
 "App Banners" = "Uygulama Bannerları";
 "Ask AI First" = "Önce Yapay Zekaya Sor";
 "Cache" = "Önbellek";

@@ -206,7 +206,6 @@
 "Clear Website Data?" = "¿Borrar datos de sitios web?";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "Esto elimina las cookies, la caché y otros datos que los sitios web guardan en este dispositivo. Se cerrará tu sesión en los sitios web. Tus pestañas se conservan.";
 "Smaller Text" = "Texto más pequeño";
-"%@ Settings" = "Configuración de %@";
 "App Settings" = "Configuración de la aplicación";
 "Collapse Bottom Bar" = "Contraer barra inferior";
 "Page Zoom" = "Zoom de la página";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "Banners de cookies permitidos";
 "Trackers allowed" = "Rastreadores permitidos";
 "Overlays and widgets allowed" = "Avisos y widgets permitidos";
+"Pop-ups allowed" = "Ventanas emergentes permitidas";
 "Block" = "Bloquear";
 "Auto-Open Keyboard" = "Abrir teclado automáticamente";
 "Whisper Dictation" = "Dictado con Whisper";
@@ -375,6 +375,7 @@
 "Grid" = "Cuadrícula";
 
 "Hide Overlays and Widgets" = "Ocultar avisos y widgets de las páginas";
+"Block Pop-ups" = "Bloquear ventanas emergentes";
 "App Banners" = "Banners de apps";
 "Ask AI First" = "Preguntar a la IA primero";
 "Cache" = "Caché";

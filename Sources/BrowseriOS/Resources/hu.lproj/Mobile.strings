@@ -206,7 +206,6 @@
 "Clear Website Data?" = "Törli a webhelyadatokat?";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "Ez eltávolítja a cookie-kat, a gyorsítótárakat és a webhelyek által ezen az eszközön tárolt egyéb adatokat. A rendszer kijelentkezteti a webhelyekről. A lapjai megmaradnak.";
 "Smaller Text" = "Kisebb szöveg";
-"%@ Settings" = "%@ beállításai";
 "App Settings" = "Alkalmazásbeállítások";
 "Collapse Bottom Bar" = "Alsó sáv összecsukása";
 "Page Zoom" = "Oldalnagyítás";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "Cookie-bannerek engedélyezve";
 "Trackers allowed" = "Nyomkövetők engedélyezve";
 "Overlays and widgets allowed" = "Rátétek és widgetek engedélyezve";
+"Pop-ups allowed" = "Előugró ablakok engedélyezve";
 "Block" = "Letiltás";
 "Auto-Open Keyboard" = "Billentyűzet automatikus megnyitása";
 "Whisper Dictation" = "Whisper-diktálás";
@@ -375,6 +375,7 @@
 "Grid" = "Rács";
 
 "Hide Overlays and Widgets" = "Rátétek és widgetek elrejtése";
+"Block Pop-ups" = "Előugró ablakok blokkolása";
 "App Banners" = "Alkalmazásbannerek";
 "Ask AI First" = "Először az AI megkérdezése";
 "Cache" = "Gyorsítótár";

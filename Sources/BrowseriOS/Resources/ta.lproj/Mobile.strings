@@ -206,7 +206,6 @@
 "Clear Website Data?" = "இணையதளத் தரவை அழிக்கவா?";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "இணையதளங்கள் இந்தச் சாதனத்தில் வைத்திருக்கும் குக்கீகள், தற்காலிகச் சேமிப்பு, பிற தரவை இது அகற்றும். இணையதளங்களிலிருந்து நீங்கள் வெளியேற்றப்படுவீர்கள். உங்கள் தாவல்கள் அப்படியே இருக்கும்.";
 "Smaller Text" = "உரையைச் சிறிதாக்கு";
-"%@ Settings" = "%@ அமைப்புகள்";
 "App Settings" = "ஆப்ஸ் அமைப்புகள்";
 "Collapse Bottom Bar" = "கீழ்ப்பட்டியைச் சுருக்கு";
 "Page Zoom" = "பக்க அளவு";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "குக்கீ பேனர்கள் அனுமதிக்கப்பட்டன";
 "Trackers allowed" = "டிராக்கர்கள் அனுமதிக்கப்பட்டன";
 "Overlays and widgets allowed" = "மேலடுக்குகளும் விட்ஜெட்களும் அனுமதிக்கப்பட்டன";
+"Pop-ups allowed" = "பாப்-அப்கள் அனுமதிக்கப்பட்டன";
 "Block" = "தடு";
 "Auto-Open Keyboard" = "விசைப்பலகையைத் தானாகத் திற";
 "Whisper Dictation" = "Whisper டிக்டேஷன்";
@@ -375,6 +375,7 @@
 "Grid" = "கட்டம்";
 
 "Hide Overlays and Widgets" = "மேலடுக்குகளையும் விட்ஜெட்களையும் மறை";
+"Block Pop-ups" = "பாப்-அப்களைத் தடு";
 "App Banners" = "ஆப்ஸ் பேனர்கள்";
 "Ask AI First" = "முதலில் AIயிடம் கேள்";
 "Cache" = "தற்காலிகச் சேமிப்பு";

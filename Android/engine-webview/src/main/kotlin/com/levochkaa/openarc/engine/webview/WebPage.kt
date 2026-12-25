@@ -204,7 +204,7 @@ internal class WebPage(
         val agents = owner.engine.userAgents
         settings.userAgentString = if (prefersDesktop) agents.desktop else agents.mobile
         settings.textZoom = (textZoom * 100).toInt()
-        settings.javaScriptCanOpenWindowsAutomatically = !owner.engine.blocksPopups
+        settings.javaScriptCanOpenWindowsAutomatically = owner.engine.opensWindowsSomewhere
         applyDarkMode()
     }
 
@@ -472,7 +472,7 @@ internal class WebPage(
             }
 
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
-            if (!isUserGesture && owner.engine.blocksPopups) return false
+            if (!isUserGesture && !owner.engine.opensWindows(view.url)) return false
             val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
             transport.webView = owner.createPopup(this@WebPage)
             resultMsg.sendToTarget()

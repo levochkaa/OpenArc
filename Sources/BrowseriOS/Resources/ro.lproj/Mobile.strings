@@ -206,7 +206,6 @@
 "Clear Website Data?" = "Ștergi datele site-urilor?";
 "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay." = "Se elimină cookie-urile, memoria cache și alte date pe care site-urile le păstrează pe acest dispozitiv. Vei fi deconectat de pe site-uri. Filele tale rămân.";
 "Smaller Text" = "Text mai mic";
-"%@ Settings" = "Setări pentru %@";
 "App Settings" = "Setările aplicației";
 "Collapse Bottom Bar" = "Restrânge bara de jos";
 "Page Zoom" = "Zoom pagină";
@@ -229,6 +228,7 @@
 "Cookie banners allowed" = "Bannere pentru cookie-uri permise";
 "Trackers allowed" = "Instrumente de urmărire permise";
 "Overlays and widgets allowed" = "Suprapuneri și widgeturi permise";
+"Pop-ups allowed" = "Ferestre pop-up permise";
 "Block" = "Blochează";
 "Auto-Open Keyboard" = "Deschide automat tastatura";
 "Whisper Dictation" = "Dictare cu Whisper";
@@ -375,6 +375,7 @@
 "Grid" = "Grilă";
 
 "Hide Overlays and Widgets" = "Ascunde suprapunerile și widgeturile";
+"Block Pop-ups" = "Blochează ferestrele pop-up";
 "App Banners" = "Bannere pentru aplicații";
 "Ask AI First" = "Întreabă mai întâi AI";
 "Cache" = "Memorie cache";
