@@ -1,3 +1,8 @@
+- Nettstedsinnstillinger og utvidelser åpnes rett i sidemenyen.
+- Fest en side i en mappe i hvilket som helst Space.
+- Legg til en side på Hjem-skjermen fra Del.
+- Tillat popup-vinduer for ett enkelt nettsted.
+- Sider forblir ikke lenger mørke etter at et cookie-varsel er skjult.
 - Fest faner i faneveksleren, og angre når du har lukket flere på én gang.
 - Synkronisering slås på når du logger på. Hvis økten avsluttes, ber appen deg om å logge på igjen.
 - Koble til og fra metodene du bruker for å logge på kontoen din.

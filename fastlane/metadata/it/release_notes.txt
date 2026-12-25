@@ -1,3 +1,8 @@
+- Le impostazioni del sito e le estensioni si aprono direttamente nel menu della pagina.
+- Fissa una pagina in una cartella di qualsiasi spazio.
+- Aggiungi una pagina alla schermata Home da Condividi.
+- Consenti i popup per un singolo sito.
+- Le pagine non restano più oscurate dopo aver nascosto un avviso sui cookie.
 - Fissa le schede nel selettore delle schede e annulla la chiusura di più schede insieme.
 - La sincronizzazione si attiva quando accedi. Se la sessione termina, l’app ti chiede di accedere di nuovo.
 - Collega e scollega i metodi con cui accedi al tuo account.

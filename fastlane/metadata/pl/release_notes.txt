@@ -1,3 +1,8 @@
+- Ustawienia witryny i rozszerzenia otwierają się bezpośrednio w menu strony.
+- Przypnij stronę do folderu w dowolnej przestrzeni.
+- Dodaj stronę do ekranu początkowego z menu Udostępnij.
+- Zezwól na wyskakujące okienka tylko w jednej witrynie.
+- Strony nie pozostają już przyciemnione po ukryciu powiadomienia o plikach cookie.
 - Przypinaj karty w przełączniku kart i cofaj zamknięcie kilku kart naraz.
 - Synchronizacja włącza się po zalogowaniu. Jeśli sesja wygaśnie, aplikacja poprosi o ponowne zalogowanie.
 - Możesz podłączać i odłączać metody logowania do swojego konta.

@@ -1,3 +1,8 @@
+- Pengaturan situs dan ekstensi terbuka langsung di menu halaman.
+- Sematkan halaman ke folder di Ruang mana pun.
+- Tambahkan halaman ke Layar Beranda dari Bagikan.
+- Izinkan pop-up untuk satu situs saja.
+- Halaman tidak lagi tetap gelap setelah pemberitahuan cookie disembunyikan.
 - Sematkan tab di pengalih tab, dan urungkan penutupan beberapa tab sekaligus.
 - Sinkronisasi aktif saat Anda masuk. Jika sesi berakhir, aplikasi meminta Anda masuk lagi.
 - Hubungkan dan putuskan metode masuk ke akun Anda.

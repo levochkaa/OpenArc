@@ -1,3 +1,8 @@
+- Sivuston asetukset ja laajennukset avautuvat suoraan sivuvalikossa.
+- Kiinnitä sivu minkä tahansa tilan kansioon.
+- Lisää sivu Koti-valikkoon Jaa-toiminnolla.
+- Salli ponnahdusikkunat yksittäiselle sivustolle.
+- Sivut eivät enää jää tummiksi, kun evästeilmoitus on piilotettu.
 - Kiinnitä välilehtiä välilehtien vaihtonäkymässä ja kumoa usean yhtä aikaa suljetun välilehden sulkeminen.
 - Synkronointi käynnistyy, kun kirjaudut sisään. Jos istunto päättyy, sovellus pyytää sinua kirjautumaan uudelleen.
 - Yhdistä tiliisi kirjautumistapoja ja katkaise niiden yhteys.

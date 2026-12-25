@@ -1,3 +1,8 @@
+- As definições do site e as extensões abrem diretamente no menu da página.
+- Fixe uma página numa pasta de qualquer espaço.
+- Adicione uma página ao ecrã principal a partir de Partilhar.
+- Permita pop-ups num único site.
+- As páginas já não ficam escurecidas depois de ocultar um aviso de cookies.
 - Fixe separadores no seletor de separadores e anule o fecho de vários de uma vez.
 - A sincronização é ativada quando inicia sessão. Se a sessão terminar, a aplicação pede-lhe que inicie sessão novamente.
 - Associe e desassocie os métodos de início de sessão da sua conta.

@@ -1,3 +1,8 @@
+- Nastavení webu a rozšíření se otevírají přímo v nabídce stránky.
+- Připněte stránku do složky v kterémkoli prostoru.
+- Přidejte stránku na plochu z nabídky Sdílet.
+- Povolte vyskakovací okna jen pro jeden web.
+- Stránky už po skrytí oznámení o cookies nezůstávají ztmavené.
 - Připínejte karty v přepínači karet a vraťte zpět zavření několika karet najednou.
 - Synchronizace se zapne, když se přihlásíte. Pokud relace skončí, aplikace vás požádá o nové přihlášení.
 - Připojujte a odpojujte způsoby přihlášení k účtu.

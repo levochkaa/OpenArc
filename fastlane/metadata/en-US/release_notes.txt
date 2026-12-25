@@ -1,3 +1,8 @@
+- Site settings and extensions open right in the page menu.
+- Pin a page to a folder in any Space.
+- Add a page to the Home Screen from Share.
+- Allow pop-ups for a single site.
+- Pages no longer stay dark after a cookie notice is hidden.
 - Pin tabs in the tab switcher, and undo closing several at once.
 - Sync turns on when you sign in. If the session ends, the app asks you to sign in again.
 - Connect and disconnect the ways you sign in to your account.

@@ -1,3 +1,8 @@
+- Nastavitve spletnega mesta in razširitve se odprejo kar v meniju strani.
+- Pripnite stran v mapo v katerem koli prostoru.
+- Dodajte stran na začetni zaslon prek možnosti Deli.
+- Dovolite pojavna okna samo za eno spletno mesto.
+- Strani po skritju obvestila o piškotkih ne ostanejo več zatemnjene.
 - Pripnite zavihke v preklopniku zavihkov in razveljavite zapiranje več zavihkov hkrati.
 - Sinhronizacija se vklopi, ko se prijavite. Če se seja konča, vas aplikacija prosi, da se znova prijavite.
 - Povežite načine prijave v svoj račun ali prekinite njihovo povezavo.

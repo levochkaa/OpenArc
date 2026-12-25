@@ -1,3 +1,8 @@
+- As configurações do site e as extensões abrem direto no menu da página.
+- Fixe uma página em uma pasta de qualquer espaço.
+- Adicione uma página à Tela de Início em Compartilhar.
+- Permita pop-ups em um único site.
+- As páginas não ficam mais escurecidas depois que um aviso de cookies é ocultado.
 - Fixe guias no seletor de guias e desfaça o fechamento de várias de uma vez.
 - A sincronização é ativada quando você faz login. Se a sessão terminar, o app pede que você faça login de novo.
 - Conecte e desconecte os métodos de login da sua conta.

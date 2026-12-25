@@ -1,3 +1,8 @@
+- A webhelybeállítások és a bővítmények közvetlenül az oldal menüjében nyílnak meg.
+- Rögzítsen egy oldalt bármelyik tér mappájában.
+- Adjon hozzá egy oldalt a Főképernyőhöz a Megosztás menüből.
+- Engedélyezze az előugró ablakokat egyetlen webhelyen.
+- Az oldalak már nem maradnak sötétek a sütiértesítés elrejtése után.
 - Rögzítse a lapokat a lapváltóban, és vonja vissza, ha egyszerre többet zárt be.
 - Bejelentkezéskor bekapcsol a szinkronizálás. Ha a munkamenet véget ér, az alkalmazás kéri, hogy jelentkezzen be újra.
 - Bejelentkezési módokat kapcsolhat a fiókjához, és le is választhatja őket.

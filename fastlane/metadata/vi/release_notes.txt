@@ -1,3 +1,8 @@
+- Cài đặt trang web và tiện ích mở rộng mở ngay trong menu trang.
+- Ghim trang vào thư mục trong bất kỳ không gian nào.
+- Thêm trang vào Màn hình chính từ mục Chia sẻ.
+- Cho phép cửa sổ bật lên cho riêng một trang web.
+- Trang không còn bị tối sau khi thông báo cookie được ẩn.
 - Ghim tab trong trình chuyển đổi tab và hoàn tác việc đóng nhiều tab cùng lúc.
 - Đồng bộ hóa được bật khi bạn đăng nhập. Nếu phiên kết thúc, ứng dụng sẽ yêu cầu bạn đăng nhập lại.
 - Liên kết và hủy liên kết các phương thức đăng nhập vào tài khoản của bạn.

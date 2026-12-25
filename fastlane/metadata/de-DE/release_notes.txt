@@ -1,3 +1,8 @@
+- Website-Einstellungen und Erweiterungen öffnen sich direkt im Seitenmenü.
+- Heften Sie eine Seite an einen Ordner in einem beliebigen Space an.
+- Fügen Sie eine Seite über „Teilen“ zum Home-Bildschirm hinzu.
+- Erlauben Sie Pop-ups für eine einzelne Website.
+- Seiten bleiben nicht mehr abgedunkelt, wenn ein Cookie-Hinweis ausgeblendet wurde.
 - Heften Sie Tabs in der Tab-Übersicht an und machen Sie das Schließen mehrerer Tabs auf einmal rückgängig.
 - Die Synchronisierung schaltet sich ein, wenn Sie sich anmelden. Endet die Sitzung, bittet die App Sie, sich erneut anzumelden.
 - Verbinden und trennen Sie die Anmeldemethoden Ihres Kontos.

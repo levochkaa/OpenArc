@@ -1,3 +1,8 @@
+- Webstedsindstillinger og udvidelser åbnes direkte i sidemenuen.
+- Fastgør en side i en mappe i et hvilket som helst rum.
+- Føj en side til hjemmeskærmen fra Del.
+- Tillad pop op-vinduer for et enkelt websted.
+- Sider forbliver ikke længere mørke, når en cookiemeddelelse er skjult.
 - Fastgør faner i faneskifteren, og fortryd, når du har lukket flere på én gang.
 - Synkronisering slås til, når du logger ind. Hvis sessionen slutter, beder appen dig om at logge ind igen.
 - Tilknyt og fjern de loginmetoder, du bruger til din konto.

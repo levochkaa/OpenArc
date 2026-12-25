@@ -1,3 +1,8 @@
+- Site-instellingen en extensies openen direct in het paginamenu.
+- Zet een pagina vast in een map in elke ruimte.
+- Zet een pagina op je beginscherm via Delen.
+- Sta pop-ups toe voor één site.
+- Pagina's blijven niet meer donker nadat een cookiemelding is verborgen.
 - Zet tabbladen vast in de tabbladwisselaar en maak het ongedaan als je er meerdere tegelijk hebt gesloten.
 - Synchronisatie gaat aan als je inlogt. Als de sessie verloopt, vraagt de app je om opnieuw in te loggen.
 - Koppel en ontkoppel de manieren waarop je inlogt bij je account.

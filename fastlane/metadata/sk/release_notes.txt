@@ -1,3 +1,8 @@
+- Nastavenia webu a rozšírenia sa otvárajú priamo v ponuke stránky.
+- Pripnite stránku do priečinka v ktoromkoľvek priestore.
+- Pridajte stránku na plochu z ponuky Zdieľať.
+- Povoľte vyskakovacie okná len pre jeden web.
+- Stránky už po skrytí oznámenia o súboroch cookie nezostávajú stmavené.
 - Pripínajte karty v prepínači kariet a vráťte späť zatvorenie viacerých kariet naraz.
 - Synchronizácia sa zapne, keď sa prihlásite. Ak sa relácia skončí, aplikácia vás požiada o nové prihlásenie.
 - Pripájajte a odpájajte spôsoby, ktorými sa prihlasujete do účtu.

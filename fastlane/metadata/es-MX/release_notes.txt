@@ -1,3 +1,8 @@
+- La configuración del sitio y las extensiones se abren directamente en el menú de la página.
+- Fija una página en una carpeta de cualquier espacio.
+- Agrega una página a la pantalla de inicio desde Compartir.
+- Permite las ventanas emergentes en un solo sitio.
+- Las páginas ya no se quedan oscurecidas después de ocultar un aviso de cookies.
 - Fija pestañas en el selector de pestañas y deshaz el cierre de varias a la vez.
 - La sincronización se activa al iniciar sesión. Si la sesión termina, la aplicación te pide que vuelvas a iniciarla.
 - Conecta y desconecta los métodos de inicio de sesión de tu cuenta.

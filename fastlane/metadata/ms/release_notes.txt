@@ -1,3 +1,8 @@
+- Tetapan tapak dan sambungan dibuka terus dalam menu halaman.
+- Semat halaman pada folder dalam mana-mana Ruang.
+- Tambahkan halaman pada Skrin Utama daripada Kongsi.
+- Benarkan pop timbul untuk satu tapak sahaja.
+- Halaman tidak lagi kekal gelap selepas notis kuki disembunyikan.
 - Semat tab dalam penukar tab, dan buat asal penutupan beberapa tab sekali gus.
 - Penyegerakan dihidupkan apabila anda log masuk. Jika sesi tamat, aplikasi meminta anda log masuk semula.
 - Sambungkan dan putuskan sambungan kaedah log masuk ke akaun anda.

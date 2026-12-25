@@ -1,3 +1,8 @@
+- Les paramètres du site et les extensions s’ouvrent directement dans le menu de la page.
+- Épinglez une page dans un dossier de n’importe quel espace.
+- Ajoutez une page à l’écran d’accueil depuis Partager.
+- Autorisez les pop-ups pour un seul site.
+- Les pages ne restent plus assombries une fois un avis sur les cookies masqué.
 - Épinglez des onglets dans le sélecteur d’onglets et annulez la fermeture de plusieurs onglets à la fois.
 - La synchronisation s’active quand vous vous connectez. Si la session prend fin, l’app vous demande de vous reconnecter.
 - Associez et dissociez les méthodes de connexion de votre compte.

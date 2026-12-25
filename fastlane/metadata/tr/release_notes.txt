@@ -1,3 +1,8 @@
+- Site ayarları ve uzantılar doğrudan sayfa menüsünde açılır.
+- Bir sayfayı istediğiniz Alandaki bir klasöre sabitleyin.
+- Paylaş menüsünden bir sayfayı Ana Ekrana ekleyin.
+- Açılır pencerelere tek bir site için izin verin.
+- Çerez bildirimi gizlendikten sonra sayfalar artık karanlık kalmıyor.
 - Sekme değiştiricide sekmeleri sabitleyin ve birden fazla sekmeyi aynı anda kapatmayı geri alın.
 - Oturum açtığınızda senkronizasyon da açılıyor. Oturum sona ererse uygulama yeniden oturum açmanızı istiyor.
 - Hesabınızda oturum açma yöntemlerini bağlayın veya bağlantılarını kesin.

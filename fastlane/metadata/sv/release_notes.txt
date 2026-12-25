@@ -1,3 +1,8 @@
+- Webbplatsinställningar och tillägg öppnas direkt i sidmenyn.
+- Fäst en sida i en mapp i valfritt utrymme.
+- Lägg till en sida på hemskärmen från Dela.
+- Tillåt popup-fönster för en enskild webbplats.
+- Sidor förblir inte längre mörka när ett cookiemeddelande har dolts.
 - Fäst flikar i flikväxlaren och ångra stängningen av flera på en gång.
 - Synkroniseringen slås på när du loggar in. Om sessionen avslutas ber appen dig att logga in igen.
 - Anslut och koppla från olika sätt att logga in på ditt konto.

@@ -1,3 +1,8 @@
+- La configuració del lloc i les extensions s'obren directament al menú de la pàgina.
+- Fixeu una pàgina en una carpeta de qualsevol espai.
+- Afegiu una pàgina a la pantalla d'inici des de Comparteix.
+- Permeteu les finestres emergents en un sol lloc.
+- Les pàgines ja no es queden fosques després d'amagar un avís de galetes.
 - Fixa pestanyes al selector de pestanyes i desfés el tancament de diverses alhora.
 - La sincronització s’activa quan inicies la sessió. Si la sessió s’acaba, l’aplicació et demana que tornis a iniciar-la.
 - Connecta i desconnecta els mètodes d’inici de sessió del teu compte.

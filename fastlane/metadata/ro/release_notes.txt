@@ -1,3 +1,8 @@
+- Setările site-ului și extensiile se deschid direct în meniul paginii.
+- Fixați o pagină într-un dosar din orice spațiu.
+- Adăugați o pagină pe ecranul principal din Distribuie.
+- Permiteți ferestrele pop-up pentru un singur site.
+- Paginile nu mai rămân întunecate după ascunderea unei notificări despre cookie-uri.
 - Fixează file în comutatorul de file și anulează închiderea mai multor file deodată.
 - Sincronizarea se activează când te autentifici. Dacă sesiunea se încheie, aplicația îți cere să te autentifici din nou.
 - Conectează și deconectează metodele prin care te autentifici în cont.
