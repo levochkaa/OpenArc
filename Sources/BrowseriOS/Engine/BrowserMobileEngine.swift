@@ -104,6 +104,8 @@ enum BrowserMobileEngineEvent {
     func snapshot(id: String, rect: CGRect?, width: CGFloat, completion: @escaping @MainActor (UIImage?) -> Void)
     /// The scroll view of the tab's page, while it has a view.
     func scrollView(id: String) -> UIScrollView?
+    /// The tab's page for the share sheet, while it shows `url`: with it the system offers Add to Home Screen.
+    func sharedPage(id: String, url: URL) -> Any?
     /// The icons the loaded page declares, best first.
     func iconURLs(id: String, completion: @escaping @MainActor ([URL]) -> Void)
     /// Room the browser's own bars cover at the page's edges.
@@ -148,6 +150,7 @@ extension BrowserMobileEngine {
     }
 
     func scrollView(id _: String) -> UIScrollView? { nil }
+    func sharedPage(id _: String, url _: URL) -> Any? { nil }
     func iconURLs(id _: String, completion: @escaping @MainActor ([URL]) -> Void) { completion([]) }
     func setObscuredInsets(_: UIEdgeInsets) {}
     func setViewportInsets(minimum _: UIEdgeInsets, maximum _: UIEdgeInsets) {}

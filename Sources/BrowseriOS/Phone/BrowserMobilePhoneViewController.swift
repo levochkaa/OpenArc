@@ -367,9 +367,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     }
 
     private var shareURL: URL? {
-        guard let url = workspace.selectedTab.flatMap({ URL(string: $0.urlString) }),
-              ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
-        return url
+        workspace.selectedTab.flatMap(Self.webAddress)
     }
 
     /// The open page's site, for Site Settings.
@@ -2907,7 +2905,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
                         weak self,
                         weak source,
                     ] _ in
-                        self?.sharePage(from: source, address: url)
+                        self?.sharePage(from: source, tab: id)
                     },
                 )
                 actions.append(UIAction(title: String(mobile: "Copy Link"), image: UIImage(systemName: "link")) { _ in
@@ -3790,12 +3788,14 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     /// The sheet grows out of `source`, the control that opened it: on an
     /// iPhone the sheet morphs from it, on an iPad its popover points at it.
-    private func sharePage(from source: UIView?, address: URL? = nil, completion: (() -> Void)? = nil) {
-        guard let url = address ?? shareURL, presentedViewController == nil else {
+    private func sharePage(from source: UIView?, tab id: String? = nil, completion: (() -> Void)? = nil) {
+        let tab = id.map { id in workspace.tabs.first { $0.id == id } } ?? workspace.selectedTab
+        guard let tab, let url = Self.webAddress(tab), presentedViewController == nil else {
             completion?()
             return
         }
-        let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        let items = [url, workspace.sharedPage(tabID: tab.id, url: url)].compactMap(\.self)
+        let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
         let source = source ?? bar.moreButton
         if traitCollection.horizontalSizeClass == .compact {
             if #available(iOS 18,*) { controller.preferredTransition = .zoom { _ in source } }

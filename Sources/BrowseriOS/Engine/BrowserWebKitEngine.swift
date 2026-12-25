@@ -742,6 +742,12 @@ import WebKit
         isShutDown ? nil : records[id]?.webView?.scrollView
     }
 
+    func sharedPage(id: String, url: URL) -> Any? {
+        guard #available(iOS 16.4, *), !isShutDown, let webView = records[id]?.webView,
+              webView.url == url else { return nil }
+        return webView
+    }
+
     func iconURLs(id: String, completion: @escaping @MainActor ([URL]) -> Void) {
         guard !isShutDown, let record = records[id], let webView = record.webView,
               record.hasCommittedDialogDocument, !record.state.isLoading

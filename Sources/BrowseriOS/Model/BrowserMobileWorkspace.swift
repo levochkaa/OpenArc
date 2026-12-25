@@ -649,6 +649,12 @@ struct BrowserMobileClosedTabs {
         return engine.scrollView(id: tab.runtimeID)
     }
 
+    /// The tab's page for the share sheet, while it shows `url`.
+    func sharedPage(tabID: String, url: URL) -> Any? {
+        guard let tab = tabs.first(where: { $0.id == tabID }) else { return nil }
+        return engine.sharedPage(id: tab.runtimeID, url: url)
+    }
+
     func iconURLs(tabID: String, completion: @escaping @MainActor ([URL]) -> Void) {
         guard let tab = tabs.first(where: { $0.id == tabID }) else {
             completion([])
