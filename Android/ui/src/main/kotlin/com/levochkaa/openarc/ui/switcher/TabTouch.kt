@@ -56,14 +56,14 @@ internal class TabTouch(private val switcher: TabSwitcher) {
         lastY = startY
         card = switcher.cardAt(startX, startY)
         if (event.isFromSource(InputDevice.SOURCE_MOUSE) && event.buttonState and MotionEvent.BUTTON_SECONDARY != 0) {
-            card?.let(switcher::showMenu)
+            card?.takeIf { switcher.isGrid }?.let(switcher::showMenu)
             return
         }
         mode = Mode.DOWN
         span = 0f
         caughtScroll = switcher.catchScroll()
         tracker = VelocityTracker.obtain().apply { addMovement(event) }
-        if (card != null && !caughtScroll) switcher.postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
+        if (switcher.isGrid && card != null && !caughtScroll) switcher.postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
     }
 
     private fun move(event: MotionEvent) {

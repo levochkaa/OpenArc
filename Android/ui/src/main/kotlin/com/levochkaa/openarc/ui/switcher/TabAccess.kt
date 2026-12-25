@@ -47,7 +47,7 @@ internal class TabAccess(private val switcher: TabSwitcher) : ExploreByTouchHelp
             if (card.entry.isPrivate) context.getString(R.string.oa_arg_incognito, card.entry.title) else card.entry.title
         node.isFocusable = true
         node.addAction(AccessibilityActionCompat.ACTION_CLICK)
-        node.addAction(AccessibilityActionCompat.ACTION_LONG_CLICK)
+        if (switcher.isGrid) node.addAction(AccessibilityActionCompat.ACTION_LONG_CLICK)
         node.addAction(AccessibilityActionCompat(R.id.tab_close, context.getString(R.string.oa_close_tab)))
         switcher.bounds(card, bounds)
         @Suppress("DEPRECATION") // The helper asks for them in the parent.
@@ -66,7 +66,7 @@ internal class TabAccess(private val switcher: TabSwitcher) : ExploreByTouchHelp
         val card = card(number)?.takeIf { switcher.takesTouches } ?: return false
         when (action) {
             AccessibilityNodeInfoCompat.ACTION_CLICK -> switcher.close(card.id)
-            AccessibilityNodeInfoCompat.ACTION_LONG_CLICK -> switcher.showMenu(card)
+            AccessibilityNodeInfoCompat.ACTION_LONG_CLICK -> if (switcher.isGrid) switcher.showMenu(card) else return false
             R.id.tab_close -> switcher.requestClose(card.id)
             else -> return false
         }
@@ -104,7 +104,7 @@ internal class TabAccess(private val switcher: TabSwitcher) : ExploreByTouchHelp
                 return true
             }
             KeyEvent.KEYCODE_MENU -> {
-                val card = switcher.tabs.getOrNull(focused) ?: return false
+                val card = switcher.tabs.getOrNull(focused)?.takeIf { switcher.isGrid } ?: return false
                 if (isDown && event.repeatCount == 0) switcher.showMenu(card)
                 return true
             }
