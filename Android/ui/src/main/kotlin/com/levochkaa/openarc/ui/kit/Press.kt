@@ -5,15 +5,14 @@ import android.view.MotionEvent
 import android.view.View
 
 /**
- * How a control answers a finger: it shrinks to [scale] on a spring of [down] seconds and is back in 0.1, and a finger
- * that stays 0.12 s gets a light tap, so a quick tap gets none. Works with `isClickable` and long clicks.
+ * How a control answers a finger: a light tap as it comes down, and the control shrinks to [scale] on a spring of
+ * [down] seconds and is back in 0.1. Works with `isClickable` and long clicks.
  */
 class PressFeedback(private val view: View, private val scale: Float, private val down: Float = 0.1f) : View.OnTouchListener {
     private val size = SpringValue(1f) {
         view.scaleX = it
         view.scaleY = it
     }
-    private val tick = Runnable { Haptics.light(view) }
 
     init {
         view.setOnTouchListener(this)
@@ -23,8 +22,8 @@ class PressFeedback(private val view: View, private val scale: Float, private va
     override fun onTouch(touched: View, event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                Haptics.light(view)
                 size.animateTo(scale, Spring(down), threshold = 0.001f)
-                view.postDelayed(tick, 120)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> release()
             MotionEvent.ACTION_MOVE ->
@@ -34,9 +33,15 @@ class PressFeedback(private val view: View, private val scale: Float, private va
     }
 
     fun release() {
-        view.removeCallbacks(tick)
         if (size.target != 1f) size.animateTo(1f, Spring(0.1f), threshold = 0.001f)
     }
+}
+
+/** A light tap as a finger comes down, for a control that lights up and does not shrink. */
+@Suppress("ClickableViewAccessibility") // The view's own onTouchEvent still runs and performs the click.
+fun View.tapHaptic() = setOnTouchListener { _, event ->
+    if (event.actionMasked == MotionEvent.ACTION_DOWN) Haptics.light(this)
+    false
 }
 
 object Haptics {

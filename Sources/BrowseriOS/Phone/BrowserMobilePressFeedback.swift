@@ -4,29 +4,18 @@ import UIKit
 
 // MARK: - BrowserMobilePressFeedback
 
-/// A press on a control: it shrinks or lights up while the finger is down,
-/// and a finger that stays down a moment gets a light tap. A quick tap gets
-/// none.
+/// A press on a control: a light tap as the finger comes down, and the
+/// control shrinks or lights up while it stays.
 @MainActor final class BrowserMobilePressFeedback {
-    // MARK: Internal
-
-    /// How long the finger stays down before the tap.
-    nonisolated static let hapticDelay: TimeInterval = 0.12
-
-    // MARK: Private
-
     private static let downIdentifier = UIAction.Identifier("browser.press.down")
     private static let enterIdentifier = UIAction.Identifier("browser.press.enter")
     private static let upIdentifier = UIAction.Identifier("browser.press.up")
 
     private let duration: TimeInterval?
     private let apply: (Bool) -> Void
-    private weak var control: UIControl?
     private let haptic = UIImpactFeedbackGenerator(style: .light)
-    private var pendingHaptic: DispatchWorkItem?
 
-    private init(control: UIControl, duration: TimeInterval?, apply: @escaping (Bool) -> Void) {
-        self.control = control
+    private init(duration: TimeInterval?, apply: @escaping (Bool) -> Void) {
         self.duration = duration
         self.apply = apply
     }
@@ -44,32 +33,19 @@ import UIKit
     /// once without one.
     /// Attaching again replaces the last feedback.
     static func attach(to control: UIControl, duration: TimeInterval?, apply: @escaping (Bool) -> Void) {
-        let feedback = BrowserMobilePressFeedback(control: control, duration: duration, apply: apply)
+        let feedback = BrowserMobilePressFeedback(duration: duration, apply: apply)
         control.addAction(UIAction(identifier: downIdentifier) { _ in feedback.touchDown() }, for: .touchDown)
         control.addAction(
             UIAction(identifier: enterIdentifier) { _ in feedback.press(true) }, for: .touchDragEnter,
         )
-        control.addAction(UIAction(identifier: upIdentifier) { _ in feedback.release() }, for: [
+        control.addAction(UIAction(identifier: upIdentifier) { _ in feedback.press(false) }, for: [
             .touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit,
         ])
     }
 
     private func touchDown() {
-        haptic.prepare()
+        haptic.impactOccurred()
         press(true)
-        pendingHaptic?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            guard let self, control?.isTracking == true else { return }
-            haptic.impactOccurred()
-        }
-        pendingHaptic = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.hapticDelay, execute: work)
-    }
-
-    private func release() {
-        pendingHaptic?.cancel()
-        pendingHaptic = nil
-        press(false)
     }
 
     private func press(_ pressed: Bool) {
