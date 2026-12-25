@@ -1,0 +1,16 @@
+wait browser.searchField
+fill browser.searchField {site}/green.html
+press Enter
+wait --url green.html
+click browser.showTabs
+click browser.newTab
+expect browser.searchPanel
+click browser.dismissPanel
+wait browser.searchPanel --gone
+expect browser.settings
+expect button "Green"
+click browser.newTab
+fill browser.searchField {site}/red.html
+press Enter
+wait --url red.html
+expect browser.showTabs --value 2

@@ -27,6 +27,12 @@ import kotlin.math.roundToInt
 abstract class Screen(val context: Context) {
     open val title: CharSequence = ""
 
+    /**
+     * What checks call the screen: the sheet's close button is `<name>.done`, a list `<name>List` and its row
+     * `<name>.<the row's id>` (docs/mobile-ui-checks.md).
+     */
+    open val checkName: String get() = "browser.sheet"
+
     /** Bar buttons at the trailing edge, first one outermost. Call [updateBar] after a change. */
     open val actions: List<BarAction> get() = emptyList()
 
@@ -319,6 +325,7 @@ class Sheet(
 
     internal fun updateBar(screen: Screen) {
         if (screen !== screens.lastOrNull()) return
+        bar.checkName = screen.checkName
         bar.set(
             title = screen.title,
             titleView = screen.titleView,
@@ -500,6 +507,7 @@ class Sheet(
 @SuppressLint("ViewConstructor")
 private class SheetBar(context: Context, color: Int?) : FrameLayout(context) {
     val contentHeight = dp(64)
+    var checkName = ""
     private val title: TextView = context.text(TextStyle.HEADLINE).apply {
         gravity = Gravity.CENTER
         maxLines = 2
@@ -536,9 +544,9 @@ private class SheetBar(context: Context, color: Int?) : FrameLayout(context) {
         }
         leading.removeAllViews()
         trailing.removeAllViews()
-        if (back != null) leading.addView(round("chevron.backward", context.getString(R.string.oa_back)) { back() })
+        if (back != null) leading.addView(round("chevron.backward", context.getString(R.string.oa_back)) { back() }.apply { checkId = "browser.sheet.back" })
         if (close != null) {
-            val button = round("xmark", context.getString(R.string.oa_close)) { close() }
+            val button = round("xmark", context.getString(R.string.oa_close)) { close() }.apply { checkId = "$checkName.done" }
             // One button is enough where the screen's own finishes it.
             if (actions.any { it.isProminent }) leading.addView(button) else trailing.addView(button)
         }

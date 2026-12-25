@@ -143,7 +143,7 @@ abstract class ListScreen(context: Context) : Screen(context) {
         private set
 
     private val list by lazy(LazyThreadSafetyMode.NONE) {
-        GroupedList(context).apply {
+        GroupedList(context, checkName).apply {
             searchHint?.let { hint ->
                 addSearch(hint) {
                     query = it.trim()
@@ -168,7 +168,7 @@ abstract class ListScreen(context: Context) : Screen(context) {
 }
 
 /** The list of a [ListScreen], for a screen with more than a list. */
-class GroupedList(context: Context) : FrameLayout(context) {
+class GroupedList(context: Context, private val checkName: String = "browser.sheet") : FrameLayout(context) {
     private sealed interface Entry {
         val id: String
 
@@ -202,6 +202,7 @@ class GroupedList(context: Context) : FrameLayout(context) {
     private val animator = DefaultItemAnimator().apply { supportsChangeAnimations = false }
 
     init {
+        recycler.checkId = "${checkName}List"
         addView(recycler, frame())
         addView(empty, frame())
         recycler.addItemDecoration(Gaps())
@@ -369,6 +370,7 @@ class GroupedList(context: Context) : FrameLayout(context) {
                     setPaddingRelative(dp(32), dp(7), dp(32), 0)
                 }
                 is Entry.Cell -> {
+                    holder.content.checkId = "$checkName.${entry.row.id}"
                     (holder.content as CellFrame).setPlace(entry.isFirst, entry.isLast)
                     when (val row = entry.row) {
                         is ListRow.Item -> (holder.content as ItemCell).bind(row)

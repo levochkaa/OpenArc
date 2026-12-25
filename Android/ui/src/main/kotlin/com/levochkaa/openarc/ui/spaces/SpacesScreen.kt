@@ -54,6 +54,7 @@ class SpacesScreen(base: Context, private val shell: Shell) : Screen(base.withNi
     override val title get() = context.getString(R.string.oa_spaces)
     override val titleView: View get() = header
     override val background get() = SHEET_COLOR
+    override val checkName get() = "browser.spaces"
 
     /** Beside a rail the Space's menu has a button of its own. */
     override val actions

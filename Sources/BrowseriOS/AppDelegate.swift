@@ -9,6 +9,9 @@ import UIKit
         BrowserMobileContentBlocking.start()
         if #available(iOS 18.4,*) { BrowserMobileExtensions.shared.start() }
         Task { BrowserMobileSummaries.shareRegistrationIfNeeded() }
+        #if DEBUG && targetEnvironment(simulator)
+            if #available(iOS 16,*) { BrowserMobileCheckServer.shared.start() }
+        #endif
         return true
     }
 

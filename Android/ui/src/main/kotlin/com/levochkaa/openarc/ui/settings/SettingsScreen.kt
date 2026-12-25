@@ -28,6 +28,7 @@ import com.levochkaa.openarc.ui.kit.TextStyle
 import com.levochkaa.openarc.ui.kit.WRAP
 import com.levochkaa.openarc.ui.kit.activity
 import com.levochkaa.openarc.ui.kit.asButton
+import com.levochkaa.openarc.ui.kit.checkId
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.isFoldable
 import com.levochkaa.openarc.ui.kit.linear
@@ -57,6 +58,7 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
     private var isCheckingUpdates = false
 
     override val title get() = context.getString(R.string.oa_settings)
+    override val checkName get() = "browser.settings"
 
     override val changes get() = listOf(shell.services.account.state, ai.whisper.key.hint, updates.available, updates.install.entries)
 
@@ -67,7 +69,7 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
             add(ListRow.Custom("shortcuts", isPlain = true) { Shortcuts(it, shell, ::push) })
         }
         section("privacy") {
-            page("privacy", R.string.oa_privacy_security, "hand.raised.fill", palette.red) { push(PrivacyScreen(context, shell)) }
+            page("globalSiteSettings", R.string.oa_privacy_security, "hand.raised.fill", palette.red) { push(PrivacyScreen(context, shell)) }
             if (PasswordManager.isAvailable(context)) passwords()
             if (workspace.extensions != null) {
                 page("extensions", R.string.oa_extensions, "puzzlepiece.extension.fill", palette.teal) {
@@ -80,7 +82,7 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
             if (ai.translator.engine.languages.isNotEmpty()) {
                 page("translation", R.string.oa_translation, "translate", palette.blue) { push(TranslationScreen(context, shell)) }
             }
-            page("engine", R.string.oa_search_engine, "magnifyingglass", palette.blue, SearchChoices.engine(context, settings)) {
+            page("searchEngine", R.string.oa_search_engine, "magnifyingglass", palette.blue, SearchChoices.engine(context, settings)) {
                 push(SearchChoices.engines(context, shell))
             }
             page("siteSearch", R.string.oa_browser_settings_site_search, "text.magnifyingglass", palette.blue) {
@@ -94,13 +96,13 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
             val hasAiSearch = AiSearch.current(settings) != AiSearch.OFF
             add(
                 ListRow.Switch(
-                    "aiFirst", context.getString(R.string.oa_ask_ai_first), hasAiSearch && settings.askAIFirst.value,
+                    "askAIFirst", context.getString(R.string.oa_ask_ai_first), hasAiSearch && settings.askAIFirst.value,
                     symbol = "sparkles", tile = palette.indigo, isEnabled = hasAiSearch,
                 ) { settings.askAIFirst.value = it },
             )
             add(
                 ListRow.Item(
-                    "models", context.getString(R.string.oa_browser_chat_models),
+                    "summaries", context.getString(R.string.oa_browser_chat_models),
                     subtitle = "${context.getString(R.string.oa_page_summaries)}, ChatGPT, Gemini",
                     symbol = "text.quote", tile = palette.purple, accessory = ListRow.Accessory.CHEVRON,
                 ) { push(AiProvidersScreen(context, shell)) },
@@ -108,10 +110,10 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
         }
         section("tabs") { tabs() }
         section("language") {
-            page("appLanguage", R.string.oa_browser_settings_app_language, "globe", palette.blue, AppLanguage.name(context, settings.appLanguage.value)) {
+            page("app-language", R.string.oa_browser_settings_app_language, "globe", palette.blue, AppLanguage.name(context, settings.appLanguage.value)) {
                 push(AppLanguageScreen(context, shell))
             }
-            page("voice", R.string.oa_voice_search, "character.bubble.fill", palette.green) { push(VoiceSearchScreen(context, shell)) }
+            page("languages", R.string.oa_voice_search, "character.bubble.fill", palette.green) { push(VoiceSearchScreen(context, shell)) }
         }
         section("pages") { pages() }
         if (shell.services.account.state.value.isConfigured) {
@@ -137,16 +139,16 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
 
     private fun MutableList<ListRow>.system() {
         if (DefaultBrowser.isAvailable(context)) {
-            page("browser", R.string.oa_default_browser, "safari.fill", palette.blue, "OpenArc".takeIf { DefaultBrowser.isDefault(context) }) {
+            page("defaultBrowser", R.string.oa_default_browser, "safari.fill", palette.blue, "OpenArc".takeIf { DefaultBrowser.isDefault(context) }) {
                 DefaultBrowser.ask(context) { reload() }
             }
         }
         if (AppIcons(context).all.size > 1) {
-            act("icon", R.string.oa_change_app_icon, "app.badge.fill", palette.blue) { AppIconScreen.show(context) }
+            act("appIcon", R.string.oa_change_app_icon, "app.badge.fill", palette.blue) { AppIconScreen.show(context) }
         }
         val widgets = HomeScreenWidgets.all(context)
         if (widgets.isNotEmpty()) {
-            act("widget", R.string.oa_add_to_home_screen, "apps.iphone", palette.purple) { row ->
+            act("addToHomeScreen", R.string.oa_add_to_home_screen, "apps.iphone", palette.purple) { row ->
                 if (widgets.size == 1) return@act HomeScreenWidgets.add(context, widgets[0])
                 showMenu(row, widgets.map { MenuItem(it.loadLabel(context.packageManager)) { HomeScreenWidgets.add(context, it) } })
             }
@@ -167,7 +169,7 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
         val layouts = listOf("cards" to context.getString(R.string.oa_tab_cards), "grid" to context.getString(R.string.oa_grid))
         add(
             menuRow(
-                "layout", context.getString(R.string.oa_tab_layout), "square.grid.2x2.fill", palette.teal, layouts, settings.tabLayout.value,
+                "tabLayout", context.getString(R.string.oa_tab_layout), "square.grid.2x2.fill", palette.teal, layouts, settings.tabLayout.value,
             ) { settings.tabLayout.value = it },
         )
         switch("recent", R.string.oa_move_recent_tabs_to_end, "arrow.right.to.line", palette.orange, settings.movesRecent) {
@@ -187,18 +189,18 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
         ).map { (value, name) -> value to context.getString(name) }
         add(
             menuRow(
-                "archive", context.getString(R.string.oa_archive_inactive_tabs), "archivebox.fill", palette.purple, lifetimes,
+                "archiveInactiveTabs", context.getString(R.string.oa_archive_inactive_tabs), "archivebox.fill", palette.purple, lifetimes,
                 workspace.tabLifetime, isEnabled = workspace.state.value.canManageArchive,
             ) { workspace.tabLifetime = it },
         )
     }
 
     private fun MutableList<ListRow>.pages() {
-        switch("keyboard", R.string.oa_auto_open_keyboard, "keyboard.fill", palette.yellow, settings.autoOpenKeyboard.value) {
+        switch("autoOpenKeyboard", R.string.oa_auto_open_keyboard, "keyboard.fill", palette.yellow, settings.autoOpenKeyboard.value) {
             settings.autoOpenKeyboard.value = it
         }
         switch(
-            "dark", R.string.oa_adaptive_dark_mode, "moon.fill", palette.purple, sites.darkMode.value,
+            "adaptiveDarkMode", R.string.oa_adaptive_dark_mode, "moon.fill", palette.purple, sites.darkMode.value,
             R.string.oa_light_websites_turn_dark_in_dark_mode,
         ) { sites.darkMode.value = it }
         page("whisper", R.string.oa_whisper_dictation, "waveform", palette.teal, context.onOff(ai.whisper.key.hint.value != null)) {
@@ -206,14 +208,14 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
         }
         add(
             menuRow(
-                "links", context.getString(R.string.oa_open_app_links_in), "arrow.up.forward.app.fill", palette.blue,
+                "appLinks", context.getString(R.string.oa_open_app_links_in), "arrow.up.forward.app.fill", palette.blue,
                 listOf(true to context.getString(R.string.oa_native_app), false to "OpenArc"), settings.opensAppLinksInApps.value,
             ) { settings.opensAppLinksInApps.value = it },
         )
-        act("clear", R.string.oa_clear_browsing_data, "eraser.fill", palette.red) { ClearDataScreen.show(context, shell) }
+        act("clearWebsiteData", R.string.oa_clear_browsing_data, "eraser.fill", palette.red) { ClearDataScreen.show(context, shell) }
         add(
             ListRow.Item(
-                "export", context.getString(R.string.oa_export_data), context.getString(R.string.oa_share_your_open_tab_urls),
+                "exportData", context.getString(R.string.oa_export_data), context.getString(R.string.oa_share_your_open_tab_urls),
                 symbol = "square.and.arrow.up", tile = palette.blue,
             ) { exportedUrls(workspace)?.let { Support.share(context, it) } },
         )
@@ -235,13 +237,13 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
             val title = if (isCheckingUpdates) R.string.oa_checking_for_updates else R.string.oa_check_for_updates
             act("update", title, "arrow.triangle.2.circlepath", palette.blue) { checkUpdates() }
         }
-        act("releases", R.string.oa_release_notes, "newspaper.fill", palette.gray) { shell.open(Support.RELEASES) }
+        act("releaseNotes", R.string.oa_release_notes, "newspaper.fill", palette.gray) { shell.open(Support.RELEASES) }
         act("rate", R.string.oa_rate_openarc, "star.fill", palette.gray) {
             if (Support.rate(context)) Review(context, settings).recordRequest()
         }
         act("contact", R.string.oa_contact_the_team, "envelope.fill", palette.gray) { Support.contact(context) }
         act("onboarding", R.string.oa_show_onboarding, "hand.wave", palette.gray) { dismiss { shell.show(ShellScreen.Onboarding) } }
-        act("policy", R.string.oa_privacy_policy, "hand.raised.fill", palette.gray) { shell.open(Support.PRIVACY_POLICY) }
+        act("privacyPolicy", R.string.oa_privacy_policy, "hand.raised.fill", palette.gray) { shell.open(Support.PRIVACY_POLICY) }
         act("terms", R.string.oa_terms_of_use, "doc.plaintext.fill", palette.gray) { shell.open(Support.TERMS) }
         page("licenses", R.string.oa_open_source_licenses, "doc.text.fill", palette.gray) { push(LicensesScreen(context, shell)) }
     }
@@ -321,8 +323,8 @@ internal object SearchChoices {
 private class Shortcuts(context: Context, shell: Shell, push: (Screen) -> Unit) : LinearLayout(context) {
     init {
         layoutParams = linear()
-        addView(button(R.string.oa_downloads, "folder") { push(DownloadsScreen(context, shell)) })
-        addView(button(R.string.oa_archive, "archivebox") { push(ArchiveScreen(context, shell)) })
+        addView(button("downloads", R.string.oa_downloads, "folder") { push(DownloadsScreen(context, shell)) })
+        addView(button("archive", R.string.oa_archive, "archivebox") { push(ArchiveScreen(context, shell)) })
         // One over the other where a large font leaves no room for two.
         themed {
             val isStacked = resources.configuration.fontScale >= 1.3f && !context.window.isWide
@@ -334,7 +336,8 @@ private class Shortcuts(context: Context, shell: Shell, push: (Screen) -> Unit) 
         }
     }
 
-    private fun button(title: Int, symbol: String, onClick: () -> Unit) = context.row {
+    private fun button(id: String, title: Int, symbol: String, onClick: () -> Unit) = context.row {
+        checkId = "browser.settings.$id"
         gravity = Gravity.CENTER
         minimumHeight = dp(48)
         padding(dp(12), dp(8))

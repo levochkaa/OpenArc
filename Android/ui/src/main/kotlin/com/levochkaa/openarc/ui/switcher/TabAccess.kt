@@ -42,6 +42,7 @@ internal class TabAccess(private val switcher: TabSwitcher) : ExploreByTouchHelp
         }
         val context = switcher.context
         node.className = Button::class.java.name
+        node.uniqueId = "browser.tabCard.${card.id}"
         node.contentDescription =
             if (card.entry.isPrivate) context.getString(R.string.oa_arg_incognito, card.entry.title) else card.entry.title
         node.isFocusable = true

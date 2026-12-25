@@ -1,0 +1,45 @@
+wait browser.searchField
+fill browser.searchField {site}/mobile.html
+press Enter
+wait --url mobile.html
+click browser.showTabs
+click browser.settings
+expect browser.settingsList
+expect heading "Settings"
+
+click browser.settings.downloads
+expect heading "Downloads"
+expect browser.sheet.back
+phone: swipe from-left-edge
+tablet: click browser.sheet.back
+wait heading "Settings"
+click browser.settings.archive
+expect heading "Archive"
+click browser.sheet.back
+wait heading "Settings"
+
+click browser.settings.globalSiteSettings
+expect browser.sheet.back
+phone: swipe from-left-edge
+tablet: click browser.sheet.back
+click browser.settings.searchEngine
+expect heading "Search Engine"
+phone: swipe from-left-edge
+tablet: click browser.sheet.back
+reveal browser.settings.languages
+click browser.settings.languages
+expect browser.sheet.back
+phone: swipe from-left-edge
+tablet: click browser.sheet.back
+reveal browser.settings.licenses
+click browser.settings.licenses
+expect heading "Open Source Licenses"
+phone: swipe from-left-edge
+tablet: click browser.sheet.back
+wait heading "Settings"
+
+click browser.settings.done
+wait browser.settingsList --gone
+click button "Mobile Page"
+wait --url mobile.html
+expect browser.newTab

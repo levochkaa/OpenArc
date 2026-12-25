@@ -1,0 +1,14 @@
+wait browser.searchField
+fill browser.searchField {site}/red.html
+press Enter
+wait --url red.html
+click browser.newTab
+fill browser.searchField {site}/blue.html
+press Enter
+wait --url blue.html
+drag browser.newTab 45%,0 --hold 300
+wait --url red.html
+expect browser.showTabs --value 2
+# A short pull springs back.
+drag browser.phoneBar 30,0
+expect browser.page --value "{site}/red.html"

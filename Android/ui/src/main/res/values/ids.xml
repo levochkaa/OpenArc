@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <item name="check_id" type="id" />
     <item name="kit_theme" type="id" />
     <item name="kit_window" type="id" />
     <item name="page_commands" type="id" />

@@ -31,11 +31,14 @@ fun animate(
     addListener(object : AnimatorListenerAdapter() {
         private var isCancelled = false
 
+        override fun onAnimationStart(animation: Animator) = Motion.note(animation, true)
+
         override fun onAnimationCancel(animation: Animator) {
             isCancelled = true
         }
 
         override fun onAnimationEnd(animation: Animator) {
+            Motion.note(animation, false)
             if (!isCancelled) onEnd?.invoke()
         }
     })

@@ -18,6 +18,7 @@ import android.widget.TextView
 import com.levochkaa.openarc.data.downloads.Download
 import com.levochkaa.openarc.data.downloads.DownloadService
 import com.levochkaa.openarc.data.updates.UpdateInstall
+import com.levochkaa.openarc.ui.kit.checkId
 import com.levochkaa.openarc.ui.kit.window
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.ToastAction
@@ -80,6 +81,7 @@ internal class ToastView(
 
     init {
         gravity = Gravity.CENTER_VERTICAL
+        checkId = "browser.toast"
         minimumHeight = dp(49)
         background = violet(0xFF4A54FF.toInt(), 0xFF2E34CD.toInt(), dp(14f))
         glow(10f)
@@ -102,6 +104,7 @@ internal class ToastView(
                 minHeight = dp(48)
                 padding(dp(12))
                 asButton()
+                checkId = "browser.toast.action"
                 setOnClickListener { _ ->
                     hide()
                     it.run()

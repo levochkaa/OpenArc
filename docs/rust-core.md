@@ -12,6 +12,7 @@ engines and system services (Keychain, file pickers) stay native on each platfor
 | `Core/openarc-core` | The core, with UniFFI exports. |
 | `Core/openarc-core-static` | The core as the static library the Swift apps link. Apart, so that a crate that only uses the core does not pack that library too. |
 | `Core/openarc-agent-cli` | The standalone `openarc` CLI and MCP server binary on macOS (staged via `script/rust_core.sh agent-cli`) and shared library for the GPUI shell on Windows and Linux. Links only `libSystem` on macOS for fast startup. |
+| `Core/openarc-mobile-ui` | `script/mobile_ui.sh`, which reads and touches the iOS and Android apps in simulators ([mobile-ui-checks.md](mobile-ui-checks.md)). A tool of the Mac: no app takes it. |
 | `Core/openarc-foundation-json` | JSON parsing matching Foundation's `JSONSerialization` and `JSONDecoder` (`foundation_json` in the core), shared by the core and the tool. |
 | `Core/openarc-userscripts` | Userscripts: the `==UserScript==` header, match patterns and globs, and the extension and page scripts made from them. The core and the `openarc` tool share it ([plugins.md](plugins.md)). |
 | `Core/openarc-plugin-host` | `openarc-plugin-host`: runs one plugin's main in QuickJS, sandboxed, with the channel on descriptor 3 ([plugins.md](plugins.md)). |

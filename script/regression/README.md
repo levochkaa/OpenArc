@@ -26,7 +26,7 @@ it.
 | `id` | Stable, kebab-case, starts with the area: `toolbar-copy-url-button-copies-and-releases`. |
 | `area` | `window`, `tabs`, `pointer`, `menus`, `toolbar`, `commandbar`, `shortcuts`, `split`, `settings`, `onboarding`, `defaultbrowser`, `updates`, `sync`, `downloads`, `extensions`, `media`, `pages`, `chat`, `agents`, `other`, `l10n`, `perf`, `crash`, `ios`, `web`. |
 | `title` | The behaviour, stated positively, on one line. |
-| `platforms` | Where it is played: `macos-gpui` (the Mac app), `windows`, `linux`, `ios`, `ipados`, `web`. Where the behaviour exists, not where it was reported. |
+| `platforms` | Where it is played: `macos-gpui` (the Mac app), `windows`, `linux`, `ios`, `ipados`, `android`, `web`. Where the behaviour exists, not where it was reported. |
 | `priority` | `p0`: what a person meets in the first five minutes (tabs, sidebar, toolbar buttons, command bar, Settings, shortcuts, menus, hover, window drag, updates, sign-in, default browser, import, the welcome, launch and quit). `p1`: common features. `p2`: rare paths and polish. |
 | `preconditions` | The state to start from. |
 | `steps` | `{do, target, detail}`, what a person does. `do` is `click`, `right-click`, `double-click`, `hover`, `move-away`, `drag`, `key`, `type`, `scroll`, `launch`, `relaunch`, `resize`, `wait` or `command` (something outside the window: a CLI call, an installer, a system setting); for touch also `tap`, `long-press`, `swipe`, `pinch`, `rotate`. `target` names the control by its label and place, with its accessibility identifier in backticks where it has one. |
@@ -79,6 +79,9 @@ system's own events into the copy's window in the background, about 3 minutes: i
 control, which an `openarc ui` click passes. The person's pointer does not move. A press right after `hover` stays the
 app's own, and a journey that needs `real-pointer` is still not covered by it: nothing hovers or comes to the front.
 The scenarios (`parity.py`, `linux_check.py`, `windows_check.py`) play every file too, as the steps `j-<journey id>`.
+
+`script/regression/journeys/mobile/<journey id>.ui` does the same in the iOS and Android apps, with the commands of
+`script/mobile_ui.sh` ([mobile-ui-checks.md](../../docs/mobile-ui-checks.md)); `script/mobile_journeys.py` plays them.
 
 ```
 openarc open {site}/red.html

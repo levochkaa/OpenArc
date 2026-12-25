@@ -1,0 +1,19 @@
+wait browser.searchField
+fill browser.searchField {site}/mobile.html
+press Enter
+wait --url mobile.html
+click browser.pageMenu
+expect browser.findInPage
+expect browser.readerModeTile
+expect browser.pin
+expect browser.share
+expect browser.siteSettings
+expect browser.summarize
+click browser.displayOptions
+expect browser.desktopSite
+click browser.displayOptions
+wait browser.desktopSite --state not-covered --gone
+click browser.copyLink
+expect browser.toast
+wait browser.pageMenuPanel --gone
+wait browser.toast --gone

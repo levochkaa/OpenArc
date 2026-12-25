@@ -16,7 +16,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "OpenArc"
 
-include(":core", ":engine", ":engine-webview", ":data", ":device-ai", ":ui", ":browser", ":gallery", ":app")
+include(":core", ":engine", ":engine-webview", ":data", ":device-ai", ":ui", ":browser", ":gallery", ":check", ":app")
 
 // OpenArc's own Chromium, once its Java API is here (`script/chrome_engine.sh pull`, docs/android-engine.md).
 if (rootDir.resolve("../ThirdParty/chrome-engine-android/api.jar").exists()) {

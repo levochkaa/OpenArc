@@ -1086,6 +1086,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "openarc-mobile-ui"
+version = "0.1.0"
+dependencies = [
+ "openarc-agent-cli",
+ "openarc-core",
+ "serde_json",
+]
+
+[[package]]
 name = "openarc-plugin-host"
 version = "0.1.0"
 dependencies = [

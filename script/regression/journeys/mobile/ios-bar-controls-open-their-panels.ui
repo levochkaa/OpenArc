@@ -1,0 +1,31 @@
+wait browser.searchField
+fill browser.searchField {site}/mobile.html
+press Enter
+wait --url mobile.html
+click browser.showTabs
+expect browser.settings
+expect browser.spaces
+! click browser.pageMenu
+click button "Mobile Page"
+wait browser.pageMenu
+
+click browser.newTab
+expect browser.searchPanel
+expect browser.searchField --state focused
+! click browser.pageMenu
+click browser.dismissPanel
+wait browser.searchPanel --gone
+
+click browser.pageMenu
+expect browser.pageMenuPanel
+expect browser.address
+expect browser.share
+click browser.dismissPanel
+wait browser.pageMenuPanel --gone
+expect browser.newTab
+expect browser.showTabs
+expect browser.pageMenu
+
+rclick browser.showTabs
+ios: expect browser.spaces.close
+android: expect browser.spaces.done

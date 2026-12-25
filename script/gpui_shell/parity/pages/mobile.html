@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mobile Page</title>
+<style>body{margin:0;padding:24px;font:17px/1.6 system-ui,sans-serif;color:#222;background:#fff}
+input,button{font:inherit;padding:10px;width:100%;box-sizing:border-box;margin:8px 0}
+.tall{height:3000px;background:linear-gradient(#e8f0ff,#ffe8f0)}</style>
+<h1>A page for a finger</h1>
+<p><input id="field" placeholder="A text field"></p>
+<p><button id="count" onclick="this.textContent=++n">Count</button></p>
+<p><button id="ask" onclick="answer=confirm('Go on?')">Ask</button></p>
+<p><a id="next" href="blue.html">A link to Blue</a></p>
+<div class="tall"></div>
+<p id="end">The end</p>
+<script>let n=0,answer=null</script>

@@ -547,7 +547,8 @@ pub fn session(variables: std::collections::HashMap<String, String>) -> Option<S
 
 /// A line of a batch as a shell splits it: words between spaces, quotes keeping spaces, backslash escaping the next
 /// character outside single quotes.
-fn words(line: &str) -> Result<Vec<String>, String> {
+/// Public for the mobile checks' tool (`openarc-mobile-ui`), which reads the same files.
+pub fn words(line: &str) -> Result<Vec<String>, String> {
     let mut words = Vec::new();
     let mut word = String::new();
     let mut started = false;

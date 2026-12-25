@@ -1,0 +1,25 @@
+wait browser.searchField
+fill browser.searchField {site}/red.html
+press Enter
+wait --url red.html
+click browser.newTab
+fill browser.searchField {site}/article.html
+press Enter
+wait --url article.html
+page-tap a
+wait --url blue.html
+expect browser.showTabs --value 2
+
+swipe from-left-edge
+wait --url article.html
+ios: swipe from-right-edge
+ios: wait --url blue.html
+ios: swipe from-left-edge
+ios: wait --url article.html
+# With no page to go back to, it closes the tab.
+ios: swipe from-left-edge
+ios: wait --url red.html
+ios: expect browser.showTabs --value 1
+ios: swipe from-right-edge
+ios: wait --url article.html
+ios: expect browser.showTabs --value 2

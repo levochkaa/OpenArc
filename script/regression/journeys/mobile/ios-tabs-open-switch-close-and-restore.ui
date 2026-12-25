@@ -1,0 +1,40 @@
+wait browser.searchField
+fill browser.searchField {site}/red.html
+press Enter
+wait --url red.html
+click browser.newTab
+fill browser.searchField {site}/green.html
+press Enter
+wait --url green.html
+click browser.newTab
+fill browser.searchField {site}/blue.html
+press Enter
+wait --url blue.html
+expect browser.showTabs --value 3
+
+click browser.showTabs
+expect button "Red"
+expect button "Green"
+expect button "Blue"
+click button "Red"
+wait --url red.html
+wait browser.showTabs
+
+# A card swiped up closes its tab.
+click browser.showTabs
+phone: drag button "Green" 0,-400
+tablet: swipe left button "Green"
+wait button "Green" --gone
+click button "Red"
+wait --url red.html
+expect browser.showTabs --value 2
+
+relaunch
+wait --url red.html
+click browser.dismissPanel
+expect browser.showTabs --value 2
+rotate landscape
+expect browser.newTab
+expect browser.showTabs
+expect browser.pageMenu
+rotate portrait

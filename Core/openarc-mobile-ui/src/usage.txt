@@ -1,0 +1,50 @@
+mobile_ui.sh: OpenArc's interface on iOS and Android, for agents and checks. A Debug app runs in a simulator of this
+checkout's own, without a window; commands read it, touch it and tell what changed.
+
+The app
+  launch ios|android [--build] [--fresh] [--url <address>] [--onboarding] [--as <name>] [-- <arguments>]
+                           Start the app, or start it again. --build builds first, --fresh wipes its data,
+                           --onboarding keeps the welcome and the tips
+         ios:     [--device "iPad Pro 11-inch (M5)"] [--os 26.5] [--lang de]
+         android: [--device phone|phone-small|foldable|tablet|adb:<serial>]   apksim unless adb: is named
+  status | logs [lines] | stop [--delete]
+  Several run side by side under names: launch ios --as pad, then --on pad before any command (or OPENARC_MOBILE_ON)
+
+Reading
+  snapshot [-i] [--ids] [--full] [<target>]
+                           The controls with refs such as [ref=u3]; -i lists only what can be tapped now, --ids adds
+                           the ids that stay the same in every language
+  find <text>              The controls whose name, value or id holds the text
+  wait <target> [--gone] [--value <text>] [--state checked,not-disabled] [--ms <n>]
+  wait --settled           Until nothing moves any more
+  wait --url <part> | --text <text> | --js <expression>     The page, not the interface
+  expect <target> …        As wait, for a second: fails when it is not so
+  coverage                 What takes a tap and has no name
+  windows | tabs
+  screenshot [path] [--element <target>]                    The whole screen, system windows too
+
+Touching. Each prints what it changed: + added, ~ changed, - removed
+  click <target> | dblclick <target> | rclick <target>      rclick is a long press
+  fill <target> <text>     Replace a field's contents
+  press <key>              Enter, Backspace, Mod+T (Mod is Command on iOS, Control on Android), Back on Android
+  scroll <target> <dy>     Down the list by dy points
+  reveal <target> [--in <list>] [--up]
+                           Scroll until it shows, also when a long list has not made it yet
+  swipe left|right|up|down [<target>] | swipe from-left-edge|from-right-edge
+  drag <target> <target> | drag <target> <dx>,<dy> [--hold <ms>]
+  pinch in|out [<target>]
+  page-tap <css selector>  A finger on an element of the page, scrolled into view first
+  tap <x>,<y> | touch <x>,<y> <x>,<y> … [+ <x>,<y> …] [--hold <ms>] [--ms <ms>] [--taps <n>]
+                           Raw fingers, + between them. A number with % is a share of the screen, in drag too
+
+The browser and the device
+  open <url> | navigate <url> | select <tab> | close <tab>|all | eval <javascript> [--is <value>]
+  rotate portrait|landscape | appearance light|dark
+  leave [seconds] | relaunch                                Go to another app and back; end the app and start it again
+
+  run <file…>              Run commands from files, one a line. A line that starts with ! must be refused, one that
+                           starts with ios:, android:, phone: or tablet: (or two of them) runs only there. Stops at the
+                           first that fails, then exits 1
+
+A target is @u3 from a snapshot, an id (browser.newTab, or its start and *), or a role and a name: button "New Tab".
+What a finger can not reach is refused with what covers it. See docs/mobile-ui-checks.md.

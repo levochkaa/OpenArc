@@ -33,9 +33,10 @@ AREAS = (
     "defaultbrowser", "updates", "sync", "downloads", "extensions", "media", "pages", "chat", "agents", "other",
     "l10n", "perf", "crash", "ios", "web",
 )
-PLATFORMS = ("macos-gpui", "windows", "linux", "ios", "ipados", "web")
+PLATFORMS = ("macos-gpui", "windows", "linux", "ios", "ipados", "android", "web")
+MOBILE = ("ios", "ipados", "android")
 PRIORITIES = ("p0", "p1", "p2")
-# What a person does. The last five are touch gestures, for `ios` and `ipados`.
+# What a person does. The last five are touch gestures, for `ios`, `ipados` and `android`.
 ACTIONS = (
     "click", "right-click", "double-click", "hover", "move-away", "drag", "key", "type", "scroll", "launch",
     "relaunch", "resize", "wait", "command", "tap", "long-press", "swipe", "pinch", "rotate",
@@ -62,6 +63,8 @@ STEP_SCRIPTS = {
 }
 # Journeys written as `openarc ui run` files, each named by its journey (`script/ui_journeys.py` plays them).
 UI_JOURNEYS = "script/regression/journeys"
+# The same for the iOS and Android apps, played by `script/mobile_journeys.py`.
+MOBILE_JOURNEYS = f"{UI_JOURNEYS}/mobile"
 # A step written for a journey carries the journey's id: `j-<journey id>`, or `j-<journey id>--<part>`.
 JOURNEY_STEP = re.compile(r'"(j-([a-z0-9]+(?:-[a-z0-9]+)+)(?:--[a-z0-9]+(?:-[a-z0-9]+)*)?)"')
 
@@ -108,7 +111,8 @@ class CheckNames:
 
     def journey_steps(self) -> list[tuple[str, str]]:
         """Every `j-…` step of the scripts and every `.ui` file, as (check name, journey id)."""
-        found = [(f"{UI_JOURNEYS}/{path.name}", path.stem) for path in sorted((self.root / UI_JOURNEYS).glob("*.ui"))]
+        found = [(f"{folder}/{path.name}", path.stem) for folder in (UI_JOURNEYS, MOBILE_JOURNEYS)
+                 for path in sorted((self.root / folder).glob("*.ui"))]
         for script, relative in STEP_SCRIPTS.items():
             for step, journey in JOURNEY_STEP.findall(self.source(relative) or ""):
                 found.append((f"{script}:{step}", journey))
@@ -223,7 +227,8 @@ def check_journey(journey, names: CheckNames | None) -> list[str]:
         elif state == "uncovered" and (right or touched):
             bad(f"uncovered on {platform} though checks are named")
         for check in right + touched:
-            if check.endswith(".ui") and check != f"{UI_JOURNEYS}/{label}.ui":
+            folder = MOBILE_JOURNEYS if platform in MOBILE else UI_JOURNEYS
+            if check.endswith(".ui") and check != f"{folder}/{label}.ui":
                 bad(f"{platform}: {check} plays another journey")
         if real and any(check.endswith(".ui") for check in right):
             bad(f"{platform}: a `.ui` file gives its input inside the app; list it in `exercised_by`")
@@ -373,7 +378,7 @@ def markdown(plan: dict) -> str:
     """The two tables of docs/regression-journeys.md."""
     journeys = plan["journeys"]
     short = {"macos-gpui": "Mac", "windows": "Windows", "linux": "Linux",
-             "ios": "iOS", "ipados": "iPadOS", "web": "web"}
+             "ios": "iOS", "ipados": "iPadOS", "android": "Android", "web": "web"}
     lines = ["| Area | Journeys | " + " | ".join(short[platform] for platform in PLATFORMS) + " |",
              "| --- | --- | " + " | ".join("---" for _ in PLATFORMS) + " |"]
     for area in (*AREAS, None):

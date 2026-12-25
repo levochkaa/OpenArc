@@ -28,6 +28,10 @@ class Scroll(private val onChange: () -> Unit) {
     private var pulled = 0f
     private var speed = 0f
     private var frame: Choreographer.FrameCallback? = null
+        set(value) {
+            Motion.note(this, value != null)
+            field = value
+        }
     private val bounce = SpringValue { move(it) }
 
     fun jumpTo(offset: Float) {

@@ -24,6 +24,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
+import com.levochkaa.openarc.ui.kit.checkId
 import com.levochkaa.openarc.ui.kit.window
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.kit.Curves
@@ -77,6 +78,8 @@ internal class TipView(context: Context, val tip: Tip, private val onClose: () -
 
     init {
         setWillNotDraw(false)
+        checkId = "browser.tip"
+        card.checkId = "browser.tip.card"
         addView(counter)
         addView(card)
         ViewCompat.setAccessibilityPaneTitle(card, context.getString(tip.title))
@@ -166,7 +169,7 @@ private class TipCard(context: Context, tip: Tip, onClose: () -> Unit) : ViewGro
     private val subtitle = label(13f, 400, 0x80FFFFFF.toInt()).apply { text = line(tip) }
     private val cross = context.symbolButton("xmark", 11f, context.getString(R.string.oa_close), SymbolWeight.SEMIBOLD, { 0x99FFFFFF.toInt() }) {
         onClose()
-    }
+    }.apply { checkId = "browser.tip.close" }
 
     init {
         background = rounded(0xFF161617.toInt(), dp(20f))

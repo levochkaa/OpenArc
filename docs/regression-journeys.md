@@ -94,14 +94,19 @@ script/gpui_shell.sh linux-run -- --wslg                     # a real window, fo
 Xvfb has no window manager and no compositor: journeys about window moves, stacking, shadows and corners need the
 real window ([gpui-shell.md](gpui-shell.md#building-and-checking-on-linux)).
 
-**iOS and iPadOS** (`ios`, `ipados`)
+**iOS, iPadOS and Android** (`ios`, `ipados`, `android`)
 
 ```sh
+script/mobile_journeys.py                                    # the journeys in script/regression/journeys/mobile
+script/mobile_journeys.py ios --device "iPad Pro 11-inch (M5)" --os 26.5
+script/android.sh test                                       # Android's unit tests on the JVM
 ./build.sh ios-test --ios-destination 'platform=iOS Simulator,id=SIMULATOR-UUID'   # unit tests in a UIKit host
 ./script/run_ios_simulator.sh iphone                         # the app on a simulator, for journeys played by hand
 ```
 
-The unit tests use real UIKit controls and no gestures. Journeys with `device` in `needs` are played on a simulator
+`mobile_journeys.py` plays with fingers in simulators of its own ([mobile-ui-checks.md](mobile-ui-checks.md)). `android`
+is named only by journeys that have been played there. The unit tests use real UIKit controls and no gestures. Journeys
+with `device` in `needs` are played on a simulator
 with real multi-touch input, or on a device ([mobile-foundation.md](mobile-foundation.md)).
 
 **Website and server** (`web`)
@@ -125,34 +130,34 @@ script/regression/validate.py                                # parses, ids uniqu
 Journeys by area and platform, as `covered/partly/uncovered` (`script/regression/validate.py --markdown` prints this
 table and the next).
 
-| Area | Journeys | Mac | Windows | Linux | iOS | iPadOS | web |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `window` | 43 | 0/31/12 | 0/11/23 | 0/11/23 |  |  |  |
-| `tabs` | 38 | 0/35/3 | 0/26/12 | 0/26/12 |  |  |  |
-| `pointer` | 17 | 0/16/1 | 0/12/2 | 0/12/2 |  |  |  |
-| `menus` | 22 | 0/21/1 | 0/8/11 | 0/8/11 |  |  |  |
-| `toolbar` | 25 | 1/22/2 | 0/13/12 | 0/13/12 |  |  |  |
-| `commandbar` | 24 | 0/23/1 | 0/20/4 | 0/20/4 |  |  |  |
-| `shortcuts` | 6 | 0/6/0 | 0/6/0 | 0/6/0 |  |  |  |
-| `split` | 6 | 1/5/0 | 0/5/1 | 0/5/1 |  |  |  |
-| `settings` | 11 | 0/11/0 | 0/9/2 | 0/9/2 |  |  |  |
-| `onboarding` | 9 | 0/8/1 | 0/4/4 | 0/3/4 |  |  |  |
-| `defaultbrowser` | 1 | 0/0/1 | 0/0/1 | 0/0/1 |  |  |  |
-| `updates` | 7 | 0/3/3 | 0/3/3 | 0/3/2 |  |  | 0/1/0 |
-| `sync` | 8 | 0/6/2 | 0/6/2 | 0/6/2 | 0/4/1 | 0/4/1 | 3/1/0 |
-| `downloads` | 7 | 1/6/0 | 3/1/3 | 3/1/3 |  |  |  |
-| `extensions` | 6 | 0/2/4 | 0/3/2 | 0/3/2 |  |  |  |
-| `media` | 5 | 0/4/1 | 0/3/2 | 0/3/2 |  |  |  |
-| `pages` | 18 | 1/5/12 | 2/11/5 | 2/11/5 | 0/1/1 | 0/1/1 |  |
-| `chat` | 12 | 0/11/1 | 1/11/0 | 1/11/0 | 0/0/1 | 0/0/1 |  |
-| `agents` | 3 | 1/1/1 | 0/3/0 | 0/3/0 |  |  |  |
-| `other` | 15 | 0/14/1 | 0/10/5 | 0/10/5 |  |  |  |
-| `l10n` | 3 | 0/2/1 | 0/2/1 | 0/2/1 | 0/1/0 | 0/1/0 |  |
-| `perf` | 6 | 0/5/1 | 0/4/1 | 0/4/1 |  |  |  |
-| `crash` | 12 | 0/7/5 | 0/7/5 | 0/6/6 |  |  |  |
-| `ios` | 46 | 0/1/0 | 0/1/0 | 0/1/0 | 0/34/12 | 0/30/7 |  |
-| `web` | 8 |  |  |  |  |  | 2/3/3 |
-| **all** | 358 | 5/245/54 | 6/179/101 | 6/177/101 | 0/40/15 | 0/36/10 | 5/5/3 |
+| Area | Journeys | Mac | Windows | Linux | iOS | iPadOS | Android | web |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `window` | 43 | 0/31/12 | 0/11/23 | 0/11/23 |  |  |  |  |
+| `tabs` | 38 | 0/35/3 | 0/26/12 | 0/26/12 |  |  |  |  |
+| `pointer` | 17 | 0/16/1 | 0/12/2 | 0/12/2 |  |  |  |  |
+| `menus` | 22 | 0/21/1 | 0/8/11 | 0/8/11 |  |  |  |  |
+| `toolbar` | 25 | 1/22/2 | 0/13/12 | 0/13/12 |  |  |  |  |
+| `commandbar` | 24 | 0/23/1 | 0/20/4 | 0/20/4 |  |  |  |  |
+| `shortcuts` | 6 | 0/6/0 | 0/6/0 | 0/6/0 |  |  |  |  |
+| `split` | 6 | 1/5/0 | 0/5/1 | 0/5/1 |  |  |  |  |
+| `settings` | 11 | 0/11/0 | 0/9/2 | 0/9/2 |  |  |  |  |
+| `onboarding` | 9 | 0/8/1 | 0/4/4 | 0/3/4 |  |  |  |  |
+| `defaultbrowser` | 1 | 0/0/1 | 0/0/1 | 0/0/1 |  |  |  |  |
+| `updates` | 7 | 0/3/3 | 0/3/3 | 0/3/2 |  |  |  | 0/1/0 |
+| `sync` | 8 | 0/6/2 | 0/6/2 | 0/6/2 | 0/4/1 | 0/4/1 |  | 3/1/0 |
+| `downloads` | 7 | 1/6/0 | 3/1/3 | 3/1/3 |  |  |  |  |
+| `extensions` | 6 | 0/2/4 | 0/3/2 | 0/3/2 |  |  |  |  |
+| `media` | 5 | 0/4/1 | 0/3/2 | 0/3/2 |  |  |  |  |
+| `pages` | 18 | 1/5/12 | 2/11/5 | 2/11/5 | 0/1/1 | 0/1/1 |  |  |
+| `chat` | 12 | 0/11/1 | 1/11/0 | 1/11/0 | 0/0/1 | 0/0/1 |  |  |
+| `agents` | 3 | 1/1/1 | 0/3/0 | 0/3/0 |  |  |  |  |
+| `other` | 15 | 0/14/1 | 0/10/5 | 0/10/5 |  |  |  |  |
+| `l10n` | 3 | 0/2/1 | 0/2/1 | 0/2/1 | 0/1/0 | 0/1/0 |  |  |
+| `perf` | 6 | 0/5/1 | 0/4/1 | 0/4/1 |  |  |  |  |
+| `crash` | 12 | 0/7/5 | 0/7/5 | 0/6/6 |  |  |  |  |
+| `ios` | 46 | 0/1/0 | 0/1/0 | 0/1/0 | 0/39/7 | 0/35/2 | 0/11/0 |  |
+| `web` | 8 |  |  |  |  |  |  | 2/3/3 |
+| **all** | 358 | 5/245/54 | 6/179/101 | 6/177/101 | 0/45/10 | 0/41/5 | 0/11/0 | 5/5/3 |
 
 Read with the classes below: on Windows and Linux 102 of 284 journeys have no check and 6 are covered; on the Mac
 most journeys are `partly`, because the scenario run saves pictures for review and never fails.
@@ -162,91 +167,91 @@ most journeys are `partly`, because the scenario run saves pictures for review a
 82 journeys a person meets in the first five minutes. `c` covered, `p` partly, **u** uncovered; an empty cell means the
 journey does not apply there. No p0 journey is covered on any platform yet.
 
-| Journey | Behaviour | Needs | Mac | Windows | Linux | iOS | iPadOS | web |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `window-sidebar-resize-limits` | The sidebar opens 228 pt wide and its edge drags between 228 pt and 500 pt | real-pointer, geometry | p | **u** | **u** |  |  |  |
-| `window-sidebar-resize-follows-pointer` | The sidebar edge, the page and the bars follow the pointer live in both directions of a resize drag | real-pointer, screenshot, geometry | p | **u** | **u** |  |  |  |
-| `window-sidebar-resize-handle-line-on-hover` | The sidebar resize line shows only after the pointer rests on the gap; a drag starts at once, follows the pointer and freezes row hover | real-pointer, screenshot, geometry | p | **u** | **u** |  |  |  |
-| `window-sidebar-toggle-button-hides-and-shows` | The sidebar button hides the sidebar on a real click and pins it back from the floating sidebar | real-pointer, geometry | p | p | p |  |  |  |
-| `window-sidebar-toggle-keeps-page-position` | Toggling the sidebar many times keeps the page where it is drawn and where it takes clicks | real-pointer, real-keyboard, screenshot, geometry | p | p | p |  |  |  |
-| `window-full-screen-button-enters-full-screen` | The green window button puts the window into the system's full screen, not a zoom | real-pointer | **u** |  |  |  |  |  |
-| `window-close-button-closes-each-window` | The close button closes the window it belongs to, an incognito window and the main window alike | real-pointer | p | p | p |  |  |  |
-| `window-overlays-above-page` | The command bar, the find bar and tooltips are drawn above the page | real-pointer, screenshot | p | p | p |  |  |  |
-| `window-hover-sidebar-slides-in-and-out` | The hidden sidebar floats in from the window's edge, stays under the pointer, resizes by its edge and slides fully out when the pointer leaves for the page | real-pointer, screenshot, geometry | p | **u** | **u** |  |  |  |
-| `window-close-shortcut-closes-tabless-window` | The Close Tab shortcut closes a window that shows no tab | real-keyboard | **u** | **u** | **u** |  |  |  |
-| `window-drag-areas-move-the-window` | Empty chrome (sidebar header and free space, bookmarks bar, Spaces row, window margins) moves the window; the page, the resize handle and a dragged tab do not | real-pointer, geometry | p | p | p |  |  |  |
-| `tabs-close-button-closes-tab` | A click on a tab's close button removes the tab at once, and new tabs and reload keep working | real-pointer | p | p | p |  |  |  |
-| `tabs-close-button-shows-on-row-hover` | A tab's close button shows only while its row is hovered, and gets its own fill only under the pointer | real-pointer, screenshot, geometry | p | p | p |  |  |  |
-| `tabs-new-tab-row-states` | The New Tab row looks like an unselected tab row, is highlighted only under the pointer, and is the selected row while the command bar is open | real-pointer, screenshot | p | p | p |  |  |  |
-| `tabs-page-opened-tab-becomes-selected` | A tab a page opens in front becomes the selected row; one opened in the background leaves the selection alone |  | p | p | p |  |  |  |
-| `tabs-switch-and-close-without-flash` | Switching tabs or closing the shown tab replaces the page at once, in one frame, with no blank, grey or foreign frame | real-pointer, screenshot | p | p | p |  |  |  |
-| `pointer-traffic-lights-hit-area` | The window buttons in the sidebar header react to hover and clicks exactly where they are drawn | real-pointer, screenshot | p |  |  |  |  |  |
-| `pointer-tab-shows-on-press` | A tab shows on the press, not the release, and a press that moves still drags the row | real-pointer, screenshot | p | p | p |  |  |  |
-| `pointer-chrome-engine-page-hit-testing` | On the Chrome engine a click reaches the page of every tab, and nothing of the engine's hidden window reacts to the pointer | real-pointer, screenshot | **u** | p | p |  |  |  |
-| `pointer-hover-after-popover-closes` | After a menu or a popover closes, hover is where the pointer is: no stray row, no lit button, and the address row's buttons still appear | real-pointer, screenshot | p | p | p |  |  |  |
-| `pointer-hover-clears-entering-page` | A button's hover clears as soon as the pointer moves from it onto the page | real-pointer, screenshot | p | p | p |  |  |  |
-| `pointer-chrome-buttons-real-click` | Every button of the window's chrome reacts to a real click | real-pointer | p | p | p |  |  |  |
-| `menus-tab-row-context-menus` | A tab's context menu shows shortcuts only on the current tab, offers New Folder on a pinned tab and lists Remove Favorite after Close Tab | real-pointer | p | p | p |  |  |  |
-| `menus-address-row-context-menu` | The address row's context menu opens in the sidebar and in the toolbar and switches the toolbar, the full URL and the bookmarks bar | real-pointer | p | p | p |  |  |  |
-| `toolbar-header-buttons-hover-and-press-feedback` | Sidebar header buttons show only an icon at rest, a flat fill under the pointer and their own press effect | real-pointer, screenshot | p | p | p |  |  |  |
-| `toolbar-back-and-forward-buttons-navigate` | Back and Forward go one page back and forward on one click, in the toolbar and in the sidebar header | real-pointer | p | p | p |  |  |  |
-| `toolbar-reload-button-reloads-and-stops` | The Reload button reloads the page, is a Stop button while the page loads, and rotates while held | real-pointer, screenshot | p | p | p |  |  |  |
-| `toolbar-address-click-opens-command-bar` | A click on the toolbar's address opens the command bar on the page's URL | real-pointer | p | p | p |  |  |  |
-| `toolbar-copy-url-button-copies-and-releases` | Copy URL copies the page's address on one click, shows a checkmark for about a second and returns to rest | real-pointer, screenshot | p | **u** | **u** |  |  |  |
-| `toolbar-site-control-center-button-toggles-popover` | The Site Control Center button opens its popover under itself on one click, and the next click closes it for good | real-pointer, geometry | p | p | p |  |  |  |
-| `toolbar-split-view-button-opens-split-menu` | Split View is the toolbar's last button, after Site Control Center; it opens a menu of four directions, and the new pane appears on the chosen side | real-pointer | p | p | p |  |  |  |
-| `toolbar-empty-space-drags-window` | Only the link icon copies and only the address opens the command bar: the rest of the toolbar drags the window | real-pointer, geometry | p | p | p |  |  |  |
-| `toolbar-sidebar-address-row-hover-buttons` | Hovering the sidebar's address row shows exactly two buttons, Copy URL and Site Control Center, and both work | real-pointer, geometry | p | p | p |  |  |  |
-| `toolbar-address-hover-highlight` | The address shows the same padded hover highlight in the sidebar and in the toolbar, and its text stays put | real-pointer, screenshot | p | p | p |  |  |  |
-| `commandbar-opens-focused-on-shortcut` | Cmd+T (Ctrl+T) pressed over a page opens the command bar with the keyboard in its field | real-keyboard | p | p | p |  |  |  |
-| `commandbar-shortcut-toggles-closed` | A second Cmd+T (Ctrl+T) closes the command bar without making a tab | real-keyboard | p | p | p |  |  |  |
-| `commandbar-new-tab-button-opens-and-stays` | The New Tab row opens the command bar on a full click and closes it on the next click | real-pointer | p | p | p |  |  |  |
-| `commandbar-opens-over-sidebar-address-row` | A click on the sidebar's address opens the editor right over that row with the whole URL selected | real-pointer, geometry | p | p | p |  |  |  |
-| `commandbar-space-types-a-space` | Space types a space in the command bar at any point of the text | real-keyboard, unit | p | p | p |  |  |  |
-| `commandbar-arrow-keys-move-selection` | Down and Up move the highlighted row, reach the answer card, and Return opens what is highlighted | real-keyboard | p | p | p |  |  |  |
-| `commandbar-return-opens-address-or-search` | Return opens a typed address as a page and anything that is not an address as a search | real-keyboard, unit | p | p | p |  |  |  |
-| `commandbar-closes-on-escape-sidebar-click-and-page-click` | While the command bar is open the page ignores the pointer, the sidebar stays live, and Escape, a sidebar click or a page click closes the bar | real-pointer | p | p | p |  |  |  |
-| `commandbar-rows-hover-highlight-and-list-height` | Only whole rows exist under the pointer: the hovered row alone lights up, the fifth row is not clipped and no sixth row peeks out | real-pointer, screenshot, geometry | p | p | p |  |  |  |
-| `shortcuts-text-field-editing-keys` | Text fields of the shell take the standard editing keys on any keyboard layout, and their caret blinks | real-keyboard, screenshot | p | p | p |  |  |  |
-| `shortcuts-sidebar-toggle-and-save-page` | Cmd+S or Ctrl+S toggles the sidebar from the page and from the shell, and Save Page As is the same key with Shift | real-keyboard | p | p | p |  |  |  |
-| `shortcuts-tab-switcher` | Control+Tab opens the tab switcher and steps through recent tabs; letting go of Control shows the chosen one | real-keyboard | p | p | p |  |  |  |
-| `settings-window-opens-and-closes` | Settings opens as a fixed-size window with a visible close button, and the button and the close shortcut close it | real-pointer, screenshot | p | p | p |  |  |  |
-| `onboarding-first-launch-shows-only-the-welcome` | The first launch shows the welcome alone, asks for no keychain password, and opens one browser window after it | installer, two-launches | p | **u** | **u** |  |  |  |
-| `onboarding-welcome-steps-advance-with-one-primary-button` | Every welcome step is a flat, unclipped page with one primary button that Return presses | screenshot, geometry | p | **u** | **u** |  |  |  |
-| `onboarding-import-lists-each-found-browser-once` | The welcome's import step and Settings list every browser found on the machine once, most recently used first | screenshot, unit | p | p | p |  |  |  |
-| `onboarding-chrome-import-brings-passwords-and-working-sign-ins` | Import from Chrome brings bookmarks, passwords and sign-ins, and imported sites open signed in | unit, network | p | p | p |  |  |  |
-| `onboarding-chrome-import-keeps-bookmarks-flat-and-pins-only-chosen-sites` | After an import from Chrome the bookmarks sit on the bar as they were and only the chosen sites enter the sidebar | unit | p | p | p |  |  |  |
-| `onboarding-safari-import-reads-the-export-file` | Import from Safari reads Safari's export ZIP without Full Disk Access and keeps folders and the Reading List | unit | p |  |  |  |  |  |
-| `onboarding-arc-import-brings-every-profiles-spaces-and-themes` | Import from Arc brings each ticked profile's Spaces, pinned tabs, folders, favorites and themes, once | screenshot, unit | p | p |  |  |  |  |
-| `defaultbrowser-set-as-default-keeps-browser-running` | Set OpenArc as default opens the system's default-browser choice, and OpenArc keeps running with its window and tabs | real-pointer, installer | **u** | **u** | **u** |  |  |  |
-| `updates-automatic-check-finds-and-offers-a-new-version` | With Automatic Updates on, a newer release is found, downloaded and offered without any action | network, installer | p | p | p |  |  |  |
-| `updates-restart-and-update-relaunches-into-one-window` | Restart and Update installs the update and comes back as one window with the session kept | network, installer, two-launches | p | p | p |  |  |  |
-| `updates-refused-update-says-update-failed-and-offers-the-download` | Restart and Update never does nothing: an update that cannot be installed shows Update Failed with Download Update | network, installer | p | p | p |  |  |  |
-| `updates-check-for-updates-and-channel-change-always-answer` | Check for Updates is always enabled, and a manual check or a channel change always shows what it is doing | network, installer | **u** | **u** | **u** |  |  |  |
-| `sync-account-pane-offers-providers-and-email-behind-a-button` | The signed-out account pane shows every sign-in method with its logo, focuses no field by itself, and shows the e-mail field only after its own button | screenshot, device, network | p | p | p | p | p |  |
-| `sync-sign-in-on-a-fresh-release-install-reaches-the-server` | On a freshly installed release build, e-mail sign-in completes against the production server and sync starts | real-keyboard, network, installer | p | p | p |  |  |  |
-| `sync-provider-sign-in-through-the-web-completes` | Continue with Apple, Google or GitHub opens the provider's page from openarcbrowser.app and ends signed in | unit, network | p | p | p | p | p | p |
-| `pages-render-at-full-size` | A page fills its whole page area at every zoom level, after a tab switch, a Space change and a reload | screenshot, geometry | p | p | p |  |  |  |
-| `pages-internal-pages-open-under-openarc-scheme` | Internal pages open from `openarc://` addresses, and `chrome://` addresses show as `openarc://` |  | p | p | p |  |  |  |
-| `agents-controls-kept-for-the-person-refuse-commands` | An agent's click, key or setting never answers a question or changes a switch kept for the person |  | c | p | p |  |  |  |
-| `other-one-instance-and-clean-quit` | A second launch keeps one OpenArc, and Quit ends the app with every helper process | real-keyboard, two-launches | p | p | p |  |  |  |
-| `perf-launch-time` | The first window is on screen within 3 s of launching the app |  | p | p | p |  |  |  |
-| `crash-launch-stays-alive` | The app launches, shows a window with a loaded page and stays alive, also with an extension installed |  | p | p | p |  |  |  |
-| `crash-quit-and-relaunch` | Quitting and launching again ends the process cleanly every time | two-launches | p | p | **u** |  |  |  |
-| `crash-fullscreen-round-trip` | The window enters and leaves full screen with its own chrome, also while the app is not active |  | **u** | p | p |  |  |  |
-| `crash-tab-drag-across-sections` | Dragging a tab back and forth across the favorites, the pinned and the Today lists never crashes the app | real-pointer, unit | p | **u** | **u** |  |  |  |
-| `crash-release-build-pages` | Pages load and run JavaScript in the release build as it ships | installer | p | **u** | **u** |  |  |  |
-| `crash-leave-video-tab` | Leaving and closing a tab that plays video works on every engine |  | p | p | p |  |  |  |
-| `ios-launch-takes-touches-without-abort` | The app launches cold and takes taps, typing and scrolling without aborting, in every fold state | device, two-launches |  |  |  | p | p |  |
-| `ios-tabs-open-switch-close-and-restore` | Tabs open from New Tab, switch and close in the switcher, and come back after a relaunch | device, two-launches |  |  |  | p | p |  |
-| `ios-edge-swipe-goes-back-or-closes-tab` | A swipe from the screen's edge goes back and forward in history, and closes the tab when there is no history | device |  |  |  | p | p |  |
-| `ios-bar-controls-open-their-panels` | The bottom bar's three controls sit in their places and open the switcher, search and the page menu | geometry, device |  |  |  | p | p |  |
-| `ios-search-opens-suggests-and-navigates` | Search opens with the keyboard, lists tabs and web suggestions, and a chosen suggestion opens in a new tab | unit, device, network, two-launches |  |  |  | p | p |  |
-| `ios-default-browser-choice-and-links-from-other-apps` | OpenArc can be chosen as the default browser from its own button, and links from other apps open in a tab | device, installer, two-launches |  |  |  | p | p |  |
-| `ios-settings-opens-pushes-and-closes` | Settings opens from the switcher's bar, every screen it pushes goes back by button and by edge swipe, and Done closes it | device |  |  |  | **u** | **u** |  |
-| `ios-account-sign-in-with-apple` | Sign in with Apple keeps its system sheet up and signs the account in with sync on | device, network |  |  |  | p | p |  |
-| `ios-account-sign-in-options-and-readable-error` | Account & Sync is a laid-out screen that offers the server's sign-in options and names a network failure in one sentence | screenshot, device, network |  |  |  | p | p |  |
-| `web-download-buttons-serve-the-latest-stable-disk-image` | Every download button on the site serves the newest stable build as a notarized disk image, with no account | network, installer |  |  |  |  |  | p |
+| Journey | Behaviour | Needs | Mac | Windows | Linux | iOS | iPadOS | Android | web |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `window-sidebar-resize-limits` | The sidebar opens 228 pt wide and its edge drags between 228 pt and 500 pt | real-pointer, geometry | p | **u** | **u** |  |  |  |  |
+| `window-sidebar-resize-follows-pointer` | The sidebar edge, the page and the bars follow the pointer live in both directions of a resize drag | real-pointer, screenshot, geometry | p | **u** | **u** |  |  |  |  |
+| `window-sidebar-resize-handle-line-on-hover` | The sidebar resize line shows only after the pointer rests on the gap; a drag starts at once, follows the pointer and freezes row hover | real-pointer, screenshot, geometry | p | **u** | **u** |  |  |  |  |
+| `window-sidebar-toggle-button-hides-and-shows` | The sidebar button hides the sidebar on a real click and pins it back from the floating sidebar | real-pointer, geometry | p | p | p |  |  |  |  |
+| `window-sidebar-toggle-keeps-page-position` | Toggling the sidebar many times keeps the page where it is drawn and where it takes clicks | real-pointer, real-keyboard, screenshot, geometry | p | p | p |  |  |  |  |
+| `window-full-screen-button-enters-full-screen` | The green window button puts the window into the system's full screen, not a zoom | real-pointer | **u** |  |  |  |  |  |  |
+| `window-close-button-closes-each-window` | The close button closes the window it belongs to, an incognito window and the main window alike | real-pointer | p | p | p |  |  |  |  |
+| `window-overlays-above-page` | The command bar, the find bar and tooltips are drawn above the page | real-pointer, screenshot | p | p | p |  |  |  |  |
+| `window-hover-sidebar-slides-in-and-out` | The hidden sidebar floats in from the window's edge, stays under the pointer, resizes by its edge and slides fully out when the pointer leaves for the page | real-pointer, screenshot, geometry | p | **u** | **u** |  |  |  |  |
+| `window-close-shortcut-closes-tabless-window` | The Close Tab shortcut closes a window that shows no tab | real-keyboard | **u** | **u** | **u** |  |  |  |  |
+| `window-drag-areas-move-the-window` | Empty chrome (sidebar header and free space, bookmarks bar, Spaces row, window margins) moves the window; the page, the resize handle and a dragged tab do not | real-pointer, geometry | p | p | p |  |  |  |  |
+| `tabs-close-button-closes-tab` | A click on a tab's close button removes the tab at once, and new tabs and reload keep working | real-pointer | p | p | p |  |  |  |  |
+| `tabs-close-button-shows-on-row-hover` | A tab's close button shows only while its row is hovered, and gets its own fill only under the pointer | real-pointer, screenshot, geometry | p | p | p |  |  |  |  |
+| `tabs-new-tab-row-states` | The New Tab row looks like an unselected tab row, is highlighted only under the pointer, and is the selected row while the command bar is open | real-pointer, screenshot | p | p | p |  |  |  |  |
+| `tabs-page-opened-tab-becomes-selected` | A tab a page opens in front becomes the selected row; one opened in the background leaves the selection alone |  | p | p | p |  |  |  |  |
+| `tabs-switch-and-close-without-flash` | Switching tabs or closing the shown tab replaces the page at once, in one frame, with no blank, grey or foreign frame | real-pointer, screenshot | p | p | p |  |  |  |  |
+| `pointer-traffic-lights-hit-area` | The window buttons in the sidebar header react to hover and clicks exactly where they are drawn | real-pointer, screenshot | p |  |  |  |  |  |  |
+| `pointer-tab-shows-on-press` | A tab shows on the press, not the release, and a press that moves still drags the row | real-pointer, screenshot | p | p | p |  |  |  |  |
+| `pointer-chrome-engine-page-hit-testing` | On the Chrome engine a click reaches the page of every tab, and nothing of the engine's hidden window reacts to the pointer | real-pointer, screenshot | **u** | p | p |  |  |  |  |
+| `pointer-hover-after-popover-closes` | After a menu or a popover closes, hover is where the pointer is: no stray row, no lit button, and the address row's buttons still appear | real-pointer, screenshot | p | p | p |  |  |  |  |
+| `pointer-hover-clears-entering-page` | A button's hover clears as soon as the pointer moves from it onto the page | real-pointer, screenshot | p | p | p |  |  |  |  |
+| `pointer-chrome-buttons-real-click` | Every button of the window's chrome reacts to a real click | real-pointer | p | p | p |  |  |  |  |
+| `menus-tab-row-context-menus` | A tab's context menu shows shortcuts only on the current tab, offers New Folder on a pinned tab and lists Remove Favorite after Close Tab | real-pointer | p | p | p |  |  |  |  |
+| `menus-address-row-context-menu` | The address row's context menu opens in the sidebar and in the toolbar and switches the toolbar, the full URL and the bookmarks bar | real-pointer | p | p | p |  |  |  |  |
+| `toolbar-header-buttons-hover-and-press-feedback` | Sidebar header buttons show only an icon at rest, a flat fill under the pointer and their own press effect | real-pointer, screenshot | p | p | p |  |  |  |  |
+| `toolbar-back-and-forward-buttons-navigate` | Back and Forward go one page back and forward on one click, in the toolbar and in the sidebar header | real-pointer | p | p | p |  |  |  |  |
+| `toolbar-reload-button-reloads-and-stops` | The Reload button reloads the page, is a Stop button while the page loads, and rotates while held | real-pointer, screenshot | p | p | p |  |  |  |  |
+| `toolbar-address-click-opens-command-bar` | A click on the toolbar's address opens the command bar on the page's URL | real-pointer | p | p | p |  |  |  |  |
+| `toolbar-copy-url-button-copies-and-releases` | Copy URL copies the page's address on one click, shows a checkmark for about a second and returns to rest | real-pointer, screenshot | p | **u** | **u** |  |  |  |  |
+| `toolbar-site-control-center-button-toggles-popover` | The Site Control Center button opens its popover under itself on one click, and the next click closes it for good | real-pointer, geometry | p | p | p |  |  |  |  |
+| `toolbar-split-view-button-opens-split-menu` | Split View is the toolbar's last button, after Site Control Center; it opens a menu of four directions, and the new pane appears on the chosen side | real-pointer | p | p | p |  |  |  |  |
+| `toolbar-empty-space-drags-window` | Only the link icon copies and only the address opens the command bar: the rest of the toolbar drags the window | real-pointer, geometry | p | p | p |  |  |  |  |
+| `toolbar-sidebar-address-row-hover-buttons` | Hovering the sidebar's address row shows exactly two buttons, Copy URL and Site Control Center, and both work | real-pointer, geometry | p | p | p |  |  |  |  |
+| `toolbar-address-hover-highlight` | The address shows the same padded hover highlight in the sidebar and in the toolbar, and its text stays put | real-pointer, screenshot | p | p | p |  |  |  |  |
+| `commandbar-opens-focused-on-shortcut` | Cmd+T (Ctrl+T) pressed over a page opens the command bar with the keyboard in its field | real-keyboard | p | p | p |  |  |  |  |
+| `commandbar-shortcut-toggles-closed` | A second Cmd+T (Ctrl+T) closes the command bar without making a tab | real-keyboard | p | p | p |  |  |  |  |
+| `commandbar-new-tab-button-opens-and-stays` | The New Tab row opens the command bar on a full click and closes it on the next click | real-pointer | p | p | p |  |  |  |  |
+| `commandbar-opens-over-sidebar-address-row` | A click on the sidebar's address opens the editor right over that row with the whole URL selected | real-pointer, geometry | p | p | p |  |  |  |  |
+| `commandbar-space-types-a-space` | Space types a space in the command bar at any point of the text | real-keyboard, unit | p | p | p |  |  |  |  |
+| `commandbar-arrow-keys-move-selection` | Down and Up move the highlighted row, reach the answer card, and Return opens what is highlighted | real-keyboard | p | p | p |  |  |  |  |
+| `commandbar-return-opens-address-or-search` | Return opens a typed address as a page and anything that is not an address as a search | real-keyboard, unit | p | p | p |  |  |  |  |
+| `commandbar-closes-on-escape-sidebar-click-and-page-click` | While the command bar is open the page ignores the pointer, the sidebar stays live, and Escape, a sidebar click or a page click closes the bar | real-pointer | p | p | p |  |  |  |  |
+| `commandbar-rows-hover-highlight-and-list-height` | Only whole rows exist under the pointer: the hovered row alone lights up, the fifth row is not clipped and no sixth row peeks out | real-pointer, screenshot, geometry | p | p | p |  |  |  |  |
+| `shortcuts-text-field-editing-keys` | Text fields of the shell take the standard editing keys on any keyboard layout, and their caret blinks | real-keyboard, screenshot | p | p | p |  |  |  |  |
+| `shortcuts-sidebar-toggle-and-save-page` | Cmd+S or Ctrl+S toggles the sidebar from the page and from the shell, and Save Page As is the same key with Shift | real-keyboard | p | p | p |  |  |  |  |
+| `shortcuts-tab-switcher` | Control+Tab opens the tab switcher and steps through recent tabs; letting go of Control shows the chosen one | real-keyboard | p | p | p |  |  |  |  |
+| `settings-window-opens-and-closes` | Settings opens as a fixed-size window with a visible close button, and the button and the close shortcut close it | real-pointer, screenshot | p | p | p |  |  |  |  |
+| `onboarding-first-launch-shows-only-the-welcome` | The first launch shows the welcome alone, asks for no keychain password, and opens one browser window after it | installer, two-launches | p | **u** | **u** |  |  |  |  |
+| `onboarding-welcome-steps-advance-with-one-primary-button` | Every welcome step is a flat, unclipped page with one primary button that Return presses | screenshot, geometry | p | **u** | **u** |  |  |  |  |
+| `onboarding-import-lists-each-found-browser-once` | The welcome's import step and Settings list every browser found on the machine once, most recently used first | screenshot, unit | p | p | p |  |  |  |  |
+| `onboarding-chrome-import-brings-passwords-and-working-sign-ins` | Import from Chrome brings bookmarks, passwords and sign-ins, and imported sites open signed in | unit, network | p | p | p |  |  |  |  |
+| `onboarding-chrome-import-keeps-bookmarks-flat-and-pins-only-chosen-sites` | After an import from Chrome the bookmarks sit on the bar as they were and only the chosen sites enter the sidebar | unit | p | p | p |  |  |  |  |
+| `onboarding-safari-import-reads-the-export-file` | Import from Safari reads Safari's export ZIP without Full Disk Access and keeps folders and the Reading List | unit | p |  |  |  |  |  |  |
+| `onboarding-arc-import-brings-every-profiles-spaces-and-themes` | Import from Arc brings each ticked profile's Spaces, pinned tabs, folders, favorites and themes, once | screenshot, unit | p | p |  |  |  |  |  |
+| `defaultbrowser-set-as-default-keeps-browser-running` | Set OpenArc as default opens the system's default-browser choice, and OpenArc keeps running with its window and tabs | real-pointer, installer | **u** | **u** | **u** |  |  |  |  |
+| `updates-automatic-check-finds-and-offers-a-new-version` | With Automatic Updates on, a newer release is found, downloaded and offered without any action | network, installer | p | p | p |  |  |  |  |
+| `updates-restart-and-update-relaunches-into-one-window` | Restart and Update installs the update and comes back as one window with the session kept | network, installer, two-launches | p | p | p |  |  |  |  |
+| `updates-refused-update-says-update-failed-and-offers-the-download` | Restart and Update never does nothing: an update that cannot be installed shows Update Failed with Download Update | network, installer | p | p | p |  |  |  |  |
+| `updates-check-for-updates-and-channel-change-always-answer` | Check for Updates is always enabled, and a manual check or a channel change always shows what it is doing | network, installer | **u** | **u** | **u** |  |  |  |  |
+| `sync-account-pane-offers-providers-and-email-behind-a-button` | The signed-out account pane shows every sign-in method with its logo, focuses no field by itself, and shows the e-mail field only after its own button | screenshot, device, network | p | p | p | p | p |  |  |
+| `sync-sign-in-on-a-fresh-release-install-reaches-the-server` | On a freshly installed release build, e-mail sign-in completes against the production server and sync starts | real-keyboard, network, installer | p | p | p |  |  |  |  |
+| `sync-provider-sign-in-through-the-web-completes` | Continue with Apple, Google or GitHub opens the provider's page from openarcbrowser.app and ends signed in | unit, network | p | p | p | p | p |  | p |
+| `pages-render-at-full-size` | A page fills its whole page area at every zoom level, after a tab switch, a Space change and a reload | screenshot, geometry | p | p | p |  |  |  |  |
+| `pages-internal-pages-open-under-openarc-scheme` | Internal pages open from `openarc://` addresses, and `chrome://` addresses show as `openarc://` |  | p | p | p |  |  |  |  |
+| `agents-controls-kept-for-the-person-refuse-commands` | An agent's click, key or setting never answers a question or changes a switch kept for the person |  | c | p | p |  |  |  |  |
+| `other-one-instance-and-clean-quit` | A second launch keeps one OpenArc, and Quit ends the app with every helper process | real-keyboard, two-launches | p | p | p |  |  |  |  |
+| `perf-launch-time` | The first window is on screen within 3 s of launching the app |  | p | p | p |  |  |  |  |
+| `crash-launch-stays-alive` | The app launches, shows a window with a loaded page and stays alive, also with an extension installed |  | p | p | p |  |  |  |  |
+| `crash-quit-and-relaunch` | Quitting and launching again ends the process cleanly every time | two-launches | p | p | **u** |  |  |  |  |
+| `crash-fullscreen-round-trip` | The window enters and leaves full screen with its own chrome, also while the app is not active |  | **u** | p | p |  |  |  |  |
+| `crash-tab-drag-across-sections` | Dragging a tab back and forth across the favorites, the pinned and the Today lists never crashes the app | real-pointer, unit | p | **u** | **u** |  |  |  |  |
+| `crash-release-build-pages` | Pages load and run JavaScript in the release build as it ships | installer | p | **u** | **u** |  |  |  |  |
+| `crash-leave-video-tab` | Leaving and closing a tab that plays video works on every engine |  | p | p | p |  |  |  |  |
+| `ios-launch-takes-touches-without-abort` | The app launches cold and takes taps, typing and scrolling without aborting, in every fold state | device, two-launches |  |  |  | p | p | p |  |
+| `ios-tabs-open-switch-close-and-restore` | Tabs open from New Tab, switch and close in the switcher, and come back after a relaunch | device, two-launches |  |  |  | p | p | p |  |
+| `ios-edge-swipe-goes-back-or-closes-tab` | A swipe from the screen's edge goes back and forward in history, and closes the tab when there is no history | device |  |  |  | p | p | p |  |
+| `ios-bar-controls-open-their-panels` | The bottom bar's three controls sit in their places and open the switcher, search and the page menu | geometry, device |  |  |  | p | p | p |  |
+| `ios-search-opens-suggests-and-navigates` | Search opens with the keyboard, lists tabs and web suggestions, and a chosen suggestion opens in a new tab | unit, device, network, two-launches |  |  |  | p | p | p |  |
+| `ios-default-browser-choice-and-links-from-other-apps` | OpenArc can be chosen as the default browser from its own button, and links from other apps open in a tab | device, installer, two-launches |  |  |  | p | p |  |  |
+| `ios-settings-opens-pushes-and-closes` | Settings opens from the switcher's bar, every screen it pushes goes back by button and by edge swipe, and Done closes it | device |  |  |  | p | p | p |  |
+| `ios-account-sign-in-with-apple` | Sign in with Apple keeps its system sheet up and signs the account in with sync on | device, network |  |  |  | p | p |  |  |
+| `ios-account-sign-in-options-and-readable-error` | Account & Sync is a laid-out screen that offers the server's sign-in options and names a network failure in one sentence | screenshot, device, network |  |  |  | p | p |  |  |
+| `web-download-buttons-serve-the-latest-stable-disk-image` | Every download button on the site serves the newest stable build as a notarized disk image, with no account | network, installer |  |  |  |  |  |  | p |
 
 ## What today's checks cannot see
 

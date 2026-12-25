@@ -24,6 +24,7 @@ import com.levochkaa.openarc.ui.kit.Symbols
 import com.levochkaa.openarc.ui.kit.WRAP
 import com.levochkaa.openarc.ui.kit.animate
 import com.levochkaa.openarc.ui.kit.asButton
+import com.levochkaa.openarc.ui.kit.checkId
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.font
 import com.levochkaa.openarc.ui.kit.frame
@@ -53,13 +54,18 @@ internal class SearchField(context: Context, shell: Shell) : ViewGroup(context) 
     val field = AddressField(context).apply {
         // No description: a screen reader would say it in place of what is typed.
         themed { hint = context.getString(R.string.oa_search) }
+        checkId = "browser.searchField"
     }
     val mic = DictationButton(context, shell, field) { shell.toast(it, "mic") }.apply {
         idleColor = IDLE
+        checkId = "browser.searchDictation"
         onListening = { update(isAnimated = false) }
     }
-    private val eyes = button("eyes.inverse", R.string.oa_incognito) { onIncognito() }
-    private val clear = button("xmark.circle.fill", R.string.oa_clear_text) { onClear() }.apply { imageTintList = tintOf(0xBFFFFFFF.toInt()) }
+    private val eyes = button("eyes.inverse", R.string.oa_incognito) { onIncognito() }.apply { checkId = "browser.searchIncognito" }
+    private val clear = button("xmark.circle.fill", R.string.oa_clear_text) { onClear() }.apply {
+        imageTintList = tintOf(0xBFFFFFFF.toInt())
+        checkId = "browser.searchClear"
+    }
     private val chip = TextView(context).apply {
         gravity = Gravity.CENTER
         maxLines = 1
@@ -68,6 +74,7 @@ internal class SearchField(context: Context, shell: Shell) : ViewGroup(context) 
         themed { font(14f, 600) }
         alpha = 0f
         isVisible = false
+        checkId = "browser.search.site"
         asButton()
         setOnClickListener { onSiteRemoved() }
     }

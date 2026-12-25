@@ -34,6 +34,7 @@ import com.levochkaa.openarc.ui.kit.animate
 import com.levochkaa.openarc.ui.kit.asButton
 import com.levochkaa.openarc.ui.kit.blockTouches
 import com.levochkaa.openarc.ui.kit.centered
+import com.levochkaa.openarc.ui.kit.checkId
 import com.levochkaa.openarc.ui.kit.column
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.font
@@ -120,6 +121,7 @@ private class OnboardingView(
     override val hasDarkIcons get() = steps[index] != Onboarding.Step.WELCOME && steps[index] != Onboarding.Step.DONE
 
     fun show() {
+        checkId = "browser.onboarding"
         window.show(this)
         window.hideKeyboard()
         blockTouches()
@@ -243,7 +245,7 @@ private class OnboardingView(
             addView(title(title, if (isLow) 30f else 40f, Brand.CREAM).centered(), linear().apply { topMargin = dp(if (isLow) 12 else 28) })
             addView(text(subtitle, 17f, 400, Brand.CREAM).centered(), linear().apply { topMargin = dp(if (isLow) 8 else 18) })
         }
-        val buttons = listOfNotNull(primary(action, ::advance), if (hasSkip) quiet(R.string.oa_browser_onboarding_skip, Brand.CREAM, ::finish) else null)
+        val buttons = listOfNotNull(primary(action, ::advance), if (hasSkip) skip(Brand.CREAM) else null)
         return BlueField(context).apply {
             blockTouches()
             ViewCompat.setAccessibilityPaneTitle(this, context.getString(title))
@@ -266,7 +268,7 @@ private class OnboardingView(
             setBackgroundColor(Brand.PAPER)
             blockTouches()
             ViewCompat.setAccessibilityPaneTitle(this, context.getString(title))
-            addView(quiet(R.string.oa_browser_onboarding_skip, Brand.BLUE, ::finish), linear(WRAP, WRAP).apply {
+            addView(skip(Brand.BLUE), linear(WRAP, WRAP).apply {
                 gravity = Gravity.END
                 topMargin = dp(4)
                 marginEnd = dp(8)
@@ -312,6 +314,7 @@ private class OnboardingView(
         val demo = MovesDemo(context) { shown -> for ((move, row) in rows) row.isSelected = move == shown }
         for (move in Move.entries) {
             rows[move] = MoveRow(text(move.title, 16f, 600, Brand.INK), details[move]?.let { text(it, 14f, 400, Brand.MUTED) }) { demo.pick(move) }
+                .apply { checkId = "browser.onboarding.move.${move.name.lowercase()}" }
         }
         val list = context.column { for (row in rows.values) addView(row, linear()) }
         addView(context.row {
@@ -496,10 +499,13 @@ private class OnboardingView(
         minHeight = dp(52)
         padding(dp(16), dp(10))
         background = rounded(Brand.RED, dp(9f))
+        checkId = "browser.onboarding.primary"
         asButton()
         setOnClickListener { onClick() }
         PressFeedback(this, 0.97f)
     }
+
+    private fun skip(color: Int) = quiet(R.string.oa_browser_onboarding_skip, color, ::finish).apply { checkId = "browser.onboarding.skip" }
 
     private fun quiet(title: Int, color: Int, onClick: () -> Unit): View = text(title, 17f, 500, color).apply {
         gravity = Gravity.CENTER

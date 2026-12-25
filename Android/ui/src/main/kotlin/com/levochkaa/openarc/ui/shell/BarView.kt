@@ -20,6 +20,7 @@ import com.levochkaa.openarc.ui.kit.SymbolWeight
 import com.levochkaa.openarc.ui.kit.Symbols
 import com.levochkaa.openarc.ui.kit.animate
 import com.levochkaa.openarc.ui.kit.asButton
+import com.levochkaa.openarc.ui.kit.checkId
 import com.levochkaa.openarc.ui.kit.dp
 import kotlin.math.abs
 import kotlin.math.max
@@ -111,6 +112,12 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         clipChildren = false
         for (view in listOf(material, hairline, tabStack, more, spaces, settings, newTab, loadingLine)) addView(view)
         tabStack.asButton()
+        checkId = "browser.phoneBar"
+        tabStack.checkId = "browser.showTabs"
+        newTab.checkId = "browser.newTab"
+        more.checkId = "browser.pageMenu"
+        spaces.checkId = "browser.spaces"
+        settings.checkId = "browser.settings"
         PressFeedback(tabStack, 0.85f, 0.3f)
         PressFeedback(newTab, 0.95f)
         for (button in listOf(more, spaces, settings)) PressFeedback(button, 0.92f)

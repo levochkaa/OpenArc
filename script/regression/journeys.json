@@ -13857,7 +13857,7 @@
       "id": "ios-launch-takes-touches-without-abort",
       "area": "ios",
       "title": "The app launches cold and takes taps, typing and scrolling without aborting, in every fold state",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p0",
       "preconditions": [
         "Fresh install on an iPhone simulator, an iPhone Duo simulator (the folding iPhone) and an iPad simulator; onboarding left with Skip (`browser.onboarding.skip`) on the first launch",
@@ -13904,24 +13904,27 @@
       "needs": ["device", "two-launches"],
       "sources": ["ios-002", "ios-003", "ios-111"],
       "reported_dates": 3,
-      "automated_by": {"ios": [], "ipados": []},
+      "automated_by": {"ios": [], "ipados": [], "android": []},
       "exercised_by": {
         "ios": [
           "Tests/OpenArciOSTests/BrowserWebKitEngineTests.swift",
-          "Tests/OpenArciOSTests/BrowserMobileWorkspaceTests.swift"
+          "Tests/OpenArciOSTests/BrowserMobileWorkspaceTests.swift",
+          "script/regression/journeys/mobile/ios-launch-takes-touches-without-abort.ui"
         ],
         "ipados": [
           "Tests/OpenArciOSTests/BrowserWebKitEngineTests.swift",
-          "Tests/OpenArciOSTests/BrowserMobileWorkspaceTests.swift"
-        ]
+          "Tests/OpenArciOSTests/BrowserMobileWorkspaceTests.swift",
+          "script/regression/journeys/mobile/ios-launch-takes-touches-without-abort.ui"
+        ],
+        "android": ["script/regression/journeys/mobile/ios-launch-takes-touches-without-abort.ui"]
       },
-      "status": {"ios": "partly", "ipados": "partly"}
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
       "id": "ios-tabs-open-switch-close-and-restore",
       "area": "ios",
       "title": "Tabs open from New Tab, switch and close in the switcher, and come back after a relaunch",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p0",
       "preconditions": [
         "Fresh profile after onboarding: one blank tab",
@@ -13965,26 +13968,29 @@
       "needs": ["device", "two-launches"],
       "sources": ["ios-004"],
       "reported_dates": 1,
-      "automated_by": {"ios": [], "ipados": []},
+      "automated_by": {"ios": [], "ipados": [], "android": []},
       "exercised_by": {
         "ios": [
           "Tests/OpenArciOSTests/BrowserMobileWorkspaceTests.swift",
           "Tests/OpenArciOSTests/BrowserWebKitEngineTests.swift",
-          "Tests/OpenArciOSTests/BrowserMobileMobileTabsTests.swift"
+          "Tests/OpenArciOSTests/BrowserMobileMobileTabsTests.swift",
+          "script/regression/journeys/mobile/ios-tabs-open-switch-close-and-restore.ui"
         ],
         "ipados": [
           "Tests/OpenArciOSTests/BrowserMobileWorkspaceTests.swift",
           "Tests/OpenArciOSTests/BrowserWebKitEngineTests.swift",
-          "Tests/OpenArciOSTests/BrowserMobileMobileTabsTests.swift"
-        ]
+          "Tests/OpenArciOSTests/BrowserMobileMobileTabsTests.swift",
+          "script/regression/journeys/mobile/ios-tabs-open-switch-close-and-restore.ui"
+        ],
+        "android": ["script/regression/journeys/mobile/ios-tabs-open-switch-close-and-restore.ui"]
       },
-      "status": {"ios": "partly", "ipados": "partly"}
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
       "id": "ios-edge-swipe-goes-back-or-closes-tab",
       "area": "ios",
       "title": "A swipe from the screen's edge goes back and forward in history, and closes the tab when there is no history",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p0",
       "preconditions": [
         "Two tabs: the older one on page C; the front one opened page A and followed a link to page B",
@@ -14021,25 +14027,28 @@
       "needs": ["device"],
       "sources": ["ios-001", "ios-058"],
       "reported_dates": 2,
-      "automated_by": {"ios": [], "ipados": []},
+      "automated_by": {"ios": [], "ipados": [], "android": []},
       "exercised_by": {
         "ios": [
           "Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift",
-          "Tests/OpenArciOSTests/BrowserWebKitEngineTests.swift"
+          "Tests/OpenArciOSTests/BrowserWebKitEngineTests.swift",
+          "script/regression/journeys/mobile/ios-edge-swipe-goes-back-or-closes-tab.ui"
         ],
         "ipados": [
           "Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift",
-          "Tests/OpenArciOSTests/BrowserWebKitEngineTests.swift"
-        ]
+          "Tests/OpenArciOSTests/BrowserWebKitEngineTests.swift",
+          "script/regression/journeys/mobile/ios-edge-swipe-goes-back-or-closes-tab.ui"
+        ],
+        "android": ["script/regression/journeys/mobile/ios-edge-swipe-goes-back-or-closes-tab.ui"]
       },
-      "status": {"ios": "partly", "ipados": "partly"},
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"},
       "note": "A posted drag does not fire the screen-edge recognizer: play the edge swipes with a multi-touch synthesizer on an iOS 27 simulator or on a device"
     },
     {
       "id": "ios-bar-controls-open-their-panels",
       "area": "ios",
       "title": "The bottom bar's three controls sit in their places and open the switcher, search and the page menu",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p0",
       "preconditions": ["One tab on a fixture page, portrait, bar expanded"],
       "steps": [
@@ -14076,18 +14085,25 @@
       "needs": ["geometry", "device"],
       "sources": ["ios-005"],
       "reported_dates": 1,
-      "automated_by": {"ios": [], "ipados": []},
+      "automated_by": {"ios": [], "ipados": [], "android": []},
       "exercised_by": {
-        "ios": ["Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"],
-        "ipados": ["Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"]
+        "ios": [
+          "Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift",
+          "script/regression/journeys/mobile/ios-bar-controls-open-their-panels.ui"
+        ],
+        "ipados": [
+          "Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift",
+          "script/regression/journeys/mobile/ios-bar-controls-open-their-panels.ui"
+        ],
+        "android": ["script/regression/journeys/mobile/ios-bar-controls-open-their-panels.ui"]
       },
-      "status": {"ios": "partly", "ipados": "partly"}
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
       "id": "ios-search-opens-suggests-and-navigates",
       "area": "ios",
       "title": "Search opens with the keyboard, lists tabs and web suggestions, and a chosen suggestion opens in a new tab",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p0",
       "preconditions": [
         "Auto-Open Keyboard on (the default), search engine Google, network available or a stubbed suggestion endpoint",
@@ -14123,11 +14139,13 @@
       "needs": ["unit", "device", "network", "two-launches"],
       "sources": ["ios-056", "ios-072"],
       "reported_dates": 2,
-      "automated_by": {
-        "ios": ["Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"],
-        "ipados": ["Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"]
+      "automated_by": {"ios": ["Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"], "ipados": ["Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"], "android": []},
+      "exercised_by": {
+        "ios": ["script/regression/journeys/mobile/ios-search-opens-suggests-and-navigates.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-search-opens-suggests-and-navigates.ui"],
+        "android": ["script/regression/journeys/mobile/ios-search-opens-suggests-and-navigates.ui"]
       },
-      "status": {"ios": "partly", "ipados": "partly"}
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
       "id": "ios-default-browser-choice-and-links-from-other-apps",
@@ -14194,7 +14212,7 @@
       "id": "ios-settings-opens-pushes-and-closes",
       "area": "ios",
       "title": "Settings opens from the switcher's bar, every screen it pushes goes back by button and by edge swipe, and Done closes it",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p0",
       "preconditions": ["A page open", "An iPhone, an open iPhone Duo and an iPad"],
       "steps": [
@@ -14231,8 +14249,13 @@
       "needs": ["device"],
       "sources": ["ios-029"],
       "reported_dates": 1,
-      "automated_by": {"ios": [], "ipados": []},
-      "status": {"ios": "uncovered", "ipados": "uncovered"},
+      "automated_by": {"ios": [], "ipados": [], "android": []},
+      "exercised_by": {
+        "ios": ["script/regression/journeys/mobile/ios-settings-opens-pushes-and-closes.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-settings-opens-pushes-and-closes.ui"],
+        "android": ["script/regression/journeys/mobile/ios-settings-opens-pushes-and-closes.ui"]
+      },
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"},
       "note": "A posted drag does not fire the screen-edge recognizer: play the edge swipes with a multi-touch synthesizer on an iOS 27 simulator or on a device"
     },
     {
@@ -14562,7 +14585,7 @@
       "id": "ios-search-field-right-controls-and-incognito",
       "area": "ios",
       "title": "The field's right side shows the microphone and the eyes, or only Clear once there is text; Incognito switches with motion",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p1",
       "preconditions": ["Search open with an empty field", "Recording at 60 fps"],
       "steps": [
@@ -14581,14 +14604,19 @@
       "needs": ["screenshot", "device"],
       "sources": ["ios-049", "ios-055"],
       "reported_dates": 1,
-      "automated_by": {"ios": [], "ipados": []},
-      "status": {"ios": "uncovered", "ipados": "uncovered"}
+      "automated_by": {"ios": [], "ipados": [], "android": []},
+      "exercised_by": {
+        "ios": ["script/regression/journeys/mobile/ios-search-field-right-controls-and-incognito.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-search-field-right-controls-and-incognito.ui"],
+        "android": ["script/regression/journeys/mobile/ios-search-field-right-controls-and-incognito.ui"]
+      },
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
       "id": "ios-search-from-switcher-stays-over-cards",
       "area": "ios",
       "title": "Search opened from the tab switcher rises over the cards and returns to them when closed",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p1",
       "preconditions": ["Three tabs; fixture page Red reachable by its address"],
       "steps": [
@@ -14614,14 +14642,19 @@
       "needs": ["screenshot", "device"],
       "sources": ["ios-022"],
       "reported_dates": 1,
-      "automated_by": {"ios": [], "ipados": []},
-      "status": {"ios": "uncovered", "ipados": "uncovered"}
+      "automated_by": {"ios": [], "ipados": [], "android": []},
+      "exercised_by": {
+        "ios": ["script/regression/journeys/mobile/ios-search-from-switcher-stays-over-cards.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-search-from-switcher-stays-over-cards.ui"],
+        "android": ["script/regression/journeys/mobile/ios-search-from-switcher-stays-over-cards.ui"]
+      },
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
       "id": "ios-pagemenu-rows-tiles-copy-and-share",
       "area": "ios",
       "title": "The page menu lays out its tiles and cards evenly, Copy Link shows a toast and Share grows from its control",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p1",
       "preconditions": ["A tab on an https fixture page; the pasteboard is empty", "Recording at 60 fps"],
       "steps": [
@@ -14650,8 +14683,13 @@
       "needs": ["screenshot", "geometry", "device"],
       "sources": ["ios-013", "ios-015", "ios-060", "ios-105"],
       "reported_dates": 3,
-      "automated_by": {"ios": [], "ipados": []},
-      "status": {"ios": "uncovered", "ipados": "uncovered"},
+      "automated_by": {"ios": [], "ipados": [], "android": []},
+      "exercised_by": {
+        "ios": ["script/regression/journeys/mobile/ios-pagemenu-rows-tiles-copy-and-share.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-pagemenu-rows-tiles-copy-and-share.ui"],
+        "android": ["script/regression/journeys/mobile/ios-pagemenu-rows-tiles-copy-and-share.ui"]
+      },
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"},
       "note": "Downloads has no tile in the page menu; it is reached from Settings"
     },
     {
@@ -14696,7 +14734,7 @@
       "id": "ios-switcher-taps-and-flick-up",
       "area": "ios",
       "title": "In the switcher a tap between the cards returns to the open tab, an older card opens in its own colors, and a flicked card leaves in its layer",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p1",
       "preconditions": [
         "Three tabs on light pages, opened as Red, Green, Blue, then Green selected; the app relaunched, so the other two pages are not loaded",
@@ -14737,14 +14775,19 @@
       "needs": ["screenshot", "device"],
       "sources": ["ios-007", "ios-059", "ios-099"],
       "reported_dates": 3,
-      "automated_by": {"ios": [], "ipados": []},
-      "status": {"ios": "uncovered", "ipados": "uncovered"}
+      "automated_by": {"ios": [], "ipados": [], "android": []},
+      "exercised_by": {
+        "ios": ["script/regression/journeys/mobile/ios-switcher-taps-and-flick-up.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-switcher-taps-and-flick-up.ui"],
+        "android": ["script/regression/journeys/mobile/ios-switcher-taps-and-flick-up.ui"]
+      },
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
       "id": "ios-bar-drags-bring-previous-tab",
       "area": "ios",
       "title": "A sideways drag on the bar, or a drag up from the tab stack, brings the previous tab out of the stack",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p1",
       "preconditions": ["Three tabs, the newest shown", "Recording at 60 fps"],
       "steps": [
@@ -14772,12 +14815,19 @@
       "needs": ["screenshot", "device"],
       "sources": ["ios-032", "ios-061"],
       "reported_dates": 2,
-      "automated_by": {"ios": [], "ipados": []},
+      "automated_by": {"ios": [], "ipados": [], "android": []},
       "exercised_by": {
-        "ios": ["Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"],
-        "ipados": ["Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"]
+        "ios": [
+          "Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift",
+          "script/regression/journeys/mobile/ios-bar-drags-bring-previous-tab.ui"
+        ],
+        "ipados": [
+          "Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift",
+          "script/regression/journeys/mobile/ios-bar-drags-bring-previous-tab.ui"
+        ],
+        "android": ["script/regression/journeys/mobile/ios-bar-drags-bring-previous-tab.ui"]
       },
-      "status": {"ios": "partly", "ipados": "partly"}
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
       "id": "ios-home-backdrop-and-spinning-mark",

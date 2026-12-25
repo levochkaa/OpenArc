@@ -1,0 +1,16 @@
+wait browser.searchField
+fill browser.searchField {site}/long-title.html
+press Enter
+wait --url long-title.html
+click browser.newTab
+expect browser.searchField --state focused
+ios: expect system.keyboard
+ios: leave 1
+ios: expect browser.searchField --state focused
+fill browser.searchField long-title
+expect browser.searchSuggestions
+click browser.searchClear
+expect browser.searchField --value ""
+click browser.dismissPanel
+wait browser.searchPanel --gone
+expect browser.showTabs --value 1

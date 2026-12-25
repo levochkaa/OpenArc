@@ -1,0 +1,18 @@
+# The first start opens search; a page then takes swipes and taps, also after the app was ended and started again.
+wait browser.searchField
+fill browser.searchField {site}/mobile.html
+press Enter
+wait --url mobile.html
+scroll browser.page 400
+eval "scrollY > 200" --is true
+scroll browser.page -800
+eval "scrollY" --is 0
+page-tap #next
+wait --url blue.html
+
+relaunch
+wait --url blue.html
+click browser.dismissPanel
+expect browser.phoneBar
+swipe from-left-edge
+wait browser.newTab

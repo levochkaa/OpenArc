@@ -51,6 +51,7 @@ import com.levochkaa.openarc.ui.kit.WRAP
 import com.levochkaa.openarc.ui.kit.WindowEdges
 import com.levochkaa.openarc.ui.kit.WindowView
 import com.levochkaa.openarc.ui.kit.animate
+import com.levochkaa.openarc.ui.kit.checkId
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.frame
 import com.levochkaa.openarc.ui.kit.isFoldable
@@ -179,12 +180,13 @@ class BrowserWindow(
         backdrop = View(activity).apply { background = AppBackdrop() }
         behind = CardLayer(activity)
         shade = black()
-        logo = HomeLogo(activity)
+        logo = HomeLogo(activity).apply { checkId = "browser.homeLogo" }
         stage = PageStage(activity, workspace.engine.view)
         cards = CardLayer(activity)
         veil = black()
         catcher = View(activity).apply {
             isVisible = false
+            checkId = "browser.dismissPanel"
             themed { contentDescription = activity.getString(R.string.oa_close) }
         }
         bar = BarView(activity, view.content)

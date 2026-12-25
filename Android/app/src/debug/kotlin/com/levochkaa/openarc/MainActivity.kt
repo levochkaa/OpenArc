@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import com.levochkaa.openarc.browser.BrowserSession
+import com.levochkaa.openarc.check.AppCheck
 
 class MainActivity : ComponentActivity() {
     private var session: BrowserSession? = null
@@ -12,9 +13,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (BrowserSession.movesToOwnTask(this)) return
-        val session = BrowserSession.create(this, (application as OpenArcApplication).process, savedInstanceState)
+        val process = (application as OpenArcApplication).process
+        AppCheck.prepare(intent, process.services.settings.preferences)
+        val session = BrowserSession.create(this, process, savedInstanceState)
         this.session = session
         setContentView(session.view)
+        AppCheck.start(this, session.workspace)
     }
 
     override fun onNewIntent(intent: Intent) {

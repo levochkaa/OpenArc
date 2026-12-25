@@ -17,6 +17,7 @@ Android 10 (API 29) and up, arm64 only.
 | `Android/browser` | What every build of the app shares: the process, one window's session, the manifest. |
 | `Android/app` | The WebView build of the app, for checking the UI. Debug only. |
 | `Android/engine-chromium`, `Android/app-chromium` | The engine on OpenArc's Chromium and the app over it, once `script/chrome_engine.sh pull` has brought Chromium's API. |
+| `Android/check` | What `script/mobile_ui.sh` reads and touches the debug app through ([mobile-ui-checks.md](mobile-ui-checks.md)). |
 | `Android/gallery` | Screens on made-up data, without an engine. |
 | `Chromium/engine/android` | Chromium's side of that engine, and the APK people install ([android-engine.md](android-engine.md)). |
 
@@ -53,6 +54,8 @@ its translations, and `script/android_strings.py check` finds a missing one.
 script/android.sh core            # the Rust core, after a change in Core/
 script/android.sh build           # the debug app on WebView
 script/android.sh test            # unit tests on the JVM
+script/mobile_ui.sh launch android --build   # reads and touches the app: mobile-ui-checks.md
+script/mobile_journeys.py android # the regression journeys
 script/android.sh run oa-panel --profile foldable
 script/android.sh sim screenshot oa-panel /tmp/panel.png
 script/android.sh sim ctl oa-panel quit

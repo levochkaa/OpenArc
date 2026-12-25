@@ -23,4 +23,5 @@ androidComponents {
 dependencies {
     implementation(project(":browser"))
     debugImplementation(project(":engine-webview"))
+    debugImplementation(project(":check"))
 }

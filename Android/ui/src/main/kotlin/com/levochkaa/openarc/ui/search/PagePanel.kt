@@ -28,6 +28,7 @@ import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.Tab
 import com.levochkaa.openarc.ui.kit.addForAccessibility
+import com.levochkaa.openarc.ui.kit.checkId
 import com.levochkaa.openarc.ui.kit.padding
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
@@ -138,6 +139,12 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
 
     init {
         clipChildren = false
+        checkId = "browser.pageMenuPanel"
+        for ((view, id) in listOf(
+            find to "findInPage", reader to "readerModeTile", pin to "pin", share to "share", header to "displayOptions",
+            translate to "translate", readerRow to "readerMode", zoom to "pageZoom", desktop to "desktopSite", summary to "summarize",
+            siteSettings to "siteSettings", extensions to "extensions", home to "addToHomeScreen", print to "print",
+        )) view.checkId = "browser.$id"
         capsule.addView(address, frame())
         chevron.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         header.addView(chevron, linear(dp(50), dp(ROW)))
@@ -545,6 +552,9 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             }
             for ((index, button) in listOf(reload, copy).withIndex()) {
                 addView(button, frame(dp(44), gravity = Gravity.END).apply { marginEnd = dp(4 + 39 * index) })
+            }
+            for ((view, id) in listOf(host to "address", back to "back", forward to "forward", copy to "copyLink", reload to "reload")) {
+                view.checkId = "browser.$id"
             }
             host.asButton()
             host.setOnClickListener { shell.show(ShellScreen.Search(commands.tab?.takeUnless(Tab::isBlank)?.url.orEmpty())) }

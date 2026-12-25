@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 class BrowserSession private constructor(
     private val activity: ComponentActivity,
     private val process: BrowserProcess,
-    private val workspace: BrowserWorkspace,
+    val workspace: BrowserWorkspace,
 ) {
     private val window = BrowserWindow(activity, process.services, workspace)
 

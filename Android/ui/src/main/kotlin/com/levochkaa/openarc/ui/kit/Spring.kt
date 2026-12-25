@@ -51,6 +51,10 @@ class SpringValue(initial: Float = 0f, private val onChange: (Float) -> Unit) {
     val isRunning: Boolean get() = frame != null
 
     private var frame: Choreographer.FrameCallback? = null
+        set(value) {
+            Motion.note(this, value != null)
+            field = value
+        }
     private var onEnd: (() -> Unit)? = null
 
     /** Moves at once, ending any motion without its callback. */
@@ -133,6 +137,15 @@ object Motion {
 
     /** The system's animator duration scale; 0 is "remove animations". */
     val scale: Float get() = if (isReduced) 0f else SystemMotion.durationScale
+
+    private val moving = HashSet<Any>()
+
+    /** Whether anything of the interface is on its way: a check's finger waits for it, as a person's does. */
+    val isRunning: Boolean get() = moving.isNotEmpty()
+
+    fun note(motion: Any, isRunning: Boolean) {
+        if (isRunning) moving += motion else moving -= motion
+    }
 
     val isOn: Boolean get() = ValueAnimator.areAnimatorsEnabled() && scale > 0f
 

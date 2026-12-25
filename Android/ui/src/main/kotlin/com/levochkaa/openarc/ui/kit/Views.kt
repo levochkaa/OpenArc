@@ -20,6 +20,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.core.view.isVisible
+import com.levochkaa.openarc.ui.R
 
 const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -96,6 +97,14 @@ fun rounded(color: Int, radius: Float) = GradientDrawable().apply {
 /** [color] under the finger only, over what the view shows. */
 fun pressable(pressed: Int, mask: GradientDrawable? = null): RippleDrawable =
     RippleDrawable(tintOf(pressed), null, mask ?: GradientDrawable().apply { setColor(-1) })
+
+/**
+ * What checks call the view in any language, `browser.newTab`: the iOS app's accessibility identifier of the same
+ * control (docs/mobile-ui-checks.md).
+ */
+var View.checkId: String?
+    get() = getTag(R.id.check_id) as? String
+    set(value) = setTag(R.id.check_id, value)
 
 /** Clips the view and its children to round corners; without [hasBottom] only to the upper ones. */
 fun View.roundCorners(radius: Float, hasBottom: Boolean = true) {

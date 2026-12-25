@@ -1,0 +1,17 @@
+wait browser.searchField
+expect browser.searchDictation
+expect browser.searchIncognito --state not-selected
+expect browser.searchClear --gone
+fill browser.searchField a
+expect browser.searchClear
+expect browser.searchDictation --gone
+expect browser.searchIncognito --gone
+click browser.searchClear
+expect browser.searchField --value ""
+expect browser.searchDictation
+click browser.searchIncognito
+expect browser.searchIncognito --state selected
+expect browser.searchDictation --gone
+click browser.searchIncognito
+expect browser.searchIncognito --state not-selected
+expect browser.searchDictation
