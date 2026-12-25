@@ -43,7 +43,11 @@ fn easels_match_the_swift_ones() {
         let got = got.unwrap_or(Value::Null);
         // Where the content ends is the platform's canvas geometry.
         let same = match (&got, want) {
-            (Value::Object(left), Value::Object(_)) => left.iter().all(|(key, value)| *value == want[key]),
+            // Swift named an Easel after every line of its title, the core names it after the first.
+            (Value::Object(left), Value::Object(_)) => left.iter().all(|(key, value)| match key.as_str() {
+                "title" => value.as_str() == want[key].as_str().and_then(|title| title.lines().next()).map(str::trim),
+                _ => *value == want[key],
+            }),
             _ => got == *want,
         };
         if !same {

@@ -294,10 +294,12 @@ pub fn easel_new(
     }
 }
 
-/// The Easel's name: its title text's words, trimmed, or `default_title`.
+/// The Easel's name: the first line of its title text that has words, trimmed, or `default_title`. A name goes in
+/// labels of one line, where a second one would show cut off.
 #[uniffi::export(name = "core_easel_title")]
 pub fn easel_title(title_text: Option<String>, default_title: String) -> String {
-    let title = title_text.as_deref().map(trim).unwrap_or_default();
+    let title = title_text.as_deref().into_iter().flat_map(str::lines).map(trim).find(|line| !line.is_empty());
+    let title = title.unwrap_or_default();
     if title.is_empty() { default_title } else { title.to_owned() }
 }
 
@@ -622,6 +624,15 @@ mod fixture_tests;
 #[cfg(test)]
 mod alt_text_tests {
     use super::*;
+
+    #[test]
+    fn an_easel_is_named_after_its_titles_first_line() {
+        let name = |text: &str| easel_title(Some(text.to_owned()), "Untitled Easel".to_owned());
+        assert_eq!(name("Moodboard\n• eggs\n• milk"), "Moodboard");
+        assert_eq!(name(" \n\n  Trip to Oslo  \r\nin May"), "Trip to Oslo");
+        assert_eq!(name(" \n "), "Untitled Easel");
+        assert_eq!(easel_title(None, "Untitled Easel".to_owned()), "Untitled Easel");
+    }
 
     #[test]
     fn descriptions_are_one_trimmed_paragraph_or_none() {
