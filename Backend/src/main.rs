@@ -29,7 +29,7 @@ use crate::identities::IdentityService;
 use crate::shares::{ShareService, storage::ObjectStore};
 use crate::signin::SignInService;
 use crate::sync::SyncService;
-use crate::updates::{GITHUB_API_URL, UpdatesService};
+use crate::updates::{APP_STORE_LOOKUP_URL, GITHUB_API_URL, UpdatesService};
 use std::process::ExitCode;
 use std::sync::Arc;
 use tokio::net::TcpListener;
@@ -112,7 +112,7 @@ async fn serve() -> anyhow::Result<()> {
         account: account.clone(),
         sign_in,
         shares: shares.clone(),
-        updates: UpdatesService::new(config.clone(), http, GITHUB_API_URL),
+        updates: UpdatesService::new(config.clone(), http, GITHUB_API_URL, APP_STORE_LOOKUP_URL),
         auth,
         config: config.clone(),
     };

@@ -121,7 +121,7 @@ Configuration, each method enabled only when set: `OPENARC_PUBLIC_BASE_URL` (the
 
 Every request from one client takes a token from a bucket of 200 that refills at 10 a second; sign-in requests also take one from a bucket of 30 that refills at one every two seconds, and `POST /v1/auth/email/start` from one of 5 that refills over an hour. An empty bucket answers 429 with `Retry-After`. The client is the last address in `X-Forwarded-For`, which Caddy sets; IPv6 clients count by their /64. Requests without the header come from the host itself, since the port listens only on loopback, and are not limited.
 
-Update checks and downloads read the GitHub release list at most once a minute and appcasts likewise; while GitHub fails, a list up to an hour old still answers. `/downloads/{name}` and `/v1/releases/assets/{id}/{name}` answer 302 with GitHub's short-lived signed URL, so release files never pass through the server; only assets of the listed published releases download.
+Update checks and downloads read the GitHub release list at most once a minute and appcasts likewise; while GitHub fails, a list up to an hour old still answers. `/v1/releases/ios` has the version in the App Store, read from Apple's public lookup and cached the same way. `/downloads/{name}` and `/v1/releases/assets/{id}/{name}` answer 302 with GitHub's short-lived signed URL, so release files never pass through the server; only assets of the listed published releases download.
 
 ## Shared links
 

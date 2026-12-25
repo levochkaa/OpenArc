@@ -718,6 +718,19 @@ paths:
                 $ref: "#/components/schemas/ReleaseIndexResponse"
         default:
           $ref: "#/components/responses/Error"
+  /v1/releases/ios:
+    get:
+      operationId: listAppStoreReleases
+      tags: [Updates]
+      responses:
+        "200":
+          description: The iPhone and iPad version in the App Store, or an empty list while there is none.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppStoreReleaseIndexResponse"
+        default:
+          $ref: "#/components/responses/Error"
 components:
   securitySchemes:
     bearerAuth:
@@ -3293,6 +3306,21 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ReleaseAsset"
+    AppStoreReleaseIndexResponse:
+      type: object
+      required: [releases]
+      additionalProperties: false
+      properties:
+        releases:
+          type: array
+          items:
+            type: object
+            required: [version, publishedAt, notes]
+            additionalProperties: false
+            properties:
+              version: { type: string }
+              publishedAt: { type: string, format: date-time }
+              notes: { type: string }
     ReleaseIndexResponse:
       type: object
       required: [releases]

@@ -92,6 +92,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/desktop/{platform}/{feed}", get(desktop_feed))
         .route("/v1/desktop/{platform}/{channel}/{file}", get(desktop_latest_file))
         .route("/v1/releases", get(releases))
+        .route("/v1/releases/ios", get(app_store_releases))
         .route("/v1/releases/assets/{asset_id}/{asset_name}", get(release_asset_download))
         .fallback(not_found)
         .method_not_allowed_fallback(not_found)
@@ -666,10 +667,19 @@ async fn releases(State(state): State<AppState>, request: Request) -> ApiResult<
     let channel = single(&query, "channel", CHANNEL_ERROR)?;
     let limit = single(&query, "limit", LIMIT_ERROR)?;
     let index = state.updates.release_index(channel, limit, request.headers()).await?;
-    let mut response = json_response(StatusCode::OK, &index);
+    Ok(release_index_response(&index))
+}
+
+async fn app_store_releases(State(state): State<AppState>) -> ApiResult<Response> {
+    Ok(release_index_response(&state.updates.app_store_index().await?))
+}
+
+/// Any page may read it, as the website does.
+fn release_index_response(index: &Value) -> Response {
+    let mut response = json_response(StatusCode::OK, index);
     response.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
     response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=60"));
-    Ok(response)
+    response
 }
 
 // MARK: Middleware
@@ -720,6 +730,7 @@ const STATIC_ROUTES: &[&str] = &[
     "/appcast-beta.xml",
     "/updates/appcast-beta.xml",
     "/v1/releases",
+    "/v1/releases/ios",
     "/v1/shares",
 ];
 const PARAMETER_ROUTE_PREFIXES: &[&str] = &[

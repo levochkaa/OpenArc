@@ -65,7 +65,7 @@ fn app_with(github_api: &str, extra: &[(&str, &str)]) -> Router {
         sync: Arc::new(SyncService::new(pool.clone(), auth.clone(), apple)),
         sign_in: SignInService::new(pool.clone(), auth.clone(), config.clone(), http.clone()).unwrap(),
         shares: Arc::new(ShareService::new(pool, &config.share_base_url, None)),
-        updates: UpdatesService::new(config.clone(), http, github_api),
+        updates: UpdatesService::new(config.clone(), http, github_api, &format!("{github_api}/lookup")),
         auth,
         config,
     })
@@ -868,4 +868,29 @@ async fn malformed_share_links_are_missing_without_storage() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert!(headers["content-type"].to_str().unwrap().starts_with("application/json"));
     assert_eq!(body, r#"{"statusCode":404,"message":"Share not found"}"#);
+}
+
+#[tokio::test]
+async fn tells_the_version_in_the_app_store() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let store = Router::new().route(
+        "/lookup",
+        get(|| async {
+            axum::Json(json!({"resultCount": 1, "results": [{"version": "0.6.0", "price": 0,
+                "currentVersionReleaseDate": "2026-12-23T07:38:08Z", "releaseNotes": "Pinch."}]}))
+        }),
+    );
+    tokio::spawn(async move { axum::serve(listener, store).await.unwrap() });
+    let request = || Request::get("/v1/releases/ios").body(Body::empty()).unwrap();
+    let (status, headers, body) = send(app_with_github(&base), request()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(headers["access-control-allow-origin"], "*");
+    assert_eq!(
+        serde_json::from_str::<Value>(&body).unwrap(),
+        json!({"releases": [{"version": "0.6.0", "publishedAt": "2026-12-23T07:38:08Z", "notes": "Pinch."}]})
+    );
+
+    let (status, _, _) = send(app_with_github(&format!("{base}/none")), request()).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
 }

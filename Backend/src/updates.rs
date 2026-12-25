@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 
 pub const GITHUB_API_URL: &str = "https://api.github.com";
+pub const APP_STORE_LOOKUP_URL: &str = "https://itunes.apple.com/lookup?id=6832347016&country=us";
 
 /// How long the release list and appcasts read from GitHub stay fresh. Every
 /// update check and download reads the list, and the release token allows
@@ -270,6 +271,7 @@ impl<T> Cached<T> {
 #[derive(Default)]
 struct Cache {
     releases: Mutex<Option<Cached<Arc<Vec<Release>>>>>,
+    app_store: Mutex<Option<Cached<Value>>>,
     /// Appcast texts by asset id.
     appcasts: Mutex<HashMap<i64, Cached<String>>>,
 }
@@ -281,11 +283,12 @@ pub struct UpdatesService {
     redirects: reqwest::Client,
     config: Arc<Config>,
     api_url: String,
+    app_store_url: String,
     cache: Arc<Cache>,
 }
 
 impl UpdatesService {
-    pub fn new(config: Arc<Config>, http: reqwest::Client, api_url: &str) -> Self {
+    pub fn new(config: Arc<Config>, http: reqwest::Client, api_url: &str, app_store_url: &str) -> Self {
         let redirects = reqwest::Client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
@@ -293,7 +296,14 @@ impl UpdatesService {
             .read_timeout(Duration::from_secs(300))
             .build()
             .unwrap_or_else(|_| http.clone());
-        Self { http, redirects, config, api_url: api_url.trim_end_matches('/').to_string(), cache: Arc::default() }
+        Self {
+            http,
+            redirects,
+            config,
+            api_url: api_url.trim_end_matches('/').to_string(),
+            app_store_url: app_store_url.to_string(),
+            cache: Arc::default(),
+        }
     }
 
     /// The newest release in the channel that carries the edition's appcast
@@ -426,6 +436,60 @@ impl UpdatesService {
                 None => Err(error),
             },
         }
+    }
+
+    /// The version of the iPhone and iPad app that the App Store has now, in the form the website's build reads the
+    /// older ones in. Cached as the GitHub list is.
+    pub async fn app_store_index(&self) -> ApiResult<Value> {
+        let mut cached = self.cache.app_store.lock().await;
+        if let Some(entry) = cached.as_ref().filter(|entry| entry.fresh()) {
+            return Ok(entry.value.clone());
+        }
+        match self.fetch_app_store_index().await {
+            Ok(index) => {
+                *cached = Some(Cached { fetched: Instant::now(), value: index.clone() });
+                Ok(index)
+            }
+            Err(error) => match cached.as_ref().filter(|entry| entry.fetched.elapsed() < STALE_TTL) {
+                Some(entry) => {
+                    tracing::warn!(error = ?error, "App Store lookup failed; serving the cached version");
+                    Ok(entry.value.clone())
+                }
+                None => Err(error),
+            },
+        }
+    }
+
+    async fn fetch_app_store_index(&self) -> ApiResult<Value> {
+        #[derive(Deserialize)]
+        struct Lookup {
+            results: Vec<App>,
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct App {
+            version: String,
+            current_version_release_date: String,
+            #[serde(default)]
+            release_notes: String,
+        }
+        let response = self.http.get(&self.app_store_url).timeout(GITHUB_TIMEOUT).send().await?;
+        if !response.status().is_success() {
+            return Err(ApiError::status(502, format!("App Store lookup failed with {}", response.status().as_u16())));
+        }
+        let lookup: Lookup = response.json().await?;
+        let releases: Vec<Value> = lookup
+            .results
+            .iter()
+            .map(|app| {
+                json!({
+                    "version": app.version,
+                    "publishedAt": app.current_version_release_date,
+                    "notes": app.release_notes,
+                })
+            })
+            .collect();
+        Ok(json!({"releases": releases}))
     }
 
     async fn fetch_releases_from_github(&self) -> ApiResult<Vec<Release>> {
