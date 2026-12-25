@@ -2,6 +2,7 @@
  * same function renders the list into the page at build time and again in the browser from the live API, so a release published after the deploy
  * shows without one, in English until the site has its translation. */
 
+import type { Language } from "../i18n/languages";
 import { createSite, formatDate, type Site } from "../i18n/site";
 import { fingerprint, type TranslatedNotes } from "./translation";
 
@@ -33,9 +34,25 @@ export type Release = {
   assets?: ReleaseAsset[];
 };
 
-export type ReleasesResponse = { releases: Release[] };
+/** A version of the iPhone and iPad app, from the App Store. */
+export type StoreRelease = {
+  version: string;
+  publishedAt: string;
+  notes: string;
+  /** The API leaves the build out, and the translations too: only the website's build knows them. */
+  build?: string;
+  translations?: Partial<Record<Language, string>>;
+};
+
+/** `ios` is in the list saved for the website's build alone; the API has the store's current version at its own address. */
+export type ReleasesResponse = { releases: Release[]; ios?: StoreRelease[] };
+
+/** What the page sorts releases by; each has a section of its own under this id. */
+export const platforms = ["desktop", "ios", "android"] as const;
+export type Platform = (typeof platforms)[number];
 
 export const releasesApiUrl = "https://api.openarcbrowser.app/v1/releases?limit=100";
+export const storeApiUrl = "https://api.openarcbrowser.app/v1/releases/ios";
 
 /** A release's version and build from its tag (`v0.5.11-28`), else from its name (`OpenArc 0.5.11 (28)`). */
 export function versionOf(release: Pick<Release, "tagName" | "name">): { version: string; build: string | null } {
@@ -111,9 +128,11 @@ function newestFirst(releases: Release[]): Release[] {
 
 const stable = (releases: Release[]) => newestFirst(releases.filter(({ channel }) => channel === "stable"));
 
+const isApk = ({ name }: ReleaseAsset) => /\.apk$/i.test(name);
+
 /** Whether a release has the Android app alone, as most of its releases do. */
 export function isAndroidOnly({ assets }: Release): boolean {
-  return !!assets?.length && assets.every(({ name }) => /\.apk$/i.test(name));
+  return !!assets?.length && assets.every(isApk);
 }
 
 /** The newest stable release for computers, the "Latest" one: an Android release after it does not replace it. */
@@ -143,33 +162,75 @@ export function betaAddress(releases: Release[], anchor: string): string | undef
   })?.htmlURL;
 }
 
-/** Stable releases newest first, each under its version's anchor (`#0.5.11`, the newest build of that version)
- * and its build's (`#0.5.11-28`). */
-export function renderReleases(releases: Release[], site: Site = english, translated: TranslatedNotes = {}): string {
+type Entry = {
+  id: string;
+  version: string;
+  build: string | null;
+  /** A second anchor, by build. */
+  buildId: string | null;
+  publishedAt: string | null;
+  notes: string;
+  /** The key of its translation. */
+  tag: string;
+};
+
+function renderEntry({ id, version, build, buildId, publishedAt, notes, tag }: Entry, isLatest: boolean, site: Site, translated: TranslatedNotes): string {
   const { language, t } = site;
+  const date = formatDate(language, publishedAt, "long");
+  const translation = translated[tag];
+  const isTranslated = translation?.source === fingerprint(notes);
+  const notesAttributes = isTranslated
+    ? ` data-release="${escapeHTML(tag)}" data-source="${translation.source}"`
+    : notes.trim() ? ' lang="en" dir="ltr"' : "";
+  return `<article class="release" id="${escapeHTML(id)}" aria-labelledby="${escapeHTML(id)}-title">${
+    buildId && buildId !== id ? `<span class="build-anchor" id="${escapeHTML(buildId)}"></span>` : ""
+  }<header class="release-meta">${date ? `<time datetime="${escapeHTML(publishedAt ?? "")}">${date}</time>` : ""}<h2 id="${escapeHTML(
+    id,
+  )}-title"><a class="version-link" href="#${escapeHTML(id)}">${escapeHTML(version)}</a></h2><p class="release-build">${
+    build ? escapeHTML(t("Build {number}", { number: build })) : ""
+  }</p>${
+    isLatest ? `<div class="badges"><span class="badge">${escapeHTML(t("Latest"))}</span></div>` : ""
+  }</header><div class="release-notes"${notesAttributes}>${isTranslated ? translation.html : renderNotes(notes, site)}</div></article>`;
+}
+
+/** A platform's stable releases on GitHub, newest first, each under its version's anchor (`#0.5.11`, the newest build of
+ * that version) and its build's (`#0.5.11-28`). A release for computers and Android at once is in both sections, in the
+ * Android one as `#android-0.5.11`. */
+export function renderReleases(
+  releases: Release[], platform: "desktop" | "android", site: Site = english, translated: TranslatedNotes = {},
+): string {
   const anchors = releaseAnchors(releases);
-  const latest = latestStable(releases);
   return stable(releases)
-    .map((release) => {
+    .filter((release) => (platform === "android" ? release.assets?.some(isApk) : !isAndroidOnly(release)))
+    .map((release, index) => {
       const { version, build } = versionOf(release);
-      const buildId = build ? `${version}-${build}` : null;
-      const id = anchors.get(release.id) ?? version;
-      const date = formatDate(language, release.publishedAt, "long");
-      const translation = translated[release.tagName];
-      const badge = release === latest ? t("Latest") : isAndroidOnly(release) ? "Android" : "";
-      const isTranslated = translation?.source === fingerprint(release.notes);
-      const notesAttributes = isTranslated
-        ? ` data-release="${escapeHTML(release.tagName)}" data-source="${translation.source}"`
-        : release.notes.trim() ? ' lang="en" dir="ltr"' : "";
-      return `<article class="release" id="${escapeHTML(id)}" aria-labelledby="${escapeHTML(id)}-title">${
-        buildId && buildId !== id ? `<span class="build-anchor" id="${escapeHTML(buildId)}"></span>` : ""
-      }<header class="release-meta">${date ? `<time datetime="${escapeHTML(release.publishedAt ?? "")}">${date}</time>` : ""}<h2 id="${escapeHTML(
-        id,
-      )}-title"><a class="version-link" href="#${escapeHTML(id)}">${escapeHTML(version)}</a></h2><p class="release-build">${
-        build ? escapeHTML(t("Build {number}", { number: build })) : ""
-      }</p>${
-        badge ? `<div class="badges"><span class="badge">${escapeHTML(badge)}</span></div>` : ""
-      }</header><div class="release-notes"${notesAttributes}>${isTranslated ? translation.html : renderNotes(release.notes, site)}</div></article>`;
+      const prefix = platform === "android" && !isAndroidOnly(release) ? "android-" : "";
+      const entry = {
+        id: prefix + (anchors.get(release.id) ?? version),
+        version,
+        build,
+        buildId: build && `${prefix}${version}-${build}`,
+        publishedAt: release.publishedAt,
+        notes: release.notes,
+        tag: release.tagName,
+      };
+      return renderEntry(entry, index === 0, site, translated);
+    })
+    .join("");
+}
+
+/** What names an App Store version in the address and among the translations: `ios-0.6.0`. */
+export const storeTag = ({ version }: Pick<StoreRelease, "version">) => `ios-${version}`;
+
+/** The App Store's versions, newest first. */
+export function renderStoreReleases(releases: StoreRelease[], site: Site = english, translated: TranslatedNotes = {}): string {
+  return [...releases]
+    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+    .map(({ version, build = null, publishedAt, notes }, index) => {
+      const tag = storeTag({ version });
+      return renderEntry(
+        { id: tag, version, build, buildId: build && `${tag}-${build}`, publishedAt, notes, tag }, index === 0, site, translated,
+      );
     })
     .join("");
 }

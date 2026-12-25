@@ -6,7 +6,7 @@ import { catalogProblems, readTranslations } from "./build/catalog";
 import { pages, renderPage } from "./build/pages";
 import { type Language, languages, localPath } from "./src/i18n/languages";
 import { fingerprint } from "./src/releases/translation";
-import { latestStable, type Release, type ReleasesResponse, releasesApiUrl } from "./src/releases/render";
+import { latestStable, type ReleasesResponse, releasesApiUrl } from "./src/releases/render";
 
 const root = import.meta.dirname;
 const paths = Object.keys(pages);
@@ -14,12 +14,9 @@ const file = (path: string) => `${path.slice(1)}index.html`;
 
 /** The releases built into the pages, so they show before a script runs; the pages fetch the list again and add
  * releases published since. `OPENARC_RELEASES_JSON` names a saved response instead of the API. */
-async function readReleases(): Promise<Release[]> {
+async function readReleases(): Promise<ReleasesResponse> {
   const saved = process.env.OPENARC_RELEASES_JSON;
-  const payload: ReleasesResponse = saved
-    ? JSON.parse(await readFile(saved, "utf8"))
-    : await (await fetch(releasesApiUrl)).json();
-  return payload.releases;
+  return saved ? JSON.parse(await readFile(saved, "utf8")) : (await fetch(releasesApiUrl)).json();
 }
 
 /** Writes every page in every language: from the built templates into `dist`, or as the dev server serves them. */
@@ -53,9 +50,9 @@ function languagePages(): Plugin {
     },
     async writeBundle() {
       if (this.meta.watchMode) return;
-      let releases: Release[] = [];
+      let { releases, ios }: ReleasesResponse = { releases: [] };
       try {
-        releases = await readReleases();
+        ({ releases, ios } = await readReleases());
       } catch (error) {
         this.warn(`release notes not built in: ${error}`);
       }
@@ -70,7 +67,7 @@ function languagePages(): Plugin {
         for (const language of languages) {
           const target = join(outDir, file(localPath(language, path)));
           await mkdir(dirname(target), { recursive: true });
-          await writeFile(target, renderPage(template, path, language, translations, releases));
+          await writeFile(target, renderPage(template, path, language, translations, releases, ios));
         }
       }
     },

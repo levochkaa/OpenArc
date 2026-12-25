@@ -9,7 +9,7 @@ import { SupportPage } from "../src/legal/SupportPage";
 import { TermsPage } from "../src/legal/TermsPage";
 import { releasesToBundle } from "../src/releases/download";
 import { ReleasesPage } from "../src/releases/ReleasesPage";
-import { latestStable, type Release, renderNotes } from "../src/releases/render";
+import { latestStable, type Release, renderNotes, type StoreRelease, storeTag } from "../src/releases/render";
 import { fingerprint, type TranslatedNotes } from "../src/releases/translation";
 import type { Notes } from "./notes";
 
@@ -18,7 +18,7 @@ const origin = "https://openarcbrowser.app";
 type Page = {
   title: (t: Translate) => string;
   description: (t: Translate) => string;
-  body: (releases: Release[], notes: TranslatedNotes) => ReactNode;
+  body: (releases: Release[], notes: TranslatedNotes, store: StoreRelease[]) => ReactNode;
   /** `hydrated`: React runs in the browser too. `scripted`: a script changes the page. Both get the texts and releases. */
   kind: "hydrated" | "scripted" | "static";
 };
@@ -42,7 +42,7 @@ export const pages: Record<string, Page> = {
   "/releases/": {
     title: (t) => t("What's new in OpenArc"),
     description: (t) => t("Every stable OpenArc release, newest first, with what changed and when."),
-    body: (releases, notes) => <ReleasesPage releases={releases} notes={notes} />,
+    body: (releases, notes, store) => <ReleasesPage releases={releases} store={store} notes={notes} />,
     kind: "scripted",
   },
   "/privacy/": {
@@ -84,6 +84,7 @@ export function renderPage(
   language: Language,
   { strings, scriptedTexts, notes, chooseScript }: Translations,
   releases: Release[] = [],
+  store: StoreRelease[] = [],
 ): string {
   const page = pages[path];
   const texts = strings[language] ?? {};
@@ -93,6 +94,10 @@ export function renderPage(
       text && language !== "en" ? [[tag, { source: fingerprint(en), html: renderNotes(text, site) }]] : [],
     ),
   );
+  for (const release of store) {
+    const text = release.translations?.[language];
+    if (text) translated[storeTag(release)] = { source: fingerprint(release.notes), html: renderNotes(text, site) };
+  }
   const link = (rel: string, code: Language, hreflang = "") =>
     `<link rel="${rel}"${hreflang && ` hreflang="${hreflang}"`} href="${origin}${localPath(code, path)}" />`;
   const head = [
@@ -118,7 +123,7 @@ export function renderPage(
     head.push(`<script type="application/json" id="latest-notes">${json(saved)}</script>`);
   }
   const render = page.kind === "hydrated" ? renderToString : renderToStaticMarkup;
-  const body = render(<SiteProvider value={site}>{page.body(releases, translated)}</SiteProvider>);
+  const body = render(<SiteProvider value={site}>{page.body(releases, translated, store)}</SiteProvider>);
   return template
     .replace(
       '<html lang="en">',

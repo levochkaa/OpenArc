@@ -151,16 +151,16 @@ RELEASE_OUTPUT_DIR=/tmp/openarc-release SPARKLE_ED_KEY_FILE=/tmp/ed_private.txt 
 
 ### Release notes page
 
-`https://openarcbrowser.app/releases` lists every stable release, newest first: version, build, date, a Latest badge on the newest one for computers, an Android badge on one with the APK alone, and the notes. Pre-releases are on GitHub alone. Each version's newest build sits under the version's anchor (`#0.5.12`), every build under its own (`#0.5.12-29`). The app's "See what's new" card in the sidebar after an update, Help ▸ What's New in OpenArc and its command open the page at the running version (`whats_new` in the core); for a pre-release the page goes on to that release on GitHub.
+`https://openarcbrowser.app/releases` lists every stable release by platform (computers, iOS, Android), newest first: version, build, date, a Latest badge on each platform's newest one, and the notes. It opens at the visitor's platform; `#desktop`, `#ios` and `#android` lead to one. Pre-releases are on GitHub alone. Each version's newest build sits under the version's anchor (`#0.5.12`), every build under its own (`#0.5.12-29`); the App Store's versions have `ios-` in front (`#ios-0.6.0`), and a release for computers and Android at once is `#android-…` in the Android list. The app's "See what's new" card in the sidebar after an update, Help ▸ What's New in OpenArc and its command open the page at the running version (`whats_new` in the core); for a pre-release the page goes on to that release on GitHub.
 
-`script/website.sh releases` builds `Website/` with the releases `gh` reads built into `releases/index.html` and its translations (`ru/releases/index.html`) and uploads those pages and their assets to `/var/www/openarc.su` on `OPENARC_WEBSITE_HOST` (with `OPENARC_WEBSITE_SSH_KEY`); the rest of the site stays, so the landing page's card shows a new release's notes in English until the whole site is deployed. `create_sparkle_release.sh` runs it after publishing:
+`script/website.sh releases` builds `Website/` with the releases `gh` reads and the App Store's versions (`script/ios_releases.py`: dates from the public store page, builds and notes in every language from App Store Connect with the `OPENARC_ASC_*` key) built into `releases/index.html` and its translations (`ru/releases/index.html`) and uploads those pages and their assets to `/var/www/openarc.su` on `OPENARC_WEBSITE_HOST` (with `OPENARC_WEBSITE_SSH_KEY`); the rest of the site stays, so the landing page's card shows a new release's notes in English until the whole site is deployed. `create_sparkle_release.sh` runs it after publishing:
 
 ```bash
 OPENARC_WEBSITE_HOST="$SERVICES_SSH_USER@$SERVICES_SSH_HOST" OPENARC_WEBSITE_SSH_KEY="$SERVICES_SSH_KEY" \
   ./script/create_sparkle_release.sh --repo levochkaa/OpenArc --notes notes.md
 ```
 
-In the browser the page fetches `https://api.openarcbrowser.app/v1/releases?limit=100` again and adds releases published since its upload, so a release, a promotion to stable or edited notes show within the API's minute of caching even without the upload.
+In the browser the page fetches `https://api.openarcbrowser.app/v1/releases?limit=100` again and adds releases published since its upload, so a release, a promotion to stable or edited notes show within the API's minute of caching even without the upload. A version the App Store releases after the upload comes from `/v1/releases/ios`, in English and without its build until the next one; Apple's lookup behind it can be a day late.
 
 ## Architectures
 

@@ -2,13 +2,16 @@ import { LanguageList } from "../i18n/LanguageMenu";
 import { rich, useSite } from "../i18n/site";
 import { sourceUrl, Topbar } from "../Topbar";
 import { latestMacDownload } from "./download";
-import { type Release, renderReleases } from "./render";
+import { type Platform, platforms, type Release, renderReleases, renderStoreReleases, type StoreRelease } from "./render";
 import type { TranslatedNotes } from "./translation";
 
 /** The release notes page as the build writes it; `main.ts` then keeps its list and download link fresh. */
-export function ReleasesPage({ releases, notes }: { releases: Release[]; notes: TranslatedNotes }) {
+export function ReleasesPage({ releases, store, notes }: { releases: Release[]; store: StoreRelease[]; notes: TranslatedNotes }) {
   const site = useSite();
   const { t, href } = site;
+  const names: Record<Platform, string> = { desktop: t("Desktop"), ios: "iOS", android: "Android" };
+  const list = (platform: Platform) =>
+    platform === "ios" ? renderStoreReleases(store, site, notes) : renderReleases(releases, platform, site, notes);
   return (
     <>
       <header className="band">
@@ -21,8 +24,22 @@ export function ReleasesPage({ releases, notes }: { releases: Release[]; notes: 
       <div className="teeth" aria-hidden="true">
         <div className="teeth-blue" />
       </div>
-      <main className="timeline" aria-label={t("Releases")}>
-        <div id="release-list" dangerouslySetInnerHTML={{ __html: renderReleases(releases, site, notes) }} />
+      {/* `main.ts` shows one platform at a time; without it all of them stand here and the links lead to each. */}
+      <main className="timeline is-pending" aria-label={t("Releases")}>
+        <nav className="platforms" aria-label={t("Platform")}>
+          {platforms.map((platform) => (
+            <a key={platform} href={`#${platform}`}>{names[platform]}</a>
+          ))}
+        </nav>
+        {platforms.map((platform) => (
+          <section
+            key={platform}
+            id={platform}
+            className="release-list"
+            aria-label={names[platform]}
+            dangerouslySetInnerHTML={{ __html: list(platform) }}
+          />
+        ))}
         <p id="release-status" className="release-status" hidden>
           {rich(t("The release notes didn’t load. They’re also on <github>GitHub</github>."), {
             github: (inner) => <a href={`${sourceUrl}/releases`}>{inner}</a>,

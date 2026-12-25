@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Builds the website (Website/) and puts its release notes page, https://openarcbrowser.app/releases, on the server
-# (docs/releasing.md, "Release notes page"). The page lists every stable GitHub release, newest first; the list is
-# built into the page from the releases `gh` reads, and the page fetches it again from https://api.openarcbrowser.app in the
-# browser, so a release published after the last upload shows too.
+# (docs/releasing.md, "Release notes page"). The page lists every stable GitHub release and App Store version, newest
+# first; the lists are built into the page from what `gh` and `ios_releases.py` read, and the page fetches them again from
+# https://api.openarcbrowser.app in the browser, so a release published after the last upload shows too.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -43,7 +43,11 @@ build() {
   command -v gh >/dev/null || { echo "error: the GitHub CLI 'gh' is required" >&2; exit 1; }
   local releases
   releases="$(mktemp -t openarc-releases.XXXXXX)"
-  trap 'rm -f "$releases"' RETURN
+  local store
+  store="$(mktemp -t openarc-store.XXXXXX)"
+  trap 'rm -f "$releases" "$store"' RETURN
+  python3 "$ROOT_DIR/script/ios_releases.py" >"$store" &
+  local store_job=$!
   # The API's release list (Backend/src/updates.rs, `/v1/releases`), from GitHub's: published releases only.
   gh api "repos/$repo/releases?per_page=100" | python3 -c '
 import json, re, sys
@@ -67,6 +71,13 @@ json.dump({"releases": [{
     "assets": [download(asset) for asset in r.get("assets", [])],
 } for r in items]}, sys.stdout)
 ' >"$releases"
+  wait "$store_job"
+  python3 - "$releases" "$store" <<'EOF'
+import json, sys
+
+releases, store = (json.load(open(path)) for path in sys.argv[1:])
+json.dump(releases | {"ios": store}, open(sys.argv[1], "w"))
+EOF
   (
     cd "$WEBSITE_DIR"
     [[ -d node_modules ]] || npm ci

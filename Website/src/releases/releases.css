@@ -101,6 +101,46 @@ a:focus-visible {
   padding: 40px 16px 96px;
 }
 
+/* The visitor's platform shows first, which a script has to tell. */
+@media (scripting: enabled) {
+  .timeline.is-pending {
+    visibility: hidden;
+  }
+}
+
+.platforms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.platforms a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 2px solid var(--blue);
+  border-radius: 12px;
+  font: 700 13px/1.2 var(--mono);
+  letter-spacing: 0.4px;
+  text-decoration: none;
+  color: var(--blue);
+}
+
+/* A link to a platform keeps the row above its list in view. */
+.release-list {
+  scroll-margin-top: 60px;
+}
+
+.platforms a:hover {
+  background: var(--cream);
+}
+
+.platforms a[aria-current] {
+  color: var(--cream);
+  background: var(--blue);
+}
+
 .release {
   position: relative;
   display: grid;

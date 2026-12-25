@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSite } from "../i18n/site";
 import { latestMacDownload } from "./download";
-import { betaAddress, type Release, releaseAnchors, renderNotes, renderReleases, versionOf } from "./render";
+import { betaAddress, type Release, releaseAnchors, renderNotes, renderReleases, renderStoreReleases, versionOf } from "./render";
 import { fingerprint, translatedNotesIn } from "./translation";
 
 const release = (overrides: Partial<Release>): Release => ({
@@ -43,7 +43,7 @@ describe("release notes page", () => {
   ];
 
   it("lists stable releases newest first, each version's newest build under the version's anchor", () => {
-    const html = renderReleases(releases);
+    const html = renderReleases(releases, "desktop");
     const ids = [...html.matchAll(/<article class="release" id="([^"]+)"/g)].map((match) => match[1]);
     expect(ids).toEqual(["0.5.10", "0.5.10-25"]);
     expect([27, 25].map((id) => releaseAnchors(releases).get(id))).toEqual(ids);
@@ -53,14 +53,33 @@ describe("release notes page", () => {
     expect(html.match(/class="badge"/g)).toHaveLength(1);
   });
 
-  it("marks a release for Android alone and leaves the latest one for computers its badge", () => {
+  it("sorts releases by platform, one for both into each under an anchor of its own", () => {
     const file = (name: string) => ({ id: 1, name, contentType: "", size: null, downloadCount: null, downloadURL: name });
-    const html = renderReleases([
-      release({ id: 30, tagName: "v0.6.3-49", publishedAt: "2026-12-25T17:38:51Z", assets: [file("OpenArc-Android-0.6.3-49-arm64.apk")] }),
-      release({ id: 29, tagName: "v0.6.2-48", publishedAt: "2026-12-25T14:47:01Z", assets: [file("OpenArc.dmg")] }),
-      ...releases,
-    ]);
-    expect([...html.matchAll(/class="badge">([^<]+)/g)].map((match) => match[1])).toEqual(["Android", "Latest"]);
+    const mixed = [
+      release({ id: 51, tagName: "v0.7.0-51", publishedAt: "2026-12-30T00:00:00Z", assets: [file("OpenArc.dmg"), file("OpenArc.apk")] }),
+      release({ id: 49, tagName: "v0.6.3-49", publishedAt: "2026-12-25T17:38:51Z", assets: [file("OpenArc-Android-0.6.3-49-arm64.apk")] }),
+      release({ id: 48, tagName: "v0.6.2-48", publishedAt: "2026-12-25T14:47:01Z", assets: [file("OpenArc.dmg")] }),
+    ];
+    const ids = (html: string) => [...html.matchAll(/<article class="release" id="([^"]+)"/g)].map((match) => match[1]);
+    const [desktop, android] = [renderReleases(mixed, "desktop"), renderReleases(mixed, "android")];
+    expect(ids(desktop)).toEqual(["0.7.0", "0.6.2"]);
+    expect(ids(android)).toEqual(["android-0.7.0", "0.6.3"]);
+    expect(android).toContain('id="android-0.7.0-51"');
+    for (const html of [desktop, android]) expect(html.match(/class="badge">Latest</g)).toHaveLength(1);
+  });
+
+  it("lists the App Store's versions under anchors of their own, with a translation of the same notes", () => {
+    const html = renderStoreReleases(
+      [
+        { version: "0.5.9", build: "28", publishedAt: "2026-12-02T20:10:55Z", notes: "Default browser." },
+        { version: "0.6.0", publishedAt: "2026-12-23T07:38:08Z", notes: "Pinch." },
+      ],
+      createSite("de", "/releases/", {}),
+      { "ios-0.5.9": { source: fingerprint("Default browser."), html: "<p>Standardbrowser.</p>" } },
+    );
+    expect([...html.matchAll(/ id="(ios-[\d.-]+)"/g)].map((match) => match[1])).toEqual(["ios-0.6.0", "ios-0.5.9", "ios-0.5.9-28"]);
+    expect(html).toContain("Standardbrowser.");
+    expect(html).toContain('lang="en" dir="ltr"><p>Pinch.</p>');
   });
 
   it("sends a beta's anchor to GitHub, and no stable one", () => {
@@ -72,13 +91,13 @@ describe("release notes page", () => {
   it("shows a translation only while it is of the release's English notes", () => {
     const site = createSite("de", "/releases/", {});
     const notes = (source: string) =>
-      renderReleases(releases, site, { "v0.5.10-27": { source: fingerprint(source), html: "<p>Schneller.</p>" } });
+      renderReleases(releases, "desktop", site, { "v0.5.10-27": { source: fingerprint(source), html: "<p>Schneller.</p>" } });
     const list = document.createElement("div");
     list.innerHTML = notes("Faster.\r\n");
     expect(list.querySelector(".release-notes")?.outerHTML).toContain("<p>Schneller.</p>");
     expect(list.querySelector(".release-notes")?.hasAttribute("lang")).toBe(false);
     // The browser reads the translation back from the page before it renders the list again.
-    expect(renderReleases(releases, site, translatedNotesIn(list))).toBe(notes("Faster."));
+    expect(renderReleases(releases, "desktop", site, translatedNotesIn(list))).toBe(notes("Faster."));
 
     list.innerHTML = notes("Slower.");
     expect(list.querySelector(".release-notes")?.innerHTML).toBe("<p>Faster.</p>");
