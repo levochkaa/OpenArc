@@ -68,6 +68,15 @@ describe("release notes page", () => {
     for (const html of [desktop, android]) expect(html.match(/class="badge">Latest</g)).toHaveLength(1);
   });
 
+  it("marks what is for some of the computers' systems alone", () => {
+    const file = (name: string) => ({ id: 1, name, contentType: "", size: null, downloadCount: null, downloadURL: name });
+    expect(renderReleases([release({ assets: [file("OpenArc.dmg")] })], "desktop")).toContain('id="0.5.11" data-for="mac"');
+    expect(renderNotes("All.\n\n## Windows und Linux\n\n- A\n\n## Sync\n\n- B\n\n## Faster video on Windows\n\nC")).toBe(
+      '<p>All.</p><h3 data-for="windows linux">Windows und Linux</h3><ul data-for="windows linux"><li>A</li></ul>' +
+        "<h3>Sync</h3><ul><li>B</li></ul><h3>Faster video on Windows</h3><p>C</p>",
+    );
+  });
+
   it("lists the App Store's versions under anchors of their own, with a translation of the same notes", () => {
     const html = renderStoreReleases(
       [

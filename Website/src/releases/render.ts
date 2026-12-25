@@ -51,6 +51,28 @@ export type ReleasesResponse = { releases: Release[]; ios?: StoreRelease[] };
 export const platforms = ["desktop", "ios", "android"] as const;
 export type Platform = (typeof platforms)[number];
 
+/** The computers' systems, a choice inside the desktop section: ids in the address and names in the notes. */
+export const systems = { mac: "Mac", windows: "Windows", linux: "Linux" } as const;
+export type System = keyof typeof systems;
+const systemIds = Object.keys(systems) as System[];
+export const isSystem = (id: string): id is System => id in systems;
+
+/** The systems a heading of the notes is about ("Windows and Linux"), none for a heading about anything else. The names
+ * are the same in every language, with a short word between them at most. */
+function headingSystems(heading: string): System[] {
+  const named = systemIds.filter((id) => heading.includes(systems[id]));
+  const rest = named.reduce((text, id) => text.replace(systems[id], ""), heading).trim();
+  return rest.length <= 8 ? named : [];
+}
+
+const systemFiles: Record<System, RegExp> = { mac: /\.(dmg|zip)$/i, windows: /\.exe$/i, linux: /\.(AppImage|deb|rpm)$/i };
+
+/** The systems a release has installers for, none while its files are unknown. */
+const releaseSystems = ({ assets = [] }: Release) => systemIds.filter((id) => assets.some(({ name }) => systemFiles[id].test(name)));
+
+/** Marks what belongs to some systems alone. */
+const forSystems = (ids: System[]) => (ids.length ? ` data-for="${ids.join(" ")}"` : "");
+
 export const releasesApiUrl = "https://api.openarcbrowser.app/v1/releases?limit=100";
 export const storeApiUrl = "https://api.openarcbrowser.app/v1/releases/ios";
 
@@ -111,12 +133,17 @@ export function renderNotes(notes: string, { t }: Site = english): string {
       blocks.push({ kind: "paragraph", lines: [line] });
     }
   }
+  // A heading's systems hold for all that is under it.
+  let only = "";
   const html = blocks
     .filter((block) => block.lines.length > 0)
     .map((block) => {
-      if (block.kind === "heading") return `<h3>${renderInline(block.lines[0])}</h3>`;
-      if (block.kind === "list") return `<ul>${block.lines.map((item) => `<li>${renderInline(item)}</li>`).join("")}</ul>`;
-      return `<p>${renderInline(block.lines.join(" "))}</p>`;
+      if (block.kind === "heading") {
+        only = forSystems(headingSystems(block.lines[0]));
+        return `<h3${only}>${renderInline(block.lines[0])}</h3>`;
+      }
+      if (block.kind === "list") return `<ul${only}>${block.lines.map((item) => `<li>${renderInline(item)}</li>`).join("")}</ul>`;
+      return `<p${only}>${renderInline(block.lines.join(" "))}</p>`;
     })
     .join("");
   return html || `<p>${escapeHTML(t("Fixes and improvements."))}</p>`;
@@ -172,9 +199,10 @@ type Entry = {
   notes: string;
   /** The key of its translation. */
   tag: string;
+  systems?: System[];
 };
 
-function renderEntry({ id, version, build, buildId, publishedAt, notes, tag }: Entry, isLatest: boolean, site: Site, translated: TranslatedNotes): string {
+function renderEntry({ id, version, build, buildId, publishedAt, notes, tag, systems = [] }: Entry, isLatest: boolean, site: Site, translated: TranslatedNotes): string {
   const { language, t } = site;
   const date = formatDate(language, publishedAt, "long");
   const translation = translated[tag];
@@ -182,7 +210,7 @@ function renderEntry({ id, version, build, buildId, publishedAt, notes, tag }: E
   const notesAttributes = isTranslated
     ? ` data-release="${escapeHTML(tag)}" data-source="${translation.source}"`
     : notes.trim() ? ' lang="en" dir="ltr"' : "";
-  return `<article class="release" id="${escapeHTML(id)}" aria-labelledby="${escapeHTML(id)}-title">${
+  return `<article class="release" id="${escapeHTML(id)}"${forSystems(systems)} aria-labelledby="${escapeHTML(id)}-title">${
     buildId && buildId !== id ? `<span class="build-anchor" id="${escapeHTML(buildId)}"></span>` : ""
   }<header class="release-meta">${date ? `<time datetime="${escapeHTML(publishedAt ?? "")}">${date}</time>` : ""}<h2 id="${escapeHTML(
     id,
@@ -213,6 +241,7 @@ export function renderReleases(
         publishedAt: release.publishedAt,
         notes: release.notes,
         tag: release.tagName,
+        systems: platform === "desktop" ? releaseSystems(release) : [],
       };
       return renderEntry(entry, index === 0, site, translated);
     })

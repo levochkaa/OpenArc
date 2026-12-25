@@ -127,9 +127,51 @@ a:focus-visible {
   color: var(--blue);
 }
 
-/* A link to a platform keeps the row above its list in view. */
+/* The computers' systems: a smaller row under the platforms. A script filters by them. */
+.systems {
+  gap: 4px;
+  margin-block-start: 8px;
+  margin-inline-start: -12px;
+}
+
+.platforms[hidden] {
+  display: none;
+}
+
+.platforms.systems a {
+  padding: 0 12px;
+  border: 0;
+  color: var(--gray);
+}
+
+.platforms.systems a:hover,
+.platforms.systems a[aria-current] {
+  color: var(--blue);
+  background: none;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+
+@media (scripting: none) {
+  .systems {
+    display: none;
+  }
+}
+
+[data-system="mac"] [data-for]:not([data-for~="mac"]),
+[data-system="windows"] [data-for]:not([data-for~="windows"]),
+[data-system="linux"] [data-for]:not([data-for~="linux"]) {
+  display: none;
+}
+
+/* A link to a platform keeps the rows above its list in view. */
 .release-list {
   scroll-margin-top: 60px;
+}
+
+#desktop {
+  scroll-margin-top: 112px;
 }
 
 .platforms a:hover {

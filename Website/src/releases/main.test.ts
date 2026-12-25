@@ -63,6 +63,19 @@ it("keeps the chosen platform in the address", async () => {
   expect(location.hash).toBe("#android");
 });
 
+it("narrows the computers down to one system", async () => {
+  await open(agents.mac, "#windows");
+  const chosen = () => [...document.querySelectorAll(".platforms [aria-current]")].map((link) => link.getAttribute("href"));
+  expect(shown()).toEqual(["desktop"]);
+  expect(chosen()).toEqual(["#desktop", "#windows"]);
+  expect(document.getElementById("desktop")?.dataset.system).toBe("windows");
+  document.querySelector<HTMLAnchorElement>('.systems a[href="#desktop"]')!.click();
+  expect(chosen()).toEqual(["#desktop", "#desktop"]);
+  expect(document.getElementById("desktop")?.dataset.system).toBe("");
+  document.querySelector<HTMLAnchorElement>('.platforms a[href="#ios"]')!.click();
+  expect(document.querySelector<HTMLElement>(".systems")?.hidden).toBe(true);
+});
+
 it("adds the version the App Store got after the upload", async () => {
   await open(agents.iPhone, "", [{ version: "0.6.2", publishedAt: "2026-12-27T07:00:00Z", notes: "Folders." }]);
   const ids = () => [...document.querySelectorAll("#ios article")].map((article) => article.id);

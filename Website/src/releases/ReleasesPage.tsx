@@ -2,7 +2,7 @@ import { LanguageList } from "../i18n/LanguageMenu";
 import { rich, useSite } from "../i18n/site";
 import { sourceUrl, Topbar } from "../Topbar";
 import { latestMacDownload } from "./download";
-import { type Platform, platforms, type Release, renderReleases, renderStoreReleases, type StoreRelease } from "./render";
+import { type Platform, platforms, type Release, renderReleases, renderStoreReleases, type StoreRelease, systems } from "./render";
 import type { TranslatedNotes } from "./translation";
 
 /** The release notes page as the build writes it; `main.ts` then keeps its list and download link fresh. */
@@ -29,6 +29,12 @@ export function ReleasesPage({ releases, store, notes }: { releases: Release[]; 
         <nav className="platforms" aria-label={t("Platform")}>
           {platforms.map((platform) => (
             <a key={platform} href={`#${platform}`}>{names[platform]}</a>
+          ))}
+        </nav>
+        <nav className="platforms systems" aria-label={names.desktop}>
+          <a href="#desktop">{t("All")}</a>
+          {Object.entries(systems).map(([id, name]) => (
+            <a key={id} href={`#${id}`}>{name}</a>
           ))}
         </nav>
         {platforms.map((platform) => (

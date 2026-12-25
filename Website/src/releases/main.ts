@@ -5,8 +5,8 @@ import {
   appStoreDevice, bundledDownloads, deviceArchitecture, isAndroid, isTouchFirst, localDownloadUrl, primaryDownload,
 } from "./download";
 import {
-  betaAddress, type Platform, platforms, type Release, type ReleasesResponse, releasesApiUrl, renderReleases,
-  renderStoreReleases, storeApiUrl, type StoreRelease, storeTag,
+  betaAddress, isSystem, type Platform, platforms, type Release, type ReleasesResponse, releasesApiUrl, renderReleases,
+  renderStoreReleases, storeApiUrl, type StoreRelease, storeTag, type System,
 } from "./render";
 import { translatedNotesIn } from "./translation";
 
@@ -20,20 +20,27 @@ const section = (platform: Platform) => document.getElementById(platform);
 const isEmpty = () => !timeline?.querySelector("article");
 const addressed = () => decodeURIComponent(location.hash.slice(1));
 
-/** The platform the address names, by itself (`#ios`) or with a release (`#0.5.12`), else the visitor's own. */
-function platformToShow(): Platform {
+/** The platform the address names, by itself (`#ios`, `#windows`) or with a release (`#0.5.12`), else the visitor's own. */
+function platformToShow(): Platform | System {
+  if (isSystem(addressed())) return addressed() as System;
   const named = document.getElementById(addressed())?.closest(".release-list")?.id as Platform | undefined;
   if (named) return named;
   if (appStoreDevice(navigator)) return "ios";
   return isAndroid(navigator.userAgent, isTouchFirst()) ? "android" : "desktop";
 }
 
-function show(shown: Platform) {
-  for (const platform of platforms) {
-    section(platform)?.toggleAttribute("hidden", platform !== shown);
-    const link = timeline?.querySelector(`.platforms a[href="#${platform}"]`);
-    if (platform === shown) link?.setAttribute("aria-current", "true");
-    else link?.removeAttribute("aria-current");
+/** Shows one platform; one of the computers' systems leaves out what is not for it. */
+function show(shown: Platform | System) {
+  const platform = isSystem(shown) ? "desktop" : shown;
+  for (const id of platforms) section(id)?.toggleAttribute("hidden", id !== platform);
+  section("desktop")?.setAttribute("data-system", isSystem(shown) ? shown : "");
+  for (const row of timeline?.querySelectorAll<HTMLElement>(".platforms") ?? []) {
+    const isSystems = row.matches(".systems");
+    if (isSystems) row.hidden = platform !== "desktop";
+    for (const link of row.querySelectorAll("a")) {
+      if (link.hash === `#${isSystems ? shown : platform}`) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
   }
 }
 
@@ -129,13 +136,13 @@ if (isEmpty() && status) {
 show(platformToShow());
 timeline?.classList.remove("is-pending");
 revealTarget();
-timeline?.querySelector(".platforms")?.addEventListener("click", (event) => {
-  const link = (event.target as Element).closest("a");
+timeline?.addEventListener("click", (event) => {
+  const link = (event.target as Element).closest<HTMLAnchorElement>(".platforms a");
   if (!link || (event as MouseEvent).metaKey || (event as MouseEvent).ctrlKey || (event as MouseEvent).shiftKey) return;
   // The address keeps the choice, without a jump down to the list.
   event.preventDefault();
   history.replaceState(history.state, "", link.hash);
-  show(link.hash.slice(1) as Platform);
+  show(link.hash.slice(1) as Platform | System);
 });
 addEventListener("hashchange", () => {
   show(platformToShow());
