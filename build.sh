@@ -356,6 +356,10 @@ xcodebuild_arguments() {
   )
   shared_cache_arguments
   XCODEBUILD_ARGS+=("${SHARED_CACHE_ARGS[@]}")
+  # The destination names one architecture, and Xcode builds only that one unless the settings say otherwise.
+  if [[ "$CONFIGURATION" == "Release" ]]; then
+    XCODEBUILD_ARGS+=("ARCHS=${OPENARC_MAC_ARCHS:-arm64 x86_64}" ONLY_ACTIVE_ARCH=NO)
+  fi
 
   if [[ "$CODE_SIGNING_ALLOWED" == "YES" && "$CODE_SIGN_STYLE" == "Automatic" ]]; then
     if [[ "$ALLOW_PROVISIONING_UPDATES" == "YES" ]]; then
