@@ -180,17 +180,18 @@ pub fn hover<V: HasTooltips>(
                 return;
             }
             #[cfg(any(windows, target_os = "linux"))]
-            if track_pointer() && left_target(view.tooltips(), &id, window, cx) {
+            if left_target(view.tooltips(), &id, window, cx) {
                 end(view, &id, cx);
                 return;
             }
             show(view, id.clone(), target, content, window, cx);
         })
         .ok();
-        // A native page can take the pointer during the sidebar animation without sending
-        // the parent another move. Only watch while this particular bubble is on screen.
+        // A native page can take the pointer without the window hearing of another move: during the sidebar's
+        // animation, or when the pointer jumps from the button onto the page. Only watch while this particular
+        // bubble is on screen.
         #[cfg(any(windows, target_os = "linux"))]
-        while track_pointer() {
+        loop {
             cx.background_executor().timer(Duration::from_millis(80)).await;
             let visible = this.update_in(cx, |view, window, cx| {
                 if !view.tooltips().shown.as_ref().is_some_and(|(shown, _)| *shown == id) {
@@ -207,14 +208,6 @@ pub fn hover<V: HasTooltips>(
             }
         }
     }));
-}
-
-#[cfg(any(windows, target_os = "linux"))]
-fn track_pointer() -> bool {
-    #[cfg(target_os = "linux")]
-    return crate::platform::is_wayland();
-    #[cfg(windows)]
-    true
 }
 
 #[cfg(any(windows, target_os = "linux"))]
