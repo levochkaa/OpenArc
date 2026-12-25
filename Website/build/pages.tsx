@@ -15,6 +15,9 @@ import type { Notes } from "./notes";
 
 const origin = "https://openarcbrowser.app";
 
+/** The picture a shared link shows, `public/og-image.png`. X loads it only from a full address. */
+const preview = { address: `${origin}/og-image.png`, width: 1200, height: 630 };
+
 type Page = {
   title: (t: Translate) => string;
   description: (t: Translate) => string;
@@ -100,13 +103,31 @@ export function renderPage(
   }
   const link = (rel: string, code: Language, hreflang = "") =>
     `<link rel="${rel}"${hreflang && ` hreflang="${hreflang}"`} href="${origin}${localPath(code, path)}" />`;
+  const title = attribute(page.title(site.t));
+  const description = attribute(page.description(site.t));
+  const previewText = [
+    site.t("The browser you loved, still open."),
+    site.t("Three OpenArc windows, each with its tabs in a sidebar."),
+  ].join(" ");
   const head = [
     `<script>${chooseScript.replace("LANGUAGES", json(languages))}</script>`,
-    `<title>${attribute(page.title(site.t))}</title>`,
-    `<meta name="description" content="${attribute(page.description(site.t))}" />`,
+    `<title>${title}</title>`,
+    `<meta name="description" content="${description}" />`,
     link("canonical", language),
     ...languages.map((code) => link("alternate", code, code)),
     link("alternate", "en", "x-default"),
+    '<meta property="og:type" content="website" />',
+    `<meta property="og:url" content="${origin}${localPath(language, path)}" />`,
+    `<meta property="og:title" content="${title}" />`,
+    `<meta property="og:description" content="${description}" />`,
+    `<meta property="og:image" content="${preview.address}" />`,
+    `<meta property="og:image:width" content="${preview.width}" />`,
+    `<meta property="og:image:height" content="${preview.height}" />`,
+    `<meta property="og:image:alt" content="${attribute(previewText)}" />`,
+    '<meta name="twitter:card" content="summary_large_image" />',
+    `<meta name="twitter:title" content="${title}" />`,
+    `<meta name="twitter:description" content="${description}" />`,
+    `<meta name="twitter:image" content="${preview.address}" />`,
   ];
   if (page.kind !== "static") {
     const used = Object.fromEntries(Object.entries(texts).filter(([text]) => scriptedTexts.has(text)));

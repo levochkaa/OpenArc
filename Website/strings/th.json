@@ -215,5 +215,6 @@
   "Every stable OpenArc release, newest first, with what changed and when.": "OpenArc รุ่นเสถียรทุกรุ่น เรียงจากใหม่ไปเก่า พร้อมสิ่งที่เปลี่ยนแปลงและเวลาที่เปลี่ยน",
   "What OpenArc collects, why, and how to have it deleted.": "OpenArc เก็บรวบรวมอะไร เพราะเหตุใด และจะขอให้ลบได้อย่างไร",
   "The terms for using OpenArc and its sync service.": "ข้อกำหนดในการใช้ OpenArc และบริการซิงค์ของ OpenArc",
-  "How to get help with OpenArc, report a problem or delete your account.": "วิธีขอความช่วยเหลือเกี่ยวกับ OpenArc รายงานปัญหา หรือลบบัญชีของคุณ"
+  "How to get help with OpenArc, report a problem or delete your account.": "วิธีขอความช่วยเหลือเกี่ยวกับ OpenArc รายงานปัญหา หรือลบบัญชีของคุณ",
+  "Three OpenArc windows, each with its tabs in a sidebar.": "หน้าต่าง OpenArc สามบาน แต่ละบานมีแท็บอยู่ในแถบด้านข้าง"
 }

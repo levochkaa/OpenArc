@@ -215,5 +215,6 @@
   "Every stable OpenArc release, newest first, with what changed and when.": "OpenArc의 모든 안정 버전을 최신순으로, 무엇이 언제 바뀌었는지와 함께 보여 줍니다.",
   "What OpenArc collects, why, and how to have it deleted.": "OpenArc가 수집하는 정보와 그 이유, 그리고 삭제를 요청하는 방법.",
   "The terms for using OpenArc and its sync service.": "OpenArc와 동기화 서비스의 이용 조건.",
-  "How to get help with OpenArc, report a problem or delete your account.": "OpenArc에 대한 도움을 받고, 문제를 신고하고, 계정을 삭제하는 방법."
+  "How to get help with OpenArc, report a problem or delete your account.": "OpenArc에 대한 도움을 받고, 문제를 신고하고, 계정을 삭제하는 방법.",
+  "Three OpenArc windows, each with its tabs in a sidebar.": "세 개의 OpenArc 창. 창마다 탭이 사이드바에 있습니다."
 }

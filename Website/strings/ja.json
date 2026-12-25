@@ -215,5 +215,6 @@
   "Every stable OpenArc release, newest first, with what changed and when.": "OpenArc の安定版の全リリースを新しい順に掲載。何が、いつ変わったかがわかります。",
   "What OpenArc collects, why, and how to have it deleted.": "OpenArc が収集する情報、その理由、削除してもらう方法。",
   "The terms for using OpenArc and its sync service.": "OpenArc とその同期サービスの利用条件。",
-  "How to get help with OpenArc, report a problem or delete your account.": "OpenArc のヘルプの利用、問題の報告、アカウントの削除の方法。"
+  "How to get help with OpenArc, report a problem or delete your account.": "OpenArc のヘルプの利用、問題の報告、アカウントの削除の方法。",
+  "Three OpenArc windows, each with its tabs in a sidebar.": "OpenArc の三つのウィンドウ。どれもタブがサイドバーに並んでいます。"
 }

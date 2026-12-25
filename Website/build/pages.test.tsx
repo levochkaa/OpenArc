@@ -39,6 +39,32 @@ it.each(Object.keys(pages))("writes %s in every language", (path) => {
   expect(titles.size).toBeGreaterThan(20);
 });
 
+it.each(Object.keys(pages))("gives links to %s a large preview in every language", (path) => {
+  const alts = new Set<string>();
+  for (const language of languages) {
+    const page = open(path, language);
+    const meta = (name: string) => {
+      const found = page.head.querySelectorAll(`meta[property="${name}"], meta[name="${name}"]`);
+      expect(found, `${language} ${name}`).toHaveLength(1);
+      return found[0].getAttribute("content");
+    };
+    expect(meta("og:type")).toBe("website");
+    expect(meta("og:url")).toBe(page.querySelector('link[rel="canonical"]')?.getAttribute("href"));
+    expect(meta("twitter:card")).toBe("summary_large_image");
+    for (const site of ["og", "twitter"]) {
+      expect(meta(`${site}:title`)).toBe(page.title);
+      expect(meta(`${site}:description`)).toBe(meta("description"));
+      expect(meta(`${site}:image`)).toBe("https://openarcbrowser.app/og-image.png");
+    }
+    // The size in a PNG's header.
+    const image = readFileSync(join(website, "public/og-image.png"));
+    expect(meta("og:image:width")).toBe(String(image.readUInt32BE(16)));
+    expect(meta("og:image:height")).toBe(String(image.readUInt32BE(20)));
+    alts.add(meta("og:image:alt")!);
+  }
+  expect(alts.size).toBeGreaterThan(40);
+});
+
 it("keeps the English addresses", () => {
   expect(Object.keys(pages).map((path) => localPath("en", path))).toEqual(Object.keys(pages));
   expect(localPath("zh-Hans", "/download/")).toBe("/zh-Hans/download/");

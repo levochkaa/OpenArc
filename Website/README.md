@@ -37,6 +37,14 @@ Keep SVG filters and CSS gradients out of the page's backgrounds: the browser bu
 
 The video in the `pip` clip is NASA's "Aurora Australis as seen from ISS" (SVS 31281), in the public domain; the pages shown are from Wikipedia, Wikivoyage and MDN.
 
+`public/og-image.png` is the link preview: the 1200x630 picture X and messengers show for a link to any page, in every language. `card/index.html` is its source, with captures of OpenArc's own windows; the build leaves `card` out. To take it again on a Mac, for its rounded system font:
+
+```bash
+agent-browser --allow-file-access open "file://$PWD/card/index.html"
+agent-browser set viewport 1200 630
+agent-browser screenshot "$PWD/public/og-image.png"
+```
+
 `releases/index.html` is the release notes page, `https://openarcbrowser.app/releases`: every stable release, newest first, one with the APK alone marked "Android", under its version's anchor (`#0.5.12`), which the app's "See what's new" card opens. Betas are on GitHub alone: the anchor of one leads to its release there. `src/releases/render.ts` renders the list into the page at build time (`OPENARC_RELEASES_JSON`, else the API) and again in the browser from the API. `script/website.sh releases` builds it from the GitHub releases and uploads that page alone, in every language; the release script runs it ([releasing.md](../docs/releasing.md#release-notes-page)).
 
 The landing page loads releases from `VITE_RELEASES_API_URL`, defaulting to `https://api.openarcbrowser.app/v1/releases`, served by `Backend`. Download buttons take the latest stable release, or GitHub's latest release, which skips pre-releases, while there is none; on Android they take the newest stable release with an `OpenArc-Android-*-arm64.apk`. No beta appears on the page. The page shows the summary of the latest stable release for computers, not of one with the APK alone, linked to its notes on `/releases/`, and hides that section until the first one ships.

@@ -14,8 +14,8 @@ Usage: script/website.sh ACTION [--repo OWNER/REPO]
 
 Actions:
   build      Build Website/dist with the releases of --repo (default levochkaa/OpenArc) built into /releases/.
-  releases   Build, then upload /releases/ in every language and its assets to OPENARC_WEBSITE_HOST (user@host) with
-             OPENARC_WEBSITE_SSH_KEY, into /var/www/openarc.su. The rest of the site stays as it is.
+  releases   Build, then upload /releases/ in every language, its assets and its link preview to OPENARC_WEBSITE_HOST
+             (user@host) with OPENARC_WEBSITE_SSH_KEY, into /var/www/openarc.su. The rest of the site stays as it is.
 EOF
 }
 
@@ -91,7 +91,7 @@ upload_releases() {
   local ssh_args=(-o BatchMode=yes)
   [[ -n "$key" ]] && ssh_args+=(-i "$key")
   # Only local build outputs. The installer URL also includes /assets/.
-  local asset files=(fonts)
+  local asset files=(fonts og-image.png)
   while IFS= read -r asset; do
     files+=("$asset")
   done < <(cd "$WEBSITE_DIR/dist" && find . -path '*/releases/index.html' | cut -c3- | sort)

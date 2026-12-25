@@ -1,0 +1,84 @@
+<!doctype html>
+<!-- The link preview, public/og-image.png. README.md, "Link preview", has the command that takes it. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>OpenArc link preview</title>
+    <link rel="stylesheet" href="../public/fonts/fonts.css" />
+    <style>
+      @font-face {
+        font-family: "Rounded";
+        src: url("file:///System/Library/Fonts/SFNSRounded.ttf");
+        font-weight: 100 900;
+      }
+
+      body {
+        position: relative;
+        width: 1200px;
+        height: 630px;
+        margin: 0;
+        overflow: hidden;
+        color: #fffadd;
+        background: #3139fb url("../src/noise.webp");
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .copy {
+        position: absolute;
+        top: 72px;
+        left: 72px;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        font: 700 36px/1 "Rounded";
+        letter-spacing: -0.8px;
+      }
+
+      .brand svg {
+        width: 66px;
+        fill: currentColor;
+      }
+
+      h1 {
+        margin: 84px 0 0;
+        font: 700 82px/76px "Rounded";
+        letter-spacing: -3px;
+        word-spacing: 3px;
+      }
+
+      p {
+        margin: 34px 0 0;
+        font: 600 24px/34px "Inter";
+        letter-spacing: -0.2px;
+      }
+
+      .window {
+        position: absolute;
+        width: 1360px;
+        height: 860px;
+        border-radius: 20px;
+        transform-origin: 0 0;
+        box-shadow: 0 24px 70px rgb(11 13 44 / 38%);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="copy">
+      <div class="brand">
+        <svg viewBox="33 26 948 541">
+          <path d="M 195,300 C 220.8,257.4 278.9,225.0 330,225 C 359.5,225.0 453.0,257.2 453,282 C 453.0,288.1 431.4,300.8 424,313 L 273.76,557.63 Q 268,567 257.00,567.00 L 44.00,567.00 Q 33,567 38.71,557.60 Z" />
+          <path d="M 584,300 C 537.8,223.9 447.6,165.0 360,165 C 325.2,165.0 305.2,170.0 273,178 C 313.0,89.1 408.1,26.0 508,26 C 615.1,26.0 684.6,80.1 738,168 L 975.28,557.61 Q 981,567 970.00,567.00 L 757.00,567.00 Q 746,567 740.29,557.60 Z" />
+        </svg>
+        OpenArc
+      </div>
+      <h1>The browser<br />you loved,<br />still open.</h1>
+      <p>Free and open source</p>
+    </div>
+    <img class="window" src="saturn.webp" alt="" style="left: 760px; top: 72px; transform: scale(0.62)" />
+    <img class="window" src="css.webp" alt="" style="left: 696px; top: 128px; transform: scale(0.65)" />
+    <img class="window" src="lisbon.webp" alt="" style="left: 628px; top: 188px; transform: scale(0.68)" />
+  </body>
+</html>
