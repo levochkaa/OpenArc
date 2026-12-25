@@ -44,7 +44,8 @@ import UIKit
     }
 
     private func touchDown() {
-        haptic.impactOccurred()
+        // Every touch taps, so it is a faint one.
+        haptic.impactOccurred(intensity: 0.5)
         press(true)
     }
 
