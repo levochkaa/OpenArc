@@ -1793,6 +1793,15 @@ SCENARIO: list[dict] = [
     # Its motion from its button, which opens it and closes it again: it scales around its tail while it fades.
     {"name": "create-menu-open-motion", "record_popup": 0.6, "press": "browser.sidebar.create-space"},
     {"name": "create-menu-close-motion", "record_popup": 0.6, "press": "browser.sidebar.create-space"},
+    # The + turns into a cross and back, the second time as the first.
+    {"name": "create-glyph-cross", "record": 0.5, "press": "browser.sidebar.create-space",
+     "turns": "browser.sidebar.create-space"},
+    {"name": "create-glyph-plus", "record": 0.5, "press": "browser.sidebar.create-space",
+     "turns": "browser.sidebar.create-space"},
+    {"name": "create-glyph-cross-again", "record": 0.5, "press": "browser.sidebar.create-space",
+     "turns": "browser.sidebar.create-space"},
+    {"name": "create-glyph-plus-again", "record": 0.5, "press": "browser.sidebar.create-space",
+     "turns": "browser.sidebar.create-space"},
     # Cancel the focused name before committing a different Space. This must leave the current tab intact.
     {"name": "new-space-cancel-open", "menubar_press": "Spaces > New Space…", "gpui_action": "openarc::NewSpace",
      "capture": "window", "settle": 1.2, "expect_control": "browser.sidebar.create-space-name", "by_name": True},
@@ -3852,6 +3861,12 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         recorder.wait(timeout=step["record"] + 60)
         result["motion"] = analyse_motion(name, frames_dir, copies, sent, out, step.get("edge_y"))
         result["sent_ms"] = sent
+        if "turns" in step:
+            for copy in copies:
+                frames = turning_frames(copy, step["turns"], frames_dir)
+                result["turning_frames"] = frames
+                if frames < 3:
+                    result[f"{copy.kind}_problem"] = f"the glyph changed at once: {frames} frames between its ends"
         pause(0.3)
     else:
         for copy in copies:
@@ -3899,6 +3914,23 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         result["ids_missing"] = [line for line in stored if line not in listed["gpui"]]
         result["ids_new"] = [line for line in listed["gpui"] if line not in stored]
     return result
+
+
+def turning_frames(copy: Copy, button: str, frames_dir: Path) -> int:
+    """How many recorded frames show the button's glyph on its way: like neither the first frame nor the last."""
+    x, y, width, height = map(float, copy.control(f"anchor {button}").split()[:4])
+    files = sorted((frames_dir / str(copy.window)).glob("*.png"), key=lambda file: float(file.stem))
+    window_width = copy.bounds()[2]
+    glyphs = []
+    for file in files:
+        with Image.open(file) as image:
+            scale = image.width / window_width
+            glyphs.append(image.convert("L").crop(tuple(
+                round(edge * scale) for edge in (x + 6, y + 6, x + width - 6, y + height - 6))))
+    differs = lambda one, other: ImageStat.Stat(ImageChops.difference(one, other)).mean[0] > 1.5
+    if len(glyphs) < 2 or not differs(glyphs[0], glyphs[-1]):
+        return 0
+    return sum(differs(glyph, glyphs[0]) and differs(glyph, glyphs[-1]) for glyph in glyphs)
 
 
 def record_popup_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:

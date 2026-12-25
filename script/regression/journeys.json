@@ -5507,6 +5507,73 @@
       "note": "Open as of 2026-12-18: the prompt is a card over the page's top leading corner."
     },
     {
+      "id": "menus-create-button-turns-into-a-cross-and-back",
+      "area": "menus",
+      "title": "The plus of the bottom bar turns into a cross while its menu shows and back, animated every time",
+      "platforms": ["macos-gpui", "windows", "linux"],
+      "priority": "p1",
+      "preconditions": ["Sidebar visible, Reduce Motion off", "The create menu has not been opened since the launch"],
+      "steps": [
+        {
+          "do": "click",
+          "target": "Plus button of the sidebar's bottom bar (`browser.sidebar.create-space`)",
+          "detail": "record the button from the press on"
+        },
+        {"do": "click", "target": "The same button, now a cross", "detail": "record it as before"},
+        {"do": "click", "target": "The same button", "detail": "the second opening; record"},
+        {"do": "click", "target": "The same button", "detail": "the second closing; record"}
+      ],
+      "expect": [
+        "The menu opens on the first and the third press and closes on the second and the fourth",
+        "After an opening the glyph is a cross, after a closing a plus",
+        "In all four recordings at least 3 frames show the glyph between the plus and the cross: it turns, it does not swap",
+        "The glyph keeps one shade while it turns: no brighter spot where its bars meet"
+      ],
+      "needs": ["screenshot"],
+      "sources": ["menus-059"],
+      "reported_dates": 1,
+      "automated_by": {
+        "macos-gpui": [
+          "parity.py:create-glyph-cross",
+          "parity.py:create-glyph-plus",
+          "parity.py:create-glyph-cross-again",
+          "parity.py:create-glyph-plus-again"
+        ],
+        "windows": ["Desktop/openarc-shell/src/ui/chrome_button.rs"],
+        "linux": ["Desktop/openarc-shell/src/ui/chrome_button.rs"]
+      },
+      "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
+    },
+    {
+      "id": "menus-popups-without-the-systems-frame",
+      "area": "menus",
+      "title": "Menus, popovers and floating panels show only their own card, without the system's window frame",
+      "platforms": ["windows"],
+      "priority": "p0",
+      "preconditions": ["Windows 11, sidebar visible, a page open"],
+      "steps": [
+        {
+          "do": "click",
+          "target": "Plus button of the sidebar's bottom bar (`browser.sidebar.create-space`)",
+          "detail": "capture the screen as composed; close the menu"
+        },
+        {
+          "do": "click",
+          "target": "Every other control that opens a menu, a popover or a panel",
+          "detail": "one after another, a capture of each"
+        }
+      ],
+      "expect": [
+        "Around the card there is no second outline, no square corner and no strip of a title bar",
+        "The window has no caption or sizing border style, and the card keeps its rounded corners and shadow"
+      ],
+      "needs": ["screenshot", "geometry"],
+      "sources": ["menus-060"],
+      "reported_dates": 1,
+      "automated_by": {"windows": ["checks.py:person-create-menu", "checks.py:capture-overlay-frame"]},
+      "status": {"windows": "partly"}
+    },
+    {
       "id": "toolbar-header-buttons-hover-and-press-feedback",
       "area": "toolbar",
       "title": "Sidebar header buttons show only an icon at rest, a flat fill under the pointer and their own press effect",

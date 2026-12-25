@@ -5,7 +5,7 @@ a person takes to see it, and the result that must show. A journey is played wit
 pointer, real keys, a finger) on every platform it applies to. A fix is done when its journey passes there; a check
 that calls the handler and reads the model back does not count for a journey that needs the pointer.
 
-The plan is [`script/regression/journeys.json`](../script/regression/journeys.json): 358 journeys that cover 830
+The plan is [`script/regression/journeys.json`](../script/regression/journeys.json): 360 journeys that cover 832
 reports from April to December 2026. Its fields, the validator and the naming of check steps are in
 [`script/regression/README.md`](../script/regression/README.md). This page has the coverage, the first-priority list,
 what today's checks cannot see, and the order in which to automate.
@@ -135,7 +135,7 @@ table and the next).
 | `window` | 43 | 0/31/12 | 0/11/23 | 0/11/23 |  |  |  |  |
 | `tabs` | 38 | 0/35/3 | 0/26/12 | 0/26/12 |  |  |  |  |
 | `pointer` | 17 | 0/16/1 | 0/12/2 | 0/12/2 |  |  |  |  |
-| `menus` | 22 | 0/21/1 | 0/8/11 | 0/8/11 |  |  |  |  |
+| `menus` | 24 | 0/22/1 | 0/10/11 | 0/9/11 |  |  |  |  |
 | `toolbar` | 25 | 1/22/2 | 0/13/12 | 0/13/12 |  |  |  |  |
 | `commandbar` | 24 | 0/23/1 | 0/20/4 | 0/20/4 |  |  |  |  |
 | `shortcuts` | 6 | 0/6/0 | 0/6/0 | 0/6/0 |  |  |  |  |
@@ -157,7 +157,7 @@ table and the next).
 | `crash` | 12 | 0/7/5 | 0/7/5 | 0/6/6 |  |  |  |  |
 | `ios` | 46 | 0/1/0 | 0/1/0 | 0/1/0 | 0/39/7 | 0/35/2 | 0/11/0 |  |
 | `web` | 8 |  |  |  |  |  |  | 2/3/3 |
-| **all** | 358 | 5/245/54 | 6/179/101 | 6/177/101 | 0/45/10 | 0/41/5 | 0/11/0 | 5/5/3 |
+| **all** | 360 | 5/246/54 | 6/181/101 | 6/178/101 | 0/45/10 | 0/41/5 | 0/11/0 | 5/5/3 |
 
 Read with the classes below: on Windows and Linux 102 of 284 journeys have no check and 6 are covered; on the Mac
 most journeys are `partly`, because the scenario run saves pictures for review and never fails.
@@ -193,6 +193,7 @@ journey does not apply there. No p0 journey is covered on any platform yet.
 | `pointer-chrome-buttons-real-click` | Every button of the window's chrome reacts to a real click | real-pointer | p | p | p |  |  |  |  |
 | `menus-tab-row-context-menus` | A tab's context menu shows shortcuts only on the current tab, offers New Folder on a pinned tab and lists Remove Favorite after Close Tab | real-pointer | p | p | p |  |  |  |  |
 | `menus-address-row-context-menu` | The address row's context menu opens in the sidebar and in the toolbar and switches the toolbar, the full URL and the bookmarks bar | real-pointer | p | p | p |  |  |  |  |
+| `menus-popups-without-the-systems-frame` | Menus, popovers and floating panels show only their own card, without the system's window frame | screenshot, geometry |  | p |  |  |  |  |  |
 | `toolbar-header-buttons-hover-and-press-feedback` | Sidebar header buttons show only an icon at rest, a flat fill under the pointer and their own press effect | real-pointer, screenshot | p | p | p |  |  |  |  |
 | `toolbar-back-and-forward-buttons-navigate` | Back and Forward go one page back and forward on one click, in the toolbar and in the sidebar header | real-pointer | p | p | p |  |  |  |  |
 | `toolbar-reload-button-reloads-and-stops` | The Reload button reloads the page, is a Stop button while the page loads, and rotates while held | real-pointer, screenshot | p | p | p |  |  |  |  |
