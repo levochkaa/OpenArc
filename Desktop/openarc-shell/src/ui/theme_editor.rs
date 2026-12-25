@@ -1002,7 +1002,7 @@ impl Render for ThemeEditor {
             .w(WIDTH)
             .h(HEIGHT)
             // NSPopover's corners on macOS 26, measured: a continuous curve about as wide as an 18.5 pt circle's.
-            .rounded(px(18.5))
+            .rounded(crate::platform::popup_card_corner(px(18.5)))
             .overflow_hidden()
             .bg(card)
             .font_family(theme::ui_font_family())

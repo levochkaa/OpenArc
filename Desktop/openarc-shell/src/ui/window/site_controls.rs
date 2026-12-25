@@ -1003,6 +1003,10 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
             #[cfg(not(target_os = "macos"))]
             popup.set_window_title(ts("browser.site_control_center.action"));
             crate::platform::make_popover_window(popup);
+            // Without the system's acrylic the window is clear around the card and its arrow.
+            if !crate::platform::popover_acrylic() {
+                crate::platform::clear_popup_frame(popup);
+            }
             crate::platform::popover_material(popup, Some(tip_x), arrow(), Some(dark));
             crate::platform::attach_child_window(parent, popup);
             crate::platform::popover_appear(popup, point(px(tip_x), px(0.)));

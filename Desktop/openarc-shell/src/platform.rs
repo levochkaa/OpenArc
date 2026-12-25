@@ -812,13 +812,8 @@ pub fn ignore_mouse(window: &Window) {
         if !popup.is_null() {
             // SAFETY: the window's own live HWND, on its thread.
             unsafe { openarc_native::pass_pointer_through(popup) };
-            let popup = popup as usize;
-            // From the message loop: the system may tell the window of the change at once, inside this update.
-            openarc_native::on_message_loop(move || {
-                // SAFETY: a window of this thread, which the call checks is still there.
-                unsafe { openarc_native::hide_window_frame(popup as *mut c_void) };
-            });
         }
+        clear_popup_frame(window);
     }
     #[cfg(target_os = "linux")]
     {
@@ -827,6 +822,25 @@ pub fn ignore_mouse(window: &Window) {
             openarc_native::pass_pointer_through(popup as usize as u64);
         }
     }
+}
+
+/// Windows: takes the system's frame off a pop-up window that is clear around the card it draws. The system draws its
+/// border and shadow around the window's rectangle, which show as a box around the card. A card that fills its window
+/// keeps the frame and gives its corners to the system ([`popup_card_corner`]).
+pub fn clear_popup_frame(popup: &Window) {
+    #[cfg(target_os = "windows")]
+    {
+        let popup = native_window(popup) as usize;
+        if popup != 0 {
+            // From the message loop: the system may tell the window of the change at once, inside this update.
+            openarc_native::on_message_loop(move || {
+                // SAFETY: a window of this thread, which the call checks is still there.
+                unsafe { openarc_native::hide_window_frame(popup as *mut c_void) };
+            });
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = popup;
 }
 
 /// macOS: a popover's window, borderless with the system's shadow around the card it draws.
@@ -1241,7 +1255,7 @@ thread_local! {
     static X11_POPUP_COMPOSITED: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
 }
 
-/// The corner of a card that fills a window of its own ([`own_popup`]). Windows rounds the window itself.
+/// The corner of a card that fills a pop-up window of its own. Windows rounds the window itself.
 /// Without an X11 compositor, uncovered pixels at the corners would be black. Fill the window in both cases.
 pub fn popup_card_corner(radius: gpui::Pixels) -> gpui::Pixels {
     #[cfg(target_os = "linux")]

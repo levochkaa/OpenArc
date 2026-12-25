@@ -343,6 +343,7 @@ impl BrowserWindow {
         let opened = cx.open_window_sync(options, move |popup, cx| {
             crate::platform::attach_child_window(parent, popup);
             crate::platform::make_popover_window(popup);
+            crate::platform::clear_popup_frame(popup);
             // It rises a little from its tail while fading in, as AppKit's floating menu does.
             crate::platform::menu_appear(popup, floating_menu::scale_anchor(size));
             let menu = cx.new(|cx| FloatingMenu::new(items, tail, cx));

@@ -83,6 +83,7 @@ impl BrowserWindow {
         crate::ui::transient::overlay(window, handle, cx);
         let Ok(panel) = handle.update(cx, |panel, popup, cx| {
             // A clear borderless window without the system's shadow: the card draws its own.
+            crate::platform::clear_popup_frame(popup);
             #[cfg(target_os = "macos")]
             if let Some(view) = crate::platform::native_view(popup) {
                 // SAFETY: the viewer's own live window, on the main thread.

@@ -269,6 +269,14 @@ class Driver:
         """Whether the browser window draws its own title strip, with the app's button."""
         return False
 
+    def frames_popups(self) -> bool:
+        """Whether the system frames a pop-up window here unless the shell takes the frame off."""
+        return False
+
+    def popup_problems(self) -> list[str]:
+        """What is wrong with the open pop-up, whose window is clear around its card: none open, or a system frame."""
+        raise NotImplementedError
+
     def person_close_window(self, title: str) -> None:
         """A click of the system's pointer on the close button of the window with this title."""
         raise NotImplementedError
@@ -1150,6 +1158,10 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
             dict(menu=lambda items: {"Settings…", "File", "Help"} <= set(items or []))),
            ("person-window-menu-closed", lambda: driver.key("Escape"), dict(menu=None))]
           if driver.draws_title_strip() else []),
+        # The + over the dock: its menu's window is clear around the black card, so it has no frame of the system's.
+        *([("person-create-menu", click("browser.sidebar.create-space"), lambda state: driver.popup_problems()),
+           ("person-create-menu-closed", lambda: driver.key("Escape"), dict(sidebar=True))]
+          if driver.frames_popups() else []),
         ("person-toolbar-shown", toolbar(True), dict(toolbar=True, sidebar=True)),
         # The sidebar's button, which lies over the header's window drag area.
         ("person-sidebar-button-hides", click("browser.sidebar.toggle"), dict(sidebar=False)),

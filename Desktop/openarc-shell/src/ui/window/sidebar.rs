@@ -3875,6 +3875,10 @@ impl BrowserWindow {
             crate::platform::attach_child_window(parent, popup);
             // NSPopover's dark material behind the picker, in its outline with the arrow at the pointer.
             crate::platform::make_popover_window(popup);
+            // Without the system's acrylic the window is clear around the card and its arrow.
+            if !crate::platform::popover_acrylic() {
+                crate::platform::clear_popup_frame(popup);
+            }
             crate::platform::popover_material(popup, Some(f32::from(SIZE) / 2.), f32::from(arrow()), Some(true));
             let picker = cx.new(IconPicker::new);
             popup.focus(&picker.focus_handle(cx), cx);

@@ -1165,7 +1165,7 @@ impl Render for BoostEditor {
             .relative()
             .size_full()
             .overflow_hidden()
-            .rounded(px(PANEL_RADIUS))
+            .rounded(crate::platform::popup_card_corner(px(PANEL_RADIUS)))
             .bg(palette.panel)
             .font_family(theme::ui_font_family());
         // The header: Close, the name with its menu, Undo, over a line.
@@ -1595,7 +1595,7 @@ impl Render for BoostCode {
             .relative()
             .size_full()
             .overflow_hidden()
-            .rounded(px(PANEL_RADIUS))
+            .rounded(crate::platform::popup_card_corner(px(PANEL_RADIUS)))
             .bg(palette.panel)
             .font_family(theme::ui_font_family())
             .child(panel_edge(&palette))
@@ -1686,7 +1686,7 @@ fn panel_edge(palette: &Palette) -> impl IntoElement {
         .left(px(0.))
         .top(px(0.))
         .size_full()
-        .rounded(px(PANEL_RADIUS))
+        .rounded(crate::platform::popup_card_corner(px(PANEL_RADIUS)))
         .border(px(0.5))
         .border_color(palette.border)
 }

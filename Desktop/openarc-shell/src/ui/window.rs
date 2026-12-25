@@ -4170,14 +4170,8 @@ impl BrowserWindow {
         let popup = cx
             .open_window_sync(options, move |popup, cx| {
                 crate::platform::own_popup(popup, owner, x, top);
-                #[cfg(target_os = "windows")]
                 if clear {
-                    let handle = crate::platform::native_window(popup) as usize;
-                    // From the message loop: the system may tell the window of the change at once, inside this update.
-                    openarc_native::on_message_loop(move || {
-                        // SAFETY: a window of this thread, which the call checks is still there.
-                        unsafe { openarc_native::hide_window_frame(handle as *mut std::ffi::c_void) };
-                    });
+                    crate::platform::clear_popup_frame(popup);
                 }
                 crate::platform::focus_popup_field(popup, &root.focus_handle(cx), cx);
                 // Leaving the pop-up, as by clicking elsewhere, dismisses it. A pop-up that never became active

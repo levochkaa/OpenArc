@@ -624,7 +624,7 @@ impl Render for PreviewList {
             }))
             .size_full()
             .relative()
-            .rounded(px(CORNER))
+            .rounded(crate::platform::popup_card_corner(px(CORNER)))
             .bg(theme.tooltip_background)
             // The border is stroked over the panel half a point in from its edge, as the AppKit panel's surface
             // strokes it, and takes no room.
@@ -635,7 +635,7 @@ impl Render for PreviewList {
                     .left(px(0.5))
                     .right(px(0.5))
                     .bottom(px(0.5))
-                    .rounded(px(CORNER - 0.5))
+                    .rounded(crate::platform::popup_card_corner(px(CORNER - 0.5)))
                     .border_1()
                     .border_color(theme.tooltip_border),
             )

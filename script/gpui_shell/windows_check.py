@@ -715,6 +715,24 @@ class Windows(Driver):
     def draws_title_strip(self) -> bool:
         return True
 
+    def frames_popups(self) -> bool:
+        return True
+
+    def popup_problems(self) -> list[str]:
+        shown = [line.split() for line in windows("windows").splitlines()]
+        shown = [parts for parts in shown if len(parts) >= 5 and parts[1] == "Zed::Window"]
+        # The browser window is the largest of them.
+        area = lambda parts: int(parts[3].split("x")[0]) * int(parts[3].split("x")[1])
+        popups = sorted(shown, key=area)[:-1]
+        if not popups:
+            return ["no pop-up shows"]
+        framed = []
+        for parts in popups:
+            style = re.search(r"style=([0-9a-fA-F]{8})", windows("window-info", parts[0]))
+            if not style or int(style[1], 16) & 0x00C00000:  # WS_CAPTION
+                framed.append(f"the pop-up of {parts[3]} has the system's frame ({style and style[1]})")
+        return framed
+
     def person_close_window(self, title: str) -> None:
         self.person_input("real-close-titled", wire_text(title))
 
