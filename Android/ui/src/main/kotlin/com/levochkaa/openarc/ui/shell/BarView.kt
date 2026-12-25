@@ -174,6 +174,7 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         hairline.alpha = materialAlpha
         // A tap on the strip brings the bar back, and only once it is all the way down.
         isClickable = collapse >= 1f
+        contentDescription = if (isClickable) context.getString(R.string.oa_show_toolbar) else null
     }
 
     private fun show(view: View, alpha: Float) {

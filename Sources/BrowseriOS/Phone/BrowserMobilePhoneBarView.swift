@@ -214,6 +214,7 @@ final class BrowserMobilePhoneBarView: UIView {
         moreButton.accessibilityLabel = String(mobile: "Page Menu")
         spacesButton.accessibilityLabel = String(mobile: "Spaces")
         settingsButton.accessibilityLabel = String(mobile: "Settings")
+        nameStrip()
     }
 
     /// Swaps the tab stack and the page menu for Spaces and Settings; call it
@@ -241,6 +242,10 @@ final class BrowserMobilePhoneBarView: UIView {
         let progress = min(max(progress, 0), 1)
         isCollapsed = progress >= 1
         expandRecognizer.isEnabled = isCollapsed
+        // The strip is one button for VoiceOver; the open bar is only what holds its controls.
+        isAccessibilityElement = isCollapsed
+        accessibilityTraits = isCollapsed ? .button : .none
+        nameStrip()
         for view in [tabStack, plusButton, moreButton] as [UIView] {
             view.alpha = 1 - progress
             view.isUserInteractionEnabled = progress < 0.5
@@ -254,6 +259,10 @@ final class BrowserMobilePhoneBarView: UIView {
         plusCapsule.layer.cornerRadius = Self.controlHeight / 2
         plusGlyph.center = CGPoint(x: plusCapsule.bounds.midX, y: plusCapsule.bounds.midY)
         plusGlyph.alpha = 1
+    }
+
+    private func nameStrip() {
+        accessibilityLabel = isCollapsed ? String(mobile: "Show Toolbar") : nil
     }
 
     private func applyTheme() {
