@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "یہ کوڈ غلط ہے یا اس کی میعاد ختم ہو گئی ہے۔";
 "browser.sync.account.sign_in_expired" = "سائن ان کی میعاد ختم ہوگئی۔ دوبارہ کوشش کریں۔";
 "browser.sync.account.provider_failed" = "سائن ان مکمل نہیں ہوا۔ دوبارہ کوشش کریں۔";
+"browser.sync.account.method.methods" = "سائن اِن کے طریقے";
+"browser.sync.account.method.connect" = "منسلک کریں";
+"browser.sync.account.method.disconnect" = "منقطع کریں";
+"browser.sync.account.method.not_connected" = "منسلک نہیں";
+"browser.sync.account.method.disconnect_title" = "%@ کو منقطع کریں؟";
+"browser.sync.account.method.disconnect_detail" = "%@ سے اب اس اکاؤنٹ میں سائن اِن نہیں ہو سکے گا۔ اور کچھ نہیں بدلے گا۔";
+"browser.sync.account.method.taken" = "یہ سائن اِن پہلے ہی کسی دوسرے OpenArc اکاؤنٹ کا ہے۔";
+"browser.sync.account.method.last_way" = "سائن اِن کرنے کا یہی واحد طریقہ ہے۔ پہلے کوئی دوسرا منسلک کریں۔";
 "browser.sync.account.delete" = "اکاؤنٹ حذف کریں…";
 "browser.sync.account.delete_detail" = "اکاؤنٹ اور اس کی مطابقت پذیر اسپیسز، ٹیبز اور بوسٹس کو مطابقت پذیری سرور سے ہٹاتا ہے۔";
 "browser.sync.account.delete_title" = "اپنا OpenArc اکاؤنٹ حذف کریں؟";

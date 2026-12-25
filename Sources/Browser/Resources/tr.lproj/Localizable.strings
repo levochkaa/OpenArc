@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "Bu kod yanlış veya süresi dolmuş.";
 "browser.sync.account.sign_in_expired" = "Oturum açma isteğinin süresi doldu. Tekrar deneyin.";
 "browser.sync.account.provider_failed" = "Oturum açma işlemi tamamlanmadı. Tekrar deneyin.";
+"browser.sync.account.method.methods" = "Oturum Açma Yöntemleri";
+"browser.sync.account.method.connect" = "Bağla";
+"browser.sync.account.method.disconnect" = "Bağlantıyı Kes";
+"browser.sync.account.method.not_connected" = "Bağlı değil";
+"browser.sync.account.method.disconnect_title" = "%@ bağlantısı kesilsin mi?";
+"browser.sync.account.method.disconnect_detail" = "%@ artık bu hesapta oturum açmak için kullanılamaz. Başka bir şey değişmez.";
+"browser.sync.account.method.taken" = "Bu oturum açma yöntemi zaten başka bir OpenArc hesabına ait.";
+"browser.sync.account.method.last_way" = "Oturum açmanın tek yolu bu. Önce başka birini bağlayın.";
 "browser.sync.account.delete" = "Hesabı Sil…";
 "browser.sync.account.delete_detail" = "Hesabı ve senkronize edilmiş Alanlarını, sekmelerini ve Boost'larını senkronizasyon sunucusundan kaldırır.";
 "browser.sync.account.delete_title" = "OpenArc hesabınız silinsin mi?";

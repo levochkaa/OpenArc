@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "Koden er forkert eller udløbet.";
 "browser.sync.account.sign_in_expired" = "Login er udløbet. Prøv igen.";
 "browser.sync.account.provider_failed" = "Login blev ikke fuldført. Prøv igen.";
+"browser.sync.account.method.methods" = "Loginmetoder";
+"browser.sync.account.method.connect" = "Tilknyt";
+"browser.sync.account.method.disconnect" = "Fjern tilknytning";
+"browser.sync.account.method.not_connected" = "Ikke tilknyttet";
+"browser.sync.account.method.disconnect_title" = "Fjern tilknytningen til %@?";
+"browser.sync.account.method.disconnect_detail" = "%@ kan ikke længere bruges til at logge ind på denne konto. Intet andet ændres.";
+"browser.sync.account.method.taken" = "Dette login tilhører allerede en anden OpenArc-konto.";
+"browser.sync.account.method.last_way" = "Dette er den eneste måde at logge ind på. Tilknyt en anden først.";
 "browser.sync.account.delete" = "Slet konto…";
 "browser.sync.account.delete_detail" = "Fjerner kontoen og dens synkroniserede rum, faner og Boosts fra synkroniseringsserveren.";
 "browser.sync.account.delete_title" = "Vil du slette din OpenArc-konto?";

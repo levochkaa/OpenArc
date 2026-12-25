@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "Ta koda je napačna ali je potekla.";
 "browser.sync.account.sign_in_expired" = "Prijava je potekla. Poskusite znova.";
 "browser.sync.account.provider_failed" = "Prijava ni bila dokončana. Poskusite znova.";
+"browser.sync.account.method.methods" = "Načini prijave";
+"browser.sync.account.method.connect" = "Poveži";
+"browser.sync.account.method.disconnect" = "Prekini povezavo";
+"browser.sync.account.method.not_connected" = "Ni povezano";
+"browser.sync.account.method.disconnect_title" = "Prekinem povezavo: %@?";
+"browser.sync.account.method.disconnect_detail" = "%@ ne bo več mogoče uporabiti za prijavo v ta račun. Nič drugega se ne spremeni.";
+"browser.sync.account.method.taken" = "Ta prijava že pripada drugemu računu OpenArc.";
+"browser.sync.account.method.last_way" = "To je edini način prijave. Najprej povežite drugega.";
 "browser.sync.account.delete" = "Izbriši račun …";
 "browser.sync.account.delete_detail" = "Odstrani račun in njegove sinhronizirane prostore, zavihke in Booste s strežnika za sinhronizacijo.";
 "browser.sync.account.delete_title" = "Želite izbrisati svoj račun OpenArc?";

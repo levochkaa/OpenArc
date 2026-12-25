@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "That code is wrong or has expired.";
 "browser.sync.account.sign_in_expired" = "The sign-in expired. Try again.";
 "browser.sync.account.provider_failed" = "Sign-in did not complete. Try again.";
+"browser.sync.account.method.methods" = "Sign-In Methods";
+"browser.sync.account.method.connect" = "Connect";
+"browser.sync.account.method.disconnect" = "Disconnect";
+"browser.sync.account.method.not_connected" = "Not connected";
+"browser.sync.account.method.disconnect_title" = "Disconnect %@?";
+"browser.sync.account.method.disconnect_detail" = "%@ will no longer sign in to this account. Nothing else changes.";
+"browser.sync.account.method.taken" = "This sign-in already belongs to another OpenArc account.";
+"browser.sync.account.method.last_way" = "This is the only way to sign in. Connect another one first.";
 "browser.sync.account.delete" = "Delete Account…";
 "browser.sync.account.delete_detail" = "Removes the account and its synced Spaces, tabs and Boosts from the sync server.";
 "browser.sync.account.delete_title" = "Delete your OpenArc account?";

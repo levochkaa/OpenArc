@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "Kode tersebut salah atau telah kedaluwarsa.";
 "browser.sync.account.sign_in_expired" = "Sesi masuk telah kedaluwarsa. Coba lagi.";
 "browser.sync.account.provider_failed" = "Proses masuk tidak selesai. Coba lagi.";
+"browser.sync.account.method.methods" = "Metode Masuk";
+"browser.sync.account.method.connect" = "Hubungkan";
+"browser.sync.account.method.disconnect" = "Putuskan";
+"browser.sync.account.method.not_connected" = "Tidak terhubung";
+"browser.sync.account.method.disconnect_title" = "Putuskan %@?";
+"browser.sync.account.method.disconnect_detail" = "%@ tidak lagi bisa dipakai untuk masuk ke akun ini. Hal lain tidak berubah.";
+"browser.sync.account.method.taken" = "Metode masuk ini sudah menjadi milik akun OpenArc lain.";
+"browser.sync.account.method.last_way" = "Ini satu-satunya cara untuk masuk. Hubungkan cara lain terlebih dahulu.";
 "browser.sync.account.delete" = "Hapus Akun…";
 "browser.sync.account.delete_detail" = "Menghapus akun beserta Ruang, tab, dan Boost yang disinkronkan dari server sinkronisasi.";
 "browser.sync.account.delete_title" = "Hapus akun OpenArc Anda?";

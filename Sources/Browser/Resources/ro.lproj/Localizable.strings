@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "Codul este greșit sau a expirat.";
 "browser.sync.account.sign_in_expired" = "Conectarea a expirat. Încearcă din nou.";
 "browser.sync.account.provider_failed" = "Conectarea nu s-a finalizat. Încearcă din nou.";
+"browser.sync.account.method.methods" = "Metode de autentificare";
+"browser.sync.account.method.connect" = "Conectează";
+"browser.sync.account.method.disconnect" = "Deconectează";
+"browser.sync.account.method.not_connected" = "Neconectat";
+"browser.sync.account.method.disconnect_title" = "Deconectezi %@?";
+"browser.sync.account.method.disconnect_detail" = "%@ nu va mai putea fi folosit pentru autentificarea în acest cont. Nimic altceva nu se schimbă.";
+"browser.sync.account.method.taken" = "Această autentificare aparține deja altui cont OpenArc.";
+"browser.sync.account.method.last_way" = "Este singura modalitate de autentificare. Conectează mai întâi alta.";
 "browser.sync.account.delete" = "Șterge contul…";
 "browser.sync.account.delete_detail" = "Elimină contul, împreună cu spațiile, filele și Boosturile sincronizate, de pe serverul de sincronizare.";
 "browser.sync.account.delete_title" = "Ștergi contul OpenArc?";

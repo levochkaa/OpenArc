@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "Код неверен или срок его действия истёк.";
 "browser.sync.account.sign_in_expired" = "Время на вход истекло. Повторите попытку.";
 "browser.sync.account.provider_failed" = "Вход не завершён. Повторите попытку.";
+"browser.sync.account.method.methods" = "Способы входа";
+"browser.sync.account.method.connect" = "Привязать";
+"browser.sync.account.method.disconnect" = "Отвязать";
+"browser.sync.account.method.not_connected" = "Не привязан";
+"browser.sync.account.method.disconnect_title" = "Отвязать %@?";
+"browser.sync.account.method.disconnect_detail" = "Войти в этот аккаунт через %@ больше не получится. Остальное не изменится.";
+"browser.sync.account.method.taken" = "Этот вход уже привязан к другому аккаунту OpenArc.";
+"browser.sync.account.method.last_way" = "Это единственный способ входа. Сначала привяжите другой.";
 "browser.sync.account.delete" = "Удалить аккаунт…";
 "browser.sync.account.delete_detail" = "Удаляет с сервера синхронизации аккаунт и синхронизированные с ним пространства, вкладки и бусты.";
 "browser.sync.account.delete_title" = "Удалить аккаунт OpenArc?";

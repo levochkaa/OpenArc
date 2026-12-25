@@ -161,6 +161,44 @@ import UIKit
         #expect(controller.view.accountView("account.delete")?.isHidden == true)
     }
 
+    @Test func signInMethodsConnectNativelyWithAppleAndDisconnectAfterAQuestion() async throws {
+        let session = MobileAccountSession(binding: .enabled, authenticated: true)
+        session.remote.methods = .init(
+            email: "user@example.com", linked: [.init(provider: .google, email: "work@example.com", canUnlink: true)],
+        )
+        let controller = BrowserMobileAccountViewController(session: session)
+        let host = try MobileAccountHost(controller: UINavigationController(rootViewController: controller))
+        defer { host.close() }
+        let apple = try #require(controller.view.accountView("account.method.apple") as? UIButton)
+        await host.drainUI { apple.configuration?.title != nil }
+        let google = try #require(controller.view.accountView("account.method.google") as? UIButton)
+        #expect(apple.configuration?.title == "Connect" && google.configuration?.title == "Disconnect")
+        #expect((controller.view.accountView("account.method.google.detail") as? UILabel)?.text == "work@example.com")
+        #expect((controller.view.accountView("account.method.email.detail") as? UILabel)?.text == "user@example.com")
+        #expect(controller.view.accountView("account.method.github")?.superview?.superview?.isHidden == true)
+
+        try host.press("account.method.apple", in: controller)
+        await host.drainUI { apple.configuration?.title == "Disconnect" && apple.isEnabled }
+        #expect(session.remote.linkedTokens == ["test-only-apple-token"])
+        #expect(apple.configuration?.title == "Disconnect" && apple.isEnabled)
+
+        try host.press("account.method.google", in: controller)
+        await host.drainUI { controller.presentedViewController != nil }
+        let alert = try #require(controller.presentedViewController as? UIAlertController)
+        #expect(alert.title == "Disconnect Google?")
+        #expect(alert.actions.map(\.title) == ["Disconnect", "Cancel"])
+        alert.dismiss(animated: false)
+        await host.drainUI()
+
+        session.remote.methods = .init(linked: [.init(provider: .apple, email: nil, canUnlink: false)])
+        await session.loadSignInMethods()
+        await host.drainUI { !apple.isEnabled }
+        #expect(!apple.isEnabled, "the last way in stays")
+        session.account.signOut()
+        await host.drainUI()
+        #expect(apple.superview?.superview?.superview?.isHidden == true)
+    }
+
     @Test func accountSheetOwnsSignInWindowAndDismissalCancelsPendingAttempt() async throws {
         let session = MobileAccountSession()
         session.identity.holds = true
@@ -236,6 +274,13 @@ import UIKit
     }
 
     func drainUI() async { try? await Task.sleep(for: .milliseconds(20)) }
+    /// Waits, up to five seconds, for what several steps of a request bring to the screen.
+    func drainUI(until isDone: () -> Bool) async {
+        for _ in 0 ..< 250 where !isDone() {
+            await drainUI()
+        }
+    }
+
     func close() {
         window.endEditing(true)
         window.isHidden = true
@@ -326,6 +371,13 @@ import UIKit
         await account.signIn(email: email, code: code)
     }
 
+    func link(_ provider: BrowserAccountProvider, from _: UIWindow, attemptID: UUID) async {
+        signInAttempt = attemptID
+        await account.link(provider)
+    }
+
+    func unlink(_ provider: BrowserAccountProvider) async { await account.unlink(provider) }
+    func loadSignInMethods() async { await account.loadSignInMethods() }
     func loadProviders() async { await account.loadProviders() }
     func cancelEmailSignIn() { account.cancelEmailSignIn() }
 
@@ -393,6 +445,9 @@ import UIKit
     let baseURL = URL(string: "https://sync.example.com")!
     var requests = 0
 
+    var methods: BrowserSignInMethods?
+    var linkedTokens = [String]()
+
     var session: BrowserAuthSession {
         .init(
             accessToken: "test-only-session",
@@ -413,6 +468,20 @@ import UIKit
     }
 
     func deleteAccount(authSession _: BrowserAuthSession) {}
+
+    func signInMethods(authSession _: BrowserAuthSession) -> BrowserSignInMethods? { methods }
+
+    func linkApple(
+        _ credential: BrowserAppleCredential, authSession _: BrowserAuthSession,
+    ) -> BrowserSignInMethods {
+        linkedTokens.append(credential.identityToken)
+        let methods = BrowserSignInMethods(
+            email: methods?.email,
+            linked: (methods?.linked ?? []) + [.init(provider: .apple, email: nil, canUnlink: true)],
+        )
+        self.methods = methods
+        return methods
+    }
 }
 
 // MARK: - MobileAccountAuthStorage

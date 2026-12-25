@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "Ez a kód hibás vagy lejárt.";
 "browser.sync.account.sign_in_expired" = "A bejelentkezés lejárt. Próbálja újra.";
 "browser.sync.account.provider_failed" = "A bejelentkezés nem fejeződött be. Próbálja újra.";
+"browser.sync.account.method.methods" = "Bejelentkezési módok";
+"browser.sync.account.method.connect" = "Összekapcsolás";
+"browser.sync.account.method.disconnect" = "Leválasztás";
+"browser.sync.account.method.not_connected" = "Nincs összekapcsolva";
+"browser.sync.account.method.disconnect_title" = "Leválasztja ezt: %@?";
+"browser.sync.account.method.disconnect_detail" = "A(z) %@ többé nem használható a bejelentkezéshez ebbe a fiókba. Más nem változik.";
+"browser.sync.account.method.taken" = "Ez a bejelentkezés már egy másik OpenArc-fiókhoz tartozik.";
+"browser.sync.account.method.last_way" = "Ez az egyetlen bejelentkezési mód. Előbb kapcsoljon össze egy másikat.";
 "browser.sync.account.delete" = "Fiók törlése…";
 "browser.sync.account.delete_detail" = "Eltávolítja a fiókot, valamint a szinkronizált tereit, lapjait és Boostjait a szinkronizálási kiszolgálóról.";
 "browser.sync.account.delete_title" = "Törli OpenArc-fiókját?";

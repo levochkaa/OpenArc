@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "Цей код неправильний або термін його дії минув.";
 "browser.sync.account.sign_in_expired" = "Термін входу минув. Спробуйте знову.";
 "browser.sync.account.provider_failed" = "Вхід не завершено. Спробуйте знову.";
+"browser.sync.account.method.methods" = "Способи входу";
+"browser.sync.account.method.connect" = "Прив’язати";
+"browser.sync.account.method.disconnect" = "Відв’язати";
+"browser.sync.account.method.not_connected" = "Не прив’язано";
+"browser.sync.account.method.disconnect_title" = "Відв’язати %@?";
+"browser.sync.account.method.disconnect_detail" = "Увійти в цей обліковий запис через %@ більше не вдасться. Решта не зміниться.";
+"browser.sync.account.method.taken" = "Цей вхід уже прив’язано до іншого облікового запису OpenArc.";
+"browser.sync.account.method.last_way" = "Це єдиний спосіб входу. Спершу прив’яжіть інший.";
 "browser.sync.account.delete" = "Видалити обліковий запис…";
 "browser.sync.account.delete_detail" = "Видаляє обліковий запис і його синхронізовані простори, вкладки та Boosts із сервера синхронізації.";
 "browser.sync.account.delete_title" = "Видалити обліковий запис OpenArc?";

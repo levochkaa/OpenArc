@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "அந்தக் குறியீடு தவறானது அல்லது காலாவதியானது.";
 "browser.sync.account.sign_in_expired" = "உள்நுழைவு காலாவதியானது. மீண்டும் முயலவும்.";
 "browser.sync.account.provider_failed" = "உள்நுழைவு முடிவடையவில்லை. மீண்டும் முயலவும்.";
+"browser.sync.account.method.methods" = "உள்நுழைவு முறைகள்";
+"browser.sync.account.method.connect" = "இணை";
+"browser.sync.account.method.disconnect" = "இணைப்பை நீக்கு";
+"browser.sync.account.method.not_connected" = "இணைக்கப்படவில்லை";
+"browser.sync.account.method.disconnect_title" = "%@ இணைப்பை நீக்கவா?";
+"browser.sync.account.method.disconnect_detail" = "%@ மூலம் இனி இந்தக் கணக்கில் உள்நுழைய முடியாது. வேறு எதுவும் மாறாது.";
+"browser.sync.account.method.taken" = "இந்த உள்நுழைவு ஏற்கனவே வேறொரு OpenArc கணக்கிற்குச் சொந்தமானது.";
+"browser.sync.account.method.last_way" = "உள்நுழைய இது மட்டுமே வழி. முதலில் வேறொன்றை இணைக்கவும்.";
 "browser.sync.account.delete" = "கணக்கை நீக்கு…";
 "browser.sync.account.delete_detail" = "கணக்கையும் அதனுடன் ஒத்திசைத்த ஸ்பேஸ்கள், தாவல்கள், பூஸ்ட்களையும் ஒத்திசைவுச் சேவையகத்திலிருந்து அகற்றும்.";
 "browser.sync.account.delete_title" = "உங்கள் OpenArc கணக்கை நீக்கவா?";

@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "Kod itu salah atau telah tamat tempoh.";
 "browser.sync.account.sign_in_expired" = "Log masuk telah tamat tempoh. Cuba lagi.";
 "browser.sync.account.provider_failed" = "Log masuk tidak selesai. Cuba lagi.";
+"browser.sync.account.method.methods" = "Kaedah Log Masuk";
+"browser.sync.account.method.connect" = "Sambungkan";
+"browser.sync.account.method.disconnect" = "Putuskan";
+"browser.sync.account.method.not_connected" = "Tidak disambungkan";
+"browser.sync.account.method.disconnect_title" = "Putuskan %@?";
+"browser.sync.account.method.disconnect_detail" = "%@ tidak lagi boleh digunakan untuk log masuk ke akaun ini. Perkara lain tidak berubah.";
+"browser.sync.account.method.taken" = "Log masuk ini sudah menjadi milik akaun OpenArc lain.";
+"browser.sync.account.method.last_way" = "Ini satu-satunya cara untuk log masuk. Sambungkan cara lain dahulu.";
 "browser.sync.account.delete" = "Padamkan Akaun…";
 "browser.sync.account.delete_detail" = "Mengalih keluar akaun serta Ruang, tab dan Boost yang disegerakkan daripada pelayan penyegerakan.";
 "browser.sync.account.delete_title" = "Padamkan akaun OpenArc anda?";

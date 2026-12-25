@@ -51,6 +51,10 @@ class TestServer : Dispatcher() {
     @Volatile
     var acceptsRefresh = true
 
+    /** The linked providers; null for a server that cannot change them. */
+    @Volatile
+    var linked: List<String>? = emptyList()
+
     /** The only access token the server takes. */
     @Volatile
     var token = ""
@@ -82,6 +86,7 @@ class TestServer : Dispatcher() {
             else -> when {
                 request.headers["Authorization"] != "Bearer $token" -> refusal(401, "Unauthorized")
                 path == "/v1/account" -> MockResponse.Builder().code(204).build()
+                path.startsWith("/v1/account/identities") -> identities(request.method, path, body)
                 path == "/v1/sync/site-searches" -> json("[]")
                 syncStatus != 200 -> refusal(syncStatus, "Try later")
                 path == "/v1/sync/pull" -> pull(body)
@@ -89,6 +94,20 @@ class TestServer : Dispatcher() {
                 else -> refusal(404, "Not found")
             }
         }
+    }
+
+    private fun identities(method: String?, path: String, body: JsonObject): MockResponse {
+        val linked = linked ?: return refusal(404, "Not found")
+        when (method) {
+            "POST" -> when (body.text("code")) {
+                "link-code" -> this.linked = linked + "google"
+                "taken-code" -> return refusal(409, "Taken")
+                else -> return refusal(410, "Expired")
+            }
+            "DELETE" -> this.linked = linked - path.substringAfterLast('/')
+        }
+        val list = this.linked.orEmpty().joinToString { """{"provider":"$it","email":null,"canUnlink":true}""" }
+        return json("""{"email":"$EMAIL","identities":[$list]}""", if (method == "POST") 201 else 200)
     }
 
     private fun session(): MockResponse {

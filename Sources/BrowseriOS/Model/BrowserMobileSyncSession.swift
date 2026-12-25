@@ -201,6 +201,13 @@ import WebKit
         await runSignIn(from: window, attemptID: attemptID) { await $0.signIn(email: email, code: code) }
     }
 
+    /// Adds a provider to the signed-in account; its sheet or page shows over `window`.
+    func link(_ provider: BrowserAccountProvider, from window: UIWindow, attemptID: UUID = UUID()) async {
+        await runSignIn(from: window, attemptID: attemptID) { await $0.link(provider) }
+    }
+
+    func unlink(_ provider: BrowserAccountProvider) async { await account.unlink(provider) }
+    func loadSignInMethods() async { await account.loadSignInMethods() }
     func loadProviders() async { await account.loadProviders() }
 
     /// Back to entering an email; a running request belongs to its caller.

@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "Mã đó sai hoặc đã hết hạn.";
 "browser.sync.account.sign_in_expired" = "Phiên đăng nhập đã hết hạn. Hãy thử lại.";
 "browser.sync.account.provider_failed" = "Chưa đăng nhập xong. Hãy thử lại.";
+"browser.sync.account.method.methods" = "Phương thức đăng nhập";
+"browser.sync.account.method.connect" = "Liên kết";
+"browser.sync.account.method.disconnect" = "Hủy liên kết";
+"browser.sync.account.method.not_connected" = "Chưa liên kết";
+"browser.sync.account.method.disconnect_title" = "Hủy liên kết %@?";
+"browser.sync.account.method.disconnect_detail" = "Sẽ không thể đăng nhập vào tài khoản này bằng %@ nữa. Mọi thứ khác không đổi.";
+"browser.sync.account.method.taken" = "Phương thức đăng nhập này đã thuộc về một tài khoản OpenArc khác.";
+"browser.sync.account.method.last_way" = "Đây là cách đăng nhập duy nhất. Hãy liên kết cách khác trước.";
 "browser.sync.account.delete" = "Xóa tài khoản…";
 "browser.sync.account.delete_detail" = "Xóa tài khoản cùng các không gian, tab và Boost đã đồng bộ hóa khỏi máy chủ đồng bộ hóa.";
 "browser.sync.account.delete_title" = "Xóa tài khoản OpenArc của bạn?";

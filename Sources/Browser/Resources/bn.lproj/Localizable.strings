@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "কোডটি ভুল অথবা এর মেয়াদ শেষ হয়ে গেছে।";
 "browser.sync.account.sign_in_expired" = "সাইন-ইনের মেয়াদ শেষ হয়ে গেছে। আবার চেষ্টা করুন।";
 "browser.sync.account.provider_failed" = "সাইন-ইন সম্পূর্ণ হয়নি। আবার চেষ্টা করুন।";
+"browser.sync.account.method.methods" = "সাইন-ইন পদ্ধতি";
+"browser.sync.account.method.connect" = "সংযুক্ত করুন";
+"browser.sync.account.method.disconnect" = "সংযোগ বিচ্ছিন্ন করুন";
+"browser.sync.account.method.not_connected" = "সংযুক্ত নয়";
+"browser.sync.account.method.disconnect_title" = "%@ সংযোগ বিচ্ছিন্ন করবেন?";
+"browser.sync.account.method.disconnect_detail" = "%@ দিয়ে আর এই অ্যাকাউন্টে সাইন ইন করা যাবে না। অন্য কিছু বদলাবে না।";
+"browser.sync.account.method.taken" = "এই সাইন-ইনটি ইতিমধ্যে অন্য একটি OpenArc অ্যাকাউন্টের সঙ্গে যুক্ত।";
+"browser.sync.account.method.last_way" = "সাইন ইন করার এটিই একমাত্র উপায়। আগে আরেকটি সংযুক্ত করুন।";
 "browser.sync.account.delete" = "অ্যাকাউন্ট মুছুন…";
 "browser.sync.account.delete_detail" = "সিঙ্ক সার্ভার থেকে অ্যাকাউন্ট এবং এর সিঙ্ক করা স্পেস, ট্যাব এবং বুস্টগুলি সরিয়ে দেয়।";
 "browser.sync.account.delete_title" = "আপনার OpenArc অ্যাকাউন্ট মুছবেন?";

@@ -281,6 +281,51 @@ pub(crate) fn parse_date(text: &str) -> Option<f64> {
     })
 }
 
+/// A provider that signs in to the account (`AccountIdentity`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinkedProvider {
+    pub provider: String,
+    pub email: Option<String>,
+    /// Another way to sign in stays without it.
+    pub can_unlink: bool,
+}
+
+/// The ways to sign in to the account (`AccountIdentitiesResponse`), and the providers this server can add.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SignInMethods {
+    /// The address a code signs in with.
+    pub email: Option<String>,
+    pub linked: Vec<LinkedProvider>,
+    pub offered: Vec<String>,
+}
+
+impl SignInMethods {
+    fn from_json(body: &Value) -> Option<Self> {
+        let text = |value: &Value, key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
+        let linked = body.get("identities")?.as_array()?.iter().filter_map(|identity| {
+            Some(LinkedProvider {
+                provider: text(identity, "provider")?,
+                email: text(identity, "email"),
+                can_unlink: identity.get("canUnlink").and_then(Value::as_bool).unwrap_or(false),
+            })
+        });
+        Some(Self { email: text(body, "email"), linked: linked.collect(), offered: Vec::new() })
+    }
+
+    /// The providers to show, each with its sign-in when it has one: those the account uses stay listed on a server
+    /// that no longer offers them.
+    pub fn providers(&self) -> Vec<(&'static str, Option<&LinkedProvider>)> {
+        ["apple", "google", "github"]
+            .into_iter()
+            .filter_map(|provider| {
+                let linked = self.linked.iter().find(|linked| linked.provider == provider);
+                (linked.is_some() || self.offered.iter().any(|offered| offered == provider))
+                    .then_some((provider, linked))
+            })
+            .collect()
+    }
+}
+
 /// The server's account API the panel uses.
 pub trait AccountServer: Send + Sync {
     /// The sign-in methods, in the server's order (`apple`, `google`, `github`, `email`).
@@ -290,6 +335,11 @@ pub trait AccountServer: Send + Sync {
     fn verify_email_sign_in(&self, email: &str, code: &str) -> Result<AuthSession, AccountError>;
     /// Redeems the code a provider's page ended with, with the verifier whose challenge started that sign-in.
     fn exchange_web_sign_in(&self, code: &str, verifier: &str) -> Result<AuthSession, AccountError>;
+    /// The ways to sign in to the account; none from a server that cannot change them.
+    fn sign_in_methods(&self, session: &AuthSession) -> Result<Option<SignInMethods>, AccountError>;
+    /// Adds the provider whose page, started for linking, ended with this code.
+    fn link_provider(&self, session: &AuthSession, code: &str, verifier: &str) -> Result<SignInMethods, AccountError>;
+    fn unlink_provider(&self, session: &AuthSession, provider: &str) -> Result<SignInMethods, AccountError>;
     fn shared_links(&self, session: &AuthSession) -> Result<Vec<SharedLink>, AccountError>;
     /// Deletes the account on the server, with what it synced there.
     fn delete_account(&self, session: &AuthSession) -> Result<(), AccountError>;
@@ -353,6 +403,16 @@ impl HttpAccountServer {
             device_id: text(&["device", "id"]).ok_or_else(Self::unreachable)?,
             server_url: Some(self.base_url.clone()),
         })
+    }
+
+    /// What a request about the account's sign-in methods answered; `conflict` says what a 409 means for it.
+    fn methods(status: u16, body: &Value, conflict: &'static str) -> Result<SignInMethods, AccountError> {
+        match status {
+            200 | 201 => SignInMethods::from_json(body).ok_or_else(Self::unreachable),
+            409 => Err(AccountError::Key(conflict)),
+            410 => Err(AccountError::Key("browser.sync.account.sign_in_expired")),
+            _ => Err(Self::sign_in_error(status, body, "browser.sync.account.sign_in_again")),
+        }
     }
 
     fn unreachable() -> AccountError {
@@ -422,6 +482,32 @@ impl AccountServer for HttpAccountServer {
         let (name, platform) = device_identity();
         let request = json!({ "code": code, "codeVerifier": verifier, "deviceName": name, "devicePlatform": platform });
         self.session("/v1/auth/web/exchange", request, "browser.sync.account.sign_in_expired")
+    }
+
+    fn sign_in_methods(&self, session: &AuthSession) -> Result<Option<SignInMethods>, AccountError> {
+        let (status, body) = self
+            .send("GET", "/v1/account/identities", None, Some(&session.access_token))
+            .ok_or_else(Self::unreachable)?;
+        if status == 404 {
+            return Ok(None);
+        }
+        let methods = Self::methods(status, &body, "browser.sync.account.provider_failed")?;
+        Ok(Some(SignInMethods { offered: self.providers()?, ..methods }))
+    }
+
+    fn link_provider(&self, session: &AuthSession, code: &str, verifier: &str) -> Result<SignInMethods, AccountError> {
+        let request = json!({ "code": code, "codeVerifier": verifier });
+        let (status, body) = self
+            .send("POST", "/v1/account/identities", Some(request), Some(&session.access_token))
+            .ok_or_else(Self::unreachable)?;
+        Self::methods(status, &body, "browser.sync.account.method.taken")
+    }
+
+    fn unlink_provider(&self, session: &AuthSession, provider: &str) -> Result<SignInMethods, AccountError> {
+        let (status, body) = self
+            .send("DELETE", &format!("/v1/account/identities/{provider}"), None, Some(&session.access_token))
+            .ok_or_else(Self::unreachable)?;
+        Self::methods(status, &body, "browser.sync.account.method.last_way")
     }
 
     fn shared_links(&self, session: &AuthSession) -> Result<Vec<SharedLink>, AccountError> {
@@ -596,6 +682,27 @@ mod tests {
         assert_eq!(AuthSession::from_json(&session.json()), Some(session.clone()));
         assert!(session.belongs_to("http://127.0.0.1:47750/"));
         assert!(!session.belongs_to("https://api.openarcbrowser.app"));
+    }
+
+    #[test]
+    fn sign_in_methods_list_the_linked_and_the_offered_providers() {
+        let body = json!({ "email": "a@example.com", "identities": [
+            { "provider": "github", "email": null, "canUnlink": true },
+            { "provider": "apple", "email": "a@example.com", "canUnlink": false },
+        ] });
+        let mut methods = HttpAccountServer::methods(200, &body, "x").unwrap();
+        methods.offered = vec!["google".into(), "github".into(), "email".into()];
+        assert_eq!(methods.email.as_deref(), Some("a@example.com"));
+        let listed = methods.providers();
+        assert_eq!(listed.iter().map(|(provider, _)| *provider).collect::<Vec<_>>(), ["apple", "google", "github"]);
+        assert_eq!(listed[0].1.map(|linked| linked.can_unlink), Some(false));
+        assert_eq!(listed[1].1, None);
+        assert_eq!(listed[2].1.map(|linked| (linked.can_unlink, linked.email.clone())), Some((true, None)));
+        for (status, key) in
+            [(409, "taken"), (410, "browser.sync.account.sign_in_expired"), (401, "browser.sync.account.sign_in_again")]
+        {
+            assert_eq!(HttpAccountServer::methods(status, &Value::Null, "taken"), Err(AccountError::Key(key)));
+        }
     }
 
     #[test]

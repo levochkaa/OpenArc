@@ -107,6 +107,28 @@ class ServerClient(
         return session(send("POST", path, json(body)))
     }
 
+    /** Null from a server that cannot change them. */
+    suspend fun signInMethods(session: AuthSession): Identities? = try {
+        identities(session, "GET", IDENTITIES)
+    } catch (refusal: ServerRefusal) {
+        if (refusal.status == 404) null else throw refusal
+    }
+
+    /** Adds the provider whose page, started for linking, ended with [code]. */
+    suspend fun linkWebSignIn(session: AuthSession, code: String, verifier: String): Identities {
+        val body = buildJsonObject {
+            put("code", JsonPrimitive(code))
+            put("codeVerifier", JsonPrimitive(verifier))
+        }
+        return identities(session, "POST", IDENTITIES, body)
+    }
+
+    suspend fun unlink(session: AuthSession, provider: String): Identities =
+        identities(session, "DELETE", "$IDENTITIES/$provider")
+
+    private suspend fun identities(session: AuthSession, method: String, path: String, body: JsonElement? = null): Identities =
+        answer(authorized(session) { send(method, path, body?.let(::json), it.accessToken) })
+
     /** 204 also when the account is already gone, so a retry after a lost reply succeeds. */
     suspend fun deleteAccount(session: AuthSession) {
         authorized(session) { send("DELETE", "/v1/account", token = it.accessToken) }
@@ -264,6 +286,12 @@ class ServerClient(
     private class Providers(val providers: List<String>)
 
     @Serializable
+    class Identities(val email: String? = null, val identities: List<Identity>)
+
+    @Serializable
+    class Identity(val provider: String, val email: String? = null, val canUnlink: Boolean)
+
+    @Serializable
     private class EmailCode(val resendIn: Int)
 
     @Serializable
@@ -282,6 +310,7 @@ class ServerClient(
 
     private companion object {
         const val PULL_LIMIT = 500L
+        const val IDENTITIES = "/v1/account/identities"
         const val RENEWAL_RETRY_SECONDS = 5 * 60
         const val TIMEOUT_SECONDS = 60L
         val JSON = "application/json".toMediaType()

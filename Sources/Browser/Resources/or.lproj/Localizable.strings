@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "ସେହି କୋଡ୍ ଭୁଲ କିମ୍ବା ତାହାର ମିଆଦ ସରିଯାଇଛି।";
 "browser.sync.account.sign_in_expired" = "ସାଇନ୍-ଇନର ମିଆଦ ସରିଯାଇଛି। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।";
 "browser.sync.account.provider_failed" = "ସାଇନ୍-ଇନ୍ ସମ୍ପୂର୍ଣ୍ଣ ହେଲା ନାହିଁ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।";
+"browser.sync.account.method.methods" = "ସାଇନ୍-ଇନ୍ ପଦ୍ଧତି";
+"browser.sync.account.method.connect" = "ସଂଯୋଗ କରନ୍ତୁ";
+"browser.sync.account.method.disconnect" = "ବିଚ୍ଛିନ୍ନ କରନ୍ତୁ";
+"browser.sync.account.method.not_connected" = "ସଂଯୁକ୍ତ ନୁହେଁ";
+"browser.sync.account.method.disconnect_title" = "%@ ବିଚ୍ଛିନ୍ନ କରିବେ?";
+"browser.sync.account.method.disconnect_detail" = "%@ ଦ୍ୱାରା ଆଉ ଏହି ଆକାଉଣ୍ଟରେ ସାଇନ୍ ଇନ୍ କରିହେବ ନାହିଁ। ଅନ୍ୟ କିଛି ବଦଳିବ ନାହିଁ।";
+"browser.sync.account.method.taken" = "ଏହି ସାଇନ୍-ଇନ୍ ପୂର୍ବରୁ ଅନ୍ୟ ଏକ OpenArc ଆକାଉଣ୍ଟର ଅଟେ।";
+"browser.sync.account.method.last_way" = "ସାଇନ୍ ଇନ୍ କରିବାର ଏହା ଏକମାତ୍ର ଉପାୟ। ପ୍ରଥମେ ଅନ୍ୟ ଗୋଟିଏ ସଂଯୋଗ କରନ୍ତୁ।";
 "browser.sync.account.delete" = "ଆକାଉଣ୍ଟ ବିଲୋପ କରନ୍ତୁ…";
 "browser.sync.account.delete_detail" = "ସିଙ୍କ୍ ସର୍ଭରରୁ ଆକାଉଣ୍ଟ ଏବଂ ସେଥିରେ ସିଙ୍କ୍ ହୋଇଥିବା ସ୍ପେସ୍, ଟ୍ୟାବ୍ ଓ ବୁଷ୍ଟ ଅପସାରଣ କରେ।";
 "browser.sync.account.delete_title" = "ଆପଣଙ୍କ OpenArc ଆକାଉଣ୍ଟ ବିଲୋପ କରିବେ?";

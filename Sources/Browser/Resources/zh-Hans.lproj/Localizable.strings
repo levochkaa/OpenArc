@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "验证码错误或已过期。";
 "browser.sync.account.sign_in_expired" = "登录已过期。请重试。";
 "browser.sync.account.provider_failed" = "登录未完成。请重试。";
+"browser.sync.account.method.methods" = "登录方式";
+"browser.sync.account.method.connect" = "关联";
+"browser.sync.account.method.disconnect" = "取消关联";
+"browser.sync.account.method.not_connected" = "未关联";
+"browser.sync.account.method.disconnect_title" = "取消关联 %@？";
+"browser.sync.account.method.disconnect_detail" = "将无法再通过 %@ 登录此账户。其他内容不变。";
+"browser.sync.account.method.taken" = "此登录方式已属于另一个 OpenArc 账户。";
+"browser.sync.account.method.last_way" = "这是唯一的登录方式。请先关联其他方式。";
 "browser.sync.account.delete" = "删除账户…";
 "browser.sync.account.delete_detail" = "从同步服务器中删除账户及其同步的空间、标签页和 Boost。";
 "browser.sync.account.delete_title" = "要删除您的 OpenArc 账户吗？";

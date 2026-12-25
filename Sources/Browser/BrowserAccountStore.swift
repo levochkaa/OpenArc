@@ -73,6 +73,18 @@ enum BrowserWebSignInError: Error, Equatable {
     func verifyEmailSignIn(
         email: String, code: String, deviceName: String, devicePlatform: String,
     ) async throws -> BrowserAuthSession
+    /// The ways to sign in to the account; nil from a server that cannot change them.
+    func signInMethods(authSession: BrowserAuthSession) async throws -> BrowserSignInMethods?
+    /// Adds the provider whose page, started for linking, ended with this code.
+    func linkWebSignIn(
+        code: String, codeVerifier: String, authSession: BrowserAuthSession,
+    ) async throws -> BrowserSignInMethods
+    func linkApple(
+        _ credential: BrowserAppleCredential, authSession: BrowserAuthSession,
+    ) async throws -> BrowserSignInMethods
+    func unlink(
+        _ provider: BrowserAccountProvider, authSession: BrowserAuthSession,
+    ) async throws -> BrowserSignInMethods
 }
 
 /// Clients that only offer native Sign in with Apple, like test doubles.
@@ -106,6 +118,24 @@ extension BrowserAccountAuthenticating {
     ) throws -> BrowserAuthSession {
         throw BrowserAccountSignInError.notConfigured
     }
+
+    func signInMethods(authSession _: BrowserAuthSession) -> BrowserSignInMethods? { nil }
+
+    func linkWebSignIn(
+        code _: String, codeVerifier _: String, authSession _: BrowserAuthSession,
+    ) throws -> BrowserSignInMethods {
+        throw BrowserAccountSignInError.notConfigured
+    }
+
+    func linkApple(
+        _: BrowserAppleCredential, authSession _: BrowserAuthSession,
+    ) throws -> BrowserSignInMethods {
+        throw BrowserAccountSignInError.notConfigured
+    }
+
+    func unlink(_: BrowserAccountProvider, authSession _: BrowserAuthSession) throws -> BrowserSignInMethods {
+        throw BrowserAccountSignInError.notConfigured
+    }
 }
 
 // MARK: - BrowserRemoteSyncClient + BrowserAccountAuthenticating
@@ -125,6 +155,24 @@ enum BrowserAccountProvider: String, CaseIterable {
 
     /// Signs in through the provider's web page rather than a code by email.
     var isWeb: Bool { self != .email }
+}
+
+// MARK: - BrowserSignInMethods
+
+/// The ways to sign in to the signed-in account.
+struct BrowserSignInMethods: Equatable {
+    struct Linked: Equatable {
+        let provider: BrowserAccountProvider
+        var email: String?
+        /// Another way to sign in stays without it.
+        let canUnlink: Bool
+    }
+
+    /// The address a code signs in with, always available.
+    var email: String?
+    let linked: [Linked]
+
+    func linked(_ provider: BrowserAccountProvider) -> Linked? { linked.first { $0.provider == provider } }
 }
 
 // MARK: - BrowserEmailSignInCode
@@ -170,12 +218,17 @@ enum BrowserAccountSignInError: LocalizedError, Equatable {
     case invalidCode
     case signInExpired
     case providerFailed
+    /// The provider, or its email, signs in to another account.
+    case methodTaken
+    case lastMethod
     case server(statusCode: Int, message: String?)
 
     // MARK: Internal
 
     var errorDescription: String? {
         switch self {
+        case .methodTaken: BrowserStrings.syncAccountMethodTaken
+        case .lastMethod: BrowserStrings.syncAccountMethodLastWay
         case .notConfigured: BrowserStrings.syncAccountMethodUnavailable
         case .tooManyRequests: BrowserStrings.syncAccountTooManyRequests
         case .invalidEmail: BrowserStrings.syncAccountInvalidEmail
@@ -273,6 +326,9 @@ enum BrowserAppleSignInError: Error {
 
     /// The sign-in methods the server offers, once loaded.
     @Published private(set) var providers: [BrowserAccountProvider]?
+    /// The ways to sign in to this account, once loaded; nil while signed out
+    /// and on a server that cannot change them.
+    @Published private(set) var signInMethods: BrowserSignInMethods?
     /// The email a code was sent to, while the user types the code.
     @Published private(set) var emailSignIn: BrowserEmailSignInRequest?
     /// Whether the server will send another code to `emailSignIn`.
@@ -357,6 +413,19 @@ enum BrowserAppleSignInError: Error {
         ).flatMap(URL.init(string:))
     }
 
+    /// The page that adds a provider to the account instead of signing in.
+    static func webLinkURL(
+        baseURL: URL,
+        provider: BrowserAccountProvider,
+        challenge: BrowserSignInChallenge,
+    ) -> URL? {
+        coreAccountWebLinkUrl(
+            baseUrl: baseURL.absoluteString,
+            provider: provider.rawValue,
+            verifier: challenge.verifier,
+        ).flatMap(URL.init(string:))
+    }
+
     /// The one-time code from `openarc-auth://callback?code=…`. A refusal on
     /// the provider's page ends the sign-in like closing it.
     static func code(fromWebSignInCallback url: URL) throws -> String {
@@ -424,6 +493,45 @@ enum BrowserAppleSignInError: Error {
         } catch {
             fail(error, attempt: attempt)
         }
+    }
+
+    /// The ways to sign in and the providers the server can add. A failure
+    /// leaves what is shown: signing in and syncing do not need it.
+    func loadSignInMethods() async {
+        guard let session, let syncClient, !isSigningIn else { return }
+        let generation = signInGeneration
+        guard let methods = try? await syncClient.signInMethods(authSession: session) else { return }
+        let offered = if let providers { providers } else { try? await syncClient.signInProviders() }
+        // An answer from before a change, or for another account, would undo it.
+        guard generation == signInGeneration, self.session?.isSameSession(as: session) == true else { return }
+        providers = offered ?? providers
+        signInMethods = methods
+    }
+
+    /// Adds a provider to the signed-in account: Apple natively where the
+    /// platform offers it, the others on their web page.
+    func link(_ provider: BrowserAccountProvider) async {
+        guard provider.isWeb else { return }
+        await changeSignInMethods { [self] client, session in
+            if provider == .apple, let appleSignInService {
+                return try await client.linkApple(appleSignInService.requestCredential(), authSession: session)
+            }
+            let challenge = BrowserSignInChallenge.random()
+            guard let webSignInService,
+                  let url = Self.webLinkURL(baseURL: client.baseURL, provider: provider, challenge: challenge)
+            else { throw BrowserAccountSignInError.notConfigured }
+            let callback = try await webSignInService.signIn(at: url, callbackScheme: Self.webSignInCallbackScheme)
+            return try await client.linkWebSignIn(
+                code: Self.code(fromWebSignInCallback: callback),
+                codeVerifier: challenge.verifier,
+                authSession: session,
+            )
+        }
+    }
+
+    /// Removes a provider. The server keeps the last way to sign in.
+    func unlink(_ provider: BrowserAccountProvider) async {
+        await changeSignInMethods { client, session in try await client.unlink(provider, authSession: session) }
     }
 
     /// Asks the server to email a sign-in code, then waits for it.
@@ -545,6 +653,7 @@ enum BrowserAppleSignInError: Error {
         syncCoordinator?.accountSessionDidChange(nil)
         session = nil
         bindingState = nil
+        signInMethods = nil
         lastError = nil
         // Require fresh authentication before removing credentials; preserve ownership and cursor.
         // Attempt both writes so either successful operation prevents auto-resume.
@@ -597,6 +706,23 @@ enum BrowserAppleSignInError: Error {
         self.session = renewed
     }
 
+    private func changeSignInMethods(
+        _ change: @MainActor (any BrowserAccountAuthenticating, BrowserAuthSession) async throws -> BrowserSignInMethods,
+    ) async {
+        guard let session, let attempt = beginSignIn() else { return }
+        do {
+            let methods = try await change(attempt.client, session)
+            guard isCurrent(attempt) else { return }
+            signInMethods = methods
+            endSignIn(attempt)
+        } catch {
+            fail(error, attempt: attempt)
+            endSignIn(attempt)
+            // Another device may have changed them.
+            if isCurrent(attempt), error is BrowserAccountSignInError { await loadSignInMethods() }
+        }
+    }
+
     /// Nil while another sign-in runs or sync is unavailable.
     private func beginSignIn() -> SignInAttempt? {
         guard !isSigningIn, !isDeletingAccount else { return nil }
@@ -628,6 +754,7 @@ enum BrowserAppleSignInError: Error {
         try authSessionStore.saveSession(session)
         try attempt.coordinator.completeAuthentication(for: session)
         self.session = session
+        signInMethods = nil
         bindingState = try attempt.coordinator.bindingState(for: session)
         if enablesSyncOnSignIn, bindingState == .needsConsent {
             // Signing in is the consent; a profile that cannot start syncing
@@ -648,6 +775,7 @@ enum BrowserAppleSignInError: Error {
     private func forgetDeletedAccount() {
         session = nil
         bindingState = nil
+        signInMethods = nil
         lastSyncDate = nil
         var failures = [String]()
         do {

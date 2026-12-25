@@ -12,7 +12,9 @@ use gpui::{
 use openarc_core::sync::service::CoreSyncBindingState;
 
 use super::{SettingsWindow, controls, controls::Colors, refresh, t, tf};
-use crate::account::{self, AccountError, AccountServer, AuthSession, HttpAccountServer, SharedLink, SyncBinding};
+use crate::account::{
+    self, AccountError, AccountServer, AuthSession, HttpAccountServer, SharedLink, SignInMethods, SyncBinding,
+};
 
 /// `BrowserSettingsLayout`: the sign-in column's width, the app icon's and the account's initial's.
 const SIGN_IN_WIDTH: f32 = 280.;
@@ -31,6 +33,18 @@ enum Shares {
     Idle,
     Loading,
     Loaded(Vec<SharedLink>),
+    Failed(String),
+}
+
+/// The ways to sign in to the account.
+#[derive(Clone, Debug, Default, PartialEq)]
+enum Methods {
+    #[default]
+    Idle,
+    Loading,
+    Loaded(SignInMethods),
+    /// The server is from before they could change: no section.
+    Unavailable,
     Failed(String),
 }
 
@@ -53,6 +67,9 @@ struct AccountModel {
     signing_in: bool,
     deleting: bool,
     last_error: Option<String>,
+    methods: Methods,
+    /// Why the last change of a sign-in method failed, shown in their section.
+    method_error: Option<String>,
     shares: Shares,
     shares_revision: u64,
     /// Bumped by each sign-in step, so a late answer of one superseded is dropped.
@@ -67,6 +84,8 @@ struct WebSignIn {
     generation: u64,
     verifier: String,
     place: SignInPlace,
+    /// Adds the provider to the signed-in account instead of signing in.
+    is_link: bool,
 }
 
 /// Where a provider's page shows: a small window, or on Ladybird, which shows none, a tab of the front window (with
@@ -96,6 +115,13 @@ impl SignInPlace {
 }
 
 impl Global for AccountModel {}
+
+impl AccountModel {
+    /// Says why a provider's page did not end well, where it was opened from.
+    fn web_sign_in_failed(&mut self, is_link: bool, error: String) {
+        if is_link { self.method_error = Some(error) } else { self.last_error = Some(error) }
+    }
+}
 
 fn message(error: &AccountError) -> String {
     match error {
@@ -178,25 +204,47 @@ fn web_sign_in_available(cx: &App) -> bool {
 /// Signs in on the provider's page in a small window, then exchanges the code it ends with for a session
 /// (`signIn(with:)`).
 fn sign_in_with_web(provider: String, cx: &mut App) {
-    let Some(base_url) = account::base_url() else { return };
     let Some(generation) = begin_sign_in(cx) else { return };
+    open_provider_page(&provider, generation, false, cx);
+}
+
+/// Adds a provider to the signed-in account on its page. The generation stays: the account does not change.
+fn link_provider(provider: &str, cx: &mut App) {
+    let state = model(cx);
+    if state.signing_in || state.session.is_none() {
+        return;
+    }
+    state.signing_in = true;
+    state.method_error = None;
+    let generation = state.generation;
+    open_provider_page(provider, generation, true, cx);
+}
+
+fn open_provider_page(provider: &str, generation: u64, is_link: bool, cx: &mut App) {
     let verifier = openarc_core::account::random_verifier();
-    let place = openarc_core::account::web_sign_in_url(&base_url, &provider, &verifier).and_then(|url| {
+    let url = account::base_url().and_then(|base_url| {
+        if is_link {
+            openarc_core::account::web_link_url(&base_url, provider, &verifier)
+        } else {
+            openarc_core::account::web_sign_in_url(&base_url, provider, &verifier)
+        }
+    });
+    let place = url.and_then(|url| {
         // Ladybird and the system's web view show no small window: the page opens in a tab, which closes once the
         // person is back.
         if !crate::engine::switching::opens_small_windows() {
             let (handle, previous, opened) = crate::ui::window::windows::open_sign_in_tab(&url, cx)?;
-            watch_sign_in_tab(generation, handle, opened.clone(), cx);
+            watch_sign_in_tab(handle, opened.clone(), cx);
             return Some(SignInPlace::Tab(handle, previous, opened));
         }
         crate::ui::small_window::open_sign_in(url, cx).map(SignInPlace::Window)
     });
     let state = model(cx);
     match place {
-        Some(place) => state.web_sign_in = Some(WebSignIn { generation, verifier, place }),
+        Some(place) => state.web_sign_in = Some(WebSignIn { generation, verifier, place, is_link }),
         None => {
             state.signing_in = false;
-            state.last_error = Some(t("browser.sync.account.provider_failed"));
+            state.web_sign_in_failed(is_link, t("browser.sync.account.provider_failed"));
         }
     }
     refresh(cx);
@@ -210,18 +258,12 @@ pub(crate) fn is_sign_in_tab(tab: &str, cx: &App) -> bool {
 }
 
 /// Closing the sign-in's tab ends the sign-in, as closing its small window does: checked each second while it runs.
-fn watch_sign_in_tab(
-    generation: u64,
-    handle: gpui::WindowHandle<crate::ui::window::BrowserWindow>,
-    tab: String,
-    cx: &mut App,
-) {
+fn watch_sign_in_tab(handle: gpui::WindowHandle<crate::ui::window::BrowserWindow>, tab: String, cx: &mut App) {
     cx.spawn(async move |cx| {
         loop {
             cx.background_executor().timer(Duration::from_secs(1)).await;
             let ended = cx.update(|cx| {
-                let pending = cx.try_global::<AccountModel>().and_then(|state| state.web_sign_in.as_ref());
-                if !pending.is_some_and(|pending| pending.generation == generation) {
+                if !is_sign_in_tab(&tab, cx) {
                     return true;
                 }
                 if crate::ui::window::windows::has_tab(handle, &tab, cx) {
@@ -251,6 +293,10 @@ fn web_sign_in_returned(url: String, cx: &mut App) {
     }
     let generation = pending.generation;
     match openarc_core::account::web_sign_in_code(&url) {
+        Ok(code) if pending.is_link => {
+            let verifier = pending.verifier;
+            change_methods(cx, move |server, session| server.link_provider(session, &code, &verifier));
+        }
         Ok(code) => {
             let verifier = pending.verifier;
             request(
@@ -272,16 +318,85 @@ fn web_sign_in_returned(url: String, cx: &mut App) {
         Err(error) => {
             let state = model(cx);
             state.signing_in = false;
-            state.last_error = match error {
-                openarc_core::account::CoreWebSignInCallbackError::Cancelled => None,
+            match error {
+                openarc_core::account::CoreWebSignInCallbackError::Cancelled if pending.is_link => {}
+                openarc_core::account::CoreWebSignInCallbackError::Cancelled => state.last_error = None,
                 openarc_core::account::CoreWebSignInCallbackError::Expired => {
-                    Some(t("browser.sync.account.sign_in_expired"))
+                    state.web_sign_in_failed(pending.is_link, t("browser.sync.account.sign_in_expired"))
                 }
-                _ => Some(t("browser.sync.account.provider_failed")),
-            };
+                _ => state.web_sign_in_failed(pending.is_link, t("browser.sync.account.provider_failed")),
+            }
         }
     }
     refresh(cx);
+}
+
+/// Loads the ways to sign in once per sign-in.
+fn load_methods(cx: &mut App) {
+    if model(cx).methods == Methods::Idle {
+        model(cx).methods = Methods::Loading;
+        fetch_methods(cx);
+    }
+}
+
+fn fetch_methods(cx: &mut App) {
+    let state = model(cx);
+    let Some(session) = state.session.clone() else { return };
+    let generation = state.generation;
+    request(
+        cx,
+        move |server| server.sign_in_methods(&session),
+        move |answer, cx| {
+            let state = model(cx);
+            // An answer from before a change would undo it.
+            if state.generation != generation || state.signing_in {
+                return;
+            }
+            match answer {
+                Ok(Some(methods)) => state.methods = Methods::Loaded(methods),
+                Ok(None) => state.methods = Methods::Unavailable,
+                Err(error) if state.methods == Methods::Loading => state.methods = Methods::Failed(message(&error)),
+                // A list already shown stays.
+                Err(_) => {}
+            }
+        },
+    );
+}
+
+/// Links or unlinks a provider and shows the list the server answers with.
+fn change_methods(
+    cx: &mut App,
+    change: impl FnOnce(&dyn AccountServer, &AuthSession) -> Result<SignInMethods, AccountError> + Send + 'static,
+) {
+    let state = model(cx);
+    let Some(session) = state.session.clone() else { return };
+    let generation = state.generation;
+    state.signing_in = true;
+    state.method_error = None;
+    refresh(cx);
+    request(
+        cx,
+        move |server| change(server.as_ref(), &session),
+        move |answer, cx| {
+            let state = model(cx);
+            if state.generation != generation {
+                return;
+            }
+            state.signing_in = false;
+            match (answer, &mut state.methods) {
+                (Ok(methods), Methods::Loaded(shown)) => {
+                    let offered = std::mem::take(&mut shown.offered);
+                    *shown = SignInMethods { offered, ..methods };
+                }
+                (Ok(_), methods) => *methods = Methods::Idle,
+                (Err(error), _) => {
+                    state.method_error = Some(message(&error));
+                    // Another device may have changed them.
+                    fetch_methods(cx);
+                }
+            }
+        },
+    );
 }
 
 /// The model, set up the first time: the saved session, if it is still this server's, and its binding, with sync
@@ -533,6 +648,9 @@ fn sign_out(cx: &mut App) {
     state.binding_state = None;
     state.last_error = None;
     state.shares = Shares::Idle;
+    state.methods = Methods::Idle;
+    state.method_error = None;
+    let page = state.web_sign_in.take();
     let mut failures = Vec::new();
     if let Some(binding) = &state.binding {
         binding.session_did_change(None);
@@ -545,6 +663,10 @@ fn sign_out(cx: &mut App) {
     }
     if !failures.is_empty() {
         state.last_error = Some(failures.join("\n"));
+    }
+    // A provider being added has no account to go to.
+    if let Some(page) = page {
+        page.place.close(cx);
     }
     refresh(cx);
 }
@@ -701,6 +823,15 @@ pub(super) fn render(
     let mut elements = Vec::new();
     if signed_in {
         elements.push(controls::card(signed_in_rows(colors, cx), colors).person_only().into_any_element());
+        load_methods(cx);
+        let methods = method_rows(colors, cx);
+        if !methods.is_empty() {
+            elements.push(
+                controls::section(t("browser.sync.account.method.methods"), methods, colors)
+                    .person_only()
+                    .into_any_element(),
+            );
+        }
         load_shares(cx);
         elements.push(
             controls::section(t("browser.settings.shared_links"), shared_link_rows(colors, cx), colors)
@@ -942,6 +1073,93 @@ fn error_note(error: String, colors: &Colors) -> AnyElement {
         )
         .child(controls::text(error, 12., FontWeight::NORMAL, colors.secondary))
         .into_any_element()
+}
+
+fn provider_name(provider: &str) -> &'static str {
+    match provider {
+        "apple" => "Apple",
+        "google" => "Google",
+        _ => "GitHub",
+    }
+}
+
+/// The ways to sign in: the email a code goes to, which always stays, and each provider with Connect or Disconnect.
+fn method_rows(colors: &Colors, cx: &mut Context<SettingsWindow>) -> Vec<AnyElement> {
+    let web = web_sign_in_available(cx);
+    let state = model(cx);
+    let busy = state.signing_in || state.deleting;
+    let mut rows = match state.methods.clone() {
+        // The section comes with its rows: a server from before linking has none.
+        Methods::Idle | Methods::Loading | Methods::Unavailable => Vec::new(),
+        Methods::Failed(error) => {
+            let retry = controls::button(
+                "browser.settings.sign-in-methods.retry",
+                t("browser.settings.shared_links.retry"),
+                true,
+                colors,
+                |window, cx| {
+                    model(cx).methods = Methods::Idle;
+                    load_methods(cx);
+                    window.refresh();
+                },
+            );
+            vec![controls::row(error_note(error, colors), retry).into_any_element()]
+        }
+        Methods::Loaded(methods) => {
+            let email = methods.email.clone().map(|email| {
+                let label = controls::title_detail(t("browser.sync.account.email_placeholder"), Some(email), colors);
+                controls::row(label, div()).into_any_element()
+            });
+            let providers = methods.providers().into_iter().map(|(provider, linked)| {
+                let name = provider_name(provider);
+                let (detail, title, enabled) = match linked {
+                    Some(linked) if !linked.can_unlink => {
+                        (Some(t("browser.sync.account.method.last_way")), "disconnect", false)
+                    }
+                    Some(linked) => (linked.email.clone(), "disconnect", !busy),
+                    None => (Some(t("browser.sync.account.method.not_connected")), "connect", !busy && web),
+                };
+                let is_linked = linked.is_some();
+                let button = controls::button(
+                    SharedString::from(format!("browser.settings.sign-in-methods.{provider}")),
+                    t(&format!("browser.sync.account.method.{title}")),
+                    enabled,
+                    colors,
+                    move |window, cx| {
+                        if is_linked {
+                            confirm_unlinking(provider, window, cx);
+                        } else {
+                            link_provider(provider, cx);
+                        }
+                        window.refresh();
+                    },
+                );
+                controls::row(controls::title_detail(name.to_owned(), detail, colors), button).into_any_element()
+            });
+            email.into_iter().chain(providers).collect()
+        }
+    };
+    if let Some(error) = model(cx).method_error.clone().filter(|_| !rows.is_empty()) {
+        rows.push(error_note(error, colors));
+    }
+    rows
+}
+
+/// Disconnect asks first.
+fn confirm_unlinking(provider: &'static str, window: &mut Window, cx: &mut App) {
+    let name = provider_name(provider);
+    confirm_account_action(
+        window,
+        cx,
+        &tf("browser.sync.account.method.disconnect_title", &[name]),
+        &tf("browser.sync.account.method.disconnect_detail", &[name]),
+        account_action_buttons(t("browser.sync.account.delete_cancel"), t("browser.sync.account.method.disconnect")),
+        move |cx| {
+            if !model(cx).signing_in {
+                change_methods(cx, move |server, session| server.unlink_provider(session, provider));
+            }
+        },
+    );
 }
 
 /// The account's shared links: a note while they load, when there are none, or when they did not come.
@@ -1217,6 +1435,8 @@ fn delete_account(clear: bool, cx: &mut App) {
                     state.session = None;
                     state.binding_state = None;
                     state.shares = Shares::Idle;
+                    state.methods = Methods::Idle;
+                    state.method_error = None;
                     state.last_error = forgotten.err().map(|error| message(&error));
                     crate::ui::dialogs::alert_then(
                         cx,

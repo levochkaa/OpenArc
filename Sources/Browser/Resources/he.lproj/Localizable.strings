@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "הקוד הזה שגוי או שפג תוקפו.";
 "browser.sync.account.sign_in_expired" = "פג תוקף הכניסה. נסה שוב.";
 "browser.sync.account.provider_failed" = "הכניסה לא הושלמה. נסה שוב.";
+"browser.sync.account.method.methods" = "דרכי כניסה";
+"browser.sync.account.method.connect" = "קישור";
+"browser.sync.account.method.disconnect" = "ביטול קישור";
+"browser.sync.account.method.not_connected" = "לא מקושר";
+"browser.sync.account.method.disconnect_title" = "לבטל את הקישור של %@?";
+"browser.sync.account.method.disconnect_detail" = "לא יהיה אפשר עוד להיכנס לחשבון הזה באמצעות %@. שום דבר אחר לא ישתנה.";
+"browser.sync.account.method.taken" = "הכניסה הזו כבר שייכת לחשבון OpenArc אחר.";
+"browser.sync.account.method.last_way" = "זו הדרך היחידה להיכנס. יש לקשר קודם דרך אחרת.";
 "browser.sync.account.delete" = "מחק חשבון…";
 "browser.sync.account.delete_detail" = "מסיר משרת הסנכרון את החשבון ואת המרחבים, הכרטיסיות והבוסטים המסונכרנים שלו.";
 "browser.sync.account.delete_title" = "למחוק את חשבון OpenArc שלך?";

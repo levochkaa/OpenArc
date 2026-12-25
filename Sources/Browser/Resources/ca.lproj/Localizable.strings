@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "Aquest codi és incorrecte o ha caducat.";
 "browser.sync.account.sign_in_expired" = "L'inici de sessió ha caducat. Torna-ho a provar.";
 "browser.sync.account.provider_failed" = "L'inici de sessió no s'ha completat. Torna-ho a provar.";
+"browser.sync.account.method.methods" = "Mètodes d’inici de sessió";
+"browser.sync.account.method.connect" = "Connecta";
+"browser.sync.account.method.disconnect" = "Desconnecta";
+"browser.sync.account.method.not_connected" = "No connectat";
+"browser.sync.account.method.disconnect_title" = "Vols desconnectar %@?";
+"browser.sync.account.method.disconnect_detail" = "%@ ja no servirà per iniciar la sessió en aquest compte. No canviarà res més.";
+"browser.sync.account.method.taken" = "Aquest inici de sessió ja pertany a un altre compte d’OpenArc.";
+"browser.sync.account.method.last_way" = "És l’única manera d’iniciar la sessió. Connecta’n primer una altra.";
 "browser.sync.account.delete" = "Suprimeix el compte…";
 "browser.sync.account.delete_detail" = "Elimina el compte i els seus espais, pestanyes i Boosts sincronitzats del servidor de sincronització.";
 "browser.sync.account.delete_title" = "Vols suprimir el teu compte d'OpenArc?";

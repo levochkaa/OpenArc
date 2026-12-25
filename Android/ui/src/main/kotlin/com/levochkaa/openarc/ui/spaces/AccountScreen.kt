@@ -102,6 +102,20 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
     private val resume = AccountButton(context, R.string.oa_resume_sync, AccountButton.Look.PROMINENT) { account.resumeSync() }
     private val retry = AccountButton(context, R.string.oa_retry_sync) { account.retrySync() }
 
+    private val methodsTitle = context.text(TextStyle.FOOTNOTE, context.getString(R.string.oa_browser_sync_account_method_methods)) {
+        it.secondaryLabel
+    }
+    private val emailMethod = SignInMethodRow(context, AccountProvider.EMAIL)
+    private val methodRows = listOf(AccountProvider.APPLE, AccountProvider.GOOGLE, AccountProvider.GITHUB)
+        .associateWith { SignInMethodRow(context, it) }
+    private val methodsCard = context.column {
+        themed { background = rounded(it.groupedRow, dp(12f)) }
+        addView(emailMethod, linear())
+        methodRows.values.forEach { addView(it, linear()) }
+    }
+
+    private val methodsGap = View(context)
+
     /** The way back in after the server refused this device: signed out, the screen lists the ways to sign in. */
     private val signInAgain = AccountButton(context, R.string.oa_sign_in, AccountButton.Look.PROMINENT) { account.signOut() }
     private val signOut = AccountButton(context, R.string.oa_sign_out) { account.signOut() }
@@ -120,6 +134,7 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         ViewCompat.setAccessibilityHeading(heading, true)
+        ViewCompat.setAccessibilityHeading(methodsTitle, true)
         val stack = context.column {
             padding(dp(20), dp(12))
             addView(logo, linear(height = dp(56)))
@@ -134,7 +149,15 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
                 topMargin = dp(10)
                 gravity = Gravity.CENTER_HORIZONTAL
             })
-            for (part in listOf(cancelSignIn, consent, enable, pause, resume, retry, signInAgain, signOut, delete)) add(part)
+            for (part in listOf(cancelSignIn, consent, enable, pause, resume, retry)) add(part)
+            addView(methodsTitle, linear().apply {
+                topMargin = dp(24)
+                marginStart = dp(16)
+                marginEnd = dp(16)
+            })
+            add(methodsCard, 6)
+            addView(methodsGap, linear(height = dp(14)))
+            for (part in listOf(signInAgain, signOut, delete)) add(part)
             if (hasServerField) {
                 add(server, 32)
                 add(saveServer)
@@ -149,6 +172,9 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> post { keepFieldInSight(this) } }
             whileAttached {
                 launch { account.state.collect(::render) }
+                launch {
+                    account.state.map { it.userId }.distinctUntilChanged().collect { if (it != null) account.loadSignInMethods() }
+                }
                 // Also after signing out here.
                 account.state.map { it.isConfigured && !it.isSignedIn && it.providers == null }.distinctUntilChanged()
                     .collect { if (it) account.loadProviders() }
@@ -237,12 +263,48 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
         enable.showFor(SyncState.NEEDS_CONFIRMATION)
         pause.showFor(SyncState.ON)
         resume.showFor(SyncState.PAUSED)
-        retry.show(state.isSignedIn && state.sync == SyncState.ON && state.error != null, canAct)
+        retry.show(state.isSignedIn && state.sync == SyncState.ON && state.error != null && state.isSyncError, canAct)
         signInAgain.showFor(SyncState.SIGN_IN_AGAIN)
         signOut.show(state.isSignedIn, canAct)
         delete.show(state.isSignedIn, canAct)
+        renderMethods(state)
         server.show(hasServerField && !state.isSignedIn, isFree)
         saveServer.show(hasServerField && !state.isSignedIn, isFree)
+    }
+
+    private fun renderMethods(state: AccountState) {
+        val methods = state.methods.takeIf { state.isSignedIn }
+        for (part in listOf(methodsTitle, methodsCard, methodsGap)) part.isVisible = methods != null
+        if (methods == null) return
+        emailMethod.isVisible = methods.email != null
+        emailMethod.show(methods.email)
+        val isFree = !state.isSigningIn && !state.isDeleting
+        for ((provider, row) in methodRows) {
+            val linked = methods.linked.find { it.provider == provider }
+            // One the account uses stays listed on a server that no longer offers it.
+            row.isVisible = linked != null || provider in methods.offered
+            if (linked == null) {
+                row.show(context.getString(R.string.oa_browser_sync_account_method_not_connected), R.string.oa_browser_sync_account_method_connect, isFree) {
+                    openPage { account.startLinking(provider) }
+                }
+            } else {
+                val detail = if (linked.canUnlink) linked.email else context.getString(R.string.oa_browser_sync_account_method_last_way)
+                row.show(detail, R.string.oa_browser_sync_account_method_disconnect, isFree && linked.canUnlink) { askToUnlink(provider, row.name) }
+            }
+        }
+    }
+
+    private fun askToUnlink(provider: AccountProvider, name: String) {
+        Alert(
+            context, context.getString(R.string.oa_browser_sync_account_method_disconnect_title, name),
+            context.getString(R.string.oa_browser_sync_account_method_disconnect_detail, name),
+            actions = listOf(
+                AlertAction(context.getString(R.string.oa_browser_sync_account_method_disconnect), AlertAction.Role.DESTRUCTIVE) {
+                    scope.launch { account.unlink(provider) }
+                },
+                AlertAction(context.getString(R.string.oa_cancel), AlertAction.Role.CANCEL),
+            ),
+        ).show()
     }
 
     private fun View.show(isShown: Boolean, isUsable: Boolean = true) {
@@ -270,8 +332,12 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
 
     private fun signIn(provider: AccountProvider) {
         context.window.hideKeyboard()
+        openPage { account.startWebSignIn(provider) }
+    }
+
+    private fun openPage(start: suspend () -> String?) {
         scope.launch {
-            val url = account.startWebSignIn(provider) ?: return@launch
+            val url = start() ?: return@launch
             if (!SignInBrowser.open(context, url)) shell.open(url)
         }
     }

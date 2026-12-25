@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "هذا الرمز خاطئ أو انتهت صلاحيته.";
 "browser.sync.account.sign_in_expired" = "انتهت صلاحية تسجيل الدخول. حاول مرة أخرى.";
 "browser.sync.account.provider_failed" = "لم يكتمل تسجيل الدخول. حاول مرة أخرى.";
+"browser.sync.account.method.methods" = "طرق تسجيل الدخول";
+"browser.sync.account.method.connect" = "ربط";
+"browser.sync.account.method.disconnect" = "إلغاء الربط";
+"browser.sync.account.method.not_connected" = "غير مرتبط";
+"browser.sync.account.method.disconnect_title" = "هل تريد إلغاء ربط %@؟";
+"browser.sync.account.method.disconnect_detail" = "لن يمكن تسجيل الدخول إلى هذا الحساب عبر %@ بعد الآن. لن يتغير أي شيء آخر.";
+"browser.sync.account.method.taken" = "طريقة تسجيل الدخول هذه مرتبطة بالفعل بحساب OpenArc آخر.";
+"browser.sync.account.method.last_way" = "هذه هي الطريقة الوحيدة لتسجيل الدخول. اربط طريقة أخرى أولاً.";
 "browser.sync.account.delete" = "حذف الحساب…";
 "browser.sync.account.delete_detail" = "يزيل الحساب ومساحاته وعلامات تبويبه وتعزيزاته المتزامنة من خادم المزامنة.";
 "browser.sync.account.delete_title" = "هل تريد حذف حساب OpenArc؟";

@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "Der Code ist falsch oder abgelaufen.";
 "browser.sync.account.sign_in_expired" = "Die Anmeldung ist abgelaufen. Versuchen Sie es erneut.";
 "browser.sync.account.provider_failed" = "Die Anmeldung wurde nicht abgeschlossen. Versuchen Sie es erneut.";
+"browser.sync.account.method.methods" = "Anmeldemethoden";
+"browser.sync.account.method.connect" = "Verbinden";
+"browser.sync.account.method.disconnect" = "Trennen";
+"browser.sync.account.method.not_connected" = "Nicht verbunden";
+"browser.sync.account.method.disconnect_title" = "%@ trennen?";
+"browser.sync.account.method.disconnect_detail" = "Mit %@ ist die Anmeldung bei diesem Konto dann nicht mehr möglich. Sonst ändert sich nichts.";
+"browser.sync.account.method.taken" = "Diese Anmeldung gehört bereits zu einem anderen OpenArc-Konto.";
+"browser.sync.account.method.last_way" = "Dies ist die einzige Anmeldemethode. Verbinden Sie zuerst eine andere.";
 "browser.sync.account.delete" = "Konto löschen…";
 "browser.sync.account.delete_detail" = "Entfernt das Konto und seine synchronisierten Spaces, Tabs und Boosts vom Synchronisierungsserver.";
 "browser.sync.account.delete_title" = "Ihr OpenArc-Konto löschen?";

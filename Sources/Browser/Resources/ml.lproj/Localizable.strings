@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "ആ കോഡ് തെറ്റാണ് അല്ലെങ്കിൽ അതിൻ്റെ കാലാവധി കഴിഞ്ഞു.";
 "browser.sync.account.sign_in_expired" = "സൈൻ-ഇൻ കാലഹരണപ്പെട്ടു. വീണ്ടും ശ്രമിക്കുക.";
 "browser.sync.account.provider_failed" = "സൈൻ-ഇൻ പൂർത്തിയായില്ല. വീണ്ടും ശ്രമിക്കുക.";
+"browser.sync.account.method.methods" = "സൈൻ-ഇൻ രീതികൾ";
+"browser.sync.account.method.connect" = "ബന്ധിപ്പിക്കുക";
+"browser.sync.account.method.disconnect" = "വിച്ഛേദിക്കുക";
+"browser.sync.account.method.not_connected" = "ബന്ധിപ്പിച്ചിട്ടില്ല";
+"browser.sync.account.method.disconnect_title" = "%@ വിച്ഛേദിക്കണോ?";
+"browser.sync.account.method.disconnect_detail" = "%@ ഉപയോഗിച്ച് ഇനി ഈ അക്കൗണ്ടിൽ സൈൻ ഇൻ ചെയ്യാനാകില്ല. മറ്റൊന്നും മാറില്ല.";
+"browser.sync.account.method.taken" = "ഈ സൈൻ-ഇൻ ഇതിനകം മറ്റൊരു OpenArc അക്കൗണ്ടിന്റേതാണ്.";
+"browser.sync.account.method.last_way" = "സൈൻ ഇൻ ചെയ്യാനുള്ള ഏക മാർഗമാണിത്. ആദ്യം മറ്റൊന്ന് ബന്ധിപ്പിക്കുക.";
 "browser.sync.account.delete" = "അക്കൗണ്ട് ഇല്ലാതാക്കുക…";
 "browser.sync.account.delete_detail" = "അക്കൗണ്ടും അതുമായി സമന്വയിപ്പിച്ച സ്‌പെയ്‌സുകളും ടാബുകളും ബൂസ്റ്റുകളും സമന്വയ സെർവറിൽ നിന്ന് നീക്കം ചെയ്യും.";
 "browser.sync.account.delete_title" = "നിങ്ങളുടെ OpenArc അക്കൗണ്ട് ഇല്ലാതാക്കണോ?";

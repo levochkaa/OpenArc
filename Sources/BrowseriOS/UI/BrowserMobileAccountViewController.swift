@@ -17,6 +17,9 @@ import UIKit
     func requestEmailCode(_ email: String, from window: UIWindow, attemptID: UUID) async
     func signIn(email: String, code: String, from window: UIWindow, attemptID: UUID) async
     func loadProviders() async
+    func loadSignInMethods() async
+    func link(_ provider: BrowserAccountProvider, from window: UIWindow, attemptID: UUID) async
+    func unlink(_ provider: BrowserAccountProvider) async
     func cancelEmailSignIn()
     func cancelSignIn(attemptID: UUID)
     func enableSync()
@@ -51,6 +54,73 @@ final class BrowserMobileAccountField: UITextField {
     override func textRect(forBounds bounds: CGRect) -> CGRect { bounds.insetBy(dx: 16, dy: 0) }
     override func editingRect(forBounds bounds: CGRect) -> CGRect { bounds.insetBy(dx: 16, dy: 0) }
     override func placeholderRect(forBounds bounds: CGRect) -> CGRect { bounds.insetBy(dx: 16, dy: 0) }
+}
+
+// MARK: - BrowserMobileSignInMethodRow
+
+/// One way to sign in: its mark, its name over the address it uses, and Connect or Disconnect.
+private final class BrowserMobileSignInMethodRow: UIView {
+    // MARK: Internal
+
+    let button = UIButton(type: .system)
+
+    // MARK: Private
+
+    private let detail = UILabel()
+
+    init(name: String, image: UIImage?, id: String) {
+        super.init(frame: .zero)
+        let icon = UIImageView(image: image)
+        icon.contentMode = .scaleAspectFit
+        icon.tintColor = .label
+        let title = UILabel()
+        title.text = name
+        title.font = .preferredFont(forTextStyle: .body)
+        detail.font = .preferredFont(forTextStyle: .footnote)
+        detail.textColor = .secondaryLabel
+        for label in [title, detail] {
+            label.adjustsFontForContentSizeCategory = true
+            label.numberOfLines = 0
+        }
+        detail.accessibilityIdentifier = "account.method.\(id).detail"
+        let text = UIStackView(arrangedSubviews: [title, detail])
+        text.axis = .vertical
+        text.spacing = 2
+        var configuration = UIButton.Configuration.plain()
+        configuration.contentInsets = .init(top: 8, leading: 8, bottom: 8, trailing: 0)
+        configuration.titleLineBreakMode = .byTruncatingTail
+        button.configuration = configuration
+        button.accessibilityIdentifier = "account.method.\(id)"
+        button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        button.setContentHuggingPriority(.required, for: .horizontal)
+        let row = UIStackView(arrangedSubviews: [icon, text, button])
+        row.alignment = .center
+        row.spacing = 14
+        row.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(row)
+        NSLayoutConstraint.activate([
+            icon.widthAnchor.constraint(equalToConstant: 22),
+            icon.heightAnchor.constraint(equalToConstant: 22),
+            button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            heightAnchor.constraint(greaterThanOrEqualToConstant: 60),
+            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
+            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            row.topAnchor.constraint(equalTo: topAnchor, constant: 8),
+            row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
+        ])
+    }
+
+    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func show(detail text: String?, action: String?, name: String, isEnabled: Bool) {
+        detail.text = text
+        detail.isHidden = text == nil
+        button.isHidden = action == nil
+        button.isEnabled = isEnabled
+        guard let action else { return }
+        button.configuration?.title = action
+        button.accessibilityLabel = "\(action), \(name)"
+    }
 }
 
 private extension UIFont {
@@ -127,6 +197,19 @@ private extension UIFont {
     /// brings a new account.
     private weak var providersAccount: BrowserAccountStore?
     private var isShowingCodeEntry = false
+    private let methodsTitle = UILabel()
+    private let methodsHeader = UIView()
+    private let methodsCard = UIStackView()
+    private let emailMethod = BrowserMobileSignInMethodRow(
+        name: BrowserStrings.syncAccountEmail, image: UIImage(systemName: "envelope.fill"), id: "email",
+    )
+    private let methodRows: [(provider: BrowserAccountProvider, name: String, row: BrowserMobileSignInMethodRow)] = [
+        (.apple, "Apple", UIImage(systemName: "apple.logo")),
+        (.google, "Google", UIImage(named: "GoogleLogo")?.withRenderingMode(.alwaysOriginal)),
+        (.github, "GitHub", UIImage(named: "GitHubLogo")?.withRenderingMode(.alwaysTemplate)),
+    ].map { ($0, $1, BrowserMobileSignInMethodRow(name: $1, image: $2, id: $0.rawValue)) }
+    /// The session whose sign-in methods this screen asked for.
+    private var methodsSession: String?
 
     init(session: any BrowserMobileAccountSessionPresenting) {
         self.session = session
@@ -148,6 +231,9 @@ private extension UIFont {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        // Another device may have changed them since.
+        methodsSession = nil
+        renderSignInMethods(session.account)
         // Pushed inside Settings, the back button closes it; shown on its own, Done does.
         let isPushed = navigationController.map { $0.viewControllers.first !== self } ?? false
         navigationItem.rightBarButtonItem = isPushed
@@ -273,9 +359,11 @@ private extension UIFont {
             self?.confirmAccountDeletion()
         }
         deleteAccountButton.configuration?.baseForegroundColor = .systemRed
-        for button in [
-            enableButton, pauseButton, resumeButton, retryButton, signInAgainButton, signOutButton, cancelButton,
-        ] {
+        for button in [enableButton, pauseButton, resumeButton, retryButton, cancelButton] {
+            stack.addArrangedSubview(button)
+        }
+        makeSignInMethods(in: stack)
+        for button in [signInAgainButton, signOutButton] {
             stack.addArrangedSubview(button)
         }
         stack.addArrangedSubview(deleteAccountButton)
@@ -328,6 +416,96 @@ private extension UIFont {
         stack.addArrangedSubview(serverButton)
     }
     #endif
+
+    /// The ways to sign in to the account, under their own title.
+    private func makeSignInMethods(in stack: UIStackView) {
+        methodsTitle.text = BrowserStrings.syncAccountMethods
+        methodsTitle.font = .preferredFont(forTextStyle: .footnote)
+        methodsTitle.adjustsFontForContentSizeCategory = true
+        methodsTitle.numberOfLines = 0
+        methodsTitle.textColor = .secondaryLabel
+        methodsTitle.accessibilityTraits = .header
+        methodsTitle.translatesAutoresizingMaskIntoConstraints = false
+        methodsHeader.addSubview(methodsTitle)
+        NSLayoutConstraint.activate([
+            methodsTitle.leadingAnchor.constraint(equalTo: methodsHeader.leadingAnchor, constant: 16),
+            methodsTitle.trailingAnchor.constraint(equalTo: methodsHeader.trailingAnchor, constant: -16),
+            methodsTitle.topAnchor.constraint(equalTo: methodsHeader.topAnchor, constant: 14),
+            methodsTitle.bottomAnchor.constraint(equalTo: methodsHeader.bottomAnchor),
+        ])
+        stack.addArrangedSubview(methodsHeader)
+        stack.setCustomSpacing(6, after: methodsHeader)
+        methodsCard.axis = .vertical
+        methodsCard.backgroundColor = .secondarySystemGroupedBackground
+        methodsCard.layer.cornerRadius = 12
+        methodsCard.layer.cornerCurve = .continuous
+        methodsCard.addArrangedSubview(emailMethod)
+        for (provider, name, row) in methodRows {
+            row.button.addAction(
+                UIAction { [weak self] _ in self?.changeMethod(provider, name: name) },
+                for: .touchUpInside,
+            )
+            methodsCard.addArrangedSubview(row)
+        }
+        stack.addArrangedSubview(methodsCard)
+        stack.setCustomSpacing(24, after: methodsCard)
+    }
+
+    private func renderSignInMethods(_ account: BrowserAccountStore) {
+        if account.session?.deviceID != methodsSession, !account.isSigningIn {
+            methodsSession = account.session?.deviceID
+            if methodsSession != nil {
+                Task { [session] in await session.loadSignInMethods() }
+            }
+        }
+        let methods = account.isAuthenticated ? account.signInMethods : nil
+        methodsHeader.isHidden = methods == nil
+        methodsCard.isHidden = methods == nil
+        guard let methods else { return }
+        emailMethod.isHidden = methods.email == nil
+        emailMethod.show(detail: methods.email, action: nil, name: BrowserStrings.syncAccountEmail, isEnabled: true)
+        let isFree = !account.isSigningIn && !account.isDeletingAccount && deleteTask == nil
+        for (provider, name, row) in methodRows {
+            let linked = methods.linked(provider)
+            // One the account uses stays listed on a server that no longer offers it.
+            row.isHidden = linked == nil && account.providers?.contains(provider) != true
+            if let linked {
+                row.show(
+                    detail: linked.canUnlink ? linked.email : BrowserStrings.syncAccountMethodLastWay,
+                    action: BrowserStrings.syncAccountMethodDisconnect, name: name,
+                    isEnabled: isFree && linked.canUnlink,
+                )
+            } else {
+                row.show(
+                    detail: BrowserStrings.syncAccountMethodNotConnected,
+                    action: BrowserStrings.syncAccountMethodConnect, name: name, isEnabled: isFree,
+                )
+            }
+        }
+    }
+
+    private func changeMethod(_ provider: BrowserAccountProvider, name: String) {
+        guard session.account.signInMethods?.linked(provider) != nil else {
+            beginOwnedSignIn { session, window, attempt in
+                await session.link(provider, from: window, attemptID: attempt)
+            }
+            return
+        }
+        guard presentedViewController == nil else { return }
+        let alert = UIAlertController(
+            title: BrowserStrings.syncAccountMethodDisconnectTitle(name),
+            message: BrowserStrings.syncAccountMethodDisconnectDetail(name),
+            preferredStyle: .alert,
+        )
+        alert.addAction(UIAlertAction(
+            title: BrowserStrings.syncAccountMethodDisconnect, style: .destructive,
+        ) { [session] _ in
+            Task { await session.unlink(provider) }
+        })
+        alert.addAction(UIAlertAction(title: Self.localized("Cancel"), style: .cancel))
+        alert.view.accessibilityIdentifier = "account.disconnectConfirmation"
+        present(alert, animated: true)
+    }
 
     /// The server's other sign-in methods: a button per web provider, then a
     /// code sent by email.
@@ -489,6 +667,7 @@ private extension UIFont {
         signInButton.isHidden = account.isAuthenticated
         signInButton.isEnabled = account.isConfigured && !account.isSigningIn
         renderOtherSignInMethods(account)
+        renderSignInMethods(account)
         enableButton.isHidden = !account.isAuthenticated || account.bindingState != .needsConsent
         consentLabel.isHidden = enableButton.isHidden
         let error = localError ?? account.lastError ?? session.lastSyncError

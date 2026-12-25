@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "ఆ కోడ్ తప్పు లేదా దాని గడువు ముగిసింది.";
 "browser.sync.account.sign_in_expired" = "సైన్-ఇన్ గడువు ముగిసింది. మళ్లీ ప్రయత్నించండి.";
 "browser.sync.account.provider_failed" = "సైన్-ఇన్ పూర్తి కాలేదు. మళ్లీ ప్రయత్నించండి.";
+"browser.sync.account.method.methods" = "సైన్-ఇన్ పద్ధతులు";
+"browser.sync.account.method.connect" = "కనెక్ట్ చేయండి";
+"browser.sync.account.method.disconnect" = "డిస్‌కనెక్ట్ చేయండి";
+"browser.sync.account.method.not_connected" = "కనెక్ట్ కాలేదు";
+"browser.sync.account.method.disconnect_title" = "%@ను డిస్‌కనెక్ట్ చేయాలా?";
+"browser.sync.account.method.disconnect_detail" = "%@తో ఇకపై ఈ ఖాతాలోకి సైన్ ఇన్ చేయలేరు. ఇంకేమీ మారదు.";
+"browser.sync.account.method.taken" = "ఈ సైన్-ఇన్ ఇప్పటికే మరో OpenArc ఖాతాకు చెందినది.";
+"browser.sync.account.method.last_way" = "సైన్ ఇన్ చేయడానికి ఇది ఒక్కటే మార్గం. ముందు మరొకదాన్ని కనెక్ట్ చేయండి.";
 "browser.sync.account.delete" = "ఖాతాను తొలగించండి…";
 "browser.sync.account.delete_detail" = "సమకాలీకరణ సర్వర్ నుండి ఖాతాను మరియు దానితో సమకాలీకరించిన స్పేస్‌లు, ట్యాబ్‌లు మరియు బూస్ట్‌లను తీసివేస్తుంది.";
 "browser.sync.account.delete_title" = "మీ OpenArc ఖాతాను తొలగించాలా?";

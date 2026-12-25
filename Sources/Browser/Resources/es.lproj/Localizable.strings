@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "Ese código es incorrecto o ha caducado.";
 "browser.sync.account.sign_in_expired" = "El inicio de sesión caducó. Inténtalo de nuevo.";
 "browser.sync.account.provider_failed" = "El inicio de sesión no se completó. Inténtalo de nuevo.";
+"browser.sync.account.method.methods" = "Métodos de inicio de sesión";
+"browser.sync.account.method.connect" = "Conectar";
+"browser.sync.account.method.disconnect" = "Desconectar";
+"browser.sync.account.method.not_connected" = "Sin conectar";
+"browser.sync.account.method.disconnect_title" = "¿Desconectar %@?";
+"browser.sync.account.method.disconnect_detail" = "%@ dejará de servir para iniciar sesión en esta cuenta. Nada más cambia.";
+"browser.sync.account.method.taken" = "Este inicio de sesión ya pertenece a otra cuenta de OpenArc.";
+"browser.sync.account.method.last_way" = "Es la única forma de iniciar sesión. Conecta otra primero.";
 "browser.sync.account.delete" = "Eliminar cuenta…";
 "browser.sync.account.delete_detail" = "Elimina del servidor de sincronización la cuenta y sus espacios, pestañas y Boosts sincronizados.";
 "browser.sync.account.delete_title" = "¿Eliminar tu cuenta de OpenArc?";

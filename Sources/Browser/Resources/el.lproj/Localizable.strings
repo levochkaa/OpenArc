@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "Αυτός ο κωδικός είναι λάθος ή έχει λήξει.";
 "browser.sync.account.sign_in_expired" = "Η σύνδεση έληξε. Δοκιμάστε ξανά.";
 "browser.sync.account.provider_failed" = "Η σύνδεση δεν ολοκληρώθηκε. Δοκιμάστε ξανά.";
+"browser.sync.account.method.methods" = "Τρόποι σύνδεσης";
+"browser.sync.account.method.connect" = "Σύζευξη";
+"browser.sync.account.method.disconnect" = "Κατάργηση σύζευξης";
+"browser.sync.account.method.not_connected" = "Χωρίς σύζευξη";
+"browser.sync.account.method.disconnect_title" = "Κατάργηση σύζευξης με %@;";
+"browser.sync.account.method.disconnect_detail" = "Η σύνδεση σε αυτόν τον λογαριασμό μέσω %@ δεν θα είναι πλέον δυνατή. Τίποτα άλλο δεν αλλάζει.";
+"browser.sync.account.method.taken" = "Αυτή η σύνδεση ανήκει ήδη σε άλλον λογαριασμό OpenArc.";
+"browser.sync.account.method.last_way" = "Αυτός είναι ο μόνος τρόπος σύνδεσης. Προσθέστε πρώτα έναν άλλον.";
 "browser.sync.account.delete" = "Διαγραφή λογαριασμού…";
 "browser.sync.account.delete_detail" = "Καταργεί από τον διακομιστή συγχρονισμού τον λογαριασμό και τους συγχρονισμένους χώρους, τις καρτέλες και τα Boost του.";
 "browser.sync.account.delete_title" = "Διαγραφή του λογαριασμού σας στο OpenArc;";

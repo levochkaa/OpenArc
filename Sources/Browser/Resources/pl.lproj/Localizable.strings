@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "Ten kod jest błędny lub wygasł.";
 "browser.sync.account.sign_in_expired" = "Logowanie wygasło. Spróbuj ponownie.";
 "browser.sync.account.provider_failed" = "Logowanie nie zostało ukończone. Spróbuj ponownie.";
+"browser.sync.account.method.methods" = "Metody logowania";
+"browser.sync.account.method.connect" = "Połącz";
+"browser.sync.account.method.disconnect" = "Odłącz";
+"browser.sync.account.method.not_connected" = "Niepołączone";
+"browser.sync.account.method.disconnect_title" = "Odłączyć %@?";
+"browser.sync.account.method.disconnect_detail" = "%@ nie będzie już służyć do logowania na to konto. Nic więcej się nie zmieni.";
+"browser.sync.account.method.taken" = "To logowanie należy już do innego konta OpenArc.";
+"browser.sync.account.method.last_way" = "To jedyny sposób logowania. Najpierw połącz inny.";
 "browser.sync.account.delete" = "Usuń konto…";
 "browser.sync.account.delete_detail" = "Usuwa z serwera synchronizacji konto wraz z zsynchronizowanymi przestrzeniami, kartami i Boostami.";
 "browser.sync.account.delete_title" = "Usunąć konto OpenArc?";

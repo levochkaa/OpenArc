@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "तो कोड चुकीचा आहे किंवा त्याची मुदत संपली आहे.";
 "browser.sync.account.sign_in_expired" = "साइन-इनची मुदत संपली. पुन्हा प्रयत्न करा.";
 "browser.sync.account.provider_failed" = "साइन-इन पूर्ण झाले नाही. पुन्हा प्रयत्न करा.";
+"browser.sync.account.method.methods" = "साइन-इन पद्धती";
+"browser.sync.account.method.connect" = "कनेक्ट करा";
+"browser.sync.account.method.disconnect" = "डिस्कनेक्ट करा";
+"browser.sync.account.method.not_connected" = "कनेक्ट केलेले नाही";
+"browser.sync.account.method.disconnect_title" = "%@ डिस्कनेक्ट करायचे?";
+"browser.sync.account.method.disconnect_detail" = "%@ वापरून आता या खात्यात साइन इन करता येणार नाही. इतर काहीही बदलणार नाही.";
+"browser.sync.account.method.taken" = "हे साइन-इन आधीच दुसऱ्या OpenArc खात्याचे आहे.";
+"browser.sync.account.method.last_way" = "साइन इन करण्याचा हा एकमेव मार्ग आहे. आधी दुसरा कनेक्ट करा.";
 "browser.sync.account.delete" = "खाते हटवा…";
 "browser.sync.account.delete_detail" = "सिंक सर्व्हरवरून खाते आणि त्याच्या सिंक केलेल्या स्पेस, टॅब आणि बूस्ट काढून टाकते.";
 "browser.sync.account.delete_title" = "तुमचे OpenArc खाते हटवायचे?";

@@ -8,6 +8,8 @@ import androidx.core.content.edit
 import com.levochkaa.openarc.data.Account
 import com.levochkaa.openarc.data.AccountProvider
 import com.levochkaa.openarc.data.AccountState
+import com.levochkaa.openarc.data.LinkedProvider
+import com.levochkaa.openarc.data.SignInMethods
 import com.levochkaa.openarc.data.SyncState
 import com.levochkaa.openarc.data.ai.SecretStore
 import com.levochkaa.openarc.data.search.SiteSearches
@@ -40,6 +42,7 @@ import uniffi.openarc_core.CoreWebSignInCallbackException
 import uniffi.openarc_core.coreAccountRandomVerifier
 import uniffi.openarc_core.coreAccountSignInCode
 import uniffi.openarc_core.coreAccountSignInEmail
+import uniffi.openarc_core.coreAccountWebLinkUrl
 import uniffi.openarc_core.coreAccountWebSignInCode
 import uniffi.openarc_core.coreAccountWebSignInUrl
 import uniffi.openarc_core.coreSyncOwnerBaseUrl
@@ -189,8 +192,7 @@ class AccountStore(
         try {
             val names = client.providers()
             if (server?.client !== client) return
-            val providers = names.mapNotNull { name -> AccountProvider.entries.find { it.serverName == name } }
-            mutableState.update { it.copy(providers = providers) }
+            mutableState.update { it.copy(providers = names.mapNotNull(::provider)) }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
@@ -198,24 +200,32 @@ class AccountStore(
         }
     }
 
-    override suspend fun startWebSignIn(provider: AccountProvider): String? {
+    override suspend fun startWebSignIn(provider: AccountProvider): String? = startPage(provider, isLink = false)
+
+    override suspend fun startLinking(provider: AccountProvider): String? = startPage(provider, isLink = true)
+
+    private suspend fun startPage(provider: AccountProvider, isLink: Boolean): String? {
         started.await()
         val client = server?.client
         if (client == null) {
             fail(AccountException(AccountError.NOT_CONFIGURED))
             return null
         }
-        if (session != null || state.value.isSigningIn || state.value.isDeleting) return null
+        val user = session?.userId
+        if ((user != null) != isLink || state.value.isSigningIn || state.value.isDeleting) return null
         val verifier = coreAccountRandomVerifier()
-        val url = coreAccountWebSignInUrl(client.baseUrl, provider.serverName, verifier)
-            ?.takeIf { provider != AccountProvider.EMAIL }
+        val url = when {
+            provider == AccountProvider.EMAIL -> null
+            isLink -> coreAccountWebLinkUrl(client.baseUrl, provider.serverName, verifier)
+            else -> coreAccountWebSignInUrl(client.baseUrl, provider.serverName, verifier)
+        }
         if (url == null) {
             fail(AccountException(AccountError.METHOD_UNAVAILABLE))
             return null
         }
         mutableState.update { it.copy(error = null) }
         // Kept on disk: the system may close the app while the browser is in front.
-        val pending = WebSignIn(verifier, client.baseUrl, System.currentTimeMillis())
+        val pending = WebSignIn(verifier, client.baseUrl, System.currentTimeMillis(), user)
         try {
             withContext(Dispatchers.IO) { secrets.write(WEB_SIGN_IN, Json.encodeToString(pending)) }
         } catch (cancellation: CancellationException) {
@@ -233,28 +243,40 @@ class AccountStore(
         val pending = pendingWebSignIn() ?: return false
         // Any page can send an answer: a wrong one must neither use up the sign-in nor get in the way of the right one.
         mutableState.first { !it.isSigningIn }
-        if (session == null) exchange(callback, pending)
-        val isOver = session != null || System.currentTimeMillis() - pending.startedAt > WEB_SIGN_IN_MILLIS
+        val isDone = when (pending.linkUser) {
+            null -> {
+                if (session == null) exchange(callback, pending)
+                session != null
+            }
+            session?.userId -> link(callback, pending)
+            // Signed out, or in to another account, meanwhile.
+            else -> true
+        }
+        val isOver = isDone || System.currentTimeMillis() - pending.startedAt > WEB_SIGN_IN_MILLIS
         if (isOver) withContext(Dispatchers.IO) { secrets.write(WEB_SIGN_IN, null) }
         return true
     }
 
     private suspend fun exchange(callback: String, pending: WebSignIn) {
         signIn(AccountError.SIGN_IN_EXPIRED) { client ->
-            val age = System.currentTimeMillis() - pending.startedAt
-            if (pending.server != client.baseUrl || age > WEB_SIGN_IN_MILLIS) {
-                throw AccountException(AccountError.SIGN_IN_EXPIRED)
-            }
-            val code = try {
-                coreAccountWebSignInCode(callback)
-            } catch (_: CoreWebSignInCallbackException.Cancelled) {
-                return@signIn null
-            } catch (_: CoreWebSignInCallbackException.Expired) {
-                throw AccountException(AccountError.SIGN_IN_EXPIRED)
-            } catch (_: CoreWebSignInCallbackException.ProviderFailed) {
-                throw AccountException(AccountError.PROVIDER_FAILED)
-            }
-            client.exchangeWebSignIn(code, pending.verifier)
+            code(callback, pending, client)?.let { client.exchangeWebSignIn(it, pending.verifier) }
+        }
+    }
+
+    /** Null when the person refused on the provider's page. */
+    private fun code(callback: String, pending: WebSignIn, client: ServerClient): String? {
+        val age = System.currentTimeMillis() - pending.startedAt
+        if (pending.server != client.baseUrl || age > WEB_SIGN_IN_MILLIS) {
+            throw AccountException(AccountError.SIGN_IN_EXPIRED)
+        }
+        return try {
+            coreAccountWebSignInCode(callback)
+        } catch (_: CoreWebSignInCallbackException.Cancelled) {
+            null
+        } catch (_: CoreWebSignInCallbackException.Expired) {
+            throw AccountException(AccountError.SIGN_IN_EXPIRED)
+        } catch (_: CoreWebSignInCallbackException.ProviderFailed) {
+            throw AccountException(AccountError.PROVIDER_FAILED)
         }
     }
 
@@ -341,6 +363,87 @@ class AccountStore(
         forgetEmail()
     }
 
+    // The ways to sign in
+
+    override suspend fun loadSignInMethods() {
+        started.await()
+        val client = server?.client ?: return
+        val session = session ?: return
+        val id = attempt
+        try {
+            val identities = client.signInMethods(session)
+            val offered = if (identities == null) emptyList() else client.providers().mapNotNull(::provider)
+            // An answer from before a change, or for another account, would undo it.
+            if (id != attempt || this.session?.userId != session.userId) return
+            mutableState.update { it.copy(methods = identities?.methods(offered)) }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            // Signing in and syncing do not need them.
+        }
+    }
+
+    /** Whether the provider was added. */
+    private suspend fun link(callback: String, pending: WebSignIn): Boolean =
+        changeMethods(AccountError.METHOD_TAKEN) { client, session ->
+            code(callback, pending, client)?.let { client.linkWebSignIn(session, it, pending.verifier) }
+        }
+
+    override suspend fun unlink(provider: AccountProvider) {
+        changeMethods(AccountError.LAST_METHOD) { client, session -> client.unlink(session, provider.serverName) }
+    }
+
+    /** [conflict] is what 409 means for the request. */
+    private suspend fun changeMethods(
+        conflict: AccountError,
+        request: suspend (ServerClient, AuthSession) -> ServerClient.Identities?,
+    ): Boolean {
+        started.await()
+        val session = session ?: return false
+        val client = server?.client ?: return false
+        if (state.value.isSigningIn || state.value.isDeleting) return false
+        val id = ++attempt
+        mutableState.update { it.copy(isSigningIn = true, error = null) }
+        var isStale = false
+        try {
+            val identities = request(client, session) ?: return false
+            if (id != attempt) return true
+            val offered = state.value.methods?.offered
+            mutableState.update { it.copy(methods = identities.methods(offered.orEmpty())) }
+            // The answer came to a process that has not asked for the server's list.
+            isStale = offered == null
+            return true
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            if (id != attempt) return false
+            // Another device may have changed them.
+            isStale = error is ServerRefusal
+            fail(
+                when ((error as? ServerRefusal)?.status) {
+                    null -> error
+                    409 -> AccountException(conflict)
+                    410 -> AccountException(AccountError.SIGN_IN_EXPIRED)
+                    else -> error.asSignInError(AccountError.SIGN_IN_AGAIN)
+                },
+            )
+            return false
+        } finally {
+            if (id == attempt) {
+                mutableState.update { it.copy(isSigningIn = false) }
+                if (isStale) scope.launch { loadSignInMethods() }
+            }
+        }
+    }
+
+    private fun ServerClient.Identities.methods(offered: List<AccountProvider>) = SignInMethods(
+        email,
+        identities.mapNotNull { identity ->
+            provider(identity.provider)?.let { LinkedProvider(it, identity.email, identity.canUnlink) }
+        },
+        offered,
+    )
+
     // Sync
 
     /** An account syncs from the moment it is here. One the person paused stays paused; what fails can be turned on by hand. */
@@ -403,7 +506,7 @@ class AccountStore(
             it.copy(
                 lastSync = System.currentTimeMillis(),
                 sync = syncState(),
-                error = if (hasRecovered) null else it.error,
+                error = if (hasRecovered && it.isSyncError) null else it.error,
             )
         }
     }
@@ -419,7 +522,7 @@ class AccountStore(
             else -> error
         }
         fail(shown, AccountError.UNREACHABLE)
-        mutableState.update { it.copy(sync = syncState()) }
+        mutableState.update { it.copy(sync = syncState(), isSyncError = true) }
     }
 
     // Leaving
@@ -500,6 +603,7 @@ class AccountStore(
         mutableState.update {
             it.copy(
                 email = session?.email,
+                methods = it.methods.takeIf { _ -> session != null && session.userId == it.userId },
                 userId = session?.userId,
                 sync = syncState(),
                 lastSync = if (session == null) null else it.lastSync,
@@ -521,12 +625,21 @@ class AccountStore(
     }
 
     private fun fail(error: Throwable, otherwise: AccountError = AccountError.PROVIDER_FAILED) {
-        mutableState.update { it.copy(error = context.describe(error, otherwise)) }
+        mutableState.update { it.copy(error = context.describe(error, otherwise), isSyncError = false) }
     }
 
     /** PKCE: only the app that keeps the verifier can exchange the code the browser brings back. */
     @Serializable
-    private class WebSignIn(val verifier: String, val server: String, val startedAt: Long)
+    private class WebSignIn(
+        val verifier: String,
+        val server: String,
+        val startedAt: Long,
+        /** Whose account the provider is added to; null to sign in. */
+        val linkUser: String? = null,
+    )
+
+    private fun provider(serverName: String): AccountProvider? =
+        AccountProvider.entries.find { it.serverName == serverName }
 
     private val AccountProvider.serverName: String get() = name.lowercase()
 

@@ -1026,6 +1026,41 @@ enum BrowserStrings {
         comment: "Error when a sign-in provider failed.",
     ) }
 
+    static var syncAccountMethods: String { BrowserAppLanguage.localized(
+        "browser.sync.account.method.methods",
+        comment: "Title of the list of ways to sign in to the account.",
+    ) }
+
+    static var syncAccountMethodConnect: String { BrowserAppLanguage.localized(
+        "browser.sync.account.method.connect",
+        comment: "Button that adds Apple, Google or GitHub as a way to sign in.",
+    ) }
+
+    static var syncAccountMethodDisconnect: String { BrowserAppLanguage.localized(
+        "browser.sync.account.method.disconnect",
+        comment: "Button that removes a way to sign in.",
+    ) }
+
+    static var syncAccountMethodNotConnected: String { BrowserAppLanguage.localized(
+        "browser.sync.account.method.not_connected",
+        comment: "Under a provider that does not sign in to the account yet.",
+    ) }
+
+    static var syncAccountMethodTaken: String { BrowserAppLanguage.localized(
+        "browser.sync.account.method.taken",
+        comment: "Error when the provider signs in to another account.",
+    ) }
+
+    static var syncAccountMethodLastWay: String { BrowserAppLanguage.localized(
+        "browser.sync.account.method.last_way",
+        comment: "Why the only way to sign in cannot be removed.",
+    ) }
+
+    static var syncAccountEmail: String { BrowserAppLanguage.localized(
+        "browser.sync.account.email_placeholder",
+        comment: "The email way to sign in.",
+    ) }
+
     static var syncAccountDeleteCancel: String { BrowserAppLanguage.localized(
         "browser.sync.account.delete_cancel",
         comment: "Button that keeps the account.",
@@ -1362,6 +1397,20 @@ enum BrowserStrings {
         "browser.boost.cancel",
         comment: "Rename and delete dialog button.",
     ) }
+
+    static func syncAccountMethodDisconnectTitle(_ provider: String) -> String {
+        String(format: BrowserAppLanguage.localized(
+            "browser.sync.account.method.disconnect_title",
+            comment: "Question before a way to sign in is removed; the provider's name.",
+        ), provider)
+    }
+
+    static func syncAccountMethodDisconnectDetail(_ provider: String) -> String {
+        String(format: BrowserAppLanguage.localized(
+            "browser.sync.account.method.disconnect_detail",
+            comment: "What removing a way to sign in does; the provider's name.",
+        ), provider)
+    }
 
     static func passkeyKeepHereTitle(_ site: String) -> String {
         String(format: BrowserAppLanguage.localized(

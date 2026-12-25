@@ -123,6 +123,56 @@ import Testing
         #expect(f.store.emailSignIn == nil && f.store.lastError == nil)
     }
 
+    @Test func linkingOpensTheProvidersPageWithTheSessionKeptAndUnlinkingShowsTheServersList() async throws {
+        let f = SignInFixture()
+        f.client.providers = [.apple, .google, .github, .email]
+        await f.store.loadSignInMethods()
+        #expect(f.store.signInMethods == nil, "nothing to list while signed out")
+        await f.store.signIn(with: .google)
+        f.web.callback = signInTestURL("openarc-auth://callback?code=in")
+        await f.store.signIn(with: .google)
+        let account = f.store.session
+        f.client.methods = .init(email: "me@example.test", linked: [])
+        await f.store.loadSignInMethods()
+        #expect(f.store.signInMethods?.email == "me@example.test")
+        #expect(f.store.providers == [.apple, .google, .github, .email])
+
+        f.web.callback = signInTestURL("openarc-auth://callback?code=more")
+        await f.store.link(.github)
+        let opened = try #require(f.web.opened.last)
+        #expect(opened.url.path == "/v1/auth/web/github/start")
+        let query = try #require(URLComponents(url: opened.url, resolvingAgainstBaseURL: false)?.queryItems)
+        #expect(query.contains(.init(name: "link", value: "1")))
+        let link = try #require(f.client.links.last)
+        #expect(link.code == "more" && link.session == account)
+        #expect(query.contains(.init(
+            name: "code_challenge", value: BrowserSignInChallenge(verifier: link.verifier).challenge,
+        )))
+        #expect(f.store.signInMethods?.linked(.github)?.canUnlink == true)
+        #expect(f.store.session == account && f.client.exchanges.count == 1)
+        #expect(!f.store.isSigningIn && f.store.lastError == nil)
+
+        await f.store.unlink(.github)
+        #expect(f.store.signInMethods?.linked == [])
+        f.store.signOut()
+        #expect(f.store.signInMethods == nil)
+    }
+
+    @Test func aRefusedLinkSaysWhyAndKeepsTheListAndClosingThePageSaysNothing() async {
+        let f = SignInFixture()
+        f.web.callback = signInTestURL("openarc-auth://callback?code=in")
+        await f.store.signIn(with: .google)
+        f.client.methods = .init(email: "me@example.test", linked: [])
+        await f.store.loadSignInMethods()
+        f.client.linkError = .methodTaken
+        await f.store.link(.google)
+        #expect(f.store.lastError == BrowserStrings.syncAccountMethodTaken)
+        #expect(f.store.signInMethods == f.client.methods && f.store.isAuthenticated)
+        f.web.callback = nil
+        await f.store.link(.google)
+        #expect(f.store.lastError == nil && !f.store.isSigningIn)
+    }
+
     @Test func malformedEmailsAndCodesNeverReachTheServer() async {
         let f = SignInFixture()
         await f.store.requestEmailCode(email: "not an email")
@@ -169,6 +219,39 @@ import Testing
 
         SignInURLProtocol.respond(202, #"{"expiresIn":600,"resendIn":30}"#)
         #expect(try await client.startEmailSignIn(email: "me@example.test") == .init(expiresIn: 600, resendIn: 30))
+
+        SignInURLProtocol.respond(200, """
+        {"email":"me@example.test","identities":[{"provider":"google","email":null,"canUnlink":true},
+         {"provider":"later","canUnlink":true}]}
+        """)
+        let methods = BrowserSignInMethods(
+            email: "me@example.test", linked: [.init(provider: .google, email: nil, canUnlink: true)],
+        )
+        #expect(try await client.signInMethods(authSession: apple) == methods)
+        #expect(SignInURLProtocol.lastRequest?.value(forHTTPHeaderField: "Authorization") == "Bearer token")
+        #expect(try await client.unlink(.apple, authSession: apple) == methods)
+        #expect(SignInURLProtocol.lastRequest?.httpMethod == "DELETE")
+        #expect(SignInURLProtocol.lastRequest?.url?.path == "/v1/account/identities/apple")
+        SignInURLProtocol.respond(404, #"{"statusCode":404,"message":"Cannot GET"}"#)
+        #expect(try await client.signInMethods(authSession: apple) == nil, "a server from before linking")
+        SignInURLProtocol.respond(409, #"{"statusCode":409,"message":"Taken"}"#)
+        await #expect(throws: BrowserAccountSignInError.methodTaken) {
+            try await client.linkApple(.init(identityToken: "t", authorizationCode: "c"), authSession: apple)
+        }
+        #expect(SignInURLProtocol.lastRequest?.url?.path == "/v1/account/identities/apple")
+        await #expect(throws: BrowserAccountSignInError.lastMethod) {
+            try await client.unlink(.google, authSession: apple)
+        }
+        SignInURLProtocol.respond(410, #"{"statusCode":410,"message":"Expired"}"#)
+        await #expect(throws: BrowserAccountSignInError.signInExpired) {
+            try await client.linkWebSignIn(
+                code: "c", codeVerifier: String(repeating: "v", count: 43), authSession: apple,
+            )
+        }
+        SignInURLProtocol.respond(401, #"{"statusCode":401,"message":"Unauthorized"}"#)
+        await #expect(throws: BrowserSyncAccountError.signInRequired) {
+            try await client.signInMethods(authSession: apple)
+        }
 
         SignInURLProtocol.respond(429, #"{"statusCode":429,"message":"Slow down"}"#)
         await #expect(throws: BrowserAccountSignInError.tooManyRequests) {
@@ -228,6 +311,9 @@ import Testing
     var exchanges = [Exchange]()
     var codeRequests = [String]()
     var verifications = [String]()
+    var methods: BrowserSignInMethods?
+    var links = [(code: String, verifier: String, session: BrowserAuthSession)]()
+    var linkError: BrowserAccountSignInError?
     var startError: BrowserAccountSignInError?
     var verifyError: BrowserAccountSignInError?
 
@@ -238,6 +324,22 @@ import Testing
     }
 
     func signInProviders() -> [BrowserAccountProvider] { providers }
+
+    func signInMethods(authSession _: BrowserAuthSession) -> BrowserSignInMethods? { methods }
+
+    func linkWebSignIn(
+        code: String, codeVerifier: String, authSession: BrowserAuthSession,
+    ) throws -> BrowserSignInMethods {
+        if let linkError {
+            throw linkError
+        }
+        links.append((code, codeVerifier, authSession))
+        return .init(email: methods?.email, linked: [.init(provider: .github, email: nil, canUnlink: true)])
+    }
+
+    func unlink(_: BrowserAccountProvider, authSession _: BrowserAuthSession) -> BrowserSignInMethods {
+        .init(email: methods?.email, linked: [])
+    }
 
     func exchangeWebSignIn(
         code: String, codeVerifier: String, deviceName: String, devicePlatform: String,

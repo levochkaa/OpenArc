@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "そのコードは間違っているか、有効期限が切れています。";
 "browser.sync.account.sign_in_expired" = "サインインの有効期限が切れました。もう一度やり直してください。";
 "browser.sync.account.provider_failed" = "サインインが完了しませんでした。もう一度やり直してください。";
+"browser.sync.account.method.methods" = "サインイン方法";
+"browser.sync.account.method.connect" = "連携";
+"browser.sync.account.method.disconnect" = "連携を解除";
+"browser.sync.account.method.not_connected" = "未連携";
+"browser.sync.account.method.disconnect_title" = "%@ の連携を解除しますか？";
+"browser.sync.account.method.disconnect_detail" = "%@ ではこのアカウントにサインインできなくなります。ほかは何も変わりません。";
+"browser.sync.account.method.taken" = "このサインインはすでに別の OpenArc アカウントで使われています。";
+"browser.sync.account.method.last_way" = "サインインできる唯一の方法です。先に別の方法を連携してください。";
 "browser.sync.account.delete" = "アカウントを削除…";
 "browser.sync.account.delete_detail" = "アカウントと、同期されたスペース、タブ、ブーストを同期サーバーから削除します。";
 "browser.sync.account.delete_title" = "OpenArc アカウントを削除しますか？";

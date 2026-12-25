@@ -4,6 +4,22 @@ import kotlinx.coroutines.flow.StateFlow
 
 enum class AccountProvider { GOOGLE, GITHUB, APPLE, EMAIL }
 
+/** A way to sign in to the account. */
+data class LinkedProvider(
+    val provider: AccountProvider,
+    val email: String?,
+    /** Another way to sign in stays without it. */
+    val canUnlink: Boolean,
+)
+
+data class SignInMethods(
+    /** The address a code signs in with, always available. */
+    val email: String?,
+    val linked: List<LinkedProvider>,
+    /** What the server can add. */
+    val offered: List<AccountProvider>,
+)
+
 data class AccountState(
     /** False when the build has no sync server. */
     val isConfigured: Boolean = false,
@@ -13,12 +29,16 @@ data class AccountState(
     val isDeleting: Boolean = false,
     /** Null while the server's list loads. */
     val providers: List<AccountProvider>? = null,
+    /** Null while signed out, until they load, and on a server that cannot change them. */
+    val methods: SignInMethods? = null,
     /** The address a code went to. */
     val emailSignIn: String? = null,
     val canResendCode: Boolean = false,
     val sync: SyncState = SyncState.OFF,
     val lastSync: Long? = null,
     val error: String? = null,
+    /** Whether [error] is one syncing again may solve. */
+    val isSyncError: Boolean = false,
     val serverUrl: String = "",
 ) {
     val isSignedIn: Boolean get() = userId != null
@@ -48,6 +68,14 @@ interface Account {
      * system closed the app meanwhile. [AccountState.isSigningIn] is false while the page is open.
      */
     suspend fun startWebSignIn(provider: AccountProvider): String?
+
+    /** The same for adding [provider] to the signed-in account. */
+    suspend fun startLinking(provider: AccountProvider): String?
+
+    /** Fills [AccountState.methods]; a failure leaves what is there. */
+    suspend fun loadSignInMethods()
+
+    suspend fun unlink(provider: AccountProvider)
 
     /** `openarc-auth://callback?…`, the address the server always returns to. False when no sign-in waited for it. */
     suspend fun finishWebSignIn(callback: String): Boolean

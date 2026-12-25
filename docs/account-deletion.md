@@ -20,6 +20,7 @@ Apple asks apps to revoke a user's tokens when the account is deleted, with `POS
 
 - Configuration: `OPENARC_APPLE_TEAM_ID`, `OPENARC_APPLE_KEY_ID` and `OPENARC_APPLE_PRIVATE_KEY` (the `.p8` PEM; on one line, write its line breaks as `\n`). All three or none; startup fails on a key that does not parse. The key must be enabled for Sign in with Apple on the app's primary App ID, which the Services ID is grouped with.
 - Sign-in: with the key set, native sign-in sends the `authorizationCode` from `ASAuthorizationAppleIDCredential`, and web sign-in posts Apple's `code`. The server redeems the code at `/auth/token` (client ID: the token's audience natively, the Services ID with its redirect URI on the web) and keeps the refresh token in `auth_identities.apple_refresh_token`, with the client ID in `apple_client_id`. The latest sign-in's token replaces the previous one; one token revokes the app's access for that Apple ID. A failed redemption only logs a warning; sign-in goes on.
+- Disconnecting Apple from an account (Sign-In Methods) revokes the same way.
 - Deletion: after the commit, the server revokes each stored token. Apple answering `invalid_grant` means the token is already invalid and counts as revoked. A failed revocation stays in `apple_token_revocations`; the server retries it at start and every hour, and drops it after a week. That table holds only the token and its client ID.
 
 ### Gap for existing accounts

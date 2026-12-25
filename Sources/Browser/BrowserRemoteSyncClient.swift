@@ -87,6 +87,29 @@ final class BrowserRemoteSyncClient: @unchecked Sendable {
         }
     }
 
+    private static func signInMethods(_ body: Components.Schemas.AccountIdentitiesResponse) -> BrowserSignInMethods {
+        BrowserSignInMethods(email: body.email, linked: body.identities.compactMap { identity in
+            BrowserAccountProvider(rawValue: identity.provider).map {
+                .init(provider: $0, email: identity.email, canUnlink: identity.canUnlink)
+            }
+        })
+    }
+
+    /// `conflict` is what 409 means for the request.
+    private static func identityError(
+        statusCode: Int,
+        body: Components.Responses._Error.Body,
+        conflict: BrowserAccountSignInError,
+    ) -> Error {
+        switch statusCode {
+        // `authorized` renews the token once for it.
+        case 401: BrowserRemoteSyncError.unauthorized
+        case 409: conflict
+        case 410: BrowserAccountSignInError.signInExpired
+        default: signInError(statusCode: statusCode, body: body, rejectedCode: .signInExpired)
+        }
+    }
+
     /// The account store's keychain session renews through this client from now on.
     @MainActor func attachSessionRenewal(
         store: any BrowserSyncAuthSessionStoring,
@@ -169,6 +192,76 @@ final class BrowserRemoteSyncClient: @unchecked Sendable {
     func deleteAccount(authSession: BrowserAuthSession) async throws {
         guard authSession.belongs(to: baseURL) else { throw BrowserSyncAccountError.serverChanged }
         try await authorized(authSession) { try await deleteAccount(accessToken: $0.accessToken) }
+    }
+
+    /// The ways to sign in to the account; nil from a server without the route.
+    func signInMethods(authSession: BrowserAuthSession) async throws -> BrowserSignInMethods? {
+        try await identities(authSession) { client in
+            switch try await client.listAccountIdentities() {
+            case .ok(let response):
+                switch response.body {
+                case .json(let body): Self.signInMethods(body)
+                }
+            case .default(404, _): nil
+            case .default(let statusCode, let response):
+                throw Self.identityError(statusCode: statusCode, body: response.body, conflict: .providerFailed)
+            }
+        }
+    }
+
+    func linkWebSignIn(
+        code: String,
+        codeVerifier: String,
+        authSession: BrowserAuthSession,
+    ) async throws -> BrowserSignInMethods {
+        try await identities(authSession) { client in
+            switch try await client.linkAccountIdentity(.init(body: .json(.init(
+                code: code, codeVerifier: codeVerifier,
+            )))) {
+            case .created(let response):
+                switch response.body {
+                case .json(let body): Self.signInMethods(body)
+                }
+            case .default(let statusCode, let response):
+                throw Self.identityError(statusCode: statusCode, body: response.body, conflict: .methodTaken)
+            }
+        }
+    }
+
+    func linkApple(
+        _ credential: BrowserAppleCredential,
+        authSession: BrowserAuthSession,
+    ) async throws -> BrowserSignInMethods {
+        try await identities(authSession) { client in
+            switch try await client.linkAppleAccountIdentity(.init(body: .json(.init(
+                identityToken: credential.identityToken, authorizationCode: credential.authorizationCode,
+            )))) {
+            case .created(let response):
+                switch response.body {
+                case .json(let body): Self.signInMethods(body)
+                }
+            case .default(let statusCode, let response):
+                throw Self.identityError(statusCode: statusCode, body: response.body, conflict: .methodTaken)
+            }
+        }
+    }
+
+    func unlink(
+        _ provider: BrowserAccountProvider,
+        authSession: BrowserAuthSession,
+    ) async throws -> BrowserSignInMethods {
+        guard let path = Operations.unlinkAccountIdentity.Input.Path.providerPayload(rawValue: provider.rawValue)
+        else { throw BrowserAccountSignInError.notConfigured }
+        return try await identities(authSession) { client in
+            switch try await client.unlinkAccountIdentity(.init(path: .init(provider: path))) {
+            case .ok(let response):
+                switch response.body {
+                case .json(let body): Self.signInMethods(body)
+                }
+            case .default(let statusCode, let response):
+                throw Self.identityError(statusCode: statusCode, body: response.body, conflict: .lastMethod)
+            }
+        }
     }
 
     /// The sign-in methods the server is configured for, in its order.
@@ -324,6 +417,18 @@ final class BrowserRemoteSyncClient: @unchecked Sendable {
               result.allSatisfy({ coreSiteSearchIsUsable(keyword: $0.keyword, urlTemplate: $0.urlTemplate) })
         else { throw BrowserRemoteSyncError.unexpectedResponse(response) }
         return result
+    }
+
+    /// A request about the account's sign-in methods with the device's current token.
+    private func identities<T>(
+        _ authSession: BrowserAuthSession, _ request: (Client) async throws -> T,
+    ) async throws -> T {
+        guard authSession.belongs(to: baseURL) else { throw BrowserSyncAccountError.serverChanged }
+        do {
+            return try await authorized(authSession) { try await request(openAPIClient(accessToken: $0.accessToken)) }
+        } catch BrowserRemoteSyncError.unauthorized {
+            throw BrowserSyncAccountError.signInRequired
+        }
     }
 
     /// Runs an authenticated request with the device's current access token,

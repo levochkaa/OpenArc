@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "ಆ ಕೋಡ್ ತಪ್ಪಾಗಿದೆ ಅಥವಾ ಅದರ ಅವಧಿ ಮುಗಿದಿದೆ.";
 "browser.sync.account.sign_in_expired" = "ಸೈನ್-ಇನ್ ಅವಧಿ ಮುಗಿದಿದೆ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.";
 "browser.sync.account.provider_failed" = "ಸೈನ್-ಇನ್ ಪೂರ್ಣಗೊಂಡಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.";
+"browser.sync.account.method.methods" = "ಸೈನ್-ಇನ್ ವಿಧಾನಗಳು";
+"browser.sync.account.method.connect" = "ಸಂಪರ್ಕಿಸಿ";
+"browser.sync.account.method.disconnect" = "ಸಂಪರ್ಕ ಕಡಿತಗೊಳಿಸಿ";
+"browser.sync.account.method.not_connected" = "ಸಂಪರ್ಕಗೊಂಡಿಲ್ಲ";
+"browser.sync.account.method.disconnect_title" = "%@ ಸಂಪರ್ಕ ಕಡಿತಗೊಳಿಸಬೇಕೇ?";
+"browser.sync.account.method.disconnect_detail" = "%@ ಮೂಲಕ ಇನ್ನು ಈ ಖಾತೆಗೆ ಸೈನ್ ಇನ್ ಮಾಡಲಾಗುವುದಿಲ್ಲ. ಬೇರೆ ಏನೂ ಬದಲಾಗುವುದಿಲ್ಲ.";
+"browser.sync.account.method.taken" = "ಈ ಸೈನ್-ಇನ್ ಈಗಾಗಲೇ ಬೇರೊಂದು OpenArc ಖಾತೆಗೆ ಸೇರಿದೆ.";
+"browser.sync.account.method.last_way" = "ಸೈನ್ ಇನ್ ಮಾಡಲು ಇದೊಂದೇ ದಾರಿ. ಮೊದಲು ಇನ್ನೊಂದನ್ನು ಸಂಪರ್ಕಿಸಿ.";
 "browser.sync.account.delete" = "ಖಾತೆಯನ್ನು ಅಳಿಸಿ…";
 "browser.sync.account.delete_detail" = "ಸಿಂಕ್ ಸರ್ವರ್‌ನಿಂದ ಖಾತೆಯನ್ನು ಮತ್ತು ಅದರೊಂದಿಗೆ ಸಿಂಕ್ ಮಾಡಿದ ಸ್ಪೇಸ್‌ಗಳು, ಟ್ಯಾಬ್‌ಗಳು ಮತ್ತು ಬೂಸ್ಟ್‌ಗಳನ್ನು ತೆಗೆದುಹಾಕುತ್ತದೆ.";
 "browser.sync.account.delete_title" = "ನಿಮ್ಮ OpenArc ಖಾತೆಯನ್ನು ಅಳಿಸುವುದೇ?";

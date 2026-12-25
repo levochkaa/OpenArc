@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "รหัสนั้นไม่ถูกต้องหรือหมดอายุแล้ว";
 "browser.sync.account.sign_in_expired" = "การลงชื่อเข้าใช้หมดอายุแล้ว ลองอีกครั้ง";
 "browser.sync.account.provider_failed" = "การลงชื่อเข้าใช้ไม่เสร็จสมบูรณ์ ลองอีกครั้ง";
+"browser.sync.account.method.methods" = "วิธีลงชื่อเข้าใช้";
+"browser.sync.account.method.connect" = "เชื่อมต่อ";
+"browser.sync.account.method.disconnect" = "ยกเลิกการเชื่อมต่อ";
+"browser.sync.account.method.not_connected" = "ไม่ได้เชื่อมต่อ";
+"browser.sync.account.method.disconnect_title" = "ยกเลิกการเชื่อมต่อ %@ หรือไม่";
+"browser.sync.account.method.disconnect_detail" = "จะลงชื่อเข้าใช้บัญชีนี้ด้วย %@ ไม่ได้อีก ส่วนอื่นไม่เปลี่ยนแปลง";
+"browser.sync.account.method.taken" = "การลงชื่อเข้าใช้นี้เป็นของบัญชี OpenArc อื่นแล้ว";
+"browser.sync.account.method.last_way" = "นี่เป็นวิธีเดียวในการลงชื่อเข้าใช้ เชื่อมต่อวิธีอื่นก่อน";
 "browser.sync.account.delete" = "ลบบัญชี…";
 "browser.sync.account.delete_detail" = "ลบบัญชีพร้อมพื้นที่ แท็บ และบูสต์ที่ซิงค์ออกจากเซิร์ฟเวอร์การซิงค์";
 "browser.sync.account.delete_title" = "ลบบัญชี OpenArc ของคุณใช่ไหม";

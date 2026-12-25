@@ -20,6 +20,8 @@ enum class AccountError(@param:StringRes val text: Int) {
     INVALID_CODE(R.string.oa_browser_sync_account_invalid_code),
     SIGN_IN_EXPIRED(R.string.oa_browser_sync_account_sign_in_expired),
     PROVIDER_FAILED(R.string.oa_browser_sync_account_provider_failed),
+    METHOD_TAKEN(R.string.oa_browser_sync_account_method_taken),
+    LAST_METHOD(R.string.oa_browser_sync_account_method_last_way),
     UNREACHABLE(R.string.oa_browser_sync_server_unreachable),
     DELETE_SIGN_IN_AGAIN(R.string.oa_browser_sync_account_delete_sign_in_again),
     DELETE_FAILED(R.string.oa_browser_sync_account_delete_failed),

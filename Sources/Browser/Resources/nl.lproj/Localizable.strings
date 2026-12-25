@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "Die code is onjuist of verlopen.";
 "browser.sync.account.sign_in_expired" = "De inlogsessie is verlopen. Probeer het opnieuw.";
 "browser.sync.account.provider_failed" = "Het inloggen is niet voltooid. Probeer het opnieuw.";
+"browser.sync.account.method.methods" = "Inlogmethoden";
+"browser.sync.account.method.connect" = "Koppelen";
+"browser.sync.account.method.disconnect" = "Ontkoppelen";
+"browser.sync.account.method.not_connected" = "Niet gekoppeld";
+"browser.sync.account.method.disconnect_title" = "%@ ontkoppelen?";
+"browser.sync.account.method.disconnect_detail" = "Met %@ kan niet meer bij dit account worden ingelogd. Verder verandert er niets.";
+"browser.sync.account.method.taken" = "Deze login hoort al bij een ander OpenArc-account.";
+"browser.sync.account.method.last_way" = "Dit is de enige manier om in te loggen. Koppel eerst een andere.";
 "browser.sync.account.delete" = "Account verwijderen…";
 "browser.sync.account.delete_detail" = "Verwijdert het account en de gesynchroniseerde ruimtes, tabbladen en Boosts van de synchronisatieserver.";
 "browser.sync.account.delete_title" = "Je OpenArc-account verwijderen?";

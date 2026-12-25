@@ -47643,6 +47643,16 @@ public func coreAccountSyncSwitchAction(enabled: Bool, state: CoreSyncBindingSta
     )
 })
 }
+public func coreAccountWebLinkUrl(baseUrl: String, provider: String, verifier: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_account_web_link_url(
+        FfiConverterString.lower(baseUrl),
+        FfiConverterString.lower(provider),
+        FfiConverterString.lower(verifier),uniffiCallStatus
+    )
+})
+}
 public func coreAccountWebSignInCode(callbackUrl: String)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreWebSignInCallbackError_lift) {
         uniffiCallStatus in
@@ -56019,6 +56029,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_account_sync_switch_action() != 63835) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_account_web_link_url() != 2088) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_account_web_sign_in_code() != 41640) {

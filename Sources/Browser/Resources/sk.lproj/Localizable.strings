@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "Tento kód je nesprávny alebo jeho platnosť vypršala.";
 "browser.sync.account.sign_in_expired" = "Platnosť prihlásenia vypršala. Skúste to znova.";
 "browser.sync.account.provider_failed" = "Prihlásenie nebolo dokončené. Skúste to znova.";
+"browser.sync.account.method.methods" = "Spôsoby prihlásenia";
+"browser.sync.account.method.connect" = "Pripojiť";
+"browser.sync.account.method.disconnect" = "Odpojiť";
+"browser.sync.account.method.not_connected" = "Nepripojené";
+"browser.sync.account.method.disconnect_title" = "Odpojiť %@?";
+"browser.sync.account.method.disconnect_detail" = "Cez %@ sa už nebude dať prihlásiť do tohto účtu. Nič iné sa nezmení.";
+"browser.sync.account.method.taken" = "Toto prihlásenie už patrí k inému účtu OpenArc.";
+"browser.sync.account.method.last_way" = "Toto je jediný spôsob prihlásenia. Najprv pripojte iný.";
 "browser.sync.account.delete" = "Odstrániť účet…";
 "browser.sync.account.delete_detail" = "Odstráni účet a jeho synchronizované priestory, karty a Boosty zo synchronizačného servera.";
 "browser.sync.account.delete_title" = "Chcete odstrániť svoj účet OpenArc?";

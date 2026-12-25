@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.levochkaa.openarc.data.AccountProvider
+import com.levochkaa.openarc.data.LinkedProvider
 import com.levochkaa.openarc.data.SyncState
 import com.levochkaa.openarc.data.sync.SyncTiming
 import com.levochkaa.openarc.data.sync.TestProfile
@@ -142,9 +143,8 @@ class AccountStoreTest {
         assertEquals(43, server.requests.last { it.first == "/v1/auth/web/exchange" }.second.text("codeVerifier").length)
 
         // Nobody waits for this one.
-        val count = server.requests.size
         assertFalse(wait { account.finishWebSignIn("openarc-auth://callback?code=web-code") })
-        assertEquals(count, server.requests.size)
+        assertEquals(1, server.paths.count { it == "/v1/auth/web/exchange" })
     }
 
     @Test(timeout = TIMEOUT)
@@ -163,6 +163,53 @@ class AccountStoreTest {
         assertTrue(wait { account.finishWebSignIn("openarc-auth://callback?error=access_denied") })
         assertFalse(account.state.value.isSignedIn)
         assertNull(account.state.value.error)
+    }
+
+    @Test(timeout = TIMEOUT)
+    fun `a provider joins the signed-in account, also in a later process, and leaves it`() {
+        assertNull(wait { account.startLinking(AccountProvider.GOOGLE) })
+        signIn()
+        assertNull(wait { account.startWebSignIn(AccountProvider.GOOGLE) })
+        wait { account.loadSignInMethods() }
+        assertEquals(emptyList<LinkedProvider>(), account.state.value.methods?.linked)
+        assertEquals(TestServer.EMAIL, account.state.value.methods?.email)
+        assertTrue(AccountProvider.GITHUB in account.state.value.methods!!.offered)
+
+        val url = wait { account.startLinking(AccountProvider.GOOGLE) }!!
+        assertTrue(url.startsWith("${server.url}/v1/auth/web/google/start?code_challenge="))
+        assertTrue(url.endsWith("&link=1"))
+        account = launchAccount()
+        assertTrue(wait { account.finishWebSignIn("openarc-auth://callback?code=link-code") })
+        val google = listOf(LinkedProvider(AccountProvider.GOOGLE, null, canUnlink = true))
+        assertEquals(google, account.state.value.methods?.linked)
+        assertEquals(43, server.requests.last { it.first == "/v1/account/identities" && it.second.isNotEmpty() }.second.text("codeVerifier").length)
+        assertFalse("/v1/auth/web/exchange" in server.paths)
+        waitUntil { account.state.value.methods?.offered.orEmpty().isNotEmpty() }
+        assertFalse(wait { account.finishWebSignIn("openarc-auth://callback?code=link-code") })
+
+        wait { account.unlink(AccountProvider.GOOGLE) }
+        assertEquals(emptyList<LinkedProvider>(), account.state.value.methods?.linked)
+        assertTrue(account.state.value.isSignedIn)
+        account.signOut()
+        assertNull(account.state.value.methods)
+    }
+
+    @Test(timeout = TIMEOUT)
+    fun `another account's provider is refused, and an older server has no list`() {
+        signIn()
+        wait { account.loadSignInMethods() }
+        wait { account.startLinking(AccountProvider.GITHUB) }
+        wait { account.finishWebSignIn("openarc-auth://callback?error=access_denied") }
+        assertNull(account.state.value.error)
+        wait { account.finishWebSignIn("openarc-auth://callback?code=taken-code") }
+        assertEquals("This sign-in already belongs to another OpenArc account.", account.state.value.error)
+        assertFalse(account.state.value.isSyncError)
+        assertEquals(emptyList<LinkedProvider>(), account.state.value.methods?.linked)
+        assertTrue(account.state.value.isSignedIn)
+
+        server.linked = null
+        wait { account.loadSignInMethods() }
+        assertNull(account.state.value.methods)
     }
 
     @Test(timeout = TIMEOUT)

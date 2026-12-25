@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "Esse código está errado ou expirou.";
 "browser.sync.account.sign_in_expired" = "O login expirou. Tente novamente.";
 "browser.sync.account.provider_failed" = "O login não foi concluído. Tente novamente.";
+"browser.sync.account.method.methods" = "Métodos de login";
+"browser.sync.account.method.connect" = "Conectar";
+"browser.sync.account.method.disconnect" = "Desconectar";
+"browser.sync.account.method.not_connected" = "Não conectado";
+"browser.sync.account.method.disconnect_title" = "Desconectar %@?";
+"browser.sync.account.method.disconnect_detail" = "%@ não servirá mais para entrar nesta conta. Nada mais muda.";
+"browser.sync.account.method.taken" = "Este login já pertence a outra conta do OpenArc.";
+"browser.sync.account.method.last_way" = "Esta é a única forma de entrar. Conecte outra primeiro.";
 "browser.sync.account.delete" = "Excluir conta…";
 "browser.sync.account.delete_detail" = "Remove a conta e seus espaços, guias e Boosts sincronizados do servidor de sincronização.";
 "browser.sync.account.delete_title" = "Excluir sua conta OpenArc?";

@@ -23,7 +23,9 @@ import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.Account
 import com.levochkaa.openarc.data.AccountProvider
 import com.levochkaa.openarc.data.AccountState
+import com.levochkaa.openarc.data.LinkedProvider
 import com.levochkaa.openarc.data.Settings
+import com.levochkaa.openarc.data.SignInMethods
 import com.levochkaa.openarc.data.SyncState
 import com.levochkaa.openarc.data.ai.AiRequest
 import com.levochkaa.openarc.data.ai.AiServices
@@ -313,6 +315,27 @@ class FakeAccount : Account {
         return null
     }
 
+    override suspend fun loadSignInMethods() {
+        delay(300)
+        state.update {
+            it.copy(methods = it.methods ?: SignInMethods(it.email, listOf(linked(AccountProvider.APPLE)), AccountProvider.entries))
+        }
+    }
+
+    override suspend fun startLinking(provider: AccountProvider): String? {
+        change { it + linked(provider) }
+        return null
+    }
+
+    override suspend fun unlink(provider: AccountProvider) = change { it.filter { method -> method.provider != provider } }
+
+    private suspend fun change(change: (List<LinkedProvider>) -> List<LinkedProvider>) = request {
+        it.copy(methods = it.methods?.copy(linked = change(it.methods?.linked.orEmpty())))
+    }
+
+    private fun linked(provider: AccountProvider) =
+        LinkedProvider(provider, "lee.${provider.name.lowercase()}@example.com", canUnlink = true)
+
     override suspend fun finishWebSignIn(callback: String): Boolean {
         request { signedIn(it, "lee@example.com") }
         return true
@@ -337,7 +360,7 @@ class FakeAccount : Account {
 
     override fun retrySync() = state.update { it.copy(error = null, lastSync = System.currentTimeMillis()) }
 
-    override fun signOut() = state.update { it.copy(email = null, userId = null, sync = SyncState.OFF, error = null) }
+    override fun signOut() = state.update { it.copy(email = null, userId = null, methods = null, sync = SyncState.OFF, error = null) }
 
     override suspend fun deleteAccount(erasingWebsiteData: Boolean): Boolean {
         state.update { it.copy(isDeleting = true) }

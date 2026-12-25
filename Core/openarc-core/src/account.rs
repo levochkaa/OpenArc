@@ -49,6 +49,16 @@ pub fn random_verifier() -> String {
 /// opening a sign-in page and names its host, so OpenArc's own server starts at openarcbrowser.app, which sends it
 /// on to the API; any other server starts at `v1/auth/web/<provider>/start`.
 pub fn web_sign_in_url(base_url: &str, provider: &str, verifier: &str) -> Option<String> {
+    web_start_url(base_url, provider, &[("code_challenge", Some(&challenge(verifier)))])
+}
+
+/// The page that adds a provider to the account this app is signed in to. The code it ends with goes to
+/// `v1/account/identities` with the session's token, and signs no one in.
+pub fn web_link_url(base_url: &str, provider: &str, verifier: &str) -> Option<String> {
+    web_start_url(base_url, provider, &[("code_challenge", Some(&challenge(verifier))), ("link", Some("1"))])
+}
+
+fn web_start_url(base_url: &str, provider: &str, query: &[(&str, Option<&str>)]) -> Option<String> {
     let base = UrlComponents::parse(base_url)?;
     let mut start = if matches!(base.url_host().as_deref(), Some(OFFICIAL_API_HOST | "api.openarc.su")) {
         UrlComponents::parse(&format!("https://{OFFICIAL_SIGN_IN_HOST}/signin/{provider}"))?
@@ -63,7 +73,7 @@ pub fn web_sign_in_url(base_url: &str, provider: &str, verifier: &str) -> Option
         start.set_percent_encoded_path(&path);
         start
     };
-    start.set_query_items(&[("code_challenge", Some(&challenge(verifier)))]);
+    start.set_query_items(query);
     start.string()
 }
 
@@ -133,6 +143,11 @@ pub fn account_web_sign_in_url(base_url: String, provider: String, verifier: Str
     web_sign_in_url(&base_url, &provider, &verifier)
 }
 
+#[uniffi::export(name = "core_account_web_link_url")]
+pub fn account_web_link_url(base_url: String, provider: String, verifier: String) -> Option<String> {
+    web_link_url(&base_url, &provider, &verifier)
+}
+
 #[uniffi::export(name = "core_account_web_sign_in_code")]
 pub fn account_web_sign_in_code(callback_url: String) -> Result<String, CoreWebSignInCallbackError> {
     web_sign_in_code(&callback_url)
@@ -165,6 +180,15 @@ mod tests {
             "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
         );
         assert_eq!(random_verifier().len(), 43);
+    }
+
+    #[test]
+    fn linking_starts_at_the_sign_in_page_with_its_flag() {
+        let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+        for base in ["https://api.openarcbrowser.app", "http://127.0.0.1:3000/"] {
+            let sign_in = web_sign_in_url(base, "google", verifier).unwrap();
+            assert_eq!(web_link_url(base, "google", verifier), Some(format!("{sign_in}&link=1")));
+        }
     }
 
     #[test]

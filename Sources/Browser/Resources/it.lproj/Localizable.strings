@@ -621,6 +621,14 @@
 "browser.sync.account.invalid_code" = "Quel codice è sbagliato o è scaduto.";
 "browser.sync.account.sign_in_expired" = "L'accesso è scaduto. Riprova.";
 "browser.sync.account.provider_failed" = "L'accesso non è stato completato. Riprova.";
+"browser.sync.account.method.methods" = "Metodi di accesso";
+"browser.sync.account.method.connect" = "Collega";
+"browser.sync.account.method.disconnect" = "Scollega";
+"browser.sync.account.method.not_connected" = "Non collegato";
+"browser.sync.account.method.disconnect_title" = "Scollegare %@?";
+"browser.sync.account.method.disconnect_detail" = "%@ non permetterà più di accedere a questo account. Non cambia nient’altro.";
+"browser.sync.account.method.taken" = "Questo accesso appartiene già a un altro account OpenArc.";
+"browser.sync.account.method.last_way" = "È l’unico modo per accedere. Collegane prima un altro.";
 "browser.sync.account.delete" = "Elimina account…";
 "browser.sync.account.delete_detail" = "Rimuove l'account e i relativi spazi, schede e Boost sincronizzati dal server di sincronizzazione.";
 "browser.sync.account.delete_title" = "Eliminare il tuo account OpenArc?";
