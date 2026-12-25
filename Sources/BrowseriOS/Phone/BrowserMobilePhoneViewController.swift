@@ -656,6 +656,43 @@ final class BrowserMobilePhoneViewController: UIViewController {
             : zoomSteps.last { $0 < zoom - 0.001 } ?? zoomSteps[0]
     }
 
+    /// A Space with folders opens them under itself; one without pins at once.
+    static func pinMenu(
+        spaces: [BrowserSpaceSessionSnapshot], folders: [BrowserPinnedTabFolderSessionSnapshot],
+        pin: @escaping (_ space: String?, _ placement: BrowserTabPlacement, _ folder: String?) -> Void,
+    ) -> UIMenu {
+        let favorite = UIAction(
+            title: String(mobile: "Favorite in App"), image: UIImage(systemName: "iphone"),
+        ) { _ in pin(nil, .app, nil) }
+        let destinations = spaces.map { space -> UIMenuElement in
+            let image = UIImage(systemName: space.systemImageName)
+            let own = folders.filter { $0.spaceID == space.id }
+            guard !own.isEmpty else {
+                return UIAction(title: space.title, image: image) { _ in pin(space.id, .spacePinned, nil) }
+            }
+            return UIMenu(title: space.title, image: image, children: [
+                UIAction(title: String(mobile: "Pin to Space"), image: UIImage(systemName: "pin")) { _ in
+                    pin(space.id, .spacePinned, nil)
+                },
+                UIMenu(options: .displayInline, children: own.map { folder in
+                    UIAction(
+                        title: own.path(to: folder), image: UIImage(systemName: folder.systemImageName ?? "folder"),
+                    ) { _ in pin(space.id, .spacePinned, folder.id) }
+                }),
+            ])
+        }
+        return UIMenu(children: [
+            UIMenu(options: .displayInline, children: [favorite]),
+            UIMenu(title: String(mobile: "Pin to Space:"), options: .displayInline, children: destinations),
+        ])
+    }
+
+    private static func webAddress(_ tab: BrowserMobileTab) -> URL? {
+        guard let url = URL(string: tab.urlString), ["http", "https"].contains(url.scheme?.lowercased() ?? "")
+        else { return nil }
+        return url
+    }
+
     private static func hidesStatusCorner(_ mode: Mode) -> Bool {
         mode == .search || mode == .switcher
     }
@@ -1825,48 +1862,17 @@ final class BrowserMobilePhoneViewController: UIViewController {
         showToast(String(mobile: "Copied URL"))
     }
 
-    /// Where Pin can put the page: Favorites, the top of any Space, or a
-    /// folder of the Space the Spaces picker shows. The mobile tab stays.
+    /// Where Pin can put the page: Favorites, a Space, or a folder of one.
+    /// The mobile tab stays.
     private func pinMenu() -> UIMenu? {
         guard let document = workspace.profileDocument, workspace.selectedTab != nil,
-              let spaceID = workspace.selectedSpaceID ?? workspace.spaces.first?.id else { return nil }
-        let pin = { [weak self] (space: String, placement: BrowserTabPlacement, folder: String?) in
+              !workspace.spaces.isEmpty else { return nil }
+        let folders = document.snapshot.pinnedTabFolders ?? []
+        return Self.pinMenu(spaces: workspace.spaces, folders: folders) { [weak self] space, placement, folder in
             guard let self else { return }
             workspace.pinSelectedTab(spaceID: space, placement: placement, pinnedFolderID: folder)
             updatePagePanel()
         }
-        var children = [UIMenuElement]()
-        children.append(UIMenu(options: .displayInline, children: [
-            UIAction(
-                title: String(mobile: "Favorite in App"), image: UIImage(systemName: "iphone"),
-            ) { _ in pin(spaceID, .app, nil) },
-        ]))
-        let spaces = workspace.spaces.map { space in
-            UIAction(
-                title: space.title, image: UIImage(systemName: space.systemImageName),
-            ) { _ in pin(space.id, .spacePinned, nil) }
-        }
-        if !spaces.isEmpty {
-            children.append(UIMenu(
-                title: String(mobile: "Pin to Space:"), options: .displayInline,
-                children: spaces,
-            ))
-        }
-        let folders = (document.snapshot.pinnedTabFolders ?? []).filter { $0.spaceID == spaceID }
-        if !folders.isEmpty {
-            children.append(UIMenu(options: .displayInline, children: [
-                UIMenu(
-                    title: String(mobile: "Pin to Folder…"),
-                    image: UIImage(systemName: "folder.badge.plus"),
-                    children: folders.map { folder in
-                        UIAction(
-                            title: folder.title, image: UIImage(systemName: folder.systemImageName ?? "folder"),
-                        ) { _ in pin(spaceID, .spacePinned, folder.id) }
-                    },
-                ),
-            ]))
-        }
-        return UIMenu(children: children)
     }
 
     /// Pins the page to the Space the Spaces picker shows, or removes the

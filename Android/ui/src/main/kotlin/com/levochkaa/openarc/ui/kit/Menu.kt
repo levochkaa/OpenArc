@@ -195,8 +195,13 @@ private class MenuOverlay(
             addView(context.text(TextStyle.BODY, item.title, color).alongRow(), linear())
             item.subtitle?.let { addView(context.text(TextStyle.FOOTNOTE, it) { palette -> palette.secondaryLabel }.alongRow(), linear()) }
         }, linear(0, WRAP, 1f))
-        val symbol = item.symbol ?: "chevron.forward".takeIf { item.submenu.isNotEmpty() }
-        symbol?.let {
+        if (item.submenu.isNotEmpty()) {
+            addView(
+                context.symbol("chevron.forward", 13f, SymbolWeight.SEMIBOLD) { it.secondaryLabel },
+                linear(dp(16), dp(24)).apply { marginStart = dp(12) },
+            )
+        }
+        item.symbol?.let {
             addView(context.symbol(it, 18f, color = color), linear(dp(24), dp(24)).apply { marginStart = dp(16) })
         }
         alpha = if (item.isEnabled || item.isHeading) 1f else 0.4f

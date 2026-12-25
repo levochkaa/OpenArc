@@ -14782,7 +14782,8 @@
         {"do": "tap", "target": "Unpin tile (`browser.pin`)", "detail": ""}
       ],
       "expect": [
-        "The menu reads, top to bottom: Favorite in App; Pin to Space: with Work, Home and Play and their icons; Pin to Folder…; the order is the same when the menu opens upward",
+        "The menu reads, top to bottom: Favorite in App; Pin to Space: with Work, Home and Play and their icons; the order is the same when the menu opens upward",
+        "Work, which has a folder, opens a submenu with Pin to Space and Docs; Home and Play, which have none, pin at once",
         "After the choice Space Home has exactly one pinned row for the page",
         "The mobile tab is still open and the tile reads Unpin",
         "Unpin removes that pinned copy and the tile reads Pin again"

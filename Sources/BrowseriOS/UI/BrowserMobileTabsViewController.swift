@@ -1067,9 +1067,11 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
             title.alpha = max(0, 1 - 2 * abs(x) / width)
         }
         let nearest = base + Int((-pager.offset / width).rounded())
-        spaceBar.select(pager.settle == nil
-            ? spaces[min(max(nearest, 0), spaces.count - 1)].id
-            : workspace.selectedSpaceID)
+        spaceBar.select(
+            pager.settle == nil
+                ? spaces[min(max(nearest, 0), spaces.count - 1)].id
+                : workspace.selectedSpaceID,
+        )
     }
 
     /// The names slide in and out from under the close button, whose
@@ -1769,12 +1771,14 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         renderedSpaceID = workspace.selectedSpaceID
         let listed = listedTabs
         highlightedTabID = highlightedTabID(inSpace: workspace.selectedSpaceID, tabs: listed)
-        renderedAvailableTabIDs = Set(listed.lazy
-            .filter {
-                self.workspace.profileDocument == nil || $0.placement == .app || $0.spaceID == self.workspace
-                    .selectedSpaceID
-            }
-            .map(\.id))
+        renderedAvailableTabIDs = Set(
+            listed.lazy
+                .filter {
+                    self.workspace.profileDocument == nil || $0.placement == .app || $0.spaceID == self.workspace
+                        .selectedSpaceID
+                }
+                .map(\.id),
+        )
         renderedTabs = Dictionary(listed.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         if structuralChange, let animation = rowChangeAnimation,
            let (deleted, inserted) = rowChanges(from: oldRows, to: newRows)
@@ -2059,15 +2063,8 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
                 ))
             }
             for folder in folders where folder.spaceID == space.id && !isDescendant(folder) {
-                var names = [folder.title]
-                var parent = folder.parentFolderID
-                var seen: Set<String> = [folder.id]
-                while let id = parent, seen.insert(id).inserted, let ancestor = folders.first(where: { $0.id == id }) {
-                    names.insert(ancestor.title, at: 0)
-                    parent = ancestor.parentFolderID
-                }
                 children.append(moveAction(
-                    names.joined(separator: " / "),
+                    folders.path(to: folder),
                     spaceID: space.id,
                     placement: .spacePinned,
                     parent: folder.id,

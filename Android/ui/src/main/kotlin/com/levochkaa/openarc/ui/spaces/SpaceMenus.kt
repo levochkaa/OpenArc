@@ -98,14 +98,13 @@ internal class SpaceMenus(private val context: Context, private val workspace: W
         fun target(title: String, target: PinTarget) =
             MenuItem(title, isEnabled = canEdit) { workspace.move(listOf(row.id), target, null) }
         return MenuItem(text(R.string.oa_move_to), "folder", isEnabled = canEdit, submenu = workspace.state.value.spaces.map { space ->
-            val folders = workspace.folders(space.id).associateBy { it.id }
+            val folders = workspace.folders(space.id)
             MenuItem(space.title, space.icon, submenu = buildList {
                 add(target(text(R.string.oa_pinned), PinTarget.Pinned(space.id)))
                 if (row is SidebarRow.Page) add(target(text(R.string.oa_today), PinTarget.Today(space.id)))
-                for (folder in folders.values) {
-                    val path = generateSequence(folder) { folders[it.parentId] }.take(folders.size).toList()
-                    if (path.any { it.id == row.id }) continue
-                    add(target(path.reversed().joinToString(" / ") { it.title }, PinTarget.Pinned(space.id, folder.id)))
+                for (folder in folders) {
+                    if (folders.around(folder).any { it.id == row.id }) continue
+                    add(target(folders.path(folder), PinTarget.Pinned(space.id, folder.id)))
                 }
             })
         })
@@ -136,3 +135,11 @@ internal class SpaceMenus(private val context: Context, private val workspace: W
         ).show()
     }
 }
+
+/** [folder] and the folders around it, the innermost first. */
+private fun List<SidebarRow.Folder>.around(folder: SidebarRow.Folder): List<SidebarRow.Folder> =
+    generateSequence(folder) { inner -> firstOrNull { it.id == inner.parentId } }.take(size).toList()
+
+/** The names of the folders around [folder] and its own, "Work / Docs", for menus. */
+internal fun List<SidebarRow.Folder>.path(folder: SidebarRow.Folder): String =
+    around(folder).reversed().joinToString(" / ") { it.title }

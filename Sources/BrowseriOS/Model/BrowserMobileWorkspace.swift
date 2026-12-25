@@ -1644,3 +1644,17 @@ struct BrowserMobileClosedTabs {
         knownTabIDs = open
     }
 }
+
+extension [BrowserPinnedTabFolderSessionSnapshot] {
+    /// The names of the folders around this one and its own, "Work / Docs", for menus.
+    func path(to folder: Element) -> String {
+        var names = [folder.title]
+        var parent = folder.parentFolderID
+        var seen: Set<String> = [folder.id]
+        while let id = parent, seen.insert(id).inserted, let ancestor = first(where: { $0.id == id }) {
+            names.insert(ancestor.title, at: 0)
+            parent = ancestor.parentFolderID
+        }
+        return names.joined(separator: " / ")
+    }
+}

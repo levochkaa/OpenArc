@@ -34,6 +34,7 @@ import com.levochkaa.openarc.ui.kit.Symbols
 import com.levochkaa.openarc.ui.kit.activity
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.window
+import com.levochkaa.openarc.ui.spaces.path
 import com.levochkaa.openarc.ui.system.Clipboard
 import java.util.Locale
 import kotlin.coroutines.resume
@@ -142,9 +143,9 @@ internal class PageCommands private constructor(private val context: Context, pr
         page?.let { workspace.pinnedPageId(it.url) }?.let(workspace::removePage)
     }
 
-    /** Favorites, the Spaces, and the folders of the selected one. */
+    /** Favorites and the Spaces. A Space with folders opens them in place of the menu; one without pins at once. */
     fun pinMenu(onPinned: () -> Unit): List<MenuItem> {
-        val space = state.selectedSpaceId ?: state.spaces.firstOrNull()?.id ?: return emptyList()
+        if (state.spaces.isEmpty()) return emptyList()
         fun item(title: String, symbol: String, target: PinTarget) = MenuItem(title, symbol) {
             workspace.pin(target)
             onPinned()
@@ -153,16 +154,21 @@ internal class PageCommands private constructor(private val context: Context, pr
             add(item(context.getString(R.string.oa_favorite_in_app), "iphone", PinTarget.Favorites))
             add(MenuItem.divider())
             add(MenuItem.heading(context.getString(R.string.oa_pin_to_space)))
-            for (each in state.spaces) add(item(each.title, each.icon, PinTarget.Pinned(each.id)))
-            val folders = workspace.folders(space)
-            if (folders.isEmpty()) return@buildList
-            add(MenuItem.divider())
-            add(
-                MenuItem(
-                    context.getString(R.string.oa_pin_to_folder), "folder.badge.plus",
-                    submenu = folders.map { item(it.title, it.icon ?: "folder", PinTarget.Pinned(space, it.id)) },
-                ),
-            )
+            for (space in state.spaces) {
+                val folders = workspace.folders(space.id)
+                if (folders.isEmpty()) {
+                    add(item(space.title, space.icon, PinTarget.Pinned(space.id)))
+                    continue
+                }
+                add(MenuItem(space.title, space.icon, submenu = buildList {
+                    add(MenuItem.heading(space.title))
+                    add(item(context.getString(R.string.oa_pin_to_space_2), "pin", PinTarget.Pinned(space.id)))
+                    add(MenuItem.divider())
+                    for (folder in folders) {
+                        add(item(folders.path(folder), folder.icon ?: "folder", PinTarget.Pinned(space.id, folder.id)))
+                    }
+                }))
+            }
         }
     }
 

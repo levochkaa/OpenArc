@@ -4,6 +4,7 @@ import AVFoundation
 import Foundation
 import Testing
 import UIKit
+import WebKit
 
 // MARK: - Search suggestions
 
@@ -604,10 +605,6 @@ private func barHidden(
 }
 
 @MainActor @Test func pageMenuCardsOpenInPlaceOneAtATime() throws {
-    let key = "BrowserMobilePagePanel.displayOptionsExpanded"
-    let saved = UserDefaults.standard.object(forKey: key)
-    defer { UserDefaults.standard.set(saved, forKey: key) }
-    UserDefaults.standard.set(false, forKey: key)
     let panel = BrowserMobilePagePanel(frame: CGRect(x: 0, y: 0, width: 402, height: 500))
     var turned = [Bool]()
     let site = (0..<3).map { index in
@@ -661,6 +658,16 @@ private func barHidden(
     panel.frame.size.height = 900
     panel.layoutIfNeeded()
     #expect(panel.dragMovesPanel(at: CGPoint(x: 200, y: 200), downward: false))
+
+    // However it was left, the menu opens at its smallest.
+    for identifier in ["browser.displayOptions", "browser.siteSettings"] {
+        try #require(descendant(of: panel, identifier, as: UIControl.self)).sendActions(for: .touchUpInside)
+        #expect(panel.isExpanded)
+        panel.collapse()
+        #expect(!panel.isExpanded)
+        #expect(panel.contentHeight(width: 402) == closed)
+        #expect(rows.contentOffset.y == 0)
+    }
 }
 
 @MainActor @Test func siteSwitchesOfThePageMenuChangeOnlyTheirSite() throws {
@@ -1320,4 +1327,54 @@ private func barHidden(
         "||one.com^\n@@||allowed.com^\nexample.org#@#.ad",
         "||two.com^\n@@||allowed.com^\nexample.org#@#.ad",
     ])
+}
+
+/// The share sheet gets the page itself, which the system needs to offer Add to Home Screen, only while it is the page
+/// shared.
+@MainActor @Test func theShareSheetGetsThePageOnlyAtItsOwnAddress() async throws {
+    let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
+    defer { engine.shutdown() }
+    let blank = try #require(URL(string: "about:blank"))
+    let address = try #require(URL(string: "https://example.com/page"))
+    engine.createTab(id: "tab", url: blank)
+    engine.selectTab(id: "tab")
+    #expect(engine.sharedPage(id: "tab", url: address) == nil)
+
+    engine.loadHTMLString("<p>Page</p>", baseURL: address, id: "tab")
+    for _ in 0..<100 where engine.sharedPage(id: "tab", url: address) == nil {
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    #expect(engine.sharedPage(id: "tab", url: address) is WKWebView)
+    #expect(try engine.sharedPage(id: "tab", url: #require(URL(string: "https://example.com/other"))) == nil)
+    #expect(engine.sharedPage(id: "gone", url: address) == nil)
+}
+
+/// A Space with folders opens a submenu with itself and them; a Space without folders is a plain button.
+@MainActor @Test func thePinMenuOpensFoldersUnderTheirSpace() throws {
+    let spaces = [
+        BrowserSpaceSessionSnapshot(id: "work", title: "Work", systemImageName: "briefcase"),
+        BrowserSpaceSessionSnapshot(id: "home", title: "Home", systemImageName: "house"),
+    ]
+    let folders = [
+        BrowserPinnedTabFolderSessionSnapshot(id: "docs", spaceID: "work", title: "Docs"),
+        BrowserPinnedTabFolderSessionSnapshot(id: "old", spaceID: "work", parentFolderID: "docs", title: "Old"),
+    ]
+    var pinned = [String]()
+    let menu = BrowserMobilePhoneViewController.pinMenu(spaces: spaces, folders: folders) { space, placement, folder in
+        pinned.append("\(space ?? "-") \(placement == .app ? "favorite" : "pinned") \(folder ?? "-")")
+    }
+    func press(_ element: UIMenuElement?) throws {
+        try #require(element as? UIAction).performWithSender(nil, target: nil)
+    }
+    #expect(menu.children.count == 2)
+    try press((menu.children[0] as? UIMenu)?.children.first)
+    let places = try #require(menu.children[1] as? UIMenu).children
+    #expect(places.map(\.title) == ["Work", "Home"])
+    let work = try #require(places[0] as? UIMenu).children
+    try press(work.first)
+    let inside = try #require(work.last as? UIMenu).children
+    #expect(inside.map(\.title) == ["Docs", "Docs / Old"])
+    try press(inside.last)
+    try press(places[1])
+    #expect(pinned == ["- favorite -", "work pinned -", "work pinned old", "home pinned -"])
 }
