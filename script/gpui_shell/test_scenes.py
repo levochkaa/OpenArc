@@ -196,7 +196,7 @@ class DesktopScenesTests(unittest.TestCase):
 
     def test_failed_scenes_play_again_in_one_copy(self):
         table = scenes.parse("a one\na two\na three\na four\na five")
-        steps = ["one", "two", "three", "three-next", "four", "five"]
+        steps = ["one", "two", "three", "three-next", "three-put-back", "four", "five"]
         for broken, passes, rounds_wanted in (
                 # `three-next` ran out of time beside the others; `five` is broken.
                 ({"three-next", "five"}, {"three-next"}, 2), (set(steps), set(), 1), (set(), set(), 1)):
@@ -210,12 +210,12 @@ class DesktopScenesTests(unittest.TestCase):
 
             driver = SimpleNamespace(report=Path("/nonexistent"), alone_steps=frozenset(), one_lane_steps=frozenset(),
                                      log=lambda _: None)
-            with patch.object(checks, "play_round", play_round), patch.object(checks, "PLAYED_AGAIN", 0.7):
+            with patch.object(checks, "play_round", play_round), patch.object(checks, "PLAYED_AGAIN", 0.8):
                 results = {row["name"]: row for row in checks.play_lanes(driver, steps, 2, table)}
             self.assertEqual(len(rounds), rounds_wanted)
             self.assertEqual({name for name, row in results.items() if not row["ok"]}, broken - passes)
             if passes:
-                self.assertEqual(rounds[1], ([["one", "three", "three-next", "five"]], True))
+                self.assertEqual(rounds[1], ([["one", "three", "three-next", "three-put-back", "five"]], True))
                 self.assertEqual(results["three-next"]["first_problems"], ["late"])
 
 

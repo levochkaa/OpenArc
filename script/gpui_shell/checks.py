@@ -3736,11 +3736,12 @@ def share_out(steps: list[str], count: int, seconds: dict[str, float], table: sc
               together: set[str] = frozenset(), wanted: set[str] | None = None) -> list[list[str]]:
     """The steps each lane plays: whole scenes, the longest first to the lane with the least to play, which also plays
     what the scene needs. The scenes with a step of `together` go to the first lane. With `wanted`, only the scenes of
-    these steps."""
+    these steps, whole: their last steps put back what the scenes after them count on."""
     scenario_steps = [{"name": name} for name in steps]
     scene_of = scenes.scene_of(scenario_steps, table)
     # A scene's last step brings the rest of it and what it needs.
-    last = {scene_of[name]: name for name in steps if wanted is None or name in wanted}
+    playing = {scene_of[name] for name in steps if wanted is None or name in wanted}
+    last = {scene_of[name]: name for name in steps if scene_of[name] in playing}
     needed = {scene: scenes.before(name, scenario_steps, True, table) for scene, name in last.items()}
 
     def cost(names: set[str]) -> float:
