@@ -89,8 +89,8 @@ pub(super) fn copy_shared_link(url: &str, cx: &mut App) -> bool {
 /// A link returned by the sharing service must be copied verbatim. On macOS BrowserMain
 /// redirects the isolated test process to its own named pasteboard.
 pub(super) fn copy_plain(link: String, cx: &mut App) {
-    #[cfg(not(target_os = "macos"))]
-    if crate::ui::settings::passwords::set_check_clipboard(&link) {
+    // A check's copy pastes from what it keeps. On the Mac it also has a pasteboard of its own, which checks read.
+    if crate::ui::settings::passwords::set_check_clipboard(&link) && cfg!(not(target_os = "macos")) {
         return;
     }
     cx.write_to_clipboard(gpui::ClipboardItem::new_string(link));
