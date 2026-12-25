@@ -882,11 +882,25 @@ pub fn popover_material(window: &Window, tip: Option<f32>, arrow: f32, dark: Opt
         let popup = native_window(window);
         if popover_acrylic() && !popup.is_null() {
             // SAFETY: the window's own live HWND, on its thread.
-            unsafe { openarc_native::set_acrylic_backdrop(popup, dark) };
+            if unsafe { openarc_native::set_acrylic_backdrop(popup, dark) } {
+                fit_acrylic_frame(popup);
+            }
         }
     }
     #[cfg(target_os = "linux")]
     let _ = (window, tip, arrow, dark);
+}
+
+/// Leaves no room for the system's caption frame around an acrylic pop-up's content, which the acrylic would fill as a
+/// light band at its sides and bottom.
+#[cfg(target_os = "windows")]
+fn fit_acrylic_frame(popup: *mut c_void) {
+    let popup = popup as usize;
+    // From the message loop, as in `clear_popup_frame`.
+    openarc_native::on_message_loop(move || {
+        // SAFETY: a window of this thread, which the call checks is still there.
+        unsafe { openarc_native::drop_caption_frame(popup as *mut c_void) };
+    });
 }
 
 /// The app's own appearance over the system's (Settings' Appearance, View ▸ Appearance: "system", "light" or "dark"):
@@ -1589,7 +1603,11 @@ pub fn acrylic_popup(window: &Window) -> bool {
     {
         let popup = native_window(window);
         // SAFETY: the window's own live HWND, on its thread.
-        return !popup.is_null() && unsafe { openarc_native::set_acrylic_backdrop(popup, None) };
+        let acrylic = !popup.is_null() && unsafe { openarc_native::set_acrylic_backdrop(popup, None) };
+        if acrylic {
+            fit_acrylic_frame(popup);
+        }
+        return acrylic;
     }
     #[cfg(not(target_os = "windows"))]
     {

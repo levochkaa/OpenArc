@@ -80,7 +80,9 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   are its alerts and questions and the pages' JavaScript dialogs (`ui/dialogs.rs`).
   Windows draws a border and a shadow around a pop-up window's rectangle and rounds it. A card that fills its window
   leaves its corners to that (`platform::popup_card_corner`); a window that is clear around its card takes the frame
-  off (`platform::clear_popup_frame`), or it shows as a box around the card.
+  off (`platform::clear_popup_frame`), or it shows as a box around the card. So does a window that lies on the page
+  as a part of the browser window (Capture…). A pop-up on acrylic keeps the rounding and shadow but not the caption's
+  frame, which the acrylic would fill as a light band (`platform::popover_material`, `platform::acrylic_popup`).
 - **Linux (Wayland)**. With a nonempty `WAYLAND_DISPLAY`, GPUI owns the Wayland window even when
   `DISPLAY` is also set. The command bar renders in the window. Menus and tooltips anchor to their
   owner with the Wayland popup protocol. The page occupies a rounded GPUI image in the same scene

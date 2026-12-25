@@ -274,7 +274,7 @@ class Driver:
         return False
 
     def popup_problems(self) -> list[str]:
-        """What is wrong with the open pop-up, whose window is clear around its card: none open, or a system frame."""
+        """What is wrong with the open pop-up, whose window is clear or acrylic: none open, or a system frame."""
         raise NotImplementedError
 
     def person_close_window(self, title: str) -> None:
@@ -1151,11 +1151,16 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
         reached = {key: state.get(key) for key in ("command_bar", "hovered", "menu", "site_controls")}
         return [f"the window is at {now}, {wanted} wanted (from {before}); {reached}"]
 
+    def popup_frame(name: str) -> list:
+        # Acrylic would fill the system's frame around the open pop-up as a light band.
+        return [(name, lambda: None, lambda state: driver.popup_problems())] if driver.frames_popups() else []
+
     return [
         ("person-page", open_location(f"{site}/blue.html"), dict(shown="Blue")),
         # The app's button in the window's own title strip: its menu has what the Mac has in its menu bar.
         *([("person-window-menu", click("browser.window.menu"),
             dict(menu=lambda items: {"Settings…", "File", "Help"} <= set(items or []))),
+           *popup_frame("person-window-menu-frame"),
            ("person-window-menu-closed", lambda: driver.key("Escape"), dict(menu=None))]
           if driver.draws_title_strip() else []),
         # The + over the dock: its menu's window is clear around the black card, so it has no frame of the system's.
@@ -1172,6 +1177,7 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
         ("person-toolbar-address-opens", click("browser.site-toolbar.url"), dict(command_bar=True)),
         ("person-toolbar-address-closed", lambda: driver.key("Escape"), dict(command_bar=False)),
         ("person-site-controls-open", click("browser.site.controls"), dict(site_controls=True)),
+        *popup_frame("person-site-controls-frame"),
         # Its own button closes the popover, as any press outside it does.
         ("person-site-controls-button-closes", click("browser.site.controls"), dict(site_controls=False)),
         # Hover follows the pointer onto a button and lets go when the pointer leaves for the page's own window.
@@ -2832,6 +2838,9 @@ def capture_steps(driver: Driver, open_location) -> list[Step]:
         ("capture-page", open_location(f"{site}/article.html"), dict(shown=lambda title: (title or "").startswith("A Long"))),
         ("capture-overlay", lambda: (driver.command("action openarc::CaptureArea"), driver.rest(2.5)),
          dict(capture_overlay=True, capture_card=False)),
+        # It lies on the page as a part of the window: the system's frame would drop a shadow around the page.
+        *([("capture-overlay-frame", lambda: None, lambda state: driver.popup_problems())]
+          if driver.frames_popups() else []),
         ("capture-card", outline, picture),
         ("capture-library", lambda: driver.command("capture-card library"), dict(capture_card=True)),
         ("capture-closed", lambda: (driver.key("Escape"), driver.rest(1)), dict(capture_card=False, capture_overlay=False)),

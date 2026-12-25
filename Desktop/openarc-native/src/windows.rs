@@ -553,7 +553,7 @@ pub fn control_down() -> Option<bool> {
 ///
 /// `popup` must be a live HWND.
 pub unsafe fn set_acrylic_backdrop(popup: *mut c_void, dark: Option<bool>) -> bool {
-    use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
+    use windows_sys::Win32::Graphics::Dwm::{DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute};
     /// `DWMWA_USE_IMMERSIVE_DARK_MODE`: the backdrop's dark tint.
     const IMMERSIVE_DARK_MODE: u32 = 20;
     /// `DWMWA_SYSTEMBACKDROP_TYPE`.
@@ -574,6 +574,9 @@ pub unsafe fn set_acrylic_backdrop(popup: *mut c_void, dark: Option<bool>) -> bo
     if let Some(dark) = dark {
         set(IMMERSIVE_DARK_MODE, u32::from(dark));
     }
+    // The system rounds a window with a caption's frame unasked, not one without it ([`drop_caption_frame`]), and
+    // gives it its shadow with the rounding.
+    set(DWMWA_WINDOW_CORNER_PREFERENCE as u32, DWMWCP_ROUND as u32);
     set(SYSTEM_BACKDROP_TYPE, TRANSIENT_WINDOW) == 0
 }
 
@@ -647,18 +650,11 @@ thread_local! {
 /// `popup` must be an HWND of this thread, or gone.
 pub unsafe fn hide_window_frame(popup: *mut c_void) {
     use windows_sys::Win32::{
-        Foundation::POINT,
-        Graphics::{
-            Dwm::{
-                DWMNCRP_DISABLED, DWMWA_NCRENDERING_POLICY, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
-                DwmSetWindowAttribute,
-            },
-            Gdi::ClientToScreen,
+        Graphics::Dwm::{
+            DWMNCRP_DISABLED, DWMWA_NCRENDERING_POLICY, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
+            DwmSetWindowAttribute,
         },
-        UI::WindowsAndMessaging::{
-            GWL_STYLE, IsWindow, SPI_SETNONCLIENTMETRICS, SWP_FRAMECHANGED, SWP_NOZORDER, SendMessageW,
-            WM_SETTINGCHANGE, WS_CAPTION, WS_POPUP, WS_THICKFRAME,
-        },
+        UI::WindowsAndMessaging::IsWindow,
     };
     unsafe {
         FRAMELESS.with(|frameless| {
@@ -682,9 +678,31 @@ pub unsafe fn hide_window_frame(popup: *mut c_void) {
             );
         }
         clear_accent(popup);
-        // A window made with no style is an overlapped one, which the system gives a caption's frame: room at its
-        // left, right and bottom that is no part of its content, and a shadow around its rectangle whatever the policy
-        // above. As a pop-up without one, its rectangle is its content's, where that was.
+        // The caption's frame has a shadow around the window's rectangle whatever the policy above.
+        drop_caption_frame(popup);
+    }
+}
+
+/// Makes a pop-up window's rectangle its content's, where that is. A window made with no style is an overlapped one,
+/// which the system gives a caption's frame: room at its left, right and bottom that is no part of its content, and
+/// that a system backdrop (acrylic) fills as a light band. Its rounding and backdrop stay.
+///
+/// # Safety
+///
+/// `popup` must be an HWND of this thread, or gone.
+pub unsafe fn drop_caption_frame(popup: *mut c_void) {
+    use windows_sys::Win32::{
+        Foundation::POINT,
+        Graphics::Gdi::ClientToScreen,
+        UI::WindowsAndMessaging::{
+            GWL_STYLE, IsWindow, SPI_SETNONCLIENTMETRICS, SWP_FRAMECHANGED, SWP_NOZORDER, SendMessageW,
+            WM_SETTINGCHANGE, WS_CAPTION, WS_POPUP, WS_THICKFRAME,
+        },
+    };
+    unsafe {
+        if IsWindow(popup) == 0 {
+            return;
+        }
         let style = GetWindowLongPtrW(popup, GWL_STYLE);
         let frame = (WS_CAPTION | WS_THICKFRAME) as isize;
         if style & frame == 0 {

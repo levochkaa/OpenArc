@@ -72,6 +72,12 @@ const ROW_PADDING: Pixels = px(13.);
 /// Above and below the list of suggestions.
 const LIST_INSET: Pixels = px(8.);
 const CORNER_RADIUS: Pixels = px(14.);
+/// The panel's shadow: its Gaussian, and how far up it falls.
+const PANEL_SHADOW_BLUR: Pixels = px(40.);
+const PANEL_SHADOW_RISE: Pixels = px(18.);
+/// How many Gaussians away the shadow is under one level of 255: a window that ends sooner cuts it, and the cut shows
+/// as a box around the panel on a white page.
+const PANEL_SHADOW_REACH: f32 = 2.35;
 /// The compact style, for the bar opened from an address: its field (42 pt, which the 28 pt text and the rows' 12 pt
 /// above and below raise to 52), its text and its symbol.
 const COMPACT_FIELD_HEIGHT: Pixels = px(52.);
@@ -807,7 +813,8 @@ impl CommandBar {
     /// no shadow for a window that is clear around a card (Windows).
     pub fn popup_margin(&self) -> gpui::Edges<Pixels> {
         if self.in_popup && self.clear_popup {
-            gpui::Edges { top: px(78.), right: px(60.), bottom: px(42.), left: px(60.) }
+            let side = PANEL_SHADOW_BLUR * PANEL_SHADOW_REACH;
+            gpui::Edges { top: side + PANEL_SHADOW_RISE, right: side, bottom: side - PANEL_SHADOW_RISE, left: side }
         } else {
             gpui::Edges::default()
         }
@@ -1803,8 +1810,8 @@ impl Render for CommandBar {
                 // unflipped view takes upward.
                 let shadow = vec![gpui::BoxShadow {
                     color: gpui::hsla(0., 0., 0., 0.38),
-                    offset: gpui::point(px(0.), px(-18.)),
-                    blur_radius: px(40.),
+                    offset: gpui::point(px(0.), -PANEL_SHADOW_RISE),
+                    blur_radius: PANEL_SHADOW_BLUR,
                     spread_radius: px(0.),
                     inset: false,
                 }];

@@ -777,9 +777,14 @@ impl SiteControls {
             .left(px(0.))
             .top(px(arrow()))
             .w(px(WIDTH))
-            .h(px(snapshot.height()))
-            // On acrylic the system rounds the window, and the card fills it.
-            .rounded(px(if crate::platform::popover_acrylic() { 0. } else { CORNER }))
+            .map(|card| {
+                // On acrylic the system rounds the window, and the card fills it.
+                if crate::platform::popover_acrylic() {
+                    card.bottom(px(0.))
+                } else {
+                    card.h(px(snapshot.height())).rounded(px(CORNER))
+                }
+            })
             .bg(card_fill(dark))
             .children(children)
             .into_any_element()
@@ -878,7 +883,14 @@ impl Render for SiteControls {
             }))
             .relative()
             .w(px(WIDTH))
-            .h(px(arrow() + self.snapshot.height()))
+            .map(|panel| {
+                // The whole window on acrylic, which shows wherever the card ends short of it by a rounded pixel.
+                if crate::platform::popover_acrylic() {
+                    panel.h_full()
+                } else {
+                    panel.h(px(arrow() + self.snapshot.height()))
+                }
+            })
             .font_family(theme::ui_font_family())
             .when(!crate::platform::POPOVER_MATERIAL && arrow() > 0., |panel| panel.child(arrow_path))
             .child(self.render_card(cx))

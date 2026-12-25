@@ -347,6 +347,7 @@ pub(super) enum OverlayEvent {
 /// Capture…'s overlay over the page: the gray page with the outline or the element under the pointer in color.
 pub(super) struct AreaCaptureOverlay {
     page: Size2,
+    corners: gpui::Corners<Pixels>,
     /// The page as it looks now, in color and in gray.
     pictures: Option<(Arc<RenderImage>, Arc<RenderImage>)>,
     start: Option<Point<f32>>,
@@ -366,9 +367,10 @@ impl Focusable for AreaCaptureOverlay {
 }
 
 impl AreaCaptureOverlay {
-    fn new(page: Size2, cx: &mut Context<Self>) -> Self {
+    fn new(page: Size2, corners: gpui::Corners<Pixels>, cx: &mut Context<Self>) -> Self {
         Self {
             page,
+            corners,
             pictures: None,
             start: None,
             selection: None,
@@ -682,7 +684,7 @@ impl Render for AreaCaptureOverlay {
         if self.selection.is_none() {
             root = root.child(self.hint());
         }
-        root.children(self.render_corner_hint())
+        root.children(self.render_corner_hint()).children(cut_corners(self.corners))
     }
 }
 
@@ -698,6 +700,7 @@ pub(super) enum CardEvent {
 /// beside it. Escape or a click on the gray page closes it.
 pub(super) struct CaptureCard {
     page: Size2,
+    corners: gpui::Corners<Pixels>,
     backdrop: Option<Arc<RenderImage>>,
     picture: Arc<RenderImage>,
     picture_frame: Bounds<f32>,
@@ -931,6 +934,7 @@ impl Render for CaptureCard {
                     ),
             )
             .child(self.render_menu(menu, cx))
+            .children(cut_corners(self.corners))
     }
 }
 
@@ -1029,6 +1033,10 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
     fn capture_shown(&self) -> Option<(TabId, PageId)>;
     /// The frame of that page in the window.
     fn capture_page_frame(&self, tab: &str, window: &Window) -> Bounds<Pixels>;
+    /// The rounding of that page's corners.
+    fn capture_page_corners(&self, _tab: &str) -> gpui::Corners<Pixels> {
+        gpui::Corners::all(theme::CONTENT_RADIUS)
+    }
     /// The address and title of `tab` while it is still the one shown.
     fn capture_shown_page_info(&self, tab: &str) -> Option<(String, String)>;
     /// Whether the card offers Save to Library and New Easel.
@@ -1079,9 +1087,10 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
         self.area_capture().parent = Some(window.window_handle());
         let frame = self.capture_page_frame(&tab, window);
         let page_size = (f32::from(frame.size.width), f32::from(frame.size.height));
-        let Some(handle) =
-            open_over_page(frame, window, cx, move |_, cx| cx.new(|cx| AreaCaptureOverlay::new(page_size, cx)))
-        else {
+        let corners = self.capture_page_corners(&tab);
+        let Some(handle) = open_over_page(frame, window, cx, move |_, cx| {
+            cx.new(|cx| AreaCaptureOverlay::new(page_size, corners, cx))
+        }) else {
             return;
         };
         let Ok(view) = handle.update(cx, |_, _, cx| cx.entity()) else { return };
@@ -1278,6 +1287,9 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
         cx: &mut Context<Self>,
     ) {
         let Some(picture) = render_image(&png) else { return };
+        let corners = self
+            .capture_shown()
+            .map_or(gpui::Corners::all(theme::CONTENT_RADIUS), |(tab, _)| self.capture_page_corners(&tab));
         self.close_capture_card(cx);
         let page_size = (f32::from(frame.size.width), f32::from(frame.size.height));
         let (can_save_to_library, can_create_easel) = self.capture_card_offers();
@@ -1289,6 +1301,7 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
         let Some(handle) = open_over_page(frame, window, cx, move |_, cx| {
             cx.new(|cx| CaptureCard {
                 page: page_size,
+                corners,
                 backdrop,
                 picture,
                 picture_frame,
@@ -1549,6 +1562,14 @@ impl AreaCaptureHost for BrowserWindow {
         Bounds::new(point(left, self.page_top()), size(width, viewport.height - self.page_top() - inset))
     }
 
+    /// Square at the top under a bar the page meets.
+    fn capture_page_corners(&self, tab: &str) -> gpui::Corners<Pixels> {
+        let pane = self.visible_split().is_some_and(|group| group.tab_ids.iter().any(|pane| pane == tab));
+        let joined = if pane { self.pane_bar_height(tab) > 0. } else { self.page_meets_toolbar() };
+        let top = if joined { px(0.) } else { theme::CONTENT_RADIUS };
+        gpui::Corners { top_left: top, top_right: top, ..gpui::Corners::all(theme::CONTENT_RADIUS) }
+    }
+
     fn capture_shown_page_info(&self, tab: &str) -> Option<(String, String)> {
         let shown = self.session.shown_tab().filter(|shown| shown.id() == tab)?;
         Some((shown.url().to_owned(), shown.display_title().to_owned()))
@@ -1730,6 +1751,16 @@ impl BrowserWindow {
     }
 }
 
+/// Cuts what is drawn over the page by the page's own corners: on Windows its window has no frame of the system's to
+/// round it.
+fn cut_corners(corners: gpui::Corners<Pixels>) -> Option<impl IntoElement> {
+    cfg!(windows).then(|| {
+        gpui::canvas(|_, _, _| {}, move |bounds, _, window, _| window.erase_outside_corners(bounds, corners))
+            .absolute()
+            .inset_0()
+    })
+}
+
 /// A window of its own over the page, which covers the browser window's drawing.
 fn open_over_page<T: 'static, V: Render + Focusable + 'static>(
     frame: Bounds<Pixels>,
@@ -1755,9 +1786,9 @@ fn open_over_page<T: 'static, V: Render + Focusable + 'static>(
         ..gpui::WindowOptions::default()
     };
     // Windows and Linux: the page's own window covers the browser window's drawing, so the capture is a pop-up the
-    // browser window owns over the page, as the command bar is; it shows the page's picture, so it needs no clear
-    // background.
-    #[cfg(not(target_os = "macos"))]
+    // browser window owns over the page, as the command bar is. On Linux it shows the page's picture, so it needs no
+    // clear background; on Windows it is clear at the page's rounded corners.
+    #[cfg(target_os = "linux")]
     let options = gpui::WindowOptions { window_background: gpui::WindowBackgroundAppearance::Opaque, ..options };
     let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
     let owner = crate::platform::native_window(window);
@@ -1765,6 +1796,8 @@ fn open_over_page<T: 'static, V: Render + Focusable + 'static>(
     let opened = cx.open_window_sync(options, move |popup, cx| {
         crate::platform::attach_child_window(parent, popup);
         crate::platform::own_popup(popup, owner, origin.x, origin.y);
+        // It lies on the page as a part of the browser window: the system's frame would drop a shadow around the page.
+        crate::platform::clear_popup_frame(popup);
         let view = build(popup, cx);
         popup.focus(&view.focus_handle(cx), cx);
         view
