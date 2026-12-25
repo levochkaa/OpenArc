@@ -1251,7 +1251,8 @@ components:
       required: [identities]
       properties:
         email:
-          type: [string, "null"]
+          type: string
+          nullable: true
           description: >-
             The address a code signs in with, always available. Null when the
             account has none, as with Hide My Email alone.
@@ -1267,7 +1268,8 @@ components:
           type: string
           description: "`apple`, `google` or `github`."
         email:
-          type: [string, "null"]
+          type: string
+          nullable: true
         canUnlink:
           type: boolean
           description: False while this is the only way to sign in.
