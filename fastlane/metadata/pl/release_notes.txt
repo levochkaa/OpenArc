@@ -1,1 +1,12 @@
-Pasek stanu pozostaje nieprzezroczysty nad przypiętymi nagłówkami stron. Pasek przestrzeni i przycisk Więcej już się nie zlewają. Poprawiliśmy też tłumaczenia w 46 językach.
+- Przypinaj karty w przełączniku kart i cofaj zamknięcie kilku kart naraz.
+- Synchronizacja włącza się po zalogowaniu. Jeśli sesja wygaśnie, aplikacja poprosi o ponowne zalogowanie.
+- Możesz podłączać i odłączać metody logowania do swojego konta.
+- Możesz skopiować link pobranego pliku.
+- Nakładki na stronach są domyślnie blokowane, a listę blokad, która się nie wczytała, można spróbować wczytać ponownie.
+- Karty prywatne są ukryte w przełączniku aplikacji.
+- Wyczyszczenie historii usuwa też ikony witryn i obrazy kart.
+- Po przewinięciu strony kończą się pod paskiem stanu i nad paskiem narzędzi.
+- Pole, w którym piszesz, pozostaje widoczne po rozłożeniu iPhone Duo.
+- VoiceOver odczytuje nazwę zwiniętego paska narzędzi i dociera do przycisków na pustych listach.
+- Pasek przestrzeni i przycisk Więcej już się nie zlewają.
+- Poprawiliśmy tłumaczenia w 46 językach.

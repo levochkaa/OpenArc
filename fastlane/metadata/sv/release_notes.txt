@@ -1,1 +1,12 @@
-Statusfältet förblir ogenomskinligt över fästa sidhuvuden. Raden med utrymmen och knappen Mer flyter inte längre ihop. Vi har också rättat översättningar på 46 språk.
+- Fäst flikar i flikväxlaren och ångra stängningen av flera på en gång.
+- Synkroniseringen slås på när du loggar in. Om sessionen avslutas ber appen dig att logga in igen.
+- Anslut och koppla från olika sätt att logga in på ditt konto.
+- Kopiera länken till en hämtning.
+- Rutor på sidor blockeras som standard, och du kan försöka igen med en blockeringslista som inte gick att läsa in.
+- Privata flikar är dolda i appväxlaren.
+- När du rensar historiken rensas även webbplatsikoner och flikbilder.
+- Sidor stannar under statusfältet och ovanför verktygsfältet efter att du har rullat.
+- Fältet du skriver i förblir synligt när du viker upp iPhone Duo.
+- VoiceOver läser upp namnet på det hopfällda verktygsfältet och når knapparna i tomma listor.
+- Raden med utrymmen och knappen Mer flyter inte längre ihop.
+- Vi har rättat översättningar på 46 språk.

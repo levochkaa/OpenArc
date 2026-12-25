@@ -1,1 +1,12 @@
-De statusbalk blijft ondoorzichtig boven vastgezette paginakoppen. De balk met ruimtes en de knop Meer lopen niet meer in elkaar over. We hebben ook vertalingen in 46 talen verbeterd.
+- Zet tabbladen vast in de tabbladwisselaar en maak het ongedaan als je er meerdere tegelijk hebt gesloten.
+- Synchronisatie gaat aan als je inlogt. Als de sessie verloopt, vraagt de app je om opnieuw in te loggen.
+- Koppel en ontkoppel de manieren waarop je inlogt bij je account.
+- Kopieer de link van een download.
+- Vensters op pagina’s worden standaard geblokkeerd, en een blokkeerlijst die niet kon worden geladen, kun je opnieuw proberen.
+- Privétabbladen zijn verborgen in de appkiezer.
+- Als je de geschiedenis wist, worden ook sitepictogrammen en afbeeldingen van tabbladen gewist.
+- Pagina’s stoppen na het scrollen onder de statusbalk en boven de werkbalk.
+- Het veld waarin je typt, blijft in beeld als je iPhone Duo openvouwt.
+- VoiceOver noemt de naam van de samengevouwen werkbalk en bereikt de knoppen van lege lijsten.
+- De balk met ruimtes en de knop Meer lopen niet meer in elkaar over.
+- We hebben vertalingen in 46 talen verbeterd.

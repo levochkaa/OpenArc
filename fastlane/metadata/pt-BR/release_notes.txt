@@ -1,1 +1,12 @@
-A barra de status continua opaca sobre os cabeçalhos fixos das páginas. A barra de espaços e o botão Mais não se misturam mais. Também corrigimos traduções em 46 idiomas.
+- Fixe guias no seletor de guias e desfaça o fechamento de várias de uma vez.
+- A sincronização é ativada quando você faz login. Se a sessão terminar, o app pede que você faça login de novo.
+- Conecte e desconecte os métodos de login da sua conta.
+- Copie o link de um download.
+- As janelas nas páginas são bloqueadas por padrão, e você pode tentar de novo quando uma lista de bloqueio não carrega.
+- As guias privadas ficam ocultas no seletor de apps.
+- Limpar o histórico também limpa os ícones dos sites e as imagens das guias.
+- As páginas param abaixo da barra de status e acima da barra de ferramentas depois da rolagem.
+- O campo em que você digita continua visível quando você abre o iPhone Duo.
+- O VoiceOver diz o nome da barra de ferramentas recolhida e alcança os botões das listas vazias.
+- A barra de espaços e o botão Mais não se misturam mais.
+- Corrigimos traduções em 46 idiomas.

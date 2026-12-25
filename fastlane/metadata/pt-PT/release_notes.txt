@@ -1,1 +1,12 @@
-A barra de estado mantém-se opaca sobre os cabeçalhos fixos das páginas. A barra de espaços e o botão Mais já não se misturam. Também corrigimos traduções em 46 idiomas.
+- Fixe separadores no seletor de separadores e anule o fecho de vários de uma vez.
+- A sincronização é ativada quando inicia sessão. Se a sessão terminar, a aplicação pede-lhe que inicie sessão novamente.
+- Associe e desassocie os métodos de início de sessão da sua conta.
+- Copie o link de uma transferência.
+- As janelas nas páginas são bloqueadas por predefinição, e pode tentar novamente quando uma lista de bloqueio não carrega.
+- Os separadores privados ficam ocultos no seletor de aplicações.
+- Limpar o histórico também limpa os ícones dos sites e as imagens dos separadores.
+- As páginas param abaixo da barra de estado e acima da barra de ferramentas depois do deslocamento.
+- O campo em que escreve mantém-se visível quando abre o iPhone Duo.
+- O VoiceOver diz o nome da barra de ferramentas recolhida e chega aos botões das listas vazias.
+- A barra de espaços e o botão Mais já não se misturam.
+- Corrigimos traduções em 46 idiomas.

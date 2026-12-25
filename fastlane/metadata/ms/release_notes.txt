@@ -1,1 +1,12 @@
-Bar status kekal legap di atas pengepala halaman yang disemat. Jalur Ruang dan butang Lagi tidak lagi bercantum. Kami juga membetulkan terjemahan dalam 46 bahasa.
+- Semat tab dalam penukar tab, dan buat asal penutupan beberapa tab sekali gus.
+- Penyegerakan dihidupkan apabila anda log masuk. Jika sesi tamat, aplikasi meminta anda log masuk semula.
+- Sambungkan dan putuskan sambungan kaedah log masuk ke akaun anda.
+- Salin pautan muat turun.
+- Pop timbul dalam halaman disekat secara lalai, dan senarai sekatan yang gagal dimuatkan boleh dicuba semula.
+- Tab peribadi disembunyikan dalam penukar aplikasi.
+- Mengosongkan sejarah turut mengosongkan ikon tapak dan gambar tab.
+- Halaman berhenti di bawah bar status dan di atas bar alat selepas ditatal.
+- Medan tempat anda menaip kekal kelihatan apabila anda membuka lipatan iPhone Duo.
+- VoiceOver menyebut nama bar alat yang diruntuhkan dan dapat mencapai butang dalam senarai kosong.
+- Jalur Ruang dan butang Lagi tidak lagi bercantum.
+- Kami membetulkan terjemahan dalam 46 bahasa.

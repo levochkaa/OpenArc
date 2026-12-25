@@ -1,1 +1,12 @@
-Durum çubuğu, sabitlenmiş sayfa başlıklarının üzerinde opak kalıyor. Alanlar şeridi ile Daha Fazla düğmesi artık birbirine karışmıyor. Ayrıca 46 dildeki çevirileri düzelttik.
+- Sekme değiştiricide sekmeleri sabitleyin ve birden fazla sekmeyi aynı anda kapatmayı geri alın.
+- Oturum açtığınızda senkronizasyon da açılıyor. Oturum sona ererse uygulama yeniden oturum açmanızı istiyor.
+- Hesabınızda oturum açma yöntemlerini bağlayın veya bağlantılarını kesin.
+- Bir indirmenin bağlantısını kopyalayın.
+- Sayfa içi pencereler varsayılan olarak engelleniyor ve yüklenemeyen bir engelleme listesi yeniden denenebiliyor.
+- Özel sekmeler uygulama değiştiricide gizleniyor.
+- Geçmişi temizlemek site simgelerini ve sekme görüntülerini de temizliyor.
+- Sayfalar kaydırmadan sonra durum çubuğunun altında ve araç çubuğunun üstünde duruyor.
+- iPhone Duo’yu açtığınızda yazdığınız alan görünür kalıyor.
+- VoiceOver, daraltılmış araç çubuğunun adını okuyor ve boş listelerdeki düğmelere ulaşıyor.
+- Alanlar şeridi ile Daha Fazla düğmesi artık birbirine karışmıyor.
+- 46 dildeki çevirileri düzelttik.

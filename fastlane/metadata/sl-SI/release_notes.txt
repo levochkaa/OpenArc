@@ -1,1 +1,12 @@
-Vrstica stanja ostane nad pripetimi glavami strani neprosojna. Vrstica prostorov in gumb Več se ne zlivata več. Popravili smo tudi prevode v 46 jezikih.
+- Pripnite zavihke v preklopniku zavihkov in razveljavite zapiranje več zavihkov hkrati.
+- Sinhronizacija se vklopi, ko se prijavite. Če se seja konča, vas aplikacija prosi, da se znova prijavite.
+- Povežite načine prijave v svoj račun ali prekinite njihovo povezavo.
+- Kopirajte povezavo prenosa.
+- Okna na straneh so privzeto blokirana, seznam za blokiranje, ki se ni naložil, pa lahko poskusite naložiti znova.
+- Zavihki brez beleženja zgodovine so v preklopniku aplikacij skriti.
+- Brisanje zgodovine počisti tudi ikone spletnih mest in slike zavihkov.
+- Strani se po drsenju ustavijo pod vrstico stanja in nad orodno vrstico.
+- Polje, v katero pišete, ostane vidno, ko razprete iPhone Duo.
+- VoiceOver prebere ime strnjene orodne vrstice in doseže gumbe praznih seznamov.
+- Vrstica prostorov in gumb Več se ne zlivata več.
+- Popravili smo prevode v 46 jezikih.

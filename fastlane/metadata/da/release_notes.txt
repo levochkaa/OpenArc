@@ -1,1 +1,12 @@
-Statuslinjen forbliver ugennemsigtig over fastgjorte sidehoveder. Linjen med rum og knappen Mere flyder ikke længere sammen. Vi har også rettet oversættelser på 46 sprog.
+- Fastgør faner i faneskifteren, og fortryd, når du har lukket flere på én gang.
+- Synkronisering slås til, når du logger ind. Hvis sessionen slutter, beder appen dig om at logge ind igen.
+- Tilknyt og fjern de loginmetoder, du bruger til din konto.
+- Kopier linket til en download.
+- Overlays på sider blokeres som standard, og du kan prøve igen med en blokeringsliste, der ikke blev indlæst.
+- Private faner er skjult i appskifteren.
+- Når du rydder historikken, ryddes webstedsikoner og fanebilleder også.
+- Efter rulning stopper sider under statuslinjen og over værktøjslinjen.
+- Det felt, du skriver i, forbliver synligt, når du folder iPhone Duo ud.
+- VoiceOver siger navnet på den sammenklappede værktøjslinje og kan nå knapperne i tomme lister.
+- Linjen med rum og knappen Mere flyder ikke længere sammen.
+- Vi har rettet oversættelser på 46 sprog.

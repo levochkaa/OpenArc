@@ -1,1 +1,12 @@
-The status bar stays solid over pinned page headers. The Spaces strip and the More button no longer run into each other. We also corrected translations in 46 languages.
+- Pin tabs in the tab switcher, and undo closing several at once.
+- Sync turns on when you sign in. If the session ends, the app asks you to sign in again.
+- Connect and disconnect the ways you sign in to your account.
+- Copy a download's link.
+- On-page popups are blocked by default, and a block list that failed to load can be tried again.
+- Private tabs are hidden in the app switcher.
+- Clearing history also clears site icons and tab pictures.
+- Pages stop below the status bar and above the toolbar after a scroll.
+- The field you type in stays in view when you unfold iPhone Duo.
+- VoiceOver names the collapsed toolbar and reaches the buttons of empty lists.
+- The Spaces strip and the More button no longer run into each other.
+- We corrected translations in 46 languages.

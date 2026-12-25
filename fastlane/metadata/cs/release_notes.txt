@@ -1,1 +1,12 @@
-Stavový řádek zůstává nad připnutými záhlavími stránek neprůhledný. Pruh prostorů a tlačítko Více už nesplývají. Opravili jsme také překlady ve 46 jazycích.
+- Připínejte karty v přepínači karet a vraťte zpět zavření několika karet najednou.
+- Synchronizace se zapne, když se přihlásíte. Pokud relace skončí, aplikace vás požádá o nové přihlášení.
+- Připojujte a odpojujte způsoby přihlášení k účtu.
+- Zkopírujte odkaz na stažený soubor.
+- Okna na stránkách se ve výchozím nastavení blokují a blokovací seznam, který se nenačetl, lze zkusit načíst znovu.
+- Anonymní karty jsou v přepínači aplikací skryté.
+- Vymazání historie odstraní i ikony webů a obrázky karet.
+- Stránky po posunutí končí pod stavovým řádkem a nad panelem nástrojů.
+- Pole, do kterého píšete, zůstane po rozložení iPhone Duo vidět.
+- VoiceOver přečte název sbaleného panelu nástrojů a dostane se k tlačítkům prázdných seznamů.
+- Pruh prostorů a tlačítko Více už nesplývají.
+- Opravili jsme překlady ve 46 jazycích.

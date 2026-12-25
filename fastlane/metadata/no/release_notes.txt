@@ -1,1 +1,12 @@
-Statuslinjen forblir ugjennomsiktig over festede sidetopper. Spaces-linjen og Mer-knappen flyter ikke lenger sammen. Vi har også rettet oversettelser på 46 språk.
+- Fest faner i faneveksleren, og angre når du har lukket flere på én gang.
+- Synkronisering slås på når du logger på. Hvis økten avsluttes, ber appen deg om å logge på igjen.
+- Koble til og fra metodene du bruker for å logge på kontoen din.
+- Kopier lenken til en nedlasting.
+- Overlegg på sider blokkeres som standard, og du kan prøve på nytt hvis en blokkeringsliste ikke ble lastet inn.
+- Private faner er skjult i appveksleren.
+- Når du sletter historikken, slettes også nettstedsikoner og fanebilder.
+- Sidene stopper under statuslinjen og over verktøylinjen etter rulling.
+- Feltet du skriver i, forblir synlig når du bretter ut iPhone Duo.
+- VoiceOver leser opp navnet på den sammenfoldede verktøylinjen og når knappene i tomme lister.
+- Spaces-linjen og Mer-knappen flyter ikke lenger sammen.
+- Vi har rettet oversettelser på 46 språk.

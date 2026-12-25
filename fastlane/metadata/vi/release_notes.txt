@@ -1,1 +1,12 @@
-Thanh trạng thái luôn đục khi nằm trên phần đầu trang được ghim. Thanh Không gian và nút Thêm không còn dính vào nhau. Chúng tôi cũng sửa bản dịch ở 46 ngôn ngữ.
+- Ghim tab trong trình chuyển đổi tab và hoàn tác việc đóng nhiều tab cùng lúc.
+- Đồng bộ hóa được bật khi bạn đăng nhập. Nếu phiên kết thúc, ứng dụng sẽ yêu cầu bạn đăng nhập lại.
+- Liên kết và hủy liên kết các phương thức đăng nhập vào tài khoản của bạn.
+- Sao chép liên kết của một mục tải về.
+- Khung bật lên trong trang bị chặn theo mặc định, và bạn có thể thử tải lại danh sách chặn chưa tải được.
+- Tab ẩn danh được ẩn trong trình chuyển đổi ứng dụng.
+- Khi xóa lịch sử, biểu tượng trang web và hình ảnh của tab cũng được xóa.
+- Sau khi cuộn, trang dừng bên dưới thanh trạng thái và bên trên thanh công cụ.
+- Trường bạn đang nhập vẫn nằm trong tầm nhìn khi bạn mở iPhone Duo ra.
+- VoiceOver đọc tên thanh công cụ thu gọn và đến được các nút trong danh sách trống.
+- Thanh Không gian và nút Thêm không còn dính vào nhau.
+- Chúng tôi đã sửa bản dịch ở 46 ngôn ngữ.

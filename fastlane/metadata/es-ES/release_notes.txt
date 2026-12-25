@@ -1,1 +1,12 @@
-La barra de estado se mantiene opaca sobre las cabeceras fijas de las páginas. La barra de espacios y el botón Más ya no se juntan. También hemos corregido las traducciones en 46 idiomas.
+- Fija pestañas en el selector de pestañas y deshaz el cierre de varias a la vez.
+- La sincronización se activa al iniciar sesión. Si la sesión termina, la aplicación te pide que vuelvas a iniciarla.
+- Conecta y desconecta los métodos de inicio de sesión de tu cuenta.
+- Copia el enlace de una descarga.
+- Los avisos dentro de las páginas se bloquean de forma predeterminada, y puedes volver a probar una lista de bloqueo que no se cargó.
+- Las pestañas privadas se ocultan en el selector de apps.
+- Al borrar el historial también se borran los iconos de los sitios y las imágenes de las pestañas.
+- Tras desplazarte, las páginas se detienen debajo de la barra de estado y encima de la barra de herramientas.
+- El campo en el que escribes sigue a la vista cuando despliegas el iPhone Duo.
+- VoiceOver dice el nombre de la barra de herramientas contraída y llega a los botones de las listas vacías.
+- La barra de espacios y el botón Más ya no se juntan.
+- Hemos corregido traducciones en 46 idiomas.

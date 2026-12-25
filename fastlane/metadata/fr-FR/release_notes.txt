@@ -1,1 +1,12 @@
-La barre d’état reste opaque au-dessus des en-têtes de page fixes. La barre des espaces et le bouton Plus ne se confondent plus. Nous avons aussi corrigé les traductions dans 46 langues.
+- Épinglez des onglets dans le sélecteur d’onglets et annulez la fermeture de plusieurs onglets à la fois.
+- La synchronisation s’active quand vous vous connectez. Si la session prend fin, l’app vous demande de vous reconnecter.
+- Associez et dissociez les méthodes de connexion de votre compte.
+- Copiez le lien d’un téléchargement.
+- Les fenêtres dans les pages sont bloquées par défaut, et vous pouvez réessayer une liste de blocage qui n’a pas pu se charger.
+- Les onglets privés sont masqués dans le sélecteur d’apps.
+- Effacer l’historique efface aussi les icônes des sites et les images des onglets.
+- Après un défilement, les pages s’arrêtent sous la barre d’état et au-dessus de la barre d’outils.
+- Le champ dans lequel vous écrivez reste visible quand vous dépliez l’iPhone Duo.
+- VoiceOver annonce le nom de la barre d’outils réduite et atteint les boutons des listes vides.
+- La barre des espaces et le bouton Plus ne se confondent plus.
+- Nous avons corrigé des traductions dans 46 langues.

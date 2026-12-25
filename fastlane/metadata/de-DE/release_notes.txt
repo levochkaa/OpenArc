@@ -1,1 +1,12 @@
-Die Statusleiste bleibt über fixierten Seitenköpfen deckend. Die Spaces-Leiste und die Taste „Mehr“ gehen nicht mehr ineinander über. Außerdem haben wir Übersetzungen in 46 Sprachen korrigiert.
+- Heften Sie Tabs in der Tab-Übersicht an und machen Sie das Schließen mehrerer Tabs auf einmal rückgängig.
+- Die Synchronisierung schaltet sich ein, wenn Sie sich anmelden. Endet die Sitzung, bittet die App Sie, sich erneut anzumelden.
+- Verbinden und trennen Sie die Anmeldemethoden Ihres Kontos.
+- Kopieren Sie den Link eines Downloads.
+- Einblendungen auf Seiten werden standardmäßig blockiert, und eine Sperrliste, die nicht geladen wurde, lässt sich erneut laden.
+- Private Tabs sind im App-Umschalter ausgeblendet.
+- Beim Löschen des Verlaufs werden auch Website-Symbole und Tab-Bilder gelöscht.
+- Nach dem Scrollen enden Seiten unter der Statusleiste und über der Symbolleiste.
+- Das Feld, in das Sie tippen, bleibt sichtbar, wenn Sie das iPhone Duo aufklappen.
+- VoiceOver nennt die eingeklappte Symbolleiste beim Namen und erreicht die Tasten leerer Listen.
+- Die Spaces-Leiste und die Taste „Mehr“ gehen nicht mehr ineinander über.
+- Wir haben Übersetzungen in 46 Sprachen korrigiert.

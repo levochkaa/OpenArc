@@ -1,1 +1,12 @@
-Stavový riadok zostáva nad pripnutými hlavičkami stránok nepriehľadný. Pás priestorov a tlačidlo Viac už nesplývajú. Opravili sme aj preklady v 46 jazykoch.
+- Pripínajte karty v prepínači kariet a vráťte späť zatvorenie viacerých kariet naraz.
+- Synchronizácia sa zapne, keď sa prihlásite. Ak sa relácia skončí, aplikácia vás požiada o nové prihlásenie.
+- Pripájajte a odpájajte spôsoby, ktorými sa prihlasujete do účtu.
+- Skopírujte odkaz na stiahnutý súbor.
+- Okná na stránkach sú predvolene blokované a blokovací zoznam, ktorý sa nenačítal, môžete skúsiť načítať znova.
+- Karty inkognito sú v prepínači aplikácií skryté.
+- Vymazanie histórie vymaže aj ikony webov a obrázky kariet.
+- Stránky sa po posunutí zastavia pod stavovým riadkom a nad panelom s nástrojmi.
+- Pole, do ktorého píšete, zostane viditeľné, keď rozložíte iPhone Duo.
+- VoiceOver prečíta názov zbaleného panela s nástrojmi a dostane sa k tlačidlám prázdnych zoznamov.
+- Pás priestorov a tlačidlo Viac už nesplývajú.
+- Opravili sme preklady v 46 jazykoch.

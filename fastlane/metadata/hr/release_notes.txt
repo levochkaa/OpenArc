@@ -1,1 +1,12 @@
-Traka stanja ostaje neprozirna iznad prikvačenih zaglavlja stranica. Traka prostora i gumb Više više se ne stapaju. Ispravili smo i prijevode na 46 jezika.
+- Prikvačite kartice u izmjenjivaču kartica i poništite zatvaranje više kartica odjednom.
+- Sinkronizacija se uključuje kada se prijavite. Ako sesija završi, aplikacija traži da se ponovno prijavite.
+- Povežite načine prijave na svoj račun ili prekinite vezu s njima.
+- Kopirajte vezu preuzimanja.
+- Prozorčići na stranicama blokiraju se prema zadanim postavkama, a popis za blokiranje koji se nije učitao možete pokušati učitati ponovno.
+- Anonimne kartice skrivene su u izmjenjivaču aplikacija.
+- Brisanjem povijesti brišu se i ikone web-mjesta i slike kartica.
+- Nakon pomicanja stranice završavaju ispod trake stanja i iznad alatne trake.
+- Polje u koje pišete ostaje vidljivo kada rasklopite iPhone Duo.
+- VoiceOver izgovara naziv sažete alatne trake i dolazi do gumba praznih popisa.
+- Traka prostora i gumb Više više se ne stapaju.
+- Ispravili smo prijevode na 46 jezika.

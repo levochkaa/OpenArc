@@ -1,1 +1,12 @@
-Az állapotsor átlátszatlan marad a rögzített oldalfejlécek felett. A terek sávja és a Továbbiak gomb már nem olvad össze. 46 nyelven a fordításokat is javítottuk.
+- Rögzítse a lapokat a lapváltóban, és vonja vissza, ha egyszerre többet zárt be.
+- Bejelentkezéskor bekapcsol a szinkronizálás. Ha a munkamenet véget ér, az alkalmazás kéri, hogy jelentkezzen be újra.
+- Bejelentkezési módokat kapcsolhat a fiókjához, és le is választhatja őket.
+- Kimásolhatja egy letöltés linkjét.
+- Az oldalakon megjelenő ablakokat az alkalmazás alapértelmezés szerint blokkolja, és ha egy blokkolólista nem töltődött be, újra megpróbálhatja.
+- A privát lapok nem látszanak az alkalmazásváltóban.
+- Az előzmények törlése a webhelyek ikonjait és a lapok képeit is törli.
+- Az oldalak görgetés után az állapotsor alatt és az eszköztár felett érnek véget.
+- A mező, amelybe éppen ír, az iPhone Duo kihajtásakor is látható marad.
+- A VoiceOver megnevezi az összecsukott eszköztárat, és eléri az üres listák gombjait.
+- A terek sávja és a Továbbiak gomb már nem olvad össze.
+- 46 nyelven javítottuk a fordításokat.

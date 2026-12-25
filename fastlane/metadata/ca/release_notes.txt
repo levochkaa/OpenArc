@@ -1,1 +1,12 @@
-La barra d’estat es manté opaca sobre les capçaleres fixes de les pàgines. La barra d’espais i el botó Més ja no s’ajunten. També hem corregit les traduccions en 46 idiomes.
+- Fixa pestanyes al selector de pestanyes i desfés el tancament de diverses alhora.
+- La sincronització s’activa quan inicies la sessió. Si la sessió s’acaba, l’aplicació et demana que tornis a iniciar-la.
+- Connecta i desconnecta els mètodes d’inici de sessió del teu compte.
+- Copia l’enllaç d’una baixada.
+- Les finestres dins de les pàgines es bloquegen per defecte, i es pot tornar a provar una llista de bloqueig que no s’ha carregat.
+- Les pestanyes privades s’amaguen al selector d’apps.
+- En esborrar l’historial també s’esborren les icones dels llocs i les imatges de les pestanyes.
+- Després de desplaçar-te, les pàgines s’aturen sota la barra d’estat i damunt de la barra d’eines.
+- El camp on escrius es manté a la vista quan desplegues l’iPhone Duo.
+- VoiceOver diu el nom de la barra d’eines reduïda i arriba als botons de les llistes buides.
+- La barra d’espais i el botó Més ja no s’ajunten.
+- Hem corregit traduccions en 46 idiomes.

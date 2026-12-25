@@ -1,1 +1,12 @@
-Bara de stare rămâne opacă deasupra antetelor fixate ale paginilor. Bara de spații și butonul Mai multe nu se mai contopesc. Am corectat și traducerile în 46 de limbi.
+- Fixează file în comutatorul de file și anulează închiderea mai multor file deodată.
+- Sincronizarea se activează când te autentifici. Dacă sesiunea se încheie, aplicația îți cere să te autentifici din nou.
+- Conectează și deconectează metodele prin care te autentifici în cont.
+- Copiază linkul unei descărcări.
+- Ferestrele din pagini sunt blocate în mod prestabilit, iar o listă de blocare care nu s-a încărcat poate fi încercată din nou.
+- Filele private sunt ascunse în comutatorul de aplicații.
+- Ștergerea istoricului șterge și pictogramele site-urilor și imaginile filelor.
+- După derulare, paginile se opresc sub bara de stare și deasupra barei de instrumente.
+- Câmpul în care scrii rămâne vizibil când deschizi iPhone Duo.
+- VoiceOver rostește numele barei de instrumente restrânse și ajunge la butoanele listelor goale.
+- Bara de spații și butonul Mai multe nu se mai contopesc.
+- Am corectat traducerile în 46 de limbi.

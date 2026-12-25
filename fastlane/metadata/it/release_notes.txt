@@ -1,1 +1,12 @@
-La barra di stato resta opaca sopra le intestazioni fisse delle pagine. La barra degli spazi e il pulsante Altro non si fondono più. Abbiamo anche corretto le traduzioni in 46 lingue.
+- Fissa le schede nel selettore delle schede e annulla la chiusura di più schede insieme.
+- La sincronizzazione si attiva quando accedi. Se la sessione termina, l’app ti chiede di accedere di nuovo.
+- Collega e scollega i metodi con cui accedi al tuo account.
+- Copia il collegamento di un download.
+- Le finestre nelle pagine sono bloccate per impostazione predefinita, e puoi riprovare a caricare una lista di blocco non riuscita.
+- Le schede private sono nascoste nel selettore delle app.
+- Quando cancelli la cronologia, si cancellano anche le icone dei siti e le immagini delle schede.
+- Dopo lo scorrimento, le pagine si fermano sotto la barra di stato e sopra la barra degli strumenti.
+- Il campo in cui scrivi resta visibile quando apri iPhone Duo.
+- VoiceOver legge il nome della barra degli strumenti ridotta e raggiunge i pulsanti degli elenchi vuoti.
+- La barra degli spazi e il pulsante Altro non si fondono più.
+- Abbiamo corretto le traduzioni in 46 lingue.

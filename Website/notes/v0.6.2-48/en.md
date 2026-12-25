@@ -20,7 +20,7 @@ OpenArc 0.6.2 has new Settings with a search, five more block lists and a window
 ## Windows and Linux
 
 - The window has a title strip with the OpenArc menu, the sidebar button and the window controls.
-- Chrome's own pages, such as Downloads and History, open in the language of the app.
+- Chrome's own pages open in the language of the app.
 - A new split pane stays selected.
 
 ## Mac and Linux
@@ -37,4 +37,3 @@ OpenArc 0.6.2 has new Settings with a search, five more block lists and a window
 
 - Capture Image no longer crashes OpenArc.
 - The keyboard stays where you type when tabs change or a popup opens.
-- Installed sites open on the same display as the browser.

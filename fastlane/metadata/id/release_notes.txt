@@ -1,1 +1,12 @@
-Bilah status tetap solid di atas header halaman yang disematkan. Bilah Ruang dan tombol Lainnya tidak lagi menyatu. Kami juga memperbaiki terjemahan dalam 46 bahasa.
+- Sematkan tab di pengalih tab, dan urungkan penutupan beberapa tab sekaligus.
+- Sinkronisasi aktif saat Anda masuk. Jika sesi berakhir, aplikasi meminta Anda masuk lagi.
+- Hubungkan dan putuskan metode masuk ke akun Anda.
+- Salin tautan unduhan.
+- Pop-up di dalam halaman diblokir secara default, dan daftar blokir yang gagal dimuat dapat dicoba lagi.
+- Tab privat disembunyikan di pengalih aplikasi.
+- Menghapus riwayat juga menghapus ikon situs dan gambar tab.
+- Halaman berhenti di bawah bilah status dan di atas toolbar setelah digulir.
+- Kolom tempat Anda mengetik tetap terlihat saat Anda membuka lipatan iPhone Duo.
+- VoiceOver menyebutkan nama toolbar yang diciutkan dan menjangkau tombol di daftar kosong.
+- Bilah Ruang dan tombol Lainnya tidak lagi menyatu.
+- Kami memperbaiki terjemahan dalam 46 bahasa.

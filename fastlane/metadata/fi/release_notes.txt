@@ -1,1 +1,12 @@
-Tilapalkki pysyy peittävänä sivujen kiinnitettyjen yläosien päällä. Tilojen palkki ja Lisää-painike eivät enää sulaudu yhteen. Korjasimme myös käännöksiä 46 kielellä.
+- Kiinnitä välilehtiä välilehtien vaihtonäkymässä ja kumoa usean yhtä aikaa suljetun välilehden sulkeminen.
+- Synkronointi käynnistyy, kun kirjaudut sisään. Jos istunto päättyy, sovellus pyytää sinua kirjautumaan uudelleen.
+- Yhdistä tiliisi kirjautumistapoja ja katkaise niiden yhteys.
+- Kopioi latauksen linkki.
+- Sivuilla näkyvät ikkunat estetään oletuksena, ja latautumatta jäänyttä estolistaa voi yrittää ladata uudelleen.
+- Yksityiset välilehdet on piilotettu appien vaihtajassa.
+- Historian tyhjennys poistaa myös sivustokuvakkeet ja välilehtien kuvat.
+- Vierityksen jälkeen sivut päättyvät tilapalkin alapuolelle ja työkalupalkin yläpuolelle.
+- Kenttä, johon kirjoitat, pysyy näkyvissä, kun avaat taitetun iPhone Duon.
+- VoiceOver kertoo pienennetyn työkalupalkin nimen ja löytää tyhjien luetteloiden painikkeet.
+- Tilojen palkki ja Lisää-painike eivät enää sulaudu yhteen.
+- Korjasimme käännöksiä 46 kielellä.
