@@ -73,7 +73,7 @@ pub fn languages() -> Vec<(String, String)> {
     let mut identifiers = vec![String::new()];
     let system = std::env::var("LANG")
         .ok()
-        .or_else(|| std::env::var("LANGUAGE").ok())
+        .or_else(openarc_native::page_tools::system_language_variable)
         .and_then(|lang| lang.split(['.', '_', ':', '-']).next().map(str::to_owned))
         .filter(|lang| lang.len() == 2 && lang != "C");
     for identifier in system.into_iter().chain(prefs::text(LANGUAGE_KEY)) {

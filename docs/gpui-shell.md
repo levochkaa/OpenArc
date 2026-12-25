@@ -492,8 +492,7 @@ scheduled task with administrator rights, to put the taskbar in front.
 Windows also asks once per program file whether it may take connections from the network, over a dimmed screen: each
 new copy of the engine brings the question up when the Cast dialog opens. The check closes it unanswered, which leaves
 that copy blocked, and touches no other app's question. The scene of the Cast dialog fails in that run, as the question
-takes the front, and passes when it plays again. Chrome's own pages open in English there (`--lang=en-US`), whatever the
-laptop's language.
+takes the front, and passes when it plays again.
 
 The scenario's `person-*` steps play the window's basic controls as a person does, with the system's own pointer
 and keyboard (`windows_check.ps1`'s `real-click`, `real-move`, `real-drag`, `real-input`): the sidebar's button, the
@@ -677,6 +676,12 @@ A tab's picture for the tab switcher, Peek and the capture card comes from DevTo
 cut and scaled in the shell. DevTools is asked for no clip and no scale: for either it resizes the page's view and
 emulates the scale until the picture comes, and a page hidden meanwhile kept both and came back shrunk in a corner
 of its place.
+
+Chrome's own pages, and the language sites are asked for, follow Settings ▸ General ▸ App Language from the next launch
+on, and the system's language when App Language is System. The Mac app gets this from `AppleLanguages`; on Windows the
+launcher passes `--lang` to Chrome, and on Linux it sets `LANGUAGE` (`launch.rs`, `take_app_language`), which WebKitGTK
+and GTK's dialogs read too. WebView2 pages stay in the system's language: every process that shares its data folder
+must name the same one, and a site's app may start after the setting changed.
 
 On Windows and Linux, file previews use system icons and background thumbnails for supported raster images. On Windows, opening Find or editing an address can temporarily defer unloading hidden WebView2 pages in the same window. The shell checks popup ownership before and after the asynchronous capture.
 

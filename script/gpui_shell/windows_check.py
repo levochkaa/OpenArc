@@ -402,7 +402,7 @@ class Windows(Driver):
         # The run makes no sound: Chrome's pages play into a stand-in output stream, which still measures
         # what they play (WebView2 gets the switch from the launcher's environment).
         arguments = (f"arg:{engine_flag} --runtime-suffix={SUFFIX} "
-                     f"--load-extension={FOLDER}\\check-extension --disable-audio-output --lang=en-US")
+                     f"--load-extension={FOLDER}\\check-extension --disable-audio-output")
         started = windows("start", f"{FOLDER}\\openarc.exe", arguments).strip()
         self.log(started)
         if started != "started":

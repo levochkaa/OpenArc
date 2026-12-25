@@ -259,6 +259,8 @@ pub fn run(options: LaunchOptions) -> i32 {
     }
     #[cfg(not(target_os = "macos"))]
     migrate_from_cef(&data_directory());
+    #[cfg(target_os = "linux")]
+    take_app_language();
     // The link that starts the app comes as it finishes launching, before the shell's first window.
     openarc_native::page_tools::capture_launch_links();
     if options.args.iter().any(|arg| arg == "--openarc-shell-ui-only") {
@@ -390,7 +392,51 @@ fn chrome_shell_argument(arg: &str) -> bool {
         || arg.starts_with("--web-app-bundle=")
         || arg.starts_with("--load-extension=")
         || arg == "--disable-audio-output"
-        || arg.starts_with("--lang=")
+}
+
+/// App Language (Settings ▸ General) as Chromium names it; `None` follows the system's.
+#[cfg(any(test, not(target_os = "macos")))]
+fn page_language(app_language: &str) -> Option<&str> {
+    match app_language {
+        "" => None,
+        "zh-Hans" => Some("zh-CN"),
+        "zh-Hant" => Some("zh-TW"),
+        code => Some(code),
+    }
+}
+
+#[test]
+fn pages_open_in_the_app_language() {
+    assert_eq!(page_language(""), None);
+    assert_eq!(page_language("ru"), Some("ru"));
+    assert_eq!(page_language("pt-BR"), Some("pt-BR"));
+    assert_eq!(page_language("zh-Hans"), Some("zh-CN"));
+    assert_eq!(page_language("zh-Hant"), Some("zh-TW"));
+}
+
+/// Linux: Chrome, WebKitGTK and GTK's dialogs take their language from the environment, and Chrome ignores `--lang`
+/// there. App Language goes into `LANGUAGE` for this process and the engine's; the system's own value stays beside
+/// it, for System in Settings, for programs outside the browser and for the next launch.
+#[cfg(target_os = "linux")]
+fn take_app_language() {
+    use openarc_native::page_tools::{SYSTEM_LANGUAGE, system_language_variable};
+    let chosen = ui::settings::prefs::text(ui::settings::strings::PREFERENCE);
+    let chosen = chosen.as_deref().and_then(page_language);
+    if chosen.is_none() && std::env::var_os(SYSTEM_LANGUAGE).is_none() {
+        return;
+    }
+    let system = system_language_variable();
+    // SAFETY: the launch, before GPUI, GTK or an engine starts a thread.
+    unsafe {
+        match chosen {
+            Some(_) => std::env::set_var(SYSTEM_LANGUAGE, system.as_deref().unwrap_or_default()),
+            None => std::env::remove_var(SYSTEM_LANGUAGE),
+        }
+        match chosen.map(|code| code.replace('-', "_")).or(system) {
+            Some(language) => std::env::set_var("LANGUAGE", language),
+            None => std::env::remove_var("LANGUAGE"),
+        }
+    }
 }
 
 #[test]
@@ -428,9 +474,15 @@ fn run_on_chrome(options: LaunchOptions, executable: &str, arguments: &[String])
         .args(arguments)
         // The shell's own switches (logging, --no-activate, a copy's --runtime-suffix, which keeps its sign-ins
         // apart, the engine pages open on) reach it through Chrome's command line, and so do unpacked extensions to
-        // load, a check's silent output (pages play into a stand-in stream, which still measures their sound) and
-        // the language of Chrome's own pages.
+        // load and a check's silent output (pages play into a stand-in stream, which still measures their sound).
         .args(options.args.iter().skip(1).filter(|arg| chrome_shell_argument(arg)));
+    // On Linux the environment says it (`take_app_language`).
+    #[cfg(windows)]
+    if let Some(language) =
+        ui::settings::prefs::text(ui::settings::strings::PREFERENCE).as_deref().and_then(page_language)
+    {
+        command.arg(format!("--lang={language}"));
+    }
     // Chrome on Linux keeps its crash reports beside its default profile (~/.config/chromium), whatever
     // --user-data-dir says; they stay in the engine's profile instead, as the Mac engine keeps them.
     #[cfg(target_os = "linux")]

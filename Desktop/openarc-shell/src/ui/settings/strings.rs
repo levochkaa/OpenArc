@@ -5,7 +5,7 @@ use std::{
     sync::{Mutex, OnceLock, RwLock},
 };
 
-pub(super) const PREFERENCE: &str = "browser.settings.appLanguage";
+pub(crate) const PREFERENCE: &str = "browser.settings.appLanguage";
 
 macro_rules! catalogs {
     ($($code:literal => $name:literal, $english:literal),+ $(,)?) => {

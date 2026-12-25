@@ -180,6 +180,26 @@ pub fn language() -> String {
     std::env::var("LANG").ok().and_then(|lang| lang.get(..2).map(str::to_owned)).unwrap_or_else(|| "en".to_owned())
 }
 
+/// Linux: what `LANGUAGE` held before the launch put App Language there, for this process and those it starts.
+pub const SYSTEM_LANGUAGE: &str = "OPENARC_SYSTEM_LANGUAGE";
+
+/// The system's own `LANGUAGE`, also after App Language took its place.
+pub fn system_language_variable() -> Option<String> {
+    std::env::var(SYSTEM_LANGUAGE).or_else(|_| std::env::var("LANGUAGE")).ok().filter(|value| !value.is_empty())
+}
+
+/// A program outside the browser speaks the system's language, not App Language.
+#[cfg(target_os = "linux")]
+pub(crate) fn restore_system_language(command: &mut std::process::Command) {
+    if std::env::var_os(SYSTEM_LANGUAGE).is_some() {
+        command.env_remove(SYSTEM_LANGUAGE);
+        match system_language_variable() {
+            Some(language) => command.env("LANGUAGE", language),
+            None => command.env_remove("LANGUAGE"),
+        };
+    }
+}
+
 /// System preferences without an app-specific language.
 pub fn system_languages() -> Vec<String> {
     #[cfg(target_os = "macos")]
@@ -204,7 +224,7 @@ pub fn preferred_languages() -> Vec<String> {
     let languages: Vec<String> = windows_languages();
     #[cfg(all(not(target_os = "macos"), not(windows)))]
     let languages: Vec<String> = posix_languages(
-        std::env::var("LANGUAGE").ok().as_deref(),
+        system_language_variable().as_deref(),
         ["LC_ALL", "LC_MESSAGES", "LANG"]
             .iter()
             .find_map(|key| std::env::var(key).ok().filter(|value| !value.is_empty()))

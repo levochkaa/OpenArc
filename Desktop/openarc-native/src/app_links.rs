@@ -57,7 +57,9 @@ pub fn open(url: &str) -> bool {
 /// Opens `url` in the app the system has for it, without waiting; false when `xdg-open` could not start.
 #[cfg(target_os = "linux")]
 pub fn open(url: &str) -> bool {
-    std::process::Command::new("xdg-open")
+    let mut command = std::process::Command::new("xdg-open");
+    crate::page_tools::restore_system_language(&mut command);
+    command
         .arg(url)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
