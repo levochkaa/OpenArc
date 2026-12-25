@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.UserManager
 import android.provider.Settings
 import android.view.autofill.AutofillManager
 import androidx.core.net.toUri
@@ -12,12 +13,10 @@ import com.levochkaa.openarc.ui.kit.activity
 
 /** The system's autofill service, which saves and fills passwords for OpenArc: it keeps none itself. */
 object PasswordManager {
-    fun isAvailable(context: Context): Boolean = try {
-        manager(context)?.isAutofillSupported == true
-    } catch (_: RuntimeException) {
-        // The system did not answer in time.
-        false
-    }
+    /** What [AutofillManager.isAutofillSupported] asks the service for, which can keep the main thread for 5 s and throw. */
+    fun isAvailable(context: Context): Boolean = manager(context) != null &&
+        context.packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOFILL) &&
+        context.getSystemService(UserManager::class.java)?.hasUserRestriction(UserManager.DISALLOW_AUTOFILL) != true
 
     fun isOn(context: Context): Boolean = service(context) != null
 
@@ -47,7 +46,12 @@ object PasswordManager {
         }
     }
 
-    private fun service(context: Context): ComponentName? = manager(context)?.autofillServiceComponentName
+    private fun service(context: Context): ComponentName? = try {
+        manager(context)?.autofillServiceComponentName
+    } catch (_: RuntimeException) {
+        // The system did not answer in time.
+        null
+    }
 
     private fun manager(context: Context): AutofillManager? = context.getSystemService(AutofillManager::class.java)
 }
