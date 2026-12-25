@@ -186,20 +186,30 @@ pub struct ButtonMotion {
     symbol: String,
     previous_symbol: Option<String>,
     dissolve: Animated,
-    /// The close glyph's bars' turn: a quarter turn apart for the cross, level for the minus.
-    close_turn: Animated,
+    /// The angles of a bar glyph's two bars ([`bar_angles`]).
+    bars: [Animated; 2],
     /// Held down since a press on the button: the pointer dragged out lets the button go, and back in presses it
     /// again, as `NSButton` tracks the mouse until it comes up.
     armed: bool,
 }
 
-fn is_close_glyph(name: &str) -> bool {
-    matches!(name, "drawn.xmark" | "drawn.minus")
+/// The angles of the two bars a plus, a cross or a minus is made of, which turn as one becomes another; none for
+/// other glyphs.
+fn bar_angles(name: &str) -> Option<[f32; 2]> {
+    use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
+    match name {
+        "drawn.plus" => Some([0., FRAC_PI_2]),
+        "drawn.xmark" => Some([FRAC_PI_4, -FRAC_PI_4]),
+        "drawn.minus" => Some([0., 0.]),
+        _ => None,
+    }
 }
 
-/// The angle of the close glyph's first bar: 45° for the cross, level for the minus.
-fn close_turn(name: &str) -> f32 {
-    if name == "drawn.xmark" { std::f32::consts::FRAC_PI_4 } else { 0. }
+/// `angle`, or a half turn or more from it, where a bar looks the same: the nearest to `current`. So the plus turns
+/// whole into the cross, and the minus opens into it.
+fn nearest_bar_angle(angle: f32, current: f32) -> f32 {
+    use std::f32::consts::PI;
+    angle + ((current - angle) / PI).round() * PI
 }
 
 /// Reload and Stop dissolve into each other in place; Copy Link's link and check do too, on curves of their own.
@@ -300,13 +310,15 @@ pub fn chrome_button_with_icon(
         symbol: symbol_name.to_owned(),
         previous_symbol: None,
         dissolve: Animated::new(1.),
-        close_turn: Animated::new(close_turn(symbol_name)),
+        bars: bar_angles(symbol_name).unwrap_or_default().map(Animated::new),
         armed: false,
     });
     motion.update(cx, |motion, _| {
-        // The close glyph's bars turn between the cross and the minus (spring 0.3 s / 0.6), as AppKit's do.
-        if is_close_glyph(symbol_name) {
-            motion.close_turn.set(close_turn(symbol_name), Curve::CLOSE_GLYPH);
+        // The bars turn between the plus, the cross and the minus (spring 0.3 s / 0.6), as AppKit's do.
+        if let Some(angles) = bar_angles(symbol_name) {
+            for (bar, angle) in motion.bars.iter_mut().zip(angles) {
+                bar.set(nearest_bar_angle(angle, bar.target()), Curve::CLOSE_GLYPH);
+            }
         }
         if motion.symbol != symbol_name {
             let previous = std::mem::replace(&mut motion.symbol, symbol_name.to_owned());
@@ -335,7 +347,7 @@ pub fn chrome_button_with_icon(
             motion.hover.is_running()
                 || motion.press.is_running()
                 || motion.dissolve.is_running()
-                || motion.close_turn.is_running(),
+                || motion.bars.iter().any(Animated::is_running),
         )
     };
     if running {
@@ -505,11 +517,16 @@ pub fn chrome_button_with_icon(
             if let Some(icon) = custom {
                 return button.child(div().absolute().inset_0().flex().items_center().justify_center().child(icon));
             }
-            if is_close_glyph(symbol_name) {
-                // Two bars, turned apart for the cross and level for the minus.
-                let turn = motion.read(cx).close_turn.value();
-                let bar = symbol("drawn.minus", style.symbol_size, style.symbol_weight);
-                return button.children([turn, -turn].map(|angle| {
+            if bar_angles(symbol_name).is_some() {
+                let now = std::time::Instant::now();
+                let [first, second] = motion.read(cx).bars.each_ref().map(|bar| bar.value_at(now));
+                // Square to each other the bars are drawn as one shape, so a translucent tint does not add up where
+                // they cross.
+                let square = ((second - first).sin().abs() - 1.).abs() < 0.001;
+                let (glyph, angles) =
+                    if square { ("drawn.plus", vec![first]) } else { ("drawn.minus", vec![first, second]) };
+                let bar = symbol(glyph, style.symbol_size, style.symbol_weight);
+                return button.children(angles.into_iter().map(|angle| {
                     svg()
                         .path(bar.path.clone())
                         .absolute()
@@ -564,6 +581,26 @@ mod tests {
             assert_eq!((standard.width(), standard.size), (px(28.), px(28.)));
             assert_eq!(page.symbol_size, standard.symbol_size);
         }
+    }
+
+    #[test]
+    fn the_plus_turns_whole_into_the_cross_and_back_every_time() {
+        use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
+        let turn = |from: [f32; 2], to: &str| {
+            let angles = bar_angles(to).unwrap();
+            [nearest_bar_angle(angles[0], from[0]), nearest_bar_angle(angles[1], from[1])]
+        };
+        let near = |a: [f32; 2], b: [f32; 2]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-5);
+        let plus = bar_angles("drawn.plus").unwrap();
+        for _ in 0..3 {
+            let cross = turn(plus, "drawn.xmark");
+            assert!(near(cross, [FRAC_PI_4, FRAC_PI_2 + FRAC_PI_4]), "{cross:?}");
+            assert!(near(turn(cross, "drawn.xmark"), cross));
+            assert!(near(turn(cross, "drawn.plus"), plus));
+        }
+        // The minus still opens into the cross both ways.
+        assert!(near(turn([0., 0.], "drawn.xmark"), [FRAC_PI_4, -FRAC_PI_4]));
+        assert!(near(turn([FRAC_PI_4, -FRAC_PI_4], "drawn.minus"), [0., 0.]));
     }
 
     #[test]

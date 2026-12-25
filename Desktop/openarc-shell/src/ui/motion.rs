@@ -68,7 +68,7 @@ impl Curve {
     pub const PRESS: Curve = spring(0.23, 0.72);
     /// Presses on sidebar rows, with a visible bounce.
     pub const ROW_PRESS: Curve = spring(0.2, 0.5);
-    /// A row's close button turning from a cross to a minus.
+    /// A row's close button turning from a cross to a minus, and the dock's plus into a cross.
     pub const CLOSE_GLYPH: Curve = spring(0.3, 0.6);
     /// The hover sidebar sliding in and out.
     pub const FLOATING_SIDEBAR: Curve = spring(0.17, 0.8);

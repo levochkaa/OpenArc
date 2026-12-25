@@ -396,7 +396,6 @@ impl BrowserWindow {
                     }
                 });
                 self.create_menu = Some(handle);
-                self.create_glyph.set(1., Curve::CLOSE_GLYPH);
                 cx.notify();
             }
             Err(error) => log::error!("cannot open the create menu: {error:#}"),
@@ -405,7 +404,6 @@ impl BrowserWindow {
 
     pub(super) fn close_create_menu(&mut self, cx: &mut Context<Self>) {
         let Some(handle) = self.create_menu.take() else { return };
-        self.create_glyph.set(0., Curve::CLOSE_GLYPH);
         if let Some(browser) = self.window_handle {
             super::activate_after_update(browser, cx);
         }

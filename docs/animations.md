@@ -15,6 +15,7 @@ The timings of the browser's own interface, which the GPUI shell runs (`Desktop/
 | Chrome and bookmark hover | ease-out, 0.1 s | Hover background |
 | Sidebar row hover and selection | immediate | Row background |
 | Row close button, cross to minus | spring response 0.3 s, damping 0.6 | The two bars turn; the overshoot shows |
+| Dock +, to a cross while its menu shows and back | spring response 0.3 s, damping 0.6 | The plus turns whole by 45°; the overshoot shows |
 | Tabs opening and closing, pinned section expansion | 0.12 s, timing (0.25, 0.1, 0.25, 1) | Row positions and insertion/removal opacity |
 | Rows placed by a drag | 0.12 s, timing (0, 0, 0.58, 1) | Row positions |
 | Folder collapse / expand | 0.2 s, timing (0, 0, 0.58, 1) / 0.25 s, timing (0.25, 0.1, 0.25, 1) | Row positions |

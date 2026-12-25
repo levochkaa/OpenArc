@@ -837,11 +837,10 @@ pub struct BrowserWindow {
     /// The Library in the sidebar's place (`window/library.rs`).
     library: library::LibraryState,
     archive_window: Option<WindowHandle<archive::ArchiveWindow>>,
-    /// The +'s menu while it shows, and its glyph turning into a cross (`window/create.rs`).
+    /// The +'s menu while it shows (`window/create.rs`).
     create_menu: Option<gpui::WindowHandle<crate::ui::floating_menu::FloatingMenu>>,
     /// The press of the + that closed its menu, which its click must not show again.
     create_menu_dismissed: site_controls::PressDismissal,
-    create_glyph: Animated,
     /// A Space being set up on the page after the last one.
     space_draft: Option<create::SpaceDraft>,
     /// Return in the new Space's name: it is created at the next render.
@@ -1190,7 +1189,6 @@ impl BrowserWindow {
             archive_window: None,
             create_menu: None,
             create_menu_dismissed: Default::default(),
-            create_glyph: Animated::new(0.),
             space_draft: None,
             pending_space_commit: false,
             pager_swipe: None,
