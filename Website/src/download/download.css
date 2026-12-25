@@ -1,8 +1,9 @@
 /* The download page: one blue screen with a cream ticket for each platform. */
 
 .download-page {
-  /* Where the ticket is torn: the notches and the dashed line share it. */
-  --tear: 92px;
+  /* Where a ticket is torn: the notches and the dashed line share it. */
+  --tear: 44%;
+  --width: 960px;
   display: flex;
   flex-direction: column;
   min-height: 100vh;
@@ -39,36 +40,53 @@
   outline-offset: 3px;
 }
 
+/* Computers in one row, phones and tablets in the other, both as wide. */
 .download-tickets {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 285px));
-  justify-content: center;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   width: 100%;
-  max-width: 1188px;
+  max-width: var(--width);
   margin-top: 40px;
 }
 
+.download-tickets + .download-tickets {
+  margin-top: 16px;
+}
+
+.download-computers {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.download-tickets > :only-child {
+  grid-column: 1 / -1;
+}
+
+/* Torn from top to bottom, with the name on the left and the installers on the right. */
 .download-ticket {
-  /* The tear between a name and its files side by side, from the left edge. */
   --tear-x: var(--tear);
+  display: grid;
+  grid-template-columns: var(--tear) minmax(0, 1fr);
   color: var(--blue);
   background: var(--cream-light);
   border-radius: 14px;
   -webkit-mask:
-    radial-gradient(circle at 0 var(--tear), transparent 9px, #000 9.5px) left / 51% 100% no-repeat,
-    radial-gradient(circle at 100% var(--tear), transparent 9px, #000 9.5px) right / 51% 100% no-repeat;
+    radial-gradient(circle at var(--tear-x) 0, transparent 9px, #000 9.5px) top / 100% 51% no-repeat,
+    radial-gradient(circle at var(--tear-x) 100%, transparent 9px, #000 9.5px) bottom / 100% 51% no-repeat;
   mask:
-    radial-gradient(circle at 0 var(--tear), transparent 9px, #000 9.5px) left / 51% 100% no-repeat,
-    radial-gradient(circle at 100% var(--tear), transparent 9px, #000 9.5px) right / 51% 100% no-repeat;
+    radial-gradient(circle at var(--tear-x) 0, transparent 9px, #000 9.5px) top / 100% 51% no-repeat,
+    radial-gradient(circle at var(--tear-x) 100%, transparent 9px, #000 9.5px) bottom / 100% 51% no-repeat;
+}
+
+[dir="rtl"] .download-ticket {
+  --tear-x: calc(100% - var(--tear));
 }
 
 .download-stub {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  height: var(--tear);
-  padding: 0 20px;
+  padding: 12px 20px;
 }
 
 .download-stub h2 {
@@ -79,11 +97,12 @@
 
 .download-ticket ul {
   display: grid;
+  align-content: center;
   gap: 8px;
-  margin: 0 16px;
-  padding: 16px 0;
+  margin: 16px 0;
+  padding: 0 16px;
   list-style: none;
-  border-top: 2px dashed rgb(49 57 251 / 35%);
+  border-inline-start: 2px dashed rgb(49 57 251 / 35%);
 }
 
 .download-ticket a {
@@ -147,41 +166,6 @@
   text-decoration: underline;
 }
 
-/* Android's ticket is as wide as the others together, torn from top to bottom. */
-.download-android {
-  --stub: 285px;
-  --stub-x: var(--stub);
-  display: grid;
-  grid-template-columns: var(--stub) minmax(0, 1fr);
-  width: 100%;
-  max-width: 1188px;
-  margin-top: 16px;
-  -webkit-mask:
-    radial-gradient(circle at var(--stub-x) 0, transparent 9px, #000 9.5px) top / 100% 51% no-repeat,
-    radial-gradient(circle at var(--stub-x) 100%, transparent 9px, #000 9.5px) bottom / 100% 51% no-repeat;
-  mask:
-    radial-gradient(circle at var(--stub-x) 0, transparent 9px, #000 9.5px) top / 100% 51% no-repeat,
-    radial-gradient(circle at var(--stub-x) 100%, transparent 9px, #000 9.5px) bottom / 100% 51% no-repeat;
-}
-
-[dir="rtl"] .download-ticket {
-  --tear-x: calc(100% - var(--tear));
-  --stub-x: calc(100% - var(--stub));
-}
-
-/* First on an Android device, under the lead. */
-.download-lead + .download-android {
-  margin-top: 40px;
-}
-
-.download-android + .download-tickets {
-  margin-top: 16px;
-}
-
-.download-android .download-stub {
-  height: auto;
-}
-
 .download-name {
   display: flex;
   flex-wrap: wrap;
@@ -200,23 +184,40 @@
   color: var(--blue);
 }
 
-.download-android-body {
-  display: grid;
-  grid-template-columns: minmax(0, 253px);
-  margin: 16px 0;
-  padding-inline: 20px 24px;
-  border-inline-start: 2px dashed rgb(49 57 251 / 35%);
+/* Three installers under a name: the ticket stands, torn from side to side. */
+@media (min-width: 761px) {
+  .download-computers {
+    --tear: 92px;
+  }
+
+  .download-computers .download-ticket {
+    grid-template: var(--tear) auto / minmax(0, 1fr);
+    align-content: start;
+    -webkit-mask:
+      radial-gradient(circle at 0 var(--tear), transparent 9px, #000 9.5px) left / 51% 100% no-repeat,
+      radial-gradient(circle at 100% var(--tear), transparent 9px, #000 9.5px) right / 51% 100% no-repeat;
+    mask:
+      radial-gradient(circle at 0 var(--tear), transparent 9px, #000 9.5px) left / 51% 100% no-repeat,
+      radial-gradient(circle at 100% var(--tear), transparent 9px, #000 9.5px) right / 51% 100% no-repeat;
+  }
+
+  .download-computers ul {
+    margin: 0 16px;
+    padding: 16px 0;
+    border-top: 2px dashed rgb(49 57 251 / 35%);
+    border-inline-start: 0;
+  }
 }
 
 /* The same app from a package manager: names as keycaps, one command under them. */
 
 .packages {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-columns: 1fr auto;
   align-items: center;
-  gap: 14px 20px;
+  gap: 18px 20px;
   width: 100%;
-  max-width: 1188px;
+  max-width: var(--width);
   margin-top: 28px;
 }
 
@@ -260,6 +261,7 @@
 }
 
 .packages-command {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -282,24 +284,14 @@
   min-width: 84px;
 }
 
-/* Two by two while four tickets do not fit in a row. */
-@media (max-width: 1160px) {
-  .download-tickets {
-    max-width: 640px;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .download-android {
-    --stub: 200px;
-    max-width: 640px;
-  }
-
-  .download-android-body {
-    grid-template-columns: minmax(0, 1fr);
+/* On a phone every ticket lies down, so all of them stay on one screen. */
+@media (max-width: 760px) {
+  .download-page {
+    --tear: 38%;
+    --width: 640px;
   }
 
   .packages {
-    max-width: 640px;
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -310,15 +302,13 @@
   .packages-names {
     justify-content: center;
   }
+
+  .download-tickets {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
-/* On a phone the tickets lie down, torn between the name on the left and the installers on the right, so all four
-   stay on one screen. Android's stands up instead: its text needs the width. */
 @media (max-width: 640px) {
-  .download-page {
-    --tear: 38%;
-  }
-
   .download-page main {
     padding: 20px 0 12px;
   }
@@ -334,57 +324,17 @@
   }
 
   .download-tickets {
-    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     margin-top: 22px;
   }
 
-  .download-ticket {
-    display: grid;
-    grid-template-columns: var(--tear) minmax(0, 1fr);
-    -webkit-mask:
-      radial-gradient(circle at var(--tear-x) 0, transparent 7px, #000 7.5px) top / 100% 51% no-repeat,
-      radial-gradient(circle at var(--tear-x) 100%, transparent 7px, #000 7.5px) bottom / 100% 51% no-repeat;
-    mask:
-      radial-gradient(circle at var(--tear-x) 0, transparent 7px, #000 7.5px) top / 100% 51% no-repeat,
-      radial-gradient(circle at var(--tear-x) 100%, transparent 7px, #000 7.5px) bottom / 100% 51% no-repeat;
-  }
-
-  .download-android {
-    --tear: 72px;
-    grid-template-columns: minmax(0, 1fr);
-    margin-top: 10px;
-    -webkit-mask:
-      radial-gradient(circle at 0 var(--tear), transparent 7px, #000 7.5px) left / 51% 100% no-repeat,
-      radial-gradient(circle at 100% var(--tear), transparent 7px, #000 7.5px) right / 51% 100% no-repeat;
-    mask:
-      radial-gradient(circle at 0 var(--tear), transparent 7px, #000 7.5px) left / 51% 100% no-repeat,
-      radial-gradient(circle at 100% var(--tear), transparent 7px, #000 7.5px) right / 51% 100% no-repeat;
-  }
-
-  .download-lead + .download-android {
-    margin-top: 22px;
-  }
-
-  .download-android + .download-tickets {
+  .download-tickets + .download-tickets {
     margin-top: 10px;
   }
 
   .download-stub {
-    height: auto;
     padding-block: 10px;
     padding-inline: 14px 8px;
-  }
-
-  .download-android .download-stub {
-    height: var(--tear);
-  }
-
-  .download-android-body {
-    margin: 0 14px;
-    padding: 14px 0;
-    border-top: 2px dashed rgb(49 57 251 / 35%);
-    border-inline-start: 0;
   }
 
   .download-stub h2 {
@@ -397,9 +347,6 @@
     gap: 6px;
     margin: 12px 0;
     padding: 0 12px;
-    align-content: center;
-    border-top: 0;
-    border-inline-start: 2px dashed rgb(49 57 251 / 35%);
   }
 
   .download-ticket a {

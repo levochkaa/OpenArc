@@ -12,7 +12,26 @@ export function DownloadPage() {
   const { downloads, primary, status } = useReleases();
   const groups = downloadGroups(downloads);
   const apk = androidDownload(downloads);
-  const android = apk && <AndroidTicket apk={apk} isPrimary={apk.url === primary.url} />;
+  const onAndroid = apk?.url === primary.url;
+  const phones = [
+    <Ticket
+      key="iOS"
+      title={t("iPhone & iPad")}
+      items={[{ label: t("Open App Store"), url: appStoreUrl }]}
+      primaryUrl={primary.url}
+    />,
+    apk && (
+      <Ticket
+        key="Android"
+        title="Android"
+        items={[{ label: apk.label, url: apk.url, note: formatSize(language, apk.size) }]}
+        primaryUrl={primary.url}
+      />
+    ),
+  ];
+  // The visitor's own kind of device comes first.
+  const mobile = <div className="download-tickets">{onAndroid ? phones.reverse() : phones}</div>;
+  const isMobileFirst = onAndroid || primary.url === appStoreUrl;
 
   return (
     <div className="download-page">
@@ -36,27 +55,24 @@ export function DownloadPage() {
                 )}
           </p>
         )}
-        {apk?.url === primary.url && android}
-        <div className="download-tickets">
-          {groups.map(({ platform, items }) => (
-            <Ticket
-              key={platform}
-              title={platform}
-              items={items.map(({ label, url, size }) => ({
-                label: installerLabel(t, label),
-                url,
-                note: formatSize(language, size),
-              }))}
-              primaryUrl={primary.url}
-            />
-          ))}
-          <Ticket
-            title={t("iPhone & iPad")}
-            items={[{ label: t("Open App Store"), url: appStoreUrl }]}
-            primaryUrl={primary.url}
-          />
-        </div>
-        {apk?.url !== primary.url && android}
+        {isMobileFirst && mobile}
+        {groups.length > 0 && (
+          <div className="download-tickets download-computers">
+            {groups.map(({ platform, items }) => (
+              <Ticket
+                key={platform}
+                title={platform}
+                items={items.map(({ label, url, size }) => ({
+                  label: installerLabel(t, label),
+                  url,
+                  note: formatSize(language, size),
+                }))}
+                primaryUrl={primary.url}
+              />
+            ))}
+          </div>
+        )}
+        {!isMobileFirst && mobile}
         <PackageManagers />
       </main>
       <footer>
@@ -105,27 +121,6 @@ function Ticket({ title, items, primaryUrl }: TicketProps) {
           </li>
         ))}
       </ul>
-    </section>
-  );
-}
-
-/** The one ticket with a single file, wide under the others. */
-function AndroidTicket({ apk, isPrimary }: { apk: NonNullable<ReturnType<typeof androidDownload>>; isPrimary: boolean }) {
-  const { language, t } = useSite();
-  const size = formatSize(language, apk.size);
-  return (
-    <section className="download-ticket download-android" aria-label="Android">
-      <div className="download-stub">
-        <div className="download-name">
-          <h2>Android</h2>
-        </div>
-      </div>
-      <div className="download-android-body">
-        <a className={isPrimary ? "is-primary" : undefined} href={releaseUrl(apk.url)}>
-          <span>{apk.label}</span>
-          {size && <small>{size}</small>}
-        </a>
-      </div>
     </section>
   );
 }

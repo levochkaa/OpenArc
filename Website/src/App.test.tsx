@@ -586,7 +586,7 @@ describe("Android", () => {
 
     render(<DownloadPage />);
     const ticket = within(await screen.findByRole("region", { name: "Android" }));
-    expect(sections()[0]).toBe("Android");
+    expect(sections().slice(0, 3)).toEqual(["Android", "iPhone & iPad", "macOS"]);
     expect(ticket.queryByText(/0\.6\.2/)).not.toBeInTheDocument();
     expect(ticket.getByRole("link", { name: /arm64 APK\s*213 MB/ })).toHaveClass("is-primary");
   });
