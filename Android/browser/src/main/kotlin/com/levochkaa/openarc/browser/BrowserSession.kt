@@ -30,6 +30,7 @@ class BrowserSession private constructor(
     val view: View get() = window.view
 
     private fun start(savedInstanceState: Bundle?) {
+        savedInstanceState?.let(window::restore)
         // A window that comes back must not open its first link again.
         val flags = activity.intent.flags
         val isBack = savedInstanceState != null || flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
@@ -79,7 +80,10 @@ class BrowserSession private constructor(
         process.scope.launch { workspace.flush() }
     }
 
-    fun onSaveInstanceState(outState: Bundle) = workspace.save(outState)
+    fun onSaveInstanceState(outState: Bundle) {
+        workspace.save(outState)
+        window.save(outState)
+    }
 
     fun onDestroy() = workspace.shutdown()
 

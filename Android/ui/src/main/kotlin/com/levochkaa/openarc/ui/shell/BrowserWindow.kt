@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
 import android.os.Build
+import android.os.Bundle
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -862,6 +863,13 @@ class BrowserWindow(
     /** The tab a screen of the app opened last. */
     private var openedId: String? = null
 
+    /** A sign-in outlives the activity and the process, and its page must still go at the end. */
+    fun save(outState: Bundle) = outState.putString(OPENED_KEY, openedId)
+
+    fun restore(savedState: Bundle) {
+        openedId = savedState.getString(OPENED_KEY)
+    }
+
     /** The server's web sign-in came back: its page goes, and the account shows how it went. */
     fun endSignIn() {
         tab?.id?.takeIf { it == openedId }?.let(workspace::closeTab)
@@ -1118,6 +1126,7 @@ class BrowserWindow(
         /** Behind everything. */
         const val BASE = 0xFF161625.toInt()
         private const val CHAT = 0xFF1C1C1E.toInt()
+        private const val OPENED_KEY = "BrowserWindow.opened"
     }
 }
 
