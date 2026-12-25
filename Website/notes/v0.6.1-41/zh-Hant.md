@@ -22,5 +22,8 @@ OpenArc 0.6.1 讓影片在您離開視窗後依然看得到，重新支援 Manif
 
 - 在「設定」▸「一般」中選擇版本。預設版本只包含 Chrome 引擎，下載檔案較小。「完整版」加上了 Ladybird。另外還有兩個版本：一個只包含 Ladybird，另一個只使用系統網頁檢視。
 - 在 0.6.1 之前安裝的 Windows 版和 AppImage 版會繼續使用「完整版」。apt 和 dnf 的 `openarc` 套件不再包含 Ladybird：如要保留，請安裝 `openarc-full`。
+
+## Linux
+
 - 在 Linux 上，還可以透過 Flatpak、Nix 或 Arch PKGBUILD 安裝 OpenArc。
 - 在 Linux 上匯入時，可以找到 Firefox 和 LibreWolf 較新的設定檔資料夾。

@@ -22,5 +22,8 @@ OpenArc 0.6.1 membuat video tetap terlihat saat Anda meninggalkan jendela, kemba
 
 - Pilih edisi di Pengaturan ▸ Umum. Edisi default hanya berisi mesin Chrome dan ukuran unduhannya lebih kecil. Edisi Lengkap menambahkan Ladybird. Dua edisi lainnya hanya berisi Ladybird atau hanya memakai tampilan web sistem.
 - Instalasi Windows dan AppImage dari sebelum versi ini tetap memakai edisi Lengkap. Paket `openarc` untuk apt dan dnf tidak lagi menyertakan Ladybird: instal `openarc-full` untuk mempertahankannya.
+
+## Linux
+
 - Di Linux, Anda juga dapat menginstal OpenArc dengan Flatpak, Nix, atau Arch PKGBUILD.
 - Di Linux, fitur impor menemukan folder profil Firefox dan LibreWolf yang lebih baru.

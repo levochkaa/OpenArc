@@ -22,5 +22,8 @@ OpenArc 0.6.1 pitää videon näkyvissä, kun poistut ikkunasta, tukee taas Mani
 
 - Valitse versio kohdassa ”Asetukset” ▸ ”Yleiset”. Oletusversiossa on vain Chromen moottori, ja sen lataus on pienempi. ”Täysi” lisää Ladybirdin. Kahdessa muussa versiossa on vain Ladybird tai vain järjestelmän verkkonäkymä.
 - Ennen tätä julkaisua tehdyt Windows- ja AppImage-asennukset pysyvät versiossa ”Täysi”. Paketti `openarc` (apt ja dnf) ei enää sisällä Ladybirdiä: säilytä se asentamalla `openarc-full`.
+
+## Linux
+
 - Linuxissa voit asentaa OpenArcin myös Flatpakilla, Nixillä tai Arch PKGBUILDilla.
 - Tuonti löytää Linuxissa Firefoxin ja LibreWolfin uudemmat profiilikansiot.

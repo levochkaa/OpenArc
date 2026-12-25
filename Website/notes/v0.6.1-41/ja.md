@@ -22,5 +22,8 @@ OpenArc 0.6.1 では、ウィンドウを離れても動画が見えたままに
 
 - 「設定」▸「一般」でエディションを選べます。標準のエディションは Chrome エンジンだけを搭載し、ダウンロードサイズが小さくなっています。「フル」には Ladybird が加わります。ほかに、Ladybird だけのエディションと、システムの Web ビューだけを使うエディションがあります。
 - このバージョンより前にインストールした Windows 版と AppImage 版は、「フル」のままです。apt と dnf の `openarc` パッケージには Ladybird が含まれなくなりました。引き続き使うには、`openarc-full` をインストールしてください。
+
+## Linux
+
 - Linux では、Flatpak、Nix、Arch の PKGBUILD でも OpenArc をインストールできます。
 - Linux でのインポート時に、Firefox と LibreWolf の新しいプロファイルフォルダーも見つかるようになりました。

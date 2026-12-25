@@ -22,5 +22,8 @@ OpenArc 0.6.1에서는 창을 벗어나도 동영상이 계속 보이고, Manife
 
 - 설정 ▸ 일반에서 에디션을 선택하세요. 기본 에디션에는 Chrome 엔진만 들어 있어 다운로드 크기가 더 작습니다. ‘전체’에는 Ladybird가 추가됩니다. 그 밖에 Ladybird만 들어 있는 에디션과 시스템 웹뷰만 사용하는 에디션도 있습니다.
 - 이 버전 이전에 설치한 Windows 및 AppImage 앱은 ‘전체’ 에디션으로 유지됩니다. apt와 dnf의 `openarc` 패키지에는 더 이상 Ladybird가 포함되지 않습니다. 계속 사용하려면 `openarc-full`을 설치하세요.
+
+## Linux
+
 - Linux에서는 Flatpak, Nix 또는 Arch PKGBUILD로도 OpenArc를 설치할 수 있습니다.
 - Linux에서 가져오기를 할 때 Firefox와 LibreWolf의 새로운 프로필 폴더도 찾습니다.

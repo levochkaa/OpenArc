@@ -22,5 +22,8 @@ OpenArc 0.6.1 mantiene el vídeo a la vista cuando sales de la ventana, vuelve a
 
 - Elige una edición en Configuración ▸ General. La predeterminada solo lleva el motor de Chrome y ocupa menos al descargarla. La edición Completa añade Ladybird. Otras dos ediciones llevan solo Ladybird o solo la vista web del sistema.
 - Las instalaciones de Windows y AppImage anteriores a esta versión siguen en la edición Completa. El paquete `openarc` para apt y dnf ya no incluye Ladybird: instala `openarc-full` para conservarlo.
+
+## Linux
+
 - En Linux, también puedes instalar OpenArc con Flatpak, Nix o el PKGBUILD de Arch.
 - La importación encuentra las nuevas carpetas de perfil de Firefox y LibreWolf en Linux.

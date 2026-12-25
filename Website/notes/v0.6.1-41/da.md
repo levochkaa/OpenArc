@@ -22,5 +22,8 @@ OpenArc 0.6.1 holder din video synlig, når du forlader vinduet, kører Manifest
 
 - Vælg en udgave i “Indstillinger” ▸ “Generelt”. Standardudgaven har kun Chromes motor og er mindre at hente. “Fuld” tilføjer Ladybird. To andre udgaver har kun Ladybird eller kun systemets webvisning.
 - Windows- og AppImage-installationer fra før denne version bliver på “Fuld”. Pakken `openarc` til apt og dnf indeholder ikke længere Ladybird: installer `openarc-full` for at beholde den.
+
+## Linux
+
 - På Linux kan du også installere OpenArc med Flatpak, Nix eller Arch PKGBUILD.
 - Importen finder de nyere profilmapper fra Firefox og LibreWolf på Linux.

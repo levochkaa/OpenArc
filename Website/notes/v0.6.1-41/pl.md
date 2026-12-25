@@ -22,5 +22,8 @@ OpenArc 0.6.1 zostawia wideo na widoku, gdy opuszczasz okno, znów uruchamia roz
 
 - Wybierz edycję w sekcji Ustawienia ▸ Ogólne. Domyślna zawiera tylko silnik Chrome i jest mniejsza do pobrania. Pełna dodaje Ladybird. Dwie kolejne edycje zawierają sam Ladybird albo tylko systemowy widok internetowy.
 - Instalacje w systemie Windows i z AppImage sprzed tej wersji pozostają przy edycji pełnej. Pakiet `openarc` dla apt i dnf nie zawiera już Ladybird: aby go zachować, zainstaluj `openarc-full`.
+
+## Linux
+
 - W systemie Linux możesz też zainstalować OpenArc przez Flatpak, Nix lub Arch PKGBUILD.
 - W systemie Linux import znajduje nowsze foldery profili Firefox i LibreWolf.

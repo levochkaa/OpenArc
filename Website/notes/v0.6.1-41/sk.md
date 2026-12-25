@@ -22,5 +22,8 @@ OpenArc 0.6.1 necháva video na očiach, keď opustíte okno, znova spúšťa ro
 
 - Edíciu si vyberte v časti Nastavenia ▸ Všeobecné. Predvolená má iba jadro Chrome a sťahuje sa pri nej menej dát. Plná pridáva Ladybird. Ďalšie dve edície obsahujú samotný Ladybird alebo iba systémové webové zobrazenie.
 - Inštalácie vo Windows a z AppImage spred tejto verzie zostávajú pri plnej edícii. Balík `openarc` pre apt a dnf už Ladybird neobsahuje: ak si ho chcete ponechať, nainštalujte `openarc-full`.
+
+## Linux
+
 - V Linuxe môžete OpenArc nainštalovať aj cez Flatpak, Nix alebo Arch PKGBUILD.
 - Import v Linuxe nájde novšie priečinky profilov Firefox a LibreWolf.

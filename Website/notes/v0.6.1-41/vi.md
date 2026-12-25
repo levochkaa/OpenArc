@@ -22,5 +22,8 @@ OpenArc 0.6.1 giữ video trong tầm mắt khi bạn rời cửa sổ, chạy l
 
 - Chọn phiên bản trong Cài đặt ▸ Cài đặt chung. Phiên bản mặc định chỉ có nhân Chrome và tải về nhẹ hơn. Phiên bản Đầy đủ có thêm Ladybird. Hai phiên bản còn lại chỉ có Ladybird hoặc chỉ dùng chế độ xem web của hệ thống.
 - Các bản Windows và AppImage cài từ trước bản 0.6.1 vẫn ở phiên bản Đầy đủ. Gói `openarc` cho apt và dnf không còn kèm Ladybird: hãy cài `openarc-full` để giữ lại.
+
+## Linux
+
 - Trên Linux, bạn cũng có thể cài OpenArc bằng Flatpak, Nix hoặc PKGBUILD của Arch.
 - Tính năng nhập tìm được các thư mục hồ sơ kiểu mới của Firefox và LibreWolf trên Linux.

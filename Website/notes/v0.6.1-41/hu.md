@@ -22,5 +22,8 @@ Az OpenArc 0.6.1 szem előtt tartja a videót, amikor elhagyja az ablakot, újra
 
 - Válasszon kiadást a „Beállítások” ▸ „Általános” részben. Az alapértelmezett kiadásban csak a Chrome motorja van, és kisebb a letöltése. A „Teljes” a Ladybirdöt is tartalmazza. Két további kiadásban csak a Ladybird vagy csak a rendszer webnézete van.
 - Az ennél a verziónál korábbi Windows- és AppImage-telepítések a „Teljes” kiadáson maradnak. Az apt és a dnf `openarc` csomagja már nem tartalmazza a Ladybirdöt: ha meg szeretné tartani, telepítse az `openarc-full` csomagot.
+
+## Linux
+
 - Linuxon az OpenArcot Flatpakkal, Nixszel vagy az Arch PKGBUILD segítségével is telepítheti.
 - Az importálás Linuxon megtalálja a Firefox és a LibreWolf újabb profilmappáit.

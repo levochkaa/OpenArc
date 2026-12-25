@@ -22,6 +22,9 @@ OpenArc 0.6.1 keeps your video in view when you leave the window, runs Manifest 
 
 - Choose an edition in Settings ▸ General. The default has the Chrome engine alone and is a smaller download. Full adds Ladybird. Two more editions carry Ladybird alone or only the system's web view.
 - Windows and AppImage installs from before this version stay on Full. The `openarc` package for apt and dnf no longer includes Ladybird: install `openarc-full` to keep it.
+
+## Linux
+
 - On Linux, you can also install OpenArc with Flatpak, Nix or the Arch PKGBUILD.
 - Import finds the newer Firefox and LibreWolf profile folders on Linux.
 

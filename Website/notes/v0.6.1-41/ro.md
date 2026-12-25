@@ -22,5 +22,8 @@ OpenArc 0.6.1 păstrează videoclipul la vedere când ieși din fereastră, rule
 
 - Alege o ediție în Setări ▸ General. Cea prestabilită are doar motorul Chrome și o descărcare mai mică. Ediția Completă adaugă Ladybird. Alte două ediții conțin doar Ladybird sau doar componenta web a sistemului.
 - Instalările Windows și AppImage dinaintea acestei versiuni rămân pe ediția Completă. Pachetul `openarc` pentru apt și dnf nu mai include Ladybird: instalează `openarc-full` ca să îl păstrezi.
+
+## Linux
+
 - Pe Linux, poți instala OpenArc și cu Flatpak, Nix sau PKGBUILD-ul pentru Arch.
 - Importul găsește noile dosare de profil Firefox și LibreWolf pe Linux.

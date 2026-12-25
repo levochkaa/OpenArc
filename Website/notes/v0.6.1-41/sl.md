@@ -22,5 +22,8 @@ OpenArc 0.6.1 ohrani video na očeh, ko zapustite okno, znova poganja razširitv
 
 - Izdajo izberite v razdelku Nastavitve ▸ Splošno. Privzeta ima samo Chromov pogon in je manjša za prenos. Polna doda Ladybird. Še dve izdaji vsebujeta samo Ladybird ali samo sistemski spletni pogled.
 - Namestitve v sistemu Windows in z AppImage izpred te različice ostanejo pri polni izdaji. Paket `openarc` za apt in dnf ne vključuje več Ladybirda: če ga želite obdržati, namestite `openarc-full`.
+
+## Linux
+
 - V Linuxu lahko OpenArc namestite tudi prek Flatpaka, Nixa ali Arch PKGBUILD.
 - Uvoz v Linuxu najde novejše mape profilov Firefox in LibreWolf.

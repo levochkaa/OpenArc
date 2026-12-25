@@ -22,5 +22,8 @@ OpenArc 0.6.1, pencereden ayrıldığınızda videonuzu göz önünde tutar, Man
 
 - Ayarlar ▸ Genel’de bir sürüm seçin. Varsayılan sürümde yalnızca Chrome motoru bulunur ve indirme boyutu daha küçüktür. Tam sürüm Ladybird’ü ekler. İki sürüm daha var: birinde yalnızca Ladybird, diğerinde yalnızca sistemin web görünümü bulunur.
 - Bu güncellemeden önceki Windows ve AppImage kurulumları Tam sürümde kalır. apt ve dnf için `openarc` paketi artık Ladybird’ü içermiyor: Ladybird’ün kalması için `openarc-full` paketini yükleyin.
+
+## Linux
+
 - Linux’ta OpenArc’ı Flatpak, Nix veya Arch PKGBUILD ile de yükleyebilirsiniz.
 - İçe aktarma, Linux’ta Firefox ve LibreWolf’un daha yeni profil klasörlerini buluyor.

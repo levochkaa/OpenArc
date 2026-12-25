@@ -21,7 +21,7 @@ To add or change a text, write it in English as `t("…")` and put its translati
 
 - The text stands in the call itself; `{name}` takes a value, `<b>…</b>` marks a part, see `rich` in `src/i18n/site.tsx`.
 - The terminal example stays in English. The English privacy policy and terms prevail over their translations, and the pages say so.
-- Notes of the stable releases from 0.6.1 on are translated in `notes/TAG/LANGUAGE.md`; older ones show in English. GitHub has the English text alone, and `en.md` is its exact copy: a translation shows only while the two match, so edit both together. The build warns when the latest stable release's notes are not translated, and it stops at a translation that is missing, or lost a line, code, link or number.
+- Notes of the stable releases from 0.6.0 on are translated in `notes/TAG/LANGUAGE.md`; older ones show in English. GitHub has the English text alone, and `en.md` is its exact copy: a translation shows only while the two match, so edit both together. The build warns when the latest stable release's notes are not translated, and it stops at a translation that is missing, or lost a line, code, link or number.
 - A new language of the apps goes into `src/i18n/languages.ts`, `strings/` and every folder of `notes/`; the check fails until it does.
 - Use logical CSS (`margin-inline-start`, `inset-inline-end`): Arabic, Hebrew and Urdu run right to left. `src/i18n/language.css` has what each script needs. After a change look at German, Arabic, Malayalam and Chinese at 360 px.
 
