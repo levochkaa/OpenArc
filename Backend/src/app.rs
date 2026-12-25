@@ -6,10 +6,11 @@ use crate::auth::AuthService;
 use crate::body::JsonBody;
 use crate::config::Config;
 use crate::error::{ApiError, ApiResult, json_response};
+use crate::identities::IdentityService;
 use crate::requests::{
     AUTH_APPLE_REQUEST, AUTH_EMAIL_START_REQUEST, AUTH_EMAIL_VERIFY_REQUEST, AUTH_REFRESH_REQUEST,
-    AUTH_WEB_EXCHANGE_REQUEST, ISSUE_REPORT, REGISTER_DEVICE_REQUEST, SHARE_PUBLISH_REQUEST, SYNC_PULL_REQUEST,
-    SYNC_PUSH_REQUEST,
+    AUTH_WEB_EXCHANGE_REQUEST, ISSUE_REPORT, LINK_APPLE_REQUEST, LINK_IDENTITY_REQUEST, REGISTER_DEVICE_REQUEST,
+    SHARE_PUBLISH_REQUEST, SYNC_PULL_REQUEST, SYNC_PUSH_REQUEST,
 };
 use crate::schema::{Schema, format_issues};
 use crate::shares::{Kind, ShareService, ShareVersion, page};
@@ -44,6 +45,7 @@ pub struct AppState {
     pub auth: AuthService,
     pub sync: Arc<SyncService>,
     pub account: AccountService,
+    pub identities: IdentityService,
     pub sign_in: SignInService,
     pub updates: UpdatesService,
     pub shares: Arc<ShareService>,
@@ -70,6 +72,8 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/auth/email/verify", post(verify_email_sign_in))
         .route("/v1/auth/refresh", post(refresh_session))
         .route("/v1/account", delete(delete_account))
+        .route("/v1/account/identities", get(list_identities).post(link_identity))
+        .route("/v1/account/identities/{provider}", post(link_native_identity).delete(unlink_identity))
         .route("/v1/devices", post(register_device))
         .route("/v1/sync/push", post(push))
         .route("/v1/sync/pull", post(pull))
@@ -146,7 +150,8 @@ async fn start_web_sign_in(
     let provider = path_value(provider)?;
     let query = query_values(&request);
     let challenge = single(&query, "code_challenge", "code_challenge must appear once")?;
-    Ok(see_other(&state.sign_in.start_web(&provider, challenge).await?))
+    let is_link = single(&query, "link", "link must appear once")? == Some("1");
+    Ok(see_other(&state.sign_in.start_web(&provider, challenge, is_link).await?))
 }
 
 /// Apple posts its result as a form, so its name and email can come along.
@@ -266,6 +271,47 @@ async fn delete_account(State(state): State<AppState>, headers: HeaderMap) -> Ap
     // The account's shared Easels went with it; their pictures leave the bucket.
     state.shares.remove_queued_objects_soon();
     Ok(no_store(StatusCode::NO_CONTENT.into_response()))
+}
+
+/// The ways to sign in to the account. Clients of a server without this route
+/// get 404 and show none.
+async fn list_identities(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Response> {
+    let user_id = authorized_user(&state, &headers)?;
+    Ok(no_store(json_response(StatusCode::OK, &state.identities.list(user_id).await?)))
+}
+
+async fn link_identity(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    JsonBody(body): JsonBody,
+) -> ApiResult<Response> {
+    let request = parse(&LINK_IDENTITY_REQUEST, body)?;
+    let user_id = authorized_user(&state, &headers)?;
+    Ok(no_store(created(&state.identities.link_web(user_id, &request).await?)))
+}
+
+/// Only Apple signs in natively.
+async fn link_native_identity(
+    State(state): State<AppState>,
+    provider: Result<Path<String>, PathRejection>,
+    headers: HeaderMap,
+    JsonBody(body): JsonBody,
+) -> ApiResult<Response> {
+    if path_value(provider)? != "apple" {
+        return Err(ApiError::status(404, "This sign-in method is not available"));
+    }
+    let request = parse(&LINK_APPLE_REQUEST, body)?;
+    let user_id = authorized_user(&state, &headers)?;
+    Ok(no_store(created(&state.identities.link_apple(user_id, &request).await?)))
+}
+
+async fn unlink_identity(
+    State(state): State<AppState>,
+    provider: Result<Path<String>, PathRejection>,
+    headers: HeaderMap,
+) -> ApiResult<Response> {
+    let user_id = authorized_user(&state, &headers)?;
+    Ok(no_store(json_response(StatusCode::OK, &state.identities.unlink(user_id, &path_value(provider)?).await?)))
 }
 
 async fn register_device(
@@ -656,6 +702,7 @@ const STATIC_ROUTES: &[&str] = &[
     "/v1/auth/email/verify",
     "/v1/auth/refresh",
     "/v1/account",
+    "/v1/account/identities",
     "/v1/devices",
     "/v1/sync/push",
     "/v1/sync/pull",
@@ -673,6 +720,7 @@ const PARAMETER_ROUTE_PREFIXES: &[&str] = &[
     "/v1/releases/assets/",
     "/v1/desktop/",
     "/v1/auth/web/",
+    "/v1/account/identities/",
     "/v1/shares/",
     "/s/",
     "/q/",

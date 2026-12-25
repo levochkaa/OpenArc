@@ -190,6 +190,18 @@ pub async fn store_apple_grant(tx: &Transaction<'_>, subject: &str, grant: Optio
     Ok(())
 }
 
+/// Keeps a grant until Apple accepts its revocation; the row to hand to
+/// `revoke_pending` once the transaction commits.
+pub async fn queue_apple_revocation(tx: &Transaction<'_>, grant: &AppleGrant) -> ApiResult<Uuid> {
+    let row = tx
+        .query_one(
+            "INSERT INTO apple_token_revocations (client_id, refresh_token) VALUES ($1, $2) RETURNING id",
+            &[&grant.client_id, &grant.refresh_token],
+        )
+        .await?;
+    Ok(row.get("id"))
+}
+
 #[derive(Clone)]
 pub struct AccountService {
     pool: Pool,
@@ -231,14 +243,7 @@ impl AccountService {
             let token: Option<String> = identity.get("apple_refresh_token");
             let client_id: Option<String> = identity.get("apple_client_id");
             if let (Some(refresh_token), Some(client_id)) = (token, client_id) {
-                let id: Uuid = tx
-                    .query_one(
-                        "INSERT INTO apple_token_revocations (client_id, refresh_token) VALUES ($1, $2) RETURNING id",
-                        &[&client_id, &refresh_token],
-                    )
-                    .await?
-                    .get("id");
-                revocations.push(id);
+                revocations.push(queue_apple_revocation(&tx, &AppleGrant { client_id, refresh_token }).await?);
             }
         }
         let emails: Vec<String> = emails.iter().map(|email| email.to_lowercase()).collect();
@@ -252,6 +257,20 @@ impl AccountService {
             tracing::warn!(error = format!("{error:#}"), "Apple token revocation will be retried");
         }
         Ok(())
+    }
+
+    /// Sends these revocations without holding up the answer; one that fails
+    /// is retried every hour.
+    pub fn revoke_soon(&self, revocations: Vec<Uuid>) {
+        if revocations.is_empty() {
+            return;
+        }
+        let account = self.clone();
+        tokio::spawn(async move {
+            if let Err(error) = account.revoke_pending(Some(&revocations)).await {
+                tracing::warn!(error = format!("{error:#}"), "Apple token revocation will be retried");
+            }
+        });
     }
 
     /// At most `DELETIONS_PER_WINDOW` requests per account in a window.

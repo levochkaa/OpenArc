@@ -54,6 +54,16 @@ pub static AUTH_WEB_EXCHANGE_REQUEST: LazyLock<Schema> = LazyLock::new(|| {
     object(fields)
 });
 
+/// The code of a web sign-in started with `link=1`.
+pub static LINK_IDENTITY_REQUEST: LazyLock<Schema> = LazyLock::new(|| {
+    object(vec![("code", string_between(Some(1), Some(200))), ("codeVerifier", string_between(Some(43), Some(128)))])
+});
+
+/// Native Sign in with Apple, for an account that is signed in.
+pub static LINK_APPLE_REQUEST: LazyLock<Schema> = LazyLock::new(|| {
+    object(vec![("identityToken", non_empty()), ("authorizationCode", optional(string_between(Some(1), Some(1024))))])
+});
+
 pub static ISSUE_REPORT: LazyLock<Schema> = LazyLock::new(|| {
     strict(vec![
         ("message", string_between(Some(1), Some(8000))),

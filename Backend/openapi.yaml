@@ -86,6 +86,14 @@ paths:
             type: string
             minLength: 43
             maxLength: 43
+        - name: link
+          in: query
+          description: >-
+            `1` to add the provider to the account the app is signed in to. The
+            code then goes to `POST /v1/account/identities` and does not sign in.
+          schema:
+            type: string
+            enum: ["1"]
       responses:
         "303":
           description: Redirect to the provider's sign-in page.
@@ -230,6 +238,101 @@ paths:
       responses:
         "204":
           description: The account is deleted.
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/account/identities:
+    get:
+      operationId: listAccountIdentities
+      description: >-
+        The ways to sign in to the signed-in account. A server from before
+        linking answers 404.
+      tags: [Account]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The account's sign-in methods.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountIdentitiesResponse"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: linkAccountIdentity
+      description: >-
+        Adds the provider of a web sign-in started with `link=1`, also when its
+        email differs from the account's. 409 when the identity or its verified
+        email belongs to another account, or the account already has another
+        sign-in of this provider; accounts are never merged. 410 when the code
+        is invalid or expired.
+      tags: [Account]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LinkIdentityRequest"
+      responses:
+        "201":
+          description: The account's sign-in methods.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountIdentitiesResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/account/identities/apple:
+    post:
+      operationId: linkAppleAccountIdentity
+      description: >-
+        Adds native Sign in with Apple. Answers as `POST /v1/account/identities`
+        does.
+      tags: [Account]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LinkAppleIdentityRequest"
+      responses:
+        "201":
+          description: The account's sign-in methods.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountIdentitiesResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/account/identities/{provider}:
+    delete:
+      operationId: unlinkAccountIdentity
+      description: >-
+        Removes a provider from the account and, for Apple, revokes the refresh
+        token the server holds. The account's email stays, and other devices
+        stay signed in. 409 when nothing else signs in to the account. A
+        provider that is not linked answers with the list.
+      tags: [Account]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [apple, google, github]
+      responses:
+        "200":
+          description: The account's sign-in methods.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountIdentitiesResponse"
         default:
           $ref: "#/components/responses/Error"
   /v1/devices:
@@ -1117,6 +1220,57 @@ components:
             do not know, so a server can add methods.
           items:
             type: string
+    LinkIdentityRequest:
+      type: object
+      additionalProperties: false
+      required: [code, codeVerifier]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 200
+        codeVerifier:
+          type: string
+          minLength: 43
+          maxLength: 128
+    LinkAppleIdentityRequest:
+      type: object
+      additionalProperties: false
+      required: [identityToken]
+      properties:
+        identityToken:
+          type: string
+          minLength: 1
+        authorizationCode:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          description: Lets the server revoke Sign in with Apple when it is removed.
+    AccountIdentitiesResponse:
+      type: object
+      required: [identities]
+      properties:
+        email:
+          type: [string, "null"]
+          description: >-
+            The address a code signs in with, always available. Null when the
+            account has none, as with Hide My Email alone.
+        identities:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccountIdentity"
+    AccountIdentity:
+      type: object
+      required: [provider, canUnlink]
+      properties:
+        provider:
+          type: string
+          description: "`apple`, `google` or `github`."
+        email:
+          type: [string, "null"]
+        canUnlink:
+          type: boolean
+          description: False while this is the only way to sign in.
     AuthWebExchangeRequest:
       type: object
       required: [code, codeVerifier, deviceName, devicePlatform]

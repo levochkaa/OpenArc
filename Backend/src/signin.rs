@@ -60,7 +60,7 @@ impl WebProvider {
         }
     }
 
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Apple => "apple",
             Self::Google => "google",
@@ -159,8 +159,14 @@ impl SignInService {
 
     // MARK: Web sign-in
 
-    /// The provider's sign-in page for a new web sign-in.
-    pub async fn start_web(&self, provider: &str, code_challenge: Option<&str>) -> ApiResult<String> {
+    /// Whether this server sends sign-in codes.
+    pub fn sends_codes(&self) -> bool {
+        self.mail.is_some()
+    }
+
+    /// The provider's sign-in page for a new web sign-in, or for adding the
+    /// provider to an account (`is_link`).
+    pub async fn start_web(&self, provider: &str, code_challenge: Option<&str>, is_link: bool) -> ApiResult<String> {
         let provider = WebProvider::parse(provider)
             .filter(|provider| self.is_configured(*provider))
             .ok_or_else(|| ApiError::status(404, "This sign-in method is not available"))?;
@@ -173,9 +179,9 @@ impl SignInService {
         let client = self.pool.get().await?;
         client
             .execute(
-                "INSERT INTO auth_web_sign_ins (provider, state_hash, nonce, code_challenge, expires_at)
-                 VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5))",
-                &[&provider.name(), &digest(&state), &nonce, &challenge, &SIGN_IN_SECONDS],
+                "INSERT INTO auth_web_sign_ins (provider, state_hash, nonce, code_challenge, expires_at, is_link)
+                 VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5), $6)",
+                &[&provider.name(), &digest(&state), &nonce, &challenge, &SIGN_IN_SECONDS, &is_link],
             )
             .await?;
         Ok(url)
@@ -254,7 +260,7 @@ impl SignInService {
             .await
             .map_err(|error| provider_failure(provider, error.into()))?
             .query_opt(
-                "SELECT id, nonce FROM auth_web_sign_ins
+                "SELECT id, nonce, is_link FROM auth_web_sign_ins
                  WHERE state_hash = $1 AND provider = $2 AND expires_at > now() AND code_hash IS NULL",
                 &[&digest(state), &provider.name()],
             )
@@ -263,6 +269,7 @@ impl SignInService {
             .ok_or(WebFailure::Expired)?;
         let id: Uuid = pending.get("id");
         let nonce: String = pending.get("nonce");
+        let is_link: bool = pending.get("is_link");
         let (identity, grant) = match provider {
             WebProvider::Apple => self.apple_identity(params, &nonce).await,
             WebProvider::Google => {
@@ -272,7 +279,12 @@ impl SignInService {
         }
         .map_err(|error| provider_failure(provider, error))?;
         let code = random_token().map_err(|error| provider_failure(provider, error))?;
-        self.issue_web_code(id, &identity, grant.as_ref(), &code).await.map_err(|error| match error {
+        let issued = if is_link {
+            self.issue_link_code(id, &identity, grant.as_ref(), &code).await
+        } else {
+            self.issue_web_code(id, &identity, grant.as_ref(), &code).await
+        };
+        issued.map_err(|error| match error {
             ApiError::Status(..) => WebFailure::Expired,
             error => provider_failure(provider, anyhow::anyhow!("{error:?}")),
         })?;
@@ -302,6 +314,43 @@ impl SignInService {
             return Err(ApiError::status(410, "The sign-in was already finished"));
         }
         tx.commit().await?;
+        Ok(())
+    }
+
+    /// Keeps the identity until the signed-in app redeems the code. Nothing is
+    /// linked here: whoever finished the provider's page may not be the person
+    /// who started it.
+    async fn issue_link_code(
+        &self,
+        id: Uuid,
+        identity: &Identity,
+        grant: Option<&AppleGrant>,
+        code: &str,
+    ) -> ApiResult<()> {
+        let updated = self
+            .pool
+            .get()
+            .await?
+            .execute(
+                "UPDATE auth_web_sign_ins
+                 SET code_hash = $2, code_expires_at = now() + make_interval(secs => $3), link_subject = $4,
+                     link_email = $5, link_email_verified = $6, link_apple_refresh_token = $7, link_apple_client_id = $8
+                 WHERE id = $1 AND is_link AND code_hash IS NULL AND expires_at > now()",
+                &[
+                    &id,
+                    &digest(code),
+                    &CODE_SECONDS,
+                    &identity.subject,
+                    &identity.email,
+                    &identity.email_verified,
+                    &grant.map(|grant| grant.refresh_token.as_str()),
+                    &grant.map(|grant| grant.client_id.as_str()),
+                ],
+            )
+            .await?;
+        if updated != 1 {
+            return Err(ApiError::status(410, "The sign-in was already finished"));
+        }
         Ok(())
     }
 
@@ -397,23 +446,11 @@ impl SignInService {
 
     /// Redeems a web sign-in code. A wrong verifier leaves the code unused.
     pub async fn exchange_web(&self, body: &Value) -> ApiResult<Value> {
-        let code = text(body, "code");
-        let verifier = text(body, "codeVerifier");
         let mut client = self.pool.get().await?;
         let tx = client.transaction().await?;
-        let row = tx
-            .query_opt(
-                "UPDATE auth_web_sign_ins SET redeemed_at = now()
-                 WHERE code_hash = $1 AND redeemed_at IS NULL AND code_expires_at > now()
-                 RETURNING user_id, code_challenge",
-                &[&digest(code)],
-            )
+        let row = take_web_code(&tx, body, false)
             .await?
             .ok_or_else(|| ApiError::status(401, "The sign-in code is invalid or expired"))?;
-        let challenge: String = row.get("code_challenge");
-        if !constant_time_eq(code_challenge(verifier).as_bytes(), challenge.as_bytes()) {
-            return Err(ApiError::status(401, "The sign-in code is invalid or expired"));
-        }
         let user_id: Uuid = row.get("user_id");
         let session = create_session(&tx, &self.auth, user_id, body).await?;
         tx.commit().await?;
@@ -610,16 +647,46 @@ pub async fn clean_up(pool: &Pool) -> anyhow::Result<()> {
 
 // MARK: Accounts and sessions
 
+/// The pending web sign-in of a code and its verifier, now redeemed; none for
+/// a code that is unknown, used, expired or of the other kind, or another
+/// verifier's. The caller's rollback then leaves the code unused.
+pub async fn take_web_code(tx: &Transaction<'_>, body: &Value, is_link: bool) -> ApiResult<Option<Row>> {
+    let row = tx
+        .query_opt(
+            "UPDATE auth_web_sign_ins SET redeemed_at = now()
+             WHERE code_hash = $1 AND is_link = $2 AND redeemed_at IS NULL AND code_expires_at > now()
+             RETURNING provider, user_id, code_challenge, link_subject, link_email, link_email_verified,
+                       link_apple_refresh_token, link_apple_client_id",
+            &[&digest(text(body, "code")), &is_link],
+        )
+        .await?;
+    Ok(row.filter(|row| {
+        let challenge: String = row.get("code_challenge");
+        constant_time_eq(code_challenge(text(body, "codeVerifier")).as_bytes(), challenge.as_bytes())
+    }))
+}
+
+/// Held to the end of the transaction, so an identity's first sign-in and its
+/// linking wait for each other.
+pub async fn lock_identity(tx: &Transaction<'_>, identity: &Identity) -> ApiResult<()> {
+    let key = format!("identity:{}:{}", identity.provider, identity.subject);
+    tx.execute("SELECT pg_advisory_xact_lock(hashtext($1))", &[&key]).await?;
+    Ok(())
+}
+
+/// The same for whose account an email opens; taken after the identity's.
+pub async fn lock_email(tx: &Transaction<'_>, email: &str) -> ApiResult<()> {
+    let key = format!("email:{}", email.to_lowercase());
+    tx.execute("SELECT pg_advisory_xact_lock(hashtext($1))", &[&key]).await?;
+    Ok(())
+}
+
 /// The account of an identity: its own, the account that already has its
 /// verified email, or a new one. Locks keep concurrent first sign-ins of one
 /// identity or email from creating two accounts.
 pub async fn resolve_user(tx: &Transaction<'_>, identity: &Identity) -> ApiResult<Uuid> {
     let email = identity.email.as_deref();
-    tx.execute(
-        "SELECT pg_advisory_xact_lock(hashtext($1))",
-        &[&format!("identity:{}:{}", identity.provider, identity.subject)],
-    )
-    .await?;
+    lock_identity(tx, identity).await?;
     let existing = tx
         .query_opt(
             "UPDATE auth_identities
@@ -644,8 +711,7 @@ pub async fn resolve_user(tx: &Transaction<'_>, identity: &Identity) -> ApiResul
                 && identity.email_verified
                 && let Some(email) = email
             {
-                tx.execute("SELECT pg_advisory_xact_lock(hashtext($1))", &[&format!("email:{}", email.to_lowercase())])
-                    .await?;
+                lock_email(tx, email).await?;
                 linked = tx
                     .query_opt(
                         "SELECT user_id FROM auth_identities

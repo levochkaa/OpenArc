@@ -173,8 +173,8 @@ export function registerSignInTests(context: Context) {
       call(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
     /** Starts a web sign-in and returns the provider's query plus the verifier. */
-    async function start(provider: string, verifier = newVerifier()) {
-      const response = await call(`/v1/auth/web/${provider}/start?code_challenge=${challengeOf(verifier)}`);
+    async function start(provider: string, verifier = newVerifier(), extra = "") {
+      const response = await call(`/v1/auth/web/${provider}/start?code_challenge=${challengeOf(verifier)}${extra}`);
       assert.equal(response.status, 303);
       assert.equal(response.headers.get("cache-control"), "no-store");
       const location = new URL(response.headers.get("location") ?? "");
@@ -194,8 +194,8 @@ export function registerSignInTests(context: Context) {
       return response.json() as Promise<Session>;
     }
 
-    async function googleSignIn(code: string, claims: Record<string, unknown>) {
-      const { query, verifier } = await start("google");
+    async function googleSignIn(code: string, claims: Record<string, unknown>, extra = "") {
+      const { query, verifier } = await start("google", newVerifier(), extra);
       googleCodes.set(code, {
         iss: "https://accounts.google.com", aud: "google-client", nonce: query.get("nonce"),
         exp: Math.floor(Date.now() / 1000) + 300, ...claims
@@ -369,6 +369,147 @@ export function registerSignInTests(context: Context) {
       });
       assert.equal(native.status, 201);
       assert.equal(((await native.json()) as Session).user.id, web.user.id);
+    });
+
+    describe("linking to a signed-in account", () => {
+      type Methods = { email: string | null; identities: { provider: string; email: string | null; canUnlink: boolean }[] };
+      const appleToken = (audience: string, subject: string, email: string, nonce?: string) =>
+        new SignJWT({ email, email_verified: "true", ...(nonce ? { nonce } : {}) })
+          .setProtectedHeader({ alg: "RS256", kid: "apple-test-key" })
+          .setIssuer("https://appleid.apple.com").setAudience(audience).setSubject(subject)
+          .setIssuedAt().setExpirationTime("5m").sign(appleKey);
+      async function methods(session: Session, method = "GET", path = "", body?: unknown, expected?: number): Promise<Methods> {
+        const response = await call(`/v1/account/identities${path}`, {
+          method,
+          headers: { authorization: `Bearer ${session.accessToken}`, ...(body ? { "content-type": "application/json" } : {}) },
+          ...(body ? { body: JSON.stringify(body) } : {})
+        });
+        assert.equal(response.status, expected ?? (method === "POST" ? 201 : 200), await response.clone().text());
+        return response.json() as Promise<Methods>;
+      }
+      const linkCode = async (name: string, email: string, verified = true) => {
+        const { code, verifier } = await googleSignIn(name, { sub: name, email, email_verified: verified }, "&link=1");
+        return { code, codeVerifier: verifier };
+      };
+      const signInByEmail = async (address: string): Promise<Session> => {
+        await context.pool().query("DELETE FROM auth_email_codes WHERE email = $1", [address]);
+        assert.equal((await postJSON("/v1/auth/email/start", { email: address })).status, 202);
+        const response = await postJSON("/v1/auth/email/verify", {
+          email: address, code: await emailedCode(address), deviceName: "Mac", devicePlatform: "macOS"
+        });
+        assert.equal(response.status, 201);
+        return response.json() as Promise<Session>;
+      };
+      const signInWithGoogle = async (sub: string, email: string) => {
+        const signIn = await googleSignIn(`${sub}-${randomBytes(4).toString("hex")}`, { sub, email, email_verified: true });
+        return exchange(signIn.code, signIn.verifier);
+      };
+
+      it("adds Google and GitHub with other emails, and each then signs in to the account", async () => {
+        const session = await signInByEmail("link-a@example.test");
+        assert.deepEqual(await methods(session), { email: "link-a@example.test", identities: [] });
+        const link = await linkCode("link-google-a", "work-a@example.test");
+        // The code neither signs in nor works without its verifier or the session.
+        await exchange(link.code, link.codeVerifier, 401);
+        await methods(session, "POST", "", { ...link, codeVerifier: newVerifier() }, 410);
+        assert.equal((await postJSON("/v1/account/identities", link)).status, 401);
+        assert.equal(
+          (await context.pool().query("SELECT count(*)::int AS n FROM auth_identities WHERE subject = 'link-google-a'")).rows[0].n, 0,
+          "nothing is linked until the app redeems the code"
+        );
+        assert.deepEqual(await methods(session, "POST", "", link), {
+          email: "link-a@example.test", identities: [{ provider: "google", email: "work-a@example.test", canUnlink: true }]
+        });
+        await methods(session, "POST", "", link, 410);
+        const github = await start("github", newVerifier(), "&link=1");
+        githubCodes.set("link-github-a", { id: 7101, emails: [{ email: "code-a@example.test", primary: true, verified: true }] });
+        const callback = appCallback(await call(`/v1/auth/github/callback?code=link-github-a&state=${github.query.get("state")}`));
+        const both = await methods(session, "POST", "", { code: callback.get("code"), codeVerifier: github.verifier });
+        assert.deepEqual(both.identities.map((identity) => identity.provider), ["google", "github"]);
+
+        const google = await signInWithGoogle("link-google-a", "work-a@example.test");
+        assert.equal(google.user.id, session.user.id);
+        assert.equal(google.user.email, "link-a@example.test", "the account keeps its address");
+        assert.equal((await signInByEmail("work-a@example.test")).user.id, session.user.id);
+
+        // Another Google account waits until this one is removed.
+        await methods(session, "POST", "", await linkCode("link-google-a2", "second-a@example.test"), 409);
+        const left = await methods(session, "DELETE", "/google");
+        assert.deepEqual(left.identities.map((identity) => identity.provider), ["github"]);
+        assert.deepEqual(await methods(session, "DELETE", "/google"), left, "a repeated removal");
+        await methods(session, "DELETE", "/email", undefined, 404);
+        assert.notEqual((await signInWithGoogle("link-google-a", "work-a@example.test")).user.id, session.user.id);
+        assert.equal((await signInByEmail("link-a@example.test")).user.id, session.user.id);
+      });
+
+      it("refuses a sign-in code, and what belongs to another account", async () => {
+        const owner = await signInWithGoogle("link-owner", "owner@example.test");
+        const session = await signInByEmail("link-b@example.test");
+        const plain = await googleSignIn("link-plain", { sub: "link-plain", email: "plain@example.test", email_verified: true });
+        await methods(session, "POST", "", { code: plain.code, codeVerifier: plain.verifier }, 410);
+        const { code, verifier } = await googleSignIn("link-owner-2", { sub: "link-owner", email: "owner@example.test", email_verified: true }, "&link=1");
+        await methods(session, "POST", "", { code, codeVerifier: verifier }, 409);
+        await methods(session, "POST", "", await linkCode("link-same-email", "Owner@example.test"), 409);
+        assert.deepEqual((await methods(session)).identities, []);
+        // An unverified email says nothing about who owns the address.
+        assert.equal((await methods(session, "POST", "", await linkCode("link-unverified", "owner@example.test", false))).identities.length, 1);
+        assert.equal((await signInByEmail("owner@example.test")).user.id, owner.user.id);
+      });
+
+      it("keeps the address of a removed provider as the way in", async () => {
+        const session = await signInWithGoogle("link-only", "only@example.test");
+        assert.deepEqual(await methods(session), {
+          email: "only@example.test", identities: [{ provider: "google", email: "only@example.test", canUnlink: true }]
+        });
+        assert.deepEqual(await methods(session, "DELETE", "/google"), { email: "only@example.test", identities: [] });
+        assert.equal((await signInByEmail("only@example.test")).user.id, session.user.id);
+        // The same verified email brings the provider back.
+        assert.equal((await signInWithGoogle("link-only", "only@example.test")).user.id, session.user.id);
+      });
+
+      it("removes Hide My Email only once another way in exists", async () => {
+        const audience = integrationEnvironment.APPLE_CLIENT_ID as string;
+        const relay = "link-c@privaterelay.appleid.com";
+        const response = await postJSON("/v1/auth/apple", {
+          identityToken: await appleToken(audience, "link-apple", relay), deviceName: "iPhone", devicePlatform: "iOS"
+        });
+        const session = (await response.json()) as Session;
+        assert.deepEqual(await methods(session), { email: null, identities: [{ provider: "apple", email: relay, canUnlink: false }] });
+        await methods(session, "DELETE", "/apple", undefined, 409);
+        const linked = await methods(session, "POST", "", await linkCode("link-google-c", "real-c@example.test"));
+        assert.equal(linked.email, "real-c@example.test");
+        assert.deepEqual(linked.identities.map((identity) => identity.canUnlink), [true, true]);
+        assert.deepEqual(await methods(session, "DELETE", "/apple"), {
+          email: "real-c@example.test", identities: [{ provider: "google", email: "real-c@example.test", canUnlink: true }]
+        });
+        assert.equal((await signInByEmail("real-c@example.test")).user.id, session.user.id);
+        // Apple comes back natively, on the iPhone.
+        const back = await methods(session, "POST", "/apple", { identityToken: await appleToken(audience, "link-apple", relay) });
+        assert.deepEqual(back.identities.map((identity) => identity.provider), ["apple", "google"]);
+        await methods(session, "DELETE", "/apple");
+        const again = await postJSON("/v1/auth/apple", {
+          identityToken: await appleToken(audience, "link-apple", relay), deviceName: "iPhone", devicePlatform: "iOS"
+        });
+        assert.notEqual(((await again.json()) as Session).user.id, session.user.id, "a removed Apple ID starts its own account");
+      });
+
+      it("links Apple on the web and ends with the account", async () => {
+        const session = await signInByEmail("link-d@example.test");
+        const { query, verifier } = await start("apple", newVerifier(), "&link=1");
+        const posted = await call("/v1/auth/apple/callback", {
+          method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            state: query.get("state") ?? "", id_token: await appleToken(servicesID, "link-apple-d", "d@icloud.test", query.get("nonce") ?? "")
+          })
+        });
+        const link = { code: appCallback(posted).get("code") ?? "", codeVerifier: verifier };
+        assert.deepEqual((await methods(session, "POST", "", link)).identities, [{ provider: "apple", email: "d@icloud.test", canUnlink: true }]);
+        const late = await linkCode("link-google-d", "late-d@example.test");
+        const deleted = await call("/v1/account", { method: "DELETE", headers: { authorization: `Bearer ${session.accessToken}` } });
+        assert.equal(deleted.status, 204);
+        await methods(session, "GET", "", undefined, 401);
+        await methods(session, "POST", "", late, 401);
+      });
     });
 
     it("deletes expired sign-in records when the server starts and every hour after", async () => {

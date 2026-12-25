@@ -52,8 +52,16 @@ fn app_with(github_api: &str, extra: &[(&str, &str)]) -> Router {
     let auth = AuthService::new(&config, http.clone());
     let pool = crate::db::pool(&config.database_url).unwrap();
     let apple = crate::account::AppleTokens::new(&config, http.clone());
+    let account = crate::account::AccountService::new(pool.clone(), apple.clone());
     router(AppState {
-        account: crate::account::AccountService::new(pool.clone(), apple.clone()),
+        identities: crate::identities::IdentityService::new(
+            pool.clone(),
+            auth.clone(),
+            apple.clone(),
+            account.clone(),
+            true,
+        ),
+        account,
         sync: Arc::new(SyncService::new(pool.clone(), auth.clone(), apple)),
         sign_in: SignInService::new(pool.clone(), auth.clone(), config.clone(), http.clone()).unwrap(),
         shares: Arc::new(ShareService::new(pool, &config.share_base_url, None)),

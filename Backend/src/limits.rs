@@ -45,7 +45,7 @@ impl Rule {
             &[Self::General, Self::SignIn, Self::EmailCode]
         } else if path.starts_with("/s/") && path.contains("/images/") {
             &[Self::General, Self::ShareImage]
-        } else if path.starts_with("/v1/auth/") {
+        } else if path.starts_with("/v1/auth/") || path.starts_with("/v1/account/identities") {
             &[Self::General, Self::SignIn]
         } else {
             &[Self::General]

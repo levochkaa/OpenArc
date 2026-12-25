@@ -10,6 +10,7 @@ mod body;
 mod config;
 mod db;
 mod error;
+mod identities;
 mod js_json;
 mod limits;
 mod requests;
@@ -24,6 +25,7 @@ use crate::account::{AccountService, AppleTokens};
 use crate::app::{AppState, router};
 use crate::auth::AuthService;
 use crate::config::Config;
+use crate::identities::IdentityService;
 use crate::shares::{ShareService, storage::ObjectStore};
 use crate::signin::SignInService;
 use crate::sync::SyncService;
@@ -97,10 +99,18 @@ async fn serve() -> anyhow::Result<()> {
     let account = AccountService::new(pool.clone(), apple.clone());
     let objects = config.shares_storage.as_ref().map(ObjectStore::new).transpose()?;
     let shares = Arc::new(ShareService::new(pool.clone(), &config.share_base_url, objects));
+    let sign_in = SignInService::new(pool.clone(), auth.clone(), config.clone(), http.clone())?;
     let state = AppState {
+        identities: IdentityService::new(
+            pool.clone(),
+            auth.clone(),
+            apple.clone(),
+            account.clone(),
+            sign_in.sends_codes(),
+        ),
         sync: Arc::new(SyncService::new(pool.clone(), auth.clone(), apple)),
         account: account.clone(),
-        sign_in: SignInService::new(pool.clone(), auth.clone(), config.clone(), http.clone())?,
+        sign_in,
         shares: shares.clone(),
         updates: UpdatesService::new(config.clone(), http, GITHUB_API_URL),
         auth,

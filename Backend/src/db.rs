@@ -30,6 +30,7 @@ const MIGRATIONS: &[(&str, &str)] = &[
     ("014_share_splits.sql", include_str!("../migrations/014_share_splits.sql")),
     ("015_sync_folder_state.sql", include_str!("../migrations/015_sync_folder_state.sql")),
     ("016_site_searches.sql", include_str!("../migrations/016_site_searches.sql")),
+    ("017_link_sign_in_methods.sql", include_str!("../migrations/017_link_sign_in_methods.sql")),
 ];
 
 /// Connections idle this long are closed, as node-postgres did, so a proxy
