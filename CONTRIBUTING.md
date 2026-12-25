@@ -18,7 +18,7 @@ Follow [Building](README.md#building) in the README. The CEF build is a one-time
 - Write tests with Swift Testing, not XCTest. Move tests you touch to Swift Testing.
 - Resize or thumbnail images with `BrowserImageThumbnailer`.
 - Format changed Swift files with SwiftFormat and the repository's `.swiftformat`.
-- `./build.sh build` must finish without warnings, and `./build.sh test` must pass.
+- Build and test the parts you changed; [AGENTS.md](AGENTS.md#build-verification) lists the commands for each. For the Mac app, `./build.sh build` must finish without warnings, and `./build.sh test` must pass.
 - Changing `Chromium/chromium_src` means rebuilding CEF for both Debug and Release on the exported CEF version. Do not delete Chromium's `out/` directories.
 - When you add an open-source dependency, add its license to `Sources/Browser/Resources/Credits.html` in the same change.
 - [AGENTS.md](AGENTS.md) and [CLAUDE.md](CLAUDE.md) hold the same rules for coding agents. Change both together.
