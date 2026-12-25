@@ -6,7 +6,7 @@ import { releaseUrl } from "./url";
 
 const releasesApiUrl = import.meta.env?.VITE_RELEASES_API_URL ?? "https://api.openarcbrowser.app/v1/releases";
 
-/** The releases from the API, the stable ones among them, and what to download on this device. `downloads` ends with the
+/** The releases from the API and what to download on this device. `downloads` ends with the
  * installers built into the page, for when the API has not answered, failed, or left an older installer out. */
 export function useReleases() {
   const [releases, setReleases] = useState<Release[]>([]);
@@ -41,9 +41,6 @@ export function useReleases() {
     void deviceArchitecture(navigator).then(setArchitecture);
   }, []);
 
-  // Betas are for people who opt in from the app: the site lists stable releases only. The helpers that read `downloads`
-  // skip betas too, except for Android, which has nothing else.
-  const stableReleases = useMemo(() => releases.filter((release) => release.channel === "stable"), [releases]);
   const inBrowser = useInBrowser();
   const bundled = useMemo(() => (inBrowser ? bundledDownloads() : []), [inBrowser]);
   const downloads = useMemo(() => [...releases, ...bundled], [releases, bundled]);
@@ -54,5 +51,5 @@ export function useReleases() {
 
   const primary = { label, url: localDownloadUrl(language, url) };
 
-  return { releases, stableReleases, downloads, primary, status };
+  return { releases, downloads, primary, status };
 }

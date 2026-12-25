@@ -9,7 +9,6 @@ const release = (overrides: Partial<Release>): Release => ({
   tagName: "v0.5.11-28",
   name: "OpenArc 0.5.11 (28)",
   channel: "stable",
-  isLatestStable: false,
   publishedAt: "2026-12-09T19:46:11Z",
   htmlURL: "https://github.com/levochkaa/OpenArc/releases/tag/v0.5.11-28",
   notes: "",
@@ -39,7 +38,7 @@ describe("release notes page", () => {
 
   const releases = [
     release({ id: 25, tagName: "v0.5.10-25", publishedAt: "2026-12-05T17:10:40Z" }),
-    release({ id: 27, tagName: "v0.5.10-27", isLatestStable: true, publishedAt: "2026-12-09T11:22:39Z", notes: "Faster." }),
+    release({ id: 27, tagName: "v0.5.10-27", publishedAt: "2026-12-09T11:22:39Z", notes: "Faster." }),
     release({ id: 28, tagName: "v0.6.0-28", channel: "beta", publishedAt: "2026-12-10T22:09:45Z", htmlURL: "https://github.com/beta" }),
   ];
 
@@ -52,6 +51,16 @@ describe("release notes page", () => {
     expect(html).toContain("December 9, 2026");
     expect(html).toContain("Build 27");
     expect(html.match(/class="badge"/g)).toHaveLength(1);
+  });
+
+  it("marks a release for Android alone and leaves the latest one for computers its badge", () => {
+    const file = (name: string) => ({ id: 1, name, contentType: "", size: null, downloadCount: null, downloadURL: name });
+    const html = renderReleases([
+      release({ id: 30, tagName: "v0.6.3-49", publishedAt: "2026-12-25T17:38:51Z", assets: [file("OpenArc-Android-0.6.3-49-arm64.apk")] }),
+      release({ id: 29, tagName: "v0.6.2-48", publishedAt: "2026-12-25T14:47:01Z", assets: [file("OpenArc.dmg")] }),
+      ...releases,
+    ]);
+    expect([...html.matchAll(/class="badge">([^<]+)/g)].map((match) => match[1])).toEqual(["Android", "Latest"]);
   });
 
   it("sends a beta's anchor to GitHub, and no stable one", () => {

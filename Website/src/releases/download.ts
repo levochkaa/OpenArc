@@ -1,5 +1,5 @@
 import { type Language, localPath } from "../i18n/languages";
-import type { Release, ReleaseAsset } from "./render";
+import { isAndroidOnly, type Release, type ReleaseAsset } from "./render";
 
 export const appStoreUrl = "https://apps.apple.com/app/openarc/id6832347016";
 
@@ -137,27 +137,20 @@ export function downloadGroups(releases: Release[]) {
 
 const androidPattern = /^OpenArc-Android-.*-arm64\.apk$/i;
 
-/** The newest APK. The Android app is a beta, so unlike the desktop installers it may come from a pre-release. The
- * name alone tells it: the API has listed APKs under another platform. */
+/** The newest stable APK. The name alone tells it: the API has listed APKs under another platform. */
 export function androidDownload(releases: Release[]) {
   for (const release of releases) {
+    if (release.channel !== "stable") continue;
     const asset = release.assets?.find(({ name }) => androidPattern.test(name));
-    if (asset) {
-      return {
-        label: "arm64 APK",
-        url: asset.downloadURL,
-        size: asset.size,
-        isBeta: release.channel === "beta",
-      };
-    }
+    if (asset) return { label: "arm64 APK", url: asset.downloadURL, size: asset.size };
   }
   return null;
 }
 
-/** The releases a build puts into its pages for `bundledDownloads`: the last three stable ones and the one with the
- * newest APK, each with only the files the site offers. */
+/** The releases a build puts into its pages for `bundledDownloads`: the last three stable ones for computers and the
+ * one with the newest APK, each with only the files the site offers. */
 export function releasesToBundle(releases: Release[]): Release[] {
-  const stable = releases.filter(({ channel }) => channel === "stable").slice(0, 3);
+  const stable = releases.filter((release) => release.channel === "stable" && !isAndroidOnly(release)).slice(0, 3);
   const apk = androidDownload(releases)?.url;
   return releases.flatMap((release) => {
     const assets = (release.assets ?? []).filter(

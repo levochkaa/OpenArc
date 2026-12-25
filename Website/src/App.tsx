@@ -4,7 +4,7 @@ import { LanguageList } from "./i18n/LanguageMenu";
 import { bold, formatDate, rich, type Translate, useInBrowser, useSite } from "./i18n/site";
 import { appStoreUrl, sourceUrl, Topbar } from "./Topbar";
 import { downloadPageUrl } from "./releases/download";
-import { type Release, releaseAnchors } from "./releases/render";
+import { latestStable, type Release, releaseAnchors } from "./releases/render";
 import { translatedLatestNotes } from "./releases/translation";
 import { useReleases } from "./releases/useReleases";
 
@@ -136,10 +136,10 @@ function Clip({ name, label, first = false }: { name: string; label: string; fir
 function App() {
   const { t, href } = useSite();
   const inBrowser = useInBrowser();
-  const { releases, stableReleases, primary } = useReleases();
+  const { releases, primary } = useReleases();
   const latestDownloadUrl = releaseUrl(primary.url);
   const onAndroid = primary.label === "Android";
-  const latestRelease = stableReleases.find((release) => release.isLatestStable) ?? stableReleases[0];
+  const latestRelease = latestStable(releases);
 
   return (
     <main>
@@ -149,7 +149,7 @@ function App() {
           <a className="ticket" href={onAndroid ? href(downloadPageUrl) : appStoreUrl}>
             <img alt="" height={48} src="/app-icon.png" width={48} />
             <span>
-              <strong>{onAndroid ? t("OpenArc for Android is in beta") : t("OpenArc for iPhone and iPad is out now!")}</strong>
+              <strong>{onAndroid ? t("OpenArc for Android is out now!") : t("OpenArc for iPhone and iPad is out now!")}</strong>
               <span>{onAndroid ? t("See how to install it →") : t("Download it on the App Store →")}</span>
             </span>
           </a>
@@ -158,7 +158,7 @@ function App() {
             {t("The browser you loved, still open.")}
             <span className="quote-mark quote-close" aria-hidden="true" />
           </h1>
-          <p className="hero-byline">{t("Free · Open source · Mac, Windows, Linux, iOS and Android (beta)")}</p>
+          <p className="hero-byline">{t("Free · Open source · Mac, Windows, Linux, iOS and Android")}</p>
           <div className={inBrowser ? "hero-actions" : "hero-actions is-pending"} role="group" aria-label={t("Download actions")}>
             <a className="button" href={latestDownloadUrl}>
               {primary.label ? t("Download for {device}", { device: primary.label }) : t("Choose a download")}
@@ -389,7 +389,7 @@ function ReleaseCard({ release, detailsUrl }: { release: Release; detailsUrl: st
           <p className="release-date">{formatDate(language, release.publishedAt, "short") ?? t("Unpublished")}</p>
           <h3>{release.name}</h3>
         </div>
-        {release.isLatestStable && <span className="release-channel">{t("Latest")}</span>}
+        <span className="release-channel">{t("Latest")}</span>
       </div>
       <ReleaseSummary release={release} detailsUrl={detailsUrl} />
     </article>

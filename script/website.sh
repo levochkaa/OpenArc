@@ -60,10 +60,9 @@ def download(asset):
     }
 
 items = [r for r in json.load(sys.stdin) if not r.get("draft")]
-latest = next((r["id"] for r in sorted(items, key=lambda r: r.get("published_at") or "", reverse=True) if not r.get("prerelease")), None)
 json.dump({"releases": [{
     "id": r["id"], "tagName": r["tag_name"], "name": (r.get("name") or "").strip() or r["tag_name"],
-    "channel": "beta" if r.get("prerelease") else "stable", "isLatestStable": r["id"] == latest,
+    "channel": "beta" if r.get("prerelease") else "stable",
     "publishedAt": r.get("published_at") or r.get("created_at"), "htmlURL": r["html_url"], "notes": r.get("body") or "",
     "assets": [download(asset) for asset in r.get("assets", [])],
 } for r in items]}, sys.stdout)

@@ -28,7 +28,7 @@ export function DownloadPage() {
               ? t("Loading the Mac, Windows, Linux and Android downloads…")
               : rich(
                   t(`The Mac, Windows and Linux downloads didn’t load. They’re also on <latest>GitHub</latest>, and the
-                    Android beta is under <all>all releases</all> there.`),
+                    Android app is under <all>all releases</all> there.`),
                   {
                     latest: (inner) => <a href={`${sourceUrl}/releases/latest`}>{inner}</a>,
                     all: (inner) => <a href={`${sourceUrl}/releases`}>{inner}</a>,
@@ -118,7 +118,6 @@ function AndroidTicket({ apk, isPrimary }: { apk: NonNullable<ReturnType<typeof 
       <div className="download-stub">
         <div className="download-name">
           <h2>Android</h2>
-          {apk.isBeta && <span className="download-mark">{t("Beta")}</span>}
         </div>
       </div>
       <div className="download-android-body">

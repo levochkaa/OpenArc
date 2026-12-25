@@ -15,7 +15,6 @@ const releaseResponse = {
       tagName: "v1.4.0",
       name: "OpenArc 1.4",
       channel: "stable",
-      isLatestStable: true,
       publishedAt: "2026-05-20T12:00:00.000Z",
       htmlURL: "https://github.com/levochkaa/OpenArc/releases/tag/v1.4.0",
       notes: "Workspace polish and signed update fixes.\n\n## Tabs\n\n- Typed `localhost:3000` opens.",
@@ -43,7 +42,6 @@ const releaseResponse = {
       tagName: "v1.5.0-beta.1",
       name: "OpenArc 1.5 Beta 1",
       channel: "beta",
-      isLatestStable: false,
       publishedAt: "2026-05-25T12:00:00.000Z",
       htmlURL: "https://github.com/levochkaa/OpenArc/releases/tag/v1.5.0-beta.1",
       notes: "",
@@ -288,11 +286,10 @@ describe("App", () => {
   it("shows the latest stable release alone and links to the rest", async () => {
     const stable = releaseResponse.releases[0];
     mockFetchResponse({
-      releases: [1, 2, 3, 4, 5].map((minor, index) => ({
+      releases: [1, 2, 3, 4, 5].map((minor) => ({
         ...stable,
         id: minor,
         name: `OpenArc 1.${6 - minor}`,
-        isLatestStable: index === 0,
       })),
     });
 
@@ -566,7 +563,10 @@ describe("Android", () => {
     downloadURL: "https://api.openarcbrowser.app/v1/releases/assets/929881339/OpenArc-Android-0.6.2-42-arm64.apk",
     platform: "macos",
   };
-  const beta = { ...releaseResponse.releases[1], tagName: "v0.6.2-42", assets: [apk] };
+  const android = {
+    ...releaseResponse.releases[0], id: 103, tagName: "v0.6.2-42", name: "OpenArc 0.6.2 (42)",
+    publishedAt: "2026-05-26T12:00:00.000Z", assets: [apk],
+  };
   const phone = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/160.0.0.0 Mobile Safari/537.36";
   const sections = () => within(screen.getByRole("main")).getAllByRole("region").map((region) => region.getAttribute("aria-label"));
 
@@ -575,25 +575,24 @@ describe("Android", () => {
     document.getElementById("download-assets")?.remove();
   });
 
-  it("offers the beta's APK first on an Android phone", async () => {
+  it("offers the APK first on an Android phone", async () => {
     vi.stubGlobal("navigator", { userAgent: phone, maxTouchPoints: 5 });
-    mockFetchResponse({ releases: [beta, releaseResponse.releases[0]] });
+    mockFetchResponse({ releases: [android, releaseResponse.releases[0]] });
 
     const landing = render(<App />);
     expect(await screen.findByRole("link", { name: "Download for Android" })).toHaveAttribute("href", apk.downloadURL);
-    expect(screen.getByRole("link", { name: /openarc for android is in beta/i })).toHaveAttribute("href", "/download/");
+    expect(screen.getByRole("link", { name: /openarc for android is out now/i })).toHaveAttribute("href", "/download/");
     landing.unmount();
 
     render(<DownloadPage />);
     const ticket = within(await screen.findByRole("region", { name: "Android" }));
     expect(sections()[0]).toBe("Android");
-    expect(ticket.getByText("Beta")).toBeInTheDocument();
     expect(ticket.queryByText(/0\.6\.2/)).not.toBeInTheDocument();
     expect(ticket.getByRole("link", { name: /arm64 APK\s*213 MB/ })).toHaveClass("is-primary");
   });
 
   it("lists the APK after the other platforms on a computer", async () => {
-    mockFetchResponse({ releases: [beta, releaseResponse.releases[0]] });
+    mockFetchResponse({ releases: [android, releaseResponse.releases[0]] });
 
     render(<DownloadPage />);
     const ticket = within(await screen.findByRole("region", { name: "Android" }));
@@ -602,12 +601,20 @@ describe("Android", () => {
     expect(ticket.getByRole("link")).not.toHaveClass("is-primary");
   });
 
+  it("does not take the place of the latest release for computers", async () => {
+    mockFetchResponse({ releases: [android, releaseResponse.releases[0]] });
+
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "OpenArc 1.4" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: android.name })).not.toBeInTheDocument();
+  });
+
   it("offers the APK built into the page when the releases API fails", async () => {
     vi.stubGlobal("navigator", { userAgent: phone, maxTouchPoints: 5 });
     const bundled = document.createElement("script");
     bundled.id = "download-assets";
     bundled.type = "application/json";
-    bundled.textContent = JSON.stringify([beta]);
+    bundled.textContent = JSON.stringify([android]);
     document.head.append(bundled);
     mockFetchResponse({}, false);
 

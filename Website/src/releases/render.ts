@@ -26,7 +26,6 @@ export type Release = {
   tagName: string;
   name: string;
   channel: ReleaseChannel;
-  isLatestStable: boolean;
   publishedAt: string | null;
   htmlURL: string;
   notes: string;
@@ -112,6 +111,16 @@ function newestFirst(releases: Release[]): Release[] {
 
 const stable = (releases: Release[]) => newestFirst(releases.filter(({ channel }) => channel === "stable"));
 
+/** Whether a release has the Android app alone, as most of its releases do. */
+export function isAndroidOnly({ assets }: Release): boolean {
+  return !!assets?.length && assets.every(({ name }) => /\.apk$/i.test(name));
+}
+
+/** The newest stable release for computers, the "Latest" one: an Android release after it does not replace it. */
+export function latestStable(releases: Release[]): Release | undefined {
+  return stable(releases).find((release) => !isAndroidOnly(release));
+}
+
 /** The anchor of each stable release's entry on `/releases/`, by release id: the version (`0.5.11`) for its newest build,
  * else the version with the build (`0.5.11-28`). */
 export function releaseAnchors(releases: Release[]): Map<number, string> {
@@ -139,6 +148,7 @@ export function betaAddress(releases: Release[], anchor: string): string | undef
 export function renderReleases(releases: Release[], site: Site = english, translated: TranslatedNotes = {}): string {
   const { language, t } = site;
   const anchors = releaseAnchors(releases);
+  const latest = latestStable(releases);
   return stable(releases)
     .map((release) => {
       const { version, build } = versionOf(release);
@@ -146,6 +156,7 @@ export function renderReleases(releases: Release[], site: Site = english, transl
       const id = anchors.get(release.id) ?? version;
       const date = formatDate(language, release.publishedAt, "long");
       const translation = translated[release.tagName];
+      const badge = release === latest ? t("Latest") : isAndroidOnly(release) ? "Android" : "";
       const isTranslated = translation?.source === fingerprint(release.notes);
       const notesAttributes = isTranslated
         ? ` data-release="${escapeHTML(release.tagName)}" data-source="${translation.source}"`
@@ -157,7 +168,7 @@ export function renderReleases(releases: Release[], site: Site = english, transl
       )}-title"><a class="version-link" href="#${escapeHTML(id)}">${escapeHTML(version)}</a></h2><p class="release-build">${
         build ? escapeHTML(t("Build {number}", { number: build })) : ""
       }</p>${
-        release.isLatestStable ? `<div class="badges"><span class="badge">${escapeHTML(t("Latest"))}</span></div>` : ""
+        badge ? `<div class="badges"><span class="badge">${escapeHTML(badge)}</span></div>` : ""
       }</header><div class="release-notes"${notesAttributes}>${isTranslated ? translation.html : renderNotes(release.notes, site)}</div></article>`;
     })
     .join("");

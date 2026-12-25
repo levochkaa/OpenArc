@@ -49,7 +49,7 @@ Choose a search engine and an AI assistant separately. Turn on Ask AI First to s
 
 ## On Android
 
-The Android app is in beta, for phones and tablets with a 64-bit ARM processor and Android 10 or later. Its APK is `OpenArc-Android-…-arm64.apk` on the [releases page](https://github.com/levochkaa/OpenArc/releases). Pages open in OpenArc's own Chromium with extensions, and tabs, Spaces and folders sync with your computers.
+The Android app is for phones and tablets with a 64-bit ARM processor and Android 10 or later. Its APK is `OpenArc-Android-…-arm64.apk` on the [releases page](https://github.com/levochkaa/OpenArc/releases). Pages open in OpenArc's own Chromium with extensions, and tabs, Spaces and folders sync with your computers.
 
 Every APK of package `com.levochkaa.openarc` is signed with one certificate. `apksigner verify --print-certs` shows its SHA-256:
 

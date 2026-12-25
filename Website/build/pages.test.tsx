@@ -61,7 +61,7 @@ it("keeps shortcuts in order between right-to-left words", () => {
 it("puts translated release notes on the releases page and in the landing page's card", () => {
   const [tag, { en, de }] = Object.entries(translations.notes)[0];
   const release: Release = {
-    id: 1, tagName: tag, name: "OpenArc", channel: "stable", isLatestStable: true,
+    id: 1, tagName: tag, name: "OpenArc", channel: "stable",
     publishedAt: "2026-12-20T10:00:00Z", htmlURL: "", notes: en,
   };
   const built = (path: string, language: (typeof languages)[number]) =>

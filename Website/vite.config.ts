@@ -6,7 +6,7 @@ import { catalogProblems, readTranslations } from "./build/catalog";
 import { pages, renderPage } from "./build/pages";
 import { type Language, languages, localPath } from "./src/i18n/languages";
 import { fingerprint } from "./src/releases/translation";
-import { type Release, type ReleasesResponse, releasesApiUrl } from "./src/releases/render";
+import { latestStable, type Release, type ReleasesResponse, releasesApiUrl } from "./src/releases/render";
 
 const root = import.meta.dirname;
 const paths = Object.keys(pages);
@@ -60,7 +60,7 @@ function languagePages(): Plugin {
         this.warn(`release notes not built in: ${error}`);
       }
       const translations = readTranslations();
-      const latest = releases.find(({ isLatestStable }) => isLatestStable);
+      const latest = latestStable(releases);
       const source = latest && translations.notes[latest.tagName]?.en;
       if (latest && (!source || fingerprint(source) !== fingerprint(latest.notes))) {
         this.warn(`the notes of ${latest.tagName} show in English: translate them in notes/ (README.md, "Languages")`);

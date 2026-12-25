@@ -9,7 +9,7 @@ import { SupportPage } from "../src/legal/SupportPage";
 import { TermsPage } from "../src/legal/TermsPage";
 import { releasesToBundle } from "../src/releases/download";
 import { ReleasesPage } from "../src/releases/ReleasesPage";
-import { type Release, renderNotes } from "../src/releases/render";
+import { latestStable, type Release, renderNotes } from "../src/releases/render";
 import { fingerprint, type TranslatedNotes } from "../src/releases/translation";
 import type { Notes } from "./notes";
 
@@ -112,7 +112,7 @@ export function renderPage(
       `<script type="application/json" id="download-assets">${json(releasesToBundle(releases))}</script>`,
     );
   }
-  const latest = path === "/" ? releases.find(({ isLatestStable }) => isLatestStable)?.tagName : undefined;
+  const latest = path === "/" ? latestStable(releases)?.tagName : undefined;
   if (latest && translated[latest]) {
     const saved = { source: translated[latest].source, notes: notes[latest][language] };
     head.push(`<script type="application/json" id="latest-notes">${json(saved)}</script>`);

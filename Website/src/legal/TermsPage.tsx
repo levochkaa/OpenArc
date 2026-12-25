@@ -5,7 +5,7 @@ export function TermsPage() {
   const { t } = useSite();
   const marks = useMarks();
   return (
-    <TextPage title={t("Terms of Use")} effective="2026-12-24">
+    <TextPage title={t("Terms of Use")} effective="2026-12-25">
       <p>
         {rich(t(`These terms cover the OpenArc apps for Mac, Windows, Linux, iPhone, iPad and Android, the sync, sharing
             and update service at api.openarcbrowser.app, and this website. OpenArc is an open-source project created
@@ -23,9 +23,8 @@ export function TermsPage() {
             its support or any claim about it.`)}
       </p>
       <p>
-        {t(`The Android app is a beta. We publish it as an APK file on this website and on GitHub, not on Google Play.
-            It tells you when a new version is out and installs it when you choose to: to get fixes, keep it up to
-            date.`)}
+        {t(`We publish the Android app as an APK file on this website and on GitHub, not on Google Play. It tells you
+            when a new version is out and installs it when you choose to: to get fixes, keep it up to date.`)}
       </p>
 
       <h2>{t("The sync service")}</h2>

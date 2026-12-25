@@ -151,7 +151,7 @@ RELEASE_OUTPUT_DIR=/tmp/openarc-release SPARKLE_ED_KEY_FILE=/tmp/ed_private.txt 
 
 ### Release notes page
 
-`https://openarcbrowser.app/releases` lists every stable release, newest first: version, build, date, a Latest badge on the newest and the notes. Pre-releases are on GitHub alone. Each version's newest build sits under the version's anchor (`#0.5.12`), every build under its own (`#0.5.12-29`). The app's "See what's new" card in the sidebar after an update, Help ▸ What's New in OpenArc and its command open the page at the running version (`whats_new` in the core); for a pre-release the page goes on to that release on GitHub.
+`https://openarcbrowser.app/releases` lists every stable release, newest first: version, build, date, a Latest badge on the newest one for computers, an Android badge on one with the APK alone, and the notes. Pre-releases are on GitHub alone. Each version's newest build sits under the version's anchor (`#0.5.12`), every build under its own (`#0.5.12-29`). The app's "See what's new" card in the sidebar after an update, Help ▸ What's New in OpenArc and its command open the page at the running version (`whats_new` in the core); for a pre-release the page goes on to that release on GitHub.
 
 `script/website.sh releases` builds `Website/` with the releases `gh` reads built into `releases/index.html` and its translations (`ru/releases/index.html`) and uploads those pages and their assets to `/var/www/openarc.su` on `OPENARC_WEBSITE_HOST` (with `OPENARC_WEBSITE_SSH_KEY`); the rest of the site stays, so the landing page's card shows a new release's notes in English until the whole site is deployed. `create_sparkle_release.sh` runs it after publishing:
 
@@ -573,7 +573,15 @@ gh release create v0.6.2-42 OpenArc-Android-0.6.2-42-arm64.apk --repo levochkaa/
 
 The release may carry the APK alone: each update feed reads the newest release that has its own platform's file, so
 desktop apps on the Beta channel stay on theirs. The Android app offers the next APK by itself from build 43 on
-([Updates](android-app.md#updates)); people install it over an older one by hand. The website offers the newest APK by its name, `OpenArc-Android-*-arm64.apk`, so keep that form. [android-app.md](android-app.md#signing) covers the key.
+([Updates](android-app.md#updates)); people install it over an older one by hand. The website offers the newest stable APK by its name, `OpenArc-Android-*-arm64.apk`, so keep that form. [android-app.md](android-app.md#signing) covers the key.
+
+A stable release with the APK alone must not become GitHub's latest: `package_managers.py` and the website's fallback
+links look there for the installers. Publish it with `--latest=false`, or promote a pre-release, with its
+[notes](#release-notes) rewritten:
+
+```bash
+gh release edit v0.6.3-49 --repo levochkaa/OpenArc --prerelease=false --latest=false --notes-file Website/notes/v0.6.3-49/en.md
+```
 
 ## Package managers
 

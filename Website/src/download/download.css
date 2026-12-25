@@ -189,7 +189,7 @@
   gap: 6px 10px;
 }
 
-/* Beta, or the visitor's own device: the same mark as a beta's on the release notes page. */
+/* The visitor's own device: the same mark as a badge on the release notes page. */
 .download-mark {
   padding: 4px 8px;
   border: 2px solid var(--blue);
