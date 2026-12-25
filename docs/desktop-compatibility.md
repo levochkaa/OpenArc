@@ -1559,7 +1559,12 @@ WebView2, WebKitGTK and Ladybird, whose pages still fill the holder as before.
 | System | Checked in pictures of the screen | Result |
 | --- | --- | --- |
 | Windows 11 x86_64, 150 %, Chrome engine, Debug | the + menu, the theme editor and the Boost editor, before and after; Peek and the file viewer after | The box and the line around the + menu are gone. The page no longer shows beside the editors' corners. Peek and the viewer show only their own shadow. |
+| Windows 11 x86_64, 150 %, Chrome engine, Debug | Capture… and its card, a tab's menu, site settings, the command bar, before and after; the icon picker after | No shadow of the system's around the captured page. No light band at the sides and bottom of the menu, site settings and the icon picker. The command bar's shadow fades out inside its window: no pale box on a white page. |
+| Windows 11 x86_64, 150 %, Chrome engine, Debug | the find bar, Notify Me, the permission prompt, a tooltip, Picture in Picture | Nothing to change. The line around the video is Windows' border of a window of its own. |
 | Windows 10, and Windows 11 before 22H2, where the popovers have an arrow and no acrylic | Skipped | No such system here. |
 
 - The folder preview's corners follow the same rule, but the preview did not open from the control file: not seen.
-- `person-create-menu` in the scenario looks at the + menu's window style: no frame of the system's (passed).
+- The settings' language list takes the same path as site settings, and the small window's launcher fills its window:
+  not seen.
+- `person-create-menu`, `person-window-menu-frame`, `person-site-controls-frame` and `capture-overlay-frame` in the
+  scenario look at the window's style: no frame of the system's (passed).
