@@ -40,10 +40,7 @@ class ExtrasActivity : ComponentActivity() {
                     "https://chromewebstore.google.com/detail/quiet-pages/cjpalhdlnbpafiamejdnhcphjbkeiagm", inBackground = false, isPrivate = false,
                 )
                 "extensions" -> window.view.postDelayed({ window.show(ShellScreen.Extensions) }, 700)
-                "actions", "empty" -> window.view.postDelayed({
-                    window.show(ShellScreen.PageMenu)
-                    window.view.postDelayed({ window.show(ShellScreen.Extensions) }, 700)
-                }, 700)
+                "actions", "empty" -> window.view.postDelayed({ window.show(ShellScreen.ExtensionActions) }, 700)
                 "onboarding" -> window.view.postDelayed({
                     val step = Onboarding.Step.valueOf(intent.getStringExtra("step") ?: "WELCOME")
                     Onboarding.show(window.view.context, window, Onboarding.Step.entries.filter { it >= step })

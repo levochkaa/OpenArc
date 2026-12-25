@@ -101,24 +101,14 @@ internal class WindowExtensions(
         extensions?.let { Sheet.show(activity, ExtensionsScreen(activity, shell, it)) }
     }
 
-    fun showActions() {
-        val extensions = extensions ?: return
-        val pageId = shell.workspace.state.value.selectedTab?.pageId
-        var close: (() -> Unit) -> Unit = {}
-        val screen = ExtensionActionsScreen(
-            activity, extensions, pageId,
-            onPick = { action -> close { perform(action, pageId) } },
-            onManage = { close(::showSettings) },
-        )
-        close = present(screen, width = 340, height = 380, isFixed = true)
-    }
-
-    private fun perform(action: EngineExtensionAction, pageId: String?) {
-        extensions?.perform(action.extensionId, pageId ?: return) { popup -> show(popup, action.title, pageId) }
+    /** Runs an extension's button on the page in front; its popup, if it has one, stands over the page. */
+    fun perform(action: EngineExtensionAction) {
+        val pageId = shell.workspace.state.value.selectedTab?.pageId ?: return
+        extensions?.perform(action.extensionId, pageId) { popup -> show(popup, action.title, pageId) }
     }
 
     private fun show(popup: EngineExtensionPopup, title: String, pageId: String) {
-        val close = present(ExtensionPopupScreen(activity, popup, title), width = 360, height = 520, isFixed = false) {
+        val close = present(ExtensionPopupScreen(activity, popup, title), width = 360, height = 520) {
             this.popup = null
             popup.close()
         }
@@ -128,7 +118,7 @@ internal class WindowExtensions(
 
     /** A sheet, or a popover over the bar's button in a wide window. What it returns closes it. */
     private fun present(
-        screen: Screen, width: Int, height: Int, isFixed: Boolean, onDismiss: () -> Unit = {},
+        screen: Screen, width: Int, height: Int, onDismiss: () -> Unit,
     ): (() -> Unit) -> Unit {
         val window = anchor.context.window
         // A phone on its side is wide and too low for a card over the bar.
@@ -136,7 +126,7 @@ internal class WindowExtensions(
             val sheet = Sheet.show(activity, screen, detent = { 0.55f }, onDismiss = onDismiss)
             return { onEnd -> sheet.dismiss(onEnd) }
         }
-        val popover = Popover(activity, anchor, screen.title, screen.view, width, height, isFixed, onDismiss).show()
+        val popover = Popover(activity, anchor, screen.title, screen.view, width, height, onDismiss).show()
         return popover::dismiss
     }
 }

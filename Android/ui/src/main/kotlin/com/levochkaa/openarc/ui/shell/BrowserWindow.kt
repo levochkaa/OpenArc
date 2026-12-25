@@ -60,8 +60,8 @@ import com.levochkaa.openarc.ui.kit.themed
 import com.levochkaa.openarc.ui.onboarding.Onboarding
 import com.levochkaa.openarc.ui.search.FindBar
 import com.levochkaa.openarc.ui.settings.AppIconScreen
+import com.levochkaa.openarc.ui.search.MenuCard
 import com.levochkaa.openarc.ui.settings.SettingsScreen
-import com.levochkaa.openarc.ui.settings.SiteSettingsScreen
 import com.levochkaa.openarc.ui.spaces.AccountScreen
 import com.levochkaa.openarc.ui.spaces.ArchiveScreen
 import com.levochkaa.openarc.ui.spaces.DownloadsScreen
@@ -119,7 +119,7 @@ class BrowserWindow(
     private val downloads: WindowDownloads
     private val find: FindBar
     private val refresh: PullToRefresh
-    private val extensions: WindowExtensions
+    internal val extensions: WindowExtensions
     private val tips: Tips
     private val back = WindowBack(this)
 
@@ -917,19 +917,20 @@ class BrowserWindow(
             ShellScreen.Downloads -> sheet(DownloadsScreen(activity, this))
             ShellScreen.Account -> sheet(AccountScreen(activity, this))
             ShellScreen.Settings -> sheet(SettingsScreen(activity, this))
-            ShellScreen.SiteSettings -> sheet(SiteSettingsScreen(activity, this))
+            ShellScreen.SiteSettings -> panels.close { panels.openMenu(MenuCard.SITE) }
+            ShellScreen.ExtensionActions -> panels.close { panels.openMenu(MenuCard.EXTENSIONS) }
             ShellScreen.Summary -> panels.close { SummaryScreen(activity, this).show() }
             is ShellScreen.Answer -> panels.close { AnswerScreen(activity, this, screen.question).show() }
             is ShellScreen.Chat -> showChat(screen)
             ShellScreen.Voice -> startVoice()
             ShellScreen.Onboarding -> Onboarding.show(activity, this)
-            // The page menu asks for the page's actions, and Settings for the extensions themselves.
-            ShellScreen.Extensions -> if (panels.isUp) panels.close { extensions.showActions() } else extensions.showSettings()
+            ShellScreen.Extensions -> extensions.showSettings()
         }
     }
 
     private fun sheet(screen: Screen) {
-        if (panels.isUp) panels.close()
+        // The page menu is still there when Settings over it close.
+        if (panels.isUp && mode != Mode.PAGE_MENU) panels.close()
         Sheet.show(activity, screen)
     }
 

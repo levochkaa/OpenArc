@@ -27,11 +27,9 @@ internal class Popover(
     private val anchor: View,
     title: CharSequence,
     content: View,
-    /** The most it takes, dp. */
+    /** The most it takes, dp; it is as small as its content. */
     private val width: Int,
     private val height: Int,
-    /** False makes it as small as its content. */
-    private val isFixed: Boolean,
     private val onDismiss: () -> Unit = {},
 ) : FrameLayout(context), WindowView.Overlay {
     private val window = context.window
@@ -40,7 +38,7 @@ internal class Popover(
         roundCorners(dp(20f))
         elevation = dp(16f)
         blockTouches()
-        addView(content, frame(if (isFixed) MATCH_PARENT else WRAP, if (isFixed) MATCH_PARENT else WRAP))
+        addView(content, frame(WRAP, WRAP))
     }
     override var isClosing = false
         private set
@@ -83,12 +81,11 @@ internal class Popover(
         val across = MeasureSpec.getSize(widthSpec)
         val down = MeasureSpec.getSize(heightSpec)
         setMeasuredDimension(across, down)
-        val mode = if (isFixed) MeasureSpec.EXACTLY else MeasureSpec.AT_MOST
         val edges = window.edges
         val room = down - max(edges.bottom, down - anchorTop()) - edges.bars.top - dp(20)
         pane.measure(
-            MeasureSpec.makeMeasureSpec(min(dp(width), across - dp(24)), mode),
-            MeasureSpec.makeMeasureSpec(max(0, min(dp(height), room)), mode),
+            MeasureSpec.makeMeasureSpec(min(dp(width), across - dp(24)), MeasureSpec.AT_MOST),
+            MeasureSpec.makeMeasureSpec(max(0, min(dp(height), room)), MeasureSpec.AT_MOST),
         )
     }
 
@@ -117,8 +114,4 @@ internal class Popover(
     }
 
     override fun onShowPage() = dismiss()
-
-    private companion object {
-        const val MATCH_PARENT = -1
-    }
 }

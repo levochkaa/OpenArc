@@ -395,11 +395,11 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     }
 
     /// Settings › Extensions; a store link closes Settings and opens in a new tab.
-    func showExtensions(animated: Bool) {
+    private func showExtensions() {
         guard #available(iOS 18.4,*) else { return }
         let controller = BrowserMobileExtensionsViewController()
         controller.openURL = { [weak self] url in self?.openInNewTab(url) }
-        navigationController?.pushViewController(controller, animated: animated)
+        navigationController?.pushViewController(controller, animated: true)
     }
 
     private func updateSwitches() {
@@ -481,7 +481,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                     color: .systemTeal,
                     id: "browser.settings.extensions",
                     isEnabled: true,
-                ) { [weak self] in self?.showExtensions(animated: true) },
+                ) { [weak self] in self?.showExtensions() },
             ],
             [
                 .init(

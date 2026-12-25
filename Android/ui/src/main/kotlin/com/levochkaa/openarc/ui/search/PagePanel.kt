@@ -12,6 +12,7 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.LayerDrawable
 import android.text.TextUtils
 import android.view.Gravity
@@ -21,12 +22,20 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.net.toUri
+import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.isVisible
 import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.Tab
+import com.levochkaa.openarc.engine.ContentBlockingRules.Kind
+import com.levochkaa.openarc.engine.EngineExtensionAction
+import com.levochkaa.openarc.ui.extensions.extensionIcon
+import com.levochkaa.openarc.ui.kit.MenuItem
+import com.levochkaa.openarc.ui.kit.Palette
+import com.levochkaa.openarc.ui.kit.Toggle
+import com.levochkaa.openarc.ui.kit.tapHaptic
 import com.levochkaa.openarc.ui.kit.addForAccessibility
 import com.levochkaa.openarc.ui.kit.checkId
 import com.levochkaa.openarc.ui.kit.padding
@@ -61,6 +70,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
 /** The bar's look the page menu takes, whatever the system's is. */
@@ -73,16 +83,25 @@ private class Ink(isDark: Boolean) {
     val pressed = if (isDark) 0x0FFFFFFF else 0x0F000000
 }
 
+/** The page menu's cards that open in place. */
+enum class MenuCard { DISPLAY, SITE, EXTENSIONS }
+
 /**
- * The page menu's contents: the address with navigation, tiles, Display Options that open in place, and what leads to
- * other screens. The address row starts as the bar's New Tab capsule. One per window.
+ * The page menu's contents: the address with navigation, tiles, Summarize, and the cards that open in place: Display
+ * Options, Site Settings and Extensions. The address row starts as the bar's New Tab capsule. One per window.
  */
 @SuppressLint("ViewConstructor")
 class PagePanel(context: Context, private val shell: Shell) : FrameLayout(context), BarPanel {
     override val view: View get() = this
 
-    /** Display Options opened or closed; the shell gives the panel its new [contentHeight]. */
+    /** A card opened or closed; the shell gives the panel its new [contentHeight]. */
     var onHeightChange: (() -> Unit)? = null
+
+    /** An extension's button; its popup or what it does belongs to the page. */
+    var onExtension: ((EngineExtensionAction) -> Unit)? = null
+
+    /** The card the menu comes up with, once. */
+    var opens: MenuCard? = null
 
     private val commands = PageCommands.of(context, shell)
     private val expandedSetting = shell.services.settings.flag("BrowserMobilePagePanel.displayOptionsExpanded", false)
@@ -110,11 +129,6 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
     private val share = Tile(R.string.oa_share, "square.and.arrow.up") { commands.share(it) }
     private val tiles = listOf(find, reader, pin, share)
 
-    private val header = Row(R.string.oa_display_options, "doc.richtext", ::toggleOptions)
-    private val chevron = ImageView(context).apply {
-        scaleType = ImageView.ScaleType.CENTER
-        setImageDrawable(Symbols.drawable(context, "chevron.right", 15f, SymbolWeight.SEMIBOLD))
-    }
     private val translate = Row(R.string.oa_translate, "globe.americas.fill") { commands.toggleTranslation() }
     private val readerRow = Row(R.string.oa_reader_mode, "doc.plaintext") { commands.toggleReader() }
     private val zoom = Row(R.string.oa_page_zoom, "textformat.size", null)
@@ -123,15 +137,34 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
     private val zoomLine = View(context)
     private val stepper = context.row()
     private val desktop = Row(R.string.oa_request_desktop_site, "desktopcomputer") { commands.toggleDesktop() }
-    private val options = Card(listOf(translate, readerRow, zoom, desktop), hasTopLine = true)
-    private val displayCard = Expander()
-
-    private val summary = Row(R.string.oa_summarize, "sparkles") { shell.show(ShellScreen.Summary) }
-    private val siteSettings = Row(R.string.oa_site_settings, "gear") { shell.show(ShellScreen.SiteSettings) }
-    private val extensions = Row(R.string.oa_extensions, "puzzlepiece.extension") { shell.show(ShellScreen.Extensions) }
+    // iOS has these two in its share sheet.
     private val home = Row(R.string.oa_add_to_home_screen, "plus.square") { commands.addToHome() }
     private val print = Row(R.string.oa_browser_context_print, "printer") { commands.print() }
-    private val pageCard = Card(listOf(summary, siteSettings, extensions, home, print), hasTopLine = false)
+    private val displayCard = Expander(R.string.oa_display_options, "doc.richtext", listOf(translate, readerRow, zoom, desktop, home, print))
+
+    private val summary = Row(R.string.oa_summarize, "sparkles") { shell.show(ShellScreen.Summary) }
+    private val summaryCard = Card(listOf(summary), hasTopLine = false)
+
+    private val controls = SiteControls(context, shell)
+    private val controlRows = HashMap<String, Row>()
+    private val appSettings = Row(R.string.oa_app_settings, "gearshape") { shell.show(ShellScreen.Settings) }
+    private val siteCard = Expander(R.string.oa_site_settings, "gear", listOf(appSettings))
+
+    private val extensions = shell.workspace.extensions
+    private val actionRows = HashMap<String, Row>()
+    private val noExtensions = Row(R.string.oa_no_extensions, "puzzlepiece.extension", null).apply {
+        themed { setDetail(context.getString(R.string.oa_open_an_extensions_page_in_the_chrome_web_store_and_tap_add_to_openarc)) }
+    }
+    private val manage = Row(R.string.oa_manage_extensions, "gearshape") { shell.show(ShellScreen.Extensions) }
+    private val extensionsCard = Expander(R.string.oa_extensions, "puzzlepiece.extension", listOf(noExtensions, manage))
+
+    private val expanders = mapOf(MenuCard.DISPLAY to displayCard, MenuCard.SITE to siteCard, MenuCard.EXTENSIONS to extensionsCard)
+
+    /** The card that is opening, which the rows scroll for so that it shows whole. */
+    private var opening: Expander? = null
+
+    /** The page the menu came up over, and what was blocked there. */
+    private var opened: Triple<String, String, List<Kind>>? = null
     private var watch: Job? = null
 
     private val rowHeight get() = max(dp(ROW), (context.sp(17f) * 1.3f).roundToInt() + dp(20))
@@ -141,33 +174,35 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         clipChildren = false
         checkId = "browser.pageMenuPanel"
         for ((view, id) in listOf(
-            find to "findInPage", reader to "readerModeTile", pin to "pin", share to "share", header to "displayOptions",
+            find to "findInPage", reader to "readerModeTile", pin to "pin", share to "share", displayCard.header to "displayOptions",
             translate to "translate", readerRow to "readerMode", zoom to "pageZoom", desktop to "desktopSite", summary to "summarize",
-            siteSettings to "siteSettings", extensions to "extensions", home to "addToHomeScreen", print to "print",
+            siteCard.header to "siteSettings", appSettings to "siteSettings.appSettings", extensionsCard.header to "extensions",
+            noExtensions to "extensionActions.none", manage to "extensionActions.manage", home to "addToHomeScreen", print to "print",
         )) view.checkId = "browser.$id"
         capsule.addView(address, frame())
-        chevron.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        header.addView(chevron, linear(dp(50), dp(ROW)))
         for (view in listOf(smaller, zoomLine, larger)) stepper.addView(view)
         zoomLine.layoutParams = linear(max(1, dp(0.5f).toInt()), dp(18))
         zoom.addView(stepper, linear(WRAP, dp(32)).apply { marginEnd = dp(10) })
         // Its two buttons speak for themselves.
         zoom.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        displayCard.addView(header)
-        displayCard.addView(options)
         body.addView(context.row { gravity = Gravity.TOP }.apply {
             for (tile in tiles) addView(tile, linear(0, WRAP, 1f))
         }, linear().apply { topMargin = dp(8) })
-        body.addView(displayCard, linear().apply { topMargin = dp(4) })
-        body.addView(pageCard, linear().apply { topMargin = dp(16) })
+        body.addView(summaryCard, linear().apply { topMargin = dp(4) })
+        for ((card, expander) in expanders) {
+            body.addView(expander, linear().apply { topMargin = dp(16) })
+            expander.header.setOnClickListener { toggle(card) }
+        }
         scroll.addView(body)
         scroll.isVerticalScrollBarEnabled = false
         scroll.clipToPadding = false
         addView(scroll)
         addView(capsule)
-        displayCard.setExpanded(expandedSetting.value, isAnimated = false)
-        themed { applyInk() }
-        update()
+        resetCards()
+        themed {
+            applyInk()
+            update()
+        }
         context.window.onEdges(this) { scroll.setPadding(0, 0, 0, bottomRoom()) }
     }
 
@@ -179,11 +214,11 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
     /** Without the system bar under the panel, which the shell adds. */
     fun contentHeight(width: Int): Int {
         val column = columnWidth(width)
-        // Display Options count as they will be, not as they pass by.
-        val inMotion = displayCard.fullShare
         body.measure(MeasureSpec.makeMeasureSpec(column, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         val bars = context.window.edges.bars.bottom
-        return scrollTop + body.measuredHeight + (displayCard.openHeight * (displayCard.target - inMotion)).roundToInt() + bottomRoom() - bars
+        // The cards count as they will be, not as they pass by.
+        val toCome = expanders.values.filter { it.isVisible }.sumOf { (it.openHeight * (it.target - it.share)).toDouble() }
+        return scrollTop + body.measuredHeight + toCome.roundToInt() + bottomRoom() - bars
     }
 
     private fun columnWidth(width: Int) = context.window.edges.run { min(columnEnd(width) - bars.left - dp(MARGIN) * 2, dp(MAX_WIDTH)) }
@@ -206,6 +241,11 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         scroll.layout(x, scrollTop, x + scroll.measuredWidth, scrollTop + scroll.measuredHeight)
         // The panel does not clip its children, and the rows must not pass over the address.
         scroll.clipBounds = Rect(0, 0, scroll.measuredWidth, scroll.measuredHeight)
+        opening?.let {
+            val end = it.bottom + scroll.paddingBottom - scroll.height
+            // One taller than the panel shows from its header.
+            scroll.scrollTo(0, max(scroll.scrollY, end).coerceAtMost(it.top - dp(8)).coerceAtLeast(0))
+        }
     }
 
     // The seam
@@ -214,10 +254,14 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         ink = Ink(isBarDark)
         applyInk()
         capsule.setCapsule(frame, isBarDark)
+        opened = commands.tab?.let { Triple(it.id, it.url, controls.blocked(it.url)) }
+        resetCards()
         scroll.scrollTo(0, 0)
         update()
         watch?.cancel()
-        watch = context.activity.lifecycleScope.launch { shell.workspace.state.collect { update() } }
+        // Settings over the menu change what its cards show.
+        val changes = listOfNotNull(shell.workspace.state, controls.changes, extensions?.installed, extensions?.actionsRevision)
+        watch = context.activity.lifecycleScope.launch { merge(*changes.toTypedArray()).collect { update() } }
     }
 
     override fun setShare(share: Float) {
@@ -240,6 +284,10 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
     override fun onClosed() {
         watch?.cancel()
         watch = null
+        val (tabId, url, blocked) = opened ?: return
+        opened = null
+        // The page still shows what was blocked before.
+        if (commands.tab?.id == tabId && controls.blocked(url) != blocked) shell.workspace.reload()
     }
 
     // Contents
@@ -258,9 +306,9 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         pin.set(if (commands.isPinned) R.string.oa_unpin else R.string.oa_pin, if (commands.isPinned) "pin.slash" else "pin")
         pin.setOn(commands.canPin)
         displayCard.setOn(page != null)
-        displayCard.isVisible = !isPdf
-        summary.isVisible = !isPdf
-        translate.isVisible = commands.canTranslate
+        summaryCard.isVisible = !isPdf
+        translate.isVisible = !isPdf && commands.canTranslate
+        for (row in listOf(readerRow, zoom, desktop)) row.isVisible = !isPdf
         translate.set(if (commands.isTranslated) R.string.oa_view_original_site else R.string.oa_translate, "globe.americas.fill")
         readerRow.set(readerTitle, readerSymbol)
         showZoom()
@@ -269,11 +317,60 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             if (prefersDesktop) R.string.oa_request_mobile_site else R.string.oa_request_desktop_site,
             if (prefersDesktop) "iphone" else "desktopcomputer",
         )
-        for (row in listOf(summary, siteSettings, home, print)) row.setOn(page != null)
-        extensions.isVisible = commands.hasExtensions
+        summary.setOn(page != null)
         home.isVisible = commands.canAddToHome
-        options.updateLines()
-        pageCard.updateLines()
+        siteCard.setOn(controls.hasSite(page?.url))
+        extensionsCard.isVisible = extensions != null
+        val height = expanders.values.sumOf { it.targetHeight }
+        // Closed, a card is brought up to date when it opens.
+        if (siteCard.target == 1f) showControls()
+        if (extensionsCard.target == 1f) showActions()
+        displayCard.card.updateLines()
+        // An extension came or went under the open card.
+        if (width > 0 && expanders.values.sumOf { it.targetHeight } != height) onHeightChange?.invoke()
+    }
+
+    private fun showControls() {
+        val url = commands.page?.url ?: return
+        val rows = controls.of(url).map { control ->
+            controlRows.getOrPut(control.id) { Row { }.apply { checkId = "browser.siteSettings.${control.id}" } }.apply {
+                set(control.title, control.symbol)
+                when (control) {
+                    is SiteControls.Switch -> {
+                        setSwitch(control.isOn)
+                        setOn(control.isEnabled)
+                        onClick = { control.set(!control.isOn) }
+                    }
+                    is SiteControls.Answer -> {
+                        val answers = listOf(null to R.string.oa_browser_site_setting_ask, true to R.string.oa_allow, false to R.string.oa_block)
+                        setValue(context.getString(answers.first { it.first == control.isAllowed }.second))
+                        onClick = {
+                            showMenu(answers.map { (answer, title) ->
+                                MenuItem(context.getString(title), isChecked = answer == control.isAllowed) {
+                                    control.set(answer)
+                                    update()
+                                }
+                            })
+                        }
+                    }
+                }
+            }
+        }
+        siteCard.card.setRows(rows + appSettings)
+    }
+
+    private fun showActions() {
+        val extensions = extensions ?: return
+        val actions = commands.tab?.pageId?.let(extensions::actions).orEmpty()
+        val rows = actions.map { action ->
+            actionRows.getOrPut(action.extensionId) { Row { }.apply { checkId = "browser.extensionAction.${action.extensionId}" } }.apply {
+                if (action.icon == null) set(action.title, "puzzlepiece.extension") else set(action.title, context.extensionIcon(action.icon, 22f))
+                setBadge(action.badge.orEmpty(), action.badgeColor)
+                setOn(action.isEnabled)
+                onClick = { onExtension?.invoke(action) }
+            }
+        }
+        extensionsCard.card.setRows(if (extensions.installed.value.isEmpty()) listOf(noExtensions, manage) else rows + manage)
     }
 
     private fun showZoom() {
@@ -290,10 +387,25 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         showZoom()
     }
 
-    private fun toggleOptions() {
-        val isExpanded = !expandedSetting.value
-        expandedSetting.value = isExpanded
-        displayCard.setExpanded(isExpanded, isAnimated = true)
+    /** The menu comes up with Display Options as they were left, or with the card it was asked for. */
+    private fun resetCards() {
+        opening = null
+        val open = opens ?: MenuCard.DISPLAY.takeIf { expandedSetting.value }
+        opens = null
+        for ((card, expander) in expanders) expander.setExpanded(card == open, isAnimated = false)
+    }
+
+    /** Opens or closes a card in place. One is open at a time. */
+    private fun toggle(card: MenuCard) {
+        val chosen = expanders.getValue(card)
+        val isExpanded = chosen.target == 0f
+        if (card == MenuCard.DISPLAY) expandedSetting.value = isExpanded
+        opening = chosen.takeIf { isExpanded }
+        for (expander in expanders.values) {
+            val target = expander === chosen && isExpanded
+            if (target || expander.target == 1f) expander.setExpanded(target, isAnimated = true)
+        }
+        update()
         onHeightChange?.invoke()
     }
 
@@ -302,11 +414,12 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         capsule.border = ink.border
         address.applyInk()
         for (tile in tiles) tile.applyInk()
-        for (card in listOf(options, pageCard)) card.applyInk()
-        header.applyInk()
-        displayCard.background = card()
-        pageCard.background = card()
-        chevron.imageTintList = tintOf(alpha(ink.glyph, 0.7f))
+        summaryCard.applyInk()
+        summaryCard.background = card()
+        for (expander in expanders.values) {
+            expander.applyInk()
+            expander.background = card()
+        }
         stepper.background = rounded(ink.fill, dp(9f))
         zoomLine.setBackgroundColor(alpha(ink.glyph, 0.2f))
         for (button in listOf(smaller, larger)) button.imageTintList = tintOf(ink.glyph)
@@ -390,39 +503,147 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         }
     }
 
-    /** A row of a card: a glyph and a title. Without [onClick] its own controls do the work. */
-    private inner class Row(title: Int, symbol: String, private val onClick: (() -> Unit)?) : LinearLayout(context) {
+    /** A row of a card: a glyph and a title, then a switch, a value or a badge. Without [onClick] its own controls do the work. */
+    private inner class Row(var onClick: (() -> Unit)?) : LinearLayout(context) {
         private val icon = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER }
         private val label = TextView(context).apply {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             themed { font(17f) }
         }
-        private var title = title
+        private val texts = context.column { addView(label) }
+        private var detail: TextView? = null
+        private var toggle: Toggle? = null
+        private var value: TextView? = null
+        private var arrows: ImageView? = null
+        private var badge: TextView? = null
         private var symbol = ""
+
+        /** A title of the app's own, which follows its language. */
+        private var titleId = 0
+
+        /** A picture keeps its colors. */
+        private var picture: Drawable? = null
+
+        constructor(title: Int, symbol: String, onClick: (() -> Unit)?) : this(onClick) {
+            set(title, symbol)
+            themed { if (titleId != 0) set(titleId, this.symbol) }
+        }
 
         init {
             gravity = Gravity.CENTER_VERTICAL
             addView(icon, linear(dp(30), dp(30)).apply { marginStart = dp(14) })
-            addView(label, linear(0, WRAP, 1f).apply {
+            addView(texts, linear(0, WRAP, 1f).apply {
                 marginStart = dp(8)
                 marginEnd = dp(if (onClick == null) 8 else 14)
             })
             if (onClick != null) {
                 asButton()
-                setOnClickListener { onClick.invoke() }
+                setOnClickListener { onClick?.invoke() }
+                tapHaptic()
             }
-            set(title, symbol)
-            themed { set(this.title, this.symbol) }
         }
 
         fun set(title: Int, symbol: String) {
-            this.title = title
-            label.setText(title)
-            if (onClick != null) contentDescription = label.text
+            set(context.getString(title), symbol)
+            titleId = title
+        }
+
+        fun set(title: CharSequence, symbol: String) {
+            setTitle(title)
             if (symbol == this.symbol) return
             this.symbol = symbol
+            picture = null
+            icon.scaleType = ImageView.ScaleType.CENTER
             icon.setImageDrawable(Symbols.drawable(context, symbol, 19f))
+            icon.imageTintList = tintOf(ink.glyph)
+        }
+
+        fun set(title: CharSequence, picture: Drawable) {
+            setTitle(title)
+            symbol = ""
+            this.picture = picture
+            icon.scaleType = ImageView.ScaleType.FIT_CENTER
+            icon.imageTintList = null
+            icon.setImageDrawable(picture)
+        }
+
+        private fun setTitle(title: CharSequence) {
+            label.text = title
+            titleId = 0
+            if (onClick != null) contentDescription = title
+        }
+
+        fun setDetail(text: CharSequence) {
+            val view = detail ?: TextView(context).also {
+                detail = it
+                it.themed { font(13f) }
+                it.setTextColor(ink.secondary)
+                texts.padding(vertical = dp(12))
+                texts.addView(it, linear().apply { topMargin = dp(2) })
+            }
+            view.text = text
+        }
+
+        fun setSwitch(isOn: Boolean) {
+            val view = toggle ?: Toggle(context).also {
+                toggle = it
+                addView(it, linear(WRAP, WRAP).apply { marginEnd = dp(14) })
+                ViewCompat.setAccessibilityDelegate(this, object : AccessibilityDelegateCompat() {
+                    override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        Toggle.describe(info.unwrap(), it.isOn)
+                    }
+                })
+            }
+            if (view.isOn != isOn) view.set(isOn, animated = true)
+        }
+
+        /** What was chosen from the row's menu. */
+        fun setValue(text: String) {
+            val view = value ?: TextView(context).also {
+                value = it
+                it.themed { font(17f) }
+                addView(it, linear(WRAP, WRAP))
+                arrows = ImageView(context).apply {
+                    setImageDrawable(Symbols.drawable(context, "chevron.up.chevron.down", 13f, SymbolWeight.MEDIUM))
+                }
+                addView(arrows, linear(WRAP, WRAP).apply {
+                    marginStart = dp(6)
+                    marginEnd = dp(16)
+                })
+                applyInk()
+            }
+            view.text = text
+            ViewCompat.setStateDescription(this, text)
+        }
+
+        /** The menu grows out of the value at the row's end. */
+        fun showMenu(items: List<MenuItem>) {
+            val at = IntArray(2)
+            getLocationInWindow(at)
+            val end = if (isRtl) at[0] + dp(16f) else at[0] + width - dp(16f)
+            Menus.show(context, RectF(end, at[1].toFloat(), end, at[1] + height.toFloat()), items)
+        }
+
+        fun setBadge(text: String, color: Int?) {
+            val view = badge ?: TextView(context).also {
+                if (text.isEmpty()) return
+                badge = it
+                it.gravity = Gravity.CENTER
+                it.setTextColor(Color.WHITE)
+                it.padding(dp(6))
+                it.minHeight = dp(20)
+                it.themed { _ ->
+                    it.font(13f, 600)
+                    // No narrower than high.
+                    it.minWidth = max(dp(20), it.lineHeight)
+                }
+                addView(it, linear(WRAP, WRAP).apply { marginEnd = dp(14) })
+            }
+            view.text = text
+            view.isVisible = text.isNotEmpty()
+            view.background = rounded(color ?: Palette.of(context).red, dp(100f))
         }
 
         fun setOn(isOn: Boolean) {
@@ -431,8 +652,11 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         }
 
         fun applyInk() {
-            icon.imageTintList = tintOf(ink.glyph)
+            icon.imageTintList = if (picture == null) tintOf(ink.glyph) else null
             label.setTextColor(ink.glyph)
+            detail?.setTextColor(ink.secondary)
+            value?.setTextColor(ink.secondary)
+            arrows?.imageTintList = tintOf(ink.secondary)
             if (onClick != null) background = pressable(ink.pressed)
         }
 
@@ -443,16 +667,29 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
     }
 
     /** Rows with hairlines between those that show. */
-    private inner class Card(val rows: List<Row>, private val hasTopLine: Boolean) : LinearLayout(context) {
-        private val lines = rows.map { View(context) }
+    private inner class Card(rows: List<Row>, private val hasTopLine: Boolean) : LinearLayout(context) {
+        var rows: List<Row> = emptyList()
+            private set
+        private var lines: List<View> = emptyList()
 
         init {
             orientation = VERTICAL
             roundCorners(dp(if (hasTopLine) 0f else RADIUS))
-            rows.forEachIndexed { index, row ->
-                addView(lines[index], linear(height = max(1, dp(0.5f).toInt())))
-                addView(row, linear())
+            setRows(rows)
+        }
+
+        fun setRows(rows: List<Row>) {
+            if (rows == this.rows) return
+            this.rows = rows
+            removeAllViews()
+            lines = rows.map { row ->
+                View(context).also {
+                    addView(it, linear(height = max(1, dp(0.5f).toInt())))
+                    addView(row, linear())
+                }
             }
+            updateLines()
+            applyInk()
         }
 
         fun updateLines() {
@@ -469,31 +706,57 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         }
     }
 
-    /** The Display Options card: its header, and the options as far as they are open. */
-    private inner class Expander : FrameLayout(context) {
+    /** A card that opens in place: its header, and the rows as far as they are open. */
+    private inner class Expander(title: Int, symbol: String, rows: List<Row>) : FrameLayout(context) {
+        // The panel gives its header something to do.
+        val header = Row(title, symbol) { }
+        val card = Card(rows, hasTopLine = true)
+        private val chevron = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER
+            setImageDrawable(Symbols.drawable(context, "chevron.right", 15f, SymbolWeight.SEMIBOLD))
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
         var target = 0f
             private set
-        var fullShare = 0f
+
+        /** How far it is open now, with the spring's overshoot. */
+        var share = 0f
             private set
-        val openHeight: Int get() = getChildAt(1).measuredHeight
+        val openHeight: Int get() = card.measuredHeight
+
+        /** Its rows' height once the motion is over, or would be at the next layout. */
+        val targetHeight: Int
+            get() {
+                if (target == 0f || !isVisible || width == 0) return 0
+                card.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                return card.measuredHeight
+            }
 
         private val motion = SpringValue(0f) {
-            fullShare = it
+            share = it
             chevron.rotation = 90 * it * if (isRtl) -1 else 1
-            getChildAt(1)?.alpha = it.coerceIn(0f, 1f)
+            card.alpha = it.coerceIn(0f, 1f)
+            card.isVisible = it > 0f || target > 0f
             requestLayout()
         }
 
         init {
             roundCorners(dp(RADIUS))
+            header.addView(chevron, linear(dp(50), dp(ROW)))
+            addView(header)
+            addView(card)
         }
 
         fun setExpanded(isExpanded: Boolean, isAnimated: Boolean) {
             target = if (isExpanded) 1f else 0f
-            if (isAnimated) motion.animateTo(target, Spring(0.25f), threshold = 0.002f) else motion.snapTo(target)
-            options.importantForAccessibility =
+            if (isAnimated) {
+                motion.animateTo(target, Spring(0.25f), threshold = 0.002f) { if (opening === this) post { opening = null } }
+            } else {
+                motion.snapTo(target)
+            }
+            card.importantForAccessibility =
                 if (isExpanded) IMPORTANT_FOR_ACCESSIBILITY_AUTO else IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            ViewCompat.setAccessibilityDelegate(header, object : androidx.core.view.AccessibilityDelegateCompat() {
+            ViewCompat.setAccessibilityDelegate(header, object : AccessibilityDelegateCompat() {
                 override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
                     super.onInitializeAccessibilityNodeInfo(host, info)
                     info.className = android.widget.Button::class.java.name
@@ -510,25 +773,28 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             })
         }
 
-        /** Keeps its size on a page the options do not apply to, dimmed. */
+        /** Keeps its size on a page it does not apply to, dimmed. */
         fun setOn(isOn: Boolean) {
             alpha = if (isOn) 1f else 0.45f
-            for (row in options.rows + header) row.isEnabled = isOn
+            for (row in card.rows + header) row.isEnabled = isOn
+        }
+
+        fun applyInk() {
+            header.applyInk()
+            card.applyInk()
+            chevron.imageTintList = tintOf(alpha(ink.glyph, 0.7f))
         }
 
         override fun onMeasure(widthSpec: Int, heightSpec: Int) {
             val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             for (index in 0 until childCount) getChildAt(index).measure(widthSpec, free)
-            val height = getChildAt(0).measuredHeight + (openHeight * fullShare).roundToInt()
-            setMeasuredDimension(MeasureSpec.getSize(widthSpec), height)
+            setMeasuredDimension(MeasureSpec.getSize(widthSpec), header.measuredHeight + (openHeight * share).roundToInt())
         }
 
         override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
             header.layout(0, 0, width, header.measuredHeight)
-            // Closed, the options stand a little under the header and are cut off with the card.
-            val open = getChildAt(1)
-            open.layout(0, header.measuredHeight, width, header.measuredHeight + open.measuredHeight)
-            open.isVisible = fullShare > 0f || target > 0f
+            // Closed, the rows stand a little under the header and are cut off with the card.
+            card.layout(0, header.measuredHeight, width, header.measuredHeight + card.measuredHeight)
         }
     }
 

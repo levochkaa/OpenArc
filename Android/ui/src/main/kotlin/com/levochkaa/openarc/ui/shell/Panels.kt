@@ -17,6 +17,7 @@ import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.frame
 import com.levochkaa.openarc.ui.kit.hideKeyboard
 import com.levochkaa.openarc.ui.kit.refreshTheme
+import com.levochkaa.openarc.ui.search.MenuCard
 import com.levochkaa.openarc.ui.search.PagePanel
 import com.levochkaa.openarc.ui.search.SearchPanel
 import kotlin.math.max
@@ -31,7 +32,10 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
     private val view = window.view
     private val bar = window.bar
     private val search = SearchPanel(window.activity, window).also { it.host = this }
-    private val menu = PagePanel(window.activity, window).also { it.onHeightChange = ::resizeMenu }
+    private val menu = PagePanel(window.activity, window).also {
+        it.onHeightChange = ::resizeMenu
+        it.onExtension = { action -> close { window.extensions.perform(action) } }
+    }
 
     private var surface: PanelSurface? = null
     private var isClosing = false
@@ -239,8 +243,10 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         if (window.mode == BrowserWindow.Mode.SEARCH && isUp) search.startDictation()
     }
 
-    fun openMenu() {
+    /** [card] is the one it comes up with open. */
+    fun openMenu(card: MenuCard? = null) {
         if (window.mode != BrowserWindow.Mode.BROWSING || window.isHome || !canRaise()) return
+        menu.opens = card
         window.closeFind()
         window.mode = BrowserWindow.Mode.PAGE_MENU
         val surface = raise(menu, isSearch = false)

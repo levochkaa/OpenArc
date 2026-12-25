@@ -1,5 +1,6 @@
 // BrowserMobilePhoneViewController.swift
 
+import Combine
 import StoreKit
 import UIKit
 
@@ -73,7 +74,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     override var prefersStatusBarHidden: Bool {
         if fullWidth, mode == .browsing || mode == .pageMenu { return true }
-        if mode == .pageMenu, BrowserMobileTabLayout.isDuo { return pagePanel.isDisplayExpanded }
+        if mode == .pageMenu, BrowserMobileTabLayout.isDuo { return pagePanel.isExpanded }
         return statusCorner != nil && Self.hidesStatusCorner(mode)
     }
 
@@ -257,6 +258,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// it goes back to them instead of to the last tab.
     private var searchOverSwitcher = false
     private lazy var pagePanel = BrowserMobilePagePanel()
+    /// The tab whose page still shows what was blocked before a switch in the page menu; it loads again as the menu
+    /// closes.
+    private var staleBlockingTabID: String?
+    /// While the page menu is open: what its cards show can change in Settings over it.
+    private var pageMenuObservations = Set<AnyCancellable>()
     private lazy var searchPanel = BrowserMobileSearchPanel()
     private var searchReplacesPage = false
     private var keyboardTop: CGFloat?
@@ -378,10 +384,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
     }
 
     /// The page menu's height: its rows and the home indicator's strip, up
-    /// to the top of the safe area. Taller than the screen (landscape), it
-    /// keeps its top in place and its last rows go below the bottom edge.
+    /// to the top of the safe area. In a taller menu the rows scroll.
     private var pageMenuHeight: CGFloat {
-        min(pagePanel.contentHeight + safeBottom, view.bounds.height - view.safeAreaInsets.top)
+        min(
+            pagePanel.contentHeight(width: view.bounds.width) + safeBottom,
+            view.bounds.height - view.safeAreaInsets.top,
+        )
     }
 
     /// Where cards flying between the switcher and the tab stack come out
@@ -745,7 +753,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
         loadError.refreshLanguage()
         // Settings opens over the switcher or the home screen. Only replace
         // inactive panels, never the page container or a live text field.
-        if mode != .pageMenu { pagePanel = BrowserMobilePagePanel() }
+        if mode == .pageMenu {
+            // Settings may stand over the menu.
+            closePanel { [weak self] in self?.pagePanel = BrowserMobilePagePanel() }
+        } else {
+            pagePanel = BrowserMobilePagePanel()
+        }
         if mode != .search { searchPanel = BrowserMobileSearchPanel() }
         render()
     }
@@ -862,6 +875,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             applyPageCard(searchCardFrame())
         case .pageMenu:
             let height = pageMenuHeight
+            pagePanel.bottomInset = safeBottom
             surface.frame = CGRect(x: 0, y: size.height - height, width: size.width, height: height)
             pagePanel.frame.size = CGSize(width: size.width, height: height)
         case .browsing, .switcher: break
@@ -878,8 +892,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
         guard mode != .switcher else { return }
         guard let tab = workspace.selectedTab, !contentView.isHidden else {
             // The bar sits over the home backdrop or the empty state, not a page.
-            setBackdropDark(showsHome || workspace.selectedTab?.chatID != nil || traitCollection
-                .userInterfaceStyle == .dark)
+            setBackdropDark(
+                showsHome || workspace.selectedTab?.chatID != nil || traitCollection
+                    .userInterfaceStyle == .dark,
+            )
             return
         }
         if let settling = settlingTab, settling.id == tab.id {
@@ -1448,6 +1464,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         mode = closingMode == .search && searchOverSwitcher ? .switcher : .browsing
         searchOverSwitcher = false
         searchKeepsPage = false
+        if closingMode == .pageMenu { pageMenuClosed() }
         if closingMode == .search {
             searchPanel.stopDictation()
             keepTypedSearchText()
@@ -1564,6 +1581,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let catcher = dismissCatcher
         dismissCatcher = nil
         mode = .browsing
+        pageMenuClosed()
         // The bar under the menu is copied into the search panel's ghosts,
         // which close search the usual way.
         UIView.performWithoutAnimation {
@@ -1641,9 +1659,23 @@ final class BrowserMobilePhoneViewController: UIViewController {
             workspace.isReading.toggle()
             closePanel()
         }
-        pagePanel.onSiteSettings = { [weak self] in self?.showSiteSettings() }
-        pagePanel.onExtensions = { [weak self] in self?.showExtensions() }
+        // Settings open over the menu, which is still there when they close.
+        pagePanel.onAppSettings = { [weak self] in self?.showSettings() }
+        pagePanel.onManageExtensions = { [weak self] in self?.showExtensions() }
         pagePanel.onContentHeightChange = { [weak self] layout in self?.resizePagePanel(layout) }
+        NotificationCenter.default
+            .publisher(for: UserDefaults.didChangeNotification)
+            .debounce(for: .milliseconds(100), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updatePagePanel() }
+            .store(in: &pageMenuObservations)
+        if #available(iOS 18.4, *) {
+            BrowserMobileExtensions.shared
+                .changes
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] in self?.updatePagePanel() }
+                .store(in: &pageMenuObservations)
+        }
+        pagePanel.bottomInset = safeBottom
         updatePagePanel()
         let height = pageMenuHeight
         openPagePanel(height: height)
@@ -1721,47 +1753,44 @@ final class BrowserMobilePhoneViewController: UIViewController {
                     isReading: tab?.state.isReading == true,
                 )
                 : nil,
-            hasSiteSettings: siteHost != nil,
+            siteSettings: siteHost.map { host in
+                BrowserMobileSiteSettings.switches(host: host) { [weak self] in
+                    self?.staleBlockingTabID = self?.workspace.selectedTabID
+                }
+            },
+            extensions: extensionActions(),
         )
     }
 
-    /// The extensions' actions for the page, over the page menu.
-    private func showExtensions() {
-        guard let engine = workspace.extensionEngine, presentedViewController == nil,
-              #available(iOS 18.4,*) else { return }
-        BrowserMobileExtensionActionsViewController.present(engine: engine, from: self, anchor: nil) { [weak self] in
-            self?.closePanel { self?.showSettings(opensExtensions: true) }
+    /// The page menu went: a page whose blocking changed loads again.
+    private func pageMenuClosed() {
+        pageMenuObservations = []
+        guard let id = staleBlockingTabID else { return }
+        staleBlockingTabID = nil
+        if id == workspace.selectedTabID { workspace.reload() }
+    }
+
+    /// The extensions' buttons for the page. A popup opens over the page menu; an action without one works on the page,
+    /// so the menu closes for it.
+    private func extensionActions() -> [BrowserMobilePagePanel.ExtensionAction] {
+        guard #available(iOS 18.4, *), let engine = workspace.extensionEngine else { return [] }
+        let size = CGSize(width: 28, height: 28)
+        return BrowserMobileExtensions.shared.actions(in: engine).map { record, action in
+            .init(
+                title: action.label.isEmpty ? record.name : action.label,
+                image: action.icon(for: size) ?? UIImage(systemName: "puzzlepiece.extension"),
+                badge: action.badgeText, identifier: "browser.extensionAction.\(record.id)",
+                isEnabled: action.isEnabled,
+            ) { [weak self] in
+                let run = {
+                    BrowserMobileExtensions.shared.performAction(id: record.id, in: engine, from: engine.hostView)
+                }
+                if action.presentsPopup { run() } else { self?.closePanel(completion: run) }
+            }
         }
     }
 
-    private func showSiteSettings() {
-        guard let host = siteHost, presentedViewController == nil else { return }
-        let controller = BrowserMobileSiteSettingsViewController(host: host)
-        controller.didChangeBlocking = { [weak self] in self?.workspace.reload() }
-        controller.showAppSettings = { [weak self, weak controller] in
-            controller?.dismiss(animated: true) {
-                self?.closePanel { self?.showSettings() }
-            }
-        }
-        let navigation = UINavigationController(rootViewController: controller)
-        navigation.overrideUserInterfaceStyle = .dark
-        // Enough room for the blocker, adaptive appearance, bottom bar and app settings.
-        navigation.sheetPresentationController?.detents =
-            if #available(iOS 16,*) {
-                [
-                    .custom { context in min(context.maximumDetentValue, max(540, context.maximumDetentValue * 0.5)) },
-                    .large(),
-                ]
-            } else {
-                [.medium(), .large()]
-            }
-        navigation.sheetPresentationController?.prefersGrabberVisible = true
-        navigation.sheetPresentationController?.preferredCornerRadius = 36
-        navigation.view.backgroundColor = BrowserMobileSiteSettingsViewController.sheetBackground
-        present(navigation, animated: true)
-    }
-
-    /// Display Options opened or closed: the panel grows or shrinks upward.
+    /// A card opened or closed: the panel grows or shrinks upward.
     private func resizePagePanel(_ layout: @escaping () -> Void) {
         guard mode == .pageMenu, let surface else {
             layout()
@@ -2870,15 +2899,17 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 })
             }
             if tab.chatID == nil {
-                actions.append(UIAction(
-                    title: String(mobile: "Share"),
-                    image: UIImage(systemName: "square.and.arrow.up"),
-                ) { [
-                    weak self,
-                    weak source,
-                ] _ in
-                    self?.sharePage(from: source, address: url)
-                })
+                actions.append(
+                    UIAction(
+                        title: String(mobile: "Share"),
+                        image: UIImage(systemName: "square.and.arrow.up"),
+                    ) { [
+                        weak self,
+                        weak source,
+                    ] _ in
+                        self?.sharePage(from: source, address: url)
+                    },
+                )
                 actions.append(UIAction(title: String(mobile: "Copy Link"), image: UIImage(systemName: "link")) { _ in
                     UIPasteboard.general.url = url
                 })
@@ -3325,23 +3356,47 @@ final class BrowserMobilePhoneViewController: UIViewController {
         present(navigation, animated: true)
     }
 
-    private func showSettings(opensExtensions: Bool = false) {
+    private func showSettings() {
         guard presentedViewController == nil else { return }
         let controller = BrowserMobilePhoneSettingsViewController(workspace: workspace)
-        controller.didRestoreFromArchive = { [weak self] in
-            guard let self, let id = workspace.selectedTabID else { return }
-            refreshSwitcherEntries()
-            closeSwitcher(opening: id)
-        }
-        // A store link opens its tab over the switcher Settings came from.
+        controller.didRestoreFromArchive = { [weak self] in self?.showTabOpenedOverPanel() }
+        // A store link opens its tab over the switcher or the page menu Settings came from.
         controller.didOpenTab = controller.didRestoreFromArchive
+        presentSettings(controller)
+    }
+
+    /// The installed extensions over the page menu, whose Done goes straight back to it.
+    private func showExtensions() {
+        guard #available(iOS 18.4, *), presentedViewController == nil else { return }
+        let controller = BrowserMobileExtensionsViewController()
+        controller.openURL = { [weak self] url in
+            self?.dismiss(animated: true) {
+                self?.workspace.openLinkInNewTab(url, inBackground: false)
+                self?.showTabOpenedOverPanel()
+            }
+        }
+        let done = UIBarButtonItem(
+            title: String(mobile: "Done"),
+            primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) },
+        )
+        done.accessibilityIdentifier = "browser.extensionsList.done"
+        controller.navigationItem.rightBarButtonItem = done
+        presentSettings(controller)
+    }
+
+    private func presentSettings(_ controller: UIViewController) {
         let navigation = UINavigationController(rootViewController: controller)
         navigation.overrideUserInterfaceStyle = .dark
         navigation.sheetPresentationController?.preferredCornerRadius = 36
-        if opensExtensions {
-            controller.showExtensions(animated: false)
-        }
         present(navigation, animated: true)
+    }
+
+    /// Shows the tab a sheet opened, over the switcher or the page menu the sheet came from.
+    private func showTabOpenedOverPanel() {
+        guard let id = workspace.selectedTabID else { return }
+        if mode == .pageMenu { closePanel() }
+        refreshSwitcherEntries()
+        closeSwitcher(opening: id)
     }
 
     @objc private func moreHeld(_ gesture: UILongPressGestureRecognizer) {
@@ -3927,7 +3982,8 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         if pan === surfacePan {
             guard mode == .search || mode == .pageMenu, abs(velocity.y) > abs(velocity.x) else { return false }
             return mode == .pageMenu
-                || searchPanel.dragMovesPanel(at: pan.location(in: searchPanel), downward: velocity.y > 0)
+                ? pagePanel.dragMovesPanel(at: pan.location(in: pagePanel), downward: velocity.y > 0)
+                : searchPanel.dragMovesPanel(at: pan.location(in: searchPanel), downward: velocity.y > 0)
         }
         if mode == .switcher {
             return !isAnimatingSwitcher && swipe == nil && surface == nil && velocity.y < -abs(velocity.x)

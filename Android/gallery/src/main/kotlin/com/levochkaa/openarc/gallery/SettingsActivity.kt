@@ -16,14 +16,13 @@ import com.levochkaa.openarc.ui.settings.ClearDataScreen
 import com.levochkaa.openarc.ui.settings.LicensesScreen
 import com.levochkaa.openarc.ui.settings.PrivacyScreen
 import com.levochkaa.openarc.ui.settings.SettingsScreen
-import com.levochkaa.openarc.ui.settings.SiteSettingsScreen
 import com.levochkaa.openarc.ui.settings.TranslationScreen
 import com.levochkaa.openarc.ui.settings.VoiceSearchScreen
 import com.levochkaa.openarc.ui.settings.WebsiteDataScreen
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 
-/** `--es show settings|site|privacy|data|clear|language|voice|translation|licenses|icon`. */
+/** `--es show settings|privacy|data|clear|language|voice|translation|licenses|icon`. */
 class SettingsActivity : ComponentActivity() {
     private var shell: FakeShell? = null
 
@@ -67,7 +66,6 @@ class SettingsActivity : ComponentActivity() {
             else -> Sheet.show(
                 this,
                 when (name) {
-                    "site" -> SiteSettingsScreen(this, shell)
                     "privacy" -> PrivacyScreen(this, shell)
                     "data" -> WebsiteDataScreen(this, shell)
                     "language" -> AppLanguageScreen(this, shell)

@@ -52,12 +52,17 @@ sealed interface ShellScreen {
 
     data object Settings : ShellScreen
 
+    /** The page menu with its Site Settings open. */
     data object SiteSettings : ShellScreen
 
     /** The welcome of the first launch, again. */
     data object Onboarding : ShellScreen
 
+    /** The installed extensions, in Settings. */
     data object Extensions : ShellScreen
+
+    /** The page menu with the extensions' buttons for the page. */
+    data object ExtensionActions : ShellScreen
 
     data object Summary : ShellScreen
 

@@ -340,7 +340,7 @@ internal class PageCommands private constructor(private val context: Context, pr
                 )
             }
             add(Command(text(R.string.oa_site_settings), "gear") { shell.show(ShellScreen.SiteSettings) })
-            if (hasExtensions) add(Command(text(R.string.oa_extensions), "puzzlepiece.extension") { shell.show(ShellScreen.Extensions) })
+            if (hasExtensions) add(Command(text(R.string.oa_extensions), "puzzlepiece.extension") { shell.show(ShellScreen.ExtensionActions) })
             if (canAddToHome) add(Command(text(R.string.oa_add_to_home_screen), "plus.square") { addToHome() })
             add(Command(text(R.string.oa_browser_context_print), "printer") { print() })
         }

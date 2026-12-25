@@ -397,8 +397,10 @@ import UIKit
     let newest = switcher.cardFrame(index: 3, position: 2)
     let step = BrowserMobileTabSwitcherView.forwardStep + BrowserMobileTabSwitcherView.newestExtraStep
     #expect(abs(newest.minX - focused.minX - width * step) < 0.5)
-    #expect(abs(switcher.cardFrame(index: 3, position: 1).minX - switcher.cardFrame(index: 2, position: 1).minX
-            - width * step) < 0.5, "The newest card keeps its extra room once a step away")
+    #expect(abs(
+        switcher.cardFrame(index: 3, position: 1).minX - switcher.cardFrame(index: 2, position: 1).minX
+            - width * step,
+    ) < 0.5, "The newest card keeps its extra room once a step away")
 
     let older = switcher.cardFrame(index: 1, position: 2)
     let oldest = switcher.cardFrame(index: 0, position: 2)
@@ -413,8 +415,10 @@ import UIKit
     switcher.setEntries(Array(entries[0..<2]), focus: 0)
     let first = switcher.cardFrame(index: 0, position: 0)
     #expect(abs(first.midX - width / 2) < 0.5, "The first card sits in the middle at the row's start")
-    #expect(abs(switcher.cardFrame(index: 1, position: 0).minX - first.minX
-            - width * BrowserMobileTabSwitcherView.forwardStep) < 0.5)
+    #expect(abs(
+        switcher.cardFrame(index: 1, position: 0).minX - first.minX
+            - width * BrowserMobileTabSwitcherView.forwardStep,
+    ) < 0.5)
     let last = switcher.cardFrame(index: 1, position: 1)
     #expect(abs(last.midX - width / 2) < 0.5, "The last card sits in the middle at the row's end")
     #expect(abs(last.height / last.width - (874 - 62) / width) < 0.0001, "No rounding in the card's shape")
@@ -592,6 +596,85 @@ private func barHidden(
         #expect(bar.plusGlyph.alpha == 1)
         #expect(capsule.subviews == [bar.plusGlyph])
     }
+}
+
+@MainActor private func descendant<V: UIView>(of view: UIView, _ identifier: String, as _: V.Type = V.self) -> V? {
+    if view.accessibilityIdentifier == identifier, let found = view as? V { return found }
+    return view.subviews.lazy.compactMap { descendant(of: $0, identifier, as: V.self) }.first
+}
+
+@MainActor @Test func pageMenuCardsOpenInPlaceOneAtATime() throws {
+    let key = "BrowserMobilePagePanel.displayOptionsExpanded"
+    let saved = UserDefaults.standard.object(forKey: key)
+    defer { UserDefaults.standard.set(saved, forKey: key) }
+    UserDefaults.standard.set(false, forKey: key)
+    let panel = BrowserMobilePagePanel(frame: CGRect(x: 0, y: 0, width: 402, height: 500))
+    var turned = [Bool]()
+    let site = (0..<3).map { index in
+        BrowserMobilePagePanel.Switch(title: "\(index)", symbol: "gear", identifier: "switch\(index)", isOn: true) {
+            turned.append($0)
+        }
+    }
+    panel.update(
+        host: "example.com", canGoBack: false, canGoForward: false, isLoading: false, canCopy: true, canReload: true,
+        tiles: [], display: .init(zoomPercent: 100, canZoomOut: true, canZoomIn: true, prefersDesktop: false),
+        siteSettings: site,
+    )
+    var openedAppSettings = false
+    panel.onAppSettings = { openedAppSettings = true }
+    let closed = panel.contentHeight(width: 402)
+    #expect(!panel.isExpanded)
+
+    let header = try #require(descendant(of: panel, "browser.siteSettings", as: UIControl.self))
+    header.sendActions(for: .touchUpInside)
+    let row = BrowserMobilePagePanel.optionHeight
+    #expect(panel.contentHeight(width: 402) == closed + row * 4, "Three switches and App Settings")
+    try #require(descendant(of: panel, "switch1.row", as: UIControl.self)).sendActions(for: .touchUpInside)
+    #expect(turned == [false], "A tap on the row turns its switch")
+    #expect(try #require(descendant(of: panel, "switch1", as: UISwitch.self)).isOn == false)
+    try #require(descendant(of: panel, "browser.siteSettings.appSettings", as: UIControl.self))
+        .sendActions(for: .touchUpInside)
+    #expect(openedAppSettings)
+    #expect(panel.isExpanded, "The card stays open under App Settings")
+
+    try #require(descendant(of: panel, "browser.displayOptions", as: UIControl.self)).sendActions(for: .touchUpInside)
+    let options: CGFloat = if #available(iOS 18, *) { 4 } else { 3 }
+    #expect(panel.contentHeight(width: 402) == closed + row * options, "The other card closed")
+
+    // Too tall for its frame, the rows scroll, and only a drag down from their top moves the panel.
+    panel.frame.size.height = 300
+    panel.layoutIfNeeded()
+    let rows = try #require(panel.subviews.compactMap { $0 as? UIScrollView }.first)
+    #expect(rows.contentOffset.y > 0, "The rows scrolled for the card that opened")
+    #expect(!panel.dragMovesPanel(at: CGPoint(x: 200, y: 200), downward: true))
+    rows.contentOffset.y = 0
+    #expect(panel.dragMovesPanel(at: CGPoint(x: 200, y: 200), downward: true))
+    #expect(!panel.dragMovesPanel(at: CGPoint(x: 200, y: 200), downward: false))
+    #expect(panel.dragMovesPanel(at: CGPoint(x: 200, y: 30), downward: false), "The address row holds the panel")
+    panel.frame.size.height = 900
+    panel.layoutIfNeeded()
+    #expect(panel.dragMovesPanel(at: CGPoint(x: 200, y: 200), downward: false))
+}
+
+@MainActor @Test func siteSwitchesOfThePageMenuChangeOnlyTheirSite() throws {
+    let suite = "PageMenuSiteSwitches.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var changes = 0
+    func item(_ identifier: String, host: String = "example.com") throws -> BrowserMobilePagePanel.Switch {
+        try #require(BrowserMobileSiteSettings.switches(host: host, defaults: defaults) { changes += 1 }
+            .first { $0.identifier == "browser.siteSettings." + identifier })
+    }
+    try item("collapseBar").action(false)
+    #expect(changes == 0, "The page need not load again for the bar")
+    #expect(try !item("collapseBar").isOn)
+    for block in ["block.popups", "block.annoyances", "block.ads"] {
+        #expect(try item(block).isOn)
+        try item(block).action(false)
+        #expect(try !item(block).isOn)
+        #expect(try item(block, host: "other.org").isOn)
+    }
+    #expect(changes == 3)
 }
 
 @MainActor @Test func mobileSearchPanelMovesOnlyWhenTheSuggestionsAreAtTheTop() {
