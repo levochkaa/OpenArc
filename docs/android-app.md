@@ -113,8 +113,9 @@ These carry the debug key; a device with a release copy must remove it first.
 A copy installed from a file asks the project's server every six hours at most whether a newer APK is out, as the apps
 for Windows and Linux do (`data/updates/AppUpdates.kt`, `GET /v1/releases`). Check for Updates in About asks at once. A
 message tells of the version once a day, and a row in About stays until it is installed. A release counts when its tag is
-`v0.6.2-42` (version and version code) and it has `OpenArc-Android-0.6.2-42-arm64.apk`; a stable one comes before a
-pre-release. Build 43 asks GitHub itself and once a day, so releases there keep their form.
+`v0.6.2-42` (version and version code) and it has `OpenArc-Android-0.6.2-42-arm64.apk`; a pre-release only with Update
+Channel in About on Beta, which starts on Stable. Builds up to 49 take a pre-release while no newer stable one is out, and
+build 43 asks GitHub itself and once a day, so releases there keep their form.
 
 Nothing is downloaded before the person taps Update. Then `updates/UpdateInstall.kt` fetches the APK from the server, which
 passes the request on to GitHub, into the app's own folder. Its progress shows above the bar, in About and in the

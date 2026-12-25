@@ -238,6 +238,20 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
             val title = if (isCheckingUpdates) R.string.oa_checking_for_updates else R.string.oa_check_for_updates
             act("update", title, "arrow.triangle.2.circlepath", palette.blue) { checkUpdates() }
         }
+        if (updates.isEnabled) {
+            val channels = listOf(
+                "stable" to context.getString(R.string.oa_browser_updates_channel_stable),
+                "beta" to context.getString(R.string.oa_browser_updates_channel_beta),
+            )
+            add(
+                menuRow(
+                    "updateChannel", context.getString(R.string.oa_browser_settings_general_update_channel), "shippingbox.fill",
+                    palette.blue, channels, settings.updateChannel.value,
+                ) { channel ->
+                    updates.choose(channel) { reload() }
+                },
+            )
+        }
         act("releaseNotes", R.string.oa_release_notes, "newspaper.fill", palette.gray) { shell.open(Support.RELEASES) }
         act("rate", R.string.oa_rate_openarc, "star.fill", palette.gray) {
             if (Support.rate(context)) Review(context, settings).recordRequest()

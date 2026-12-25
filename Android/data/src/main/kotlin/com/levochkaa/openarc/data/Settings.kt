@@ -45,6 +45,9 @@ class Settings(context: Context) {
     val glassEffects = flag("BrowserMobileSettings.glassEffects", true)
     val reduceMotion = flag("BrowserMobileSettings.reduceMotion", false)
 
+    /** `stable`, or `beta` for pre-releases too; a copy that updates itself reads it. */
+    val updateChannel = text("browser.settings.updateChannel", "stable")
+
     /** A choice others watch. Setting [value] saves it. */
     class Setting<T>(initial: T, private val save: (T) -> Unit) {
         private val state = MutableStateFlow(initial)

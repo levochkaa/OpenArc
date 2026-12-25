@@ -56,8 +56,8 @@ class AppUpdatesTest {
     @After
     fun stop() = server.close()
 
-    private fun updates(installed: Long = 42, isEnabled: Boolean = true) = AppUpdates(
-        Settings(context), scope, installed, isEnabled, OkHttpClient(), { time }, { server.url("").toString().trimEnd('/') },
+    private fun updates(installed: Long = 42, isEnabled: Boolean = true, settings: Settings = Settings(context)) = AppUpdates(
+        settings, scope, installed, isEnabled, OkHttpClient(), { time }, { server.url("").toString().trimEnd('/') },
         { UpdateInstall(context, scope, it, installer, onActive = {}) },
     )
 
@@ -73,7 +73,7 @@ class AppUpdatesTest {
 
     private fun release(
         tag: String,
-        channel: String = "beta",
+        channel: String = "stable",
         asset: String = "OpenArc-Android-${tag.drop(1)}-arm64.apk",
         apk: String = "${server.url("${FILES}7/")}$asset",
         size: Long? = 213,
@@ -127,7 +127,7 @@ class AppUpdatesTest {
         settle(1)
 
         val request = server.takeRequest()
-        assertEquals("/v1/releases?limit=20", request.target)
+        assertEquals("/v1/releases?limit=20&channel=stable", request.target)
         assertEquals("OpenArc", request.headers["User-Agent"])
         assertNull(request.headers["Authorization"])
         assertNull(request.headers["If-None-Match"])
@@ -137,11 +137,56 @@ class AppUpdatesTest {
     }
 
     @Test(timeout = 20_000)
-    fun `a newer stable version comes before a newer pre-release`() {
-        assertEquals("0.6.3 50", choice(release("v0.7.0-60"), release("v0.6.3-50", channel = "stable"), release("v0.6.2-48", channel = "stable")))
-        assertEquals("0.7.0 60", choice(release("v0.7.0-55"), release("v0.7.0-60"), release("v0.6.2-42", channel = "stable")))
-        assertNull(choice(release("v0.7.0-60"), installed = 60))
+    fun `a pre-release counts only for who chose the beta channel`() {
+        val beta = release("v0.7.0-60", channel = "beta")
+        assertEquals("0.6.3 50", choice(beta, release("v0.6.2-48"), release("v0.6.3-50")))
+        assertNull(choice(beta, release("v0.6.2-42")))
+
+        Settings(context).updateChannel.value = "beta"
+        assertEquals("0.7.0 60", choice(release("v0.7.0-55", channel = "beta"), beta, release("v0.6.3-50")))
+        assertEquals("0.7.0 61", choice(release("v0.7.0-61"), beta))
+        assertNull(choice(beta, installed = 60))
         assertNull(choice())
+        assertEquals(
+            listOf("&channel=stable", "&channel=stable", "", "", "", ""),
+            List(6) { checkNotNull(server.takeRequest().target).substringAfter("limit=20") },
+        )
+    }
+
+    @Test(timeout = 20_000)
+    fun `another channel is asked at once for all of its list, and what the last one had goes`() {
+        val beta = release("v0.7.0-60", channel = "beta")
+        server.enqueue(reply(release("v0.6.2-42")))
+        server.enqueue(reply(beta, tag = "\"two\""))
+        server.enqueue(status(503))
+        val updates = updates().launch()
+        assertNull(updates.available.value)
+        var answer: Boolean? = null
+        updates.choose("beta") { answer = it }
+        settle()
+        assertEquals(true, answer)
+        assertEquals(60L, updates.available.value?.build)
+        updates.choose("stable") { answer = it }
+        assertNull(updates.available.value)
+        settle()
+        assertEquals(false, answer)
+        assertNull(updates().available.value)
+        assertEquals(listOf(null, null, null), List(3) { server.takeRequest().headers["If-None-Match"] })
+    }
+
+    @Test(timeout = 20_000)
+    fun `an answer for the channel left meanwhile does not count`() {
+        server.enqueue(reply(release("v0.7.0-60", channel = "beta")))
+        server.enqueue(reply(release("v0.6.3-50"), tag = "\"two\""))
+        val settings = Settings(context).apply { updateChannel.value = "beta" }
+        val updates = updates(settings = settings)
+        updates.start()
+        clock.advanceTimeBy(SETTLING.milliseconds)
+        clock.runCurrent()
+        updates.choose("stable") {}
+        settle()
+        assertEquals(50L, updates.available.value?.build)
+        assertEquals(2, server.requestCount)
     }
 
     @Test(timeout = 20_000)
@@ -162,7 +207,7 @@ class AppUpdatesTest {
     fun `from the server only its own files count`() {
         val json = Json { ignoreUnknownKeys = true }
         fun choice(apk: String) = AppUpdates.newest(
-            json.decodeFromString("[${release("v0.6.3-50", apk = apk)}]"), 42, AccountStore.OFFICIAL_SERVER + FILES,
+            json.decodeFromString("[${release("v0.6.3-50", apk = apk)}]"), 42, AccountStore.OFFICIAL_SERVER + FILES, beta = false,
         )?.apk
         val own = "https://api.openarcbrowser.app/v1/releases/assets/7/OpenArc-Android-0.6.3-50-arm64.apk"
         assertEquals(own, choice(own))

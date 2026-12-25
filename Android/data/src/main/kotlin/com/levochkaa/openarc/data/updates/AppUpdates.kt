@@ -32,7 +32,7 @@ data class AppUpdate(val version: String, val build: Long, val apk: String, val 
  * at the person's word. A copy from Google Play never asks. One per process, on the main thread.
  */
 class AppUpdates internal constructor(
-    settings: Settings,
+    private val settings: Settings,
     private val scope: CoroutineScope,
     /** The version code of the app that runs. */
     private val installed: Long,
@@ -62,6 +62,8 @@ class AppUpdates internal constructor(
 
     /** Downloads and installs [available]. */
     val install = createInstall(client)
+
+    private val takesBeta get() = settings.updateChannel.value == "beta"
 
     private var hasSettled = false
     private var job: Deferred<Boolean>? = null
@@ -104,6 +106,14 @@ class AppUpdates internal constructor(
         }
     }
 
+    /** Takes pre-releases too, or stable versions alone. What the other channel had goes, and [done] is as in [checkNow]. */
+    fun choose(channel: String, done: (Boolean) -> Unit) {
+        if (channel == settings.updateChannel.value) return
+        settings.updateChannel.value = channel
+        save(Answer(null, null))
+        checkNow(done)
+    }
+
     private fun check() {
         if (job?.isActive == true || isRecent(CHECKED, PERIOD) || isRecent(FAILED, RETRY)) return
         request()
@@ -111,7 +121,12 @@ class AppUpdates internal constructor(
 
     private fun request(): Deferred<Boolean> = scope.async {
         try {
-            withContext(Dispatchers.IO) { ask() }?.let(::save)
+            // An answer for the channel left meanwhile does not count.
+            do {
+                val beta = takesBeta
+                val answer = withContext(Dispatchers.IO) { ask(beta) }
+                if (beta == takesBeta) answer?.let(::save)
+            } while (beta != takesBeta)
             preferences.edit {
                 putLong(CHECKED, now())
                 remove(FAILED)
@@ -129,9 +144,10 @@ class AppUpdates internal constructor(
     private class Answer(val update: AppUpdate?, val tag: String?)
 
     /** Null when nothing changed since the last answer. */
-    private fun ask(): Answer? {
+    private fun ask(beta: Boolean): Answer? {
         val address = address()
-        val request = Request.Builder().url("$address/v1/releases?limit=20").header("User-Agent", "OpenArc")
+        val channel = if (beta) "" else "&channel=stable"
+        val request = Request.Builder().url("$address/v1/releases?limit=20$channel").header("User-Agent", "OpenArc")
         // The last answer was read for the version that ran then, which may be this one's predecessor.
         if (preferences.getLong(TAG_BUILD, 0) == installed) preferences.getString(TAG, null)?.let { request.header("If-None-Match", it) }
         client.newCall(request.build()).execute().use { response ->
@@ -142,7 +158,7 @@ class AppUpdates internal constructor(
             } catch (error: IllegalArgumentException) {
                 throw IOException(error)
             }
-            return Answer(newest(releases, installed, files = "$address$FILES"), response.header("ETag"))
+            return Answer(newest(releases, installed, files = "$address$FILES", beta), response.header("ETag"))
         }
     }
 
@@ -207,10 +223,8 @@ class AppUpdates internal constructor(
         private const val BYTES = "openarc.update.bytes"
         private const val TOLD_AT = "openarc.update.toldAt"
 
-        /** The newest stable version after [installed]; while there is none, the newest pre-release. */
-        fun newest(releases: List<Release>, installed: Long, files: String): AppUpdate? {
-            val newer = releases.mapNotNull { release -> release.update(files)?.takeIf { it.build > installed }?.let { release.isStable to it } }
-            return newer.filter { (isStable, _) -> isStable }.ifEmpty { newer }.maxByOrNull { (_, update) -> update.build }?.second
-        }
+        /** The newest version after [installed], a pre-release only where [beta] takes them. */
+        fun newest(releases: List<Release>, installed: Long, files: String, beta: Boolean): AppUpdate? =
+            releases.filter { beta || it.isStable }.mapNotNull { it.update(files) }.filter { it.build > installed }.maxByOrNull { it.build }
     }
 }
