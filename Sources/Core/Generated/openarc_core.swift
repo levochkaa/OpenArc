@@ -49696,7 +49696,8 @@ public func coreEaselNew(id: String, titleObjectId: String, title: String?, now:
 })
 }
 /**
- * The Easel's name: its title text's words, trimmed, or `default_title`.
+ * The Easel's name: the first line of its title text that has words, trimmed, or `default_title`. A name goes in
+ * labels of one line, where a second one would show cut off.
  */
 public func coreEaselTitle(titleText: String?, defaultTitle: String) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
@@ -56565,7 +56566,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_easel_new() != 52736) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_easel_title() != 52856) {
+    if (uniffi_openarc_core_checksum_func_core_easel_title() != 60385) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_easel_unused_files() != 52762) {
