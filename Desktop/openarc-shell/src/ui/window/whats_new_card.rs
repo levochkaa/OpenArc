@@ -132,7 +132,7 @@ impl BrowserWindow {
                     .child(action),
             )
             .child(
-                // A row's cross (`.sidebarClose`), its hover background showing while the card is hovered too.
+                // A row's cross (`.sidebarClose`): no fill until the pointer is on it.
                 chrome_button(
                     "browser.sidebar.whats-new.close",
                     "drawn.xmark",
@@ -149,7 +149,6 @@ impl BrowserWindow {
                 .absolute()
                 .left(width - px(8. + CLOSE_SIZE))
                 .top(px((HEIGHT - CLOSE_SIZE) / 2.))
-                .when(hovered, |button| button.bg(theme.row_close_hover))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(|_, _, cx| {
                     cx.stop_propagation();
