@@ -104,14 +104,36 @@ fn failure(error: &str) -> Failure {
     Failure::Failed(line.to_owned())
 }
 
-/// Runs `op` and answers with what it printed. Waits for it, so call it off the main thread.
-fn run(program: &Path, account: Option<&str>, arguments: &[&str], limit: Duration) -> Result<String, Failure> {
-    let failed = |error: std::io::Error| Failure::Failed(error.to_string());
+/// A home folder of its own for an `op` that works with a token on the Mac. `op` reads the 1Password app's settings
+/// under the home folder even with a token, and macOS then asks whether OpenArc may "access data from other apps",
+/// after every start of OpenArc, while `op` waits for the answer. With a token it needs nothing from the app.
+/// `None` where `op` keeps the person's home: without a token it finds the app there.
+fn own_home(token: bool, temporary: &Path) -> Option<PathBuf> {
+    if !cfg!(target_os = "macos") || !token {
+        return None;
+    }
+    let home = temporary.join("OpenArc 1Password CLI");
+    std::fs::create_dir_all(&home).ok()?;
+    Some(home)
+}
+
+fn command(program: &Path, account: Option<&str>, arguments: &[&str], home: Option<&Path>) -> Command {
     let mut command = Command::new(program);
     command.args(arguments).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     if let Some(account) = account {
         command.args(["--account", account]);
     }
+    if let Some(home) = home {
+        command.env("HOME", home);
+    }
+    command
+}
+
+/// Runs `op` and answers with what it printed. Waits for it, so call it off the main thread.
+fn run(program: &Path, account: Option<&str>, arguments: &[&str], limit: Duration) -> Result<String, Failure> {
+    let failed = |error: std::io::Error| Failure::Failed(error.to_string());
+    let home = own_home(token_account(), &std::env::temp_dir());
+    let mut command = command(program, account, arguments, home.as_deref());
     #[cfg(windows)]
     {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -251,6 +273,22 @@ mod tests {
         assert_eq!(find(Some(path), &further, |path| path.starts_with("/opt")), Some("/opt/homebrew/bin/op".into()));
         assert_eq!(find(Some(path), &further, |path| path.is_relative()), None);
         assert_eq!(find(None, &[], |_| true), None);
+    }
+
+    #[test]
+    fn only_a_token_on_the_mac_moves_op_from_the_persons_home() {
+        let temporary = std::env::temp_dir().join(format!("openarc-op-home-{}", std::process::id()));
+        assert_eq!(own_home(false, &temporary), None);
+        let home = own_home(true, &temporary);
+        assert_eq!(home.is_some(), cfg!(target_os = "macos"));
+        assert!(home.as_deref().is_none_or(Path::is_dir));
+        let set = |home: Option<&Path>| {
+            let command = command(Path::new("op"), None, &["whoami"], home);
+            command.get_envs().find(|(name, _)| *name == "HOME").and_then(|(_, value)| value.map(PathBuf::from))
+        };
+        assert_eq!(set(home.as_deref()), home);
+        assert_eq!(set(None), None);
+        std::fs::remove_dir_all(temporary).ok();
     }
 
     /// An `op` of the test's own: two accounts, the second one approved, and an item for each.

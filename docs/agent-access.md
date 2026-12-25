@@ -160,6 +160,11 @@ password passes through OpenArc's memory from `op` to the page and is kept nowhe
 On a machine without a display nobody can answer 1Password, so there it is used only with a service account's token in
 the service's environment, `OP_SERVICE_ACCOUNT_TOKEN`, limited to the vaults the token was given.
 
+The same variable works on a Mac, where it replaces the approval in the app: 1Password asks nothing. Set it with
+`launchctl setenv` before OpenArc starts, since an app the system starts does not read the shell's files. OpenArc then
+runs `op` with a home folder of its own in the temporary folder. In the person's home `op` reads the 1Password app's
+settings, and macOS would ask whether OpenArc may access data from other apps.
+
 The text outlines omit values of recognized sensitive fields, including passwords
 and inputs marked for one-time codes and card numbers. An input already seen as
 sensitive stays masked if its type changes. The Chrome lookup uses DOM IDs from
