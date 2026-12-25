@@ -195,27 +195,35 @@ async fn read_report(request: Request) -> ApiResult<(Value, Option<Vec<u8>>)> {
     let mut form = Multipart::from_request(request, &()).await.map_err(|_| invalid())?;
     let mut message = None;
     let mut log = None;
+    // A refused report is still read to its end, up to the route's limit: a
+    // connection closed during the upload would hide the answer.
+    let mut refusal = None;
     while let Some(field) = form.next_field().await.map_err(field_error)? {
-        match field.name() {
-            Some("message") if message.is_none() && field.file_name().is_none() => {
-                let bytes = field.bytes().await.map_err(field_error)?;
-                if bytes.len() > 32000 {
-                    return Err(invalid());
-                }
-                message = Some(std::str::from_utf8(&bytes).map_err(|_| invalid())?.to_owned());
+        let is_message = field.name() == Some("message") && field.file_name().is_none();
+        let is_log = field.name() == Some("diagnostics") && field.file_name().is_some();
+        let bytes = field.bytes().await.map_err(field_error)?;
+        if refusal.is_some() {
+            continue;
+        }
+        if is_message && message.is_none() {
+            match std::str::from_utf8(&bytes) {
+                Ok(text) if bytes.len() <= 32000 => message = Some(text.to_owned()),
+                _ => refusal = Some(invalid()),
             }
-            Some("diagnostics") if log.is_none() && field.file_name().is_some() => {
-                let bytes = field.bytes().await.map_err(field_error)?;
-                if bytes.len() > LOG_LIMIT {
-                    return Err(ApiError::status(413, "Session log exceeds 10 MiB"));
-                }
-                if bytes.is_empty() || bytes.contains(&0) || std::str::from_utf8(&bytes).is_err() {
-                    return Err(invalid());
-                }
+        } else if is_log && log.is_none() {
+            if bytes.len() > LOG_LIMIT {
+                refusal = Some(ApiError::status(413, "Session log exceeds 10 MiB"));
+            } else if bytes.is_empty() || bytes.contains(&0) || std::str::from_utf8(&bytes).is_err() {
+                refusal = Some(invalid());
+            } else {
                 log = Some(bytes.to_vec());
             }
-            _ => return Err(invalid()),
+        } else {
+            refusal = Some(invalid());
         }
+    }
+    if let Some(refusal) = refusal {
+        return Err(refusal);
     }
     Ok((parse(&ISSUE_REPORT, Some(json!({"message":message})))?, log))
 }
