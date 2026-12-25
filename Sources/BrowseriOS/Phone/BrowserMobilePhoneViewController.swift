@@ -1674,6 +1674,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 .store(in: &pageMenuObservations)
         }
         pagePanel.bottomInset = safeBottom
+        pagePanel.collapse()
         updatePagePanel()
         let height = pageMenuHeight
         openPagePanel(height: height)

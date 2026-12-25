@@ -104,7 +104,6 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
     var opens: MenuCard? = null
 
     private val commands = PageCommands.of(context, shell)
-    private val expandedSetting = shell.services.settings.flag("BrowserMobilePagePanel.displayOptionsExpanded", false)
     private var ink = Ink(true)
 
     private val capsule = BarCapsule(context)
@@ -387,10 +386,10 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         showZoom()
     }
 
-    /** The menu comes up with Display Options as they were left, or with the card it was asked for. */
+    /** The menu always comes up at its smallest, every card closed, or with the card it was asked for. */
     private fun resetCards() {
         opening = null
-        val open = opens ?: MenuCard.DISPLAY.takeIf { expandedSetting.value }
+        val open = opens
         opens = null
         for ((card, expander) in expanders) expander.setExpanded(card == open, isAnimated = false)
     }
@@ -399,7 +398,6 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
     private fun toggle(card: MenuCard) {
         val chosen = expanders.getValue(card)
         val isExpanded = chosen.target == 0f
-        if (card == MenuCard.DISPLAY) expandedSetting.value = isExpanded
         opening = chosen.takeIf { isExpanded }
         for (expander in expanders.values) {
             val target = expander === chosen && isExpanded

@@ -68,8 +68,6 @@ final class BrowserMobilePagePanel: UIView {
 
     private static let tileActionIdentifier = UIAction.Identifier("browser.pagePanel.tileAction")
 
-    private static let expandedKey = "BrowserMobilePagePanel.displayOptionsExpanded"
-
     /// Where the scrolling part begins. What is in it is measured from there.
     private static let bodyTop = topInset + rowHeight + 8
     private static let tileTop: CGFloat = 8
@@ -238,7 +236,7 @@ final class BrowserMobilePagePanel: UIView {
             )
             body.addSubview(group)
         }
-        collapseGroups()
+        collapse()
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -305,11 +303,19 @@ final class BrowserMobilePagePanel: UIView {
         !body.isScrollEnabled || point.y < body.frame.minY || downward && body.contentOffset.y <= 0
     }
 
+    /// The menu always opens at its smallest: every card closed, at its top. Goes before its height is measured.
+    func collapse() {
+        for group in groups {
+            group.isExpanded = false
+            group.showRows(false)
+        }
+        body.contentOffset = .zero
+        setNeedsLayout()
+    }
+
     /// Move only the visible capsule. The New Tab button and its recognizers stay on the bar.
     func takeCapsule(from bar: BrowserMobilePhoneBarView) {
         sourceBar = bar
-        collapseGroups()
-        body.contentOffset = .zero
         addSubview(bar.plusCapsule)
         bar.plusCapsule.isUserInteractionEnabled = true
         bar.plusCapsule.addSubview(addressContent)
@@ -636,20 +642,9 @@ final class BrowserMobilePagePanel: UIView {
         displayGroup.rows = optionRows
     }
 
-    /// The menu opens with Display Options as they were left and the other
-    /// cards closed.
-    private func collapseGroups() {
-        for group in groups {
-            group.isExpanded = group === displayGroup && UserDefaults.standard.bool(forKey: Self.expandedKey)
-            group.showRows(group.isExpanded)
-        }
-        setNeedsLayout()
-    }
-
     /// Opens or closes a card in place. One is open at a time.
     private func toggle(_ group: BrowserMobilePagePanelGroup) {
         let expands = !group.isExpanded
-        if group === displayGroup { UserDefaults.standard.set(expands, forKey: Self.expandedKey) }
         for other in groups where other.isExpanded || other === group {
             let isExpanded = other === group && expands
             other.isExpanded = isExpanded

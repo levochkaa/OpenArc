@@ -13,6 +13,13 @@ click browser.displayOptions
 expect browser.desktopSite
 click browser.displayOptions
 wait browser.desktopSite --state not-covered --gone
+click browser.displayOptions
+expect browser.desktopSite
+drag browser.pageMenuPanel 0,700
+wait browser.pageMenuPanel --gone
+click browser.pageMenu
+wait browser.siteSettings
+wait browser.desktopSite --state not-covered --gone
 click browser.copyLink
 expect browser.toast
 wait browser.pageMenuPanel --gone
