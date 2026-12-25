@@ -3666,7 +3666,10 @@ def choice(arguments: list[str]) -> Choice:
 
 
 def show_slowest(report: Path, arguments: list[str]) -> bool:
-    """`--slowest` or `--slowest=N` prints the last report's slowest steps in place of a run."""
+    """`--slowest` or `--slowest=N` prints the last report's slowest steps in place of a run, `--help` the script's use."""
+    if {"--help", "-h"} & set(arguments):
+        print(sys.modules["__main__"].__doc__)
+        return True
     asked = next((argument for argument in arguments if argument.split("=")[0] == "--slowest"), None)
     if asked:
         slowest(report, int(asked.partition("=")[2] or 25))
