@@ -1,5 +1,10 @@
 """A virtual display for a check's copy of the app on the Mac, so that its windows, menus and panels never show on
-the person's screens (`gpui_shell/parity/display.m`). The parity run makes its lanes' displays with the same tool."""
+the person's screens (`gpui_shell/parity/display.m`). The parity run makes its lanes' displays with the same tool.
+
+  python3 script/own_display.py APP PID
+
+makes the display for a shell script (`script/gpui_shell.sh run`) and prints its id for `OPENARC_PARITY_DISPLAY`. It
+lasts while the process PID or a copy started from the bundle APP runs."""
 
 from __future__ import annotations
 
@@ -9,6 +14,7 @@ import hashlib
 import os
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -41,7 +47,7 @@ def build_tool(log=print) -> Path:
 
 
 @contextlib.contextmanager
-def only_run(log=print):
+def only_run(log=print, holder: str = ""):
     """One run with displays of its own at a time on the Mac, whichever checkout it comes from: displays coming or
     going move the windows of every other copy, some of them onto the person's own. Another run waits for this one."""
     with LOCK.open("a+") as lock:
@@ -52,24 +58,25 @@ def only_run(log=print):
             log(f"Another run is playing ({lock.read().strip()}): waiting for it to end")
             fcntl.flock(lock, fcntl.LOCK_EX)
         lock.truncate(0)
-        lock.write(f"pid {os.getpid()} of {SOURCE.parents[3]}, since {time.strftime('%H:%M')}")
+        lock.write(f"{holder or f'pid {os.getpid()}'} of {SOURCE.parents[3]}, since {time.strftime('%H:%M')}")
         lock.flush()
         yield lock
 
 
 class OwnDisplay:
-    """The display of the copy at `app`, for as long as the copy's bundle is there or `close` is called."""
+    """The display of the copy at `app`, for as long as the copy's bundle is there or `close` is called. `check` is the
+    process that starts the copy, this one by default; `holder` names it to a run that waits."""
 
-    def __init__(self, app: Path, log=print):
+    def __init__(self, app: Path, log=print, check: int | None = None, holder: str = ""):
         tool = build_tool(log)
         app = app.resolve()
-        with only_run(log) as lock, tempfile.TemporaryFile("w+") as said:
+        with only_run(log, holder) as lock, tempfile.TemporaryFile("w+") as said:
             # The helper keeps the lock with its copy of the descriptor.
             self.process = subprocess.Popen(
                 ["/bin/sh", "-c", HOLD], stdin=subprocess.DEVNULL, stdout=said, stderr=said, start_new_session=True,
                 pass_fds=[lock.fileno()],
-                env=dict(os.environ, COPY_APP=str(app), COPY_FOLDER=f"{app.parent}/", CHECK_PID=str(os.getpid()),
-                         DISPLAY_TOOL=str(tool)))
+                env=dict(os.environ, COPY_APP=str(app), COPY_FOLDER=f"{app.parent}/",
+                         CHECK_PID=str(check or os.getpid()), DISPLAY_TOOL=str(tool)))
             deadline = time.monotonic() + 20
             while True:
                 said.seek(0)
@@ -89,3 +96,25 @@ class OwnDisplay:
             os.killpg(self.process.pid, signal.SIGTERM)
         with contextlib.suppress(subprocess.TimeoutExpired):
             self.process.wait(timeout=5)
+
+
+def main() -> int:
+    if len(sys.argv) != 3 or not sys.argv[2].isdigit():
+        print(__doc__, file=sys.stderr)
+        return 2
+
+    def log(message: str) -> None:
+        print(message, file=sys.stderr, flush=True)
+
+    app, check = Path(sys.argv[1]), int(sys.argv[2])
+    try:
+        display = OwnDisplay(app, log, check, holder=f"the copy {app.name}")
+    except (RuntimeError, OSError, subprocess.SubprocessError) as problem:
+        log(f"error: {problem}")
+        return 1
+    print(display.display_id)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

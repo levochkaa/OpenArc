@@ -422,6 +422,13 @@ smoke test does ([smoke-test.md](smoke-test.md)). The copy keeps its profile in 
 `Session-gpui-shell`; `--fresh` starts from empty ones. Its log is `~/Library/Caches/OpenArcGPUIShell/app.log`;
 `-- --openarc-shell-log=debug` adds input and page events. With `--no-activate` the window opens behind other apps'
 windows and keeps drawing as if shown, so cua-driver captures and drives it without taking the front.
+
+The copy runs on a virtual display of its own ([own_display.py](../script/own_display.py), started with
+`--parity-background`), so its windows, menus and panels never show on the person's screens, it never becomes the
+active app and its clipboard is its own ([gpui-parity.md](gpui-parity.md)). The display goes when the copy stops. One
+check with such a display runs at a time: `script/gpui_shell.sh stop` lets the next one start. `run APP --show` opens
+the copy on the person's screen instead, only for a copy they asked to look at.
+
 `script/gpui_shell.sh stage APP` puts the library into a built app in place instead.
 
 The crates the shell links beyond the core's, on all three systems, are listed with their licenses in

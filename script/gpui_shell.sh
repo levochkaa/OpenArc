@@ -17,11 +17,14 @@ Actions:
                APP's own identity.
   run APP      macOS: make an isolated copy of APP with the shell in it and start it in the background, as
                the engine smoke test does (docs/smoke-test.md): its own bundle id, name, defaults and
-               profile (--runtime-suffix=gpui-shell), --no-activate, the mock keychain. Prints the copy's
-               main process id. Arguments after -- go to the app. --fresh starts from an empty profile.
+               profile (--runtime-suffix=gpui-shell), --no-activate, the mock keychain, and a virtual display of
+               its own (script/own_display.py), so nothing of it shows on the person's screens. Prints the copy's
+               main process id. Other checks with such a display wait until `stop`. --show opens the copy on the
+               person's screen, for a copy they want to look at. Arguments after -- go to the app. --fresh starts
+               from an empty profile.
                --arch x86_64 starts the universal app's Intel slice (under Rosetta on Apple silicon); with
                --release, whose library is universal.
-  stop         Stop the copy `run` started.
+  stop         Stop the copy `run` started; its display goes with it.
   windows-build  Cross-build the Windows shell on the Linux build host (OPENARC_DESKTOP_HOST, default wsl) with
                cargo-xwin and lay it out with the Chrome engine and Ladybird on the Windows disk (OPENARC_WINDOWS_DIR,
                default /mnt/c/Users/lev/OpenArcGPUI as the build host sees it). OPENARC_WINDOWS_ARCH=arm64 builds
@@ -66,11 +69,13 @@ app=""
 profile="debug"
 cargo_profile=()
 fresh=0
+show=0
 run_arch=""
 app_arguments=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --fresh) fresh=1 ;;
+    --show) show=1 ;;
     --arch)
       run_arch="${2:-}"
       shift
@@ -418,8 +423,19 @@ PLIST
   # LaunchServices with -g keeps the copy in the background; started from a shell it would come to the front.
   local arch=()
   [[ -z "$run_arch" ]] || arch=(--arch "$run_arch")
-  open -g -n -a "$COPY_APP" ${arch[@]+"${arch[@]}"} --stdout "$log" --stderr "$log" --args \
-    "--runtime-suffix=$COPY_SUFFIX" --no-activate --use-mock-keychain ${app_arguments[@]+"${app_arguments[@]}"}
+  # --parity-background puts the windows, menus and panels on that display (Sources/Browser/BrowserMain.mm).
+  local display=() background=()
+  if [[ "$show" == 0 ]]; then
+    local display_id
+    display_id="$(python3 "$ROOT_DIR/script/own_display.py" "$COPY_APP" "$$")"
+    display=(--env "OPENARC_PARITY_DISPLAY=$display_id")
+    background=(--parity-background)
+    # A frame kept from an earlier start would open the window on the person's screen first.
+    defaults delete "$COPY_BUNDLE_ID" "NSWindow Frame OpenArc Window Default $COPY_SUFFIX" 2>/dev/null || true
+  fi
+  open -g -n -a "$COPY_APP" ${arch[@]+"${arch[@]}"} ${display[@]+"${display[@]}"} --stdout "$log" --stderr "$log" --args \
+    "--runtime-suffix=$COPY_SUFFIX" --no-activate ${background[@]+"${background[@]}"} --use-mock-keychain \
+    ${app_arguments[@]+"${app_arguments[@]}"}
   local pid=""
   for _ in $(seq 1 100); do
     pid="$(pgrep -f "^$COPY_APP/Contents/MacOS/OpenArc( |$)" | head -1 || true)"
