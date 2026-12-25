@@ -1661,7 +1661,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         // Settings open over the menu, which is still there when they close.
         pagePanel.onAppSettings = { [weak self] in self?.showSettings() }
-        pagePanel.onManageExtensions = { [weak self] in self?.showExtensions() }
+        pagePanel.onManageExtensions = { [weak self] in self?.showSettings(opensExtensions: true) }
         pagePanel.onContentHeightChange = { [weak self] layout in self?.resizePagePanel(layout) }
         NotificationCenter.default
             .publisher(for: UserDefaults.didChangeNotification)
@@ -3356,38 +3356,19 @@ final class BrowserMobilePhoneViewController: UIViewController {
         present(navigation, animated: true)
     }
 
-    private func showSettings() {
+    /// Settings over the switcher or the page menu; `opensExtensions` starts on their page, with Settings behind it.
+    private func showSettings(opensExtensions: Bool = false) {
         guard presentedViewController == nil else { return }
         let controller = BrowserMobilePhoneSettingsViewController(workspace: workspace)
         controller.didRestoreFromArchive = { [weak self] in self?.showTabOpenedOverPanel() }
         // A store link opens its tab over the switcher or the page menu Settings came from.
         controller.didOpenTab = controller.didRestoreFromArchive
-        presentSettings(controller)
-    }
-
-    /// The installed extensions over the page menu, whose Done goes straight back to it.
-    private func showExtensions() {
-        guard #available(iOS 18.4, *), presentedViewController == nil else { return }
-        let controller = BrowserMobileExtensionsViewController()
-        controller.openURL = { [weak self] url in
-            self?.dismiss(animated: true) {
-                self?.workspace.openLinkInNewTab(url, inBackground: false)
-                self?.showTabOpenedOverPanel()
-            }
-        }
-        let done = UIBarButtonItem(
-            title: String(mobile: "Done"),
-            primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) },
-        )
-        done.accessibilityIdentifier = "browser.extensionsList.done"
-        controller.navigationItem.rightBarButtonItem = done
-        presentSettings(controller)
-    }
-
-    private func presentSettings(_ controller: UIViewController) {
         let navigation = UINavigationController(rootViewController: controller)
         navigation.overrideUserInterfaceStyle = .dark
         navigation.sheetPresentationController?.preferredCornerRadius = 36
+        if opensExtensions {
+            controller.showExtensions(animated: false)
+        }
         present(navigation, animated: true)
     }
 

@@ -253,6 +253,17 @@ class Sheet(
         pages.addView(it, frame())
     }
 
+    /** Puts [screen] over the first one before the sheet comes up, as if it had been opened from there. */
+    private fun startOn(screen: Screen) {
+        val below = stack.last()
+        screen.sheet = this
+        screens += screen
+        addPage(screen)
+        below.isVisible = false
+        updateBar(screen)
+        ViewCompat.setAccessibilityPaneTitle(card, screen.title)
+    }
+
     fun push(screen: Screen) {
         finishMove()
         val from = topScreen
@@ -498,8 +509,13 @@ class Sheet(
         private val CLOSE = Spring(0.32f)
         private val PUSH = Spring(0.38f)
 
-        fun show(context: Context, root: Screen, detent: (() -> Float)? = null, onDismiss: (() -> Unit)? = null): Sheet =
-            Sheet(context, root, detent, onDismiss).also { it.show() }
+        /** With [top] the sheet comes up on it, and Back leads to [root]. */
+        fun show(
+            context: Context, root: Screen, detent: (() -> Float)? = null, top: Screen? = null, onDismiss: (() -> Unit)? = null,
+        ): Sheet = Sheet(context, root, detent, onDismiss).also { sheet ->
+            top?.let { sheet.startOn(it) }
+            sheet.show()
+        }
     }
 }
 

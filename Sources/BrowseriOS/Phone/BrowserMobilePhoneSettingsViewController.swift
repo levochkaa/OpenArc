@@ -261,6 +261,10 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
             content.textProperties.numberOfLines = 0
             content.directionalLayoutMargins.top = 11
             content.directionalLayoutMargins.bottom = 11
+        } else if row.value == nil {
+            // "Privacy & Security" is longer than the row in some languages.
+            content.textProperties.adjustsFontSizeToFitWidth = true
+            content.textProperties.minimumScaleFactor = 0.8
         }
         content.secondaryText = row.subtitle ?? row.value
         if row.subtitle != nil {
@@ -395,11 +399,11 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     }
 
     /// Settings › Extensions; a store link closes Settings and opens in a new tab.
-    private func showExtensions() {
+    func showExtensions(animated: Bool) {
         guard #available(iOS 18.4,*) else { return }
         let controller = BrowserMobileExtensionsViewController()
         controller.openURL = { [weak self] url in self?.openInNewTab(url) }
-        navigationController?.pushViewController(controller, animated: true)
+        navigationController?.pushViewController(controller, animated: animated)
     }
 
     private func updateSwitches() {
@@ -481,7 +485,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                     color: .systemTeal,
                     id: "browser.settings.extensions",
                     isEnabled: true,
-                ) { [weak self] in self?.showExtensions() },
+                ) { [weak self] in self?.showExtensions(animated: true) },
             ],
             [
                 .init(

@@ -160,7 +160,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
 
     private val expanders = mapOf(MenuCard.DISPLAY to displayCard, MenuCard.SITE to siteCard, MenuCard.EXTENSIONS to extensionsCard)
 
-    /** The card that is opening, which the rows scroll for so that it shows whole. */
+    /** The card that is opening, which the menu scrolls to its end for. */
     private var opening: Expander? = null
 
     /** The page the menu came up over, and what was blocked there. */
@@ -242,9 +242,9 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         // The panel does not clip its children, and the rows must not pass over the address.
         scroll.clipBounds = Rect(0, 0, scroll.measuredWidth, scroll.measuredHeight)
         opening?.let {
-            val end = it.bottom + scroll.paddingBottom - scroll.height
-            // One taller than the panel shows from its header.
-            scroll.scrollTo(0, max(scroll.scrollY, end).coerceAtMost(it.top - dp(8)).coerceAtLeast(0))
+            // Down to the menu's end, so no card under this one is cut off, but with this one's header in sight.
+            val end = body.height + scroll.paddingBottom - scroll.height
+            scroll.scrollTo(0, end.coerceAtMost(it.top - dp(8)).coerceAtLeast(0))
         }
     }
 

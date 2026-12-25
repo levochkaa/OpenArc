@@ -647,6 +647,13 @@ private func barHidden(
     let rows = try #require(panel.subviews.compactMap { $0 as? UIScrollView }.first)
     #expect(rows.contentOffset.y > 0, "The rows scrolled for the card that opened")
     #expect(!panel.dragMovesPanel(at: CGPoint(x: 200, y: 200), downward: true))
+    // A little too tall, as Site Settings are on a phone: the menu ends with the last card, not in the middle of it.
+    panel.frame.size.height = panel.contentHeight(width: 402) - 40
+    header.sendActions(for: .touchUpInside)
+    #expect(rows.contentOffset.y > 0)
+    #expect(abs(rows.contentOffset.y - (rows.contentSize.height - rows.bounds.height)) < 0.5)
+    panel.frame.size.height = 300
+    panel.layoutIfNeeded()
     rows.contentOffset.y = 0
     #expect(panel.dragMovesPanel(at: CGPoint(x: 200, y: 200), downward: true))
     #expect(!panel.dragMovesPanel(at: CGPoint(x: 200, y: 200), downward: false))

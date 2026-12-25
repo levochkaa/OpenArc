@@ -15,6 +15,7 @@ import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.ShellScreen
 import com.levochkaa.openarc.ui.ai.AiProvidersScreen
 import com.levochkaa.openarc.ui.ai.WhisperKeyScreen
+import com.levochkaa.openarc.ui.extensions.ExtensionsScreen
 import com.levochkaa.openarc.ui.kit.Alert
 import com.levochkaa.openarc.ui.kit.AlertAction
 import com.levochkaa.openarc.ui.kit.ListBuilder
@@ -71,9 +72,9 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
         section("privacy") {
             page("globalSiteSettings", R.string.oa_privacy_security, "hand.raised.fill", palette.red) { push(PrivacyScreen(context, shell)) }
             if (PasswordManager.isAvailable(context)) passwords()
-            if (workspace.extensions != null) {
+            workspace.extensions?.let { extensions ->
                 page("extensions", R.string.oa_extensions, "puzzlepiece.extension.fill", palette.teal) {
-                    dismiss { shell.show(ShellScreen.Extensions) }
+                    push(ExtensionsScreen(context, shell, extensions))
                 }
             }
         }

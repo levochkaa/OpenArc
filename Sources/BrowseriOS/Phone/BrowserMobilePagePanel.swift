@@ -669,8 +669,8 @@ final class BrowserMobilePagePanel: UIView {
             setNeedsLayout()
             layoutIfNeeded()
             guard let group else { return }
-            let end = group.frame.maxY + Self.groupSpacing + bottomInset - body.bounds.height
-            let offset = min(max(body.contentOffset.y, end), group.frame.minY - Self.tileTop, bodyOverflow)
+            // Down to the menu's end, so no card under this one is cut off, but with this one's header in sight.
+            let offset = min(group.frame.minY - Self.tileTop, bodyOverflow)
             body.contentOffset.y = max(offset, 0)
         }
         if let onContentHeightChange {

@@ -97,10 +97,6 @@ internal class WindowExtensions(
         storeButton.translationY = -(height + activity.dp(16f))
     }
 
-    fun showSettings() {
-        extensions?.let { Sheet.show(activity, ExtensionsScreen(activity, shell, it)) }
-    }
-
     /** Runs an extension's button on the page in front; its popup, if it has one, stands over the page. */
     fun perform(action: EngineExtensionAction) {
         val pageId = shell.workspace.state.value.selectedTab?.pageId ?: return

@@ -43,6 +43,7 @@ import com.levochkaa.openarc.ui.ai.AnswerScreen
 import com.levochkaa.openarc.ui.ai.ChatView
 import com.levochkaa.openarc.ui.ai.SummaryScreen
 import com.levochkaa.openarc.ui.ai.VoiceAssistantView
+import com.levochkaa.openarc.ui.extensions.ExtensionsScreen
 import com.levochkaa.openarc.ui.extensions.WindowExtensions
 import com.levochkaa.openarc.ui.kit.Haptics
 import com.levochkaa.openarc.ui.kit.Screen
@@ -924,14 +925,16 @@ class BrowserWindow(
             is ShellScreen.Chat -> showChat(screen)
             ShellScreen.Voice -> startVoice()
             ShellScreen.Onboarding -> Onboarding.show(activity, this)
-            ShellScreen.Extensions -> extensions.showSettings()
+            ShellScreen.Extensions -> workspace.extensions?.let {
+                sheet(SettingsScreen(activity, this), top = ExtensionsScreen(activity, this, it))
+            }
         }
     }
 
-    private fun sheet(screen: Screen) {
+    private fun sheet(screen: Screen, top: Screen? = null) {
         // The page menu is still there when Settings over it close.
         if (panels.isUp && mode != Mode.PAGE_MENU) panels.close()
-        Sheet.show(activity, screen)
+        Sheet.show(activity, screen, top = top)
     }
 
     private fun showAppIcons() {
