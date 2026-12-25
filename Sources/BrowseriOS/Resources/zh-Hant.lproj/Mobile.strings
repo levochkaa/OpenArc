@@ -228,6 +228,7 @@
 "Ads allowed" = "已允許廣告";
 "Cookie banners allowed" = "已允許 Cookie 橫幅";
 "Trackers allowed" = "已允許追蹤器";
+"Overlays and widgets allowed" = "已允許頁面浮層與小工具";
 "Block" = "封鎖";
 "Auto-Open Keyboard" = "自動開啟鍵盤";
 "Whisper Dictation" = "Whisper 聽寫";
@@ -373,7 +374,7 @@
 "Tab Cards" = "卡片";
 "Grid" = "格狀";
 
-"On-Page Popups and Widgets" = "頁面內彈出內容與小工具";
+"Hide Overlays and Widgets" = "隱藏頁面浮層與小工具";
 "App Banners" = "App 橫幅";
 "Ask AI First" = "優先詢問 AI";
 "Cache" = "快取";

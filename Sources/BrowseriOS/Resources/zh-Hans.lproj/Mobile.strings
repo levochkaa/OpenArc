@@ -228,6 +228,7 @@
 "Ads allowed" = "已允许广告";
 "Cookie banners allowed" = "已允许 Cookie 横幅";
 "Trackers allowed" = "已允许跟踪器";
+"Overlays and widgets allowed" = "已允许页面浮层和小组件";
 "Block" = "阻止";
 "Auto-Open Keyboard" = "自动打开键盘";
 "Whisper Dictation" = "Whisper 听写";
@@ -373,7 +374,7 @@
 "Tab Cards" = "卡片";
 "Grid" = "网格";
 
-"On-Page Popups and Widgets" = "页面内弹窗和小组件";
+"Hide Overlays and Widgets" = "隐藏页面浮层和小组件";
 "App Banners" = "应用横幅";
 "Ask AI First" = "优先询问 AI";
 "Cache" = "缓存";

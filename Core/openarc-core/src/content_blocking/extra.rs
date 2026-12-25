@@ -3,6 +3,13 @@
 
 use super::blocker::CoreFilterListKind;
 
+/// OpenArc's own rules after the annoyances list's. The list hides a banner by its class alone; where the site dims the
+/// page behind it with an element of its own, that stays and takes every tap.
+pub const ANNOYANCES_FIXES: &str = r#"
+! iSpace stores (ispace.ge, .az, .kz, .ua, .md, .am). Their catalog menu's backdrop has another z-index.
+##body:has(.cookies-popup) > .ui-backdrop[style*="z-index: 20"]
+"#;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ExtraFilterList {
     Annoyances,
@@ -52,11 +59,20 @@ impl ExtraFilterList {
         }
     }
 
-    /// The list whose exceptions it follows: it stays out of a site where that one is allowed.
+    /// The setting it goes with, where an engine or a profile takes no list by itself.
     pub fn kind(self) -> CoreFilterListKind {
         match self {
             Self::Tracking => CoreFilterListKind::Trackers,
             _ => CoreFilterListKind::Ads,
+        }
+    }
+
+    /// The name of the exceptions it follows: its own for the annoyances list, which has a switch on each site, else
+    /// its kind's.
+    pub fn exceptions_name(self) -> &'static str {
+        match self {
+            Self::Annoyances => self.name(),
+            _ => self.kind().raw_value(),
         }
     }
 
@@ -67,8 +83,10 @@ impl ExtraFilterList {
             return (!rules.is_empty()).then(|| rules.join("\n"));
         }
         let header = download.trim_start_matches('\u{feff}');
-        ((header.starts_with('!') || header.starts_with("[Adblock")) && download.len() > 1024)
-            .then(|| download.to_owned())
+        ((header.starts_with('!') || header.starts_with("[Adblock")) && download.len() > 1024).then(|| match self {
+            Self::Annoyances => format!("{download}{ANNOYANCES_FIXES}"),
+            _ => download.to_owned(),
+        })
     }
 }
 
@@ -110,6 +128,16 @@ mod tests {
         assert_eq!(ExtraFilterList::Badware.rules(&list), Some(list.clone()));
         assert_eq!(ExtraFilterList::Badware.rules(&"<html>".repeat(1000)), None);
         assert_eq!(ExtraFilterList::Badware.rules("! short"), None);
+    }
+
+    #[test]
+    fn the_backdrop_of_a_hidden_banner_goes_with_the_annoyances_list() {
+        let list = format!("! Title: Test\n{}", "##.cookies-popup:not(#style_important)\n".repeat(50));
+        let rules = ExtraFilterList::Annoyances.rules(&list).unwrap();
+        let css = crate::content_blocking::CoreFilterEngine::from_text(rules)
+            .hiding_style_sheet("https://ispace.ge/en/".into(), true);
+        assert!(css.contains(r#"body:has(.cookies-popup) > .ui-backdrop[style*="z-index: 20"]"#), "{css}");
+        assert!(ExtraFilterList::Annoyances.rules("<html>").is_none());
     }
 
     #[test]

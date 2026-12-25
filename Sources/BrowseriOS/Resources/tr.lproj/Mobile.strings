@@ -228,6 +228,7 @@
 "Ads allowed" = "Reklamlara izin veriliyor";
 "Cookie banners allowed" = "Çerez bannerlarına izin veriliyor";
 "Trackers allowed" = "İzleyicilere izin veriliyor";
+"Overlays and widgets allowed" = "Katmanlara ve araçlara izin veriliyor";
 "Block" = "Engelle";
 "Auto-Open Keyboard" = "Klavyeyi Otomatik Aç";
 "Whisper Dictation" = "Whisper ile Dikte";
@@ -373,7 +374,7 @@
 "Tab Cards" = "Kartlar";
 "Grid" = "Izgara";
 
-"On-Page Popups and Widgets" = "Sayfa İçi Pencereler ve Araçlar";
+"Hide Overlays and Widgets" = "Katmanları ve Araçları Gizle";
 "App Banners" = "Uygulama Bannerları";
 "Ask AI First" = "Önce Yapay Zekaya Sor";
 "Cache" = "Önbellek";

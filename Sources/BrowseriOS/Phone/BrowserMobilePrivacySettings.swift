@@ -11,7 +11,8 @@ final class BrowserMobilePrivacySettings: UITableViewController {
 
     private struct Exception {
         let site: String
-        let kinds: [BrowserFilterListKind]
+        /// What the site lets through, or nothing blocked at all.
+        let allowed: [String]?
     }
 
     var defaults = UserDefaults.standard
@@ -169,9 +170,7 @@ final class BrowserMobilePrivacySettings: UITableViewController {
         } else if path.section == 3 {
             let exception = exceptions[path.row]
             cell.textLabel?.text = exception.site
-            cell.detailTextLabel?.text = exception.kinds.count == BrowserFilterListKind.allCases.count
-                ? String(mobile: "Nothing blocked")
-                : exception.kinds.map(\.mobileAllowedTitle).joined(separator: ", ")
+            cell.detailTextLabel?.text = exception.allowed?.joined(separator: ", ") ?? String(mobile: "Nothing blocked")
             cell.detailTextLabel?.numberOfLines = 0
             cell.selectionStyle = .none
             cell.accessibilityIdentifier = "browser.contentBlocking.site.\(exception.site)"
@@ -236,21 +235,16 @@ final class BrowserMobilePrivacySettings: UITableViewController {
     /// Each site with a list allowed, and which lists.
     private func reloadExceptions() {
         let settings = BrowserMobileContentBlocking.settings(defaults)
-        var kindsBySite = [String: Set<BrowserFilterListKind>]()
-        for site in settings.allowedSites {
-            kindsBySite[site] = Set(BrowserFilterListKind.allCases)
-        }
-        for (rawKind, sites) in settings.allowedSitesByKind {
-            guard let kind = BrowserFilterListKind(rawValue: rawKind) else { continue }
-            for site in sites {
-                kindsBySite[site, default: []].insert(kind)
-            }
-        }
-        exceptions = kindsBySite.keys.sorted().map { site in
-            Exception(
-                site: site,
-                kinds: BrowserFilterListKind.mobileOrder.filter { kindsBySite[site]?.contains($0) == true },
-            )
+        // The names exceptions are kept under, in the order of the switches.
+        let titles = BrowserFilterListKind.mobileOrder.map { ($0.rawValue, $0.mobileAllowedTitle) }
+            + [(Filter.annoyances.rawValue, String(mobile: "Overlays and widgets allowed"))]
+        let sites = Set(settings.allowedSites).union(
+            titles.flatMap { settings.allowedSitesByKind[$0.0] ?? [] },
+        )
+        exceptions = sites.sorted().map { site in
+            let allowed = titles.filter { settings.allowedSitesByKind[$0.0]?.contains(site) == true }.map(\.1)
+            let isAllAllowed = settings.allowedSites.contains(site) || allowed.count == titles.count
+            return Exception(site: site, allowed: isAllAllowed ? nil : allowed)
         }
     }
 }

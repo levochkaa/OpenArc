@@ -228,6 +228,7 @@
 "Ads allowed" = "விளம்பரங்கள் அனுமதிக்கப்பட்டன";
 "Cookie banners allowed" = "குக்கீ பேனர்கள் அனுமதிக்கப்பட்டன";
 "Trackers allowed" = "டிராக்கர்கள் அனுமதிக்கப்பட்டன";
+"Overlays and widgets allowed" = "மேலடுக்குகளும் விட்ஜெட்களும் அனுமதிக்கப்பட்டன";
 "Block" = "தடு";
 "Auto-Open Keyboard" = "விசைப்பலகையைத் தானாகத் திற";
 "Whisper Dictation" = "Whisper டிக்டேஷன்";
@@ -373,7 +374,7 @@
 "Tab Cards" = "கார்டுகள்";
 "Grid" = "கட்டம்";
 
-"On-Page Popups and Widgets" = "பக்கத்திற்குள் தோன்றும் பாப்-அப்களும் விட்ஜெட்களும்";
+"Hide Overlays and Widgets" = "மேலடுக்குகளையும் விட்ஜெட்களையும் மறை";
 "App Banners" = "ஆப்ஸ் பேனர்கள்";
 "Ask AI First" = "முதலில் AIயிடம் கேள்";
 "Cache" = "தற்காலிகச் சேமிப்பு";

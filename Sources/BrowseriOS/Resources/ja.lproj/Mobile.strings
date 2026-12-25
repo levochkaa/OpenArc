@@ -228,6 +228,7 @@
 "Ads allowed" = "広告を許可中";
 "Cookie banners allowed" = "Cookie バナーを許可中";
 "Trackers allowed" = "トラッカーを許可中";
+"Overlays and widgets allowed" = "オーバーレイとウィジェットを許可中";
 "Block" = "ブロック";
 "Auto-Open Keyboard" = "キーボードを自動的に開く";
 "Whisper Dictation" = "Whisper 音声入力";
@@ -373,7 +374,7 @@
 "Tab Cards" = "カード";
 "Grid" = "グリッド";
 
-"On-Page Popups and Widgets" = "ページ内のポップアップとウィジェット";
+"Hide Overlays and Widgets" = "オーバーレイとウィジェットを非表示にする";
 "App Banners" = "アプリバナー";
 "Ask AI First" = "AI を優先して質問";
 "Cache" = "キャッシュ";

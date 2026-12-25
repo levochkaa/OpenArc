@@ -228,6 +228,7 @@
 "Ads allowed" = "Reclame permise";
 "Cookie banners allowed" = "Bannere pentru cookie-uri permise";
 "Trackers allowed" = "Instrumente de urmărire permise";
+"Overlays and widgets allowed" = "Suprapuneri și widgeturi permise";
 "Block" = "Blochează";
 "Auto-Open Keyboard" = "Deschide automat tastatura";
 "Whisper Dictation" = "Dictare cu Whisper";
@@ -373,7 +374,7 @@
 "Tab Cards" = "Carduri";
 "Grid" = "Grilă";
 
-"On-Page Popups and Widgets" = "Ferestre și widgeturi din pagini";
+"Hide Overlays and Widgets" = "Ascunde suprapunerile și widgeturile";
 "App Banners" = "Bannere pentru aplicații";
 "Ask AI First" = "Întreabă mai întâi AI";
 "Cache" = "Memorie cache";

@@ -228,6 +228,7 @@
 "Ads allowed" = "Ads allowed";
 "Cookie banners allowed" = "Cookie banners allowed";
 "Trackers allowed" = "Trackers allowed";
+"Overlays and widgets allowed" = "Overlays and widgets allowed";
 "Block" = "Block";
 "Auto-Open Keyboard" = "Auto-Open Keyboard";
 "Whisper Dictation" = "Whisper Dictation";
@@ -373,7 +374,7 @@
 "Tab Cards" = "Cards";
 "Grid" = "Grid";
 
-"On-Page Popups and Widgets" = "On-Page Popups and Widgets";
+"Hide Overlays and Widgets" = "Hide Overlays and Widgets";
 "App Banners" = "App Banners";
 "Ask AI First" = "Ask AI First";
 "Cache" = "Cache";

@@ -228,6 +228,7 @@
 "Ads allowed" = "광고 허용됨";
 "Cookie banners allowed" = "쿠키 배너 허용됨";
 "Trackers allowed" = "추적기 허용됨";
+"Overlays and widgets allowed" = "오버레이 및 위젯 허용됨";
 "Block" = "차단";
 "Auto-Open Keyboard" = "키보드 자동으로 열기";
 "Whisper Dictation" = "Whisper 받아쓰기";
@@ -373,7 +374,7 @@
 "Tab Cards" = "카드";
 "Grid" = "격자";
 
-"On-Page Popups and Widgets" = "페이지 내 팝업 및 위젯";
+"Hide Overlays and Widgets" = "오버레이 및 위젯 숨기기";
 "App Banners" = "앱 배너";
 "Ask AI First" = "먼저 AI에 묻기";
 "Cache" = "캐시";

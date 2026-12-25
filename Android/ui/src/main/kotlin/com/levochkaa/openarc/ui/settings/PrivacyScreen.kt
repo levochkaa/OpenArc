@@ -13,13 +13,17 @@ import com.levochkaa.openarc.ui.kit.ListRow
 import com.levochkaa.openarc.ui.kit.SwipeAction
 
 /** The order the blocker's switches are listed in. */
-internal val blockingKinds = listOf(Kind.ADS, Kind.COOKIE_BANNERS, Kind.TRACKERS)
+internal val mainKinds = listOf(Kind.ADS, Kind.COOKIE_BANNERS, Kind.TRACKERS)
+
+/** What a site can let through. */
+internal val siteKinds = mainKinds + Kind.ANNOYANCES
 
 internal fun Context.blockTitle(kind: Kind): String = getString(
     when (kind) {
         Kind.ADS -> R.string.oa_block_ads
         Kind.COOKIE_BANNERS -> R.string.oa_block_cookie_banners
         Kind.TRACKERS -> R.string.oa_block_trackers
+        Kind.ANNOYANCES -> R.string.oa_hide_overlays_and_widgets
     },
 )
 
@@ -34,7 +38,7 @@ class PrivacyScreen(context: Context, private val shell: Shell) : SettingsList(c
     override fun ListBuilder.build() {
         val state = privacy.state.value
         section("block", context.getString(R.string.oa_block), updateNote(state)) {
-            for (kind in blockingKinds) {
+            for (kind in mainKinds) {
                 add(ListRow.Switch(kind.name, context.blockTitle(kind), kind in state.blocked) { privacy.setBlocks(kind, it) })
             }
             add(extraSwitch(context, shell, ExtraList.ANNOYANCES, state))
@@ -85,12 +89,13 @@ class PrivacyScreen(context: Context, private val shell: Shell) : SettingsList(c
 
     private fun allowed(kinds: Set<Kind>): String =
         if (kinds.size == Kind.entries.size) context.getString(R.string.oa_nothing_blocked)
-        else blockingKinds.filter { it in kinds }.joinToString(", ") {
+        else siteKinds.filter { it in kinds }.joinToString(", ") {
             context.getString(
                 when (it) {
                     Kind.ADS -> R.string.oa_ads_allowed
                     Kind.COOKIE_BANNERS -> R.string.oa_cookie_banners_allowed
                     Kind.TRACKERS -> R.string.oa_trackers_allowed
+                    Kind.ANNOYANCES -> R.string.oa_overlays_and_widgets_allowed
                 },
             )
         }
@@ -120,7 +125,7 @@ private fun extraSwitch(context: Context, shell: Shell, list: ExtraList, state: 
     ListRow.Switch(
         "extra.${list.key}",
         when (list) {
-            ExtraList.ANNOYANCES -> context.getString(R.string.oa_on_page_popups_and_widgets)
+            ExtraList.ANNOYANCES -> context.getString(R.string.oa_hide_overlays_and_widgets)
             ExtraList.MOBILE_ADS -> context.getString(R.string.oa_mobile_ads)
             ExtraList.TRACKING -> context.getString(R.string.oa_extra_tracking_protection)
             ExtraList.APP_BANNERS -> context.getString(R.string.oa_app_banners)

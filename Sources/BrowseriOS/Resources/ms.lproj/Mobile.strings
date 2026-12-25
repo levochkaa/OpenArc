@@ -228,6 +228,7 @@
 "Ads allowed" = "Iklan dibenarkan";
 "Cookie banners allowed" = "Sepanduk kuki dibenarkan";
 "Trackers allowed" = "Penjejak dibenarkan";
+"Overlays and widgets allowed" = "Tindanan dan widget dibenarkan";
 "Block" = "Sekat";
 "Auto-Open Keyboard" = "Buka Papan Kekunci Secara Automatik";
 "Whisper Dictation" = "Imlak Whisper";
@@ -373,7 +374,7 @@
 "Tab Cards" = "Kad";
 "Grid" = "Grid";
 
-"On-Page Popups and Widgets" = "Pop Timbul dan Widget dalam Halaman";
+"Hide Overlays and Widgets" = "Sembunyikan Tindanan dan Widget";
 "App Banners" = "Sepanduk Apl";
 "Ask AI First" = "Tanya AI Dahulu";
 "Cache" = "Cache";

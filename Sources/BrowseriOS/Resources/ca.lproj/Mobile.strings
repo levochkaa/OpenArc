@@ -228,6 +228,7 @@
 "Ads allowed" = "Anuncis permesos";
 "Cookie banners allowed" = "Bàners de galetes permesos";
 "Trackers allowed" = "Rastrejadors permesos";
+"Overlays and widgets allowed" = "Capes i ginys permesos";
 "Block" = "Bloqueja";
 "Auto-Open Keyboard" = "Obre el teclat automàticament";
 "Whisper Dictation" = "Dictat amb Whisper";
@@ -373,7 +374,7 @@
 "Tab Cards" = "Targetes";
 "Grid" = "Quadrícula";
 
-"On-Page Popups and Widgets" = "Finestres i ginys dins de les pàgines";
+"Hide Overlays and Widgets" = "Amaga les capes i els ginys de les pàgines";
 "App Banners" = "Bàners d'aplicacions";
 "Ask AI First" = "Pregunta primer a la IA";
 "Cache" = "Memòria cau";

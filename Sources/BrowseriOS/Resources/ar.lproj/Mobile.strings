@@ -228,6 +228,7 @@
 "Ads allowed" = "الإعلانات مسموح بها";
 "Cookie banners allowed" = "لافتات ملفات تعريف الارتباط مسموح بها";
 "Trackers allowed" = "أدوات التتبع مسموح بها";
+"Overlays and widgets allowed" = "العناصر المتراكبة والأدوات مسموح بها";
 "Block" = "حظر";
 "Auto-Open Keyboard" = "فتح لوحة المفاتيح تلقائيًا";
 "Whisper Dictation" = "الإملاء باستخدام Whisper";
@@ -373,7 +374,7 @@
 "Tab Cards" = "البطاقات";
 "Grid" = "شبكة";
 
-"On-Page Popups and Widgets" = "النوافذ والأدوات المنبثقة داخل الصفحات";
+"Hide Overlays and Widgets" = "إخفاء العناصر المتراكبة والأدوات";
 "App Banners" = "لافتات التطبيقات";
 "Ask AI First" = "سؤال الذكاء الاصطناعي أولًا";
 "Cache" = "ذاكرة التخزين المؤقت";

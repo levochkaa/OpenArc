@@ -228,6 +228,7 @@
 "Ads allowed" = "Đã cho phép quảng cáo";
 "Cookie banners allowed" = "Đã cho phép biểu ngữ cookie";
 "Trackers allowed" = "Đã cho phép trình theo dõi";
+"Overlays and widgets allowed" = "Đã cho phép lớp phủ và tiện ích";
 "Block" = "Chặn";
 "Auto-Open Keyboard" = "Tự động mở bàn phím";
 "Whisper Dictation" = "Đọc chính tả bằng Whisper";
@@ -373,7 +374,7 @@
 "Tab Cards" = "Thẻ";
 "Grid" = "Lưới";
 
-"On-Page Popups and Widgets" = "Khung bật lên và tiện ích trong trang";
+"Hide Overlays and Widgets" = "Ẩn lớp phủ và tiện ích trên trang";
 "App Banners" = "Biểu ngữ ứng dụng";
 "Ask AI First" = "Hỏi AI trước";
 "Cache" = "Bộ nhớ đệm";

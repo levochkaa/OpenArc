@@ -35,6 +35,9 @@ import UIKit
         defaults.set(Date(timeIntervalSinceNow: -90000), forKey: "openarc.mobile.2.annoyances")
         NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
         try await until { requests.count == 3 && !privacy.loading(.annoyances) }
+        defaults.set("rules of an earlier version", forKey: "openarc.mobile.2.annoyances.fixes")
+        privacy.start(defaults)
+        try await until { requests.count == 4 && !privacy.loading(.annoyances) }
 
         privacy.set(.annoyances, on: false, defaults: defaults)
         #expect(!privacy.isApplied(.annoyances))
@@ -66,6 +69,39 @@ import UIKit
         toggle.isOn = false
         toggle.sendActions(for: .valueChanged)
         #expect(!BrowserMobileFilter.annoyances.enabled(defaults))
+    }
+
+    @Test func aSiteLetsPopupsAndWidgetsThroughByItself() throws {
+        let page = "https://www.shop.example/a"
+        var settings = BrowserContentBlockingSettings()
+        settings.setAnnoyancesAllowed(true, urlString: page)
+        #expect(!settings.blocksAnnoyances(urlString: page))
+        #expect(settings.blocksAnnoyances(urlString: "https://other.example/"))
+        #expect(settings.enabledKinds(forURLString: page) == BrowserFilterListKind.allCases)
+        settings = try JSONDecoder().decode(
+            BrowserContentBlockingSettings.self, from: JSONEncoder().encode(settings),
+        )
+        #expect(settings.allowedSitesByKind == ["annoyances": ["shop.example"]])
+
+        let suite = "SiteAnnoyances." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        BrowserMobileContentBlocking.update(defaults, applies: false) {
+            $0.setAnnoyancesAllowed(true, urlString: page)
+            $0.setAllowed(true, kind: .cookieBanners, urlString: page)
+            $0.setAllowed(true, urlString: "https://free.example/")
+        }
+        let screen = BrowserMobilePrivacySettings(style: .insetGrouped)
+        screen.defaults = defaults
+        screen.loadViewIfNeeded()
+        screen.viewWillAppear(false)
+        let details = (0..<screen.tableView(screen.tableView, numberOfRowsInSection: 3)).map {
+            screen.tableView(screen.tableView, cellForRowAt: IndexPath(row: $0, section: 3)).detailTextLabel?.text
+        }
+        #expect(details == [
+            String(mobile: "Nothing blocked"),
+            String(mobile: "Cookie banners allowed") + ", " + String(mobile: "Overlays and widgets allowed"),
+        ])
     }
 
     // MARK: Private

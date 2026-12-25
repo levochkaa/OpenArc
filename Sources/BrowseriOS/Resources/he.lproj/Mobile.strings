@@ -228,6 +228,7 @@
 "Ads allowed" = "מודעות מותרות";
 "Cookie banners allowed" = "באנרים של קובצי Cookie מותרים";
 "Trackers allowed" = "עוקבים מותרים";
+"Overlays and widgets allowed" = "שכבות־על ווידג'טים מותרים";
 "Block" = "חסום";
 "Auto-Open Keyboard" = "פתיחה אוטומטית של המקלדת";
 "Whisper Dictation" = "הכתבה עם Whisper";
@@ -373,7 +374,7 @@
 "Tab Cards" = "כרטיסים";
 "Grid" = "רשת";
 
-"On-Page Popups and Widgets" = "חלוניות ווידג'טים בתוך דפים";
+"Hide Overlays and Widgets" = "הסתר שכבות־על ווידג'טים";
 "App Banners" = "באנרים של אפליקציות";
 "Ask AI First" = "שאל קודם את ה-AI";
 "Cache" = "מטמון";

@@ -228,6 +228,7 @@
 "Ads allowed" = "Annonser tillåts";
 "Cookie banners allowed" = "Cookiebanners tillåts";
 "Trackers allowed" = "Spårare tillåts";
+"Overlays and widgets allowed" = "Överlägg och widgetar tillåts";
 "Block" = "Blockera";
 "Auto-Open Keyboard" = "Öppna tangentbordet automatiskt";
 "Whisper Dictation" = "Whisper-diktering";
@@ -373,7 +374,7 @@
 "Tab Cards" = "Kort";
 "Grid" = "Rutnät";
 
-"On-Page Popups and Widgets" = "Rutor och widgetar på sidor";
+"Hide Overlays and Widgets" = "Dölj överlägg och widgetar";
 "App Banners" = "Appbanners";
 "Ask AI First" = "Fråga AI först";
 "Cache" = "Cache";

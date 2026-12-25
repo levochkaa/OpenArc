@@ -228,6 +228,7 @@
 "Ads allowed" = "Hirdetések engedélyezve";
 "Cookie banners allowed" = "Cookie-bannerek engedélyezve";
 "Trackers allowed" = "Nyomkövetők engedélyezve";
+"Overlays and widgets allowed" = "Rátétek és widgetek engedélyezve";
 "Block" = "Letiltás";
 "Auto-Open Keyboard" = "Billentyűzet automatikus megnyitása";
 "Whisper Dictation" = "Whisper-diktálás";
@@ -373,7 +374,7 @@
 "Tab Cards" = "Kártyák";
 "Grid" = "Rács";
 
-"On-Page Popups and Widgets" = "Oldalakon megjelenő ablakok és widgetek";
+"Hide Overlays and Widgets" = "Rátétek és widgetek elrejtése";
 "App Banners" = "Alkalmazásbannerek";
 "Ask AI First" = "Először az AI megkérdezése";
 "Cache" = "Gyorsítótár";

@@ -228,6 +228,7 @@
 "Ads allowed" = "Reklamy povoleny";
 "Cookie banners allowed" = "Cookie lišty povoleny";
 "Trackers allowed" = "Sledovače povoleny";
+"Overlays and widgets allowed" = "Překryvná okna a widgety povoleny";
 "Block" = "Blokovat";
 "Auto-Open Keyboard" = "Automaticky otevírat klávesnici";
 "Whisper Dictation" = "Diktování přes Whisper";
@@ -373,7 +374,7 @@
 "Tab Cards" = "Kartičky";
 "Grid" = "Mřížka";
 
-"On-Page Popups and Widgets" = "Okna a widgety na stránkách";
+"Hide Overlays and Widgets" = "Skrývat překryvná okna a widgety";
 "App Banners" = "Bannery aplikací";
 "Ask AI First" = "Nejprve se zeptat AI";
 "Cache" = "Mezipaměť";

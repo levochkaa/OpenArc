@@ -14,7 +14,7 @@ use crate::web::components::UrlComponents;
 
 use super::CoreFilterEngine;
 use super::engine::{Request, is_or_is_subdomain, url_host};
-use super::extra::{ExtraFilterList, FilterList};
+use super::extra::{ANNOYANCES_FIXES, ExtraFilterList, FilterList};
 
 /// The filter lists behind the built-in blocker, one per setting, in settings order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, uniffi::Enum)]
@@ -81,8 +81,8 @@ impl CoreContentBlockingSettings {
         }
     }
 
-    fn sites(&self, kind: CoreFilterListKind) -> Option<&Vec<String>> {
-        self.allowed_sites_by_kind.iter().find(|entry| same(&entry.kind, kind.raw_value())).map(|entry| &entry.sites)
+    fn sites(&self, name: &str) -> Option<&Vec<String>> {
+        self.allowed_sites_by_kind.iter().find(|entry| same(&entry.kind, name)).map(|entry| &entry.sites)
     }
 
     /// Sets a list's sites; none removes its entry.
@@ -107,7 +107,12 @@ impl CoreContentBlockingSettings {
 
     /// Whether one list stays out of the page's site by itself.
     pub fn is_kind_allowed(&self, kind: CoreFilterListKind, url: &str) -> bool {
-        let Some(sites) = self.sites(kind).filter(|sites| !sites.is_empty()) else {
+        self.is_name_allowed(kind.raw_value(), url)
+    }
+
+    /// The same for the name exceptions are kept under.
+    fn is_name_allowed(&self, name: &str, url: &str) -> bool {
+        let Some(sites) = self.sites(name).filter(|sites| !sites.is_empty()) else {
             return false;
         };
         let Some(host) = url_host(url).map(|host| lowercased(&host)) else {
@@ -131,10 +136,23 @@ impl CoreContentBlockingSettings {
 
     /// Lets one list block on the page's site again, or keeps it out there.
     pub fn set_kind_allowed(&mut self, allowed: bool, kind: CoreFilterListKind, url: &str) {
+        self.set_name_allowed(allowed, kind.raw_value(), url);
+    }
+
+    /// Whether the annoyances list, while it is on, blocks on the page's site.
+    pub fn blocks_annoyances(&self, url: &str) -> bool {
+        !self.is_allowed(url) && !self.is_name_allowed(ExtraFilterList::Annoyances.name(), url)
+    }
+
+    pub fn set_annoyances_allowed(&mut self, allowed: bool, url: &str) {
+        self.set_name_allowed(allowed, ExtraFilterList::Annoyances.name(), url);
+    }
+
+    fn set_name_allowed(&mut self, allowed: bool, name: &str, url: &str) {
         let Some(site) = site_key(url) else {
             return;
         };
-        let mut sites = self.sites(kind).cloned().unwrap_or_default();
+        let mut sites = self.sites(name).cloned().unwrap_or_default();
         if allowed {
             if sites.iter().any(|other| is_or_is_subdomain(&site, other)) {
                 return;
@@ -146,12 +164,13 @@ impl CoreContentBlockingSettings {
             // An allowance for every list turns into allowances for the others.
             if self.allowed_site(&site).is_some() {
                 self.set_allowed(false, url);
-                for other in CoreFilterListKind::ALL.into_iter().filter(|other| *other != kind) {
-                    self.set_kind_allowed(true, other, url);
+                let kinds = CoreFilterListKind::ALL.map(CoreFilterListKind::raw_value).into_iter();
+                for other in kinds.chain([ExtraFilterList::Annoyances.name()]).filter(|other| *other != name) {
+                    self.set_name_allowed(true, other, url);
                 }
             }
         }
-        self.set_sites(kind.raw_value(), sites);
+        self.set_sites(name, sites);
     }
 
     /// Allows ads on the page's site, or blocks them again there, also when an allowance for a parent domain
@@ -366,7 +385,7 @@ impl State {
     }
 
     /// The kinds that apply to a page and the lists added to them. An added list blocks also with its kind turned
-    /// off, but stays out where the kind is allowed.
+    /// off, but stays out where the exceptions it follows let it through.
     fn lists_for(&self, document_url: &str, profile: Option<&str>) -> Vec<FilterList> {
         let mut lists: Vec<_> = self.kinds_for(document_url, profile).into_iter().map(FilterList::Kind).collect();
         if !self.extras.is_empty() && !self.settings.is_allowed(document_url) {
@@ -376,7 +395,7 @@ impl State {
                     .iter()
                     .filter(|list| {
                         !(ads_off && list.kind() == CoreFilterListKind::Ads)
-                            && !self.settings.is_kind_allowed(list.kind(), document_url)
+                            && !self.settings.is_name_allowed(list.exceptions_name(), document_url)
                     })
                     .map(|list| FilterList::Extra(*list)),
             );
@@ -505,6 +524,14 @@ impl CoreContentBlocker {
 
     pub fn install(&self, kind: CoreFilterListKind, engine: Option<Arc<CoreFilterEngine>>) {
         self.install_list(FilterList::Kind(kind), engine);
+    }
+
+    /// Blocks with the annoyances list of this text, or no longer with it.
+    pub fn install_annoyances(&self, text: Option<String>) {
+        let list = ExtraFilterList::Annoyances;
+        let engine = text.map(|text| CoreFilterEngine::from_text(text + ANNOYANCES_FIXES));
+        self.set_extra_lists(engine.iter().map(|_| list).collect());
+        self.install_list(FilterList::Extra(list), engine);
     }
 
     /// Hosts where the Ads list is off. Other filter lists keep their own settings.
@@ -741,6 +768,38 @@ mod extra_list_tests {
         assert!(!blocks("scam.test", "news.example") && blocks("track.test", "news.example"));
         blocker.set_extra_lists(vec![Scams, Tracking]);
         assert!(!blocks("scam.test", "news.example"), "its engine went with it");
+    }
+
+    #[test]
+    fn the_annoyances_list_has_exceptions_of_its_own() {
+        let blocker = CoreContentBlocker::new();
+        blocker.install(CoreFilterListKind::Ads, Some(CoreFilterEngine::from_text("##.advert".into())));
+        blocker.install_annoyances(Some("##.newsletter".into()));
+        let mut settings = CoreContentBlockingSettings::default();
+        let shop = "https://www.shop.example/a";
+        let hides = |settings: &CoreContentBlockingSettings, url: &str| {
+            blocker.update(settings.clone());
+            let css = blocker.hiding_style_sheet(url.into(), url.into(), true);
+            assert_eq!(css.contains(".newsletter"), css.contains(".ui-backdrop"), "the fixes come with the list");
+            (css.contains(".advert"), css.contains(".newsletter"))
+        };
+        assert_eq!(hides(&settings, shop), (true, true));
+        settings.set_annoyances_allowed(true, shop);
+        assert!(!settings.blocks_annoyances("https://m.shop.example/"));
+        assert!(settings.blocks_annoyances("https://other.example/"));
+        assert_eq!(hides(&settings, shop), (true, false));
+        settings.set_annoyances_allowed(false, shop);
+        settings.set_kind_allowed(true, CoreFilterListKind::Ads, shop);
+        assert_eq!(hides(&settings, shop), (false, true));
+        // A site allowed everything keeps the rest allowed once one list blocks there again.
+        settings.set_allowed(true, shop);
+        assert_eq!(hides(&settings, shop), (false, false));
+        settings.set_kind_allowed(false, CoreFilterListKind::Ads, shop);
+        assert_eq!(hides(&settings, shop), (true, false));
+        settings.remove_allowed_site("shop.example");
+        assert_eq!(hides(&settings, shop), (true, true));
+        blocker.install_annoyances(None);
+        assert_eq!(hides(&settings, shop), (true, false));
     }
 }
 

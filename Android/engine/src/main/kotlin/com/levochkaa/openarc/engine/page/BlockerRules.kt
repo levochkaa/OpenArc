@@ -71,7 +71,12 @@ class BlockerRules(val blocker: CoreContentBlocker) {
                     ""
                 }
             }
-            blocker.install(kind.core, if (lists.isEmpty()) null else CoreFilterEngine.fromText(text))
+            val core = kind.core
+            when {
+                core == null -> blocker.installAnnoyances(text.takeIf { lists.isNotEmpty() })
+                lists.isEmpty() -> blocker.install(core, null)
+                else -> blocker.install(core, CoreFilterEngine.fromText(text))
+            }
         }
         isOn = rules.lists.isNotEmpty()
     }
@@ -109,11 +114,13 @@ class BlockerRules(val blocker: CoreContentBlocker) {
     fun hidingScript(url: String, pageUrl: String, isMainFrame: Boolean): String? =
         if (isOn && isReady) blocker.hidingScript(url, pageUrl, isMainFrame) else null
 
+    /** Null for the list the core takes by itself. */
     private val Kind.core
         get() = when (this) {
             Kind.ADS -> CoreFilterListKind.ADS
             Kind.TRACKERS -> CoreFilterListKind.TRACKERS
             Kind.COOKIE_BANNERS -> CoreFilterListKind.COOKIE_BANNERS
+            Kind.ANNOYANCES -> null
         }
 
     private val Kind.settingsName
@@ -121,6 +128,7 @@ class BlockerRules(val blocker: CoreContentBlocker) {
             Kind.ADS -> "ads"
             Kind.TRACKERS -> "trackers"
             Kind.COOKIE_BANNERS -> "cookieBanners"
+            Kind.ANNOYANCES -> "annoyances"
         }
 
     private companion object {

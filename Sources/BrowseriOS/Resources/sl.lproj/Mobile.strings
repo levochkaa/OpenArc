@@ -228,6 +228,7 @@
 "Ads allowed" = "Oglasi dovoljeni";
 "Cookie banners allowed" = "Pasice o piškotkih dovoljene";
 "Trackers allowed" = "Sledilniki dovoljeni";
+"Overlays and widgets allowed" = "Prekrivna okna in pripomočki dovoljeni";
 "Block" = "Blokiraj";
 "Auto-Open Keyboard" = "Samodejno odpri tipkovnico";
 "Whisper Dictation" = "Narekovanje z Whisperjem";
@@ -373,7 +374,7 @@
 "Tab Cards" = "Kartice";
 "Grid" = "Mreža";
 
-"On-Page Popups and Widgets" = "Okna in pripomočki na straneh";
+"Hide Overlays and Widgets" = "Skrij prekrivna okna in pripomočke";
 "App Banners" = "Pasice aplikacij";
 "Ask AI First" = "Najprej vprašaj AI";
 "Cache" = "Predpomnilnik";

@@ -1713,6 +1713,11 @@ public protocol CoreContentBlockerProtocol: AnyObject, Sendable {
     func install(kind: CoreFilterListKind, engine: CoreFilterEngine?) 
     
     /**
+     * Blocks with the annoyances list of this text, or no longer with it.
+     */
+    func installAnnoyances(text: String?) 
+    
+    /**
      * Hosts where the Ads list is off. Other filter lists keep their own settings.
      */
     func setExemptHosts(hosts: [String]) 
@@ -1856,6 +1861,18 @@ open func install(kind: CoreFilterListKind, engine: CoreFilterEngine?)  {try! ru
             self.uniffiCloneHandle(),
         FfiConverterTypeCoreFilterListKind_lower(kind),
         FfiConverterOptionTypeCoreFilterEngine.lower(engine),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Blocks with the annoyances list of this text, or no longer with it.
+     */
+open func installAnnoyances(text: String?)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corecontentblocker_install_annoyances(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(text),uniffiCallStatus
     )
 }
 }
@@ -49051,6 +49068,28 @@ public func coreContentBlockingAllowedSite(settings: CoreContentBlockingSettings
     )
 })
 }
+/**
+ * The rules OpenArc adds after the annoyances list's.
+ */
+public func coreContentBlockingAnnoyancesFixes() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_content_blocking_annoyances_fixes(uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether the list against popups and widgets on pages, while it is on, blocks on the page's site.
+ */
+public func coreContentBlockingBlocksAnnoyances(settings: CoreContentBlockingSettings, url: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_content_blocking_blocks_annoyances(
+        FfiConverterTypeCoreContentBlockingSettings_lower(settings),
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
 public func coreContentBlockingIsAllowed(settings: CoreContentBlockingSettings, url: String) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
         uniffiCallStatus in
@@ -49104,6 +49143,16 @@ public func coreContentBlockingSetAllowed(settings: CoreContentBlockingSettings,
     return try!  FfiConverterTypeCoreContentBlockingSettings_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_content_blocking_set_allowed(
+        FfiConverterTypeCoreContentBlockingSettings_lower(settings),
+        FfiConverterBool.lower(allowed),
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+public func coreContentBlockingSetAnnoyancesAllowed(settings: CoreContentBlockingSettings, allowed: Bool, url: String) -> CoreContentBlockingSettings  {
+    return try!  FfiConverterTypeCoreContentBlockingSettings_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_content_blocking_set_annoyances_allowed(
         FfiConverterTypeCoreContentBlockingSettings_lower(settings),
         FfiConverterBool.lower(allowed),
         FfiConverterString.lower(url),uniffiCallStatus
@@ -56398,6 +56447,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_content_blocking_allowed_site() != 18559) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_content_blocking_annoyances_fixes() != 46466) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_content_blocking_blocks_annoyances() != 61337) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_content_blocking_is_allowed() != 10934) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -56414,6 +56469,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_content_blocking_set_allowed() != 22388) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_content_blocking_set_annoyances_allowed() != 13985) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_content_blocking_set_kind_allowed() != 2297) {
@@ -58370,6 +58428,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_corecontentblocker_install() != 4169) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corecontentblocker_install_annoyances() != 8336) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_corecontentblocker_set_exempt_hosts() != 49170) {

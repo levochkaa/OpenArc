@@ -228,6 +228,7 @@
 "Ads allowed" = "Advertenties toegestaan";
 "Cookie banners allowed" = "Cookiebanners toegestaan";
 "Trackers allowed" = "Trackers toegestaan";
+"Overlays and widgets allowed" = "Overlays en widgets toegestaan";
 "Block" = "Blokkeren";
 "Auto-Open Keyboard" = "Toetsenbord automatisch openen";
 "Whisper Dictation" = "Dicteren met Whisper";
@@ -373,7 +374,7 @@
 "Tab Cards" = "Kaarten";
 "Grid" = "Raster";
 
-"On-Page Popups and Widgets" = "Vensters en widgets op pagina's";
+"Hide Overlays and Widgets" = "Overlays en widgets verbergen";
 "App Banners" = "App-banners";
 "Ask AI First" = "Eerst AI vragen";
 "Cache" = "Cache";

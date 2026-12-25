@@ -228,6 +228,7 @@
 "Ads allowed" = "Рекламу дозволено";
 "Cookie banners allowed" = "Банери про файли cookie дозволено";
 "Trackers allowed" = "Трекери дозволено";
+"Overlays and widgets allowed" = "Вікна та віджети на сторінках дозволено";
 "Block" = "Блокувати";
 "Auto-Open Keyboard" = "Автоматично відкривати клавіатуру";
 "Whisper Dictation" = "Диктування Whisper";
@@ -373,7 +374,7 @@
 "Tab Cards" = "Картки";
 "Grid" = "Сітка";
 
-"On-Page Popups and Widgets" = "Вікна та віджети на сторінках";
+"Hide Overlays and Widgets" = "Приховувати вікна та віджети на сторінках";
 "App Banners" = "Банери програм";
 "Ask AI First" = "Спочатку запитати ШІ";
 "Cache" = "Кеш";

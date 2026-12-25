@@ -228,6 +228,7 @@
 "Ads allowed" = "जाहिरातींना परवानगी आहे";
 "Cookie banners allowed" = "कुकी बॅनरला परवानगी आहे";
 "Trackers allowed" = "ट्रॅकर्सना परवानगी आहे";
+"Overlays and widgets allowed" = "ओव्हरले आणि विजेटना परवानगी आहे";
 "Block" = "ब्लॉक करा";
 "Auto-Open Keyboard" = "कीबोर्ड आपोआप उघडा";
 "Whisper Dictation" = "Whisper डिक्टेशन";
@@ -373,7 +374,7 @@
 "Tab Cards" = "कार्ड";
 "Grid" = "ग्रिड";
 
-"On-Page Popups and Widgets" = "पेजमधील पॉप-अप आणि विजेट";
+"Hide Overlays and Widgets" = "ओव्हरले आणि विजेट लपवा";
 "App Banners" = "ॲप बॅनर";
 "Ask AI First" = "प्रथम AI ला विचारा";
 "Cache" = "कॅशे";

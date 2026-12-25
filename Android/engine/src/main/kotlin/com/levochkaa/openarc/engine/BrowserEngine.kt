@@ -88,7 +88,12 @@ data class ContentBlockingRules(
     /** Hosts that let one kind of list through. */
     val allowedSitesByKind: Map<Kind, Set<String>>,
 ) {
-    enum class Kind { ADS, TRACKERS, COOKIE_BANNERS }
+    enum class Kind {
+        ADS, TRACKERS, COOKIE_BANNERS,
+
+        /** Popups and widgets on pages. */
+        ANNOYANCES,
+    }
 
     /** [path] is a file of filter lines; [version] changes with its contents. */
     data class FilterList(val id: String, val kind: Kind, val path: String, val version: String)

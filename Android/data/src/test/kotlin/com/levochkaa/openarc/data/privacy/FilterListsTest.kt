@@ -45,9 +45,10 @@ class FilterListsTest {
     }
 
     @Test
-    fun `extra lists follow the ads switch of a site, and tracking the trackers`() {
+    fun `extra lists follow the ads switch of a site, tracking the trackers, and popups their own`() {
         assertEquals(listOf(ExtraList.TRACKING), ExtraList.entries.filter { it.kind == Kind.TRACKERS })
-        assertTrue((ExtraList.entries - ExtraList.TRACKING).all { it.kind == Kind.ADS })
+        assertEquals(listOf(ExtraList.ANNOYANCES), ExtraList.entries.filter { it.kind == Kind.ANNOYANCES })
+        assertTrue((ExtraList.entries - ExtraList.TRACKING - ExtraList.ANNOYANCES).all { it.kind == Kind.ADS })
     }
 
     @Test

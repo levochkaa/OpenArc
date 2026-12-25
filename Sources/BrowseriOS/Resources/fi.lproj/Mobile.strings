@@ -228,6 +228,7 @@
 "Ads allowed" = "Mainokset sallittu";
 "Cookie banners allowed" = "Evästebannerit sallittu";
 "Trackers allowed" = "Seuraimet sallittu";
+"Overlays and widgets allowed" = "Peittokuvat ja widgetit sallittu";
 "Block" = "Estä";
 "Auto-Open Keyboard" = "Avaa näppäimistö automaattisesti";
 "Whisper Dictation" = "Whisper-sanelu";
@@ -373,7 +374,7 @@
 "Tab Cards" = "Kortit";
 "Grid" = "Ruudukko";
 
-"On-Page Popups and Widgets" = "Sivuilla näkyvät ikkunat ja widgetit";
+"Hide Overlays and Widgets" = "Piilota peittokuvat ja widgetit";
 "App Banners" = "Sovellusbannerit";
 "Ask AI First" = "Kysy ensin tekoälyltä";
 "Cache" = "Välimuisti";

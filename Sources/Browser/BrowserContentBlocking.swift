@@ -168,6 +168,15 @@ struct BrowserContentBlockingSettings: Codable, Equatable {
         apply(coreContentBlockingSetKindAllowed(settings: core, allowed: allowed, kind: kind.core, url: urlString))
     }
 
+    /// Whether the list against popups and widgets on pages, while it is on, blocks on the page's site.
+    func blocksAnnoyances(urlString: String) -> Bool {
+        coreContentBlockingBlocksAnnoyances(settings: core, url: urlString)
+    }
+
+    mutating func setAnnoyancesAllowed(_ allowed: Bool, urlString: String) {
+        apply(coreContentBlockingSetAnnoyancesAllowed(settings: core, allowed: allowed, url: urlString))
+    }
+
     /// The allowed site that covers the host, if any.
     func allowedSite(coveringHost host: String) -> String? {
         coreContentBlockingAllowedSite(settings: core, host: host)

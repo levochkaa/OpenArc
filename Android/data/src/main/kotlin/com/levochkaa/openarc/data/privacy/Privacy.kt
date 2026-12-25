@@ -23,14 +23,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import uniffi.openarc_core.CoreContentBlockingSettings
+import uniffi.openarc_core.coreContentBlockingBlocksAnnoyances
 import uniffi.openarc_core.coreContentBlockingKinds
 import uniffi.openarc_core.coreContentBlockingRemoveAllowedSite
+import uniffi.openarc_core.coreContentBlockingSetAnnoyancesAllowed
 import uniffi.openarc_core.coreContentBlockingSetKindAllowed
 import uniffi.openarc_core.coreContentBlockingSettingsRead
 import uniffi.openarc_core.coreContentBlockingSettingsWrite
 
 data class PrivacyState(
-    /** The switches for all sites. */
+    /** The main lists' switches for all sites. */
     val blocked: Set<Kind>,
     /** Sites by host without `www.`, each with its subdomains, and what they let through. */
     val exceptions: Map<String, Set<Kind>>,
@@ -43,6 +45,9 @@ data class PrivacyState(
     val updatedAt: Long? = null,
 ) {
     val isUpdating: Boolean get() = isChecking || loading.isNotEmpty()
+
+    /** Whether [kind] is blocked on sites without an exception. */
+    fun blocks(kind: Kind): Boolean = if (kind == Kind.ANNOYANCES) ExtraList.ANNOYANCES in extras else kind in blocked
 
     val canUpdate: Boolean get() = !isUpdating && (blocked.isNotEmpty() || extras.isNotEmpty())
 }
@@ -113,18 +118,26 @@ class Privacy internal constructor(
         }
     }
 
-    fun setBlocks(kind: Kind, isOn: Boolean) = change(
-        when (kind) {
-            Kind.ADS -> core.copy(blocksAds = isOn)
-            Kind.TRACKERS -> core.copy(blocksTrackers = isOn)
-            Kind.COOKIE_BANNERS -> core.copy(blocksCookieBanners = isOn)
-        },
-    )
+    fun setBlocks(kind: Kind, isOn: Boolean) = when (kind) {
+        Kind.ADS -> change(core.copy(blocksAds = isOn))
+        Kind.TRACKERS -> change(core.copy(blocksTrackers = isOn))
+        Kind.COOKIE_BANNERS -> change(core.copy(blocksCookieBanners = isOn))
+        Kind.ANNOYANCES -> setExtra(ExtraList.ANNOYANCES, isOn)
+    }
 
     /** Whether [kind] is blocked on this page: on for all sites and not let through on its own. */
-    fun blocks(kind: Kind, url: String): Boolean = kind.core in coreContentBlockingKinds(core, url)
+    fun blocks(kind: Kind, url: String): Boolean {
+        val list = kind.core ?: return current.value.blocks(kind) && coreContentBlockingBlocksAnnoyances(core, url)
+        return list in coreContentBlockingKinds(core, url)
+    }
 
-    fun setBlocks(kind: Kind, isOn: Boolean, url: String) = change(coreContentBlockingSetKindAllowed(core, !isOn, kind.core, url))
+    fun setBlocks(kind: Kind, isOn: Boolean, url: String) {
+        val list = kind.core
+        change(
+            if (list == null) coreContentBlockingSetAnnoyancesAllowed(core, !isOn, url)
+            else coreContentBlockingSetKindAllowed(core, !isOn, list, url),
+        )
+    }
 
     /** Blocks everything on the site again. */
     fun removeException(site: String) = change(coreContentBlockingRemoveAllowedSite(core, site))

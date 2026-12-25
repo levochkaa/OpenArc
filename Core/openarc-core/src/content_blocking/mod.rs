@@ -181,6 +181,28 @@ pub fn content_blocking_set_kind_allowed(
     settings
 }
 
+/// Whether the list against popups and widgets on pages, while it is on, blocks on the page's site.
+#[uniffi::export(name = "core_content_blocking_blocks_annoyances")]
+pub fn content_blocking_blocks_annoyances(settings: CoreContentBlockingSettings, url: String) -> bool {
+    settings.blocks_annoyances(&url)
+}
+
+#[uniffi::export(name = "core_content_blocking_set_annoyances_allowed")]
+pub fn content_blocking_set_annoyances_allowed(
+    mut settings: CoreContentBlockingSettings,
+    allowed: bool,
+    url: String,
+) -> CoreContentBlockingSettings {
+    settings.set_annoyances_allowed(allowed, &url);
+    settings
+}
+
+/// The rules OpenArc adds after the annoyances list's.
+#[uniffi::export(name = "core_content_blocking_annoyances_fixes")]
+pub fn content_blocking_annoyances_fixes() -> String {
+    extra::ANNOYANCES_FIXES.to_owned()
+}
+
 #[uniffi::export(name = "core_content_blocking_allowed_site")]
 pub fn content_blocking_allowed_site(settings: CoreContentBlockingSettings, host: String) -> Option<String> {
     settings.allowed_site(&host)

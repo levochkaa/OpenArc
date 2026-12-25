@@ -48,7 +48,12 @@ enum class ExtraList(val key: String, val author: String, internal val url: Stri
     ADULT("adult", "Steven Black", GITHUB + "StevenBlack/hosts/master/alternates/porn-only/hosts");
 
     /** The switch whose exceptions the list follows on a site. */
-    val kind: Kind get() = if (this == TRACKING) Kind.TRACKERS else Kind.ADS
+    val kind: Kind
+        get() = when (this) {
+            ANNOYANCES -> Kind.ANNOYANCES
+            TRACKING -> Kind.TRACKERS
+            else -> Kind.ADS
+        }
 
     /** Whether it is on until the person decides. */
     internal val isDefault get() = this == ANNOYANCES
@@ -77,13 +82,16 @@ internal val Kind.key: String
         Kind.ADS -> "ads"
         Kind.TRACKERS -> "trackers"
         Kind.COOKIE_BANNERS -> "cookieBanners"
+        Kind.ANNOYANCES -> "annoyances"
     }
 
-internal val Kind.core: CoreFilterListKind
+/** Null for the list the core keeps apart from the main three. */
+internal val Kind.core: CoreFilterListKind?
     get() = when (this) {
         Kind.ADS -> CoreFilterListKind.ADS
         Kind.TRACKERS -> CoreFilterListKind.TRACKERS
         Kind.COOKIE_BANNERS -> CoreFilterListKind.COOKIE_BANNERS
+        Kind.ANNOYANCES -> null
     }
 
 internal object HostsFile {

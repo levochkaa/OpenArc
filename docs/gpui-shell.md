@@ -707,7 +707,9 @@ that suit a desktop, less those for mobile sites and the ones the parser reads t
 a list downloads when it is turned on and again after four days. The names turned on are in
 `browser.settings.extraFilterLists`; the core's `content_blocking::extra` holds the lists. An added list blocks also
 with Ads or Trackers turned off, and stays out of the sites where its kind (Trackers for Extra Tracking Protection,
-Ads for the rest) is allowed and of profiles that keep an ad-blocking extension. WebKit compiles each as content rules
+Ads for the rest) is allowed and of profiles that keep an ad-blocking extension. Annoyances has exceptions of its own
+(`annoyances` in `allowedSitesByKind`), which the phones' Site Settings set, and is followed by OpenArc's own rules
+(`ANNOYANCES_FIXES`) for what the list leaves behind, such as the backdrop of a banner it hides. WebKit compiles each as content rules
 of its own; Ladybird, which keeps three lists, gets it at the end of its kind's.
 
 On Windows, WebView2 passes the request's `Origin` to the blocker for third-party rules. If the header is missing,

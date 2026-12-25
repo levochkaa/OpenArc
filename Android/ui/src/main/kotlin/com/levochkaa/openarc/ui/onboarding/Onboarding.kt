@@ -54,7 +54,7 @@ import com.levochkaa.openarc.ui.settings.AppIcons
 import com.levochkaa.openarc.ui.settings.MoreBlockListsScreen
 import com.levochkaa.openarc.ui.settings.SearchChoices
 import com.levochkaa.openarc.ui.settings.blockTitle
-import com.levochkaa.openarc.ui.settings.blockingKinds
+import com.levochkaa.openarc.ui.settings.mainKinds
 import com.levochkaa.openarc.ui.system.DefaultBrowser
 import kotlin.math.min
 
@@ -442,14 +442,14 @@ private class OnboardingView(
         padding(0, dp(4))
         val privacy = shell.services.privacy
         val state = privacy.state.value
-        for (kind in blockingKinds) {
+        for (kind in mainKinds) {
             addView(SwitchRow(context, text(context.blockTitle(kind), 17f, 400, Brand.INK), kind in state.blocked) { privacy.setBlocks(kind, it) }, linear())
             addView(View(context).apply { setBackgroundColor(HAIRLINE) }, linear(height = maxOf(1, dp(0.5f).toInt())).apply {
                 marginStart = dp(16)
                 marginEnd = dp(16)
             })
         }
-        val popups = text(R.string.oa_on_page_popups_and_widgets, 17f, 400, Brand.INK)
+        val popups = text(R.string.oa_hide_overlays_and_widgets, 17f, 400, Brand.INK)
         addView(SwitchRow(context, popups, ExtraList.ANNOYANCES in state.extras) { privacy.setExtra(ExtraList.ANNOYANCES, it) }, linear())
         addView(quiet(R.string.oa_more_block_lists, Brand.BLUE) { Sheet.show(context, MoreBlockListsScreen(context, shell)) }, linear())
     }

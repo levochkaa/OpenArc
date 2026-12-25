@@ -11,7 +11,7 @@ enum BrowserMobileFilter: String, CaseIterable {
     var key: String { "BrowserMobileSettings.filter." + rawValue }
     var title: String {
         switch self {
-        case .annoyances: String(mobile: "On-Page Popups and Widgets")
+        case .annoyances: String(mobile: "Hide Overlays and Widgets")
         case .mobileAds: String(mobile: "Mobile Ads")
         case .tracking: String(mobile: "Extra Tracking Protection")
         case .banners: String(mobile: "App Banners")
@@ -191,8 +191,13 @@ enum BrowserMobileFilter: String, CaseIterable {
     func apply(to controller: WKUserContentController, settings: BrowserContentBlockingSettings, url: String?) {
         let active = url.map(settings.enabledKinds(forURLString:)) ?? settings.enabledKinds
         for (filter, list) in lists {
-            let group: BrowserFilterListKind = filter == .tracking ? .trackers : .ads
-            if settings.blocks(group), !active.contains(group) { continue }
+            if filter == .annoyances {
+                // The one list here with a switch of its own on each site.
+                if let url, !settings.blocksAnnoyances(urlString: url) { continue }
+            } else {
+                let group: BrowserFilterListKind = filter == .tracking ? .trackers : .ads
+                if settings.blocks(group), !active.contains(group) { continue }
+            }
             for part in list {
                 controller.add(part)
             }
@@ -317,7 +322,10 @@ enum BrowserMobileFilter: String, CaseIterable {
                 }
             }
             guard !Task.isCancelled else { return }
+            // OpenArc's own rules compiled into the list; an update of the app may bring others.
+            let fixes = filter == .annoyances ? coreContentBlockingAnnoyancesFixes() : nil
             if !force, filter == .adult ? !adultHosts.isEmpty : lists[filter] != nil,
+               defaults.string(forKey: id + ".fixes") == fixes,
                let last = defaults.object(forKey: id) as? Date, Date().timeIntervalSince(last) < Self.lifetime
             {
                 return
@@ -338,9 +346,11 @@ enum BrowserMobileFilter: String, CaseIterable {
                     try Self.saveHosts(data, at: hostFile)
                 } else {
                     let parts = await Task.detached(priority: .utility) {
-                        let text = filter == .gambling
-                            ? Self.hosts(raw).map { "||" + $0 + "^" }.joined(separator: "\n")
-                            : raw
+                        let text =
+                            switch filter {
+                            case .gambling: Self.hosts(raw).map { "||" + $0 + "^" }.joined(separator: "\n")
+                            default: raw + (fixes ?? "")
+                            }
                         return Self.parts(text)
                     }.value
                     var compiled = [WKContentRuleList]()
@@ -359,6 +369,7 @@ enum BrowserMobileFilter: String, CaseIterable {
                     guard !compiled.isEmpty else { throw URLError(.cannotParseResponse) }
                     lists[filter] = compiled
                     defaults.set(compiled.count, forKey: id + ".count")
+                    defaults.set(fixes, forKey: id + ".fixes")
                 }
                 defaults.set(Date(), forKey: id)
                 failed.remove(filter)

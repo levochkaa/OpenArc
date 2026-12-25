@@ -228,6 +228,7 @@
 "Ads allowed" = "Anúncios permitidos";
 "Cookie banners allowed" = "Banners de cookies permitidos";
 "Trackers allowed" = "Rastreadores permitidos";
+"Overlays and widgets allowed" = "Sobreposições e widgets permitidos";
 "Block" = "Bloquear";
 "Auto-Open Keyboard" = "Abrir teclado automaticamente";
 "Whisper Dictation" = "Ditado com o Whisper";
@@ -373,7 +374,7 @@
 "Tab Cards" = "Cartões";
 "Grid" = "Grade";
 
-"On-Page Popups and Widgets" = "Janelas e widgets nas páginas";
+"Hide Overlays and Widgets" = "Ocultar sobreposições e widgets";
 "App Banners" = "Banners de aplicativos";
 "Ask AI First" = "Perguntar à IA primeiro";
 "Cache" = "Cache";

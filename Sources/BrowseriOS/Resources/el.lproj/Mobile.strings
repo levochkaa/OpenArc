@@ -228,6 +228,7 @@
 "Ads allowed" = "Επιτρέπονται οι διαφημίσεις";
 "Cookie banners allowed" = "Επιτρέπονται τα banner για cookies";
 "Trackers allowed" = "Επιτρέπονται οι ιχνηλάτες";
+"Overlays and widgets allowed" = "Επιτρέπονται οι επικαλύψεις και τα widget";
 "Block" = "Αποκλεισμός";
 "Auto-Open Keyboard" = "Αυτόματο άνοιγμα πληκτρολογίου";
 "Whisper Dictation" = "Υπαγόρευση με το Whisper";
@@ -373,7 +374,7 @@
 "Tab Cards" = "Κάρτες";
 "Grid" = "Πλέγμα";
 
-"On-Page Popups and Widgets" = "Αναδυόμενα στοιχεία και widget στις σελίδες";
+"Hide Overlays and Widgets" = "Απόκρυψη επικαλύψεων και widget";
 "App Banners" = "Banner εφαρμογών";
 "Ask AI First" = "Πρώτα ερώτηση στο AI";
 "Cache" = "Προσωρινή μνήμη";

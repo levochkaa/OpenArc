@@ -79,7 +79,7 @@ class PrivacyTest {
     @Test
     fun `everything is blocked from the first launch with the app's own lists`() {
         val privacy = privacy()
-        assertEquals(Kind.entries.toSet(), privacy.state.value.blocked)
+        assertEquals(MAIN_KINDS, privacy.state.value.blocked)
         privacy.start()
         waitUntil("the lists") { ids == listOf("ads", "trackers", "cookieBanners") }
         assertNull(privacy.state.value.updatedAt)
@@ -114,6 +114,24 @@ class PrivacyTest {
         next.removeException("news.example")
         assertTrue(next.blocks(Kind.ADS, "https://news.example/"))
         assertTrue(next.state.value.exceptions.isEmpty())
+    }
+
+    @Test
+    fun `a site lets popups and widgets through by itself`() {
+        val privacy = privacy()
+        privacy.setExtra(ExtraList.ANNOYANCES, true)
+        val page = "https://www.shop.example/a"
+        assertTrue(privacy.blocks(Kind.ANNOYANCES, page))
+        privacy.setBlocks(Kind.ANNOYANCES, false, page)
+        assertFalse(privacy.blocks(Kind.ANNOYANCES, page))
+        assertTrue(privacy.blocks(Kind.ADS, page) && privacy.blocks(Kind.ANNOYANCES, "https://other.example/"))
+        assertEquals(mapOf("shop.example" to setOf(Kind.ANNOYANCES)), privacy().state.value.exceptions)
+        privacy.setBlocks(Kind.ADS, false, "https://news.example/")
+        assertTrue(privacy.blocks(Kind.ANNOYANCES, "https://news.example/"))
+        privacy.setBlocks(Kind.ANNOYANCES, true, page)
+        assertTrue(privacy.blocks(Kind.ANNOYANCES, page))
+        privacy.setExtra(ExtraList.ANNOYANCES, false)
+        assertFalse(privacy.blocks(Kind.ANNOYANCES, page))
     }
 
     @Test
@@ -202,7 +220,7 @@ class PrivacyTest {
     @Test
     fun `a value of another version falls back to blocking`() {
         settings.preferences.edit { putString("browser.settings.contentBlocking", "not json") }
-        assertEquals(Kind.entries.toSet(), privacy().state.value.blocked)
+        assertEquals(MAIN_KINDS, privacy().state.value.blocked)
     }
 
     @Test
@@ -220,6 +238,10 @@ class PrivacyTest {
         assertTrue(sites.collapsesBar(page))
         sites.setCollapsesBar(false, page)
         assertFalse(SiteChoices(Settings(ApplicationProvider.getApplicationContext<Context>()), engine, main).collapsesBar("https://news.example/"))
+    }
+
+    private companion object {
+        val MAIN_KINDS = setOf(Kind.ADS, Kind.TRACKERS, Kind.COOKIE_BANNERS)
     }
 }
 

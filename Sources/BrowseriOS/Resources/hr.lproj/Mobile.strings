@@ -228,6 +228,7 @@
 "Ads allowed" = "Oglasi su dopušteni";
 "Cookie banners allowed" = "Obavijesti o kolačićima su dopuštene";
 "Trackers allowed" = "Alati za praćenje su dopušteni";
+"Overlays and widgets allowed" = "Slojevi i widgeti su dopušteni";
 "Block" = "Blokiraj";
 "Auto-Open Keyboard" = "Automatski otvori tipkovnicu";
 "Whisper Dictation" = "Diktiranje uz Whisper";
@@ -373,7 +374,7 @@
 "Tab Cards" = "Snop";
 "Grid" = "Mreža";
 
-"On-Page Popups and Widgets" = "Prozorčići i widgeti na stranicama";
+"Hide Overlays and Widgets" = "Sakrij slojeve i widgete na stranicama";
 "App Banners" = "Natpisi za aplikacije";
 "Ask AI First" = "Prvo pitaj AI";
 "Cache" = "Predmemorija";

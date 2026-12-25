@@ -228,6 +228,7 @@
 "Ads allowed" = "ಜಾಹೀರಾತುಗಳನ್ನು ಅನುಮತಿಸಲಾಗಿದೆ";
 "Cookie banners allowed" = "ಕುಕೀ ಬ್ಯಾನರ್‌ಗಳನ್ನು ಅನುಮತಿಸಲಾಗಿದೆ";
 "Trackers allowed" = "ಟ್ರ್ಯಾಕರ್‌ಗಳನ್ನು ಅನುಮತಿಸಲಾಗಿದೆ";
+"Overlays and widgets allowed" = "ಓವರ್‌ಲೇಗಳು ಮತ್ತು ವಿಜೆಟ್‌ಗಳನ್ನು ಅನುಮತಿಸಲಾಗಿದೆ";
 "Block" = "ನಿರ್ಬಂಧಿಸಿ";
 "Auto-Open Keyboard" = "ಕೀಬೋರ್ಡ್ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ತೆರೆಯಿರಿ";
 "Whisper Dictation" = "Whisper ಡಿಕ್ಟೇಶನ್";
@@ -373,7 +374,7 @@
 "Tab Cards" = "ಕಾರ್ಡ್‌ಗಳು";
 "Grid" = "ಗ್ರಿಡ್";
 
-"On-Page Popups and Widgets" = "ಪುಟದೊಳಗಿನ ಪಾಪ್-ಅಪ್‌ಗಳು ಮತ್ತು ವಿಜೆಟ್‌ಗಳು";
+"Hide Overlays and Widgets" = "ಓವರ್‌ಲೇಗಳು ಮತ್ತು ವಿಜೆಟ್‌ಗಳನ್ನು ಮರೆಮಾಡಿ";
 "App Banners" = "ಅಪ್ಲಿಕೇಶನ್ ಬ್ಯಾನರ್‌ಗಳು";
 "Ask AI First" = "ಮೊದಲು AI ಗೆ ಕೇಳಿ";
 "Cache" = "ಕ್ಯಾಶ್";

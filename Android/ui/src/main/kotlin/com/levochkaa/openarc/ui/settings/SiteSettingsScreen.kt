@@ -22,7 +22,7 @@ class SiteSettingsScreen(context: Context, private val shell: Shell) : SettingsL
     private val tab = shell.workspace.state.value.selectedTab
     private val url = tab?.url.orEmpty()
     private val origin = url.toUri().run { "$scheme://$encodedAuthority" }
-    private val blockedBefore = blockingKinds.filter { privacy.blocks(it, url) }
+    private val blockedBefore = siteKinds.filter { privacy.blocks(it, url) }
 
     override val title get() = context.getString(R.string.oa_site_settings)
 
@@ -32,7 +32,7 @@ class SiteSettingsScreen(context: Context, private val shell: Shell) : SettingsL
         val palette = Palette.of(context)
         val host = SiteChoices.host(url) ?: return section { add(appSettings()) }
         section("blocking", context.getString(R.string.oa_arg_settings, host)) {
-            for (kind in blockingKinds) {
+            for (kind in siteKinds) {
                 add(
                     ListRow.Switch(
                         kind.name, context.blockTitle(kind), privacy.blocks(kind, url),
@@ -40,14 +40,16 @@ class SiteSettingsScreen(context: Context, private val shell: Shell) : SettingsL
                             Kind.ADS -> "hand.raised.fill"
                             Kind.COOKIE_BANNERS -> "rectangle.bottomthird.inset.filled"
                             Kind.TRACKERS -> "eyeglasses"
+                            Kind.ANNOYANCES -> "macwindow"
                         },
                         tile = when (kind) {
                             Kind.ADS -> palette.red
                             Kind.COOKIE_BANNERS -> palette.orange
                             Kind.TRACKERS -> palette.yellow
+                            Kind.ANNOYANCES -> palette.teal
                         },
                         // Turned off in Settings, it is off everywhere.
-                        isEnabled = kind in privacy.state.value.blocked,
+                        isEnabled = privacy.state.value.blocks(kind),
                     ) { privacy.setBlocks(kind, it, url) },
                 )
             }
@@ -127,7 +129,7 @@ class SiteSettingsScreen(context: Context, private val shell: Shell) : SettingsL
 
     override fun onHide() {
         val current = shell.workspace.state.value.selectedTab ?: return
-        if (current.id == tab?.id && blockingKinds.filter { privacy.blocks(it, url) } != blockedBefore) shell.workspace.reload()
+        if (current.id == tab?.id && siteKinds.filter { privacy.blocks(it, url) } != blockedBefore) shell.workspace.reload()
     }
 
     private companion object {

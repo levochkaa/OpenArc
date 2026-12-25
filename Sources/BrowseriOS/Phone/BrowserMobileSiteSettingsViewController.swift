@@ -68,6 +68,7 @@ final class BrowserMobileSiteSettingsViewController: UITableViewController {
     private let collapseSwitch = UISwitch()
     private let darkModeSwitch = UISwitch()
     private var blockingSwitches = [BrowserFilterListKind: UISwitch]()
+    private let annoyancesSwitch = UISwitch()
 
     private var pageURLString: String { "https://\(host)/" }
 
@@ -116,13 +117,22 @@ final class BrowserMobileSiteSettingsViewController: UITableViewController {
             }, for: .valueChanged)
             blockingSwitches[kind] = toggle
         }
+        annoyancesSwitch.isEnabled = BrowserMobileFilter.annoyances.enabled()
+        annoyancesSwitch.isOn = annoyancesSwitch.isEnabled && settings.blocksAnnoyances(urlString: pageURLString)
+        annoyancesSwitch.accessibilityIdentifier = "browser.siteSettings.block.annoyances"
+        annoyancesSwitch.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            let isAllowed = !annoyancesSwitch.isOn
+            BrowserMobileContentBlocking.update { $0.setAnnoyancesAllowed(isAllowed, urlString: self.pageURLString) }
+            changedBlocking = true
+        }, for: .valueChanged)
     }
 
     override func numberOfSections(in _: UITableView) -> Int { 3 }
 
     override func tableView(_: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch section {
-        case 0: BrowserFilterListKind.mobileOrder.count
+        case 0: BrowserFilterListKind.mobileOrder.count + 1
         case 1: 2
         default: 1
         }
@@ -135,7 +145,13 @@ final class BrowserMobileSiteSettingsViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath)
         var content = UIListContentConfiguration.cell()
-        if indexPath.section == 0 {
+        if indexPath.section == 0, indexPath.row == BrowserFilterListKind.mobileOrder.count {
+            content.text = BrowserMobileFilter.annoyances.title
+            content.image = Self.tile("macwindow", color: .systemTeal)
+            cell.accessoryView = annoyancesSwitch
+            cell.accessoryType = .none
+            cell.selectionStyle = .none
+        } else if indexPath.section == 0 {
             let kind = BrowserFilterListKind.mobileOrder[indexPath.row]
             content.text = kind.mobileTitle
             content.image = kind.mobileTile
