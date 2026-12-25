@@ -12,7 +12,12 @@ import com.levochkaa.openarc.ui.kit.activity
 
 /** The system's autofill service, which saves and fills passwords for OpenArc: it keeps none itself. */
 object PasswordManager {
-    fun isAvailable(context: Context): Boolean = manager(context)?.isAutofillSupported == true
+    fun isAvailable(context: Context): Boolean = try {
+        manager(context)?.isAutofillSupported == true
+    } catch (_: RuntimeException) {
+        // The system did not answer in time.
+        false
+    }
 
     fun isOn(context: Context): Boolean = service(context) != null
 
