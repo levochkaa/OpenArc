@@ -49,6 +49,17 @@ Choose a search engine and an AI assistant separately. Turn on Ask AI First to s
 
 ## On Android
 
+<p align="center">
+  <img src="docs/media/android-spaces.jpg" width="24%" alt="Pinned sites, a folder and open tabs in a Travel Space on an Android phone">
+  <img src="docs/media/android-tabs.jpg" width="24%" alt="Swiping through open tabs as cards on an Android phone">
+  <img src="docs/media/android-blocking.jpg" width="24%" alt="Per-site settings that block ads, trackers, cookie banners and pop-ups">
+  <img src="docs/media/android-extensions.jpg" width="24%" alt="An extension showing the outline of a page in a sheet over it">
+</p>
+<p align="center">
+  <img src="docs/media/android-tablet.jpg" width="48%" alt="A Travel Space open over a page on an Android tablet">
+  <img src="docs/media/android-foldable.jpg" width="48%" alt="Open tabs in a grid on an unfolded Android phone">
+</p>
+
 The Android app is for phones and tablets with a 64-bit ARM processor and Android 10 or later. Its APK is `OpenArc-Android-…-arm64.apk` on the [releases page](https://github.com/levochkaa/OpenArc/releases). Pages open in OpenArc's own Chromium with extensions, and tabs, Spaces and folders sync with your computers.
 
 Every APK of package `com.levochkaa.openarc` is signed with one certificate. `apksigner verify --print-certs` shows its SHA-256:
