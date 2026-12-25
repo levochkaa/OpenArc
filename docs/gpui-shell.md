@@ -78,6 +78,9 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   `over-pages` lists the parts, and `checks.py`'s `floating-*` steps look at the floating panels' corners in a
   picture of the screen. Context menus are pop-up windows the shell draws (`ui/popup_menu.rs`), and so
   are its alerts and questions and the pages' JavaScript dialogs (`ui/dialogs.rs`).
+  Windows draws a border and a shadow around a pop-up window's rectangle and rounds it. A card that fills its window
+  leaves its corners to that (`platform::popup_card_corner`); a window that is clear around its card takes the frame
+  off (`platform::clear_popup_frame`), or it shows as a box around the card.
 - **Linux (Wayland)**. With a nonempty `WAYLAND_DISPLAY`, GPUI owns the Wayland window even when
   `DISPLAY` is also set. The command bar renders in the window. Menus and tooltips anchor to their
   owner with the Wayland popup protocol. The page occupies a rounded GPUI image in the same scene

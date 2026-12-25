@@ -1553,3 +1553,13 @@ WebView2, WebKitGTK and Ladybird, whose pages still fill the holder as before.
 - The Mac's scenario already played in lanes; it was not run again.
 - Left out: 52 Ladybird steps, and on Windows the 24 journeys with the system's pointer (`--area=person-journeys`).
   Windows on ARM was not run: there is no device.
+
+### Pop-up windows without the system's frame · 25 December 2026
+
+| System | Checked in pictures of the screen | Result |
+| --- | --- | --- |
+| Windows 11 x86_64, 150 %, Chrome engine, Debug | the + menu, the theme editor and the Boost editor, before and after; Peek and the file viewer after | The box and the line around the + menu are gone. The page no longer shows beside the editors' corners. Peek and the viewer show only their own shadow. |
+| Windows 10, and Windows 11 before 22H2, where the popovers have an arrow and no acrylic | Skipped | No such system here. |
+
+- The folder preview's corners follow the same rule, but the preview did not open from the control file: not seen.
+- `person-create-menu` in the scenario looks at the + menu's window style: no frame of the system's (passed).
