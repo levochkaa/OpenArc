@@ -2,7 +2,7 @@
 
 # `openarc` in the AUR is an unrelated mail milter, which also installs /usr/bin/openarc.
 pkgname=openarc-browser-bin
-pkgver=0.6.1.41
+pkgver=0.6.2.48
 pkgrel=1
 pkgdesc="Web browser with a sidebar of Spaces and tabs"
 arch=('x86_64')
@@ -55,7 +55,7 @@ conflicts=('openarc-browser' 'openarc' 'openarc-git' 'openarc-legacy')
 options=('!debug' '!strip')
 source=("https://github.com/levochkaa/OpenArc/releases/download/v${pkgver%.*}-${pkgver##*.}/openarc_${pkgver}-1_amd64.deb")
 noextract=("openarc_${pkgver}-1_amd64.deb")
-sha256sums=('701f13d90a15dd49fac82e6f40f8c2e5f882bf778190e00f181f944e8f339874')
+sha256sums=('ad6715a7d4bd8830bb2c0bc2484bb6fbb4dce366992d9fad9df1e60168c708e5')
 
 package() {
   bsdtar -xOf "openarc_${pkgver}-1_amd64.deb" 'data.tar*' |
