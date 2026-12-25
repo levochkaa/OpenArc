@@ -3850,7 +3850,8 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     elif "record" in step:
         frames_dir = out / "frames" / name
         shutil.rmtree(frames_dir, ignore_errors=True)
-        recorder = start_recorder(step["record"] + 0.3, frames_dir, *copies)
+        recorded = [button_region(copy, step["turns"]) for copy in copies] if "turns" in step else copies
+        recorder = start_recorder(step["record"] + 0.3, frames_dir, *recorded)
         if not recorder:
             raise RuntimeError("the frame recorder did not start")
         sent: dict = {}
@@ -3863,7 +3864,7 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         result["sent_ms"] = sent
         if "turns" in step:
             for copy in copies:
-                frames = turning_frames(copy, step["turns"], frames_dir)
+                frames = turning_frames(frames_dir / str(copy.window))
                 result["turning_frames"] = frames
                 if frames < 3:
                     result[f"{copy.kind}_problem"] = f"the glyph changed at once: {frames} frames between its ends"
@@ -3916,18 +3917,20 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     return result
 
 
-def turning_frames(copy: Copy, button: str, frames_dir: Path) -> int:
-    """How many recorded frames show the button's glyph on its way: like neither the first frame nor the last."""
+def button_region(copy: Copy, button: str) -> str:
+    """The button's part of the screen for the recorder, at two pixels a point: its glyph is a few points wide."""
+    left, top, _, _ = copy.bounds()
     x, y, width, height = map(float, copy.control(f"anchor {button}").split()[:4])
-    files = sorted((frames_dir / str(copy.window)).glob("*.png"), key=lambda file: float(file.stem))
-    window_width = copy.bounds()[2]
+    return f"app:{copy.pid}:{copy.window}:{left + x},{top + y},{width},{height},2"
+
+
+def turning_frames(directory: Path) -> int:
+    """How many recorded frames show the button's glyph on its way: like neither the first frame nor the last."""
     glyphs = []
-    for file in files:
+    for file in sorted(directory.glob("*.png"), key=lambda file: float(file.stem)):
         with Image.open(file) as image:
-            scale = image.width / window_width
-            glyphs.append(image.convert("L").crop(tuple(
-                round(edge * scale) for edge in (x + 6, y + 6, x + width - 6, y + height - 6))))
-    differs = lambda one, other: ImageStat.Stat(ImageChops.difference(one, other)).mean[0] > 1.5
+            glyphs.append(image.convert("L"))
+    differs = lambda one, other: ImageStat.Stat(ImageChops.difference(one, other)).mean[0] > 0.5
     if len(glyphs) < 2 or not differs(glyphs[0], glyphs[-1]):
         return 0
     return sum(differs(glyph, glyphs[0]) and differs(glyph, glyphs[-1]) for glyph in glyphs)
