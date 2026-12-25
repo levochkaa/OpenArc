@@ -1,0 +1,2 @@
+- Vyberte si, ktoré aktualizácie chcete dostávať: Nastavenia ▸ Kanál aktualizácií. Predvolený je Stabilný, Beta prináša nové verzie skôr.
+- Aktualizácie majú vlastnú sekciu: Nastavenia.

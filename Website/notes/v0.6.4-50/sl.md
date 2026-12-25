@@ -1,0 +1,2 @@
+- Izberite, katere posodobitve prejemate: Nastavitve ▸ Kanal posodobitev. Privzeto je Stabilen, Beta pa prinese nove različice prej.
+- Posodobitve imajo svoj razdelek: Nastavitve.

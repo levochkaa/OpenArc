@@ -1,0 +1,2 @@
+- Chọn loại bản cập nhật bạn nhận trong Cài đặt ▸ Kênh cập nhật. Mặc định là Ổn định; Beta đưa phiên bản mới đến sớm hơn.
+- Cập nhật nay có mục riêng trong Cài đặt.

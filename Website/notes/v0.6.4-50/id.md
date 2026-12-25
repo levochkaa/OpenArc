@@ -1,0 +1,2 @@
+- Pilih pembaruan yang Anda terima di Pengaturan ▸ Saluran Pembaruan. Awalnya Stabil; Beta memberi versi baru lebih awal.
+- Pembaruan punya bagian sendiri di Pengaturan.

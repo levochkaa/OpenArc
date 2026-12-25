@@ -1,0 +1,2 @@
+- Välj vilka uppdateringar du får i Inställningar ▸ Uppdateringskanal. Från början gäller Stabil; Beta ger dig nya versioner tidigt.
+- Uppdateringar har ett eget avsnitt i Inställningar.

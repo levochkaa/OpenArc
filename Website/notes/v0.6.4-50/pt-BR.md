@@ -1,0 +1,2 @@
+- Escolha quais atualizações você recebe em Configurações ▸ Canal de atualização. O padrão é Estável; com Beta, as novas versões chegam antes.
+- As atualizações têm uma seção própria em Configurações.

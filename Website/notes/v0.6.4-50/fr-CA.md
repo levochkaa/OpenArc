@@ -1,0 +1,2 @@
+- Choisissez les mises à jour que vous recevez dans Paramètres ▸ Canal de mise à jour. Le réglage de départ est Stable; Bêta vous donne les nouvelles versions en avance.
+- Les mises à jour ont leur propre section dans Paramètres.

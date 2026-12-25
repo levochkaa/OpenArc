@@ -1,0 +1,2 @@
+- Trieu quines actualitzacions rebeu a Configuració ▸ Canal d'actualització. D'entrada hi ha Estable; amb Beta rebreu les versions noves abans.
+- Les actualitzacions tenen una secció pròpia a Configuració.

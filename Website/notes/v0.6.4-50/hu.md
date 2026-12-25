@@ -1,0 +1,2 @@
+- Válassza ki, milyen frissítéseket kap: Beállítások ▸ Frissítési csatorna. Alapból a Stabil van kiválasztva, a Béta pedig korábban hozza az új verziókat.
+- A frissítések saját szakaszt kaptak itt: Beállítások.

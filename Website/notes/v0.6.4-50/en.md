@@ -1,0 +1,2 @@
+- Choose which updates you get in Settings ▸ Update Channel. It starts on Stable; Beta brings new versions early.
+- Updates have a section of their own in Settings.

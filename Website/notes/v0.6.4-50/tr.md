@@ -1,0 +1,2 @@
+- Hangi güncellemeleri alacağınızı Ayarlar ▸ Güncelleme Kanalı bölümünden seçin. Başlangıçta Kararlı seçilidir; Beta yeni sürümleri erken getirir.
+- Güncellemelerin artık Ayarlar içinde kendi bölümü var.

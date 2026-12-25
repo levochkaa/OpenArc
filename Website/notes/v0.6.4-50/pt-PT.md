@@ -1,0 +1,2 @@
+- Escolha as atualizações que recebe em Definições ▸ Canal de atualização. A predefinição é Estável; com Beta, recebe as novas versões mais cedo.
+- As atualizações têm uma secção própria em Definições.

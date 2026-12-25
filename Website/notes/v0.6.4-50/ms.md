@@ -1,0 +1,2 @@
+- Pilih kemas kini yang anda terima di Tetapan ▸ Saluran Kemas Kini. Pada mulanya Stabil; Beta memberi versi baharu lebih awal.
+- Kemas kini mempunyai bahagian sendiri dalam Tetapan.

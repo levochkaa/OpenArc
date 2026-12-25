@@ -1,0 +1,2 @@
+- Valitse, mitä päivityksiä saat: Asetukset ▸ Päivityskanava. Oletus on Vakaa, ja Beta tuo uudet versiot aikaisin.
+- Päivityksillä on nyt oma osionsa: Asetukset.

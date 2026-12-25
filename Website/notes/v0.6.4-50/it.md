@@ -1,0 +1,2 @@
+- Scegli quali aggiornamenti ricevere in Impostazioni ▸ Canale di aggiornamento. All'inizio è su Stabile; con Beta ricevi prima le nuove versioni.
+- Gli aggiornamenti hanno una sezione tutta loro in Impostazioni.

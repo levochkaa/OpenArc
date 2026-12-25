@@ -1,0 +1,2 @@
+- Kies welke updates je krijgt via Instellingen ▸ Updatekanaal. Standaard staat dit op Stabiel; met Bèta krijg je nieuwe versies eerder.
+- Updates hebben een eigen gedeelte in Instellingen.

@@ -1,0 +1,2 @@
+- Odaberite koja ažuriranja primate: Postavke ▸ Kanal ažuriranja. Početni je odabir Stabilan, a Beta donosi nove verzije ranije.
+- Ažuriranja imaju vlastiti odjeljak: Postavke.

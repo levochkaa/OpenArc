@@ -1,0 +1,2 @@
+- Alegeți ce actualizări primiți în Setări ▸ Canal de actualizare. La început este Stabil; cu Beta primiți mai devreme versiunile noi.
+- Actualizările au propria secțiune în Setări.

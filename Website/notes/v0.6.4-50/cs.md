@@ -1,0 +1,2 @@
+- V Nastavení ▸ Kanál aktualizací si vyberte, které aktualizace chcete dostávat. Výchozí je Stabilní, Beta přináší nové verze dříve.
+- Aktualizace mají v části Nastavení vlastní sekci.

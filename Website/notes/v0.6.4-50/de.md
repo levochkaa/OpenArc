@@ -1,0 +1,2 @@
+- Wählen Sie unter Einstellungen ▸ Update-Kanal, welche Updates Sie erhalten. Voreingestellt ist Stabil; mit Beta kommen neue Versionen früher.
+- Updates haben in den Einstellungen einen eigenen Abschnitt.
