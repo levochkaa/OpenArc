@@ -8,8 +8,8 @@ openarc open {site}/download-slow.html
 click browser.sidebar.library
 click browser.library.section.downloads
 wait 'browser.library.download.* "archive.zip"' --value "Zip Archive from openarc-check.localhost"
-expect 'browser.library.download.* "Installer.dmg"' --value "Disk Image from openarc-check.localhost"
-expect 'browser.library.download.* "paper.pdf"' --value "PDF from openarc-check.localhost"
-expect 'browser.library.download.* "chart.png"' --value "Image from openarc-check.localhost"
-expect 'browser.library.download.* "clip.webm"' --value "Movie from openarc-check.localhost"
+wait 'browser.library.download.* "Installer.dmg"' --value "Disk Image from openarc-check.localhost"
+wait 'browser.library.download.* "paper.pdf"' --value "PDF from openarc-check.localhost"
+wait 'browser.library.download.* "chart.png"' --value "Image from openarc-check.localhost"
+wait 'browser.library.download.* "clip.webm"' --value "Movie from openarc-check.localhost"
 wait 'browser.library.download.* "slow-download.bin"' --value "1 KB downloaded"

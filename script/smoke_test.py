@@ -551,6 +551,9 @@ class Instance:
         for bundle in [*engine_bundles, *helpers, self.app]:
             run(["/usr/bin/codesign", "--force", "--sign", identity, "--entitlements", str(entitlements),
                  "--timestamp=none", str(bundle)], timeout=300)
+        # Its windows, menus and panels open on a display no one looks at, never on the person's. It waits for another
+        # run's copy to go: only then are the defaults of this bundle id free.
+        self.display = OwnDisplay(self.app, log)
         self._reset_defaults()
         self._write_default("browser.settings.onboardingCompleted", "-bool", "YES")
         self._write_default("browser.settings.agentAccessEnabled", "-bool", "YES")
@@ -622,9 +625,6 @@ class Instance:
         self.control_path.write_text("")
         self.control_path.with_suffix(".out").unlink(missing_ok=True)
         system_version += ["--env", f"OPENARC_SHELL_CONTROL={self.control_path}"]
-        # Its windows, menus and panels open on a display no one looks at, never on the person's.
-        if self.display is None:
-            self.display = OwnDisplay(self.app, log)
         system_version += ["--env", f"OPENARC_PARITY_DISPLAY={self.display.display_id}"]
         for name, value in self.more_environment.items():
             system_version += ["--env", f"{name}={value}"]
