@@ -132,8 +132,11 @@ impl BrowserWindow {
     pub(super) fn sad_tab_element(&self, tab: &str, theme: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
         // Page creation is synchronous. A visible tab without a page after
         // load_page needs another attempt, even if no renderer ever existed.
-        // Split placeholders and the built-in editors intentionally have no page.
-        let missing = !self.pages.contains_key(tab) && self.session.tab(tab).is_some() && !self.shows_editor(tab);
+        // Split placeholders, the built-in editors and a tab whose page another window took intentionally have none.
+        let missing = !self.pages.contains_key(tab)
+            && self.session.tab(tab).is_some()
+            && !self.shows_editor(tab)
+            && !self.moved_pages.contains_key(tab);
         let code = if missing { 0 } else { self.crashes.code(tab)? };
         let icon = symbol("exclamationmark.triangle", 28., Weight::Regular);
         // The Mac app replaced on disk under this process: no page process starts until the relaunch the update
