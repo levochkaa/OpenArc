@@ -6111,22 +6111,12 @@ impl Render for BrowserWindow {
                         .occlude()
                         .cursor_col_resize()
                         .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
-                            // The sidebar's width at the pointer, from the window's edge it stands at.
-                            let x = if this.sidebar_on_right {
-                                window.viewport_size().width - event.position.x
-                            } else {
-                                event.position.x
-                            };
-                            // The floating sidebar follows the pointer from where its handle was taken, which may lie
-                            // past its edge, and does not hide below the width that hides the docked one.
+                            // The edge follows the pointer from where its handle was taken, which lies beside it.
+                            let Some((grab, width)) = this.resize_grab else { return };
+                            let moved = event.position.x - grab;
+                            let x = width + if this.sidebar_on_right { -moved } else { moved };
+                            // The floating sidebar does not hide below the width that hides the docked one.
                             let floating = !this.sidebar_visible;
-                            let x = match this.resize_grab.filter(|_| floating) {
-                                Some((grab, width)) => {
-                                    let moved = event.position.x - grab;
-                                    width + if this.sidebar_on_right { -moved } else { moved }
-                                }
-                                None => x,
-                            };
                             if x < theme::SIDEBAR_COLLAPSE_DRAG_WIDTH && !floating {
                                 // Dragged far enough in, the sidebar hides.
                                 this.resizing_sidebar = false;
