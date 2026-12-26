@@ -21,6 +21,7 @@ use crate::ui::settings::ts;
 use crate::ui::{
     chrome_button::{ButtonIcon, ButtonStyle, PressEffect, chrome_button_hovered, chrome_button_with_icon},
     motion::{Animated, Curve},
+    page_link,
     settings::{
         prefs,
         strings::{t, tf},
@@ -56,6 +57,8 @@ pub(super) fn spacing(page_style: bool) -> f32 {
 
 /// The address stops at this width when a flexible space takes the rest (`siteToolbarURLButtonMaximumWidth`).
 const ADDRESS_MAXIMUM: f32 = 420.;
+/// The gap after the address's Not Secure lock.
+const LOCK_GAP: Pixels = px(4.);
 /// A flexible space keeps this much while the toolbar is customized, so it can be taken.
 pub(super) const FLEXIBLE_MINIMUM: f32 = 28.;
 
@@ -584,7 +587,7 @@ impl BrowserWindow {
                         );
                     }
                 }
-                "address" => children.push(self.toolbar_address(x, offset, item_width, theme, cx)),
+                "address" => children.push(self.toolbar_address(x, offset, item_width, theme, window, cx)),
                 "translation" => {
                     if let Some(button) = translation.take() {
                         children.push(button.absolute().left(x).top(offset).into_any_element());
@@ -667,8 +670,8 @@ impl BrowserWindow {
         }
     }
 
-    fn toolbar_title_width(&self, window: &Window) -> f64 {
-        let text = gpui::SharedString::from(self.toolbar_title());
+    /// The width of a line of the address's text.
+    fn address_text_width(&self, text: &str, window: &Window) -> Pixels {
         let run = gpui::TextRun {
             len: text.len(),
             font: gpui::Font {
@@ -681,7 +684,11 @@ impl BrowserWindow {
             underline: None,
             strikethrough: None,
         };
-        let width = window.text_system().shape_line(text, TITLE_SIZE, &[run], None).width;
+        window.text_system().shape_line(text.to_owned().into(), TITLE_SIZE, &[run], None).width
+    }
+
+    fn toolbar_title_width(&self, window: &Window) -> f64 {
+        let width = self.address_text_width(&self.toolbar_title(), window);
         let danger = self
             .session
             .shown_tab()
@@ -689,7 +696,7 @@ impl BrowserWindow {
         f32::from(width) as f64 + if danger { 44. } else { 2. }
     }
 
-    /// The address button: the page's address centered and cut in its middle. A press
+    /// The address button: the page's address centered, too long a one cut by `page_link::fit_address`. A press
     /// opens the command bar on the page, a drag hands out its link, and its menu is the toolbar's.
     fn toolbar_address(
         &mut self,
@@ -697,6 +704,7 @@ impl BrowserWindow {
         offset: Pixels,
         width: Pixels,
         theme: &Theme,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let adaptive = self.page_toolbar();
@@ -707,6 +715,11 @@ impl BrowserWindow {
         let dangerous = tab
             .is_some_and(|tab| self.tab_security(tab.id()) == openarc_core::web::security::CorePageSecurity::Dangerous);
         let leading = if adaptive { px(0.) } else { theme::CURRENT_URL_TEXT_LEADING };
+        let lock = dangerous.then(|| symbol("lock.slash.fill", 11., Weight::Semibold));
+        let lock_width = lock.as_ref().map_or(px(0.), |lock| lock.size.width + LOCK_GAP);
+        let room = width - leading * 2. - lock_width;
+        let url = tab.map(|tab| tab.url()).unwrap_or_default();
+        let address = page_link::fit_address(url, text.clone(), |text| self.address_text_width(text, window) <= room);
         div()
             .id("browser.site-toolbar.url")
             .role(Role::Button)
@@ -770,29 +783,22 @@ impl BrowserWindow {
                     .items_center()
                     .overflow_hidden()
                     .whitespace_nowrap()
-                    .when(dangerous, |row| {
-                        let lock = symbol("lock.slash.fill", 11., Weight::Semibold);
-                        row.child(
-                            svg()
-                                .path(lock.path)
-                                .flex_none()
-                                .w(lock.size.width)
-                                .h(lock.size.height)
-                                .mr(px(4.))
-                                .text_color(theme::system_red(theme.dark)),
-                        )
-                    })
+                    .children(lock.map(|lock| {
+                        svg()
+                            .path(lock.path)
+                            .flex_none()
+                            .w(lock.size.width)
+                            .h(lock.size.height)
+                            .mr(LOCK_GAP)
+                            .text_color(theme::system_red(theme.dark))
+                    }))
                     .child(
-                        div()
-                            .min_w(px(0.))
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_ellipsis_middle()
+                        address
+                            .label()
                             .text_size(TITLE_SIZE)
                             .when(adaptive, |label| label.font_weight(gpui::FontWeight::MEDIUM))
                             .line_height(TITLE_LINE_HEIGHT)
-                            .text_color(theme.current_url_text)
-                            .child(text),
+                            .text_color(theme.current_url_text),
                     ),
             )
             .into_any_element()

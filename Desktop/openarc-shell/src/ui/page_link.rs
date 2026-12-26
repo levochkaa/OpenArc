@@ -1,6 +1,8 @@
-//! The address shown and copied in Peek and small windows, and the links copied from tabs.
+//! The address shown and copied in Peek and small windows, how a long address is cut, and the links copied from tabs.
 
 use gpui::{App, SharedString, div, prelude::*};
+
+use super::window::page_tools::is_web;
 
 pub(super) fn panel_address(url: &str) -> String {
     use openarc_core::web::display::{host_display_string, url_display_string, url_host};
@@ -11,10 +13,50 @@ pub(super) fn panel_address(url: &str) -> String {
     url_host(url).map(host_display_string).unwrap_or_else(|| url_display_string(url.to_owned()).unwrap_or_default())
 }
 
-/// A bare text node in a centered flex row can exceed the address slot and lose both ends.
-/// Give it a shrinkable box, keeping the host suffix visible as in the main toolbar.
-pub(super) fn panel_label(address: SharedString) -> gpui::Div {
-    div().min_w_0().max_w_full().overflow_hidden().whitespace_nowrap().text_ellipsis_middle().child(address)
+/// The part of a shown address through its domain and port: all of it when no path follows.
+fn domain_part(address: &str) -> &str {
+    let start = address.find("://").map_or(0, |index| index + 3);
+    let end = address[start..].find(['/', '?', '#']).map_or(address.len(), |index| start + index);
+    &address[..end]
+}
+
+/// An address as it goes into a narrow place, and the end that stays when it is still too long.
+#[derive(Debug, PartialEq)]
+pub(super) struct FittedAddress {
+    text: String,
+    keeps_end: bool,
+}
+
+/// Fit the shown address of `url`. A domain's end names its owner, so a domain alone loses its start. A whole
+/// address keeps its start while the domain fits there, else only the domain shows. An address without a site,
+/// such as an extension's or a file's, keeps its start.
+pub(super) fn fit_address(url: &str, address: String, fits: impl Fn(&str) -> bool) -> FittedAddress {
+    if !is_web(url) {
+        return FittedAddress { text: address, keeps_end: false };
+    }
+    let domain = domain_part(&address);
+    if domain.len() == address.len() {
+        return FittedAddress { text: address, keeps_end: true };
+    }
+    if fits(&address) || fits(&format!("{domain}…")) {
+        return FittedAddress { text: address, keeps_end: false };
+    }
+    let text = openarc_core::web::display::url_display_string(url.to_owned()).unwrap_or(address);
+    FittedAddress { text, keeps_end: true }
+}
+
+impl FittedAddress {
+    /// A bare text node in a centered flex row can exceed its place and lose both ends, so the label can shrink.
+    pub fn label(self) -> gpui::Div {
+        let label = div().min_w_0().max_w_full().overflow_hidden().whitespace_nowrap();
+        let label = if self.keeps_end { label.text_ellipsis_start() } else { label.text_ellipsis() };
+        label.child(SharedString::from(self.text))
+    }
+}
+
+/// The address of Peek and small windows, `panel_address`, in its place.
+pub(super) fn panel_label(url: &str) -> gpui::Div {
+    FittedAddress { text: panel_address(url), keeps_end: is_web(url) }.label()
 }
 
 pub(super) fn clean_address(url: &str) -> Option<String> {
@@ -98,15 +140,48 @@ pub(super) fn copy_plain(link: String, cx: &mut App) {
 
 #[cfg(test)]
 mod tests {
-    use super::{panel_address, panel_label, text};
+    use super::{FittedAddress, fit_address, panel_address, panel_label, text};
     use gpui::Styled as _;
 
     #[test]
-    fn narrow_panel_addresses_preserve_both_ends_of_the_host() {
-        let mut label = panel_label(panel_address("https://openarc-parity.localhost/blue.html").into());
-        let style = label.text_style();
-        assert_eq!(style.white_space, Some(gpui::WhiteSpace::Nowrap));
-        assert!(matches!(&style.text_overflow, Some(gpui::TextOverflow::TruncateMiddle(mark)) if mark.as_ref() == "…"));
+    fn narrow_panels_keep_the_end_of_a_domain_and_the_start_of_other_addresses() {
+        let overflow = |url: &str| {
+            let mut label = panel_label(url);
+            let style = label.text_style();
+            assert_eq!(style.white_space, Some(gpui::WhiteSpace::Nowrap));
+            style.text_overflow.clone()
+        };
+        assert!(matches!(
+            overflow("https://openarc-parity.localhost/blue.html"),
+            Some(gpui::TextOverflow::TruncateStart(mark)) if mark.as_ref() == "…"
+        ));
+        for url in ["file:///tmp/A.html", "chrome-extension://abcdef/options.html"] {
+            assert!(matches!(overflow(url), Some(gpui::TextOverflow::Truncate(mark)) if mark.as_ref() == "…"));
+        }
+    }
+
+    #[test]
+    fn a_long_address_keeps_what_names_its_page() {
+        let fit = |url: &str, address: &str, room: usize| {
+            fit_address(url, address.to_owned(), |text| text.chars().count() <= room)
+        };
+        let fitted = |text: &str, keeps_end| FittedAddress { text: text.to_owned(), keeps_end };
+        // The domain alone, with its port.
+        assert_eq!(fit("https://a.example.com/x", "a.example.com", 5), fitted("a.example.com", true));
+        assert_eq!(fit("http://localhost:3000/x", "localhost:3000", 5), fitted("localhost:3000", true));
+        // The whole address: its start while the domain and the mark fit, else the domain.
+        let full = "https://a.example.com/x/y?z";
+        assert_eq!(fit(full, full, 27), fitted(full, false));
+        assert_eq!(fit(full, full, 22), fitted(full, false));
+        assert_eq!(fit(full, full, 21), fitted("a.example.com", true));
+        assert_eq!(fit("HTTPS://a.example.com?z", "HTTPS://a.example.com?z", 5), fitted("a.example.com", true));
+        // A name before the domain cannot pass for it.
+        let posing = "https://bank.example@evil.test/login";
+        assert_eq!(fit(posing, posing, 24), fitted("evil.test", true));
+        // No site.
+        for url in ["chrome-extension://abcdef/pages/options.html", "file:///tmp/A.html", "about:blank", ""] {
+            assert_eq!(fit(url, url, 5), fitted(url, false));
+        }
     }
 
     #[test]

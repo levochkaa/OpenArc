@@ -22,8 +22,11 @@ use crate::{
     platform::PageSurface,
     ui::{
         chrome_button::{ButtonStyle, PressEffect, chrome_button},
-        find_bar,
-        settings::strings::{t, tf},
+        find_bar, page_link,
+        settings::{
+            controls::text_width,
+            strings::{t, tf},
+        },
         text_input,
         theme::{self, Theme},
         window::{
@@ -60,6 +63,7 @@ const BUTTON_SPACING: Pixels = px(6.);
 const TITLE_MAX_WIDTH: Pixels = px(420.);
 const TITLE_PADDING: Pixels = px(24.);
 const TITLE_HEIGHT: Pixels = px(17.);
+const TITLE_SIZE: f32 = 12.5;
 const WINDOW_SIZE: (f32, f32) = (1120., 760.);
 const MIN_SIZE: (f32, f32) = (720., 480.);
 /// The Dock icon's canvas, as an application icon's.
@@ -884,6 +888,13 @@ impl WebApp {
         let title_room = (toolbar_width - reserve * 2.).max(px(0.)).min(TITLE_MAX_WIDTH);
         let full_urls = openarc_native::defaults_bool(&full_urls_key(&self.configuration.identifier), false);
         let title = SharedString::from(self.heading());
+        let label = match self.shown().filter(|_| full_urls) {
+            Some(page) => page_link::fit_address(&page.url, title.to_string(), |text| {
+                text_width(text, TITLE_SIZE, gpui::FontWeight::MEDIUM, window) <= title_room
+            })
+            .label(),
+            None => div().overflow_hidden().whitespace_nowrap().text_ellipsis().child(title.clone()),
+        };
         let heading = div()
             .absolute()
             .left(px(0.))
@@ -897,15 +908,13 @@ impl WebApp {
                     .id("browser.webapp.title")
                     .role(Role::Label)
                     .accessibility_id("browser.webapp.title")
-                    .aria_value(title.clone())
+                    .aria_value(title)
                     .max_w(title_room)
                     .overflow_hidden()
-                    .whitespace_nowrap()
-                    .map(|text| if full_urls { text.text_ellipsis_start() } else { text.text_ellipsis() })
-                    .text_size(px(12.5))
+                    .text_size(px(TITLE_SIZE))
                     .font_weight(gpui::FontWeight::MEDIUM)
                     .text_color(theme.primary_text)
-                    .child(title),
+                    .child(label),
             );
         div()
             .id("browser.webapp.toolbar")

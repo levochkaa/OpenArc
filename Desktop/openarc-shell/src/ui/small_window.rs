@@ -1679,7 +1679,7 @@ impl SmallWindow {
                 .id("browser.peek.address")
                 .role(Role::TextInput)
                 .accessibility_id("browser.peek.address")
-                .aria_value(host.clone())
+                .aria_value(host)
                 .w_full()
                 .h_full()
                 .flex()
@@ -1690,7 +1690,7 @@ impl SmallWindow {
                 .font_weight(gpui::FontWeight::MEDIUM)
                 .text_color(theme.secondary_text)
                 .on_click(cx.listener(|this, _, window, cx| this.open_search(true, window, cx)))
-                .child(page_link::panel_label(host))
+                .child(page_link::panel_label(&self.url))
                 .into_any_element()
         };
         div()

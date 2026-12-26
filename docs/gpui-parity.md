@@ -1074,7 +1074,8 @@ earlier builds. The Mac now runs only GPUI. See [the remaining differences](gpui
   Toolbar… and Show Bookmarks Bar (⇧⌘B, checked) work, on AppKit's settings (`siteURLToolbarEnabled`,
   `toolbarConfiguration`, `bookmarksBarVisible`). The toolbar holds the stored items in their order (the core's
   `toolbar` rules, its standard items, palette, symbols and spans, which the Swift toolbar now uses too): Back,
-  Forward, Reload/Stop, Copy Link, the address (centered, cut in its middle, the full address with Show Full URL), the
+  Forward, Reload/Stop, Copy Link, the address (centered; a long domain loses its start,
+  the full address of Show Full URL and one without a site their end, `page_link::fit_address`), the
   pinned extensions and plugin buttons, Split View (its menu in a split), the site control center (its popover hangs
   from the toolbar's button) and any command of the palette. The sidebar's header leaves out the navigation buttons and
   the address row meanwhile, the page and everything placed on it (prompts, the find bar, the zoom note, the split

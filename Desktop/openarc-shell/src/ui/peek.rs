@@ -11,7 +11,7 @@ use std::{rc::Rc, sync::Arc};
 
 use gpui::{
     AnyElement, App, Bounds, Context, EventEmitter, FocusHandle, Focusable, KeyBinding, MouseButton, Pixels,
-    RenderImage, Role, SharedString, Task, Window, actions, div, img, point, prelude::*, px, size, svg,
+    RenderImage, Role, Task, Window, actions, div, img, point, prelude::*, px, size, svg,
 };
 
 use crate::ui::settings::ts;
@@ -1055,7 +1055,7 @@ impl Render for PeekPanel {
                             .text_size(px(12. * scale))
                             .font_weight(gpui::FontWeight::MEDIUM)
                             .text_color(theme.secondary_text)
-                            .child(page_link::panel_label(SharedString::from(host))),
+                            .child(page_link::panel_label(&self.url)),
                     )
                     .child(split)
                     .child(open)
