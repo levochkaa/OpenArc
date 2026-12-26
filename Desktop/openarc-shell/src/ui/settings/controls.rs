@@ -245,13 +245,28 @@ fn mark(title: &str) -> Option<impl IntoElement + use<>> {
 
 /// A setting's title and, under it, its detail in the secondary color.
 pub fn title_detail(title: impl Into<SharedString>, detail: Option<String>, colors: &Colors) -> Div {
+    title_detail_with(None, title, detail, colors)
+}
+
+/// [`title_detail`] with a symbol in its own color before the title.
+pub fn title_detail_with(
+    leading: Option<(&str, Rgba)>,
+    title: impl Into<SharedString>,
+    detail: Option<String>,
+    colors: &Colors,
+) -> Div {
     let title: SharedString = title.into();
-    let mut column = div().relative().flex().flex_col().gap(px(2.)).min_w_0().children(mark(&title)).child(text(
-        title,
-        13.,
-        FontWeight::NORMAL,
-        colors.label,
-    ));
+    let mark = mark(&title);
+    let title = text(title, 13., FontWeight::NORMAL, colors.label);
+    let title = match leading {
+        Some((name, color)) => {
+            let glyph = symbols::symbol(name, 13., Weight::Regular);
+            let symbol = svg().path(glyph.path).w(glyph.size.width).h(glyph.size.height).flex_none().text_color(color);
+            div().flex().items_center().gap(px(5.)).child(symbol).child(title.min_w_0())
+        }
+        None => title,
+    };
+    let mut column = div().relative().flex().flex_col().gap(px(2.)).min_w_0().children(mark).child(title);
     if let Some(detail) = detail {
         column = column.child(text(detail, 12., FontWeight::NORMAL, colors.secondary));
     }

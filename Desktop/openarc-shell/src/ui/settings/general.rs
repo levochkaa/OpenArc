@@ -57,9 +57,10 @@ pub(super) fn render(
 
 /// Support OpenArc: the Ko-fi page, as Help's item opens it.
 fn support_row(colors: &Colors) -> AnyElement {
-    controls::setting_row(
-        t("browser.menu.support_openarc"),
-        Some(t("browser.settings.support_openarc.detail")),
+    let title = t("browser.menu.support_openarc");
+    let detail = t("browser.settings.support_openarc.detail");
+    controls::row(
+        controls::title_detail_with(Some(("heart.fill", colors.error)), title, Some(detail), colors),
         controls::button(
             "browser.settings.support-openarc",
             tf("browser.easel.open_link", &["Ko-fi"]),
@@ -67,7 +68,6 @@ fn support_row(colors: &Colors) -> AnyElement {
             colors,
             |_, cx| super::open_url(crate::ui::window::menu_commands::TIPS_URL, cx),
         ),
-        colors,
     )
     .into_any_element()
 }
