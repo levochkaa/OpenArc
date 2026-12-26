@@ -419,27 +419,27 @@ import WebKit
         window.addSubview(engine.hostView)
         window.isHidden = false
         defer { window.isHidden = true }
+        let top = window.safeAreaInsets.top
+        try #require(top > 0)
         let recorder = MobileWebKitRecorder(engine: engine)
-        engine.setObscuredInsets(UIEdgeInsets(top: 62, left: 0, bottom: 34, right: 0))
+        engine.setObscuredInsets(UIEdgeInsets(top: top, left: 0, bottom: 34, right: 0))
         try engine.createTab(id: "one", url: fixture.url(path: path))
         engine.selectTab(id: "one")
         let scrollView = try #require(engine.webView(for: "one")).scrollView
         #expect(await eventually {
             recorder.finished("one", title: path.capitalized) && scrollView.contentSize.height > 1000
         })
-        let top = window.safeAreaInsets.top
-        #expect(top > 0)
         #expect(await eventually { scrollView.contentOffset.y == -top })
         #expect(scrollView.adjustedContentInset == UIEdgeInsets(top: top, left: 0, bottom: 34, right: 0))
 
         // In the middle of the page the bar moves alone; at the end it takes the page along.
         scrollView.contentOffset.y = 500
-        engine.setObscuredInsets(UIEdgeInsets(top: 62, left: 0, bottom: 76, right: 0))
+        engine.setObscuredInsets(UIEdgeInsets(top: top, left: 0, bottom: 76, right: 0))
         #expect(scrollView.contentOffset.y == 500)
-        engine.setObscuredInsets(UIEdgeInsets(top: 62, left: 0, bottom: 34, right: 0))
+        engine.setObscuredInsets(UIEdgeInsets(top: top, left: 0, bottom: 34, right: 0))
         let end = scrollView.contentSize.height - scrollView.bounds.height
         scrollView.contentOffset.y = end + 34
-        engine.setObscuredInsets(UIEdgeInsets(top: 62, left: 0, bottom: 76, right: 0))
+        engine.setObscuredInsets(UIEdgeInsets(top: top, left: 0, bottom: 76, right: 0))
         #expect(await eventually { abs(scrollView.contentOffset.y - end - 76) < 1 })
     }
 
