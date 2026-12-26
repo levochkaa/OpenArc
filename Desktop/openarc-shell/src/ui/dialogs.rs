@@ -176,6 +176,38 @@ pub async fn link_prompt(
     }
 }
 
+/// Asks in the bookmark editor: the name, the address when there is one, and the folder among `editor.folders` or the
+/// bar; `None` when cancelled.
+pub async fn bookmark_editor(
+    cx: &mut AsyncWindowContext,
+    editor: &openarc_native::bookmarks::Editor<'_>,
+) -> Option<openarc_native::bookmarks::Edited> {
+    // The Mac's alert runs its own event loop, outside any update.
+    #[cfg(target_os = "macos")]
+    if !drawn() {
+        return openarc_native::bookmarks::edit(editor);
+    }
+    let [name, address, _, bar, save, cancel] = editor.labels;
+    let request = imp::Request {
+        title: editor.title.to_owned(),
+        field: Some((editor.name.to_owned(), name.to_owned())),
+        password: editor.url.map(|_| address.to_owned()),
+        password_text: editor.url.unwrap_or_default().to_owned(),
+        second_plain: true,
+        choices: std::iter::once(bar.to_owned()).chain(editor.folders.iter().cloned()).collect(),
+        selected: editor.selected,
+        buttons: vec![save.to_owned(), cancel.to_owned()],
+        cancel: Some(1),
+        ..imp::Request::default()
+    };
+    let answer = imp::ask(cx, request).await;
+    (answer.button == Some(0)).then(|| openarc_native::bookmarks::Edited {
+        name: answer.text.trim().to_owned(),
+        url: answer.password.trim().to_owned(),
+        folder: answer.selection,
+    })
+}
+
 /// The first button answers Return. The last answers Escape or a closed window.
 pub async fn alert(cx: &mut AsyncWindowContext, title: &str, message: &str, buttons: &[&str]) -> usize {
     alert_with_actions(cx, title, message, buttons, AlertActions::cancel_last(buttons.len()), false).await
@@ -780,7 +812,7 @@ mod mac {
         window: &mut Window,
         cx: &mut App,
     ) -> gpui::RenderablePromptHandle {
-        if super::drawn() {
+        if super::drawn() || super::imp::is_asking() {
             return super::imp::prompt(level, message, detail, buttons, handle, window, cx);
         }
         let labels: Vec<String> = buttons.iter().map(|button| button.label().to_string()).collect();
@@ -820,7 +852,7 @@ mod mac {
 
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 mod imp {
-    use std::rc::Rc;
+    use std::{future::Future as _, rc::Rc, task::Poll};
 
     use gpui::{
         App, AppContext as _, AsyncWindowContext, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, Font,
@@ -837,6 +869,8 @@ mod imp {
         pub(super) static SHOWN: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
         /// Their windows and the other sheets', latest last.
         pub(super) static OPEN: std::cell::RefCell<Vec<gpui::AnyWindowHandle>> = const { std::cell::RefCell::new(Vec::new()) };
+        /// What [`ask`] asks, on its way through GPUI's prompt, and where its whole answer goes.
+        static ASKED: std::cell::RefCell<Option<(Request, async_channel::Sender<Answer>)>> = const { std::cell::RefCell::new(None) };
     }
 
     #[derive(Default)]
@@ -848,8 +882,10 @@ mod imp {
         pub selected: usize,
         /// A text field: its text and placeholder.
         pub field: Option<(String, String)>,
-        /// A second field under it, secure (a password): its placeholder.
+        /// A second field under it, secure (a password) unless `second_plain`: its placeholder.
         pub password: Option<String>,
+        /// The second field shows its text (a bookmark's address).
+        pub second_plain: bool,
         /// The second field's text as it opens.
         pub password_text: String,
         /// A box under the fields that shows the second field's text while ticked, with this label.
@@ -1149,12 +1185,15 @@ mod imp {
                     .aria_value(field.read(cx).text().to_owned())
             });
             let password = self.password.clone().map(|field| {
+                let plain = request.second_plain.then(|| field.read(cx).text().to_owned());
                 boxed(field, BUTTON_GAP)
                     .id("dialog-password")
                     .role(gpui::Role::TextInput)
-                    .accessibility_id("browser.dialog.password")
                     .aria_label(request.password.clone().unwrap_or_default())
-                    .person_only()
+                    .map(|second| match plain {
+                        Some(text) => second.accessibility_id("browser.dialog.second-field").aria_value(text),
+                        None => second.accessibility_id("browser.dialog.password").person_only(),
+                    })
             });
             let check_box = |id, label, ticked| look.checkbox(id, label, ticked);
             let reveal = request.reveal.clone().map(|label| {
@@ -1245,9 +1284,9 @@ mod imp {
                             .child(div().w_full().flex_shrink_0().child(request.message.clone())),
                     )
                 })
-                .children(choices)
                 .children(field.map(|field| div().w_full().child(field)))
                 .children(password.map(|field| div().w_full().child(field)))
+                .children(choices)
                 .children(reveal)
                 .children(suppression);
             let footer =
@@ -1324,10 +1363,9 @@ mod imp {
             let focus_password = request.focus_password && request.password.is_some();
             let field =
                 request.field.clone().map(|(value, placeholder)| make(value, placeholder, false, !focus_password, cx));
-            let password = request
-                .password
-                .clone()
-                .map(|placeholder| make(request.password_text.clone(), placeholder, true, focus_password, cx));
+            let password = request.password.clone().map(|placeholder| {
+                make(request.password_text.clone(), placeholder, !request.second_plain, focus_password, cx)
+            });
             let focus = cx.focus_handle();
             match (&field, &password) {
                 (_, Some(password)) if focus_password => popup.focus(&password.read(cx).focus_handle(cx), cx),
@@ -1414,14 +1452,35 @@ mod imp {
         }
     }
 
+    /// Asks as GPUI's prompt does, so the window under the dialog takes no clicks until it answers.
     pub(super) async fn ask(cx: &mut AsyncWindowContext, request: Request) -> Answer {
-        let receiver = cx.update(|window, cx| open(window, request, cx)).ok().flatten();
+        let receiver = cx
+            .update(|window, cx| {
+                // Another question already covers the window, and GPUI keeps one prompt a window.
+                if window.has_active_prompt() {
+                    return open(window, request, cx);
+                }
+                let (sender, receiver) = async_channel::bounded(1);
+                let title = request.title.clone();
+                ASKED.set(Some((request, sender)));
+                drop(window.prompt(gpui::PromptLevel::Info, &title, None, &[] as &[&str], cx));
+                Some(receiver)
+            })
+            .ok()
+            .flatten();
         match receiver {
             Some(receiver) => receiver.recv().await.unwrap_or_default(),
             None => Answer::default(),
         }
     }
 
+    /// Whether the prompt GPUI makes now is one [`ask`] asks.
+    #[cfg(target_os = "macos")]
+    pub(super) fn is_asking() -> bool {
+        ASKED.with_borrow(Option::is_some)
+    }
+
+    #[cfg(not(target_os = "macos"))]
     pub(super) fn install(cx: &mut App) {
         cx.set_prompt_builder(prompt);
     }
@@ -1439,23 +1498,42 @@ mod imp {
         let _ = level;
         let labels: Vec<String> = buttons.iter().map(|button| button.label().to_string()).collect();
         let actions = super::prompt_actions(buttons);
-        let request = Request {
-            title: message.to_owned(),
-            message: detail.unwrap_or_default().to_owned(),
-            buttons: labels,
-            cancel: Some(actions.cancel),
-            destructive: actions.destructive,
-            person_only: super::FOR_PERSON.get(),
-            ..Request::default()
+        let (request, asked) = match ASKED.take() {
+            Some((request, answer)) => (request, Some(answer)),
+            None => {
+                let request = Request {
+                    title: message.to_owned(),
+                    message: detail.unwrap_or_default().to_owned(),
+                    buttons: labels,
+                    cancel: Some(actions.cancel),
+                    destructive: actions.destructive,
+                    person_only: super::FOR_PERSON.get(),
+                    ..Request::default()
+                };
+                (request, None)
+            }
         };
         let blocker = cx.new(|cx| Blocker { focus: cx.focus_handle() });
         let receiver = open(window, request, cx);
         let response = blocker.downgrade();
         cx.spawn(async move |cx| {
-            let button = match receiver {
-                Some(receiver) => receiver.recv().await.ok().and_then(|answer| answer.button),
-                None => None,
+            let answer = match (receiver, &asked) {
+                (Some(receiver), None) => receiver.recv().await.ok(),
+                // Whoever asked may stop waiting, as when a page takes its question back: the dialog goes then.
+                (Some(receiver), Some(asked)) => {
+                    let (mut answer, mut gone) = (std::pin::pin!(receiver.recv()), std::pin::pin!(asked.closed()));
+                    std::future::poll_fn(|cx| match answer.as_mut().poll(cx) {
+                        Poll::Ready(answer) => Poll::Ready(answer.ok()),
+                        Poll::Pending => gone.as_mut().poll(cx).map(|_| None),
+                    })
+                    .await
+                }
+                (None, _) => None,
             };
+            let button = answer.as_ref().and_then(|answer| answer.button);
+            if let Some(asked) = asked {
+                asked.try_send(answer.unwrap_or_default()).ok();
+            }
             // GPUI's prompt answers with a button; a dialog closed without one counts as its cancel.
             let button = button.unwrap_or(actions.cancel);
             response.update(cx, |_, cx| cx.emit(PromptResponse(button))).ok();

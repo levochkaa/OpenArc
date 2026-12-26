@@ -1,6 +1,6 @@
 //! The bookmark editor (`shim/openarc_native_bookmarks_mac.m`): a modal alert asking for a bookmark's name, its
 //! address and its folder, as the Mac app's `BrowserBookmarkEditor` asks, and the folder panels' Escape. Elsewhere
-//! they answer nothing.
+//! they answer nothing: the shell draws the editor there.
 
 #[cfg(target_os = "macos")]
 mod ffi {

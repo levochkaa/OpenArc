@@ -38,6 +38,7 @@ impl BrowserWindow {
     /// Whether Exit has a layer to leave.
     fn can_exit(&self) -> bool {
         self.portrait.is_some()
+            || self.shows_bookmark_panel()
             || self.command_bar.is_some()
             || self.space_draft.is_some()
             || self.permissions.open.is_some()
@@ -58,6 +59,8 @@ impl BrowserWindow {
             self.dismiss_portrait(window, cx);
         } else if self.cancel_card_drag(cx) {
             // A Space card dragged in the Library goes back to its place; the Library stays.
+        } else if self.close_last_bookmark_panel(cx) {
+            // One folder panel at a time, the innermost first.
         } else if self.command_bar.is_some() {
             self.dismiss_command_bar(window, cx);
         } else if self.space_draft.is_some() {

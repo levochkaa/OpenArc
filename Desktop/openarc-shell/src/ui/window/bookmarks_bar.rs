@@ -81,8 +81,10 @@ pub(super) struct BookmarksBarState {
     drop: Option<(CoreBookmarkDrop, Bounds<Pixels>)>,
     spring: Option<(String, Task<()>)>,
     hover: Option<Task<()>>,
-    /// Whether a panel is open, for the window's Escape watch (macOS), once it watches.
+    /// Whether a panel is open, for the window's Escape watch, once it watches.
     escape: Option<std::rc::Rc<std::cell::Cell<bool>>>,
+    /// The watch of the keys the window has itself.
+    escape_keys: Option<gpui::Subscription>,
 }
 
 impl BookmarksBarState {
@@ -648,14 +650,15 @@ impl BrowserWindow {
         self.open_bookmark(&url, modifiers, window, cx);
     }
 
-    /// A bookmark's page: with ⌘ in a new tab (shown with ⇧ too), else in the shown tab, or a new one without one
+    /// A bookmark's page: with ⌘ (Ctrl on Windows and Linux) in a new tab (shown with ⇧ too), else in the shown tab, or a new one without one
     /// (`openBookmark(urlString:modifiers:)`).
     fn open_bookmark(&mut self, url: &str, modifiers: gpui::Modifiers, window: &mut Window, cx: &mut Context<Self>) {
-        if modifiers.platform {
+        if modifiers.secondary(cx) {
             if modifiers.shift {
                 self.session.open_tab(url);
             } else {
-                self.session.open_background_tab(url);
+                let tab = self.session.open_background_tab(url);
+                self.load_page(&tab, true, window, cx);
             }
         } else if let Some(tab) = self.session.shown_tab().map(|tab| tab.id().to_owned()) {
             self.session.set_url(&tab, url);
@@ -761,8 +764,9 @@ impl BrowserWindow {
         cx.notify();
     }
 
-    /// Escape closes the last panel even while the page has the keys, as AppKit's panels watch the app's keys
-    /// (`startDismissMonitors`); the window watches them once, and this keeps whether a panel is open up to date.
+    /// Escape closes the last panel, on the Mac also while the page has the keys, as AppKit's panels watch the app's
+    /// keys (`startDismissMonitors`); elsewhere the page passes its Escape on to Exit (`window/exit.rs`). The window
+    /// watches them once, and this keeps whether a panel is open up to date.
     fn watch_panel_escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let open = !self.bars.bookmarks_bar.panels.is_empty();
         if let Some(watched) = &self.bars.bookmarks_bar.escape {
@@ -771,6 +775,14 @@ impl BrowserWindow {
         }
         let watched = std::rc::Rc::new(std::cell::Cell::new(open));
         self.bars.bookmarks_bar.escape = Some(watched.clone());
+        let (own, bar, open) = (window.window_handle().window_id(), cx.entity().downgrade(), watched.clone());
+        self.bars.bookmarks_bar.escape_keys = Some(cx.intercept_keystrokes(move |event, target, cx| {
+            let target = target.window_handle().window_id();
+            if open.get() && super::popup_escape(&event.keystroke, target, own, own) {
+                bar.update(cx, |this, cx| this.close_last_bookmark_panel(cx)).ok();
+                cx.stop_propagation();
+            }
+        }));
         #[cfg(target_os = "macos")]
         if let Some(view) = crate::platform::native_view(window) {
             let (sender, receiver) = async_channel::unbounded::<()>();
@@ -786,10 +798,7 @@ impl BrowserWindow {
             };
             cx.spawn_in(window, async move |this, cx| {
                 while receiver.recv().await.is_ok() {
-                    let closed = this.update(cx, |this, cx| {
-                        let last = this.bars.bookmarks_bar.panels.len().saturating_sub(1);
-                        this.close_bookmark_panels(last, cx);
-                    });
+                    let closed = this.update(cx, |this, cx| this.close_last_bookmark_panel(cx));
                     if closed.is_err() {
                         break;
                     }
@@ -798,7 +807,18 @@ impl BrowserWindow {
             .detach();
         }
         #[cfg(not(target_os = "macos"))]
-        let _ = (window, cx, watched);
+        let _ = watched;
+    }
+
+    /// Closes the panel opened last; false when none shows.
+    pub(super) fn close_last_bookmark_panel(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(last) = self.bars.bookmarks_bar.panels.len().checked_sub(1) else { return false };
+        self.close_bookmark_panels(last, cx);
+        true
+    }
+
+    pub(super) fn shows_bookmark_panel(&self) -> bool {
+        !self.bars.bookmarks_bar.panels.is_empty()
     }
 
     pub(super) fn close_bookmark_panels(&mut self, from: usize, cx: &mut Context<Self>) {
@@ -1180,11 +1200,11 @@ impl BrowserWindow {
             let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
             let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             let choice = items[chosen].1;
-            // The editor runs its own event loop, outside any update.
             let edited = match (choice, &item) {
                 (MenuChoice::Edit, Some(item)) => {
                     let parent = bookmarks::parent_folder(&tree, &item.id).flatten();
                     edit_bookmark(
+                        cx,
                         &tree,
                         t(if item.is_folder {
                             "browser.bookmarks.rename_folder_title"
@@ -1196,23 +1216,32 @@ impl BrowserWindow {
                         parent.as_deref(),
                         item.is_folder.then_some(item.id.as_str()),
                     )
+                    .await
                 }
-                (MenuChoice::AddPage, _) => edit_bookmark(
-                    &tree,
-                    t("browser.bookmarks.add_page_title"),
-                    &page.0,
-                    Some(&page.1),
-                    place_folder.as_deref(),
-                    None,
-                ),
-                (MenuChoice::AddFolder, _) => edit_bookmark(
-                    &tree,
-                    t("browser.bookmarks.new_folder_prompt.title"),
-                    &t("browser.bookmarks.untitled_folder"),
-                    None,
-                    place_folder.as_deref(),
-                    None,
-                ),
+                (MenuChoice::AddPage, _) => {
+                    edit_bookmark(
+                        cx,
+                        &tree,
+                        t("browser.bookmarks.add_page_title"),
+                        &page.0,
+                        Some(&page.1),
+                        place_folder.as_deref(),
+                        None,
+                    )
+                    .await
+                }
+                (MenuChoice::AddFolder, _) => {
+                    edit_bookmark(
+                        cx,
+                        &tree,
+                        t("browser.bookmarks.new_folder_prompt.title"),
+                        &t("browser.bookmarks.untitled_folder"),
+                        None,
+                        place_folder.as_deref(),
+                        None,
+                    )
+                    .await
+                }
                 _ => None,
             };
             this.update_in(cx, |this, window, cx| {
@@ -1367,7 +1396,8 @@ fn normalized_address(text: &str) -> Option<String> {
 }
 
 /// Asks in the bookmark editor: the name, the address when there is one, and the folder (`None` for the bar).
-fn edit_bookmark(
+async fn edit_bookmark(
+    cx: &mut gpui::AsyncWindowContext,
     tree: &[CoreBookmarkItem],
     title: String,
     name: &str,
@@ -1388,14 +1418,18 @@ fn edit_bookmark(
         t("browser.bookmarks.save"),
         t("browser.bookmarks.cancel"),
     ];
-    let edited = openarc_native::bookmarks::edit(&openarc_native::bookmarks::Editor {
-        title: &title,
-        name,
-        url,
-        folders: &titles,
-        selected,
-        labels: [&labels[0], &labels[1], &labels[2], &labels[3], &labels[4], &labels[5]],
-    })?;
+    let edited = crate::ui::dialogs::bookmark_editor(
+        cx,
+        &openarc_native::bookmarks::Editor {
+            title: &title,
+            name,
+            url,
+            folders: &titles,
+            selected,
+            labels: [&labels[0], &labels[1], &labels[2], &labels[3], &labels[4], &labels[5]],
+        },
+    )
+    .await?;
     let folder = edited.folder.checked_sub(1).and_then(|index| destinations.get(index)).map(|(id, _)| id.clone());
     Some((edited.name, edited.url, folder))
 }
