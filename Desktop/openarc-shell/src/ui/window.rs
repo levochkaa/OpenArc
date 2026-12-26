@@ -697,7 +697,7 @@ impl ResizeHandle {
                 )
             })
             .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
-                if *hovered && !dragging && window.is_window_active() {
+                if *hovered && !dragging && crate::agent::shows_hover(window) {
                     state(this).hover_task = Some(cx.spawn(async move |this, cx| {
                         cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
                         this.update(cx, |this, cx| {
@@ -5110,7 +5110,7 @@ impl BrowserWindow {
             // A press on the edge moves the window, as AppKit's `BrowserNativeSidebarRevealEdge` does.
             .child(window_drag::area(window_drag::BarPress::Drag))
             .on_hover(cx.listener(|this, hovered: &bool, window, cx| {
-                if !*hovered || !window.is_window_active() {
+                if !*hovered || !crate::agent::shows_hover(window) {
                     this.hover_sidebar_task = None;
                     return;
                 }

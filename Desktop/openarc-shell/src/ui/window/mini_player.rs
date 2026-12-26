@@ -556,7 +556,7 @@ impl BrowserWindow {
         player
             .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
                 // As AppKit's tracking area does, only the key window grows its player.
-                if *hovered && !window.is_window_active() {
+                if *hovered && !crate::agent::shows_hover(window) {
                     return;
                 }
                 // A drag on the slider keeps the row open until it ends.
@@ -603,7 +603,7 @@ impl BrowserWindow {
             .child(div().absolute().left(px(4.)).top(px(4.)).size(px(16.)).child(icon))
             .child(tooltip::anchor(&self.tooltips.anchors, id))
             .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
-                let active = *hovered && window.is_window_active();
+                let active = *hovered && crate::agent::shows_hover(window);
                 if active {
                     this.hovered_row = Some(hover_id.to_string());
                 } else if this.hovered_row.as_deref() == Some(hover_id.as_ref()) {

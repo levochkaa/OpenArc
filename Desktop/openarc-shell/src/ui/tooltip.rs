@@ -142,7 +142,7 @@ pub fn hover<V: HasTooltips>(
     // A button stays hovered while the pointer is on it, as an AppKit tracking area keeps it, though something that
     // passes over it takes the pointer's hit for a moment (the downloads tray's rows coming in over the Library
     // button): its tooltip goes on waiting instead of starting over, and the row passing takes none of its own.
-    let active = window.is_window_active() || view.tooltips().in_popover;
+    let active = crate::agent::shows_hover(window) || view.tooltips().in_popover;
     if active
         && let Some(button) = view.tooltips().hovered.clone()
         && view.tooltips().button_hovered

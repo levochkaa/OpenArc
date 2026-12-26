@@ -260,13 +260,14 @@ impl BrowserWindow {
                     this.chat_panel.wait_for_edge_exit = false;
                     return;
                 }
-                if this.chat_panel.wait_for_edge_exit || !window.is_window_active() {
+                if this.chat_panel.wait_for_edge_exit || !crate::agent::shows_hover(window) {
                     return;
                 }
                 this.chat_panel.reveal = Some(cx.spawn_in(window, async move |this, cx| {
                     cx.background_executor().timer(super::HOVER_SIDEBAR_DELAY).await;
                     this.update_in(cx, |this, window, cx| {
-                        if window.is_window_active() && !this.is_page_fullscreen() && this.shows_chat_button(cx) {
+                        if crate::agent::shows_hover(window) && !this.is_page_fullscreen() && this.shows_chat_button(cx)
+                        {
                             this.present_chat(false, None, true, window, cx);
                         }
                     })
@@ -480,7 +481,7 @@ impl BrowserWindow {
         let on_right = !crate::ui::settings::prefs::sidebar_on_right();
         if self.chat_panel.presentation == Presentation::Preview
             && !self.chat_panel.held_for_check
-            && (!self.shows_chat_button(cx) || !window.is_window_active())
+            && (!self.shows_chat_button(cx) || !crate::agent::shows_hover(window))
         {
             self.dismiss_chat(cx);
         }

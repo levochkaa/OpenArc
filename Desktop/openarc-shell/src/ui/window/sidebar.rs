@@ -4241,7 +4241,7 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let shows = self.sidebar_hovered
-            && window.is_window_active()
+            && crate::agent::shows_hover(window)
             && !temporary.is_empty()
             && self.session.selected_space().id == space_id;
         let shown = self.session.shown_tab().map(|tab| tab.id().to_owned()).filter(|id| temporary.contains(id));

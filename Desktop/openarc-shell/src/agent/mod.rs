@@ -162,7 +162,12 @@ pub(crate) fn ui_acting() -> bool {
 /// Whether a window shows what the pointer is over: the active one, and one `openarc ui hover` points in, which may be
 /// behind another app's.
 pub(crate) fn shows_hover(window: &gpui::Window) -> bool {
-    window.is_window_active() || service::ui_points_in(window.window_handle().window_id())
+    window.is_window_active() || points_in(window)
+}
+
+/// Whether the pointer of `openarc ui hover` rests in a window.
+pub(crate) fn points_in(window: &gpui::Window) -> bool {
+    service::ui_points_in(window.window_handle().window_id())
 }
 
 /// Shows `caller` acting in the window whose view is `window`, or keeps its pill up while it goes on acting.

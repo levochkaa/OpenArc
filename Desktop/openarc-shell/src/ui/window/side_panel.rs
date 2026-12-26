@@ -437,7 +437,7 @@ impl BrowserWindow {
                 )
             })
             .on_hover(cx.listener(|this, hovered: &bool, window, cx| {
-                if *hovered && window.is_window_active() {
+                if *hovered && crate::agent::shows_hover(window) {
                     this.side_panels.edge_task = Some(cx.spawn(async move |this, cx| {
                         cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
                         this.update(cx, |this, cx| {

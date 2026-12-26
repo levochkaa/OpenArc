@@ -263,7 +263,7 @@ impl BrowserWindow {
     fn update_toast_hovered(&mut self, hovered: bool, window: &mut Window, cx: &mut Context<Self>) {
         let state = &mut self.update_toast;
         state.expand = None;
-        if hovered && window.is_window_active() {
+        if hovered && crate::agent::shows_hover(window) {
             state.expand = Some(cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(EXPAND_DELAY).await;
                 this.update(cx, |this, cx| {

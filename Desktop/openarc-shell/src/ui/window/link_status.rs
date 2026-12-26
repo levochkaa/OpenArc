@@ -50,7 +50,8 @@ const FOLLOW_INTERVAL: Duration = Duration::from_millis(50);
 
 /// The pointer in the window's points, as the system has it: over the page too, which keeps it from the window.
 pub(in crate::ui) fn pointer_in(window: &Window) -> Option<gpui::Point<Pixels>> {
-    if crate::WINDOWLESS {
+    // `openarc ui hover` moves the window's pointer and leaves the system's where it is.
+    if crate::WINDOWLESS || crate::agent::points_in(window) {
         return Some(window.mouse_position());
     }
     // The window's own account of it on the Mac: its bounds count from its screen, the pointer from the first one.
