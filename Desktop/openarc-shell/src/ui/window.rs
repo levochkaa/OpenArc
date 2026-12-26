@@ -1795,7 +1795,7 @@ impl BrowserWindow {
             && let Some(popup) = open.popup
         {
             let height = open.view.read(cx).height();
-            popup.update(cx, |_, popup, _| popup.resize(size(downloads::WIDTH, height))).ok();
+            popup.update(cx, |_, popup, _| crate::platform::fit_popup(popup, size(downloads::WIDTH, height))).ok();
         }
     }
 
@@ -4243,7 +4243,7 @@ impl BrowserWindow {
         let bar = open.bar.read(cx);
         let margin = bar.popup_margin();
         let size = size(bar.width + margin.left + margin.right, bar.height() + margin.top + margin.bottom);
-        popup.update(cx, |_, popup, _| popup.resize(size)).ok();
+        popup.update(cx, |_, popup, _| crate::platform::fit_popup(popup, size)).ok();
     }
 
     /// What typed text would open: its address or a search, then open tabs that match it.
@@ -5609,7 +5609,16 @@ impl Render for BrowserWindow {
             let height = window.viewport_size().height - top;
             let panel = self.render_library(width, height, &sidebar_theme, window, cx);
             let left = self.from_sidebar_edge(-width * (1. - library_shown), width, window_width);
-            div().absolute().top(top).bottom(px(0.)).left(left).w(width).child(panel)
+            // While it slides in, the sidebar's rows still lie under it: they take no press meant for a section.
+            div()
+                .absolute()
+                .top(top)
+                .bottom(px(0.))
+                .left(left)
+                .w(width)
+                .occlude()
+                .child(window_drag::area(window_drag::BarPress::DragOrDoubleClick))
+                .child(panel)
         });
         // The bar above the page while it loads, in the theme's title color or the window's text color.
         let loading = self.session.shown_tab().is_some_and(|tab| tab.loading);
