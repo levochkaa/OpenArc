@@ -1,0 +1,5 @@
+- HTML-, text-, PDF- och bildfiler öppnas i en flik, både från Nedladdningar och från andra appar.
+- Nedladdningar finns längst ner i sidans meny.
+- Hela uBlock Origin fungerar: ladda ner dess .zip och lägg till den i Inställningar ▸ Tillägg. Den uppdaterar sig inte själv.
+- Sidor med ren text och JSON får plats på skärmen.
+- Du kan stödja OpenArc på Ko-fi: Inställningar ▸ Stöd OpenArc.

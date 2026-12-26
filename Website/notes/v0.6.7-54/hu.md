@@ -1,0 +1,5 @@
+- A HTML-, szöveg-, PDF- és képfájlok lapon nyílnak meg, a „Letöltések” közül és más alkalmazásokból is.
+- A „Letöltések” az oldal menüjének alján van.
+- A teljes uBlock Origin működik: töltse le a .zip fájlját, és adja hozzá itt: Beállítások ▸ Bővítmények. Magától nem frissül.
+- Az egyszerű szöveges és JSON-oldalak elférnek a képernyőn.
+- A Ko-fin támogathatja az OpenArcot: Beállítások ▸ Az OpenArc támogatása.

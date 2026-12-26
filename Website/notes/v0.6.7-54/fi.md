@@ -1,0 +1,5 @@
+- HTML-, teksti-, PDF- ja kuvatiedostot avautuvat välilehteen sekä kohdasta ”Lataukset” että muista sovelluksista.
+- ”Lataukset” on sivun valikon alareunassa.
+- Täysi uBlock Origin toimii: lataa sen .zip ja lisää se kohdassa Asetukset ▸ Laajennukset. Se ei päivity itsestään.
+- Pelkän tekstin ja JSONin sivut mahtuvat näytölle.
+- Voit tukea OpenArcia Ko-fissa: Asetukset ▸ Tue OpenArcia.

@@ -1,0 +1,5 @@
+- HTML, text, PDF and image files open in a tab, from Downloads and from other apps.
+- Downloads is at the bottom of the page menu.
+- The full uBlock Origin works: download its .zip and add it in Settings ▸ Extensions. It doesn’t update by itself.
+- Pages of plain text and JSON fit the screen.
+- You can support OpenArc on Ko-fi: Settings ▸ Support OpenArc.

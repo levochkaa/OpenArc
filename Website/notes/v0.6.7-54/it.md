@@ -1,0 +1,5 @@
+- I file HTML, di testo, PDF e le immagini si aprono in un pannello, da “Download” e da altre app.
+- “Download” è in fondo al menu della pagina.
+- La versione completa di uBlock Origin funziona: scarica il suo .zip e aggiungilo in Impostazioni ▸ Estensioni. Non si aggiorna da sola.
+- Le pagine di testo semplice e JSON si adattano allo schermo.
+- Puoi sostenere OpenArc su Ko-fi: Impostazioni ▸ Sostieni OpenArc.

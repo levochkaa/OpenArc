@@ -1,0 +1,5 @@
+- Datoteke HTML, besedilne datoteke, PDF-ji in slike se odprejo v zavihku, iz razdelka »Prenosi« in iz drugih aplikacij.
+- »Prenosi« so na dnu menija strani.
+- Polna različica uBlock Origin deluje: prenesite njen .zip in ga dodajte v Nastavitve ▸ Razširitve. Sama se ne posodablja.
+- Strani z navadnim besedilom in JSON se prilegajo zaslonu.
+- OpenArc lahko podprete na Ko-fi: Nastavitve ▸ Podpri OpenArc.

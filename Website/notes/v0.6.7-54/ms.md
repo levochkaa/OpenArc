@@ -1,0 +1,5 @@
+- Fail HTML, teks, PDF dan imej dibuka dalam tab, daripada Muat turun dan daripada apl lain.
+- Muat turun berada di bahagian bawah menu halaman.
+- uBlock Origin versi penuh berfungsi: muat turun .zipnya dan tambahkannya di Tetapan ▸ Sambungan. Sambungan ini tidak mengemas kini sendiri.
+- Halaman teks biasa dan JSON muat pada skrin.
+- Anda boleh menyokong OpenArc di Ko-fi: Tetapan ▸ Sokong OpenArc.

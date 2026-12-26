@@ -1,0 +1,5 @@
+- Soubory HTML, textové soubory, PDF a obrázky se otevírají v panelu, ze sekce „Stahování“ i z jiných aplikací.
+- „Stahování“ najdete dole v nabídce stránky.
+- Plná verze uBlock Origin funguje: stáhněte její .zip a přidejte ho v Nastavení ▸ Rozšíření. Sama se neaktualizuje.
+- Stránky s prostým textem a JSON se přizpůsobí šířce obrazovky.
+- OpenArc můžete podpořit na Ko-fi: Nastavení ▸ Podpořit OpenArc.

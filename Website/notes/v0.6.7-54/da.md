@@ -1,0 +1,5 @@
+- HTML-, tekst-, PDF- og billedfiler åbnes i en fane, både fra Downloads og fra andre apps.
+- Downloads ligger nederst i sidens menu.
+- Den fulde uBlock Origin virker: Download dens .zip, og tilføj den i Indstillinger ▸ Udvidelser. Den opdaterer ikke sig selv.
+- Sider med ren tekst og JSON passer til skærmen.
+- Du kan støtte OpenArc på Ko-fi: Indstillinger ▸ Støt OpenArc.

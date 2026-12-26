@@ -1,0 +1,5 @@
+- File HTML, teks, PDF, dan gambar terbuka di tab, dari Unduhan dan dari aplikasi lain.
+- Unduhan ada di bagian bawah menu halaman.
+- uBlock Origin versi lengkap berfungsi: unduh .zip-nya dan tambahkan di Pengaturan ▸ Ekstensi. Ekstensi ini tidak memperbarui dirinya sendiri.
+- Halaman teks biasa dan JSON pas di layar.
+- Anda dapat mendukung OpenArc di Ko-fi: Pengaturan ▸ Dukung OpenArc.

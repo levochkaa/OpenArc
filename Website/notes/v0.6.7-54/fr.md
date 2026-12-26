@@ -1,0 +1,5 @@
+- Les fichiers HTML, texte, PDF et image s’ouvrent dans un onglet, depuis « Téléchargements » et depuis d’autres applications.
+- « Téléchargements » se trouve en bas du menu de la page.
+- La version complète d’uBlock Origin fonctionne : téléchargez son .zip et ajoutez-le dans Paramètres ▸ Extensions. Elle ne se met pas à jour toute seule.
+- Les pages de texte brut et JSON s’adaptent à l’écran.
+- Vous pouvez soutenir OpenArc sur Ko-fi : Paramètres ▸ Soutenir OpenArc.

@@ -1,0 +1,5 @@
+- Els fitxers HTML, de text, PDF i d’imatge s’obren en una pestanya, des de «Baixades» i des d’altres aplicacions.
+- «Baixades» és a la part inferior del menú de la pàgina.
+- L’uBlock Origin complet funciona: baixa’n el .zip i afegeix-lo a Configuració ▸ Extensions. No s’actualitza sol.
+- Les pàgines de text sense format i JSON s’ajusten a la pantalla.
+- Pots donar suport a l’OpenArc a Ko-fi: Configuració ▸ Dona suport a l’OpenArc.

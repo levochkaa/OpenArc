@@ -1,0 +1,5 @@
+- HTML-, tekst-, pdf- en afbeeldingsbestanden openen in een tabblad, vanuit Downloads en vanuit andere apps.
+- Downloads staat onder aan het paginamenu.
+- De volledige uBlock Origin werkt: download de .zip en voeg die toe via Instellingen ▸ Extensies. Hij werkt zichzelf niet bij.
+- Pagina’s met platte tekst en JSON passen op het scherm.
+- Je kunt OpenArc steunen op Ko-fi: Instellingen ▸ OpenArc steunen.

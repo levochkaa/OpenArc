@@ -1,0 +1,5 @@
+- Tệp HTML, văn bản, PDF và hình ảnh mở trong thẻ, từ “Tải xuống” và từ các ứng dụng khác.
+- “Tải xuống” nằm ở cuối menu trang.
+- uBlock Origin bản đầy đủ đã hoạt động: tải tệp .zip của tiện ích này xuống rồi thêm vào trong Cài đặt ▸ Tiện ích mở rộng. Tiện ích không tự cập nhật.
+- Trang văn bản thuần túy và JSON vừa với màn hình.
+- Bạn có thể ủng hộ OpenArc trên Ko-fi: Cài đặt ▸ Ủng hộ OpenArc.

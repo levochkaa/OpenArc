@@ -1,0 +1,5 @@
+- Súbory HTML, textové súbory, PDF a obrázky sa otvárajú na karte, zo sekcie „Sťahovanie“ aj z iných aplikácií.
+- „Sťahovanie“ nájdete dole v ponuke stránky.
+- Plná verzia uBlock Origin funguje: stiahnite si jej .zip a pridajte ho v Nastavenia ▸ Rozšírenia. Sama sa neaktualizuje.
+- Stránky s obyčajným textom a JSON sa prispôsobia šírke obrazovky.
+- OpenArc môžete podporiť na Ko-fi: Nastavenia ▸ Podporiť OpenArc.

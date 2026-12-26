@@ -1,0 +1,5 @@
+- HTML-, Text-, PDF- und Bilddateien öffnen sich in einem Tab, aus „Downloads“ und aus anderen Apps.
+- „Downloads“ steht unten im Seitenmenü.
+- Das vollständige uBlock Origin funktioniert: Laden Sie die .zip-Datei herunter und fügen Sie sie unter Einstellungen ▸ Erweiterungen hinzu. Es aktualisiert sich nicht von selbst.
+- Seiten mit reinem Text und JSON passen auf den Bildschirm.
+- Sie können OpenArc auf Ko-fi unterstützen: Einstellungen ▸ OpenArc unterstützen.

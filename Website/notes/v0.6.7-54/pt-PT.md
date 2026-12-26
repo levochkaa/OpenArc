@@ -1,0 +1,5 @@
+- Os ficheiros HTML, de texto, PDF e de imagem abrem num separador, a partir de “Transferências” e de outras aplicações.
+- “Transferências” está no fundo do menu da página.
+- O uBlock Origin completo funciona: transfira o .zip e adicione-o em Definições ▸ Extensões. Não se atualiza sozinho.
+- As páginas de texto simples e JSON cabem no ecrã.
+- Pode apoiar o OpenArc no Ko-fi: Definições ▸ Apoiar o OpenArc.

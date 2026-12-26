@@ -1,0 +1,5 @@
+- Fișierele HTML, text, PDF și imaginile se deschid într-o filă, din „Descărcări” și din alte aplicații.
+- „Descărcări” se află în partea de jos a meniului paginii.
+- Versiunea completă uBlock Origin funcționează: descarcă fișierul .zip și adaugă-l în Setări ▸ Extensii. Nu se actualizează singură.
+- Paginile cu text simplu și JSON încap pe ecran.
+- Poți susține OpenArc pe Ko-fi: Setări ▸ Susține OpenArc.

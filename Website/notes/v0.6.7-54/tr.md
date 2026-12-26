@@ -1,0 +1,5 @@
+- HTML, metin, PDF ve görüntü dosyaları sekmede açılır: hem “İndirilenler” bölümünden hem de diğer uygulamalardan.
+- “İndirilenler” sayfa menüsünün en altında.
+- uBlock Origin’in tam sürümü çalışıyor: .zip dosyasını indirip şuradan ekleyin: Ayarlar ▸ Uzantılar. Kendiliğinden güncellenmez.
+- Düz metin ve JSON sayfaları ekrana sığar.
+- OpenArc’ı Ko-fi’de destekleyebilirsiniz: Ayarlar ▸ OpenArc’ı Destekle.

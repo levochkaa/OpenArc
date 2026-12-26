@@ -1,0 +1,5 @@
+- HTML, tekstne, PDF i slikovne datoteke otvaraju se u kartici, iz odjeljka „Preuzimanja“ i iz drugih aplikacija.
+- „Preuzimanja“ je na dnu izbornika stranice.
+- Potpuni uBlock Origin radi: preuzmite njegov .zip i dodajte ga u Postavke ▸ Proširenja. Ne ažurira se sam.
+- Stranice s običnim tekstom i JSON-om prilagođene su širini zaslona.
+- OpenArc možete podržati na Ko-fiju: Postavke ▸ Podrži OpenArc.

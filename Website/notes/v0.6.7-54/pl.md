@@ -1,0 +1,5 @@
+- Pliki HTML, tekstowe, PDF i obrazy otwierają się w karcie, z sekcji „Pobrane” i z innych aplikacji.
+- „Pobrane” są na dole menu strony.
+- Pełny uBlock Origin działa: pobierz jego plik .zip i dodaj go w: Ustawienia ▸ Rozszerzenia. Nie aktualizuje się sam.
+- Strony ze zwykłym tekstem i JSON mieszczą się na ekranie.
+- Możesz wesprzeć OpenArc na Ko-fi: Ustawienia ▸ Wesprzyj OpenArc.
