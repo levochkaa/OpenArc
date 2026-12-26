@@ -204,7 +204,8 @@ fn handles(cx: &mut App) -> (Vec<AnyWindowHandle>, usize) {
     (kept, left_out)
 }
 
-/// Every window with its controls. A window that shows nothing to read (a tooltip, a picture) is left out.
+/// Every window with its controls. A window that shows nothing to read (a tooltip, a picture) is left out, but not a
+/// browser window: with its sidebar away it may show only the page, and it still takes keys.
 fn read(cx: &mut App) -> Vec<Read> {
     let (handles, _) = handles(cx);
     let mut reads = Vec::new();
@@ -257,7 +258,7 @@ fn read_window(handle: AnyWindowHandle, protects: bool, cx: &mut App) -> Option<
                 places.push((id, container, place));
                 pending.extend(node.children().iter().rev().map(|child| (*child, depth + 1, Some(index))));
             }
-            (!controls.is_empty()).then(|| Read {
+            (!controls.is_empty() || handle.downcast::<BrowserWindow>().is_some()).then(|| Read {
                 handle,
                 protects,
                 window: UiWindow {
@@ -285,7 +286,8 @@ fn window_name(controls: &[UiControl], window: &Window) -> String {
     if !title.trim().is_empty() {
         return title;
     }
-    let is_menu = controls.iter().all(|control| ["menu", "menuitem"].contains(&control.role.as_str()));
+    let is_menu =
+        !controls.is_empty() && controls.iter().all(|control| ["menu", "menuitem"].contains(&control.role.as_str()));
     if is_menu { "Menu" } else { "OpenArc" }.to_owned()
 }
 
