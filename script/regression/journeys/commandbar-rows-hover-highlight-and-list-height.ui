@@ -1,0 +1,16 @@
+openarc open {site}/red.html
+press Mod+T
+wait browser.command.query --state focused
+press r
+press e
+wait browser.command.suggestion.command|reportIssue|*
+wait --settled
+expect browser.command.suggestion.search||re|* --state selected
+expect browser.command.suggestion.search||re|* --height 46
+expect browser.command.suggestion.command|reportIssue|* --height 46
+hover browser.command.suggestion.command|openSettings|*
+expect browser.command.suggestion.search||re|* --state selected
+expect browser.command.suggestion.command|openSettings|* --state not-selected
+hover page --at 0.5,0.98
+expect browser.command.suggestion.search||re|* --state selected
+press Escape

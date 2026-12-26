@@ -1,0 +1,53 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+openarc open {site}/teal.html
+openarc open {site}/orange.html
+wait --settled
+click button Green
+click button Teal --with Mod
+expect button Green --state selected
+expect button Teal --state selected
+drag button Green button Orange --at 0.5,0.95
+wait button Orange --above 'button Green'
+expect button Green --above 'button Teal'
+expect button Red --above 'button Blue'
+expect button Blue --above 'button Orange'
+openarc open {site}/violet.html
+openarc pin
+openarc open {site}/gray.html
+openarc pin
+rclick button Gray
+click menuitem "New Folder"
+fill browser.sidebar.rename-folder.* "Moved Docs"
+press Enter
+wait button "Moved Docs"
+wait --settled
+drag button "Moved Docs" button Violet --at 0.5,0.1
+wait button Gray --above 'button Violet'
+expect button "Moved Docs" --above 'button Gray'
+wait --settled
+drag button "Moved Docs" button Violet --at 0.5,0.95
+wait button Violet --above 'button "Moved Docs"'
+expect button "Moved Docs" --above 'button Gray'
+press Mod+Z
+wait button Gray --above 'button Violet'
+wait --settled
+rclick button Violet
+click menuitem "New Folder"
+fill browser.sidebar.rename-folder.* "Outer Docs"
+press Enter
+wait --settled
+drag button "Moved Docs" button "Outer Docs" --at 0.5,0.7 --hold
+expect browser.sidebar.drag-preview
+drop
+wait button "Moved Docs" --inside window
+wait button "Outer Docs" --above 'button "Moved Docs"'
+wait --settled
+rclick button "Outer Docs"
+click menuitem Delete
+click button Delete
+wait button "Outer Docs" --gone
+wait button "Moved Docs" --gone
+openarc open {site}/violet.html
+openarc pin

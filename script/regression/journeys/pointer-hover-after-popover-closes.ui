@@ -1,0 +1,32 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+openarc open {site}/teal.html
+rclick button Red
+hover menuitem "Copy Link"
+press Escape
+wait menu --gone
+wait --settled
+expect browser.sidebar.close-tab.* --gone
+hover button Green
+expect browser.sidebar.close-tab.* --inside 'button Green'
+hover page
+wait browser.sidebar.close-tab.* --gone
+hover browser.sidebar.url
+click browser.site.controls
+wait browser.site-control.more
+click browser.site-control.more
+wait menu
+press Escape
+wait menu --gone
+press Escape
+wait browser.site-control.more --gone
+hover browser.sidebar.url
+wait browser.site.controls
+expect browser.site.copy-url
+click browser.site.controls
+wait browser.site-control.share
+press Escape
+wait browser.site-control.share --gone
+hover page
+wait browser.site.controls --gone

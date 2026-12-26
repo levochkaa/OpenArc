@@ -1,0 +1,33 @@
+openarc open {site}/red.html
+press Mod+T
+fill browser.command.query "clear cache"
+wait browser.command.suggestion.command|clearCacheAndRefresh|* --state selected
+mark browser.command.suggestion.command|clearCacheAndRefresh|*
+press ArrowDown
+wait 'browser.command.suggestion.search* "clear cache"' --state selected
+expect browser.command.suggestion.command|clearCacheAndRefresh|* --moved 0,0
+fill browser.command.query re
+wait browser.command.suggestion.command|openLocation|*
+wait --settled
+mark browser.command.suggestion.search||re|*
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+expect browser.command.suggestion.search||re|* --state not-selected --moved 0,0
+press ArrowDown
+press ArrowDown
+press ArrowDown
+wait --settled
+expect browser.command.suggestion.search||re|* --state not-selected
+press ArrowUp
+press ArrowUp
+press ArrowUp
+press ArrowUp
+press ArrowUp
+press ArrowUp
+press ArrowUp
+wait browser.command.suggestion.search||re|* --state selected
+wait --settled
+expect browser.command.suggestion.search||re|* --moved 0,0
+press Escape

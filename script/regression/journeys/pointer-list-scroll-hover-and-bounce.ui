@@ -1,0 +1,13 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+hover button Green
+wait --settled
+mark button Red
+expect browser.sidebar.close-tab.* --inside 'button Green'
+scroll button Green 300
+wait --settled
+expect button Red --moved 0,0
+scroll button Green -300
+wait --settled
+expect button Red --moved 0,0

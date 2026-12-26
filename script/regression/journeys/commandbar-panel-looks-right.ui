@@ -1,0 +1,11 @@
+openarc open {site}/red.html
+press Mod+T
+expect textbox "Search or Enter URL..."
+fill browser.command.query git
+wait browser.command.suggestion.search||git|*
+wait --settled
+expect browser.command.suggestion.search||git|* --height 46 --width 745
+expect browser.command.query --above browser.command.suggestion.search||git|*
+expect browser.command.search-menu --level-with browser.command.query
+expect browser.command.search-menu --left-of browser.command.query
+press Escape

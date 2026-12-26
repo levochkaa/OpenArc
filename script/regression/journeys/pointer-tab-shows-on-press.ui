@@ -1,0 +1,13 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+click button Red
+wait --settled
+drag button Green 0,1 --hold
+expect button Green --state selected
+expect button Red --state not-selected
+drop
+expect button Green --state selected
+wait --settled
+drag button Red button Blue --at 0.5,0.95
+wait button Blue --above 'button Red'

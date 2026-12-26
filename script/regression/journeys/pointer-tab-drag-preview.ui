@@ -1,0 +1,23 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+openarc open {site}/teal.html
+openarc open {site}/orange.html
+openarc open {site}/violet.html
+wait --settled
+drag button Violet 0,-90 --hold
+wait browser.sidebar.drag-preview
+mark browser.sidebar.drag-preview
+move 0,-30
+expect browser.sidebar.drag-preview --moved 0,-30 --grew 0,0
+move button Red --at 0.5,0.1
+drop
+wait browser.sidebar.drag-preview --gone
+expect button Violet --above 'button Red'
+wait --settled
+drag button Violet 0,25 --hold
+wait browser.sidebar.drag-preview
+move 0,60
+drop
+wait browser.sidebar.drag-preview --gone
+expect button Red --above 'button Violet'

@@ -1,0 +1,54 @@
+openarc open {site}/red.html
+openarc space new "Click Work"
+openarc open {site}/loads.html
+openarc navigate {site}/green.html
+wait button Green
+click browser.sidebar.toggle
+wait browser.sidebar.url --gone
+press Mod+S
+wait browser.sidebar.url
+wait --settled
+click browser.site.back
+wait button "Loads: 2"
+click browser.site.forward
+wait button Green
+click browser.site.back
+wait button "Loads: 3"
+click browser.site.reload
+wait button "Loads: 4"
+hover browser.sidebar.url
+click browser.site.copy-url
+wait browser.page-note
+hover browser.sidebar.url
+click browser.site.controls
+wait browser.site-control.share
+press Escape
+wait browser.site-control.share --gone
+click browser.sidebar.new-tab
+wait browser.command.query --state focused
+press Escape
+wait browser.command.query --gone
+click browser.sidebar.select-space.default-space
+wait browser.sidebar.select-space.default-space --state selected
+wait 'browser.sidebar.tab.* "Red"' --state selected
+wait --settled
+click 'browser.sidebar.select-space.* "Click Work"'
+wait 'browser.sidebar.select-space.* "Click Work"' --state selected
+wait --settled
+click browser.sidebar.library
+wait browser.library.back
+wait --settled
+click browser.library.back
+wait browser.library.back --gone
+wait --settled
+click browser.sidebar.create-space
+wait browser.sidebar.create-menu.space
+press Escape
+wait browser.sidebar.create-menu.space --gone
+click browser.sidebar.create-space
+wait browser.sidebar.create-menu.space
+press Escape
+rclick 'browser.sidebar.select-space.* "Click Work"'
+click menuitem "Delete Space"
+click button Delete
+wait 'browser.sidebar.select-space.* "Click Work"' --gone

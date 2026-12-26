@@ -1,0 +1,38 @@
+openarc open {site}/red.html
+openarc space new "Swipe Two"
+openarc open {site}/green.html
+openarc space new "Swipe Three"
+openarc open {site}/blue.html
+click 'browser.sidebar.select-space.* "Swipe Two"'
+wait 'browser.sidebar.tab.* "Green"' --state selected
+wait --settled
+scroll browser.sidebar.new-tab 200,0
+wait 'browser.sidebar.select-space.* "Swipe Three"' --state selected
+wait 'browser.sidebar.tab.* "Blue"' --state selected
+wait --settled
+scroll browser.sidebar.new-tab -200,0
+wait 'browser.sidebar.select-space.* "Swipe Two"' --state selected
+wait --settled
+scroll browser.sidebar.new-tab -200,0
+wait browser.sidebar.select-space.default-space --state selected
+wait --settled
+# One long gesture moves one Space.
+scroll browser.sidebar.new-tab 600,0
+wait 'browser.sidebar.select-space.* "Swipe Two"' --state selected
+wait --settled
+expect 'browser.sidebar.select-space.* "Swipe Two"' --state selected
+expect 'browser.sidebar.tab.* "Green"' --state selected
+scroll 'browser.sidebar.space-header.* "Swipe Two"' 200,0
+wait 'browser.sidebar.select-space.* "Swipe Three"' --state selected
+wait --settled
+scroll 'browser.sidebar.space-header.* "Swipe Three"' -200,0
+wait 'browser.sidebar.select-space.* "Swipe Two"' --state selected
+wait --settled
+rclick 'browser.sidebar.select-space.* "Swipe Two"'
+click menuitem "Delete Space"
+click button Delete
+wait 'browser.sidebar.select-space.* "Swipe Two"' --gone
+rclick 'browser.sidebar.select-space.* "Swipe Three"'
+click menuitem "Delete Space"
+click button Delete
+wait 'browser.sidebar.select-space.* "Swipe Three"' --gone

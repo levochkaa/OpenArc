@@ -1,0 +1,30 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+openarc open {site}/teal.html
+drag button Red browser.sidebar.space-header.* --at 0.5,0.01
+wait button Red --inside browser.sidebar.favorites
+click button Green
+openarc pin
+wait --settled
+drag button Green browser.sidebar.favorites --at 0.9,0.5
+wait button Green --inside browser.sidebar.favorites
+expect button Red --left-of 'button Green'
+expect button Red --level-with 'button Green'
+wait --settled
+drag button Green button Blue --at 0.5,0.9 --hold
+wait browser.sidebar.drag-preview
+drop
+wait browser.sidebar.drag-preview --gone
+wait button Blue --above 'button Green'
+expect button Green --above 'button Teal'
+expect button Red --inside browser.sidebar.favorites
+wait --settled
+drag button Green browser.sidebar.favorites --at 0.9,0.5
+wait button Green --inside browser.sidebar.favorites
+wait --settled
+drag button Green button Blue --at 0.5,0.9
+wait button Blue --above 'button Green'
+rclick button Red
+click menuitem "Remove Favorite"
+wait browser.sidebar.favorites --gone

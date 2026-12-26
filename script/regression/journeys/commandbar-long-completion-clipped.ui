@@ -1,0 +1,15 @@
+openarc open {site}/article.html?long=aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffffffgggggggggghhhhhhhhhhiiiiiiiiiijjjjjjjjjjkkkkkkkkkkllllllllll
+openarc open {site}/red.html
+press Mod+W
+press Mod+W
+press Mod+T
+wait browser.command.query --state focused
+wait --settled
+mark browser.command.query
+press o
+press p
+press e
+expect browser.command.query --moved 0,0 --grew 0,0
+press n
+expect browser.command.query --moved 0,0 --grew 0,0
+press Escape

@@ -1,0 +1,12 @@
+openarc open {site}/red.html
+press Mod+T
+wait browser.command.query --ms 0
+press r
+press e
+press d
+press Backspace
+press Backspace
+press Backspace
+expect browser.command.query --state focused
+press Escape
+expect browser.command.query --gone --ms 0

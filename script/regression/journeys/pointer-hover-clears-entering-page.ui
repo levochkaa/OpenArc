@@ -1,0 +1,13 @@
+openarc open {site}/red.html
+hover browser.sidebar.url
+hover browser.site.copy-url
+wait 'tooltip "Copy Link"'
+hover page
+wait tooltip --gone --ms 600
+expect browser.site.copy-url --gone
+hover browser.sidebar.url
+hover browser.site.controls
+wait 'tooltip "Site Control Center"'
+hover page
+wait tooltip --gone --ms 600
+expect browser.site.controls --gone

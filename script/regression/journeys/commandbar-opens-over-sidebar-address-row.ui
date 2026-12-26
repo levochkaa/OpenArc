@@ -1,0 +1,22 @@
+openarc open {site}/red.html
+click browser.sidebar.url
+wait browser.command.current-page-query --value {site}/red.html --state focused
+expect browser.sidebar.toggle --above browser.command.current-page-query
+mark browser.command.current-page-query
+press x
+expect browser.command.current-page-query --value x
+press Escape
+wait browser.command.current-page-query --gone
+press Mod+T
+wait browser.command.query --state focused
+click browser.sidebar.url
+wait browser.command.current-page-query
+! wait browser.command.current-page-query --gone --ms 1000
+expect browser.command.query --gone
+press Escape
+openarc open openarc://history/
+wait 'browser.sidebar.url "openarc://history/"'
+click browser.sidebar.url
+wait browser.command.current-page-query
+expect browser.command.current-page-query --moved 0,0
+press Escape

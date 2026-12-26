@@ -1,0 +1,24 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+openarc space new "Drag Work"
+openarc open {site}/teal.html
+click browser.sidebar.select-space.default-space
+wait button Red
+wait --settled
+drag button Red 'browser.sidebar.select-space.* "Drag Work"'
+wait --settled
+expect browser.sidebar.drag-preview --gone
+click 'browser.sidebar.select-space.* "Drag Work"'
+wait 'browser.sidebar.select-space.* "Drag Work"' --state selected
+wait --settled
+expect 'browser.sidebar.tab.* "Red"' --above 'button Teal'
+click browser.sidebar.select-space.default-space
+wait browser.sidebar.select-space.default-space --state selected
+wait --settled
+expect 'browser.sidebar.tab.* "Red"' --gone
+expect 'browser.sidebar.tab.* "Green"' --above 'button Blue'
+rclick 'browser.sidebar.select-space.* "Drag Work"'
+click menuitem "Delete Space"
+click button Delete
+wait 'browser.sidebar.select-space.* "Drag Work"' --gone

@@ -1,0 +1,42 @@
+openarc settings set max.ask-ai true
+openarc open {site}/red.html
+openarc settings set ai-search-provider chatGPT
+press Mod+T
+fill browser.command.query "best pasta recipe"
+wait 'browser.command.suggestion.aiSearch* "Ask ChatGPT"' --state not-selected
+press ArrowDown
+wait 'browser.command.suggestion.aiSearch* "Ask ChatGPT"' --state selected
+press Escape
+wait browser.command.query --gone
+openarc settings set ai-search-provider claude
+press Mod+T
+fill browser.command.query "best pasta recipe"
+wait 'browser.command.suggestion.aiSearch* "Ask Claude"' --state not-selected
+press ArrowDown
+wait 'browser.command.suggestion.aiSearch* "Ask Claude"' --state selected
+press Escape
+wait browser.command.query --gone
+openarc settings set ai-search-provider gemini
+press Mod+T
+fill browser.command.query "best pasta recipe"
+wait 'browser.command.suggestion.aiSearch* "Ask Gemini"' --state not-selected
+press ArrowDown
+wait 'browser.command.suggestion.aiSearch* "Ask Gemini"' --state selected
+press Escape
+wait browser.command.query --gone
+openarc settings set ai-search-provider perplexity
+press Mod+T
+fill browser.command.query "best pasta recipe"
+wait 'browser.command.suggestion.aiSearch* "Ask Perplexity"' --state not-selected
+press ArrowDown
+wait 'browser.command.suggestion.aiSearch* "Ask Perplexity"' --state selected
+press Escape
+wait browser.command.query --gone
+openarc settings set ai-search-provider deepSeek
+press Mod+T
+fill browser.command.query "best pasta recipe"
+wait 'browser.command.suggestion.aiSearch* "Ask DeepSeek"' --state not-selected
+press ArrowDown
+wait 'browser.command.suggestion.aiSearch* "Ask DeepSeek"' --state selected
+press Escape
+wait browser.command.query --gone

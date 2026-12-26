@@ -1,0 +1,12 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+press Mod+W
+scroll browser.sidebar.new-tab -300,0
+wait browser.library.back
+wait --settled
+click browser.library.back
+wait browser.library.back --gone
+press Shift+Mod+L
+wait browser.library.back
+press Shift+Mod+L
+wait browser.library.back --gone

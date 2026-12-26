@@ -1,0 +1,25 @@
+openarc open {site}/red.html
+resize 1440x860
+press Mod+T
+wait browser.command.query --state focused
+wait --settled
+mark browser.command.query
+fill browser.command.query settings
+wait browser.command.suggestion.command|openSettings|*
+wait --settled
+expect browser.command.query --moved 0,0 --grew 0,0
+fill browser.command.query ""
+wait --settled
+expect browser.command.query --moved 0,0 --grew 0,0
+press Escape
+wait browser.command.query --gone
+press Mod+S
+wait browser.sidebar.url --gone
+press Mod+T
+wait browser.command.query
+wait --settled
+# The middle of the whole window, whether or not the sidebar shows.
+expect browser.command.query --moved 0,0 --grew 0,0
+press Escape
+press Mod+S
+resize back

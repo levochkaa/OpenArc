@@ -1,0 +1,20 @@
+openarc open {site}/red.html
+press Mod+Shift+B
+wait browser.bookmarks.toggle-current
+press Mod+T
+fill browser.command.query "clear cache and refresh"
+wait browser.command.suggestion.command|clearCacheAndRefresh|* --state selected
+fill browser.command.query "clear cache"
+wait browser.command.suggestion.command|clearCacheAndRefresh|* --state selected
+fill browser.command.query "copy url as markdown"
+wait browser.command.suggestion.command|copyLinkAsMarkdown|* --state selected
+fill browser.command.query "bookmarks bar"
+wait browser.command.suggestion.command|toggleBookmarksBar|*
+expect button "Hide Bookmarks Bar"
+click button "Hide Bookmarks Bar"
+wait browser.bookmarks.toggle-current --gone
+press Mod+T
+fill browser.command.query "bookmarks bar"
+wait button "Show Bookmarks Bar"
+expect button "Hide Bookmarks Bar" --gone
+press Escape

@@ -1,0 +1,24 @@
+openarc open {site}/red.html
+openarc pin
+openarc open {site}/green.html
+openarc open {site}/blue.html
+openarc open {site}/teal.html
+openarc open {site}/orange.html
+wait --settled
+mark button Green
+mark button Blue
+drag button Orange 0,-30 --hold
+expect button Green --moved 0,0
+expect button Blue --moved 0,0
+move button Blue --at 0.5,0.1
+expect button Green --moved 0,0
+expect button Blue --moved 0,0
+move button Red --at 0.5,0.9
+move button Blue --at 0.5,0.1
+drop
+wait browser.sidebar.drag-preview --gone
+wait button Green --above 'button Orange'
+expect button Orange --above 'button Blue'
+expect button Red --above browser.sidebar.new-tab
+click button Red
+openarc pin

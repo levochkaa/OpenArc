@@ -1,0 +1,24 @@
+openarc open {site}/red.html
+press Mod+T
+fill browser.command.query you
+wait 'browser.command.site-search-hint "Search YouTube"'
+press Tab
+wait 'browser.command.site-search "Searching YouTube"'
+expect textbox "Search..." --state focused --value ""
+expect browser.command.site-search-hint --gone
+press Backspace
+wait browser.command.site-search --gone
+press Escape
+press Mod+T
+fill browser.command.query git
+wait 'browser.command.site-search-hint "Search GitHub"'
+press Tab
+wait 'browser.command.site-search "Searching GitHub"'
+press Escape
+wait browser.command.site-search --gone
+press Escape
+wait browser.command.query --gone
+press Mod+T
+fill browser.command.query red
+wait 'browser.command.site-search-hint "Search Reddit"'
+press Escape

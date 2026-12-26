@@ -1,0 +1,33 @@
+openarc open {site}/gray.html
+openarc pin
+rclick button Gray
+click menuitem "New Folder"
+fill browser.sidebar.rename-folder.* Papers
+press Enter
+wait button Papers --state expanded
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+wait --settled
+drag button Red button Papers --at 0.5,0.6 --hold
+wait browser.sidebar.drag-preview
+move button Gray --at 0.5,0.1
+drop
+wait button Red --above 'button Gray'
+expect button Papers --above 'button Red'
+wait --settled
+drag button Green browser.sidebar.space-header.*
+wait button Green --above 'button Papers'
+wait --settled
+click button Papers
+wait button Papers --state collapsed
+wait button Gray --gone
+expect button Green
+click button Papers
+wait button Gray
+rclick button Papers
+click menuitem Delete
+click button Delete
+wait button Papers --gone
+click button Green
+openarc pin

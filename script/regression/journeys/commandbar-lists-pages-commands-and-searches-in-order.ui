@@ -1,0 +1,18 @@
+openarc open {site}/green.html
+openarc open {site}/gray.html
+openarc open {site}/red.html
+press Mod+T
+wait 'browser.command.suggestion.openTab* "Gray"'
+expect 'browser.command.suggestion.openTab* "Green"'
+fill browser.command.query gr
+wait 'browser.command.suggestion.openTab* "Gray"' --state selected
+expect 'browser.command.suggestion.openTab* "Gray"' --above browser.command.suggestion.search||gr|*
+expect browser.command.suggestion.search||gr|* --above 'browser.command.suggestion.openTab* "Green"'
+fill browser.command.query re
+wait browser.command.suggestion.search||re|* --state selected
+press Mod+ArrowDown
+expect browser.command.suggestion.search||re|* --state not-selected
+press Mod+ArrowUp
+expect browser.command.suggestion.search||re|* --state selected
+press Escape
+wait browser.command.query --gone

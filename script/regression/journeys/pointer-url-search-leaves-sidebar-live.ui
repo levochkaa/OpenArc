@@ -1,0 +1,27 @@
+# Pinned rows push New Tab and the other tabs below the search's list.
+openarc open {site}/red.html
+openarc pin
+openarc open {site}/blue.html
+openarc pin
+openarc open {site}/violet.html
+openarc pin
+openarc open {site}/teal.html
+openarc pin
+openarc open {site}/engine-input.html
+openarc open {site}/green.html
+wait --settled
+click browser.sidebar.url
+wait browser.command.current-page-query --value {site}/green.html
+fill browser.command.current-page-query "zz unlikely"
+wait --settled
+hover 'browser.sidebar.tab.* "Input 0,0 []"'
+expect browser.sidebar.close-tab.* --inside 'browser.sidebar.tab.* "Input 0,0 []"'
+click browser.sidebar.new-tab
+wait browser.command.query --state focused
+expect browser.command.current-page-query --gone
+press Escape
+wait browser.command.query --gone
+click browser.sidebar.url
+wait browser.command.current-page-query
+press Escape
+wait browser.command.current-page-query --gone

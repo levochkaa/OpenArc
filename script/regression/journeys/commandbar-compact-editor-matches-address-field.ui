@@ -1,0 +1,23 @@
+openarc open {site}/red.html
+resize 1400x860
+click browser.sidebar.url
+wait browser.command.current-page-query --value {site}/red.html --state focused
+mark browser.command.current-page-query
+fill browser.command.current-page-query ""
+expect browser.command.current-page-query --moved 0,0
+expect 'textbox "Search or Enter URL..."'
+press s
+expect browser.command.current-page-query --value s --moved 0,0
+press Escape
+wait browser.command.current-page-query --gone
+openarc settings set toolbar openarc
+wait browser.site-toolbar.url
+wait --settled
+click browser.site-toolbar.url
+wait browser.command.current-page-query --value {site}/red.html --state focused
+expect browser.command.current-page-query --inside window
+press Escape
+wait browser.command.current-page-query --gone
+openarc settings set toolbar sidebar
+wait browser.site-toolbar.url --gone
+resize back
