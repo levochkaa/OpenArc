@@ -72,9 +72,12 @@ import Security
     /// A page's screen share goes through OpenArc's own picker: from Chromium 160 on macOS 26.4 and later, Chrome
     /// captures a screen or window only through a session of the system's sharing picker, so the source OpenArc's
     /// picker names would not start.
+    /// Bookmarks stay in the profile's plain `Bookmarks` file, which OpenArc reads and writes itself: from Chromium
+    /// 160 Chrome keeps an encrypted copy, trusts it over the file at launch, and wrote it back over every change
+    /// made since.
     /// A WebGL page in a background tab gives back its canvases' antialiasing and depth buffers, a worker's canvas
     /// too, and gets them again when it shows. The shell's `chrome_feature_switches` does the same on Windows and
-    /// Linux.
+    /// Linux, and keeps the bookmarks plain there too.
     static let enabledChromeFeatures = [
         "DisableTabDiscarding",
         "WebGLDeleteBuffersInBackground",
@@ -137,7 +140,7 @@ import Security
     }
 
     static func disabledFeatures(passkeysEntitled: Bool) -> [String] {
-        ["UrgentPageDiscarding", "DestroyProfileOnBrowserClose"]
+        ["UrgentPageDiscarding", "DestroyProfileOnBrowserClose", "EncryptBookmarks"]
             + (passkeysEntitled ? [] : iCloudKeychainPasskeyFeatures)
             + ["UseSCContentSharingPicker"]
     }

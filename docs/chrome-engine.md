@@ -183,6 +183,12 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
     gets them again when it shows (`WebGLDeleteBuffersInBackground`, `OffscreenCanvasPropagateVisibility`; on the Mac in
     `BrowserEngineChoice.enabledChromeFeatures`, on Windows and Linux in the shell's `chrome_feature_switches`). Three
     hidden 2048x1536 canvases left the GPU process at 166 MB instead of 519;
+  - bookmarks stay in the profile's plain `Bookmarks` file (`EncryptBookmarks` off in
+    `BrowserEngineChoice.disabledFeatures` and `chrome_feature_switches`), which the core reads and writes itself. From
+    Chromium 160 Chrome also keeps `EncryptedBookmarks2`, trusts it over the file at launch, and a few seconds in wrote
+    it back over every change OpenArc had made since; its next stage deletes the plain file. The journey
+    `toolbar-bookmarks-survive-restarts` checks it: play it on every new Chromium, and once the feature is gone from
+    Chromium's source, the core has to write the encrypted file;
   - Downloads are reported to the page that started them. Each manager uses its own profile's download and
     Save Page folder. On macOS, `setDownloadDirectoryResolver:` supplies the folder by profile directory name.
     On Windows and Linux, the `download_directory` callback at the end of `oa_chrome_more_events` does the

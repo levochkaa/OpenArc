@@ -123,9 +123,10 @@ struct BrowserEngineChoiceTests {
         #expect(BrowserEngineChoice.enabledChromeFeatures.contains("DisableTabDiscarding"))
         #expect(BrowserEngineChoice.enabledChromeFeatures.contains("WebGLDeleteBuffersInBackground"))
         #expect(BrowserEngineChoice.enabledChromeFeatures.contains("OffscreenCanvasPropagateVisibility"))
-        #expect(BrowserEngineChoice.disabledChromeFeatures.prefix(2) == [
+        #expect(BrowserEngineChoice.disabledChromeFeatures.prefix(3) == [
             "UrgentPageDiscarding",
             "DestroyProfileOnBrowserClose",
+            "EncryptBookmarks",
         ])
         #expect(BrowserEngineChoice.disabledChromeFeatures.contains("UseSCContentSharingPicker"))
     }

@@ -1,0 +1,18 @@
+fresh
+openarc open {site}/red.html
+press Mod+Shift+B
+openarc command toggleBookmark
+wait 'browser.bookmarks.item.* "Red"'
+relaunch
+wait 'browser.bookmarks.item.* "Red"'
+rclick 'browser.bookmarks.item.* "Red"'
+click menuitem Delete
+wait 'browser.bookmarks.item.* "Red"' --gone
+openarc open {site}/green.html
+openarc command toggleBookmark
+wait 'browser.bookmarks.item.* "Green"'
+relaunch
+wait 'browser.bookmarks.item.* "Green"'
+# The engine has a copy of its own of the bookmarks and reads it some seconds later: it must not put the old ones back.
+! wait 'browser.bookmarks.item.* "Red"' --ms 8000
+expect 'browser.bookmarks.item.* "Green"'

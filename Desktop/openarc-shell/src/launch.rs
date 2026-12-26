@@ -344,15 +344,22 @@ fn run_on_chrome(options: LaunchOptions, framework_binary: &str, arguments: &[St
     )
 }
 
-/// Chrome's features the shell turns off for its process. Outside a desktop session (a bare X server, no
-/// XDG_CURRENT_DESKTOP) the desktop portal can be on the bus with no desktop to show its print dialog on: Chrome asks it
-/// and the page waits for the answer forever. Chrome's own (GTK) print dialog shows there instead.
+/// Chrome's features the shell turns on and off for its process.
+///
+/// Bookmarks stay in the profile's plain `Bookmarks` file, which the core reads and writes itself: from Chromium 160
+/// Chrome keeps an encrypted copy, trusts it over the file at launch, and wrote it back over every change made since
+/// (on the Mac, BrowserEngineChoice.disabledFeatures).
+///
+/// Outside a desktop session (a bare X server, no XDG_CURRENT_DESKTOP) the desktop portal can be on the bus with no
+/// desktop to show its print dialog on: Chrome asks it and the page waits for the answer forever. Chrome's own (GTK)
+/// print dialog shows there instead.
 #[cfg(not(target_os = "macos"))]
 fn chrome_feature_switches() -> Vec<String> {
     let bare_x_server =
         cfg!(target_os = "linux") && std::env::var_os("XDG_CURRENT_DESKTOP").is_none_or(|desktop| desktop.is_empty());
-    let mut switches =
-        if bare_x_server { vec!["--disable-features=LinuxXdgPrintPortal".to_owned()] } else { Vec::new() };
+    // Chromium reads one --disable-features only.
+    let disabled = if bare_x_server { "EncryptBookmarks,LinuxXdgPrintPortal" } else { "EncryptBookmarks" };
+    let mut switches = vec![format!("--disable-features={disabled}")];
     // A WebGL page in a background tab gives back its canvases' antialiasing and depth buffers, a worker's canvas too,
     // and gets them again when it shows (on the Mac, BrowserEngineChoice.enabledChromeFeatures).
     switches.push("--enable-features=WebGLDeleteBuffersInBackground,OffscreenCanvasPropagateVisibility".to_owned());
@@ -376,6 +383,15 @@ fn chrome_feature_switches() -> Vec<String> {
         switches.push("--no-sandbox".to_owned());
     }
     switches
+}
+
+#[cfg(all(test, not(target_os = "macos")))]
+#[test]
+fn chrome_keeps_bookmarks_in_the_file_the_core_writes() {
+    let switches = chrome_feature_switches();
+    let lists: Vec<_> = switches.iter().filter_map(|arg| arg.strip_prefix("--disable-features=")).collect();
+    assert_eq!(lists.len(), 1);
+    assert!(lists[0].split(',').any(|feature| feature == "EncryptBookmarks"));
 }
 
 #[cfg(all(test, target_os = "linux"))]
