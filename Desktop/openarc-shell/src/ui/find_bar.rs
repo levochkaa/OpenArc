@@ -196,6 +196,8 @@ impl Render for FindBar {
             .key_context(KEY_CONTEXT)
             .occlude()
             .on_action(cx.listener(|_, _: &DismissFind, _, cx| cx.emit(FindEvent::Dismissed)))
+            // In a pop-up window of its own (Windows, Linux) the browser window does not hear the key.
+            .on_action(cx.listener(|this, _: &super::window::FindInPage, _, cx| this.select_text(cx)))
             .on_action(cx.listener(|this, _: &FindPrevious, _, cx| this.step(false, cx)))
             .on_action(cx.listener(|this, _: &AskAboutPage, _, cx| cx.emit(FindEvent::Ask(this.text(cx)))))
             .relative()
