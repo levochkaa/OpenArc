@@ -27,7 +27,7 @@ after quitting the app.
 
 `MARKETING_VERSION` names the next stable release. The first pre-release after a stable release raises it once (`0.5.8` → `0.5.9`), and later pre-releases raise only `CURRENT_PROJECT_VERSION`. The stable release keeps that version and takes the next build number: for example, pre-releases `0.5.9` (23) and `0.5.9` (24), then release `0.5.9` (25), followed by pre-release `0.5.10`. A stable release here is a GitHub release that is not a pre-release, or the iOS version released on the App Store. The iOS app shares both numbers: once a version is released on the App Store, App Store Connect closes its train and TestFlight accepts no more builds of it. Beta App Review also fully reviews the first build of each version, while later builds of the same version usually skip it, so fewer versions mean fewer waits for external testers.
 
-One GitHub release can carry every platform's files. For a Beta of all of them at once, from a draft that goes public when the last file is in, follow step 5 of the `engine-update` skill (`.claude/skills/engine-update/SKILL.md`); the sections below explain each script.
+One GitHub release can carry every platform's files. For a Beta of the desktop platforms at once (and Android, when Chromium moved), from a draft that goes public when the last file is in, follow step 5 of the `engine-update` skill (`.claude/skills/engine-update/SKILL.md`); the sections below explain each script.
 
 ## Editions
 

@@ -89,7 +89,7 @@ class Weekly(unittest.TestCase):
         self.assertEqual(thread["title"], "Weekly update: Ladybird 2026.52.0, pi 1.12.0, GPUI of Zed v1.35.0")
         self.assertEqual(thread["branch"], "tech/weekly-2026-12-26")
         self.assertIn("Ladybird, pi, GPUI: one Beta. Do the steps of each update's section in turn", thread["prompt"])
-        self.assertIn("one Beta for the Mac, Windows, Linux and Android", thread["prompt"])
+        self.assertIn("one Beta for the Mac, Windows and Linux", thread["prompt"])
         self.assertIn("git cherry-pick " + "e" * 12, thread["prompt"])
         for module in weekly.UPDATES.values():
             current = module.load_state()["current"]

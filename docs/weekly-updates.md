@@ -7,7 +7,7 @@ Mac, every 30 min                         Agent thread, one a week, on tech/week
 script/weekly_updates.py tick:
   Saturday, 01:00 or later,               Ladybird: move, build, port the layer  ┐ build, test, smoke,
   and this week not run yet?  ── yes ──>  pi: pin, port the chat                 │ one Beta for the Mac,
-  what is newer than main?                GPUI: port the patches and the shell   ┘ Windows, Linux, Android
+  what is newer than main?                GPUI: port the patches and the shell   ┘ Windows and Linux
   start one thread, "started" on Telegram
 ```
 
@@ -21,7 +21,7 @@ The LaunchAgent asks every 30 minutes; the script does nothing until 01:00 on Sa
 
 ## The thread
 
-Its first message has a section for each update: the versions, the links, the part of the skill to follow and the command that closes it. All of them share one branch and ship in one Beta on every platform (the `engine-update` skill), so a week costs one build number, one run of the checks and one message. GPUI goes last: `ThirdParty/gpui` does not build until its patches are ported (the `gpui-update` skill). An update that cannot be finished is taken out and closed as `abandoned`; the others go on.
+Its first message has a section for each update: the versions, the links, the part of the skill to follow and the command that closes it. All of them share one branch and ship in one Beta for the Mac, Windows and Linux (the `engine-update` skill), so a week costs one build number, one run of the checks and one message. Android is left out: none of the three is in its app, which gets a new build with a new Chromium. GPUI goes last: `ThirdParty/gpui` does not build until its patches are ported (the `gpui-update` skill). An update that cannot be finished is taken out and closed as `abandoned`; the others go on.
 
 ## State and messages
 

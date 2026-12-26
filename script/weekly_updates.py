@@ -66,8 +66,8 @@ def due_night(now: dt.datetime) -> str | None:
 
 STEPS = """\
 {names}: one Beta. Do {each}, in commits of its own on this branch. Then do the engine-update skill's steps 2 to 7
-once: build, test, every smoke test, one version bump, one Beta for the Mac, Windows, Linux and Android with one set of
-release notes, {handover}, one message to the owner. Never promote the Beta to the stable channel without the owner's
+once: build, test, every smoke test, one version bump, one Beta for the Mac, Windows and Linux with one set of release
+notes, {handover}, one message to the owner. Never promote the Beta to the stable channel without the owner's
 OK."""
 LEAVE_OUT = """\
 An update that cannot be finished does not hold up the others: take its commits out, run its `done --result abandoned

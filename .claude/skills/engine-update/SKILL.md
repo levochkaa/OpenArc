@@ -1,6 +1,6 @@
 ---
 name: engine-update
-description: Move OpenArc to a new release of an engine it depends on - Chromium (the Chrome engine; the automation builds it for mac (arm64 and x86_64), linux and win (x64 and arm64) on the Linux build host), Ladybird (built on the Mac) or pi (the chat's agent, downloaded by the app) - port OpenArc's changes, fix pipeline, build and API breaks, verify, publish a Beta on every platform (Mac, Windows, Linux, Android) and report to the owner. Use when a thread says a Chromium, Ladybird or pi update started or is ready, or when asked to update Chromium, Chrome, Ladybird or pi.
+description: Move OpenArc to a new release of an engine it depends on - Chromium (the Chrome engine; the automation builds it for mac (arm64 and x86_64), linux and win (x64 and arm64) on the Linux build host), Ladybird (built on the Mac) or pi (the chat's agent, downloaded by the app) - port OpenArc's changes, fix pipeline, build and API breaks, verify, publish a Beta for the Mac, Windows and Linux, with a new Chromium for Android too, and report to the owner. Use when a thread says a Chromium, Ladybird or pi update started or is ready, or when asked to update Chromium, Chrome, Ladybird or pi.
 ---
 
 # Engine update
@@ -46,11 +46,11 @@ Run the engine part's smoke tests. Every FAIL is yours to fix before a release. 
 ## 4. Version, credits and docs
 
 - Version text: the engine part lists the files; `git grep` the old version strings to find them all. Refresh the engine's license text in `Sources/Browser/Resources/Credits.html` if upstream changed it.
-- Build number: Sparkle compares `CURRENT_PROJECT_VERSION`. Set it in `project.yml` to one more than the highest of `main`'s value and every published release's build (`gh release list --repo levochkaa/OpenArc --limit 20`; tags read `v<version>-<build>`). Keep `MARKETING_VERSION` unless its version already has a stable release (a GitHub release that is not a pre-release, or the iOS version released on the App Store); then raise it once, as `docs/releasing.md` describes. Another engine's update may publish in the meantime: check again right before step 5. Set the same two numbers in `Android/gradle.properties` (`openarc.versionName`, `openarc.versionCode`).
+- Build number: Sparkle compares `CURRENT_PROJECT_VERSION`. Set it in `project.yml` to one more than the highest of `main`'s value and every published release's build (`gh release list --repo levochkaa/OpenArc --limit 20`; tags read `v<version>-<build>`). Keep `MARKETING_VERSION` unless its version already has a stable release (a GitHub release that is not a pre-release, or the iOS version released on the App Store); then raise it once, as `docs/releasing.md` describes. Another engine's update may publish in the meantime: check again right before step 5. With a new Chromium, set the same two numbers in `Android/gradle.properties` (`openarc.versionName`, `openarc.versionCode`); otherwise leave that file alone.
 
-## 5. Push main, then build and publish the Beta on every platform
+## 5. Push main, then build and publish the Beta
 
-One GitHub release carries the Mac, Windows, Linux and Android files of one commit, under one build number. Each app's updater reads the newest release with its own platform's file, so a platform left out stays on the old engine without a word. iOS is not part of it: it runs on the system's WebKit and ships through TestFlight.
+One GitHub release carries the Mac, Windows and Linux files of one commit, under one build number, and Android's when the update moves Chromium. Ladybird, pi and GPUI are not in the Android app, so a Beta with only those has no Android file. Each app's updater reads the newest release with its own platform's file, so a platform left out stays on the build before without a word. iOS is not part of it: it runs on the system's WebKit and ships through TestFlight.
 
 Focused commits, for example `tech(chromium): move to chromium 160.0.8195.19`, `tech(ladybird): move to ladybird 2026.48.1`, `tech(chat): move pi to 1.11.0` or `tech(gpui): move to the gpui of zed v1.35.0`, and `fix(<engine>): ...` for each API fix that needs its own explanation. Follow AGENTS.md's commit rules and attribution, and check the staged diff and message against LOCAL.md's grep before each commit.
 
@@ -91,15 +91,13 @@ test "$(git rev-parse HEAD)" = "$release_sha"
 app="$PWD/.build/xcode/Build/Products/Release/OpenArc.app"
 version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")"
 build="$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")"
-grep -qx "openarc.versionName=$version" Android/gradle.properties
-grep -qx "openarc.versionCode=$build" Android/gradle.properties
 tag="v$version-$build"
 git push origin "$release_sha:refs/tags/$tag"
 gh release create "$tag" --repo levochkaa/OpenArc --verify-tag --draft --prerelease \
   --title "OpenArc $version ($build)" --notes-file "$notes"
 ```
 
-The release stays a draft until every platform's files are in it: the feeds read published releases only. Fill it with the four runs below, each in the background with a log. The Mac's takes one to two hours; give it the longest timeout. The Mac's runs beside the others. Windows, Linux and Android compile on the Linux build host, so run those three one after another. All of them build from this worktree: change nothing in it meanwhile.
+The release stays a draft until all its files are in it: the feeds read published releases only. Fill it with the runs below, each in the background with a log. The Mac's takes one to two hours; give it the longest timeout. The Mac's runs beside the others. Windows, Linux and Android compile on the Linux build host, so run those one after another. All of them build from this worktree: change nothing in it meanwhile.
 
 ```bash
 # Mac: every edition, for Apple silicon and Intel
@@ -113,7 +111,9 @@ SPARKLE_UPDATES_DIR="$MAIN/.build/releases/sparkle-updates" \
 ./script/release_linux.sh build stage package feed --channel beta --notes "$notes" \
   --key-file ~/.config/openarc-release/sparkle-ed25519.key --publish "$tag"
 
-# Android
+# Android: only with a new Chromium
+grep -qx "openarc.versionName=$version" Android/gradle.properties
+grep -qx "openarc.versionCode=$build" Android/gradle.properties
 apk="$PWD/.build/releases/OpenArc-Android-$version-$build-arm64.apk"
 OPENARC_CHROME_ENGINE_TARGET=android ./script/chrome_engine.sh pull
 OPENARC_CHROME_ENGINE_TARGET=android ./script/chrome_engine.sh app
@@ -123,10 +123,10 @@ gh release upload "$tag" "$apk" --repo levochkaa/OpenArc --clobber
 
 - `SPARKLE_UPDATES_DIR` keeps the Mac's earlier archives for deltas. Never omit `--prerelease` or overwrite an existing tag. A second run of the Mac's script deletes its work folder for the tag first.
 - `--certum` needs a live SimplySign session on the laptop, and its own check passes with an expired one. When signing fails for lack of a session, run Windows again without `--certum`: a Beta may go out unsigned, and the owner's message says so.
-- Install the signed APK on an emulator of your own (`docs/android-engine.md`, In the emulator), open a page and read the engine's version before you upload it.
+- Android: install the signed APK on an emulator of your own (`docs/android-engine.md`, In the emulator), open a page and read the engine's version before you upload it.
 - A platform whose build cannot be fixed does not hold the others for long: publish without its files, and say in the notes and in the owner's message that it stays on the build before. Never upload another build's files in their place.
 
-Check the draft, publish it, and only then point apt and dnf at its packages:
+Check the draft, publish it, and only then point apt and dnf at its packages. With a new Chromium, set `apk_name="OpenArc-Android-$version-$build-arm64.apk"` first, so the check asks for it too:
 
 ```bash
 set -euo pipefail
@@ -135,7 +135,7 @@ for file in appcast.xml appcast-chrome.xml appcast-full.xml appcast-ladybird.xml
   "OpenArc-Chrome-$version-$build-arm64.dmg" "OpenArc-Chrome-$version-$build-x64.dmg" \
   desktop-windows.json "OpenArc-Windows-Chrome-$version-$build-x64-setup.exe" "OpenArc-Windows-Chrome-$version-$build-arm64-setup.exe" \
   desktop-linux.json "OpenArc-Linux-Chrome-$version-$build-x86_64.AppImage" "openarc_$version.$build-1_amd64.deb" \
-  "openarc-$version.$build-1.x86_64.rpm" "OpenArc-Android-$version-$build-arm64.apk"; do
+  "openarc-$version.$build-1.x86_64.rpm" ${apk_name:+"$apk_name"}; do
   grep -qxF "$file" <<<"$assets" || { echo "missing: $file"; exit 1; }
 done
 gh release edit "$tag" --repo levochkaa/OpenArc --draft=false --prerelease
