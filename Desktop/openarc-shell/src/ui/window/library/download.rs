@@ -112,7 +112,7 @@ impl BrowserWindow {
             .anchors
             .borrow()
             .get("browser.sidebar.library")
-            .filter(|_| self.sidebar_visible && self.library.section.is_none())
+            .filter(|_| self.sidebar_docked() && self.library.section.is_none())
             .map(|bounds| bounds.center());
         let (x, y) = target.map_or_else(
             || (if self.sidebar_on_right { width - 34. } else { 34. }, height - 37.),

@@ -3611,7 +3611,7 @@ impl BrowserWindow {
             self.session.toggle_pinned_section(&space);
             self.schedule_save(cx);
         }
-        if !self.sidebar_visible {
+        if !self.sidebar_docked() {
             self.hover_sidebar_task = None;
             self.hover_sidebar.set(1., Curve::FLOATING_SIDEBAR);
         }
@@ -3700,9 +3700,8 @@ impl BrowserWindow {
     fn toggle_sidebar(&mut self, _: &ToggleSidebar, _: &mut Window, cx: &mut Context<Self>) {
         self.sidebar_visible = !self.sidebar_visible;
         // The floating sidebar gives way to the pinned one.
-        self.hover_sidebar_task = None;
         let floating = self.hover_sidebar.value();
-        self.hover_sidebar.jump(0.);
+        self.drop_hover_sidebar();
         self.sidebar_pin = None;
         if self.sidebar_visible && floating > 0. {
             // Pinned while it floats out over the page, it moves from there into its place at once, keeping the
@@ -5250,8 +5249,8 @@ impl BrowserWindow {
 
     /// The page's left edge and width at rest, beside the sidebar where it stands.
     pub(super) fn page_frame_at_rest(&self, window_width: Pixels) -> (Pixels, Pixels) {
-        let inset = theme::CONTENT_EDGE_INSET;
-        let leading = if self.sidebar_visible { self.sidebar_width } else { inset };
+        let inset = self.content_edge();
+        let leading = if self.sidebar_docked() { self.sidebar_width } else { inset };
         let width = window_width - leading - inset;
         let left = self.from_sidebar_edge(leading, width, window_width);
         let chat = if self.is_page_fullscreen() { px(0.) } else { self.chat_reserve() };
@@ -5437,8 +5436,12 @@ impl Render for BrowserWindow {
         let tab_switcher = self.render_tab_switcher(&theme, window);
         // The sidebar and the page's near edge slide together. The far edge stays where it is, so the page and its bars
         // take a new width each frame, as they do beside the chat panel.
-        // A page in fullscreen fills the window alone: no sidebar, Library, bars or panels around it.
+        // A page in fullscreen fills the window alone: no docked sidebar, Library, bars or panels around it.
         self.follow_page_fullscreen(window, cx);
+        // The sidebar that floated over such a page gives way to the docked one.
+        if self.sidebar_docked() {
+            self.drop_hover_sidebar();
+        }
         let page_fullscreen = self.is_page_fullscreen();
         let split = self.visible_split();
         self.bars.developer = !page_fullscreen
@@ -5597,7 +5600,7 @@ impl Render for BrowserWindow {
             }
             _ => None,
         };
-        let hover_sidebar = (!self.sidebar_visible && !page_fullscreen && hidden == 1. && library_shown == 0.)
+        let hover_sidebar = (!self.sidebar_docked() && hidden == 1. && library_shown == 0.)
             .then(|| self.render_hover_sidebar(&theme, &sidebar_theme, window, cx));
         let mut sidebar = sidebar;
         let library_panel = (library_shown > 0.).then(|| {
@@ -5926,7 +5929,7 @@ impl Render for BrowserWindow {
                             .into_any_element()
                     }
                     Some(group) => {
-                        let height = window.viewport_size().height - self.page_top() - theme::CONTENT_EDGE_INSET;
+                        let height = window.viewport_size().height - self.page_top() - inset;
                         self.split_area = Some(gpui::Bounds::new(
                             point(content_left, self.page_top()),
                             gpui::size(content_width, height),
@@ -6000,7 +6003,7 @@ impl Render for BrowserWindow {
                                 gpui::size(content_width, px(developer_toolbar::HEIGHT)),
                             )
                         }));
-                        let height = window.viewport_size().height - self.page_top() - theme::CONTENT_EDGE_INSET;
+                        let height = window.viewport_size().height - self.page_top() - inset;
                         self.split_area = Some(gpui::Bounds::new(
                             point(content_left, self.page_top()),
                             gpui::size(content_width, height),
@@ -6147,7 +6150,7 @@ impl Render for BrowserWindow {
                             let moved = event.position.x - grab;
                             let x = width + if this.sidebar_on_right { -moved } else { moved };
                             // The floating sidebar does not hide below the width that hides the docked one.
-                            let floating = !this.sidebar_visible;
+                            let floating = !this.sidebar_docked();
                             if x < theme::SIDEBAR_COLLAPSE_DRAG_WIDTH && !floating {
                                 // Dragged far enough in, the sidebar hides.
                                 this.resizing_sidebar = false;

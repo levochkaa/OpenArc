@@ -1,6 +1,6 @@
 //! A page in fullscreen through the Fullscreen API (`element.requestFullscreen()`, a player's fullscreen button), as
 //! the Mac app's `followPageFullscreen` shows it: the window goes into full screen and the page fills it alone, with
-//! no sidebar, bars or panels; leaving brings the window back if the page took it there. Escape (the engines' layers
+//! no docked sidebar, bars or panels; the sidebar still floats out over the page from the screen's edge. Leaving brings the window back if the page took it there. Escape (the engines' layers
 //! take it before the page), the page's own `exitFullscreen()`, leaving the window's full screen, and another tab
 //! showing all end it.
 
@@ -23,6 +23,17 @@ impl BrowserWindow {
     /// Whether a page fills the window in fullscreen.
     pub(super) fn is_page_fullscreen(&self) -> bool {
         self.page_fullscreen.shown.is_some()
+    }
+
+    /// The sidebar stands beside the page. A page in fullscreen covers it, and it floats out over the page.
+    pub(super) fn sidebar_docked(&self) -> bool {
+        self.sidebar_visible && !self.is_page_fullscreen()
+    }
+
+    /// Sends the floating sidebar away at once.
+    pub(super) fn drop_hover_sidebar(&mut self) {
+        self.hover_sidebar_task = None;
+        self.hover_sidebar.jump(0.);
     }
 
     /// The page in fullscreen, if one is.
@@ -51,6 +62,7 @@ impl BrowserWindow {
                 self.engine.exit_fullscreen(other);
             }
             self.page_fullscreen.shown = Some((page, tab));
+            self.drop_hover_sidebar();
             self.show_page_tool_note(crate::ui::settings::t("browser.toast.exit_full_screen"), cx);
             // The window counts as in full screen from the frame it shows so, not while it is still going there.
             let already = window.is_fullscreen();
@@ -69,6 +81,9 @@ impl BrowserWindow {
     pub(super) fn follow_page_fullscreen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let window_fullscreen = window.is_fullscreen();
         let was = std::mem::replace(&mut self.page_fullscreen.window_was_fullscreen, window_fullscreen);
+        if was && !window_fullscreen {
+            self.drop_full_screen_note();
+        }
         let Some((page, tab)) = self.page_fullscreen.shown.clone() else {
             if window_fullscreen && !was {
                 let key = if cfg!(target_os = "macos") {
@@ -96,6 +111,7 @@ impl BrowserWindow {
     /// The page is out of fullscreen: the window comes back out of full screen if the page took it there.
     fn leave_page_fullscreen(&mut self, window: &mut Window) {
         self.page_fullscreen.shown = None;
+        self.drop_full_screen_note();
         if std::mem::take(&mut self.page_fullscreen.entered_window_fullscreen) && window.is_fullscreen() {
             window.toggle_fullscreen();
         }

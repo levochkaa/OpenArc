@@ -102,7 +102,7 @@ impl BrowserWindow {
 
     /// The pill over the page area starting at `left`, `width` wide.
     pub(super) fn render_link_status(&self, left: Pixels, width: Pixels, window: &mut Window) -> Option<AnyElement> {
-        self.link_status.render(left, width, window.viewport_size().height - theme::CONTENT_EDGE_INSET, window, PAGE)
+        self.link_status.render(left, width, window.viewport_size().height - self.content_edge(), window, PAGE)
     }
 }
 

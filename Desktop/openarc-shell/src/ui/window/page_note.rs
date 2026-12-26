@@ -252,7 +252,7 @@ impl BrowserWindow {
     }
 
     pub(super) fn sidebar_shows_tab_changes(&self) -> bool {
-        self.sidebar_visible && !self.is_page_fullscreen()
+        self.sidebar_docked()
     }
 
     pub(super) fn note_restored_tab(&mut self, tab: String, cx: &mut Context<Self>) {
@@ -372,6 +372,17 @@ impl BrowserWindow {
             NoteAction::EditShortcuts,
             cx,
         );
+    }
+
+    /// The note that says how to leave full screen goes with it.
+    pub(super) fn drop_full_screen_note(&mut self) {
+        const NOTES: [&str; 3] =
+            ["browser.fullscreen.exit_note", "browser.toast.exit_full_screen", "browser.toast.exit_full_screen_f11"];
+        if let Some((PageNoteKind::Text(text), _)) = &self.page_note.note
+            && NOTES.iter().any(|note| t(note) == *text)
+        {
+            self.page_note.note = None;
+        }
     }
 
     /// The note's line while it shows, for the control file's `state`.

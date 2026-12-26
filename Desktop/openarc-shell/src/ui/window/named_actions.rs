@@ -268,7 +268,7 @@ impl BrowserWindow {
             self.session.toggle_pinned_section(&space);
         }
         self.session.open_folder(folder_id);
-        if !self.sidebar_visible {
+        if !self.sidebar_docked() {
             self.hover_sidebar_task = None;
             self.hover_sidebar.set(1., crate::ui::motion::Curve::FLOATING_SIDEBAR);
         }

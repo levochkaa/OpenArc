@@ -1556,7 +1556,7 @@ impl AreaCaptureHost for BrowserWindow {
                 );
             }
         }
-        let inset = theme::CONTENT_EDGE_INSET;
+        let inset = self.content_edge();
         let viewport = window.viewport_size();
         let (left, width) = self.page_frame_at_rest(viewport.width);
         Bounds::new(point(left, self.page_top()), size(width, viewport.height - self.page_top() - inset))

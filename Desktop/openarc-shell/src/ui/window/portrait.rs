@@ -123,7 +123,7 @@ impl BrowserWindow {
         let size = window.viewport_size();
         let (left, width) = self.page_frame_at_rest(size.width);
         let top = self.page_top();
-        let bottom = size.height - super::theme::CONTENT_EDGE_INSET;
+        let bottom = size.height - self.content_edge();
         let origin =
             point((left + width / 2. - px(WIDTH / 2.)).round(), ((top + bottom) / 2. - px(HEIGHT / 2.)).round());
         let browser = cx.entity().downgrade();

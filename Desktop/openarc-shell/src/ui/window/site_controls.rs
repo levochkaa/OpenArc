@@ -1707,7 +1707,7 @@ impl SiteControlsHost for BrowserWindow {
                 (button.bottom() + px(TIP_BELOW_ROW - 32.)).min(viewport.height - px(height + ARROW + 5.)).max(px(0.));
             return (point(left, top), f32::from(center - left));
         }
-        let row_right = if self.sidebar_visible {
+        let row_right = if self.sidebar_docked() {
             self.in_sidebar(
                 theme::SIDEBAR_OUTER_PADDING + self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.,
                 window,
@@ -1719,7 +1719,7 @@ impl SiteControlsHost for BrowserWindow {
         // (`header.rs`).
         let chat_slot = if self.shows_chat_button(cx) { 28. } else { 0. };
         let button_center = row_right - px(5. + 14. + chat_slot);
-        let sidebar_top = if self.sidebar_visible { self.sidebar_top() } else { self.strip_height() };
+        let sidebar_top = if self.sidebar_docked() { self.sidebar_top() } else { self.strip_height() };
         let row_top =
             sidebar_top + theme::SIDEBAR_OUTER_PADDING + theme::CHROME_BUTTON_SIZE + theme::SIDEBAR_SECTION_SPACING;
         let left = (button_center - px(WIDTH / 2.)).max(px(5.)).min(viewport.width - px(WIDTH + 5.));
