@@ -3581,6 +3581,7 @@ impl BrowserWindow {
     /// Before the tab's page loads here: the page another window has for it moves here with what it shows (macOS),
     /// or closes there to load here anew where the engine cannot move a page. Returns whether it moved.
     pub(super) fn adopt_page(&mut self, tab: &str, hidden: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.moved_pages.remove(tab);
         // A Today tab's page handed to this window as the tab came over from a window of another session.
         if !self.windows.incognito
             && let Some((target, ..)) = cx.try_global::<PageHandoff>().and_then(|handoff| handoff.0.as_ref())
@@ -3594,6 +3595,13 @@ impl BrowserWindow {
             let given = peer
                 .update(cx, |view, window, cx| {
                     if cfg!(target_os = "linux") {
+                        // The tab stays shown there without a picture of the page: a click takes the page back.
+                        if view
+                            .shown_page
+                            .is_some_and(|page| view.tabs_by_page.get(&page).is_some_and(|own| own == tab))
+                        {
+                            view.moved_pages.insert(tab.to_owned(), None);
+                        }
                         view.unload_page(tab);
                         cx.notify();
                         None
