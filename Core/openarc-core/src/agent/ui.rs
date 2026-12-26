@@ -27,7 +27,7 @@ const INTERACTIVE: [&str; 16] = [
 /// moves up.
 const SILENT: [&str; 4] = ["group", "generic", "label", "scrollview"];
 /// The roles a target may start with, as in `button "New Tab"`.
-const OTHER_NAMED: [&str; 12] = [
+const OTHER_NAMED: [&str; 14] = [
     "cell",
     "dialog",
     "group",
@@ -36,9 +36,11 @@ const OTHER_NAMED: [&str; 12] = [
     "label",
     "menu",
     "scrollview",
+    "status",
     "table",
     "tablist",
     "toolbar",
+    "tooltip",
     "window",
 ];
 
@@ -241,6 +243,8 @@ pub enum UiTarget {
     Reference(String),
     /// `browser.sidebar.new-tab`, or how it starts: `browser.sidebar.close-tab.*`
     Id(String),
+    /// `browser.sidebar.select-space.* "Work"`, `browser.folder-preview.row "Work"`: the one of that name among those.
+    IdNamed { id: String, name: String },
     /// `button "New Tab"`, or a name alone.
     Named { role: Option<String>, name: String },
 }
@@ -266,6 +270,11 @@ impl UiTarget {
         if is_role(text) {
             return Ok(Self::Named { role: Some(text.to_owned()), name: String::new() });
         }
+        if let Some((id, name)) = text.split_once(' ')
+            && (id.ends_with(".*") || id.contains('.') && name.starts_with('"') && !id.starts_with('"'))
+        {
+            return Ok(Self::IdNamed { id: id.to_owned(), name: unquoted(name) });
+        }
         if !text.starts_with('"') && !text.contains(char::is_whitespace) && text.contains(['.', '-']) {
             return Ok(Self::Id(text.to_owned()));
         }
@@ -280,6 +289,13 @@ impl UiTarget {
                 Some(start) => control.id.starts_with(start),
                 None => control.id == *id || control.name == *id,
             },
+            Self::IdNamed { id, name } => {
+                control.name == *name
+                    && match id.strip_suffix('*') {
+                        Some(start) => control.id.starts_with(start),
+                        None => control.id == *id,
+                    }
+            }
             Self::Named { role, name } => {
                 role.as_ref().is_none_or(|role| control.role == *role) && (name.is_empty() || control.name == *name)
             }
@@ -293,7 +309,7 @@ impl UiTarget {
                 role.as_ref().is_none_or(|role| control.role == *role)
                     && control.name.to_lowercase().starts_with(&name.to_lowercase())
             }
-            Self::Reference(_) | Self::Id(_) => false,
+            Self::Reference(_) | Self::Id(_) | Self::IdNamed { .. } => false,
         }
     }
 }
@@ -361,6 +377,7 @@ fn missing(windows: &[UiWindow], target: &UiTarget) -> String {
                 format!("No control has the id {id}. Near it: {}.", near.join(", "))
             }
         }
+        UiTarget::IdNamed { id, name } => format!("No control with an id like {id} is called \"{name}\"."),
         UiTarget::Named { role, name } => {
             let lower = name.to_lowercase();
             let near: Vec<String> = windows
@@ -479,6 +496,10 @@ mod tests {
         assert_eq!(locate(&spaces, &UiTarget::parse("browser.tab.close").unwrap()), Ok((1, 3)));
         assert_eq!(locate(&spaces, &UiTarget::parse("browser.tab.clo*").unwrap()), Ok((1, 3)));
         assert!(locate(&spaces, &UiTarget::parse("browser.tabs.*").unwrap()).is_err());
+        let name = spaces[1].controls[3].name.clone();
+        let named = |name: &str| locate(&spaces, &UiTarget::parse(&format!("browser.tab.* \"{name}\"")).unwrap());
+        assert_eq!(named(&name), Ok((1, 3)));
+        assert!(named("Another").is_err());
         assert!(find("@u9").unwrap_err().contains("gone"));
         assert!(find("browser.new-window").unwrap_err().contains("browser.new-tab"));
         assert!(find("link Tab").unwrap_err().contains("button \"New Tab\" (@u3)"));

@@ -13,6 +13,7 @@ Reading
   ui find <text>           The controls whose name, value or id holds the text
   ui windows               The windows, front first
   ui wait <target> [--gone] [--value <text>] [--state checked,not-disabled] [--ms <n>]
+  ui wait … --gone         Until it is nowhere to see; scrolled out of sight counts
   ui wait --settled        Until nothing changes any more
   ui expect <target> …     As wait, for a second: fails when it is not so
                            Both also take where it is, within a point: --width <n>, --height <n>, --inside <other>,
@@ -29,7 +30,9 @@ Acting. Each prints what it changed, as page commands do: + added, ~ changed, - 
                            system's own click there
   ui fill <target> <text>  Replace a field's contents
   ui press <key>           Enter, Escape, Shift+Tab, Mod+K (Mod is Command on the Mac, Control elsewhere)
-                           The first three and drag take --with Shift+Mod, held meanwhile
+                           --hold keeps its modifiers down until the next press without it, as Control+Tab
+                           needs to walk the tab switcher
+                           click, rclick, dblclick and drag take --with Shift+Mod, held meanwhile
   ui scroll <target> <dy>  A wheel; <dx>,<dy> is two fingers on a trackpad, a page to the right for 200,0
   ui drag <target> <target> | ui drag <target> <dx>,<dy>
                            --at <x>,<y> ends elsewhere than in the middle of the control: 0.5,0.1 is by its top.
@@ -41,8 +44,10 @@ Acting. Each prints what it changed, as page commands do: + added, ~ changed, - 
                            first that fails and then exits with 1
 
 A target is @u3 from a snapshot, an id (browser.sidebar.new-tab, or its start and *), or a role and a name: button \"New Tab\".
+'browser.sidebar.tab.* \"Work\"' is the one of that name among those ids.
 `page` is where the front window shows its page, page \"Title\" a pane of its Split View, and `window` the whole window: the
-pointer can go there (hover, drag), and other things be measured against them.
+pointer can go there (hover, drag), and other things be measured against them. `sidebar` is the empty place under its
+rows, which takes clicks too.
 --window <w1|title> keeps to one window. A menu or question an action opens shows in the next lines; click its item.
 A covered or disabled control is refused with what covers it. Controls marked [person only] approve, sign in or change
 what agents may do: only the person presses them.
@@ -70,7 +75,7 @@ A question the chat asks before it acts is answered by the person, in the chat.
 ";
 
 /// The roles a target may start with, apart from its name: `click button \"New Tab\"`.
-const ROLES: [&str; 29] = [
+const ROLES: [&str; 31] = [
     "button",
     "cell",
     "checkbox",
@@ -92,12 +97,14 @@ const ROLES: [&str; 29] = [
     "slider",
     "spinbutton",
     "splitter",
+    "status",
     "switch",
     "tab",
     "table",
     "tablist",
     "textbox",
     "toolbar",
+    "tooltip",
     "treeitem",
     "window",
 ];

@@ -7,7 +7,7 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc, time::Duration};
 
 use gpui::{
     AppContext as _, Bounds, Context, Font, FontWeight, IntoElement, Pixels, Point, Render, SharedString, Task,
-    TextRun, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowOptions, canvas, div, point,
+    Role, TextRun, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowOptions, canvas, div, point,
     prelude::*, px, size,
 };
 
@@ -495,8 +495,13 @@ impl Render for TooltipView {
                         .child(key),
                 )
         });
+        let said = self.content.caption.clone().unwrap_or_else(|| self.content.keys.concat().into());
         div().size_full().opacity(self.opacity.value()).child(
             div()
+                .id("browser.tooltip")
+                .role(Role::Tooltip)
+                .aria_label(self.content.title.clone())
+                .when(!said.is_empty(), |bubble| bubble.aria_value(said))
                 .absolute()
                 .left(px(MARGIN))
                 .top(px(MARGIN))

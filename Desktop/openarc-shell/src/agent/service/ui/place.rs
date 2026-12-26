@@ -18,9 +18,9 @@ pub(super) struct Place {
     pub bounds: Bounds<Pixels>,
 }
 
-/// Whether the target is no control but `page`, `page "Title"` or `window`.
+/// Whether the target is no control but `page`, `page "Title"`, `window` or `sidebar`.
 pub(super) fn is_area(target: &str) -> bool {
-    target == "window" || page_title(target).is_some()
+    target == "window" || target == "sidebar" || page_title(target).is_some()
 }
 
 /// The title in `page "Title"`, empty for `page`.
@@ -43,6 +43,10 @@ pub(super) fn of(reads: &[Read], target: &str, cx: &mut App) -> Result<Place, St
         return Ok(Place { handle: read.handle, title, bounds: place.bounds });
     }
     let read = browser(reads).ok_or("OpenArc has no browser window.")?;
+    if target == "sidebar" {
+        let bounds = under_the_rows(read).ok_or("The sidebar has no empty place.")?;
+        return Ok(Place { handle: read.handle, title: "the sidebar's empty place".to_owned(), bounds });
+    }
     let bounds = match page_title(target).zip(read.handle.downcast::<BrowserWindow>()) {
         Some((title, handle)) => handle
             .update(cx, |view, window, _| view.page_place(title, window))
@@ -51,6 +55,25 @@ pub(super) fn of(reads: &[Read], target: &str, cx: &mut App) -> Result<Place, St
         None => Bounds { origin: Point::default(), size: read.bounds.size },
     };
     Ok(Place { handle: read.handle, title: target.to_owned(), bounds })
+}
+
+/// The sidebar's empty place, between its last row and the Spaces at its bottom.
+fn under_the_rows(read: &Read) -> Option<Bounds<Pixels>> {
+    const ROWS: [&str; 5] = ["tab.", "split.", "folder.", "new-tab", "space-header."];
+    let places = |wanted: &dyn Fn(&str) -> bool| -> Vec<Bounds<Pixels>> {
+        let controls = read.window.controls.iter().zip(&read.nodes);
+        controls
+            .filter(|(control, _)| wanted(&control.id))
+            .filter_map(|(_, node)| node.2.as_ref().map(|place| place.bounds))
+            .collect()
+    };
+    let rows = places(&|id| {
+        id.strip_prefix("browser.sidebar.").is_some_and(|name| ROWS.iter().any(|row| name.starts_with(row)))
+    });
+    let dock = places(&|id| id == "browser.sidebar.create-space");
+    let row = rows.iter().max_by(|a, b| a.bottom().partial_cmp(&b.bottom()).unwrap_or(std::cmp::Ordering::Equal))?;
+    let corner = point(row.right(), dock.first()?.top());
+    (corner.y - row.bottom() > px(8.)).then(|| Bounds::from_corners(row.bottom_left(), corner))
 }
 
 /// Two numbers of a request, such as `--moved 0,40`.

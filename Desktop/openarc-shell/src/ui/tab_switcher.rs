@@ -205,6 +205,7 @@ fn render_card(
         .accessibility_id(format!("browser.tab-switcher.card.{id}"))
         .role(gpui::Role::Button)
         .aria_label(tab.title.clone())
+        .aria_selected(selected)
         .w(CARD_WIDTH)
         .h(CARD_HEIGHT)
         .rounded(CARD_RADIUS);

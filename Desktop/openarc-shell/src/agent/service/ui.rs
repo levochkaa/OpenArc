@@ -45,6 +45,8 @@ const WAIT_LIMIT_MS: f64 = 10_000.;
 const EXPECT_LIMIT_MS: f64 = 1_000.;
 /// How long an action waits for the person to stop typing or dragging in OpenArc.
 const PERSON_LIMIT: Duration = Duration::from_secs(5);
+/// Between the two clicks of a double click.
+const DOUBLE_CLICK: Duration = Duration::from_millis(100);
 /// In the refusal of a click that would reach another control.
 const COVERED: &str = " is covered by ";
 /// Wheel events sent to bring a control into view.
@@ -57,6 +59,8 @@ thread_local! {
     static ACTING: Cell<Option<Instant>> = const { Cell::new(None) };
     /// The window `ui hover` left the pointer in, until the next action.
     static POINTS_IN: Cell<Option<gpui::WindowId>> = const { Cell::new(None) };
+    /// The window of the last `ui hover`, where its pointer still rests.
+    static HOVERED: Cell<Option<AnyWindowHandle>> = const { Cell::new(None) };
     /// What `ui drag --hold` keeps pressed.
     static HELD: Cell<Option<Held>> = const { Cell::new(None) };
     /// What size a window had before the first `ui resize`.
@@ -517,7 +521,11 @@ async fn wait(cx: &AsyncApp, params: &Params, limit: f64) -> Answer {
                 place::check(&reads, &target, params, cx)?;
                 return Ok(json!({"found": target.clone(), "states": []}));
             }
-            let windows = views(&reads);
+            let mut windows = views(&reads);
+            if gone {
+                // The rows of the Spaces beside the one shown are read too, and show nowhere.
+                windows.iter_mut().for_each(|window| window.controls.retain(|control| !control.offscreen));
+            }
             let (window, index) = match core::locate(&windows, &UiTarget::parse(&target)?) {
                 Ok(found) if gone => {
                     return Err(format!("{} still shows.", windows[found.0].controls[found.1].title()));
@@ -675,7 +683,12 @@ async fn run(cx: &AsyncApp, method: &str, params: &Params) -> Result<Map<String,
                 }
                 None => chosen(read(cx), params)?.first().map(|read| read.handle).ok_or("OpenArc has no window.")?,
             };
-            press(handle, &keystroke(key)?, cx)
+            let key = keystroke(key)?;
+            press(handle, &key, cx)?;
+            if key.modifiers.modified() && !flag(params, "hold") {
+                release(handle, cx);
+            }
+            Ok::<_, String>(())
         })?;
         result.insert("pressed".into(), key.into());
         return Ok(result);
@@ -700,7 +713,7 @@ async fn run(cx: &AsyncApp, method: &str, params: &Params) -> Result<Map<String,
     }
     let target = required(params, "target")?;
     let aim = if place::is_area(target) {
-        if !["ui.hover", "ui.scroll", "ui.drag"].contains(&method) {
+        if target != "sidebar" && !["ui.hover", "ui.scroll", "ui.drag"].contains(&method) {
             return Err("Only the pointer goes there: `openarc click` and the like act in the page.".into());
         }
         cx.update(|cx| {
@@ -723,10 +736,20 @@ async fn run(cx: &AsyncApp, method: &str, params: &Params) -> Result<Map<String,
     }
     match method {
         "ui.click" => click(cx, &aim, MouseButton::Left, 1, modifiers)?,
-        "ui.dblclick" => click(cx, &aim, MouseButton::Left, 2, modifiers)?,
+        "ui.dblclick" => {
+            click(cx, &aim, MouseButton::Left, 1, modifiers)?;
+            // A person's second click comes some frames after the first: what the first one started has the keyboard
+            // where it belongs by then.
+            cx.background_executor().timer(DOUBLE_CLICK).await;
+            click(cx, &aim, MouseButton::Left, 2, modifiers)?;
+        }
         "ui.rclick" => click(cx, &aim, MouseButton::Right, 1, modifiers)?,
         "ui.hover" => {
             POINTS_IN.set(Some(aim.handle.window_id()));
+            // One pointer: the window it was in last loses it, if that one is still there.
+            if let Some(last) = HOVERED.replace(Some(aim.handle)).filter(|last| *last != aim.handle) {
+                cx.update(|cx| send(last, moved(point(px(-1.), px(-1.)), None), cx)).ok();
+            }
             // From outside the window, so that a control its pointer already rests on takes the hover again.
             cx.update(|cx| send(aim.handle, moved(point(px(-1.), px(-1.)), None), cx))?;
             cx.update(|cx| send(aim.handle, moved(aim.point, None), cx))?;
@@ -1016,7 +1039,7 @@ fn click(
     cx: &AsyncApp,
     aim: &Aim,
     button: MouseButton,
-    count: usize,
+    click_count: usize,
     modifiers: Modifiers,
 ) -> Result<(), String> {
     let pointer = cx
@@ -1024,22 +1047,22 @@ fn click(
         .map_err(|_| "The window closed.".to_owned())?;
     cx.update(|cx| send(aim.handle, moved(aim.point, None), cx))?;
     // What the pointer uncovered there (a row's button, a panel) takes the click, not the control the agent named.
-    cx.update(|cx| still_there(aim, cx))?;
+    if click_count == 1 && aim.node != NodeId(0) {
+        cx.update(|cx| still_there(aim, cx))?;
+    }
     cx.update(|cx| aim.handle.update(cx, |_, window, _| crate::platform::note_click(window))).ok();
     // A person's click brings its window forward.
     cx.update(|cx| cx.global_mut::<Agents>().service.ui.recent.raise(aim.handle.window_id()));
     if let Some(browser) = aim.handle.downcast::<BrowserWindow>() {
         cx.update(|cx| browser.update(cx, |view, _, cx| view.leave_command_bar_popup(cx))).ok();
     }
-    for click_count in 1..=count {
-        let position = aim.point;
-        let down = MouseDownEvent { button, position, modifiers, click_count, first_mouse: false };
-        cx.update(|cx| send(aim.handle, PlatformInput::MouseDown(down), cx))?;
-        let up = PlatformInput::MouseUp(MouseUpEvent { button, position, modifiers, click_count });
-        // The press may close the window itself.
-        if cx.update(|cx| draw(aim.handle, cx).and_then(|()| send(aim.handle, up, cx))).is_err() {
-            return Ok(());
-        }
+    let position = aim.point;
+    let down = MouseDownEvent { button, position, modifiers, click_count, first_mouse: false };
+    cx.update(|cx| send(aim.handle, PlatformInput::MouseDown(down), cx))?;
+    let up = PlatformInput::MouseUp(MouseUpEvent { button, position, modifiers, click_count });
+    // The press may close the window itself.
+    if cx.update(|cx| draw(aim.handle, cx).and_then(|()| send(aim.handle, up, cx))).is_err() {
+        return Ok(());
     }
     cx.update(|cx| send(aim.handle, moved(pointer, None), cx)).ok();
     Ok(())
@@ -1216,6 +1239,17 @@ fn press(handle: AnyWindowHandle, key: &Keystroke, cx: &mut App) -> Result<(), S
             window.dispatch_event(PlatformInput::KeyUp(gpui::KeyUpEvent { keystroke: key }), cx);
         })
         .map_err(|_| "The window closed.".to_owned())
+}
+
+/// Lets go of the modifiers a key was pressed with, which is what ends the tab switcher.
+fn release(handle: AnyWindowHandle, cx: &mut App) {
+    let event = gpui::ModifiersChangedEvent::default();
+    // The key may have closed the window.
+    handle
+        .update(cx, |_, window, cx| {
+            window.dispatch_event(PlatformInput::ModifiersChanged(event), cx);
+        })
+        .ok();
 }
 
 /// `Shift+Tab`, `Meta+K`, `ArrowDown`, as `openarc press` names keys, or GPUI's `cmd-k`.
