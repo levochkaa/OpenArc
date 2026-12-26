@@ -7951,7 +7951,8 @@
       "preconditions": ["A page that is not bookmarked", "Bookmarks bar shown"],
       "steps": [
         {"do": "click", "target": "Page", "detail": ""},
-        {"do": "key", "target": "page", "detail": "Cmd+D on macOS, Ctrl+D on Windows and Linux"},
+        {"do": "key", "target": "page", "detail": "Cmd+D on macOS, Ctrl+D on Windows and Linux; then once more"},
+        {"do": "command", "target": "Add Bookmark", "detail": "from the command bar; then once more"},
         {"do": "key", "target": "window", "detail": "Cmd+, on macOS, Ctrl+, on Windows and Linux: Settings opens"},
         {"do": "click", "target": "Shortcuts pane of Settings (`browser.settings.shortcuts`)", "detail": ""},
         {
@@ -7961,8 +7962,8 @@
         }
       ],
       "expect": [
-        "After step 2 the tab is pinned (state `pinned` lists it)",
-        "Add Bookmark, run from the command bar, puts the page on the bookmarks bar (`browser.bookmarks.item.` with its title), and running it again takes it off",
+        "The first Cmd+D or Ctrl+D pins the tab (state `pinned` lists it), the second unpins it, and neither bookmarks the page",
+        "Add Bookmark puts the page on the bookmarks bar (`browser.bookmarks.item.` with its title), and running it again takes it off",
         "The row Set as Default Browser shows a heart as its key, ⌘♡ on macOS, drawn as an outline and not filled",
         "Only Pin Tab shows ⌘D on macOS and Ctrl+D on Windows and Linux"
       ],

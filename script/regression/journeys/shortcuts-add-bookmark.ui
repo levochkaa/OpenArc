@@ -7,9 +7,10 @@ expect button "Remove Bookmark"
 wait browser.page-note --gone --ms 8000
 openarc command toggleBookmark
 wait browser.bookmarks.item.* --gone
-# The key pins the tab.
+# The key pins the tab and does not bookmark the page.
 press Mod+D
 wait button Teal --above browser.sidebar.new-tab
+expect browser.bookmarks.item.* --gone
 press Mod+D
 wait browser.sidebar.new-tab --above 'button Teal'
 press Mod+Shift+B
