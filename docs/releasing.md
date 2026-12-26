@@ -33,7 +33,7 @@ One release can carry every platform's files. For a Beta of the desktop platform
 
 Every file of a release goes to the bucket `openarc-releases` (DigitalOcean Spaces, fra1) as `<tag>/<file>`, behind the CDN `https://openarc-releases.fra1.cdn.digitaloceanspaces.com`: installers of all editions, archives, deltas, feeds, `.zsync` files and notes. The GitHub release holds the version, the notes and a copy of the default edition's installers, the APK and the checksums, for people who download there and for Homebrew, the AUR, Nix and Flatpak.
 
-The apps, the website, apt and dnf download through `https://api.openarcbrowser.app/downloads/<file>`. The server puts the bucket's files with the GitHub release of the same tag and answers with the file's address on the CDN; a file the bucket lacks, as in releases before 0.6.2, comes from GitHub. A release is public once its GitHub release is, so upload to a draft's tag first.
+The apps, the website, apt and dnf download through `https://api.openarcbrowser.app/downloads/<file>`. The server puts the bucket's files with the GitHub release of the same tag and answers with the file's address on the CDN; a file the bucket lacks comes from GitHub. That is so for the main installers of releases before 0.6.2; their other editions are in the bucket alone. A release is public once its GitHub release is, so upload to a draft's tag first.
 
 `script/release_files.py` does the uploads, and the release scripts below call it. It checks each file's MD5 against the bucket's and puts the feeds up last:
 
