@@ -1,0 +1,5 @@
+- Send downloads til en downloadmanager på din enhed: Indstillinger ▸ Download med.
+- En udvidelse som AdGuard kan køre brugerscripts, når du slår “Tillad brugerscripts” til på dens side i Indstillinger.
+- Skjul enhedens model og Android-version for websites, der spørger: Indstillinger ▸ Privatliv og sikkerhed ▸ Skjul enhedens model.
+- En udvidelses link til dens indstillinger åbner dem og ikke en tom fane.
+- En lang adresse på en fil eller en udvidelses side viser sin begyndelse.

@@ -1,0 +1,5 @@
+- Prepustite prenose upravitelju prenosov v napravi: Nastavitve ▸ Prenašaj z aplikacijo.
+- Razširitev, kot je AdGuard, lahko izvaja uporabniške skripte, ko na njeni strani v Nastavitvah vklopite »Dovoli uporabniške skripte«.
+- Skrijte model naprave in različico Androida pred spletnimi mesti, ki ju zahtevajo: Nastavitve ▸ Zasebnost in varnost ▸ Skrij model naprave.
+- Povezava razširitve do njenih nastavitev odpre nastavitve in ne praznega zavihka.
+- Pri dolgem naslovu datoteke ali strani razširitve je viden začetek.

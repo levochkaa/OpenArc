@@ -1,0 +1,5 @@
+- Send nedlastinger til en nedlastingsbehandler på enheten: Innstillinger ▸ Last ned med.
+- En utvidelse som AdGuard kan kjøre brukerskript når du slår på «Tillat brukerskript» på siden dens i Innstillinger.
+- Skjul enhetsmodellen og Android-versjonen for nettsteder som spør: Innstillinger ▸ Personvern og sikkerhet ▸ Skjul enhetsmodell.
+- En utvidelses lenke til innstillingene sine åpner dem, ikke en tom fane.
+- En lang adresse til en fil eller en utvidelses side viser begynnelsen.

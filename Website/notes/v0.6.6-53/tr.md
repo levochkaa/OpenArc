@@ -1,0 +1,5 @@
+- İndirmeleri cihazınızdaki bir indirme yöneticisine verin: Ayarlar ▸ Şununla İndir.
+- AdGuard gibi bir uzantı, Ayarlar’daki sayfasında “Kullanıcı komut dosyalarına izin ver” seçeneğini açtığınızda kullanıcı komut dosyalarını çalıştırabilir.
+- Cihaz modelini ve Android sürümünü, bunları soran sitelerden gizleyin: Ayarlar ▸ Gizlilik ve Güvenlik ▸ Cihaz Modelini Gizle.
+- Bir uzantının kendi ayarlarına giden bağlantısı boş bir sekme değil, ayarları açar.
+- Bir dosyanın veya uzantı sayfasının uzun adresinin başı görünür.

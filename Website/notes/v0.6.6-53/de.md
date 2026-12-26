@@ -1,0 +1,5 @@
+- Übergeben Sie Downloads an einen Download-Manager auf Ihrem Gerät: Einstellungen ▸ Herunterladen mit.
+- Eine Erweiterung wie AdGuard kann Nutzerscripts ausführen, wenn Sie auf ihrer Seite in den Einstellungen „Nutzerscripts zulassen“ aktivieren.
+- Verbergen Sie Gerätemodell und Android-Version vor Websites, die danach fragen: Einstellungen ▸ Datenschutz & Sicherheit ▸ Gerätemodell verbergen.
+- Der Link einer Erweiterung zu ihren Einstellungen öffnet diese statt eines leeren Tabs.
+- Eine lange Adresse einer Datei oder einer Erweiterungsseite zeigt ihren Anfang.

@@ -1,0 +1,5 @@
+- Envie os downloads para um gerenciador de downloads do dispositivo: Configurações ▸ Baixar com.
+- Uma extensão como o AdGuard pode executar scripts de usuário quando você ativa “Permitir scripts de usuário” na página dela em Configurações.
+- Oculte o modelo do dispositivo e a versão do Android dos sites que os pedem: Configurações ▸ Privacidade e segurança ▸ Ocultar modelo do dispositivo.
+- O link de uma extensão para as configurações dela abre as configurações, e não uma aba vazia.
+- Um endereço longo de um arquivo ou da página de uma extensão mostra o começo.

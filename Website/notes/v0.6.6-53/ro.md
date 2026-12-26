@@ -1,0 +1,5 @@
+- Trimite descărcările către un manager de descărcări de pe dispozitiv: Setări ▸ Descarcă cu.
+- O extensie precum AdGuard poate rula scripturi de utilizator dacă activezi „Permite scripturile de utilizator” pe pagina ei din Setări.
+- Ascunde modelul dispozitivului și versiunea Android de site-urile care le cer: Setări ▸ Confidențialitate și securitate ▸ Ascunde modelul dispozitivului.
+- Linkul unei extensii către setările ei le deschide, nu o filă goală.
+- O adresă lungă a unui fișier sau a paginii unei extensii își arată începutul.

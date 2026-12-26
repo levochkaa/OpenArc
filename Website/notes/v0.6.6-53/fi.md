@@ -1,0 +1,5 @@
+- Anna lataukset laitteesi lataustenhallintasovellukselle: Asetukset ▸ Lataa sovelluksella.
+- AdGuardin kaltainen laajennus voi suorittaa käyttäjäskriptejä, kun otat käyttöön asetuksen ”Salli käyttäjäskriptit” sen sivulla Asetuksissa.
+- Piilota laitteen malli ja Android-versio sivustoilta, jotka kysyvät niitä: Asetukset ▸ Tietosuoja ja turvallisuus ▸ Piilota laitteen malli.
+- Laajennuksen linkki sen asetuksiin avaa asetukset eikä tyhjää välilehteä.
+- Tiedoston tai laajennuksen sivun pitkästä osoitteesta näkyy alku.

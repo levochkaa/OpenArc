@@ -1,0 +1,5 @@
+- Serahkan unduhan ke pengelola unduhan di perangkat Anda: Pengaturan ▸ Unduh dengan.
+- Ekstensi seperti AdGuard dapat menjalankan skrip pengguna setelah Anda mengaktifkan “Izinkan Skrip Pengguna” di halamannya di Pengaturan.
+- Sembunyikan model perangkat dan versi Android dari situs yang memintanya: Pengaturan ▸ Privasi & Keamanan ▸ Sembunyikan Model Perangkat.
+- Tautan ekstensi ke pengaturannya membuka pengaturan itu, bukan tab kosong.
+- Alamat panjang file atau halaman ekstensi menampilkan bagian awalnya.

@@ -1,0 +1,5 @@
+- Envia les baixades a un gestor de baixades del dispositiu: Configuració ▸ Baixa amb.
+- Una extensió com ara AdGuard pot executar scripts d’usuari si actives «Permet els scripts d’usuari» a la seva pàgina de Configuració.
+- Amaga el model del dispositiu i la versió d’Android als llocs web que els demanen: Configuració ▸ Privadesa i seguretat ▸ Amaga el model del dispositiu.
+- L’enllaç d’una extensió a la seva configuració l’obre, en lloc d’una pestanya buida.
+- Una adreça llarga d’un fitxer o de la pàgina d’una extensió mostra el començament.

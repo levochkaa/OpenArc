@@ -1,0 +1,5 @@
+- Odovzdávajte sťahovanie správcovi sťahovania vo svojom zariadení: Nastavenia ▸ Sťahovať pomocou.
+- Rozšírenie, ako je AdGuard, môže spúšťať skripty používateľa, keď na jeho stránke v Nastaveniach zapnete „Povoliť skripty používateľa“.
+- Skryte model zariadenia a verziu Androidu pred webmi, ktoré sa na ne pýtajú: Nastavenia ▸ Súkromie a bezpečnosť ▸ Skryť model zariadenia.
+- Odkaz rozšírenia na jeho nastavenia otvorí nastavenia, nie prázdnu kartu.
+- Pri dlhej adrese súboru alebo stránky rozšírenia vidno začiatok.

@@ -1,0 +1,5 @@
+- Envía las descargas a un gestor de descargas de tu dispositivo: Configuración ▸ Descargar con.
+- Una extensión como AdGuard puede ejecutar secuencias de comandos del usuario si activas «Permitir secuencias de comandos del usuario» en su página de Configuración.
+- Oculta el modelo del dispositivo y la versión de Android a los sitios que los piden: Configuración ▸ Privacidad y seguridad ▸ Ocultar el modelo del dispositivo.
+- El enlace de una extensión a su configuración la abre, en lugar de una pestaña vacía.
+- Una dirección larga de un archivo o de la página de una extensión muestra el principio.

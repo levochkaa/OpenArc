@@ -1,0 +1,5 @@
+- Geef downloads door aan een downloadmanager op je apparaat: Instellingen ▸ Downloaden met.
+- Een extensie zoals AdGuard kan gebruikersscripts uitvoeren als je “Gebruikersscripts toestaan” aanzet op de pagina van de extensie in Instellingen.
+- Verberg het apparaatmodel en de Android-versie voor sites die ernaar vragen: Instellingen ▸ Privacy en beveiliging ▸ Verberg apparaatmodel.
+- De link van een extensie naar haar instellingen opent die, geen leeg tabblad.
+- Van een lang adres van een bestand of extensiepagina zie je het begin.

@@ -1,0 +1,5 @@
+- Przekazuj pobieranie menedżerowi pobierania na urządzeniu: Ustawienia ▸ Pobieraj za pomocą.
+- Rozszerzenie takie jak AdGuard może uruchamiać skrypty użytkownika, gdy włączysz „Zezwalaj na skrypty użytkownika” na jego stronie w Ustawieniach.
+- Ukryj model urządzenia i wersję Androida przed witrynami, które o nie pytają: Ustawienia ▸ Prywatność i bezpieczeństwo ▸ Ukryj model urządzenia.
+- Link rozszerzenia do jego ustawień otwiera je zamiast pustej karty.
+- Długi adres pliku lub strony rozszerzenia pokazuje swój początek.

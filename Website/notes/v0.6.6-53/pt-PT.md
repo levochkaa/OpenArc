@@ -1,0 +1,5 @@
+- Envie as transferências para um gestor de transferências do dispositivo: Definições ▸ Transferir com.
+- Uma extensão como o AdGuard pode executar scripts do utilizador se ativar “Permitir scripts do utilizador” na página dela em Definições.
+- Oculte o modelo do dispositivo e a versão do Android dos sites que os pedem: Definições ▸ Privacidade e segurança ▸ Ocultar modelo do dispositivo.
+- A ligação de uma extensão para as suas definições abre-as, em vez de um separador vazio.
+- Um endereço longo de um ficheiro ou da página de uma extensão mostra o início.

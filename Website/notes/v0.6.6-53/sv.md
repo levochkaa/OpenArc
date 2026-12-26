@@ -1,0 +1,5 @@
+- Skicka hämtningar till en hämtningshanterare på enheten: Inställningar ▸ Ladda ner med.
+- Ett tillägg som AdGuard kan köra användarskript när du slår på ”Tillåt användarskript” på dess sida i Inställningar.
+- Dölj enhetens modell och Android-version för webbplatser som frågar: Inställningar ▸ Integritet och säkerhet ▸ Dölj enhetens modell.
+- Ett tilläggs länk till sina inställningar öppnar dem, inte en tom flik.
+- En lång adress till en fil eller ett tilläggs sida visar sin början.

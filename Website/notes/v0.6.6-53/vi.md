@@ -1,0 +1,5 @@
+- Giao việc tải xuống cho trình quản lý tải xuống trên thiết bị: Cài đặt ▸ Tải xuống bằng.
+- Tiện ích như AdGuard có thể chạy tập lệnh của người dùng khi bạn bật “Cho phép tập lệnh của người dùng” trên trang của tiện ích trong Cài đặt.
+- Ẩn kiểu máy và phiên bản Android với những trang web hỏi thông tin này: Cài đặt ▸ Quyền riêng tư & Bảo mật ▸ Ẩn kiểu máy.
+- Liên kết của tiện ích đến phần cài đặt của nó sẽ mở phần cài đặt, không phải một tab trống.
+- Địa chỉ dài của tệp hoặc trang tiện ích hiển thị phần đầu.

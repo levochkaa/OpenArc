@@ -1,0 +1,5 @@
+- Prepustite preuzimanja upravitelju preuzimanja na uređaju: Postavke ▸ Preuzimaj pomoću.
+- Proširenje kao što je AdGuard može pokretati korisničke skripte kad na njegovoj stranici u Postavkama uključite „Dopusti korisničke skripte”.
+- Sakrijte model uređaja i verziju Androida od web-lokacija koje ih traže: Postavke ▸ Privatnost i sigurnost ▸ Sakrij model uređaja.
+- Poveznica proširenja na njegove postavke otvara postavke, a ne praznu karticu.
+- Kod duge adrese datoteke ili stranice proširenja vidi se početak.

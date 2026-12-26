@@ -1,0 +1,5 @@
+- Affida i download a un gestore di download sul dispositivo: Impostazioni ▸ Scarica con.
+- Un’estensione come AdGuard può eseguire script utente se attivi “Consenti script utente” nella sua pagina in Impostazioni.
+- Nascondi il modello del dispositivo e la versione di Android ai siti che li chiedono: Impostazioni ▸ Privacy e sicurezza ▸ Nascondi modello del dispositivo.
+- Il link di un’estensione alle sue impostazioni le apre, invece di un pannello vuoto.
+- Un indirizzo lungo di un file o della pagina di un’estensione mostra l’inizio.

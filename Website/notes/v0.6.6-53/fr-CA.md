@@ -1,0 +1,5 @@
+- Confiez les téléchargements à un gestionnaire de téléchargements de votre appareil : Paramètres ▸ Télécharger avec.
+- Une extension comme AdGuard peut exécuter des scripts d’utilisateur si vous activez « Autoriser les scripts d’utilisateur » sur sa page dans Paramètres.
+- Masquez le modèle de l’appareil et la version d’Android aux sites qui les demandent : Paramètres ▸ Confidentialité et sécurité ▸ Masquer le modèle de l’appareil.
+- Le lien d’une extension vers ses paramètres les ouvre, au lieu d’un onglet vide.
+- Une longue adresse de fichier ou de page d’extension affiche son début.

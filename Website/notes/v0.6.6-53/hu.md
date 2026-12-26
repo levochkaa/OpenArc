@@ -1,0 +1,5 @@
+- Adja át a letöltéseket az eszközén lévő letöltéskezelőnek: Beállítások ▸ Letöltés ezzel.
+- Egy bővítmény, például az AdGuard, futtathat felhasználói szkripteket, ha a Beállításokban a saját oldalán bekapcsolja ezt: „Felhasználói szkriptek engedélyezése”.
+- Rejtse el az eszköz típusát és az Android verzióját a rákérdező webhelyek elől: Beállítások ▸ Adatvédelem és biztonság ▸ Eszköz típusának elrejtése.
+- A bővítmény saját beállításaira mutató hivatkozás a beállításokat nyitja meg, nem egy üres lapot.
+- A fájlok és a bővítményoldalak hosszú címének az eleje látszik.

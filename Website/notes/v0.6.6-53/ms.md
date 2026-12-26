@@ -1,0 +1,5 @@
+- Serahkan muat turun kepada pengurus muat turun pada peranti anda: Tetapan ▸ Muat Turun dengan.
+- Sambungan seperti AdGuard boleh menjalankan skrip pengguna selepas anda menghidupkan “Benarkan Skrip Pengguna” pada halamannya dalam Tetapan.
+- Sembunyikan model peranti dan versi Android daripada tapak yang memintanya: Tetapan ▸ Privasi & Keselamatan ▸ Sembunyikan Model Peranti.
+- Pautan sambungan ke tetapannya membuka tetapan itu, bukan tab kosong.
+- Alamat panjang fail atau halaman sambungan menunjukkan bahagian awalnya.

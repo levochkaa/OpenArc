@@ -1,0 +1,5 @@
+- Hand downloads to a download manager on your device: Settings ▸ Download With.
+- An extension such as AdGuard can run user scripts once you turn on “Allow User Scripts” on its page in Settings.
+- Keep your device’s model and Android version from sites that ask: Settings ▸ Privacy & Security ▸ Hide Device Model.
+- An extension’s link to its settings opens them, not an empty tab.
+- A long address of a file or an extension’s page shows its start.
