@@ -1098,39 +1098,52 @@ impl ChatView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let style = ButtonStyle::chrome(theme);
+        let view = cx.entity().downgrade();
+        let anchors = self.tooltips.anchors.clone();
+        let hovered = |id: &'static str, tip: TooltipContent| {
+            let view = view.clone();
+            move |hovered: &bool, window: &mut Window, cx: &mut App| {
+                view.update(cx, |this, cx| {
+                    tooltip::hover(this, id.into(), TooltipTarget::Button, tip.clone(), *hovered, window, cx)
+                })
+                .ok();
+            }
+        };
+        let new_id = "browser.chat-panel.new";
         let button = |id: &'static str, name: &str, label: String, window: &mut Window, cx: &mut Context<Self>| {
-            chrome_button(id, name, style, PressEffect::None, true, theme, window, cx)
+            let keys: &[&str] = if id == new_id { &["⇧", "⌘", "O"] } else { &[] };
+            let hovered = hovered(id, TooltipContent::new(label.clone()).keys(keys));
+            chrome_button_hovered(id, name, style, PressEffect::None, true, theme, window, cx, hovered)
                 .role(gpui::Role::Button)
                 .accessibility_id(id)
                 .aria_label(SharedString::from(label))
                 .flex_none()
+                .child(tooltip::anchor(&anchors, id.into()))
         };
         let history =
             button("browser.chat-panel.history", "clock.arrow.circlepath", t("browser.chat.history"), window, cx)
                 .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
+                    tooltip::dismiss(this, cx);
                     let position = event.position() + gpui::point(px(0.), px(20.));
                     this.show_history(position, window, cx)
                 }));
         let models = button("browser.chat-panel.models", "slider.horizontal.3", t("browser.chat.models"), window, cx)
-            .on_click(cx.listener(
-                |this, _, window, cx| {
-                    if this.models_open { this.close_models(cx) } else { this.open_models(window, cx) }
-                },
-            ));
-        let new = button("browser.chat-panel.new", "square.and.pencil", t("browser.menu.new_chat"), window, cx)
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(ChatViewEvent::NewChat)));
+            .on_click(cx.listener(|this, _, window, cx| {
+                tooltip::dismiss(this, cx);
+                if this.models_open { this.close_models(cx) } else { this.open_models(window, cx) }
+            }));
+        let new = button(new_id, "square.and.pencil", t("browser.menu.new_chat"), window, cx).on_click(cx.listener(
+            |this, _, _, cx| {
+                tooltip::dismiss(this, cx);
+                cx.emit(ChatViewEvent::NewChat)
+            },
+        ));
         let label = t(if self.floating { "browser.menu.show_chat" } else { "browser.menu.hide_chat" });
         // Its tooltip is the toolbar's Show Chat button's, which it lies over while the panel floats: the name and the
         // shortcut's keys.
         let toggle_id = "browser.chat-panel.toggle";
         let tip = TooltipContent::new(label.clone()).keys(&["⌘", "B"]);
-        let view = cx.entity().downgrade();
-        let hovered = move |hovered: &bool, window: &mut Window, cx: &mut App| {
-            view.update(cx, |this, cx| {
-                tooltip::hover(this, toggle_id.into(), TooltipTarget::Button, tip.clone(), *hovered, window, cx)
-            })
-            .ok();
-        };
+        let hovered = hovered(toggle_id, tip);
         let toggle =
             chrome_button_hovered(toggle_id, "text.bubble", style, PressEffect::None, true, theme, window, cx, hovered)
                 .role(gpui::Role::Button)

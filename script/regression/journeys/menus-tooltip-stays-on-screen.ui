@@ -1,0 +1,17 @@
+openarc open {site}/red.html
+openarc space new Second
+openarc command toggleChat
+wait browser.chat-panel.toggle
+wait --settled
+hover browser.chat-panel.toggle
+wait 'tooltip "Hide Chat"'
+hover browser.chat-panel.new
+wait 'tooltip "New Chat"' --value "⇧⌘O"
+hover page
+wait tooltip --gone
+hover 'browser.sidebar.select-space.* "Second"'
+wait tooltip
+hover browser.sidebar.toggle
+wait 'tooltip "Hide sidebar"'
+hover page
+wait tooltip --gone
