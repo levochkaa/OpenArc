@@ -870,10 +870,11 @@ char* oa_settings_framework_version(const char* name) {
 
 /// Text set as an `NSTextField` wrapping label sets it, `max_width` points wide at most: the system font at `size`
 /// and `weight`, rounded when asked, in sRGB `red`, `green`, `blue`, `alpha`, aligned left (0) or centered (1). PNG
-/// bytes at `scale` pixels a point, and the label's size in points.
+/// bytes at `scale` pixels a point, and the picture's size in points: the label's, and `below` points under it for
+/// what the marks of some scripts draw under their line.
 uint8_t* oa_settings_text_png(const char* text, double size, double weight, bool rounded, double red, double green,
-                              double blue, double alpha, double max_width, int alignment, double scale, double* width,
-                              double* height, size_t* length) {
+                              double blue, double alpha, double max_width, int alignment, double below, double scale,
+                              double* width, double* height, size_t* length) {
   @autoreleasepool {
     NSFont* font = [NSFont systemFontOfSize:size weight:(NSFontWeight)weight];
     if (rounded) {
@@ -895,7 +896,7 @@ uint8_t* oa_settings_text_png(const char* text, double size, double weight, bool
     // As Auto Layout sizes a wrapping label: as wide as its text, at most `max_width`, as tall as its lines then.
     NSSize fitting = [label.cell cellSizeForBounds:NSMakeRect(0, 0, max_width, CGFLOAT_MAX)];
     fitting.width = ceil(MIN(MAX(fitting.width, 1), max_width));
-    fitting.height = ceil(MAX(fitting.height, 1));
+    fitting.height = ceil(MAX(fitting.height, 1)) + below;
     label.frame = NSMakeRect(0, 0, fitting.width, fitting.height);
     NSBitmapImageRep* bitmap = [label bitmapImageRepForCachingDisplayInRect:label.bounds];
     if (!bitmap) {

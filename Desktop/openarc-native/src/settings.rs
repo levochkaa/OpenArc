@@ -111,6 +111,7 @@ mod ffi {
             alpha: f64,
             max_width: f64,
             alignment: i32,
+            below: f64,
             scale: f64,
             width: *mut f64,
             height: *mut f64,
@@ -959,8 +960,16 @@ pub struct TextLook {
     pub centered: bool,
 }
 
+impl TextLook {
+    /// The points of the picture under the label: marks of some scripts (Kannada, Telugu) reach under their line,
+    /// where the label itself cuts them.
+    pub fn below(&self) -> f64 {
+        (self.size * 0.35).ceil()
+    }
+}
+
 /// macOS: text as AppKit's wrapping label sets it, for faces GPUI cannot pick (the rounded system face): PNG at
-/// `scale` pixels a point and its size in points.
+/// `scale` pixels a point and its size in points, [`TextLook::below`] with it.
 pub fn text_image(text: &str, look: TextLook, scale: f64) -> Option<(Vec<u8>, f64, f64)> {
     #[cfg(target_os = "macos")]
     {
@@ -979,6 +988,7 @@ pub fn text_image(text: &str, look: TextLook, scale: f64) -> Option<(Vec<u8>, f6
                 alpha,
                 look.max_width,
                 i32::from(look.centered),
+                look.below(),
                 scale,
                 &mut width,
                 &mut height,
