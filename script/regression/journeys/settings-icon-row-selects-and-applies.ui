@@ -1,0 +1,18 @@
+press Mod+,
+click browser.settings.pane.appearance
+wait --settled
+expect browser.settings.app-icon.standard --state checked
+click browser.settings.app-icon.neon
+wait browser.settings.app-icon.neon --state checked
+expect browser.settings.app-icon.standard --state not-checked
+click browser.settings.app-icon.sticker
+wait browser.settings.app-icon.sticker --state checked
+expect browser.settings.app-icon.neon --state not-checked
+wait --settled
+relaunch
+press Mod+,
+click browser.settings.pane.appearance
+wait browser.settings.app-icon.sticker --state checked
+click browser.settings.app-icon.standard
+wait browser.settings.app-icon.standard --state checked
+wait --settled

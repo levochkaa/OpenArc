@@ -8374,7 +8374,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:settings-*"],
+        "macos-gpui": ["parity.py:settings-*", "script/regression/journeys/settings-first-open-shows-whole-pane.ui"],
         "windows": ["checks.py:settings-*", "checks.py:settings-panes-closed"],
         "linux": ["checks.py:settings-*", "checks.py:settings-panes-closed"]
       },
@@ -8405,7 +8405,7 @@
       "reported_dates": 2,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:settings-*"],
+        "macos-gpui": ["parity.py:settings-*", "script/regression/journeys/settings-switches-toggle-and-centre.ui"],
         "windows": ["checks.py:settings-*"],
         "linux": ["checks.py:settings-*"]
       },
@@ -8484,7 +8484,7 @@
         "linux": []
       },
       "exercised_by": {
-        "macos-gpui": ["parity.py:profile-second", "parity.py:profile-relaunch"],
+        "macos-gpui": ["parity.py:profile-second", "parity.py:profile-relaunch", "script/regression/journeys/settings-profiles-create-and-delete.ui"],
         "windows": ["checks.py:settings-*"],
         "linux": ["checks.py:settings-*"]
       },
@@ -8524,7 +8524,7 @@
       "reported_dates": 2,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:settings-*"],
+        "macos-gpui": ["parity.py:settings-*", "script/regression/journeys/settings-icon-row-selects-and-applies.ui"],
         "windows": ["checks.py:settings-*"],
         "linux": ["checks.py:settings-*"]
       },
@@ -8650,7 +8650,7 @@
       "reported_dates": 3,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:settings-*"],
+        "macos-gpui": ["parity.py:settings-*", "script/regression/journeys/settings-general-pickers.ui"],
         "windows": ["checks.py:settings-*"],
         "linux": ["checks.py:settings-*"]
       },
@@ -8679,7 +8679,7 @@
       "reported_dates": 2,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:settings-*"],
+        "macos-gpui": ["parity.py:settings-*", "script/regression/journeys/settings-site-search-and-import-lists.ui"],
         "windows": ["checks.py:settings-*"],
         "linux": ["checks.py:settings-*"]
       },
@@ -8715,6 +8715,9 @@
         "macos-gpui": ["Core/openarc-core/src/page_engine.rs"],
         "windows": [],
         "linux": []
+      },
+      "exercised_by": {
+        "macos-gpui": ["script/regression/journeys/settings-protected-video-engine-default.ui"]
       },
       "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"},
       "note": "FairPlay is the Mac's; the picker exists on macOS only."
@@ -12524,7 +12527,7 @@
       "reported_dates": 2,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:find-typed"],
+        "macos-gpui": ["parity.py:find-typed", "script/regression/journeys/other-find-bar-leaves-typing-in-page.ui"],
         "windows": ["checks.py:find-typed"],
         "linux": ["checks.py:find-typed"]
       },
@@ -12572,7 +12575,7 @@
       "reported_dates": 3,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:small-window", "parity.py:link-small-window"]
+        "macos-gpui": ["parity.py:small-window", "parity.py:link-small-window", "script/regression/journeys/other-small-window-for-external-link.ui"]
       },
       "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"}
     },
@@ -12620,7 +12623,7 @@
         "linux": ["Desktop/openarc-shell/src/ui/window/library.rs"]
       },
       "exercised_by": {
-        "macos-gpui": ["parity.py:incognito-window", "parity.py:incognito-page"],
+        "macos-gpui": ["parity.py:incognito-window", "parity.py:incognito-page", "script/regression/journeys/other-incognito-no-boosts-library-media-downloads.ui"],
         "windows": ["checks.py:incognito-window", "checks.py:incognito-storage"],
         "linux": ["checks.py:incognito-window", "checks.py:incognito-storage"]
       },
@@ -12680,14 +12683,7 @@
         "linux": ["checks.py:boost-made", "checks.py:describe-boost-created"]
       },
       "exercised_by": {
-        "macos-gpui": [
-          "parity.py:boost-new",
-          "parity.py:boost-invert",
-          "parity.py:boost-font",
-          "parity.py:boost-css",
-          "parity.py:boost-library",
-          "parity.py:boost-switch"
-        ]
+        "macos-gpui": ["parity.py:boost-new", "parity.py:boost-invert", "parity.py:boost-font", "parity.py:boost-css", "parity.py:boost-library", "parity.py:boost-switch", "script/regression/journeys/other-boost-create-edit-and-keep.ui"]
       },
       "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
     },
@@ -12743,7 +12739,7 @@
       "reported_dates": 3,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:site-controls-dark", "parity.py:site-controls-reader", "parity.py:site-controls-lit"],
+        "macos-gpui": ["parity.py:site-controls-dark", "parity.py:site-controls-reader", "parity.py:site-controls-lit", "script/regression/journeys/other-site-controls-tiles-and-boost-row.ui"],
         "windows": ["checks.py:person-site-controls-open"],
         "linux": ["checks.py:person-site-controls-open"]
       },
@@ -12829,23 +12825,9 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": [
-          "Core/openarc-core/src/space_theme/editor.rs",
-          "Core/openarc-core/src/space_theme/render.rs",
-          "parity.py:theme-editor",
-          "parity.py:theme-swatch",
-          "Desktop/openarc-shell/src/ui/theme_editor.rs"
-        ],
-        "windows": [
-          "Core/openarc-core/src/space_theme/editor.rs",
-          "Core/openarc-core/src/space_theme/render.rs",
-          "Desktop/openarc-shell/src/ui/theme_editor.rs"
-        ],
-        "linux": [
-          "Core/openarc-core/src/space_theme/editor.rs",
-          "Core/openarc-core/src/space_theme/render.rs",
-          "Desktop/openarc-shell/src/ui/theme_editor.rs"
-        ]
+        "macos-gpui": ["Core/openarc-core/src/space_theme/editor.rs", "Core/openarc-core/src/space_theme/render.rs", "parity.py:theme-editor", "parity.py:theme-swatch", "Desktop/openarc-shell/src/ui/theme_editor.rs", "script/regression/journeys/other-theme-editor-colour-pad.ui"],
+        "windows": ["Core/openarc-core/src/space_theme/editor.rs", "Core/openarc-core/src/space_theme/render.rs", "Desktop/openarc-shell/src/ui/theme_editor.rs"],
+        "linux": ["Core/openarc-core/src/space_theme/editor.rs", "Core/openarc-core/src/space_theme/render.rs", "Desktop/openarc-shell/src/ui/theme_editor.rs"]
       },
       "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
     },
@@ -12985,22 +12967,9 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": [
-          "Core/openarc-core/src/space_theme/editor.rs",
-          "Core/openarc-core/src/space_theme/render.rs",
-          "parity.py:theme-editor",
-          "Desktop/openarc-shell/src/ui/theme_editor.rs"
-        ],
-        "windows": [
-          "Core/openarc-core/src/space_theme/editor.rs",
-          "Core/openarc-core/src/space_theme/render.rs",
-          "Desktop/openarc-shell/src/ui/theme_editor.rs"
-        ],
-        "linux": [
-          "Core/openarc-core/src/space_theme/editor.rs",
-          "Core/openarc-core/src/space_theme/render.rs",
-          "Desktop/openarc-shell/src/ui/theme_editor.rs"
-        ]
+        "macos-gpui": ["Core/openarc-core/src/space_theme/editor.rs", "Core/openarc-core/src/space_theme/render.rs", "parity.py:theme-editor", "Desktop/openarc-shell/src/ui/theme_editor.rs", "script/regression/journeys/other-theme-editor-texture-dial.ui"],
+        "windows": ["Core/openarc-core/src/space_theme/editor.rs", "Core/openarc-core/src/space_theme/render.rs", "Desktop/openarc-shell/src/ui/theme_editor.rs"],
+        "linux": ["Core/openarc-core/src/space_theme/editor.rs", "Core/openarc-core/src/space_theme/render.rs", "Desktop/openarc-shell/src/ui/theme_editor.rs"]
       },
       "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
     },

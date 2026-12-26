@@ -1,0 +1,27 @@
+press Mod+,
+click browser.settings.pane.tabs
+wait --settled
+click browser.settings.temporary-tab-lifetime
+wait 'menuitem "12 Hours"'
+expect menuitem Never --above 'menuitem "12 Hours"'
+expect 'menuitem "12 Hours"' --above 'menuitem "24 Hours"'
+expect 'menuitem "24 Hours"' --above 'menuitem "3 Days"'
+expect 'menuitem "3 Days"' --above 'menuitem "7 Days"'
+expect 'menuitem "7 Days"' --above 'menuitem "30 Days (Default)"'
+click 'menuitem "7 Days"'
+wait menu --gone
+wait browser.settings.temporary-tab-lifetime --value "7 Days"
+click browser.settings.temporary-tab-lifetime
+wait 'menuitem "7 Days"' --state checked
+press Escape
+wait menu --gone
+expect browser.settings.temporary-tab-lifetime --value "7 Days"
+click browser.settings.temporary-tab-lifetime
+click menuitem Never
+wait browser.settings.temporary-tab-lifetime --value Never
+click browser.settings.pane.general
+wait browser.settings.engine
+click browser.settings.pane.advanced
+wait browser.settings.export-data
+expect browser.settings.engine --gone
+press Mod+W

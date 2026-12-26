@@ -1,0 +1,16 @@
+openarc open {site}/engine-input.html
+wait --settled
+press Mod+F
+wait browser.find.query --state focused
+fill browser.find.query Agent
+wait browser.find.query --value Agent
+# The page takes the keyboard back, and the field keeps its text.
+openarc click body
+wait --settled
+expect browser.find.query --value Agent
+press Mod+F
+wait browser.find.query --state focused
+press z
+wait browser.find.query --value z
+press Escape
+wait browser.find.query --gone

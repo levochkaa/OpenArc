@@ -1,0 +1,25 @@
+openarc command editSpaceTheme
+wait browser.space-theme.pad
+expect browser.space-theme.remove-color --state disabled
+expect browser.space-theme.intensity --state disabled
+click browser.space-theme.pad --at 0.3,0.6
+wait browser.space-theme.intensity --state not-disabled
+expect browser.space-theme.pad --value #00F0A2
+click browser.space-theme.mode.dark
+wait browser.space-theme.mode.dark --state checked
+expect browser.space-theme.mode.automatic --state not-checked
+click browser.space-theme.mode.light
+wait browser.space-theme.mode.light --state checked
+drag browser.space-theme.pad browser.space-theme.pad --at 0.8,0.8
+wait --settled
+press Escape
+wait browser.space-theme.pad --gone
+openarc command editSpaceTheme
+wait browser.space-theme.mode.light --state checked
+relaunch
+openarc command editSpaceTheme
+wait browser.space-theme.mode.light --state checked
+click browser.space-theme.swatch.0.7
+wait --settled
+press Escape
+wait browser.space-theme.pad --gone

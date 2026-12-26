@@ -1,0 +1,36 @@
+openarc open {site}/boost.html
+wait --settled
+hover browser.sidebar.url
+click browser.site.controls
+wait browser.site-control.boost
+click browser.site-control.boost
+wait browser.boost-editor
+click browser.boost-editor.font.Georgia
+wait browser.boost-editor.font.Georgia --state checked
+click browser.boost-editor.colors --at 0.7,0.4
+wait browser.boost-editor.reset-colors --state not-disabled
+click browser.boost-editor.code
+wait browser.boost-editor.css --state focused
+expect browser.boost-editor.code-tab.css --state selected
+fill browser.boost-editor.css "h1 { color: teal; }"
+click browser.boost-editor.code-tab.javascript
+wait browser.boost-editor.code-tab.javascript --state selected
+click browser.boost-editor.code-tab.css
+wait browser.boost-editor.css --value "h1 { color: teal; }"
+click browser.boost-editor.code-close
+wait browser.boost-editor.css --gone
+click browser.boost-editor.close
+wait browser.boost-editor --gone
+wait --settled
+relaunch
+wait --settled
+hover browser.sidebar.url
+click browser.site.controls
+wait browser.site-control.boost-edit.*
+click browser.site-control.boost-edit.*
+wait browser.boost-editor
+wait browser.boost-editor.font.Georgia --state checked
+click browser.boost-editor.code
+wait browser.boost-editor.css --value "h1 { color: teal; }"
+click browser.boost-editor.close
+wait browser.boost-editor --gone

@@ -1,0 +1,36 @@
+as-person
+press Mod+,
+click browser.settings.pane.profiles
+wait browser.settings.profile.delete.Default --state disabled
+expect browser.settings.delete-unused-profiles --state disabled
+click browser.settings.new-profile
+wait browser.settings.profile.rename.Profile*
+expect browser.settings.delete-unused-profiles
+wait --settled
+click browser.settings.profile.delete.Profile*
+wait dialog
+expect 'dialog "Delete “Profile 2”?"'
+expect button Delete
+# Cancelled, the profile stays.
+click button Cancel
+wait dialog --gone
+expect browser.settings.profile.rename.Profile*
+wait --settled
+click browser.settings.profile.delete.Profile*
+wait dialog
+click 'button "Delete"'
+wait dialog --gone
+wait browser.settings.profile.rename.Profile* --gone
+relaunch
+press Mod+,
+click browser.settings.pane.profiles
+wait browser.settings.profile.rename.Default
+expect browser.settings.profile.rename.Profile* --gone
+click browser.settings.new-profile
+wait browser.settings.profile.rename.Profile*
+wait --settled
+click browser.settings.profile.delete.Profile*
+wait dialog
+expect 'dialog "Delete “Profile 2”?"'
+click 'button "Delete"'
+wait browser.settings.profile.rename.Profile* --gone

@@ -1,0 +1,47 @@
+press Mod+,
+wait browser.settings.pane.general
+click browser.settings.pane.general
+wait browser.settings.pane.general --state selected
+expect browser.settings.back --above browser.settings.default-browser
+expect browser.settings.default-browser --above browser.settings.default-browser-ask-again
+click browser.settings.pane.appearance
+wait browser.settings.appearance.system
+expect browser.settings.back --above browser.settings.appearance.system
+expect browser.settings.pane.general --state not-selected
+click browser.settings.pane.tabs
+wait browser.settings.temporary-tab-lifetime
+expect browser.settings.back --above browser.settings.temporary-tab-lifetime
+click browser.settings.pane.search
+wait browser.settings.search-engine
+expect browser.settings.back --above browser.settings.search-engine
+click browser.settings.pane.links
+wait browser.settings.small-window-links
+expect browser.settings.back --above browser.settings.small-window-links
+click browser.settings.pane.profiles
+wait browser.settings.profile.rename.Default
+expect browser.settings.back --above browser.settings.profile.rename.Default
+click browser.settings.pane.privacy
+wait browser.settings.block-ads
+expect browser.settings.back --above browser.settings.block-ads
+click browser.settings.pane.max
+wait browser.settings.max.provider
+expect browser.settings.back --above browser.settings.max.provider
+click browser.settings.pane.chat
+wait browser.settings.chat-button
+expect browser.settings.back --above browser.settings.chat-button
+click browser.settings.pane.plugins
+wait browser.settings.boosts
+expect browser.settings.back --above browser.settings.boosts
+click browser.settings.pane.shortcuts
+wait browser.settings.shortcut-search
+expect browser.settings.back --above browser.settings.shortcut-search
+click browser.settings.pane.advanced
+wait browser.settings.import-bookmarks-html
+expect browser.settings.back --above browser.settings.import-bookmarks-html
+# Back and Forward walk the panes as a browser's do.
+click browser.settings.back
+wait browser.settings.pane.shortcuts --state selected
+click browser.settings.forward
+wait browser.settings.pane.advanced --state selected
+press Mod+W
+wait browser.settings.pane.general --gone

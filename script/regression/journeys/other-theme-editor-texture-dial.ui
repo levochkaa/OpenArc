@@ -1,0 +1,6 @@
+openarc command editSpaceTheme
+wait browser.space-theme.pad
+click browser.space-theme.pad --at 0.3,0.6
+wait browser.space-theme.texture --value 0%
+drag browser.space-theme.intensity browser.space-theme.intensity --at 0.9,0.5
+wait browser.space-theme.intensity --value 93%

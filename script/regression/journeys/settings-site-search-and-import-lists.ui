@@ -1,0 +1,30 @@
+press Mod+,
+click browser.settings.pane.search
+wait --settled
+expect 'textbox "Google Drive: Name"' --value "Google Drive"
+click 'button "GitHub: Remove Site Search"'
+wait 'textbox "GitHub: Name"' --gone
+expect 'textbox "Google Drive: Name"' --left-of 'textbox "Google Drive: Shortcut"'
+expect 'textbox "Google Drive: Shortcut"' --left-of 'textbox "Google Drive: URL with %s for the query"'
+fill 'textbox "Google Drive: Shortcut"' dr2
+press Enter
+wait --settled
+press Mod+W
+wait browser.settings.pane.search --gone
+press Mod+,
+click browser.settings.pane.search
+wait 'textbox "Google Drive: Shortcut"' --value dr2
+relaunch
+press Mod+,
+click browser.settings.pane.search
+wait 'textbox "Google Drive: Shortcut"' --value dr2
+click browser.settings.pane.advanced
+wait browser.settings.import-bookmarks-html
+expect browser.settings.import-bookmarks-html --above browser.settings.import-easels
+click browser.settings.pane.search
+wait --settled
+fill 'textbox "Google Drive: Shortcut"' drive.google.com
+press Enter
+wait 'textbox "Google Drive: Shortcut"' --value drive.google.com
+click browser.settings.site-search.restore
+wait 'textbox "GitHub: Name"'

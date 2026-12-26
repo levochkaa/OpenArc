@@ -1,0 +1,21 @@
+openarc open {site}/red.html
+press Mod+,
+click browser.settings.pane.appearance
+wait --settled
+expect browser.settings.bookmarks-bar --state not-checked
+expect browser.settings.bookmarks-bar --width 36 --height 16
+click browser.settings.bookmarks-bar
+wait browser.settings.bookmarks-bar --state checked
+wait browser.bookmarks.bar
+expect browser.settings.bookmarks-bar --width 36 --height 16
+click browser.settings.bookmarks-bar
+wait browser.settings.bookmarks-bar --state not-checked
+wait browser.bookmarks.bar --gone
+click browser.settings.pane.tabs
+wait --settled
+expect browser.settings.folder-previews --width 36 --height 16 --state checked
+click browser.settings.folder-previews
+wait browser.settings.folder-previews --state not-checked
+click browser.settings.folder-previews
+wait browser.settings.folder-previews --state checked
+press Mod+W

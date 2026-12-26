@@ -1,0 +1,32 @@
+as-person
+openarc open {site}/red.html
+press Mod+Shift+N
+wait browser.sidebar.incognito-heading
+wait --settled
+click browser.sidebar.library
+wait browser.library.section.downloads
+expect browser.library.section.media
+expect browser.library.section.media --above browser.library.section.downloads
+expect browser.library.section.archived --gone
+expect browser.library.section.boosts --gone
+expect browser.library.section.easels --gone
+expect browser.library.section.spaces --gone
+expect browser.library.search
+wait --settled
+click browser.library.back
+wait browser.library.back --gone
+wait --settled
+press Mod+T
+fill browser.command.query {site}/green.html
+press Enter
+wait 'browser.sidebar.tab.* "Green"'
+wait --settled
+click browser.site.reload
+hover browser.sidebar.url
+click browser.site.controls
+wait browser.site-control.share
+expect browser.site-control.boost --state disabled
+press Escape
+wait browser.site-control.share --gone
+press Mod+Shift+W
+wait browser.sidebar.incognito-heading --gone

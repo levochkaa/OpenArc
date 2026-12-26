@@ -1,0 +1,18 @@
+press Mod+,
+click browser.settings.pane.advanced
+wait browser.settings.fairplay-in-chromium --value "Chromium → WebKit"
+wait --settled
+click browser.settings.fairplay-in-chromium
+wait 'menuitem "Chromium → WebKit"' --state checked
+expect 'menuitem "Chromium → WebKit"' --above 'menuitem "Chromium (FairPlay)"'
+expect 'menuitem "Chromium (FairPlay)"' --above 'menuitem "WebKit"'
+click 'menuitem "WebKit"'
+wait browser.settings.fairplay-in-chromium --value WebKit
+relaunch
+press Mod+,
+click browser.settings.pane.advanced
+wait browser.settings.fairplay-in-chromium --value WebKit
+wait --settled
+click browser.settings.fairplay-in-chromium
+click 'menuitem "Chromium → WebKit"'
+wait browser.settings.fairplay-in-chromium --value "Chromium → WebKit"

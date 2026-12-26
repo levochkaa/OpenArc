@@ -1,0 +1,27 @@
+openarc open {site}/article.html
+wait --settled
+openarc command editBoost
+wait browser.boost-editor
+click browser.boost-editor.colors --at 0.3,0.3
+click browser.boost-editor.close
+wait browser.boost-editor --gone
+wait --settled
+hover browser.sidebar.url
+click browser.site.controls
+wait browser.site-control.dark-mode
+expect browser.site-control.reader --left-of browser.site-control.dark-mode
+expect browser.site-control.reader --level-with browser.site-control.dark-mode
+expect browser.site-control.boost-row.*
+expect browser.site-control.boost-edit.* --inside browser.site-control.boost-row.*
+click browser.site-control.dark-mode
+wait browser.site-control.dark-mode --state checked
+click browser.site-control.dark-mode
+wait browser.site-control.dark-mode --state not-checked
+click browser.site-control.boost-row.* --at 0.1,0.5
+wait --settled
+expect browser.boost-editor --gone
+expect browser.site-control.boost-row.*
+click browser.site-control.boost-edit.*
+wait browser.boost-editor
+click browser.boost-editor.close
+wait browser.boost-editor --gone
