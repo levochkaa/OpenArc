@@ -1,0 +1,1 @@
+- Trang có thể chiếm toàn bộ màn hình khi bạn cuộn xuống, không còn dải nào ở dưới cùng: Cài đặt ▸ Ẩn hoàn toàn thanh dưới cùng khi cuộn. Hoạt động với điều hướng bằng cử chỉ.

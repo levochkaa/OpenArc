@@ -1,0 +1,1 @@
+- Sider kan fylle hele skjermen når du ruller nedover, uten en stripe nederst: Innstillinger ▸ Skjul bunnlinjen helt ved rulling. Fungerer med bevegelsesnavigasjon.

@@ -1,0 +1,1 @@
+- Les pages peuvent occuper tout l’écran quand vous faites défiler vers le bas, sans bande en bas : Paramètres ▸ Masquer entièrement la barre inférieure au défilement. Fonctionne avec la navigation par gestes.

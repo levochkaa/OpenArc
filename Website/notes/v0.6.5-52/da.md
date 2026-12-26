@@ -1,0 +1,1 @@
+- Sider kan fylde hele skærmen, når du ruller ned, uden en stribe i bunden: Indstillinger ▸ Skjul bundlinjen helt ved rulning. Virker med bevægelsesnavigation.

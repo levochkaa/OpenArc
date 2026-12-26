@@ -1,0 +1,1 @@
+- Strani lahko med drsenjem navzdol zavzamejo ves zaslon, brez traku na dnu: Nastavitve ▸ Med drsenjem povsem skrij spodnjo vrstico. Deluje s krmarjenjem s potezami.

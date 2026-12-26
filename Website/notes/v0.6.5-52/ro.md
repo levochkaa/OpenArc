@@ -1,0 +1,1 @@
+- Paginile pot ocupa tot ecranul când derulezi în jos, fără nicio bandă în partea de jos: Setări ▸ Ascunde complet bara de jos la derulare. Funcționează cu navigarea prin gesturi.

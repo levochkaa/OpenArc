@@ -1,0 +1,1 @@
+- Sidor kan fylla hela skärmen när du rullar nedåt, utan någon remsa längst ned: Inställningar ▸ Dölj nedre fältet helt vid rullning. Fungerar med gestnavigering.

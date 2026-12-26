@@ -1,0 +1,1 @@
+- Az oldal lefelé görgetéskor a teljes képernyőt kitöltheti, alul nem marad sáv: Beállítások ▸ Alsó sáv teljes elrejtése görgetéskor. Kézmozdulatos navigációval működik.

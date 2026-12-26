@@ -1,0 +1,1 @@
+- As páginas podem ocupar o ecrã inteiro quando desloca para baixo, sem faixa na parte inferior: Definições ▸ Ocultar totalmente a barra inferior ao deslocar. Funciona com a navegação por gestos.

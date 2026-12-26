@@ -1,0 +1,1 @@
+- Halaman dapat memenuhi seluruh layar saat Anda menggulir ke bawah, tanpa sisa strip di bagian bawah: Pengaturan ▸ Sembunyikan Bilah Bawah Sepenuhnya Saat Menggulir. Berfungsi dengan navigasi gestur.

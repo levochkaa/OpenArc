@@ -1,0 +1,1 @@
+- Seiten können beim Herunterscrollen den ganzen Bildschirm füllen, ohne Streifen am unteren Rand: Einstellungen ▸ Untere Leiste beim Scrollen ganz ausblenden. Funktioniert mit Gestensteuerung.

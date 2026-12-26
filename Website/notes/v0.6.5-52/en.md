@@ -1,0 +1,1 @@
+- Pages can take the whole screen as you scroll down, with no strip left at the bottom: Settings ▸ Fully Hide Bottom Bar on Scroll. Works with gesture navigation.

@@ -1,0 +1,1 @@
+- Sivu voi täyttää koko näytön, kun vierität alas, eikä alareunaan jää kaistaletta: Asetukset ▸ Piilota alapalkki kokonaan vieritettäessä. Toimii elenavigoinnin kanssa.

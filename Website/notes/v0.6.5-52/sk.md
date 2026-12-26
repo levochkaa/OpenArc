@@ -1,0 +1,1 @@
+- Stránka môže pri posúvaní nadol zabrať celú obrazovku, bez pruhu dole: Nastavenia ▸ Pri posúvaní úplne skryť spodnú lištu. Funguje s navigáciou gestami.

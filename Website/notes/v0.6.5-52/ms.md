@@ -1,0 +1,1 @@
+- Halaman boleh memenuhi seluruh skrin semasa anda menatal ke bawah, tanpa jalur yang tinggal di bawah: Tetapan ▸ Sembunyikan Bar Bawah Sepenuhnya Semasa Menatal. Berfungsi dengan navigasi gerak isyarat.

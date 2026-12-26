@@ -1,0 +1,1 @@
+- Le pagine possono occupare tutto lo schermo quando scorri verso il basso, senza strisce in fondo: Impostazioni ▸ Nascondi del tutto la barra inferiore durante lo scorrimento. Funziona con la navigazione tramite gesti.

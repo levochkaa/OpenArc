@@ -1,0 +1,1 @@
+- Stranice mogu zauzeti cijeli zaslon dok se pomičete prema dolje, bez trake pri dnu: Postavke ▸ Potpuno sakrij donju traku pri pomicanju. Radi uz navigaciju pokretima.

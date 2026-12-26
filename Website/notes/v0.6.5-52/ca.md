@@ -1,0 +1,1 @@
+- Les pàgines poden ocupar tota la pantalla quan us desplaceu cap avall, sense cap franja a baix: Configuració ▸ Amaga del tot la barra inferior en desplaçar-se. Funciona amb la navegació per gestos.

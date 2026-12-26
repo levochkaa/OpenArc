@@ -1,0 +1,1 @@
+- Pagina’s kunnen het hele scherm vullen als je naar beneden scrolt, zonder strook onderaan: Instellingen ▸ Onderste balk volledig verbergen bij scrollen. Werkt met navigatie met gebaren.

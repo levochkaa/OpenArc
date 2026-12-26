@@ -1,0 +1,1 @@
+- Aşağı kaydırırken sayfalar altta şerit kalmadan tüm ekranı kaplayabilir: Ayarlar ▸ Kaydırırken Alt Çubuğu Tamamen Gizle. Hareketle gezinmeyle çalışır.

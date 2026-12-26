@@ -1,0 +1,1 @@
+- As páginas podem ocupar a tela inteira quando você rola para baixo, sem faixa na parte inferior: Configurações ▸ Ocultar totalmente a barra inferior ao rolar. Funciona com a navegação por gestos.

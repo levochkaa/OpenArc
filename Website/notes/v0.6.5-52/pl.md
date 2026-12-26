@@ -1,0 +1,1 @@
+- Strony mogą zajmować cały ekran podczas przewijania w dół, bez paska pozostającego na dole: Ustawienia ▸ Całkowicie ukrywaj dolny pasek podczas przewijania. Działa z nawigacją gestami.

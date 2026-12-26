@@ -1,0 +1,1 @@
+- Las páginas pueden ocupar toda la pantalla al desplazarte hacia abajo, sin franja en la parte inferior: Configuración ▸ Ocultar del todo la barra inferior al desplazarse. Funciona con la navegación por gestos.
