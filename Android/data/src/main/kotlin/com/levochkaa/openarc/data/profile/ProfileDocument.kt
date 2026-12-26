@@ -7,6 +7,7 @@ import com.levochkaa.openarc.data.ArchiveException
 import com.levochkaa.openarc.data.R
 import com.levochkaa.openarc.data.Tab
 import com.levochkaa.openarc.data.ai.ChatFiles
+import com.levochkaa.openarc.data.files.OpenedFiles
 import com.levochkaa.openarc.data.ai.replace
 import com.levochkaa.openarc.data.sync.ProfileSync
 import com.levochkaa.openarc.data.sync.SyncProfile
@@ -379,7 +380,7 @@ class ProfileDocument internal constructor(
     internal suspend fun clearArchive(boundary: Long): Boolean {
         val known = closedEntries.keys + listedEntries.keys
         return changeArchive {
-            val chats = archivedChats()
+            val chats = archived(Tab.CHAT_PREFIX)
             store.clearArchive(boundary)
             Removed(
                 chats.filter { store.loadArchiveEntry(it.id) == null }.map { it.tab.urlString },
@@ -388,13 +389,26 @@ class ProfileDocument internal constructor(
         }.also { if (it) pageStates.prune(tabs.mapTo(HashSet()) { tab -> tab.id }) }
     }
 
-    private fun archivedChats(): List<CoreTabArchiveEntry> = buildList {
+    private fun archived(prefix: String): List<CoreTabArchiveEntry> = buildList {
         var cursor: CoreTabArchiveCursor? = null
         do {
-            val page = store.loadArchivePage(Tab.CHAT_PREFIX, cursor, ARCHIVE_PAGE.toLong())
+            val page = store.loadArchivePage(prefix, cursor, ARCHIVE_PAGE.toLong())
             addAll(page.entries)
             cursor = page.nextCursor
         } while (cursor != null)
+    }
+
+    /** Deletes the files of tabs that are gone from here and from the archive. */
+    internal suspend fun forgetUnusedFiles(files: OpenedFiles) {
+        fun shown() = tabs.map { it.record.urlString }
+        val before = shown()
+        val archived = try {
+            withContext(storeDispatcher) { archived(OpenedFiles.PREFIX) }
+        } catch (_: CoreStoreException) {
+            return
+        }
+        // A tab may have closed or come back meanwhile.
+        files.keepOnly((before + archived.map { it.tab.urlString } + shown()).mapNotNullTo(HashSet()) { OpenedFiles.id(it) })
     }
 
     /** The addresses whose entries went, and the entries a window may still show. */
@@ -739,7 +753,11 @@ class ProfileDocument internal constructor(
             val opening = shared ?: run {
                 val application = context.applicationContext
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-                scope.async { open(application, scope, deleteChat = ChatFiles(application)::delete) }.also { shared = it }
+                scope.async {
+                    open(application, scope, deleteChat = ChatFiles(application)::delete).also {
+                        scope.launch { it.forgetUnusedFiles(OpenedFiles(application)) }
+                    }
+                }.also { shared = it }
             }
             try {
                 return opening.await()

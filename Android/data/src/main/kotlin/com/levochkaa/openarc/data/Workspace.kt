@@ -212,6 +212,7 @@ interface Workspace {
 
     fun openLink(url: String, inBackground: Boolean, isPrivate: Boolean = false)
 
+    /** A web address, or a file's from [com.levochkaa.openarc.data.files.OpenedFiles]. */
     fun openLinkFromAnotherApp(url: String)
 
     fun openChat(id: String)

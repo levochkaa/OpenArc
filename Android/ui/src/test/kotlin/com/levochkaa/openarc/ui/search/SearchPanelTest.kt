@@ -129,6 +129,8 @@ class SearchPanelTest {
         assertEquals("", PageCommands.displayAddress("about:blank"))
         assertEquals("OpenArc Chat", PageCommands.displayAddress("openarc://chat/1"))
         assertEquals("file:///a", PageCommands.displayAddress("file:///a"))
+        val file = "content://com.levochkaa.openarc.files/6f2c1e0a-1111-4222-8333-444455556666/My%20page.html"
+        assertEquals("My page.html", PageCommands.displayAddress(file))
     }
 
     @Test

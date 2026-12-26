@@ -29,6 +29,7 @@ import androidx.core.view.isVisible
 import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.Tab
+import com.levochkaa.openarc.data.files.OpenedFiles
 import com.levochkaa.openarc.engine.ContentBlockingRules.Kind
 import com.levochkaa.openarc.engine.EngineExtensionAction
 import com.levochkaa.openarc.ui.extensions.extensionIcon
@@ -296,7 +297,8 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         val page = commands.page
         address.show(tab)
         find.setOn(commands.canFind)
-        for (tile in listOf(reader, share)) tile.setOn(page != null)
+        share.setOn(page != null)
+        reader.setOn(commands.webPage != null)
         val isReading = page?.page?.isReading == true
         val readerTitle = if (isReading) R.string.oa_hide_reader_mode else R.string.oa_reader_mode
         val readerSymbol = if (isReading) "doc.plaintext.fill" else "doc.plaintext"
@@ -307,7 +309,8 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         displayCard.setOn(page != null)
         summaryCard.isVisible = !isPdf
         translate.isVisible = !isPdf && commands.canTranslate
-        for (row in listOf(readerRow, zoom, desktop)) row.isVisible = !isPdf
+        zoom.isVisible = !isPdf
+        for (row in listOf(readerRow, desktop)) row.isVisible = !isPdf && commands.webPage != null
         translate.set(if (commands.isTranslated) R.string.oa_view_original_site else R.string.oa_translate, "globe.americas.fill")
         readerRow.set(readerTitle, readerSymbol)
         showZoom()
@@ -318,7 +321,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         )
         summary.setOn(page != null)
         home.isVisible = commands.canAddToHome
-        siteCard.setOn(controls.hasSite(page?.url))
+        siteCard.setOn(controls.hasSite(commands.webPage?.url))
         extensionsCard.isVisible = extensions != null
         val height = expanders.values.sumOf { it.targetHeight }
         // Closed, a card is brought up to date when it opens.
@@ -330,7 +333,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
     }
 
     private fun showControls() {
-        val url = commands.page?.url ?: return
+        val url = commands.webPage?.url ?: return
         val rows = controls.of(url).map { control ->
             controlRows.getOrPut(control.id) { Row { }.apply { checkId = "browser.siteSettings.${control.id}" } }.apply {
                 set(control.title, control.symbol)
@@ -821,7 +824,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
                 view.checkId = "browser.$id"
             }
             host.asButton()
-            host.setOnClickListener { shell.show(ShellScreen.Search(commands.tab?.takeUnless(Tab::isBlank)?.url.orEmpty())) }
+            host.setOnClickListener { shell.show(ShellScreen.Search(commands.tab?.takeUnless { it.isBlank || OpenedFiles.isFile(it.url) }?.url.orEmpty())) }
         }
 
         private fun button(symbol: String, label: Int, onClick: () -> Unit) = ImageView(context).apply {
@@ -837,7 +840,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             host.show(tab?.url, isScripted = tab?.page?.isScripted == true)
             enable(back, tab?.page?.canGoBack == true)
             enable(forward, tab?.page?.canGoForward == true)
-            enable(copy, commands.page != null)
+            enable(copy, commands.webPage != null)
             enable(reload, tab != null && tab.chatId == null && !tab.isBlank)
             val isLoading = tab?.page?.isLoading == true
             if (isLoading == this.isLoading) return

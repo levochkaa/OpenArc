@@ -21,6 +21,7 @@ import com.levochkaa.openarc.data.Tab
 import com.levochkaa.openarc.data.ai.ModelDownload
 import com.levochkaa.openarc.data.ai.TranslationEngine
 import com.levochkaa.openarc.data.ai.TranslationException
+import com.levochkaa.openarc.data.files.OpenedFiles
 import com.levochkaa.openarc.engine.PageText
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
@@ -63,13 +64,16 @@ internal class PageCommands private constructor(private val context: Context, pr
 
     val tab: Tab? get() = state.selectedTab
 
-    /** The selected page when it is one of the web's: the only kind most commands work on. */
-    val page: Tab? get() = tab?.takeIf { isWeb(it.url) }
+    /** The selected page when it is one of the web's or a file: the kinds most commands work on. */
+    val page: Tab? get() = tab?.takeIf { isWeb(it.url) || OpenedFiles.isFile(it.url) }
+
+    /** The selected page when it has an address that works elsewhere. */
+    val webPage: Tab? get() = page?.takeIf { isWeb(it.url) }
 
     /** A page still loading and one that did not load have nothing to find. */
     val canFind: Boolean get() = page?.page?.let { !it.isLoading && it.error == null && (!it.isPdf || it.canFindInPdf) } == true
 
-    val canPin: Boolean get() = page?.isPrivate == false && state.canEdit
+    val canPin: Boolean get() = webPage?.isPrivate == false && state.canEdit
 
     /** Without Spaces there is nowhere to pin to: says what is missing and leads there. True when it did. */
     fun explainsPin(): Boolean {
@@ -96,7 +100,7 @@ internal class PageCommands private constructor(private val context: Context, pr
 
     val prefersDesktop: Boolean get() = tab?.let { engine.prefersDesktopSite(it.pageId) } == true
 
-    val canAddToHome: Boolean get() = page?.isPrivate == false && ShortcutManagerCompat.isRequestPinShortcutSupported(context)
+    val canAddToHome: Boolean get() = webPage?.isPrivate == false && ShortcutManagerCompat.isRequestPinShortcutSupported(context)
 
     val hasExtensions: Boolean get() = workspace.extensions != null
 
@@ -111,25 +115,25 @@ internal class PageCommands private constructor(private val context: Context, pr
     fun find() = shell.show(ShellScreen.Find)
 
     fun savePdf() {
-        val page = page ?: return
+        val page = webPage ?: return
         shell.showPage()
         engine.savePdf(page.pageId)
     }
 
     fun toggleReader() {
-        val page = page ?: return
+        val page = webPage ?: return
         shell.showPage()
         engine.setReading(page.pageId, !page.page.isReading)
     }
 
     fun toggleDesktop() {
-        val page = page ?: return
+        val page = webPage ?: return
         shell.showPage()
         engine.setPrefersDesktopSite(page.pageId, !engine.prefersDesktopSite(page.pageId))
     }
 
     fun copyLink() {
-        val page = page ?: return
+        val page = webPage ?: return
         shell.showPage()
         Clipboard.copyLink(context, page.url, shell, page.title)
     }
@@ -306,13 +310,14 @@ internal class PageCommands private constructor(private val context: Context, pr
     fun all(): List<Command> {
         val page = page ?: return emptyList()
         fun text(id: Int) = context.getString(id)
+        val isWeb = webPage != null
         return buildList {
             add(Command(text(R.string.oa_find_on_page), "doc.text.magnifyingglass", canFind) { find() })
             if (isPdf) {
-                add(Command(text(R.string.oa_downloads_confirm_download), "arrow.down.circle") { savePdf() })
+                if (isWeb) add(Command(text(R.string.oa_downloads_confirm_download), "arrow.down.circle") { savePdf() })
             } else {
                 val isReading = page.page.isReading
-                add(
+                if (isWeb) add(
                     Command(
                         text(if (isReading) R.string.oa_hide_reader_mode else R.string.oa_reader_mode),
                         if (isReading) "doc.plaintext.fill" else "doc.plaintext",
@@ -324,7 +329,7 @@ internal class PageCommands private constructor(private val context: Context, pr
                 add(Command(text(R.string.oa_summarize), "sparkles") { shell.show(ShellScreen.Summary) })
             }
             add(Command(text(R.string.oa_share), "square.and.arrow.up") { share(it) })
-            add(Command(text(R.string.oa_copy_link), "link") { copyLink() })
+            if (isWeb) add(Command(text(R.string.oa_copy_link), "link") { copyLink() })
             if (isPinned) {
                 add(Command(text(R.string.oa_unpin), "pin.slash") {
                     unpin()
@@ -337,7 +342,7 @@ internal class PageCommands private constructor(private val context: Context, pr
                     shell.showPage()
                 })
             }
-            if (!isPdf) {
+            if (!isPdf && isWeb) {
                 add(
                     Command(
                         text(if (prefersDesktop) R.string.oa_request_mobile_site else R.string.oa_request_desktop_site),
@@ -345,7 +350,7 @@ internal class PageCommands private constructor(private val context: Context, pr
                     ) { toggleDesktop() },
                 )
             }
-            add(Command(text(R.string.oa_site_settings), "gear") { shell.show(ShellScreen.SiteSettings) })
+            if (isWeb) add(Command(text(R.string.oa_site_settings), "gear") { shell.show(ShellScreen.SiteSettings) })
             if (hasExtensions) add(Command(text(R.string.oa_extensions), "puzzlepiece.extension") { shell.show(ShellScreen.ExtensionActions) })
             if (canAddToHome) add(Command(text(R.string.oa_add_to_home_screen), "plus.square") { addToHome() })
             add(Command(text(R.string.oa_browser_context_print), "printer") { print() })
@@ -370,11 +375,11 @@ internal class PageCommands private constructor(private val context: Context, pr
         fun nextZoom(from: Float, isLarger: Boolean): Float? =
             if (isLarger) ZOOMS.firstOrNull { it > from + 0.001f } else ZOOMS.lastOrNull { it < from - 0.001f }
 
-        /** A web page's host and port; other addresses whole, and nothing for a blank tab. */
+        /** A web page's host and port, a file's name; other addresses whole, and nothing for a blank tab. */
         fun displayAddress(url: String): String {
             if (url == Tab.BLANK_URL) return ""
             if (url.startsWith(Tab.CHAT_PREFIX)) return "OpenArc Chat"
-            if (!isWeb(url)) return url
+            if (!isWeb(url)) return OpenedFiles.name(url) ?: url
             val uri = url.toUri()
             val host = uri.host.orEmpty().ifEmpty { return url }
             val shown = if (host.startsWith("www.", ignoreCase = true)) host.drop(4) else host

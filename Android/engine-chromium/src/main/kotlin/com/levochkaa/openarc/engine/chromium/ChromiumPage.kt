@@ -120,7 +120,7 @@ internal class ChromiumPage(
         update { copy(url = url, title = if (url == this.url) title else "", isScripted = false, isLoading = true, progress = 0f, error = null) }
         val tab = tab
         if (tab != null) {
-            tab.loadUrl(LoadUrlParams(url))
+            tab.loadUrl(LoadUrlParams(chromiumAddress(url)))
         } else if (owner.isStarted) {
             savedState = null
             start()
@@ -153,7 +153,7 @@ internal class ChromiumPage(
         savedState = null
         val made = owner.makeTab(this) { creator ->
             (if (saved != null) restore(creator, saved) else null)
-                ?: creator.createNewTab(LoadUrlParams(url), TabLaunchType.FROM_LONGPRESS_BACKGROUND, null)
+                ?: creator.createNewTab(LoadUrlParams(chromiumAddress(url)), TabLaunchType.FROM_LONGPRESS_BACKGROUND, null)
         }
         if (made == null) update { copy(isLoading = false, error = PageError(PageError.Kind.OTHER)) }
     }
@@ -167,7 +167,7 @@ internal class ChromiumPage(
         val url = state.url ?: return
         val made = owner.makeTab(this) { creator ->
             savedState?.let { restore(creator, it) }
-                ?: WebContentsState.createSingleNavigationWebContentsState(profile, state.title, LoadUrlParams(url))?.let { restore(creator, it) }
+                ?: WebContentsState.createSingleNavigationWebContentsState(profile, state.title, LoadUrlParams(chromiumAddress(url)))?.let { restore(creator, it) }
         }
         isStuck = made == null
         isAsleep = made != null
@@ -321,6 +321,9 @@ internal class ChromiumPage(
         owner.questions.cancel(id, keepsOpenApp = true)
         return false
     }
+
+    /** Chrome opens a PDF of this phone under an address of its viewer's; [address] is the way back. */
+    private fun chromiumAddress(url: String): String = PdfUtils.getEncodedContentUri(url, owner.activity) ?: url
 
     // What the browser sets
 

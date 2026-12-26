@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.View
 import com.levochkaa.openarc.data.PinTarget
 import com.levochkaa.openarc.data.Tab
+import com.levochkaa.openarc.data.files.OpenedFiles
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.kit.MenuItem
@@ -39,6 +40,9 @@ internal object TabMenu {
             add(MenuItem(context.getString(R.string.oa_copy_link), "link") {
                 Clipboard.copyLink(context, tab.url, shell)
             })
+        } else if (OpenedFiles.isFile(tab.url)) {
+            add(MenuItem(context.getString(R.string.oa_share), "square.and.arrow.up") { shell.share(tab.url, tab.title, anchor) })
+            add(MenuItem.divider())
         }
         add(MenuItem(context.getString(R.string.oa_browser_menu_duplicate_tab), "plus.square.on.square", onClick = duplicate))
         add(MenuItem.divider())

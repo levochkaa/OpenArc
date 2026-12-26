@@ -22,6 +22,7 @@ import com.levochkaa.openarc.data.Tab
 import com.levochkaa.openarc.data.Workspace
 import com.levochkaa.openarc.data.WorkspaceState
 import com.levochkaa.openarc.data.ai.ChatFiles
+import com.levochkaa.openarc.data.files.OpenedFiles
 import com.levochkaa.openarc.data.profile.ProfileDocument
 import com.levochkaa.openarc.data.profile.TabAddress
 import com.levochkaa.openarc.data.profile.addPage
@@ -270,7 +271,7 @@ class BrowserWorkspace internal constructor(
         val error = if (isKnown) null else {
             PageError(PageError.Kind.OTHER, text(R.string.oa_this_address_is_unavailable_on_this_device))
         }
-        return Tab(id, ProfileDocument.newId(), url, "", PageState(url = url, error = error), isPrivate)
+        return Tab(id, ProfileDocument.newId(), url, OpenedFiles.name(url).orEmpty(), PageState(url = url, error = error), isPrivate)
     }
 
     /** Another window changed the address of a tab that has a page here. */
@@ -481,7 +482,7 @@ class BrowserWorkspace internal constructor(
     private fun openTab(url: String, title: String? = null) {
         navigationError = null
         if (TabAddress.isWeb(url) && opensPrivately(url)) return openPrivateTab(url)
-        document?.createTab(url, title)?.let(::select)
+        document?.createTab(url, title ?: OpenedFiles.name(url))?.let(::select)
     }
 
     private fun openPrivateTab(url: String, selects: Boolean = true, pageId: String? = null) {
@@ -525,6 +526,7 @@ class BrowserWorkspace internal constructor(
         val document = document?.takeIf { it.canEdit } ?: return
         entry.savedUrl = entry.tab.url
         document.navigateTab(entry.id, entry.tab.url)
+        OpenedFiles.name(entry.tab.url)?.let { document.setTabTitle(entry.id, it) }
     }
 
     override fun submitInNewTab(input: String, isPrivate: Boolean) {
@@ -548,7 +550,7 @@ class BrowserWorkspace internal constructor(
     }
 
     override fun openLinkFromAnotherApp(url: String) {
-        if (isClosed || !TabAddress.isWeb(url)) return
+        if (isClosed || !TabAddress.isWeb(url) && !OpenedFiles.isFile(url)) return
         if (!canEdit) {
             if (!isReady) pendingLinks = pendingLinks + url
             return
@@ -710,7 +712,7 @@ class BrowserWorkspace internal constructor(
             state.url?.takeIf { old.isBlank && TabAddress.isExtensionSettings(it) }?.let { return showExtensionSettings(entry, it) }
             // A page that has an address never goes back to a blank one: the engine reports it before a load starts.
             val url = state.url?.takeIf { TabAddress.isLoadable(it) && (it != Tab.BLANK_URL || old.isBlank || state.isScripted) } ?: old.url
-            val title = state.title.ifEmpty { if (url == old.url) old.title else "" }
+            val title = state.title.ifEmpty { if (url == old.url) old.title else OpenedFiles.name(url).orEmpty() }
             entry.tab = old.copy(url = url, title = title, page = state)
             if (url != old.url || old.page.isLoading && !state.isLoading) pageDidChange(entry)
             if (!old.isPrivate) {

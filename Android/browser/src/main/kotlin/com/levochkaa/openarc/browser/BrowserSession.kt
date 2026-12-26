@@ -7,11 +7,14 @@ import android.os.Looper
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
+import com.levochkaa.openarc.data.files.OpenedFiles
 import com.levochkaa.openarc.data.workspace.BrowserWorkspace
+import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.settings.AppLanguage
 import com.levochkaa.openarc.ui.shell.BrowserWindow
 import com.levochkaa.openarc.ui.system.Review
 import com.levochkaa.openarc.ui.system.Shortcuts
+import java.io.IOException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
@@ -55,11 +58,23 @@ class BrowserSession private constructor(
     private fun handle(intent: Intent) {
         when (val request = AppRequest.from(intent)) {
             is AppRequest.Link -> workspace.openLinkFromAnotherApp(request.url)
+            is AppRequest.File -> openFile(request)
             is AppRequest.Search -> window.search(request.text)
             is AppRequest.Action -> window.open(request.link)
             is AppRequest.SignIn -> activity.lifecycleScope.launch { finishSignIn(request.callback) }
             AppRequest.Downloads -> window.showDownloads()
             null -> {}
+        }
+    }
+
+    private fun openFile(request: AppRequest.File) {
+        // The right to read the file ends with this activity.
+        activity.lifecycleScope.launch {
+            try {
+                workspace.openLinkFromAnotherApp(OpenedFiles(activity).take(request.uri, request.type))
+            } catch (_: IOException) {
+                window.toast(activity.getString(R.string.oa_this_file_cant_be_opened), "exclamationmark.triangle")
+            }
         }
     }
 

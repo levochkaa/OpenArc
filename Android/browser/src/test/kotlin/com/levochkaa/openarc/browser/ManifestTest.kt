@@ -49,6 +49,20 @@ class ManifestTest {
     }
 
     @Test
+    fun `it opens files of the types a tab shows, but not for a page`() {
+        val file = Uri.parse("content://com.other/1")
+        for (type in listOf("text/html", "text/plain", "application/pdf", "image/png", "image/svg+xml")) {
+            val open = Intent(Intent.ACTION_VIEW).setDataAndType(file, type)
+            assertEquals(type, 1, activities(open).size)
+            val request = AppRequest.from(open) as AppRequest.File
+            assertEquals(file to type, request.uri to request.type)
+            assertTrue(activities(Intent(open).addCategory(Intent.CATEGORY_BROWSABLE)).isEmpty())
+        }
+        assertTrue(activities(Intent(Intent.ACTION_VIEW).setDataAndType(file, "application/zip")).isEmpty())
+        assertTrue(activities(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("file:///sdcard/a.html"), "text/html")).isEmpty())
+    }
+
+    @Test
     fun `one icon at a time stands in the launcher and keeps the shortcuts`() {
         val icons = AppIcons(context)
         assertEquals(AppIcons.TITLES.size, icons.all.size)

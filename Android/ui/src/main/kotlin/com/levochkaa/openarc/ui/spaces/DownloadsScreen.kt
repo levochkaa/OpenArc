@@ -18,6 +18,7 @@ import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.downloads.Download
 import com.levochkaa.openarc.data.downloads.Download.Status
 import com.levochkaa.openarc.data.downloads.DownloadService
+import com.levochkaa.openarc.data.files.OpenedFiles
 import com.levochkaa.openarc.ui.kit.breakable
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
@@ -48,6 +49,7 @@ import com.levochkaa.openarc.ui.kit.text
 import com.levochkaa.openarc.ui.kit.themed
 import com.levochkaa.openarc.ui.kit.tintOf
 import com.levochkaa.openarc.ui.system.Clipboard
+import java.io.IOException
 import kotlinx.coroutines.launch
 
 /** Transfers and finished files, newest first. The files are in the phone's Downloads folder; a tap opens one. */
@@ -143,6 +145,9 @@ class DownloadsScreen(context: Context, private val shell: Shell) : ListScreen(c
         val items = buildList {
             if (isCompleted) {
                 add(MenuItem(context.getString(R.string.oa_open), "arrow.up.right") { open(id) })
+                if (OpenedFiles.canOpen(entry.fileName)) {
+                    add(MenuItem(context.getString(R.string.oa_open_in_another_app), "square.on.square") { openElsewhere(entry) })
+                }
                 add(MenuItem(context.getString(R.string.oa_share), "square.and.arrow.up") { share(entry) })
             }
             entry.linkUrl?.let { url ->
@@ -164,6 +169,25 @@ class DownloadsScreen(context: Context, private val shell: Shell) : ListScreen(c
 
     private fun open(id: String) {
         val entry = entry(id)?.takeIf { it.status == Status.COMPLETED } ?: return
+        if (OpenedFiles.canOpen(entry.fileName)) openHere(entry) else openElsewhere(entry)
+    }
+
+    /** In a tab, which closes this screen. */
+    private fun openHere(entry: Download) {
+        val uri = entry.uri ?: return
+        scope.launch {
+            try {
+                val address = OpenedFiles(context).take(uri, entry.mimeType, entry.fileName)
+                shell.workspace.openLink(address, inBackground = false, entry.isPrivate)
+                shell.showPage()
+            } catch (_: IOException) {
+                fileProblem = context.getString(R.string.oa_this_file_cant_be_opened)
+                reload()
+            }
+        }
+    }
+
+    private fun openElsewhere(entry: Download) {
         val intent = Intent(Intent.ACTION_VIEW).setDataAndType(entry.uri, entry.mimeType).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         start(intent)
     }

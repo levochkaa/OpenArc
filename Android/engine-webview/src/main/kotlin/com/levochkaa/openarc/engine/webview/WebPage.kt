@@ -512,7 +512,7 @@ internal class WebPage(
     }
 
     companion object {
-        private val LOADABLE = setOf("http", "https", "about", "file")
+        private val LOADABLE = setOf("http", "https", "about", "file", "content")
         private const val CRASH_RETRY_MILLIS = 15_000L
         private val RESOURCES = mapOf(
             PermissionRequest.RESOURCE_VIDEO_CAPTURE to PagePermission.CAMERA,

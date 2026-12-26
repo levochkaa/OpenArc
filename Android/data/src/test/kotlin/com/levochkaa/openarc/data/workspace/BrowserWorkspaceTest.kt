@@ -837,6 +837,24 @@ class BrowserWorkspaceTest {
     }
 
     @Test
+    fun `a file has its name, comes back after a launch and stays on this device`() {
+        val file = "content://com.levochkaa.openarc.files/6f2c1e0a-1111-4222-8333-444455556666/My%20page.html"
+        val (workspace, engine) = process.window()
+        workspace.openLinkFromAnotherApp(file)
+        assertEquals(listOf(file), workspace.urls)
+        assertEquals("My page.html", workspace.current.title)
+        engine.listener?.onState(workspace.current.pageId, PageState("https://a.example/", title = "A"))
+        engine.listener?.onState(workspace.current.pageId, PageState(file))
+        assertEquals("My page.html", workspace.current.title)
+        // The list for the other devices is what reached the disk.
+        runBlocking { process.document.flush() }
+        assertEquals(emptyList<Any>(), process.document.localMobileTabs())
+        val (after, _) = relaunch()
+        assertEquals(file to "My page.html", after.current.url to after.current.title)
+        assertFalse(after.pin(PinTarget.Favorites))
+    }
+
+    @Test
     fun `a link from another app waits for the tabs`() {
         val engine = FakePageEngine()
         val memory = WindowMemory.attach(process.settings.preferences, null, ProfileDocument::newId)

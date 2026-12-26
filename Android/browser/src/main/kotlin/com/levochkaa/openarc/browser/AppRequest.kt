@@ -2,6 +2,7 @@ package com.levochkaa.openarc.browser
 
 import android.app.SearchManager
 import android.content.Intent
+import android.net.Uri
 import android.os.BadParcelableException
 import com.levochkaa.openarc.data.downloads.DownloadService
 import com.levochkaa.openarc.data.workspace.AppLink
@@ -9,6 +10,9 @@ import com.levochkaa.openarc.data.workspace.AppLink
 /** What an intent asks of the browser. Any app can send one, so nothing in it is trusted. */
 internal sealed interface AppRequest {
     class Link(val url: String) : AppRequest
+
+    /** Another app's file to show in a tab. */
+    class File(val uri: Uri, val type: String?) : AppRequest
 
     /** An address or words to search for. */
     class Search(val text: String) : AppRequest
@@ -42,6 +46,7 @@ internal sealed interface AppRequest {
             val uri = intent.data ?: return null
             return when (uri.scheme?.lowercase()) {
                 "http", "https" -> Link(uri.toString())
+                "content" -> File(uri, intent.type)
                 "openarc-auth" -> SignIn(uri.toString())
                 else -> AppLink.from(uri)?.let(::Action)
             }

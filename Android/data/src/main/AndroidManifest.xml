@@ -10,6 +10,11 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
+    <!-- Only the app itself holds it: see OpenedFilesProvider. -->
+    <permission
+        android:name="${applicationId}.permission.READ_OPENED_FILES"
+        android:protectionLevel="signature" />
+
     <queries>
         <!-- The apps a file can be downloaded with: DownloadApps. -->
         <intent>
@@ -19,6 +24,12 @@
     </queries>
 
     <application>
+        <provider
+            android:name=".files.OpenedFilesProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="${applicationId}.permission.READ_OPENED_FILES" />
         <receiver
             android:name=".updates.InstallReceiver"
             android:exported="false" />
