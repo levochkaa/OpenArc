@@ -13,6 +13,11 @@ import WebKit
 /// the same, because only with it does the system make room for the keyboard;
 /// the page adds what it leaves out.
 ///
+/// Full Width on iPhone Duo goes without it: WebKit lays a page out clear of
+/// the insets the system adjusts for, and a strip as wide as the camera's
+/// corner stayed empty beside the page. There the page makes room for the
+/// keyboard itself.
+///
 /// Before iOS 26 a page has no obscured insets of its own, and the engine sets
 /// the scroll view's instead.
 final class BrowserPageWebView: WKWebView {
@@ -29,10 +34,15 @@ final class BrowserPageWebView: WKWebView {
         }
     }
 
-    /// What the page adds to the system's adjustment. Only the bottom, as a
-    /// rule: the system turns the rest along with the screen, and the page
-    /// keeps its place.
-    private var addedInsets = UIEdgeInsets.zero
+    /// Whether the page takes the whole screen, beside the camera too.
+    var isFullWidth = { BrowserMobileTabLayout.isFullWidth }
+
+    /// What the page adds to the system's adjustment. Only the bottom: the
+    /// system turns the rest along with the screen, and the page keeps its
+    /// place.
+    private var addedBottom: CGFloat = 0
+    /// How much of the page the keyboard covers.
+    private var keyboardHeight: CGFloat = 0
 
     private var needsKeyboardReload = false
     private var keyboardReload: Task<Void, Never>?
@@ -50,6 +60,10 @@ final class BrowserPageWebView: WKWebView {
         scrollView.contentInsetAdjustmentBehavior = .always
         NotificationCenter.default.addObserver(
             self, selector: #selector(keyboardDidShow), name: UIResponder.keyboardDidShowNotification, object: nil,
+        )
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(keyboardWillChange), name: UIResponder.keyboardWillChangeFrameNotification,
+            object: nil,
         )
     }
 
@@ -86,6 +100,19 @@ final class BrowserPageWebView: WKWebView {
         }
     }
 
+    @objc private func keyboardWillChange(_ notification: Notification) {
+        guard let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
+              !Self.isKeyboardOnItsSide(frame) else { return }
+        keyboardHeight = window.map { covered(by: $0.convert(frame, from: $0.screen.coordinateSpace)) } ?? 0
+        if isFullWidth() { updateScrollInsets(followsBar: false) }
+    }
+
+    /// The height of the page under a keyboard at `frame` in the window. One that floats covers no edge.
+    private func covered(by frame: CGRect) -> CGFloat {
+        let own = convert(frame, from: nil)
+        return own.maxY >= bounds.maxY ? max(0, bounds.maxY - own.minY) : 0
+    }
+
     /// Brings back the field that went off the screen with the wrong frame.
     private func revealFocusedField() async {
         let script = """
@@ -106,30 +133,26 @@ final class BrowserPageWebView: WKWebView {
 
     private func updateScrollInsets(followsBar: Bool) {
         guard !isInElementFullscreen else { return }
-        let safe = safeAreaInsets
+        let isFullWidth = isFullWidth()
+        let behavior: UIScrollView.ContentInsetAdjustmentBehavior = isFullWidth ? .never : .always
         // With the bar off the screen the page's end still rests above the home indicator.
-        var added = UIEdgeInsets(top: 0, left: 0, bottom: max(0, coveredInsets.bottom - safe.bottom), right: 0)
-        if BrowserMobileTabLayout.isFullWidth {
-            added.top = -safe.top
-            added.left = -safe.left
-            added.right = -safe.right
-        }
-        guard added != addedInsets else { return }
-        let atTop = scrollView.contentOffset.y <= -scrollView.adjustedContentInset.top
+        let bottom = max(coveredInsets.bottom, safeAreaInsets.bottom)
+        let added = isFullWidth ? max(bottom, keyboardHeight) : bottom - safeAreaInsets.bottom
+        guard added != addedBottom || behavior != scrollView.contentInsetAdjustmentBehavior else { return }
+        let top = scrollView.adjustedContentInset.top
+        let atTop = scrollView.contentOffset.y <= -top
         let atEnd = followsBar && !atTop && !scrollView.isTracking && !scrollView.isDecelerating
             && scrollView.contentOffset.y >= restingEnd - 1
         // Only the difference: the keyboard adds its own height to the same inset.
         var insets = scrollView.contentInset
-        insets.top += added.top - addedInsets.top
-        insets.left += added.left - addedInsets.left
-        insets.bottom += added.bottom - addedInsets.bottom
-        insets.right += added.right - addedInsets.right
-        let topChanged = added.top != addedInsets.top
-        addedInsets = added
+        insets.bottom += added - addedBottom
+        addedBottom = added
+        scrollView.contentInsetAdjustmentBehavior = behavior
         scrollView.contentInset = insets
         scrollView.scrollIndicatorInsets = insets
         if atTop {
-            if topChanged { scrollView.contentOffset.y = -scrollView.adjustedContentInset.top }
+            let newTop = scrollView.adjustedContentInset.top
+            if newTop != top { scrollView.contentOffset.y = -newTop }
         } else if atEnd {
             // The bar comes back over the page's end, and the page makes way for it.
             let end = CGPoint(x: scrollView.contentOffset.x, y: restingEnd)

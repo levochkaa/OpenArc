@@ -589,6 +589,63 @@ import WebKit
         #expect(view.frame.size == CGSize(width: 1376, height: 1032))
     }
 
+    /// WebKit lays a page out clear of the insets the system adjusts for, which left a strip beside the camera.
+    @Test @available(iOS 26,*) func fullWidthPagesReachTheEdgesAndMakeRoomForTheKeyboard() async throws {
+        let window = try UIWindow(windowScene: #require(BrowserMobileTestScene.windowScene))
+        let root = UIViewController()
+        root.additionalSafeAreaInsets.right = 84
+        window.rootViewController = root
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let page = BrowserPageWebView(frame: root.view.bounds, configuration: WKWebViewConfiguration())
+        var isFullWidth = false
+        page.isFullWidth = { isFullWidth }
+        root.view.addSubview(page)
+        window.layoutIfNeeded()
+        let safe = root.view.safeAreaInsets
+        try #require(safe.right >= 84 && safe.bottom > 0)
+        page.obscuredContentInsets = safe
+        page.coveredInsets = safe
+        page.loadHTMLString("<meta name=viewport content='width=device-width'><p>Page</p>", baseURL: nil)
+        func width() async -> CGFloat? {
+            await (try? page.evaluateJavaScript("document.body ? innerWidth : 0") as? Double).map { CGFloat($0) }
+        }
+        func hasWidth(_ expected: CGFloat) async -> Bool {
+            for _ in 0..<100 {
+                if let width = await width(), abs(width - expected) <= 1 { return true }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+            return false
+        }
+        #expect(await hasWidth(page.bounds.width - safe.right))
+
+        isFullWidth = true
+        let bar = UIEdgeInsets(top: 0, left: 0, bottom: 76, right: 0)
+        page.obscuredContentInsets = bar
+        page.coveredInsets = bar
+        #expect(await hasWidth(page.bounds.width))
+        #expect(page.scrollView.adjustedContentInset == bar)
+
+        func moveKeyboard(top: CGFloat) {
+            let screen = window.screen.bounds
+            let frame = CGRect(x: 0, y: top, width: screen.width, height: 300)
+            NotificationCenter.default.post(
+                name: UIResponder.keyboardWillChangeFrameNotification, object: nil,
+                userInfo: [UIResponder.keyboardFrameEndUserInfoKey: frame],
+            )
+        }
+        moveKeyboard(top: window.screen.bounds.height - 300)
+        #expect(page.scrollView.adjustedContentInset.bottom == 300)
+        moveKeyboard(top: window.screen.bounds.height)
+        #expect(page.scrollView.adjustedContentInset == bar)
+
+        isFullWidth = false
+        page.obscuredContentInsets = safe
+        page.coveredInsets = safe
+        #expect(await hasWidth(page.bounds.width - safe.right))
+        #expect(page.scrollView.adjustedContentInset == safe)
+    }
+
     /// Every touch in full screen brings the clock back and changes the
     /// browser's insets; a page moved by them answers beside its buttons.
     @Test @available(iOS 26,*) func fullScreenKeepsTheBrowsersInsetsOffThePageUntilItEnds() async throws {

@@ -32,6 +32,8 @@ The bar rides the page's scrolling point for point: scrolling down slides it dow
 
 With Fully Hide Bottom Bar on Scroll (Settings, off by default) the strip leaves the screen too, and only scrolling up or the page's end brings the bar back. The page then reaches the bottom edge and gets the home indicator's height as its own safe area: `env(safe-area-inset-bottom)` with `viewport-fit=cover`. The strip stays while VoiceOver or Switch Control runs, since it is their button to bring the bar back.
 
+With Full Width on iPhone Duo a page takes the whole screen, beside the camera too. `BrowserPageWebView` turns the system's inset adjustment off there, since WebKit lays a page out clear of whatever the system adjusts for, and makes room for the keyboard itself.
+
 Over the tab switcher the same bar stays: the tab stack and the page menu crossfade into Spaces and Settings, New Tab stays put, and the material fades out so the switcher shows through (critically damped, 0.2 s).
 
 A drag on the bar starts from anywhere on it, buttons included:
