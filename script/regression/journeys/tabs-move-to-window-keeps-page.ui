@@ -1,0 +1,14 @@
+openarc open {site}/red.html
+openarc open {site}/orange.html
+press Mod+N
+wait --settled
+press Escape
+# The second window takes the page Orange shows in the first.
+click 'browser.sidebar.tab.* "Orange"' --window w2
+wait 'browser.sidebar.tab.* "Orange"' --window w2 --state selected
+wait browser.content.moved-page --window w1
+expect 'browser.sidebar.tab.* "Orange"' --window w1 --state selected
+expect browser.sad-tab.message --gone
+wait --settled
+click browser.content.moved-page --window w1
+wait browser.content.moved-page --window w1 --gone

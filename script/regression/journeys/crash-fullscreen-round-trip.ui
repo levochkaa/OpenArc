@@ -1,0 +1,20 @@
+on macos-gpui
+openarc open {site}/red.html
+wait --settled
+mark sidebar
+press Control+Mod+F
+wait --settled
+expect button Red
+expect page Red
+press Control+Mod+F
+wait --settled
+expect sidebar --moved 0,0 --grew 0,0
+click browser.window.control.2
+wait --settled
+expect page Red
+press Control+Mod+F
+wait --settled
+expect browser.window.control.0
+expect browser.window.control.1
+expect browser.window.control.2
+expect sidebar --moved 0,0 --grew 0,0

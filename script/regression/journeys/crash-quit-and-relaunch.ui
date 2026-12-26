@@ -1,0 +1,14 @@
+openarc open {site}/red.html
+wait 'browser.sidebar.tab.* "Red"' --state selected
+relaunch
+wait 'browser.sidebar.tab.* "Red"' --state selected
+expect browser.sad-tab.message --gone
+relaunch
+wait 'browser.sidebar.tab.* "Red"' --state selected
+relaunch
+wait 'browser.sidebar.tab.* "Red"' --state selected
+relaunch
+wait 'browser.sidebar.tab.* "Red"' --state selected
+relaunch
+wait 'browser.sidebar.tab.* "Red"' --state selected
+expect page Red

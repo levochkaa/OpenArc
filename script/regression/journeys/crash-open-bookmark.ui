@@ -1,0 +1,24 @@
+openarc open {site}/red.html
+press Mod+Shift+B
+openarc command toggleBookmark
+wait 'browser.bookmarks.item.* "Red"'
+rclick 'browser.bookmarks.item.* "Red"'
+click 'menuitem "Add Folder..."'
+fill browser.dialog.field Pages
+click button Save
+rclick 'browser.bookmarks.item.* "Pages"'
+click 'menuitem "Add Page…"'
+wait option Pages --state selected
+fill browser.dialog.field Inside
+fill browser.dialog.second-field {site}/teal.html
+click button Save
+openarc open {site}/blue.html
+wait --settled
+mark browser.bookmarks.bar
+click 'browser.bookmarks.item.* "Red"'
+wait page Red
+expect browser.bookmarks.bar --moved 0,0
+click 'browser.bookmarks.item.* "Pages"'
+click 'browser.bookmarks.item.* "Inside"'
+wait 'browser.sidebar.tab.* "Teal"' --state selected
+expect browser.bookmarks.bar --height 28

@@ -1,0 +1,22 @@
+openarc open {site}/red.html
+press Mod+,
+click browser.settings.pane.general
+click browser.settings.app-language
+wait browser.settings.language-filter
+expect browser.settings.language.
+fill browser.settings.language-filter German
+expect browser.settings.language.de
+expect browser.settings.language.fr --gone
+press Escape
+wait browser.settings.language-filter --gone
+expect button General
+click browser.settings.app-language
+wait browser.settings.language-filter --value ""
+expect browser.settings.language.fr
+click browser.settings.language.de
+wait button Erscheinungsbild
+expect button Allgemein
+expect 'browser.sidebar.new-tab "Neuer Tab"'
+rclick 'browser.sidebar.tab.* "Red"'
+wait 'menuitem "Link kopieren"'
+expect 'menuitem "Umbenennen…"'

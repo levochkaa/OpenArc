@@ -1,0 +1,17 @@
+as-person
+press Mod+,
+click browser.settings.pane.profiles
+click browser.settings.new-profile
+wait browser.settings.profile.rename.Profile*
+wait --settled
+click browser.settings.profile.rename.Profile*
+wait dialog
+fill browser.dialog.field Job
+click button Rename
+wait dialog --gone
+wait --settled
+relaunch
+press Mod+,
+click browser.settings.pane.profiles
+wait --settled
+expect 'browser.settings.profile.name.* "Job"'

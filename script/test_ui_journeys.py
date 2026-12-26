@@ -105,6 +105,26 @@ class Launches(unittest.TestCase):
         self.assertFalse(ui_journeys.shares_a_copy(path))
 
 
+class Systems(unittest.TestCase):
+    def plays(self, text, system, platforms=("macos-gpui", "linux")):
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "a.ui"
+        path.write_text(text)
+        with unittest.mock.patch.object(ui_journeys.sys, "platform", system):
+            return ui_journeys.plays_here(path, {"a": list(platforms)})
+
+    def test_a_file_for_some_systems_stays_out_of_the_others(self):
+        self.assertTrue(self.plays("press A\n", "linux"))
+        self.assertFalse(self.plays("press A\n", "win32"))
+        self.assertFalse(self.plays("on macos-gpui windows\npress A\n", "linux"))
+        self.assertTrue(self.plays("as-person\non macos-gpui\npress A\n", "darwin"))
+
+    def test_the_line_that_names_them_is_no_need_and_no_command(self):
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "a.ui"
+        path.write_text("on macos-gpui\npress A\n")
+        self.assertTrue(ui_journeys.shares_a_copy(path))
+        self.assertEqual(ui_journeys.commands(path, "http://site").split("\n")[0], "press A")
+
+
 class Windowless(unittest.TestCase):
     def play(self, script):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))

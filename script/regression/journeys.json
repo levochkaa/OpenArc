@@ -1397,9 +1397,13 @@
       "needs": [],
       "sources": ["window-029"],
       "reported_dates": 1,
-      "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
+      "automated_by": {
+        "macos-gpui": ["script/regression/journeys/window-title-names-shown-page.ui"],
+        "windows": [],
+        "linux": []
+      },
       "exercised_by": {"macos-gpui": ["parity.py:window-menu-order"]},
-      "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"},
+      "status": {"macos-gpui": "covered", "windows": "uncovered", "linux": "uncovered"},
       "note": "An earlier rule kept the title equal to the app's name; the title follows the shown page now so that several windows can be told apart."
     },
     {
@@ -2622,7 +2626,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:tab-move-to-window", "parity.py:tab-move-out", "Desktop/openarc-shell/src/ui/window/windows.rs"],
+        "macos-gpui": ["parity.py:tab-move-to-window", "parity.py:tab-move-out", "Desktop/openarc-shell/src/ui/window/windows.rs", "script/regression/journeys/tabs-move-to-window-keeps-page.ui"],
         "windows": ["Desktop/openarc-shell/src/ui/window/windows.rs"],
         "linux": ["Desktop/openarc-shell/src/ui/window/windows.rs"]
       },
@@ -9957,14 +9961,14 @@
       "sources": ["sync-007"],
       "reported_dates": 1,
       "automated_by": {
-        "macos-gpui": ["Desktop/openarc-shell/src/ui/settings/profiles.rs"],
+        "macos-gpui": ["Desktop/openarc-shell/src/ui/settings/profiles.rs", "script/regression/journeys/sync-profile-rename-survives-relaunch.ui"],
         "windows": ["Desktop/openarc-shell/src/ui/settings/profiles.rs"],
         "linux": ["Desktop/openarc-shell/src/ui/settings/profiles.rs"]
       },
       "exercised_by": {
         "macos-gpui": ["parity.py:profile-second", "parity.py:profile-relaunch"]
       },
-      "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
+      "status": {"macos-gpui": "covered", "windows": "partly", "linux": "partly"}
     },
     {
       "id": "sync-mobile-tabs-stay-per-device-and-show-real-dates",
@@ -13016,7 +13020,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": [], "ios": [], "ipados": []},
       "exercised_by": {
-        "macos-gpui": ["script/check_localizations.py", "Desktop/openarc-shell/src/ui/settings/strings.rs"],
+        "macos-gpui": ["script/check_localizations.py", "Desktop/openarc-shell/src/ui/settings/strings.rs", "script/regression/journeys/l10n-language-picker-switches-at-once.ui"],
         "windows": ["script/check_localizations.py"],
         "linux": ["script/check_localizations.py"],
         "ios": ["Tests/OpenArciOSTests/BrowserMobileSettingsExtrasTests.swift"],
@@ -13423,7 +13427,7 @@
       "reported_dates": 4,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:quit-download-warning"],
+        "macos-gpui": ["parity.py:quit-download-warning", "script/regression/journeys/crash-quit-and-relaunch.ui"],
         "windows": ["script/gpui_shell/test_windows_exit.py"]
       },
       "status": {"macos-gpui": "partly", "windows": "partly", "linux": "uncovered"}
@@ -13462,10 +13466,11 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
+        "macos-gpui": ["script/regression/journeys/crash-fullscreen-round-trip.ui"],
         "windows": ["checks.py:fullscreen-in", "checks.py:fullscreen-escape"],
         "linux": ["checks.py:fullscreen-in", "checks.py:fullscreen-escape"]
       },
-      "status": {"macos-gpui": "uncovered", "windows": "partly", "linux": "partly"}
+      "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
     },
     {
       "id": "crash-tab-drag-across-sections",
@@ -13499,7 +13504,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:drag-to-favorites", "parity.py:drag-to-pinned"]
+        "macos-gpui": ["parity.py:drag-to-favorites", "parity.py:drag-to-pinned", "script/regression/journeys/crash-tab-drag-across-sections.ui"]
       },
       "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"}
     },
@@ -13726,11 +13731,15 @@
       "needs": ["network"],
       "sources": ["crash-012"],
       "reported_dates": 1,
-      "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
+      "automated_by": {
+        "macos-gpui": ["script/regression/journeys/crash-open-bookmark.ui"],
+        "windows": [],
+        "linux": []
+      },
       "exercised_by": {
         "macos-gpui": ["parity.py:bookmarks-folder"]
       },
-      "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"}
+      "status": {"macos-gpui": "covered", "windows": "uncovered", "linux": "uncovered"}
     },
     {
       "id": "crash-sidebar-bottom-hover",

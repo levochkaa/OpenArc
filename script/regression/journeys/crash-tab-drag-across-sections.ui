@@ -1,0 +1,30 @@
+openarc open {site}/red.html
+openarc pin
+openarc open {site}/green.html
+openarc pin
+openarc open {site}/gray.html
+drag button Gray browser.sidebar.space-header.* --at 0.5,0.01
+wait button Gray --above 'button Red'
+openarc open {site}/blue.html
+openarc open {site}/teal.html
+openarc open {site}/orange.html
+openarc open {site}/violet.html
+wait --settled
+drag button Teal button Green --at 0.5,0.5 --hold
+move button Gray
+move button Violet
+move button Red
+move browser.sidebar.new-tab
+move button Gray
+move button Orange
+move button Green
+move button Violet
+move button Gray
+move button Red --at 0.5,0.95
+drop
+wait button Teal --above 'button Green'
+expect button Red --above 'button Teal'
+expect button Gray --above 'button Red'
+expect button Orange --above 'button Violet'
+expect browser.sidebar.new-tab --above 'button Orange'
+expect button Blue

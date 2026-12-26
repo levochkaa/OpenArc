@@ -1,0 +1,10 @@
+on macos-gpui windows
+openarc open {site}/red.html
+openarc open {site}/green.html
+click 'browser.sidebar.tab.* "Red"'
+wait page --window Red
+click 'browser.sidebar.tab.* "Green"'
+wait page --window Green
+openarc space new Empty
+wait --settled
+expect browser.sidebar.new-tab --window Empty

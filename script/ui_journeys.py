@@ -14,7 +14,8 @@ OpenArc and starts it again on the same data. A first line `as-person` lets the 
 person ([person only]: a site's permission, a sign-in) and see private windows. The first lines may also say
 `welcome`, to start as for someone new; `browsers`, to find the made-up browsers of `regression/browsers.py` to import
 from; and `in-memory`, for what needs the chat's stand-in assistant and is played only with --windowless. In a copy, a
-file with one of these gets a copy of its own, and the scenario runs of `gpui_shell` leave it out.
+file with one of these gets a copy of its own, and the scenario runs of `gpui_shell` leave it out. A first line
+`on macos-gpui windows` keeps a file whose keys or controls are only there to those systems.
 
 The clicks and keys are sent inside the app: no screen access, no pointer, nothing comes to the front, and
 the copy's windows open on a virtual display of its own (own_display.py), never on the person's. With --pointer
@@ -58,7 +59,8 @@ HOST = "openarc-check.localhost"
 # One journey takes seconds; past this the app hangs.
 JOURNEY_LIMIT = 60
 # What a file needs of the copy it is played in: its first lines.
-NEEDS = re.compile(r"\A(?:\s*(?:as-person|welcome|browsers|in-memory)\s*$\n?)+", re.MULTILINE)
+NEEDS = re.compile(r"\A(?:\s*(?:as-person|welcome|browsers|in-memory|on(?: (?:macos-gpui|windows|linux))+)\s*$\n?)+",
+                   re.MULTILINE)
 RELAUNCH = re.compile(r"^\s*relaunch\s*$\n?", re.MULTILINE)
 FLAGS = {"as-person": "--ui-press-protected", "welcome": "--show-onboarding"}
 # How long a copy may take to write its session and preferences before it is quit.
@@ -111,9 +113,18 @@ def launches(lines: str) -> list[str]:
     return RELAUNCH.split(lines)
 
 
-def needs(path: Path) -> frozenset[str]:
+def first_lines(path: Path) -> list[str]:
     first = NEEDS.match(path.read_text(encoding="utf-8"))
-    return frozenset(first[0].split() if first else ())
+    return first[0].split("\n") if first else []
+
+
+def needs(path: Path) -> frozenset[str]:
+    return frozenset(line.strip() for line in first_lines(path) if line.strip() and not line.startswith("on "))
+
+
+def systems(path: Path) -> list[str]:
+    """The systems whose keys and controls a file presses; empty for all the plan names."""
+    return [system for line in first_lines(path) if line.startswith("on ") for system in line.split()[1:]]
 
 
 def shares_a_copy(path: Path) -> bool:
@@ -122,9 +133,9 @@ def shares_a_copy(path: Path) -> bool:
 
 
 def plays_here(path: Path, platforms: dict[str, list[str]]) -> bool:
-    """Whether the plan has the journey on this system."""
+    """Whether the plan has the journey on this system and its file is for it."""
     system = {"darwin": "macos-gpui", "win32": "windows"}.get(sys.platform, "linux")
-    return system in platforms.get(path.stem, [system])
+    return system in platforms.get(path.stem, [system]) and system in (systems(path) or [system])
 
 
 class WindowMoved(RuntimeError):
