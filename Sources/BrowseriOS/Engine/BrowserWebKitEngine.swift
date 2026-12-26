@@ -1113,6 +1113,7 @@ import WebKit
     }
 
     private func applyObscuredInsets(to webView: WKWebView) {
+        guard !webView.isInElementFullscreen else { return }
         if #available(iOS 26,*) {
             webView.obscuredContentInsets = obscuredInsets
             (webView as? BrowserPageWebView)?.coveredInsets = obscuredInsets
@@ -1131,7 +1132,7 @@ import WebKit
     /// it side insets (a status corner block on iPhone Duo, landscape). Such a
     /// page takes them once it has a size.
     private func applyViewportInsets(to record: Record) {
-        guard let webView = record.webView else { return }
+        guard let webView = record.webView, !webView.isInElementFullscreen else { return }
         let (minimum, maximum) = viewportInsets
         record.needsViewportInsets = !Self.viewportInsets(maximum, fit: webView.frame.size)
         guard !record.needsViewportInsets else { return }
@@ -1182,10 +1183,19 @@ import WebKit
     }
 
     private func remountAfterFullscreen(_ webView: WKWebView) {
-        guard #available(iOS 16,*), webView.fullscreenState == .notInFullscreen, mountedWebView === webView,
-              webView.superview !== hostView || webView.frame != hostView.bounds
+        guard mountedWebView === webView, webView.superview !== hostView || webView.frame != hostView.bounds
         else { return }
         mount(webView)
+    }
+
+    /// Full screen leaves the page the insets it had on entering; the bar,
+    /// the clock and the screen's orientation may have changed since.
+    private func leftFullscreen(_ record: Record) {
+        guard let webView = record.webView, !webView.isInElementFullscreen else { return }
+        remountAfterFullscreen(webView)
+        applyObscuredInsets(to: webView)
+        applyViewportInsets(to: record)
+        if #available(iOS 26,*) { (webView as? BrowserPageWebView)?.refreshScrollInsets() }
     }
 
     /// What was looked for in a private tab is not kept.
@@ -1409,10 +1419,10 @@ import WebKit
             observe(\.underPageBackgroundColor, webView: webView, id: id),
         ]
         if #available(iOS 16,*) {
-            record.observations.append(webView.observe(\.fullscreenState, options: [.new]) { [weak self] webView, _ in
-                Task { @MainActor [weak self, weak webView] in
-                    guard let self, let webView else { return }
-                    remountAfterFullscreen(webView)
+            record.observations.append(webView.observe(\.fullscreenState, options: [.new]) { [weak self] _, _ in
+                Task { @MainActor [weak self] in
+                    guard let self, let record = records[id] else { return }
+                    leftFullscreen(record)
                 }
             })
         }

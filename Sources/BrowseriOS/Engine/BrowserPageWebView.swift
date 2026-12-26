@@ -2,6 +2,8 @@
 
 import WebKit
 
+// MARK: - BrowserPageWebView
+
 /// A page's web view, which rests with its top below the status bar and its
 /// end above the browser's bar.
 ///
@@ -61,6 +63,9 @@ final class BrowserPageWebView: WKWebView {
     /// Whether a keyboard's frame is on its side: taller than wide, which no keyboard is.
     static func isKeyboardOnItsSide(_ frame: CGRect) -> Bool { frame.height > frame.width }
 
+    /// Takes up the insets that full screen held back.
+    func refreshScrollInsets() { updateScrollInsets(followsBar: false) }
+
     /// Unfolding or folding iPhone Duo with the keyboard up, the system ends
     /// with a frame turned on its side, and WebKit makes room for a keyboard as
     /// tall as the screen. Loading the keyboard again brings its real frame,
@@ -100,6 +105,7 @@ final class BrowserPageWebView: WKWebView {
     }
 
     private func updateScrollInsets(followsBar: Bool) {
+        guard !isInElementFullscreen else { return }
         let safe = safeAreaInsets
         var added = UIEdgeInsets(top: 0, left: 0, bottom: coveredInsets.bottom - safe.bottom, right: 0)
         if BrowserMobileTabLayout.isFullWidth {
@@ -128,5 +134,19 @@ final class BrowserPageWebView: WKWebView {
             let end = CGPoint(x: scrollView.contentOffset.x, y: restingEnd)
             scrollView.setContentOffset(end, animated: true)
         }
+    }
+}
+
+// MARK: - WKWebView
+
+extension WKWebView {
+    /// Whether an element of the page fills the screen, or is on its way in or
+    /// out. WebKit then moves the page into a window of its own with insets of
+    /// its own, and shows and hides the clock with every touch. Setting the
+    /// browser's insets meanwhile shifts the page under the finger, and a
+    /// player's buttons stop answering where they are drawn.
+    var isInElementFullscreen: Bool {
+        if #available(iOS 16,*) { return fullscreenState != .notInFullscreen }
+        return false
     }
 }

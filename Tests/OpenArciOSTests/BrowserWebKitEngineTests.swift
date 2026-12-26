@@ -589,6 +589,45 @@ import WebKit
         #expect(view.frame.size == CGSize(width: 1376, height: 1032))
     }
 
+    /// Every touch in full screen brings the clock back and changes the
+    /// browser's insets; a page moved by them answers beside its buttons.
+    @Test @available(iOS 26,*) func fullScreenKeepsTheBrowsersInsetsOffThePageUntilItEnds() async throws {
+        let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
+        defer { engine.shutdown() }
+        let window = try UIWindow(windowScene: #require(BrowserMobileTestScene.windowScene))
+        window.rootViewController = UIViewController()
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let root = try #require(window.rootViewController?.view)
+        engine.hostView.frame = root.bounds
+        root.addSubview(engine.hostView)
+        let recorder = MobileWebKitRecorder(engine: engine)
+        engine.setAllowsElementFullscreen(true)
+        let before = UIEdgeInsets(top: 32, left: 0, bottom: 64, right: 0)
+        engine.setObscuredInsets(before)
+        try engine.createTab(id: "tab", url: #require(URL(string: "about:blank")))
+        engine.selectTab(id: "tab")
+        engine.loadHTMLString("<title>Player</title><div id=player>Player</div>", baseURL: nil, id: "tab")
+        #expect(await eventually { recorder.finished("tab", title: "Player") })
+        let view = try #require(engine.webView(for: "tab"))
+        #expect(view.obscuredContentInsets == before)
+
+        _ = try await view.evaluateJavaScript("document.getElementById('player').requestFullscreen(); 0")
+        try #require(await eventually { view.fullscreenState == .inFullscreen })
+        let own = (view.obscuredContentInsets, view.scrollView.contentInset)
+        let after = UIEdgeInsets(top: 0, left: 0, bottom: 20, right: 0)
+        engine.setObscuredInsets(after)
+        #expect(view.obscuredContentInsets == own.0)
+        #expect(view.scrollView.contentInset == own.1)
+
+        _ = try await view.evaluateJavaScript("document.exitFullscreen(); 0")
+        #expect(await eventually {
+            view.fullscreenState == .notInFullscreen && view.superview === engine.hostView
+                && view.obscuredContentInsets == after
+                && view.scrollView.contentInset.bottom == after.bottom - view.safeAreaInsets.bottom
+        })
+    }
+
     @Test func wideIPadWindowsGetDesktopSitesUntilThePageMenuAsksForMobile() async throws {
         func traits(_ width: UIUserInterfaceSizeClass, _ height: UIUserInterfaceSizeClass) -> UITraitCollection {
             UITraitCollection {
