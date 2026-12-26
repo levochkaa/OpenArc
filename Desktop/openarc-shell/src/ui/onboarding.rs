@@ -14,7 +14,7 @@ use gpui::{
 use openarc_core::import::{CoreImportEngine, CoreImportItem, CoreImportSource, sources::CoreDetectedImport};
 
 use super::settings::{prefs, t, tf};
-use super::window::{BrowserWindow, windows};
+use super::window::{BrowserWindow, CloseTab, CloseWindow, windows};
 use crate::ui::{
     symbols::{self, Weight},
     theme,
@@ -240,8 +240,10 @@ fn window_view(window: &Window) -> *mut std::ffi::c_void {
 fn detected() -> Vec<CoreDetectedImport> {
     let installed: Vec<CoreImportSource> = CoreImportSource::ALL
         .into_iter()
+        // A check has the browsers of its own home and none of this machine's.
         .filter(|source| {
-            openarc_native::settings::installed_app_icon_png(source.bundle_identifiers(), 1., 1.).is_some()
+            !crate::WINDOWLESS
+                && openarc_native::settings::installed_app_icon_png(source.bundle_identifiers(), 1., 1.).is_some()
         })
         .collect();
     openarc_core::import::sources::import_detect(super::settings::import_locations(), installed)
@@ -281,9 +283,10 @@ struct Onboarding {
     site_target: Option<WindowHandle<BrowserWindow>>,
     theme_editor: Option<gpui::Entity<super::theme_editor::ThemeEditor>>,
     pictures: std::collections::HashMap<String, Option<Arc<gpui::Image>>>,
-    /// The step left for the one shown, fading out under it (0.25 s) as AppKit's step views cross-fade.
+    /// The step left for the one shown, which fades in over it (0.25 s).
     leaving: Option<usize>,
     fade: crate::ui::motion::Animated,
+    focus: gpui::FocusHandle,
     _subscriptions: Vec<gpui::Subscription>,
 }
 
@@ -297,6 +300,8 @@ impl Onboarding {
         cx: &mut Context<Self>,
     ) -> Self {
         let selected = initial_selection(&profiles, source);
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
         let mut subscriptions = vec![cx.observe_window_activation(window, |_, _, cx| cx.notify())];
         if import_only && let Some(owner) = import_target {
             let dialog = window.window_handle().window_id();
@@ -343,6 +348,7 @@ impl Onboarding {
             pictures: Default::default(),
             leaving: None,
             fade: crate::ui::motion::Animated::new(1.),
+            focus,
             _subscriptions: subscriptions,
         }
     }
@@ -431,12 +437,18 @@ impl Onboarding {
             measured = Some((width, height));
             Some(png)
         });
+        let title = div()
+            .id("browser.onboarding.title")
+            .role(Role::Heading)
+            .accessibility_id("browser.onboarding.title")
+            .aria_label(text.clone())
+            .flex_none();
         match image {
             Some(image) => {
                 let (width, height) = measured.unwrap_or_else(|| image_size(&image));
-                gpui::img(image).w(px(width as f32)).h(px(height as f32)).flex_none().into_any_element()
+                title.child(gpui::img(image).w(px(width as f32)).h(px(height as f32)).flex_none()).into_any_element()
             }
-            None => div()
+            None => title
                 .max_w(px(max_width))
                 .text_size(px(size))
                 .line_height(px((size * 1.2).round()))
@@ -454,6 +466,12 @@ fn image_size(image: &gpui::Image) -> (f64, f64) {
     image::load_from_memory(&image.bytes)
         .map(|decoded| (decoded.width() as f64 / 2., decoded.height() as f64 / 2.))
         .unwrap_or((0., 0.))
+}
+
+/// Text that VoiceOver reads too: `part` names it in the welcome.
+fn spoken(part: &str, text: &str, shown: gpui::Div) -> gpui::Stateful<gpui::Div> {
+    let id = SharedString::from(format!("browser.onboarding.{part}"));
+    shown.id(id.clone()).role(Role::Label).accessibility_id(id).aria_label(text.to_owned())
 }
 
 /// Text in the system font.
@@ -514,6 +532,7 @@ fn button(
         .font_weight(if style == ButtonStyle::Primary { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
         .text_color(text)
         .child(title)
+        .when(!enabled, |button| button.aria_disabled(true))
         .when(enabled, |button| {
             button
                 .cursor_pointer()
@@ -578,18 +597,31 @@ impl Render for Onboarding {
         } else {
             self.leaving = None;
         }
-        // The step left, drawn under the new one while it fades out.
+        // The step left, whole under the new one while that fades in: two faded steps would let the window's black
+        // through and darken it halfway.
         let leaving = self.leaving.map(|index| {
             let shown = std::mem::replace(&mut self.index, index);
             let content = self.step_content(window, cx);
             self.index = shown;
             // Each step in an element of its own: two steps' buttons share their identifiers (Continue).
-            div().id(("browser.onboarding.step", index)).absolute().inset_0().opacity(1. - fade).child(content)
+            div().id(("browser.onboarding.step", index)).absolute().inset_0().child(content)
         });
         div()
             .id("browser.onboarding")
             .role(Role::Group)
             .accessibility_id("browser.onboarding")
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                let key = &event.keystroke;
+                match key.key.as_str() {
+                    "enter" if !key.modifiers.modified() && !event.is_held => this.primary(window, cx),
+                    // The import on its own has a Cancel button; the welcome's steps are left one by one.
+                    "escape" if this.steps == [Step::Import] => this.close(window, cx),
+                    _ => {}
+                }
+            }))
+            .on_action(cx.listener(|this, _: &CloseTab, window, cx| this.close(window, cx)))
+            .on_action(cx.listener(|this, _: &CloseWindow, window, cx| this.close(window, cx)))
             .relative()
             .size_full()
             .font_family(theme::ui_font_family())
@@ -722,12 +754,8 @@ impl Onboarding {
         let mut header = self.step_counter();
         header = header.child(self.headline(title, 30., palette::BRAND_BLUE, 640., false));
         if let Some(subtitle) = subtitle {
-            header = header.child(div().mt(px(8.)).max_w(px(560.)).child(label(
-                subtitle,
-                14.,
-                FontWeight::NORMAL,
-                palette::MUTED,
-            )));
+            let shown = label(subtitle.clone(), 14., FontWeight::NORMAL, palette::MUTED);
+            header = header.child(spoken("subtitle", &subtitle, div().mt(px(8.)).max_w(px(560.)).child(shown)));
         }
         let mut column = div().absolute().top(px(64.)).left(px(48.)).right(px(48.)).flex().flex_col().child(header);
         if let Some(body) = body {
@@ -740,15 +768,13 @@ impl Onboarding {
             .child(column)
             .when_some(note, |paper, note| {
                 paper.child(
-                    div()
-                        .absolute()
-                        .left(px(48.))
-                        .bottom(px(32.))
-                        .h(px(36.))
-                        .w(px(380.))
-                        .flex()
-                        .items_center()
-                        .child(div().w(px(380.)).child(label(note, 12., FontWeight::NORMAL, palette::MUTED))),
+                    div().absolute().left(px(48.)).bottom(px(32.)).h(px(36.)).w(px(380.)).flex().items_center().child(
+                        spoken(
+                            "note",
+                            &note,
+                            div().w(px(380.)).child(label(note.clone(), 12., FontWeight::NORMAL, palette::MUTED)),
+                        ),
+                    ),
                 )
             })
             .child(div().absolute().right(px(40.)).bottom(px(32.)).flex().flex_row().gap(px(10.)).children(actions))
@@ -791,12 +817,11 @@ impl Onboarding {
             if found.source.engine() == CoreImportEngine::Safari {
                 // Which exported ZIP, with a way to choose another, or how to get one.
                 body = body.child(match &self.safari_archive {
-                    None => div().max_w(px(600.)).child(label(
-                        t("browser.onboarding.safari_export_hint"),
-                        13.,
-                        FontWeight::NORMAL,
-                        palette::INK,
-                    )),
+                    None => {
+                        let hint = t("browser.onboarding.safari_export_hint");
+                        let shown = label(hint.clone(), 13., FontWeight::NORMAL, palette::INK);
+                        spoken("hint", &hint, div().max_w(px(600.)).child(shown))
+                    }
                     Some(archive) => {
                         let name =
                             archive.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
@@ -806,12 +831,14 @@ impl Onboarding {
                             choosing,
                             cx.listener(|this, _, window, cx| this.choose_safari_archive(window, cx)),
                         );
+                        let shown = label(name.clone(), 13., FontWeight::MEDIUM, palette::INK);
                         div()
+                            .id("browser.onboarding.safari-archive")
                             .flex()
                             .flex_row()
                             .items_center()
                             .gap(px(8.))
-                            .child(div().max_w(px(400.)).child(label(name, 13., FontWeight::MEDIUM, palette::INK)))
+                            .child(spoken("archive", &name, div().max_w(px(400.)).child(shown)))
                             .child(change)
                     }
                 });
@@ -846,7 +873,11 @@ impl Onboarding {
                         .flex()
                         .flex_col()
                         .gap(px(10.))
-                        .child(label(t("browser.onboarding.profiles"), 13., FontWeight::SEMIBOLD, palette::INK))
+                        .child(spoken(
+                            "profiles",
+                            &t("browser.onboarding.profiles"),
+                            label(t("browser.onboarding.profiles"), 13., FontWeight::SEMIBOLD, palette::INK),
+                        ))
                         .child(grid(2, 330., boxes)),
                 );
             }
@@ -875,6 +906,7 @@ impl Onboarding {
                 .collect();
             body = body.child(grid(3, 200., boxes));
         }
+        let ready = self.import_ready();
         let actions = match &self.import {
             ImportState::Choosing => {
                 let name = selected.as_ref().map(|found| found.source.browser_name()).unwrap_or_default();
@@ -884,48 +916,24 @@ impl Onboarding {
                     true,
                     cx.listener(|this, _, window, cx| this.advance(window, cx)),
                 );
-                // Safari's data comes from the ZIP it exports, chosen first.
-                let needs_archive =
-                    selected.as_ref().is_some_and(|found| found.source.engine() == CoreImportEngine::Safari)
-                        && self.safari_archive.is_none();
-                let import = if needs_archive {
-                    button(
-                        t("browser.onboarding.choose_safari_export"),
-                        ButtonStyle::Primary,
-                        true,
-                        cx.listener(|this, _, window, cx| this.choose_safari_archive(window, cx)),
-                    )
+                let title = if self.needs_safari_archive() {
+                    t("browser.onboarding.choose_safari_export")
                 } else {
-                    button(
-                        tf("browser.onboarding.import_from", &[name]),
-                        ButtonStyle::Primary,
-                        selected.as_ref().is_some_and(|found| {
-                            found.profiles.len() <= 1
-                                || found
-                                    .profiles
-                                    .iter()
-                                    .any(|profile| !self.skipped_profiles.contains(&profile.directory))
-                        }),
-                        cx.listener(|this, _, window, cx| this.run_import(window, cx)),
-                    )
+                    tf("browser.onboarding.import_from", &[name])
                 };
+                let import = button(title, ButtonStyle::Primary, ready, Self::press_primary(cx));
                 vec![skip.into_any_element(), import.into_any_element()]
             }
             ImportState::Running => {
                 let name = selected.as_ref().map(|found| found.source.browser_name()).unwrap_or_default();
-                vec![
-                    label(tf("browser.onboarding.importing", &[name]), 13., FontWeight::NORMAL, palette::MUTED)
-                        .into_any_element(),
-                ]
+                let text = tf("browser.onboarding.importing", &[name]);
+                let shown = label(text.clone(), 13., FontWeight::NORMAL, palette::MUTED);
+                vec![spoken("result", &text, shown).into_any_element()]
             }
             ImportState::Finished(result) => {
                 let nothing = *result == t("browser.onboarding.import_nothing_done");
-                body = body.child(div().w(px(RESULT_WIDTH)).child(label(
-                    result.clone(),
-                    RESULT_FONT_SIZE,
-                    RESULT_WEIGHT,
-                    palette::INK,
-                )));
+                let shown = label(result.clone(), RESULT_FONT_SIZE, RESULT_WEIGHT, palette::INK);
+                body = body.child(spoken("result", result, div().w(px(RESULT_WIDTH)).child(shown)));
                 let next = button(
                     t("browser.onboarding.continue"),
                     ButtonStyle::Primary,
@@ -969,7 +977,12 @@ impl Onboarding {
         let selected = self.selected == Some(index);
         let identifiers = found.source.bundle_identifiers();
         let icon = self.picture(&format!("browser-icon:{}", found.source.id()), || {
-            openarc_native::settings::installed_app_icon_png(identifiers, 48., 2.)
+            // A check's pictures are the same on every machine.
+            if crate::WINDOWLESS {
+                None
+            } else {
+                openarc_native::settings::installed_app_icon_png(identifiers, 48., 2.)
+            }
         });
         let detail = found
             .last_used
@@ -1094,6 +1107,68 @@ impl Onboarding {
         .detach();
     }
 
+    /// Whether the chosen browser is Safari, whose data comes from the ZIP it exports, chosen first.
+    fn needs_safari_archive(&self) -> bool {
+        self.selected.is_some_and(|index| self.profiles[index].source.engine() == CoreImportEngine::Safari)
+            && self.safari_archive.is_none()
+    }
+
+    /// Whether the import step's main button can be pressed: a browser is chosen, and a profile of one with several.
+    fn import_ready(&self) -> bool {
+        self.selected.is_some_and(|index| {
+            let profiles = &self.profiles[index].profiles;
+            profiles.len() <= 1 || profiles.iter().any(|profile| !self.skipped_profiles.contains(&profile.directory))
+        })
+    }
+
+    /// What the step's main button does, which Return presses too.
+    fn primary(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.step() {
+            Step::Import if !self.profiles.is_empty() => match self.import {
+                ImportState::Choosing if self.needs_safari_archive() => return self.choose_safari_archive(window, cx),
+                ImportState::Choosing if self.import_ready() => return self.run_import(window, cx),
+                ImportState::Choosing | ImportState::Running => return,
+                ImportState::Finished(_) => {}
+            },
+            Step::TopSites if !self.chose_sites() => return,
+            Step::TopSites => self.add_top_sites(cx),
+            Step::Theme => {
+                if let (Some(target), Some(editor)) = (self.import_target, &self.theme_editor) {
+                    let theme = editor.read(cx).theme().clone();
+                    windows::set_selected_space_theme(target, &theme, cx);
+                }
+            }
+            Step::DefaultBrowser if !openarc_native::settings::is_default_browser() => {
+                crate::ui::default_browser_prompt::make_default();
+            }
+            _ => {}
+        }
+        self.advance(window, cx);
+    }
+
+    fn press_primary(cx: &mut Context<Self>) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+        cx.listener(|this, _, window, cx| this.primary(window, cx))
+    }
+
+    fn chose_sites(&self) -> bool {
+        let sites = &self.top_sites;
+        sites.favorites.iter().chain(&sites.pinned).any(|site| !self.declined_sites.contains(&site.url_string))
+    }
+
+    fn add_top_sites(&self, cx: &mut Context<Self>) {
+        let pick = |sites: &[openarc_core::top_sites::CoreTopSite]| -> Vec<(String, String)> {
+            sites
+                .iter()
+                .filter(|site| !self.declined_sites.contains(&site.url_string))
+                .map(|site| (site.title.clone(), site.url_string.clone()))
+                .collect()
+        };
+        if let Some(target) = self.site_target {
+            let (favorites, pinned) = (pick(&self.top_sites.favorites), pick(&self.top_sites.pinned));
+            crate::ui::window::windows::add_suggested_sites(target, &favorites, &pinned, cx);
+        }
+    }
+
     fn run_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(self.import, ImportState::Running) {
             return;
@@ -1208,32 +1283,14 @@ impl Onboarding {
         if !pinned.is_empty() {
             body = body.child(column(t("browser.onboarding.top_sites_pinned"), "pinned", &pinned, self, cx));
         }
-        let chosen = favorites.iter().chain(&pinned).any(|site| !self.declined_sites.contains(&site.url_string));
+        let chosen = self.chose_sites();
         let skip = button(
             t("browser.onboarding.skip"),
             ButtonStyle::Quiet,
             true,
             cx.listener(|this, _, window, cx| this.advance(window, cx)),
         );
-        let add = button(
-            t("browser.onboarding.top_sites_add"),
-            ButtonStyle::Primary,
-            chosen,
-            cx.listener(|this, _, window, cx| {
-                let pick = |sites: &[openarc_core::top_sites::CoreTopSite]| -> Vec<(String, String)> {
-                    sites
-                        .iter()
-                        .filter(|site| !this.declined_sites.contains(&site.url_string))
-                        .map(|site| (site.title.clone(), site.url_string.clone()))
-                        .collect()
-                };
-                let (favorites, pinned) = (pick(&this.top_sites.favorites), pick(&this.top_sites.pinned));
-                if let Some(target) = this.site_target {
-                    crate::ui::window::windows::add_suggested_sites(target, &favorites, &pinned, cx);
-                }
-                this.advance(window, cx);
-            }),
-        );
+        let add = button(t("browser.onboarding.top_sites_add"), ButtonStyle::Primary, chosen, Self::press_primary(cx));
         self.paper_step(
             t("browser.onboarding.top_sites_title"),
             Some(t("browser.onboarding.top_sites_subtitle")),
@@ -1316,12 +1373,9 @@ impl Onboarding {
         if counted.len() > 1
             && let Some(index) = counted.iter().position(|step| *step == self.step())
         {
-            header = header.child(label(
-                tf("browser.onboarding.step_counter", &[&(index + 1).to_string(), &counted.len().to_string()]),
-                12.,
-                FontWeight::MEDIUM,
-                palette::MUTED,
-            ));
+            let text = tf("browser.onboarding.step_counter", &[&(index + 1).to_string(), &counted.len().to_string()]);
+            let shown = label(text.clone(), 12., FontWeight::MEDIUM, palette::MUTED);
+            header = header.child(spoken("counter", &text, shown));
             header = header.child(div().h(px(6.)));
         }
         header
@@ -1407,18 +1461,7 @@ impl Onboarding {
             true,
             cx.listener(|this, _, window, cx| this.advance(window, cx)),
         );
-        let next = button(
-            t("browser.onboarding.continue"),
-            ButtonStyle::Primary,
-            true,
-            cx.listener(|this, _, window, cx| {
-                if let (Some(target), Some(editor)) = (this.import_target, &this.theme_editor) {
-                    let theme = editor.read(cx).theme().clone();
-                    windows::set_selected_space_theme(target, &theme, cx);
-                }
-                this.advance(window, cx);
-            }),
-        );
+        let next = button(t("browser.onboarding.continue"), ButtonStyle::Primary, true, Self::press_primary(cx));
         div()
             .relative()
             .size_full()
@@ -1541,15 +1584,7 @@ impl Onboarding {
             true,
             cx.listener(|this, _, window, cx| this.advance(window, cx)),
         );
-        let set = button(
-            t("browser.onboarding.set_default"),
-            ButtonStyle::Primary,
-            true,
-            cx.listener(|this, _, window, cx| {
-                crate::ui::default_browser_prompt::make_default();
-                this.advance(window, cx);
-            }),
-        );
+        let set = button(t("browser.onboarding.set_default"), ButtonStyle::Primary, true, Self::press_primary(cx));
         self.paper_step(
             t("browser.onboarding.default_title"),
             Some(t("browser.onboarding.default_subtitle")),
@@ -1669,6 +1704,7 @@ fn checkbox(
         .gap(px(6.))
         // A disabled checkbox fades its box and, further, its title, as AppKit draws one.
         .child(box_.when(!enabled, |box_| box_.opacity(0.5)))
+        .when(!enabled, |check| check.aria_disabled(true))
         .child(div().min_w_0().truncate().when(!enabled, |title| title.opacity(0.3)).child(label(
             title,
             13.,
