@@ -85,7 +85,8 @@ selecting Ladybird falls back to the Chrome engine, or to WebKit if the bundle h
     shared page's Add to OpenArc button goes to the app.
   - **Sign-ins.** The layer watches a page's password fields with a script of its own: the app learns a page has a
     sign-in form, offers to save what a sent form held (on submit, or when a page with typed fields navigates away), and
-    fills a saved sign-in into the fields, as on the Chrome engine.
+    fills a saved sign-in into the fields, as on the Chrome engine. The fields are read once more as the page leaves,
+    so a password typed right before Return is kept whole; a page that no longer answers offers nothing.
   - **Site permissions.** Ladybird asks its UI before a site gets the camera, location, the microphone or notifications
     (`on_request_permission`); the layer shows OpenArc's site permission prompt, and the answer holds for the site
     until quit (`navigator.permissions.query` reports it). Ladybird keeps no decision of its own: an Allow is a
@@ -131,7 +132,10 @@ selecting Ladybird falls back to the Chrome engine, or to WebKit if the bundle h
   - **Print.** Ladybird has no printing of its own; File › Print and a page's `window.print()` print the whole page
     as Ladybird draws it.
   - **Developer Tools.** Ladybird speaks Firefox's DevTools protocol. The Developer Tools commands start Ladybird's
-    DevTools server and say where to connect from Firefox's `about:debugging`.
+    DevTools server and say where to connect from Firefox's `about:debugging`. A DevTools connection watches its
+    socket for reading and for writing at once, and macOS gives both watchers one `CFSocket` with the first one's
+    callback, so the layer's event loop gives the second a duplicate of the descriptor
+    (`EventLoopImplementationMacOS.mm`). Without that Firefox connected and got no answer.
 - **Ladybird's code.** The layer pins Ladybird to `Ladybird/engine/LADYBIRD_COMMIT`, the commit of its release
   2026.52.0 (alpha). `patches/series` lists OpenArc's changes to Ladybird itself:
   - `openarc-subdirectory.patch` builds the layer in place of Ladybird's Qt UI: no Qt, and no Ladybird tests, which
@@ -157,6 +161,10 @@ selecting Ladybird falls back to the Chrome engine, or to WebKit if the bundle h
   - `macos-accessibility-bounds.patch` adds viewport coordinates to the inspection tree the Mac view uses for VoiceOver.
   - `download-source.patch` keeps the originating profile's download folder and progress callback with the response,
     including responses from a service worker. The download history stores neither.
+  - `webrtc-media-servers.patch` makes calls through a media server work, as conference sites run them. Media the
+    server announces in its offer gets a transceiver of its own with its kind, direction and streams before
+    `setRemoteDescription()` resolves, not when the first packet arrives; a sender of the page's own is never taken
+    for it; and an answer always takes the active DTLS role, which a server with ICE lite waits for.
 
   The layer's event loop keeps a notifier alive until its activation returns, as Ladybird's own loops do: a request
   or a helper that lets its notifier go from that activation crashed the process otherwise.
@@ -251,6 +259,9 @@ check the supported LibWebView schema versions in `Core/openarc-core/src/ladybir
 - Passkeys on security keys and phones, and passkeys kept by iCloud Keychain or another browser: Ladybird uses only
   the passkeys it keeps itself.
 - Screen sharing: Ladybird has no `getDisplayMedia`.
+- Calls through some media servers. Ladybird ignores `sendEncodings`, so it sends one layer where a site asks for
+  simulcast, and a server that waits for the layers passes no video on. Its WebRTC library accepts only SHA-256
+  certificate fingerprints: a server that offers another hash (mediasoup's demo offers SHA-512) never connects.
 - Suggestions under a text field with a `<datalist>`: Ladybird sends them since 2026.52.0, through the select menu's
   request. A menu would take the keyboard from the field, so both hosts turn them down.
 - Sites that ask for a name and password through the browser (HTTP authentication): Ladybird can ask since 2026.52.0

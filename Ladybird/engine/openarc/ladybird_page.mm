@@ -520,6 +520,8 @@ struct PendingEvaluation {
     NSString* _signInURL;
     NSString* _signInUsername;
     NSString* _signInPassword;
+    // A load started on a page with a sign-in form; what the page's last look at its fields answers no longer counts.
+    BOOL _leavingSignIn;
 }
 
 @synthesize delegate = _delegate;
@@ -778,7 +780,7 @@ struct PendingEvaluation {
 - (void)onLoadStart
 {
     // A sign-in form usually sends itself by navigating; what its fields held goes to the app before the page goes.
-    [self reportSignInIfSent:YES];
+    [self reportSignInBeforeLeaving];
     [self.delegate webKitPageDidChangeLoading:self];
 }
 
@@ -789,6 +791,7 @@ struct PendingEvaluation {
     // again.
     [self.delegate webKitPageDidChangeURL:self];
     [self.delegate webKitPageDidChangeTitle:self];
+    _leavingSignIn = NO;
     [self watchForSignIn];
     // Pages that build their sign-in form with script get a second look.
     __weak OpenArcLadybirdPage* weak_self = self;
@@ -1075,7 +1078,7 @@ static void collect_accessible_nodes(JsonObject const& node, NSMutableArray* out
     __weak OpenArcLadybirdPage* weak_self = self;
     [self evaluate:s_sign_in_watch_script completion:^(NSString* _Nullable text) {
         OpenArcLadybirdPage* self = weak_self;
-        if (self == nil || self->_closed || text == nil)
+        if (self == nil || self->_closed || self->_leavingSignIn || text == nil)
             return;
         NSDictionary* answer = [NSJSONSerialization JSONObjectWithData:[text dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
         if (![answer isKindOfClass:[NSDictionary class]])
@@ -1113,6 +1116,31 @@ static void collect_accessible_nodes(JsonObject const& node, NSMutableArray* out
     _signInURL = [state[@"url"] isKindOfClass:[NSString class]] ? [state[@"url"] copy] : self.urlString;
     if ([state[@"submitted"] boolValue])
         _signInURL = [_signInURL stringByAppendingString:@"\n"];
+}
+
+// Reads the fields once more as the page starts to leave, while its document is still there: the last look is up to a
+// second old, so it can miss the end of a password typed right before Return. A page that answers nothing any more
+// offers nothing to keep, since a password cut short is worse than none.
+- (void)reportSignInBeforeLeaving
+{
+    if (_leavingSignIn || (_signInTimer == nil && _signInPassword.length == 0))
+        return;
+    _leavingSignIn = YES;
+    _signInPassword = nil;
+    _signInUsername = nil;
+    _signInURL = nil;
+    __weak OpenArcLadybirdPage* weak_self = self;
+    [self runConsoleInput:@"JSON.stringify(window.__openArcSignIn || null)" completion:^(NSString* _Nullable text, BOOL answered) {
+        OpenArcLadybirdPage* self = weak_self;
+        if (self == nil || self->_closed || !answered || text == nil)
+            return;
+        // The console answers the string as JSON text of its own.
+        id state = [NSJSONSerialization JSONObjectWithData:[text dataUsingEncoding:NSUTF8StringEncoding] options:NSJSONReadingFragmentsAllowed error:nil];
+        if ([state isKindOfClass:[NSString class]])
+            state = [NSJSONSerialization JSONObjectWithData:[state dataUsingEncoding:NSUTF8StringEncoding] options:NSJSONReadingFragmentsAllowed error:nil];
+        [self takeSignInState:state];
+        [self reportSignInIfSent:YES];
+    }];
 }
 
 // Hands a sent sign-in to the app, which asks whether to keep it: one the page marked sent, or with `leaving`, the

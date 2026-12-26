@@ -20,6 +20,7 @@
 #import <CoreFoundation/CoreFoundation.h>
 #include <AK/ThreadID.h>
 
+#include <fcntl.h>
 #include <sys/event.h>
 #include <sys/time.h>
 #include <sys/types.h>
@@ -372,9 +373,24 @@ void EventLoopManagerMacOS::register_notifier(Core::Notifier& notifier)
     CFSocketContext context { .version = 0, .info = callback_context, .retain = retain_socket_notifier_callback_context, .release = release_socket_notifier_callback_context, .copyDescription = nullptr };
     auto* socket = CFSocketCreateWithNative(kCFAllocatorDefault, notifier.fd(), notification_type, &socket_notifier, &context);
 
+    // There is one CFSocket per descriptor: a second notifier on it, as a DevTools connection's for writing, would get
+    // the first one's, with the first one's callback, and invalidate it when disabled. It watches a duplicate instead.
+    CFSocketContext socket_context {};
+    CFSocketGetContext(socket, &socket_context);
+    bool watches_duplicate = socket_context.info != callback_context.ptr();
+    if (watches_duplicate) {
+        CFRelease(socket);
+        auto duplicate = ::fcntl(notifier.fd(), F_DUPFD_CLOEXEC, 0);
+        VERIFY(duplicate >= 0);
+        socket = CFSocketCreateWithNative(kCFAllocatorDefault, duplicate, notification_type, &socket_notifier, &context);
+    }
+
     CFOptionFlags sockopt = CFSocketGetSocketFlags(socket);
     sockopt &= ~kCFSocketAutomaticallyReenableReadCallBack;
-    sockopt &= ~kCFSocketCloseOnInvalidate;
+    if (watches_duplicate)
+        sockopt |= kCFSocketCloseOnInvalidate;
+    else
+        sockopt &= ~kCFSocketCloseOnInvalidate;
     CFSocketSetSocketFlags(socket, sockopt);
 
     auto* source = CFSocketCreateRunLoopSource(kCFAllocatorDefault, socket, 0);
