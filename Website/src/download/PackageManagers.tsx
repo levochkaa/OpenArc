@@ -30,7 +30,7 @@ export function PackageManagers() {
   return (
     <section className="packages" aria-labelledby="packages-title">
       <h2 id="packages-title">{t("Or install from a terminal")}</h2>
-      <div className="packages-names" role="group" aria-label={t("Package manager")}>
+      <div className="packages-names keycaps" role="group" aria-label={t("Package manager")}>
         {packageManagers.map((manager, index) => (
           <button
             aria-pressed={index === shown}

@@ -79,7 +79,7 @@ export function PrivacyPage() {
       <h2>{t("Updates")}</h2>
       <p>
         {t(`To check for updates, the app for Mac, Windows and Linux asks api.openarcbrowser.app for the latest
-            version and downloads updates through it from GitHub. Like any web request, this reveals your IP address
+            version and downloads updates through it from DigitalOcean or GitHub. Like any web request, this reveals your IP address
             and the app's version. Choosing the Beta channel adds that choice to the request. The Microsoft Store
             updates the app you install from it, and the App Store updates the iPhone and iPad app; neither asks our
             server for updates.`)}
@@ -87,7 +87,7 @@ export function PrivacyPage() {
       <p>
         {t(`The Android app you install from a file asks api.openarcbrowser.app a few times a day whether a newer
             version is out, and tells you. It downloads nothing until you tap Update, and then gets the file through
-            the same address from GitHub, as this website does. An early beta asks api.github.com instead. Google Play
+            the same address from DigitalOcean or GitHub, as this website does. An early beta asks api.github.com instead. Google Play
             updates the copies you install from it, and those ask nobody.`)}
       </p>
 
@@ -218,7 +218,7 @@ export function PrivacyPage() {
       <h2>{t("Who processes your data")}</h2>
       <p>
         {t(`The sync service and its database run on a server we rent from DigitalOcean. Apple, Google and GitHub
-            handle sign-in under their own policies, an email delivery service sends sign-in codes, and GitHub hosts
+            handle sign-in under their own policies, an email delivery service sends sign-in codes, and GitHub and DigitalOcean host
             app downloads. We do not sell your data or share it for advertising.`)}
       </p>
 

@@ -13,6 +13,11 @@ export function localDownloadUrl(language: Language, url: string): string {
 
 const ancillaryAssetNamePattern = /(^|[.\-_\s])(blockmap|checksum|checksums|debug|dsym|manifest|metadata|sha256|sha512|signature|symbols?)([.\-_\s]|$)/i;
 
+/** The engines an installer comes with (docs/releasing.md, "Editions"). Chrome is what every button downloads; the
+ * download page has the others behind a choice. */
+export const editions = ["chrome", "ladybird", "webkit", "full"] as const;
+export type Edition = (typeof editions)[number];
+
 type MacProcessor = "Apple silicon" | "Intel";
 
 /** The processor a Mac file is for, from its name; null for a universal build. */
@@ -22,11 +27,11 @@ function macProcessor({ name }: ReleaseAsset): MacProcessor | null {
 }
 
 // A newer stable release may contain only Windows or Linux installers.
-function latestMacInstallers(releases: Release[]) {
+function latestMacInstallers(releases: Release[], edition: Edition = "chrome") {
   for (const release of releases) {
     if (release.channel !== "stable") continue;
     const installers = (["Apple silicon", "Intel", null] as const).flatMap((processor) => {
-      const asset = getPrimaryMacOSAsset((release.assets ?? []).filter((candidate) => macProcessor(candidate) === processor));
+      const asset = getPrimaryMacOSAsset((release.assets ?? []).filter((candidate) => macProcessor(candidate) === processor), edition);
       return asset ? [{ label: processor ?? "Universal", release, asset }] : [];
     });
     // Before 0.6.0 the universal build was the only one.
@@ -37,18 +42,20 @@ function latestMacInstallers(releases: Release[]) {
 }
 
 /** The build for a processor, or without one the universal build, which moves to the Mac's own with its first update. */
-export function latestMacDownload(releases: Release[], processor: MacProcessor | "Universal" = "Universal") {
-  const installers = latestMacInstallers(releases);
+export function latestMacDownload(
+  releases: Release[], processor: MacProcessor | "Universal" = "Universal", edition: Edition = "chrome",
+) {
+  const installers = latestMacInstallers(releases, edition);
   const installer = installers.find(({ label }) => label === processor) ?? installers[0];
   return installer?.asset.downloadURL ?? "https://github.com/levochkaa/OpenArc/releases/latest";
 }
 
-function getPrimaryMacOSAsset(assets: ReleaseAsset[]) {
+function getPrimaryMacOSAsset(assets: ReleaseAsset[], edition: Edition) {
   let primaryAsset: ReleaseAsset | undefined;
   let primaryAssetScore = 0;
 
   assets.forEach((asset) => {
-    const score = macOSAssetScore(asset);
+    const score = macOSAssetScore(asset, edition);
     if (score > primaryAssetScore) {
       primaryAsset = asset;
       primaryAssetScore = score;
@@ -58,22 +65,21 @@ function getPrimaryMacOSAsset(assets: ReleaseAsset[]) {
   return primaryAsset;
 }
 
-function macOSAssetScore(asset: ReleaseAsset) {
+function macOSAssetScore(asset: ReleaseAsset, edition: Edition) {
   const assetName = asset.name.toLowerCase();
   const contentType = asset.contentType.toLowerCase();
 
   if (
     (asset.platform && asset.platform !== "macos") ||
-    (asset.edition && asset.edition !== "chrome") ||
-    /^openarc-(windows|linux|webkit|full|ladybird|cef)-/.test(assetName) ||
+    /^openarc-(windows|linux|cef)-/.test(assetName) ||
+    (asset.edition ?? namedEdition(asset.name)) !== edition ||
     ancillaryAssetNamePattern.test(assetName)
   ) {
     return 0;
   }
 
-  // Only the default Chromium edition is offered on the website.
   if (assetName.endsWith(".dmg") || contentType === "application/x-apple-diskimage") {
-    return asset.edition === "chrome" ? 42 : 40;
+    return 40;
   }
 
   if (assetName.endsWith(".pkg") || assetName.endsWith(".mpkg")) {
@@ -105,29 +111,33 @@ const packages = [
   ["Linux x64", "Fedora (.rpm)", /\.x86_64\.rpm$/i],
 ] as const;
 
-// Only the default Chromium edition is offered on the website; files from before editions name none.
-const otherEditionPattern = /^OpenArc-((Windows|Linux)-)?(full|ladybird|webkit|webview2|webkitgtk)[-_]/i;
+/** The edition in a file's name; the default one's packages, and files from before editions, name none. */
+function namedEdition(name: string): Edition {
+  const title = /^OpenArc-((Windows|Linux)-)?(full|ladybird|webkit|webview2|webkitgtk)[-_]/i.exec(name)?.[3].toLowerCase();
+  if (title === "full" || title === "ladybird") return title;
+  return title ? "webkit" : "chrome";
+}
 
-export function desktopDownloads(releases: Release[]) {
+export function desktopDownloads(releases: Release[], edition: Edition = "chrome") {
   const stable = releases
     .filter((release) => release.channel === "stable")
     .flatMap((release) => (release.assets ?? []).map((asset) => ({ release, asset })));
   return packages.flatMap(([platform, label, pattern]) => {
-    const found = stable.find(({ asset }) => pattern.test(asset.name) && !otherEditionPattern.test(asset.name));
+    const found = stable.find(({ asset }) => pattern.test(asset.name) && namedEdition(asset.name) === edition);
     return found ? [{ platform, label, url: found.asset.downloadURL, size: found.asset.size }] : [];
   });
 }
 
 /** The newest stable installers by platform, for the download page; a platform without one is left out. */
-export function downloadGroups(releases: Release[]) {
+export function downloadGroups(releases: Release[], edition: Edition = "chrome") {
   const installers = [
-    ...latestMacInstallers(releases).map(({ label, asset }) => ({
+    ...latestMacInstallers(releases, edition).map(({ label, asset }) => ({
       platform: "macOS",
       label,
       url: asset.downloadURL,
       size: asset.size,
     })),
-    ...desktopDownloads(releases),
+    ...desktopDownloads(releases, edition),
   ];
   return ["macOS", "Windows", "Linux x64"].flatMap((platform) => {
     const items = installers.filter((installer) => installer.platform === platform);
@@ -157,7 +167,7 @@ export function releasesToBundle(releases: Release[]): Release[] {
       ({ name, edition, downloadURL }) =>
         downloadURL === apk ||
         (stable.includes(release) &&
-          (/\.(exe|AppImage|deb|rpm)$/i.test(name) || (edition === "chrome" && /\.dmg$/i.test(name)))),
+          (/\.(exe|AppImage|deb|rpm)$/i.test(name) || (edition && edition !== "cef" && /\.dmg$/i.test(name)))),
     );
     return stable.includes(release) || assets.length ? [{ ...release, notes: "", assets }] : [];
   });
@@ -211,7 +221,7 @@ function textureFormats(): string[] {
 }
 
 export function primaryDownload(
-  releases: Release[], agent: string, architecture = "", maxTouchPoints = 0, touchFirst = false,
+  releases: Release[], agent: string, architecture = "", maxTouchPoints = 0, touchFirst = false, edition: Edition = "chrome",
 ) {
   const mobile = appStoreDevice({ userAgent: agent, maxTouchPoints });
   if (mobile) return { label: mobile, url: appStoreUrl };
@@ -219,7 +229,7 @@ export function primaryDownload(
     const apk = androidDownload(releases);
     return apk ? { label: "Android", url: apk.url } : { label: "", url: downloadPageUrl };
   }
-  const choices = desktopDownloads(releases);
+  const choices = desktopDownloads(releases, edition);
   const arm = /^(arm|arm64|aarch64)$/i.test(architecture) || /ARM64|aarch64/i.test(agent);
   const preferred = /Windows/.test(agent)
     ? (arm ? "ARM64" : "x64")
@@ -234,8 +244,8 @@ export function primaryDownload(
     return { label: "", url: downloadPageUrl };
   }
   if (architecture === "x86") {
-    const intel = latestMacDownload(releases, "Intel");
-    return { label: intel === latestMacDownload(releases) ? "macOS" : "Intel Mac", url: intel };
+    const intel = latestMacDownload(releases, "Intel", edition);
+    return { label: intel === latestMacDownload(releases, "Universal", edition) ? "macOS" : "Intel Mac", url: intel };
   }
-  return { label: "macOS", url: latestMacDownload(releases, arm ? "Apple silicon" : "Universal") };
+  return { label: "macOS", url: latestMacDownload(releases, arm ? "Apple silicon" : "Universal", edition) };
 }

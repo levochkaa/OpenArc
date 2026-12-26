@@ -1,16 +1,19 @@
+import { useState } from "react";
 import { LanguageList } from "../i18n/LanguageMenu";
 import { formatSize, rich, type Translate, useSite } from "../i18n/site";
-import { androidDownload, appStoreUrl, downloadGroups } from "../releases/download";
+import { androidDownload, appStoreUrl, downloadGroups, type Edition } from "../releases/download";
 import { releaseUrl } from "../releases/url";
 import { useReleases } from "../releases/useReleases";
 import { sourceUrl, Topbar } from "../Topbar";
+import { EditionChoice } from "./EditionChoice";
 import { PackageManagers } from "./PackageManagers";
 
 /** Every installer on one screen, for people the main download button guessed wrong. */
 export function DownloadPage() {
   const { language, t, href } = useSite();
-  const { downloads, primary, status } = useReleases();
-  const groups = downloadGroups(downloads);
+  const [edition, setEdition] = useState<Edition>("chrome");
+  const { downloads, primary, status } = useReleases(edition);
+  const groups = downloadGroups(downloads, edition);
   const apk = androidDownload(downloads);
   const onAndroid = apk?.url === primary.url;
   const phones = [
@@ -72,6 +75,7 @@ export function DownloadPage() {
             ))}
           </div>
         )}
+        {downloads.length > 0 && <EditionChoice edition={edition} onChoose={setEdition} />}
         {!isMobileFirst && mobile}
         <PackageManagers />
       </main>

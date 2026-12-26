@@ -538,6 +538,37 @@ it("uses the Windows ARM download in every primary link and lists every installe
   }
 });
 
+it("offers the other editions' installers once someone asks for them", async () => {
+  const names = [
+    "OpenArc-Chrome-0.6.2-48-arm64.dmg", "OpenArc-Full-0.6.2-48-arm64.dmg", "OpenArc-WebKit-0.6.2-48-arm64.dmg",
+    "OpenArc-Windows-Chrome-0.6.2-48-x64-setup.exe", "OpenArc-Windows-WebView2-0.6.2-48-x64-setup.exe",
+    "openarc_0.6.2.48-1_amd64.deb", "openarc-webkitgtk_0.6.2.48-1_amd64.deb",
+  ];
+  const edition = (name: string) => (/Full/.test(name) ? "full" : /Web/i.test(name) ? "webkit" : /^OpenArc/.test(name) ? "chrome" : null);
+  const assets = names.map((name) => ({ name, contentType: "", downloadURL: "/" + name, edition: edition(name) }));
+  vi.stubGlobal("navigator", { userAgent: "Windows NT 10.0; Win64; x64" });
+  mockFetchResponse({ releases: [{ ...releaseResponse.releases[0], assets }] });
+  const installers = () =>
+    [...document.querySelectorAll(".download-computers a")].map((link) => link.getAttribute("href")?.slice(1));
+  try {
+    render(<DownloadPage />);
+    const toggle = await screen.findByRole("button", { name: "Edition: Chrome" });
+    expect(screen.queryByRole("button", { name: "WebKit" })).not.toBeInTheDocument();
+    expect(installers()).toEqual([names[0], names[3], names[5]]);
+
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole("button", { name: "WebKit" }));
+    expect(installers()).toEqual([names[2], names[4], names[6]]);
+    expect(document.querySelector(".is-primary")).toHaveAttribute("href", "/" + names[4]);
+    expect(screen.getByRole("button", { name: "Edition: WebKit" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Full" }));
+    expect(installers()).toEqual([names[1]]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("points the download page to GitHub when the release list does not load", async () => {
   mockFetchResponse({}, false);
   try {

@@ -209,6 +209,60 @@
   }
 }
 
+/* The other editions: one quiet line under the computers' tickets, opened on request. */
+.editions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.editions-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  font: 700 14px/1 var(--body);
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+
+.editions-toggle::after {
+  width: 7px;
+  height: 7px;
+  margin-top: -4px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  content: "";
+  transform: rotate(45deg);
+}
+
+.editions-toggle[aria-expanded="true"]::after {
+  margin-top: 4px;
+  transform: rotate(225deg);
+}
+
+.editions-toggle:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.editions-toggle:focus-visible {
+  outline: 2px solid var(--cream);
+  outline-offset: -2px;
+  border-radius: 9px;
+}
+
+.editions p {
+  margin: 8px 0 0;
+  font: 500 15px/21px var(--body);
+  text-align: center;
+}
+
 /* The same app from a package manager: names as keycaps, one command under them. */
 
 .packages {
@@ -227,7 +281,8 @@
   letter-spacing: -0.5px;
 }
 
-.packages button {
+.packages button,
+.keycaps button {
   min-height: 44px;
   padding: 0 14px;
   border: 0;
@@ -238,22 +293,23 @@
   cursor: pointer;
 }
 
-.packages button:focus-visible {
+.packages button:focus-visible,
+.keycaps button:focus-visible {
   outline: 2px solid var(--cream);
   outline-offset: 3px;
 }
 
-.packages-names {
+.keycaps {
   display: flex;
   gap: 8px;
 }
 
 /* A keycap: raised on its side until it is the chosen one. */
-.packages-names button {
+.keycaps button {
   box-shadow: 0 4px 0 #c9c29a;
 }
 
-.packages-names button[aria-pressed="true"] {
+.keycaps button[aria-pressed="true"] {
   color: var(--cream-light);
   background: #1b1d3a;
   box-shadow: none;
@@ -357,11 +413,11 @@
     margin-top: 20px;
   }
 
-  .packages-names {
+  .keycaps {
     gap: 6px;
   }
 
-  .packages-names button {
+  .keycaps button {
     padding: 0 9px;
     font-size: 13px;
   }
@@ -379,5 +435,13 @@
   .download-page footer {
     gap: 0 20px;
     padding-bottom: 8px;
+  }
+}
+
+/* The narrowest phones: Russian's "Универсальная" and its size fill the whole button. */
+@media (max-width: 380px) {
+  .download-ticket a {
+    gap: 6px;
+    padding: 0 8px;
   }
 }

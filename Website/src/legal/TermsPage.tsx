@@ -52,7 +52,7 @@ export function TermsPage() {
 
       <h2>{t("Other services")}</h2>
       <p>
-        {t(`Signing in uses Apple, Google, GitHub or an email delivery service, each under its own terms. GitHub hosts
+        {t(`Signing in uses Apple, Google, GitHub or an email delivery service, each under its own terms. GitHub and DigitalOcean host
             app downloads. The ad blocker's filter lists are made by the EasyList authors and licensed under Creative
             Commons Attribution-ShareAlike; the extra lists on Android, by AdGuard, uBlock Origin, HaGeZi and Steven
             Black, have their own licenses. Chat, translation and voice input use OpenAI's or Google's services under
