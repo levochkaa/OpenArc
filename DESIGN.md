@@ -48,11 +48,12 @@ The welcome keeps these colors in dark mode too. It is a branded moment, like th
 ## Shape and depth
 
 - Radii: 14 for browser tiles and cards, 9 for buttons, 5 for keycaps. Three radii, one for each kind of thing.
+- The picture inside a card has the 9 of a button: the card's 14 less the 5 pt around it, so the corners run together.
 - No shadows on content. The selected tile is marked by a 2 pt blue ring, not by elevation.
 
 ## Layout
 
-- One focal point per step. Welcome: the headline. Import: the browser tiles. Look: the two sidebar pictures. Default: the question. Done: the keycaps.
+- One focal point per step. Welcome: the headline. Import: the browser tiles. Blocking: the three pictures of a page. Look: the two sidebar pictures. Default: the question. Done: the keycaps.
 - RHYTHM 2: blue bookends with centered type, and paper steps aligned to the left with actions at the bottom right.
 - The primary action sits at the bottom right, answers Return, and stays red. Skip or Not now sits beside it as a quiet text button.
 
@@ -62,7 +63,9 @@ MOTION 1: steps crossfade in 0.25 s, and nothing loops. With Reduce Motion on, s
 
 ## Icons
 
-Use real app icons for browsers (from NSWorkspace). Draw the sidebar positions as small window schematics. Use no SF Symbols as decoration and no sparkles.
+Use real app icons for browsers (from NSWorkspace). Use no SF Symbols as decoration and no sparkles.
+
+A choice that changes what a person sees shows it: each checkbox and sidebar side in the welcome has the drawing Settings has for it (`Desktop/openarc-shell/src/ui/settings/drawings.rs`), in the brand's blue on paper. The drawings follow the choice: an ad is on the page until it is blocked, and the two windows on the look step show the bars chosen below them. Orange `#F0B36A` appears only inside a drawing, for what the blocker takes out; teal only for the site whose color the toolbar takes.
 
 ## Copy
 

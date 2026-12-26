@@ -1,5 +1,6 @@
 //! The small drawings beside the settings that change how OpenArc looks: a browser window in a few shapes, drawn for
-//! each choice, so the choice shows before it is made. No text and no real page is in them.
+//! each choice, so the choice shows before it is made. No text and no real page is in them. The welcome draws the same
+//! ones in its own colors.
 
 use gpui::{AnyElement, Div, IntoElement, ParentElement, Rgba, Styled, div, prelude::*, px, svg};
 
@@ -31,6 +32,22 @@ pub(crate) enum Drawing {
     SmallWindow,
     Peek,
     ChatButton,
+    /// The window with everything the welcome lets a person choose.
+    Window {
+        right: bool,
+        toolbar: bool,
+        bookmarks: bool,
+    },
+    /// What the blocker takes out of pages: gone from the page, or still there.
+    Ads {
+        blocked: bool,
+    },
+    Trackers {
+        blocked: bool,
+    },
+    CookieBanners {
+        blocked: bool,
+    },
 }
 
 /// The drawing's own height; its width follows the shape it fills.
@@ -76,6 +93,36 @@ impl Palette {
     }
 }
 
+/// What a drawing is painted with.
+pub(crate) struct Paint {
+    palette: Palette,
+    accent: Rgba,
+    dark: bool,
+}
+
+impl Paint {
+    fn new(colors: &Colors) -> Self {
+        Self { palette: Palette::new(colors.dark), accent: theme::accent_color().into(), dark: colors.dark }
+    }
+
+    /// The welcome's: the brand's blue on its paper, in either appearance (DESIGN.md).
+    pub(crate) fn welcome(blue: Rgba) -> Self {
+        let palette = Palette {
+            chrome: rgb(0xced1fd),
+            line: rgb(0x9095f8),
+            page: rgb(0xffffff),
+            page_line: rgb(0xd9d6e2),
+            floating: rgb(0xffffff),
+            floating_edge: rgb(0x9095f8),
+        };
+        Self { palette, accent: blue, dark: false }
+    }
+}
+
+/// What the blocker takes out, while it is let through.
+const NUISANCE: u32 = 0xf0b36a;
+const NUISANCE_LINE: u32 = 0xa86a1f;
+
 /// The color a site paints the top of its page, which the page toolbar takes.
 const SITE: u32 = 0x4b8f8c;
 const SITE_LINE: u32 = 0xb7d6d4;
@@ -107,6 +154,18 @@ impl Sheet {
     fn outlined(&mut self, x: f32, y: f32, w: f32, h: f32, radius: f32, fill: Rgba, edge: Rgba, line: f32) {
         let shape = self.shape(x, y, w, h, radius).bg(fill).border(px(line)).border_color(edge);
         self.items.push(shape.into_any_element());
+    }
+
+    /// The empty place of something taken out: a dashed outline with a cross.
+    fn taken_out(&mut self, x: f32, y: f32, w: f32, h: f32, radius: f32, palette: &Palette, accent: Rgba) {
+        let place = self.shape(x, y, w, h, radius).border(px(1.)).border_dashed().border_color(palette.line);
+        self.items.push(place.into_any_element());
+        self.cross(x + w / 2., y + h / 2., accent);
+    }
+
+    fn cross(&mut self, x: f32, y: f32, accent: Rgba) {
+        self.fill(x - 8.5, y - 8.5, 17., 17., 8.5, accent);
+        self.symbol("xmark", x - 5., y - 5., 10., gpui::rgb(0xffffff));
     }
 
     fn symbol(&mut self, name: &str, x: f32, y: f32, side: f32, color: Rgba) {
@@ -210,18 +269,24 @@ fn text_lines(sheet: &mut Sheet, x: f32, y: f32, w: f32, count: usize, color: Rg
     }
 }
 
+/// A page over the whole drawing, as the blocker's pictures show one.
+fn bare_page(sheet: &mut Sheet, palette: &Palette) -> Page {
+    let page = Page { x: MARGIN, y: MARGIN, w: sheet.width - 2. * MARGIN, h: HEIGHT - 2. * MARGIN };
+    sheet.fill(page.x, page.y, page.w, page.h, 5., palette.page);
+    page
+}
+
 /// `drawing` filling `width` by `height` points with corners of `radius`, in the window's appearance. Nothing in it may
 /// reach a corner: GPUI cuts what a shape holds along straight edges only.
-pub(super) fn draw(drawing: Drawing, width: f32, height: f32, radius: f32, colors: &Colors) -> AnyElement {
+pub(crate) fn draw(drawing: Drawing, width: f32, height: f32, radius: f32, paint: &Paint) -> AnyElement {
     let scale = height / HEIGHT;
     let mut sheet = Sheet { scale, width: width / scale, items: Vec::new() };
-    let accent = Rgba::from(theme::accent_color());
-    let dark = match drawing {
-        Drawing::Light => false,
-        Drawing::Dark | Drawing::AdaptiveDark => true,
-        _ => colors.dark,
+    let accent = paint.accent;
+    let palette = match drawing {
+        Drawing::Light => Palette::new(false),
+        Drawing::Dark | Drawing::AdaptiveDark => Palette::new(true),
+        _ => paint.palette,
     };
-    let palette = Palette::new(dark);
     let mut background = palette.chrome;
     let whole = Frame::whole(&sheet);
     match drawing {
@@ -329,7 +394,7 @@ pub(super) fn draw(drawing: Drawing, width: f32, height: f32, radius: f32, color
         Drawing::SmallWindow => {
             // The desktop with the small window alone in its top right corner: no sidebar, the address and Open in
             // over the page.
-            background = rgb(if colors.dark { 0x43577d } else { 0xa3b7dd });
+            background = rgb(if paint.dark { 0x43577d } else { 0xa3b7dd });
             let (x, y) = (24., 9.);
             let (w, h) = (sheet.width - x - 9., 76.);
             sheet.fill(x, y, w, h, 7., palette.chrome);
@@ -366,6 +431,85 @@ pub(super) fn draw(drawing: Drawing, width: f32, height: f32, radius: f32, color
             sheet.outlined(14., 34., width - 28., 32., 10., palette.floating, palette.floating_edge, 1.);
             sheet.fill(26., 46.5, width * 0.36, 7., 3.5, palette.line);
             sheet.symbol("bubble.left.fill", width - 43., 41., 18., accent);
+        }
+        Drawing::Window { right, toolbar, bookmarks } => {
+            let toolbar = if toolbar { Toolbar::Page } else { Toolbar::None };
+            let frame = Frame { right, toolbar, bookmarks, ..whole };
+            let page = frame.draw(&mut sheet, &palette, accent);
+            let top = if toolbar == Toolbar::Page { 42. } else { 12. };
+            text_lines(&mut sheet, page.x + 9., page.y + top, page.w * 0.6, 3, palette.page_line);
+            sheet.fill(frame.sidebar_x(), 25., SIDEBAR - MARGIN - 2., 5., 2.5, accent);
+        }
+        Drawing::Ads { blocked } => {
+            let page = bare_page(&mut sheet, &palette);
+            let inner = page.w - 16.;
+            let side = inner * 0.34;
+            let places =
+                [(page.x + 8., page.y + 8., inner, 24.), (page.x + 8. + inner - side, page.y + 40., side, 40.)];
+            for (x, y, w, h) in places {
+                if blocked {
+                    sheet.taken_out(x, y, w, h, 4., &palette, accent);
+                } else {
+                    sheet.fill(x, y, w, h, 4., rgb(NUISANCE));
+                    sheet.fill(x + 7., y + 7., w * 0.45, 5., 2.5, rgb(NUISANCE_LINE));
+                    let button = (w * 0.22).max(18.);
+                    sheet.fill(x + w - 7. - button, y + h - 13., button, 7., 3.5, rgb(0xffffff));
+                }
+            }
+            text_lines(&mut sheet, page.x + 8., page.y + 42., inner - side - 12., 4, palette.page_line);
+        }
+        Drawing::Trackers { blocked } => {
+            // The page asks three other sites for something that knows the person.
+            let width = sheet.width;
+            let page = Page { x: MARGIN + 4., y: 14., w: width * 0.4, h: HEIGHT - 28. };
+            let (wall, eye) = (width * 0.62, 22.);
+            let trackers = width - MARGIN - 6. - eye;
+            for row in 0..3 {
+                let y = 21. + row as f32 * 29.;
+                let from = page.x + page.w;
+                if blocked {
+                    sheet.fill(from, y - 1., wall - from, 2., 1., palette.line);
+                    let place = sheet
+                        .shape(trackers, y - 11., eye, eye, 11.)
+                        .border(px(1.))
+                        .border_dashed()
+                        .border_color(palette.line);
+                    sheet.items.push(place.into_any_element());
+                    sheet.symbol("eye", trackers + 4., y - 7., 14., palette.line);
+                } else {
+                    sheet.fill(from, y - 1., trackers - from, 2., 1., rgb(NUISANCE_LINE));
+                    sheet.fill(trackers, y - 11., eye, eye, 11., rgb(NUISANCE));
+                    sheet.symbol("eye", trackers + 4., y - 7., 14., rgb(0x5c3608));
+                }
+            }
+            if blocked {
+                sheet.fill(wall - 1.5, 10., 3., HEIGHT - 20., 1.5, accent);
+                for row in 0..3 {
+                    sheet.cross(wall, 21. + row as f32 * 29., accent);
+                }
+            }
+            sheet.fill(page.x, page.y, page.w, page.h, 5., palette.page);
+            text_lines(&mut sheet, page.x + 9., page.y + 14., page.w - 18., 5, palette.page_line);
+        }
+        Drawing::CookieBanners { blocked } => {
+            let page = bare_page(&mut sheet, &palette);
+            text_lines(&mut sheet, page.x + 8., page.y + 10., page.w * 0.7, 3, palette.page_line);
+            let (x, y, w, h) = (page.x + 8., page.y + 42., page.w - 16., 38.);
+            if blocked {
+                sheet.taken_out(x, y, w, h, 6., &palette, accent);
+            } else {
+                sheet.fill(x, y, w, h, 6., rgb(NUISANCE));
+                // The cookie, with its chips.
+                sheet.fill(x + 9., y + 8., 22., 22., 11., rgb(NUISANCE_LINE));
+                for (left, top) in [(15., 13.), (22., 17.), (16., 22.)] {
+                    sheet.fill(x + left, y + top, 4., 4., 2., rgb(0xffffff));
+                }
+                let buttons = (w * 0.3).min(50.);
+                sheet.fill(x + 39., y + 12., w - 39. - buttons - 18., 5., 2.5, rgb(NUISANCE_LINE));
+                sheet.fill(x + 39., y + 21., (w - 39. - buttons - 18.) * 0.7, 5., 2.5, rgb(NUISANCE_LINE));
+                sheet.fill(x + w - buttons - 8., y + 8., buttons, 9., 4.5, rgb(0xffffff));
+                sheet.fill(x + w - buttons - 8., y + 21., buttons, 9., 4.5, rgb(0xffffff));
+            }
         }
     }
     div()
@@ -428,6 +572,7 @@ pub(super) fn choices(
     );
     registry::note_values(id, &values.iter().map(|value| (*value).to_owned()).collect::<Vec<_>>());
     let accent = if colors.active { Rgba::from(theme::accent_color()) } else { colors.secondary };
+    let paint = Paint::new(colors);
     let cards = options.into_iter().map(|option| {
         let on = option.value == selected;
         let name = gpui::SharedString::from(format!("browser.settings.{id}.{}", option.value));
@@ -455,7 +600,7 @@ pub(super) fn choices(
                     .p(px(RING))
                     .rounded(px(12.))
                     .bg(if on { accent } else { colors.card_stroke })
-                    .child(draw(option.drawing, width - 2. * RING, CHOICE_HEIGHT, 10., colors)),
+                    .child(draw(option.drawing, width - 2. * RING, CHOICE_HEIGHT, 10., &paint)),
             )
             .child(
                 div()
@@ -504,8 +649,13 @@ pub(super) fn row(
     control: impl IntoElement,
     colors: &Colors,
 ) -> AnyElement {
-    let picture =
-        div().my(px(4.)).rounded(px(8.)).p(px(1.)).bg(colors.card_stroke).child(draw(drawing, 86., 54., 7., colors));
+    let picture = div().my(px(4.)).rounded(px(8.)).p(px(1.)).bg(colors.card_stroke).child(draw(
+        drawing,
+        86.,
+        54.,
+        7.,
+        &Paint::new(colors),
+    ));
     let label = div()
         .flex()
         .flex_row()

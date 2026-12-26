@@ -13,7 +13,10 @@ use gpui::{
 };
 use openarc_core::import::{CoreImportEngine, CoreImportItem, CoreImportSource, sources::CoreDetectedImport};
 
-use super::settings::{prefs, t, tf};
+use super::settings::{
+    drawings::{self, Drawing, Paint},
+    prefs, t, tf,
+};
 use super::window::{BrowserWindow, CloseTab, CloseWindow, windows};
 use crate::ui::{
     symbols::{self, Weight},
@@ -28,6 +31,13 @@ const RESULT_WIDTH: f32 = 680.;
 const RESULT_FONT_SIZE: f32 = 13.;
 const RESULT_WEIGHT: FontWeight = FontWeight::MEDIUM;
 const IMPORT_GAP: f32 = 24.;
+/// The picture cards: two or three of them across the 724 pt between the margins.
+const CARD_GAP: f32 = 16.;
+const LOOK_CARD: f32 = 354.;
+const BLOCKER_CARD: f32 = 230.;
+/// The tile around a card's picture, whose corners run along the tile's own.
+const CARD_INSET: f32 = 5.;
+const CARD_PICTURE_RADIUS: f32 = 9.;
 
 /// A profile can outlive its app, leaving no installed icon for the tile.
 fn browser_initials(name: &str) -> String {
@@ -446,7 +456,11 @@ impl Onboarding {
         match image {
             Some(image) => {
                 let (width, height) = measured.unwrap_or_else(|| image_size(&image));
-                title.child(gpui::img(image).w(px(width as f32)).h(px(height as f32)).flex_none()).into_any_element()
+                // What follows starts under the lines themselves.
+                title
+                    .mb(px(-look.below() as f32))
+                    .child(gpui::img(image).w(px(width as f32)).h(px(height as f32)).flex_none())
+                    .into_any_element()
             }
             None => title
                 .max_w(px(max_width))
@@ -1305,17 +1319,19 @@ impl Onboarding {
     fn blocker_step(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let active = window.is_window_active();
         let settings = crate::content_blocking::stored_settings();
-        let toggle = |id: &str,
-                      title: &str,
-                      on: bool,
-                      change: fn(&mut openarc_core::content_blocking::blocker::CoreContentBlockingSettings, bool),
-                      cx: &mut Context<Self>| {
-            checkbox(
+        let card = |id: &str,
+                    title: &str,
+                    on: bool,
+                    drawing: Drawing,
+                    change: fn(&mut openarc_core::content_blocking::blocker::CoreContentBlockingSettings, bool),
+                    cx: &mut Context<Self>| {
+            picture_card(
                 format!("browser.onboarding.{id}"),
                 t(title),
                 on,
-                true,
                 active,
+                drawings::draw(drawing, BLOCKER_CARD - 2. * CARD_INSET, 132., CARD_PICTURE_RADIUS, &paint()),
+                Some(t(&format!("{title}.detail"))),
                 cx.listener(move |_, _, _, cx| {
                     let mut settings = crate::content_blocking::stored_settings();
                     change(&mut settings, !on);
@@ -1325,29 +1341,35 @@ impl Onboarding {
                     cx.notify();
                 }),
             )
+            .w(px(BLOCKER_CARD))
         };
+        // Three lists of one rank, so three cards of one size; each picture is the page as the list leaves it.
         let boxes = div()
             .flex()
-            .flex_col()
-            .gap(px(10.))
-            .child(toggle(
+            .flex_row()
+            .items_stretch()
+            .gap(px(CARD_GAP))
+            .child(card(
                 "block-ads",
                 "browser.settings.privacy.block_ads",
                 settings.blocks_ads,
+                Drawing::Ads { blocked: settings.blocks_ads },
                 |settings, on| settings.blocks_ads = on,
                 cx,
             ))
-            .child(toggle(
+            .child(card(
                 "block-trackers",
                 "browser.settings.privacy.block_trackers",
                 settings.blocks_trackers,
+                Drawing::Trackers { blocked: settings.blocks_trackers },
                 |settings, on| settings.blocks_trackers = on,
                 cx,
             ))
-            .child(toggle(
+            .child(card(
                 "block-cookie-banners",
                 "browser.settings.privacy.block_cookie_banners",
                 settings.blocks_cookie_banners,
+                Drawing::CookieBanners { blocked: settings.blocks_cookie_banners },
                 |settings, on| settings.blocks_cookie_banners = on,
                 cx,
             ));
@@ -1489,21 +1511,36 @@ impl Onboarding {
             .into_any_element()
     }
 
+    /// The sidebar's side as two large pictures of the window, with the two bars shown in them as they are chosen below.
     fn look(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let active = window.is_window_active();
         let side = prefs::choice(prefs::key::SIDEBAR_POSITION, &["left", "right"], "left");
+        let toolbar_on = prefs::flag("browser.settings.siteURLToolbarEnabled", false);
+        let bookmarks_on = prefs::flag(prefs::key::BOOKMARKS_BAR, false);
         let choice = |value: &'static str, title: String, cx: &mut Context<Self>| {
             let selected = side == value;
+            let drawing = Drawing::Window { right: value == "right", toolbar: toolbar_on, bookmarks: bookmarks_on };
+            let picture = drawings::draw(drawing, LOOK_CARD - 2. * CARD_INSET, 126., CARD_PICTURE_RADIUS, &paint());
             div()
                 .id(SharedString::from(format!("browser.onboarding.sidebar.{value}")))
                 .role(Role::RadioButton)
                 .accessibility_id(SharedString::from(format!("browser.onboarding.sidebar.{value}")))
                 .aria_label(SharedString::from(title.clone()))
                 .aria_toggled(if selected { gpui::Toggled::True } else { gpui::Toggled::False })
-                .w(px(200.))
-                .h(px(150.))
-                .p(px(1.))
-                .child(sidebar_picture(value == "left", selected, title))
+                .relative()
+                .w(px(LOOK_CARD))
+                .p(px(CARD_INSET))
+                .rounded(px(14.))
+                .bg(rgb(palette::TILE))
+                .hover(|tile| tile.bg(rgb(palette::TILE_HOVER)))
+                .when(selected, |tile| tile.child(ring()))
+                .child(picture)
+                .child(div().py(px(7.)).text_center().child(label(
+                    title,
+                    13.,
+                    if selected { FontWeight::SEMIBOLD } else { FontWeight::NORMAL },
+                    palette::INK,
+                )))
                 .on_click(cx.listener(move |_, _, _, cx| {
                     prefs::set_text(prefs::key::SIDEBAR_POSITION, Some(value));
                     crate::ui::window::windows::redraw_all(cx);
@@ -1513,39 +1550,53 @@ impl Onboarding {
         let pictures = div()
             .flex()
             .flex_row()
-            .gap(px(16.))
+            .gap(px(CARD_GAP))
             .child(choice("left", t("browser.onboarding.sidebar_left"), cx))
             .child(choice("right", t("browser.onboarding.sidebar_right"), cx));
-        let toolbar_on = prefs::flag("browser.settings.siteURLToolbarEnabled", false);
-        let bookmarks_on = prefs::flag(prefs::key::BOOKMARKS_BAR, false);
+        let option =
+            |id: &str, title: String, on: bool, drawing: Drawing, key: &'static str, cx: &mut Context<Self>| {
+                let id = format!("browser.onboarding.{id}");
+                checked(id, &title, on)
+                    .w(px(LOOK_CARD))
+                    .p(px(CARD_INSET))
+                    .pr(px(14.))
+                    .rounded(px(14.))
+                    .bg(rgb(palette::TILE))
+                    .hover(|tile| tile.bg(rgb(palette::TILE_HOVER)))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(12.))
+                    .child(drawings::draw(drawing, 96., 60., CARD_PICTURE_RADIUS, &paint()))
+                    .child(div().flex_1().min_w_0().child(label(title, 13., FontWeight::NORMAL, palette::INK)))
+                    .child(check_box(on, active))
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        prefs::set_flag(key, !on);
+                        // The browser window behind the welcome shows the bar at once.
+                        crate::ui::window::windows::redraw_all(cx);
+                        cx.notify();
+                    }))
+            };
         let options = div()
             .flex()
-            .flex_col()
-            .gap(px(10.))
-            .child(checkbox(
-                "browser.onboarding.toolbar".to_owned(),
+            .flex_row()
+            .items_stretch()
+            .gap(px(CARD_GAP))
+            .child(option(
+                "toolbar",
                 t("browser.onboarding.show_toolbar"),
                 toolbar_on,
-                true,
-                active,
-                cx.listener(move |_, _, _, cx| {
-                    prefs::set_flag("browser.settings.siteURLToolbarEnabled", !toolbar_on);
-                    // The browser window behind the welcome shows the bar at once.
-                    crate::ui::window::windows::redraw_all(cx);
-                    cx.notify();
-                }),
+                Drawing::PageToolbar,
+                "browser.settings.siteURLToolbarEnabled",
+                cx,
             ))
-            .child(checkbox(
-                "browser.onboarding.bookmarks".to_owned(),
+            .child(option(
+                "bookmarks",
                 t("browser.settings.content.show_bookmarks_bar"),
                 bookmarks_on,
-                true,
-                active,
-                cx.listener(move |_, _, _, cx| {
-                    prefs::set_flag(prefs::key::BOOKMARKS_BAR, !bookmarks_on);
-                    crate::ui::window::windows::redraw_all(cx);
-                    cx.notify();
-                }),
+                Drawing::BookmarksBar,
+                prefs::key::BOOKMARKS_BAR,
+                cx,
             ));
         let next = button(
             t("browser.onboarding.continue"),
@@ -1556,7 +1607,7 @@ impl Onboarding {
         self.paper_step(
             t("browser.onboarding.look_title"),
             Some(t("browser.onboarding.look_subtitle")),
-            Some(div().flex().flex_col().gap(px(24.)).child(pictures).child(options).into_any_element()),
+            Some(div().flex().flex_col().gap(px(CARD_GAP)).child(pictures).child(options).into_any_element()),
             None,
             vec![next.into_any_element()],
         )
@@ -1675,9 +1726,38 @@ fn checkbox(
     active: bool,
     toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> gpui::Stateful<gpui::Div> {
+    checked(id, &title, on)
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(6.))
+        // A disabled checkbox fades its box and, further, its title, as AppKit draws one.
+        .child(check_box(on, active).when(!enabled, |box_| box_.opacity(0.5)))
+        .when(!enabled, |check| check.aria_disabled(true))
+        .child(div().min_w_0().truncate().when(!enabled, |title| title.opacity(0.3)).child(label(
+            title,
+            13.,
+            FontWeight::NORMAL,
+            palette::INK,
+        )))
+        .when(enabled, |check| check.on_click(toggle))
+}
+
+/// A checkbox to the reader and to agents, whatever it looks like.
+fn checked(id: String, title: &str, on: bool) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(SharedString::from(id.clone()))
+        .role(Role::CheckBox)
+        .accessibility_id(SharedString::from(id))
+        .aria_label(SharedString::from(title.to_owned()))
+        .aria_toggled(if on { gpui::Toggled::True } else { gpui::Toggled::False })
+}
+
+/// A checkbox's 16 pt box.
+fn check_box(on: bool, active: bool) -> gpui::Div {
     let check = symbols::symbol("checkmark", 11.5, Weight::Bold);
     let accent = Rgba::from(theme::accent_color());
-    let box_ = div().flex_none().size(px(16.)).rounded(px(4.5)).flex().items_center().justify_center().map(|box_| {
+    div().flex_none().size(px(16.)).rounded(px(4.5)).flex().items_center().justify_center().map(|box_| {
         if on && active {
             box_.bg(accent)
                 .child(svg().path(check.path).w(check.size.width).h(check.size.height).text_color(gpui::white()))
@@ -1691,111 +1771,66 @@ fn checkbox(
             // Off in a window in the background: a gray box without an outline.
             box_.bg(Rgba { r: 0., g: 0., b: 0., a: 0.1 })
         }
-    });
-    div()
-        .id(SharedString::from(id.clone()))
-        .role(Role::CheckBox)
-        .accessibility_id(SharedString::from(id))
-        .aria_label(SharedString::from(title.clone()))
-        .aria_toggled(if on { gpui::Toggled::True } else { gpui::Toggled::False })
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap(px(6.))
-        // A disabled checkbox fades its box and, further, its title, as AppKit draws one.
-        .child(box_.when(!enabled, |box_| box_.opacity(0.5)))
-        .when(!enabled, |check| check.aria_disabled(true))
-        .child(div().min_w_0().truncate().when(!enabled, |title| title.opacity(0.3)).child(label(
-            title,
-            13.,
-            FontWeight::NORMAL,
-            palette::INK,
-        )))
-        .when(enabled, |check| check.on_click(toggle))
+    })
 }
 
-/// A small window drawing with the sidebar on one side (`BrowserOnboardingSidebarChoice`).
-fn sidebar_picture(left: bool, selected: bool, title: String) -> gpui::Div {
-    let ink = rgb(palette::INK);
-    let blue = rgb(palette::BRAND_BLUE);
-    let cream = rgb(palette::CREAM);
-    let (frame_x, frame_y, frame_width, frame_height) = (19., 15., 160., 92.);
-    let sidebar_width = 40.;
-    let sidebar_x = if left { frame_x + 4. } else { frame_x + frame_width - 4. - sidebar_width };
-    let page_x = if left { sidebar_x + sidebar_width + 8. } else { frame_x + 8. };
-    let page_width = frame_width - sidebar_width - 20.;
-    let mut tile = div()
-        .relative()
-        .size_full()
-        .rounded(px(13.))
+/// The pictures' colors here.
+fn paint() -> Paint {
+    Paint::welcome(rgb(palette::BRAND_BLUE))
+}
+
+/// The selection's 2 pt stroke on a tile's edge, half outside it, which moves nothing in it.
+fn ring() -> gpui::Div {
+    div()
+        .absolute()
+        .left(px(-1.))
+        .top(px(-1.))
+        .right(px(-1.))
+        .bottom(px(-1.))
+        .rounded(px(15.))
+        .border_2()
+        .border_color(rgb(palette::BRAND_BLUE))
+}
+
+/// A checkbox as a card: the picture of what it does over its box, title and a line about it.
+fn picture_card(
+    id: String,
+    title: String,
+    on: bool,
+    active: bool,
+    picture: AnyElement,
+    detail: Option<String>,
+    toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> gpui::Stateful<gpui::Div> {
+    checked(id, &title, on)
+        .flex_none()
+        .p(px(CARD_INSET))
+        .rounded(px(14.))
         .bg(rgb(palette::TILE))
         .hover(|tile| tile.bg(rgb(palette::TILE_HOVER)))
-        // The selection's 2 pt stroke lies on the tile's edge, half outside it, and moves nothing in it.
-        .when(selected, |tile| {
-            tile.child(
-                div()
-                    .absolute()
-                    .left(px(-1.))
-                    .top(px(-1.))
-                    .right(px(-1.))
-                    .bottom(px(-1.))
-                    .rounded(px(14.))
-                    .border_2()
-                    .border_color(blue),
-            )
-        })
+        .child(picture)
         .child(
             div()
-                .absolute()
-                .left(px(frame_x))
-                .top(px(frame_y))
-                .w(px(frame_width))
-                .h(px(frame_height))
-                .rounded(px(7.))
-                .bg(rgb(palette::PAPER))
-                .border_1()
-                .border_color(with_alpha(ink, 0.35)),
+                .flex()
+                .flex_row()
+                .items_start()
+                .gap(px(8.))
+                .px(px(6.))
+                .pt(px(10.))
+                .pb(px(8.))
+                .child(check_box(on, active))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(3.))
+                        .child(label(title, 13., FontWeight::SEMIBOLD, palette::INK))
+                        .children(detail.map(|detail| label(detail, 12., FontWeight::NORMAL, palette::MUTED))),
+                ),
         )
-        .child(
-            div()
-                .absolute()
-                .left(px(sidebar_x))
-                .top(px(frame_y + 4.))
-                .w(px(sidebar_width))
-                .h(px(frame_height - 8.))
-                .rounded(px(4.))
-                .bg(with_alpha(blue, if selected { 0.9 } else { 0.35 })),
-        );
-    for row in 0..4 {
-        tile = tile.child(
-            div()
-                .absolute()
-                .left(px(sidebar_x + 6.))
-                .top(px(frame_y + 4. + 10. + row as f32 * 12.))
-                .w(px(sidebar_width - 12.))
-                .h(px(5.))
-                .rounded(px(2.5))
-                .bg(with_alpha(cream, 0.85)),
-        );
-    }
-    for (row, fraction) in [0.9, 0.7, 0.8, 0.5].into_iter().enumerate() {
-        tile = tile.child(
-            div()
-                .absolute()
-                .left(px(page_x))
-                .top(px(frame_y + 14. + row as f32 * 14.))
-                .w(px(page_width * fraction))
-                .h(px(6.))
-                .rounded(px(3.))
-                .bg(with_alpha(ink, 0.14)),
-        );
-    }
-    tile.child(div().absolute().left(px(7.)).top(px(117.)).w(px(184.)).text_center().child(label(
-        title,
-        13.,
-        if selected { FontWeight::SEMIBOLD } else { FontWeight::NORMAL },
-        palette::INK,
-    )))
+        .on_click(toggle)
 }
 
 #[cfg(test)]

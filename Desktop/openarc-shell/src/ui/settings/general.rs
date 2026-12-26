@@ -10,7 +10,12 @@ use gpui::{
 use openarc_core::content_blocking::{blocker::CoreContentBlockingSettings, extra::ExtraFilterList};
 
 use super::{
-    SettingsWindow, controls, controls::Colors, picker, prefs, prefs::key, refresh, string_picker, t, tf, toggle,
+    SettingsWindow, controls,
+    controls::Colors,
+    drawings::{self, Drawing},
+    picker, prefs,
+    prefs::key,
+    refresh, string_picker, t, tf, toggle,
 };
 
 pub(super) fn render(
@@ -494,10 +499,10 @@ fn blocker_toggle(
     settings: &CoreContentBlockingSettings,
     colors: &Colors,
 ) -> AnyElement {
-    let on = match kind {
-        Kind::Ads => settings.blocks_ads,
-        Kind::Trackers => settings.blocks_trackers,
-        Kind::CookieBanners => settings.blocks_cookie_banners,
+    let (on, drawing) = match kind {
+        Kind::Ads => (settings.blocks_ads, Drawing::Ads { blocked: true }),
+        Kind::Trackers => (settings.blocks_trackers, Drawing::Trackers { blocked: true }),
+        Kind::CookieBanners => (settings.blocks_cookie_banners, Drawing::CookieBanners { blocked: true }),
     };
     let title = t(title_key);
     let control =
@@ -510,7 +515,7 @@ fn blocker_toggle(
             }
             save_blocking(settings, cx);
         });
-    controls::setting_row(title, Some(t(&format!("{title_key}.detail"))), control, colors).into_any_element()
+    drawings::row(drawing, title, Some(t(&format!("{title_key}.detail"))), control, colors)
 }
 
 /// The lists a person can add, each with the project that keeps it.

@@ -14,6 +14,9 @@ expect 'browser.onboarding.title "Choose what to block"'
 wait 'browser.onboarding.counter "Step 1 of 5"' --gone
 expect browser.onboarding.block-ads --state checked
 expect browser.onboarding.block-trackers --state checked
+expect browser.onboarding.block-ads --left-of browser.onboarding.block-trackers
+expect browser.onboarding.block-ads --level-with browser.onboarding.block-trackers
+expect browser.onboarding.block-cookie-banners --above 'button "Continue"'
 click browser.onboarding.block-cookie-banners
 wait browser.onboarding.block-cookie-banners --state not-checked
 expect 'button "Continue"' --inside browser.onboarding
@@ -34,7 +37,11 @@ expect browser.onboarding.sidebar.left --level-with browser.onboarding.sidebar.r
 click browser.onboarding.sidebar.right
 wait browser.onboarding.sidebar.right --state checked
 expect browser.onboarding.sidebar.left --state not-checked
-expect browser.onboarding.toolbar --above browser.onboarding.bookmarks
+expect browser.onboarding.sidebar.left --above browser.onboarding.toolbar
+expect browser.onboarding.toolbar --left-of browser.onboarding.bookmarks
+click browser.onboarding.bookmarks
+wait browser.onboarding.bookmarks --state checked
+expect browser.onboarding.toolbar --state not-checked
 press Enter
 wait 'browser.onboarding.counter "Step 5 of 5"'
 wait 'browser.onboarding.counter "Step 4 of 5"' --gone

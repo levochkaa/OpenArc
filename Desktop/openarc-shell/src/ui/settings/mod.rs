@@ -10,7 +10,7 @@ pub(crate) mod advanced;
 pub(crate) use advanced::{date_time, medium_date, short_date};
 mod appearance;
 pub mod controls;
-mod drawings;
+pub(crate) mod drawings;
 mod engines;
 mod general;
 mod icon;
