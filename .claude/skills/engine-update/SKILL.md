@@ -23,7 +23,7 @@ Rules:
 - Wait for long builds inside the turn (a background command, then `t3_background_wait` or an `until` loop), not by ending the turn.
 - Keep every OpenArc behavior. Port each OpenArc change to the new upstream code, not to the old lines. Drop one only when upstream now does the same thing, and say so in the commit message.
 - If a system dialog blocks the update or a check, identify the app and read the prompt. When the task doesn't need what it asks for, click Cancel yourself and retry the blocked step immediately. Don't wait for the owner or send a Telegram alert. This includes Windows Firewall prompts for VcXsrv and isolated test builds, even if Windows remembers the denial. Leave unrelated dialogs alone.
-- Telegram is for the owner's attention only: the Mac already sent "started" with this thread's link. Send `notify` once at the end (step 7) and otherwise only when you are blocked on something only the owner can do or decide.
+- Telegram is for the owner's attention only: the Mac already sent "started" with this thread's link. Send `notify` once to ask for the Windows signature (step 5), once at the end (step 7), and otherwise only when you are blocked on something only the owner can do or decide.
 
 ## 1. Engine steps
 
@@ -54,7 +54,7 @@ One GitHub release carries the Mac, Windows and Linux files of one commit, under
 
 Focused commits, for example `tech(chromium): move to chromium 160.0.8195.19`, `tech(ladybird): move to ladybird 2026.48.1`, `tech(chat): move pi to 1.11.0` or `tech(gpui): move to the gpui of zed v1.35.0`, and `fix(<engine>): ...` for each API fix that needs its own explanation. Follow AGENTS.md's commit rules and attribution, and check the staged diff and message against LOCAL.md's grep before each commit.
 
-A Beta request from the owner or either watcher authorizes landing and pushing the release changes, including the version bump. Local verification alone stops at a local commit. Repeat this step for every release fix and rebuild.
+A Beta request from the owner or either watcher authorizes landing and pushing the release changes, including the version bump. It also authorizes publishing it: ask nobody before the draft goes public. Local verification alone stops at a local commit. Repeat this step for every release fix and rebuild.
 
 Write release notes for people who use the app, with what concerns one system under a heading of that system's name (`docs/releasing.md`, Release notes). Cover the engine version, what it brings (Chromium security fixes, notable Ladybird changes, or what the chat gains from pi, such as new models) and visible changes. Set `notes` to the notes file. Run both blocks in the same Bash session.
 
@@ -104,7 +104,10 @@ The release stays a draft until all its files are in it: the feeds read publishe
 SPARKLE_UPDATES_DIR="$MAIN/.build/releases/sparkle-updates" \
   ./script/create_sparkle_release.sh --repo levochkaa/OpenArc --prerelease --app "$app" --tag "$tag" --notes "$notes"
 
-# Windows: x64 and arm64
+# Windows: x64 and arm64, without a signature, to see that it builds; nothing is uploaded
+./script/release_windows.sh --formats exe --notes "$notes"
+
+# Windows, once the owner has connected SimplySign: signed and uploaded
 ./script/release_windows.sh --certum --formats exe --notes "$notes" --upload "$tag" --repo levochkaa/OpenArc
 
 # Linux: the steps are named to leave out `repo`, which must wait for the release to be public
@@ -122,18 +125,24 @@ gh release upload "$tag" "$apk" --repo levochkaa/OpenArc --clobber
 ```
 
 - `SPARKLE_UPDATES_DIR` keeps the Mac's earlier archives for deltas. Never omit `--prerelease` or overwrite an existing tag. A second run of the Mac's script deletes its work folder for the tag first.
-- `--certum` needs a live SimplySign session on the laptop, and its own check passes with an expired one. When signing fails for lack of a session, run Windows again without `--certum`: a Beta may go out unsigned, and the owner's message says so.
+- Windows goes out only signed, and never holds up the others. Signing needs a live SimplySign session, which only the owner can open. When the runs start, ask once with `notify`: connect SimplySign Desktop on the laptop, then reply in this thread (give its link; a reply to the Telegram message does not reach you). Go on without waiting.
+  - The reply comes before you publish: run the signed line and ship Windows with the rest.
+  - No reply yet: publish without the Windows files. The owner's message (step 7) says that Windows waits for the signature. When the owner replies, run "Windows after the others" below.
+  - `--certum`'s own check passes with an expired session. When signing then fails, ask in this thread for a new sign-in.
 - Android: install the signed APK on an emulator of your own (`docs/android-engine.md`, In the emulator), open a page and read the engine's version before you upload it.
 - A platform whose build cannot be fixed does not hold the others for long: publish without its files, and say in the notes and in the owner's message that it stays on the build before. Never upload another build's files in their place.
 
-Check the draft, publish it, and only then point apt and dnf at its packages. With a new Chromium, set `apk_name="OpenArc-Android-$version-$build-arm64.apk"` first, so the check asks for it too:
+Check the draft, publish it, and only then point apt and dnf at its packages. Set `windows=1` first when the signed Windows files are in, and `apk_name="OpenArc-Android-$version-$build-arm64.apk"` with a new Chromium, so the checks ask for them too:
 
 ```bash
 set -euo pipefail
 assets="$(gh release view "$tag" --repo levochkaa/OpenArc --json assets -q '.assets[].name')"
+windows_files=()
+[[ -z "${windows:-}" ]] || windows_files=(desktop-windows.json "OpenArc-Windows-Chrome-$version-$build-x64-setup.exe" \
+  "OpenArc-Windows-Chrome-$version-$build-arm64-setup.exe")
 for file in appcast.xml appcast-chrome.xml appcast-full.xml appcast-ladybird.xml appcast-webkit.xml \
   "OpenArc-Chrome-$version-$build-arm64.dmg" "OpenArc-Chrome-$version-$build-x64.dmg" \
-  desktop-windows.json "OpenArc-Windows-Chrome-$version-$build-x64-setup.exe" "OpenArc-Windows-Chrome-$version-$build-arm64-setup.exe" \
+  ${windows_files[@]+"${windows_files[@]}"} \
   desktop-linux.json "OpenArc-Linux-Chrome-$version-$build-x86_64.AppImage" "openarc_$version.$build-1_amd64.deb" \
   "openarc-$version.$build-1.x86_64.rpm" ${apk_name:+"$apk_name"}; do
   grep -qxF "$file" <<<"$assets" || { echo "missing: $file"; exit 1; }
@@ -143,8 +152,23 @@ OPENARC_REPO_HOST="$SERVICES_SSH_USER@$SERVICES_SSH_HOST" OPENARC_REPO_SSH_KEY="
   ./script/release_linux.sh repo --channel beta
 sleep 90   # the server keeps GitHub's answer for a minute
 curl -fsS "https://api.openarcbrowser.app/appcast.xml?channel=beta" | grep -c "sparkle:version=\"$build\"\|<sparkle:version>$build<"
-for os in windows linux; do curl -fsS "https://api.openarcbrowser.app/v1/desktop/$os/beta.json" | jq -r --arg os "$os" '"\($os) \(.version) \(.build)"'; done
+for os in ${windows:+windows} linux; do
+  curl -fsS "https://api.openarcbrowser.app/v1/desktop/$os/beta.json" | jq -e --argjson build "$build" '.build == $build'
+done
 ```
+
+Windows after the others, on the owner's reply. The release is public, so its Windows users get the update as soon as the feed is in it. Set `version`, `build`, `tag` and `notes` to that release's again:
+
+```bash
+set -euo pipefail
+git diff --quiet HEAD
+git switch --detach "$tag"      # the release's own commit; go back to the branch afterwards
+./script/release_windows.sh --certum --formats exe --notes "$notes" --upload "$tag" --repo levochkaa/OpenArc
+sleep 90
+curl -fsS https://api.openarcbrowser.app/v1/desktop/windows/beta.json | jq -e --argjson build "$build" '.build == $build'
+```
+
+Then tell the owner in this thread that Windows is out. When a newer Beta is out by then, skip this: its own Windows files replace these.
 
 ## 6. Hand over the engine
 
@@ -156,7 +180,7 @@ After the Beta is published, follow the engine part's handover instructions to s
 script/chromium_watch.sh notify "<message>"     # or script/ladybird_watch.py or script/pi_watch.py notify; all send the same way
 ```
 
-This is the "finished" message; the owner gets no other one from the update unless you are blocked. Write it in the owner's language from the thread's instructions. Include: the old and new engine versions, the release tag, that it is on Beta only, and the platforms it is out on (with any left out or unsigned), which OpenArc changes needed porting by hand and what changed in them, the API fixes, the smoke test's WARN/SKIP lines, and what to check by hand: the engine part's list plus each behavior you ported by hand, named concretely.
+This is the "finished" message; besides the request for the Windows signature, the owner gets no other one from the update unless you are blocked. Write it in the owner's language from the thread's instructions. Include: the old and new engine versions, the release tag, that it is on Beta only, and the platforms it is out on (with any left out, and Windows when it waits for the signature), which OpenArc changes needed porting by hand and what changed in them, the API fixes, the smoke test's WARN/SKIP lines, and what to check by hand: the engine part's list plus each behavior you ported by hand, named concretely.
 
 Ask the owner to reply OK to promote this Beta to stable. Stop until they approve that release.
 
@@ -164,7 +188,7 @@ Ask the owner to reply OK to promote this Beta to stable. Stop until they approv
 
 Promote the approved tag in place. The release commit is already on `main`. `docs/releasing.md` has the rest of a stable release: the notes rewritten to cover everything since the previous stable one, their translations, the release notes page and the package managers. Before the promotion, from the release commit:
 
-- Windows unsigned: ask the owner to sign in to SimplySign, then run its line of step 5 again with `--certum`.
+- Windows still not in the release: ask the owner to connect SimplySign, then run step 5's "Windows after the others".
 - Linux: run its line of step 5 again with `--channel stable`, since an AppImage carries its channel. After the promotion, the `repo` line with `--channel stable`, which writes both channels.
 
 ```bash

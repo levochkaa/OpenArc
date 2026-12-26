@@ -17,7 +17,7 @@ Rules:
 - Compile on the Linux build host under `nice` (the scripts do); one build at a time. Wait for builds inside the turn.
 - The Windows layout (`C:\Users\lev\OpenArcGPUI`, the laptop's desktop session) and the Linux layout (`~/openarc-desktop` on the build host, Xvfb `:91`) are shared by every thread. Before `windows-build`, `linux-build` or a check script, see that nobody uses them (`script/gpui_shell.sh` refuses a running copy; `ssh wsl 'ls ~/openarc-desktop/.linux-check'`); if another thread does, compile-check only (step 5) and say so in the report.
 - Never launch or touch the owner's running OpenArc. Mac checks use the isolated copy, in the background.
-- Telegram: the week's one message, once its Beta is out, otherwise only when blocked on something only the owner can do.
+- Telegram: the `engine-update` skill's messages (the request for the Windows signature, then the Beta), otherwise only when blocked on something only the owner can do.
 
 ## 1. Read what changed
 

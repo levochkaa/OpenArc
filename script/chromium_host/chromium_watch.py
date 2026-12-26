@@ -974,8 +974,10 @@ of the host pipeline (fetch, prepare, build, package for mac, mac-x64, linux, wi
 android)
 and of the app build; then verify, publish a Beta release and message the
 owner. The Mac sends the pipeline's milestones (merge done, build failed,
-build finished) to this thread. Message the owner on Telegram only when the
-Beta is out or when you are blocked. Never promote it to the stable channel
+build finished) to this thread. Publish the Beta without asking; Windows waits
+for the owner's signature and joins the release when it is there. Message the
+owner on Telegram only to ask for that signature, when the Beta is out, or when
+you are blocked. Never promote it to the stable channel
 without the owner's OK.
 """
 

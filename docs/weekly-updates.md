@@ -21,7 +21,7 @@ The LaunchAgent asks every 30 minutes; the script does nothing until 01:00 on Sa
 
 ## The thread
 
-Its first message has a section for each update: the versions, the links, the part of the skill to follow and the command that closes it. All of them share one branch and ship in one Beta for the Mac, Windows and Linux (the `engine-update` skill), so a week costs one build number, one run of the checks and one message. Android is left out: none of the three is in its app, which gets a new build with a new Chromium. GPUI goes last: `ThirdParty/gpui` does not build until its patches are ported (the `gpui-update` skill). An update that cannot be finished is taken out and closed as `abandoned`; the others go on.
+Its first message has a section for each update: the versions, the links, the part of the skill to follow and the command that closes it. All of them share one branch and ship in one Beta for the Mac, Windows and Linux (the `engine-update` skill), so a week costs one build number, one run of the checks and one message. Android is left out: none of the three is in its app, which gets a new build with a new Chromium. GPUI goes last: `ThirdParty/gpui` does not build until its patches are ported (the `gpui-update` skill). The Beta is published without asking the owner. Only Windows waits: its installers go out signed, which needs the owner's SimplySign session, so the thread asks for it and adds them to the same release after the reply. An update that cannot be finished is taken out and closed as `abandoned`; the others go on.
 
 ## State and messages
 

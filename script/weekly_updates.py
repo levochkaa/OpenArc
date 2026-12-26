@@ -67,8 +67,8 @@ def due_night(now: dt.datetime) -> str | None:
 STEPS = """\
 {names}: one Beta. Do {each}, in commits of its own on this branch. Then do the engine-update skill's steps 2 to 7
 once: build, test, every smoke test, one version bump, one Beta for the Mac, Windows and Linux with one set of release
-notes, {handover}, one message to the owner. Never promote the Beta to the stable channel without the owner's
-OK."""
+notes, {handover}, one message to the owner. Publish the Beta without asking; Windows waits for the owner's signature and
+joins the release when it is there. Never promote the Beta to the stable channel without the owner's OK."""
 LEAVE_OUT = """\
 An update that cannot be finished does not hold up the others: take its commits out, run its `done --result abandoned
 --note "<why>"` and say so in the message."""
@@ -89,7 +89,7 @@ def make_prompt(briefs: dict[str, str]) -> str:
         "has the steps all updates share, and .claude/skills/gpui-update/SKILL.md for GPUI.",
         steps,
         *([LEAVE_OUT] if several else []),
-        "Message the owner on Telegram only when the Beta is out or when you are blocked.",
+        "Message the owner on Telegram only to ask for the Windows signature, when the Beta is out, or when you are blocked.",
     ]) + "\n"
 
 
