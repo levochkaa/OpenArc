@@ -615,6 +615,8 @@ impl CommandBar {
             .filter(|_| self.chosen || suffix.is_some())
             .filter(|shown| *shown != typed && !(*shown == typed.trim() && typed.trim() != typed));
         match shown {
+            // Suggestions that come later leave the field as it is: the text may be selected since, or its caret moved.
+            Some(shown) if self.typed.is_some() && self.input.read(cx).text() == shown => {}
             Some(shown) => {
                 self.typed.get_or_insert(typed);
                 match suffix {

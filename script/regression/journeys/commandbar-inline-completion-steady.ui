@@ -1,0 +1,29 @@
+openarc open https://shopify.com/
+openarc open https://youtube.com/
+openarc open {site}/red.html
+press Mod+T
+press s
+press h
+wait browser.command.query --value "shopify.com"
+press o
+expect browser.command.query --value "shopify.com" --ms 0
+press p
+expect browser.command.query --value "shopify.com" --ms 0
+wait --settled
+expect browser.command.query --value "shopify.com" --ms 0
+press Mod+A
+press y
+press o
+press u
+press t
+wait browser.command.query --value "youtube.com"
+press Backspace
+expect browser.command.query --value "yout" --ms 0
+wait --settled
+expect browser.command.query --value "yout" --ms 0
+press Backspace
+wait --settled
+expect browser.command.query --value "you" --ms 0
+expect browser.command.suggestion.search||you|* --state selected
+press t
+wait browser.command.query --value "youtube.com"
