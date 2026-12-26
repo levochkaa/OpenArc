@@ -502,6 +502,7 @@ class Instance:
         self._pid: int | None = None
         self.display: OwnDisplay | None = None
         self.more_arguments: list[str] = []
+        self.more_environment: dict[str, str] = {}
         self.cli_path = self.app / "Contents" / "Resources" / "bin" / "openarc"
         self.started_at = time.time()
 
@@ -609,6 +610,8 @@ class Instance:
         if self.display is None:
             self.display = OwnDisplay(self.app, log)
         system_version += ["--env", f"OPENARC_PARITY_DISPLAY={self.display.display_id}"]
+        for name, value in self.more_environment.items():
+            system_version += ["--env", f"{name}={value}"]
         # `open` hands its environment on. An agent's own proxy must not reach the engine: Ladybird takes it for the
         # person's and keeps WebRTC off the network. Without a sync address the copy does not sync.
         environment = {key: value for key, value in os.environ.items()

@@ -1,0 +1,25 @@
+welcome
+browsers
+wait browser.onboarding
+expect 'browser.onboarding.title "The browser you loved, still open."'
+expect browser.dialog --gone
+press Enter
+wait 'browser.onboarding.title "Bring your browser with you"'
+click 'button "Skip"'
+wait 'browser.onboarding.title "Choose what to block"'
+press Enter
+wait 'browser.onboarding.title "Pick a color for your Space"'
+click 'button "Skip"'
+wait 'browser.onboarding.title "Make it yours"'
+press Enter
+wait 'browser.onboarding.title "Open links here?"'
+click 'button "Not Now"'
+wait "browser.onboarding.title \"You're all set\""
+click 'button "Start Browsing"'
+wait browser.onboarding --gone
+wait browser.command.query --state focused
+press Escape
+openarc open {site}/red.html
+relaunch
+wait 'browser.sidebar.tab.* "Red"' --state selected
+expect browser.onboarding --gone

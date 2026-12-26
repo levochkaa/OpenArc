@@ -1,0 +1,25 @@
+welcome
+browsers
+press Enter
+wait 'browser.onboarding.title "The browser you loved, still open."' --gone
+expect browser.onboarding.browser.chrome --level-with browser.onboarding.browser.zen
+expect browser.onboarding.item.bookmarks --left-of browser.onboarding.item.passwords
+expect browser.onboarding.item.passwords --left-of browser.onboarding.item.history
+expect browser.onboarding.item.signIns --level-with browser.onboarding.item.siteSearches
+expect browser.onboarding.browser.chrome --inside browser.onboarding
+expect browser.onboarding.item.siteSearches --inside browser.onboarding
+click browser.onboarding.browser.brave
+wait 'checkbox "Studio"'
+wait --settled
+expect browser.onboarding.item.siteSearches --inside browser.onboarding
+expect browser.onboarding.item.siteSearches --above 'button "Import from Brave"'
+expect 'button "Import from Brave"' --inside browser.onboarding
+# Another browser moves no option that both have.
+mark browser.onboarding.item.passwords
+mark browser.onboarding.item.bookmarks
+click browser.onboarding.browser.chrome
+wait 'checkbox "Studio"' --gone
+click browser.onboarding.browser.brave
+wait 'checkbox "Studio"'
+expect browser.onboarding.item.bookmarks --moved 0,0
+expect 'checkbox "Studio"' --above browser.onboarding.item.bookmarks

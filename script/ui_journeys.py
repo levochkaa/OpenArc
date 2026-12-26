@@ -11,8 +11,10 @@
 `{site}` is where the fixture pages are served and `{host}` the same without the scheme; a `coverage` line fails when
 something in sight takes a click and has no role or name, and every file ends with one. A `relaunch` line quits
 OpenArc and starts it again on the same data. A first line `as-person` lets the journey press what is kept for the
-person ([person only]: a site's permission, a sign-in) and see private windows. In a copy, a file with one of these
-gets a copy of its own, and the scenario runs of `gpui_shell` leave it out.
+person ([person only]: a site's permission, a sign-in) and see private windows. The first lines may also say
+`welcome`, to start as for someone new; `browsers`, to find the made-up browsers of `regression/browsers.py` to import
+from; and `in-memory`, for what needs the chat's stand-in assistant and is played only with --windowless. In a copy, a
+file with one of these gets a copy of its own, and the scenario runs of `gpui_shell` leave it out.
 
 The clicks and keys are sent inside the app: no screen access, no pointer, nothing comes to the front, and
 the copy's windows open on a virtual display of its own (own_display.py), never on the person's. With --pointer
@@ -35,6 +37,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -43,7 +46,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "script"))
+sys.path[:0] = [str(ROOT / "script"), str(ROOT / "script/regression")]
+
+import browsers  # noqa: E402
+
 JOURNEYS = ROOT / "script/regression/journeys"
 PAGES = ROOT / "script/gpui_shell/parity/pages"
 DEBUG_APP = ROOT / ".build/xcode/Build/Products/Debug/OpenArc.app"
@@ -51,10 +57,10 @@ DEBUG_APP = ROOT / ".build/xcode/Build/Products/Debug/OpenArc.app"
 HOST = "openarc-check.localhost"
 # One journey takes seconds; past this the app hangs.
 JOURNEY_LIMIT = 60
-# What a file needs of the copy it is played in.
-AS_PERSON = re.compile(r"\A\s*as-person\s*$\n?", re.MULTILINE)
+# What a file needs of the copy it is played in: its first lines.
+NEEDS = re.compile(r"\A(?:\s*(?:as-person|welcome|browsers|in-memory)\s*$\n?)+", re.MULTILINE)
 RELAUNCH = re.compile(r"^\s*relaunch\s*$\n?", re.MULTILINE)
-PERSON_FLAG = "--ui-press-protected"
+FLAGS = {"as-person": "--ui-press-protected", "welcome": "--show-onboarding"}
 # How long a copy may take to write its session and preferences before it is quit.
 SAVE_SECONDS = 3
 # Sessions the calls must not be taken for: their own names would show in the copy.
@@ -96,7 +102,7 @@ class Copy:
 
 
 def commands(path: Path, site: str) -> str:
-    text = AS_PERSON.sub("", path.read_text(encoding="utf-8"))
+    text = NEEDS.sub("", path.read_text(encoding="utf-8"))
     return text.replace("{site}", site).replace("{host}", site.partition("://")[2]) + "\ncoverage\n"
 
 
@@ -105,14 +111,20 @@ def launches(lines: str) -> list[str]:
     return RELAUNCH.split(lines)
 
 
-def as_person(path: Path) -> bool:
-    return bool(AS_PERSON.match(path.read_text(encoding="utf-8")))
+def needs(path: Path) -> frozenset[str]:
+    first = NEEDS.match(path.read_text(encoding="utf-8"))
+    return frozenset(first[0].split() if first else ())
 
 
 def shares_a_copy(path: Path) -> bool:
     """Whether a file can be played in a copy that others use before and after it."""
-    text = path.read_text(encoding="utf-8")
-    return not AS_PERSON.match(text) and not RELAUNCH.search(text)
+    return not needs(path) and not RELAUNCH.search(path.read_text(encoding="utf-8"))
+
+
+def plays_here(path: Path, platforms: dict[str, list[str]]) -> bool:
+    """Whether the plan has the journey on this system."""
+    system = {"darwin": "macos-gpui", "win32": "windows"}.get(sys.platform, "linux")
+    return system in platforms.get(path.stem, [system])
 
 
 class WindowMoved(RuntimeError):
@@ -257,7 +269,7 @@ def problem_of(copy: Copy, lines: str) -> str | None:
     return None
 
 
-def start_copy(app: Path, out: Path, arguments: list[str]):
+def start_copy(app: Path, out: Path, wanted: frozenset[str], site: str):
     """A background copy with its own bundle id, data and socket, as the smoke test starts one."""
     import smoke_test
 
@@ -266,7 +278,13 @@ def start_copy(app: Path, out: Path, arguments: list[str]):
     smoke_test.COPY_NAME = "OpenArc Journeys"
     instance = smoke_test.Instance(app, out, smoke_test.find_identity(),
                                    ROOT / "script/smoke_test/fixtures/extension", "chrome")
-    instance.more_arguments = arguments
+    instance.more_arguments = [FLAGS[need] for need in sorted(wanted) if need in FLAGS]
+    others = out / "browsers"
+    shutil.rmtree(others, ignore_errors=True)
+    if "browsers" in wanted:
+        browsers.write(others, site)
+    # Never the person's browsers, also when the journey needs none.
+    instance.more_environment = {"OPENARC_IMPORT_HOME": str(others)}
     instance.prepare({})
     # The files name controls by their English titles.
     instance._write_default("AppleLanguages", "-array", "en")
@@ -285,20 +303,24 @@ def play_windowless(path: Path, program: Path, out: Path, pictures: bool) -> tup
         if pictures:
             (out / path.stem).mkdir(parents=True, exist_ok=True)
             command += ["--pictures", str(out / path.stem)]
-        if as_person(path):
-            command.append(PERSON_FLAG)
+        wanted = needs(path)
+        command += [FLAGS["as-person"]] if "as-person" in wanted else []
         # The files name controls by their English titles.
         if sys.platform == "darwin":
             command += ["-AppleLanguages", "(en)"]
         kept = ("PATH", "SYSTEMROOT", "RUST_LOG", "RUST_BACKTRACE")
         env = {name: os.environ[name] for name in kept if name in os.environ}
         env |= {"HOME": home, "CFFIXED_USER_HOME": home, "TMPDIR": home, "TEMP": home, "TMP": home,
-                "OPENARC_DATA_DIR": str(Path(home) / "data"), "LANGUAGE": "en", "LC_ALL": "en_US.UTF-8"}
+                "OPENARC_DATA_DIR": str(Path(home) / "data"), "LANGUAGE": "en", "LC_ALL": "en_US.UTF-8",
+                # Never the person's browsers: without it an import asks their keychain.
+                "OPENARC_IMPORT_HOME": str(Path(home) / "browsers")}
+        if "browsers" in wanted:
+            browsers.write(Path(env["OPENARC_IMPORT_HOME"]), f"http://{HOST}:8000")
         steps = 0
         for part in launches(commands(path, f"http://{HOST}:8000")):
             script = Path(home) / path.name
             script.write_text(part, encoding="utf-8")
-            again = ["--again", str(steps)] if steps else []
+            again = ["--again", str(steps)] if steps else [FLAGS["welcome"]] if "welcome" in wanted else []
             try:
                 done = subprocess.run([*command, *again, str(script)], capture_output=True, text=True,
                                       encoding="utf-8", timeout=JOURNEY_LIMIT, env=env, cwd=home)
@@ -362,6 +384,9 @@ def main() -> int:
         if unknown:
             parser.error(f"no such journey file: {', '.join(sorted(unknown))}")
         files = [path for path in files if path.stem in options.only]
+    plan = json.loads((ROOT / "script/regression/journeys.json").read_text(encoding="utf-8"))["journeys"]
+    platforms = {journey["id"]: journey["platforms"] for journey in plan}
+    files = [path for path in files if plays_here(path, platforms)]
 
     out = (options.out or Path(tempfile.mkdtemp(prefix="openarc-journeys-"))).resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -375,14 +400,14 @@ def main() -> int:
 
     pointer = None
 
-    def fresh(person: bool = False) -> Copy:
+    def fresh(wanted: frozenset[str] = frozenset()) -> Copy:
         nonlocal instance, pointer
         if options.socket:
             return Copy(options.socket, options.cli)
         if instance:
             instance.stop()
             instance.clean()
-        instance = start_copy(options.app.resolve(), out, [PERSON_FLAG] if person else [])
+        instance = start_copy(options.app.resolve(), out, wanted, site)
         pointer = BackgroundPointer(instance.pid) if options.pointer else None
         return Copy(instance.socket, str(instance.cli_path))
 
@@ -391,6 +416,8 @@ def main() -> int:
         nonlocal pointer
         time.sleep(SAVE_SECONDS)
         instance.stop()
+        if FLAGS["welcome"] in instance.more_arguments:
+            instance.more_arguments.remove(FLAGS["welcome"])
         instance.launch()
         instance.wait_ready()
         pointer = BackgroundPointer(instance.pid) if options.pointer else None
@@ -399,22 +426,27 @@ def main() -> int:
     if options.socket:
         # Nobody here may start that copy again.
         files = [path for path in files if shares_a_copy(path)]
-    # Those a person's copy is for come last, together.
-    files.sort(key=as_person)
+    # Only the windowless check has the stand-in assistant.
+    files = [path for path in files if "in-memory" not in needs(path)]
+    # Those that need a copy of their own come last, the same needs together.
+    files.sort(key=lambda path: sorted(needs(path)))
     failures = []
     started = time.monotonic()
     try:
         try:
-            copy = fresh(bool(files) and as_person(files[0]))
+            copy = fresh(needs(files[0]) if files else frozenset())
         except (RuntimeError, OSError, subprocess.SubprocessError) as error:
             print(f"The copy did not start: {error}", file=sys.stderr)
             return 2
         for index, path in enumerate(files):
             began = time.monotonic()
             try:
-                if index and as_person(path) and not as_person(files[index - 1]):
-                    copy = fresh(person=True)
-                copy.clear()
+                wanted = needs(path)
+                # The welcome comes once.
+                if index and (wanted != needs(files[index - 1]) or "welcome" in wanted):
+                    copy = fresh(wanted)
+                if "welcome" not in wanted:
+                    copy.clear()
                 if options.pointer:
                     problem = play_with_pointer(copy, path, site, pointer, again)
                 else:
@@ -431,7 +463,7 @@ def main() -> int:
                     print(f"     {picture}", flush=True)
                     # What a failed journey left behind must not fail the next.
                     if index + 1 < len(files):
-                        copy = fresh(as_person(path))
+                        copy = fresh(wanted)
                 except (RuntimeError, OSError, subprocess.SubprocessError) as error:
                     print(f"The copy did not start again: {error}", file=sys.stderr)
                     return 2

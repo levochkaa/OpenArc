@@ -34,7 +34,7 @@ const SAVE_TIME: Duration = Duration::from_secs(3);
 const COMMAND_LIMIT: Duration = Duration::from_secs(60);
 
 const USAGE: &str = "ui_check --pages FOLDER [--pictures FOLDER] [--failure PICTURE] [--again STEPS] \
-    [--ui-press-protected] FILE";
+    [--ui-press-protected] [--show-onboarding] FILE";
 
 struct Options {
     /// The files the check's site serves.
@@ -43,6 +43,8 @@ struct Options {
     pictures: Option<PathBuf>,
     /// The picture of the window a command failed in; what it held goes into a text file beside it.
     failure: Option<PathBuf>,
+    /// Whether OpenArc starts as for someone new, with the welcome in front.
+    welcome: bool,
     /// The steps played before OpenArc was quit and started again, when this is such a start.
     again: Option<usize>,
     file: String,
@@ -51,12 +53,14 @@ struct Options {
 impl Options {
     fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Self> {
         let (mut pages, mut pictures, mut failure, mut again, mut file) = (None, None, None, None, None);
+        let mut welcome = false;
         while let Some(argument) = arguments.next() {
             match argument.as_str() {
                 "--pages" => pages = Some(arguments.next()?.into()),
                 "--pictures" => pictures = Some(arguments.next()?.into()),
                 "--failure" => failure = Some(arguments.next()?.into()),
                 "--again" => again = Some(arguments.next()?.parse().ok()?),
+                "--show-onboarding" => welcome = true,
                 // Read where it counts, `agent::service::ui::tests_protected`.
                 "--ui-press-protected" => {}
                 // AppKit's own arguments, such as `-AppleLanguages (en)`.
@@ -64,7 +68,7 @@ impl Options {
                 _ => file = Some(argument),
             }
         }
-        Some(Self { pages: pages?, pictures, failure, again, file: file? })
+        Some(Self { pages: pages?, pictures, failure, welcome, again, file: file? })
     }
 }
 
@@ -147,14 +151,28 @@ impl Check {
         let window = cx
             .update(|cx| {
                 install(cx);
-                ui::window::windows::open_for_check(Session::new(snapshot), Rc::new(storage), engine, events, cx)
+                let session = Session::new(snapshot);
+                let window = ui::window::windows::open_for_check(
+                    session,
+                    Rc::new(storage),
+                    engine,
+                    events,
+                    options.welcome,
+                    cx,
+                )?;
+                if options.welcome {
+                    ui::onboarding::open_welcome(cx);
+                }
+                anyhow::Ok(window)
             })
             .map_err(|error| format!("The window did not open: {error:#}."))?;
-        cx.update_window(window.into(), |_, window, _| window.activate_window()).ok();
+        if !options.welcome {
+            cx.update_window(window.into(), |_, window, _| window.activate_window()).ok();
+        }
         let mut check = Self { cx };
         check.tick();
         // A new profile starts with the command bar up; a journey starts without.
-        if options.again.is_none() {
+        if options.again.is_none() && !options.welcome {
             check.request("ui.press", json!({"key": "Escape"}))?;
         }
         Ok(check)
@@ -225,6 +243,7 @@ fn install(cx: &mut App) {
     ui::dialogs::install(cx);
     ui::about::install(cx);
     ui::task_manager::install(cx);
+    ui::onboarding::install(cx);
     crate::chat::install(cx);
     cx.set_global(agent::Agents::default());
     ui::window::menu_commands::install(cx);

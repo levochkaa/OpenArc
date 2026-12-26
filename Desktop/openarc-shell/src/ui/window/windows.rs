@@ -286,9 +286,11 @@ pub(crate) fn open_for_check(
     storage: Rc<dyn SessionStorage>,
     engine: Rc<dyn PageEngine>,
     events: async_channel::Receiver<PageEvent>,
+    welcome: bool,
     cx: &mut App,
 ) -> anyhow::Result<WindowHandle<BrowserWindow>> {
     start(engine, Some(storage), events, true, cx);
+    cx.global_mut::<Windows>().waiting_for_welcome = welcome;
     let window = open_profile_first(session, cx)?;
     restore_additional(cx);
     Ok(window)

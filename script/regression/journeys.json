@@ -8765,7 +8765,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:onboarding-*"]
+        "macos-gpui": ["parity.py:onboarding-*", "script/regression/journeys/onboarding-first-launch-shows-only-the-welcome.ui"]
       },
       "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"},
       "note": "The keychain part was never confirmed fixed: a copy signed with another identity is asked for the shared key."
@@ -8807,7 +8807,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:onboarding-*"]
+        "macos-gpui": ["parity.py:onboarding-*", "script/regression/journeys/onboarding-welcome-steps-advance-with-one-primary-button.ui"]
       },
       "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"}
     },
@@ -8867,7 +8867,9 @@
         "windows": ["Core/openarc-core/src/import/sources.rs"],
         "linux": ["Core/openarc-core/src/import/sources.rs"]
       },
-      "exercised_by": {"macos-gpui": ["parity.py:onboarding-*"]},
+      "exercised_by": {
+        "macos-gpui": ["parity.py:onboarding-*", "script/regression/journeys/onboarding-import-lists-each-found-browser-once.ui"]
+      },
       "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
     },
     {
@@ -9012,6 +9014,9 @@
         "windows": ["Core/openarc-core/src/bookmarks/mod.rs", "Core/openarc-core/src/top_sites.rs"],
         "linux": ["Core/openarc-core/src/bookmarks/mod.rs", "Core/openarc-core/src/top_sites.rs"]
       },
+      "exercised_by": {
+        "macos-gpui": ["script/regression/journeys/onboarding-chrome-import-keeps-bookmarks-flat-and-pins-only-chosen-sites.ui"]
+      },
       "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"},
       "note": "Open on Windows as of 2026-12-18: where Chrome's own pinned and open tabs should land is not settled."
     },
@@ -9120,7 +9125,7 @@
         "windows": ["checks.py:import-arc", "Core/openarc-core/src/import/arc.rs"]
       },
       "exercised_by": {
-        "macos-gpui": ["parity.py:onboarding-import-run", "parity.py:import-sidebar"]
+        "macos-gpui": ["parity.py:onboarding-import-run", "parity.py:import-sidebar", "script/regression/journeys/onboarding-arc-import-brings-every-profiles-spaces-and-themes.ui"]
       },
       "status": {"macos-gpui": "partly", "windows": "partly"}
     },
@@ -9170,7 +9175,7 @@
       "reported_dates": 2,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:onboarding-*", "Desktop/openarc-shell/src/ui/onboarding.rs"]
+        "macos-gpui": ["parity.py:onboarding-*", "Desktop/openarc-shell/src/ui/onboarding.rs", "script/regression/journeys/onboarding-import-step-fits-every-browser-and-keeps-its-columns.ui"]
       },
       "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"}
     },

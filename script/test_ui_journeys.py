@@ -101,7 +101,7 @@ class Launches(unittest.TestCase):
     def test_the_line_that_asks_for_a_persons_copy_is_no_command(self):
         _, log, path = self.play("as-person\npress A\n")
         self.assertEqual(log, [["press", "A", "coverage"]])
-        self.assertTrue(ui_journeys.as_person(path))
+        self.assertEqual(ui_journeys.needs(path), {"as-person"})
         self.assertFalse(ui_journeys.shares_a_copy(path))
 
 

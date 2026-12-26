@@ -971,6 +971,10 @@ pub fn place_window(window: &mut Window, bounds: gpui::Bounds<gpui::Pixels>) {
         };
         return;
     }
+    if crate::WINDOWLESS {
+        // GPUI's test window hears of its new size only this way.
+        return window.set_bounds(bounds, None);
+    }
     window.resize(bounds.size);
 }
 

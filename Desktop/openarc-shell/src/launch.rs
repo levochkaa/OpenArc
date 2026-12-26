@@ -63,7 +63,7 @@ pub fn args() -> Vec<String> {
 
 /// An isolated shell may update its own preferences, never the desktop's shared handlers.
 pub(crate) fn may_change_system_handlers() -> bool {
-    allows_system_handlers(&args())
+    !crate::WINDOWLESS && allows_system_handlers(&args())
 }
 
 fn allows_system_handlers(args: &[String]) -> bool {

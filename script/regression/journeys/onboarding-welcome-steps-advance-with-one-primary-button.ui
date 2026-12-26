@@ -1,0 +1,54 @@
+welcome
+wait browser.onboarding
+expect browser.onboarding.title --inside browser.onboarding
+expect 'button "Set Up OpenArc"' --inside browser.onboarding
+press Enter
+# No other browser has data here.
+wait 'browser.onboarding.title "Bring your browser with you"'
+expect 'browser.onboarding.counter "Step 1 of 5"'
+expect 'button "Skip"' --gone
+expect 'button "Continue"' --inside browser.onboarding
+press Enter
+wait 'browser.onboarding.counter "Step 2 of 5"'
+expect 'browser.onboarding.title "Choose what to block"'
+wait 'browser.onboarding.counter "Step 1 of 5"' --gone
+expect browser.onboarding.block-ads --state checked
+expect browser.onboarding.block-trackers --state checked
+click browser.onboarding.block-cookie-banners
+wait browser.onboarding.block-cookie-banners --state not-checked
+expect 'button "Continue"' --inside browser.onboarding
+press Enter
+wait 'browser.onboarding.counter "Step 3 of 5"'
+wait 'browser.onboarding.counter "Step 2 of 5"' --gone
+expect 'browser.onboarding.title "Pick a color for your Space"'
+expect browser.onboarding.title --left-of browser.space-theme.swatch.0.0
+expect 'button "Continue"' --left-of 'button "Skip"'
+expect 'button "Skip"' --left-of browser.space-theme.swatch.0.0
+click browser.space-theme.swatch.0.2
+press Enter
+wait 'browser.onboarding.counter "Step 4 of 5"'
+wait 'browser.onboarding.counter "Step 3 of 5"' --gone
+expect 'browser.onboarding.title "Make it yours"'
+expect browser.onboarding.sidebar.left --state checked
+expect browser.onboarding.sidebar.left --level-with browser.onboarding.sidebar.right
+click browser.onboarding.sidebar.right
+wait browser.onboarding.sidebar.right --state checked
+expect browser.onboarding.sidebar.left --state not-checked
+expect browser.onboarding.toolbar --above browser.onboarding.bookmarks
+press Enter
+wait 'browser.onboarding.counter "Step 5 of 5"'
+wait 'browser.onboarding.counter "Step 4 of 5"' --gone
+expect 'browser.onboarding.title "Open links here?"'
+expect 'button "Not Now"' --left-of 'button "Use OpenArc by Default"'
+click 'button "Not Now"'
+wait "browser.onboarding.title \"You're all set\""
+expect browser.onboarding.counter --gone
+press Enter
+wait browser.onboarding --gone
+press Escape
+openarc open {site}/red.html
+expect page --left-of browser.sidebar.new-tab
+rclick browser.sidebar.space-header.*
+click 'menuitem "Edit Theme Color…"'
+expect browser.space-theme.pad --value "#A6729D"
+press Escape

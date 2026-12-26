@@ -1,0 +1,47 @@
+welcome
+browsers
+press Enter
+wait 'button "Import from Google Chrome"'
+press Enter
+wait 'browser.onboarding.result "Bookmarks × 5 · History × 14"'
+press Enter
+wait 'browser.onboarding.title "Choose sites for your sidebar"'
+wait browser.onboarding.result --gone
+expect browser.onboarding.favorite.mail.example --state checked
+expect browser.onboarding.pinned.recipes.example --state checked
+expect browser.onboarding.favorite.mail.example --left-of browser.onboarding.pinned.recipes.example
+click browser.onboarding.pinned.weather.example
+wait browser.onboarding.pinned.weather.example --state not-checked
+click browser.onboarding.favorite.news.example
+wait browser.onboarding.favorite.news.example --state not-checked
+click 'button "Add to Sidebar"'
+wait 'browser.onboarding.title "Choose what to block"'
+press Mod+W
+wait browser.onboarding --gone
+press Escape
+expect 'browser.sidebar.tab.* "Mail"' --inside browser.sidebar.favorites
+expect 'browser.sidebar.tab.* "Photos"' --inside browser.sidebar.favorites
+expect 'browser.sidebar.tab.* "News"' --gone
+expect 'browser.sidebar.tab.* "Recipes"' --above 'browser.sidebar.tab.* "Library"'
+expect 'browser.sidebar.tab.* "Garden"' --above browser.sidebar.new-tab
+expect 'browser.sidebar.tab.* "Weather"' --gone
+press Mod+Shift+B
+wait 'button "Red"'
+expect 'button "Red"' --left-of 'button "Blue"'
+expect 'button "Blue"' --left-of 'button "Green"'
+expect 'button "Green"' --left-of 'button "Papers"'
+# Onto a bar that has bookmarks the next browser's come in a folder of their own.
+press Mod+,
+click browser.settings.pane.advanced
+click browser.settings.import-zen
+click browser.onboarding.item.spaces
+click 'button "Import from Zen"'
+wait 'browser.onboarding.result "Bookmarks × 1 · History × 1"'
+press Mod+W
+wait browser.onboarding --gone
+press Mod+W
+wait browser.settings.pane.advanced --gone
+wait 'button "Imported from Zen"'
+expect 'button "Papers"' --left-of 'button "Imported from Zen"'
+expect 'button "Violet"' --gone
+press Mod+Shift+B

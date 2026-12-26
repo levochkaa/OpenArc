@@ -1,0 +1,41 @@
+welcome
+browsers
+press Enter
+wait 'browser.onboarding.title "Bring your browser with you"'
+wait 'browser.onboarding.title "The browser you loved, still open."' --gone
+expect browser.onboarding.browser.chrome --state checked
+expect browser.onboarding.browser.chrome --left-of browser.onboarding.browser.brave
+expect browser.onboarding.browser.brave --left-of browser.onboarding.browser.zen
+expect browser.onboarding.browser.firefox --gone
+expect browser.onboarding.item.spaces --gone
+expect browser.onboarding.item.bookmarks --state checked
+expect 'button "Import from Google Chrome"'
+click browser.onboarding.browser.zen
+wait browser.onboarding.browser.zen --state checked
+expect browser.onboarding.browser.chrome --state not-checked
+expect browser.onboarding.item.spaces --state checked
+expect 'button "Import from Zen"'
+click browser.onboarding.browser.brave
+wait 'checkbox "Studio"' --state checked
+expect 'checkbox "Home"' --state checked
+expect browser.onboarding.item.spaces --gone
+press Mod+W
+wait browser.onboarding --gone
+press Escape
+press Mod+,
+click browser.settings.pane.advanced
+wait browser.settings.import-chrome
+expect browser.settings.import-brave
+expect browser.settings.import-zen
+expect browser.settings.import-bookmarks-html
+expect browser.settings.import-edge --gone
+click browser.settings.import-brave
+wait 'button "Import from Brave"'
+expect browser.onboarding.browser.brave --state checked
+expect browser.onboarding.counter --gone
+click 'button "Cancel"'
+wait browser.onboarding --gone
+click browser.settings.import-zen
+wait 'button "Import from Zen"'
+press Escape
+wait browser.onboarding --gone

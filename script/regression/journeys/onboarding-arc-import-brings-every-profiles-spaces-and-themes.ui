@@ -1,0 +1,50 @@
+welcome
+browsers
+press Enter
+click browser.onboarding.browser.arc
+wait browser.onboarding.browser.arc --state checked
+expect browser.onboarding.profiles
+expect 'checkbox "Person"' --state checked
+expect 'checkbox "Office"' --state checked
+click browser.onboarding.item.history
+click browser.onboarding.item.signIns
+wait 'button "Import from Arc"'
+click 'button "Import from Arc"'
+wait browser.onboarding.result
+press Mod+W
+wait browser.onboarding --gone
+press Escape
+expect 'browser.sidebar.tab.* "Mail"' --inside browser.sidebar.favorites
+click 'browser.sidebar.select-space.* "Work"'
+wait 'browser.sidebar.tab.* "Docs"'
+click 'browser.sidebar.select-space.* "Trips"'
+wait 'browser.sidebar.space-header.* "Trips"'
+expect 'browser.sidebar.tab.* "Trains"' --above browser.sidebar.new-tab
+rclick 'browser.sidebar.space-header.* "Trips"'
+click 'menuitem "Edit Theme Color…"'
+wait browser.space-theme.pad --value "#3366E6"
+press Escape
+click 'browser.sidebar.select-space.* "Desk"'
+wait 'browser.sidebar.space-header.* "Desk"'
+rclick 'browser.sidebar.space-header.* "Desk"'
+click 'menuitem "Edit Theme Color…"'
+wait browser.space-theme.pad --value "#994DCC"
+press Escape
+# A second profile's Space came with a profile of that name.
+rclick 'browser.sidebar.space-header.* "Desk"'
+click 'menuitem "Set Profile"'
+wait 'menuitem "Office"' --state checked
+press Escape
+press Escape
+# The same again adds nothing.
+press Mod+,
+click browser.settings.pane.advanced
+click browser.settings.import-arc
+click browser.onboarding.item.linkRules
+click browser.onboarding.item.shortcuts
+click browser.onboarding.item.boosts
+click browser.onboarding.item.archive
+click browser.onboarding.item.captures
+click browser.onboarding.item.developerSites
+click 'button "Import from Arc"'
+wait browser.onboarding.result
