@@ -23,6 +23,9 @@ class Settings(context: Context) {
     val blockPopups = flag("BrowserMobileSettings.blockPopups", true)
     val httpsOnly = flag("BrowserMobileSettings.httpsOnly", true)
 
+    /** Android's own: Safari tells no site the device. */
+    val hidesDevice = flag("BrowserMobileSettings.hidesDevice", false)
+
     /** Whether the device has a tablet's screen; a foldable's counts once the app has started on it. */
     val hasLargeScreen: Boolean = preferences.getBoolean(LARGE_SCREEN, false) ||
         (context.resources.configuration.smallestScreenWidthDp >= 600).also { if (it) preferences.edit { putBoolean(LARGE_SCREEN, true) } }

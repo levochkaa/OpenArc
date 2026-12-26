@@ -22,4 +22,5 @@ locale-change.patch
 app-languages.patch
 fullscreen-hint-keys.patch
 passkey-refusal.patch
+client-hints.patch
 openarc-layer.patch

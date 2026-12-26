@@ -79,6 +79,15 @@ public final class PageBridge {
         return PageBridgeJni.get().sleep(webContents);
     }
 
+    /**
+     * Whether a site that asks for the device's model gets none, and for its Android version the one in every user
+     * agent. It counts for the pages that are open too.
+     */
+    public static void setDeviceHidden(boolean isHidden) {
+        ThreadUtils.assertOnUiThread();
+        PageBridgeJni.get().setDeviceHidden(isHidden);
+    }
+
     /** Copies the picture at a point of the page, in dp. */
     public static void copyImage(WebContents webContents, int x, int y) {
         ThreadUtils.assertOnUiThread();
@@ -126,6 +135,8 @@ public final class PageBridge {
         boolean showsWarning(@JniType("content::WebContents*") WebContents webContents);
 
         boolean sleep(@JniType("content::WebContents*") WebContents webContents);
+
+        void setDeviceHidden(boolean isHidden);
 
         void copyImage(@JniType("content::WebContents*") WebContents webContents, int x, int y);
 

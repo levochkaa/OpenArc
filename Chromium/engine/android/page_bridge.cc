@@ -16,6 +16,7 @@
 #include "chrome/browser/performance_manager/policies/page_discarding_helper.h"
 #include "chrome/common/chrome_isolated_world_ids.h"
 #include "components/download/public/common/download_url_parameters.h"
+#include "components/embedder_support/user_agent_utils.h"
 #include "components/js_injection/browser/web_message.h"
 #include "components/js_injection/browser/web_message_host.h"
 #include "components/js_injection/browser/web_message_host_factory.h"
@@ -28,6 +29,7 @@
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/page.h"
 #include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/render_process_host.h"
 #include "content/public/browser/weak_document_ptr.h"
 #include "content/public/browser/web_contents.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
@@ -227,6 +229,11 @@ static bool JNI_PageBridge_ShowsWarning(JNIEnv* env, content::WebContents* web_c
                      ? security_interstitials::SecurityInterstitialTabHelper::FromWebContents(web_contents)
                      : nullptr;
   return helper && helper->IsDisplayingInterstitial();
+}
+
+static void JNI_PageBridge_SetDeviceHidden(JNIEnv* env, bool is_hidden) {
+  embedder_support::SetDeviceHidden(is_hidden);
+  content::RenderProcessHost::UpdateUserAgentMetadata();
 }
 
 static bool JNI_PageBridge_Sleep(JNIEnv* env, content::WebContents* web_contents) {

@@ -57,6 +57,9 @@ class PrivacyScreen(context: Context, private val shell: Shell) : SettingsList(c
             add(ListRow.Switch("https", context.getString(R.string.oa_https_only), settings.httpsOnly.value) { settings.httpsOnly.value = it })
             add(extraSwitch(context, shell, ExtraList.ADULT, state))
         }
+        section("device", footer = context.getString(R.string.oa_sites_that_ask_dont_get_this_devices_model_and_android_version)) {
+            add(ListRow.Switch("device", context.getString(R.string.oa_hide_device_model), settings.hidesDevice.value) { settings.hidesDevice.value = it })
+        }
         section("data") {
             add(ListRow.Item("data", context.getString(R.string.oa_website_data), accessory = ListRow.Accessory.CHEVRON) {
                 push(WebsiteDataScreen(context, shell))

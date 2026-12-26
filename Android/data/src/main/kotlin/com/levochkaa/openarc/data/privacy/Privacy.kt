@@ -104,6 +104,7 @@ class Privacy internal constructor(
         isStarted = true
         engine.setPrivateSites(::opensPrivately)
         scope.launch { settings.httpsOnly.flow.collect(engine::setHttpsOnly) }
+        scope.launch { settings.hidesDevice.flow.collect(engine::setDeviceHidden) }
         scope.launch {
             val allowed = current.map { state -> state.exceptions.filterValues { Kind.POPUPS in it }.keys.toSet() }
             combine(settings.blockPopups.flow, allowed, ::Pair).distinctUntilChanged()

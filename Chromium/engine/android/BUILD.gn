@@ -61,6 +61,7 @@ source_set("bridges") {
     "//chrome/browser/profiles:profile",
     "//chrome/common",
     "//components/download/public/common:public",
+    "//components/embedder_support:user_agent",
     "//components/js_injection/browser",
     "//components/performance_manager",
     "//components/prefs",

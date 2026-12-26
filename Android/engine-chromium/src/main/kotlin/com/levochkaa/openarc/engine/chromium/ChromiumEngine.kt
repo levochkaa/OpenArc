@@ -1,6 +1,7 @@
 package com.levochkaa.openarc.engine.chromium
 
 import com.levochkaa.openarc.bridge.ContentBlockingBridge
+import com.levochkaa.openarc.bridge.PageBridge
 import android.app.Activity
 import android.content.Context
 import com.levochkaa.openarc.core.RequestFilter
@@ -125,6 +126,8 @@ class ChromiumEngine(context: Context, internal val texts: PageTexts) : BrowserE
                 .updatePrefs(if (isOn) HttpsFirstModeSetting.ENABLED_FULL else HttpsFirstModeSetting.DISABLED)
         }
     }
+
+    override fun setDeviceHidden(isHidden: Boolean) = whenStarted { PageBridge.setDeviceHidden(isHidden) }
 
     /** One choice for all windows: Chromium keeps it in the profile. */
     internal var isDesktopByDefault = false

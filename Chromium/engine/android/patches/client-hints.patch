@@ -1,0 +1,142 @@
+diff --git a/components/embedder_support/user_agent_utils.cc b/components/embedder_support/user_agent_utils.cc
+--- a/components/embedder_support/user_agent_utils.cc
++++ b/components/embedder_support/user_agent_utils.cc
+@@ -7,6 +7,7 @@
+ #include <stdint.h>
+ 
+ #include <array>
++#include <atomic>
+ #include <cstddef>
+ #include <optional>
+ #include <string>
+@@ -57,6 +58,10 @@ namespace embedder_support {
+ 
+ namespace {
+ 
++#if BUILDFLAG(IS_ANDROID)
++std::atomic<bool> g_is_device_hidden = false;
++#endif
++
+ #if BUILDFLAG(IS_WIN)
+ 
+ // The registry key where the UniversalApiContract version value can be read
+@@ -671,9 +676,21 @@ blink::UserAgentMetadata GetUserAgentMetadata(bool only_low_entropy_ch) {
+   metadata.bitness = GetCpuBitness();
+   metadata.wow64 = IsWoW64();
+   metadata.platform_version = GetPlatformVersion();
++#if BUILDFLAG(IS_ANDROID)
++  if (g_is_device_hidden) {
++    metadata.model.clear();
++    metadata.platform_version = "10.0.0";
++  }
++#endif
+   return metadata;
+ }
+ 
++#if BUILDFLAG(IS_ANDROID)
++void SetDeviceHidden(bool is_hidden) {
++  g_is_device_hidden = is_hidden;
++}
++#endif
++
+ std::vector<std::string> GetFormFactorsClientHint(
+     const blink::UserAgentMetadata& metadata,
+     bool is_mobile) {
+diff --git a/components/embedder_support/user_agent_utils.h b/components/embedder_support/user_agent_utils.h
+--- a/components/embedder_support/user_agent_utils.h
++++ b/components/embedder_support/user_agent_utils.h
+@@ -38,6 +38,12 @@ std::string GetUserAgent();
+ // populate the low entropy client hints.
+ blink::UserAgentMetadata GetUserAgentMetadata(bool only_low_entropy_ch = false);
+ 
++#if BUILDFLAG(IS_ANDROID)
++// OpenArc: whether GetUserAgentMetadata leaves out the device's model and names
++// the Android version of every user agent string instead of this device's.
++void SetDeviceHidden(bool is_hidden);
++#endif
++
+ // Returns a list of form-factors compliant with
+ // https://wicg.github.io/ua-client-hints/#sec-ch-ua-form-factors.
+ std::vector<std::string> GetFormFactorsClientHint(
+diff --git a/content/browser/renderer_host/render_process_host_impl.cc b/content/browser/renderer_host/render_process_host_impl.cc
+--- a/content/browser/renderer_host/render_process_host_impl.cc
++++ b/content/browser/renderer_host/render_process_host_impl.cc
+@@ -5296,6 +5296,21 @@ void RenderProcessHost::ShutDownInProcessRenderer() {
+   RenderProcessHostImpl::ShutDownInProcessRenderer();
+ }
+ 
++#if BUILDFLAG(IS_ANDROID)
++// static
++void RenderProcessHost::UpdateUserAgentMetadata() {
++  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++  const blink::UserAgentMetadata metadata =
++      GetContentClient()->browser()->GetUserAgentMetadata();
++  for (iterator iter(AllHostsIterator()); !iter.IsAtEnd(); iter.Advance()) {
++    RenderProcessHost* host = iter.GetCurrentValue();
++    if (host->IsInitializedAndNotDead()) {
++      host->GetRendererInterface()->SetUserAgentMetadata(metadata);
++    }
++  }
++}
++#endif
++
+ // static
+ RenderProcessHost::iterator RenderProcessHost::AllHostsIterator() {
+   CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M152);
+diff --git a/content/common/renderer.mojom b/content/common/renderer.mojom
+--- a/content/common/renderer.mojom
++++ b/content/common/renderer.mojom
+@@ -93,6 +93,10 @@ interface Renderer {
+   [EnableIf=is_android]
+   SetWebKitSharedTimersSuspended(bool suspend);
+ 
++  // OpenArc: replaces the metadata of InitializeRenderer.
++  [EnableIf=is_android]
++  SetUserAgentMetadata(blink.mojom.UserAgentMetadata metadata);
++
+   // Tells the renderer about a scrollbar appearance change. Only for use on
+   // OS X.
+   [EnableIf=is_mac]
+diff --git a/content/public/browser/render_process_host.h b/content/public/browser/render_process_host.h
+--- a/content/public/browser/render_process_host.h
++++ b/content/public/browser/render_process_host.h
+@@ -930,6 +930,12 @@ class CONTENT_EXPORT RenderProcessHost : public IPC::Listener,
+   // that each host may not be active, and therefore may have nullptr channels.
+   static iterator AllHostsIterator();
+ 
++#if BUILDFLAG(IS_ANDROID)
++  // OpenArc: tells the running processes the embedder's user agent metadata
++  // again, after it changed.
++  static void UpdateUserAgentMetadata();
++#endif
++
+   // Returns the RenderProcessHost given its ID.  Returns nullptr if the ID does
+   // not correspond to a live RenderProcessHost.
+   static RenderProcessHost* FromID(ChildProcessId render_process_id);
+diff --git a/content/renderer/render_thread_impl.cc b/content/renderer/render_thread_impl.cc
+--- a/content/renderer/render_thread_impl.cc
++++ b/content/renderer/render_thread_impl.cc
+@@ -1487,6 +1487,11 @@ void RenderThreadImpl::SetWebKitSharedTimersSuspended(bool suspend) {
+     main_thread_scheduler_->ResumeTimersForAndroidWebView();
+   }
+ }
++
++void RenderThreadImpl::SetUserAgentMetadata(
++    const blink::UserAgentMetadata& user_agent_metadata) {
++  user_agent_metadata_ = user_agent_metadata;
++}
+ #endif
+ 
+ #if BUILDFLAG(IS_MAC)
+diff --git a/content/renderer/render_thread_impl.h b/content/renderer/render_thread_impl.h
+--- a/content/renderer/render_thread_impl.h
++++ b/content/renderer/render_thread_impl.h
+@@ -408,6 +408,8 @@ class CONTENT_EXPORT RenderThreadImpl
+                                double bandwidth_kbps) override;
+ #if BUILDFLAG(IS_ANDROID)
+   void SetWebKitSharedTimersSuspended(bool suspend) override;
++  void SetUserAgentMetadata(
++      const blink::UserAgentMetadata& user_agent_metadata) override;
+ #endif
+   void InitializeRenderer(
+       const std::string& user_agent,

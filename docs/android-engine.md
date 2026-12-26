@@ -124,6 +124,8 @@ Things to know when changing it:
 - At the first launch, with no page open, the engine asks Google for the time and for component updates, and opens a
   connection to the default search engine. Requests for an AI search box, a browser sign-in and a protected media
   certificate, which Chrome also makes, are off in `desktop-android-defaults.patch`.
+- Sites get the device's model and Android version when they ask, as in Chrome. With Hide Device Model on in Settings,
+  `client-hints.patch` leaves out the model and names Android 10, as the user agent does; renderers that already run are told.
 - To see what the engine asks the network for, put `_ --log-net-log=/data/data/com.levochkaa.openarc/files/net.json` into
   `/data/local/tmp/chrome-command-line` on an emulator and start the app again. The log holds the Safe Browsing key.
   Metrics, crash reports and field trials are for Google's own Chrome builds and send nothing here.

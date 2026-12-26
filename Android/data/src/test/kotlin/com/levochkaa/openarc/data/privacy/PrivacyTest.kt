@@ -83,8 +83,16 @@ class PrivacyTest {
         privacy.start()
         waitUntil("the lists") { ids == listOf("ads", "trackers", "cookieBanners") }
         assertNull(privacy.state.value.updatedAt)
-        assertTrue(engine.isHttpsOnly == true && engine.blocksPopups == true)
+        assertTrue(engine.isHttpsOnly == true && engine.blocksPopups == true && engine.isDeviceHidden == false)
         assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun `hiding the device reaches the engine at once and at the next launch`() {
+        privacy().start()
+        settings.hidesDevice.value = true
+        waitUntil("the switch") { engine.isDeviceHidden == true }
+        assertTrue(Settings(ApplicationProvider.getApplicationContext<Context>()).hidesDevice.value)
     }
 
     @Test
@@ -267,6 +275,7 @@ private class RecordingEngine : BrowserEngine {
     var rules: ContentBlockingRules? = null
     var darkMode: AdaptiveDarkMode? = null
     var isHttpsOnly: Boolean? = null
+    var isDeviceHidden: Boolean? = null
     var blocksPopups: Boolean? = null
     var popupSites: Set<String>? = null
     var isPrivateSite: (String) -> Boolean = { false }
@@ -289,6 +298,10 @@ private class RecordingEngine : BrowserEngine {
 
     override fun setHttpsOnly(isOn: Boolean) {
         isHttpsOnly = isOn
+    }
+
+    override fun setDeviceHidden(isHidden: Boolean) {
+        isDeviceHidden = isHidden
     }
 
     override fun setPopupsBlocked(isOn: Boolean, allowedSites: Set<String>) {

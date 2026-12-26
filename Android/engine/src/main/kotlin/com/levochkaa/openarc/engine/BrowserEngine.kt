@@ -28,6 +28,9 @@ interface BrowserEngine {
     /** Loads sites over HTTPS alone, this device's own servers aside; one without it shows an error. */
     fun setHttpsOnly(isOn: Boolean) {}
 
+    /** Keeps the device's model and Android version from the sites that ask for them. */
+    fun setDeviceHidden(isHidden: Boolean) {}
+
     /** Refuses the windows a page opens without a tap, but not on [allowedSites] and their subdomains. */
     fun setPopupsBlocked(isOn: Boolean, allowedSites: Set<String>) {}
 
