@@ -215,6 +215,9 @@ impl BrowserWindow {
         Some(
             div()
                 .id("browser.sidebar.profile")
+                .role(Role::Label)
+                .accessibility_id("browser.sidebar.profile")
+                .aria_label(name.clone())
                 .flex()
                 .flex_none()
                 .w_full()

@@ -1241,18 +1241,27 @@ impl ChatView {
                     .text_center()
                     .child(icon("bubble.left.and.text.bubble.right", 34., theme.secondary_text))
                     .child(div().h(px(16.)))
-                    .child(label(title, 20., FontWeight::SEMIBOLD, theme.primary_text).line_height(px(26.)))
+                    .child(
+                        spoken("browser.chat.sign-in-panel.title".into(), title.clone())
+                            .child(label(title, 20., FontWeight::SEMIBOLD, theme.primary_text).line_height(px(26.))),
+                    )
                     .child(div().h(px(8.)))
-                    .child(label(message, 13., FontWeight::NORMAL, theme.secondary_text).line_height(px(17.)))
+                    .child(
+                        spoken("browser.chat.sign-in-panel.message".into(), message.clone())
+                            .child(label(message, 13., FontWeight::NORMAL, theme.secondary_text).line_height(px(17.))),
+                    )
                     .child(div().h(px(20.)))
                     .child(div().flex().flex_row().gap(px(8.)).child(primary).children(cancel))
                     .child(div().h(px(14.)))
-                    .child(label(
-                        status,
-                        12.,
-                        FontWeight::NORMAL,
-                        if status_is_error { red() } else { theme.secondary_text },
-                    )),
+                    .when(!status.is_empty(), |panel| {
+                        let color = if status_is_error { red() } else { theme.secondary_text };
+                        panel.child(spoken("browser.chat.sign-in-panel.status".into(), status.clone()).child(label(
+                            status,
+                            12.,
+                            FontWeight::NORMAL,
+                            color,
+                        )))
+                    }),
             )
             .into_any_element()
     }

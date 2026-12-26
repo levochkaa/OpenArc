@@ -82,6 +82,8 @@ impl ViewerFile {
 pub fn viewer_engine(engine: &dyn PageEngine) -> CoreFileViewerEngine {
     match engine.name() {
         "chrome" => CoreFileViewerEngine::Chromium,
+        // The windowless check stands for the Chrome engine.
+        _ if crate::WINDOWLESS => CoreFileViewerEngine::Chromium,
         "webkit" if cfg!(target_os = "macos") => CoreFileViewerEngine::WebKit,
         "webkit" => CoreFileViewerEngine::SystemWebView,
         _ => CoreFileViewerEngine::Ladybird,
@@ -439,6 +441,7 @@ impl FileViewer {
             .role(Role::Button)
             .accessibility_id(id)
             .aria_label(label)
+            .when(!enabled, |button| button.aria_disabled(true))
             .absolute()
             .left(px(x))
             .top(px((BAR_HEIGHT - BUTTON) / 2.))

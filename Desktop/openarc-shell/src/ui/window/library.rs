@@ -1419,6 +1419,7 @@ impl BrowserWindow {
             .role(Role::Button)
             .accessibility_id(id)
             .aria_label(section.localized_title())
+            .aria_selected(selected)
             .absolute()
             .left(px(SECTION_X))
             .top(px(y))

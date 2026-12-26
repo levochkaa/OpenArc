@@ -6,8 +6,8 @@
 use std::{rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{
-    AnyElement, App, Context, Focusable as _, FontWeight, Global, InteractiveElement as _, IntoElement, ParentElement,
-    Role, SharedString, StatefulInteractiveElement as _, Styled, Window, div, prelude::FluentBuilder as _, px,
+    AnyElement, App, Context, FontWeight, Global, InteractiveElement as _, IntoElement, ParentElement, Role,
+    SharedString, StatefulInteractiveElement as _, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 use openarc_core::sync::service::CoreSyncBindingState;
 
@@ -197,8 +197,9 @@ pub(crate) fn take_handed_over_links(cx: &mut App) {
 
 /// Whether the provider's page can end a sign-in here: the Chrome engine and Ladybird hand its callback over.
 fn web_sign_in_available(cx: &App) -> bool {
-    crate::ui::window::windows::engine(cx)
-        .is_some_and(|(engine, _)| engine.name() == "chrome" || engine.name() == "ladybird")
+    crate::WINDOWLESS
+        || crate::ui::window::windows::engine(cx)
+            .is_some_and(|(engine, _)| engine.name() == "chrome" || engine.name() == "ladybird")
 }
 
 /// Signs in on the provider's page in a small window, then exchanges the code it ends with for a session
@@ -410,6 +411,10 @@ fn model(cx: &mut App) -> &mut AccountModel {
         let binding = crate::ui::sync::binding(cx);
         let state = cx.global_mut::<AccountModel>();
         state.started = true;
+        #[cfg(feature = "ui-check")]
+        {
+            state.server = Some(Arc::new(account::StandInServer));
+        }
         if let (Some(base_url), Some(binding)) = (base_url, binding) {
             state.server = Some(Arc::new(HttpAccountServer { base_url: base_url.clone() }));
             state.binding = Some(binding.clone());
@@ -1466,7 +1471,8 @@ fn sign_in_panel(
 ) -> AnyElement {
     let icon = view.picture("application-icon", || crate::ui::assets::application_icon_png(64., 2.));
     let state = model(cx);
-    let configured = state.server.is_some() && state.binding.is_some();
+    // The windowless check's server needs no profile that syncs.
+    let configured = state.server.is_some() && (state.binding.is_some() || crate::WINDOWLESS);
     let detail = if configured {
         t("browser.settings.accounts.sign_in_detail")
     } else if account::base_url().is_none() {
@@ -1485,18 +1491,26 @@ fn sign_in_panel(
             Some(icon) => controls::picture(&icon, ACCOUNT_ICON_SIZE).into_any_element(),
             None => div().size(px(ACCOUNT_ICON_SIZE)).into_any_element(),
         })
-        .child(div().mt(px(14.)).child(controls::text(
+        .child(controls::spoken(
+            "browser.settings.account.title",
             t("browser.settings.accounts.sign_in_title"),
-            17.,
-            FontWeight::SEMIBOLD,
-            colors.label,
-        )))
-        .child(div().mt(px(4.)).max_w(px(SIGN_IN_WIDTH + 80.)).text_center().child(controls::text(
-            detail,
-            13.,
-            FontWeight::NORMAL,
-            colors.secondary,
-        )));
+            div().mt(px(14.)).child(controls::text(
+                t("browser.settings.accounts.sign_in_title"),
+                17.,
+                FontWeight::SEMIBOLD,
+                colors.label,
+            )),
+        ))
+        .child(controls::spoken(
+            "browser.settings.account.detail",
+            detail.clone(),
+            div().mt(px(4.)).max_w(px(SIGN_IN_WIDTH + 80.)).text_center().child(controls::text(
+                detail,
+                13.,
+                FontWeight::NORMAL,
+                colors.secondary,
+            )),
+        ));
     if configured {
         let rows = sign_in_rows(view, colors, window, cx);
         if !rows.is_empty() {
@@ -1504,12 +1518,16 @@ fn sign_in_panel(
         }
     }
     if let Some(error) = last_error {
-        panel = panel.child(div().mt(px(10.)).max_w(px(SIGN_IN_WIDTH)).text_center().child(controls::text(
-            error,
-            12.,
-            FontWeight::NORMAL,
-            colors.error,
-        )));
+        panel = panel.child(controls::spoken(
+            "browser.settings.account.error",
+            error.clone(),
+            div().mt(px(10.)).max_w(px(SIGN_IN_WIDTH)).text_center().child(controls::text(
+                error,
+                12.,
+                FontWeight::NORMAL,
+                colors.error,
+            )),
+        ));
     }
     panel.into_any_element()
 }
@@ -1523,8 +1541,7 @@ fn sign_in_field(
     cx: &mut Context<SettingsWindow>,
 ) -> (AnyElement, gpui::Entity<crate::ui::text_input::TextInput>) {
     let field = view.field(key, "", placeholder, colors, |_, _| {}, cx);
-    let focus = field.read(cx).focus_handle(cx);
-    let id = SharedString::from(format!("browser.settings.account.{key}"));
+    field.update(cx, |field, _| field.name(format!("browser.settings.account.{key}"), placeholder.to_owned()));
     let element = div()
         .relative()
         .w(px(SIGN_IN_WIDTH))
@@ -1538,7 +1555,6 @@ fn sign_in_field(
         .rounded(px(6.))
         .text_size(px(13.))
         .child(field.clone())
-        .child(div().id(id.clone()).role(Role::TextInput).accessibility_id(id).track_focus(&focus).absolute().inset_0())
         .into_any_element();
     (element, field)
 }
@@ -1643,17 +1659,15 @@ fn sign_in_rows(
         }));
         return rows;
     };
+    let sent = tf("browser.sync.account.code_sent", &[&email]);
+    let shown = controls::text(sent.clone(), 12., FontWeight::NORMAL, colors.secondary);
     rows.push(
-        div()
-            .max_w(px(SIGN_IN_WIDTH))
-            .text_center()
-            .child(controls::text(
-                tf("browser.sync.account.code_sent", &[&email]),
-                12.,
-                FontWeight::NORMAL,
-                colors.secondary,
-            ))
-            .into_any_element(),
+        controls::spoken(
+            "browser.settings.account.code-sent",
+            sent,
+            div().max_w(px(SIGN_IN_WIDTH)).text_center().child(shown),
+        )
+        .into_any_element(),
     );
     let (field, entity) = sign_in_field(view, "code", &t("browser.sync.account.code_placeholder"), colors, cx);
     rows.push(field);
@@ -1673,6 +1687,7 @@ fn sign_in_rows(
             .role(Role::Button)
             .accessibility_id(SharedString::from(format!("browser.settings.account.{id}")))
             .aria_label(SharedString::from(title.clone()))
+            .when(!enabled, |link| link.aria_disabled(true))
             .text_size(px(12.))
             .text_color(if enabled { controls::SystemColor::Blue.rgba(colors.dark) } else { colors.tertiary })
             .child(title)

@@ -345,6 +345,54 @@ pub trait AccountServer: Send + Sync {
     fn delete_account(&self, session: &AuthSession) -> Result<(), AccountError>;
 }
 
+/// The windowless check's server: it offers every way to sign in, sends a code and takes none, so no session is kept.
+#[cfg(feature = "ui-check")]
+pub struct StandInServer;
+
+#[cfg(feature = "ui-check")]
+impl AccountServer for StandInServer {
+    fn providers(&self) -> Result<Vec<String>, AccountError> {
+        Ok(["apple", "google", "github", "email"].map(str::to_owned).into())
+    }
+
+    fn start_email_sign_in(&self, _email: &str) -> Result<i64, AccountError> {
+        Ok(60)
+    }
+
+    fn verify_email_sign_in(&self, _email: &str, _code: &str) -> Result<AuthSession, AccountError> {
+        Err(AccountError::Key("browser.sync.account.invalid_code"))
+    }
+
+    fn exchange_web_sign_in(&self, _code: &str, _verifier: &str) -> Result<AuthSession, AccountError> {
+        Err(AccountError::Key("browser.sync.account.provider_failed"))
+    }
+
+    fn sign_in_methods(&self, _session: &AuthSession) -> Result<Option<SignInMethods>, AccountError> {
+        Ok(None)
+    }
+
+    fn link_provider(
+        &self,
+        _session: &AuthSession,
+        _code: &str,
+        _verifier: &str,
+    ) -> Result<SignInMethods, AccountError> {
+        Err(AccountError::Key("browser.sync.account.provider_failed"))
+    }
+
+    fn unlink_provider(&self, _session: &AuthSession, _provider: &str) -> Result<SignInMethods, AccountError> {
+        Err(AccountError::Key("browser.sync.account.provider_failed"))
+    }
+
+    fn shared_links(&self, _session: &AuthSession) -> Result<Vec<SharedLink>, AccountError> {
+        Ok(Vec::new())
+    }
+
+    fn delete_account(&self, _session: &AuthSession) -> Result<(), AccountError> {
+        Ok(())
+    }
+}
+
 /// The account API over HTTP (`BrowserRemoteSyncClient`).
 pub struct HttpAccountServer {
     pub base_url: String,
